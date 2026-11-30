@@ -235,6 +235,7 @@ describe('plugin', () => {
 describe('run_hooks logging', () => {
     let logged
     let saved
+    const records = () => logged.filter((l) => l.hook)
 
     beforeEach(() => {
         logged = []
@@ -243,8 +244,7 @@ describe('run_hooks logging', () => {
             hooks: plugin.registered_hooks,
             plugins: plugin.registered_plugins,
         }
-        logger.loglevel = logger.levels.INFO
-        plugin.registered_hooks = {}
+        plugin.registered_hooks = { unrecognized_command: [] }
         plugin.registered_plugins = {}
     })
 
@@ -254,30 +254,48 @@ describe('run_hooks logging', () => {
         plugin.registered_plugins = saved.plugins
     })
 
-    function run_unrecognized(is_auth, line) {
-        const pi = new plugin.Plugin(piName)
-        if (is_auth) pi.base['auth/auth_base'] = {}
-        pi.hook_unrecognized_command = (next) => next(constants.ok)
-        plugin.registered_plugins[piName] = pi
-        plugin.registered_hooks.unrecognized_command = [{ plugin: piName, method: 'hook_unrecognized_command' }]
+    function register(name, handler) {
+        const pi = new plugin.Plugin(name)
+        pi.hook_unrecognized_command = handler
+        plugin.registered_plugins[name] = pi
+        plugin.registered_hooks.unrecognized_command.push({ plugin: name, method: 'hook_unrecognized_command' })
+    }
 
+    function run_unrecognized(level, authenticating, line) {
+        logger.loglevel = logger.levels[level]
         const conn = {
+            notes: { authenticating },
             loginfo: (data) => logged.push(data),
-            logdebug() {},
+            logdebug: (data) => logged.push(data),
             unrecognized_command_respond() {},
         }
         plugin.run_hooks('unrecognized_command', conn, [line])
     }
 
-    it('omits the credentials an auth plugin receives', () => {
-        run_unrecognized(true, 'c2VjcmV0')
-        assert.equal(logged.length, 1)
-        assert.equal(logged[0].params, '')
+    function auth_handler(next, connection) {
+        connection.notes.authenticating = false
+        next(constants.ok)
+    }
+
+    it('omits an AUTH exchange line from the log', () => {
+        register('auth_test', auth_handler)
+        run_unrecognized('INFO', true, 'c2VjcmV0')
+        assert.equal(records().length, 1)
+        assert.equal(records()[0].params, '')
     })
 
-    it('logs the params of other plugins', () => {
-        run_unrecognized(false, 'XYZZY')
-        assert.equal(logged.length, 1)
-        assert.equal(logged[0].params, 'XYZZY')
+    it('omits an AUTH exchange line logged at DEBUG by an earlier plugin', () => {
+        register('earlier', (next) => next())
+        register('auth_test', auth_handler)
+        run_unrecognized('DEBUG', true, 'c2VjcmV0')
+        assert.equal(records().length, 2)
+        assert.ok(!JSON.stringify(logged).includes('c2VjcmV0'))
+    })
+
+    it('logs an unrecognized command outside an AUTH exchange', () => {
+        register('other', (next) => next(constants.ok))
+        run_unrecognized('INFO', false, 'XYZZY')
+        assert.equal(records().length, 1)
+        assert.equal(records()[0].params, 'XYZZY')
     })
 })
