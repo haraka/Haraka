@@ -550,11 +550,18 @@ function log_run_item(item, hook, retval, object, params, msg) {
             hook,
             plugin: item[0].name,
             function: item[1],
-            params: params ? (typeof params === 'string' ? params : params[0]) : '',
+            params: loggable_params(item[0], hook, params),
             retval: constants.translate(retval),
             msg: sanitize(msg),
         })
     }
+}
+
+// an auth plugin receives the client's credentials as unrecognized commands
+function loggable_params(plugin, hook, params) {
+    if (!params) return ''
+    if (hook === 'unrecognized_command' && plugin.base?.['auth/auth_base']) return ''
+    return typeof params === 'string' ? params : params[0]
 }
 
 function sanitize(msg) {

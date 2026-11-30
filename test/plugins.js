@@ -7,6 +7,9 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
+const constants = require('haraka-constants')
+
+const logger = require('../logger')
 const plugin = require('../plugins')
 
 const piName = 'testPlugin'
@@ -226,5 +229,55 @@ describe('plugin', () => {
             )
             assert.equal(p.config.overrides_path, path.resolve(__dirname, 'installation', 'config'))
         })
+    })
+})
+
+describe('run_hooks logging', () => {
+    let logged
+    let saved
+
+    beforeEach(() => {
+        logged = []
+        saved = {
+            loglevel: logger.loglevel,
+            hooks: plugin.registered_hooks,
+            plugins: plugin.registered_plugins,
+        }
+        logger.loglevel = logger.levels.INFO
+        plugin.registered_hooks = {}
+        plugin.registered_plugins = {}
+    })
+
+    afterEach(() => {
+        logger.loglevel = saved.loglevel
+        plugin.registered_hooks = saved.hooks
+        plugin.registered_plugins = saved.plugins
+    })
+
+    function run_unrecognized(is_auth, line) {
+        const pi = new plugin.Plugin(piName)
+        if (is_auth) pi.base['auth/auth_base'] = {}
+        pi.hook_unrecognized_command = (next) => next(constants.ok)
+        plugin.registered_plugins[piName] = pi
+        plugin.registered_hooks.unrecognized_command = [{ plugin: piName, method: 'hook_unrecognized_command' }]
+
+        const conn = {
+            loginfo: (data) => logged.push(data),
+            logdebug() {},
+            unrecognized_command_respond() {},
+        }
+        plugin.run_hooks('unrecognized_command', conn, [line])
+    }
+
+    it('omits the credentials an auth plugin receives', () => {
+        run_unrecognized(true, 'c2VjcmV0')
+        assert.equal(logged.length, 1)
+        assert.equal(logged[0].params, '')
+    })
+
+    it('logs the params of other plugins', () => {
+        run_unrecognized(false, 'XYZZY')
+        assert.equal(logged.length, 1)
+        assert.equal(logged[0].params, 'XYZZY')
     })
 })
