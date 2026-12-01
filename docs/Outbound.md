@@ -16,7 +16,7 @@ To flush the temp-fail queue (e.g. after fixing network or DNS), send `SIGHUP` t
 | --- | --- | --- |
 | `disabled` | `false` | Pause outbound delivery while still queuing inbound mail. Reloadable at runtime. |
 | `concurrency_max` | `10000` | Maximum concurrent outbound deliveries **per worker**. Effective total is `concurrency_max × nodes`. |
-| `tls` | `opportunistic` | STARTTLS policy: `none`, `opportunistic` (when offered), `required` (defer unless STARTTLS succeeds), or `verified` (`required` plus a valid certificate). Replaces the deprecated `enable_tls` (`true` → `opportunistic`, `false` → `none`). |
+| `tls` | `opportunistic` | STARTTLS policy. See [STARTTLS to other servers](plugins/tls.md#starttls-to-other-servers). |
 | `maxTempFailures` | `13` | Maximum temp-fail retries before the message bounces. Ignored if `temp_fail_intervals` is set. |
 | `temp_fail_intervals` | derived | Comma-separated `<n><unit>[*<count>]` pattern. `1m, 5m*2, 1h*3` → `[60,300,300,3600,3600,3600]` seconds. `none` bounces on first temp-fail. |
 | `always_split` | `false` | Create one queue file per recipient (instead of one per destination domain). Hurts throughput but simplifies bounce handling. |
@@ -36,7 +36,7 @@ force_tls_hosts[]=mx.example.com   ; verified
 no_tls_hosts[]=192.0.2.25          ; none
 ```
 
-`force_tls_hosts` wins over `no_tls_hosts`, and both win over a `tls` set on the MX by a `get_mx` plugin.
+Both lists win over a `tls` set on the MX by a `get_mx` plugin.
 
 ### outbound.bounce_message
 
@@ -141,7 +141,7 @@ By default the OS routing table chooses the source IP. To pin outbound to a spec
 
 Force AUTH for a domain or smart host by returning an MX with `auth_user` and `auth_pass` set from the `get_mx` hook. If the remote end does not advertise AUTH (or no compatible mechanism is found), delivery proceeds without AUTH and a warning is logged.
 
-Credentials are sent only after STARTTLS succeeds. If the session is unencrypted and `tls` for that host is not `none`, Haraka skips that MX and tries the next. To AUTH to a smart host without TLS on a trusted network, list it in `no_tls_hosts`.
+Credentials are withheld on an unencrypted session unless `tls` for that host is `none`; Haraka then skips that MX and tries the next. To AUTH to a smart host without TLS on a trusted network, list it in `no_tls_hosts`.
 
 ## Bounce Messages
 

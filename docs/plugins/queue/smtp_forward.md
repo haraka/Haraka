@@ -36,13 +36,9 @@ Configuration is stored in smtp_forward.ini in the following keys:
 
   Maximum number of connections at any given time. Default: 1000
 
-- tls=[none|opportunistic|required|verified]
+- tls=MODE
 
-  STARTTLS policy toward the forward host. Default: `none`. `opportunistic` uses `STARTTLS` when the host advertises it, `required` defers (4xx) unless `STARTTLS` succeeds, and `verified` also requires a valid certificate. This plugin does not work with implicit SMTP over TLS.
-
-  AUTH credentials are sent only on an encrypted session, unless `tls=none`.
-
-  The deprecated `enable_tls=true` means `opportunistic`; `enable_tls=false` means `none`. `tls` wins when both are set.
+  STARTTLS policy toward the forward host. Default: `none`. See [STARTTLS to other servers](../tls.md#starttls-to-other-servers). This plugin does not work with implicit SMTP over TLS.
 
 - auth_type=[plain\|login]
 
