@@ -1355,6 +1355,35 @@ describe('connection', () => {
             assert.equal(conn.current_data, null)
         })
 
+        it('holds the lines of an early talker until the hook answers, without spinning', async () => {
+            const { conn, replies, release } = connectSlowReader()
+            conn.state = states.PAUSE_SMTP
+            conn.esmtp = false
+            for (let i = 0; i < 100; i++) conn.process_data(Buffer.from('HELP\r\n'))
+
+            const process_data = conn._process_data
+            let runs = 0
+            conn._process_data = function () {
+                runs++
+                return process_data.call(this)
+            }
+            try {
+                await new Promise(setImmediate)
+                assert.equal(runs, 0, 'nothing runs while the hook is pending')
+            } catch (err) {
+                conn.state = states.DISCONNECTED // ends the loops, which would hold the test process open
+                throw err
+            }
+            assert.equal(conn.early_talker, true)
+
+            conn.respond(250, 'hook answered')
+            for (let i = 0; i < 1000 && replies() < 101; i++) {
+                release()
+                await new Promise(setImmediate)
+            }
+            assert.equal(replies(), 101)
+        })
+
         it('keeps a large pipeline group while a hook runs', () => {
             const conn = this.connection
             conn.client = { ...makeClient(), end() {} }

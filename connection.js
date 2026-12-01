@@ -456,10 +456,8 @@ class Connection {
                         line: this_line,
                     })
                 }
+                // respond() runs this again once the hook answers
                 this.early_talker = true
-                setImmediate(() => {
-                    this._process_data()
-                })
                 break
             } else if ((this.state === states.PAUSE || this.state === states.PAUSE_SMTP) && this.esmtp) {
                 let valid = true
@@ -501,9 +499,6 @@ class Connection {
                         })
                     }
                     this.early_talker = true
-                    setImmediate(() => {
-                        this._process_data()
-                    })
                 }
                 break
             } else {

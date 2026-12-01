@@ -60,14 +60,19 @@ test('tls_socket', async (t) => {
 
     await t.test('pluggableStream reports a full write buffer', async () => {
         const server = net.createServer((peer) => peer.pause())
+        const accepted = once(server, 'connection')
         const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
+        let peer
         try {
             await once(socket, 'connect')
+            ;[peer] = await accepted
             socket.write(Buffer.alloc(16 * 1024 * 1024))
             assert.equal(socket.writableNeedDrain, true)
         } finally {
             socket.destroy()
-            server.close()
+            // paused, it never reads the FIN, and an open connection holds server.close()
+            peer?.destroy()
+            await new Promise((resolve) => server.close(resolve))
         }
     })
 
