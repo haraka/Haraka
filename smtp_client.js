@@ -9,7 +9,6 @@
 
 const events = require('node:events')
 
-const ipaddr = require('ipaddr.js')
 const net_utils = require('haraka-net-utils')
 const utils = require('haraka-utils')
 
@@ -146,7 +145,7 @@ class SMTPClient extends events.EventEmitter {
                 logger.debug('socket.remoteAddress undefined')
                 return
             }
-            client.remote_ip = ipaddr.process(client.socket.remoteAddress).toString()
+            client.remote_ip = net_utils.normalize_ip(client.socket.remoteAddress)
         })
 
         function closed(msg) {

@@ -135,6 +135,29 @@ describe('connection', () => {
         })
     })
 
+    describe('link-local IPv6 connection with a scoped address', () => {
+        beforeEach(() => {
+            this.connection = connection.createConnection(
+                makeClient({
+                    remotePort: 2525,
+                    remoteAddress: 'fe80::2%br-14220a73fd79',
+                    localPort: 25,
+                    localAddress: 'fe80::1%br-14220a73fd79',
+                }),
+                makeServer({ address: '::', port: 25 }),
+                Server.cfg,
+            )
+        })
+
+        it('remote.ip drops the zone ID', () => {
+            assert.equal(this.connection.remote.ip, 'fe80::2')
+        })
+
+        it('local.ip drops the zone ID', () => {
+            assert.equal(this.connection.local.ip, 'fe80::1')
+        })
+    })
+
     describe('loopback connection', () => {
         beforeEach(() => {
             this.connection = connection.createConnection(

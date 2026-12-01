@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(connection): no busy loop on early talker
 - fix(auth): reject CR/LF/NUL in AUTH credentials
 - fix(auth_vpopmaild): block command injection
+- fix: don't crash on IPv6 zone IDs with - or .
 
 ### [3.4.2] - 2026-11-23
 
