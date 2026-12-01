@@ -6,22 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.4.3] - 2026-12-01
 
-#### Fixed
-
-- don't crash on IPv6 zone IDs with - or . (#3660)
-- reject CR/LF/NUL in AUTH credentials (#3659)
-- bound pipelined commands and unread replies (#3658)
-- drop root's supplementary groups (#3656)
-- don't log AUTH credentials (#3657)
-
-
-- fix(server): drop root's supplementary groups
-- fix(auth): don't log AUTH credentials
-- fix: bound pipelined commands and unread replies
+- fix(server): drop root's supplementary groups #3656
+- fix(auth): don't log AUTH credentials #3657
+- fix: bound pipelined commands and unread replies #3658
 - fix(connection): no busy loop on early talker
-- fix(auth): reject CR/LF/NUL in AUTH credentials
+- fix(auth): reject CR/LF/NUL in AUTH credentials #3659
 - fix(auth_vpopmaild): block command injection
-- fix: don't crash on IPv6 zone IDs with - or .
+- fix: don't crash on IPv6 zone IDs with - or . #3660
 
 ### [3.4.2] - 2026-11-23
 
