@@ -115,6 +115,10 @@ class pluggableStream extends stream.Stream {
         this.targetsocket.write = () => {}
     }
 
+    get writableNeedDrain() {
+        return this.targetsocket.writableNeedDrain
+    }
+
     write(data, encoding, callback) {
         if (this.targetsocket.write) {
             return this.targetsocket.write(data, encoding, callback)
