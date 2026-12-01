@@ -176,6 +176,20 @@ describe('auth/auth_proxy', () => {
                 reply()
             })
 
+        it('drops a backend that streams continuation lines', () => {
+            let destroyed = false
+            socket.destroy = () => {
+                destroyed = true
+                socket.emit('close')
+            }
+            socket.write = () => true
+            let valid
+            plugin.try_auth_proxy(connection, ['127.0.0.1'], 'matt@test.com', 'pw', (v) => (valid = v))
+            for (let i = 0; i < 101; i++) socket.emit('line', `220-banner ${i}\r\n`)
+            assert.equal(destroyed, true)
+            assert.equal(valid, false)
+        })
+
         for (const [name, capabilities] of [
             ['AUTH listed before STARTTLS', ['250-AUTH PLAIN LOGIN', '250 STARTTLS']],
             ['STARTTLS listed before AUTH', ['250-STARTTLS', '250 AUTH PLAIN LOGIN']],

@@ -129,7 +129,7 @@ no_starttls_ports[]=2525
 
 ### force_tls_hosts
 
-For known good TLS hosts, it's possible to force that the outbound mailer will only connect via secure sockets. This makes Haraka use _forced TLS_ instead of _opportunistic TLS_. For forced TLS, the STARTTLS upgrade must succeed with a valid certificate (overriding `rejectUnauthorized`). The list is matched both against the host (MX record or `nexthop` in `relay_dest_domains.ini`), and the domain name of the email address.
+For known good TLS hosts, it's possible to force that the outbound mailer will only connect via secure sockets. Listed hosts get `tls=verified` (see [Outbound](../Outbound.md)): the STARTTLS upgrade must succeed with a valid certificate (overriding `rejectUnauthorized`). For encryption without certificate verification, set `tls=required` in `outbound.ini`. The list is matched both against the host (MX record or `nexthop` in `relay_dest_domains.ini`), and the domain name of the email address.
 
 Note: unlike `no_tls_hosts`, this feature is implemented as an array:
 

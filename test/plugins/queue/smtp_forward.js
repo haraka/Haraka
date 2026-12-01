@@ -58,6 +58,10 @@ class MockSMTPClient extends EventEmitter {
     start_data() {
         this.started = true
     }
+
+    defer(msg) {
+        this.deferred = msg
+    }
 }
 
 // Temporarily replace smtp_client_mod.get_client_plugin for queue_forward tests
@@ -686,6 +690,40 @@ describe('smtp_forward auth', () => {
     })
 })
 
+describe('smtp_forward auth over TLS', () => {
+    let plugin, connection, smtp_client
+
+    beforeEach(() => {
+        plugin = makePlugin('queue/smtp_forward', { configDir: TEST_DIR })
+        connection = makeConnection({ withTxn: true })
+        smtp_client = new MockSMTPClient()
+    })
+
+    const cfg = (extra) => ({ auth_type: 'plain', auth_user: 'u', auth_pass: 'p', host: 'relay', port: 25, ...extra })
+
+    for (const mode of [{ tls: 'opportunistic' }, { enable_tls: true }, { tls: 'required' }]) {
+        it(`withholds AUTH on an unencrypted session (${JSON.stringify(mode)})`, () => {
+            plugin.auth(cfg(mode), connection, smtp_client)
+            smtp_client.emit('capabilities')
+            assert.equal(smtp_client.commands.length, 0)
+            assert.match(smtp_client.deferred, /AUTH requires TLS/)
+        })
+    }
+
+    it('sends AUTH once STARTTLS has secured the session', () => {
+        smtp_client.secured = true
+        plugin.auth(cfg({ tls: 'opportunistic' }), connection, smtp_client)
+        smtp_client.emit('capabilities')
+        assert.ok(smtp_client.commands.some((c) => /^AUTH PLAIN/.test(c)))
+    })
+
+    it('sends AUTH over plaintext when tls=none', () => {
+        plugin.auth(cfg({ tls: 'none' }), connection, smtp_client)
+        smtp_client.emit('capabilities')
+        assert.ok(smtp_client.commands.some((c) => /^AUTH PLAIN/.test(c)))
+    })
+})
+
 // ─── forward_enabled ──────────────────────────────────────────────────────────
 
 describe('smtp_forward forward_enabled', () => {
@@ -1043,6 +1081,31 @@ describe('smtp_forward get_mx', () => {
                 assert.equal(mx.port, 2555)
                 assert.equal(mx.auth_user, 'postmaster@test.com')
                 assert.equal(mx.auth_pass, 'superDuperSecret')
+                done()
+            },
+            hmail,
+            'test.com',
+        )
+    })
+
+    it('passes the domain tls mode to outbound', (t, done) => {
+        plugin.get_mx(
+            (code, mx) => {
+                assert.equal(code, OK)
+                assert.equal(mx.tls, 'none')
+                done()
+            },
+            hmail,
+            'test1.com',
+        )
+    })
+
+    it('omits tls when the domain sets no tls mode', (t, done) => {
+        delete plugin.cfg['test.com'].enable_tls
+        plugin.get_mx(
+            (code, mx) => {
+                assert.equal(code, OK)
+                assert.equal(mx.tls, undefined)
                 done()
             },
             hmail,

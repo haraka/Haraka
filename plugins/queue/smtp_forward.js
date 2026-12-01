@@ -219,6 +219,11 @@ exports.auth = function (cfg, connection, smtp_client) {
             }
         }
 
+        if (!smtp_client_mod.may_send_auth(smtp_client, cfg)) {
+            connection.logerror(this, 'Not sending AUTH credentials over an unencrypted connection')
+            return smtp_client.defer('backend AUTH requires TLS, which this session lacks')
+        }
+
         function base64(str) {
             const buffer = Buffer.from(str, 'UTF-8')
             return buffer.toString('base64')
@@ -399,6 +404,9 @@ exports.get_mx = function (next, hmail, domain) {
         if (cfg[o] === undefined) continue
         mx[o] = cfg[o]
     }
+
+    const tls = tls_socket.get_tls_mode(cfg)
+    if (tls) mx.tls = tls
 
     next(OK, mx)
 }

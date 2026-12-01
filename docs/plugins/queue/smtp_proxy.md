@@ -42,9 +42,13 @@ Configuration is stored in smtp_proxy.ini in the following keys:
 
   Maximum number of connections to create at any given time.
 
-- enable_tls=[true|yes|1]
+- tls=[none|opportunistic|required|verified]
 
-  Enable opportunistic TLS with the forward host via `STARTTLS` (if the host advertises it).
+  STARTTLS policy toward the forward host. Default: `none`. `opportunistic` uses `STARTTLS` when the host advertises it, `required` defers (4xx) unless `STARTTLS` succeeds, and `verified` also requires a valid certificate.
+
+  AUTH credentials are sent only on an encrypted session, unless `tls=none`.
+
+  The deprecated `enable_tls=true` means `opportunistic`; `enable_tls=false` means `none`. `tls` wins when both are set.
 
 - auth_type=[plain|login]
 

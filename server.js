@@ -338,8 +338,18 @@ Server.sendToMaster = (command, params) => {
     }
 }
 
+// INTERNALCMD and worker IPC name the method to run, so anything else on
+// Server (setup and init internals, non-function properties) must be refused.
+const MASTER_COMMANDS = new Set([
+    'flushQueue',
+    'gracefulRestart',
+    'gracefulShutdown',
+    'performShutdown',
+    'stopListeners',
+])
+
 Server.receiveAsMaster = (command, params) => {
-    if (!Server[command]) {
+    if (!MASTER_COMMANDS.has(command)) {
         Server.logerror(`Invalid command: ${command}`)
         return
     }

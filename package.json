@@ -16,6 +16,28 @@
     "url": "git://github.com/haraka/Haraka.git"
   },
   "main": "haraka.js",
+  "files": [
+    "bin/",
+    "config/",
+    "!config/*.pem",
+    "!config/me",
+    "contrib/",
+    "docs/",
+    "http/",
+    "outbound/",
+    "plugins/",
+    "connection.js",
+    "haraka.js",
+    "line_socket.js",
+    "logger.js",
+    "plugins.js",
+    "server.js",
+    "smtp_client.js",
+    "tls_socket.js",
+    "transaction.js",
+    "CHANGELOG.md",
+    "Plugins.md"
+  ],
   "engines": {
     "node": ">=20"
   },

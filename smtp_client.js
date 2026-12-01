@@ -17,6 +17,15 @@ const logger = require('./logger')
 const HostPool = net_utils.HostPool
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
+
+// RFC 5321 §4.5.3.1.5 caps a reply line at 512 octets; real multi-line replies
+// (EHLO, verbose 5xx) run to a few dozen lines. A peer that streams
+// continuation lines must not grow the worker's heap without limit.
+const MAX_REPLY_LINES = 100
+const MAX_REPLY_BYTES = 64 * 1024
+
+const is_oversized_reply = (lines) =>
+    lines.length > MAX_REPLY_LINES || lines.reduce((bytes, line) => bytes + line.length, 0) > MAX_REPLY_BYTES
 const STATE = {
     IDLE: 1,
     DESTROYED: 4,
@@ -57,6 +66,11 @@ class SMTPClient extends events.EventEmitter {
             const msg = matches[3]
 
             client.response.push(msg)
+            if (is_oversized_reply(client.response)) {
+                client.emit('error', `${client.uuid}: Oversized reply from upstream server to ${client.command}`)
+                client.destroy()
+                return
+            }
             if (cont !== ' ') return
 
             if (client.command === 'auth' || client.authenticating) {
@@ -133,7 +147,9 @@ class SMTPClient extends events.EventEmitter {
                     client.destroy()
                     break
                 default:
-                    throw new Error(`Unknown command: ${client.command}`)
+                    // a throw here would escape the socket handler and kill the worker
+                    client.emit('error', `${client.uuid}: Unexpected reply to ${client.command}: ${line}`)
+                    client.destroy()
             }
         })
 
@@ -172,6 +188,12 @@ class SMTPClient extends events.EventEmitter {
         client.socket.on('timeout', closed('timed out'))
         client.socket.on('close', closed('closed'))
         client.socket.on('end', closed('ended'))
+    }
+
+    // A local policy refusal. Plugins answer a 4xx bad_code with DENYSOFT and release().
+    defer(msg) {
+        this.response = [msg]
+        this.emit('bad_code', '421', msg)
     }
 
     load_tls_options(opts = {}) {
@@ -265,6 +287,7 @@ class SMTPClient extends events.EventEmitter {
 }
 
 exports.smtp_client = SMTPClient
+exports.is_oversized_reply = is_oversized_reply
 
 // Get a smtp_client for the given attributes.
 // used only in testing
@@ -274,39 +297,45 @@ exports.get_client = (server, callback, opts = {}) => {
     callback(smtp_client)
 }
 
+// The plugin section's tls= (or legacy enable_tls) for this backend, which
+// no_tls_hosts lowers to none and force_tls_hosts raises to verified.
+exports.get_tls_mode = (smtp_client, config) => {
+    const { no_tls_hosts = [], force_tls_hosts = [] } = smtp_client.tls_options ?? {}
+    const names = [config.host, smtp_client.remote_ip].filter(Boolean)
+    const listed = (list) => names.some((name) => net_utils.ip_in_list(list, name))
+
+    let mode = tls_socket.get_tls_mode(config, 'none')
+    if (listed(no_tls_hosts)) mode = 'none'
+    if (listed(force_tls_hosts)) mode = tls_socket.stricter_tls_mode(mode, 'verified')
+    return mode
+}
+
 exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_secured) => {
+    const tls_mode = exports.get_tls_mode(smtp_client, config)
+
+    // RFC 5321 §2.4: EHLO keywords are case-insensitive. A missed `starttls`
+    // would leave AUTH to go out in cleartext.
     for (const line in smtp_client.response) {
-        if (/^XCLIENT/.test(smtp_client.response[line])) {
+        if (/^XCLIENT\b/i.test(smtp_client.response[line])) {
             if (!smtp_client.xclient) {
                 smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
                 return
             }
         }
 
-        if (/^SMTPUTF8/.test(smtp_client.response[line])) {
+        if (/^SMTPUTF8\b/i.test(smtp_client.response[line])) {
             smtp_client.smtputf8 = true
         }
 
-        if (/^STARTTLS/.test(smtp_client.response[line]) && !secured) {
-            let hostBanned = false
-            let serverBanned = false
-
-            // Check if there are any banned TLS hosts
-            if (smtp_client.tls_options.no_tls_hosts) {
-                // If there are check if these hosts are in the blacklist
-                hostBanned = net_utils.ip_in_list(smtp_client.tls_options.no_tls_hosts, config.host)
-                serverBanned = net_utils.ip_in_list(smtp_client.tls_options.no_tls_hosts, smtp_client.remote_ip)
-            }
-
-            if (!hostBanned && !serverBanned && config.enable_tls) {
-                smtp_client.socket.on('secure', on_secured)
-                smtp_client.secured = false // have to wait in forward plugin before we can do auth, even if capabilities are there on first EHLO
-                smtp_client.send_command('STARTTLS')
-                return
-            }
+        if (/^STARTTLS\b/i.test(smtp_client.response[line]) && !secured && tls_mode !== 'none') {
+            if (tls_mode === 'verified') smtp_client.tls_options.rejectUnauthorized = true
+            smtp_client.socket.on('secure', on_secured)
+            smtp_client.secured = false // have to wait in forward plugin before we can do auth, even if capabilities are there on first EHLO
+            smtp_client.send_command('STARTTLS')
+            return
         }
 
-        let auth_matches = smtp_client.response[line].match(/^AUTH (.*)$/)
+        let auth_matches = smtp_client.response[line].match(/^AUTH (.*)$/i)
         if (auth_matches) {
             smtp_client.auth_capabilities = []
             auth_matches = auth_matches[1].split(' ')
@@ -315,7 +344,15 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
             }
         }
     }
+
+    if (!secured && (tls_mode === 'required' || tls_mode === 'verified')) {
+        smtp_client.defer(`backend did not offer STARTTLS, required by tls=${tls_mode}`)
+    }
 }
+
+// AUTH credentials go out only on an encrypted session, unless tls=none
+exports.may_send_auth = (smtp_client, config) =>
+    smtp_client.secured === true || exports.get_tls_mode(smtp_client, config) === 'none'
 
 // Get a smtp_client for the given attributes and set up the common
 // config and listeners for plugins. This is what smtp_proxy and
@@ -391,6 +428,9 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
         }
 
         if (c.auth.type === null || typeof c.auth.type === 'undefined') return // Ignore blank
+        if (!exports.may_send_auth(smtp_client, c)) {
+            return smtp_client.defer('backend AUTH requires TLS, which this session lacks')
+        }
         const auth_type = c.auth.type.toLowerCase()
         // This listener runs from the socket line handler; an uncaught
         // throw here crashes the forwarding worker. Route failures

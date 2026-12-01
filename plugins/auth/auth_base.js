@@ -163,6 +163,14 @@ exports.select_auth_method = function (next, connection, method) {
     if (!connection.notes.allowed_auth_methods) return next()
     if (!connection.notes.allowed_auth_methods.includes(method)) return next()
 
+    // RFC 4954 §4
+    if (connection.notes.auth_user) {
+        return connection.respond(503, '5.5.1 Already authenticated', () => next(OK))
+    }
+    if (connection.transaction) {
+        return connection.respond(503, '5.5.1 AUTH not permitted during a mail transaction', () => next(OK))
+    }
+
     if (connection.notes.authenticating) return next(DENYDISCONNECT, 'bad protocol')
 
     connection.notes.authenticating = true
@@ -233,7 +241,7 @@ exports.auth_cram_md5 = function (next, connection, params) {
         return this.check_user(next, connection, credentials, AUTH_METHOD_CRAM_MD5)
     }
 
-    const ticket = `<${this.hexi(Math.floor(Math.random() * 1000000))}.${this.hexi(Date.now())}@${connection.local.host}>`
+    const ticket = `<${crypto.randomBytes(16).toString('hex')}.${this.hexi(Date.now())}@${connection.local.host}>`
 
     connection.loginfo(this, `ticket: ${ticket}`)
     connection.respond(334, utils.base64(ticket), () => {

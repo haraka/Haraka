@@ -98,7 +98,7 @@ below; see [Outbound.md](Outbound.md) for the full set.
 | --- | --- | --- |
 | `disabled` | `false` | Disable outbound delivery entirely. |
 | `concurrency_max` | `100` | Maximum simultaneous outbound deliveries. |
-| `enable_tls` | `true` | Use STARTTLS opportunistically on outbound deliveries. |
+| `tls` | `opportunistic` | STARTTLS policy for outbound: `none`, `opportunistic`, `required`, or `verified`. Replaces `enable_tls`. |
 | `maxTempFailures` | `13` | Number of temporary failures before a message bounces. |
 | `always_split` | `false` | Create one queue file per recipient instead of one per destination domain. |
 | `received_header` | `Haraka outbound` | Value used in the outbound `Received:` header. |

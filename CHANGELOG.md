@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.4.4] - 2026-12-01
 
+- chore(pkg): replace .npmignore with files allowlist
+- fix: cap multi-line SMTP replies from upstreams
+- fix(server): allowlist INTERNALCMD commands
+- fix: case-insensitive upstream EHLO keywords
+- feat: tls=none|opportunistic|required|verified
+- fix: send upstream AUTH only over TLS
+- feat(smtp_forward): per-domain tls in outbound
+- fix(outbound): match LMTP replies to recipients
+- fix(auth): random CRAM-MD5 challenge
+- fix(auth): 503 on repeat AUTH or mid-transaction
+- fix: no inherited members in SNI/XCLIENT lookups
+- fix: don't throw on unexpected upstream replies
 
 ### [3.4.3] - 2026-12-01
 

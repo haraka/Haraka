@@ -20,9 +20,12 @@ const utils = require('haraka-utils')
 const logger = require('../logger')
 const plugins = require('../plugins')
 
+const { is_oversized_reply } = require('../smtp_client')
+
 const client_pool = require('./client_pool')
 const _qfile = require('./qfile')
 const outbound = require('./index')
+const tls_socket = require('../tls_socket')
 const obtls = require('./tls')
 
 const FsyncWriteStream = utils.FsyncWriteStream
@@ -343,8 +346,6 @@ class HMailItem extends events.EventEmitter {
             return this.try_deliver() // try next MX
         }
 
-        this.force_tls = this.get_force_tls(mx)
-
         if (this.todo.notes.outbound_ip) {
             this.logerror(`notes.outbound_ip is deprecated. Use get_mx.bind instead!`)
             if (!mx.bind) mx.bind = this.todo.notes.outbound_ip
@@ -433,6 +434,8 @@ class HMailItem extends events.EventEmitter {
         const ok_recips = []
         const fail_recips = []
         const bounce_recips = []
+        const tls_mode = this.get_tls_mode(mx, host)
+        const requires_tls = tls_mode === 'required' || tls_mode === 'verified'
         let secured = false
         let authenticating = false
         let authenticated = false
@@ -455,7 +458,7 @@ class HMailItem extends events.EventEmitter {
                 }
                 return
             }
-            if (self.force_tls && !['EHLO', 'LHLO', 'STARTTLS'].includes(cmd.toUpperCase()) && !socket.isSecure()) {
+            if (requires_tls && !['EHLO', 'LHLO', 'STARTTLS'].includes(cmd.toUpperCase()) && !socket.isSecure()) {
                 // For safety against programming mistakes
                 self.logerror(
                     'Blocking attempt to send unencrypted data to forced TLS socket. This message indicates a programming error in the software.',
@@ -497,14 +500,14 @@ class HMailItem extends events.EventEmitter {
                     smtp_properties.smtputf8 = true
                 } else {
                     // Check for SIZE parameter and limit
-                    let matches = r.match(/^SIZE\s+(\d+)$/)
+                    let matches = r.match(/^SIZE\s+(\d+)$/i)
                     if (matches) {
                         smtp_properties.max_size = matches[1]
                     }
                     // Check for AUTH
-                    matches = r.match(/^AUTH\s+(.+)$/)
+                    matches = r.match(/^AUTH\s+(.+)$/i)
                     if (matches) {
-                        smtp_properties.auth = matches[1].split(/\s+/)
+                        smtp_properties.auth = matches[1].toUpperCase().split(/\s+/)
                     }
                 }
             }
@@ -519,7 +522,15 @@ class HMailItem extends events.EventEmitter {
 
         function auth_and_mail_phase() {
             if (!authenticated && mx.auth_user && mx.auth_pass) {
-                // We have AUTH credentials to send for this domain
+                if (!secured && tls_mode !== 'none') {
+                    self.logerror(`Not sending AUTH credentials to ${endpoint} over an unencrypted connection`)
+                    self.mx_errors.push(`${endpoint} AUTH requires TLS`)
+                    processing_mail = false
+                    socket.write('QUIT\r\n', 'utf8') // courtesy
+                    socket.end()
+                    client_pool.release_client(socket, mx)
+                    return self.try_deliver()
+                }
 
                 if (!(Array.isArray(smtp_properties.auth) && smtp_properties.auth.length)) {
                     // AUTH not offered
@@ -582,10 +593,10 @@ class HMailItem extends events.EventEmitter {
 
             if (secured) return auth_and_mail_phase() // TLS already negotiated
 
-            if (self.force_tls) {
+            if (requires_tls) {
                 self.logdebug(`Using TLS for domain: ${self.todo.domain}, host: ${host}`)
 
-                if (!obc.cfg.enable_tls || !smtp_properties.tls) {
+                if (!smtp_properties.tls) {
                     // Prevent further use of the non-securable socket
                     processing_mail = false
                     socket.write('QUIT\r\n', 'utf8') // courtesy
@@ -602,7 +613,7 @@ class HMailItem extends events.EventEmitter {
                 })
                 return send_command('STARTTLS')
             }
-            if (!obc.cfg.enable_tls) return auth_and_mail_phase() // TLS not enabled
+            if (tls_mode === 'none') return auth_and_mail_phase()
             if (!smtp_properties.tls) return auth_and_mail_phase() // TLS not advertised by remote
 
             if (obtls.cfg === undefined) {
@@ -611,10 +622,6 @@ class HMailItem extends events.EventEmitter {
             }
 
             // TLS is configured and available
-
-            // TLS exclude lists checks for MX host or remote domain
-            if (net_utils.ip_in_list(obtls.cfg.no_tls_hosts, host)) return auth_and_mail_phase()
-            if (net_utils.ip_in_list(obtls.cfg.no_tls_hosts, self.todo.domain)) return auth_and_mail_phase()
 
             // Check Redis and skip for hosts that failed past TLS upgrade
             return obtls.check_tls_nogo(
@@ -725,6 +732,13 @@ class HMailItem extends events.EventEmitter {
             const extc = matches[3]
             const rest = matches[4]
             response.push(rest)
+            if (is_oversized_reply(response)) {
+                self.logerror(`Oversized reply from ${endpoint} to ${command}`)
+                self.mx_errors.push(`${endpoint} oversized reply`)
+                processing_mail = false
+                client_pool.release_client(socket, mx)
+                return self.try_deliver()
+            }
             if (cont !== ' ') return
 
             if (code.match(/^2/)) {
@@ -765,7 +779,7 @@ class HMailItem extends events.EventEmitter {
             } else if (code.match(/^4/)) {
                 authenticating = false
                 if (/^rcpt/.test(command) || command === 'dot_lmtp') {
-                    if (command === 'dot_lmtp') last_recip = ok_recips.shift()
+                    if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
                     // this recipient was rejected
                     reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
                     self.lognotice(`recipient ${last_recip} deferred: ${reason}`)
@@ -779,12 +793,6 @@ class HMailItem extends events.EventEmitter {
                     last_recip.dsn_remote_mta = mx.exchange
 
                     fail_recips.push(last_recip)
-                    if (command === 'dot_lmtp') {
-                        response = []
-                        if (ok_recips.length === 0) {
-                            return finish_processing_mail(false)
-                        }
-                    }
                 } else if (processing_mail) {
                     reason = response.join(' ')
                     for (const rcpt of recipients) {
@@ -815,7 +823,7 @@ class HMailItem extends events.EventEmitter {
                 }
                 reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
                 if (/^rcpt/.test(command) || command === 'dot_lmtp') {
-                    if (command === 'dot_lmtp') last_recip = ok_recips.shift()
+                    if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
                     self.lognotice(`recipient ${last_recip} rejected: ${reason}`)
                     last_recip.reason = reason
 
@@ -827,12 +835,6 @@ class HMailItem extends events.EventEmitter {
                     last_recip.dsn_remote_mta = mx.exchange
 
                     bounce_recips.push(last_recip)
-                    if (command === 'dot_lmtp') {
-                        response = []
-                        if (ok_recips.length === 0) {
-                            return finish_processing_mail(false)
-                        }
-                    }
                 } else {
                     for (const rcpt of recipients) {
                         rcpt.dsn_action = 'failed'
@@ -861,7 +863,7 @@ class HMailItem extends events.EventEmitter {
                     break
                 case 'starttls': {
                     const tls_options = obtls.get_tls_options(mx)
-                    if (self.force_tls) tls_options.rejectUnauthorized = true
+                    if (tls_mode === 'verified') tls_options.rejectUnauthorized = true
 
                     smtp_properties = {}
                     socket.upgrade(tls_options, (authorized, verifyError, cert, cipher) => {
@@ -882,7 +884,7 @@ class HMailItem extends events.EventEmitter {
                         if (cert?.fingerprint) loginfo.fingerprint = cert.fingerprint
                         self.loginfo('secured', loginfo)
 
-                        if (self.force_tls && !authorized) {
+                        if (tls_mode === 'verified' && !authorized) {
                             processing_mail = false
                             socket.end()
                             self.temp_fail('Host failed TLS verification required by configuration.')
@@ -938,12 +940,20 @@ class HMailItem extends events.EventEmitter {
                 case 'dot':
                     finish_processing_mail(true)
                     break
-                case 'dot_lmtp':
-                    if (code.match(/^2/)) lmtp_rcpt_idx++
-                    if (lmtp_rcpt_idx === ok_recips.length) {
-                        finish_processing_mail(true)
+                case 'dot_lmtp': {
+                    // RFC 2033 §4.2: one reply per accepted recipient, in RCPT order
+                    lmtp_rcpt_idx++
+                    if (lmtp_rcpt_idx < ok_recips.length) {
+                        response = []
+                        break
                     }
+                    const rejected = new Set([...fail_recips, ...bounce_recips])
+                    for (let i = ok_recips.length - 1; i >= 0; i--) {
+                        if (rejected.has(ok_recips[i])) ok_recips.splice(i, 1)
+                    }
+                    finish_processing_mail(ok_recips.length > 0)
                     break
+                }
                 case 'quit':
                 case 'rset':
                     client_pool.release_client(socket, mx)
@@ -1411,30 +1421,19 @@ class HMailItem extends events.EventEmitter {
         this.discard()
     }
 
-    get_force_tls(mx) {
-        if (!mx.exchange) return false
-        if (!obtls.cfg.force_tls_hosts) return false
+    // outbound.ini tls (or none for no_tls_hosts), which force_tls_hosts and
+    // todo.force_tls can only raise.
+    get_tls_mode(mx, host = mx.exchange) {
+        const { force_tls_hosts = [], no_tls_hosts = [] } = obtls.cfg ?? {}
+        const listed = (list, names) => names.some((name) => name && net_utils.ip_in_list(list, name))
 
-        if (net_utils.ip_in_list(obtls.cfg.force_tls_hosts, mx.exchange)) {
-            this.logdebug(`Forcing TLS for host ${mx.exchange}`)
-            return true
+        let mode = listed(no_tls_hosts, [host, this.todo.domain]) ? 'none' : tls_socket.get_tls_mode(mx, obc.cfg.tls)
+
+        if (this.todo.force_tls) mode = tls_socket.stricter_tls_mode(mode, 'required')
+        if (listed(force_tls_hosts, [mx.exchange, mx.from_dns, this.todo.domain])) {
+            mode = tls_socket.stricter_tls_mode(mode, 'verified')
         }
-
-        if (mx.from_dns) {
-            // the MX was looked up in DNS and already resolved to IP(s).
-            // This checks the hostname.
-            if (net_utils.ip_in_list(obtls.cfg.force_tls_hosts, mx.from_dns)) {
-                this.logdebug(`Forcing TLS for host ${mx.from_dns}`)
-                return true
-            }
-        }
-
-        if (net_utils.ip_in_list(obtls.cfg.force_tls_hosts, this.todo.domain)) {
-            this.logdebug(`Forcing TLS for domain ${this.todo.domain}`)
-            return true
-        }
-
-        return false
+        return mode
     }
 
     sort_mx(mx_list) {
