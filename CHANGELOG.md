@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.4.4] - 2026-12-01
+
+
 ### [3.4.3] - 2026-12-01
 
 - fix(server): drop root's supplementary groups #3656
@@ -2021,3 +2024,4 @@ config files.
 [3.4.1]: https://github.com/haraka/Haraka/releases/tag/v3.4.1
 [3.4.2]: https://github.com/haraka/Haraka/releases/tag/v3.4.2
 [3.4.3]: https://github.com/haraka/Haraka/releases/tag/v3.4.3
+[3.4.4]: https://github.com/haraka/Haraka/releases/tag/v3.4.4
