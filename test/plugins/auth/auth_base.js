@@ -263,6 +263,36 @@ describe('auth_base', () => {
         })
     })
 
+    describe('check_user rejects line breaks in credentials', () => {
+        beforeEach(_set_up_custom_pwcb_opts)
+
+        for (const [label, credentials] of [
+            ['LF in user', ['x\nadd_user evil@example.com pw', 'pass']],
+            ['CR in user', ['x\radd_user', 'pass']],
+            ['LF in password', ['user', 'pw\nslogin a b']],
+            ['NUL in password', ['user', 'pw\0x']],
+        ]) {
+            it(label, (t, done) => {
+                let checked = false
+                this.plugin.check_plain_passwd = () => {
+                    checked = true
+                }
+                this.plugin.check_user(
+                    (code) => {
+                        assert.equal(code, OK)
+                        assert.equal(checked, false)
+                        assert.deepEqual(this.connection.notes.resp_strings, [[504, 'Invalid AUTH string']])
+                        assert.ok(!this.connection.relaying)
+                        done()
+                    },
+                    this.connection,
+                    credentials,
+                    'PLAIN',
+                )
+            })
+        }
+    })
+
     describe('check_user Authentication-Results', () => {
         beforeEach(() => {
             _set_up_2()

@@ -4,6 +4,11 @@ const net = require('node:net')
 
 const net_utils = require('haraka-net-utils')
 
+// vpopmaild is line-based and splits commands on whitespace, so a credential
+// holding either would inject commands into the (possibly sysadmin) session.
+// eslint-disable-next-line no-control-regex
+const is_protocol_safe = (str) => typeof str === 'string' && !/[\s\x00-\x1f\x7f]/.test(str)
+
 exports.register = function () {
     this.inherits('auth/auth_base')
     this.blankout_password = true
@@ -40,6 +45,11 @@ exports.hook_capabilities = function (next, connection) {
 }
 
 exports.check_plain_passwd = function (connection, user, passwd, cb) {
+    if (!is_protocol_safe(user) || !is_protocol_safe(passwd)) {
+        connection.lognotice(this, 'AUTH rejected: whitespace or control chars in credentials')
+        return cb(false)
+    }
+
     let chunk_count = 0
     let auth_success = false
 
@@ -72,7 +82,7 @@ exports.check_plain_passwd = function (connection, user, passwd, cb) {
 }
 
 exports.get_sock_opts = function (user) {
-    this.sock_opts = {
+    const opts = {
         port: 89,
         host: '127.0.0.1',
         sysadmin: undefined,
@@ -81,19 +91,19 @@ exports.get_sock_opts = function (user) {
     const domain = user.split('@')[1]
     const sect = domain && Object.hasOwn(this.cfg, domain) ? this.cfg[domain] : this.cfg.main
 
-    if (sect.port) this.sock_opts.port = sect.port
-    if (sect.host) this.sock_opts.host = sect.host
-    if (sect.sysadmin) this.sock_opts.sysadmin = sect.sysadmin
+    if (sect.port) opts.port = sect.port
+    if (sect.host) opts.host = sect.host
+    if (sect.sysadmin) opts.sysadmin = sect.sysadmin
 
-    this.logdebug(`sock: ${new net_utils.Endpoint({ host: this.sock_opts.host, port: this.sock_opts.port })}`)
-    return this.sock_opts
+    this.logdebug(`sock: ${new net_utils.Endpoint({ host: opts.host, port: opts.port })}`)
+    return opts
 }
 
 exports.get_vpopmaild_socket = function (user) {
-    this.get_sock_opts(user)
+    const { port, host } = this.get_sock_opts(user)
 
     const socket = new net.Socket()
-    socket.connect(this.sock_opts.port, this.sock_opts.host)
+    socket.connect(port, host)
     socket.setTimeout(300 * 1000)
     socket.setEncoding('utf8')
 
@@ -112,14 +122,20 @@ exports.get_vpopmaild_socket = function (user) {
 }
 
 exports.get_plain_passwd = function (user, connection, cb) {
-    if (!this.get_sock_opts(user).sysadmin) {
+    if (!is_protocol_safe(user)) {
+        this.lognotice('AUTH rejected: whitespace or control chars in username')
+        return cb(null)
+    }
+
+    const { sysadmin } = this.get_sock_opts(user)
+    if (!sysadmin) {
         this.logerror('missing sysadmin credentials')
         return cb(null)
     }
 
     const socket = this.get_vpopmaild_socket(user)
 
-    const sys = this.sock_opts.sysadmin.split(':')
+    const sys = sysadmin.split(':')
     let plain_pass = null
     let chunk_count = 0
 
@@ -154,6 +170,11 @@ exports.get_plain_passwd = function (user, connection, cb) {
                 return // pass might be in the next chunk
             }
             const pass = chunk.match(/clear_text_password\s(\S+)\s/)
+            if (!pass) {
+                this.lognotice('get_plain failed: unparseable clear_text_password')
+                socket.end()
+                return
+            }
             plain_pass = pass[1]
             socket.write('quit\n\r')
         }
