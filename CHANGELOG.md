@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(server): drop root's supplementary groups
+- fix(auth): don't log AUTH credentials
 
 ### [3.4.2] - 2026-11-23
 

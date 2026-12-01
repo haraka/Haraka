@@ -391,6 +391,10 @@ plugins._register_plugin = (plugin) => {
     }
 }
 
+// client lines during an AUTH exchange carry credentials. Marked at dispatch,
+// as the auth plugin clears notes.authenticating before it returns.
+const auth_lines = new WeakSet()
+
 plugins.run_hooks = (hook, object, params) => {
     if (client_disconnected(object) && !is_required_hook(hook)) {
         object.logdebug(`aborting ${hook} hook`)
@@ -413,6 +417,10 @@ plugins.run_hooks = (hook, object, params) => {
         object.saved_hooks_to_run = object.hooks_to_run
     }
     object.hooks_to_run = []
+
+    if (hook === 'unrecognized_command' && object.notes?.authenticating && Array.isArray(params)) {
+        auth_lines.add(params)
+    }
 
     if (plugins.registered_hooks[hook]) {
         for (const item of plugins.registered_hooks[hook]) {
@@ -550,11 +558,16 @@ function log_run_item(item, hook, retval, object, params, msg) {
             hook,
             plugin: item[0].name,
             function: item[1],
-            params: params ? (typeof params === 'string' ? params : params[0]) : '',
+            params: loggable_params(params),
             retval: constants.translate(retval),
             msg: sanitize(msg),
         })
     }
+}
+
+function loggable_params(params) {
+    if (!params || auth_lines.has(params)) return ''
+    return typeof params === 'string' ? params : params[0]
 }
 
 function sanitize(msg) {
