@@ -5,7 +5,6 @@ const dns = require('node:dns')
 const os = require('node:os')
 
 // npm libs
-const ipaddr = require('ipaddr.js')
 const config = require('haraka-config')
 const constants = require('haraka-constants')
 const net_utils = require('haraka-net-utils')
@@ -142,11 +141,11 @@ class Connection {
         }
 
         const local_addr = self.server.address()
-        self.set('local', 'ip', ipaddr.process(self.client.localAddress || local_addr.address).toString())
+        self.set('local', 'ip', net_utils.normalize_ip(self.client.localAddress || local_addr.address))
         self.set('local', 'port', self.client.localPort || local_addr.port)
         self.results.add({ name: 'local' }, self.local)
 
-        self.set('remote', 'ip', ipaddr.process(ip).toString())
+        self.set('remote', 'ip', net_utils.normalize_ip(ip))
         self.set('remote', 'port', self.client.remotePort)
         self.results.add({ name: 'remote' }, self.remote)
 
