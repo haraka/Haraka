@@ -162,18 +162,23 @@ describe('get_plain_passwd reply parsing', () => {
         const { EventEmitter } = require('node:events')
         const sock = new EventEmitter()
         sock.writes = []
+        // each reply is one TCP data event, or an array of them
+        const send = () => {
+            if (!replies.length) return sock.emit('end')
+            for (const chunk of [replies.shift()].flat()) sock.emit('data', chunk)
+        }
         sock.write = (line) => {
             sock.writes.push(line)
-            setImmediate(() => (replies.length ? sock.emit('data', replies.shift()) : sock.emit('end')))
+            setImmediate(send)
         }
         sock.end = () => setImmediate(() => sock.emit('end'))
-        setImmediate(() => sock.emit('data', replies.shift()))
+        setImmediate(send)
         return sock
     }
 
-    it('does not throw on an unparseable clear_text_password line', (t, done) => {
+    it('fails cleanly when user_info lacks a clear_text_password', (t, done) => {
         this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
-        const sock = fake_vpopmaild(['+OK\r\n', '+OK\r\n', 'clear_text_password'])
+        const sock = fake_vpopmaild(['+OK\r\n', '+OK\r\n', '+OK\r\nclear_text_password\r\n.\r\n'])
         this.plugin.get_vpopmaild_socket = () => sock
         this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
             assert.equal(pw, null)
@@ -188,6 +193,31 @@ describe('get_plain_passwd reply parsing', () => {
         this.plugin.get_vpopmaild_socket = () => sock
         this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
             assert.equal(pw, 's3cret')
+            done()
+        })
+    })
+
+    it('waits for a password line split across data events', (t, done) => {
+        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+        const sock = fake_vpopmaild([
+            '+OK\r\n',
+            '+OK\r\n',
+            ['+OK\r\nname matt\r\nclear_text_password s3', 'cret\r\nquota NOQUOTA\r\n', '.\r\n'],
+        ])
+        this.plugin.get_vpopmaild_socket = () => sock
+        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+            assert.equal(pw, 's3cret')
+            assert.equal(sock.writes.at(-1), 'quit\n\r')
+            done()
+        })
+    })
+
+    it('fails on a user_info -ERR reply', (t, done) => {
+        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+        const sock = fake_vpopmaild(['+OK\r\n', '+OK\r\n', '-ERR 2108 user does not exist\r\n'])
+        this.plugin.get_vpopmaild_socket = () => sock
+        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+            assert.equal(pw, null)
             done()
         })
     })

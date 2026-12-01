@@ -138,6 +138,7 @@ exports.get_plain_passwd = function (user, connection, cb) {
     const sys = sysadmin.split(':')
     let plain_pass = null
     let chunk_count = 0
+    let user_info = ''
 
     socket.on('data', (chunk) => {
         chunk_count++
@@ -161,22 +162,24 @@ exports.get_plain_passwd = function (user, connection, cb) {
             socket.end() // disconnect
         }
         if (chunk_count > 2) {
-            if (/^-ERR/.test(chunk)) {
-                this.lognotice(`get_plain failed: ${chunk}`)
+            if (plain_pass !== null) return
+            user_info += chunk
+            if (/^-ERR/.test(user_info)) {
+                this.lognotice(`get_plain failed: ${user_info}`)
                 socket.end() // disconnect
                 return
             }
-            if (!/clear_text_password/.test(chunk)) {
-                return // pass might be in the next chunk
-            }
-            const pass = chunk.match(/clear_text_password\s(\S+)\s/)
-            if (!pass) {
-                this.lognotice('get_plain failed: unparseable clear_text_password')
-                socket.end()
+            // a TCP chunk can end mid-line, so match only a newline-terminated line
+            const pass = user_info.match(/^clear_text_password[ \t]+(\S+)[ \t]*\r?\n/m)
+            if (pass) {
+                plain_pass = pass[1]
+                socket.write('quit\n\r')
                 return
             }
-            plain_pass = pass[1]
-            socket.write('quit\n\r')
+            if (/^\.\r?$/m.test(user_info)) {
+                this.lognotice('get_plain failed: no clear_text_password in user_info')
+                socket.end()
+            }
         }
     })
     socket.on('end', () => {

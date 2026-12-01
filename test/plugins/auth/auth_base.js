@@ -216,6 +216,30 @@ describe('auth_base', () => {
             )
         })
 
+        for (const [label, plain] of [
+            ['extra NUL field', 'discard\0test\0testpass\0suffix'],
+            ['trailing NUL', 'discard\0test\0testpass\0'],
+            ['missing authzid field', 'test\0testpass'],
+        ]) {
+            it(`rejects ${label}`, (t, done) => {
+                const responses = []
+                this.connection.respond = (code, msg, cb) => {
+                    responses.push(code)
+                    cb()
+                }
+                this.plugin.auth_plain(
+                    (rc) => {
+                        assert.equal(rc, OK)
+                        assert.deepEqual(responses, [504])
+                        assert.equal(this.connection.relaying, false)
+                        done()
+                    },
+                    this.connection,
+                    [utils.base64(plain)],
+                )
+            })
+        }
+
         it('params type=with two line login', (t, done) => {
             this.plugin.auth_plain(
                 (rc) => {
