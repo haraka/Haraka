@@ -4,13 +4,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix(server): drop root's supplementary groups
-- fix(auth): don't log AUTH credentials
-- fix: bound pipelined commands and unread replies
+### [3.4.3] - 2026-12-01
+
+- fix(server): drop root's supplementary groups #3656
+- fix(auth): don't log AUTH credentials #3657
+- fix: bound pipelined commands and unread replies #3658
 - fix(connection): no busy loop on early talker
-- fix(auth): reject CR/LF/NUL in AUTH credentials
+- fix(auth): reject CR/LF/NUL in AUTH credentials #3659
 - fix(auth_vpopmaild): block command injection
-- fix: don't crash on IPv6 zone IDs with - or .
+- fix: don't crash on IPv6 zone IDs with - or . #3660
 
 ### [3.4.2] - 2026-11-23
 
@@ -2018,3 +2020,4 @@ config files.
 [3.4.0]: https://github.com/haraka/Haraka/releases/tag/v3.4.0
 [3.4.1]: https://github.com/haraka/Haraka/releases/tag/v3.4.1
 [3.4.2]: https://github.com/haraka/Haraka/releases/tag/v3.4.2
+[3.4.3]: https://github.com/haraka/Haraka/releases/tag/v3.4.3
