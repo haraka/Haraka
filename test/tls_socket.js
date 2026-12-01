@@ -63,10 +63,19 @@ test('tls_socket', async (t) => {
         const accepted = once(server, 'connection')
         const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
         let peer
+        let socketError
+        socket.on('error', (err) => (socketError = err))
         try {
             await once(socket, 'connect')
             ;[peer] = await accepted
-            socket.write(Buffer.alloc(16 * 1024 * 1024))
+            // Kernel send buffers vary by OS (Windows can absorb a single large
+            // write), so keep writing until bytes stay queued past a loop turn.
+            const chunk = Buffer.alloc(1024 * 1024)
+            for (let i = 0; i < 256 && !socket.writableNeedDrain; i++) {
+                socket.write(chunk)
+                await new Promise(setImmediate)
+                assert.ifError(socketError)
+            }
             assert.equal(socket.writableNeedDrain, true)
         } finally {
             socket.destroy()

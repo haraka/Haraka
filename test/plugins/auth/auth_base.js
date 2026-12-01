@@ -216,6 +216,30 @@ describe('auth_base', () => {
             )
         })
 
+        for (const [label, plain] of [
+            ['extra NUL field', 'discard\0test\0testpass\0suffix'],
+            ['trailing NUL', 'discard\0test\0testpass\0'],
+            ['missing authzid field', 'test\0testpass'],
+        ]) {
+            it(`rejects ${label}`, (t, done) => {
+                const responses = []
+                this.connection.respond = (code, msg, cb) => {
+                    responses.push(code)
+                    cb()
+                }
+                this.plugin.auth_plain(
+                    (rc) => {
+                        assert.equal(rc, OK)
+                        assert.deepEqual(responses, [504])
+                        assert.equal(this.connection.relaying, false)
+                        done()
+                    },
+                    this.connection,
+                    [utils.base64(plain)],
+                )
+            })
+        }
+
         it('params type=with two line login', (t, done) => {
             this.plugin.auth_plain(
                 (rc) => {
@@ -261,6 +285,36 @@ describe('auth_base', () => {
                 'PLAIN',
             )
         })
+    })
+
+    describe('check_user rejects line breaks in credentials', () => {
+        beforeEach(_set_up_custom_pwcb_opts)
+
+        for (const [label, credentials] of [
+            ['LF in user', ['x\nadd_user evil@example.com pw', 'pass']],
+            ['CR in user', ['x\radd_user', 'pass']],
+            ['LF in password', ['user', 'pw\nslogin a b']],
+            ['NUL in password', ['user', 'pw\0x']],
+        ]) {
+            it(label, (t, done) => {
+                let checked = false
+                this.plugin.check_plain_passwd = () => {
+                    checked = true
+                }
+                this.plugin.check_user(
+                    (code) => {
+                        assert.equal(code, OK)
+                        assert.equal(checked, false)
+                        assert.deepEqual(this.connection.notes.resp_strings, [[504, 'Invalid AUTH string']])
+                        assert.ok(!this.connection.relaying)
+                        done()
+                    },
+                    this.connection,
+                    credentials,
+                    'PLAIN',
+                )
+            })
+        }
     })
 
     describe('check_user Authentication-Results', () => {

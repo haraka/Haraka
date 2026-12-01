@@ -84,7 +84,11 @@ exports.check_cram_md5_passwd = function (connection, user, passwd, cb) {
 exports.check_user = function (next, connection, credentials, method) {
     const plugin = this
     connection.notes.authenticating = false
-    if (!(credentials[0] && credentials[1])) {
+    const [user, passwd] = credentials
+    // Extra fields mean extra NULs in a PLAIN response (RFC 4616 allows exactly
+    // authzid, authcid, passwd). RFC 4616 permits CR/LF in credentials; reject
+    // them anyway because plugins relay credentials to line-based backends.
+    if (credentials.length !== 2 || !(user && passwd) || /[\r\n\0]/.test(`${user}${passwd}`)) {
         connection.respond(504, 'Invalid AUTH string', () => {
             connection.reset_transaction(() => next(OK))
         })
