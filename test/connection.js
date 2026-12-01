@@ -2,6 +2,7 @@
 
 const { describe, it, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
+const { Duplex } = require('node:stream')
 
 const constants = require('haraka-constants')
 const DSN = require('haraka-dsn')
@@ -1274,6 +1275,95 @@ describe('connection', () => {
 
             conn._process_data()
             assert.equal(deepest, 1, 'each reply unwinds before the next command runs')
+        })
+    })
+
+    describe('pipelining backlog', () => {
+        const states = constants.connection.state
+        const plugins = require('../plugins')
+        beforeEach(setUp)
+
+        // a socket whose writes complete only on release(), as when the peer is not reading
+        const connectSlowReader = () => {
+            const pending = []
+            let written = ''
+            const client = new Duplex({
+                read() {},
+                write(chunk, _enc, cb) {
+                    written += chunk
+                    pending.push(cb)
+                },
+            })
+            Object.assign(client, {
+                remoteAddress: '192.0.2.1',
+                remotePort: 2525,
+                localAddress: '192.0.2.2',
+                localPort: 25,
+            })
+            const run_hooks = plugins.run_hooks
+            plugins.run_hooks = () => {} // skip the connect hooks
+            let conn
+            try {
+                conn = connection.createConnection(client, makeServer(), Server.cfg)
+            } finally {
+                plugins.run_hooks = run_hooks
+            }
+            conn.state = states.CMD
+            conn.esmtp = true
+            return {
+                conn,
+                client,
+                replies: () => written.split('\r\n').length - 1,
+                release() {
+                    while (pending.length) pending.shift()()
+                },
+            }
+        }
+
+        it('stops answering a client that does not read its replies', async () => {
+            const { conn, client } = connectSlowReader()
+            const chunk = Buffer.from('HELP\r\n'.repeat(10000))
+            for (let i = 0; i < 8; i++) {
+                conn.process_data(chunk)
+                await new Promise(setImmediate)
+            }
+            assert.ok(client.writableLength < 2 * client.writableHighWaterMark, 'unread replies bounded')
+            assert.equal(conn.state, states.CMD, 'still connected')
+            assert.ok(conn.current_data.length, 'later commands held')
+        })
+
+        it('answers the held commands once the client reads', async () => {
+            const { conn, replies, release } = connectSlowReader()
+            conn.process_data(Buffer.from('HELP\r\n'.repeat(10000)))
+            for (let i = 0; i < 1000 && replies() < 10000; i++) {
+                release()
+                await new Promise(setImmediate)
+            }
+            assert.equal(replies(), 10000)
+        })
+
+        it('drops a client that pipelines without limit while a hook runs', () => {
+            const conn = this.connection
+            let destroyed = false
+            conn.client = { ...makeClient(), end() {}, destroy: () => (destroyed = true) }
+            conn.state = states.PAUSE_SMTP
+            conn.esmtp = true
+            const chunk = Buffer.from('RSET\r\n'.repeat(10000))
+            for (let i = 0; i < 64 && conn.state < states.DISCONNECTING; i++) conn.process_data(chunk)
+            assert.ok(conn.state >= states.DISCONNECTING, 'disconnected')
+            assert.ok(destroyed)
+            assert.equal(conn.current_data, null)
+        })
+
+        it('keeps a large pipeline group while a hook runs', () => {
+            const conn = this.connection
+            conn.client = { ...makeClient(), end() {} }
+            conn.state = states.PAUSE_SMTP
+            conn.esmtp = true
+            const group = `MAIL FROM:<a@example.com>\r\n${'RCPT TO:<recipient@example.com>\r\n'.repeat(5000)}DATA\r\n`
+            conn.process_data(Buffer.from(group))
+            assert.equal(conn.state, states.PAUSE_SMTP)
+            assert.equal(conn.current_data.length, group.length)
         })
     })
 

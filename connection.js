@@ -25,6 +25,8 @@ const states = constants.connection.state
 const version = utils.getVersion(__dirname)
 
 const MAX_POST_DATA_BYTES = 8192
+// far above any legitimate pipeline group
+const MAX_PENDING_COMMAND_BYTES = 1024 * 1024
 
 const cfg = config.get('connection.ini', {
     booleans: [
@@ -195,6 +197,10 @@ class Connection {
 
         self.client.on('data', (data) => {
             self.process_data(data)
+        })
+
+        self.client.on('drain', () => {
+            self._process_data()
         })
 
         // SMTPS pre-parser state: proxy means the PROXY line was already consumed;
@@ -397,6 +403,16 @@ class Connection {
             this.current_data = null
             this.disconnect()
         }
+
+        if (
+            this.state !== states.DATA &&
+            this.state !== states.PAUSE_DATA &&
+            this.current_data?.length > MAX_PENDING_COMMAND_BYTES
+        ) {
+            this.loginfo(`dropping ${this.current_data.length}B of unprocessed commands from ${this.remote.ip}`)
+            this.disconnect()
+            this.client.destroy()
+        }
     }
     _process_data() {
         // We *must* detect disconnected connections here as the state
@@ -417,6 +433,8 @@ class Connection {
             if (this.state === states.PAUSE_DATA) {
                 return
             }
+            // answer no more commands until the client reads the queued replies ('drain')
+            if (this.state !== states.DATA && this.client.writableNeedDrain) return
             let this_line = this.current_data.slice(0, offset + 1)
             // Hack: bypass this code to allow HAProxy's PROXY extension
             const proxyStart = this.proxy.allowed && /^PROXY /.test(this_line)

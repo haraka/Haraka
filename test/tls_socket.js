@@ -58,9 +58,17 @@ test('tls_socket', async (t) => {
         })
     })
 
-    await t.test('pluggableStream', async () => {
-        // This is a class inside the file, but not exported.
-        // We can test it via createServer or connect if we mock net.
+    await t.test('pluggableStream reports a full write buffer', async () => {
+        const server = net.createServer((peer) => peer.pause())
+        const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
+        try {
+            await once(socket, 'connect')
+            socket.write(Buffer.alloc(16 * 1024 * 1024))
+            assert.equal(socket.writableNeedDrain, true)
+        } finally {
+            socket.destroy()
+            server.close()
+        }
     })
 
     await t.test('connect', async () => {

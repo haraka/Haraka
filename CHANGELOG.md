@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix(server): drop root's supplementary groups
 - fix(auth): don't log AUTH credentials
+- fix: bound pipelined commands and unread replies
 
 ### [3.4.2] - 2026-11-23
 
