@@ -4,6 +4,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.4.3] - 2026-12-01
+
+#### Fixed
+
+- don't crash on IPv6 zone IDs with - or . (#3660)
+- reject CR/LF/NUL in AUTH credentials (#3659)
+- bound pipelined commands and unread replies (#3658)
+- drop root's supplementary groups (#3656)
+- don't log AUTH credentials (#3657)
+
+
 - fix(server): drop root's supplementary groups
 - fix(auth): don't log AUTH credentials
 - fix: bound pipelined commands and unread replies
@@ -2018,3 +2029,4 @@ config files.
 [3.4.0]: https://github.com/haraka/Haraka/releases/tag/v3.4.0
 [3.4.1]: https://github.com/haraka/Haraka/releases/tag/v3.4.1
 [3.4.2]: https://github.com/haraka/Haraka/releases/tag/v3.4.2
+[3.4.3]: https://github.com/haraka/Haraka/releases/tag/v3.4.3
