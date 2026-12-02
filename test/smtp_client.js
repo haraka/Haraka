@@ -264,10 +264,14 @@ describe('SMTPClient line handler', () => {
         assert.equal(xclientArg, 'EHLO')
     })
 
-    it('carries on as helo when XCLIENT is rejected with 5xx', () => {
+    it('sends EHLO again when XCLIENT is rejected with 5xx', () => {
         client.command = 'xclient'
+        let greetingArg = null
+        client.on('greeting', (cmd) => (greetingArg = cmd))
+        client.on('helo', () => assert.fail('skipped EHLO'))
         client.socket.emit('line', '503 XCLIENT not permitted\r\n')
-        assert.equal(client.command, 'helo')
+        assert.equal(greetingArg, 'EHLO')
+        assert.ok(client.xclient_rejected)
     })
 
     it('calls upgrade on starttls response', () => {
@@ -879,6 +883,20 @@ describe('smtp_client.get_client_plugin', () => {
     it('loads tls_config on the returned client', async () => {
         const client = await getClientPlugin()
         assert.ok(client.tls_options)
+    })
+
+    it('negotiates STARTTLS after the backend rejects XCLIENT', async () => {
+        const client = await getClientPlugin({ host: 'relay.example.com', port: 25, enable_tls: true })
+        const written = []
+        client.socket.write = (data) => written.push(data.trim())
+        const ehlo = ['250-relay', '250-XCLIENT ADDR', '250 STARTTLS']
+        for (const line of ['220 hi', ...ehlo, '550 not permitted', ...ehlo]) {
+            client.socket.emit('line', `${line}\r\n`)
+        }
+        assert.deepEqual(
+            written.map((l) => l.split(' ')[0]),
+            ['EHLO', 'XCLIENT', 'EHLO', 'STARTTLS'],
+        )
     })
 
     it('greeting handler sends EHLO with local.host (no xclient)', async () => {
