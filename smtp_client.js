@@ -133,7 +133,9 @@ class SMTPClient extends events.EventEmitter {
                     client.destroy()
                     break
                 default:
-                    throw new Error(`Unknown command: ${client.command}`)
+                    // a throw here would escape the socket handler and kill the worker
+                    client.emit('error', `${client.uuid}: Unexpected reply to ${client.command}: ${line}`)
+                    client.destroy()
             }
         })
 

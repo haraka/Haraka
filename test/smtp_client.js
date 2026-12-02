@@ -248,9 +248,23 @@ describe('SMTPClient line handler', () => {
         })
     }
 
-    it('throws on unknown command', () => {
+    it('emits error and destroys on a reply to an unknown command', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
         client.command = 'unknown_cmd'
-        assert.throws(() => client.socket.emit('line', '250 OK\r\n'), /Unknown command: unknown_cmd/)
+        assert.doesNotThrow(() => client.socket.emit('line', '250 OK\r\n'))
+        assert.match(errors[0], /Unexpected reply to unknown_cmd/)
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
+    it('survives an unexpected 334 during AUTH LOGIN', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.authenticating = true
+        client.send_command(Buffer.from('user').toString('base64'))
+        assert.doesNotThrow(() => client.socket.emit('line', '334 VGVsbCBtZSBtb3Jl\r\n'))
+        assert.equal(errors.length, 1)
+        assert.equal(client.state, STATE.DESTROYED)
     })
 
     // ── Auth responses ──────────────────────────────────────────────────────
