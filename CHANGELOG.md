@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - chore(pkg): use files allowlist, not .npmignore
 - fix: don't throw on unexpected upstream replies
 - fix: case-insensitive upstream EHLO keywords
+- fix: don't log upstream AUTH credentials
 
 ### [3.4.3] - 2026-12-01
 

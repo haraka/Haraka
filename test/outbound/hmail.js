@@ -116,6 +116,41 @@ describe('outbound/hmail', () => {
             assert.equal(writes.at(-1), `AUTH PLAIN ${Buffer.from('\0u\0p').toString('base64')}\r\n`)
         })
 
+        for (const [auth_type, steps, expected] of [
+            ['plain', [], ['C: AUTH PLAIN [redacted]']],
+            ['login', ['334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6'], ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]']],
+            ['cram-md5', ['334 PDEyMzQ1QGV4YW1wbGUuY29tPg=='], ['C: AUTH CRAM-MD5', 'C: [redacted]']],
+        ]) {
+            it(`keeps AUTH ${auth_type} credentials out of the protocol log`, () => {
+                const logged = []
+                hmail.logprotocol = (msg) => logged.push(msg)
+                const socket = makeSocket()
+                hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' }, domain: 'example.com' }
+                const auth_mx = { ...mx, auth_user: 'alice', auth_pass: 's3cret', auth_type }
+                hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
+                for (const line of ['220 hi', '250-smarthost', '250 AUTH PLAIN LOGIN CRAM-MD5', ...steps]) {
+                    socket.emit('line', `${line}\r\n`)
+                }
+                const sent = logged.filter((l) => l.startsWith('C: '))
+                assert.deepEqual(sent.slice(-expected.length), expected)
+            })
+        }
+
+        it('redacts an AUTH LOGIN credential whose base64 looks like AUTH', () => {
+            const logged = []
+            hmail.logprotocol = (msg) => logged.push(msg)
+            const socket = makeSocket()
+            hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' }, domain: 'example.com' }
+            // base64('iKa') is 'aUth'
+            const auth_mx = { ...mx, auth_user: 'iKa', auth_pass: 'iKa', auth_type: 'login' }
+            hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
+            for (const line of ['220 hi', '250-smarthost', '250 AUTH LOGIN', '334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6']) {
+                socket.emit('line', `${line}\r\n`)
+            }
+            const sent = logged.filter((l) => l.startsWith('C: '))
+            assert.deepEqual(sent.slice(-3), ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]'])
+        })
+
         it('brackets IPv6 hosts in mx_errors', () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)
