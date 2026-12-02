@@ -19,6 +19,7 @@ const utils = require('haraka-utils')
 
 const logger = require('../logger')
 const plugins = require('../plugins')
+const { is_oversized_reply } = require('../smtp_client')
 
 const client_pool = require('./client_pool')
 const _qfile = require('./qfile')
@@ -731,6 +732,13 @@ class HMailItem extends events.EventEmitter {
             const extc = matches[3]
             const rest = matches[4]
             response.push(rest)
+            if (is_oversized_reply(response)) {
+                self.logerror(`Oversized reply from ${endpoint} to ${command}`)
+                self.mx_errors.push(`${endpoint} oversized reply`)
+                processing_mail = false
+                client_pool.release_client(socket, mx)
+                return self.try_deliver()
+            }
             if (cont !== ' ') return
 
             if (code.match(/^2/)) {

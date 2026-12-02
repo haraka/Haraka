@@ -154,6 +154,30 @@ describe('outbound/hmail', () => {
             assert.deepEqual(sent.slice(-3), ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]'])
         })
 
+        it('drops an MX that streams continuation lines', () => {
+            let next_mx = 0
+            hmail.try_deliver = () => next_mx++
+            const socket = makeSocket()
+            hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
+            socket.emit('line', '220 hi\r\n')
+            for (let i = 0; i < 101; i++) socket.emit('line', `250-cap ${i}\r\n`)
+            assert.equal(next_mx, 1)
+            assert.deepEqual(hmail.mx_errors, ['1.2.3.4:25 oversized reply'])
+        })
+
+        it('accepts a multi-line reply under the cap', () => {
+            const writes = []
+            const socket = makeSocket()
+            socket.write = (line) => writes.push(line)
+            hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' } }
+            hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
+            socket.emit('line', '220 hi\r\n')
+            for (let i = 0; i < 99; i++) socket.emit('line', `250-cap ${i}\r\n`)
+            socket.emit('line', '250 OK\r\n')
+            assert.deepEqual(hmail.mx_errors, [])
+            assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
+        })
+
         it('brackets IPv6 hosts in mx_errors', () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)
@@ -411,6 +435,12 @@ describe('outbound/hmail', () => {
                 deferred: ['<r1@example.com>'],
                 bounced: ['<r2@example.com>'],
             })
+        })
+
+        it('does not count per-recipient replies as one oversized reply', async () => {
+            const res = await deliver(101, Array(101).fill('250 ok'))
+            assert.equal(res.delivered.length, 101)
+            assert.equal(res.next_mx, undefined)
         })
 
         it('delivers nobody when every recipient fails', async () => {

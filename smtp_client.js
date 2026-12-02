@@ -17,6 +17,17 @@ const logger = require('./logger')
 const HostPool = net_utils.HostPool
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
+
+// RFC 5321 §4.5.3.1.5 caps a reply line at 512 octets; real multi-line replies
+// (EHLO, verbose 5xx) run to a few dozen lines. A peer that streams
+// continuation lines must not grow the worker's heap without limit.
+const MAX_REPLY_LINES = 100
+const MAX_REPLY_BYTES = 64 * 1024
+
+const is_oversized_reply = (lines) =>
+    lines.length > MAX_REPLY_LINES ||
+    lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
+
 const STATE = {
     IDLE: 1,
     DESTROYED: 4,
@@ -58,6 +69,10 @@ class SMTPClient extends events.EventEmitter {
             const msg = matches[3]
 
             client.response.push(msg)
+            if (is_oversized_reply(client.response)) {
+                client.fail(`${client.uuid}: Oversized reply from upstream server to ${client.loggable_command()}`)
+                return
+            }
             if (cont !== ' ') return
 
             if (client.command === 'auth' || client.authenticating) {
@@ -134,11 +149,8 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('quit')
                     client.destroy()
                     break
-                default: {
-                    // during AUTH LOGIN, command holds the base64 username or password
-                    const command = client.authenticating ? 'AUTH' : client.command
-                    client.fail(`${client.uuid}: Unexpected reply to ${command}: ${line}`)
-                }
+                default:
+                    client.fail(`${client.uuid}: Unexpected reply to ${client.loggable_command()}: ${line}`)
             }
         })
 
@@ -177,6 +189,11 @@ class SMTPClient extends events.EventEmitter {
         client.socket.on('timeout', closed('timed out'))
         client.socket.on('close', closed('closed'))
         client.socket.on('end', closed('ended'))
+    }
+
+    // during AUTH LOGIN, command holds the base64 username or password
+    loggable_command() {
+        return this.authenticating ? 'AUTH' : this.command
     }
 
     // emit('error') with no listener throws, and a throw from the socket's
@@ -278,6 +295,7 @@ class SMTPClient extends events.EventEmitter {
 }
 
 exports.smtp_client = SMTPClient
+exports.is_oversized_reply = is_oversized_reply
 
 // Get a smtp_client for the given attributes.
 // used only in testing
