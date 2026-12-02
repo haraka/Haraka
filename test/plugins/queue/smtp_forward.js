@@ -717,6 +717,14 @@ describe('smtp_forward auth over TLS', () => {
         assert.ok(smtp_client.commands.some((c) => /^AUTH PLAIN/.test(c)))
     })
 
+    it('waits for the EHLO that follows XCLIENT before deciding on AUTH', () => {
+        plugin.auth(cfg({ tls: 'opportunistic' }), connection, smtp_client)
+        smtp_client.command = 'xclient'
+        smtp_client.emit('capabilities')
+        assert.equal(smtp_client.deferred, undefined)
+        assert.equal(smtp_client.commands.length, 0)
+    })
+
     it('sends AUTH over plaintext when tls=none', () => {
         plugin.auth(cfg({ tls: 'none' }), connection, smtp_client)
         smtp_client.emit('capabilities')
@@ -1112,6 +1120,22 @@ describe('smtp_forward get_mx', () => {
             },
             hmail,
             'test1.com',
+        )
+    })
+
+    it('applies the domain tls mode to a queue.next_hop route', (t, done) => {
+        plugin.cfg['test.com'].tls = 'verified'
+        hmail.todo.notes.set('queue.wants', 'smtp_forward')
+        hmail.todo.notes.set('queue.next_hop', 'smtp://1.2.3.4:2555')
+        plugin.get_mx(
+            (code, mx) => {
+                assert.equal(code, OK)
+                assert.equal(mx.exchange, '1.2.3.4')
+                assert.equal(mx.tls, 'verified')
+                done()
+            },
+            hmail,
+            'test.com',
         )
     })
 

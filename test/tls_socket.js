@@ -633,6 +633,25 @@ test('tls_socket', async (t) => {
             assert.equal(peer.issuerCertificate?.subject.CN, 'Haraka Test Intermediate')
         })
 
+        await t.test('a mutual TLS client cert keeps rejectUnauthorized=true', { timeout: 5000 }, async () => {
+            const server = tls.createServer({ key: TEST_KEY, cert: TEST_CERT }, (socket) => socket.end('hi\r\n'))
+            servers.push(server)
+            const port = await listen(server)
+            const origMutualTls = tls_socket.cfg.main.mutual_tls
+            tls_socket.cfg.main.mutual_tls = true
+
+            try {
+                const outcome = await new Promise((resolve) => {
+                    const socket = tls_socket.connect({ host: '127.0.0.1', port })
+                    socket.once('error', (err) => resolve(err.code))
+                    socket.upgrade({ rejectUnauthorized: true }, () => resolve('secured'))
+                })
+                assert.notEqual(outcome, 'secured')
+            } finally {
+                tls_socket.cfg.main.mutual_tls = origMutualTls
+            }
+        })
+
         await t.test('connect presents the mutual TLS client cert on every connection', { timeout: 5000 }, async () => {
             const serverOpts = { key: TEST_KEY, cert: TEST_CERT, requestCert: true, rejectUnauthorized: false }
             const server = tls.createServer(serverOpts, (socket) => {

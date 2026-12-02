@@ -109,11 +109,21 @@ class SMTPClient extends events.EventEmitter {
                 }
             }
 
+            if (client.command === 'starttls' && /^5/.test(code)) {
+                // a TLS failure is transient, never a reason to reject the message
+                client.defer(`STARTTLS refused: ${code} ${client.response.join(' ')}`)
+                return
+            }
+
             if (client.command === 'xclient' && /^5/.test(code)) {
-                // XCLIENT command was rejected (no permission?)
-                // Carry on without XCLIENT
-                client.command = 'helo'
-            } else if (/^[45]/.test(code)) {
+                // carry on without XCLIENT, but EHLO again: going straight to
+                // MAIL would skip STARTTLS
+                client.xclient_rejected = true
+                client.emit('greeting', 'EHLO')
+                return
+            }
+
+            if (/^[45]/.test(code)) {
                 client.emit('bad_code', code, client.response.join(' '))
                 return
             }
@@ -301,7 +311,8 @@ exports.get_client = (server, callback, opts = {}) => {
 // no_tls_hosts lowers to none and force_tls_hosts raises to verified.
 exports.get_tls_mode = (smtp_client, config) => {
     const { no_tls_hosts = [], force_tls_hosts = [] } = smtp_client.tls_options ?? {}
-    const names = [config.host, smtp_client.remote_ip].filter(Boolean)
+    // smtp_client.host, not config.host: forwarding_host_pool picks the backend
+    const names = [smtp_client.host, smtp_client.remote_ip].filter(Boolean)
     const listed = (list) => names.some((name) => net_utils.ip_in_list(list, name))
 
     let mode = tls_socket.get_tls_mode(config, 'none')
@@ -317,7 +328,7 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
     // would leave AUTH to go out in cleartext.
     for (const line in smtp_client.response) {
         if (/^XCLIENT\b/i.test(smtp_client.response[line])) {
-            if (!smtp_client.xclient) {
+            if (!smtp_client.xclient && !smtp_client.xclient_rejected) {
                 smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
                 return
             }

@@ -807,6 +807,7 @@ function connect(conn_options = {}) {
     const socket = new pluggableStream(cryptoSocket)
 
     socket.upgrade = (options, cb2) => {
+        const verify = options.rejectUnauthorized === true
         if (exports.tls_valid) {
             const host = conn_options.host
             if (exports.cfg === undefined) exports.load_tls_ini()
@@ -817,6 +818,8 @@ function connect(conn_options = {}) {
             } else if (exports.cfg.main.mutual_tls) {
                 options = { ...options, ...getCertFor(host) }
             }
+            // the cert config carries the server-side rejectUnauthorized (default false)
+            if (verify) options.rejectUnauthorized = true
         }
 
         let secureContext

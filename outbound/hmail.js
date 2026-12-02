@@ -826,6 +826,10 @@ class HMailItem extends events.EventEmitter {
                     if (requires_tls && !secured) return abandon_mx(`EHLO rejected, tls=${tls_mode} needs STARTTLS`)
                     return send_command('HELO', mx.bind_helo)
                 }
+                if (command === 'starttls') {
+                    if (requires_tls) return abandon_mx(`STARTTLS rejected, tls=${tls_mode}`)
+                    return auth_and_mail_phase()
+                }
                 if (command === 'rset') {
                     // Broken server doesn't accept RSET, terminate the connection
                     return client_pool.release_client(socket, mx)

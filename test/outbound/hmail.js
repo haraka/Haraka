@@ -388,6 +388,22 @@ describe('outbound/hmail', () => {
             assert.equal(next_mx, 0)
         })
 
+        for (const tls of ['required', 'verified']) {
+            it(`${tls}: tries the next MX when STARTTLS is rejected`, () => {
+                hmail.bounce = () => assert.fail('bounced')
+                converse({}, ['220 hi', '250-relay', '250 STARTTLS', '554 no TLS for you'], tls)
+                assert.match(hmail.mx_errors.at(-1), /STARTTLS rejected/)
+                assert.equal(next_mx, 1)
+            })
+        }
+
+        it('opportunistic: continues unencrypted when STARTTLS is rejected', () => {
+            hmail.bounce = () => assert.fail('bounced')
+            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '554 no TLS for you'])
+            assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
+            assert.equal(next_mx, 0)
+        })
+
         it('opportunistic: falls back to HELO when EHLO is rejected', () => {
             converse({}, ['220 hi', '502 no EHLO'])
             assert.equal(writes.at(-1), 'HELO h\r\n')

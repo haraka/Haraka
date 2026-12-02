@@ -14,6 +14,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: send upstream AUTH only over TLS
 - feat(smtp_forward): per-domain tls in outbound
 - fix(outbound): no_tls_hosts matches MX hostname
+- fix: a refused STARTTLS defers, never bounces
+- fix(tls): client cert no longer disables verify
+- fix(smtp_client): EHLO again after XCLIENT refusal
 - fix(outbound): match LMTP replies to recipients
 - fix(auth): random CRAM-MD5 challenge
 - fix(auth): 503 on repeat AUTH or mid-transaction

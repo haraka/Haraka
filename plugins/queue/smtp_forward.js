@@ -211,6 +211,9 @@ exports.auth = function (cfg, connection, smtp_client) {
     smtp_client.on('capabilities', () => {
         connection.loginfo(this, 'capabilities received')
 
+        // XCLIENT was just sent; the EHLO that follows it re-runs this with STARTTLS
+        if (smtp_client.command === 'xclient') return
+
         if ('secured' in smtp_client) {
             connection.loginfo(this, 'secured is pending')
             if (smtp_client.secured === false) {
@@ -378,13 +381,16 @@ exports.get_mx = function (next, hmail, domain) {
     const qw = hmail.todo.notes.get('queue.wants')
     if (qw && !['smtp_forward', 'outbound'].includes(qw)) return next()
 
-    if (qw === 'smtp_forward' && hmail.todo.notes.get('queue.next_hop')) {
-        return next(OK, this.get_mx_next_hop(hmail.todo.notes.get('queue.next_hop')))
-    }
-
     const dom =
-        this.cfg.main.domain_selector === 'mail_from' ? hmail.todo.mail_from.host.toLowerCase() : domain.toLowerCase()
+        this.cfg.main.domain_selector === 'mail_from' ? hmail.todo.mail_from?.host?.toLowerCase() : domain.toLowerCase()
     const cfg = this.route_for(dom)
+    const tls = cfg && tls_socket.get_tls_mode(cfg)
+
+    if (qw === 'smtp_forward' && hmail.todo.notes.get('queue.next_hop')) {
+        const mx = this.get_mx_next_hop(hmail.todo.notes.get('queue.next_hop'))
+        if (tls) mx.tls = tls
+        return next(OK, mx)
+    }
 
     if (cfg === undefined) {
         this.logdebug(`using DNS MX for: ${domain}`)
@@ -405,7 +411,6 @@ exports.get_mx = function (next, hmail, domain) {
         mx[o] = cfg[o]
     }
 
-    const tls = tls_socket.get_tls_mode(cfg)
     if (tls) mx.tls = tls
 
     next(OK, mx)

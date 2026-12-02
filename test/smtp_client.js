@@ -189,6 +189,16 @@ describe('SMTPClient line handler', () => {
         assert.equal(greetingArg, 'HELO')
     })
 
+    it('defers (4xx) when STARTTLS is refused with 5xx', () => {
+        client.command = 'starttls'
+        const bad = []
+        client.on('bad_code', (code, msg) => bad.push([code, msg]))
+        client.socket.emit('line', '554 TLS not available\r\n')
+        assert.equal(bad.length, 1)
+        assert.equal(bad[0][0], '421')
+        assert.match(bad[0][1], /STARTTLS refused: 554/)
+    })
+
     it('emits capabilities on EHLO 2xx then returns if command changed', () => {
         client.command = 'ehlo'
         let capsFired = false
@@ -237,10 +247,14 @@ describe('SMTPClient line handler', () => {
         assert.equal(xclientArg, 'EHLO')
     })
 
-    it('carries on as helo when XCLIENT is rejected with 5xx', () => {
+    it('sends EHLO again when XCLIENT is rejected with 5xx', () => {
         client.command = 'xclient'
+        let greetingArg = null
+        client.on('greeting', (cmd) => (greetingArg = cmd))
+        client.on('helo', () => assert.fail('skipped EHLO'))
         client.socket.emit('line', '503 XCLIENT not permitted\r\n')
-        assert.equal(client.command, 'helo')
+        assert.equal(greetingArg, 'EHLO')
+        assert.ok(client.xclient_rejected)
     })
 
     it('calls upgrade on starttls response', () => {
@@ -668,7 +682,7 @@ describe('smtp_client.get_client', () => {
 
 describe('smtp_client.get_tls_mode', () => {
     const mode = (config, tls_options = {}) =>
-        smtp_client_module.get_tls_mode({ tls_options, remote_ip: '192.0.2.9' }, { host: 'relay', ...config })
+        smtp_client_module.get_tls_mode({ tls_options, host: 'relay', remote_ip: '192.0.2.9' }, config)
 
     it('defaults to none', () => assert.equal(mode({}), 'none'))
 
@@ -687,6 +701,16 @@ describe('smtp_client.get_tls_mode', () => {
     it('no_tls_hosts lowers to none, force_tls_hosts raises to verified', () => {
         assert.equal(mode({ tls: 'required' }, { no_tls_hosts: ['192.0.2.9'] }), 'none')
         assert.equal(mode({ tls: 'none' }, { force_tls_hosts: ['relay'] }), 'verified')
+    })
+
+    it('matches host lists against the backend picked from forwarding_host_pool', () => {
+        const pooled = (tls_options) =>
+            smtp_client_module.get_tls_mode(
+                { tls_options, host: 'pool-b.example', remote_ip: '192.0.2.9' },
+                { tls: 'opportunistic', host: 'default.example' },
+            )
+        assert.equal(pooled({ force_tls_hosts: ['pool-b.example'] }), 'verified')
+        assert.equal(pooled({ no_tls_hosts: ['default.example'] }), 'opportunistic')
     })
 })
 
@@ -883,6 +907,20 @@ describe('smtp_client.get_client_plugin', () => {
     it('loads tls_config on the returned client', async () => {
         const client = await getClientPlugin()
         assert.ok(client.tls_options)
+    })
+
+    it('negotiates STARTTLS after the backend rejects XCLIENT', async () => {
+        const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls: 'opportunistic' })
+        const written = []
+        client.socket.write = (data) => written.push(data.trim())
+        const ehlo = ['250-relay', '250-XCLIENT ADDR', '250 STARTTLS']
+        for (const line of ['220 hi', ...ehlo, '550 not permitted', ...ehlo]) {
+            client.socket.emit('line', `${line}\r\n`)
+        }
+        assert.deepEqual(
+            written.map((l) => l.split(' ')[0]),
+            ['EHLO', 'XCLIENT', 'EHLO', 'STARTTLS'],
+        )
     })
 
     it('greeting handler sends EHLO with local.host (no xclient)', async () => {
