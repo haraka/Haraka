@@ -469,8 +469,14 @@ class HMailItem extends events.EventEmitter {
             if (cmd === 'dot' || cmd === 'dot_lmtp') {
                 line = '.'
             }
+            // Don't leak SASL credentials (AUTH PLAIN <base64>, the AUTH LOGIN
+            // username and password, the CRAM-MD5 response) into protocol logs.
+            const safe =
+                authenticating && cmd.toUpperCase() !== 'AUTH'
+                    ? '[redacted]'
+                    : line.replace(/^(AUTH\s+\S+\s+).+$/i, '$1[redacted]')
             if (authenticating) cmd = 'auth'
-            self.logprotocol(`C: ${line}`)
+            self.logprotocol(`C: ${safe}`)
             socket.write(`${line}\r\n`, 'utf8', (err) => {
                 if (err) {
                     self.logcrit(`Socket write failed unexpectedly: ${err}`)

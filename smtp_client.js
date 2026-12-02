@@ -61,8 +61,9 @@ class SMTPClient extends events.EventEmitter {
             if (cont !== ' ') return
 
             if (client.command === 'auth' || client.authenticating) {
+                // not client.command: during AUTH LOGIN it holds the base64 username or password
                 logger.info(
-                    `SERVER RESPONSE, CLIENT ${client.command}, authenticating=${client.authenticating},code=${code},cont=${cont},msg=${msg}`,
+                    `SERVER RESPONSE, CLIENT AUTH, authenticating=${client.authenticating},code=${code},cont=${cont},msg=${msg}`,
                 )
                 if (
                     /^3/.test(code) &&
@@ -365,9 +366,12 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
     }
 
     smtp_client.on('client_protocol', (line) => {
-        // Don't leak SASL credentials (e.g. AUTH PLAIN <base64>) into
-        // protocol logs.
-        const safe = String(line).replace(/^(AUTH\s+\S+\s+).+$/i, '$1[redacted]')
+        // Don't leak SASL credentials (AUTH PLAIN <base64>, or the bare
+        // AUTH LOGIN username and password lines) into protocol logs.
+        const safe =
+            smtp_client.authenticating && !/^AUTH\s/i.test(line)
+                ? '[redacted]'
+                : String(line).replace(/^(AUTH\s+\S+\s+).+$/i, '$1[redacted]')
         connection.logprotocol(plugin, `C: ${safe}`)
     })
 

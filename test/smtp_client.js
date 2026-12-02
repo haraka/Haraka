@@ -12,6 +12,7 @@ const net_utils = require('haraka-net-utils')
 const message = require('haraka-email-message')
 
 const smtp_client_module = require('../smtp_client')
+const logger = require('../logger')
 const { smtp_client: SMTPClient } = smtp_client_module
 const tls_socket = require('../tls_socket')
 const { Socket } = require('./fixtures/line_socket')
@@ -247,6 +248,17 @@ describe('SMTPClient line handler', () => {
             assert.equal(client.state, STATE.IDLE)
         })
     }
+
+    it('does not log the AUTH LOGIN password at info', (t) => {
+        const password = Buffer.from('s3cret-pass').toString('base64')
+        const logged = []
+        t.mock.method(logger, 'info', (msg) => logged.push(msg))
+        client.authenticating = true
+        client.send_command(password)
+        client.socket.emit('line', '235 2.7.0 Authentication successful\r\n')
+        assert.ok(logged.length > 0)
+        for (const msg of logged) assert.ok(!msg.toLowerCase().includes(password.toLowerCase()), msg)
+    })
 
     it('emits error and destroys on a reply to an unknown command', () => {
         const errors = []
@@ -840,6 +852,16 @@ describe('smtp_client.get_client_plugin', () => {
         assert.equal(logged.length, 1)
         assert.equal(logged[0], 'C: AUTH PLAIN [redacted]')
         assert.ok(!logged[0].includes('AGFsaWNlAHMzY3JldA=='))
+    })
+
+    it('redacts AUTH LOGIN username and password lines from protocol logs', async () => {
+        const client = await getClientPlugin()
+        const logged = []
+        conn.logprotocol = (p, msg) => logged.push(msg)
+        client.authenticating = true
+        client.emit('client_protocol', 'AUTH LOGIN')
+        client.emit('client_protocol', 'czNjcmV0LXBhc3M=')
+        assert.deepEqual(logged, ['C: AUTH LOGIN', 'C: [redacted]'])
     })
 
     it('greeting handler sends EHLO with hello.host when xclient is set', async () => {
