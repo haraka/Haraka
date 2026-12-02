@@ -113,10 +113,14 @@ class SMTPClient extends events.EventEmitter {
             }
 
             if (client.command === 'xclient' && /^5/.test(code)) {
-                // XCLIENT command was rejected (no permission?)
-                // Carry on without XCLIENT
-                client.command = 'helo'
-            } else if (/^[45]/.test(code)) {
+                // carry on without XCLIENT, but EHLO again: going straight to
+                // MAIL would skip STARTTLS
+                client.xclient_rejected = true
+                client.emit('greeting', 'EHLO')
+                return
+            }
+
+            if (/^[45]/.test(code)) {
                 client.emit('bad_code', code, client.response.join(' '))
                 return
             }
@@ -310,7 +314,7 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
     // would leave AUTH to go out in cleartext.
     for (const line in smtp_client.response) {
         if (/^XCLIENT(?:\s|$)/i.test(smtp_client.response[line])) {
-            if (!smtp_client.xclient) {
+            if (!smtp_client.xclient && !smtp_client.xclient_rejected) {
                 smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
                 return
             }
