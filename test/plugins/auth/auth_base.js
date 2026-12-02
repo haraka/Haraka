@@ -664,6 +664,53 @@ describe('auth_base', () => {
         })
     })
 
+    describe('select_auth_method RFC 4954 §4', () => {
+        beforeEach(_set_up)
+
+        const plain = Buffer.from('\0test\0testpass').toString('base64')
+        const auth_plain = (connection, args = `PLAIN ${plain}`) =>
+            new Promise((resolve) => {
+                const replies = []
+                connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN', 'CRAM-MD5']
+                connection.respond = (code, msg, cb) => {
+                    replies.push(code)
+                    cb()
+                }
+                this.plugin.hook_unrecognized_command((rc) => resolve({ rc, replies }), connection, ['AUTH', args])
+            })
+
+        it('rejects a second AUTH after success', async () => {
+            this.connection.notes.auth_user = 'test'
+            assert.deepEqual(await auth_plain(this.connection), { rc: OK, replies: [503] })
+            assert.notEqual(this.connection.relaying, true)
+        })
+
+        it('rejects a second AUTH with an unsupported mechanism', async () => {
+            this.connection.notes.auth_user = 'test'
+            assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: OK, replies: [503] })
+        })
+
+        it('rejects AUTH with an unsupported mechanism during a mail transaction', async () => {
+            this.connection.init_transaction()
+            assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: OK, replies: [503] })
+        })
+
+        it('leaves an unsupported mechanism to the core otherwise', async () => {
+            assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: undefined, replies: [] })
+        })
+
+        it('rejects AUTH during a mail transaction', async () => {
+            this.connection.init_transaction()
+            assert.deepEqual(await auth_plain(this.connection), { rc: OK, replies: [503] })
+            assert.notEqual(this.connection.relaying, true)
+        })
+
+        it('accepts the first AUTH outside a transaction', async () => {
+            assert.deepEqual(await auth_plain(this.connection), { rc: OK, replies: [235] })
+            assert.equal(this.connection.relaying, true)
+        })
+    })
+
     describe('auth_cram_md5 challenge', () => {
         beforeEach(_set_up)
 

@@ -161,6 +161,15 @@ exports.select_auth_method = function (next, connection, method) {
     const split = method.split(/\s+/)
     method = split.shift().toUpperCase()
     if (!connection.notes.allowed_auth_methods) return next()
+
+    // RFC 4954 §4: 503 whatever the mechanism, so check before the method
+    if (connection.notes.auth_user) {
+        return connection.respond(503, '5.5.1 Already authenticated', () => next(OK))
+    }
+    if (connection.transaction) {
+        return connection.respond(503, '5.5.1 AUTH not permitted during a mail transaction', () => next(OK))
+    }
+
     if (!connection.notes.allowed_auth_methods.includes(method)) return next()
 
     if (connection.notes.authenticating) return next(DENYDISCONNECT, 'bad protocol')
