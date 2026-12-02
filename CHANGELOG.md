@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(auth): random CRAM-MD5 challenge
 - chore(pkg): use files allowlist, not .npmignore
 - fix: don't throw on unexpected upstream replies
+- fix: case-insensitive upstream EHLO keywords
 
 ### [3.4.3] - 2026-12-01
 

@@ -497,14 +497,14 @@ class HMailItem extends events.EventEmitter {
                     smtp_properties.smtputf8 = true
                 } else {
                     // Check for SIZE parameter and limit
-                    let matches = r.match(/^SIZE\s+(\d+)$/)
+                    let matches = r.match(/^SIZE\s+(\d+)$/i)
                     if (matches) {
                         smtp_properties.max_size = matches[1]
                     }
                     // Check for AUTH
-                    matches = r.match(/^AUTH\s+(.+)$/)
+                    matches = r.match(/^AUTH\s+(.+)$/i)
                     if (matches) {
-                        smtp_properties.auth = matches[1].split(/\s+/)
+                        smtp_properties.auth = matches[1].toUpperCase().split(/\s+/)
                     }
                 }
             }
