@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: cap multi-line SMTP replies from upstreams
 - fix(outbound): no LMTP re-delivery on a drop
 - fix(smtp_client): re-EHLO on XCLIENT refusal
+- fix(tls): client cert no longer disables verify
 
 ### [3.4.3] - 2026-12-01
 
