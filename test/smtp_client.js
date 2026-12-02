@@ -257,13 +257,16 @@ describe('SMTPClient line handler', () => {
         assert.equal(client.state, STATE.DESTROYED)
     })
 
-    it('survives an unexpected 334 during AUTH LOGIN', () => {
+    it('survives an unexpected 334 during AUTH LOGIN without logging the password', () => {
         const errors = []
         client.on('error', (e) => errors.push(e))
         client.authenticating = true
-        client.send_command(Buffer.from('user').toString('base64'))
+        const password = Buffer.from('s3cret-pass').toString('base64')
+        client.send_command(password)
         assert.doesNotThrow(() => client.socket.emit('line', '334 VGVsbCBtZSBtb3Jl\r\n'))
         assert.equal(errors.length, 1)
+        assert.match(errors[0], /Unexpected reply to AUTH/)
+        assert.ok(!errors[0].includes(password.toLowerCase()), errors[0])
         assert.equal(client.state, STATE.DESTROYED)
     })
 

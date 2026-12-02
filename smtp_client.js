@@ -132,10 +132,13 @@ class SMTPClient extends events.EventEmitter {
                     client.emit('quit')
                     client.destroy()
                     break
-                default:
+                default: {
+                    // during AUTH LOGIN, command holds the base64 username or password
+                    const command = client.authenticating ? 'AUTH' : client.command
                     // a throw here would escape the socket handler and kill the worker
-                    client.emit('error', `${client.uuid}: Unexpected reply to ${client.command}: ${line}`)
+                    client.emit('error', `${client.uuid}: Unexpected reply to ${command}: ${line}`)
                     client.destroy()
+                }
             }
         })
 
