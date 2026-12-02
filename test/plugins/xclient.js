@@ -31,6 +31,36 @@ describe('xclient', () => {
         }
     })
 
+    describe('xclient.hosts', () => {
+        const offered = async (ip) => {
+            this.connection.remote.ip = ip
+            await new Promise((resolve) => this.plugin.hook_capabilities(resolve, this.connection))
+            return this.connection.capabilities.some((c) => c.startsWith('XCLIENT'))
+        }
+
+        const with_hosts = (t, hosts) => {
+            const orig = this.plugin.config.get
+            this.plugin.config.get = () => hosts
+            t.after(() => (this.plugin.config.get = orig))
+        }
+
+        it('allows listed hosts only', async (t) => {
+            with_hosts(t, ['192.0.2.7'])
+            this.plugin.load_xclient_hosts()
+            assert.equal(await offered('192.0.2.7'), true)
+            this.connection.capabilities = []
+            assert.equal(await offered('192.0.2.8'), false)
+        })
+
+        it('does not match inherited object members', async (t) => {
+            with_hosts(t, [])
+            this.plugin.load_xclient_hosts()
+            for (const ip of ['constructor', 'toString', '__proto__']) {
+                assert.equal(await offered(ip), false, ip)
+            }
+        })
+    })
+
     describe('hook_unrecognized_command', () => {
         const callHook = (params) =>
             new Promise((resolve) => {

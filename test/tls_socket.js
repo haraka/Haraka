@@ -56,6 +56,16 @@ test('tls_socket', async (t) => {
             assert.strictEqual(typeof tls_socket.SNICallback, 'function')
             done()
         })
+
+        for (const servername of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+            await t.test(`does not resolve ${servername} to an inherited member`, (t, done) => {
+                tls_socket.SNICallback(servername, (err, ctx) => {
+                    assert.ifError(err)
+                    assert.ok(ctx === undefined || ctx instanceof tls.SecureContext || ctx.context, String(ctx))
+                    done()
+                })
+            })
+        }
     })
 
     await t.test('pluggableStream reports a full write buffer', async () => {
