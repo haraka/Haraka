@@ -19,7 +19,9 @@
   "files": [
     "bin/",
     "config/",
-    "!config/*.pem",
+    "!config/**/*.pem",
+    "!config/**/*.key",
+    "!config/tls/",
     "!config/me",
     "contrib/",
     "docs/",
