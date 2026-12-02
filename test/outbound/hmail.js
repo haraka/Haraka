@@ -136,6 +136,21 @@ describe('outbound/hmail', () => {
             })
         }
 
+        it('redacts an AUTH LOGIN credential whose base64 looks like AUTH', () => {
+            const logged = []
+            hmail.logprotocol = (msg) => logged.push(msg)
+            const socket = makeSocket()
+            hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' }, domain: 'example.com' }
+            // base64('iKa') is 'aUth'
+            const auth_mx = { ...mx, auth_user: 'iKa', auth_pass: 'iKa', auth_type: 'login' }
+            hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
+            for (const line of ['220 hi', '250-smarthost', '250 AUTH LOGIN', '334 VXNlcm5hbWU6', '334 UGFzc3dvcmQ6']) {
+                socket.emit('line', `${line}\r\n`)
+            }
+            const sent = logged.filter((l) => l.startsWith('C: '))
+            assert.deepEqual(sent.slice(-3), ['C: AUTH LOGIN', 'C: [redacted]', 'C: [redacted]'])
+        })
+
         it('brackets IPv6 hosts in mx_errors', () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)

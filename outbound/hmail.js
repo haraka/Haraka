@@ -472,7 +472,7 @@ class HMailItem extends events.EventEmitter {
             // Don't leak SASL credentials (AUTH PLAIN <base64>, the AUTH LOGIN
             // username and password, the CRAM-MD5 response) into protocol logs.
             const safe =
-                authenticating && cmd.toUpperCase() !== 'AUTH'
+                authenticating && !/^AUTH\s/i.test(line)
                     ? '[redacted]'
                     : line.replace(/^(AUTH\s+\S+\s+).+$/i, '$1[redacted]')
             if (authenticating) cmd = 'auth'
