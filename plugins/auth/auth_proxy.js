@@ -4,6 +4,7 @@ const utils = require('haraka-utils')
 const net_utils = require('haraka-net-utils')
 
 const tls_socket = require('../../tls_socket')
+const { is_oversized_reply } = require('../../smtp_client')
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
 
@@ -120,6 +121,11 @@ exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
         const cont = matches[2]
         const rest = matches[3]
         response.push(rest)
+        if (is_oversized_reply(response)) {
+            connection.logerror(self, `oversized reply to ${command} from ${host}`)
+            socket.destroy()
+            return
+        }
         if (cont !== ' ') return
 
         let key

@@ -133,6 +133,51 @@ describe('SMTPClient line handler', () => {
         assert.equal(client.state, STATE.DESTROYED)
     })
 
+    it('emits error and destroys on a reply with too many lines', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.command = 'ehlo'
+        for (let i = 0; i < 101; i++) client.socket.emit('line', `250-line ${i}\r\n`)
+        assert.equal(errors.length, 1)
+        assert.match(errors[0], /Oversized reply/)
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
+    it('emits error and destroys on a reply with too many bytes', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.command = 'ehlo'
+        client.socket.emit('line', `250-${'x'.repeat(64 * 1024 + 1)}\r\n`)
+        assert.match(errors[0], /Oversized reply/)
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
+    it('accepts a multi-line reply at the cap', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.command = 'ehlo'
+        for (let i = 0; i < 99; i++) client.socket.emit('line', `250-line ${i}\r\n`)
+        client.socket.emit('line', '250 last\r\n')
+        assert.deepEqual(errors, [])
+        assert.equal(client.response.length, 100)
+    })
+
+    it('keeps the AUTH LOGIN password out of the oversized reply error', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.authenticating = true
+        const password = Buffer.from('s3cret-pass').toString('base64')
+        client.send_command(password)
+        for (let i = 0; i < 101; i++) client.socket.emit('line', `334-x\r\n`)
+        assert.match(errors[0], /Oversized reply from upstream server to AUTH/)
+        assert.ok(!errors[0].toLowerCase().includes(password.toLowerCase()), errors[0])
+    })
+
+    it('measures the reply cap in UTF-8 bytes, not characters', () => {
+        assert.equal(smtp_client_module.is_oversized_reply(['€'.repeat(30000)]), true)
+        assert.equal(smtp_client_module.is_oversized_reply(['x'.repeat(30000)]), false)
+    })
+
     it('accumulates multi-line responses (continuation marker)', () => {
         client.command = 'ehlo'
         // Send multi-line: first line has '-' continuation
