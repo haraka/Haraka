@@ -248,9 +248,41 @@ describe('SMTPClient line handler', () => {
         })
     }
 
-    it('throws on unknown command', () => {
+    it('emits error and destroys on a reply to an unknown command', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
         client.command = 'unknown_cmd'
-        assert.throws(() => client.socket.emit('line', '250 OK\r\n'), /Unknown command: unknown_cmd/)
+        assert.doesNotThrow(() => client.socket.emit('line', '250 OK\r\n'))
+        assert.match(errors[0], /Unexpected reply to unknown_cmd/)
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
+    it('does not throw on an unexpected reply when nothing listens for error', () => {
+        client.command = 'unknown_cmd'
+        assert.doesNotThrow(() => client.socket.emit('line', '250 OK\r\n'))
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
+    it('ignores replies that arrive after release', () => {
+        client.command = 'unknown_cmd'
+        client.release()
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        assert.doesNotThrow(() => client.socket.emit('line', '250 OK\r\n'))
+        assert.deepEqual(errors, [])
+    })
+
+    it('survives an unexpected 334 during AUTH LOGIN without logging the password', () => {
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        client.authenticating = true
+        const password = Buffer.from('s3cret-pass').toString('base64')
+        client.send_command(password)
+        assert.doesNotThrow(() => client.socket.emit('line', '334 VGVsbCBtZSBtb3Jl\r\n'))
+        assert.equal(errors.length, 1)
+        assert.match(errors[0], /Unexpected reply to AUTH/)
+        assert.ok(!errors[0].includes(password.toLowerCase()), errors[0])
+        assert.equal(client.state, STATE.DESTROYED)
     })
 
     // ── Auth responses ──────────────────────────────────────────────────────
