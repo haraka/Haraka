@@ -56,6 +56,16 @@ test('tls_socket', async (t) => {
             assert.strictEqual(typeof tls_socket.SNICallback, 'function')
             done()
         })
+
+        for (const servername of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+            await t.test(`does not resolve ${servername} to an inherited member`, (t, done) => {
+                tls_socket.SNICallback(servername, (err, ctx) => {
+                    assert.ifError(err)
+                    assert.ok(ctx === undefined || ctx instanceof tls.SecureContext || ctx.context, String(ctx))
+                    done()
+                })
+            })
+        }
     })
 
     await t.test('pluggableStream reports a full write buffer', async () => {
@@ -292,6 +302,58 @@ test('tls_socket', async (t) => {
             } else {
                 tls_socket.certsByHost['client-cert.example'] = originalCertMap.host
             }
+        }
+    })
+
+    await t.test('connect upgrade does not resolve a mutual auth cert name to an inherited member', async () => {
+        const originalNetConnect = net.connect
+        const originalTlsConnect = tls.connect
+        const originalTlsValid = tls_socket.tls_valid
+        const originalCfg = tls_socket.cfg
+        const originalDefault = tls_socket.certsByHost['*']
+
+        const fakeSocket = new EventEmitter()
+        fakeSocket.writable = true
+        fakeSocket.removeAllListeners = EventEmitter.prototype.removeAllListeners
+        fakeSocket.setTimeout = () => {}
+        fakeSocket.setKeepAlive = () => {}
+
+        let capturedOptions
+        net.connect = () => fakeSocket
+        tls.connect = (options) => {
+            capturedOptions = options
+            const clear = new EventEmitter()
+            clear.writable = true
+            clear.getCipher = () => ({ name: 'TLS_AES_256_GCM_SHA384' })
+            clear.getProtocol = () => 'TLSv1.3'
+            clear.getPeerCertificate = () => ({})
+            clear.setTimeout = () => {}
+            clear.setKeepAlive = () => {}
+            process.nextTick(() => clear.emit('secureConnect'))
+            return clear
+        }
+
+        tls_socket.tls_valid = true
+        tls_socket.certsByHost['*'] = { key: TEST_KEY, cert: TEST_CERT }
+
+        try {
+            for (const certName of ['constructor', 'toString', '__proto__']) {
+                tls_socket.cfg = {
+                    mutual_auth_hosts: { 'mx.example.com': certName },
+                    mutual_auth_hosts_exclude: {},
+                    main: { mutual_tls: false },
+                }
+                const socket = tls_socket.connect({ host: 'mx.example.com', port: 25 })
+                await new Promise((resolve) => socket.upgrade({ rejectUnauthorized: false }, resolve))
+                assert.equal(capturedOptions.key, TEST_KEY, certName)
+                assert.equal(capturedOptions.cert, TEST_CERT, certName)
+            }
+        } finally {
+            net.connect = originalNetConnect
+            tls.connect = originalTlsConnect
+            tls_socket.tls_valid = originalTlsValid
+            tls_socket.cfg = originalCfg
+            tls_socket.certsByHost['*'] = originalDefault
         }
     })
 

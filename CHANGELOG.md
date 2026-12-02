@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: no inherited members in SNI/XCLIENT lookups
+
 ### [3.4.3] - 2026-12-01
 
 - fix(server): drop root's supplementary groups #3656

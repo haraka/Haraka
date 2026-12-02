@@ -16,7 +16,8 @@ const Notes = require('haraka-notes')
 const log = require('./logger')
 
 const certsByHost = new Notes()
-const ctxByHost = {}
+// keyed by the client's SNI servername, so no inherited members
+const ctxByHost = Object.create(null)
 let ocsp
 let ocspCache
 
@@ -774,7 +775,7 @@ exports.clientSecureContext = (options) => {
 }
 
 function getCertFor(host) {
-    if (host && certsByHost[host]) return certsByHost[host]
+    if (host && Object.hasOwn(certsByHost, host)) return certsByHost[host]
     return certsByHost['*'] // the default TLS cert
 }
 

@@ -5,7 +5,7 @@ const net = require('node:net')
 
 const utils = require('haraka-utils')
 const DSN = require('haraka-dsn')
-let allowed_hosts = {}
+let allowed_hosts = new Set()
 
 exports.register = function () {
     this.load_xclient_hosts()
@@ -15,15 +15,11 @@ exports.load_xclient_hosts = function () {
     const cfg = this.config.get('xclient.hosts', 'list', () => {
         this.load_xclient_hosts()
     })
-    const ah = {}
-    for (const i in cfg) {
-        ah[cfg[i]] = true
-    }
-    allowed_hosts = ah
+    allowed_hosts = new Set(cfg)
 }
 
 function xclient_allowed(ip) {
-    return !!(ip === '127.0.0.1' || ip === '::1' || allowed_hosts[ip])
+    return ip === '127.0.0.1' || ip === '::1' || allowed_hosts.has(ip)
 }
 
 exports.hook_capabilities = (next, connection) => {
