@@ -966,22 +966,34 @@ describe('server', () => {
             }
         })
 
-        it('receiveAsMaster ignores invalid commands and executes valid ones', () => {
+        it('receiveAsMaster runs an allowlisted command', () => {
+            const originalFlush = this.server.flushQueue
+            const seen = []
+            this.server.flushQueue = (domain) => seen.push(domain)
+            try {
+                this.server.receiveAsMaster('flushQueue', ['example.com'])
+                assert.deepEqual(seen, ['example.com'])
+            } finally {
+                this.server.flushQueue = originalFlush
+            }
+        })
+
+        it('receiveAsMaster refuses everything else on Server without throwing', () => {
             const errors = []
             const originalLogError = this.server.logerror
+            const originalDaemonize = this.server.daemonize
+            let daemonized = false
             this.server.logerror = (msg) => errors.push(msg)
-            this.server._testCommand = (a, b) => {
-                this.server.notes.received = [a, b]
-            }
+            this.server.daemonize = () => (daemonized = true)
             try {
-                this.server.receiveAsMaster('notACommand', [])
-                assert.equal(errors.length > 0, true)
-
-                this.server.receiveAsMaster('_testCommand', ['x', 'y'])
-                assert.deepEqual(this.server.notes.received, ['x', 'y'])
+                for (const cmd of ['notACommand', 'daemonize', 'cfg', 'listeners', '__proto__', 'constructor']) {
+                    assert.doesNotThrow(() => this.server.receiveAsMaster(cmd, []), cmd)
+                }
+                assert.equal(daemonized, false)
+                assert.equal(errors.length, 6)
             } finally {
                 this.server.logerror = originalLogError
-                delete this.server._testCommand
+                this.server.daemonize = originalDaemonize
             }
         })
     })

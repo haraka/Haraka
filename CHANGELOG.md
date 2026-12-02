@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: case-insensitive upstream EHLO keywords
 - fix: don't log upstream AUTH credentials
 - fix(auth): 503 on repeat AUTH or mid-transaction
+- fix(server): allowlist INTERNALCMD commands
 
 ### [3.4.3] - 2026-12-01
 
