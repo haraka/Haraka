@@ -648,6 +648,14 @@ class HMailItem extends events.EventEmitter {
 
         let fp_called = false
 
+        function finish_lmtp() {
+            const rejected = new Set([...fail_recips, ...bounce_recips])
+            for (let i = ok_recips.length - 1; i >= 0; i--) {
+                if (rejected.has(ok_recips[i])) ok_recips.splice(i, 1)
+            }
+            finish_processing_mail(ok_recips.length > 0)
+        }
+
         function finish_processing_mail(success) {
             if (fp_called) {
                 return self.logerror(`finish_processing_mail called multiple times! Stack: ${new Error().stack}`)
@@ -734,6 +742,19 @@ class HMailItem extends events.EventEmitter {
             response.push(rest)
             if (is_oversized_reply(response)) {
                 self.logerror(`Oversized reply from ${endpoint} to ${command}`)
+                if (command === 'dot_lmtp' && lmtp_rcpt_idx > 0) {
+                    // earlier recipients have their final reply: retrying the
+                    // whole message would deliver it to them again
+                    for (const rcpt of ok_recips.slice(lmtp_rcpt_idx)) {
+                        rcpt.reason = 'oversized reply'
+                        rcpt.dsn_action = 'delayed'
+                        rcpt.dsn_smtp_response = 'oversized reply'
+                        rcpt.dsn_remote_mta = mx.exchange
+                        fail_recips.push(rcpt)
+                    }
+                    finish_lmtp()
+                    return client_pool.release_client(socket, mx)
+                }
                 self.mx_errors.push(`${endpoint} oversized reply`)
                 processing_mail = false
                 client_pool.release_client(socket, mx)
@@ -940,20 +961,15 @@ class HMailItem extends events.EventEmitter {
                 case 'dot':
                     finish_processing_mail(true)
                     break
-                case 'dot_lmtp': {
+                case 'dot_lmtp':
                     // RFC 2033 §4.2: one reply per accepted recipient, in RCPT order
                     lmtp_rcpt_idx++
                     if (lmtp_rcpt_idx < ok_recips.length) {
                         response = []
                         break
                     }
-                    const rejected = new Set([...fail_recips, ...bounce_recips])
-                    for (let i = ok_recips.length - 1; i >= 0; i--) {
-                        if (rejected.has(ok_recips[i])) ok_recips.splice(i, 1)
-                    }
-                    finish_processing_mail(ok_recips.length > 0)
+                    finish_lmtp()
                     break
-                }
                 case 'quit':
                 case 'rset':
                     client_pool.release_client(socket, mx)

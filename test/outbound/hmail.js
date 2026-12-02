@@ -443,6 +443,20 @@ describe('outbound/hmail', () => {
             assert.equal(res.next_mx, undefined)
         })
 
+        it('on an oversized reply, keeps earlier outcomes and defers only the rest', async () => {
+            const oversized = Array.from({ length: 101 }, (_, i) => `250-junk ${i}`)
+            assert.deepEqual(await deliver(4, ['250 ok', '550 no such user', ...oversized]), {
+                delivered: ['<r0@example.com>'],
+                bounced: ['<r1@example.com>'],
+                deferred: ['<r2@example.com>', '<r3@example.com>'],
+            })
+        })
+
+        it('tries the next MX on an oversized first reply', async () => {
+            const oversized = Array.from({ length: 101 }, (_, i) => `250-junk ${i}`)
+            assert.deepEqual(await deliver(2, oversized), { next_mx: true })
+        })
+
         it('delivers nobody when every recipient fails', async () => {
             assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {
                 deferred: ['<r0@example.com>'],
