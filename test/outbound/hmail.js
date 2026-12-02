@@ -3,8 +3,11 @@
 const { describe, it, before, beforeEach, afterEach } = require('node:test')
 const assert = require('node:assert')
 const { EventEmitter } = require('node:events')
+const { Readable } = require('node:stream')
 const fs = require('node:fs')
 const path = require('node:path')
+
+const { Address } = require('@haraka/email-address')
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
 const outbound = require('../../outbound')
@@ -341,6 +344,80 @@ describe('outbound/hmail', () => {
         it('tolerates missing params', async () => {
             await hmail.deferred_respond(constants.cont, undefined, undefined)
             assert.equal(logged, `Temp failing ${hmail.filename} for 0 seconds: undefined`)
+        })
+    })
+    describe('LMTP per-recipient replies', () => {
+        let orig_release, result
+
+        beforeEach(() => {
+            orig_release = client_pool.release_client
+            client_pool.release_client = () => {}
+            result = {}
+            for (const l of ['loginfo', 'lognotice', 'logprotocol', 'logdebug', 'logdata', 'logerror']) {
+                hmail[l] = () => {}
+            }
+            hmail.try_deliver = () => (result.next_mx = true)
+            hmail.discard = () => {}
+            hmail.delivered = (ip, port, mode, host, resp, ok) => (result.delivered = ok.map(String))
+            hmail.split_to_new_recipients = (recips, why) => {
+                result[/temporarily/.test(why) ? 'deferred' : 'bounced'] = recips.map(String)
+            }
+            hmail.data_stream = () => Readable.from([])
+        })
+
+        afterEach(() => {
+            client_pool.release_client = orig_release
+        })
+
+        // resolves once Haraka has sent the final dot and the replies are processed
+        const deliver = (count, replies) =>
+            new Promise((resolve) => {
+                const rcpts = Array.from({ length: count }, (_, i) => new Address(`<r${i}@example.com>`))
+                hmail.todo = { rcpt_to: rcpts, mail_from: new Address('<s@example.com>'), domain: 'example.com' }
+                const socket = new EventEmitter()
+                socket.writable = true
+                socket.end = () => {}
+                socket.write = (line) => {
+                    if (line !== '.\r\n') return
+                    setImmediate(() => {
+                        for (const reply of replies) socket.emit('line', `${reply}\r\n`)
+                        resolve(result)
+                    })
+                }
+                const mx = { bind_helo: 'h', exchange: 'lmtp', using_lmtp: true }
+                hmail.try_deliver_host_on_socket(mx, '192.0.2.1', 24, socket)
+                for (const line of ['220 hi', '250 lmtp', '250 ok', ...rcpts.map(() => '250 ok'), '354 go']) {
+                    socket.emit('line', `${line}\r\n`)
+                }
+            })
+
+        it('attributes a failure after a success to the right recipient', async () => {
+            assert.deepEqual(await deliver(2, ['250 ok', '550 no such user']), {
+                delivered: ['<r0@example.com>'],
+                bounced: ['<r1@example.com>'],
+            })
+        })
+
+        it('attributes a failure before a success to the right recipient', async () => {
+            assert.deepEqual(await deliver(2, ['550 no such user', '250 ok']), {
+                delivered: ['<r1@example.com>'],
+                bounced: ['<r0@example.com>'],
+            })
+        })
+
+        it('splits delivered, deferred, and bounced recipients', async () => {
+            assert.deepEqual(await deliver(3, ['250 ok', '452 mailbox full', '550 no such user']), {
+                delivered: ['<r0@example.com>'],
+                deferred: ['<r1@example.com>'],
+                bounced: ['<r2@example.com>'],
+            })
+        })
+
+        it('delivers nobody when every recipient fails', async () => {
+            assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {
+                deferred: ['<r0@example.com>'],
+                bounced: ['<r1@example.com>'],
+            })
         })
     })
 })
