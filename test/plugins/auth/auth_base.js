@@ -664,6 +664,23 @@ describe('auth_base', () => {
         })
     })
 
+    describe('auth_cram_md5 challenge', () => {
+        beforeEach(_set_up)
+
+        it('is unpredictable and unique per attempt', async () => {
+            const tickets = []
+            this.connection.respond = (code, msg, cb) => {
+                tickets.push(Buffer.from(msg, 'base64').toString())
+                cb()
+            }
+            for (let i = 0; i < 2; i++) {
+                await new Promise((resolve) => this.plugin.auth_cram_md5(resolve, this.connection))
+            }
+            for (const ticket of tickets) assert.match(ticket, /^<[0-9a-f]{32}\.[0-9a-f]+@[^>]+>$/)
+            assert.notEqual(tickets[0], tickets[1])
+        })
+    })
+
     describe('hexi', () => {
         beforeEach(_set_up)
 
