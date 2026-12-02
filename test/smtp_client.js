@@ -743,6 +743,13 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
         assert.ok(written.includes('STARTTLS\r\n'))
     })
 
+    it('does not match a longer hyphenated keyword', () => {
+        client.response = ['xclient-ext', 'smtputf8-ext', 'starttls-ext']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { enable_tls: true }, () => {})
+        assert.deepEqual(written, [])
+        assert.ok(!client.smtputf8)
+    })
+
     it('skips STARTTLS when host is in no_tls_hosts ban list', () => {
         client.response = ['STARTTLS']
         // no_tls_hosts is read from tls_options consistently

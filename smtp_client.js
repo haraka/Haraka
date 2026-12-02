@@ -290,18 +290,18 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
     // RFC 5321 §2.4: EHLO keywords are case-insensitive. A missed `starttls`
     // would leave AUTH to go out in cleartext.
     for (const line in smtp_client.response) {
-        if (/^XCLIENT\b/i.test(smtp_client.response[line])) {
+        if (/^XCLIENT(?:\s|$)/i.test(smtp_client.response[line])) {
             if (!smtp_client.xclient) {
                 smtp_client.send_command('XCLIENT', `ADDR=${connection.remote.ip}`)
                 return
             }
         }
 
-        if (/^SMTPUTF8\b/i.test(smtp_client.response[line])) {
+        if (/^SMTPUTF8(?:\s|$)/i.test(smtp_client.response[line])) {
             smtp_client.smtputf8 = true
         }
 
-        if (/^STARTTLS\b/i.test(smtp_client.response[line]) && !secured) {
+        if (/^STARTTLS(?:\s|$)/i.test(smtp_client.response[line]) && !secured) {
             let hostBanned = false
             let serverBanned = false
 
