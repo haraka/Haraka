@@ -771,7 +771,7 @@ class HMailItem extends events.EventEmitter {
             } else if (code.match(/^4/)) {
                 authenticating = false
                 if (/^rcpt/.test(command) || command === 'dot_lmtp') {
-                    if (command === 'dot_lmtp') last_recip = ok_recips.shift()
+                    if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
                     // this recipient was rejected
                     reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
                     self.lognotice(`recipient ${last_recip} deferred: ${reason}`)
@@ -785,12 +785,6 @@ class HMailItem extends events.EventEmitter {
                     last_recip.dsn_remote_mta = mx.exchange
 
                     fail_recips.push(last_recip)
-                    if (command === 'dot_lmtp') {
-                        response = []
-                        if (ok_recips.length === 0) {
-                            return finish_processing_mail(false)
-                        }
-                    }
                 } else if (processing_mail) {
                     reason = response.join(' ')
                     for (const rcpt of recipients) {
@@ -821,7 +815,7 @@ class HMailItem extends events.EventEmitter {
                 }
                 reason = `${code} ${extc ? `${extc} ` : ''}${response.join(' ')}`
                 if (/^rcpt/.test(command) || command === 'dot_lmtp') {
-                    if (command === 'dot_lmtp') last_recip = ok_recips.shift()
+                    if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
                     self.lognotice(`recipient ${last_recip} rejected: ${reason}`)
                     last_recip.reason = reason
 
@@ -833,12 +827,6 @@ class HMailItem extends events.EventEmitter {
                     last_recip.dsn_remote_mta = mx.exchange
 
                     bounce_recips.push(last_recip)
-                    if (command === 'dot_lmtp') {
-                        response = []
-                        if (ok_recips.length === 0) {
-                            return finish_processing_mail(false)
-                        }
-                    }
                 } else {
                     for (const rcpt of recipients) {
                         rcpt.dsn_action = 'failed'
@@ -944,12 +932,20 @@ class HMailItem extends events.EventEmitter {
                 case 'dot':
                     finish_processing_mail(true)
                     break
-                case 'dot_lmtp':
-                    if (code.match(/^2/)) lmtp_rcpt_idx++
-                    if (lmtp_rcpt_idx === ok_recips.length) {
-                        finish_processing_mail(true)
+                case 'dot_lmtp': {
+                    // RFC 2033 §4.2: one reply per accepted recipient, in RCPT order
+                    lmtp_rcpt_idx++
+                    if (lmtp_rcpt_idx < ok_recips.length) {
+                        response = []
+                        break
                     }
+                    const rejected = new Set([...fail_recips, ...bounce_recips])
+                    for (let i = ok_recips.length - 1; i >= 0; i--) {
+                        if (rejected.has(ok_recips[i])) ok_recips.splice(i, 1)
+                    }
+                    finish_processing_mail(ok_recips.length > 0)
                     break
+                }
                 case 'quit':
                 case 'rset':
                     client_pool.release_client(socket, mx)
