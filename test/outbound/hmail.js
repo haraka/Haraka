@@ -282,7 +282,7 @@ describe('outbound/hmail', () => {
 
     describe('TLS modes in an SMTP session', () => {
         const auth = `AUTH PLAIN ${Buffer.from('\0u\0p').toString('base64')}\r\n`
-        let orig_release, orig_tls, orig_obtls_cfg, socket, writes, upgraded, next_mx, temp_failed
+        let orig_release, orig_tls, orig_obtls_cfg, socket, writes, upgraded, next_mx, temp_failed, cert_ok
 
         beforeEach(() => {
             orig_obtls_cfg = hmail.obtls.cfg
@@ -299,16 +299,18 @@ describe('outbound/hmail', () => {
             temp_failed = null
             writes = []
             upgraded = null
-            let secure = false
+            cert_ok = true
+            let encrypted = false
             socket = new EventEmitter()
             socket.writable = true
             socket.write = (line) => writes.push(line)
             socket.end = () => {}
-            socket.isSecure = () => secure
+            socket.isEncrypted = () => encrypted
+            socket.isSecure = () => encrypted && cert_ok
             socket.upgrade = (opts, cb) => {
                 upgraded = opts
-                secure = true
-                cb(true, null, {}, {})
+                encrypted = true
+                cb(cert_ok, null, {}, {})
                 socket.emit('secure')
             }
         })
@@ -361,6 +363,34 @@ describe('outbound/hmail', () => {
         it('verified: upgrades requiring a verified certificate', () => {
             converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead'], 'verified')
             assert.equal(upgraded.rejectUnauthorized, true)
+        })
+
+        it('required: sends MAIL over TLS with an unverified certificate', () => {
+            cert_ok = false
+            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead', '250 relay'], 'required')
+            assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
+            assert.equal(next_mx, 0)
+        })
+
+        for (const tls of ['required', 'verified']) {
+            it(`${tls}: tries the next MX when EHLO is rejected`, () => {
+                converse({}, ['220 hi', '502 no EHLO'], tls)
+                assert.ok(!writes.includes('HELO h\r\n'))
+                assert.match(hmail.mx_errors.at(-1), /EHLO rejected/)
+                assert.equal(next_mx, 1)
+            })
+        }
+
+        it('required: a 4xx to EHLO temp-fails without also trying the next MX', () => {
+            converse({}, ['220 hi', '421 busy'], 'required')
+            assert.equal(writes.at(-1), 'QUIT\r\n')
+            assert.match(temp_failed, /Upstream error: 421/)
+            assert.equal(next_mx, 0)
+        })
+
+        it('opportunistic: falls back to HELO when EHLO is rejected', () => {
+            converse({}, ['220 hi', '502 no EHLO'])
+            assert.equal(writes.at(-1), 'HELO h\r\n')
         })
     })
 
@@ -474,6 +504,11 @@ describe('outbound/hmail', () => {
 
         it('no_tls_hosts lowers to none', () => {
             assert.equal(hmail.get_tls_mode({ exchange: 'mx.example.com' }, '10.0.0.5'), 'none')
+        })
+
+        it('no_tls_hosts matches the MX hostname after DNS resolution', () => {
+            hmail.obtls.cfg.no_tls_hosts.push('plain.example.com')
+            assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', from_dns: 'plain.example.com' }), 'none')
         })
 
         it('todo.force_tls raises to required', () => {

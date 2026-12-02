@@ -13,11 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - feat: tls=none|opportunistic|required|verified
 - fix: send upstream AUTH only over TLS
 - feat(smtp_forward): per-domain tls in outbound
+- fix(outbound): no_tls_hosts matches MX hostname
 - fix(outbound): match LMTP replies to recipients
 - fix(auth): random CRAM-MD5 challenge
 - fix(auth): 503 on repeat AUTH or mid-transaction
 - fix: no inherited members in SNI/XCLIENT lookups
 - fix: don't throw on unexpected upstream replies
+- deps(net-utils): bump to 1.11.3
 
 ### [3.4.3] - 2026-12-01
 

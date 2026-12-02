@@ -672,6 +672,8 @@ exports.get_tls_mode = (section, fallback) => {
     return fallback
 }
 
+exports.is_tls_mandatory = (mode) => mode === 'required' || mode === 'verified'
+
 exports.stricter_tls_mode = (a, b) => (exports.tls_modes.indexOf(a) >= exports.tls_modes.indexOf(b) ? a : b)
 
 exports.get_rejectUnauthorized = (rejectUnauthorized, port, port_list) => {

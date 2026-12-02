@@ -929,6 +929,29 @@ describe('smtp_client.get_client_plugin', () => {
         assert.ok(written.some((l) => /MAIL FROM/.test(l)))
     })
 
+    for (const tls of ['required', 'verified']) {
+        it(`helo handler defers an unencrypted session under tls=${tls} (EHLO rejected, HELO fallback)`, async () => {
+            const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls })
+            const written = []
+            const bad = []
+            client.socket.write = (data) => written.push(data)
+            client.prependListener('bad_code', (code, msg) => bad.push([code, msg]))
+            client.emit('helo')
+            assert.ok(!written.some((l) => /MAIL FROM/.test(l)))
+            assert.equal(bad[0][0], '421')
+            assert.match(bad[0][1], new RegExp(`tls=${tls}`))
+        })
+    }
+
+    it('helo handler sends MAIL FROM on a secured tls=required session', async () => {
+        const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls: 'required' })
+        client.secured = true
+        const written = []
+        client.socket.write = (data) => written.push(data)
+        client.emit('helo')
+        assert.ok(written.some((l) => /MAIL FROM/.test(l)))
+    })
+
     it('helo handler sends MAIL FROM when already authenticated', async () => {
         const c = { host: 'relay.example.com', port: 25, auth: { type: 'plain', user: 'u', pass: 'p' } }
         const client = await getClientPlugin(c)

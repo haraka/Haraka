@@ -345,7 +345,7 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
         }
     }
 
-    if (!secured && (tls_mode === 'required' || tls_mode === 'verified')) {
+    if (!secured && tls_socket.is_tls_mandatory(tls_mode)) {
         smtp_client.defer(`backend did not offer STARTTLS, required by tls=${tls_mode}`)
     }
 }
@@ -420,6 +420,12 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
     })
 
     smtp_client.on('helo', () => {
+        // the EHLO-rejected HELO fallback skips 'capabilities' and its STARTTLS check
+        const tls_mode = exports.get_tls_mode(smtp_client, c)
+        if (!smtp_client.secured && tls_socket.is_tls_mandatory(tls_mode)) {
+            return smtp_client.defer(`backend session is unencrypted, but tls=${tls_mode}`)
+        }
+
         if (!c.auth || smtp_client.authenticated) {
             if (smtp_client.is_dead_sender(plugin, connection)) return
 

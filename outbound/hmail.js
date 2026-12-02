@@ -435,7 +435,7 @@ class HMailItem extends events.EventEmitter {
         const fail_recips = []
         const bounce_recips = []
         const tls_mode = this.get_tls_mode(mx, host)
-        const requires_tls = tls_mode === 'required' || tls_mode === 'verified'
+        const requires_tls = tls_socket.is_tls_mandatory(tls_mode)
         let secured = false
         let authenticating = false
         let authenticated = false
@@ -446,6 +446,8 @@ class HMailItem extends events.EventEmitter {
             enh_status_codes: false,
             auth: [],
         }
+
+        const meets_tls_mode = () => (tls_mode === 'verified' ? socket.isSecure() : socket.isEncrypted())
 
         const send_command = (socket.send_command = (cmd, data) => {
             if (!socket.writable) {
@@ -458,14 +460,16 @@ class HMailItem extends events.EventEmitter {
                 }
                 return
             }
-            if (requires_tls && !['EHLO', 'LHLO', 'STARTTLS'].includes(cmd.toUpperCase()) && !socket.isSecure()) {
+            if (
+                requires_tls &&
+                !['EHLO', 'LHLO', 'STARTTLS', 'QUIT'].includes(cmd.toUpperCase()) &&
+                !meets_tls_mode()
+            ) {
                 // For safety against programming mistakes
                 self.logerror(
                     'Blocking attempt to send unencrypted data to forced TLS socket. This message indicates a programming error in the software.',
                 )
-                processing_mail = false
-                client_pool.release_client(socket, mx)
-                return
+                return abandon_mx(`${cmd} blocked, tls=${tls_mode} session not secured`)
             }
 
             let line = `${cmd}${data ? ` ${data}` : ''}`
@@ -520,16 +524,20 @@ class HMailItem extends events.EventEmitter {
             return `FROM:${rp}${rp_params}`
         }
 
+        function abandon_mx(reason) {
+            self.logerror(`${endpoint}: ${reason}, trying next MX`)
+            self.mx_errors.push(`${endpoint} ${reason}`)
+            processing_mail = false
+            socket.write('QUIT\r\n', 'utf8') // courtesy
+            socket.end()
+            client_pool.release_client(socket, mx)
+            return self.try_deliver()
+        }
+
         function auth_and_mail_phase() {
             if (!authenticated && mx.auth_user && mx.auth_pass) {
                 if (!secured && tls_mode !== 'none') {
-                    self.logerror(`Not sending AUTH credentials to ${endpoint} over an unencrypted connection`)
-                    self.mx_errors.push(`${endpoint} AUTH requires TLS`)
-                    processing_mail = false
-                    socket.write('QUIT\r\n', 'utf8') // courtesy
-                    socket.end()
-                    client_pool.release_client(socket, mx)
-                    return self.try_deliver()
+                    return abandon_mx('AUTH requires TLS')
                 }
 
                 if (!(Array.isArray(smtp_properties.auth) && smtp_properties.auth.length)) {
@@ -814,7 +822,8 @@ class HMailItem extends events.EventEmitter {
             } else if (code.match(/^5/)) {
                 authenticating = false
                 if (command === 'ehlo') {
-                    // EHLO command was rejected; fall-back to HELO
+                    // HELO has no STARTTLS, so it can't satisfy a mandatory TLS mode
+                    if (requires_tls && !secured) return abandon_mx(`EHLO rejected, tls=${tls_mode} needs STARTTLS`)
                     return send_command('HELO', mx.bind_helo)
                 }
                 if (command === 'rset') {
@@ -1427,7 +1436,9 @@ class HMailItem extends events.EventEmitter {
         const { force_tls_hosts = [], no_tls_hosts = [] } = obtls.cfg ?? {}
         const listed = (list, names) => names.some((name) => name && net_utils.ip_in_list(list, name))
 
-        let mode = listed(no_tls_hosts, [host, this.todo.domain]) ? 'none' : tls_socket.get_tls_mode(mx, obc.cfg.tls)
+        let mode = listed(no_tls_hosts, [host, mx.from_dns, this.todo.domain])
+            ? 'none'
+            : tls_socket.get_tls_mode(mx, obc.cfg.tls)
 
         if (this.todo.force_tls) mode = tls_socket.stricter_tls_mode(mode, 'required')
         if (listed(force_tls_hosts, [mx.exchange, mx.from_dns, this.todo.domain])) {
