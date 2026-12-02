@@ -102,6 +102,20 @@ describe('outbound/hmail', () => {
             assert.deepEqual(hmail.mx_errors, ['1.2.3.4:25 socket not writable'])
         })
 
+        it('parses a lower-case AUTH keyword', () => {
+            const writes = []
+            const socket = makeSocket()
+            socket.write = (line) => writes.push(line)
+            hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' }, domain: 'example.com' }
+            const auth_mx = { ...mx, auth_user: 'u', auth_pass: 'p' }
+            hmail.try_deliver_host_on_socket(auth_mx, '127.0.0.1', 25, socket)
+            socket.emit('line', '220 hi\r\n')
+            for (const line of ['250-smarthost', '250-size 1000', '250 auth plain login']) {
+                socket.emit('line', `${line}\r\n`)
+            }
+            assert.equal(writes.at(-1), `AUTH PLAIN ${Buffer.from('\0u\0p').toString('base64')}\r\n`)
+        })
+
         it('brackets IPv6 hosts in mx_errors', () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)

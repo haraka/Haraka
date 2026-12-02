@@ -730,6 +730,26 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
         assert.deepEqual(client.auth_capabilities, ['plain'])
     })
 
+    it('matches EHLO keywords case-insensitively', () => {
+        client.response = ['xclient ADDR']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), {})
+        assert.ok(written.some((l) => /^XCLIENT ADDR=/.test(l)))
+
+        written.length = 0
+        client.response = ['smtputf8', 'auth plain login', 'starttls']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { enable_tls: true }, () => {})
+        assert.ok(client.smtputf8)
+        assert.deepEqual(client.auth_capabilities, ['plain', 'login'])
+        assert.ok(written.includes('STARTTLS\r\n'))
+    })
+
+    it('does not match a longer hyphenated keyword', () => {
+        client.response = ['xclient-ext', 'smtputf8-ext', 'starttls-ext']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { enable_tls: true }, () => {})
+        assert.deepEqual(written, [])
+        assert.ok(!client.smtputf8)
+    })
+
     it('skips STARTTLS when host is in no_tls_hosts ban list', () => {
         client.response = ['STARTTLS']
         // no_tls_hosts is read from tls_options consistently
