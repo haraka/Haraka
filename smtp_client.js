@@ -44,11 +44,12 @@ class SMTPClient extends events.EventEmitter {
         const client = this
 
         client.socket.on('line', (line) => {
+            // release() drops the listeners but a buffered reply can still arrive
+            if (client.state === STATE.DESTROYED) return
             client.emit('server_protocol', line)
             const matches = smtp_regexp.exec(line)
             if (!matches) {
-                client.emit('error', `${client.uuid}: Unrecognized response from upstream server: ${line}`)
-                client.destroy()
+                client.fail(`${client.uuid}: Unrecognized response from upstream server: ${line}`)
                 return
             }
 
@@ -135,9 +136,7 @@ class SMTPClient extends events.EventEmitter {
                 default: {
                     // during AUTH LOGIN, command holds the base64 username or password
                     const command = client.authenticating ? 'AUTH' : client.command
-                    // a throw here would escape the socket handler and kill the worker
-                    client.emit('error', `${client.uuid}: Unexpected reply to ${command}: ${line}`)
-                    client.destroy()
+                    client.fail(`${client.uuid}: Unexpected reply to ${command}: ${line}`)
                 }
             }
         })
@@ -177,6 +176,14 @@ class SMTPClient extends events.EventEmitter {
         client.socket.on('timeout', closed('timed out'))
         client.socket.on('close', closed('closed'))
         client.socket.on('end', closed('ended'))
+    }
+
+    // emit('error') with no listener throws, and a throw from the socket's
+    // line handler kills the worker
+    fail(msg) {
+        if (this.listenerCount('error')) this.emit('error', msg)
+        else logger.error(`[smtp_client] ${msg}`)
+        this.destroy()
     }
 
     load_tls_options(opts = {}) {

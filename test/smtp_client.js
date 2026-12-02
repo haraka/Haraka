@@ -257,6 +257,21 @@ describe('SMTPClient line handler', () => {
         assert.equal(client.state, STATE.DESTROYED)
     })
 
+    it('does not throw on an unexpected reply when nothing listens for error', () => {
+        client.command = 'unknown_cmd'
+        assert.doesNotThrow(() => client.socket.emit('line', '250 OK\r\n'))
+        assert.equal(client.state, STATE.DESTROYED)
+    })
+
+    it('ignores replies that arrive after release', () => {
+        client.command = 'unknown_cmd'
+        client.release()
+        const errors = []
+        client.on('error', (e) => errors.push(e))
+        assert.doesNotThrow(() => client.socket.emit('line', '250 OK\r\n'))
+        assert.deepEqual(errors, [])
+    })
+
     it('survives an unexpected 334 during AUTH LOGIN without logging the password', () => {
         const errors = []
         client.on('error', (e) => errors.push(e))
