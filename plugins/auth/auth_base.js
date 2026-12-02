@@ -30,10 +30,15 @@ exports.hook_capabilities = (next, connection) => {
 exports.get_plain_passwd = (user, connection, cb) => cb()
 
 exports.hook_unrecognized_command = function (next, connection, params) {
-    if (params[0].toUpperCase() === AUTH_COMMAND && params[1]) {
+    const is_auth = params[0].toUpperCase() === AUTH_COMMAND
+    if (is_auth && params[1]) {
         return this.select_auth_method(next, connection, params.slice(1).join(' '))
     }
-    if (!connection.notes.authenticating) return next()
+    if (!connection.notes.authenticating) {
+        // a bare AUTH still gets RFC 4954's 503 after AUTH or mid-transaction
+        if (is_auth) return this.select_auth_method(next, connection, '')
+        return next()
+    }
 
     const am = connection.notes.auth_method
     if (am === AUTH_METHOD_CRAM_MD5 && connection.notes.auth_ticket) {

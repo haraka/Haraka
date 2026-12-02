@@ -695,6 +695,29 @@ describe('auth_base', () => {
             assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: OK, replies: [503] })
         })
 
+        it('rejects a bare AUTH after success', async () => {
+            this.connection.notes.auth_user = 'test'
+            assert.deepEqual(await auth_plain(this.connection, ''), { rc: OK, replies: [503] })
+        })
+
+        it('rejects a bare AUTH during a mail transaction', async () => {
+            this.connection.init_transaction()
+            assert.deepEqual(await auth_plain(this.connection, ''), { rc: OK, replies: [503] })
+        })
+
+        it('leaves a bare AUTH to the core otherwise', async () => {
+            assert.deepEqual(await auth_plain(this.connection, ''), { rc: undefined, replies: [] })
+        })
+
+        it('passes a bare AUTH line mid-exchange to AUTH LOGIN', async () => {
+            const steps = []
+            this.plugin.auth_login = (next, connection, params) => (steps.push(params), next())
+            this.connection.notes.authenticating = true
+            this.connection.notes.auth_method = 'LOGIN'
+            await auth_plain(this.connection, '')
+            assert.deepEqual(steps, [['AUTH', '']])
+        })
+
         it('leaves an unsupported mechanism to the core otherwise', async () => {
             assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: undefined, replies: [] })
         })
