@@ -398,6 +398,7 @@ class HMailItem extends events.EventEmitter {
             if (!processing_mail) return
 
             self.logerror(`Ongoing connection failed to ${endpoint} : ${err}`)
+            if (settle_lmtp(`connection failed: ${err}`)) return
             self.mx_errors.push(`${endpoint} ${err}`)
             processing_mail = false
             client_pool.release_client(socket, mx)
@@ -412,7 +413,8 @@ class HMailItem extends events.EventEmitter {
         socket.once('close', () => {
             if (!processing_mail) return
 
-            self.logerror(`Remote end ${endpoint} closed connection while we were processing mail. Trying next MX.`)
+            self.logerror(`Remote end ${endpoint} closed connection while we were processing mail`)
+            if (settle_lmtp('connection closed')) return
             self.mx_errors.push(`${endpoint} closed connection`)
             processing_mail = false
             client_pool.release_client(socket, mx)
@@ -648,6 +650,23 @@ class HMailItem extends events.EventEmitter {
 
         let fp_called = false
 
+        // Once a recipient has its final LMTP reply, trying the next MX would
+        // deliver the message to it again. Settle the replied recipients and
+        // temp-fail the rest. Before any final reply, the next MX is safe.
+        function settle_lmtp(reason) {
+            if (command !== 'dot_lmtp' || lmtp_rcpt_idx === 0) return false
+            for (const rcpt of ok_recips.slice(lmtp_rcpt_idx)) {
+                rcpt.reason = reason
+                rcpt.dsn_action = 'delayed'
+                rcpt.dsn_smtp_response = reason
+                rcpt.dsn_remote_mta = mx.exchange
+                fail_recips.push(rcpt)
+            }
+            finish_lmtp()
+            client_pool.release_client(socket, mx)
+            return true
+        }
+
         function finish_lmtp() {
             const rejected = new Set([...fail_recips, ...bounce_recips])
             for (let i = ok_recips.length - 1; i >= 0; i--) {
@@ -742,19 +761,7 @@ class HMailItem extends events.EventEmitter {
             response.push(rest)
             if (is_oversized_reply(response)) {
                 self.logerror(`Oversized reply from ${endpoint} to ${command}`)
-                if (command === 'dot_lmtp' && lmtp_rcpt_idx > 0) {
-                    // earlier recipients have their final reply: retrying the
-                    // whole message would deliver it to them again
-                    for (const rcpt of ok_recips.slice(lmtp_rcpt_idx)) {
-                        rcpt.reason = 'oversized reply'
-                        rcpt.dsn_action = 'delayed'
-                        rcpt.dsn_smtp_response = 'oversized reply'
-                        rcpt.dsn_remote_mta = mx.exchange
-                        fail_recips.push(rcpt)
-                    }
-                    finish_lmtp()
-                    return client_pool.release_client(socket, mx)
-                }
+                if (settle_lmtp('oversized reply')) return
                 self.mx_errors.push(`${endpoint} oversized reply`)
                 processing_mail = false
                 client_pool.release_client(socket, mx)
