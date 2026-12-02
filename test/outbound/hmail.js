@@ -394,7 +394,8 @@ describe('outbound/hmail', () => {
         })
 
         // resolves once Haraka has sent the final dot and the replies are processed
-        const deliver = (count, replies) =>
+        // then(socket) runs after the replies, e.g. to drop the connection
+        const deliver = (count, replies, then = () => {}) =>
             new Promise((resolve) => {
                 const rcpts = Array.from({ length: count }, (_, i) => new Address(`<r${i}@example.com>`))
                 hmail.todo = { rcpt_to: rcpts, mail_from: new Address('<s@example.com>'), domain: 'example.com' }
@@ -405,6 +406,7 @@ describe('outbound/hmail', () => {
                     if (line !== '.\r\n') return
                     setImmediate(() => {
                         for (const reply of replies) socket.emit('line', `${reply}\r\n`)
+                        then(socket)
                         resolve(result)
                     })
                 }
@@ -456,6 +458,23 @@ describe('outbound/hmail', () => {
             const oversized = Array.from({ length: 101 }, (_, i) => `250-junk ${i}`)
             assert.deepEqual(await deliver(2, oversized), { next_mx: true })
         })
+
+        for (const [name, drop] of [
+            ['closes', (socket) => socket.emit('close')],
+            ['errors', (socket) => socket.emit('error', new Error('ECONNRESET'))],
+        ]) {
+            it(`when the connection ${name} mid-replies, keeps earlier outcomes and defers only the rest`, async () => {
+                assert.deepEqual(await deliver(3, ['250 ok', '550 no such user'], drop), {
+                    delivered: ['<r0@example.com>'],
+                    bounced: ['<r1@example.com>'],
+                    deferred: ['<r2@example.com>'],
+                })
+            })
+
+            it(`tries the next MX when the connection ${name} before any reply`, async () => {
+                assert.deepEqual(await deliver(2, [], drop), { next_mx: true })
+            })
+        }
 
         it('delivers nobody when every recipient fails', async () => {
             assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(server): allowlist INTERNALCMD commands
 - fix(outbound): match LMTP replies to recipients
 - fix: cap multi-line SMTP replies from upstreams
+- fix(outbound): no LMTP re-delivery on a drop
 
 ### [3.4.3] - 2026-12-01
 
