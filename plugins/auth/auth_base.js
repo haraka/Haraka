@@ -30,10 +30,15 @@ exports.hook_capabilities = (next, connection) => {
 exports.get_plain_passwd = (user, connection, cb) => cb()
 
 exports.hook_unrecognized_command = function (next, connection, params) {
-    if (params[0].toUpperCase() === AUTH_COMMAND && params[1]) {
+    const is_auth = params[0].toUpperCase() === AUTH_COMMAND
+    if (is_auth && params[1]) {
         return this.select_auth_method(next, connection, params.slice(1).join(' '))
     }
-    if (!connection.notes.authenticating) return next()
+    if (!connection.notes.authenticating) {
+        // a bare AUTH still gets RFC 4954's 503 after AUTH or mid-transaction
+        if (is_auth) return this.select_auth_method(next, connection, '')
+        return next()
+    }
 
     const am = connection.notes.auth_method
     if (am === AUTH_METHOD_CRAM_MD5 && connection.notes.auth_ticket) {
@@ -161,6 +166,15 @@ exports.select_auth_method = function (next, connection, method) {
     const split = method.split(/\s+/)
     method = split.shift().toUpperCase()
     if (!connection.notes.allowed_auth_methods) return next()
+
+    // RFC 4954 §4: 503 whatever the mechanism, so check before the method
+    if (connection.notes.auth_user) {
+        return connection.respond(503, '5.5.1 Already authenticated', () => next(OK))
+    }
+    if (connection.transaction) {
+        return connection.respond(503, '5.5.1 AUTH not permitted during a mail transaction', () => next(OK))
+    }
+
     if (!connection.notes.allowed_auth_methods.includes(method)) return next()
 
     if (connection.notes.authenticating) return next(DENYDISCONNECT, 'bad protocol')
