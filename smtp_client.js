@@ -25,7 +25,8 @@ const MAX_REPLY_LINES = 100
 const MAX_REPLY_BYTES = 64 * 1024
 
 const is_oversized_reply = (lines) =>
-    lines.length > MAX_REPLY_LINES || lines.reduce((bytes, line) => bytes + line.length, 0) > MAX_REPLY_BYTES
+    lines.length > MAX_REPLY_LINES ||
+    lines.reduce((bytes, line) => bytes + Buffer.byteLength(line), 0) > MAX_REPLY_BYTES
 const STATE = {
     IDLE: 1,
     DESTROYED: 4,

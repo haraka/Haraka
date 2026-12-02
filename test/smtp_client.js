@@ -151,6 +151,11 @@ describe('SMTPClient line handler', () => {
         assert.equal(client.state, STATE.DESTROYED)
     })
 
+    it('measures the reply cap in UTF-8 bytes, not characters', () => {
+        assert.equal(smtp_client_module.is_oversized_reply(['€'.repeat(30000)]), true)
+        assert.equal(smtp_client_module.is_oversized_reply(['x'.repeat(30000)]), false)
+    })
+
     it('accumulates multi-line responses (continuation marker)', () => {
         client.command = 'ehlo'
         // Send multi-line: first line has '-' continuation
