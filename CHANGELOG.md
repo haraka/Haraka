@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix(security): end DATA at .\r\r\n; reject bare CR in DATA #3682
 - fix(outbound): dot-stuff send_email() stream contents #3682
+- fix(outbound): send_email() honours remove_msgid/remove_date for streams #3684
 
 ### [3.4.4] - 2026-12-02
 

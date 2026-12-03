@@ -448,6 +448,17 @@ describe('outbound', () => {
                 'Subject: x\r\n\r\n..two\r\n',
             )
         })
+
+        for (const kind of ['string', 'stream']) {
+            it(`honours remove_msgid and remove_date for ${kind} contents`, async () => {
+                const msg = 'Message-Id: <old@example.com>\r\nDate: old\r\nSubject: x\r\n\r\nbody\r\n'
+                const contents = kind === 'string' ? msg : Readable.from([Buffer.from(msg)])
+                assert.equal(
+                    await queued_bytes(contents, { remove_msgid: true, remove_date: true }),
+                    'Subject: x\r\n\r\nbody\r\n',
+                )
+            })
+        }
     })
 
     describe('timer_queue', () => {
