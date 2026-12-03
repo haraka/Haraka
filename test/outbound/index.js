@@ -433,6 +433,13 @@ describe('outbound', () => {
             )
         })
 
+        it('keeps an unterminated last line of string contents', async () => {
+            assert.equal(
+                await queued_bytes('Subject: x\r\n\r\nfirst\r\n.last'),
+                'Subject: x\r\n\r\nfirst\r\n..last\r\n',
+            )
+        })
+
         it('ends an unterminated last stream line with CRLF', async () => {
             assert.equal(
                 await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n.last')])),
