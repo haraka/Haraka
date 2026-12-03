@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(outbound): sanitize bounce DSN fields #3687
 - fix(security): close bare-CR DATA smuggling #3682
 - fix(outbound): dot-stuff send_email streams #3682
 - fix(outbound): keep send_email last line #3685
