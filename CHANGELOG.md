@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(outbound): sanitize bounce DSN fields #3687
+- fix(security): close bare-CR DATA smuggling #3682
+- fix(outbound): dot-stuff send_email streams #3682
 - change: require Node 24+
 - dep(ocsp): bump to 2.0.0, promise API
 - fix(tls): don't fail handshake w/o OCSP URL

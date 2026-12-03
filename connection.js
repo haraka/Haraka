@@ -52,6 +52,20 @@ function count_complete_commands(buf) {
     return count
 }
 
+const CRLF = Buffer.from('\r\n')
+
+// Postfix strips every CR before the LF, so it reads .<CR><CR><LF> as end-of-DATA.
+// Collapsing the run makes Haraka agree, and also repairs clients that double the CR
+// (sSMTP + PHP 8 mail()).
+function collapse_trailing_crs(line) {
+    const lf = line.length - 1
+    if (line[lf] !== 0x0a) return line
+    let first_cr = lf
+    while (first_cr > 0 && line[first_cr - 1] === 0x0d) first_cr--
+    if (lf - first_cr <= 1) return line
+    return Buffer.concat([line.subarray(0, first_cr), CRLF])
+}
+
 class Connection {
     constructor(client, server) {
         this.client = client
@@ -1571,7 +1585,7 @@ class Connection {
         }
 
         if (cfg.headers.add_received) {
-            this.accumulate_data(`Received: ${this.received_line()}\r\n`)
+            this.transaction.add_data(Buffer.from(`Received: ${this.received_line()}\r\n`))
         }
         plugins.run_hooks('data', this)
     }
@@ -1612,6 +1626,7 @@ class Connection {
     }
     accumulate_data(line) {
         this.transaction.data_bytes += line.length
+        line = collapse_trailing_crs(line)
 
         // Look for .\r\n
         if (line.length === 3 && line[0] === 0x2e && line[1] === 0x0d && line[2] === 0x0a) {
@@ -1633,6 +1648,17 @@ class Connection {
         if (line[line.length - 1] === 0x0a && line[line.length - 2] !== 0x0d) {
             this.lognotice('Client sent bare line-feed inside DATA')
             this.respond(451, 'Bare line-feed; see https://haraka.github.io/barelf/', () => {
+                this.disconnect()
+            })
+            return
+        }
+
+        // A peer that ends lines on a lone CR reads <CR>.<CRLF> as end-of-DATA, while
+        // Haraka would forward it as content (SMTP smuggling). RFC 5321 §2.3.8.
+        const cr = line.indexOf(0x0d)
+        if (cr !== -1 && cr !== line.length - 2) {
+            this.lognotice('Client sent bare carriage-return inside DATA')
+            this.respond(451, 'Bare carriage-return not allowed', () => {
                 this.disconnect()
             })
             return

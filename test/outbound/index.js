@@ -7,35 +7,7 @@ const path = require('node:path')
 
 const constants = require('haraka-constants')
 
-const lines = [
-    'From: John Johnson <john@example.com>',
-    'To: Jane Johnson <jane@example.com>',
-    "Subject: What's for dinner?",
-    '',
-    "I'm hungry.",
-    '',
-]
-
 describe('outbound', () => {
-    it('converts \\n and \\r\\n line endings to \\r\\n', () => {
-        for (const ending of ['\n', '\r\n']) {
-            let contents = lines.join(ending)
-            let result = ''
-
-            let match
-            const re = /^([^\n]*\n?)/
-            while ((match = re.exec(contents))) {
-                let line = match[1]
-                line = line.replace(/\r?\n?$/, '\r\n')
-                result += line
-                contents = contents.substring(match[1].length)
-                if (contents.length === 0) break
-            }
-
-            assert.deepEqual(lines.join('\r\n'), result)
-        }
-    })
-
     it('log_methods added to HMailItem prototype', () => {
         const levels = ['DATA', 'PROTOCOL', 'DEBUG', 'INFO', 'NOTICE', 'WARN', 'ERROR', 'CRIT', 'ALERT', 'EMERG']
         // Load via outbound/index to avoid circular-dep boot-order issue
@@ -389,6 +361,70 @@ describe('outbound', () => {
                 outbound.delivery_queue.push = originalPush
                 delete process.env.HARAKA_TEST_DIR
             }
+        })
+    })
+
+    // hmail sends the queue file to the MX unchanged, so an unstuffed '.' line would
+    // end DATA there and smuggle what follows as commands.
+    describe('send_email line framing', () => {
+        const { PassThrough, Readable } = require('node:stream')
+        const outbound = require('../../outbound')
+        const body =
+            'Subject: x\r\n\r\none\r\n.\r\nMAIL FROM:<forged@example.com>\r\n.\r\r\nlf only\n..two\r\nthree\r\r\n'
+
+        const queued_bytes = (contents, options) =>
+            new Promise((resolve) => {
+                const original = outbound.send_trans_email
+                outbound.send_trans_email = (txn) => {
+                    outbound.send_trans_email = original
+                    const out = new PassThrough()
+                    const chunks = []
+                    out.on('data', (c) => chunks.push(c))
+                    out.on('end', () => resolve(Buffer.concat(chunks).toString()))
+                    txn.message_stream.pipe(out, { dot_stuffed: false })
+                }
+                outbound.send_email('a@example.com', 'b@example.com', contents, () => {}, options)
+            })
+
+        const stuffed =
+            'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n..\r\nlf only\r\n...two\r\nthree\r\n'
+
+        it('stuffs dots and collapses CRs in string contents', async () => {
+            assert.equal(await queued_bytes(body), stuffed)
+        })
+
+        it('stuffs dots and collapses CRs in stream contents', async () => {
+            assert.equal(await queued_bytes(Readable.from([Buffer.from(body)])), stuffed)
+        })
+
+        it('stuffs a dot line split across stream chunks', async () => {
+            const chunks = ['Subject: x\r\n\r\none\r', '\n', '.', '\r\r', '\nMAIL FROM:<forged@example.com>\r\n']
+            assert.equal(
+                await queued_bytes(Readable.from(chunks.map((c) => Buffer.from(c)))),
+                'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n',
+            )
+        })
+
+        it('scans a long CR run in linear time', async () => {
+            const start = process.hrtime.bigint()
+            await queued_bytes(`Subject: x\r\n\r\n${'\r'.repeat(200_000)}x\r\n`)
+            assert.ok(process.hrtime.bigint() - start < 1_000_000_000n, 'under 1s')
+        })
+
+        it('ends an unterminated last stream line with CRLF', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n.last')])),
+                'Subject: x\r\n\r\n..last\r\n',
+            )
+        })
+
+        it('leaves dot_stuffed: true stream contents unstuffed, CRs still collapsed', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n..two\r\r\n')]), {
+                    dot_stuffed: true,
+                }),
+                'Subject: x\r\n\r\n..two\r\n',
+            )
         })
     })
 
