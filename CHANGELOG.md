@@ -20,6 +20,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - feat: tls=none|opportunistic|required|verified
 - fix: send upstream AUTH only over TLS
 - fix: a refused STARTTLS never bounces
+- feat(outbound): tls= mode, replacing enable_tls
+- fix(outbound): no_tls_hosts matches MX hostname
+- fix(outbound): mandatory TLS tries the next MX
+- fix(outbound): honor todo.force_tls
+- deps(net-utils): bump to 1.11.3
 
 ### [3.4.3] - 2026-12-01
 

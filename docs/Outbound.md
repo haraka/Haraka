@@ -16,7 +16,7 @@ To flush the temp-fail queue (e.g. after fixing network or DNS), send `SIGHUP` t
 | --- | --- | --- |
 | `disabled` | `false` | Pause outbound delivery while still queuing inbound mail. Reloadable at runtime. |
 | `concurrency_max` | `10000` | Maximum concurrent outbound deliveries **per worker**. Effective total is `concurrency_max × nodes`. |
-| `enable_tls` | `true` | Use opportunistic STARTTLS on outbound. |
+| `tls` | `opportunistic` | STARTTLS policy. See [STARTTLS to other servers](plugins/tls.md#starttls-to-other-servers). |
 | `maxTempFailures` | `13` | Maximum temp-fail retries before the message bounces. Ignored if `temp_fail_intervals` is set. |
 | `temp_fail_intervals` | derived | Comma-separated `<n><unit>[*<count>]` pattern. `1m, 5m*2, 1h*3` → `[60,300,300,3600,3600,3600]` seconds. `none` bounces on first temp-fail. |
 | `always_split` | `false` | Create one queue file per recipient (instead of one per destination domain). Hurts throughput but simplifies bounce handling. |
@@ -31,7 +31,13 @@ TLS configuration is shared with the `tls` plugin (`tls_key.pem`, `tls_cert.pem`
 [outbound]
 ciphers=!DES
 minVersion=TLSv1.2
+; per-host overrides of outbound.ini tls (MX hostname, IP, or recipient domain).
+; force_tls_hosts are delivered with tls=verified; no_tls_hosts with tls=none.
+force_tls_hosts[]=mx.example.com
+no_tls_hosts[]=192.0.2.25
 ```
+
+Both lists win over a `tls` set on the MX by a `get_mx` plugin.
 
 ### outbound.bounce_message
 
@@ -63,7 +69,7 @@ Most outbound hooks pass an `hmail` (HMailItem). You rarely need its methods, bu
 | `notes.outbound_helo` | EHLO domain. **Set via the `get_mx` hook**, not directly. |
 | `queue_time` | When the mail was queued (epoch ms). |
 | `uuid` | Inherited from the source `transaction.uuid`. |
-| `force_tls` | If `true`, defer instead of delivering in plaintext. |
+| `force_tls` | If `true`, defer instead of delivering in plaintext (raises `tls` to at least `required`). |
 
 ## Outbound Hooks
 
@@ -87,8 +93,8 @@ Called just before delivery starts. `next(DELAY, seconds)` defers the attempt.
 
 Parameters: `next, hmail, domain`
 
-Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, or `mx.bind` / `mx.bind_helo`
-to control source address and EHLO.
+Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, `mx.bind` / `mx.bind_helo`
+to control source address and EHLO, or `mx.tls` to override `outbound.ini` `tls` for that MX.
 
 ### deferred
 
@@ -135,6 +141,8 @@ By default the OS routing table chooses the source IP. To pin outbound to a spec
 ## Outbound AUTH
 
 Force AUTH for a domain or smart host by returning an MX with `auth_user` and `auth_pass` set from the `get_mx` hook. If the remote end does not advertise AUTH (or no compatible mechanism is found), delivery proceeds without AUTH and a warning is logged.
+
+Credentials are withheld on an unencrypted session unless `tls` for that host is `none`; Haraka then skips that MX and tries the next. To AUTH to a smart host without TLS on a trusted network, list it in `no_tls_hosts`.
 
 ## Bounce Messages
 

@@ -79,8 +79,10 @@ Example `smtp_forward.ini` `[tls]` section:
     [tls]
     rejectUnauthorized=true
     minVersion=TLSv1.2
-    no_tls_hosts[]=10.0.0.5          ; tls=none for this backend
-    force_tls_hosts[]=relay.example  ; tls=verified for this backend
+    ; tls=none for this backend
+    no_tls_hosts[]=10.0.0.5
+    ; tls=verified for this backend
+    force_tls_hosts[]=relay.example
 
 Per-domain sections take their own `tls` (default `none`). Per-domain TLS cipher/cert overrides are not currently supported.
 
