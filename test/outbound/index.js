@@ -450,6 +450,20 @@ describe('outbound', () => {
             )
         })
 
+        it('keeps byte order when a Buffer chunk follows a split surrogate', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\nhead\uD83D', Buffer.from('X\r\n')])),
+                'Subject: x\r\n\r\nhead\uFFFDX\r\n',
+            )
+        })
+
+        it('holds a split surrogate across an empty chunk', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\n\uD83D', Buffer.alloc(0), '\uDE00\r\n'])),
+                'Subject: x\r\n\r\n\u{1F600}\r\n',
+            )
+        })
+
         it('reads a stream of strings', async () => {
             assert.equal(
                 await queued_bytes(Readable.from(['Subject: x\r\n\r\n', '.one\r\n'])),

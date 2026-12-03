@@ -176,11 +176,18 @@ function stream_line_reader(stream, transaction, dot_stuffed, cb) {
     let high_surrogate = ''
 
     function to_bytes(data) {
-        if (typeof data !== 'string') return data
-        data = high_surrogate + data
+        if (!data.length) return EMPTY
+        const pending = high_surrogate
+        high_surrogate = ''
+        if (typeof data !== 'string') return pending ? Buffer.concat([Buffer.from(pending), data]) : data
+
+        data = pending + data
         const last = data.charCodeAt(data.length - 1)
-        high_surrogate = last >= 0xd800 && last <= 0xdbff ? data.slice(-1) : ''
-        return Buffer.from(high_surrogate ? data.slice(0, -1) : data)
+        if (last >= 0xd800 && last <= 0xdbff) {
+            high_surrogate = data.slice(-1)
+            data = data.slice(0, -1)
+        }
+        return Buffer.from(data)
     }
 
     function process_data(data) {
