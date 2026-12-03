@@ -1006,10 +1006,9 @@ describe('connection', () => {
         })
     })
 
-    // SMTP smuggling, receiver side: the line stream splits on a bare LF, so a strict
-    // CRLF-only peer can forward <LF>.<CRLF> as content while Haraka would read the
-    // '.' as end-of-DATA and the bytes after it as commands.
-    describe('bare line-feed inside DATA', () => {
+    // SMTP smuggling: wherever Haraka and the next hop disagree on what ends a line,
+    // one of them reads a '.' line as end-of-DATA and the bytes after it as commands.
+    describe('bare CR or LF inside DATA', () => {
         beforeEach(setUp)
 
         const enterData = () => {
@@ -1060,6 +1059,34 @@ describe('connection', () => {
             assert.equal(seen.data_done, 1)
             assert.deepEqual(seen.replies, [])
         })
+
+        it('ends DATA at .<CR><CR><LF>, as Postfix does', () => {
+            const seen = enterData()
+            this.connection.process_data(Buffer.from('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n'))
+            assert.equal(seen.data_done, 1)
+            assert.deepEqual(seen.stored, ['body\r\n'], 'the dot line is not stored as content')
+            assert.deepEqual(seen.commands, [], 'the smuggled MAIL FROM never runs')
+        })
+
+        it('collapses doubled CRs before LF to CRLF', () => {
+            const seen = enterData()
+            this.connection.process_data(Buffer.from('one\r\r\n\r\r\r\ntwo\r\n.\r\n'))
+            assert.deepEqual(seen.stored, ['one\r\n', '\r\n', 'two\r\n'])
+            assert.equal(seen.data_done, 1)
+            assert.deepEqual(seen.replies, [])
+        })
+
+        for (const input of ['body\r.\r\n', 'a\rb\r\n', '.\r.\r\n']) {
+            it(`drops the connection on a bare CR: ${JSON.stringify(input)}`, () => {
+                const seen = enterData()
+                this.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n`))
+                assert.equal(seen.data_done, 0)
+                assert.deepEqual(seen.replies, [451])
+                assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
+                assert.deepEqual(seen.commands, [])
+                assert.deepEqual(seen.stored, [], 'the bare-CR line is not stored as content')
+            })
+        }
     })
 
     // GHSA-rp4q-8m6x-c43c receiving side: commands pipelined after end-of-DATA are the

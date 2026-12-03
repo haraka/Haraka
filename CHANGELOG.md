@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(security): end DATA at .\r\r\n; reject bare CR in DATA #3682
+- fix(outbound): dot-stuff send_email() stream contents #3682
+
 ### [3.4.4] - 2026-12-02
 
 - fix: no inherited members in SNI/XCLIENT lookups #3663

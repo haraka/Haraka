@@ -123,12 +123,7 @@ exports.send_email = function (from, to, contents, next, options = {}) {
     if (typeof contents == 'string') {
         let match
         while ((match = utils.line_regexp.exec(contents))) {
-            let line = match[1]
-            line = line.replace(/\r?\n?$/, '\r\n') // make sure it ends in \r\n
-            if (dot_stuffed === false && line.length >= 3 && line.substring(0, 1) === '.') {
-                line = `.${line}`
-            }
-            transaction.add_data(Buffer.from(line))
+            transaction.add_data(queue_line(match[1], dot_stuffed))
             contents = contents.substring(match[1].length)
             if (contents.length === 0) {
                 break
@@ -136,7 +131,7 @@ exports.send_email = function (from, to, contents, next, options = {}) {
         }
     } else {
         // Assume a stream
-        return stream_line_reader(contents, transaction, (err) => {
+        return stream_line_reader(contents, transaction, dot_stuffed, (err) => {
             if (err) {
                 return next(constants.denysoft, `Error from stream line reader: ${err}`)
             }
@@ -158,7 +153,15 @@ exports.send_email = function (from, to, contents, next, options = {}) {
     this.send_trans_email(transaction, next)
 }
 
-function stream_line_reader(stream, transaction, cb) {
+// hmail sends the queue file to the MX byte for byte, so each line must already be in
+// wire form: dot-stuffed, and with a run of CRs before the LF collapsed, as connection.js
+// does for DATA (Postfix strips them all and reads .<CR><CR><LF> as end-of-DATA).
+function queue_line(line, dot_stuffed) {
+    line = line.replace(/\r*\n?$/, '\r\n')
+    return Buffer.from(dot_stuffed || line[0] !== '.' ? line : `.${line}`)
+}
+
+function stream_line_reader(stream, transaction, dot_stuffed, cb) {
     let current_data = ''
     function process_data(data) {
         current_data += data.toString()
@@ -169,13 +172,13 @@ function stream_line_reader(stream, transaction, cb) {
             if (!(current_data.length || this_line.length)) {
                 return
             }
-            transaction.add_data(Buffer.from(this_line))
+            transaction.add_data(queue_line(this_line, dot_stuffed))
         }
     }
 
     function process_end() {
         if (current_data.length) {
-            transaction.add_data(Buffer.from(current_data))
+            transaction.add_data(queue_line(current_data, dot_stuffed))
         }
         current_data = ''
         transaction.message_stream.add_line_end()

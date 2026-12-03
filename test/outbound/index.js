@@ -392,6 +392,64 @@ describe('outbound', () => {
         })
     })
 
+    // hmail sends the queue file to the MX unchanged, so an unstuffed '.' line would
+    // end DATA there and smuggle what follows as commands.
+    describe('send_email line framing', () => {
+        const { PassThrough, Readable } = require('node:stream')
+        const outbound = require('../../outbound')
+        const body =
+            'Subject: x\r\n\r\none\r\n.\r\nMAIL FROM:<forged@example.com>\r\n.\r\r\nlf only\n..two\r\nthree\r\r\n'
+
+        const queued_bytes = (contents, options) =>
+            new Promise((resolve) => {
+                const original = outbound.send_trans_email
+                outbound.send_trans_email = (txn) => {
+                    outbound.send_trans_email = original
+                    const out = new PassThrough()
+                    const chunks = []
+                    out.on('data', (c) => chunks.push(c))
+                    out.on('end', () => resolve(Buffer.concat(chunks).toString()))
+                    txn.message_stream.pipe(out, { dot_stuffed: false })
+                }
+                outbound.send_email('a@example.com', 'b@example.com', contents, () => {}, options)
+            })
+
+        const stuffed =
+            'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n..\r\nlf only\r\n...two\r\nthree\r\n'
+
+        it('stuffs dots and collapses CRs in string contents', async () => {
+            assert.equal(await queued_bytes(body), stuffed)
+        })
+
+        it('stuffs dots and collapses CRs in stream contents', async () => {
+            assert.equal(await queued_bytes(Readable.from([Buffer.from(body)])), stuffed)
+        })
+
+        it('stuffs a dot line split across stream chunks', async () => {
+            const chunks = ['Subject: x\r\n\r\none\r', '\n', '.', '\r\r', '\nMAIL FROM:<forged@example.com>\r\n']
+            assert.equal(
+                await queued_bytes(Readable.from(chunks.map((c) => Buffer.from(c)))),
+                'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n',
+            )
+        })
+
+        it('ends an unterminated last stream line with CRLF', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n.last')])),
+                'Subject: x\r\n\r\n..last\r\n',
+            )
+        })
+
+        it('leaves dot_stuffed: true stream contents unstuffed, CRs still collapsed', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n..two\r\r\n')]), {
+                    dot_stuffed: true,
+                }),
+                'Subject: x\r\n\r\n..two\r\n',
+            )
+        })
+    })
+
     describe('timer_queue', () => {
         let ob_timer_queue
 
