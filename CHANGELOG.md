@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix(outbound): no upstream reply text breaks bounce DSN fields #3687
+- fix(outbound): sanitize bounce DSN fields #3687
 - change: require Node 24+
 - dep(ocsp): bump to 2.0.0, promise API
 - fix(tls): don't fail handshake w/o OCSP URL

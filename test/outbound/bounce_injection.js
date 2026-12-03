@@ -98,6 +98,7 @@ describe('bounce message injection', () => {
     it('keeps upstream reply text out of the delivery-status fields', async () => {
         const hmail = await mockHMailItem()
         const remote = 'x\r.\r\nX-Injected: yes\r\n'
+        Object.defineProperty(hmail.todo.rcpt_to[0], 'address', { value: `victim@example.com${remote}` })
         Object.assign(hmail.todo.rcpt_to[0], {
             dsn_action: `failed${remote}`,
             dsn_status: '5.5.0',
@@ -119,6 +120,7 @@ describe('bounce message injection', () => {
         const status = bounce.slice(bounce.indexOf('message/delivery-status'))
         assert.ok(!/\r(?!\n)/.test(status), 'no bare CR')
         assert.ok(!/^X-Injected:/m.test(status), 'no injected field')
+        assert.match(status, /^Final-Recipient: rfc822;victim@example\.comx \.\s+X-Injected: yes\r$/m)
         assert.match(
             status,
             /^Status: 5\.5\.0 \(500 Unrecognized response from upstream server: x \.\s+X-Injected: yes\s*\)\r$/m,
