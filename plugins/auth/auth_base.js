@@ -258,6 +258,9 @@ exports.auth_cram_md5 = function (next, connection, params) {
 
 exports.hexi = (number) => String(Math.abs(parseInt(number)).toString(16))
 
+// a seam, so tests can hold or fail the TLD list load
+exports.tlds_ready = () => tlds.ready
+
 exports.constrain_sender = function (next, connection, params) {
     // Inheriting plugins declare this in different sections: flat_file uses
     // `+core.constrain_sender`, auth_vpopmaild uses `+main.constrain_sender`.
@@ -274,7 +277,7 @@ exports.constrain_sender = function (next, connection, params) {
     if (!ad || !ed) return next()
 
     // the TLD lists load asynchronously; before then every domain reduces to null
-    tlds.ready.then(
+    this.tlds_ready().then(
         () => {
             // a domain without a public suffix (corp.local) has no organizational
             // domain, and null === null would match any two such domains
