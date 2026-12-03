@@ -216,7 +216,7 @@ connection.
 
 ## STARTTLS to other servers
 
-Outbound (`outbound.ini`), `smtp_forward`, and `smtp_proxy` each take a `tls` setting for the connections Haraka makes to other mail servers:
+Outbound (`outbound.ini`), `smtp_forward`, `smtp_proxy`, and `auth_proxy` each take a `tls` setting for the connections Haraka makes to other mail servers:
 
 | `tls=`          | Behavior                                                                                                            |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -225,9 +225,9 @@ Outbound (`outbound.ini`), `smtp_forward`, and `smtp_proxy` each take a `tls` se
 | `required`      | Defer (4xx) unless STARTTLS succeeds. The certificate is not checked; many SMTP servers' certificates don't verify. |
 | `verified`      | As `required`, and the certificate must also validate.                                                              |
 
-AUTH credentials are sent only on an encrypted session, unless `tls=none`. Where `smtp_forward` and `smtp_proxy` defer, outbound first tries the next MX.
+AUTH credentials are sent only on an encrypted session, unless `tls=none`. Where `smtp_forward` and `smtp_proxy` defer, outbound first tries the next MX. `auth_proxy` tries the next backend, and defaults to `verified`.
 
-Per-host overrides, in `tls.ini` `[outbound]` or the plugin's `[tls]` section, matched against the server's hostname or IP (and for outbound, the recipient domain): `no_tls_hosts` lowers the mode to `none` and `force_tls_hosts` raises it to `verified`. `force_tls_hosts` wins when a host is in both.
+Outbound, `smtp_forward`, and `smtp_proxy` also take per-host overrides, in `tls.ini` `[outbound]` or the plugin's `[tls]` section, matched against the server's hostname or IP (and for outbound, the recipient domain): `no_tls_hosts` lowers the mode to `none` and `force_tls_hosts` raises it to `verified`. `force_tls_hosts` wins when a host is in both.
 
 The deprecated `enable_tls=true` means `opportunistic` and `enable_tls=false` means `none`. `tls` wins when both are set.
 

@@ -141,7 +141,6 @@ describe('auth/auth_proxy', () => {
 
         beforeEach(() => {
             plugin.try_auth_proxy = require('../../../plugins/auth/auth_proxy.js').try_auth_proxy
-            plugin.tls_cfg = { main: {} }
             connection.local.host = 'haraka.test'
             socket = require('../../fixtures/line_socket').connect()
             socket.upgrade = () => socket.emit('secure')
@@ -211,7 +210,51 @@ describe('auth/auth_proxy', () => {
             assert.equal(valid, false)
         })
 
-        it('authenticates without TLS when the backend does not offer STARTTLS', async () => {
+        it('withholds credentials when the backend does not offer STARTTLS', async () => {
+            const valid = await converse([
+                '220 backend ESMTP',
+                'EHLO haraka.test',
+                '250-backend',
+                '250 AUTH PLAIN LOGIN',
+                'QUIT',
+                '221 bye',
+            ])
+            assert.equal(valid, false)
+        })
+
+        for (const [tls, verify] of [
+            [undefined, true],
+            ['verified', true],
+            ['required', false],
+            ['opportunistic', false],
+        ]) {
+            it(`STARTTLS with rejectUnauthorized=${verify} when tls=${tls}`, async () => {
+                if (tls) plugin.config.get = () => ({ main: { tls }, domains: {} })
+                let upgraded
+                socket.upgrade = (opts) => {
+                    upgraded = opts
+                    socket.emit('secure')
+                }
+                const valid = await converse([
+                    '220 backend ESMTP',
+                    'EHLO haraka.test',
+                    '250 STARTTLS',
+                    'STARTTLS',
+                    '220 ready to start TLS',
+                    'EHLO haraka.test',
+                    '250 AUTH PLAIN',
+                    auth_plain,
+                    '235 authenticated',
+                    'QUIT',
+                    '221 bye',
+                ])
+                assert.equal(valid, true)
+                assert.equal(upgraded.rejectUnauthorized, verify)
+            })
+        }
+
+        it('authenticates without TLS when tls=none', async () => {
+            plugin.config.get = () => ({ main: { tls: 'none' }, domains: {} })
             const valid = await converse([
                 '220 backend ESMTP',
                 'EHLO haraka.test',
