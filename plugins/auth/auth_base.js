@@ -261,6 +261,10 @@ exports.hexi = (number) => String(Math.abs(parseInt(number)).toString(16))
 // a seam, so tests can hold or fail the TLD list load
 exports.tlds_ready = () => tlds.ready
 
+// a failed load would otherwise be an unhandled rejection that stops Haraka;
+// constrain_sender answers DENYSOFT for it instead
+tlds.ready.catch(() => {})
+
 exports.constrain_sender = function (next, connection, params) {
     // Inheriting plugins declare this in different sections: flat_file uses
     // `+core.constrain_sender`, auth_vpopmaild uses `+main.constrain_sender`.
