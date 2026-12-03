@@ -4,29 +4,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix: no inherited members in SNI/XCLIENT lookups
-- fix(auth): random CRAM-MD5 challenge
-- chore(pkg): use files allowlist, not .npmignore
-- fix: don't throw on unexpected upstream replies
-- fix: case-insensitive upstream EHLO keywords
-- fix: don't log upstream AUTH credentials
-- fix(auth): 503 on repeat AUTH or mid-transaction
-- fix(server): allowlist INTERNALCMD commands
-- fix(outbound): match LMTP replies to recipients
-- fix: cap multi-line SMTP replies from upstreams
-- fix(outbound): no LMTP re-delivery on a drop
-- fix(smtp_client): re-EHLO on XCLIENT refusal
-- fix(tls): client cert no longer disables verify
-- feat: tls=none|opportunistic|required|verified
-- fix: send upstream AUTH only over TLS
-- fix: a refused STARTTLS never bounces
-- feat(outbound): tls= mode, replacing enable_tls
-- fix(outbound): no_tls_hosts matches MX hostname
-- fix(outbound): mandatory TLS tries the next MX
-- fix(outbound): honor todo.force_tls
-- deps(net-utils): bump to 1.11.3
-- feat(smtp_forward): per-domain tls in outbound
-- fix(auth_proxy): no credentials without TLS
+### [3.4.4] - 2026-12-02
+
+- fix: no inherited members in SNI/XCLIENT lookups #3663
+- fix(auth): random CRAM-MD5 challenge #3664
+- chore(pkg): use files allowlist, not .npmignore #3666
+- fix: don't throw on unexpected upstream replies #3665
+- fix: case-insensitive upstream EHLO keywords #3667
+- fix: don't log upstream AUTH credentials #3668
+- fix(auth): 503 on repeat AUTH or mid-transaction #3669
+- fix(server): allowlist INTERNALCMD commands #3670
+- fix(outbound): match LMTP replies to recipients #3672
+- fix: cap multi-line SMTP replies from upstreams #3671
+- fix(outbound): no LMTP re-delivery on a drop #3673
+- fix(smtp_client): re-EHLO on XCLIENT refusal #3674
+- fix(tls): client cert no longer disables verify #3675
+- feat: tls=none|opportunistic|required|verified #3676
+- fix: send upstream AUTH only over TLS #3676
+- fix: a refused STARTTLS never bounces #3676
+- feat(outbound): tls= mode, replacing enable_tls #3677
+- fix(outbound): no_tls_hosts matches MX hostname #3677
+- fix(outbound): mandatory TLS tries the next MX #3677
+- fix(outbound): honor todo.force_tls #3677
+- deps(net-utils): bump to 1.11.3 #3677
+- feat(smtp_forward): per-domain tls in outbound #3678
+- fix(auth_proxy): no credentials without TLS #3679
 
 ### [3.4.3] - 2026-12-01
 
@@ -2045,3 +2047,4 @@ config files.
 [3.4.1]: https://github.com/haraka/Haraka/releases/tag/v3.4.1
 [3.4.2]: https://github.com/haraka/Haraka/releases/tag/v3.4.2
 [3.4.3]: https://github.com/haraka/Haraka/releases/tag/v3.4.3
+[3.4.4]: https://github.com/haraka/Haraka/releases/tag/v3.4.4
