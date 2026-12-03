@@ -6,6 +6,9 @@ const path = require('node:path')
 const net = require('node:net')
 const tls = require('node:tls')
 const fs = require('node:fs')
+const os = require('node:os')
+const crypto = require('node:crypto')
+const { execFileSync } = require('node:child_process')
 const { EventEmitter, once } = require('node:events')
 const { setTimeout: sleep } = require('node:timers/promises')
 
@@ -736,6 +739,125 @@ test('tls_socket', async (t) => {
             } finally {
                 tls_socket.cfg.main.mutual_tls = origMutualTls
             }
+        })
+    })
+
+    await t.test('addOCSP', async (t) => {
+        const ocsp = require('@haraka/ocsp')
+        const origConfig = tls_socket.config
+        const origCfg = tls_socket.cfg
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-ocsp-'))
+        const file = (name) => path.join(tmp, name)
+        const openssl = (...args) => execFileSync('openssl', args, { stdio: 'pipe' })
+        const der = (name) => new crypto.X509Certificate(fs.readFileSync(file(name))).raw
+        let responder
+        let fetches = 0
+
+        t.before(async () => {
+            openssl(
+                'req',
+                '-x509',
+                '-newkey',
+                'rsa:2048',
+                '-nodes',
+                '-keyout',
+                file('ca.key'),
+                '-out',
+                file('ca.pem'),
+                '-days',
+                '1',
+                '-subj',
+                '/CN=Test CA',
+            )
+            responder = ocsp.Server.create({
+                cert: fs.readFileSync(file('ca.pem')),
+                key: fs.readFileSync(file('ca.key')),
+            })
+            responder.addCert(42, 'good')
+            responder.on('request', () => fetches++)
+            const port = await listen(responder)
+
+            fs.writeFileSync(file('leaf.ext'), `authorityInfoAccess = OCSP;URI:http://127.0.0.1:${port}/\n`)
+            openssl(
+                'req',
+                '-newkey',
+                'rsa:2048',
+                '-nodes',
+                '-keyout',
+                file('leaf.key'),
+                '-out',
+                file('leaf.csr'),
+                '-subj',
+                '/CN=mx.test',
+            )
+            openssl(
+                'x509',
+                '-req',
+                '-in',
+                file('leaf.csr'),
+                '-CA',
+                file('ca.pem'),
+                '-CAkey',
+                file('ca.key'),
+                '-out',
+                file('leaf.pem'),
+                '-days',
+                '1',
+                '-set_serial',
+                '42',
+                '-extfile',
+                file('leaf.ext'),
+            )
+
+            tls_socket.config = Object.create(origConfig, {
+                get: {
+                    value: (name, ...args) => {
+                        const res = origConfig.get(name, ...args)
+                        if (name !== 'tls.ini') return res
+                        return { ...res, main: { ...res.main, requestOCSP: true } }
+                    },
+                },
+            })
+            tls_socket.cfg = undefined
+            tls_socket.load_tls_ini()
+        })
+
+        t.after(async () => {
+            tls_socket.config = origConfig
+            tls_socket.cfg = origCfg
+            responder.closeAllConnections()
+            await new Promise((resolve) => responder.close(resolve))
+            fs.rmSync(tmp, { recursive: true, force: true })
+        })
+
+        const staple = (cert, issuer) => {
+            const server = new EventEmitter()
+            tls_socket.addOCSP(server)
+            return Promise.race([
+                new Promise((resolve) => server.emit('OCSPRequest', cert, issuer, (...args) => resolve(args))),
+                sleep(3000).then(() => assert.fail('OCSPRequest callback was not called')),
+            ])
+        }
+
+        await t.test("staples the responder's answer", async () => {
+            const [err, response] = await staple(der('leaf.pem'), der('ca.pem'))
+            assert.ifError(err)
+            const res = await ocsp.verify({ request: ocsp.request.generate(der('leaf.pem'), der('ca.pem')), response })
+            assert.equal(res.certStatus.type, 'good')
+            assert.equal(fetches, 1)
+        })
+
+        await t.test('staples a repeat from the cache', async () => {
+            const [err, response] = await staple(der('leaf.pem'), der('ca.pem'))
+            assert.ifError(err)
+            assert.ok(Buffer.isBuffer(response))
+            assert.equal(fetches, 1)
+        })
+
+        await t.test('staples nothing for a certificate without an OCSP URL', async () => {
+            const [err, response] = await staple(new crypto.X509Certificate(TEST_CERT).raw, der('ca.pem'))
+            assert.ifError(err)
+            assert.equal(response, undefined)
         })
     })
 })
