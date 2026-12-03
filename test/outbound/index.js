@@ -5,7 +5,7 @@ const assert = require('node:assert')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 
 describe('outbound', () => {
     it('log_methods added to HMailItem prototype', () => {
@@ -516,7 +516,7 @@ describe('outbound', () => {
         beforeEach(() => {
             process.env.HARAKA_TEST_DIR = path.resolve('test')
             require('../../outbound')
-            const { TimerQueue } = require('haraka-utils')
+            const { TimerQueue } = require('@haraka/utils')
             ob_timer_queue = new TimerQueue(500)
         })
 

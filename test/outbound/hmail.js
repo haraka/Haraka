@@ -13,7 +13,7 @@ const { Address } = require('@haraka/email-address')
 const outbound = require('../../outbound')
 const Hmail = outbound.HMailItem
 const client_pool = require('../../outbound/client_pool')
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 const net_utils = require('haraka-net-utils')
 const obc = require('../../outbound/config')
 

@@ -9,7 +9,7 @@
     "server",
     "email"
   ],
-  "version": "3.4.4",
+  "version": "3.5.0",
   "homepage": "http://haraka.github.io",
   "repository": {
     "type": "git",
@@ -44,7 +44,11 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@haraka/constants": "~2.0.0",
     "@haraka/email-address": "~3.1.7",
+    "@haraka/notes": "~2.0.0",
+    "@haraka/tld": "~2.0.0",
+    "@haraka/utils": "~3.0.0",
     "haraka-config": "~1.8.0",
     "haraka-constants": "~1.0.8",
     "haraka-dsn": "~1.2.1",

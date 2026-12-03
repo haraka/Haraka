@@ -9,7 +9,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test')
 const fixtures = require('haraka-test-fixtures')
 const { makeConnection, makePlugin } = fixtures
 const outbound = require('../../outbound')
-const { TimerQueue } = require('haraka-utils')
+const { TimerQueue } = require('@haraka/utils')
 
 const _set_up = () => {
     this.plugin = makePlugin('status', { register: false })

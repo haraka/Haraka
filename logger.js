@@ -5,7 +5,7 @@ const util = require('node:util')
 const tty = require('node:tty')
 
 const config = require('haraka-config')
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 
 let plugins
 

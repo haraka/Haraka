@@ -7,7 +7,7 @@ const net = require('node:net')
 const { EventEmitter, once } = require('node:events')
 const path = require('node:path')
 const tls = require('node:tls')
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 const net_utils = require('haraka-net-utils')
 
 const { endpoint } = require('haraka-net-utils')

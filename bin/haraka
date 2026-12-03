@@ -10,7 +10,7 @@ const path = require('node:path')
 const os = require('node:os')
 
 const nopt = require('nopt')
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 const base = path.join(__dirname, '..')
 const ver = utils.getVersion(base)
 const knownOpts = {
@@ -415,8 +415,8 @@ if (parsed.version) {
   const Connection = require(path.join(base, 'connection'))
   // var Transaction = require(path.join(base, "transaction"));
   const Address = require('@haraka/email-address').Address
-  const Notes = require('haraka-notes')
-  const constants = require('haraka-constants')
+  const Notes = require('@haraka/notes')
+  const constants = require('@haraka/constants')
   const client = {
     remote: {
       address: parsed.ip ? parsed.ip : '1.2.3.4',

@@ -2,11 +2,12 @@
 
 const { describe, it, beforeEach } = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { Duplex } = require('node:stream')
 
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 const DSN = require('haraka-dsn')
-const utils = require('haraka-utils')
 const { Address } = require('@haraka/email-address')
 const { Header } = require('haraka-email-message')
 
@@ -257,9 +258,11 @@ describe('connection', () => {
         })
 
         it('does not read the version per connection', (t) => {
-            const getVersion = t.mock.method(utils, 'getVersion')
+            const pkg = path.resolve(__dirname, '..', 'package.json')
+            const readFileSync = t.mock.method(fs, 'readFileSync')
             connection.createConnection(makeClient(), makeServer(), Server.cfg)
-            assert.equal(getVersion.mock.callCount(), 0)
+            const reads = readFileSync.mock.calls.filter((c) => path.resolve(String(c.arguments[0])) === pkg)
+            assert.equal(reads.length, 0)
         })
     })
 

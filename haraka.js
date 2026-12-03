@@ -17,7 +17,7 @@ try {
     require('node:module')._initPaths() // Horrible hack
 }
 
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 const logger = require('./logger')
 const server = require('./server')
 

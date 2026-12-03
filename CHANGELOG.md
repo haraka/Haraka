@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.5.0] - 2026-12-03
+
+- dep: core uses @haraka/{constants,notes,tld,utils}
 - fix(outbound): sanitize bounce DSN fields #3687
 - fix(security): close bare-CR DATA smuggling #3682
 - fix(outbound): dot-stuff send_email streams #3682
@@ -2060,3 +2063,4 @@ config files.
 [3.4.2]: https://github.com/haraka/Haraka/releases/tag/v3.4.2
 [3.4.3]: https://github.com/haraka/Haraka/releases/tag/v3.4.3
 [3.4.4]: https://github.com/haraka/Haraka/releases/tag/v3.4.4
+[3.5.0]: https://github.com/haraka/Haraka/releases/tag/v3.5.0

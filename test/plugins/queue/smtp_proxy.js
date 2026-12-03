@@ -11,7 +11,7 @@ const { makeConnection, makePlugin } = require('haraka-test-fixtures')
 const tls_socket = require('../../../tls_socket')
 
 before(() => {
-    require('haraka-constants').import(global)
+    require('@haraka/constants').import(global)
 })
 
 describe('queue/smtp_proxy', () => {

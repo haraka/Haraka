@@ -18,7 +18,7 @@ let mockOutbound
 let origResolve
 
 before(() => {
-    require('haraka-constants').import(global)
+    require('@haraka/constants').import(global)
 
     mockOutbound = { send_trans_email: () => {} }
     require.cache[outboundPath] = {

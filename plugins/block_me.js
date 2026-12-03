@@ -5,7 +5,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 
 exports.hook_data = (next, connection) => {
     // enable mail body parsing

@@ -6,7 +6,7 @@ const { describe, it, beforeEach, before } = require('node:test')
 const { makeConnection, makePlugin } = require('haraka-test-fixtures')
 
 before(() => {
-    require('haraka-constants').import(global)
+    require('@haraka/constants').import(global)
 })
 
 describe('queue/discard', () => {

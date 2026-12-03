@@ -3,8 +3,8 @@
 
 const util = require('node:util')
 
-const Notes = require('haraka-notes')
-const utils = require('haraka-utils')
+const Notes = require('@haraka/notes')
+const utils = require('@haraka/utils')
 const message = require('haraka-email-message')
 
 function isBlankLine(line) {

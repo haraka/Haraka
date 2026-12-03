@@ -6,8 +6,8 @@
 
 const crypto = require('node:crypto')
 
-const tlds = require('haraka-tld')
-const utils = require('haraka-utils')
+const tlds = require('@haraka/tld')
+const utils = require('@haraka/utils')
 
 const AUTH_COMMAND = 'AUTH'
 const AUTH_METHOD_CRAM_MD5 = 'CRAM-MD5'

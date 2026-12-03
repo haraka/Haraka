@@ -2,7 +2,7 @@
 
 const util = require('node:util')
 
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 const net_utils = require('haraka-net-utils')
 
 const tls_socket = require('../tls_socket')
