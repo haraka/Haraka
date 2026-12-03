@@ -42,9 +42,9 @@ Configuration is stored in smtp_proxy.ini in the following keys:
 
   Maximum number of connections to create at any given time.
 
-- enable_tls=[true|yes|1]
+- tls=MODE
 
-  Enable opportunistic TLS with the forward host via `STARTTLS` (if the host advertises it).
+  STARTTLS policy toward the forward host. Default: `none`. See [STARTTLS to other servers](../tls.md#starttls-to-other-servers).
 
 - auth_type=[plain|login]
 

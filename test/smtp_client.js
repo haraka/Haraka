@@ -216,6 +216,30 @@ describe('SMTPClient line handler', () => {
         assert.equal(greetingArg, 'HELO')
     })
 
+    for (const reply of ['554 TLS not available', '454 4.7.0 TLS not available']) {
+        it(`tls=required defers (421) when STARTTLS is refused: ${reply}`, () => {
+            client.command = 'starttls'
+            client.tls_mode = 'required'
+            const bad = []
+            client.on('bad_code', (code, msg) => bad.push([code, msg]))
+            client.on('helo', () => assert.fail('continued without TLS'))
+            client.socket.emit('line', `${reply}\r\n`)
+            assert.equal(bad.length, 1)
+            assert.equal(bad[0][0], '421')
+            assert.match(bad[0][1], new RegExp(`STARTTLS refused: ${reply.slice(0, 3)}`))
+        })
+
+        it(`tls=opportunistic continues unencrypted when STARTTLS is refused: ${reply}`, () => {
+            client.command = 'starttls'
+            client.tls_mode = 'opportunistic'
+            let helo = false
+            client.on('bad_code', () => assert.fail('deferred'))
+            client.on('helo', () => (helo = true))
+            client.socket.emit('line', `${reply}\r\n`)
+            assert.equal(helo, true)
+        })
+    }
+
     it('emits capabilities on EHLO 2xx then returns if command changed', () => {
         client.command = 'ehlo'
         let capsFired = false
@@ -726,6 +750,55 @@ describe('smtp_client.get_client', () => {
     })
 })
 
+describe('smtp_client.get_tls_mode', () => {
+    const mode = (config, tls_options = {}) =>
+        smtp_client_module.get_tls_mode({ tls_options, host: 'relay', remote_ip: '192.0.2.9' }, config)
+
+    it('defaults to none', () => assert.equal(mode({}), 'none'))
+
+    it('maps the legacy enable_tls boolean', () => {
+        assert.equal(mode({ enable_tls: true }), 'opportunistic')
+        assert.equal(mode({ enable_tls: false }), 'none')
+    })
+
+    it('tls= wins over enable_tls', () => {
+        assert.equal(mode({ tls: 'required', enable_tls: false }), 'required')
+        assert.equal(mode({ tls: 'Verified' }), 'verified')
+    })
+
+    it('falls back on an invalid tls value', () => assert.equal(mode({ tls: 'maybe' }), 'none'))
+
+    it('no_tls_hosts lowers to none, force_tls_hosts raises to verified', () => {
+        assert.equal(mode({ tls: 'required' }, { no_tls_hosts: ['192.0.2.9'] }), 'none')
+        assert.equal(mode({ tls: 'none' }, { force_tls_hosts: ['relay'] }), 'verified')
+        assert.equal(
+            mode({ tls: 'opportunistic' }, { no_tls_hosts: ['relay'], force_tls_hosts: ['relay'] }),
+            'verified',
+        )
+    })
+
+    it('matches host lists against the backend picked from forwarding_host_pool', () => {
+        const pooled = (tls_options) =>
+            smtp_client_module.get_tls_mode(
+                { tls_options, host: 'pool-b.example', remote_ip: '192.0.2.9' },
+                { tls: 'opportunistic', host: 'default.example' },
+            )
+        assert.equal(pooled({ force_tls_hosts: ['pool-b.example'] }), 'verified')
+        assert.equal(pooled({ no_tls_hosts: ['default.example'] }), 'opportunistic')
+    })
+})
+
+describe('smtp_client.may_send_auth', () => {
+    it('only on a secured session unless tls=none', () => {
+        const may = (client, config) => smtp_client_module.may_send_auth({ tls_options: {}, ...client }, config)
+        assert.equal(may({ secured: true }, { tls: 'opportunistic' }), true)
+        assert.equal(may({}, { tls: 'opportunistic' }), false)
+        assert.equal(may({ secured: false }, { tls: 'required' }), false)
+        assert.equal(may({}, { tls: 'none' }), true)
+        assert.equal(may({}, {}), true)
+    })
+})
+
 // ─── onCapabilitiesOutbound ───────────────────────────────────────────────────
 
 describe('smtp_client.onCapabilitiesOutbound', () => {
@@ -809,6 +882,47 @@ describe('smtp_client.onCapabilitiesOutbound', () => {
         smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { enable_tls: true }, () => {})
         assert.deepEqual(written, [])
         assert.ok(!client.smtputf8)
+    })
+
+    it('tls=none skips an offered STARTTLS', () => {
+        client.response = ['STARTTLS']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { tls: 'none' })
+        assert.ok(!written.includes('STARTTLS\r\n'))
+    })
+
+    for (const tls of ['required', 'verified']) {
+        it(`tls=${tls} defers when STARTTLS is not offered`, () => {
+            const bad = []
+            client.on('bad_code', (code, msg) => bad.push([code, msg]))
+            client.response = ['AUTH PLAIN']
+            smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { tls })
+            assert.equal(bad.length, 1)
+            assert.equal(bad[0][0], '421')
+            assert.match(bad[0][1], new RegExp(`required by tls=${tls}`))
+        })
+    }
+
+    it('tls=required upgrades without demanding a verified certificate', () => {
+        client.response = ['STARTTLS']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { tls: 'required' }, () => {})
+        assert.ok(written.includes('STARTTLS\r\n'))
+        assert.notEqual(client.tls_options.rejectUnauthorized, true)
+        assert.equal(client.tls_mode, 'required')
+    })
+
+    it('tls=verified upgrades demanding a verified certificate', () => {
+        client.response = ['STARTTLS']
+        smtp_client_module.onCapabilitiesOutbound(client, false, makeConnection(), { tls: 'verified' }, () => {})
+        assert.ok(written.includes('STARTTLS\r\n'))
+        assert.equal(client.tls_options.rejectUnauthorized, true)
+    })
+
+    it('defer is a no-op on a destroyed client', () => {
+        let bad = 0
+        client.on('bad_code', () => bad++)
+        client.destroy()
+        client.defer('too late')
+        assert.equal(bad, 0)
     })
 
     it('skips STARTTLS when host is in no_tls_hosts ban list', () => {
@@ -899,6 +1013,24 @@ describe('smtp_client.get_client_plugin', () => {
         )
     })
 
+    for (const [tls, outcome] of [
+        ['opportunistic', 'MAIL'],
+        ['required', '421'],
+    ]) {
+        it(`tls=${tls}: ${outcome} after the backend refuses STARTTLS`, async () => {
+            const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls })
+            const written = []
+            const deferred = []
+            client.socket.write = (data) => written.push(data.trim().split(' ')[0])
+            client.prependListener('bad_code', (code) => deferred.push(code))
+            for (const line of ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available']) {
+                client.socket.emit('line', `${line}\r\n`)
+            }
+            assert.deepEqual(written.slice(0, 2), ['EHLO', 'STARTTLS'])
+            assert.equal(written[2] ?? deferred[0], outcome)
+        })
+    }
+
     it('greeting handler sends EHLO with local.host (no xclient)', async () => {
         const client = await getClientPlugin()
         const written = []
@@ -951,6 +1083,48 @@ describe('smtp_client.get_client_plugin', () => {
         client.socket.write = (data) => written.push(data)
         client.emit('helo')
         assert.ok(written.some((l) => /MAIL FROM/.test(l)))
+    })
+
+    for (const tls of ['required', 'verified']) {
+        it(`helo handler defers an unencrypted session under tls=${tls} (EHLO rejected, HELO fallback)`, async () => {
+            const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls })
+            const written = []
+            const bad = []
+            client.socket.write = (data) => written.push(data)
+            client.prependListener('bad_code', (code, msg) => bad.push([code, msg]))
+            client.emit('helo')
+            assert.ok(!written.some((l) => /MAIL FROM/.test(l)))
+            assert.equal(bad[0][0], '421')
+            assert.match(bad[0][1], new RegExp(`tls=${tls}`))
+        })
+    }
+
+    it('helo handler sends MAIL FROM on a secured tls=required session', async () => {
+        const client = await getClientPlugin({ host: 'relay.example.com', port: 25, tls: 'required' })
+        client.secured = true
+        const written = []
+        client.socket.write = (data) => written.push(data)
+        client.emit('helo')
+        assert.ok(written.some((l) => /MAIL FROM/.test(l)))
+    })
+
+    it('helo handler withholds AUTH on an unencrypted session when tls is not none', async () => {
+        const c = {
+            host: 'relay.example.com',
+            port: 25,
+            tls: 'opportunistic',
+            auth: { type: 'plain', user: 'a', pass: 's' },
+        }
+        const client = await getClientPlugin(c)
+        client.authenticated = false
+        client.auth_capabilities = ['plain']
+        const written = []
+        const bad = []
+        client.socket.write = (data) => written.push(data)
+        client.on('bad_code', (code, msg) => bad.push([code, msg]))
+        client.emit('helo')
+        assert.ok(!written.some((l) => /AUTH PLAIN/.test(l)))
+        assert.match(bad[0][1], /AUTH requires TLS/)
     })
 
     it('helo handler sends MAIL FROM when already authenticated', async () => {

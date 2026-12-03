@@ -112,6 +112,17 @@ class SMTPClient extends events.EventEmitter {
                 }
             }
 
+            // RFC 3207's refusal is 454; some servers send 5xx
+            if (client.command === 'starttls' && /^[45]/.test(code)) {
+                if (tls_socket.is_tls_mandatory(client.tls_mode)) {
+                    // a TLS failure is transient, never a reason to reject the message
+                    client.defer(`STARTTLS refused: ${code} ${client.response.join(' ')}`)
+                    return
+                }
+                client.emit('helo')
+                return
+            }
+
             if (client.command === 'xclient' && /^5/.test(code)) {
                 // carry on without XCLIENT, but EHLO again: going straight to
                 // MAIL would skip STARTTLS
@@ -206,6 +217,17 @@ class SMTPClient extends events.EventEmitter {
         if (this.listenerCount('error')) this.emit('error', msg)
         else logger.error(`[smtp_client] ${msg}`)
         this.destroy()
+    }
+
+    is_destroyed() {
+        return this.state === STATE.DESTROYED
+    }
+
+    // A local policy refusal. Plugins answer a 4xx bad_code with DENYSOFT and release().
+    defer(msg) {
+        if (this.is_destroyed()) return
+        this.response = [msg]
+        this.emit('bad_code', '421', msg)
     }
 
     load_tls_options(opts = {}) {
@@ -309,7 +331,21 @@ exports.get_client = (server, callback, opts = {}) => {
     callback(smtp_client)
 }
 
+exports.get_tls_mode = (smtp_client, config) => {
+    const { no_tls_hosts = [], force_tls_hosts = [] } = smtp_client.tls_options ?? {}
+    // smtp_client.host, not config.host: forwarding_host_pool picks the backend
+    const names = [smtp_client.host, smtp_client.remote_ip].filter(Boolean)
+    const listed = (list) => names.some((name) => net_utils.ip_in_list(list, name))
+
+    let mode = tls_socket.get_tls_mode(config, 'none')
+    if (listed(no_tls_hosts)) mode = 'none'
+    if (listed(force_tls_hosts)) mode = tls_socket.stricter_tls_mode(mode, 'verified')
+    return mode
+}
+
 exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_secured) => {
+    const tls_mode = exports.get_tls_mode(smtp_client, config)
+
     // RFC 5321 §2.4: EHLO keywords are case-insensitive. A missed `starttls`
     // would leave AUTH to go out in cleartext.
     for (const line in smtp_client.response) {
@@ -324,23 +360,13 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
             smtp_client.smtputf8 = true
         }
 
-        if (/^STARTTLS(?:\s|$)/i.test(smtp_client.response[line]) && !secured) {
-            let hostBanned = false
-            let serverBanned = false
-
-            // Check if there are any banned TLS hosts
-            if (smtp_client.tls_options.no_tls_hosts) {
-                // If there are check if these hosts are in the blacklist
-                hostBanned = net_utils.ip_in_list(smtp_client.tls_options.no_tls_hosts, config.host)
-                serverBanned = net_utils.ip_in_list(smtp_client.tls_options.no_tls_hosts, smtp_client.remote_ip)
-            }
-
-            if (!hostBanned && !serverBanned && config.enable_tls) {
-                smtp_client.socket.on('secure', on_secured)
-                smtp_client.secured = false // have to wait in forward plugin before we can do auth, even if capabilities are there on first EHLO
-                smtp_client.send_command('STARTTLS')
-                return
-            }
+        if (/^STARTTLS(?:\s|$)/i.test(smtp_client.response[line]) && !secured && tls_mode !== 'none') {
+            if (tls_mode === 'verified') smtp_client.tls_options.rejectUnauthorized = true
+            smtp_client.tls_mode = tls_mode
+            smtp_client.socket.on('secure', on_secured)
+            smtp_client.secured = false // have to wait in forward plugin before we can do auth, even if capabilities are there on first EHLO
+            smtp_client.send_command('STARTTLS')
+            return
         }
 
         let auth_matches = smtp_client.response[line].match(/^AUTH (.*)$/i)
@@ -352,7 +378,14 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
             }
         }
     }
+
+    if (!secured && tls_socket.is_tls_mandatory(tls_mode)) {
+        smtp_client.defer(`backend did not offer STARTTLS, required by tls=${tls_mode}`)
+    }
 }
+
+exports.may_send_auth = (smtp_client, config) =>
+    smtp_client.secured === true || exports.get_tls_mode(smtp_client, config) === 'none'
 
 // Get a smtp_client for the given attributes and set up the common
 // config and listeners for plugins. This is what smtp_proxy and
@@ -423,6 +456,12 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
     })
 
     smtp_client.on('helo', () => {
+        // the EHLO-rejected HELO fallback skips 'capabilities' and its STARTTLS check
+        const tls_mode = exports.get_tls_mode(smtp_client, c)
+        if (!smtp_client.secured && tls_socket.is_tls_mandatory(tls_mode)) {
+            return smtp_client.defer(`backend session is unencrypted, but tls=${tls_mode}`)
+        }
+
         if (!c.auth || smtp_client.authenticated) {
             if (smtp_client.is_dead_sender(plugin, connection)) return
 
@@ -431,6 +470,9 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
         }
 
         if (c.auth.type === null || typeof c.auth.type === 'undefined') return // Ignore blank
+        if (!exports.may_send_auth(smtp_client, c)) {
+            return smtp_client.defer('backend AUTH requires TLS, which this session lacks')
+        }
         const auth_type = c.auth.type.toLowerCase()
         // This listener runs from the socket line handler; an uncaught
         // throw here crashes the forwarding worker. Route failures

@@ -656,6 +656,26 @@ function cleanOcspCache() {
 exports.certsByHost = certsByHost
 exports.ocsp = ocsp
 
+// STARTTLS policy toward an upstream. AUTH credentials go out only on an
+// encrypted session, except under `none` (the operator declared a plaintext link).
+exports.tls_modes = ['none', 'opportunistic', 'required', 'verified']
+
+// `tls=` wins over the legacy `enable_tls` boolean (remove in Haraka 4.0)
+exports.get_tls_mode = (section, fallback) => {
+    if (section?.tls !== undefined) {
+        const mode = String(section.tls).toLowerCase()
+        if (exports.tls_modes.includes(mode)) return mode
+        log.warn(`invalid tls=${section.tls}, using ${fallback}`)
+        return fallback
+    }
+    if (section?.enable_tls !== undefined) return section.enable_tls ? 'opportunistic' : 'none'
+    return fallback
+}
+
+exports.is_tls_mandatory = (mode) => mode === 'required' || mode === 'verified'
+
+exports.stricter_tls_mode = (a, b) => (exports.tls_modes.indexOf(a) >= exports.tls_modes.indexOf(b) ? a : b)
+
 exports.get_rejectUnauthorized = (rejectUnauthorized, port, port_list) => {
     // console.log(`rejectUnauthorized: ${rejectUnauthorized}, port ${port}, list: ${port_list}`)
 
