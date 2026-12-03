@@ -47,6 +47,10 @@ class MockSMTPClient extends EventEmitter {
         this.released = true
     }
 
+    is_destroyed() {
+        return this.released === true
+    }
+
     is_dead_sender() {
         return false
     }
@@ -57,6 +61,10 @@ class MockSMTPClient extends EventEmitter {
 
     start_data() {
         this.started = true
+    }
+
+    defer(msg) {
+        this.deferred = msg
     }
 }
 
@@ -681,6 +689,56 @@ describe('smtp_forward auth', () => {
         const cfg = { auth_type: 'plain', auth_user: 'u', auth_pass: 'p', host: 'relay', port: 25 }
         delete smtp_client.secured
         plugin.auth(cfg, connection, smtp_client)
+        smtp_client.emit('capabilities')
+        assert.ok(smtp_client.commands.some((c) => /^AUTH PLAIN/.test(c)))
+    })
+})
+
+describe('smtp_forward auth over TLS', () => {
+    let plugin, connection, smtp_client
+
+    beforeEach(() => {
+        plugin = makePlugin('queue/smtp_forward', { configDir: TEST_DIR })
+        connection = makeConnection({ withTxn: true })
+        smtp_client = new MockSMTPClient()
+    })
+
+    const cfg = (extra) => ({ auth_type: 'plain', auth_user: 'u', auth_pass: 'p', host: 'relay', port: 25, ...extra })
+
+    for (const mode of [{ tls: 'opportunistic' }, { enable_tls: true }, { tls: 'required' }]) {
+        it(`withholds AUTH on an unencrypted session (${JSON.stringify(mode)})`, () => {
+            plugin.auth(cfg(mode), connection, smtp_client)
+            smtp_client.emit('capabilities')
+            assert.equal(smtp_client.commands.length, 0)
+            assert.match(smtp_client.deferred, /AUTH requires TLS/)
+        })
+    }
+
+    it('sends AUTH once STARTTLS has secured the session', () => {
+        smtp_client.secured = true
+        plugin.auth(cfg({ tls: 'opportunistic' }), connection, smtp_client)
+        smtp_client.emit('capabilities')
+        assert.ok(smtp_client.commands.some((c) => /^AUTH PLAIN/.test(c)))
+    })
+
+    it('stays quiet once an earlier listener released the client', () => {
+        plugin.auth(cfg({ tls: 'required' }), connection, smtp_client)
+        smtp_client.released = true
+        smtp_client.emit('capabilities')
+        assert.equal(smtp_client.deferred, undefined)
+        assert.equal(smtp_client.commands.length, 0)
+    })
+
+    it('waits for the EHLO that follows XCLIENT before deciding on AUTH', () => {
+        plugin.auth(cfg({ tls: 'opportunistic' }), connection, smtp_client)
+        smtp_client.command = 'xclient'
+        smtp_client.emit('capabilities')
+        assert.equal(smtp_client.deferred, undefined)
+        assert.equal(smtp_client.commands.length, 0)
+    })
+
+    it('sends AUTH over plaintext when tls=none', () => {
+        plugin.auth(cfg({ tls: 'none' }), connection, smtp_client)
         smtp_client.emit('capabilities')
         assert.ok(smtp_client.commands.some((c) => /^AUTH PLAIN/.test(c)))
     })

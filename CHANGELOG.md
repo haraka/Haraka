@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): no LMTP re-delivery on a drop
 - fix(smtp_client): re-EHLO on XCLIENT refusal
 - fix(tls): client cert no longer disables verify
+- feat: tls=none|opportunistic|required|verified
+- fix: send upstream AUTH only over TLS
+- fix: a refused STARTTLS never bounces
 
 ### [3.4.3] - 2026-12-01
 

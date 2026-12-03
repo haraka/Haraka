@@ -36,9 +36,9 @@ Configuration is stored in smtp_forward.ini in the following keys:
 
   Maximum number of connections at any given time. Default: 1000
 
-- enable_tls=[true]
+- tls=MODE
 
-  Enable opportunistic TLS with the forward host via `STARTTLS` (if the host advertises it). This plugin does not work with implicit SMTP over TLS.
+  STARTTLS policy toward the forward host. Default: `none`. See [STARTTLS to other servers](../tls.md#starttls-to-other-servers). This plugin does not work with implicit SMTP over TLS.
 
 - auth_type=[plain\|login]
 
@@ -79,9 +79,10 @@ Example `smtp_forward.ini` `[tls]` section:
     [tls]
     rejectUnauthorized=true
     minVersion=TLSv1.2
-    no_tls_hosts[]=10.0.0.5
+    no_tls_hosts[]=10.0.0.5          ; tls=none for this backend
+    force_tls_hosts[]=relay.example  ; tls=verified for this backend
 
-Per-domain `enable_tls=false` still disables STARTTLS for that backend. Per-domain TLS cipher/cert overrides are not currently supported.
+Per-domain sections take their own `tls` (default `none`). Per-domain TLS cipher/cert overrides are not currently supported.
 
 Changes to `tls.ini` require a Haraka restart to apply to the forward path; changes to `smtp_forward.ini` are picked up by the existing reload hook.
 

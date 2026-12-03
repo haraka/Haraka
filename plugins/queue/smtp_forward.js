@@ -211,12 +211,22 @@ exports.auth = function (cfg, connection, smtp_client) {
     smtp_client.on('capabilities', () => {
         connection.loginfo(this, 'capabilities received')
 
+        // XCLIENT was just sent; the EHLO that follows it re-runs this with STARTTLS
+        if (smtp_client.command === 'xclient') return
+        // an earlier capabilities listener already deferred and released it
+        if (smtp_client.is_destroyed()) return
+
         if ('secured' in smtp_client) {
             connection.loginfo(this, 'secured is pending')
             if (smtp_client.secured === false) {
                 connection.loginfo(this, 'Waiting for STARTTLS to complete. AUTH postponed')
                 return
             }
+        }
+
+        if (!smtp_client_mod.may_send_auth(smtp_client, cfg)) {
+            connection.logerror(this, 'Not sending AUTH credentials over an unencrypted connection')
+            return smtp_client.defer('backend AUTH requires TLS, which this session lacks')
         }
 
         function base64(str) {

@@ -214,6 +214,23 @@ they are valid, and get refreshed after that time. A server restart
 requires the OCSP responses to be fetched again upon the first client
 connection.
 
+## STARTTLS to other servers
+
+`smtp_forward` and `smtp_proxy` each take a `tls` setting for the connections Haraka makes to the backend mail server:
+
+| `tls=`          | Behavior                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `none`          | Never use STARTTLS.                                                                                                 |
+| `opportunistic` | Use STARTTLS when the server offers it, otherwise continue unencrypted.                                             |
+| `required`      | Defer (4xx) unless STARTTLS succeeds. The certificate is not checked; many SMTP servers' certificates don't verify. |
+| `verified`      | As `required`, and the certificate must also validate.                                                              |
+
+AUTH credentials are sent only on an encrypted session, unless `tls=none`.
+
+Per-host overrides in the plugin's `[tls]` section, matched against the backend's hostname or IP: `no_tls_hosts` lowers the mode to `none` and `force_tls_hosts` raises it to `verified`. `force_tls_hosts` wins when a host is in both.
+
+The deprecated `enable_tls=true` means `opportunistic` and `enable_tls=false` means `none`. `tls` wins when both are set.
+
 ## Inbound Specific Configuration
 
 By default the above options are shared with outbound mail (either
