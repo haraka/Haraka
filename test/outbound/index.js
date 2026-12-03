@@ -372,7 +372,7 @@ describe('outbound', () => {
         const body =
             'Subject: x\r\n\r\none\r\n.\r\nMAIL FROM:<forged@example.com>\r\n.\r\r\nlf only\n..two\r\nthree\r\r\n'
 
-        const queued_bytes = (contents, options) =>
+        const queued_raw = (contents, options) =>
             new Promise((resolve) => {
                 const original = outbound.send_trans_email
                 outbound.send_trans_email = (txn) => {
@@ -380,11 +380,15 @@ describe('outbound', () => {
                     const out = new PassThrough()
                     const chunks = []
                     out.on('data', (c) => chunks.push(c))
-                    out.on('end', () => resolve(Buffer.concat(chunks).toString()))
+                    out.on('end', () => resolve(Buffer.concat(chunks)))
                     txn.message_stream.pipe(out, { dot_stuffed: false })
                 }
-                outbound.send_email('a@example.com', 'b@example.com', contents, () => {}, options)
+                // detached, as a plugin that destructures it would call it
+                const { send_email } = outbound
+                send_email('a@example.com', 'b@example.com', contents, () => {}, options)
             })
+
+        const queued_bytes = async (contents, options) => (await queued_raw(contents, options)).toString()
 
         const stuffed =
             'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n..\r\nlf only\r\n...two\r\nthree\r\n'
@@ -402,6 +406,13 @@ describe('outbound', () => {
             assert.equal(
                 await queued_bytes(Readable.from(chunks.map((c) => Buffer.from(c)))),
                 'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n',
+            )
+        })
+
+        it('keeps an unterminated last line of string contents', async () => {
+            assert.equal(
+                await queued_bytes('Subject: x\r\n\r\nfirst\r\n.last'),
+                'Subject: x\r\n\r\nfirst\r\n..last\r\n',
             )
         })
 
@@ -424,6 +435,77 @@ describe('outbound', () => {
                     dot_stuffed: true,
                 }),
                 'Subject: x\r\n\r\n..two\r\n',
+            )
+        })
+
+        for (const kind of ['string', 'stream']) {
+            it(`queues a bare CR in ${kind} contents as a line break, stuffing the next line`, async () => {
+                const msg = 'Subject: x\r\n\r\nbody\r.\r\nMAIL FROM:<forged@example.com>\rnext\r\n'
+                const contents = kind === 'string' ? msg : Readable.from([Buffer.from(msg)])
+                assert.equal(
+                    await queued_bytes(contents),
+                    'Subject: x\r\n\r\nbody\r\n..\r\nMAIL FROM:<forged@example.com>\r\nnext\r\n',
+                )
+            })
+
+            it(`honours remove_msgid and remove_date for ${kind} contents`, async () => {
+                const msg = 'Message-Id: <old@example.com>\r\nDate: old\r\nSubject: x\r\n\r\nbody\r\n'
+                const contents = kind === 'string' ? msg : Readable.from([Buffer.from(msg)])
+                assert.equal(
+                    await queued_bytes(contents, { remove_msgid: true, remove_date: true }),
+                    'Subject: x\r\n\r\nbody\r\n',
+                )
+            })
+        }
+
+        it('stuffs the line after a bare CR even when dot_stuffed is set', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n..one\r.two\r\n')]), {
+                    dot_stuffed: true,
+                }),
+                'Subject: x\r\n\r\n..one\r\n..two\r\n',
+            )
+        })
+
+        it('keeps a UTF-8 character split across stream chunks', async () => {
+            const msg = Buffer.from('Subject: x\r\n\r\nprice €5\r\n')
+            const cut = msg.indexOf('€') + 1
+            assert.equal(
+                await queued_bytes(Readable.from([msg.subarray(0, cut), msg.subarray(cut)])),
+                'Subject: x\r\n\r\nprice €5\r\n',
+            )
+        })
+
+        it('keeps 8-bit bytes that are not UTF-8', async () => {
+            const msg = Buffer.from('Subject: x\r\n\r\ncaf\xe9\r\n', 'latin1')
+            assert.deepEqual(await queued_raw(Readable.from([msg])), msg)
+        })
+
+        it('keeps a surrogate pair split across string chunks', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\n\uD83D', '\uDE00\r\n'])),
+                'Subject: x\r\n\r\n\u{1F600}\r\n',
+            )
+        })
+
+        it('keeps byte order when a Buffer chunk follows a split surrogate', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\nhead\uD83D', Buffer.from('X\r\n')])),
+                'Subject: x\r\n\r\nhead\uFFFDX\r\n',
+            )
+        })
+
+        it('holds a split surrogate across an empty chunk', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\n\uD83D', Buffer.alloc(0), '\uDE00\r\n'])),
+                'Subject: x\r\n\r\n\u{1F600}\r\n',
+            )
+        })
+
+        it('reads a stream of strings', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\n', '.one\r\n'])),
+                'Subject: x\r\n\r\n..one\r\n',
             )
         })
     })

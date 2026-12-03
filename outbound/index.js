@@ -23,6 +23,10 @@ const _qfile = (exports.qfile = require('./qfile'))
 
 const { queue_dir, temp_fail_queue, delivery_queue } = queuelib
 
+const DOT = Buffer.from('.')
+const CRLF = Buffer.from('\r\n')
+const EMPTY = Buffer.alloc(0)
+
 const smtp_ini = config.get('smtp.ini', {
     booleans: ['+headers.add_received'],
 })
@@ -121,13 +125,8 @@ exports.send_email = function (from, to, contents, next, options = {}) {
 
     // Set data_lines to lines in contents
     if (typeof contents == 'string') {
-        let match
-        while ((match = utils.line_regexp.exec(contents))) {
-            transaction.add_data(queue_line(match[1], dot_stuffed))
-            contents = contents.substring(match[1].length)
-            if (contents.length === 0) {
-                break
-            }
+        for (const line of contents.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+            add_queue_lines(transaction, Buffer.from(line), dot_stuffed)
         }
     } else {
         // Assume a stream
@@ -135,14 +134,16 @@ exports.send_email = function (from, to, contents, next, options = {}) {
             if (err) {
                 return next(constants.denysoft, `Error from stream line reader: ${err}`)
             }
-            exports.send_trans_email(transaction, next)
+            queue_sent_email(transaction, options, next)
         })
     }
 
     transaction.message_stream.add_line_end()
+    queue_sent_email(transaction, options, next)
+}
 
-    // Allow for the removal of Message-Id and/or Date headers which
-    // is useful when resending mail from a quarantine.
+function queue_sent_email(transaction, options, next) {
+    // Removing Message-Id and/or Date is useful when resending mail from a quarantine.
     if (options.remove_msgid) {
         transaction.remove_header('Message-Id')
     }
@@ -150,40 +151,71 @@ exports.send_email = function (from, to, contents, next, options = {}) {
         transaction.remove_header('Date')
     }
 
-    this.send_trans_email(transaction, next)
+    exports.send_trans_email(transaction, next)
 }
 
 // hmail sends the queue file to the MX byte for byte, so each line must already be in
 // wire form: dot-stuffed, and with a run of CRs before the LF collapsed, as connection.js
 // does for DATA (Postfix strips them all and reads .<CR><CR><LF> as end-of-DATA).
-function queue_line(line, dot_stuffed) {
+// A peer that ends lines on a lone CR would read <CR>.<CRLF> as end-of-DATA, so any
+// other CR is queued as the line break that peer would see. The text after it was not
+// at a line start for the caller, so it is stuffed even when dot_stuffed is set.
+function add_queue_lines(transaction, line, dot_stuffed) {
     let end = line.length
-    if (line[end - 1] === '\n') end--
-    while (end > 0 && line[end - 1] === '\r') end--
-    line = `${line.slice(0, end)}\r\n`
-    return Buffer.from(dot_stuffed || line[0] !== '.' ? line : `.${line}`)
+    if (line[end - 1] === 0x0a) end--
+    while (end > 0 && line[end - 1] === 0x0d) end--
+    const content = line.subarray(0, end)
+
+    let start = 0
+    for (let cr = content.indexOf(0x0d); cr !== -1; cr = content.indexOf(0x0d, start)) {
+        transaction.add_data(wire_line(content.subarray(start, cr), dot_stuffed && start === 0))
+        start = cr + 1
+    }
+    transaction.add_data(wire_line(content.subarray(start), dot_stuffed && start === 0))
 }
 
+function wire_line(text, already_stuffed) {
+    const stuff = !already_stuffed && text[0] === 0x2e
+    return Buffer.concat([stuff ? DOT : EMPTY, text, CRLF])
+}
+
+// Lines are split as bytes: decoding each chunk on its own would corrupt a UTF-8
+// character split across chunks, and any 8-bit body that isn't UTF-8. Likewise a
+// string chunk can end in half of a UTF-16 surrogate pair, which only encodes whole.
 function stream_line_reader(stream, transaction, dot_stuffed, cb) {
-    let current_data = ''
+    let current_data = EMPTY
+    let high_surrogate = ''
+
+    function to_bytes(data) {
+        if (!data.length) return EMPTY
+        const pending = high_surrogate
+        high_surrogate = ''
+        if (typeof data !== 'string') return pending ? Buffer.concat([Buffer.from(pending), data]) : data
+
+        data = pending + data
+        const last = data.charCodeAt(data.length - 1)
+        if (last >= 0xd800 && last <= 0xdbff) {
+            high_surrogate = data.slice(-1)
+            data = data.slice(0, -1)
+        }
+        return Buffer.from(data)
+    }
+
     function process_data(data) {
-        current_data += data.toString()
-        let results
-        while ((results = utils.line_regexp.exec(current_data))) {
-            const this_line = results[1]
-            current_data = current_data.slice(this_line.length)
-            if (!(current_data.length || this_line.length)) {
-                return
-            }
-            transaction.add_data(queue_line(this_line, dot_stuffed))
+        current_data = Buffer.concat([current_data, to_bytes(data)])
+        let lf
+        while ((lf = current_data.indexOf(0x0a)) !== -1) {
+            add_queue_lines(transaction, current_data.subarray(0, lf + 1), dot_stuffed)
+            current_data = current_data.subarray(lf + 1)
         }
     }
 
     function process_end() {
+        if (high_surrogate) current_data = Buffer.concat([current_data, Buffer.from(high_surrogate)])
         if (current_data.length) {
-            transaction.add_data(queue_line(current_data, dot_stuffed))
+            add_queue_lines(transaction, current_data, dot_stuffed)
         }
-        current_data = ''
+        current_data = EMPTY
         transaction.message_stream.add_line_end()
         cb()
     }
