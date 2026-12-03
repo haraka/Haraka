@@ -240,6 +240,16 @@ describe('SMTPClient line handler', () => {
         })
     }
 
+    it('a 421 STARTTLS reply ends the session even under tls=opportunistic', () => {
+        client.command = 'starttls'
+        client.tls_mode = 'opportunistic'
+        const bad = []
+        client.on('bad_code', (code) => bad.push(code))
+        client.on('helo', () => assert.fail('continued on a closing session'))
+        client.socket.emit('line', '421 4.3.2 shutting down\r\n')
+        assert.deepEqual(bad, ['421'])
+    })
+
     it('emits capabilities on EHLO 2xx then returns if command changed', () => {
         client.command = 'ehlo'
         let capsFired = false

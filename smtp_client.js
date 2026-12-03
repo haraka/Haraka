@@ -112,8 +112,9 @@ class SMTPClient extends events.EventEmitter {
                 }
             }
 
-            // RFC 3207's refusal is 454; some servers send 5xx
-            if (client.command === 'starttls' && /^[45]/.test(code)) {
+            // RFC 3207's refusal is 454; some servers send 5xx. A 421 closes
+            // the session (RFC 5321 §3.8), so it goes to bad_code like any other.
+            if (client.command === 'starttls' && /^[45]/.test(code) && code !== '421') {
                 if (tls_socket.is_tls_mandatory(client.tls_mode)) {
                     // a TLS failure is transient, never a reason to reject the message
                     client.defer(`STARTTLS refused: ${code} ${client.response.join(' ')}`)
