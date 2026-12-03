@@ -6,6 +6,7 @@ const { createReadStream } = require('node:fs')
 const dns = require('node:dns')
 const net = require('node:net')
 const path = require('node:path')
+const { StringDecoder } = require('node:string_decoder')
 
 const { Address } = require('@haraka/email-address')
 const config = require('haraka-config')
@@ -1031,6 +1032,8 @@ class HMailItem extends events.EventEmitter {
 
     populate_bounce_message(from, to, reason, cb) {
         let buf = ''
+        // decoding each chunk on its own would corrupt a UTF-8 character split across chunks
+        const decoder = new StringDecoder('utf8')
         const original_header_lines = []
         let headers_done = false
         const header = new message.Header()
@@ -1039,7 +1042,7 @@ class HMailItem extends events.EventEmitter {
             const data_stream = this.data_stream()
             data_stream.on('data', (data) => {
                 if (headers_done === false) {
-                    buf += data
+                    buf += decoder.write(data)
                     let results
                     while ((results = utils.line_regexp.exec(buf))) {
                         const this_line = results[1]
