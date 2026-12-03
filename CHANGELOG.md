@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): mandatory TLS tries the next MX
 - fix(outbound): honor todo.force_tls
 - deps(net-utils): bump to 1.11.3
+- feat(smtp_forward): per-domain tls in outbound
 
 ### [3.4.3] - 2026-12-01
 

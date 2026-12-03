@@ -1108,6 +1108,62 @@ describe('smtp_forward get_mx', () => {
         )
     })
 
+    it('passes the domain tls mode to outbound', (t, done) => {
+        plugin.get_mx(
+            (code, mx) => {
+                assert.equal(code, OK)
+                assert.equal(mx.tls, 'none')
+                done()
+            },
+            hmail,
+            'test1.com',
+        )
+    })
+
+    it('the domain tls mode survives HarakaMx and reaches outbound', (t, done) => {
+        plugin.cfg['test1.com'].tls = 'required'
+        plugin.get_mx(
+            (code, mx) => {
+                const harakaMx = new (require('haraka-net-utils').HarakaMx)(mx)
+                const HMailItem = require('../../../outbound/hmail')
+                const tls_mode = HMailItem.prototype.get_tls_mode.call({ todo: { domain: 'test1.com' } }, harakaMx)
+                assert.equal(tls_mode, 'required')
+                done()
+            },
+            hmail,
+            'test1.com',
+        )
+    })
+
+    it('applies the domain tls mode to a queue.next_hop route', (t, done) => {
+        plugin.cfg['test.com'].tls = 'verified'
+        hmail.todo.notes.set('queue.wants', 'smtp_forward')
+        hmail.todo.notes.set('queue.next_hop', 'smtp://1.2.3.4:2555')
+        plugin.get_mx(
+            (code, mx) => {
+                assert.equal(code, OK)
+                assert.equal(mx.exchange, '1.2.3.4')
+                assert.equal(mx.tls, 'verified')
+                done()
+            },
+            hmail,
+            'test.com',
+        )
+    })
+
+    it('omits tls when the domain sets no tls mode', (t, done) => {
+        delete plugin.cfg['test.com'].enable_tls
+        plugin.get_mx(
+            (code, mx) => {
+                assert.equal(code, OK)
+                assert.equal(mx.tls, undefined)
+                done()
+            },
+            hmail,
+            'test.com',
+        )
+    })
+
     it('returns no route (DNS MX) for unconfigured domain when queue.wants=outbound', (t, done) => {
         hmail.todo.notes.set('queue.wants', 'outbound')
         plugin.get_mx(
