@@ -620,6 +620,11 @@ describe('outbound/hmail', () => {
             assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.5', tls: 'required' }), 'required')
         })
 
+        it('per-MX tls survives HarakaMx normalization', () => {
+            const mx = new net_utils.HarakaMx({ exchange: '1.2.3.5', tls: 'required' })
+            assert.equal(hmail.get_tls_mode(mx), 'required')
+        })
+
         it('host lists still override per-MX tls', () => {
             assert.equal(hmail.get_tls_mode({ exchange: '1.2.3.4', tls: 'none' }), 'verified')
             assert.equal(hmail.get_tls_mode({ exchange: '10.0.0.5', tls: 'required' }), 'none')

@@ -32,9 +32,13 @@ TLS configuration is shared with the `tls` plugin (`tls_key.pem`, `tls_cert.pem`
 ciphers=!DES
 minVersion=TLSv1.2
 ; per-host overrides of outbound.ini tls (MX hostname, IP, or recipient domain)
-force_tls_hosts[]=mx.example.com   ; verified
-no_tls_hosts[]=192.0.2.25          ; none
+; tls=verified
+force_tls_hosts[]=mx.example.com
+; tls=none
+no_tls_hosts[]=192.0.2.25
 ```
+
+Both lists win over a `tls` set on the MX by a `get_mx` plugin.
 
 ### outbound.bounce_message
 
@@ -90,8 +94,8 @@ Called just before delivery starts. `next(DELAY, seconds)` defers the attempt.
 
 Parameters: `next, hmail, domain`
 
-Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, or `mx.bind` / `mx.bind_helo`
-to control source address and EHLO.
+Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, `mx.bind` / `mx.bind_helo`
+to control source address and EHLO, or `mx.tls` to override `outbound.ini` `tls` for that MX.
 
 ### deferred
 

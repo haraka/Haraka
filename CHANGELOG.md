@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): no_tls_hosts matches MX hostname
 - fix(outbound): mandatory TLS tries the next MX
 - fix(outbound): honor todo.force_tls
+- deps(net-utils): bump to 1.11.3
 
 ### [3.4.3] - 2026-12-01
 
