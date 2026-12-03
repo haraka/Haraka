@@ -405,6 +405,12 @@ describe('outbound', () => {
             )
         })
 
+        it('scans a long CR run in linear time', async () => {
+            const start = process.hrtime.bigint()
+            await queued_bytes(`Subject: x\r\n\r\n${'\r'.repeat(200_000)}x\r\n`)
+            assert.ok(process.hrtime.bigint() - start < 1_000_000_000n, 'under 1s')
+        })
+
         it('ends an unterminated last stream line with CRLF', async () => {
             assert.equal(
                 await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n.last')])),
