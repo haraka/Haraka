@@ -407,6 +407,12 @@ describe('outbound', () => {
             )
         })
 
+        it('scans a long CR run in linear time', async () => {
+            const start = process.hrtime.bigint()
+            await queued_bytes(`Subject: x\r\n\r\n${'\r'.repeat(200_000)}x\r\n`)
+            assert.ok(process.hrtime.bigint() - start < 1_000_000_000n, 'under 1s')
+        })
+
         it('ends an unterminated last stream line with CRLF', async () => {
             assert.equal(
                 await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n.last')])),
@@ -435,6 +441,13 @@ describe('outbound', () => {
         it('keeps 8-bit bytes that are not UTF-8', async () => {
             const msg = Buffer.from('Subject: x\r\n\r\ncaf\xe9\r\n', 'latin1')
             assert.deepEqual(await queued_raw(Readable.from([msg])), msg)
+        })
+
+        it('keeps a surrogate pair split across string chunks', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\n\uD83D', '\uDE00\r\n'])),
+                'Subject: x\r\n\r\n\u{1F600}\r\n',
+            )
         })
 
         it('reads a stream of strings', async () => {
