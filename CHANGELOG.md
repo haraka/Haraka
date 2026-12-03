@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): dot-stuff send_email() stream contents #3682
 - fix(outbound): send_email() streams keep 8-bit and split UTF-8 bytes #3683
 - fix(outbound): send_email() queues a bare CR as a line break #3686
+- change: require Node 24+
+- dep(ocsp): bump to 2.0.0, promise API
+- fix(tls): don't fail handshake w/o OCSP URL
 
 ### [3.4.4] - 2026-12-02
 
