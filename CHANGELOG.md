@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(outbound): no upstream reply text breaks bounce DSN fields #3687
+
 ### [3.4.4] - 2026-12-02
 
 - fix: no inherited members in SNI/XCLIENT lookups #3663
