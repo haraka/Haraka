@@ -273,10 +273,21 @@ exports.constrain_sender = function (next, connection, params) {
 
     if (!ad || !ed) return next()
 
-    const auth_od = tlds.get_organizational_domain(ad)
-    const envelope_od = tlds.get_organizational_domain(ed)
+    // the TLD lists load asynchronously; before then every domain reduces to null
+    tlds.ready.then(
+        () => {
+            // a domain without a public suffix (corp.local) has no organizational
+            // domain, and null === null would match any two such domains
+            const auth_od = tlds.get_organizational_domain(ad) ?? ad.toLowerCase()
+            const envelope_od = tlds.get_organizational_domain(ed) ?? ed.toLowerCase()
 
-    if (auth_od === envelope_od) return next()
+            if (auth_od === envelope_od) return next()
 
-    next(DENY, `Envelope domain '${envelope_od}' doesn't match AUTH domain '${auth_od}'`)
+            next(DENY, `Envelope domain '${envelope_od}' doesn't match AUTH domain '${auth_od}'`)
+        },
+        (err) => {
+            connection.logerror(this, `TLD lists failed to load: ${err.message}`)
+            next(DENYSOFT, 'Unable to verify the envelope domain')
+        },
+    )
 }

@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### [3.5.0] - 2026-12-03
 
 - dep: core uses @haraka/{constants,notes,tld,utils}
+- fix(auth): constrain_sender waits for TLD lists
+- fix(auth): constrain_sender denies null ODs
 - fix(outbound): sanitize bounce DSN fields #3687
 - fix(security): close bare-CR DATA smuggling #3682
 - fix(outbound): dot-stuff send_email streams #3682

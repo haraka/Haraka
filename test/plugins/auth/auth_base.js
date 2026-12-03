@@ -789,6 +789,32 @@ describe('auth_base', () => {
                 [this.mfrom],
             )
         })
+        it('denies two different domains without a public suffix', (t, done) => {
+            this.mfrom = new Address('user@evil.invalid')
+            this.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
+            this.plugin.constrain_sender(
+                (resCode) => {
+                    assert.equal(resCode, DENY)
+                    done()
+                },
+                this.connection,
+                [this.mfrom],
+            )
+        })
+
+        it('accepts the same domain without a public suffix', (t, done) => {
+            this.mfrom = new Address('user@Corp.invalid')
+            this.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
+            this.plugin.constrain_sender(
+                (resCode) => {
+                    assert.equal(resCode, undefined)
+                    done()
+                },
+                this.connection,
+                [this.mfrom],
+            )
+        })
+
         // flat_file declares +core.constrain_sender; auth_vpopmaild declares
         // +main.constrain_sender. The shared hook must honour either.
         it('is disabled via the core section (flat_file)', (t, done) => {
