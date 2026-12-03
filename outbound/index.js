@@ -23,6 +23,10 @@ const _qfile = (exports.qfile = require('./qfile'))
 
 const { queue_dir, temp_fail_queue, delivery_queue } = queuelib
 
+const DOT = Buffer.from('.')
+const CRLF = Buffer.from('\r\n')
+const EMPTY = Buffer.alloc(0)
+
 const smtp_ini = config.get('smtp.ini', {
     booleans: ['+headers.add_received'],
 })
@@ -123,7 +127,7 @@ exports.send_email = function (from, to, contents, next, options = {}) {
     if (typeof contents == 'string') {
         let match
         while ((match = utils.line_regexp.exec(contents))) {
-            transaction.add_data(queue_line(match[1], dot_stuffed))
+            transaction.add_data(queue_line(Buffer.from(match[1]), dot_stuffed))
             contents = contents.substring(match[1].length)
             if (contents.length === 0) {
                 break
@@ -157,22 +161,23 @@ exports.send_email = function (from, to, contents, next, options = {}) {
 // wire form: dot-stuffed, and with a run of CRs before the LF collapsed, as connection.js
 // does for DATA (Postfix strips them all and reads .<CR><CR><LF> as end-of-DATA).
 function queue_line(line, dot_stuffed) {
-    line = line.replace(/\r*\n?$/, '\r\n')
-    return Buffer.from(dot_stuffed || line[0] !== '.' ? line : `.${line}`)
+    let end = line.length
+    if (line[end - 1] === 0x0a) end--
+    while (end > 0 && line[end - 1] === 0x0d) end--
+    const stuff = !dot_stuffed && line[0] === 0x2e
+    return Buffer.concat([stuff ? DOT : EMPTY, line.subarray(0, end), CRLF])
 }
 
+// Lines are split as bytes: decoding each chunk on its own would corrupt a UTF-8
+// character split across chunks, and any 8-bit body that isn't UTF-8.
 function stream_line_reader(stream, transaction, dot_stuffed, cb) {
-    let current_data = ''
+    let current_data = EMPTY
     function process_data(data) {
-        current_data += data.toString()
-        let results
-        while ((results = utils.line_regexp.exec(current_data))) {
-            const this_line = results[1]
-            current_data = current_data.slice(this_line.length)
-            if (!(current_data.length || this_line.length)) {
-                return
-            }
-            transaction.add_data(queue_line(this_line, dot_stuffed))
+        current_data = Buffer.concat([current_data, typeof data === 'string' ? Buffer.from(data) : data])
+        let lf
+        while ((lf = current_data.indexOf(0x0a)) !== -1) {
+            transaction.add_data(queue_line(current_data.subarray(0, lf + 1), dot_stuffed))
+            current_data = current_data.subarray(lf + 1)
         }
     }
 
@@ -180,7 +185,7 @@ function stream_line_reader(stream, transaction, dot_stuffed, cb) {
         if (current_data.length) {
             transaction.add_data(queue_line(current_data, dot_stuffed))
         }
-        current_data = ''
+        current_data = EMPTY
         transaction.message_stream.add_line_end()
         cb()
     }

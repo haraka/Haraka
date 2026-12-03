@@ -400,7 +400,7 @@ describe('outbound', () => {
         const body =
             'Subject: x\r\n\r\none\r\n.\r\nMAIL FROM:<forged@example.com>\r\n.\r\r\nlf only\n..two\r\nthree\r\r\n'
 
-        const queued_bytes = (contents, options) =>
+        const queued_raw = (contents, options) =>
             new Promise((resolve) => {
                 const original = outbound.send_trans_email
                 outbound.send_trans_email = (txn) => {
@@ -408,11 +408,13 @@ describe('outbound', () => {
                     const out = new PassThrough()
                     const chunks = []
                     out.on('data', (c) => chunks.push(c))
-                    out.on('end', () => resolve(Buffer.concat(chunks).toString()))
+                    out.on('end', () => resolve(Buffer.concat(chunks)))
                     txn.message_stream.pipe(out, { dot_stuffed: false })
                 }
                 outbound.send_email('a@example.com', 'b@example.com', contents, () => {}, options)
             })
+
+        const queued_bytes = async (contents, options) => (await queued_raw(contents, options)).toString()
 
         const stuffed =
             'Subject: x\r\n\r\none\r\n..\r\nMAIL FROM:<forged@example.com>\r\n..\r\nlf only\r\n...two\r\nthree\r\n'
@@ -446,6 +448,27 @@ describe('outbound', () => {
                     dot_stuffed: true,
                 }),
                 'Subject: x\r\n\r\n..two\r\n',
+            )
+        })
+
+        it('keeps a UTF-8 character split across stream chunks', async () => {
+            const msg = Buffer.from('Subject: x\r\n\r\nprice €5\r\n')
+            const cut = msg.indexOf('€') + 1
+            assert.equal(
+                await queued_bytes(Readable.from([msg.subarray(0, cut), msg.subarray(cut)])),
+                'Subject: x\r\n\r\nprice €5\r\n',
+            )
+        })
+
+        it('keeps 8-bit bytes that are not UTF-8', async () => {
+            const msg = Buffer.from('Subject: x\r\n\r\ncaf\xe9\r\n', 'latin1')
+            assert.deepEqual(await queued_raw(Readable.from([msg])), msg)
+        })
+
+        it('reads a stream of strings', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from(['Subject: x\r\n\r\n', '.one\r\n'])),
+                'Subject: x\r\n\r\n..one\r\n',
             )
         })
     })
