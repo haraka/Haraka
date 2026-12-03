@@ -84,7 +84,7 @@ Example `smtp_forward.ini` `[tls]` section:
     ; tls=verified for this backend
     force_tls_hosts[]=relay.example
 
-Per-domain sections take their own `tls` (default `none`). Per-domain TLS cipher/cert overrides are not currently supported.
+Per-domain sections take their own `tls` (default `none`). When `enable_outbound` routes a domain through outbound, that domain's `tls` (if set) applies there too. Per-domain TLS cipher/cert overrides are not currently supported.
 
 Changes to `tls.ini` require a Haraka restart to apply to the forward path; changes to `smtp_forward.ini` are picked up by the existing reload hook.
 

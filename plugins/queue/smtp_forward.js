@@ -383,13 +383,16 @@ exports.get_mx = function (next, hmail, domain) {
     const qw = hmail.todo.notes.get('queue.wants')
     if (qw && !['smtp_forward', 'outbound'].includes(qw)) return next()
 
-    if (qw === 'smtp_forward' && hmail.todo.notes.get('queue.next_hop')) {
-        return next(OK, this.get_mx_next_hop(hmail.todo.notes.get('queue.next_hop')))
-    }
-
     const dom =
         this.cfg.main.domain_selector === 'mail_from' ? hmail.todo.mail_from.host.toLowerCase() : domain.toLowerCase()
     const cfg = this.route_for(dom)
+    const tls = cfg && tls_socket.get_tls_mode(cfg)
+
+    if (qw === 'smtp_forward' && hmail.todo.notes.get('queue.next_hop')) {
+        const mx = this.get_mx_next_hop(hmail.todo.notes.get('queue.next_hop'))
+        if (tls) mx.tls = tls
+        return next(OK, mx)
+    }
 
     if (cfg === undefined) {
         this.logdebug(`using DNS MX for: ${domain}`)
@@ -409,6 +412,8 @@ exports.get_mx = function (next, hmail, domain) {
         if (cfg[o] === undefined) continue
         mx[o] = cfg[o]
     }
+
+    if (tls) mx.tls = tls
 
     next(OK, mx)
 }
