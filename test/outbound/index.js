@@ -383,7 +383,9 @@ describe('outbound', () => {
                     out.on('end', () => resolve(Buffer.concat(chunks)))
                     txn.message_stream.pipe(out, { dot_stuffed: false })
                 }
-                outbound.send_email('a@example.com', 'b@example.com', contents, () => {}, options)
+                // detached, as a plugin that destructures it would call it
+                const { send_email } = outbound
+                send_email('a@example.com', 'b@example.com', contents, () => {}, options)
             })
 
         const queued_bytes = async (contents, options) => (await queued_raw(contents, options)).toString()
@@ -428,6 +430,17 @@ describe('outbound', () => {
                 'Subject: x\r\n\r\n..two\r\n',
             )
         })
+
+        for (const kind of ['string', 'stream']) {
+            it(`honours remove_msgid and remove_date for ${kind} contents`, async () => {
+                const msg = 'Message-Id: <old@example.com>\r\nDate: old\r\nSubject: x\r\n\r\nbody\r\n'
+                const contents = kind === 'string' ? msg : Readable.from([Buffer.from(msg)])
+                assert.equal(
+                    await queued_bytes(contents, { remove_msgid: true, remove_date: true }),
+                    'Subject: x\r\n\r\nbody\r\n',
+                )
+            })
+        }
 
         it('keeps a UTF-8 character split across stream chunks', async () => {
             const msg = Buffer.from('Subject: x\r\n\r\nprice €5\r\n')
