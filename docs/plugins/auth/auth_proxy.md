@@ -14,16 +14,18 @@ will then strip the @domain.com part and just send the unqualified username.
 Due to the way this plugin works - it can only support PLAIN and LOGIN
 authentication methods and for this reason it requires that STARTTLS be
 used via the tls plugin before it will advertise AUTH capabilities by the
-EHLO command. When connecting to the remote SMTP systems it will always
-attempt STARTTLS if it is offered, but it does _not_ require it, so caution
-should be exercised.
+EHLO command.
 
 ## Configuration
 
 Configuration is stored in `config/auth_proxy.ini` and uses the INI
 style formatting.
 
-The configuration of this plugin is simple:
+- `[main]` `tls=MODE`
+
+  STARTTLS policy toward the backends. Default: `verified`. See [STARTTLS to other servers](../tls.md#starttls-to-other-servers). Credentials are sent only over TLS unless `tls=none`, so a backend that doesn't offer STARTTLS needs `tls=none`.
+
+Backends are listed by domain:
 
     [domains]
     domain.com = server1.domain.com:587 server2.domain.com

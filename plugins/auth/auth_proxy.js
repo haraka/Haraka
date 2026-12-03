@@ -10,13 +10,6 @@ const smtp_regexp = /^(\d{3})([ -])(.*)/
 
 exports.register = function () {
     this.inherits('auth/auth_base')
-    this.load_tls_ini()
-}
-
-exports.load_tls_ini = function () {
-    this.tls_cfg = this.config.get('tls.ini', () => {
-        this.load_tls_ini()
-    })
 }
 
 exports.hook_capabilities = (next, connection) => {
@@ -73,6 +66,8 @@ exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
     let command = 'connect'
     let response = []
     let secure = false
+    // verified by default: Node verified backend certificates before tls= existed
+    const tls_mode = tls_socket.get_tls_mode(this.config.get('auth_proxy.ini')?.main, 'verified')
 
     const socket = this.connect_backend({ host, port })
     net_utils.add_line_processor(socket)
@@ -128,9 +123,6 @@ exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
         }
         if (cont !== ' ') return
 
-        let key
-        let cert
-
         connection.logdebug(self, `command state: ${command}`)
         if (command === 'ehlo') {
             if (code.startsWith('5')) {
@@ -142,14 +134,12 @@ exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
             // capability is read before acting so STARTTLS wins over AUTH
             // whatever order the backend lists them in.
             const capabilities = response.map((cap) => cap.trim().toUpperCase())
-            if (!secure && capabilities.includes('STARTTLS')) {
-                // Opportunistic TLS: a client does not need its own
-                // certificate to negotiate TLS, so always STARTTLS when
-                // the backend offers it. The local key/cert are only
-                // attached if configured (mutual TLS), not required.
-                /* eslint no-useless-assignment: 0 */
-                key = self.config.get(self.tls_cfg.main.key || 'tls_key.pem', 'binary')
-                cert = self.config.get(self.tls_cfg.main.cert || 'tls_cert.pem', 'binary')
+            if (!secure && tls_mode !== 'none') {
+                if (!capabilities.includes('STARTTLS')) {
+                    connection.logerror(self, `${host} offers no STARTTLS, not sending credentials (tls=${tls_mode})`)
+                    socket.send_command('QUIT')
+                    return
+                }
                 this.on('secure', () => {
                     if (secure) return
                     secure = true
@@ -211,7 +201,7 @@ exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
         }
         switch (command) {
             case 'starttls':
-                this.upgrade({ key, cert })
+                this.upgrade({ rejectUnauthorized: tls_mode === 'verified' })
                 break
             case 'connect':
                 socket.send_command('EHLO', connection.local.host)
