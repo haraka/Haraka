@@ -41,7 +41,7 @@
     "Plugins.md"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "dependencies": {
     "@haraka/email-address": "~3.1.7",
@@ -62,7 +62,7 @@
     "semver": "~7.8.6"
   },
   "optionalDependencies": {
-    "@haraka/ocsp": "~1.2.0",
+    "@haraka/ocsp": "^2.0.0",
     "haraka-plugin-access": "~1.4.0",
     "haraka-plugin-aliases": "~1.1.0",
     "haraka-plugin-asn": "~2.2.0",

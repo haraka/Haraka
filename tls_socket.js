@@ -618,39 +618,30 @@ exports.addOCSP = (server) => {
     log.debug('adding OCSPRequest listener')
     server.on('OCSPRequest', (cert, issuer, ocr_cb) => {
         log.debug(`OCSPRequest: ${cert}`)
-        ocsp.getOCSPURI(cert, async (err, uri) => {
-            log.debug(`OCSP Request, URI: ${uri}, err=${err}`)
-            if (err) return ocr_cb(err)
-            if (uri === null) return ocr_cb() // not working OCSP server
-
-            const req = ocsp.request.generate(cert, issuer)
-            const cached = await ocspCache.probe(req.id)
-
-            if (cached) {
-                log.debug(`OCSP cache: ${util.inspect(cached)}`)
-                return ocr_cb(null, cached.response)
-            }
-
-            const options = {
-                url: uri,
-                ocsp: req.data,
-            }
-
-            log.debug(`OCSP req:${util.inspect(req)}`)
-            ocspCache.request(req.id, options, ocr_cb)
-        })
+        ocspStaple(cert, issuer).then((response) => ocr_cb(null, response), ocr_cb)
     })
 }
 
-exports.shutdown = () => {
-    if (ocsp) cleanOcspCache()
-}
-
-function cleanOcspCache() {
-    log.debug(`Cleaning ocspCache. How many keys? ${Object.keys(ocspCache.cache).length}`)
-    for (const key of Object.keys(ocspCache.cache)) {
-        clearTimeout(ocspCache.cache[key].timer)
+async function ocspStaple(cert, issuer) {
+    let url
+    try {
+        url = ocsp.getOCSPURI(cert)
+    } catch (err) {
+        // most certificates no longer carry an OCSP URL: nothing to staple
+        if (err.code === 'ERR_AIA_NOT_FOUND') return
+        throw err
     }
+    log.debug(`OCSP Request, URI: ${url}`)
+
+    const req = ocsp.request.generate(cert, issuer)
+    const cached = await ocspCache.probe(req.id)
+    if (cached) {
+        log.debug(`OCSP cache: ${util.inspect(cached)}`)
+        return cached.response
+    }
+
+    log.debug(`OCSP req:${util.inspect(req)}`)
+    return ocspCache.request(req.id, { url, ocsp: req.data })
 }
 
 exports.certsByHost = certsByHost
