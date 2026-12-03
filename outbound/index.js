@@ -134,14 +134,16 @@ exports.send_email = function (from, to, contents, next, options = {}) {
             if (err) {
                 return next(constants.denysoft, `Error from stream line reader: ${err}`)
             }
-            exports.send_trans_email(transaction, next)
+            queue_sent_email(transaction, options, next)
         })
     }
 
     transaction.message_stream.add_line_end()
+    queue_sent_email(transaction, options, next)
+}
 
-    // Allow for the removal of Message-Id and/or Date headers which
-    // is useful when resending mail from a quarantine.
+function queue_sent_email(transaction, options, next) {
+    // Removing Message-Id and/or Date is useful when resending mail from a quarantine.
     if (options.remove_msgid) {
         transaction.remove_header('Message-Id')
     }
@@ -149,7 +151,7 @@ exports.send_email = function (from, to, contents, next, options = {}) {
         transaction.remove_header('Date')
     }
 
-    this.send_trans_email(transaction, next)
+    exports.send_trans_email(transaction, next)
 }
 
 // hmail sends the queue file to the MX byte for byte, so each line must already be in
