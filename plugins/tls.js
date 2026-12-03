@@ -18,10 +18,6 @@ exports.register = function () {
     this.register_hook('unrecognized_command', 'upgrade_connection')
 }
 
-exports.shutdown = () => {
-    if (tls_socket.shutdown) tls_socket.shutdown()
-}
-
 exports.advertise_starttls = function (next, connection) {
     // if no TLS setup incomplete/invalid, don't advertise
     if (!tls_socket.tls_valid) {
