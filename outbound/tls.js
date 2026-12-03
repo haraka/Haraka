@@ -77,6 +77,7 @@ class OutboundTLS {
             .then(cb)
             .catch((err) => {
                 logger.error(this, `Redis returned error: ${err}`)
+                cb()
             })
     }
 }

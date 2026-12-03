@@ -129,7 +129,7 @@ no_starttls_ports[]=2525
 
 ### force_tls_hosts
 
-For known good TLS hosts, it's possible to force that the outbound mailer will only connect via secure sockets. This makes Haraka use _forced TLS_ instead of _opportunistic TLS_. For forced TLS, the STARTTLS upgrade must succeed with a valid certificate (overriding `rejectUnauthorized`). The list is matched both against the host (MX record or `nexthop` in `relay_dest_domains.ini`), and the domain name of the email address.
+Listed hosts get `tls=verified` (see [STARTTLS to other servers](#starttls-to-other-servers)), overriding `rejectUnauthorized`. The list is matched both against the host (MX record or `nexthop` in `relay_dest_domains.ini`), and the domain name of the email address.
 
 Note: unlike `no_tls_hosts`, this feature is implemented as an array:
 
@@ -216,7 +216,7 @@ connection.
 
 ## STARTTLS to other servers
 
-`smtp_forward` and `smtp_proxy` each take a `tls` setting for the connections Haraka makes to the backend mail server:
+Outbound (`outbound.ini`), `smtp_forward`, and `smtp_proxy` each take a `tls` setting for the connections Haraka makes to other mail servers:
 
 | `tls=`          | Behavior                                                                                                            |
 | --------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -225,9 +225,9 @@ connection.
 | `required`      | Defer (4xx) unless STARTTLS succeeds. The certificate is not checked; many SMTP servers' certificates don't verify. |
 | `verified`      | As `required`, and the certificate must also validate.                                                              |
 
-AUTH credentials are sent only on an encrypted session, unless `tls=none`.
+AUTH credentials are sent only on an encrypted session, unless `tls=none`. Where `smtp_forward` and `smtp_proxy` defer, outbound first tries the next MX.
 
-Per-host overrides in the plugin's `[tls]` section, matched against the backend's hostname or IP: `no_tls_hosts` lowers the mode to `none` and `force_tls_hosts` raises it to `verified`. `force_tls_hosts` wins when a host is in both.
+Per-host overrides, in `tls.ini` `[outbound]` or the plugin's `[tls]` section, matched against the server's hostname or IP (and for outbound, the recipient domain): `no_tls_hosts` lowers the mode to `none` and `force_tls_hosts` raises it to `verified`. `force_tls_hosts` wins when a host is in both.
 
 The deprecated `enable_tls=true` means `opportunistic` and `enable_tls=false` means `none`. `tls` wins when both are set.
 

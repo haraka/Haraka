@@ -2,6 +2,7 @@
 
 const config = require('haraka-config')
 const logger = require('../logger')
+const tls_socket = require('../tls_socket')
 
 exports.name = 'outbound/config'
 
@@ -29,6 +30,7 @@ function load_config() {
     if (!cfg.enable_tls && config.get('outbound.enable_tls')) {
         cfg.enable_tls = true
     }
+    cfg.tls = tls_socket.get_tls_mode(cfg, 'opportunistic')
     if (!cfg.temp_fail_intervals) {
         cfg.temp_fail_intervals = config.get('outbound.temp_fail_intervals')
     }

@@ -24,6 +24,7 @@ const { is_oversized_reply } = require('../smtp_client')
 const client_pool = require('./client_pool')
 const _qfile = require('./qfile')
 const outbound = require('./index')
+const tls_socket = require('../tls_socket')
 const obtls = require('./tls')
 
 const FsyncWriteStream = utils.FsyncWriteStream
@@ -344,8 +345,6 @@ class HMailItem extends events.EventEmitter {
             return this.try_deliver() // try next MX
         }
 
-        this.force_tls = this.get_force_tls(mx)
-
         if (this.todo.notes.outbound_ip) {
             this.logerror(`notes.outbound_ip is deprecated. Use get_mx.bind instead!`)
             if (!mx.bind) mx.bind = this.todo.notes.outbound_ip
@@ -402,8 +401,9 @@ class HMailItem extends events.EventEmitter {
             self.mx_errors.push(`${endpoint} ${err}`)
             processing_mail = false
             client_pool.release_client(socket, mx)
-            if (err.source === 'tls')
-                // exception thrown from tls_socket during tls upgrade
+            // A plaintext retry can't satisfy a mandatory mode, and marking would
+            // downgrade this host for opportunistic deliveries too.
+            if (err.source === 'tls' && !requires_tls)
                 return obtls.mark_tls_nogo(host, () => {
                     return self.try_deliver()
                 })
@@ -436,7 +436,10 @@ class HMailItem extends events.EventEmitter {
         const ok_recips = []
         const fail_recips = []
         const bounce_recips = []
+        const tls_mode = this.get_tls_mode(mx, host)
+        const requires_tls = tls_socket.is_tls_mandatory(tls_mode)
         let secured = false
+        let tls_nogo_since = null
         let authenticating = false
         let authenticated = false
         let smtp_properties = {
@@ -446,6 +449,8 @@ class HMailItem extends events.EventEmitter {
             enh_status_codes: false,
             auth: [],
         }
+
+        const meets_tls_mode = () => (tls_mode === 'verified' ? socket.isSecure() : socket.isEncrypted())
 
         const send_command = (socket.send_command = (cmd, data) => {
             if (!socket.writable) {
@@ -458,14 +463,16 @@ class HMailItem extends events.EventEmitter {
                 }
                 return
             }
-            if (self.force_tls && !['EHLO', 'LHLO', 'STARTTLS'].includes(cmd.toUpperCase()) && !socket.isSecure()) {
+            if (
+                requires_tls &&
+                !['EHLO', 'LHLO', 'STARTTLS', 'QUIT'].includes(cmd.toUpperCase()) &&
+                !meets_tls_mode()
+            ) {
                 // For safety against programming mistakes
                 self.logerror(
                     'Blocking attempt to send unencrypted data to forced TLS socket. This message indicates a programming error in the software.',
                 )
-                processing_mail = false
-                client_pool.release_client(socket, mx)
-                return
+                return abandon_mx(`${cmd} blocked, tls=${tls_mode} session not secured`)
             }
 
             let line = `${cmd}${data ? ` ${data}` : ''}`
@@ -526,9 +533,26 @@ class HMailItem extends events.EventEmitter {
             return `FROM:${rp}${rp_params}`
         }
 
+        function abandon_mx(reason) {
+            self.logerror(`${endpoint}: ${reason}, trying next MX`)
+            self.mx_errors.push(`${endpoint} ${reason}`)
+            processing_mail = false
+            socket.write('QUIT\r\n', 'utf8') // courtesy
+            socket.end()
+            client_pool.release_client(socket, mx)
+            return self.try_deliver()
+        }
+
         function auth_and_mail_phase() {
             if (!authenticated && mx.auth_user && mx.auth_pass) {
-                // We have AUTH credentials to send for this domain
+                if (!secured && tls_mode !== 'none') {
+                    if (tls_nogo_since) {
+                        return abandon_mx(
+                            `AUTH requires TLS, but ${host} is marked non-TLS since ${tls_nogo_since}. To allow plaintext AUTH, add it to no_tls_hosts`,
+                        )
+                    }
+                    return abandon_mx('AUTH requires TLS')
+                }
 
                 if (!(Array.isArray(smtp_properties.auth) && smtp_properties.auth.length)) {
                     // AUTH not offered
@@ -591,17 +615,10 @@ class HMailItem extends events.EventEmitter {
 
             if (secured) return auth_and_mail_phase() // TLS already negotiated
 
-            if (self.force_tls) {
+            if (requires_tls) {
                 self.logdebug(`Using TLS for domain: ${self.todo.domain}, host: ${host}`)
 
-                if (!obc.cfg.enable_tls || !smtp_properties.tls) {
-                    // Prevent further use of the non-securable socket
-                    processing_mail = false
-                    socket.write('QUIT\r\n', 'utf8') // courtesy
-                    socket.end()
-                    client_pool.release_client(socket, mx)
-                    return self.temp_fail(`No TLS available but required by configuration.`)
-                }
+                if (!smtp_properties.tls) return abandon_mx(`STARTTLS not offered, tls=${tls_mode}`)
 
                 socket.once('secure', () => {
                     // Set this flag so we don't try STARTTLS again if it
@@ -611,7 +628,7 @@ class HMailItem extends events.EventEmitter {
                 })
                 return send_command('STARTTLS')
             }
-            if (!obc.cfg.enable_tls) return auth_and_mail_phase() // TLS not enabled
+            if (tls_mode === 'none') return auth_and_mail_phase()
             if (!smtp_properties.tls) return auth_and_mail_phase() // TLS not advertised by remote
 
             if (obtls.cfg === undefined) {
@@ -620,10 +637,6 @@ class HMailItem extends events.EventEmitter {
             }
 
             // TLS is configured and available
-
-            // TLS exclude lists checks for MX host or remote domain
-            if (net_utils.ip_in_list(obtls.cfg.no_tls_hosts, host)) return auth_and_mail_phase()
-            if (net_utils.ip_in_list(obtls.cfg.no_tls_hosts, self.todo.domain)) return auth_and_mail_phase()
 
             // Check Redis and skip for hosts that failed past TLS upgrade
             return obtls.check_tls_nogo(
@@ -641,8 +654,8 @@ class HMailItem extends events.EventEmitter {
                     return send_command('STARTTLS')
                 },
                 (when) => {
-                    // No GO
                     self.loginfo(`TLS disabled for ${host} because it was marked as non-TLS on ${when}`)
+                    tls_nogo_since = when
                     return auth_and_mail_phase()
                 },
             )
@@ -769,6 +782,13 @@ class HMailItem extends events.EventEmitter {
             }
             if (cont !== ' ') return
 
+            // RFC 3207's refusal is 454; some servers send 5xx. A 421 closes
+            // the session (RFC 5321 §3.8), so it takes the usual 4xx path.
+            if (command === 'starttls' && /^[45]/.test(code) && code !== '421') {
+                if (requires_tls) return abandon_mx(`STARTTLS refused (${code}), tls=${tls_mode}`)
+                return auth_and_mail_phase()
+            }
+
             if (code.match(/^2/)) {
                 // Successful command, fall through
             } else if (code.match(/^3/) && command !== 'data') {
@@ -842,7 +862,8 @@ class HMailItem extends events.EventEmitter {
             } else if (code.match(/^5/)) {
                 authenticating = false
                 if (command === 'ehlo') {
-                    // EHLO command was rejected; fall-back to HELO
+                    // HELO has no STARTTLS, so it can't satisfy a mandatory TLS mode
+                    if (requires_tls && !secured) return abandon_mx(`EHLO rejected, tls=${tls_mode} needs STARTTLS`)
                     return send_command('HELO', mx.bind_helo)
                 }
                 if (command === 'rset') {
@@ -891,7 +912,7 @@ class HMailItem extends events.EventEmitter {
                     break
                 case 'starttls': {
                     const tls_options = obtls.get_tls_options(mx)
-                    if (self.force_tls) tls_options.rejectUnauthorized = true
+                    if (tls_mode === 'verified') tls_options.rejectUnauthorized = true
 
                     smtp_properties = {}
                     socket.upgrade(tls_options, (authorized, verifyError, cert, cipher) => {
@@ -912,7 +933,7 @@ class HMailItem extends events.EventEmitter {
                         if (cert?.fingerprint) loginfo.fingerprint = cert.fingerprint
                         self.loginfo('secured', loginfo)
 
-                        if (self.force_tls && !authorized) {
+                        if (tls_mode === 'verified' && !authorized) {
                             processing_mail = false
                             socket.end()
                             self.temp_fail('Host failed TLS verification required by configuration.')
@@ -1444,30 +1465,19 @@ class HMailItem extends events.EventEmitter {
         this.discard()
     }
 
-    get_force_tls(mx) {
-        if (!mx.exchange) return false
-        if (!obtls.cfg.force_tls_hosts) return false
+    get_tls_mode(mx, host = mx.exchange) {
+        const { force_tls_hosts = [], no_tls_hosts = [] } = obtls.cfg ?? {}
+        const listed = (list, names) => names.some((name) => name && net_utils.ip_in_list(list, name))
 
-        if (net_utils.ip_in_list(obtls.cfg.force_tls_hosts, mx.exchange)) {
-            this.logdebug(`Forcing TLS for host ${mx.exchange}`)
-            return true
+        let mode = listed(no_tls_hosts, [host, mx.from_dns, this.todo.domain])
+            ? 'none'
+            : tls_socket.get_tls_mode(mx, obc.cfg.tls)
+
+        if (this.todo.force_tls) mode = tls_socket.stricter_tls_mode(mode, 'required')
+        if (listed(force_tls_hosts, [mx.exchange, mx.from_dns, this.todo.domain])) {
+            mode = tls_socket.stricter_tls_mode(mode, 'verified')
         }
-
-        if (mx.from_dns) {
-            // the MX was looked up in DNS and already resolved to IP(s).
-            // This checks the hostname.
-            if (net_utils.ip_in_list(obtls.cfg.force_tls_hosts, mx.from_dns)) {
-                this.logdebug(`Forcing TLS for host ${mx.from_dns}`)
-                return true
-            }
-        }
-
-        if (net_utils.ip_in_list(obtls.cfg.force_tls_hosts, this.todo.domain)) {
-            this.logdebug(`Forcing TLS for domain ${this.todo.domain}`)
-            return true
-        }
-
-        return false
+        return mode
     }
 
     sort_mx(mx_list) {
