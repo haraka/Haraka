@@ -451,6 +451,26 @@ describe('outbound', () => {
             )
         })
 
+        for (const kind of ['string', 'stream']) {
+            it(`queues a bare CR in ${kind} contents as a line break, stuffing the next line`, async () => {
+                const msg = 'Subject: x\r\n\r\nbody\r.\r\nMAIL FROM:<forged@example.com>\rnext\r\n'
+                const contents = kind === 'string' ? msg : Readable.from([Buffer.from(msg)])
+                assert.equal(
+                    await queued_bytes(contents),
+                    'Subject: x\r\n\r\nbody\r\n..\r\nMAIL FROM:<forged@example.com>\r\nnext\r\n',
+                )
+            })
+        }
+
+        it('stuffs the line after a bare CR even when dot_stuffed is set', async () => {
+            assert.equal(
+                await queued_bytes(Readable.from([Buffer.from('Subject: x\r\n\r\n..one\r.two\r\n')]), {
+                    dot_stuffed: true,
+                }),
+                'Subject: x\r\n\r\n..one\r\n..two\r\n',
+            )
+        })
+
         it('keeps a UTF-8 character split across stream chunks', async () => {
             const msg = Buffer.from('Subject: x\r\n\r\nprice €5\r\n')
             const cut = msg.indexOf('€') + 1
