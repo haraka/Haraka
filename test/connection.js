@@ -1006,10 +1006,9 @@ describe('connection', () => {
         })
     })
 
-    // SMTP smuggling, receiver side: the line stream splits on a bare LF, so a strict
-    // CRLF-only peer can forward <LF>.<CRLF> as content while Haraka would read the
-    // '.' as end-of-DATA and the bytes after it as commands.
-    describe('bare line-feed inside DATA', () => {
+    // SMTP smuggling: wherever Haraka and the next hop disagree on what ends a line,
+    // one of them reads a '.' line as end-of-DATA and the bytes after it as commands.
+    describe('bare CR or LF inside DATA', () => {
         beforeEach(setUp)
 
         const enterData = () => {
@@ -1060,6 +1059,63 @@ describe('connection', () => {
             assert.equal(seen.data_done, 1)
             assert.deepEqual(seen.replies, [])
         })
+
+        it('accepts DATA after its own folded Received header', async () => {
+            const conn = this.connection
+            conn.client = { write() {}, end() {}, destroy() {}, pause() {}, resume() {} }
+            const replies = []
+            const respond = conn.respond.bind(conn)
+            conn.respond = (code, msg, cb) => {
+                replies.push(code)
+                respond(code, msg, cb)
+            }
+            const plugins = require('../plugins')
+            const run_hooks = plugins.run_hooks
+            plugins.run_hooks = (hook, c) => {
+                if (hook === 'data') c.data_respond(constants.cont)
+            }
+            try {
+                await new Promise((resolve) => conn.init_transaction(resolve))
+                conn.transaction.mail_from = new Address('<a@example.com>')
+                conn.transaction.rcpt_to = [new Address('<b@example.com>')]
+                conn.cmd_data()
+                conn.process_data(Buffer.from('Subject: x\r\n\r\nbody\r\n'))
+
+                assert.deepEqual(replies, [354])
+                assert.equal(conn.state, constants.connection.state.DATA)
+                assert.match(conn.transaction.header.get('Received'), /\n\tby /)
+            } finally {
+                plugins.run_hooks = run_hooks
+            }
+        })
+
+        it('ends DATA at .<CR><CR><LF>, as Postfix does', () => {
+            const seen = enterData()
+            this.connection.process_data(Buffer.from('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n'))
+            assert.equal(seen.data_done, 1)
+            assert.deepEqual(seen.stored, ['body\r\n'], 'the dot line is not stored as content')
+            assert.deepEqual(seen.commands, [], 'the smuggled MAIL FROM never runs')
+        })
+
+        it('collapses doubled CRs before LF to CRLF', () => {
+            const seen = enterData()
+            this.connection.process_data(Buffer.from('one\r\r\n\r\r\r\ntwo\r\n.\r\n'))
+            assert.deepEqual(seen.stored, ['one\r\n', '\r\n', 'two\r\n'])
+            assert.equal(seen.data_done, 1)
+            assert.deepEqual(seen.replies, [])
+        })
+
+        for (const input of ['body\r.\r\n', 'a\rb\r\n', '.\r.\r\n']) {
+            it(`drops the connection on a bare CR: ${JSON.stringify(input)}`, () => {
+                const seen = enterData()
+                this.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n`))
+                assert.equal(seen.data_done, 0)
+                assert.deepEqual(seen.replies, [451])
+                assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
+                assert.deepEqual(seen.commands, [])
+                assert.deepEqual(seen.stored, [], 'the bare-CR line is not stored as content')
+            })
+        }
     })
 
     // GHSA-rp4q-8m6x-c43c receiving side: commands pipelined after end-of-DATA are the
