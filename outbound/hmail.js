@@ -1228,7 +1228,7 @@ class HMailItem extends events.EventEmitter {
         }
         for (const rcpt_to of this.todo.rcpt_to) {
             bounce_body.push(CRLF)
-            bounce_body.push(`Final-Recipient: rfc822;${rcpt_to.address}${CRLF}`)
+            bounce_body.push(`Final-Recipient: rfc822;${single_line(rcpt_to.address)}${CRLF}`)
             let dsn_action = null
             if (rcpt_to.dsn_action) {
                 dsn_action = rcpt_to.dsn_action
@@ -1250,7 +1250,7 @@ class HMailItem extends events.EventEmitter {
                 }
             }
             if (dsn_action != null) {
-                bounce_body.push(`Action: ${dsn_action}${CRLF}`)
+                bounce_body.push(`Action: ${single_line(dsn_action)}${CRLF}`)
             }
             if (rcpt_to.dsn_status) {
                 let { dsn_status } = rcpt_to
@@ -1267,10 +1267,10 @@ class HMailItem extends events.EventEmitter {
                     }
                     dsn_status += ')'
                 }
-                bounce_body.push(`Status: ${dsn_status}${CRLF}`)
+                bounce_body.push(`Status: ${single_line(dsn_status)}${CRLF}`)
             }
             if (rcpt_to.dsn_remote_mta) {
-                bounce_body.push(`Remote-MTA: ${rcpt_to.dsn_remote_mta}${CRLF}`)
+                bounce_body.push(`Remote-MTA: ${single_line(rcpt_to.dsn_remote_mta)}${CRLF}`)
             }
             let diag_code = null
             if (rcpt_to.dsn_smtp_code || rcpt_to.dsn_smtp_extc || rcpt_to.dsn_smtp_response) {
@@ -1286,7 +1286,7 @@ class HMailItem extends events.EventEmitter {
                 }
             }
             if (diag_code != null) {
-                bounce_body.push(`Diagnostic-Code: ${diag_code}${CRLF}`)
+                bounce_body.push(`Diagnostic-Code: ${single_line(diag_code)}${CRLF}`)
             }
         }
         bounce_body.push(CRLF)
