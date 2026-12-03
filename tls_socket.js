@@ -618,26 +618,26 @@ exports.addOCSP = (server) => {
     log.debug('adding OCSPRequest listener')
     server.on('OCSPRequest', (cert, issuer, ocr_cb) => {
         log.debug(`OCSPRequest: ${cert}`)
-        ocsp.getOCSPURI(cert, async (err, uri) => {
+        ocsp.getOCSPURI(cert, (err, uri) => {
             log.debug(`OCSP Request, URI: ${uri}, err=${err}`)
             if (err) return ocr_cb(err)
             if (uri === null) return ocr_cb() // not working OCSP server
 
             const req = ocsp.request.generate(cert, issuer)
-            const cached = await ocspCache.probe(req.id)
+            ocspCache.probe(req.id, (err, cached) => {
+                if (cached) {
+                    log.debug(`OCSP cache: ${util.inspect(cached)}`)
+                    return ocr_cb(null, cached.response)
+                }
 
-            if (cached) {
-                log.debug(`OCSP cache: ${util.inspect(cached)}`)
-                return ocr_cb(null, cached.response)
-            }
+                const options = {
+                    url: uri,
+                    ocsp: req.data,
+                }
 
-            const options = {
-                url: uri,
-                ocsp: req.data,
-            }
-
-            log.debug(`OCSP req:${util.inspect(req)}`)
-            ocspCache.request(req.id, options, ocr_cb)
+                log.debug(`OCSP req:${util.inspect(req)}`)
+                ocspCache.request(req.id, options, ocr_cb)
+            })
         })
     })
 }

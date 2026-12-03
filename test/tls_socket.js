@@ -738,4 +738,60 @@ test('tls_socket', async (t) => {
             }
         })
     })
+
+    await t.test('addOCSP staples a response', async (t) => {
+        const ocsp = require('@haraka/ocsp')
+        const origConfig = tls_socket.config
+        const origCfg = tls_socket.cfg
+        const stubs = [
+            [ocsp, 'getOCSPURI', (cert, cb) => cb(null, 'http://ocsp.test/')],
+            [ocsp.request, 'generate', () => ({ id: 'req-id', data: Buffer.from('req') })],
+            [ocsp.Cache.prototype, 'probe', (id, cb) => cb(null, false)],
+            [ocsp.Cache.prototype, 'request', (id, data, cb) => cb(null, Buffer.from('fetched'))],
+        ]
+        const originals = stubs.map(([obj, name]) => [obj, name, obj[name]])
+
+        t.before(() => {
+            for (const [obj, name, fn] of stubs) obj[name] = fn
+            tls_socket.config = Object.create(origConfig, {
+                get: {
+                    value: (name, ...args) => {
+                        const res = origConfig.get(name, ...args)
+                        if (name !== 'tls.ini') return res
+                        return { ...res, main: { ...res.main, requestOCSP: true } }
+                    },
+                },
+            })
+            tls_socket.cfg = undefined
+            tls_socket.load_tls_ini()
+        })
+
+        t.after(() => {
+            for (const [obj, name, fn] of originals) obj[name] = fn
+            tls_socket.config = origConfig
+            tls_socket.cfg = origCfg
+        })
+
+        const staple = () => {
+            const server = new EventEmitter()
+            tls_socket.addOCSP(server)
+            return Promise.race([
+                new Promise((resolve) => server.emit('OCSPRequest', TEST_CERT, TEST_CERT, (...args) => resolve(args))),
+                sleep(1000).then(() => assert.fail('OCSPRequest callback was not called')),
+            ])
+        }
+
+        await t.test('fetches a response on a cache miss', async () => {
+            const [err, response] = await staple()
+            assert.ifError(err)
+            assert.equal(response.toString(), 'fetched')
+        })
+
+        await t.test('uses the cached response on a hit', async () => {
+            ocsp.Cache.prototype.probe = (id, cb) => cb(null, { response: Buffer.from('cached') })
+            const [err, response] = await staple()
+            assert.ifError(err)
+            assert.equal(response.toString(), 'cached')
+        })
+    })
 })
