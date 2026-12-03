@@ -383,7 +383,9 @@ describe('outbound', () => {
                     out.on('end', () => resolve(Buffer.concat(chunks).toString()))
                     txn.message_stream.pipe(out, { dot_stuffed: false })
                 }
-                outbound.send_email('a@example.com', 'b@example.com', contents, () => {}, options)
+                // detached, as a plugin that destructures it would call it
+                const { send_email } = outbound
+                send_email('a@example.com', 'b@example.com', contents, () => {}, options)
             })
 
         const stuffed =
