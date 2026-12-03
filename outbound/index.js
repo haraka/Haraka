@@ -183,11 +183,22 @@ function wire_line(text, already_stuffed) {
 }
 
 // Lines are split as bytes: decoding each chunk on its own would corrupt a UTF-8
-// character split across chunks, and any 8-bit body that isn't UTF-8.
+// character split across chunks, and any 8-bit body that isn't UTF-8. Likewise a
+// string chunk can end in half of a UTF-16 surrogate pair, which only encodes whole.
 function stream_line_reader(stream, transaction, dot_stuffed, cb) {
     let current_data = EMPTY
+    let high_surrogate = ''
+
+    function to_bytes(data) {
+        if (typeof data !== 'string') return data
+        data = high_surrogate + data
+        const last = data.charCodeAt(data.length - 1)
+        high_surrogate = last >= 0xd800 && last <= 0xdbff ? data.slice(-1) : ''
+        return Buffer.from(high_surrogate ? data.slice(0, -1) : data)
+    }
+
     function process_data(data) {
-        current_data = Buffer.concat([current_data, typeof data === 'string' ? Buffer.from(data) : data])
+        current_data = Buffer.concat([current_data, to_bytes(data)])
         let lf
         while ((lf = current_data.indexOf(0x0a)) !== -1) {
             add_queue_lines(transaction, current_data.subarray(0, lf + 1), dot_stuffed)
@@ -196,6 +207,7 @@ function stream_line_reader(stream, transaction, dot_stuffed, cb) {
     }
 
     function process_end() {
+        if (high_surrogate) current_data = Buffer.concat([current_data, Buffer.from(high_surrogate)])
         if (current_data.length) {
             add_queue_lines(transaction, current_data, dot_stuffed)
         }
