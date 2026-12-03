@@ -31,10 +31,9 @@ TLS configuration is shared with the `tls` plugin (`tls_key.pem`, `tls_cert.pem`
 [outbound]
 ciphers=!DES
 minVersion=TLSv1.2
-; per-host overrides of outbound.ini tls (MX hostname, IP, or recipient domain)
-; tls=verified
+; per-host overrides of outbound.ini tls (MX hostname, IP, or recipient domain).
+; force_tls_hosts are delivered with tls=verified; no_tls_hosts with tls=none.
 force_tls_hosts[]=mx.example.com
-; tls=none
 no_tls_hosts[]=192.0.2.25
 ```
 
