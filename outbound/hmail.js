@@ -948,7 +948,8 @@ class HMailItem extends events.EventEmitter {
                     send_command('MAIL', get_reverse_path_with_params())
                     break
                 case 'helo':
-                    send_command('MAIL', get_reverse_path_with_params())
+                    // a rejected EHLO must not skip the AUTH credentials' TLS check
+                    auth_and_mail_phase()
                     break
                 case 'mail':
                     last_recip = recipients[recip_index]

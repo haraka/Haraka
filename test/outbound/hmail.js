@@ -491,6 +491,18 @@ describe('outbound/hmail', () => {
             assert.match(temp_failed, /Upstream error: 421/)
         })
 
+        it('opportunistic: skips an MX with AUTH credentials after a HELO fallback', () => {
+            converse(auth_mx, ['220 hi', '502 no EHLO', '250 relay'])
+            assert.ok(!writes.includes('MAIL FROM:<>\r\n'))
+            assert.deepEqual(hmail.mx_errors, ['192.0.2.1:25 AUTH requires TLS'])
+            assert.equal(next_mx, 1)
+        })
+
+        it('opportunistic: sends MAIL after a HELO fallback without AUTH credentials', () => {
+            converse({}, ['220 hi', '502 no EHLO', '250 relay'])
+            assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
+        })
+
         it('opportunistic: falls back to HELO when EHLO is rejected', () => {
             converse({}, ['220 hi', '502 no EHLO'])
             assert.equal(writes.at(-1), 'HELO h\r\n')
