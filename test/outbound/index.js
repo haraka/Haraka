@@ -7,35 +7,7 @@ const path = require('node:path')
 
 const constants = require('haraka-constants')
 
-const lines = [
-    'From: John Johnson <john@example.com>',
-    'To: Jane Johnson <jane@example.com>',
-    "Subject: What's for dinner?",
-    '',
-    "I'm hungry.",
-    '',
-]
-
 describe('outbound', () => {
-    it('converts \\n and \\r\\n line endings to \\r\\n', () => {
-        for (const ending of ['\n', '\r\n']) {
-            let contents = lines.join(ending)
-            let result = ''
-
-            let match
-            const re = /^([^\n]*\n?)/
-            while ((match = re.exec(contents))) {
-                let line = match[1]
-                line = line.replace(/\r?\n?$/, '\r\n')
-                result += line
-                contents = contents.substring(match[1].length)
-                if (contents.length === 0) break
-            }
-
-            assert.deepEqual(lines.join('\r\n'), result)
-        }
-    })
-
     it('log_methods added to HMailItem prototype', () => {
         const levels = ['DATA', 'PROTOCOL', 'DEBUG', 'INFO', 'NOTICE', 'WARN', 'ERROR', 'CRIT', 'ALERT', 'EMERG']
         // Load via outbound/index to avoid circular-dep boot-order issue
