@@ -1060,6 +1060,35 @@ describe('connection', () => {
             assert.deepEqual(seen.replies, [])
         })
 
+        it('accepts DATA after its own folded Received header', async () => {
+            const conn = this.connection
+            conn.client = { write() {}, end() {}, destroy() {}, pause() {}, resume() {} }
+            const replies = []
+            const respond = conn.respond.bind(conn)
+            conn.respond = (code, msg, cb) => {
+                replies.push(code)
+                respond(code, msg, cb)
+            }
+            const plugins = require('../plugins')
+            const run_hooks = plugins.run_hooks
+            plugins.run_hooks = (hook, c) => {
+                if (hook === 'data') c.data_respond(constants.cont)
+            }
+            try {
+                await new Promise((resolve) => conn.init_transaction(resolve))
+                conn.transaction.mail_from = new Address('<a@example.com>')
+                conn.transaction.rcpt_to = [new Address('<b@example.com>')]
+                conn.cmd_data()
+                conn.process_data(Buffer.from('Subject: x\r\n\r\nbody\r\n'))
+
+                assert.deepEqual(replies, [354])
+                assert.equal(conn.state, constants.connection.state.DATA)
+                assert.match(conn.transaction.header.get('Received'), /\n\tby /)
+            } finally {
+                plugins.run_hooks = run_hooks
+            }
+        })
+
         it('ends DATA at .<CR><CR><LF>, as Postfix does', () => {
             const seen = enterData()
             this.connection.process_data(Buffer.from('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n'))

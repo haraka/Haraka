@@ -152,7 +152,10 @@ exports.send_email = function (from, to, contents, next, options = {}) {
 // wire form: dot-stuffed, and with a run of CRs before the LF collapsed, as connection.js
 // does for DATA (Postfix strips them all and reads .<CR><CR><LF> as end-of-DATA).
 function queue_line(line, dot_stuffed) {
-    line = line.replace(/\r*\n?$/, '\r\n')
+    let end = line.length
+    if (line[end - 1] === '\n') end--
+    while (end > 0 && line[end - 1] === '\r') end--
+    line = `${line.slice(0, end)}\r\n`
     return Buffer.from(dot_stuffed || line[0] !== '.' ? line : `.${line}`)
 }
 
