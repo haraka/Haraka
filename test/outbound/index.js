@@ -409,6 +409,13 @@ describe('outbound', () => {
             )
         })
 
+        it('keeps an unterminated last line of string contents', async () => {
+            assert.equal(
+                await queued_bytes('Subject: x\r\n\r\nfirst\r\n.last'),
+                'Subject: x\r\n\r\nfirst\r\n..last\r\n',
+            )
+        })
+
         it('scans a long CR run in linear time', async () => {
             const start = process.hrtime.bigint()
             await queued_bytes(`Subject: x\r\n\r\n${'\r'.repeat(200_000)}x\r\n`)

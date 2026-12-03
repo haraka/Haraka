@@ -125,13 +125,8 @@ exports.send_email = function (from, to, contents, next, options = {}) {
 
     // Set data_lines to lines in contents
     if (typeof contents == 'string') {
-        let match
-        while ((match = utils.line_regexp.exec(contents))) {
-            transaction.add_data(queue_line(Buffer.from(match[1]), dot_stuffed))
-            contents = contents.substring(match[1].length)
-            if (contents.length === 0) {
-                break
-            }
+        for (const line of contents.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
+            transaction.add_data(queue_line(Buffer.from(line), dot_stuffed))
         }
     } else {
         // Assume a stream
