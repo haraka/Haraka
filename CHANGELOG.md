@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- change: require Node 24+
+- dep(ocsp): bump to 2.0.0, promise API
+- fix(tls): don't fail handshake w/o OCSP URL
+
 ### [3.4.4] - 2026-12-02
 
 - fix: no inherited members in SNI/XCLIENT lookups #3663
