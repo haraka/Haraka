@@ -4,6 +4,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { Readable } = require('node:stream')
 
 const { Address } = require('@haraka/email-address')
 const config = require('haraka-config')
@@ -128,5 +129,19 @@ describe('bounce message charset', () => {
         })
         const topHeaders = (await bounceFor([encodedSubject])).split('\r\n\r\n')[0]
         assert.deepEqual(topHeaders.match(/^mime-version:.*$/gim), ['mime-Version: 1.0'])
+    })
+
+    it('keeps a UTF-8 character split across queue file chunks', async () => {
+        const hmail = await mockHMailItem()
+        const msg = Buffer.from('Subject: café €5\r\n\r\nbody\r\n')
+        const cut = msg.indexOf('€') + 1
+        hmail.data_stream = () => Readable.from([msg.subarray(0, cut), msg.subarray(cut)])
+        const bounce = await new Promise((resolve, reject) => {
+            hmail.populate_bounce_message(new Address('<>'), new Address('sender@example.com'), 'r', (err, lines) =>
+                err ? reject(err) : resolve(lines.join('')),
+            )
+        })
+        const original_headers = bounce.split('Content-Type: text/rfc822-headers\r\n\r\n')[1].split('\r\n\r\n')[0]
+        assert.equal(original_headers, 'Subject: café €5')
     })
 })
