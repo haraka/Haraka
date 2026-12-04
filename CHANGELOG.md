@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(outbound): accept 251/252 RCPT replies #3692
+
 ### [3.5.0] - 2026-12-03
 
 - dep: core uses @haraka/{constants,notes,tld,utils}

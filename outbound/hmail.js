@@ -958,7 +958,8 @@ class HMailItem extends events.EventEmitter {
                     send_command('RCPT', `TO:${last_recip.format(!smtp_properties.smtputf8)}`)
                     break
                 case 'rcpt':
-                    if (last_recip && code.match(/^250/)) {
+                    // RFC 5321 §4.2.1: any 2yz accepts the recipient, e.g. 251 (will forward)
+                    if (last_recip && code.startsWith('2')) {
                         ok_recips.push(last_recip)
                     }
                     if (recip_index === recipients.length) {

@@ -717,16 +717,20 @@ describe('outbound/hmail', () => {
             client_pool.release_client = orig_release
         })
 
-        // resolves once Haraka has sent the final dot and the replies are processed
+        // resolves once Haraka has sent the final dot and the replies are processed,
+        // or has quit without sending DATA
         // then(socket) runs after the replies, e.g. to drop the connection
-        const deliver = (count, replies, then = () => {}) =>
+        const deliver = (count, replies, then = () => {}, { rcpt_replies, lmtp = true } = {}) =>
             new Promise((resolve) => {
                 const rcpts = Array.from({ length: count }, (_, i) => new Address(`<r${i}@example.com>`))
                 hmail.todo = { rcpt_to: rcpts, mail_from: new Address('<s@example.com>'), domain: 'example.com' }
+                let data_sent = false
                 const socket = new EventEmitter()
                 socket.writable = true
                 socket.end = () => {}
                 socket.write = (line) => {
+                    if (line === 'DATA\r\n') data_sent = true
+                    if (line === 'QUIT\r\n' && !data_sent) return resolve(result)
                     if (line !== '.\r\n') return
                     setImmediate(() => {
                         for (const reply of replies) socket.emit('line', `${reply}\r\n`)
@@ -734,9 +738,10 @@ describe('outbound/hmail', () => {
                         resolve(result)
                     })
                 }
-                const mx = { bind_helo: 'h', exchange: 'lmtp', using_lmtp: true }
-                hmail.try_deliver_host_on_socket(mx, '192.0.2.1', 24, socket)
-                for (const line of ['220 hi', '250 lmtp', '250 ok', ...rcpts.map(() => '250 ok'), '354 go']) {
+                const mx = { bind_helo: 'h', exchange: 'mx', using_lmtp: lmtp }
+                hmail.try_deliver_host_on_socket(mx, '192.0.2.1', lmtp ? 24 : 25, socket)
+                rcpt_replies ??= rcpts.map(() => '250 ok')
+                for (const line of ['220 hi', '250 hello', '250 ok', ...rcpt_replies, '354 go']) {
                     socket.emit('line', `${line}\r\n`)
                 }
             })
@@ -799,6 +804,31 @@ describe('outbound/hmail', () => {
                 assert.deepEqual(await deliver(2, [], drop), { next_mx: true })
             })
         }
+
+        for (const code of ['251', '252']) {
+            it(`SMTP: delivers to recipients accepted with ${code}`, async () => {
+                const rcpt_replies = [`${code} will forward`, `${code} will forward`]
+                assert.deepEqual(await deliver(2, ['250 queued'], undefined, { rcpt_replies, lmtp: false }), {
+                    delivered: ['<r0@example.com>', '<r1@example.com>'],
+                })
+            })
+        }
+
+        it('SMTP: counts 250 and 251 recipients as delivered', async () => {
+            const rcpt_replies = ['250 ok', '251 will forward', '550 no such user']
+            assert.deepEqual(await deliver(3, ['250 queued'], undefined, { rcpt_replies, lmtp: false }), {
+                delivered: ['<r0@example.com>', '<r1@example.com>'],
+                bounced: ['<r2@example.com>'],
+            })
+        })
+
+        it('attributes replies to recipients accepted with 251', async () => {
+            const rcpt_replies = ['251 will forward', '250 ok']
+            assert.deepEqual(await deliver(2, ['550 no such user', '250 ok'], undefined, { rcpt_replies }), {
+                delivered: ['<r1@example.com>'],
+                bounced: ['<r0@example.com>'],
+            })
+        })
 
         it('delivers nobody when every recipient fails', async () => {
             assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {
