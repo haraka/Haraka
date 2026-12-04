@@ -7,9 +7,9 @@ const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
 const { makeConnection, makePlugin } = require('haraka-test-fixtures')
-const Notes = require('haraka-notes')
+const Notes = require('@haraka/notes')
 
-// Haraka result codes (haraka-constants)
+// Haraka result codes (@haraka/constants)
 const OK = 906
 const DENY = 902
 const DENYSOFT = 903

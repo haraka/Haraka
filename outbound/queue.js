@@ -6,7 +6,7 @@ const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
 const config = require('haraka-config')
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 
 const logger = require('../logger')
 const TimerQueue = utils.TimerQueue

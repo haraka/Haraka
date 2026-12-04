@@ -3,7 +3,7 @@
 
 const net = require('node:net')
 
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 const DSN = require('haraka-dsn')
 let allowed_hosts = new Set()
 

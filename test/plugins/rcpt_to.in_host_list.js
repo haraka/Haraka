@@ -5,7 +5,7 @@ const { describe, it, beforeEach } = require('node:test')
 const { Address } = require('@haraka/email-address')
 const fixtures = require('haraka-test-fixtures')
 const { assertResult, makeConnection, makePlugin } = fixtures
-require('haraka-constants').import(global)
+require('@haraka/constants').import(global)
 
 const _set_up = () => {
     this.plugin = makePlugin('rcpt_to.in_host_list', { register: false })

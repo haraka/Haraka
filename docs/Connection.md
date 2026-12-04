@@ -122,7 +122,7 @@ for botnet fingerprinting.
 
 ### connection.state
 
-The connection's protocol state — one of the values in `haraka-constants`'s `connection.state` table (`PAUSE`, `CMD`, `LOOP`, `DATA`, `DISCONNECTING`, `DISCONNECTED`).
+The connection's protocol state — one of the values in `@haraka/constants`'s `connection.state` table (`PAUSE`, `CMD`, `LOOP`, `DATA`, `DISCONNECTING`, `DISCONNECTED`).
 
 ## Methods
 

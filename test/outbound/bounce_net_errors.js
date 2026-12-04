@@ -10,7 +10,7 @@ const dns = require('node:dns')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue:
 // hmail.js → require('./index') while index.js is still loading causes queue.js

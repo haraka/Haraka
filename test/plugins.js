@@ -7,7 +7,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 
 const logger = require('../logger')
 const plugin = require('../plugins')

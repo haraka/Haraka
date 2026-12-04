@@ -4,7 +4,7 @@ const { describe, it, beforeEach } = require('node:test')
 
 const { Address } = require('@haraka/email-address')
 const { makeConnection, makePlugin } = require('haraka-test-fixtures')
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 
 const { Connection } = require('../../../connection')
 
@@ -789,6 +789,56 @@ describe('auth_base', () => {
                 [this.mfrom],
             )
         })
+        it('denies two different domains without a public suffix', (t, done) => {
+            this.mfrom = new Address('user@evil.invalid')
+            this.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
+            this.plugin.constrain_sender(
+                (resCode) => {
+                    assert.equal(resCode, DENY)
+                    done()
+                },
+                this.connection,
+                [this.mfrom],
+            )
+        })
+
+        it('gives no verdict until the TLD lists load, then denies a mismatch', async () => {
+            let loaded
+            this.plugin.tlds_ready = () => new Promise((resolve) => (loaded = resolve))
+            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            const verdicts = []
+            this.plugin.constrain_sender((resCode) => verdicts.push(resCode), this.connection, [
+                new Address('user@example.net'),
+            ])
+            await new Promise((r) => setImmediate(r))
+            assert.deepEqual(verdicts, [])
+            loaded()
+            await new Promise((r) => setImmediate(r))
+            assert.deepEqual(verdicts, [DENY])
+        })
+
+        it('DENYSOFTs when the TLD lists failed to load', async () => {
+            this.plugin.tlds_ready = () => Promise.reject(new Error('empty list'))
+            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            const verdict = await new Promise((resolve) =>
+                this.plugin.constrain_sender(resolve, this.connection, [new Address('user@example.com')]),
+            )
+            assert.equal(verdict, DENYSOFT)
+        })
+
+        it('accepts the same domain without a public suffix', (t, done) => {
+            this.mfrom = new Address('user@Corp.invalid')
+            this.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
+            this.plugin.constrain_sender(
+                (resCode) => {
+                    assert.equal(resCode, undefined)
+                    done()
+                },
+                this.connection,
+                [this.mfrom],
+            )
+        })
+
         // flat_file declares +core.constrain_sender; auth_vpopmaild declares
         // +main.constrain_sender. The shared hook must honour either.
         it('is disabled via the core section (flat_file)', (t, done) => {

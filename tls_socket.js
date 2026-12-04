@@ -11,7 +11,7 @@ const util = require('node:util')
 
 // npm packages
 exports.config = require('haraka-config') // exported for tests
-const Notes = require('haraka-notes')
+const Notes = require('@haraka/notes')
 
 const log = require('./logger')
 

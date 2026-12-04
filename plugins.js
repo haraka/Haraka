@@ -8,7 +8,7 @@ const vm = require('node:vm')
 
 // npm modules
 exports.config = require('haraka-config')
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 
 // local modules
 const logger = require('./logger')

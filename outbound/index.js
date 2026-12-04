@@ -5,9 +5,9 @@ const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
 const config = require('haraka-config')
-const constants = require('haraka-constants')
+const constants = require('@haraka/constants')
 const net_utils = require('haraka-net-utils')
-const utils = require('haraka-utils')
+const utils = require('@haraka/utils')
 const ResultStore = require('haraka-results')
 
 const logger = require('../logger')
