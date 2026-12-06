@@ -113,7 +113,6 @@ describe('queue/smtp_proxy releases the backend when the transaction resets', ()
     const resets = {
         EHLO: () => conn.cmd_ehlo('client.example'),
         HELO: () => conn.cmd_helo('client.example'),
-        'a second MAIL': () => conn.cmd_mail('FROM:<sender2@example.com>'),
         'a rejection (reset_transaction)': () => conn.reset_transaction(),
     }
 

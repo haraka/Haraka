@@ -168,7 +168,7 @@ These are the hook and their parameters (next excluded):
 - queue - called to queue the mail
 - queue_outbound - called to queue the mail when connection.relaying is set
 - queue_ok - called when a mail has been queued successfully
-- reset_transaction - called before the transaction is reset (via RSET, or MAIL)
+- reset_transaction - called before the transaction is reset (via RSET, EHLO/HELO, or when it ends)
 - deny - called when a plugin returns DENY, DENYSOFT or DENYDISCONNECT
 - get_mx (hmail, domain) - called by outbound to resolve the MX record
 - deferred (hmail, params) - called when an outbound message is deferred
