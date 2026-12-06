@@ -330,11 +330,38 @@ class HMailItem extends events.EventEmitter {
 
         // resolves the MX hostnames to IPs
         this.mxlist = await net_utils.resolve_mx_hosts(mxs)
+        if (!obc.cfg.local_mx_ok) this.mxlist = await this.preferred_over_self(this.mxlist)
 
         const is_preferred = preferred_family[obc.cfg.inet_prefer]
         if (is_preferred) this.mxlist = prefer_family(this.mxlist, is_preferred)
 
         this.try_deliver()
+    }
+
+    // RFC 5321 §5.1: a host that finds itself in the MX list is relaying for the
+    // domain, and MUST discard MXs with a preference equal to or greater than its
+    // own. Handing the message to another backup lets the backups loop it.
+    async preferred_over_self(mxlist) {
+        const is_self = async (mx) => mx.from_dns && (await net_utils.is_local_host(mx.exchange))
+
+        let own
+        for (const mx of mxlist) {
+            if ((own === undefined || mx.priority < own) && (await is_self(mx))) own = mx.priority
+        }
+        if (own === undefined) return mxlist
+
+        const kept = []
+        for (const mx of mxlist) {
+            if (mx.priority < own) {
+                kept.push(mx)
+            } else if (await is_self(mx)) {
+                this.mx_errors.push(`${mx.exchange} skipped: local MX`)
+            } else {
+                this.mx_errors.push(`${mx.exchange} skipped: not preferred over local MX (${own})`)
+            }
+        }
+        if (!kept.length) this.logwarn(`${this.todo.domain}: this host is its most preferred MX, so not relaying`)
+        return kept
     }
 
     async try_deliver() {

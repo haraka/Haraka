@@ -22,7 +22,7 @@ To flush the temp-fail queue (e.g. after fixing network or DNS), send `SIGHUP` t
 | `always_split` | `false` | Create one queue file per recipient (instead of one per destination domain). Hurts throughput but simplifies bounce handling. |
 | `received_header` | `Haraka outbound` | Text used in the outbound `Received:` header. Set to the literal `disabled` to omit it. |
 | `connect_timeout` | `30` | Seconds to wait for TCP connect to the remote MX. |
-| `local_mx_ok` | `false` | Allow outbound delivery to local/private IPs (otherwise blocked to prevent loops). |
+| `local_mx_ok` | `false` | Allow outbound delivery to local/private IPs (otherwise blocked to prevent loops). When `false` and one of a domain's MXs resolves to a local IP, only the MXs preferred over it are tried (RFC 5321 §5.1). |
 | `inet_prefer` | `default` | `default` (prefer IPv6 at equal MX priority), `v4`, or `v6`. Delivery still follows MX priority. |
 
 TLS configuration is shared with the `tls` plugin (`tls_key.pem`, `tls_cert.pem`, and `tls.ini`). Outbound-specific overrides go under `[outbound]` in `tls.ini`:
