@@ -1,9 +1,9 @@
 'use strict'
-// Back-compat shim. The Socket class lives in haraka-net-utils as LineSocket;
+// Back-compat shim. The Socket class lives in @haraka/net-utils as LineSocket;
 // the line-processing helper is `add_line_processor` there. The connect()
 // helper stays here because it depends on Haraka's tls_socket.
 
-const { LineSocket, add_line_processor } = require('haraka-net-utils')
+const { LineSocket, add_line_processor } = require('@haraka/net-utils')
 
 const tls_socket = require('./tls_socket')
 

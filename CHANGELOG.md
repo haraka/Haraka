@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): skip MXs not preferred over self
 - change(outbound): retry for 5 days by default
 - fix(outbound): defer, not bounce, 552 to RCPT
+- dep: core uses @haraka/net-utils 2
 
 ### [3.5.1] - 2026-12-05
 

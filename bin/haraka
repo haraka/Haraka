@@ -573,7 +573,7 @@ function send_internal_command(cmd, done) {
   const key = config.get('internalcmd_key')
   const smtp_ini = config.get('smtp.ini')
   const listen_addrs = require(path.join(base, 'server')).get_listen_addrs(smtp_ini.main)
-  const net_utils = require('haraka-net-utils')
+  const net_utils = require('@haraka/net-utils')
   const hp = /^\[?([^\]]+)\]?:(\d+)$/.exec(listen_addrs[0])
   if (!hp) throw 'No listen address in smtp.ini'
   // console.log("Connecting to " + listen_addrs[0]);

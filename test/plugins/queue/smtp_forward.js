@@ -1124,7 +1124,7 @@ describe('smtp_forward get_mx', () => {
         plugin.cfg['test1.com'].tls = 'required'
         plugin.get_mx(
             (code, mx) => {
-                const harakaMx = new (require('haraka-net-utils').HarakaMx)(mx)
+                const harakaMx = new (require('@haraka/net-utils').HarakaMx)(mx)
                 const HMailItem = require('../../../outbound/hmail')
                 const tls_mode = HMailItem.prototype.get_tls_mode.call({ todo: { domain: 'test1.com' } }, harakaMx)
                 assert.equal(tls_mode, 'required')

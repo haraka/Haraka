@@ -8,7 +8,7 @@ const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
 const fixtures = require('haraka-test-fixtures')
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 const message = require('haraka-email-message')
 
 const smtp_client_module = require('../smtp_client')
@@ -1270,7 +1270,7 @@ describe('smtp_client.get_client_plugin', () => {
     })
 
     it('reuses existing host_pool from server.notes', async () => {
-        const { HostPool } = require('haraka-net-utils')
+        const { HostPool } = require('@haraka/net-utils')
         const pool = new HostPool('10.0.0.3:25')
         conn.server.notes.host_pool = pool
         await getClientPlugin({ forwarding_host_pool: '10.0.0.3:25' })

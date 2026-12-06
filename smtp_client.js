@@ -9,7 +9,7 @@
 
 const events = require('node:events')
 
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 const utils = require('@haraka/utils')
 
 const tls_socket = require('./tls_socket')

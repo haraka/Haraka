@@ -11,7 +11,7 @@ const _set_up = () => {
     this.connection = makeConnection()
 
     // use test/config instead of ./config
-    this.plugin.net_utils.config = this.plugin.net_utils.config.module_config(path.resolve('test'))
+    this.plugin.net_utils.set_config(this.plugin.net_utils.config.module_config(path.resolve('test')))
 
     this.plugin.tls_opts = {}
 }

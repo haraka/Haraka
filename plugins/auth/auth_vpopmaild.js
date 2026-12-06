@@ -2,7 +2,7 @@
 
 const net = require('node:net')
 
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 
 // vpopmaild is line-based and splits commands on whitespace, so a credential
 // holding either would inject commands into the (possibly sysadmin) session.

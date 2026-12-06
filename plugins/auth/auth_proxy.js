@@ -1,7 +1,7 @@
 // Proxy AUTH requests selectively by domain
 
 const utils = require('@haraka/utils')
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 
 const tls_socket = require('../../tls_socket')
 const { is_oversized_reply } = require('../../smtp_client')

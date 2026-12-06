@@ -14,7 +14,7 @@ const constants = require('@haraka/constants')
 const DSN = require('haraka-dsn')
 const message = require('haraka-email-message')
 const libqp = require('libqp')
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 const Notes = require('@haraka/notes')
 const utils = require('@haraka/utils')
 
@@ -342,11 +342,9 @@ class HMailItem extends events.EventEmitter {
     // domain, and MUST discard MXs with a preference equal to or greater than its
     // own. Handing the message to another backup lets the backups loop it.
     async preferred_over_self(mxlist) {
-        const is_self = async (mx) => mx.from_dns && (await net_utils.is_local_host(mx.exchange))
-
         let own
         for (const mx of mxlist) {
-            if ((own === undefined || mx.priority < own) && (await is_self(mx))) own = mx.priority
+            if ((own === undefined || mx.priority < own) && (await this.is_local_mx(mx))) own = mx.priority
         }
         if (own === undefined) return mxlist
 
@@ -354,7 +352,7 @@ class HMailItem extends events.EventEmitter {
         for (const mx of mxlist) {
             if (mx.priority < own) {
                 kept.push(mx)
-            } else if (await is_self(mx)) {
+            } else if (await this.is_local_mx(mx)) {
                 this.mx_errors.push(`${mx.exchange} skipped: local MX`)
             } else {
                 this.mx_errors.push(`${mx.exchange} skipped: not preferred over local MX (${own})`)
@@ -362,6 +360,10 @@ class HMailItem extends events.EventEmitter {
         }
         if (!kept.length) this.logwarn(`${this.todo.domain}: this host is its most preferred MX, so not relaying`)
         return kept
+    }
+
+    async is_local_mx(mx) {
+        return Boolean(mx.from_dns) && (await net_utils.is_local_host(mx.exchange))
     }
 
     async try_deliver() {
@@ -380,7 +382,7 @@ class HMailItem extends events.EventEmitter {
 
         const mx = this.mxlist.shift()
 
-        if (!obc.cfg.local_mx_ok && mx.from_dns && (await net_utils.is_local_host(mx.exchange))) {
+        if (!obc.cfg.local_mx_ok && (await this.is_local_mx(mx))) {
             this.loginfo(`MX ${mx.exchange} is local, skipping since local_mx_ok=false`)
             this.mx_errors.push(`${mx.exchange} skipped: local MX`)
             return this.try_deliver() // try next MX
