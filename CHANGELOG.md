@@ -4,8 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [3.5.1] - 2026-12-05
+
+- dep: ESM bounce 3, redis 3
+- dep: ESM clamd, dcc, limit, rspamd 2
+- dep: ESM spamassassin, spf 2
 - fix(outbound): accept 251/252 RCPT replies #3692
-- fix(smtp_proxy): release backend on txn reset
+- fix(smtp_proxy): release on txn reset #3693
 
 ### [3.5.0] - 2026-12-03
 
@@ -2069,3 +2074,4 @@ config files.
 [3.4.3]: https://github.com/haraka/Haraka/releases/tag/v3.4.3
 [3.4.4]: https://github.com/haraka/Haraka/releases/tag/v3.4.4
 [3.5.0]: https://github.com/haraka/Haraka/releases/tag/v3.5.0
+[3.5.1]: https://github.com/haraka/Haraka/releases/tag/v3.5.1
