@@ -2,6 +2,7 @@
 // a single connection
 
 const dns = require('node:dns')
+const net = require('node:net')
 const os = require('node:os')
 
 // npm libs
@@ -398,6 +399,9 @@ class Connection {
             if (this.current_line.toUpperCase() === 'QUIT') {
                 this.state = states.PAUSE_SMTP
                 this.cmd_quit()
+            } else if (this.loop_code >= 500) {
+                // RFC 5321 §3.1: after a 554 greeting, wait for QUIT and answer 503
+                this.respond(503, this.loop_msg)
             } else {
                 this.respond(this.loop_code, this.loop_msg)
             }
@@ -544,10 +548,10 @@ class Connection {
             utils.indexOfLF(this.current_data, maxlength) === -1
         ) {
             if (this.state !== states.DATA && this.state !== states.PAUSE_DATA) {
-                // In command mode, reject:
+                // RFC 5321 §3.8: a server that closes the session answers 421
                 this.client.pause()
                 this.current_data = null
-                return this.respond(521, 'Command line too long', () => {
+                return this.respond(421, 'Command line too long', () => {
                     this.disconnect()
                 })
             } else {
@@ -876,6 +880,10 @@ class Connection {
                 break
             default:
                 this.errors++
+                // RFC 5321 §3.5.2: EXPN is a known command Haraka doesn't implement
+                if (/^EXPN\b/i.test(this.current_line ?? '')) {
+                    return this.respond(502, msg || 'Command not implemented')
+                }
                 this.respond(500, msg || 'Unrecognized command')
         }
     }
@@ -923,15 +931,17 @@ class Connection {
         }
     }
     get_remote(prop) {
+        // RFC 5321 §4.1.3: an IPv6 address literal is tagged
+        const literal = `[${net.isIPv6(this.remote.ip ?? '') ? 'IPv6:' : ''}${this.remote.ip}]`
         switch (this.remote[prop]) {
             case 'NXDOMAIN':
             case 'DNSERROR':
             case '':
             case undefined:
             case null:
-                return `[${this.remote.ip}]`
+                return literal
             default:
-                return `${this.remote[prop]} [${this.remote.ip}]`
+                return `${this.remote[prop]} ${literal}`
         }
     }
     helo_respond(retval, msg) {
@@ -954,7 +964,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || 'HELO denied', () => {
+                this.respond(421, msg || 'HELO denied', () => {
                     this.disconnect()
                 })
                 break
@@ -984,7 +994,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || 'EHLO denied', () => {
+                this.respond(421, msg || 'EHLO denied', () => {
                     this.disconnect()
                 })
                 break
@@ -1035,7 +1045,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || 'Lookup Failed', () => {
+                this.respond(421, msg || 'Lookup Failed', () => {
                     this.disconnect()
                 })
                 break
@@ -1113,7 +1123,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || `${dmsg} denied`, () => {
+                this.respond(421, msg || `${dmsg} denied`, () => {
                     store_results('tempfail')
                     this.disconnect()
                 })
@@ -1181,7 +1191,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || `${dmsg} denied`, () => {
+                this.respond(421, msg || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'tempfail', msg, retval)
                     this.disconnect()
                 })
@@ -1232,7 +1242,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || `${dmsg} denied`, () => {
+                this.respond(421, msg || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'tempfail', msg, retval)
                     this.disconnect()
                 })
@@ -1399,15 +1409,19 @@ class Connection {
         }
         plugins.run_hooks('rset', this)
     }
-    cmd_vrfy() {
+    cmd_vrfy(line) {
+        if (!line?.trim()) {
+            this.errors++
+            return this.respond(501, 'Syntax: VRFY <string>')
+        }
         // only supported via plugins
-        plugins.run_hooks('vrfy', this)
+        plugins.run_hooks('vrfy', this, [line.trim()])
     }
     cmd_noop() {
         plugins.run_hooks('noop', this)
     }
     cmd_help() {
-        this.respond(250, 'Not implemented')
+        this.respond(214, 'See https://haraka.github.io')
     }
     cmd_mail(line) {
         if (!this.hello.host) {
@@ -1474,7 +1488,7 @@ class Connection {
         // Handle SIZE extension
         if (params?.SIZE && params.SIZE > 0) {
             if (cfg.max.bytes > 0 && params.SIZE > cfg.max.bytes) {
-                return this.respond(550, 'Message too big!')
+                return this.respond(552, 'Message too big!')
             }
         }
 
@@ -1557,7 +1571,7 @@ class Connection {
 
         let received_header = `from ${this.hello.host} (${this.get_remote('info')})\r
 \tby ${this.local.host} (${this.local.info}) with ${smtp} id ${this.transaction.uuid}\r
-\tenvelope-from ${this.transaction.mail_from.format()}`
+\t(envelope-from ${this.transaction.mail_from.format().replace(/[()\\]/g, '\\$&')})`
 
         if (sslheader) received_header += `\r\n\t${sslheader.replace(/\r?\n\t?$/, '')}`
 
@@ -1658,7 +1672,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(451, msg || 'Message denied', () => {
+                this.respond(421, msg || 'Message denied', () => {
                     this.disconnect()
                 })
                 break
@@ -1818,7 +1832,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg || 'Message denied temporarily', () => {
+                this.respond(421, msg || 'Message denied temporarily', () => {
                     this.msg_count.tempfail++
                     this.transaction.msg_status = 'deferred'
                     this.disconnect()
@@ -1834,7 +1848,7 @@ class Connection {
     }
     max_data_exceeded_respond(retval) {
         // TODO: Maybe figure out what to do with other return codes
-        this.respond(retval === constants.denysoft ? 450 : 550, 'Message too big!', () => {
+        this.respond(retval === constants.denysoft ? 450 : 552, 'Message too big!', () => {
             this.reset_transaction()
         })
     }
@@ -1917,7 +1931,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg, () => {
+                this.respond(421, msg, () => {
                     this.msg_count.tempfail++
                     this.transaction.msg_status = 'deferred'
                     this.disconnect()
@@ -1991,7 +2005,7 @@ class Connection {
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(450, msg, () => {
+                this.respond(421, msg, () => {
                     this.msg_count.tempfail++
                     this.transaction.msg_status = 'deferred'
                     this.disconnect()

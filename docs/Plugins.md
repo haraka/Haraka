@@ -119,7 +119,7 @@ need to define them:
 
 - DENYDISCONNECT - Reject with a 5xx error and immediately disconnect.
 
-- DENYSOFTDISCONNECT - Reject with a 4xx error and immediately disconnect.
+- DENYSOFTDISCONNECT - Reject with a 421 error and immediately disconnect.
 
 - DISCONNECT - Immediately disconnect
 
@@ -156,7 +156,7 @@ These are the hook and their parameters (next excluded):
 - helo (hostname)
 - ehlo (hostname)
 - quit
-- vrfy
+- vrfy (string)
 - noop
 - rset
 - mail ([from, esmtp\_params])
