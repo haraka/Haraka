@@ -14,7 +14,7 @@ const outbound = require('../../outbound')
 const Hmail = outbound.HMailItem
 const client_pool = require('../../outbound/client_pool')
 const constants = require('@haraka/constants')
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 const obc = require('../../outbound/config')
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -263,7 +263,6 @@ describe('outbound/hmail', () => {
     describe('Tried all MXs', () => {
         let origGetClient
         let origLocalMxOk
-        let origIsLocalHost
         let deferred
         let warned
 
@@ -273,7 +272,6 @@ describe('outbound/hmail', () => {
         beforeEach(() => {
             origGetClient = client_pool.get_client
             origLocalMxOk = obc.cfg.local_mx_ok
-            origIsLocalHost = net_utils.is_local_host
             deferred = null
             warned = null
             hmail.todo = { domain: 'example.com', notes: {}, rcpt_to: [{ original: 'u@example.com' }] }
@@ -290,7 +288,6 @@ describe('outbound/hmail', () => {
         afterEach(() => {
             client_pool.get_client = origGetClient
             obc.cfg.local_mx_ok = origLocalMxOk
-            net_utils.is_local_host = origIsLocalHost
         })
 
         it('passes per-MX failures to temp_fail out-of-band, not in err or the DSN', async () => {
@@ -345,7 +342,7 @@ describe('outbound/hmail', () => {
 
         it('records skipped local MXs', async () => {
             obc.cfg.local_mx_ok = false
-            net_utils.is_local_host = async () => true
+            hmail.is_local_mx = async () => true
             hmail.mxlist = [{ exchange: '127.0.0.1', from_dns: true }]
             await hmail.try_deliver()
             assert.deepEqual(deferred.mx_errors, ['127.0.0.1 skipped: local MX'])
@@ -367,7 +364,7 @@ describe('outbound/hmail', () => {
 
             beforeEach(() => {
                 obc.cfg.local_mx_ok = false
-                net_utils.is_local_host = async (ip) => ip === '192.0.2.20'
+                hmail.is_local_mx = async (mx) => mx.exchange === '192.0.2.20'
             })
 
             it('tries only the MXs preferred over itself', async () => {
@@ -380,7 +377,7 @@ describe('outbound/hmail', () => {
             })
 
             it('tries none when it is the most preferred MX', async () => {
-                net_utils.is_local_host = async (ip) => ip === '192.0.2.10'
+                hmail.is_local_mx = async (mx) => mx.exchange === '192.0.2.10'
                 assert.deepEqual(await tried(), [])
             })
 

@@ -8,9 +8,9 @@ const { EventEmitter, once } = require('node:events')
 const path = require('node:path')
 const tls = require('node:tls')
 const constants = require('@haraka/constants')
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 
-const { endpoint } = require('haraka-net-utils')
+const { endpoint } = require('@haraka/net-utils')
 const message = require('haraka-email-message')
 const { get_client } = require('../smtp_client')
 const tls_socket = require('../tls_socket')
@@ -24,10 +24,10 @@ function useHaproxyFixture(server, name) {
     const originalConfig = net_utils.config
     const originalConnectionCfg = server.connection.cfg
     const config = fixtureConfig(name)
-    net_utils.config = config
+    net_utils.set_config(config)
     server.connection.cfg = config.get('connection.ini', { booleans: ['+haproxy.enabled'] })
     return () => {
-        net_utils.config = originalConfig
+        net_utils.set_config(originalConfig)
         server.connection.cfg = originalConnectionCfg
     }
 }

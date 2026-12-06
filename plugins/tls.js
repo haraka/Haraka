@@ -7,7 +7,7 @@
 const tls_socket = require('../tls_socket')
 
 // exported so tests can override config dir
-exports.net_utils = require('haraka-net-utils')
+exports.net_utils = require('@haraka/net-utils')
 
 exports.register = function () {
     tls_socket.load_tls_ini()

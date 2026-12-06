@@ -1,6 +1,6 @@
 // Bridge AUTH requests to SMTP server
 
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 
 exports.register = function () {
     this.inherits('auth/auth_proxy')

@@ -6,7 +6,7 @@
 
 const url = require('node:url')
 
-const net_utils = require('haraka-net-utils')
+const net_utils = require('@haraka/net-utils')
 
 const smtp_client_mod = require('../../smtp_client')
 const tls_socket = require('../../tls_socket')
