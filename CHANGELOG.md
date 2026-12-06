@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: answer 503 to a nested MAIL #3696
+
 ### [3.5.1] - 2026-12-05
 
 - dep: ESM bounce 3, redis 3

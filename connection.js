@@ -1380,6 +1380,12 @@ class Connection {
             this.errors++
             return this.respond(503, 'Use EHLO/HELO before MAIL')
         }
+        // RFC 5321 §4.1.4: a server that refuses an out-of-order command MUST
+        // stay in the same state, so the open transaction survives.
+        if (this.transaction) {
+            this.errors++
+            return this.respond(503, 'Nested MAIL command')
+        }
         // Require authentication on ports 587 & 465
         if (!this.relaying && [587, 465].includes(this.local.port)) {
             this.errors++

@@ -910,6 +910,25 @@ describe('connection', () => {
             assert.equal(notices[0], responses[0].msg)
         })
 
+        it('cmd_mail answers 503 and keeps the open transaction (RFC 5321 §4.1.4)', () => {
+            const responses = []
+            let started = false
+            const open = { mail_from: new Address('<first@example.com>'), rcpt_to: [] }
+            this.connection.hello.host = 'example.test'
+            this.connection.transaction = open
+            this.connection.respond = (code, msg) => responses.push({ code, msg })
+            this.connection.init_transaction = () => {
+                started = true
+            }
+
+            this.connection.cmd_mail('FROM:<second@example.com>')
+
+            assert.deepEqual(responses, [{ code: 503, msg: 'Nested MAIL command' }])
+            assert.equal(started, false)
+            assert.equal(this.connection.transaction, open)
+            assert.equal(this.connection.transaction.mail_from.address, 'first@example.com')
+        })
+
         it('cmd_mail rejects a postel-only address when main.postel is false', () => {
             const responses = []
             this.connection.hello.host = 'example.test'
