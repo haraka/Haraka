@@ -32,16 +32,6 @@ Configuration is stored in smtp_proxy.ini in the following keys:
   The maximum amount of time to wait when creating a new connection
   to the host. Default if unspecified is 30 seconds.
 
-- timeout=SECONDS
-
-  The amount of seconds to let a backend connection live idle in the
-  proxy pool. This should always be less than the global plugin timeout,
-  which should in turn be less than the connection timeout.
-
-- max_connections=NUMBER
-
-  Maximum number of connections to create at any given time.
-
 - tls=MODE
 
   STARTTLS policy toward the forward host. Default: `none`. See [STARTTLS to other servers](../tls.md#starttls-to-other-servers).

@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(outbound): accept 251/252 RCPT replies #3692
+- fix(smtp_proxy): release backend on txn reset
 
 ### [3.5.0] - 2026-12-03
 
