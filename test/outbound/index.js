@@ -17,12 +17,40 @@ describe('outbound', () => {
         }
     })
 
+    // 5m, 10m, 20m, 40m, 1h*2, 2h*2, 4h*4, 6h*16
+    const default_intervals = [
+        300,
+        600,
+        1200,
+        2400,
+        ...Array(2).fill(3600),
+        ...Array(2).fill(7200),
+        ...Array(4).fill(14400),
+        ...Array(16).fill(21600),
+    ]
+
+    it('retries for about 5 days by default (RFC 5321 §4.5.4.1)', () => {
+        const config = require('../../outbound/config')
+        assert.deepEqual(config.cfg.temp_fail_intervals, default_intervals)
+        const days = config.cfg.temp_fail_intervals.reduce((a, b) => a + b) / 86400
+        assert.ok(days >= 4.9 && days <= 5, `${days} days`)
+    })
+
+    it('maxTempFailures keeps the legacy doubling schedule', () => {
+        const config = require('../../outbound/config')
+        const saved = { ...config.cfg }
+        try {
+            config.cfg.temp_fail_intervals = undefined
+            config.cfg.maxTempFailures = 4
+            config.set_temp_fail_intervals()
+            assert.deepEqual(config.cfg.temp_fail_intervals, [64, 128, 256])
+        } finally {
+            Object.assign(config.cfg, saved)
+        }
+    })
+
     it('set_temp_fail_intervals coverage', () => {
         const config = require('../../outbound/config')
-        assert.deepEqual(
-            config.cfg.temp_fail_intervals,
-            [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072],
-        )
 
         config.cfg.temp_fail_intervals = '10s, 1m*2'
         config.set_temp_fail_intervals()
@@ -41,10 +69,7 @@ describe('outbound', () => {
 
         config.cfg.temp_fail_intervals = '60 min'
         config.set_temp_fail_intervals()
-        assert.deepEqual(
-            config.cfg.temp_fail_intervals,
-            [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072],
-        )
+        assert.deepEqual(config.cfg.temp_fail_intervals, default_intervals)
     })
 
     describe('get_tls_options', () => {

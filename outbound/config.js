@@ -35,7 +35,7 @@ function load_config() {
         cfg.temp_fail_intervals = config.get('outbound.temp_fail_intervals')
     }
     if (!cfg.maxTempFailures) {
-        cfg.maxTempFailures = config.get('outbound.maxTempFailures') || 13
+        cfg.maxTempFailures = config.get('outbound.maxTempFailures')
     }
     if (!cfg.concurrency_max) {
         cfg.concurrency_max = config.get('outbound.concurrency_max') || 10000
@@ -50,87 +50,54 @@ function load_config() {
     exports.set_temp_fail_intervals()
 }
 
+// RFC 5321 §4.5.4.1: give up after 4-5 days. The early retries clear greylisting,
+// which commonly wants a second attempt after 5 minutes.
+exports.default_temp_fail_intervals = '5m, 10m, 20m, 40m, 1h*2, 2h*2, 4h*4, 6h*16'
+
+// Turn "1m, 5m*2, 1h*3" into [60, 300, 300, 3600, 3600, 3600] seconds; "none" into [].
+function parse_intervals(text) {
+    const input = text.replace(/\s+/g, '').toLowerCase()
+    if (input.length === 0) throw new Error('nothing specified')
+    if (input === 'none') return []
+
+    const units = { s: 1, m: 60, h: 3600, d: 86400 }
+    const times = []
+    for (const [i, element] of input.split(',').entries()) {
+        const [span, count = '1', ...extra] = element.split('*')
+        if (extra.length) throw new Error(`element ${i}: too many *`)
+        const repeat = Number(count)
+        if (!Number.isInteger(repeat)) throw new Error(`element ${i}: multiplier is not an integer`)
+
+        const unit = units[span.at(-1)]
+        const num = Number(span.slice(0, -1))
+        if (span.length < 2 || !unit || isNaN(num)) throw new Error(`element ${i}: invalid time span`)
+        if (num * unit < 5) throw new Error(`element ${i}: delay time too small, should be >=5 seconds`)
+        for (let j = 0; j < repeat; j++) times.push(num * unit)
+    }
+    return times
+}
+
 exports.set_temp_fail_intervals = function () {
-    // Set the outbound temp fail intervals (retry times) using the following rules:
-    //   1) temp_fail_intervals takes precedence over maxTempFailures if both are specified
-    //   2) if temp_fail_intervals is not specified or is illegally specified, then initialize
-    //      it with the equivalent times of maxTempFailures using the original 2^N formula
-    //   3) the word "none" can be specified if you do not want to retry a temp failure,
-    //      equivalent behavior of specifying maxTempFailures=1
     const { cfg } = this
 
-    // Fallback function to create an array of the original retry times
-    function set_old_defaults() {
+    if (cfg.temp_fail_intervals) {
+        try {
+            cfg.temp_fail_intervals = parse_intervals(cfg.temp_fail_intervals)
+            return
+        } catch (err) {
+            logger.error(exports, `temp_fail_intervals syntax error: ${err.message}`)
+            logger.warn(exports, `Setting outbound temp_fail_intervals to ${exports.default_temp_fail_intervals}`)
+        }
+    } else if (cfg.maxTempFailures) {
+        // legacy: double the delay from 64 seconds
         cfg.temp_fail_intervals = []
         for (let i = 1; i < cfg.maxTempFailures; i++) {
             cfg.temp_fail_intervals.push(2 ** (i + 5))
         }
-    }
-
-    // Helpful error function in case of parsing failure
-    function error(i, msg) {
-        logger.error(exports, `temp_fail_intervals syntax error parsing element ${i}: ${msg}`)
-        logger.warn(exports, 'Setting outbound temp_fail_intervals to old defaults')
-        set_old_defaults()
-    }
-
-    // If the new value isn't specified, then create the old defaults
-    if (!cfg.temp_fail_intervals) {
-        return set_old_defaults()
-    }
-
-    // If here then turn the text input into an expanded array of intervals (in seconds)
-    // i.e, turn "1m,5m*2,1h*3" into [60,300,300,3600,3600,3600]
-    // Parse manually to do better syntax checking and provide better failure messages
-    const times = []
-    let input = cfg.temp_fail_intervals.replace(/\s+/g, '').toLowerCase()
-    if (input.length === 0) return error(0, 'nothing specified')
-    if (input === 'none') {
-        cfg.temp_fail_intervals = []
         return
     }
-    input = input.split(',')
 
-    for (let i = 0; i < input.length; i++) {
-        const delay = input[i].split('*')
-        if (delay.length === 1) delay.push(1)
-        else if (delay.length === 2) delay[1] = Number(delay[1])
-        else return error(i, 'too many *')
-        if (!Number.isInteger(delay[1])) return error(i, 'multiplier is not an integer')
-
-        if (delay[0].length < 2) error(i, 'invalid time span')
-        const symbol = delay[0].charAt(delay[0].length - 1)
-        let num = Number(delay[0].slice(0, -1))
-        if (isNaN(num)) return error(i, 'invalid number or symbol')
-
-        switch (symbol) {
-            case 's':
-                // do nothing, this is the base unit
-                break
-            case 'm':
-                num *= 60
-                break
-            case 'h':
-                num *= 3600
-                break
-            case 'd':
-                num *= 86400
-                break
-            default:
-                return error(i, 'invalid time span symbol')
-        }
-        // Sanity check (what should this number be?)
-        if (num < 5) return error(i, 'delay time too small, should be >=5 seconds')
-        for (let j = 0; j < delay[1]; j++) {
-            times.push(num)
-        }
-    }
-
-    // One last check, just in case...should never be true
-    if (times.length === 0) return error(0, 'unexpected parsing result')
-
-    // If here, success, so actually store the calculated array in the config
-    cfg.temp_fail_intervals = times
+    cfg.temp_fail_intervals = parse_intervals(exports.default_temp_fail_intervals)
 }
 
 load_config()
