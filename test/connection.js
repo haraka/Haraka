@@ -406,6 +406,22 @@ describe('connection', () => {
             )
         })
 
+        it('sends the bare code when the message is blank (RFC 5321 §4.2)', () => {
+            for (const blank of ['', ' ', '\n', [], ['', ' ']]) {
+                assert.equal(this.connection.respond(250, blank), '250\r\n', JSON.stringify(blank))
+            }
+        })
+
+        it('keeps the uuid on a blank rejection', () => {
+            const saved = connection.cfg.uuid.deny_chars
+            connection.cfg.uuid.deny_chars = 6
+            try {
+                assert.match(this.connection.respond(550, ' '), /^550 \[\w{6}@[^\]]+\]\r\n$/)
+            } finally {
+                connection.cfg.uuid.deny_chars = saved
+            }
+        })
+
         it('formats multi-line response from array', () => {
             const resp = this.connection.respond(250, ['Hello', 'World'])
             assert.ok(resp.includes('250-Hello\r\n'), 'first line uses dash')

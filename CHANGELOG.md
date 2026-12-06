@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: 501 to VRFY with no argument
 - fix: 503 after a 554 greeting, until QUIT
 - fix(Received): IPv6 tag, envelope-from comment
+- fix: blank plugin message sends bare code
 
 ### [3.5.1] - 2026-12-05
 

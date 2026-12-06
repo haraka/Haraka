@@ -617,6 +617,8 @@ class Connection {
         if (code === 334 && !messages.length) {
             messages = [' ']
         }
+        // RFC 5321 §4.2: the text is optional, but the reply line is not
+        if (!messages.length) messages = ['']
 
         if (code >= 400) {
             this.last_reject = `${code} ${messages.join(' ')}`
@@ -628,13 +630,13 @@ class Connection {
             }
         }
 
-        let mess
         let buf = ''
         const hostname = os.hostname().split('.').shift()
         const _uuid = uuid ? `[${uuid}@${hostname}] ` : ''
 
-        while ((mess = messages.shift())) {
-            const line = `${code}${messages.length ? '-' : ' '}${_uuid}${mess}`
+        for (const [i, mess] of messages.entries()) {
+            const text = mess ? `${_uuid}${mess}` : _uuid.trimEnd()
+            const line = text ? `${code}${i < messages.length - 1 ? '-' : ' '}${text}` : `${code}`
             this.logprotocol(`S: ${line}`)
             buf = `${buf}${line}\r\n`
         }
