@@ -186,6 +186,19 @@ describe('SMTPClient line handler', () => {
         // No event emitted yet for ehlo — it requires a ' ' terminator
     })
 
+    it('accepts a reply line with no text (RFC 5321 §4.2)', () => {
+        const errors = []
+        let greeting = null
+        client.on('error', (e) => errors.push(e))
+        client.on('greeting', (cmd) => {
+            greeting = cmd
+        })
+        client.socket.emit('line', '220\r\n')
+        assert.deepEqual(errors, [])
+        assert.equal(greeting, 'EHLO')
+        assert.deepEqual(client.response, [''])
+    })
+
     it('emits greeting EHLO on 220 response', () => {
         let greetingArg = null
         client.on('greeting', (cmd) => {

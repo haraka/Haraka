@@ -47,6 +47,31 @@ const obc = require('./config')
 
 function dummy_func() {}
 
+// RFC 5321 §4.5.3.2, in seconds. The DATA termination wait is the long one:
+// giving up while the server is still accepting the message duplicates it.
+const reply_timeouts = { data: 120, dot: 600, dot_lmtp: 600 }
+const default_reply_timeout = 300
+const data_block_timeout = 180
+
+const preferred_family = { v4: net.isIPv4, v6: net.isIPv6 }
+
+// Equal priorities are adjacent and already in delivery order, so only reorder within each run.
+function prefer_family(mxlist, is_preferred) {
+    const rank = (mx) => (net.isIP(mx.exchange) && !is_preferred(mx.exchange) ? 1 : 0)
+    const by_family = (a, b) => rank(a) - rank(b)
+    const ordered = []
+    let run = []
+    for (const mx of mxlist) {
+        if (run.length && run[0].priority !== mx.priority) {
+            ordered.push(...run.toSorted(by_family))
+            run = []
+        }
+        run.push(mx)
+    }
+    ordered.push(...run.toSorted(by_family))
+    return ordered
+}
+
 // Values interpolated into a bounce template come from the message being
 // bounced, so they must not be able to start a new header or body line.
 function single_line(val) {
@@ -306,20 +331,8 @@ class HMailItem extends events.EventEmitter {
         // resolves the MX hostnames to IPs
         this.mxlist = await net_utils.resolve_mx_hosts(mxs)
 
-        switch (obc.cfg.inet_prefer) {
-            case 'v4':
-                this.mxlist = [
-                    ...this.mxlist.filter((mx) => !net.isIP(mx.exchange) || net.isIPv4(mx.exchange)),
-                    ...this.mxlist.filter((mx) => net.isIPv6(mx.exchange)),
-                ]
-                break
-            case 'v6':
-                this.mxlist = [
-                    ...this.mxlist.filter((mx) => !net.isIP(mx.exchange) || net.isIPv6(mx.exchange)),
-                    ...this.mxlist.filter((mx) => net.isIPv4(mx.exchange)),
-                ]
-                break
-        }
+        const is_preferred = preferred_family[obc.cfg.inet_prefer]
+        if (is_preferred) this.mxlist = prefer_family(this.mxlist, is_preferred)
 
         this.try_deliver()
     }
@@ -390,6 +403,7 @@ class HMailItem extends events.EventEmitter {
             socket.removeAllListeners(l)
         }
 
+        socket.setTimeout(default_reply_timeout * 1000)
         socket.once('timeout', function () {
             socket.emit('error', `socket timeout waiting on ${command}`)
         })
@@ -499,6 +513,7 @@ class HMailItem extends events.EventEmitter {
             })
             command = cmd.toLowerCase()
             response = []
+            socket.setTimeout((reply_timeouts[command] ?? default_reply_timeout) * 1000)
         })
 
         function set_ehlo_props() {
@@ -752,26 +767,19 @@ class HMailItem extends events.EventEmitter {
             self.logprotocol(`S: ${line}`)
             const matches = smtp_regexp.exec(line)
             if (!matches) {
-                // Unrecognized response.
                 self.logerror(`Unrecognized response from upstream server: ${line}`)
+                if (settle_lmtp('unrecognized response')) return
+                self.mx_errors.push(`${endpoint} unrecognized response: ${utils.sanitize(line)}`)
                 processing_mail = false
-                // Release back to the pool and instruct it to terminate this connection
                 client_pool.release_client(socket, mx)
-                for (const rcpt of self.todo.rcpt_to) {
-                    self.extend_rcpt_with_dsn(
-                        rcpt,
-                        DSN.proto_invalid_command(`Unrecognized response from upstream server: ${line}`),
-                    )
-                }
-                self.bounce(`Unrecognized response from upstream server: ${line}`, { mx })
-                return
+                return self.try_deliver()
             }
 
             let reason
             const code = matches[1]
-            const cont = matches[2]
+            const cont = matches[2] ?? ' '
             const extc = matches[3]
-            const rest = matches[4]
+            const rest = matches[4] ?? ''
             response.push(rest)
             if (is_oversized_reply(response)) {
                 self.logerror(`Oversized reply from ${endpoint} to ${command}`)
@@ -986,6 +994,7 @@ class HMailItem extends events.EventEmitter {
                     data_stream.on('end', () => {
                         send_command(mx.using_lmtp ? 'dot_lmtp' : 'dot')
                     })
+                    socket.setTimeout(data_block_timeout * 1000)
                     data_stream.pipe(socket, { end: false })
                     break
                 }
@@ -1574,4 +1583,5 @@ module.exports.obtls = obtls
 
 logger.add_log_methods(HMailItem)
 
-const smtp_regexp = /^([2345]\d\d)([ -])#?(?:(\d\.\d\.\d)\s)?(.*)/
+// RFC 5321 §4.2: the text after the code is optional
+const smtp_regexp = /^([2345]\d\d)(?:([ -])#?(?:(\d\.\d\.\d)\s)?(.*)|\r?\n?$)/

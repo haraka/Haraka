@@ -434,15 +434,13 @@ class Connection {
         // connection is dropped; we'll end up in the function forever.
         if (this.state >= states.DISCONNECTING) return
 
-        let maxlength
-        if (this.state === states.PAUSE_DATA || this.state === states.DATA) {
-            maxlength = cfg.max.data_line_length
-        } else {
-            maxlength = cfg.max.line_length
-        }
+        const in_data = this.state === states.PAUSE_DATA || this.state === states.DATA
+        const base_limit = in_data ? cfg.max.data_line_length : cfg.max.line_length
+        // RFC 5321 §4.5.3.1.6: the text line limit excludes the dot added by dot-stuffing
+        const line_limit = () => (in_data && this.current_data?.[0] === 0x2e ? base_limit + 1 : base_limit)
 
         let offset
-        while (this.current_data && (offset = utils.indexOfLF(this.current_data, maxlength)) !== -1) {
+        while (this.current_data && (offset = utils.indexOfLF(this.current_data, line_limit())) !== -1) {
             if (this.state === states.PAUSE_DATA) {
                 return
             }
@@ -523,6 +521,7 @@ class Connection {
         // Once end-of-DATA is seen the message is complete, so bytes still buffered are
         // pipelined commands, not body. Measuring them against data_line_length would
         // wrap them and flag the finished transaction; respond() judges them instead.
+        const maxlength = line_limit()
         if (
             this.current_data &&
             !this.awaiting_data_reply &&
