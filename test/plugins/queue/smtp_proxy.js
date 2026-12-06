@@ -45,6 +45,26 @@ describe('queue/smtp_proxy', () => {
         })
     })
 
+    describe('hook_reset_transaction', () => {
+        it('is the same function as hook_rset', () => {
+            assert.equal(plugin.hook_reset_transaction, plugin.hook_rset)
+        })
+
+        it('releases smtp_client and forgets it', (t, done) => {
+            let released = false
+            conn.notes.smtp_client = {
+                release: () => {
+                    released = true
+                },
+            }
+            plugin.hook_reset_transaction(() => {
+                assert.equal(released, true)
+                assert.equal(conn.notes.smtp_client, undefined)
+                done()
+            }, conn)
+        })
+    })
+
     describe('hook_quit', () => {
         it('calls next() when no smtp_client in notes', (t, done) => {
             plugin.hook_quit((rc) => {

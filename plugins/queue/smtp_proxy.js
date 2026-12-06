@@ -134,6 +134,11 @@ exports.hook_rset = (next, connection) => {
     next()
 }
 
+// EHLO, HELO, a new MAIL, STARTTLS, AUTH and every rejection reset the
+// transaction without an RSET. Release the backend client then too, or each
+// MAIL leaves one open until its idle timeout.
+exports.hook_reset_transaction = exports.hook_rset
+
 exports.hook_quit = exports.hook_rset
 
 exports.hook_disconnect = (next, connection) => {
