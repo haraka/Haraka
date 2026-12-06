@@ -933,6 +933,21 @@ describe('outbound/hmail', () => {
             })
         })
 
+        it('SMTP: defers a recipient refused with 552 (RFC 5321 §4.5.3.1.10)', async () => {
+            const rcpt_replies = ['250 ok', '552 5.5.3 too many recipients']
+            assert.deepEqual(await deliver(2, ['250 queued'], undefined, { rcpt_replies, lmtp: false }), {
+                delivered: ['<r0@example.com>'],
+                deferred: ['<r1@example.com>'],
+            })
+        })
+
+        it('SMTP: bounces a message refused with 552 after DATA', async () => {
+            hmail.bounce = () => (result.bounced_message = true)
+            assert.deepEqual(await deliver(1, ['552 message too big'], undefined, { lmtp: false }), {
+                bounced_message: true,
+            })
+        })
+
         it('delivers nobody when every recipient fails', async () => {
             assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {
                 deferred: ['<r0@example.com>'],
