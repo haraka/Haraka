@@ -32,6 +32,7 @@ const cfg = config.get('connection.ini', {
         '-main.strict_rfc1869',
         '-main.postel',
         '+main.smtputf8',
+        '+main.strict_esmtp_params',
         '+headers.add_received',
         '+headers.show_version',
         '+headers.clean_auth_results',
@@ -50,6 +51,20 @@ function count_complete_commands(buf) {
         rest = rest.slice(offset + 1)
     }
     return count
+}
+
+// RFC 5321 §4.1.1.11: a MAIL or RCPT parameter belongs to an extension, and is
+// valid only when the EHLO reply advertised that extension. MAIL also accepts
+// a parameter named for an advertised keyword, such as SIZE, AUTH and REQUIRETLS.
+const extension_params = {
+    mail: {
+        '8BITMIME': ['BODY'],
+        BINARYMIME: ['BODY'],
+        DSN: ['RET', 'ENVID'],
+        FUTURERELEASE: ['HOLDFOR', 'HOLDUNTIL'],
+        DELIVERBY: ['BY'],
+    },
+    rcpt: { DSN: ['NOTIFY', 'ORCPT'], RRVS: ['RRVS'] },
 }
 
 const CRLF = Buffer.from('\r\n')
@@ -695,6 +710,24 @@ class Connection {
     }
     get_capabilities() {
         return []
+    }
+    param_error(verb, params) {
+        if (!cfg.main.strict_esmtp_params) return
+        const advertised = new Set((this.capabilities ?? []).slice(1).map((c) => c.split(' ')[0].toUpperCase()))
+        const allowed = new Set(verb === 'mail' ? advertised : [])
+        for (const [ext, names] of Object.entries(extension_params[verb])) {
+            if (advertised.has(ext)) for (const name of names) allowed.add(name)
+        }
+        for (const name of Object.keys(params)) {
+            if (!allowed.has(name)) return [555, `Unsupported parameter ${name}`]
+        }
+        if ('SIZE' in params && !/^\d{1,20}$/.test(params.SIZE ?? '')) {
+            return [501, 'Invalid SIZE value']
+        }
+        if ('BODY' in params) {
+            const bodies = ['7BIT', '8BITMIME', ...(advertised.has('BINARYMIME') ? ['BINARYMIME'] : [])]
+            if (!bodies.includes(params.BODY?.toUpperCase())) return [501, 'Invalid BODY value']
+        }
     }
     tran_uuid() {
         this.tran_count++
@@ -1430,6 +1463,11 @@ class Connection {
         if (!this.esmtp && Object.keys(params).length > 0) {
             return this.respond(555, 'Invalid command parameters')
         }
+        const param_error = this.param_error('mail', params)
+        if (param_error) {
+            this.errors++
+            return this.respond(...param_error)
+        }
 
         // Handle SIZE extension
         if (params?.SIZE && params.SIZE > 0) {
@@ -1491,6 +1529,11 @@ class Connection {
         // Parameters are only valid if EHLO was sent
         if (!this.esmtp && Object.keys(params).length > 0) {
             return this.respond(555, 'Invalid command parameters')
+        }
+        const param_error = this.param_error('rcpt', params)
+        if (param_error) {
+            this.errors++
+            return this.respond(...param_error)
         }
 
         this.transaction.rcpt_to.push(recip)

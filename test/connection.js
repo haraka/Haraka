@@ -929,6 +929,82 @@ describe('connection', () => {
             assert.equal(this.connection.transaction.mail_from.address, 'first@example.com')
         })
 
+        describe('ESMTP parameters (RFC 5321 §4.1.1.11)', () => {
+            const advertise = (...extra) => {
+                const conn = this.connection
+                conn.hello = { host: 'client.example', verb: 'EHLO' }
+                conn.esmtp = true
+                conn.capabilities = ['mx.example Hello', 'PIPELINING', '8BITMIME', 'SMTPUTF8', 'SIZE 1000', ...extra]
+            }
+            const mail = (args) => {
+                const replies = []
+                let started = false
+                this.connection.respond = (code) => replies.push(code)
+                this.connection.init_transaction = () => {
+                    started = true
+                }
+                this.connection.cmd_mail(`FROM:<a@example.com> ${args}`)
+                return started ? 'accepted' : replies[0]
+            }
+            const rcpt = (args) => {
+                const replies = []
+                let hooked = false
+                this.connection.transaction = { mail_from: new Address('<a@example.com>'), rcpt_to: [] }
+                this.connection.respond = (code) => replies.push(code)
+                const plugins = require('../plugins')
+                const orig = plugins.run_hooks
+                plugins.run_hooks = () => {
+                    hooked = true
+                }
+                try {
+                    this.connection.cmd_rcpt(`TO:<b@example.com> ${args}`)
+                } finally {
+                    plugins.run_hooks = orig
+                }
+                return hooked ? 'accepted' : replies[0]
+            }
+
+            beforeEach(() => advertise())
+
+            it('accepts the parameters of advertised extensions', () => {
+                assert.equal(mail('SIZE=100 BODY=8BITMIME SMTPUTF8'), 'accepted')
+                assert.equal(mail('body=7bit'), 'accepted')
+            })
+
+            it('answers 555 to an unknown parameter', () => {
+                assert.equal(mail('FOO=BAR'), 555)
+            })
+
+            it('answers 555 to the parameters of an extension not advertised', () => {
+                assert.equal(mail('RET=HDRS ENVID=x'), 555)
+                assert.equal(mail('AUTH=<>'), 555)
+                assert.equal(mail('REQUIRETLS'), 555)
+                assert.equal(rcpt('NOTIFY=NEVER'), 555)
+            })
+
+            it('accepts parameters once a plugin advertises their extension', () => {
+                advertise('AUTH PLAIN LOGIN', 'DSN', 'REQUIRETLS')
+                assert.equal(mail('AUTH=<> RET=HDRS ENVID=x REQUIRETLS'), 'accepted')
+                assert.equal(rcpt('NOTIFY=SUCCESS,FAILURE ORCPT=rfc822;b@example.com'), 'accepted')
+            })
+
+            it('answers 501 to an invalid SIZE or BODY value', () => {
+                assert.equal(mail('SIZE=abc'), 501)
+                assert.equal(mail('BODY=BOGUS'), 501)
+                assert.equal(mail('BODY=BINARYMIME'), 501)
+            })
+
+            it('strict_esmtp_params=false accepts any parameter', () => {
+                connection.cfg.main.strict_esmtp_params = false
+                try {
+                    assert.equal(mail('FOO=BAR'), 'accepted')
+                    assert.equal(rcpt('NOTIFY=NEVER'), 'accepted')
+                } finally {
+                    connection.cfg.main.strict_esmtp_params = true
+                }
+            })
+        })
+
         it('cmd_mail rejects a postel-only address when main.postel is false', () => {
             const responses = []
             this.connection.hello.host = 'example.test'
