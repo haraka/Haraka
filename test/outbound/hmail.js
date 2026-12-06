@@ -933,6 +933,21 @@ describe('outbound/hmail', () => {
             })
         })
 
+        it('SMTP: defers a recipient refused with 552 (RFC 5321 §4.5.3.1.10)', async () => {
+            const rcpt_replies = ['250 ok', '552 5.5.3 too many recipients']
+            assert.deepEqual(await deliver(2, ['250 queued'], undefined, { rcpt_replies, lmtp: false }), {
+                delivered: ['<r0@example.com>'],
+                deferred: ['<r1@example.com>'],
+            })
+        })
+
+        it('SMTP: bounces a message refused with 552 after DATA', async () => {
+            hmail.bounce = () => (result.bounced_message = true)
+            assert.deepEqual(await deliver(1, ['552 message too big'], undefined, { lmtp: false }), {
+                bounced_message: true,
+            })
+        })
+
         it('delivers nobody when every recipient fails', async () => {
             assert.deepEqual(await deliver(2, ['452 mailbox full', '550 no such user']), {
                 deferred: ['<r0@example.com>'],
@@ -1007,10 +1022,10 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
         // When fs.stat fails and num_failures already equals temp_fail_intervals.length,
         // temp_fail() calls convert_temp_failed_to_bounce() while this.todo is null.
         // That must not crash, and must call next_cb() to release the queue slot.
-        // attempts=12 in the filename causes num_failures=12 at construction; after
-        // temp_fail() increments it to 13 (> temp_fail_intervals.length=12) the
-        // overflow path fires with this.todo still null.
-        const fname = '1508455115683_1508455115683_12_90253_9Q4o4V_1_haraka'
+        // The attempts field in the filename sets num_failures at construction; the
+        // increment in temp_fail() then overflows with this.todo still null.
+        const attempts = obc.cfg.temp_fail_intervals.length
+        const fname = `1508455115683_1508455115683_${attempts}_90253_9Q4o4V_1_haraka`
         const h = new Hmail(fname, '/nonexistent/path/that/cannot/be/stat/ed', {})
         await new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('next_cb was never called')), 2000)
