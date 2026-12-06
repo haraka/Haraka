@@ -17,8 +17,8 @@ To flush the temp-fail queue (e.g. after fixing network or DNS), send `SIGHUP` t
 | `disabled` | `false` | Pause outbound delivery while still queuing inbound mail. Reloadable at runtime. |
 | `concurrency_max` | `10000` | Maximum concurrent outbound deliveries **per worker**. Effective total is `concurrency_max × nodes`. |
 | `tls` | `opportunistic` | STARTTLS policy. See [STARTTLS to other servers](plugins/tls.md#starttls-to-other-servers). |
-| `maxTempFailures` | `13` | Maximum temp-fail retries before the message bounces. Ignored if `temp_fail_intervals` is set. |
-| `temp_fail_intervals` | derived | Comma-separated `<n><unit>[*<count>]` pattern. `1m, 5m*2, 1h*3` → `[60,300,300,3600,3600,3600]` seconds. `none` bounces on first temp-fail. |
+| `maxTempFailures` | | Legacy: retry this many times minus one, doubling the delay from 64 seconds. Ignored if `temp_fail_intervals` is set. |
+| `temp_fail_intervals` | `5m, 10m, 20m, 40m, 1h*2, 2h*2, 4h*4, 6h*16` | Retry schedule; the default retries 28 times over about 5 days (RFC 5321 §4.5.4.1). Comma-separated `<n><unit>[*<count>]` pattern. `1m, 5m*2, 1h*3` → `[60,300,300,3600,3600,3600]` seconds. `none` bounces on first temp-fail. |
 | `always_split` | `false` | Create one queue file per recipient (instead of one per destination domain). Hurts throughput but simplifies bounce handling. |
 | `received_header` | `Haraka outbound` | Text used in the outbound `Received:` header. Set to the literal `disabled` to omit it. |
 | `connect_timeout` | `30` | Seconds to wait for TCP connect to the remote MX. |

@@ -1007,10 +1007,10 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
         // When fs.stat fails and num_failures already equals temp_fail_intervals.length,
         // temp_fail() calls convert_temp_failed_to_bounce() while this.todo is null.
         // That must not crash, and must call next_cb() to release the queue slot.
-        // attempts=12 in the filename causes num_failures=12 at construction; after
-        // temp_fail() increments it to 13 (> temp_fail_intervals.length=12) the
-        // overflow path fires with this.todo still null.
-        const fname = '1508455115683_1508455115683_12_90253_9Q4o4V_1_haraka'
+        // The attempts field in the filename sets num_failures at construction; the
+        // increment in temp_fail() then overflows with this.todo still null.
+        const attempts = obc.cfg.temp_fail_intervals.length
+        const fname = `1508455115683_1508455115683_${attempts}_90253_9Q4o4V_1_haraka`
         const h = new Hmail(fname, '/nonexistent/path/that/cannot/be/stat/ed', {})
         await new Promise((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('next_cb was never called')), 2000)
