@@ -62,6 +62,7 @@ Per-connection limits and behaviours. See inline comments in the shipped
 | `main.strict_rfc1869` | `false` | Reject `MAIL FROM` / `RCPT TO` that violates RFC 1869/821 (spurious spaces, missing brackets). |
 | `main.smtputf8` | `true` | Advertise `SMTPUTF8` (RFC 6531). |
 | `main.postel` | `false` | Liberal envelope parsing. |
+| `main.strict_esmtp_params` | `true` | Answer `555` to a `MAIL FROM` / `RCPT TO` parameter whose extension wasn't advertised in the EHLO reply, and `501` to an invalid `SIZE` or `BODY` value (RFC 5321 §4.1.1.11). A plugin that advertises an extension enables its parameters. |
 | `haproxy.enabled` | `true` | Enable HAProxy PROXY protocol handling. Set `false` to bypass PROXY support. |
 | `haproxy.hosts` | empty | Array of IPs/CIDRs allowed to send the PROXY protocol. See [HAProxy.md](HAProxy.md). |
 | `headers.add_received` | `true` | Add a `Received:` header to incoming mail. |
