@@ -6,8 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.5.1] - 2026-12-05
 
-- dep: ESM plugins: bounce 3, redis 3, spf 2
-- dep: ESM clamd, dcc, rspamd, spamassassin 2
+- dep: ESM bounce 3, redis 3
+- dep: ESM clamd, dcc, limit, rspamd 2
+- dep: ESM spamassassin, spf 2
 - fix(outbound): accept 251/252 RCPT replies #3692
 - fix(smtp_proxy): release on txn reset #3693
 

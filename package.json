@@ -84,7 +84,7 @@
     "haraka-plugin-helo.checks": "~1.1.3",
     "haraka-plugin-karma": "~2.5.3",
     "haraka-plugin-known-senders": "~1.2.0",
-    "haraka-plugin-limit": "~1.3.3",
+    "haraka-plugin-limit": "~2.0.0",
     "haraka-plugin-mail_from.is_resolvable": "~1.3.0",
     "haraka-plugin-messagesniffer": "~1.0.2",
     "haraka-plugin-qmail-deliverable": "~1.4.1",
