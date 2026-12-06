@@ -452,6 +452,112 @@ describe('connection', () => {
         })
     })
 
+    describe('RFC 5321 reply codes', () => {
+        let codes
+        let disconnected
+
+        beforeEach(() => {
+            setUp()
+            codes = []
+            disconnected = 0
+            const conn = this.connection
+            conn.respond = (code, msg, cb) => {
+                codes.push(Number(code))
+                if (cb) cb()
+            }
+            conn.disconnect = () => disconnected++
+        })
+
+        const withTransaction = () => {
+            const conn = this.connection
+            conn.transaction = require('../transaction').createTransaction('txn', connection.cfg)
+            conn.transaction.results = new (require('haraka-results'))(conn)
+            conn.transaction.mail_from = new Address('<a@example.com>')
+            conn.transaction.rcpt_to = [new Address('<b@example.com>')]
+            conn.reset_transaction = (cb) => cb?.()
+        }
+
+        it('421 to an overlong command line, which closes the session (§3.8)', () => {
+            const conn = this.connection
+            conn.state = constants.connection.state.CMD
+            conn.current_data = Buffer.from(`MAIL FROM:<${'a'.repeat(600)}`)
+            conn._process_data()
+            assert.deepEqual(codes, [421])
+            assert.equal(disconnected, 1)
+        })
+
+        it('214 to HELP (§4.1.1.8)', () => {
+            this.connection.cmd_help()
+            assert.deepEqual(codes, [214])
+        })
+
+        it('502 to EXPN, 500 to an unknown command (§3.5.2)', () => {
+            this.connection.current_line = 'EXPN staff'
+            this.connection.unrecognized_command_respond(constants.cont)
+            this.connection.current_line = 'BOGUS'
+            this.connection.unrecognized_command_respond(constants.cont)
+            assert.deepEqual(codes, [502, 500])
+        })
+
+        it('501 to VRFY with no argument; hooks get the argument (§4.1.1.6)', () => {
+            const plugins = require('../plugins')
+            const orig = plugins.run_hooks
+            const hooked = []
+            plugins.run_hooks = (hook, conn, params) => hooked.push([hook, params])
+            try {
+                this.connection.cmd_vrfy('')
+                this.connection.cmd_vrfy('user@example.com')
+            } finally {
+                plugins.run_hooks = orig
+            }
+            assert.deepEqual(codes, [501])
+            assert.deepEqual(hooked, [['vrfy', ['user@example.com']]])
+        })
+
+        it('552 to a message over the size limit (RFC 1870 §6.1)', () => {
+            const conn = this.connection
+            const saved = connection.cfg.max.bytes
+            connection.cfg.max.bytes = 1000
+            try {
+                conn.hello = { host: 'client.example', verb: 'EHLO' }
+                conn.esmtp = true
+                conn.capabilities = ['mx.example Hello', 'SIZE 1000']
+                conn.cmd_mail('FROM:<a@example.com> SIZE=2000')
+            } finally {
+                connection.cfg.max.bytes = saved
+            }
+            withTransaction()
+            conn.max_data_exceeded_respond(constants.cont)
+            assert.deepEqual(codes, [552, 552])
+        })
+
+        it('421 when a plugin defers and disconnects (§3.8)', () => {
+            const conn = this.connection
+            conn.hello = { host: 'client.example', verb: 'EHLO' }
+            withTransaction()
+            for (const method of [
+                'helo_respond',
+                'ehlo_respond',
+                'vrfy_respond',
+                'mail_respond',
+                'rcpt_respond',
+                'data_respond',
+            ]) {
+                conn[method](constants.denysoftdisconnect, 'try later')
+            }
+            assert.deepEqual(codes, [421, 421, 421, 421, 421, 421])
+        })
+
+        it('503 to commands after a 554 greeting, until QUIT (§3.1)', () => {
+            const conn = this.connection
+            conn.loop_respond(554, 'Denied')
+            conn.process_line(Buffer.from('MAIL FROM:<a@example.com>\r\n'))
+            conn.loop_respond(421, 'Come back later')
+            conn.process_line(Buffer.from('MAIL FROM:<a@example.com>\r\n'))
+            assert.deepEqual(codes, [554, 503, 421, 421])
+        })
+    })
+
     describe('loop_respond', () => {
         beforeEach(setUp)
 
@@ -623,7 +729,7 @@ describe('connection', () => {
             const harness = prepQueueTestConnection()
             try {
                 this.connection.queue_respond(constants.denysoftdisconnect)
-                assert.equal(harness.calls.respond[0].code, 450)
+                assert.equal(harness.calls.respond[0].code, 421)
                 assert.equal(this.connection.msg_count.tempfail, 1)
                 assert.equal(this.connection.transaction.msg_status, 'deferred')
                 assert.equal(harness.calls.disconnect, 1)
@@ -708,6 +814,22 @@ describe('connection', () => {
                     mail_from: '<a@example.com>',
                 }),
             )
+        })
+
+        it('writes an IPv6 client as an address literal (§4.4)', () => {
+            this.connection.set('remote', 'ip', '2001:db8::25')
+            const header = receivedWith({
+                helo: 'mail.example.com',
+                info: 'client.example.com',
+                mail_from: '<a@example.com>',
+            })
+            assert.match(header, /^from mail\.example\.com \(client\.example\.com \[IPv6:2001:db8::25\]\)/)
+        })
+
+        it('puts the envelope sender in a comment, not a clause (§4.4)', () => {
+            const header = receivedWith({ helo: 'mail.example.com', info: 'client', mail_from: '<a@example.com>' })
+            assert.match(header, /\(envelope-from <a@example\.com>\)/)
+            assert.doesNotMatch(header, /\tenvelope-from/)
         })
 
         it('rejects control characters in MAIL FROM before they reach the header', () => {
@@ -1096,7 +1218,7 @@ describe('connection', () => {
             this.connection.data_respond(constants.denysoftdisconnect, 'tmpfail')
             this.connection.data_respond(constants.ok, 'ok')
 
-            assert.equal(responses[0], 451)
+            assert.equal(responses[0], 421)
             assert.equal(disconnected, 1)
             assert.equal(responses[1], 354)
             assert.equal(this.connection.state, constants.connection.state.DATA)

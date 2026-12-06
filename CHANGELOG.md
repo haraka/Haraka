@@ -15,6 +15,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change(outbound): retry for 5 days by default
 - fix(outbound): defer, not bounce, 552 to RCPT
 - dep: core uses @haraka/net-utils 2
+- change: DENYSOFTDISCONNECT replies 421
+- change: 421 to an overlong command line
+- fix: 552 to a message over the size limit
+- fix: 214 to HELP, 502 to EXPN
+- fix: 501 to VRFY with no argument
+- fix: 503 after a 554 greeting, until QUIT
+- fix(Received): IPv6 tag, envelope-from comment
 
 ### [3.5.1] - 2026-12-05
 
