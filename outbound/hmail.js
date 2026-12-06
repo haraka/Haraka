@@ -833,7 +833,9 @@ class HMailItem extends events.EventEmitter {
                 send_command('QUIT')
                 processing_mail = false
                 return self.temp_fail(`Upstream error: ${code} ${extc ? `${extc} ` : ''}${reason}`)
-            } else if (code.match(/^4/)) {
+            } else if (code.match(/^4/) || (code === '552' && command === 'rcpt')) {
+                // RFC 5321 §4.5.3.1.10: some servers refuse recipients past their
+                // per-message limit with 552 instead of 452, so retry them later
                 authenticating = false
                 if (/^rcpt/.test(command) || command === 'dot_lmtp') {
                     if (command === 'dot_lmtp') last_recip = ok_recips[lmtp_rcpt_idx]
