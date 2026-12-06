@@ -351,6 +351,45 @@ describe('outbound/hmail', () => {
             assert.deepEqual(deferred.mx_errors, ['127.0.0.1 skipped: local MX'])
         })
 
+        describe('when this host is one of the MXs (RFC 5321 §5.1)', () => {
+            const mxs = [
+                { exchange: '192.0.2.10', priority: 10, from_dns: 'primary.example.com' },
+                { exchange: '192.0.2.20', priority: 20, from_dns: 'backup.example.com' },
+                { exchange: '192.0.2.21', priority: 20, from_dns: 'backup2.example.com' },
+                { exchange: '192.0.2.30', priority: 30, from_dns: 'backup3.example.com' },
+            ]
+            const tried = async () => {
+                let list
+                hmail.try_deliver = () => (list = hmail.mxlist.map((mx) => mx.exchange))
+                await hmail.found_mx(structuredClone(mxs))
+                return list
+            }
+
+            beforeEach(() => {
+                obc.cfg.local_mx_ok = false
+                net_utils.is_local_host = async (ip) => ip === '192.0.2.20'
+            })
+
+            it('tries only the MXs preferred over itself', async () => {
+                assert.deepEqual(await tried(), ['192.0.2.10'])
+                assert.deepEqual(hmail.mx_errors, [
+                    '192.0.2.20 skipped: local MX',
+                    '192.0.2.21 skipped: not preferred over local MX (20)',
+                    '192.0.2.30 skipped: not preferred over local MX (20)',
+                ])
+            })
+
+            it('tries none when it is the most preferred MX', async () => {
+                net_utils.is_local_host = async (ip) => ip === '192.0.2.10'
+                assert.deepEqual(await tried(), [])
+            })
+
+            it('local_mx_ok keeps every MX', async () => {
+                obc.cfg.local_mx_ok = true
+                assert.deepEqual(await tried(), ['192.0.2.10', '192.0.2.20', '192.0.2.21', '192.0.2.30'])
+            })
+        })
+
         it('found_mx resets mx_errors from a prior attempt', async () => {
             hmail.mx_errors = ['stale']
             hmail.try_deliver = () => {}

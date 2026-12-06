@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): RFC 5321 reply timeouts
 - fix(outbound): inet_prefer keeps MX priority
 - fix(outbound): unparsable reply tries next MX
+- fix(outbound): skip MXs not preferred over self
 
 ### [3.5.1] - 2026-12-05
 
