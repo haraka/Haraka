@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix: answer 503 to a nested MAIL #3696
+- fix: DATA line limit is 1000, per RFC 5321
+- fix: accept replies with no text
+- fix(outbound): RFC 5321 reply timeouts
+- fix(outbound): inet_prefer keeps MX priority
+- fix(outbound): unparsable reply tries next MX
 
 ### [3.5.1] - 2026-12-05
 

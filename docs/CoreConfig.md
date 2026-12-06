@@ -71,7 +71,7 @@ Per-connection limits and behaviours. See inline comments in the shipped
 | `headers.max_received` | `100` | Maximum number of `Received:` headers before mail is rejected as looping. |
 | `max.bytes` | `26214400` | Maximum message size (advertised as the `SIZE` ESMTP extension). |
 | `max.line_length` | `512` | SMTP command line length cap. Clients exceeding this are dropped with `521`. |
-| `max.data_line_length` | `992` | Maximum line length in `DATA`. Longer lines are wrapped with `CRLF SPACE` (Sendmail behaviour) and `transaction.notes.data_line_length_exceeded` is set. |
+| `max.data_line_length` | `1000` | Maximum line length in `DATA`, including the CRLF and excluding a dot added by dot-stuffing (RFC 5321 §4.5.3.1.6). Longer lines are wrapped with `CRLF SPACE` (Sendmail behaviour) and `transaction.notes.data_line_length_exceeded` is set. |
 | `max.mime_parts` | `1000` | Maximum MIME parts per message. |
 | `message.greeting` | — | Array. Lines used as the SMTP greeting banner. |
 | `message.helo` | `Haraka is at your service.` | Reply text for `HELO` / `EHLO`. |

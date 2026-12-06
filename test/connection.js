@@ -1074,6 +1074,29 @@ describe('connection', () => {
             assert.deepEqual(seen.stored, [], 'the bare-LF line is not stored as content')
         })
 
+        it('keeps a 1000-octet text line intact (RFC 5321 §4.5.3.1.6)', () => {
+            const seen = enterData()
+            const line = `${'x'.repeat(998)}\r\n`
+            this.connection.process_data(Buffer.from(`${line}.\r\n`))
+            assert.deepEqual(seen.stored, [line])
+            assert.equal(this.connection.transaction.notes.data_line_length_exceeded, undefined)
+        })
+
+        it('does not count the dot added by dot-stuffing toward the limit', () => {
+            const seen = enterData()
+            const line = `..${'x'.repeat(997)}\r\n`
+            this.connection.process_data(Buffer.from(`${line}.\r\n`))
+            assert.deepEqual(seen.stored, [line])
+            assert.equal(this.connection.transaction.notes.data_line_length_exceeded, undefined)
+        })
+
+        it('wraps a text line longer than 1000 octets', () => {
+            const seen = enterData()
+            this.connection.process_data(Buffer.from(`${'x'.repeat(999)}\r\n.\r\n`))
+            assert.deepEqual(seen.stored, [`${'x'.repeat(998)}\r\n`, ' x\r\n'])
+            assert.equal(this.connection.transaction.notes.data_line_length_exceeded, true)
+        })
+
         it('leaves a CRLF line and a real terminator untouched', () => {
             const seen = enterData()
             this.connection.process_data(Buffer.from('body\r\n.\r\n'))

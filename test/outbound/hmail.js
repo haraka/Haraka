@@ -44,6 +44,7 @@ describe('outbound/hmail', () => {
             s.writable = true
             s.write = () => {}
             s.destroy = () => {}
+            s.setTimeout = () => {}
             return s
         }
 
@@ -178,6 +179,70 @@ describe('outbound/hmail', () => {
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
         })
 
+        it('waits for each reply as long as RFC 5321 §4.5.3.2 says', () => {
+            const timeouts = []
+            const socket = makeSocket()
+            socket.setTimeout = (ms) => timeouts.push(ms / 1000)
+            socket.pipe = () => {}
+            hmail.todo = { rcpt_to: [new Address('<r@example.com>')], mail_from: new Address('<s@example.com>') }
+            hmail.data_stream = () => {
+                const stream = new EventEmitter()
+                stream.pipe = () => setImmediate(() => stream.emit('end'))
+                return stream
+            }
+            hmail.try_deliver_host_on_socket({ ...mx, tls: 'none' }, '192.0.2.1', 25, socket)
+            const steps = [
+                ['greeting', '220 hi'],
+                ['EHLO', '250 hi'],
+                ['MAIL', '250 ok'],
+                ['RCPT', '250 ok'],
+                ['DATA', '354 go'],
+            ]
+            const seen = {}
+            for (const [name, line] of steps) {
+                seen[name] = timeouts.at(-1)
+                socket.emit('line', `${line}\r\n`)
+            }
+            seen.block = timeouts.at(-1)
+            return new Promise((resolve) => setImmediate(resolve)).then(() => {
+                seen.dot = timeouts.at(-1)
+                assert.deepEqual(seen, {
+                    greeting: 300,
+                    EHLO: 300,
+                    MAIL: 300,
+                    RCPT: 300,
+                    DATA: 120,
+                    block: 180,
+                    dot: 600,
+                })
+            })
+        })
+
+        it('accepts a reply line with no text (RFC 5321 §4.2)', () => {
+            const writes = []
+            const socket = makeSocket()
+            socket.write = (line) => writes.push(line)
+            hmail.todo = { rcpt_to: [], mail_from: { format: () => '<>' } }
+            hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
+            socket.emit('line', '220\r\n')
+            socket.emit('line', '250\r\n')
+            assert.deepEqual(hmail.mx_errors, [])
+            assert.deepEqual(writes, ['EHLO test\r\n', 'MAIL FROM:<>\r\n'])
+        })
+
+        it('tries the next MX after a reply it cannot parse', () => {
+            let next_mx = 0
+            let bounced = 0
+            hmail.try_deliver = () => next_mx++
+            hmail.bounce = () => bounced++
+            const socket = makeSocket()
+            hmail.try_deliver_host_on_socket(mx, '1.2.3.4', 25, socket)
+            socket.emit('line', 'SSH-2.0-OpenSSH_9.6\r\n')
+            assert.equal(bounced, 0)
+            assert.equal(next_mx, 1)
+            assert.deepEqual(hmail.mx_errors, ['1.2.3.4:25 unrecognized response: SSH-2.0-OpenSSH_9.6'])
+        })
+
         it('brackets IPv6 hosts in mx_errors', () => {
             const socket = makeSocket()
             hmail.try_deliver_host_on_socket(mx, '2001:db8::1', 25, socket)
@@ -294,6 +359,41 @@ describe('outbound/hmail', () => {
         })
     })
 
+    describe('inet_prefer', () => {
+        let orig
+        beforeEach(() => {
+            orig = obc.cfg.inet_prefer
+            hmail.try_deliver = () => {}
+        })
+        afterEach(() => {
+            obc.cfg.inet_prefer = orig
+        })
+
+        const order = async (prefer, mxs) => {
+            obc.cfg.inet_prefer = prefer
+            await hmail.found_mx(mxs)
+            return hmail.mxlist.map((mx) => mx.exchange)
+        }
+
+        it('v4 orders by family only within a priority (RFC 5321 §5.1)', async () => {
+            const mxs = [
+                { exchange: '2001:db8::10', priority: 10 },
+                { exchange: '192.0.2.10', priority: 10 },
+                { exchange: '2001:db8::20', priority: 20 },
+                { exchange: '192.0.2.20', priority: 20 },
+            ]
+            assert.deepEqual(await order('v4', mxs), ['192.0.2.10', '2001:db8::10', '192.0.2.20', '2001:db8::20'])
+        })
+
+        it('v6 does not try a less preferred MX first', async () => {
+            const mxs = [
+                { exchange: '192.0.2.10', priority: 10 },
+                { exchange: '2001:db8::20', priority: 20 },
+            ]
+            assert.deepEqual(await order('v6', mxs), ['192.0.2.10', '2001:db8::20'])
+        })
+    })
+
     it('sort_mx orders by priority ascending', () => {
         const sorted = hmail.sort_mx([
             { exchange: 'mx2.example.com', priority: 5 },
@@ -337,6 +437,7 @@ describe('outbound/hmail', () => {
             socket.writable = true
             socket.write = (line) => writes.push(line)
             socket.end = () => {}
+            socket.setTimeout = () => {}
             socket.isEncrypted = () => encrypted
             socket.isSecure = () => encrypted && cert_ok
             socket.upgrade = (opts, cb) => {
@@ -550,6 +651,7 @@ describe('outbound/hmail', () => {
                 const socket = new EventEmitter()
                 socket.writable = true
                 socket.end = () => {}
+                socket.setTimeout = () => {}
                 socket.write = (line) => {
                     if (line !== '.\r\n') return
                     setImmediate(() => {
@@ -728,6 +830,7 @@ describe('outbound/hmail', () => {
                 const socket = new EventEmitter()
                 socket.writable = true
                 socket.end = () => {}
+                socket.setTimeout = () => {}
                 socket.write = (line) => {
                     if (line === 'DATA\r\n') data_sent = true
                     if (line === 'QUIT\r\n' && !data_sent) return resolve(result)

@@ -16,7 +16,8 @@ const tls_socket = require('./tls_socket')
 const logger = require('./logger')
 const HostPool = net_utils.HostPool
 
-const smtp_regexp = /^(\d{3})([ -])(.*)/
+// RFC 5321 §4.2: the text after the code is optional
+const smtp_regexp = /^(\d{3})(?:([ -])(.*)|\r?\n?$)/
 
 // RFC 5321 §4.5.3.1.5 caps a reply line at 512 octets; real multi-line replies
 // (EHLO, verbose 5xx) run to a few dozen lines. A peer that streams
@@ -65,8 +66,8 @@ class SMTPClient extends events.EventEmitter {
             }
 
             const code = matches[1]
-            const cont = matches[2]
-            const msg = matches[3]
+            const cont = matches[2] ?? ' '
+            const msg = matches[3] ?? ''
 
             client.response.push(msg)
             if (is_oversized_reply(client.response)) {
