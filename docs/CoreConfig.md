@@ -99,7 +99,7 @@ below; see [Outbound.md](Outbound.md) for the full set.
 | `disabled` | `false` | Disable outbound delivery entirely. |
 | `concurrency_max` | `100` | Maximum simultaneous outbound deliveries. |
 | `tls` | `opportunistic` | STARTTLS policy for outbound. See [STARTTLS to other servers](plugins/tls.md#starttls-to-other-servers). |
-| `maxTempFailures` | `13` | Number of temporary failures before a message bounces. |
+| `temp_fail_intervals` | `5m, 10m, 20m, 40m, 1h*2, 2h*2, 4h*4, 6h*16` | Retry schedule: 28 retries over about 5 days. See [Outbound.md](Outbound.md). |
 | `always_split` | `false` | Create one queue file per recipient instead of one per destination domain. |
 | `received_header` | `Haraka outbound` | Value used in the outbound `Received:` header. |
 | `inet_prefer` | `default` | IP family preference for MX lookups: `v4`, `v6`, or `default` (OS preference). |
