@@ -1,6 +1,10 @@
 'use strict'
 // Routing lanes: the plugin that delivers each recipient. See docs/Routing-Lanes.md.
 
+const constants = require('@haraka/constants')
+const Notes = require('@haraka/notes')
+
+const logger = require('./logger')
 const plugins = require('./plugins')
 
 function lane(name) {
@@ -66,3 +70,48 @@ exports.shares = (transaction, relaying) => {
 
 // outbound groups recipients by lane, key and domain, so a queue file has one lane
 exports.delivery_key = (rcpt) => JSON.stringify([rcpt.lane ?? null, rcpt.lane_key ?? null, rcpt.host])
+
+// Stands in for an HMailItem so the owner's get_mx can be asked before the queue file exists.
+class RouteCheck {
+    constructor(transaction, rcpts) {
+        const [{ lane, lane_key, host }] = rcpts
+        this.uuid = transaction.uuid
+        this.notes = new Notes()
+        this.todo = {
+            domain: host,
+            rcpt_to: rcpts,
+            lane,
+            lane_key,
+            mail_from: transaction.mail_from,
+            notes: transaction.notes,
+            uuid: transaction.uuid,
+        }
+    }
+
+    run() {
+        return new Promise((resolve) => {
+            this.get_mx_respond = (retval) => resolve(retval)
+            plugins.run_hooks('get_mx', this, this.todo.domain, this.todo.lane)
+        })
+    }
+}
+logger.add_log_methods(RouteCheck)
+
+// Asked before the client gets 250, so a lane its owner can't route is deferred by the
+// sender instead of sitting in our queue until it bounces.
+exports.unrouted = async (transaction, rcpts) => {
+    const groups = new Map()
+    for (const rcpt of rcpts) {
+        if (!rcpt.lane) continue
+        const key = exports.delivery_key(rcpt)
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push(rcpt)
+    }
+
+    for (const group of groups.values()) {
+        const { lane: name, host } = group[0]
+        if (!lane(name)?.owner) return `No plugin owns lane ${name}`
+        const retval = await new RouteCheck(transaction, group).run()
+        if (retval !== constants.ok) return `Lane ${name} has no route for ${host}`
+    }
+}

@@ -1893,10 +1893,18 @@ class Connection {
             case 'relay':
                 return plugins.run_hooks('queue_outbound', this)
             case 'outbound':
-                return outbound.send_trans_email(this.transaction, (retval, msg) => {
-                    this.queue_share_respond(retval, msg)
-                })
+                return this.queue_outbound_share()
         }
+    }
+    async queue_outbound_share() {
+        const unrouted = await lanes.unrouted(this.transaction, this.transaction.rcpt_to)
+        if (unrouted) {
+            this.logwarn(unrouted)
+            return this.queue_share_respond(constants.denysoft, unrouted)
+        }
+        outbound.send_trans_email(this.transaction, (retval, msg) => {
+            this.queue_share_respond(retval, msg)
+        })
     }
     queue_share_respond(retval, msg) {
         const lq = this.lane_queue

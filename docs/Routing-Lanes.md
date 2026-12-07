@@ -21,13 +21,13 @@ As it answers `OK`, and only then, a plugin may:
 - name another lane: `rcpt.lane = 'discard'`
 - add a key that only its own `get_mx` reads: `rcpt.lane_key = entry.id`
 
-A key is saved in the queue file. Make it a token the owner looks up, never a host or a credential, so a config change reaches mail already queued.
+The key is saved in the queue file. Make it a token the owner looks up, never a host or a credential, so a config change reaches mail already queued.
 
 A recipient accepted only because the client is relaying has no lane.
 
-Haraka defers (450) a recipient named into a lane that no loaded plugin owns.
+If a plugin names a lane that isn't registered, for example because its owner isn't loaded, Haraka answers 450 and the client tries that recipient again later.
 
-Run every check that guards a hop, such as a missing route, before answering `OK`: once a recipient has a lane, its owner is the only plugin asked where to deliver it.
+As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane owner, `OK` also promises a route: its `get_mx` is the only one asked where to deliver that recipient.
 
 ## Delivery lanes
 
@@ -42,9 +42,11 @@ exports.get_mx = function (next, hmail, domain) {
 }
 ```
 
-The owner must answer with a hop. A lane is never routed by DNS, which could find this host or deliver a domain the owner never meant to accept: when the owner answers `CONT`, delivery is deferred and logged. Because the hop is looked up when delivery is tried, not when the message is queued, a changed route reaches mail already in the queue.
+The owner must answer with a hop. A lane is never routed by DNS, which could find this host or deliver a domain the owner never meant to accept.
 
-If no loaded plugin owns a queued lane (the plugin was removed or renamed), delivery is deferred and logged, and retried until the owner returns or the message expires. Haraka doesn't fall back to DNS, which may find this host.
+Haraka first asks before it replies to DATA, once for each lane, key and domain. If the owner answers anything but `OK`, the client gets 450 and keeps the message, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
+
+Haraka asks again on every delivery attempt, so a changed route reaches mail already queued. If the owner answers `CONT` then, delivery is deferred and logged. So is delivery for a queued lane whose plugin was removed or renamed; it's retried until the plugin returns or the message expires.
 
 Recipients with no lane, including alias targets added at DATA and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
 
@@ -77,7 +79,7 @@ A consumer that keeps taking those recipients, such as `qmail-queue` on a site t
 this.register_lane({ consumer: true, exclusive: true })
 ```
 
-An exclusive consumer, such as a plugin that forwards in the session, takes the whole message, since SMTP has one reply to DATA. It receives every recipient, including those without a lane. Haraka defers (450, "Split transaction, retry soon") a recipient whose lane would put another lane in the same message, and the client sends it again in a new transaction.
+An exclusive consumer, such as a plugin that forwards in the session, takes the whole message, since SMTP has one reply to DATA. It receives every recipient, including those without a lane. If a recipient would add a second lane to such a message, Haraka answers 450 "Split transaction, retry soon", and the client sends that recipient again in a new transaction.
 
 ## The queue step
 
@@ -87,7 +89,7 @@ Otherwise, Haraka splits the recipients into shares and handles them in turn:
 
 1. each consumer lane runs its owner's queue hook
 2. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying). A relayed recipient that no `queue_outbound` hook takes joins the outbound share.
-3. delivery lanes go to outbound
+3. delivery lanes go to outbound, once each lane owner has given a route
 
 `transaction.rcpt_to` holds each share's recipients while its hooks run, and every recipient afterwards. The client gets 250 when every share succeeds. Otherwise it gets the reply of the first share that failed, and the shares after it are not tried. A share that succeeded before a later one failed is not undone, so a client that retries may deliver it twice.
 

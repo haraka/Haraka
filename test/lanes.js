@@ -157,6 +157,44 @@ describe('lanes.shares', () => {
     })
 })
 
+describe('lanes.unrouted', () => {
+    const txn = { uuid: 'u', mail_from: new Address('<s@example.org>'), notes: {} }
+    let asked
+
+    beforeEach(() => {
+        owner('dovecot')
+        asked = []
+        plugins.run_hooks = (hook, check, domain, only) => {
+            asked.push([only, check.todo.lane_key, domain, check.todo.rcpt_to.map(String)])
+            check.get_mx_respond(check.todo.lane_key === 'none' ? constants.cont : constants.ok)
+        }
+    })
+
+    it("asks the owner's get_mx once per lane, key and domain, skipping laneless recipients", async () => {
+        const rcpts = [
+            rcpt('a@example.com', 'dovecot', 'k1'),
+            rcpt('b@example.com', 'dovecot', 'k1'),
+            rcpt('c@example.com', 'dovecot', 'k2'),
+            rcpt('d@example.net'),
+        ]
+        assert.equal(await lanes.unrouted(txn, rcpts), undefined)
+        assert.deepEqual(asked, [
+            ['dovecot', 'k1', 'example.com', ['<a@example.com>', '<b@example.com>']],
+            ['dovecot', 'k2', 'example.com', ['<c@example.com>']],
+        ])
+    })
+
+    it('names the first lane its owner has no route for', async () => {
+        const rcpts = [rcpt('a@example.com', 'dovecot', 'none')]
+        assert.equal(await lanes.unrouted(txn, rcpts), 'Lane dovecot has no route for example.com')
+    })
+
+    it('names a lane no plugin owns, without asking', async () => {
+        assert.equal(await lanes.unrouted(txn, [rcpt('a@example.com', 'gone')]), 'No plugin owns lane gone')
+        assert.deepEqual(asked, [])
+    })
+})
+
 describe('plugins.run_hooks for one plugin', () => {
     it("runs only the named plugin's hooks", () => {
         const ran = []
@@ -265,10 +303,15 @@ describe('connection', () => {
             }
         }
 
-        it('runs queue hooks as before when no recipient has a lane', () => {
+        async function queue() {
+            conn.queue_by_lane()
+            await new Promise(setImmediate)
+        }
+
+        it('runs queue hooks as before when no recipient has a lane', async () => {
             conn.transaction.rcpt_to.push(rcpt('a@example.com'))
             stub_queue_hooks({})
-            conn.queue_by_lane()
+            await queue()
             assert.deepEqual(
                 calls.hooks.map((h) => h.hook),
                 ['queue', 'queue_ok'],
@@ -276,7 +319,7 @@ describe('connection', () => {
             assert.deepEqual(calls.outbound, [])
         })
 
-        it("hands each share its own recipients, then restores the message's", () => {
+        it("hands each share its own recipients, then restores the message's", async () => {
             const all = [
                 rcpt('a@example.com', 'dovecot'),
                 rcpt('b@example.com', 'queue/qmail-queue'),
@@ -285,7 +328,7 @@ describe('connection', () => {
             ]
             conn.transaction.rcpt_to.push(...all)
             stub_queue_hooks({})
-            conn.queue_by_lane()
+            await queue()
             assert.deepEqual(calls.hooks.slice(0, 2), [
                 { hook: 'queue', only: 'queue/qmail-queue', rcpts: ['<b@example.com>'] },
                 { hook: 'queue', only: undefined, rcpts: ['<d@example.com>'] },
@@ -296,28 +339,37 @@ describe('connection', () => {
             assert.equal(conn.lane_queue, null)
         })
 
-        it('sends relayed recipients no queue_outbound hook took to outbound with the laned ones', () => {
+        it('sends relayed recipients no queue_outbound hook took to outbound with the laned ones', async () => {
             conn.relaying = true
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('d@example.net'))
             stub_queue_hooks({ 'queue_outbound:': constants.cont })
-            conn.queue_by_lane()
+            await queue()
             assert.deepEqual(calls.outbound, [['<a@example.com>', '<d@example.net>']])
             assert.equal(calls.respond.at(-1).code, 250)
         })
 
-        it('replies with the first share that fails and stops there', () => {
+        it('replies with the first share that fails and stops there', async () => {
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com', 'queue/qmail-queue'))
             stub_queue_hooks({ 'queue:queue/qmail-queue': constants.denysoft })
-            conn.queue_by_lane()
+            await queue()
             assert.deepEqual(calls.outbound, [])
             assert.equal(calls.respond.at(-1).code, 450)
             assert.equal(conn.transaction.rcpt_to.length, 2)
         })
 
-        it('defers inbound recipients that no queue hook took', () => {
+        it("defers a message whose lane its owner can't route, before queueing it", async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'))
+            stub_queue_hooks({ 'get_mx:dovecot': constants.cont })
+            await queue()
+            assert.deepEqual(calls.outbound, [])
+            assert.equal(calls.respond.at(-1).code, 450)
+            assert.match(calls.respond.at(-1).msg, /^Lane dovecot has no route for example.com/)
+        })
+
+        it('defers inbound recipients that no queue hook took', async () => {
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('d@example.com'))
             stub_queue_hooks({ 'queue:': constants.cont })
-            conn.queue_by_lane()
+            await queue()
             assert.equal(calls.respond.at(-1).code, 451)
         })
     })
