@@ -468,7 +468,7 @@ class Connection {
             if (this.state !== states.DATA && this.client.writableNeedDrain) return
             let this_line = this.current_data.slice(0, offset + 1)
             // Hack: bypass this code to allow HAProxy's PROXY extension
-            const proxyStart = this.proxy.allowed && !this.proxy.applied && /^PROXY /.test(this_line)
+            const proxyStart = this.proxy.allowed && /^PROXY /.test(this_line)
             if (this.state === states.PAUSE && proxyStart) {
                 this._clear_proxy_timer()
                 this.state = states.CMD
@@ -1324,7 +1324,7 @@ class Connection {
         // the PROXY header is a one-shot handshake from the trusted proxy; a later
         // PROXY line was sent by the client through the TCP tunnel
         if (this.proxy.applied) {
-            this.respond(503, 'PROXY already applied')
+            this.respond(421, 'PROXY already applied')
             return this.disconnect()
         }
 
