@@ -85,6 +85,7 @@ describe('connection', () => {
 
         it('proxy object defaults', () => {
             assert.equal(this.connection.proxy.allowed, false)
+            assert.equal(this.connection.proxy.applied, false)
             assert.equal(this.connection.proxy.ip, null)
             assert.equal(this.connection.proxy.type, null)
             assert.equal(this.connection.proxy.timer, null)
@@ -989,6 +990,67 @@ describe('connection', () => {
                 assert.equal(this.connection.remote.ip, '1.2.3.4')
                 assert.equal(this.connection.local.ip, '5.6.7.8')
                 assert.equal(hooks.includes('connect_init'), true)
+            } finally {
+                plugins.run_hooks = originalRunHooks
+            }
+        })
+
+        it('refuses a PROXY line after the header was applied', () => {
+            const plugins = require('../plugins')
+            const originalRunHooks = plugins.run_hooks
+            const hooks = []
+            const responses = []
+            let disconnects = 0
+            const conn = this.connection
+            conn.proxy.allowed = true
+            conn.state = constants.connection.state.PAUSE
+            conn.reset_transaction = (cb) => cb && cb()
+            conn.respond = (code) => responses.push(code)
+            conn.disconnect = () => disconnects++
+            plugins.run_hooks = (hook) => hooks.push(hook)
+
+            try {
+                conn.process_data(Buffer.from('PROXY TCP4 1.2.3.4 5.6.7.8 100 587\r\n'))
+                assert.equal(conn.remote.ip, '1.2.3.4')
+                assert.deepEqual(responses, [])
+
+                conn.state = constants.connection.state.CMD
+                conn.process_data(Buffer.from('PROXY TCP4 127.0.0.1 5.6.7.8 40000 25\r\n'))
+
+                assert.deepEqual(responses, [503])
+                assert.equal(disconnects, 1)
+                assert.equal(conn.remote.ip, '1.2.3.4')
+                assert.equal(conn.remote.port, 100)
+                assert.equal(conn.local.port, 587)
+                assert.equal(hooks.filter((h) => h === 'connect_init').length, 1)
+            } finally {
+                plugins.run_hooks = originalRunHooks
+            }
+        })
+
+        it('refuses cmd_proxy after an SMTPS PROXY header was applied', () => {
+            const plugins = require('../plugins')
+            const originalRunHooks = plugins.run_hooks
+            const responses = []
+            const conn = this.connection
+            conn.proxy.allowed = true
+            conn.reset_transaction = (cb) => cb && cb()
+            conn.respond = (code) => responses.push(code)
+            conn.disconnect = () => {}
+            plugins.run_hooks = () => {}
+
+            try {
+                conn.apply_proxy({
+                    proto: 'TCP4',
+                    src_ip: '1.2.3.4',
+                    src_port: '100',
+                    dst_ip: '5.6.7.8',
+                    dst_port: '465',
+                })
+                conn.cmd_proxy('TCP4 127.0.0.1 5.6.7.8 40000 25')
+                assert.deepEqual(responses, [503])
+                assert.equal(conn.remote.ip, '1.2.3.4')
+                assert.equal(conn.local.port, 465)
             } finally {
                 plugins.run_hooks = originalRunHooks
             }
