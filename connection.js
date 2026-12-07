@@ -1867,7 +1867,7 @@ class Connection {
         const shares = lanes.shares(this.transaction, this.relaying)
         if (!shares) return plugins.run_hooks(this.queue_hook(), this)
 
-        this.lane_queue = { shares, rcpt_to: this.transaction.rcpt_to }
+        this.lane_queue = { shares, transaction: this.transaction, rcpt_to: this.transaction.rcpt_to }
         this.queue_next_share()
     }
     queue_hook() {
@@ -1897,7 +1897,14 @@ class Connection {
         }
     }
     async queue_outbound_share() {
-        const unrouted = await lanes.unrouted(this.transaction, this.transaction.rcpt_to)
+        let unrouted
+        try {
+            unrouted = await lanes.unrouted(this.transaction, this.transaction.rcpt_to)
+        } catch (err) {
+            this.logerror('route check failed', err)
+            unrouted = 'Route check failed'
+        }
+        if (!this.lane_queue_is_current()) return
         if (unrouted) {
             this.logwarn(unrouted)
             return this.queue_share_respond(constants.denysoft, unrouted)
@@ -1906,7 +1913,12 @@ class Connection {
             this.queue_share_respond(retval, msg)
         })
     }
+    // a disconnect resets the transaction while a share is still out
+    lane_queue_is_current() {
+        return this.lane_queue?.transaction === this.transaction
+    }
     queue_share_respond(retval, msg) {
+        if (!this.lane_queue_is_current()) return
         const lq = this.lane_queue
         if (retval === constants.cont && lq.share.kind === 'relay') {
             lq.shares.find((s) => s.kind === 'outbound').rcpts.push(...lq.share.rcpts)

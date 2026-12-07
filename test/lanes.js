@@ -366,6 +366,29 @@ describe('connection', () => {
             assert.match(calls.respond.at(-1).msg, /^Lane dovecot has no route for example.com/)
         })
 
+        it('drops a route check that answers after the client disconnected', async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'))
+            stub_queue_hooks({})
+            plugins.run_hooks = (hook, check) => {
+                conn.transaction = null
+                check.get_mx_respond(constants.ok)
+            }
+            await queue()
+            assert.deepEqual(calls.outbound, [])
+            assert.deepEqual(calls.respond, [])
+        })
+
+        it('defers when the route check throws', async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'))
+            stub_queue_hooks({})
+            plugins.run_hooks = () => {
+                throw new Error('boom')
+            }
+            await queue()
+            assert.deepEqual(calls.outbound, [])
+            assert.match(calls.respond.at(-1).msg, /^Route check failed/)
+        })
+
         it('defers inbound recipients that no queue hook took', async () => {
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('d@example.com'))
             stub_queue_hooks({ 'queue:': constants.cont })
