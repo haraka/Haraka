@@ -353,6 +353,23 @@ describe('outbound', () => {
         )
     })
 
+    it('defers when the lane owner gives no route, never asking DNS', (t, done) => {
+        owner('dovecot')
+        util_hmailitem.newMockHMailItem(
+            outbound_context,
+            done,
+            { mail_recipients: [rcpt('a@domain', 'dovecot')] },
+            (hmail) => {
+                hmail.found_mx = () => assert.fail('no DNS for a lane')
+                hmail.temp_fail = (err) => {
+                    assert.equal(err, 'Lane dovecot has no route for domain')
+                    done()
+                }
+                hmail.get_mx_respond(constants.cont)
+            },
+        )
+    })
+
     it('defers a lane that no plugin owns', (t, done) => {
         util_hmailitem.newMockHMailItem(
             outbound_context,

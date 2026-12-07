@@ -42,7 +42,7 @@ exports.get_mx = function (next, hmail, domain) {
 }
 ```
 
-`CONT` from the owner falls back to DNS. Because the hop is looked up when delivery is tried, not when the message is queued, a changed route reaches mail already in the queue.
+The owner must answer with a hop. A lane is never routed by DNS, which could find this host or deliver a domain the owner never meant to accept: when the owner answers `CONT`, delivery is deferred and logged. Because the hop is looked up when delivery is tried, not when the message is queued, a changed route reaches mail already in the queue.
 
 If no loaded plugin owns a queued lane (the plugin was removed or renamed), delivery is deferred and logged, and retried until the owner returns or the message expires. Haraka doesn't fall back to DNS, which may find this host.
 
