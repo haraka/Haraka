@@ -115,6 +115,7 @@ class Connection {
         }
         this.proxy = {
             allowed: false,
+            applied: false,
             ip: null,
             type: null,
             timer: null,
@@ -1276,6 +1277,7 @@ class Connection {
 
     apply_proxy(proxy) {
         this._clear_proxy_timer()
+        this.proxy.applied = true
 
         const { proto, src_ip, src_port, dst_ip, dst_port } = proxy
         const proxy_ip = proxy.proxy_ip || this.remote.ip
@@ -1316,6 +1318,13 @@ class Connection {
     cmd_proxy(line) {
         if (!this.proxy.allowed) {
             this.respond(421, `PROXY not allowed from ${this.remote.ip}`)
+            return this.disconnect()
+        }
+
+        // the PROXY header is a one-shot handshake from the trusted proxy; a later
+        // PROXY line was sent by the client through the TCP tunnel
+        if (this.proxy.applied) {
+            this.respond(421, 'PROXY already applied')
             return this.disconnect()
         }
 

@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: 503 after a 554 greeting, until QUIT
 - fix(Received): IPv6 tag, envelope-from comment
 - fix: blank plugin message sends bare code
+- fix: refuse PROXY after the header is applied
 
 ### [3.5.1] - 2026-12-05
 

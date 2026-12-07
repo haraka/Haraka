@@ -1,6 +1,6 @@
 'use strict'
 
-const { describe, it, beforeEach } = require('node:test')
+const { describe, it, beforeEach, afterEach } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -85,6 +85,7 @@ describe('connection', () => {
 
         it('proxy object defaults', () => {
             assert.equal(this.connection.proxy.allowed, false)
+            assert.equal(this.connection.proxy.applied, false)
             assert.equal(this.connection.proxy.ip, null)
             assert.equal(this.connection.proxy.type, null)
             assert.equal(this.connection.proxy.timer, null)
@@ -613,10 +614,105 @@ describe('connection', () => {
         })
     })
 
-    describe('PROXY timer', () => {
-        beforeEach(setUp)
+    describe('PROXY', () => {
+        const plugins = require('../plugins')
+        const originalRunHooks = plugins.run_hooks
+        const { PAUSE, CMD, DISCONNECTING } = constants.connection.state
+        let written
 
-        it('is cleared when the client hangs up before sending its PROXY header', async () => {
+        beforeEach(() => {
+            setUp()
+            written = ''
+            this.connection.client.write = (buf) => {
+                written += buf
+            }
+            // connect_init would start an rDNS lookup of the proxied address
+            plugins.run_hooks = () => {}
+        })
+
+        afterEach(() => {
+            plugins.run_hooks = originalRunHooks
+        })
+
+        const header = 'PROXY TCP4 1.2.3.4 5.6.7.8 100 587\r\n'
+        const replay = 'PROXY TCP4 127.0.0.1 5.6.7.8 40000 25\r\n'
+
+        const assertFirstHeaderIdentity = (conn) => {
+            assert.equal(conn.remote.ip, '1.2.3.4')
+            assert.equal(conn.remote.port, 100)
+            assert.equal(conn.local.ip, '5.6.7.8')
+            assert.equal(conn.local.port, 587)
+            assert.equal(conn.notes.proxy.src_ip, '1.2.3.4')
+        }
+
+        it('refuses a PROXY header from a peer not in haproxy hosts', () => {
+            const conn = this.connection
+            conn.state = PAUSE
+            conn.process_data(Buffer.from(header))
+            assert.equal(written, '')
+            assert.equal(conn.early_talker, true)
+
+            conn.state = CMD
+            conn.process_data(Buffer.from(header))
+            assert.match(written, /^421 PROXY not allowed/)
+            assert.equal(conn.state, DISCONNECTING)
+            assert.notEqual(conn.remote.ip, '1.2.3.4')
+            assert.equal(conn.proxy.applied, false)
+        })
+
+        it('applies the header sent before the greeting', () => {
+            const conn = this.connection
+            conn.proxy.allowed = true
+            conn.state = PAUSE
+            conn.relaying = true
+            conn.process_data(Buffer.from(header))
+
+            assertFirstHeaderIdentity(conn)
+            assert.equal(conn.proxy.applied, true)
+            assert.equal(conn.proxy.type, 'haproxy')
+            assert.equal(conn.relaying, false)
+            assert.equal(written, '')
+        })
+
+        it('refuses a malformed PROXY header', () => {
+            const conn = this.connection
+            conn.proxy.allowed = true
+            conn.state = PAUSE
+            conn.process_data(Buffer.from('PROXY TCP4 not-an-ip 5.6.7.8 100 25\r\n'))
+
+            assert.match(written, /^421 Invalid PROXY format/)
+            assert.equal(conn.state, DISCONNECTING)
+            assert.equal(conn.proxy.applied, false)
+        })
+
+        it('refuses a PROXY line the client sends after the greeting', () => {
+            const conn = this.connection
+            conn.proxy.allowed = true
+            conn.state = PAUSE
+            conn.process_data(Buffer.from(header))
+
+            conn.state = CMD
+            conn.process_data(Buffer.from(replay))
+
+            assert.match(written, /^421 PROXY already applied/)
+            assert.equal(conn.state, DISCONNECTING)
+            assertFirstHeaderIdentity(conn)
+        })
+
+        it('refuses a PROXY line an SMTPS client sends before the greeting', () => {
+            const conn = this.connection
+            conn.proxy.allowed = true
+            conn.state = PAUSE
+            conn.apply_proxy({ proto: 'TCP4', src_ip: '1.2.3.4', src_port: '100', dst_ip: '5.6.7.8', dst_port: '587' })
+
+            conn.process_data(Buffer.from(replay))
+
+            assert.match(written, /^421 PROXY already applied/)
+            assert.equal(conn.state, DISCONNECTING)
+            assertFirstHeaderIdentity(conn)
+        })
+
+        it('clears the header timer when the client hangs up first', async () => {
             const conn = this.connection
             conn.client.end = () => {}
             let fired = false
@@ -957,38 +1053,6 @@ describe('connection', () => {
                 this.connection.rcpt_respond(constants.ok, 'ok')
                 assert.equal(hooks.includes('rcpt_ok'), true)
                 assert.equal(this.connection.last_rcpt_msg, 'ok')
-            } finally {
-                plugins.run_hooks = originalRunHooks
-            }
-        })
-
-        it('cmd_proxy rejects when not allowed', () => {
-            let code
-            this.connection.proxy.allowed = false
-            this.connection.respond = (c) => {
-                code = c
-            }
-            this.connection.disconnect = () => {}
-            this.connection.cmd_proxy('TCP4 1.2.3.4 5.6.7.8 100 25')
-            assert.equal(code, 421)
-        })
-
-        it('cmd_proxy accepts valid TCP4 proxy line and runs connect_init', () => {
-            const plugins = require('../plugins')
-            const originalRunHooks = plugins.run_hooks
-            const hooks = []
-            this.connection.proxy.allowed = true
-            this.connection.remote.ip = '10.0.0.1'
-            this.connection.reset_transaction = (cb) => cb && cb()
-            this.connection.respond = () => {}
-            plugins.run_hooks = (hook) => hooks.push(hook)
-
-            try {
-                this.connection.cmd_proxy('TCP4 1.2.3.4 5.6.7.8 100 25')
-                assert.equal(this.connection.proxy.type, 'haproxy')
-                assert.equal(this.connection.remote.ip, '1.2.3.4')
-                assert.equal(this.connection.local.ip, '5.6.7.8')
-                assert.equal(hooks.includes('connect_init'), true)
             } finally {
                 plugins.run_hooks = originalRunHooks
             }
