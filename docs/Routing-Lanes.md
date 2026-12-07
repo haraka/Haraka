@@ -33,7 +33,7 @@ As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane own
 
 Laned recipients that aren't in a consumer lane go to outbound, whether or not the client is relaying. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
 
-On every delivery attempt, outbound runs only the lane owner's `get_mx` hooks:
+For a laned recipient, Haraka runs only the lane owner's `get_mx` hooks:
 
 ```js
 exports.get_mx = function (next, hmail, domain) {
@@ -42,11 +42,10 @@ exports.get_mx = function (next, hmail, domain) {
 }
 ```
 
-The owner must answer with a hop. A lane is never routed by DNS, which could find this host or deliver a domain the owner never meant to accept.
+It asks at two moments:
 
-Haraka first asks before it replies to DATA, once for each lane, key and domain. If the owner answers anything but `OK`, the client gets 450 and keeps the message, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
-
-Haraka asks again on every delivery attempt, so a changed route reaches mail already queued. If the owner answers `CONT` then, delivery is deferred and logged. So is delivery for a queued lane whose plugin was removed or renamed; it's retried until the plugin returns or the message expires.
+- **Before it replies to DATA**, once for each lane, key and domain. If the owner answers anything but `OK`, or no plugin owns the lane, the client gets 450 and keeps the message, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
+- **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
 Recipients with no lane, including alias targets added at DATA and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
 
