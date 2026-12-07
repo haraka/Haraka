@@ -10,6 +10,7 @@ const net_utils = require('@haraka/net-utils')
 const utils = require('@haraka/utils')
 const ResultStore = require('haraka-results')
 
+const lanes = require('../lanes')
 const logger = require('../logger')
 const trans = require('../transaction')
 const plugins = require('../plugins')
@@ -236,16 +237,14 @@ function get_deliveries(transaction) {
         return deliveries
     }
 
-    const recips = Object.create(null)
+    const recips = new Map()
     for (const rcpt of transaction.rcpt_to) {
-        const domain = rcpt.host
-        if (!recips[domain]) {
-            recips[domain] = []
-        }
-        recips[domain].push(rcpt)
+        const key = lanes.delivery_key(rcpt)
+        if (!recips.has(key)) recips.set(key, [])
+        recips.get(key).push(rcpt)
     }
-    for (const domain of Object.keys(recips)) {
-        deliveries.push({ domain, rcpts: recips[domain] })
+    for (const rcpts of recips.values()) {
+        deliveries.push({ domain: rcpts[0].host, rcpts })
     }
     return deliveries
 }

@@ -245,8 +245,19 @@ class HMailItem extends events.EventEmitter {
     }
 
     get_mx() {
-        const { domain } = this.todo
-        plugins.run_hooks('get_mx', this, domain)
+        const { domain, lane } = this.todo
+        if (!lane) return plugins.run_hooks('get_mx', this, domain)
+
+        // DNS could find this host, so a lane whose owner is gone waits for it to return
+        if (!plugins.registered_lanes[lane]?.owner) {
+            const err = `No plugin owns lane ${lane}`
+            this.logerror(err)
+            for (const rcpt of this.todo.rcpt_to) {
+                this.extend_rcpt_with_dsn(rcpt, DSN.sys_unspecified(err))
+            }
+            return this.temp_fail(err)
+        }
+        plugins.run_hooks('get_mx', this, domain, lane)
     }
 
     async get_mx_respond(retval, mx) {

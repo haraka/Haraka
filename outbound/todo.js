@@ -11,6 +11,10 @@ class TODOItem {
         this.notes = transaction.notes
         this.uuid = transaction.uuid
         this.force_tls = false
+        if (recipients[0]?.lane) {
+            this.lane = recipients[0].lane
+            this.lane_key = recipients[0].lane_key
+        }
     }
 }
 

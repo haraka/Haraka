@@ -17,6 +17,7 @@ const ResultStore = require('haraka-results')
 // Haraka libs
 const logger = require('./logger')
 const trans = require('./transaction')
+const lanes = require('./lanes')
 const plugins = require('./plugins')
 const rfc1869 = utils.rfc1869
 const outbound = require('./outbound')
@@ -1202,7 +1203,8 @@ class Connection {
                 })
         }
     }
-    rcpt_respond(retval, msg) {
+    rcpt_respond(retval, msg, params, plugin) {
+        const accepted_by = retval === constants.ok ? plugin : undefined
         if (retval === constants.cont && this.relaying) {
             retval = constants.ok
         }
@@ -1247,11 +1249,21 @@ class Connection {
                     this.disconnect()
                 })
                 break
-            case constants.ok:
+            case constants.ok: {
+                const deferral = lanes.assign(this.transaction, rcpt, accepted_by)
+                if (deferral) {
+                    this.lognotice(dmsg, { code: 'DENYSOFT', msg: deferral })
+                    this.respond(450, deferral, () => {
+                        this.rcpt_incr(rcpt, 'tempfail', deferral, constants.denysoft)
+                        this.transaction.rcpt_to.pop()
+                    })
+                    break
+                }
                 // Store any msg for rcpt_ok
                 this.last_rcpt_msg = msg
                 plugins.run_hooks('rcpt_ok', this, rcpt)
                 break
+            }
             default: {
                 if (retval !== constants.cont) {
                     this.logalert('No plugin determined if relaying was allowed')
@@ -1839,12 +1851,57 @@ class Connection {
                 })
                 break
             default:
-                if (this.relaying) {
-                    plugins.run_hooks('queue_outbound', this)
-                } else {
-                    plugins.run_hooks('queue', this)
-                }
+                this.queue_by_lane()
         }
+    }
+    queue_by_lane() {
+        const shares = lanes.shares(this.transaction, this.relaying)
+        if (!shares) return plugins.run_hooks(this.queue_hook(), this)
+
+        this.lane_queue = { shares, rcpt_to: this.transaction.rcpt_to }
+        this.queue_next_share()
+    }
+    queue_hook() {
+        return this.relaying ? 'queue_outbound' : 'queue'
+    }
+    queue_next_share() {
+        const lq = this.lane_queue
+        const share = lq.shares.shift()
+        if (!share) return this.queue_shares_done(constants.ok)
+        if (!share.rcpts.length) return this.queue_next_share()
+
+        lq.share = share
+        this.transaction.rcpt_to = share.rcpts
+        switch (share.kind) {
+            case 'consumer':
+                if (!plugins.registered_lanes[share.lane].owner) {
+                    this.loginfo(`lane ${share.lane}`, { rcpts: share.rcpts.join(', ') })
+                    return this.queue_share_respond(constants.ok)
+                }
+                return plugins.run_hooks(this.queue_hook(), this, share.rcpts, share.lane)
+            case 'inbound':
+                return plugins.run_hooks('queue', this)
+            case 'relay':
+                return plugins.run_hooks('queue_outbound', this)
+            case 'outbound':
+                return outbound.send_trans_email(this.transaction, (retval, msg) => {
+                    this.queue_share_respond(retval, msg)
+                })
+        }
+    }
+    queue_share_respond(retval, msg) {
+        const lq = this.lane_queue
+        if (retval === constants.cont && lq.share.kind === 'relay') {
+            lq.shares.find((s) => s.kind === 'outbound').rcpts.push(...lq.share.rcpts)
+            return this.queue_next_share()
+        }
+        if (retval !== constants.ok) return this.queue_shares_done(retval, msg)
+        this.queue_next_share()
+    }
+    queue_shares_done(retval, msg) {
+        this.transaction.rcpt_to = this.lane_queue.rcpt_to
+        this.lane_queue = null
+        this.queue_respond(retval, retval === constants.ok ? undefined : msg)
     }
     max_data_exceeded_respond(retval) {
         // TODO: Maybe figure out what to do with other return codes
@@ -1896,6 +1953,7 @@ class Connection {
     }
     queue_outbound_respond(retval, msg) {
         if (this.remote.closed) return
+        if (this.lane_queue) return this.queue_share_respond(retval, msg)
         msg = this.queue_msg(retval, msg) || 'Message Queued'
         this.store_queue_result(retval, msg)
         msg = `${msg} (${this.transaction.uuid})`
@@ -1969,6 +2027,7 @@ class Connection {
         }
     }
     queue_respond(retval, msg) {
+        if (this.lane_queue) return this.queue_share_respond(retval, msg)
         msg = this.queue_msg(retval, msg)
         this.store_queue_result(retval, msg)
         msg = `${msg} (${this.transaction.uuid})`

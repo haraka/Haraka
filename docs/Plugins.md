@@ -63,6 +63,10 @@ The register_hook function within `register()` offers a few advantages:
 3. [a better function name](https://google.com/search?q=programming%20good%20function%20names)
 4. hooks can be registered conditionally (ie, based on a config setting)
 
+### Register a Lane
+
+A plugin that delivers recipients, or tells outbound where to deliver them, can own a lane: `this.register_lane()` in `register()`. Recipients it accepts at RCPT are then delivered by it. See [Lanes](Lanes.md).
+
 ### Register a Hook Multiple Times
 
 To register the same hook more than once, call `register_hook()` multiple times with the same hook name:
