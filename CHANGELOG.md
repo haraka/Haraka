@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - feat: recipient lanes #3706
+
+### [3.5.2] - 2026-12-07
+
+- dep: ESM access, aliases, dkim, early_talker 2
+- dep: ESM headers, is_resolvable, relay 2
+- dep: ESM qmail-deliverable 2, karma 3
+- dep: spf 2.0.1, syslog 2.1.1
 - fix: answer 503 to a nested MAIL #3696
 - fix: DATA line limit is 1000, per RFC 5321
 - fix: accept replies with no text
@@ -24,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix: 503 after a 554 greeting, until QUIT
 - fix(Received): IPv6 tag, envelope-from comment
 - fix: blank plugin message sends bare code
+- fix: refuse PROXY after the header is applied #3707
 
 ### [3.5.1] - 2026-12-05
 
@@ -2096,3 +2104,4 @@ config files.
 [3.4.4]: https://github.com/haraka/Haraka/releases/tag/v3.4.4
 [3.5.0]: https://github.com/haraka/Haraka/releases/tag/v3.5.0
 [3.5.1]: https://github.com/haraka/Haraka/releases/tag/v3.5.1
+[3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
