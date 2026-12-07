@@ -2,6 +2,7 @@
 
 const { describe, it, beforeEach, afterEach } = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
 
 const constants = require('@haraka/constants')
 const { Address } = require('@haraka/email-address')
@@ -323,6 +324,10 @@ describe('connection', () => {
 })
 
 describe('outbound', () => {
+    const { queue_dir } = require('../outbound/queue')
+    beforeEach(() => fs.promises.mkdir(queue_dir, { recursive: true }))
+    afterEach(() => fs.promises.rm(queue_dir, { recursive: true, force: true }))
+
     it('writes the lane and key into the queue file and reads them back', (t, done) => {
         owner('dovecot')
         util_hmailitem.newMockHMailItem(
