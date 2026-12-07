@@ -70,7 +70,7 @@ Most outbound hooks pass an `hmail` (HMailItem). You rarely need its methods, bu
 | `queue_time` | When the mail was queued (epoch ms). |
 | `uuid` | Inherited from the source `transaction.uuid`. |
 | `force_tls` | If `true`, defer instead of delivering in plaintext (raises `tls` to at least `required`). |
-| `lane` | The [lane](Queue-Lanes.md) of every recipient in this queue file, if any. |
+| `lane` | The [lane](Routing-Lanes.md) of every recipient in this queue file, if any. |
 | `lane_key` | The lane owner's key for these recipients, if it set one. |
 
 ## Outbound Hooks
@@ -98,7 +98,7 @@ Parameters: `next, hmail, domain`
 Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, `mx.bind` / `mx.bind_helo`
 to control source address and EHLO, or `mx.tls` to override `outbound.ini` `tls` for that MX.
 
-When `hmail.todo.lane` is set, only the lane owner's `get_mx` hooks run. See [Queue Lanes](Queue-Lanes.md).
+When `hmail.todo.lane` is set, only the lane owner's `get_mx` hooks run. See [Routing Lanes](Routing-Lanes.md).
 
 ### deferred
 

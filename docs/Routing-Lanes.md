@@ -1,4 +1,4 @@
-# Recipient Lanes
+# Routing Lanes
 
 A lane is the plugin that delivers a recipient. Plugins decide routing one recipient at a time, at RCPT; lanes keep that decision on the recipient, so a message whose recipients belong in different places reaches each of them.
 

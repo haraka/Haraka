@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- feat: recipient lanes #3706
+- feat: routing lanes #3706
 
 ### [3.5.2] - 2026-12-07
 

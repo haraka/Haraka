@@ -1,5 +1,5 @@
 'use strict'
-// Recipient lanes: the plugin that delivers each recipient. See docs/Queue-Lanes.md.
+// Routing lanes: the plugin that delivers each recipient. See docs/Routing-Lanes.md.
 
 const plugins = require('./plugins')
 

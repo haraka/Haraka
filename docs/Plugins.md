@@ -65,7 +65,7 @@ The register_hook function within `register()` offers a few advantages:
 
 ### Register a Lane
 
-A plugin that delivers recipients, or tells outbound where to deliver them, can own a lane: `this.register_lane()` in `register()`. Recipients it accepts at RCPT are then delivered by it. See [Queue Lanes](Queue-Lanes.md).
+A plugin that delivers recipients, or tells outbound where to deliver them, can own a lane: `this.register_lane()` in `register()`. Recipients it accepts at RCPT are then delivered by it. See [Routing Lanes](Routing-Lanes.md).
 
 ### Register a Hook Multiple Times
 
