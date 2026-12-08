@@ -98,7 +98,7 @@ Parameters: `next, hmail, domain`
 Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, `mx.bind` / `mx.bind_helo`
 to control source address and EHLO, or `mx.tls` to override `outbound.ini` `tls` for that MX.
 
-When `hmail.todo.lane` is set, only the lane owner's `get_mx` hooks run. See [Routing Lanes](Routing-Lanes.md).
+When `hmail.todo.lane` is set, only the lane owner's `get_mx` hooks run, and a lane owner's `get_mx` runs for no other recipient. See [Routing Lanes](Routing-Lanes.md).
 
 ### deferred
 

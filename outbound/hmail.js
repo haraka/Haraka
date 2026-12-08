@@ -247,7 +247,7 @@ class HMailItem extends events.EventEmitter {
 
     get_mx() {
         const { domain, lane } = this.todo
-        if (lanes.routed_by_dns(lane)) return plugins.run_hooks('get_mx', this, domain)
+        if (lanes.routed_by_dns(lane)) return plugins.run_hooks('get_mx', this, domain, lanes.owns_no_lane)
 
         if (!plugins.registered_lanes[lane]?.owner) return this.defer_lane(`No plugin owns lane ${lane}`)
         plugins.run_hooks('get_mx', this, domain, lanes.owned_by(lane))

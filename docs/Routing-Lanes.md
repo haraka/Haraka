@@ -40,23 +40,20 @@ As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane own
 
 Recipients in a delivery lane go to outbound. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
 
-For a laned recipient, Haraka runs only the lane owner's `get_mx` hooks:
+For a laned recipient, Haraka runs only the lane owner's `get_mx` hooks, and an owner's `get_mx` runs for no other recipient:
 
 ```js
 exports.get_mx = function (next, hmail, domain) {
-  if (hmail.todo.lane !== this.name) return next()
   next(OK, { exchange: '/run/dovecot/lmtp', using_lmtp: true })
 }
 ```
-
-The first line matters: the owner's `get_mx` also runs, with every other `get_mx` hook, for recipients that have no lane. Without it, the owner would send mail for any domain to its own hop.
 
 It asks at two moments:
 
 - **At the end of DATA, before the final reply**, once for each lane, key and domain. If any owner answers anything but `OK`, the reply is 451 for the whole message: the client keeps it and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
 - **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
-Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, and those in the `outbound` lane, run every `get_mx` hook as before, then DNS.
+Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, and those in the `outbound` lane, run the `get_mx` hooks of plugins that own no lane, then DNS.
 
 ## Exclusive lanes
 
@@ -88,7 +85,7 @@ rcpt.lane = 'outbound'
 next(OK)
 ```
 
-The recipient is routed like a relayed one: every `get_mx` hook, then DNS, on each delivery attempt. Haraka doesn't ask for its route at the end of DATA. Unlike a relayed recipient, it reaches outbound from an inbound message too, so name it only for an address the plugin vouches for, such as an alias target the admin configured.
+The recipient is routed like a relayed one: the `get_mx` hooks of plugins that own no lane, then DNS, on each delivery attempt. Haraka doesn't ask for its route at the end of DATA. Unlike a relayed recipient, it reaches outbound from an inbound message too, so name it only for an address the plugin vouches for, such as an alias target the admin configured.
 
 ## Queue hooks
 

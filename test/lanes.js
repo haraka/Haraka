@@ -511,21 +511,27 @@ describe('the outbound lane', () => {
         ])
     })
 
-    it('asks every get_mx hook', (t, done) => {
-        util_hmailitem.newMockHMailItem(
-            outbound_context,
-            done,
-            { mail_recipients: [rcpt('a@domain', 'outbound')] },
-            (hmail) => {
-                assert.equal(hmail.todo.lane, 'outbound')
-                plugins.run_hooks = (hook, object, params, select) => {
-                    assert.deepEqual([hook, params, select], ['get_mx', 'domain', undefined])
-                    done()
-                }
-                hmail.get_mx()
-            },
-        )
-    })
+    for (const lane of ['outbound', undefined]) {
+        it(`asks the get_mx hooks of plugins that own no lane, for ${lane ?? 'no'} lane`, (t, done) => {
+            owner('dovecot')
+            util_hmailitem.newMockHMailItem(
+                outbound_context,
+                done,
+                { mail_recipients: [rcpt('a@domain', lane)] },
+                (hmail) => {
+                    assert.equal(hmail.todo.lane, lane)
+                    plugins.run_hooks = (hook, object, params, select) => {
+                        assert.deepEqual(
+                            [hook, params, select('dovecot'), select('other')],
+                            ['get_mx', 'domain', false, true],
+                        )
+                        done()
+                    }
+                    hmail.get_mx()
+                },
+            )
+        })
+    }
 
     // whatever DNS answers, reaching any of these means it was asked
     it('falls back to DNS when no get_mx hook routes it', (t, done) => {

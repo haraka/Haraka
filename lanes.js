@@ -15,7 +15,7 @@ exports.owned_by = (name) => (plugin) => plugin === name
 
 exports.routed_by_dns = (name) => !name || name === 'outbound'
 
-// A lane owner's queue hooks run only for its own exclusive lane.
+// A lane owner's get_mx and queue hooks run only for its own lane.
 exports.owns_no_lane = (plugin) => !plugins.registered_lanes[plugin]
 
 function forget(rcpt) {
