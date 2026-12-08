@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat: connection.expand_rcpt checks every alias target
+
 ### [3.5.2] - 2026-12-07
 
 - dep: ESM access, aliases, dkim, early_talker 2

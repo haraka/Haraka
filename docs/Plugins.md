@@ -188,6 +188,19 @@ After a _rcpt_ plugin calls `next(OK)`, the _rcpt_ok_ hook is run.
 
 If a plugin prior to the _rcpt_ hook sets **connection.relaying = true**, then it is not necessary for a rcpt plugin to call `next(OK)`.
 
+A plugin that expands a recipient, such as an alias or a list, calls `connection.expand_rcpt(targets)` and answers `next(OK)`:
+
+```js
+exports.hook_rcpt = function (next, connection, [rcpt]) {
+  const targets = lookup(rcpt)
+  if (!targets) return next()
+  connection.expand_rcpt(targets.map((t) => new Address(t)))
+  next(OK)
+}
+```
+
+Haraka then runs every _rcpt_ hook for each target, as if the client had sent it, and a target that expands is expanded in its place. A target the message already has, or one already seen in this expansion, is skipped, so a duplicate isn't delivered twice and an alias loop ends. The client gets 250 only if every target is accepted, and `transaction.rcpt_to` then holds the targets instead of the recipient the client sent. Otherwise every target is removed, and the client gets the reply for the first target that wasn't accepted, naming its own recipient, not the target. The _rcpt_ok_ hook runs once, for the recipient the client sent.
+
 ### connect_init
 
 The `connect_init` hook is unique in that all return codes are ignored. This is so that plugins that need to do initialization for every connection can be assured they will run. Return values are ignored.

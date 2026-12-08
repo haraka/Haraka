@@ -138,6 +138,10 @@ Close the connection after running the `disconnect` hook.
 
 Tear down the current transaction (equivalent to `RSET`) and invoke `cb` when complete.
 
+### connection.expand_rcpt(targets)
+
+In a `rcpt` hook, accept the recipient as `targets` (a non-empty array of `Address`) instead of itself, then answer `next(OK)`. Use it for aliases and lists. See [rcpt](Plugins.md#rcpt).
+
 ### connection.set(path, value)
 
 Assign a nested property safely, e.g. `connection.set('remote.host', 'mx.example.com')`. Setting `remote.ip`

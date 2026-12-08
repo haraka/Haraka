@@ -1164,7 +1164,7 @@ class Connection {
             return
         }
         if (!msg) msg = this.last_rcpt_msg
-        const rcpt = this.transaction.rcpt_to[this.transaction.rcpt_to.length - 1]
+        const rcpt = this.rcpt_requested()
         const dmsg = `recipient ${rcpt.format()}`
         // Log OK instead of CONT as this hook only runs if hook_rcpt returns OK
         this.lognotice(dmsg, {
@@ -1176,7 +1176,7 @@ class Connection {
             case constants.deny:
                 this.respond(550, msg || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'reject', msg, retval)
-                    this.transaction.rcpt_to.pop()
+                    this.rcpt_unwind()
                 })
                 break
             case constants.denydisconnect:
@@ -1188,7 +1188,7 @@ class Connection {
             case constants.denysoft:
                 this.respond(450, msg || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'tempfail', msg, retval)
-                    this.transaction.rcpt_to.pop()
+                    this.rcpt_unwind()
                 })
                 break
             case constants.denysoftdisconnect:
@@ -1214,7 +1214,23 @@ class Connection {
             })
             return
         }
-        const rcpt = this.transaction.rcpt_to[this.transaction.rcpt_to.length - 1]
+
+        const targets = this.rcpt_targets
+        this.rcpt_targets = null
+        if (retval === constants.ok && targets) return this.rcpt_expand(targets)
+
+        if (this.rcpt_group) {
+            const target = this.transaction.rcpt_to.at(-1)
+            if (retval === constants.ok) return this.rcpt_next_target()
+            this.lognotice(`target ${target.format()} of ${this.rcpt_group.rcpt.format()}`, {
+                code: constants.translate(retval),
+                msg: msg || '',
+            })
+            // the reply names the client's recipient, so a target's reply would reveal it
+            msg = undefined
+        }
+
+        const rcpt = this.rcpt_requested()
         const dmsg = `recipient ${rcpt.format()}`
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
@@ -1227,7 +1243,7 @@ class Connection {
             case constants.deny:
                 this.respond(550, msg || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'reject', msg, retval)
-                    this.transaction.rcpt_to.pop()
+                    this.rcpt_unwind()
                 })
                 break
             case constants.denydisconnect:
@@ -1239,7 +1255,7 @@ class Connection {
             case constants.denysoft:
                 this.respond(450, msg || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'tempfail', msg, retval)
-                    this.transaction.rcpt_to.pop()
+                    this.rcpt_unwind()
                 })
                 break
             case constants.denysoftdisconnect:
@@ -1249,9 +1265,7 @@ class Connection {
                 })
                 break
             case constants.ok:
-                // Store any msg for rcpt_ok
-                this.last_rcpt_msg = msg
-                plugins.run_hooks('rcpt_ok', this, rcpt)
+                this.rcpt_accepted(msg)
                 break
             default: {
                 if (retval !== constants.cont) {
@@ -1260,10 +1274,65 @@ class Connection {
                 const rej_msg = `I cannot deliver mail for ${rcpt.format()}`
                 this.respond(550, rej_msg, () => {
                     this.rcpt_incr(rcpt, 'reject', rej_msg, retval)
-                    this.transaction.rcpt_to.pop()
+                    this.rcpt_unwind()
                 })
             }
         }
+    }
+    // A rcpt hook calls this, then answers OK, to accept the recipient as these
+    // targets instead. Each target runs every rcpt hook; all must be accepted.
+    expand_rcpt(targets) {
+        if (!Array.isArray(targets) || !targets.length || !targets.every((t) => t instanceof Address)) {
+            throw new TypeError('expand_rcpt takes a non-empty array of Address')
+        }
+        this.rcpt_targets = targets
+    }
+    rcpt_expand(targets) {
+        const rcpt_to = this.transaction.rcpt_to
+        const expanded = rcpt_to.pop()
+        this.rcpt_group ??= {
+            rcpt: expanded,
+            params: this.rcpt_params,
+            start: rcpt_to.length,
+            pending: [],
+            seen: new Set(),
+            accepted: new Set(rcpt_to.map((r) => r.address)),
+        }
+        const group = this.rcpt_group
+        group.seen.add(expanded.address)
+        if (targets.some((t) => group.accepted.has(t.address))) group.covered = true
+        // depth first; an address this expansion has seen (an alias loop) or the message
+        // already has is skipped
+        const fresh = targets.filter((t) => !group.seen.has(t.address) && !group.accepted.has(t.address))
+        for (const t of fresh) group.seen.add(t.address)
+        group.pending.unshift(...fresh)
+        this.rcpt_next_target()
+    }
+    rcpt_next_target() {
+        const group = this.rcpt_group
+        const target = group.pending.shift()
+        if (target) {
+            this.transaction.rcpt_to.push(target)
+            return plugins.run_hooks('rcpt', this, [target, group.params])
+        }
+        if (this.transaction.rcpt_to.length > group.start || group.covered) return this.rcpt_accepted()
+
+        const rej_msg = `I cannot deliver mail for ${group.rcpt.format()}`
+        this.lognotice(`recipient ${group.rcpt.format()}`, { code: 'DENY', msg: 'no targets' })
+        this.respond(550, rej_msg, () => this.rcpt_incr(group.rcpt, 'reject', rej_msg, constants.deny))
+    }
+    rcpt_accepted(msg) {
+        // Store any msg for rcpt_ok
+        this.last_rcpt_msg = msg
+        plugins.run_hooks('rcpt_ok', this, this.rcpt_requested())
+    }
+    // the recipient the client sent, which an expansion replaces in rcpt_to
+    rcpt_requested() {
+        return this.rcpt_group?.rcpt ?? this.transaction.rcpt_to.at(-1)
+    }
+    rcpt_unwind() {
+        const rcpt_to = this.transaction.rcpt_to
+        rcpt_to.splice(this.rcpt_group?.start ?? rcpt_to.length - 1)
     }
     /////////////////////////////////////////////////////////////////////////////
     // HAProxy support
@@ -1562,6 +1631,9 @@ class Connection {
         }
 
         this.transaction.rcpt_to.push(recip)
+        this.rcpt_group = null
+        this.rcpt_targets = null
+        this.rcpt_params = params
         plugins.run_hooks('rcpt', this, [recip, params])
     }
     received_line() {
