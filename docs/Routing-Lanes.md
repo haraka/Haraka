@@ -2,12 +2,12 @@
 
 A recipient's lane names the plugin that decides where the message goes for that recipient. Plugins accept recipients one at a time, at RCPT; the lane keeps that plugin's claim on the recipient, so a message whose recipients belong in different places reaches each of them.
 
-There are four kinds:
+There are several kinds of lanes:
 
-- a **delivery lane** (the default): Haraka queues the message for the recipient(s), the plugin's `get_mx` gives the next hop, and outbound delivers it
-- an **exclusive lane**: the plugin delivers the message once for all recipients; Haraka does not queue
+- **delivery** (the default): Haraka queues the message for the recipient(s), the plugin's `get_mx` gives the next hop, outbound delivers it
+- **exclusive**: the plugin delivers the message once for all recipients; Haraka does not queue
 - **discard**, built in: the recipient is accepted and dropped
-- **outbound**, built in: Haraka queues the message for the recipient(s), and outbound delivers it to the MX
+- **outbound**, built in: Haraka queues the message, outbound delivers via DNS MX lookups
 
 ## Lane owners
 
