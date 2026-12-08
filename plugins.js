@@ -16,7 +16,7 @@ const logger = require('./logger')
 exports.registered_hooks = {}
 exports.registered_plugins = {}
 exports.registered_lanes = Object.assign(Object.create(null), {
-    discard: { owner: null, consumer: true, exclusive: false },
+    discard: { owner: null, exclusive: false },
 })
 exports.plugin_list = []
 
@@ -127,9 +127,9 @@ class Plugin {
         plugins.logdebug(`registered hook ${hook_name} to ${this.name}.${method_name} priority ${priority}`)
     }
 
-    register_lane({ consumer = false, exclusive = false } = {}) {
-        exports.registered_lanes[this.name] = { owner: this.name, consumer, exclusive: consumer && exclusive }
-        plugins.logdebug(`registered lane ${this.name}${consumer ? ' (consumer)' : ''}`)
+    register_lane({ exclusive = false } = {}) {
+        exports.registered_lanes[this.name] = { owner: this.name, exclusive }
+        plugins.logdebug(`registered lane ${this.name}${exclusive ? ' (exclusive)' : ''}`)
     }
 
     register() {} // noop
@@ -403,7 +403,7 @@ plugins._register_plugin = (plugin) => {
 // as the auth plugin clears notes.authenticating before it returns.
 const auth_lines = new WeakSet()
 
-plugins.run_hooks = (hook, object, params, only_plugin) => {
+plugins.run_hooks = (hook, object, params, select) => {
     if (client_disconnected(object) && !is_required_hook(hook)) {
         object.logdebug(`aborting ${hook} hook`)
         return
@@ -432,7 +432,7 @@ plugins.run_hooks = (hook, object, params, only_plugin) => {
 
     if (plugins.registered_hooks[hook]) {
         for (const item of plugins.registered_hooks[hook]) {
-            if (only_plugin && item.plugin !== only_plugin) continue
+            if (select && !select(item.plugin)) continue
             const plugin = plugins.registered_plugins[item.plugin]
             object.hooks_to_run.push([plugin, item.method])
         }

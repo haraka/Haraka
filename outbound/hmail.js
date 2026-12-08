@@ -19,6 +19,7 @@ const Notes = require('@haraka/notes')
 const utils = require('@haraka/utils')
 
 const logger = require('../logger')
+const lanes = require('../lanes')
 const plugins = require('../plugins')
 const { is_oversized_reply } = require('../smtp_client')
 
@@ -249,7 +250,7 @@ class HMailItem extends events.EventEmitter {
         if (!lane) return plugins.run_hooks('get_mx', this, domain)
 
         if (!plugins.registered_lanes[lane]?.owner) return this.defer_lane(`No plugin owns lane ${lane}`)
-        plugins.run_hooks('get_mx', this, domain, lane)
+        plugins.run_hooks('get_mx', this, domain, lanes.owned_by(lane))
     }
 
     // A lane is never routed by DNS, which could find this host or a domain its owner didn't vouch for.

@@ -1865,7 +1865,7 @@ class Connection {
     }
     queue_by_lane() {
         const shares = lanes.shares(this.transaction, this.relaying)
-        if (!shares) return plugins.run_hooks(this.queue_hook(), this)
+        if (!shares) return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
 
         this.lane_queue = { shares, transaction: this.transaction, rcpt_to: this.transaction.rcpt_to }
         this.queue_next_share()
@@ -1882,16 +1882,14 @@ class Connection {
         lq.share = share
         this.transaction.rcpt_to = share.rcpts
         switch (share.kind) {
-            case 'consumer':
-                if (!plugins.registered_lanes[share.lane].owner) {
-                    this.loginfo(`lane ${share.lane}`, { rcpts: share.rcpts.join(', ') })
-                    return this.queue_share_respond(constants.ok)
-                }
-                return plugins.run_hooks(this.queue_hook(), this, share.rcpts, share.lane)
+            case 'discard':
+                this.loginfo('discarded', { rcpts: share.rcpts.join(', ') })
+                return this.queue_share_respond(constants.ok)
+            case 'exclusive':
+                return plugins.run_hooks(this.queue_hook(), this, null, lanes.owned_by(share.lane))
             case 'inbound':
-                return plugins.run_hooks('queue', this)
             case 'relay':
-                return plugins.run_hooks('queue_outbound', this)
+                return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
             case 'outbound':
                 return this.queue_outbound_share()
         }

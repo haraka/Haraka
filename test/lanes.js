@@ -84,7 +84,7 @@ describe('lanes.assign', () => {
     })
 
     it('defers a recipient whose lane would share a message with an exclusive lane', () => {
-        const fwd = owner('smtp_forward', { consumer: true, exclusive: true })
+        const fwd = owner('smtp_forward', { exclusive: true })
         const dovecot = owner('dovecot')
         const first = rcpt('a@example.com', 'smtp_forward')
         const second = rcpt('b@example.com')
@@ -96,12 +96,19 @@ describe('lanes.assign', () => {
     })
 
     it('lets an exclusive lane take more of its own recipients and laneless ones', () => {
-        const fwd = owner('smtp_forward', { consumer: true, exclusive: true })
+        const fwd = owner('smtp_forward', { exclusive: true })
         const laneless = rcpt('a@example.com')
         const first = rcpt('b@example.com', 'smtp_forward')
         const second = rcpt('c@example.com')
         assert.equal(lanes.assign({ rcpt_to: [laneless, first, second] }, second, fwd), undefined)
         assert.equal(second.lane, 'smtp_forward')
+    })
+
+    it('lets discard share a message with an exclusive lane', () => {
+        owner('smtp_forward', { exclusive: true })
+        const first = rcpt('a@example.com', 'smtp_forward')
+        const second = rcpt('b@example.com', 'discard')
+        assert.equal(lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases')), undefined)
     })
 
     it('finds no lane in a name inherited from Object', () => {
@@ -111,32 +118,24 @@ describe('lanes.assign', () => {
             'lane constructor is not available',
         )
     })
-
-    it('ignores exclusive for a lane that is not a consumer', () => {
-        owner('dovecot', { exclusive: true })
-        assert.equal(plugins.registered_lanes.dovecot.exclusive, false)
-    })
 })
 
 describe('lanes.shares', () => {
     beforeEach(() => {
         owner('dovecot')
-        owner('queue/qmail-queue', { consumer: true })
-        owner('smtp_forward', { consumer: true, exclusive: true })
+        owner('smtp_forward', { exclusive: true })
     })
 
     it('is undefined when no recipient has a lane', () => {
         assert.equal(lanes.shares({ rcpt_to: [rcpt('a@example.com')] }, false), undefined)
     })
 
-    it('splits recipients into consumers, laneless and outbound, outbound last', () => {
+    it('splits recipients into discard, laneless and outbound, outbound last', () => {
         const d = rcpt('a@example.com', 'dovecot')
-        const q = rcpt('b@example.com', 'queue/qmail-queue')
         const x = rcpt('c@example.com', 'discard')
         const n = rcpt('d@example.net')
-        assert.deepEqual(lanes.shares({ rcpt_to: [d, q, x, n] }, false), [
-            { kind: 'consumer', lane: 'queue/qmail-queue', rcpts: [q] },
-            { kind: 'consumer', lane: 'discard', rcpts: [x] },
+        assert.deepEqual(lanes.shares({ rcpt_to: [d, x, n] }, false), [
+            { kind: 'discard', rcpts: [x] },
             { kind: 'inbound', rcpts: [n] },
             { kind: 'outbound', rcpts: [d] },
         ])
@@ -145,14 +144,16 @@ describe('lanes.shares', () => {
     it('marks laneless recipients of a relaying client as relayed', () => {
         const d = rcpt('a@example.com', 'dovecot')
         const n = rcpt('d@example.net')
-        assert.equal(lanes.shares({ rcpt_to: [d, n] }, true)[0].kind, 'relay')
+        assert.equal(lanes.shares({ rcpt_to: [d, n] }, true)[1].kind, 'relay')
     })
 
-    it('gives an exclusive lane every recipient', () => {
+    it('gives an exclusive lane every recipient but the discarded', () => {
         const n = rcpt('a@example.net')
         const f = rcpt('b@example.com', 'smtp_forward')
-        assert.deepEqual(lanes.shares({ rcpt_to: [n, f] }, false), [
-            { kind: 'consumer', lane: 'smtp_forward', rcpts: [n, f] },
+        const x = rcpt('c@example.com', 'discard')
+        assert.deepEqual(lanes.shares({ rcpt_to: [n, f, x] }, false), [
+            { kind: 'discard', rcpts: [x] },
+            { kind: 'exclusive', lane: 'smtp_forward', rcpts: [n, f] },
         ])
     })
 })
@@ -164,8 +165,13 @@ describe('lanes.unrouted', () => {
     beforeEach(() => {
         owner('dovecot')
         asked = []
-        plugins.run_hooks = (hook, check, domain, only) => {
-            asked.push([only, check.todo.lane_key, domain, check.todo.rcpt_to.map(String)])
+        plugins.run_hooks = (hook, check, domain, select) => {
+            asked.push([
+                select('dovecot') && !select('other'),
+                check.todo.lane_key,
+                domain,
+                check.todo.rcpt_to.map(String),
+            ])
             check.get_mx_respond(check.todo.lane_key === 'none' ? constants.cont : constants.ok)
         }
     })
@@ -179,8 +185,8 @@ describe('lanes.unrouted', () => {
         ]
         assert.equal(await lanes.unrouted(txn, rcpts), undefined)
         assert.deepEqual(asked, [
-            ['dovecot', 'k1', 'example.com', ['<a@example.com>', '<b@example.com>']],
-            ['dovecot', 'k2', 'example.com', ['<c@example.com>']],
+            [true, 'k1', 'example.com', ['<a@example.com>', '<b@example.com>']],
+            [true, 'k2', 'example.com', ['<c@example.com>']],
         ])
     })
 
@@ -195,8 +201,8 @@ describe('lanes.unrouted', () => {
     })
 })
 
-describe('plugins.run_hooks for one plugin', () => {
-    it("runs only the named plugin's hooks", () => {
+describe('plugins.run_hooks', () => {
+    it('runs only the hooks of the plugins it selects', () => {
         const ran = []
         for (const name of ['first', 'dovecot']) {
             const p = new plugins.Plugin(name)
@@ -208,7 +214,7 @@ describe('plugins.run_hooks for one plugin', () => {
             ;(plugins.registered_hooks.get_mx ??= []).push({ plugin: name, method: 'hook_get_mx' })
         }
         const hmail = { logdebug() {}, loginfo() {}, get_mx_respond() {} }
-        plugins.run_hooks('get_mx', hmail, 'example.com', 'dovecot')
+        plugins.run_hooks('get_mx', hmail, 'example.com', lanes.owned_by('dovecot'))
         assert.deepEqual(ran, ['dovecot'])
     })
 
@@ -236,7 +242,7 @@ describe('connection', () => {
 
     beforeEach(() => {
         owner('dovecot')
-        owner('queue/qmail-queue', { consumer: true })
+        owner('smtp_forward', { exclusive: true })
         conn = connection.createConnection(
             { destroy() {}, pause() {}, resume() {} },
             { address: () => null },
@@ -277,7 +283,6 @@ describe('connection', () => {
         })
 
         it('defers a recipient that conflicts with an exclusive lane', () => {
-            owner('smtp_forward', { consumer: true, exclusive: true })
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'smtp_forward'))
             const r = rcpt('b@example.com')
             conn.transaction.rcpt_to.push(r)
@@ -291,10 +296,11 @@ describe('connection', () => {
 
     describe('queue_by_lane', () => {
         function stub_queue_hooks(replies) {
-            plugins.run_hooks = (hook, object, params, only) => {
+            plugins.run_hooks = (hook, object, params, select) => {
+                const only = select ? ['dovecot', 'smtp_forward', 'queue/test'].filter(select).join() : 'all'
                 calls.hooks.push({ hook, only, rcpts: object.transaction?.rcpt_to.map(String) })
                 if (hook === 'queue_ok') return object.respond(250, params)
-                const reply = replies[`${hook}:${only ?? ''}`] ?? constants.ok
+                const reply = replies[`${hook}:${only}`] ?? constants.ok
                 object[`${hook}_respond`](reply)
             }
             outbound.send_trans_email = (txn, next) => {
@@ -312,27 +318,17 @@ describe('connection', () => {
             conn.transaction.rcpt_to.push(rcpt('a@example.com'))
             stub_queue_hooks({})
             await queue()
-            assert.deepEqual(
-                calls.hooks.map((h) => h.hook),
-                ['queue', 'queue_ok'],
-            )
+            assert.deepEqual(calls.hooks[0], { hook: 'queue', only: 'queue/test', rcpts: ['<a@example.com>'] })
+            assert.equal(calls.hooks[1].hook, 'queue_ok')
             assert.deepEqual(calls.outbound, [])
         })
 
         it("hands each share its own recipients, then restores the message's", async () => {
-            const all = [
-                rcpt('a@example.com', 'dovecot'),
-                rcpt('b@example.com', 'queue/qmail-queue'),
-                rcpt('c@example.com', 'discard'),
-                rcpt('d@example.com'),
-            ]
+            const all = [rcpt('a@example.com', 'dovecot'), rcpt('c@example.com', 'discard'), rcpt('d@example.com')]
             conn.transaction.rcpt_to.push(...all)
             stub_queue_hooks({})
             await queue()
-            assert.deepEqual(calls.hooks.slice(0, 2), [
-                { hook: 'queue', only: 'queue/qmail-queue', rcpts: ['<b@example.com>'] },
-                { hook: 'queue', only: undefined, rcpts: ['<d@example.com>'] },
-            ])
+            assert.deepEqual(calls.hooks[0], { hook: 'queue', only: 'queue/test', rcpts: ['<d@example.com>'] })
             assert.deepEqual(calls.outbound, [['<a@example.com>']])
             assert.equal(calls.respond.at(-1).code, 250)
             assert.deepEqual(conn.transaction.rcpt_to, all)
@@ -342,15 +338,28 @@ describe('connection', () => {
         it('sends relayed recipients no queue_outbound hook took to outbound with the laned ones', async () => {
             conn.relaying = true
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('d@example.net'))
-            stub_queue_hooks({ 'queue_outbound:': constants.cont })
+            stub_queue_hooks({ 'queue_outbound:queue/test': constants.cont })
             await queue()
             assert.deepEqual(calls.outbound, [['<a@example.com>', '<d@example.net>']])
             assert.equal(calls.respond.at(-1).code, 250)
         })
 
+        it("runs only an exclusive lane's queue hooks, with every recipient", async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'smtp_forward'), rcpt('d@example.com'))
+            stub_queue_hooks({})
+            await queue()
+            assert.deepEqual(calls.hooks[0], {
+                hook: 'queue',
+                only: 'smtp_forward',
+                rcpts: ['<a@example.com>', '<d@example.com>'],
+            })
+            assert.deepEqual(calls.outbound, [])
+            assert.equal(calls.respond.at(-1).code, 250)
+        })
+
         it('replies with the first share that fails and stops there', async () => {
-            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com', 'queue/qmail-queue'))
-            stub_queue_hooks({ 'queue:queue/qmail-queue': constants.denysoft })
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com'))
+            stub_queue_hooks({ 'queue:queue/test': constants.denysoft })
             await queue()
             assert.deepEqual(calls.outbound, [])
             assert.equal(calls.respond.at(-1).code, 450)
@@ -391,7 +400,7 @@ describe('connection', () => {
 
         it('defers inbound recipients that no queue hook took', async () => {
             conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('d@example.com'))
-            stub_queue_hooks({ 'queue:': constants.cont })
+            stub_queue_hooks({ 'queue:queue/test': constants.cont })
             await queue()
             assert.equal(calls.respond.at(-1).code, 451)
         })
@@ -424,8 +433,11 @@ describe('outbound', () => {
             done,
             { mail_recipients: [rcpt('a@domain', 'dovecot')] },
             (hmail) => {
-                plugins.run_hooks = (hook, object, params, only) => {
-                    assert.deepEqual([hook, params, only], ['get_mx', 'domain', 'dovecot'])
+                plugins.run_hooks = (hook, object, params, select) => {
+                    assert.deepEqual(
+                        [hook, params, select('dovecot'), select('other')],
+                        ['get_mx', 'domain', true, false],
+                    )
                     done()
                 }
                 hmail.get_mx()

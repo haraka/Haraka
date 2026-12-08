@@ -2,6 +2,12 @@
 
 A lane is the plugin that delivers a recipient. Plugins decide routing one recipient at a time, at RCPT; lanes keep that decision on the recipient, so a message whose recipients belong in different places reaches each of them.
 
+There are three kinds:
+
+- a **delivery lane** (the default): Haraka queues the recipient, and the owner tells outbound where to deliver it
+- an **exclusive lane**: the owner takes the whole message at the end of DATA, and Haraka queues none of it
+- **discard**, built in: the recipient is accepted and dropped
+
 ## Lane owners
 
 A plugin owns a lane by registering it:
@@ -31,7 +37,7 @@ As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane own
 
 ## Delivery lanes
 
-Laned recipients that aren't in a consumer lane (see below) go to outbound. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
+Recipients in a delivery lane go to outbound. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
 
 For a laned recipient, Haraka runs only the lane owner's `get_mx` hooks:
 
@@ -49,46 +55,41 @@ It asks at two moments:
 
 Recipients with no lane, including alias targets added at DATA and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
 
-## Consumer lanes
-
-A consumer delivers the message itself, during the SMTP session:
+## Exclusive lanes
 
 ```js
-this.register_lane({ consumer: true })
+this.register_lane({ exclusive: true })
 ```
 
-At queue time, Haraka runs the consumer's `queue` hook (`queue_outbound` for a relaying client) with only that plugin's hooks, and with `transaction.rcpt_to` holding only the consumer's recipients. The same list is passed as the hook's third argument.
+An exclusive lane suits a plugin that forwards the message during the SMTP session, whose reply becomes the reply to DATA. Since SMTP has only one reply to DATA, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. If a recipient would add another lane to such a message, Haraka answers 450 "Split transaction, retry soon", and the client sends that recipient again in a new transaction.
 
-The hook also runs, without that argument, for recipients that have no lane, like any other queue hook. A consumer that should take only its own recipients declines there:
+At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound` for a relaying client).
+
+## Discard
+
+A plugin drops a recipient by naming the `discard` lane as it answers `OK`:
 
 ```js
-exports.hook_queue = function (next, connection, lane_rcpts) {
-  if (!lane_rcpts) return next()
-  // deliver connection.transaction.rcpt_to
-}
+rcpt.lane = 'discard'
+next(OK)
 ```
 
-A consumer that keeps taking those recipients, such as `qmail-queue` on a site that hands it all mail, leaves the check out.
+The recipient is accepted and never delivered. Other recipients of the message are delivered as usual, even in an exclusive lane.
 
-`discard` is a consumer lane built into Haraka: its recipients are accepted and dropped.
+## Queue hooks
 
-### Exclusive consumers
-
-```js
-this.register_lane({ consumer: true, exclusive: true })
-```
-
-An exclusive consumer, such as a plugin that forwards in the session, takes the whole message, since SMTP has one reply to DATA. It receives every recipient, including those without a lane. If a recipient would add a second lane to such a message, Haraka answers 450 "Split transaction, retry soon", and the client sends that recipient again in a new transaction.
+A lane owner's `queue` and `queue_outbound` hooks run only for its own exclusive lane, so the owner of a delivery lane needs none. Plugins that own no lane, such as `qmail-queue`, `quarantine` or a RabbitMQ queue, take recipients that have no lane, as they always have.
 
 ## The queue step
 
-When no recipient has a lane, the `queue` or `queue_outbound` hooks run as before.
+At the end of DATA, Haraka splits the recipients into shares and handles them in turn:
 
-Otherwise, Haraka splits the recipients into shares and handles them in turn:
+1. recipients in `discard` are dropped
+2. an exclusive lane takes every other recipient, and that's the end of it
+3. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying) of plugins that own no lane. A relayed recipient that none of them takes joins the outbound share.
+4. delivery lanes go to outbound, once each lane owner has given a route
 
-1. each consumer lane runs its owner's queue hook
-2. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying). A relayed recipient that no `queue_outbound` hook takes joins the outbound share.
-3. delivery lanes go to outbound, once each lane owner has given a route
+When no recipient has a lane, only step 3 runs, as before lanes.
 
 `transaction.rcpt_to` holds each share's recipients while its hooks run, and every recipient afterwards. The client gets 250 when every share succeeds. Otherwise it gets the reply of the first share that failed, and the shares after it are not tried. A share that succeeded before a later one failed is not undone, so a client that retries may deliver it twice.
 

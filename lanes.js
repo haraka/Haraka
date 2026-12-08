@@ -11,6 +11,11 @@ function lane(name) {
     return name ? plugins.registered_lanes[name] : undefined
 }
 
+exports.owned_by = (name) => (plugin) => plugin === name
+
+// A lane owner's queue hooks run only for its own exclusive lane.
+exports.owns_no_lane = (plugin) => !plugins.registered_lanes[plugin]
+
 function forget(rcpt) {
     delete rcpt.lane
     delete rcpt.lane_key
@@ -30,8 +35,10 @@ exports.assign = (transaction, rcpt, accepted_by) => {
     }
 
     // SMTP has one reply to DATA, so a lane that delivers in the session can't share it.
+    // discard delivers nothing, so it shares with anything.
     for (const other of transaction.rcpt_to) {
         if (other === rcpt || !other.lane || other.lane === rcpt.lane) continue
+        if (rcpt.lane === 'discard' || other.lane === 'discard') continue
         if (lane(rcpt.lane).exclusive || lane(other.lane).exclusive) {
             forget(rcpt)
             return 'Split transaction, retry soon'
@@ -43,28 +50,19 @@ exports.shares = (transaction, relaying) => {
     const { rcpt_to } = transaction
     if (!rcpt_to.some((r) => r.lane)) return
 
-    const exclusive = rcpt_to.find((r) => lane(r.lane)?.exclusive)
-    if (exclusive) return [{ kind: 'consumer', lane: exclusive.lane, rcpts: rcpt_to }]
+    const discard = rcpt_to.filter((r) => r.lane === 'discard')
+    const kept = rcpt_to.filter((r) => r.lane !== 'discard')
+    const shares = [{ kind: 'discard', rcpts: discard }]
 
-    const consumers = new Map()
-    const laneless = []
-    const outbound = []
-    for (const rcpt of rcpt_to) {
-        if (!rcpt.lane) {
-            laneless.push(rcpt)
-        } else if (lane(rcpt.lane)?.consumer) {
-            if (!consumers.has(rcpt.lane)) consumers.set(rcpt.lane, [])
-            consumers.get(rcpt.lane).push(rcpt)
-        } else {
-            outbound.push(rcpt)
-        }
+    const exclusive = kept.find((r) => lane(r.lane)?.exclusive)
+    if (exclusive) {
+        shares.push({ kind: 'exclusive', lane: exclusive.lane, rcpts: kept })
+        return shares
     }
 
-    const shares = []
-    for (const [name, rcpts] of consumers) shares.push({ kind: 'consumer', lane: name, rcpts })
-    if (laneless.length) shares.push({ kind: relaying ? 'relay' : 'inbound', rcpts: laneless })
+    shares.push({ kind: relaying ? 'relay' : 'inbound', rcpts: kept.filter((r) => !r.lane) })
     // last, so relayed recipients that no queue_outbound hook takes can join it
-    shares.push({ kind: 'outbound', rcpts: outbound })
+    shares.push({ kind: 'outbound', rcpts: kept.filter((r) => r.lane) })
     return shares
 }
 
@@ -91,7 +89,7 @@ class RouteCheck {
     run() {
         return new Promise((resolve) => {
             this.get_mx_respond = (retval) => resolve(retval)
-            plugins.run_hooks('get_mx', this, this.todo.domain, this.todo.lane)
+            plugins.run_hooks('get_mx', this, this.todo.domain, exports.owned_by(this.todo.lane))
         })
     }
 }
