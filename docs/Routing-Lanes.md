@@ -31,7 +31,7 @@ As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane own
 
 ## Delivery lanes
 
-Laned recipients that aren't in a consumer lane go to outbound, whether or not the client is relaying. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
+Laned recipients that aren't in a consumer lane (see below) go to outbound. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
 
 For a laned recipient, Haraka runs only the lane owner's `get_mx` hooks:
 
