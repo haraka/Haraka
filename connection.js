@@ -1203,7 +1203,7 @@ class Connection {
                 })
         }
     }
-    rcpt_respond(retval, msg) {
+    rcpt_respond(retval, msg, params, plugin) {
         const targets = retval === constants.ok ? as_targets(msg) : undefined
         if (retval === constants.cont && this.relaying) {
             retval = constants.ok
@@ -1216,17 +1216,15 @@ class Connection {
             return
         }
 
-        if (targets) return this.rcpt_expand(targets)
+        if (targets) return this.rcpt_expand(targets, plugin)
 
+        let reply = msg
         if (this.rcpt_group) {
-            const target = this.transaction.rcpt_to.at(-1)
             if (retval === constants.ok) return this.rcpt_next_target()
-            this.lognotice(`target ${target.format()} of ${this.rcpt_group.rcpt.format()}`, {
-                code: constants.translate(retval),
-                msg: msg || '',
-            })
+            const target = this.transaction.rcpt_to.at(-1)
+            msg = `target ${target.format()}: ${msg || constants.translate(retval)}`
             // the reply names the client's recipient, so a target's reply would reveal it
-            msg = undefined
+            reply = undefined
         }
 
         const rcpt = this.rcpt_requested()
@@ -1240,31 +1238,31 @@ class Connection {
         }
         switch (retval) {
             case constants.deny:
-                this.respond(550, msg || `${dmsg} denied`, () => {
+                this.respond(550, reply || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'reject', msg, retval)
                     this.rcpt_unwind()
                 })
                 break
             case constants.denydisconnect:
-                this.respond(550, msg || `${dmsg} denied`, () => {
+                this.respond(550, reply || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'reject', msg, retval)
                     this.disconnect()
                 })
                 break
             case constants.denysoft:
-                this.respond(450, msg || `${dmsg} denied`, () => {
+                this.respond(450, reply || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'tempfail', msg, retval)
                     this.rcpt_unwind()
                 })
                 break
             case constants.denysoftdisconnect:
-                this.respond(421, msg || `${dmsg} denied`, () => {
+                this.respond(421, reply || `${dmsg} denied`, () => {
                     this.rcpt_incr(rcpt, 'tempfail', msg, retval)
                     this.disconnect()
                 })
                 break
             case constants.ok:
-                this.rcpt_accepted(msg)
+                this.rcpt_accepted(reply)
                 break
             default: {
                 if (retval !== constants.cont) {
@@ -1272,13 +1270,13 @@ class Connection {
                 }
                 const rej_msg = `I cannot deliver mail for ${rcpt.format()}`
                 this.respond(550, rej_msg, () => {
-                    this.rcpt_incr(rcpt, 'reject', rej_msg, retval)
+                    this.rcpt_incr(rcpt, 'reject', this.rcpt_group ? msg : rej_msg, retval)
                     this.rcpt_unwind()
                 })
             }
         }
     }
-    rcpt_expand(targets) {
+    rcpt_expand(targets, plugin) {
         const rcpt_to = this.transaction.rcpt_to
         const expanded = rcpt_to.pop()
         this.rcpt_group ??= {
@@ -1286,34 +1284,67 @@ class Connection {
             params: this.rcpt_params,
             start: rcpt_to.length,
             pending: [],
+            queued: 0,
             seen: new Set(),
-            accepted: new Set(rcpt_to.map((r) => r.address)),
+            accepted: new Set(rcpt_to.map(address_key)),
         }
         const group = this.rcpt_group
-        group.seen.add(expanded.address)
-        if (targets.some((t) => group.accepted.has(t.address))) group.covered = true
-        // depth first; an address this expansion has seen (an alias loop) or the message
-        // already has is skipped
-        const fresh = targets.filter((t) => !group.seen.has(t.address) && !group.accepted.has(t.address))
-        for (const t of fresh) group.seen.add(t.address)
-        group.pending.unshift(...fresh)
+        if (targets.includes(null)) {
+            return this.rcpt_expand_refused(451, `${plugin?.name} answered with an invalid target`)
+        }
+
+        const key = address_key(expanded)
+        group.seen.add(key)
+        const next = []
+        for (const target of targets) {
+            const k = address_key(target)
+            if (group.accepted.has(k)) {
+                group.covered = true
+            } else if (k === key && !next.some((n) => n.skip)) {
+                // an alias that includes itself keeps the mailbox: the plugins that
+                // expanded it don't see it again, and the rest check it as usual
+                next.push({ target, skip: new Set([...(group.current?.skip ?? []), plugin?.name]) })
+            } else if (!group.seen.has(k)) {
+                group.seen.add(k)
+                next.push({ target })
+            }
+        }
+
+        group.queued += next.length
+        const max = Number(cfg.max.rcpt_targets) || 5
+        if (group.queued > max) return this.rcpt_expand_refused(451, `expands to more than ${max} targets`)
+
+        group.pending.unshift(...next)
         this.rcpt_next_target()
     }
     rcpt_next_target() {
         const group = this.rcpt_group
-        const target = group.pending.shift()
-        if (target) {
-            this.transaction.rcpt_to.push(target)
-            return plugins.run_hooks('rcpt', this, [target, group.params])
+        const item = group.pending.shift()
+        if (item) {
+            group.current = item
+            this.transaction.rcpt_to.push(item.target)
+            const select = item.skip ? (name) => !item.skip.has(name) : undefined
+            return plugins.run_hooks('rcpt', this, [item.target, group.params], select)
         }
         if (this.transaction.rcpt_to.length > group.start || group.covered) return this.rcpt_accepted()
-
-        const rej_msg = `I cannot deliver mail for ${group.rcpt.format()}`
-        this.lognotice(`recipient ${group.rcpt.format()}`, { code: 'DENY', msg: 'no targets' })
-        this.respond(550, rej_msg, () => this.rcpt_incr(group.rcpt, 'reject', rej_msg, constants.deny))
+        this.rcpt_expand_refused(550, 'expands to no targets')
+    }
+    rcpt_expand_refused(code, reason) {
+        const { rcpt } = this.rcpt_group
+        const retval = code >= 500 ? constants.deny : constants.denysoft
+        const reply =
+            code >= 500 ? `I cannot deliver mail for ${rcpt.format()}` : `Local error with ${rcpt.format()}, try later`
+        this.lognotice(`recipient ${rcpt.format()}`, {
+            code: constants.translate(retval),
+            msg: reason,
+            sender: this.transaction.mail_from.address,
+        })
+        this.respond(code, reply, () => {
+            this.rcpt_incr(rcpt, code >= 500 ? 'reject' : 'tempfail', reason, retval)
+            this.rcpt_unwind()
+        })
     }
     rcpt_accepted(msg) {
-        // Store any msg for rcpt_ok
         this.last_rcpt_msg = msg
         plugins.run_hooks('rcpt_ok', this, this.rcpt_requested())
     }
@@ -2108,12 +2139,29 @@ class Connection {
     }
 }
 
-// next(OK, [Address, ...]) from a rcpt hook accepts the recipient as those targets.
+// The domain's case doesn't make two mailboxes.
+function address_key(addr) {
+    return `${addr.user}@${addr.host}`
+}
+
 // A plugin's Address can be another copy of the class (ESM vs CJS), so match the shape.
+function is_address(a) {
+    return typeof a?.original === 'string' && typeof a.host === 'string'
+}
+
+// next(OK, [Address, ...]) from a rcpt hook accepts the recipient as those targets.
+// An array of strings is reply text; an element that isn't an address becomes null.
 function as_targets(msg) {
-    if (!Array.isArray(msg) || !msg.length) return
-    if (!msg.every((a) => typeof a?.original === 'string' && typeof a.host === 'string')) return
-    return msg.map((a) => (a instanceof Address ? a : new Address(a)))
+    if (!Array.isArray(msg) || !msg.some(is_address)) return
+    return msg.map((a) => {
+        if (a instanceof Address) return a
+        if (!is_address(a)) return null
+        try {
+            return new Address(a)
+        } catch {
+            return null
+        }
+    })
 }
 
 exports.Connection = Connection
