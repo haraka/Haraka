@@ -25,8 +25,10 @@ When a plugin answers `OK` on its `rcpt` hook, Haraka tags the recipient with th
 
 When it answers `OK`, a plugin may:
 
-- name another lane: `rcpt.lane = 'discard'`
-- add a key that its `get_mx` later reads: `rcpt.lane_key = entry.id`
+- name another lane: `next(OK, { lane: 'discard' })`
+- add a key that its `get_mx` later reads as `todo.lane_key`: `next(OK, { key: entry.id })`
+
+Haraka sets the lane from the answer of the plugin that accepts the recipient, and from no other.
 
 Make the key a token the plugin looks up, never a host or a credential, so a config change reaches mail already queued.
 
@@ -70,8 +72,7 @@ At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound`
 A plugin drops a recipient by naming the `discard` lane as it answers `OK`:
 
 ```js
-rcpt.lane = 'discard'
-next(OK)
+next(OK, { lane: 'discard' })
 ```
 
 The recipient is accepted and never delivered. Other recipients of the message are delivered as usual, even in an exclusive lane.
@@ -81,8 +82,7 @@ The recipient is accepted and never delivered. Other recipients of the message a
 A plugin sends a recipient to its MX by naming the `outbound` lane as it answers `OK`:
 
 ```js
-rcpt.lane = 'outbound'
-next(OK)
+next(OK, { lane: 'outbound' })
 ```
 
 The recipient is routed like a relayed one: the `get_mx` hooks of plugins that own no lane, then DNS, on each delivery attempt. Haraka doesn't ask for its route at the end of DATA. Unlike a relayed recipient, it reaches outbound from an inbound message too, so name it only for an address the plugin vouches for, such as an alias target the admin configured.

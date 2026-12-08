@@ -23,12 +23,21 @@ function forget(rcpt) {
     delete rcpt.lane_key
 }
 
-// Returns a reason to defer the recipient, or nothing once its lane is set.
-exports.assign = (transaction, rcpt, accepted_by) => {
-    if (!accepted_by) return forget(rcpt)
+exports.choice_in = (msg) => {
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return
+    if ('lane' in msg || 'key' in msg) return msg
+}
 
-    if (!rcpt.lane && lane(accepted_by.name)) rcpt.lane = accepted_by.name
-    if (!rcpt.lane) return
+// Returns a reason to defer the recipient, or nothing once its lane is set.
+// Only the accepting plugin's answer counts: a lane left on the recipient by another is cleared.
+exports.assign = (transaction, rcpt, accepted_by, { lane: named, key } = {}) => {
+    forget(rcpt)
+    if (!accepted_by) return
+
+    const name = named ?? (lane(accepted_by.name) ? accepted_by.name : undefined)
+    if (!name) return
+    rcpt.lane = name
+    if (key !== undefined) rcpt.lane_key = key
 
     if (!lane(rcpt.lane)) {
         const reason = `lane ${rcpt.lane} is not available`

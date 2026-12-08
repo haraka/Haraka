@@ -64,10 +64,23 @@ describe('lanes.assign', () => {
         assert.equal(r.lane, undefined)
     })
 
-    it('keeps a lane the accepting plugin named', () => {
-        const r = rcpt('a@example.com', 'discard')
-        lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'))
-        assert.equal(r.lane, 'discard')
+    it('takes the lane and key the accepting plugin named', () => {
+        owner('dovecot')
+        const r = rcpt('a@example.com')
+        lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'), { lane: 'dovecot', key: 'k' })
+        assert.deepEqual([r.lane, r.lane_key], ['dovecot', 'k'])
+    })
+
+    it("takes a key for the owner's own lane", () => {
+        const r = rcpt('a@example.com')
+        lanes.assign({ rcpt_to: [r] }, r, owner('dovecot'), { key: 'k' })
+        assert.deepEqual([r.lane, r.lane_key], ['dovecot', 'k'])
+    })
+
+    it('clears a lane set on the recipient by a plugin that did not accept it', () => {
+        const r = rcpt('a@example.com', 'discard', 'k')
+        lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('rcpt_to.in_host_list'))
+        assert.deepEqual([r.lane, r.lane_key], [undefined, undefined])
     })
 
     it('drops a lane when no plugin accepted the recipient', () => {
@@ -78,8 +91,11 @@ describe('lanes.assign', () => {
     })
 
     it('defers a recipient named into a lane nobody owns', () => {
-        const r = rcpt('a@example.com', 'nope')
-        assert.equal(lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases')), 'lane nope is not available')
+        const r = rcpt('a@example.com')
+        assert.equal(
+            lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'), { lane: 'nope' }),
+            'lane nope is not available',
+        )
         assert.equal(r.lane, undefined)
     })
 
@@ -107,24 +123,27 @@ describe('lanes.assign', () => {
     it('lets discard share a message with an exclusive lane', () => {
         owner('smtp_forward', { exclusive: true })
         const first = rcpt('a@example.com', 'smtp_forward')
-        const second = rcpt('b@example.com', 'discard')
-        assert.equal(lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases')), undefined)
+        const second = rcpt('b@example.com')
+        assert.equal(
+            lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases'), { lane: 'discard' }),
+            undefined,
+        )
     })
 
     it('defers an outbound recipient that would share a message with an exclusive lane', () => {
         owner('smtp_forward', { exclusive: true })
         const first = rcpt('a@example.com', 'smtp_forward')
-        const second = rcpt('b@example.net', 'outbound')
+        const second = rcpt('b@example.net')
         assert.equal(
-            lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases')),
+            lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases'), { lane: 'outbound' }),
             'Split transaction, retry soon',
         )
     })
 
     it('finds no lane in a name inherited from Object', () => {
-        const r = rcpt('a@example.com', 'constructor')
+        const r = rcpt('a@example.com')
         assert.equal(
-            lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases')),
+            lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'), { lane: 'constructor' }),
             'lane constructor is not available',
         )
     })
@@ -282,6 +301,15 @@ describe('connection', () => {
             )
             assert.equal(r.lane, 'dovecot')
             assert.deepEqual(calls.hooks, ['rcpt_ok'])
+        })
+
+        it('takes the lane from the OK answer, which is no reply text', () => {
+            const r = rcpt('a@example.com')
+            conn.transaction.rcpt_to.push(r)
+            plugins.run_hooks = () => {}
+            conn.rcpt_respond(constants.ok, { lane: 'discard' }, [r], new plugins.Plugin('aliases'))
+            assert.equal(r.lane, 'discard')
+            assert.equal(conn.last_rcpt_msg, undefined)
         })
 
         it('sets no lane when a relaying client is accepted by default', () => {

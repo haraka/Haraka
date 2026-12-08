@@ -1214,6 +1214,8 @@ class Connection {
     rcpt_respond(retval, msg, params, plugin) {
         const accepted_by = retval === constants.ok ? plugin : undefined
         const targets = retval === constants.ok ? as_targets(msg) : undefined
+        const lane_choice = retval === constants.ok ? lanes.choice_in(msg) : undefined
+        if (lane_choice) msg = undefined
         if (retval === constants.cont && this.relaying) {
             retval = constants.ok
         }
@@ -1228,7 +1230,7 @@ class Connection {
         if (targets) return this.rcpt_expand(targets, plugin)
 
         if (retval === constants.ok) {
-            const deferral = lanes.assign(this.transaction, this.transaction.rcpt_to.at(-1), accepted_by)
+            const deferral = lanes.assign(this.transaction, this.transaction.rcpt_to.at(-1), accepted_by, lane_choice)
             if (deferral) {
                 retval = constants.denysoft
                 msg = deferral
