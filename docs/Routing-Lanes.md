@@ -5,7 +5,7 @@ A recipient's lane names the plugin that decides where the message goes for that
 There are several kinds of lanes:
 
 - **delivery** (the default): Haraka queues the message for the recipient(s), the plugin's `get_mx` gives the next hop, outbound delivers it
-- **exclusive**: the plugin delivers the message once for all recipients; Haraka does not queue
+- **exclusive**: the plugin delivers the message once for all recipients, during the SMTP session. If the message has another lane too, Haraka queues it like a delivery lane
 - **discard**, built in: the recipient is accepted and dropped
 - **outbound**, built in: Haraka queues the message, outbound delivers via DNS MX lookups
 
@@ -28,7 +28,7 @@ When it answers `OK`, a plugin may:
 - name another lane: `next(OK, { lane: 'discard' })`
 - add a key that its `get_mx` later reads as `todo.lane_key`: `next(OK, { key: entry.id })`
 
-Haraka sets the lane from the answer of the plugin that accepts the recipient, and from no other.
+Haraka sets the lane from the answer of the plugin that accepts the recipient.
 
 Make the key a token the plugin looks up, never a host or a credential, so a config change reaches mail already queued.
 
@@ -63,9 +63,9 @@ Recipients with no lane, such as those a relaying client sends and the bounces H
 this.register_lane({ exclusive: true })
 ```
 
-An exclusive lane suits a plugin that forwards the message during the SMTP session, whose result becomes the final reply to the message. Since SMTP gives a message one final reply, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. If a recipient would add another lane to such a message, Haraka answers 450 "Split transaction, retry soon", and the client sends that recipient again in a new transaction.
+An exclusive lane suits a plugin that forwards the message during the SMTP session, whose result becomes the final reply to the message. Since SMTP gives a message one final reply, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound` for a relaying client).
 
-At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound` for a relaying client).
+When the message also has recipients in another lane, such as an alias whose targets land in both, the owner can't give the final reply for them. Haraka then queues the exclusive lane's recipients as it does a delivery lane's, and the owner's `get_mx` routes them. So an exclusive lane's owner registers a `get_mx` too.
 
 ## Discard
 
@@ -75,7 +75,7 @@ A plugin drops a recipient by naming the `discard` lane as it answers `OK`:
 next(OK, { lane: 'discard' })
 ```
 
-The recipient is accepted and never delivered. Other recipients of the message are delivered as usual, even in an exclusive lane.
+The recipient is accepted and never delivered. Other recipients of the message are delivered as usual.
 
 ## Outbound
 
@@ -93,12 +93,12 @@ A lane owner's `queue` and `queue_outbound` hooks run only for its own exclusive
 
 ## The queue step
 
-At the end of DATA, Haraka splits the recipients into shares and handles them in turn:
+At the end of DATA, Haraka asks the owner of each lane bound for outbound for a route (see [Delivery lanes](#delivery-lanes)), so nothing is queued unless every lane can be delivered. Then it splits the recipients into shares and handles them in turn:
 
 1. recipients in `discard` are dropped
-2. an exclusive lane takes every other recipient, and that's the end of it
+2. an exclusive lane that is the message's only lane takes every other recipient
 3. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying) of plugins that own no lane. A relayed recipient that none of them takes joins the outbound share.
-4. delivery lanes and the `outbound` lane go to outbound, once each lane owner has given a route
+4. delivery lanes, the `outbound` lane and an exclusive lane that shares the message go to outbound
 
 When no recipient has a lane, only step 3 runs, as before lanes.
 

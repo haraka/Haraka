@@ -54,26 +54,26 @@ describe('lanes.assign', () => {
     it('puts a recipient in the lane of the owner that accepted it', () => {
         const dovecot = owner('dovecot')
         const r = rcpt('a@example.com')
-        assert.equal(lanes.assign({ rcpt_to: [r] }, r, dovecot), undefined)
+        assert.equal(lanes.assign(r, dovecot), undefined)
         assert.equal(r.lane, 'dovecot')
     })
 
     it('sets no lane for a plugin that owns none', () => {
         const r = rcpt('a@example.com')
-        lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('rcpt_to.in_host_list'))
+        lanes.assign(r, new plugins.Plugin('rcpt_to.in_host_list'))
         assert.equal(r.lane, undefined)
     })
 
     it('takes the lane and key the accepting plugin named', () => {
         owner('dovecot')
         const r = rcpt('a@example.com')
-        lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'), { lane: 'dovecot', key: 'k' })
+        lanes.assign(r, new plugins.Plugin('aliases'), { lane: 'dovecot', key: 'k' })
         assert.deepEqual([r.lane, r.lane_key], ['dovecot', 'k'])
     })
 
     it("takes a key for the owner's own lane", () => {
         const r = rcpt('a@example.com')
-        lanes.assign({ rcpt_to: [r] }, r, owner('dovecot'), { key: 'k' })
+        lanes.assign(r, owner('dovecot'), { key: 'k' })
         assert.deepEqual([r.lane, r.lane_key], ['dovecot', 'k'])
     })
 
@@ -82,78 +82,34 @@ describe('lanes.assign', () => {
         const warnings = []
         aliases.logwarn = (msg) => warnings.push(msg)
         const r = rcpt('a@example.com')
-        lanes.assign({ rcpt_to: [r] }, r, aliases, { key: 'k' })
+        lanes.assign(r, aliases, { key: 'k' })
         assert.deepEqual([r.lane, r.lane_key], [undefined, undefined])
         assert.equal(warnings.length, 1)
     })
 
     it('clears a lane set on the recipient by a plugin that did not accept it', () => {
         const r = rcpt('a@example.com', 'discard', 'k')
-        lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('rcpt_to.in_host_list'))
+        lanes.assign(r, new plugins.Plugin('rcpt_to.in_host_list'))
         assert.deepEqual([r.lane, r.lane_key], [undefined, undefined])
     })
 
     it('drops a lane when no plugin accepted the recipient', () => {
         const r = rcpt('a@example.com', 'dovecot', 'k')
-        lanes.assign({ rcpt_to: [r] }, r, undefined)
+        lanes.assign(r, undefined)
         assert.equal(r.lane, undefined)
         assert.equal(r.lane_key, undefined)
     })
 
     it('defers a recipient named into a lane nobody owns', () => {
         const r = rcpt('a@example.com')
-        assert.equal(
-            lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'), { lane: 'nope' }),
-            'lane nope is not available',
-        )
+        assert.equal(lanes.assign(r, new plugins.Plugin('aliases'), { lane: 'nope' }), 'lane nope is not available')
         assert.equal(r.lane, undefined)
-    })
-
-    it('defers a recipient whose lane would share a message with an exclusive lane', () => {
-        const fwd = owner('smtp_forward', { exclusive: true })
-        const dovecot = owner('dovecot')
-        const first = rcpt('a@example.com', 'smtp_forward')
-        const second = rcpt('b@example.com')
-        assert.equal(lanes.assign({ rcpt_to: [first, second] }, second, dovecot), 'Split transaction, retry soon')
-
-        const third = rcpt('c@example.com', 'dovecot')
-        const fourth = rcpt('d@example.com')
-        assert.equal(lanes.assign({ rcpt_to: [third, fourth] }, fourth, fwd), 'Split transaction, retry soon')
-    })
-
-    it('lets an exclusive lane take more of its own recipients and laneless ones', () => {
-        const fwd = owner('smtp_forward', { exclusive: true })
-        const laneless = rcpt('a@example.com')
-        const first = rcpt('b@example.com', 'smtp_forward')
-        const second = rcpt('c@example.com')
-        assert.equal(lanes.assign({ rcpt_to: [laneless, first, second] }, second, fwd), undefined)
-        assert.equal(second.lane, 'smtp_forward')
-    })
-
-    it('lets discard share a message with an exclusive lane', () => {
-        owner('smtp_forward', { exclusive: true })
-        const first = rcpt('a@example.com', 'smtp_forward')
-        const second = rcpt('b@example.com')
-        assert.equal(
-            lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases'), { lane: 'discard' }),
-            undefined,
-        )
-    })
-
-    it('defers an outbound recipient that would share a message with an exclusive lane', () => {
-        owner('smtp_forward', { exclusive: true })
-        const first = rcpt('a@example.com', 'smtp_forward')
-        const second = rcpt('b@example.net')
-        assert.equal(
-            lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases'), { lane: 'outbound' }),
-            'Split transaction, retry soon',
-        )
     })
 
     it('finds no lane in a name inherited from Object', () => {
         const r = rcpt('a@example.com')
         assert.equal(
-            lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('aliases'), { lane: 'constructor' }),
+            lanes.assign(r, new plugins.Plugin('aliases'), { lane: 'constructor' }),
             'lane constructor is not available',
         )
     })
@@ -184,6 +140,19 @@ describe('lanes.shares', () => {
         const d = rcpt('a@example.com', 'dovecot')
         const n = rcpt('d@example.net')
         assert.equal(lanes.shares({ rcpt_to: [d, n] }, true)[1].kind, 'relay')
+    })
+
+    it('queues an exclusive lane that shares the message with another lane', () => {
+        const f = rcpt('a@fwd.test', 'smtp_forward')
+        const d = rcpt('b@example.com', 'dovecot')
+        const o = rcpt('c@example.net', 'outbound')
+        const n = rcpt('d@example.com')
+        const x = rcpt('e@example.com', 'discard')
+        assert.deepEqual(lanes.shares({ rcpt_to: [f, d, o, n, x] }, false), [
+            { kind: 'discard', rcpts: [x] },
+            { kind: 'inbound', rcpts: [n] },
+            { kind: 'outbound', rcpts: [f, d, o] },
+        ])
     })
 
     it('gives an exclusive lane every recipient but the discarded', () => {
@@ -331,15 +300,14 @@ describe('connection', () => {
             assert.equal(r.lane, undefined)
         })
 
-        it('defers a recipient that conflicts with an exclusive lane', () => {
-            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'smtp_forward'))
+        it('accepts a recipient beside an exclusive lane', () => {
+            conn.transaction.rcpt_to.push(rcpt('a@fwd.test', 'smtp_forward'))
             const r = rcpt('b@example.com')
             conn.transaction.rcpt_to.push(r)
             plugins.run_hooks = (hook) => calls.hooks.push(hook)
             conn.rcpt_respond(constants.ok, '', [r], new plugins.Plugin('dovecot'))
-            assert.deepEqual(calls.respond, [{ code: 450, msg: 'Split transaction, retry soon' }])
-            assert.equal(conn.transaction.rcpt_to.length, 1)
-            assert.deepEqual(calls.hooks, [])
+            assert.equal(r.lane, 'dovecot')
+            assert.deepEqual(calls.hooks, ['rcpt_ok'])
         })
     })
 
@@ -393,6 +361,18 @@ describe('connection', () => {
             stub_queue_hooks({ 'queue_outbound:queue/test': constants.cont })
             await queue()
             assert.deepEqual(calls.outbound, [['<a@example.com>', '<d@example.net>']])
+            assert.equal(calls.respond.at(-1).code, 250)
+        })
+
+        it('routes and queues an exclusive lane that shares the message', async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@fwd.test', 'smtp_forward'), rcpt('b@example.com', 'dovecot'))
+            stub_queue_hooks({})
+            await queue()
+            assert.deepEqual(
+                calls.hooks.filter((h) => h.hook !== 'queue_ok').map((h) => `${h.hook}:${h.only}`),
+                ['get_mx:smtp_forward', 'get_mx:dovecot'],
+            )
+            assert.deepEqual(calls.outbound, [['<a@fwd.test>', '<b@example.com>']])
             assert.equal(calls.respond.at(-1).code, 250)
         })
 
@@ -679,8 +659,14 @@ describe('alias targets', () => {
         assert.equal(kept.lane, undefined)
     })
 
-    it('defers a recipient whose targets would share a message with an exclusive lane', () => {
-        assert.equal(send('tap@example.com'), 450)
-        assert.deepEqual(conn.transaction.rcpt_to, [])
+    it('accepts targets in an exclusive lane and another lane', () => {
+        assert.equal(send('tap@example.com'), 250)
+        assert.deepEqual(
+            conn.transaction.rcpt_to.map((r) => [r.address, r.lane]),
+            [
+                ['a@example.com', 'dovecot'],
+                ['b@fwd.test', 'smtp_forward'],
+            ],
+        )
     })
 })

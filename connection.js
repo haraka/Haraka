@@ -1234,7 +1234,7 @@ class Connection {
         if (targets) return this.rcpt_expand(targets, plugin)
 
         if (retval === constants.ok) {
-            const deferral = lanes.assign(this.transaction, this.transaction.rcpt_to.at(-1), accepted_by, lane_choice)
+            const deferral = lanes.assign(this.transaction.rcpt_to.at(-1), accepted_by, lane_choice)
             if (deferral) {
                 retval = constants.denysoft
                 msg = deferral

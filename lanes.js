@@ -30,7 +30,7 @@ exports.choice_in = (msg) => {
 
 // Returns a reason to defer the recipient, or nothing once its lane is set.
 // Only the accepting plugin's answer counts: a lane left on the recipient by another is cleared.
-exports.assign = (transaction, rcpt, accepted_by, { lane: named, key } = {}) => {
+exports.assign = (rcpt, accepted_by, { lane: named, key } = {}) => {
     forget(rcpt)
     if (!accepted_by) return
 
@@ -47,17 +47,6 @@ exports.assign = (transaction, rcpt, accepted_by, { lane: named, key } = {}) => 
         forget(rcpt)
         return reason
     }
-
-    // SMTP gives a message one final reply, so a lane that delivers in the session can't share it.
-    // discard delivers nothing, so it shares with anything.
-    for (const other of transaction.rcpt_to) {
-        if (other === rcpt || !other.lane || other.lane === rcpt.lane) continue
-        if (rcpt.lane === 'discard' || other.lane === 'discard') continue
-        if (lane(rcpt.lane).exclusive || lane(other.lane).exclusive) {
-            forget(rcpt)
-            return 'Split transaction, retry soon'
-        }
-    }
 }
 
 exports.shares = (transaction, relaying) => {
@@ -68,9 +57,12 @@ exports.shares = (transaction, relaying) => {
     const kept = rcpt_to.filter((r) => r.lane !== 'discard')
     const shares = [{ kind: 'discard', rcpts: discard }]
 
-    const exclusive = kept.find((r) => lane(r.lane)?.exclusive)
-    if (exclusive) {
-        shares.push({ kind: 'exclusive', lane: exclusive.lane, rcpts: kept })
+    // SMTP gives a message one final reply, so an exclusive lane delivers in the session only
+    // when the message has no other lane. Sharing one, it is queued like a delivery lane.
+    const named = new Set(kept.map((r) => r.lane).filter(Boolean))
+    const [only] = named
+    if (named.size === 1 && lane(only)?.exclusive) {
+        shares.push({ kind: 'exclusive', lane: only, rcpts: kept })
         return shares
     }
 
