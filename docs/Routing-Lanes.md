@@ -1,11 +1,11 @@
 # Routing Lanes
 
-A lane is the plugin that delivers a recipient. Plugins decide routing one recipient at a time, at RCPT; lanes keep that decision on the recipient, so a message whose recipients belong in different places reaches each of them.
+A recipient's lane names the plugin that decides where the message goes for that recipient. Plugins accept recipients one at a time, at RCPT; the lane keeps that plugin's claim on the recipient, so a message whose recipients belong in different places reaches each of them.
 
 There are three kinds:
 
-- a **delivery lane** (the default): Haraka queues the recipient, and the owner tells outbound where to deliver it
-- an **exclusive lane**: the owner takes the whole message at the end of DATA, and Haraka queues none of it
+- a **delivery lane** (the default): Haraka queues the recipient, the owner's `get_mx` gives the next hop, and outbound delivers to it
+- an **exclusive lane**: the owner takes the whole message at the end of DATA and delivers it itself; Haraka queues none of it
 - **discard**, built in: the recipient is accepted and dropped
 
 ## Lane owners

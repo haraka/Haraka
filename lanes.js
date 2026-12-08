@@ -1,5 +1,5 @@
 'use strict'
-// Routing lanes: the plugin that delivers each recipient. See docs/Routing-Lanes.md.
+// Routing lanes: the plugin that decides where each recipient goes. See docs/Routing-Lanes.md.
 
 const constants = require('@haraka/constants')
 const Notes = require('@haraka/notes')
