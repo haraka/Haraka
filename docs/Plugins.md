@@ -200,7 +200,7 @@ exports.hook_rcpt = function (next, connection, [rcpt]) {
 }
 ```
 
-Haraka then runs every _rcpt_ hook for each target, as if the client had sent it, and a target that expands is expanded in its place. Duplicate recipients are discarded. A target that is the recipient itself (keep a copy and forward) is checked by every other _rcpt_ plugin. A recipient that expands to more than `max.rcpt_targets` (5) targets, counting nested aliases, gets 451: expansion is for aliases and taps, not mailing lists. The client gets 250 only if every target is accepted, and `transaction.rcpt_to` then holds the targets instead of the recipient the client sent. Otherwise every target is removed, and the client gets the reply for the first target that wasn't accepted, naming its own recipient, not the target. The _rcpt_ok_ hook runs once, for the recipient the client sent.
+Haraka then runs every _rcpt_ hook for each target, as if the client had sent it, and a target that expands is expanded in its place. Duplicate recipients are discarded. A target that is the recipient itself (keep a copy and forward) is checked by every other _rcpt_ plugin. A recipient that expands to more than `max.rcpt_targets` (5) targets, counting nested aliases, gets 451. Expansion is meant for aliases and taps. The client gets 250 only if every target is accepted, and `transaction.rcpt_to` then holds the targets instead of the recipient the client sent. Otherwise every target is removed, and the client gets the reply for the first target that wasn't accepted, which names the recipient the client sent. The _rcpt_ok_ hook runs once, for the recipient the client sent.
 
 ### connect_init
 

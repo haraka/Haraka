@@ -1134,7 +1134,7 @@ class Connection {
                 this.respond(250, msg || `${dmsg} OK`)
         }
     }
-    rcpt_incr(rcpt, action, msg, retval) {
+    rcpt_incr(rcpt, action, msg, retval, target) {
         this.transaction.rcpt_count[action]++
         this.rcpt_count[action]++
 
@@ -1143,6 +1143,7 @@ class Connection {
             address: addr.slice(1, -1),
             action,
         }
+        if (target) recipient.target = target.address
 
         if (msg && action !== 'accept') {
             if (typeof msg === 'object' && msg.constructor.name === 'DSN') {
@@ -1200,8 +1201,14 @@ class Connection {
             default:
                 this.respond(250, msg || `${dmsg} OK`, () => {
                     this.rcpt_incr(rcpt, 'accept', msg, retval)
+                    if (!this.rcpt_group) this.rcpt_drop_duplicate()
                 })
         }
+    }
+    rcpt_drop_duplicate() {
+        const rcpt_to = this.transaction.rcpt_to
+        const key = address_key(rcpt_to.at(-1))
+        if (rcpt_to.slice(0, -1).some((r) => address_key(r) === key)) rcpt_to.pop()
     }
     rcpt_respond(retval, msg, params, plugin) {
         const targets = retval === constants.ok ? as_targets(msg) : undefined
@@ -1219,10 +1226,10 @@ class Connection {
         if (targets) return this.rcpt_expand(targets, plugin)
 
         let reply = msg
+        let target
         if (this.rcpt_group) {
             if (retval === constants.ok) return this.rcpt_next_target()
-            const target = this.transaction.rcpt_to.at(-1)
-            msg = `target ${target.format()}: ${msg || constants.translate(retval)}`
+            target = this.transaction.rcpt_to.at(-1)
             // the reply names the client's recipient, so a target's reply would reveal it
             reply = undefined
         }
@@ -1234,30 +1241,31 @@ class Connection {
                 code: constants.translate(retval === constants.cont ? constants.ok : retval),
                 msg: msg || '',
                 sender: this.transaction.mail_from.address,
+                ...(target && { target: target.address }),
             })
         }
         switch (retval) {
             case constants.deny:
                 this.respond(550, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'reject', msg, retval)
+                    this.rcpt_incr(rcpt, 'reject', msg, retval, target)
                     this.rcpt_unwind()
                 })
                 break
             case constants.denydisconnect:
                 this.respond(550, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'reject', msg, retval)
+                    this.rcpt_incr(rcpt, 'reject', msg, retval, target)
                     this.disconnect()
                 })
                 break
             case constants.denysoft:
                 this.respond(450, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval)
+                    this.rcpt_incr(rcpt, 'tempfail', msg, retval, target)
                     this.rcpt_unwind()
                 })
                 break
             case constants.denysoftdisconnect:
                 this.respond(421, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval)
+                    this.rcpt_incr(rcpt, 'tempfail', msg, retval, target)
                     this.disconnect()
                 })
                 break
@@ -1270,7 +1278,7 @@ class Connection {
                 }
                 const rej_msg = `I cannot deliver mail for ${rcpt.format()}`
                 this.respond(550, rej_msg, () => {
-                    this.rcpt_incr(rcpt, 'reject', this.rcpt_group ? msg : rej_msg, retval)
+                    this.rcpt_incr(rcpt, 'reject', target ? msg : rej_msg, retval, target)
                     this.rcpt_unwind()
                 })
             }
@@ -1311,7 +1319,8 @@ class Connection {
         }
 
         group.queued += next.length
-        const max = Number(cfg.max.rcpt_targets) || 5
+        const configured = Number(cfg.max.rcpt_targets)
+        const max = Number.isInteger(configured) && configured >= 0 ? configured : 5
         if (group.queued > max) return this.rcpt_expand_refused(451, `expands to more than ${max} targets`)
 
         group.pending.unshift(...next)
@@ -2150,9 +2159,11 @@ function is_address(a) {
 }
 
 // next(OK, [Address, ...]) from a rcpt hook accepts the recipient as those targets.
-// An array of strings is reply text; an element that isn't an address becomes null.
+// An array of strings is reply text, and an empty array expands to nothing.
+// An element that isn't an address becomes null.
 function as_targets(msg) {
-    if (!Array.isArray(msg) || !msg.some(is_address)) return
+    if (!Array.isArray(msg)) return
+    if (msg.length && !msg.some(is_address)) return
     return msg.map((a) => {
         if (a instanceof Address) return a
         if (!is_address(a)) return null

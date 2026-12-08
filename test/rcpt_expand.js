@@ -4,6 +4,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test')
 const assert = require('node:assert/strict')
 
 const constants = require('@haraka/constants')
+const DSN = require('haraka-dsn')
 const { Address } = require('@haraka/email-address')
 
 const connection = require('../connection')
@@ -91,10 +92,20 @@ describe('rcpt answered OK with targets', () => {
         assert.deepEqual(recipient.at(-1), {
             address: 'list@example.com',
             action: 'reject',
-            msg: 'target <gone@example.com>: no such user',
+            target: 'gone@example.com',
+            msg: 'no such user',
             code: 'DENY',
         })
         assert.ok(!replies.at(-1).msg.includes('gone@'))
+    })
+
+    it("keeps a refused target's DSN code in the results", () => {
+        mailboxes['gone@example.com'] = [constants.deny, DSN.no_such_user()]
+        aliases['list@example.com'] = ['gone@example.com']
+        rcpt('list@example.com')
+        const { recipient } = conn.transaction.results.get('rcpt_to')
+        assert.equal(recipient.at(-1).code, DSN.no_such_user().code)
+        assert.equal(recipient.at(-1).target, 'gone@example.com')
     })
 
     it('defers the recipient when a target is deferred', () => {
@@ -144,6 +155,19 @@ describe('rcpt answered OK with targets', () => {
         assert.deepEqual(rcpt_to(), ['c@example.com'])
     })
 
+    it('refuses a recipient that expands to an empty list', () => {
+        aliases['empty@example.com'] = []
+        assert.equal(rcpt('empty@example.com').code, 550)
+        assert.deepEqual(rcpt_to(), [])
+    })
+
+    it('accepts a plain recipient the message already has without adding it again', () => {
+        aliases['list@example.com'] = ['a@example.com', 'b@example.com']
+        rcpt('list@example.com')
+        assert.equal(rcpt('a@EXAMPLE.com').code, 250)
+        assert.deepEqual(rcpt_to(), ['a@example.com', 'b@example.com'])
+    })
+
     it('refuses a recipient whose expansion leaves nothing', () => {
         aliases['a@example.com'] = ['b@example.com']
         aliases['b@example.com'] = ['a@example.com']
@@ -168,6 +192,17 @@ describe('rcpt answered OK with targets', () => {
         aliases['x@example.com'] = ['a@example.com', 'b@example.com', 'c@example.com']
         assert.equal(rcpt('nested@example.com').code, 451)
         assert.deepEqual(rcpt_to(), [])
+    })
+
+    it('turns expansion off with max.rcpt_targets=0', () => {
+        const before = connection.cfg.max.rcpt_targets
+        connection.cfg.max.rcpt_targets = 0
+        try {
+            aliases['list@example.com'] = ['a@example.com']
+            assert.equal(rcpt('list@example.com').code, 451)
+        } finally {
+            connection.cfg.max.rcpt_targets = before
+        }
     })
 
     it('defers a recipient whose targets include one that is not an address', () => {
