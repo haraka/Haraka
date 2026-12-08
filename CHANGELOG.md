@@ -4,8 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- feat: rcpt OK with Address targets checks each
-- fix: MAIL FROM requires a domain; bare postmaster is RCPT-only
+### [3.5.3] - 2026-12-08
+
+- fix: rcpt OK with Address targets checks each (#3710)
+- fix: MAIL FROM requires a domain (#3711)
 
 ### [3.5.2] - 2026-12-07
 
@@ -2106,3 +2108,4 @@ config files.
 [3.5.0]: https://github.com/haraka/Haraka/releases/tag/v3.5.0
 [3.5.1]: https://github.com/haraka/Haraka/releases/tag/v3.5.1
 [3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
+[3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
