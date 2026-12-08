@@ -65,7 +65,7 @@ this.register_lane({ exclusive: true })
 
 An exclusive lane suits a plugin that forwards the message during the SMTP session, whose result becomes the final reply to the message. Since SMTP gives a message one final reply, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound` for a relaying client). When the owner has no `queue_outbound` hook, or it answers `CONT`, a relaying client's message goes to outbound, as other relayed mail does.
 
-When the message also has recipients in another lane, such as an alias whose targets land in both, the owner can't give the final reply for them. Haraka then queues the exclusive lane's recipients as it does a delivery lane's, and the owner's `get_mx` routes them. So an exclusive lane's owner registers a `get_mx` too.
+When the message also has recipients in another lane, such as an alias whose targets land in both, the owner can't give the final reply for them. Haraka then queues the exclusive lane's recipients to outbound, and the owner's `get_mx` routes them. So an exclusive lane's owner registers a `get_mx` too.
 
 ## Discard
 
