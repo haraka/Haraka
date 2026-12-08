@@ -247,13 +247,13 @@ class HMailItem extends events.EventEmitter {
 
     get_mx() {
         const { domain, lane } = this.todo
-        if (!lane) return plugins.run_hooks('get_mx', this, domain)
+        if (lanes.routed_by_dns(lane)) return plugins.run_hooks('get_mx', this, domain)
 
         if (!plugins.registered_lanes[lane]?.owner) return this.defer_lane(`No plugin owns lane ${lane}`)
         plugins.run_hooks('get_mx', this, domain, lanes.owned_by(lane))
     }
 
-    // A lane is never routed by DNS, which could find this host or a domain its owner didn't vouch for.
+    // An owned lane is never routed by DNS, which could find this host or a domain its owner didn't vouch for.
     defer_lane(err) {
         this.logerror(err)
         for (const rcpt of this.todo.rcpt_to) {
@@ -291,7 +291,8 @@ class HMailItem extends events.EventEmitter {
                 return this.temp_fail(`Temporary MX lookup error for ${this.todo.domain}`)
         }
 
-        if (this.todo.lane) return this.defer_lane(`Lane ${this.todo.lane} has no route for ${this.todo.domain}`)
+        if (!lanes.routed_by_dns(this.todo.lane))
+            return this.defer_lane(`Lane ${this.todo.lane} has no route for ${this.todo.domain}`)
 
         // none of the above return codes, drop through to DNS
         try {

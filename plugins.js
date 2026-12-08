@@ -17,6 +17,7 @@ exports.registered_hooks = {}
 exports.registered_plugins = {}
 exports.registered_lanes = Object.assign(Object.create(null), {
     discard: { owner: null, exclusive: false },
+    outbound: { owner: null, exclusive: false },
 })
 exports.plugin_list = []
 

@@ -111,6 +111,16 @@ describe('lanes.assign', () => {
         assert.equal(lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases')), undefined)
     })
 
+    it('defers an outbound recipient that would share a message with an exclusive lane', () => {
+        owner('smtp_forward', { exclusive: true })
+        const first = rcpt('a@example.com', 'smtp_forward')
+        const second = rcpt('b@example.net', 'outbound')
+        assert.equal(
+            lanes.assign({ rcpt_to: [first, second] }, second, new plugins.Plugin('aliases')),
+            'Split transaction, retry soon',
+        )
+    })
+
     it('finds no lane in a name inherited from Object', () => {
         const r = rcpt('a@example.com', 'constructor')
         assert.equal(
@@ -176,12 +186,13 @@ describe('lanes.unrouted', () => {
         }
     })
 
-    it("asks the owner's get_mx once per lane, key and domain, skipping laneless recipients", async () => {
+    it("asks the owner's get_mx once per lane, key and domain, skipping recipients routed by DNS", async () => {
         const rcpts = [
             rcpt('a@example.com', 'dovecot', 'k1'),
             rcpt('b@example.com', 'dovecot', 'k1'),
             rcpt('c@example.com', 'dovecot', 'k2'),
             rcpt('d@example.net'),
+            rcpt('e@example.net', 'outbound'),
         ]
         assert.equal(await lanes.unrouted(txn, rcpts), undefined)
         assert.deepEqual(asked, [
@@ -476,6 +487,56 @@ describe('outbound', () => {
                     done()
                 }
                 hmail.get_mx()
+            },
+        )
+    })
+})
+
+describe('the outbound lane', () => {
+    const { queue_dir } = require('../outbound/queue')
+    beforeEach(() => fs.promises.mkdir(queue_dir, { recursive: true }))
+    afterEach(() => fs.promises.rm(queue_dir, { recursive: true, force: true }))
+
+    it('is registered with no owner', () => {
+        assert.deepEqual(plugins.registered_lanes.outbound, { owner: null, exclusive: false })
+    })
+
+    it('goes to outbound with the laned recipients, on an inbound message', () => {
+        const o = rcpt('a@example.net', 'outbound')
+        const n = rcpt('b@example.com')
+        assert.deepEqual(lanes.shares({ rcpt_to: [o, n] }, false), [
+            { kind: 'discard', rcpts: [] },
+            { kind: 'inbound', rcpts: [n] },
+            { kind: 'outbound', rcpts: [o] },
+        ])
+    })
+
+    it('asks every get_mx hook', (t, done) => {
+        util_hmailitem.newMockHMailItem(
+            outbound_context,
+            done,
+            { mail_recipients: [rcpt('a@domain', 'outbound')] },
+            (hmail) => {
+                assert.equal(hmail.todo.lane, 'outbound')
+                plugins.run_hooks = (hook, object, params, select) => {
+                    assert.deepEqual([hook, params, select], ['get_mx', 'domain', undefined])
+                    done()
+                }
+                hmail.get_mx()
+            },
+        )
+    })
+
+    // whatever DNS answers, reaching any of these means it was asked
+    it('falls back to DNS when no get_mx hook routes it', (t, done) => {
+        util_hmailitem.newMockHMailItem(
+            outbound_context,
+            done,
+            { mail_recipients: [rcpt('a@domain', 'outbound')] },
+            (hmail) => {
+                hmail.defer_lane = (err) => assert.fail(err)
+                hmail.found_mx = hmail.bounce = hmail.get_mx_error = () => done()
+                hmail.get_mx_respond(constants.cont)
             },
         )
     })

@@ -13,6 +13,8 @@ function lane(name) {
 
 exports.owned_by = (name) => (plugin) => plugin === name
 
+exports.routed_by_dns = (name) => !name || name === 'outbound'
+
 // A lane owner's queue hooks run only for its own exclusive lane.
 exports.owns_no_lane = (plugin) => !plugins.registered_lanes[plugin]
 
@@ -100,7 +102,7 @@ logger.add_log_methods(RouteCheck)
 exports.unrouted = async (transaction, rcpts) => {
     const groups = new Map()
     for (const rcpt of rcpts) {
-        if (!rcpt.lane) continue
+        if (exports.routed_by_dns(rcpt.lane)) continue
         const key = exports.delivery_key(rcpt)
         if (!groups.has(key)) groups.set(key, [])
         groups.get(key).push(rcpt)

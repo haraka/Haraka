@@ -2,11 +2,12 @@
 
 A recipient's lane names the plugin that decides where the message goes for that recipient. Plugins accept recipients one at a time, at RCPT; the lane keeps that plugin's claim on the recipient, so a message whose recipients belong in different places reaches each of them.
 
-There are three kinds:
+There are four kinds:
 
 - a **delivery lane** (the default): Haraka queues the message for the recipient(s), the plugin's `get_mx` gives the next hop, and outbound delivers it
 - an **exclusive lane**: the plugin delivers the message once for all recipients; Haraka does not queue
 - **discard**, built in: the recipient is accepted and dropped
+- **outbound**, built in: Haraka queues the message for the recipient(s), and outbound delivers it to the MX
 
 ## Lane owners
 
@@ -55,7 +56,7 @@ It asks at two moments:
 - **At the end of DATA, before the final reply**, once for each lane, key and domain. If any owner answers anything but `OK`, the reply is 451 for the whole message: the client keeps it and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
 - **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
-Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
+Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, and those in the `outbound` lane, run every `get_mx` hook as before, then DNS.
 
 ## Exclusive lanes
 
@@ -78,6 +79,17 @@ next(OK)
 
 The recipient is accepted and never delivered. Other recipients of the message are delivered as usual, even in an exclusive lane.
 
+## Outbound
+
+A plugin sends a recipient to its MX by naming the `outbound` lane as it answers `OK`:
+
+```js
+rcpt.lane = 'outbound'
+next(OK)
+```
+
+The recipient is routed like a relayed one: every `get_mx` hook, then DNS, on each delivery attempt. Haraka doesn't ask for its route at the end of DATA. Unlike a relayed recipient, it reaches outbound from an inbound message too, so name it only for an address the plugin vouches for, such as an alias target the admin configured.
+
 ## Queue hooks
 
 A lane owner's `queue` and `queue_outbound` hooks run only for its own exclusive lane, so the owner of a delivery lane needs none. Plugins that own no lane, such as `qmail-queue`, `quarantine` or a RabbitMQ queue, take recipients that have no lane, as they always have.
@@ -89,7 +101,7 @@ At the end of DATA, Haraka splits the recipients into shares and handles them in
 1. recipients in `discard` are dropped
 2. an exclusive lane takes every other recipient, and that's the end of it
 3. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying) of plugins that own no lane. A relayed recipient that none of them takes joins the outbound share.
-4. delivery lanes go to outbound, once each lane owner has given a route
+4. delivery lanes and the `outbound` lane go to outbound, once each lane owner has given a route
 
 When no recipient has a lane, only step 3 runs, as before lanes.
 
