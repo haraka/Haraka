@@ -80,11 +80,13 @@ The recipient is routed like a relayed one: the `get_mx` hooks of plugins that o
 
 ## The queue step
 
-At the end of DATA:
+At the end of DATA, recipients in `discard` are removed from `transaction.rcpt_to`. Then:
 
-1. Recipients in `discard` are removed from `transaction.rcpt_to`. If none are left, the client gets 250.
-2. The `queue` hooks run (`queue_outbound` for a relaying client), as they did before lanes. A plugin that takes the message, such as `qmail-queue`, `smtp_forward` or `quarantine`, takes every recipient, whatever its lane.
-3. When no hook takes it, the message goes to outbound if the client is relaying or every recipient has a lane. Haraka first asks each lane's owner for a route (see [Delivery lanes](#delivery-lanes)). Otherwise the client gets 451, as before lanes.
+- **No recipient is left**: the client gets 250.
+- **A `queue` hook takes the message** (`queue_outbound` for a relaying client), such as `qmail-queue`, `smtp_forward` or `quarantine`: it gets every recipient, whatever its lane, and the client gets its reply.
+- **A `queue` hook refuses the message**: the client gets its reply.
+- **No hook takes it, and the client is relaying or every recipient has a lane**: Haraka asks each lane's owner for a route (see [Delivery lanes](#delivery-lanes)) and queues the message to outbound. If an owner has no route, the client gets 451.
+- **No hook takes it, the client isn't relaying, and a recipient has no lane**: the client gets 451, as before lanes.
 
 A lane owner needs no `queue` hook: its recipients reach outbound when no other plugin takes the message.
 
