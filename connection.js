@@ -1905,7 +1905,8 @@ class Connection {
         if (!this.lane_queue_is_current()) return
         if (unrouted) {
             this.logwarn(unrouted)
-            return this.queue_share_respond(constants.denysoft, unrouted)
+            // CONT ends in 451, a local error; DENYSOFT would answer 450, which RFC 5321 keeps for policy
+            return this.queue_shares_done(constants.cont, unrouted)
         }
         outbound.send_trans_email(this.transaction, (retval, msg) => {
             this.queue_share_respond(retval, msg)

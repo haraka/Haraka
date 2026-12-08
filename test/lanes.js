@@ -371,7 +371,7 @@ describe('connection', () => {
             stub_queue_hooks({ 'get_mx:dovecot': constants.cont })
             await queue()
             assert.deepEqual(calls.outbound, [])
-            assert.equal(calls.respond.at(-1).code, 450)
+            assert.equal(calls.respond.at(-1).code, 451)
             assert.match(calls.respond.at(-1).msg, /^Lane dovecot has no route for example.com/)
         })
 
@@ -395,6 +395,7 @@ describe('connection', () => {
             }
             await queue()
             assert.deepEqual(calls.outbound, [])
+            assert.equal(calls.respond.at(-1).code, 451)
             assert.match(calls.respond.at(-1).msg, /^Route check failed/)
         })
 

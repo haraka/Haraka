@@ -34,7 +34,7 @@ exports.assign = (transaction, rcpt, accepted_by) => {
         return reason
     }
 
-    // SMTP has one reply to DATA, so a lane that delivers in the session can't share it.
+    // SMTP gives a message one final reply, so a lane that delivers in the session can't share it.
     // discard delivers nothing, so it shares with anything.
     for (const other of transaction.rcpt_to) {
         if (other === rcpt || !other.lane || other.lane === rcpt.lane) continue

@@ -5,7 +5,7 @@ A recipient's lane names the plugin that decides where the message goes for that
 There are three kinds:
 
 - a **delivery lane** (the default): Haraka queues the message for the recipient(s), the plugin's `get_mx` gives the next hop, and outbound delivers it
-- an **exclusive lane**: the plugins delivers the message once for all recipients; Haraka does not queue
+- an **exclusive lane**: the plugin delivers the message once for all recipients; Haraka does not queue
 - **discard**, built in: the recipient is accepted and dropped
 
 ## Lane owners
@@ -48,9 +48,11 @@ exports.get_mx = function (next, hmail, domain) {
 }
 ```
 
+The first line matters: the owner's `get_mx` also runs, with every other `get_mx` hook, for recipients that have no lane. Without it, the owner would send mail for any domain to its own hop.
+
 It asks at two moments:
 
-- **Before it replies to DATA**, once for each lane, key and domain. If the owner answers anything but `OK`, or no plugin owns the lane, the client gets 450 and keeps the message, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
+- **At the end of DATA, before the final reply**, once for each lane, key and domain. If any owner answers anything but `OK`, the reply is 451 for the whole message: the client keeps it and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
 - **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
 Recipients with no lane, including alias targets added at DATA and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
@@ -61,7 +63,7 @@ Recipients with no lane, including alias targets added at DATA and the bounces H
 this.register_lane({ exclusive: true })
 ```
 
-An exclusive lane suits a plugin that forwards the message during the SMTP session, whose reply becomes the reply to DATA. Since SMTP has only one reply to DATA, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. If a recipient would add another lane to such a message, Haraka answers 450 "Split transaction, retry soon", and the client sends that recipient again in a new transaction.
+An exclusive lane suits a plugin that forwards the message during the SMTP session, whose result becomes the final reply to the message. Since SMTP gives a message one final reply, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. If a recipient would add another lane to such a message, Haraka answers 450 "Split transaction, retry soon", and the client sends that recipient again in a new transaction.
 
 At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound` for a relaying client).
 
