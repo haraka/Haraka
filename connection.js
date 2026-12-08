@@ -1986,13 +1986,12 @@ class Connection {
             unrouted = await lanes.unrouted(this.transaction, rcpts)
         } catch (err) {
             this.logerror('route check failed', err)
-            unrouted = 'Route check failed'
+            unrouted = { retval: constants.cont, msg: 'Route check failed' }
         }
         if (!this.lane_queue_is_current()) return
         if (unrouted) {
-            this.logwarn(unrouted)
-            // CONT ends in 451, a local error; DENYSOFT would answer 450, which RFC 5321 keeps for policy
-            return this.queue_shares_done(constants.cont, unrouted)
+            this.logwarn(unrouted.msg)
+            return this.queue_shares_done(unrouted.retval, unrouted.msg)
         }
         this.queue_next_share()
     }
@@ -2032,6 +2031,11 @@ class Connection {
         if (retval === constants.cont && lq.share.kind === 'relay') {
             lq.shares.find((s) => s.kind === 'outbound').rcpts.push(...lq.share.rcpts)
             return this.queue_next_share()
+        }
+        // as relayed mail that no queue_outbound hook takes, outbound delivers it
+        if (retval === constants.cont && lq.share.kind === 'exclusive' && this.relaying) {
+            lq.shares.unshift({ kind: 'outbound', rcpts: lq.share.rcpts })
+            return this.queue_after_route_check(lq.share.rcpts)
         }
         if (retval !== constants.ok) return this.queue_shares_done(retval, msg)
         this.queue_next_share()

@@ -180,7 +180,8 @@ describe('lanes.unrouted', () => {
                 domain,
                 check.todo.rcpt_to.map(String),
             ])
-            check.get_mx_respond(check.todo.lane_key === 'none' ? constants.cont : constants.ok)
+            const answers = { none: constants.cont, refused: constants.deny }
+            check.get_mx_respond(answers[check.todo.lane_key] ?? constants.ok)
         }
     })
 
@@ -201,11 +202,22 @@ describe('lanes.unrouted', () => {
 
     it('names the first lane its owner has no route for', async () => {
         const rcpts = [rcpt('a@example.com', 'dovecot', 'none')]
-        assert.equal(await lanes.unrouted(txn, rcpts), 'Lane dovecot has no route for example.com')
+        assert.deepEqual(await lanes.unrouted(txn, rcpts), {
+            retval: constants.cont,
+            msg: 'Lane dovecot has no route for example.com',
+        })
+    })
+
+    it("refuses the message when the owner's get_mx denies it", async () => {
+        const rcpts = [rcpt('a@example.com', 'dovecot', 'refused')]
+        assert.equal((await lanes.unrouted(txn, rcpts)).retval, constants.deny)
     })
 
     it('names a lane no plugin owns, without asking', async () => {
-        assert.equal(await lanes.unrouted(txn, [rcpt('a@example.com', 'gone')]), 'No plugin owns lane gone')
+        assert.deepEqual(await lanes.unrouted(txn, [rcpt('a@example.com', 'gone')]), {
+            retval: constants.cont,
+            msg: 'No plugin owns lane gone',
+        })
         assert.deepEqual(asked, [])
     })
 })
@@ -437,6 +449,44 @@ describe('connection', () => {
             await queue()
             assert.deepEqual(calls.outbound, [])
             assert.deepEqual(calls.respond, [])
+        })
+
+        it("refuses a message whose lane owner's get_mx denies it, before queueing it", async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'))
+            stub_queue_hooks({ 'get_mx:dovecot': constants.deny })
+            await queue()
+            assert.deepEqual(calls.outbound, [])
+            assert.equal(calls.respond.at(-1).code, 550)
+        })
+
+        it("sends a relayed exclusive lane its owner's queue_outbound doesn't take to outbound", async () => {
+            conn.relaying = true
+            conn.transaction.rcpt_to.push(rcpt('a@fwd.test', 'smtp_forward'), rcpt('d@example.net'))
+            stub_queue_hooks({ 'queue_outbound:smtp_forward': constants.cont })
+            await queue()
+            assert.deepEqual(
+                calls.hooks.filter((h) => h.hook !== 'queue_ok').map((h) => `${h.hook}:${h.only}`),
+                ['queue_outbound:smtp_forward', 'get_mx:smtp_forward'],
+            )
+            assert.deepEqual(calls.outbound, [['<a@fwd.test>', '<d@example.net>']])
+            assert.equal(calls.respond.at(-1).code, 250)
+        })
+
+        it('defers a relayed exclusive lane its owner neither takes nor routes', async () => {
+            conn.relaying = true
+            conn.transaction.rcpt_to.push(rcpt('a@fwd.test', 'smtp_forward'))
+            stub_queue_hooks({ 'queue_outbound:smtp_forward': constants.cont, 'get_mx:smtp_forward': constants.cont })
+            await queue()
+            assert.deepEqual(calls.outbound, [])
+            assert.equal(calls.respond.at(-1).code, 451)
+        })
+
+        it("defers an inbound exclusive lane its owner's queue hook doesn't take", async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@fwd.test', 'smtp_forward'))
+            stub_queue_hooks({ 'queue:smtp_forward': constants.cont })
+            await queue()
+            assert.deepEqual(calls.outbound, [])
+            assert.equal(calls.respond.at(-1).code, 451)
         })
 
         it('defers when the route check throws', async () => {

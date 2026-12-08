@@ -1,6 +1,6 @@
 // Routing lanes: the plugin that decides where each recipient goes. See docs/Routing-Lanes.md.
 
-import { OK } from '@haraka/constants'
+import { CONT, DENY, OK } from '@haraka/constants'
 import Notes from '@haraka/notes'
 
 import logger from './logger.js'
@@ -101,7 +101,9 @@ class RouteCheck {
 logger.add_log_methods(RouteCheck)
 
 // Asked before the client gets 250, so a lane its owner can't route is deferred by the
-// sender instead of sitting in our queue until it bounces.
+// sender instead of sitting in our queue until it bounces. An owner's DENY, which would
+// bounce at delivery, refuses the message now. CONT replies 451, a local error; DENYSOFT
+// would answer 450, which RFC 5321 keeps for policy.
 export const unrouted = async (transaction, rcpts) => {
   const groups = new Map()
   for (const rcpt of rcpts) {
@@ -113,8 +115,10 @@ export const unrouted = async (transaction, rcpts) => {
 
   for (const group of groups.values()) {
     const { lane: name, host } = group[0]
-    if (!lane(name)?.owner) return `No plugin owns lane ${name}`
+    if (!lane(name)?.owner) return { retval: CONT, msg: `No plugin owns lane ${name}` }
     const retval = await new RouteCheck(transaction, group).run()
-    if (retval !== OK) return `Lane ${name} has no route for ${host}`
+    if (retval === OK) continue
+    const msg = `Lane ${name} has no route for ${host}`
+    return { retval: retval === DENY ? DENY : CONT, msg }
   }
 }
