@@ -4,8 +4,8 @@ A recipient's lane names the plugin that decides where the message goes for that
 
 There are three kinds:
 
-- a **delivery lane** (the default): Haraka queues the message for the recipient, the owner's `get_mx` gives the next hop, and outbound delivers to it
-- an **exclusive lane**: the owner takes the whole message at the end of DATA and delivers it itself; Haraka queues none of it
+- a **delivery lane** (the default): Haraka queues the message for the recipient(s), the plugin's `get_mx` gives the next hop, and outbound delivers it
+- an **exclusive lane**: the plugins delivers the message once for all recipients; Haraka does not queue
 - **discard**, built in: the recipient is accepted and dropped
 
 ## Lane owners
@@ -20,20 +20,20 @@ exports.register = function () {
 }
 ```
 
-When a lane owner answers `OK` in its `rcpt` hook, Haraka puts the recipient in that plugin's lane (`rcpt.lane`, named after the plugin). A plugin that owns no lane, such as `rcpt_to.in_host_list`, accepts without setting one.
+When a plugin answers `OK` on its `rcpt` hook, Haraka tags the recipient with that plugin's lane (`rcpt.lane`). A plugin with no lane, such as `rcpt_to.in_host_list`, accepts without setting one.
 
-As it answers `OK`, and only then, a plugin may:
+When it answers `OK`, a plugin may:
 
 - name another lane: `rcpt.lane = 'discard'`
-- add a key that only its own `get_mx` reads: `rcpt.lane_key = entry.id`
+- add a key that its `get_mx` later reads: `rcpt.lane_key = entry.id`
 
-The key is saved in the queue file. Make it a token the owner looks up, never a host or a credential, so a config change reaches mail already queued.
+Make the key a token the plugin looks up, never a host or a credential, so a config change reaches mail already queued.
 
 A recipient accepted only because the client is relaying has no lane.
 
 If a plugin names a lane that isn't registered, for example because its owner isn't loaded, Haraka answers 450 and the client tries that recipient again later.
 
-As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane owner, `OK` also promises a route: its `get_mx` is the only one asked where to deliver that recipient.
+As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane owner, `OK` promises a route: its `get_mx` is the only one asked where to deliver that recipient.
 
 ## Delivery lanes
 
