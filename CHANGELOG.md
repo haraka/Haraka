@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- feat: connection.expand_rcpt checks every alias target
+- feat: rcpt OK with Address targets checks each
 
 ### [3.5.2] - 2026-12-07
 

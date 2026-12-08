@@ -12,7 +12,7 @@ const Server = require('../server')
 
 const addr = (a) => new Address(`<${a}>`)
 
-describe('expand_rcpt', () => {
+describe('rcpt answered OK with targets', () => {
     let conn
     let replies
     let saved_run_hooks
@@ -44,10 +44,7 @@ describe('expand_rcpt', () => {
             if (hook === 'rcpt_ok') return object.rcpt_ok_respond(constants.cont)
             if (hook !== 'rcpt') return
             const route = routes[params[0].address] ?? [constants.ok]
-            if (route[0] instanceof Address) {
-                object.expand_rcpt(route)
-                return object.rcpt_respond(constants.ok)
-            }
+            if (typeof route[0] === 'object') return object.rcpt_respond(constants.ok, route)
             object.rcpt_respond(...route)
         }
     })
@@ -139,9 +136,24 @@ describe('expand_rcpt', () => {
         assert.deepEqual(rcpt_to(), [])
     })
 
-    it('takes only a non-empty array of Address', () => {
-        assert.throws(() => conn.expand_rcpt([]), TypeError)
-        assert.throws(() => conn.expand_rcpt(['a@example.com']), TypeError)
-        assert.throws(() => conn.expand_rcpt(addr('a@example.com')), TypeError)
+    it('takes an Address from another copy of the class', () => {
+        class OtherAddress {
+            constructor(fields) {
+                Object.assign(this, fields)
+            }
+        }
+        routes['list@example.com'] = [new OtherAddress(addr('a@example.com').toJSON())]
+        assert.equal(rcpt('list@example.com').code, 250)
+        assert.ok(conn.transaction.rcpt_to[0] instanceof Address)
+        assert.deepEqual(rcpt_to(), ['a@example.com'])
+    })
+
+    it('keeps an array of strings as the reply text', () => {
+        plugins.run_hooks = ((inner) => (hook, object, params) => {
+            if (hook !== 'rcpt') return inner(hook, object, params)
+            object.rcpt_respond(constants.ok, ['first line', 'second line'])
+        })(plugins.run_hooks)
+        assert.deepEqual(rcpt('a@example.com'), { code: 250, msg: ['first line', 'second line'] })
+        assert.deepEqual(rcpt_to(), ['a@example.com'])
     })
 })

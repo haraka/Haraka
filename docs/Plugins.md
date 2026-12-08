@@ -188,14 +188,13 @@ After a _rcpt_ plugin calls `next(OK)`, the _rcpt_ok_ hook is run.
 
 If a plugin prior to the _rcpt_ hook sets **connection.relaying = true**, then it is not necessary for a rcpt plugin to call `next(OK)`.
 
-A plugin that expands a recipient, such as an alias or a list, calls `connection.expand_rcpt(targets)` and answers `next(OK)`:
+A plugin that expands a recipient, such as an alias or a list, answers `OK` with the targets, an array of `Address`:
 
 ```js
 exports.hook_rcpt = function (next, connection, [rcpt]) {
   const targets = lookup(rcpt)
   if (!targets) return next()
-  connection.expand_rcpt(targets.map((t) => new Address(t)))
-  next(OK)
+  next(OK, targets.map((t) => new Address(t)))
 }
 ```
 

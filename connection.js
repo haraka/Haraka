@@ -1204,6 +1204,7 @@ class Connection {
         }
     }
     rcpt_respond(retval, msg) {
+        const targets = retval === constants.ok ? as_targets(msg) : undefined
         if (retval === constants.cont && this.relaying) {
             retval = constants.ok
         }
@@ -1215,9 +1216,7 @@ class Connection {
             return
         }
 
-        const targets = this.rcpt_targets
-        this.rcpt_targets = null
-        if (retval === constants.ok && targets) return this.rcpt_expand(targets)
+        if (targets) return this.rcpt_expand(targets)
 
         if (this.rcpt_group) {
             const target = this.transaction.rcpt_to.at(-1)
@@ -1278,14 +1277,6 @@ class Connection {
                 })
             }
         }
-    }
-    // A rcpt hook calls this, then answers OK, to accept the recipient as these
-    // targets instead. Each target runs every rcpt hook; all must be accepted.
-    expand_rcpt(targets) {
-        if (!Array.isArray(targets) || !targets.length || !targets.every((t) => t instanceof Address)) {
-            throw new TypeError('expand_rcpt takes a non-empty array of Address')
-        }
-        this.rcpt_targets = targets
     }
     rcpt_expand(targets) {
         const rcpt_to = this.transaction.rcpt_to
@@ -1632,7 +1623,6 @@ class Connection {
 
         this.transaction.rcpt_to.push(recip)
         this.rcpt_group = null
-        this.rcpt_targets = null
         this.rcpt_params = params
         plugins.run_hooks('rcpt', this, [recip, params])
     }
@@ -2116,6 +2106,14 @@ class Connection {
             this.reset_transaction(() => this.resume())
         })
     }
+}
+
+// next(OK, [Address, ...]) from a rcpt hook accepts the recipient as those targets.
+// A plugin's Address can be another copy of the class (ESM vs CJS), so match the shape.
+function as_targets(msg) {
+    if (!Array.isArray(msg) || !msg.length) return
+    if (!msg.every((a) => typeof a?.original === 'string' && typeof a.host === 'string')) return
+    return msg.map((a) => (a instanceof Address ? a : new Address(a)))
 }
 
 exports.Connection = Connection
