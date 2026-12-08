@@ -17,7 +17,7 @@ const ResultStore = require('haraka-results')
 // Haraka libs
 const logger = require('./logger')
 const trans = require('./transaction')
-const lanes = require('./lanes')
+const lanes = require('./lanes.mjs')
 const plugins = require('./plugins')
 const rfc1869 = utils.rfc1869
 const outbound = require('./outbound')

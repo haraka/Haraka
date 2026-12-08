@@ -7,7 +7,7 @@ const fs = require('node:fs')
 const constants = require('@haraka/constants')
 const { Address } = require('@haraka/email-address')
 
-const lanes = require('../lanes')
+const lanes = require('../lanes.mjs')
 const plugins = require('../plugins')
 const connection = require('../connection')
 const outbound = require('../outbound')

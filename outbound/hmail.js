@@ -19,7 +19,7 @@ const Notes = require('@haraka/notes')
 const utils = require('@haraka/utils')
 
 const logger = require('../logger')
-const lanes = require('../lanes')
+const lanes = require('../lanes.mjs')
 const plugins = require('../plugins')
 const { is_oversized_reply } = require('../smtp_client')
 

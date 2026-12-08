@@ -10,7 +10,7 @@ const net_utils = require('@haraka/net-utils')
 const utils = require('@haraka/utils')
 const ResultStore = require('haraka-results')
 
-const lanes = require('../lanes')
+const lanes = require('../lanes.mjs')
 const logger = require('../logger')
 const trans = require('../transaction')
 const plugins = require('../plugins')
