@@ -1577,6 +1577,14 @@ class Connection {
             return this.respond(501, msg)
         }
 
+        // The parser accepts a bare <postmaster>, which RFC 5321 §4.1.1.3 allows only
+        // in RCPT TO; a reverse-path (§4.1.2) must be <> or carry a domain.
+        if (!from.isNull() && !from.host) {
+            const msg = `Invalid MAIL FROM address ${utils.sanitize(from_raw)}: a domain is required`
+            this.lognotice(msg)
+            return this.respond(501, msg)
+        }
+
         // Get rest of key=value pairs
         const params = {}
         for (const param of results) {
