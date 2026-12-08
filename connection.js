@@ -742,10 +742,6 @@ class Connection {
         return `${this.uuid}.${this.tran_count}`
     }
     reset_transaction(cb) {
-        if (this.lane_queue_is_current()) {
-            this.transaction.rcpt_to = this.lane_queue.rcpt_to
-            this.lane_queue = null
-        }
         this.results.add(
             { name: 'reset' },
             {
@@ -1968,104 +1964,65 @@ class Connection {
                 })
                 break
             default:
-                this.queue_by_lane()
+                this.queue_message()
         }
     }
-    queue_by_lane() {
-        const shares = lanes.shares(this.transaction, this.relaying)
-        if (!shares) return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
-
-        this.lane_queue = { shares, transaction: this.transaction, rcpt_to: this.transaction.rcpt_to }
-        const laned = shares.find((s) => s.kind === 'outbound')?.rcpts
-        if (!laned?.length) return this.queue_next_share()
-        this.queue_after_route_check(laned)
+    queue_message() {
+        const discarded = lanes.drop_discarded(this.transaction)
+        if (discarded.length) this.loginfo('discarded', { rcpts: discarded.join(', ') })
+        if (!this.transaction.rcpt_to.length) return this.queue_respond(constants.ok)
+        plugins.run_hooks(this.relaying ? 'queue_outbound' : 'queue', this)
     }
-    // before any share is queued, so a 451 for an unroutable lane doesn't make the
-    // client's retry deliver the other shares twice
-    async queue_after_route_check(rcpts) {
-        let unrouted
-        try {
-            unrouted = await lanes.unrouted(this.transaction, rcpts)
-        } catch (err) {
-            this.logerror('route check failed', err)
-            unrouted = 'Route check failed'
+    async queue_to_outbound(fallback_msg) {
+        const txn = this.transaction
+        if (txn.rcpt_to.some((r) => r.lane)) {
+            let unrouted
+            try {
+                unrouted = await lanes.unrouted(txn, txn.rcpt_to)
+            } catch (err) {
+                this.logerror('route check failed', err)
+                unrouted = 'Route check failed'
+            }
+            if (this.transaction !== txn) return
+            if (unrouted) {
+                this.logwarn(unrouted)
+                // 451 is a local error; RFC 5321 keeps 450 for policy
+                return this.queue_tempfail('Local error, try later')
+            }
         }
-        if (!this.lane_queue_is_current()) return
-        if (unrouted) {
-            this.logwarn(unrouted)
-            // CONT replies 451, a local error; DENYSOFT would answer 450, which RFC 5321 keeps for policy
-            return this.queue_shares_done(constants.cont, 'Local error, try later')
-        }
-        this.queue_next_share()
+        outbound.send_trans_email(txn, (retval, msg) => {
+            if (!msg) msg = this.queue_msg(retval, fallback_msg)
+            switch (retval) {
+                case constants.ok:
+                    plugins.run_hooks('queue_ok', this, msg)
+                    break
+                case constants.deny:
+                    this.respond(550, msg, () => {
+                        this.msg_count.reject++
+                        this.transaction.msg_status = 'rejected'
+                        this.reset_transaction(() => {
+                            this.resume()
+                        })
+                    })
+                    break
+                default:
+                    this.logerror(`Unrecognized response from outbound layer: ${retval} : ${msg}`)
+                    this.respond(550, msg || 'Internal Server Error', () => {
+                        this.msg_count.reject++
+                        this.transaction.msg_status = 'rejected'
+                        this.reset_transaction(() => {
+                            this.resume()
+                        })
+                    })
+            }
+        })
     }
-    queue_hook() {
-        return this.relaying ? 'queue_outbound' : 'queue'
-    }
-    queue_next_share() {
-        const lq = this.lane_queue
-        const share = lq.shares.shift()
-        if (!share) return this.queue_shares_done(constants.ok, lq.reply)
-        if (!share.rcpts.length) return this.queue_next_share()
-
-        lq.share = share
-        this.transaction.rcpt_to = share.rcpts
-        switch (share.kind) {
-            case 'discard':
-                this.loginfo('discarded', { rcpts: share.rcpts.join(', ') })
-                return this.queue_share_respond(constants.ok)
-            case 'exclusive':
-                return plugins.run_hooks(this.queue_hook(), this, null, lanes.owner_or_no_lane(share.lane))
-            case 'inbound':
-            case 'relay':
-                return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
-            case 'outbound':
-                return outbound.send_trans_email(this.transaction, (retval, msg) => {
-                    this.queue_share_respond(retval, msg)
-                })
-        }
-    }
-    // a disconnect resets the transaction while a share is still out
-    lane_queue_is_current() {
-        return !!this.lane_queue && this.lane_queue.transaction === this.transaction
-    }
-    queue_share_respond(retval, msg) {
-        if (!this.lane_queue_is_current()) return
-        const lq = this.lane_queue
-        if (retval === constants.cont && lq.share.kind === 'relay') {
-            lq.shares.push({ kind: 'outbound', rcpts: lq.share.rcpts })
-            return this.queue_next_share()
-        }
-        // as relayed mail that no queue_outbound hook takes, outbound delivers it
-        if (retval === constants.cont && lq.share.kind === 'exclusive' && this.relaying) {
-            lq.shares.unshift({ kind: 'outbound', rcpts: lq.share.rcpts })
-            return this.queue_after_route_check(lq.share.rcpts)
-        }
-        if (retval === constants.ok) {
-            if (lq.share.kind !== 'discard') lq.delivered = true
-            if (lq.share.kind !== 'discard' && lq.share.kind !== 'outbound') lq.reply = msg
-            return this.queue_next_share()
-        }
-        const denied = retval === constants.deny || retval === constants.denydisconnect
-        // A retry would deliver the shares already taken again, so the client gets 250 and
-        // this share's recipients bounce. Outbound sends the bounces, so it can't bounce itself.
-        // A DENY is a policy refusal: its 550 goes to the client, as a bounce to a forged sender
-        // is backscatter.
-        if (lq.delivered && lq.share.kind !== 'outbound' && !denied) {
-            const reason = this.queue_msg(retval, msg) || 'Queuing declined'
-            this.logwarn('bouncing a share that failed after another was queued', {
-                rcpts: lq.share.rcpts.join(', '),
-                reason,
-            })
-            lanes.to_bounce(lq.share.rcpts, reason)
-            lq.shares.push({ kind: 'outbound', rcpts: lq.share.rcpts })
-            return this.queue_next_share()
-        }
-        this.queue_shares_done(retval, msg)
-    }
-    queue_shares_done(retval, msg) {
-        this.transaction.rcpt_to = this.lane_queue.rcpt_to
-        this.lane_queue = null
-        this.queue_respond(retval, msg)
+    queue_tempfail(msg) {
+        this.respond(451, msg, () => {
+            this.msg_count.tempfail++
+            this.transaction.msg_status = 'deferred'
+            this.reset_transaction(() => this.resume())
+        })
     }
     max_data_exceeded_respond(retval) {
         // TODO: Maybe figure out what to do with other return codes
@@ -2117,7 +2074,6 @@ class Connection {
     }
     queue_outbound_respond(retval, msg) {
         if (this.remote.closed) return
-        if (this.lane_queue) return this.queue_share_respond(retval, msg)
         msg = this.queue_msg(retval, msg) || 'Message Queued'
         this.store_queue_result(retval, msg)
         msg = `${msg} (${this.transaction.uuid})`
@@ -2160,38 +2116,11 @@ class Connection {
                 })
                 break
             default:
-                outbound.send_trans_email(this.transaction, (retval2, msg2) => {
-                    if (!msg2) msg2 = this.queue_msg(retval2, msg)
-                    switch (retval2) {
-                        case constants.ok:
-                            if (!msg2) msg2 = this.queue_msg(retval2, msg2)
-                            plugins.run_hooks('queue_ok', this, msg2)
-                            break
-                        case constants.deny:
-                            if (!msg2) msg2 = this.queue_msg(retval2, msg2)
-                            this.respond(550, msg2, () => {
-                                this.msg_count.reject++
-                                this.transaction.msg_status = 'rejected'
-                                this.reset_transaction(() => {
-                                    this.resume()
-                                })
-                            })
-                            break
-                        default:
-                            this.logerror(`Unrecognized response from outbound layer: ${retval2} : ${msg2}`)
-                            this.respond(550, msg2 || 'Internal Server Error', () => {
-                                this.msg_count.reject++
-                                this.transaction.msg_status = 'rejected'
-                                this.reset_transaction(() => {
-                                    this.resume()
-                                })
-                            })
-                    }
-                })
+                this.queue_to_outbound(msg)
         }
     }
     queue_respond(retval, msg) {
-        if (this.lane_queue) return this.queue_share_respond(retval, msg)
+        if (retval === constants.cont && lanes.every_laned(this.transaction.rcpt_to)) return this.queue_to_outbound()
         msg = this.queue_msg(retval, msg)
         this.store_queue_result(retval, msg)
         msg = `${msg} (${this.transaction.uuid})`
@@ -2235,13 +2164,7 @@ class Connection {
                 })
                 break
             default:
-                if (!msg) msg = 'Queuing declined or disabled, try later'
-                this.respond(451, msg, () => {
-                    this.msg_count.tempfail++
-                    this.transaction.msg_status = 'deferred'
-                    this.reset_transaction(() => this.resume())
-                })
-                break
+                this.queue_tempfail(msg || 'Queuing declined or disabled, try later')
         }
     }
     queue_ok_respond(retval, msg, params) {

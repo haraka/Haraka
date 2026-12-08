@@ -14,23 +14,8 @@ export const owned_by = (name) => (plugin) => plugin === name
 
 export const routed_by_dns = (name) => !name || name === 'outbound'
 
-// A lane owner's get_mx and queue hooks run only for its own lane.
+// A lane owner's get_mx runs only for its own lane.
 export const owns_no_lane = (plugin) => !plugins.registered_lanes[plugin]
-
-// In the session, an exclusive lane's message runs the hooks of plugins that own no lane
-// too, so checks (karma) and signers (dkim) see it, as they did before lanes.
-export const owner_or_no_lane = (name) => (plugin) => plugin === name || owns_no_lane(plugin)
-
-// Not registered, so no plugin can name it: core puts the recipients of a share that failed
-// after another share took the message here, and outbound bounces them with the reason.
-const BOUNCE = 'bounce'
-export const to_bounce = (rcpts, reason) => {
-  for (const rcpt of rcpts) {
-    rcpt.lane = BOUNCE
-    rcpt.lane_key = reason
-  }
-}
-export const is_bounce = (name) => name === BOUNCE
 
 function forget(rcpt) {
   delete rcpt.lane
@@ -62,29 +47,15 @@ export const assign = (rcpt, accepted_by, { lane: named, key } = {}) => {
   }
 }
 
-export const shares = (transaction, relaying) => {
-  const { rcpt_to } = transaction
-  if (!rcpt_to.some((r) => r.lane)) return
-
-  const discard = rcpt_to.filter((r) => r.lane === 'discard')
-  const kept = rcpt_to.filter((r) => r.lane !== 'discard')
-  const shares = [{ kind: 'discard', rcpts: discard }]
-
-  // SMTP gives a message one final reply, so an exclusive lane delivers in the session only
-  // when the message has no other lane. Sharing one, it is queued like a delivery lane.
-  const named = new Set(kept.map((r) => r.lane).filter(Boolean))
-  const [only] = named
-  if (named.size === 1 && lane(only)?.exclusive) {
-    shares.push({ kind: 'exclusive', lane: only, rcpts: kept })
-    return shares
-  }
-
-  // Outbound first: if its queue write fails, nothing is taken yet and the client can retry.
-  // A hook share that fails after it bounces its recipients through outbound.
-  shares.push({ kind: 'outbound', rcpts: kept.filter((r) => r.lane) })
-  shares.push({ kind: relaying ? 'relay' : 'inbound', rcpts: kept.filter((r) => !r.lane) })
-  return shares
+export const drop_discarded = (transaction) => {
+  const discarded = transaction.rcpt_to.filter((r) => r.lane === 'discard')
+  if (discarded.length) transaction.rcpt_to = transaction.rcpt_to.filter((r) => r.lane !== 'discard')
+  return discarded
 }
+
+// Inbound mail that no queue hook takes goes to outbound only when a lane routes every
+// recipient: DNS would route a local recipient without one back to this host.
+export const every_laned = (rcpts) => !!rcpts?.length && rcpts.every((r) => r.lane)
 
 // outbound groups recipients by lane, key and domain, so a queue file has one lane
 export const delivery_key = (rcpt) => JSON.stringify([rcpt.lane ?? null, rcpt.lane_key ?? null, rcpt.host])

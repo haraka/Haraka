@@ -16,8 +16,8 @@ const logger = require('./logger')
 exports.registered_hooks = {}
 exports.registered_plugins = {}
 exports.registered_lanes = Object.assign(Object.create(null), {
-    discard: { owner: null, exclusive: false },
-    outbound: { owner: null, exclusive: false },
+    discard: { owner: null },
+    outbound: { owner: null },
 })
 exports.plugin_list = []
 
@@ -128,9 +128,9 @@ class Plugin {
         plugins.logdebug(`registered hook ${hook_name} to ${this.name}.${method_name} priority ${priority}`)
     }
 
-    register_lane({ exclusive = false } = {}) {
-        exports.registered_lanes[this.name] = { owner: this.name, exclusive }
-        plugins.logdebug(`registered lane ${this.name}${exclusive ? ' (exclusive)' : ''}`)
+    register_lane() {
+        exports.registered_lanes[this.name] = { owner: this.name }
+        plugins.logdebug(`registered lane ${this.name}`)
     }
 
     register() {} // noop
