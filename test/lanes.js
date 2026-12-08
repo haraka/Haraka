@@ -480,3 +480,69 @@ describe('outbound', () => {
         )
     })
 })
+
+describe('alias targets', () => {
+    let conn
+    let replies
+
+    function register(name, hook_rcpt, lane_opts) {
+        const p = new plugins.Plugin(name)
+        if (lane_opts) p.register_lane(lane_opts)
+        p.hook_rcpt = hook_rcpt
+        plugins.registered_plugins[name] = p
+        ;(plugins.registered_hooks.rcpt ??= []).push({ plugin: name, method: 'hook_rcpt' })
+    }
+
+    function send(to) {
+        conn.cmd_rcpt(`TO:<${to}>`)
+        return replies.at(-1).code
+    }
+
+    beforeEach(() => {
+        const aliases = {
+            'tap@example.com': ['a@example.com', 'b@fwd.test'],
+            'pair@example.com': ['a@example.com', 'c@example.com'],
+        }
+        register('test_aliases', (next, connection, [r]) => {
+            const targets = aliases[r.address]
+            if (!targets) return next()
+            next(
+                constants.ok,
+                targets.map((t) => new Address(`<${t}>`)),
+            )
+        })
+        register('dovecot', (next, connection, [r]) => next(r.host === 'example.com' ? constants.ok : undefined), {})
+        register('smtp_forward', (next, connection, [r]) => next(r.host === 'fwd.test' ? constants.ok : undefined), {
+            exclusive: true,
+        })
+
+        conn = connection.createConnection(
+            { destroy() {}, pause() {}, resume() {} },
+            { address: () => null },
+            Server.cfg,
+        )
+        conn.init_transaction()
+        conn.transaction.mail_from = new Address('<from@example.org>')
+        replies = []
+        conn.respond = (code, msg, cb) => {
+            replies.push({ code, msg })
+            if (cb) cb()
+        }
+    })
+
+    it('puts each target in the lane of the plugin that accepts it', () => {
+        assert.equal(send('pair@example.com'), 250)
+        assert.deepEqual(
+            conn.transaction.rcpt_to.map((r) => [r.address, r.lane]),
+            [
+                ['a@example.com', 'dovecot'],
+                ['c@example.com', 'dovecot'],
+            ],
+        )
+    })
+
+    it('defers a recipient whose targets would share a message with an exclusive lane', () => {
+        assert.equal(send('tap@example.com'), 450)
+        assert.deepEqual(conn.transaction.rcpt_to, [])
+    })
+})

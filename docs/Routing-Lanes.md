@@ -20,7 +20,7 @@ exports.register = function () {
 }
 ```
 
-When a plugin answers `OK` on its `rcpt` hook, Haraka tags the recipient with that plugin's lane (`rcpt.lane`). A plugin with no lane, such as `rcpt_to.in_host_list`, accepts without setting one.
+When a plugin answers `OK` on its `rcpt` hook, Haraka tags the recipient with that plugin's lane (`rcpt.lane`). A plugin with no lane, such as `rcpt_to.in_host_list`, accepts without setting one. An alias's targets are each checked by the `rcpt` hooks (see [rcpt](Plugins.md#rcpt)), so each gets the lane of the plugin that accepts it.
 
 When it answers `OK`, a plugin may:
 
@@ -55,7 +55,7 @@ It asks at two moments:
 - **At the end of DATA, before the final reply**, once for each lane, key and domain. If any owner answers anything but `OK`, the reply is 451 for the whole message: the client keeps it and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
 - **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
-Recipients with no lane, including alias targets added at DATA and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
+Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, run every `get_mx` hook as before, then DNS.
 
 ## Exclusive lanes
 
