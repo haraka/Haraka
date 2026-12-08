@@ -247,10 +247,18 @@ class HMailItem extends events.EventEmitter {
 
     get_mx() {
         const { domain, lane } = this.todo
+        if (lanes.is_bounce(lane)) return this.bounce_failed_share(this.todo.lane_key)
         if (lanes.routed_by_dns(lane)) return plugins.run_hooks('get_mx', this, domain, lanes.owns_no_lane)
 
         if (!plugins.registered_lanes[lane]?.owner) return this.defer_lane(`No plugin owns lane ${lane}`)
         plugins.run_hooks('get_mx', this, domain, lanes.owned_by(lane))
+    }
+
+    bounce_failed_share(reason) {
+        for (const rcpt of this.todo.rcpt_to) {
+            this.extend_rcpt_with_dsn(rcpt, DSN.sys_unspecified(reason, 550))
+        }
+        this.bounce(reason)
     }
 
     // An owned lane is never routed by DNS, which could find this host or a domain its owner didn't vouch for.

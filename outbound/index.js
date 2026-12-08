@@ -111,18 +111,17 @@ exports.send_email = function (from, to, contents, next, options = {}) {
         return next(constants.deny, 'No recipients for email')
     }
 
-    // Set RCPT TO's, and parse each if it's not an Address object.
-    for (let i = 0, l = to.length; i < l; i++) {
-        if (!(to[i] instanceof Address)) {
-            try {
-                to[i] = new Address(to[i])
-            } catch (err) {
-                return next(constants.deny, `Malformed to address (${to[i]}): ${err}`)
-            }
+    // copies, so a lane on a recipient taken from a connection's rcpt_to doesn't route this email
+    const rcpt_to = []
+    for (const rcpt of to) {
+        try {
+            rcpt_to.push(new Address(rcpt))
+        } catch (err) {
+            return next(constants.deny, `Malformed to address (${rcpt}): ${err}`)
         }
     }
 
-    transaction.rcpt_to = to
+    transaction.rcpt_to = rcpt_to
 
     // Set data_lines to lines in contents
     if (typeof contents == 'string') {

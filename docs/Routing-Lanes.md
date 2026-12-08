@@ -52,7 +52,7 @@ exports.get_mx = function (next, hmail, domain) {
 
 It asks at two moments:
 
-- **At the end of DATA, before the final reply**, once for each lane, key and domain. If an owner answers `DENY`, the reply is 550 for the whole message, as the message would bounce at delivery. If it answers anything else but `OK`, the reply is 451: the client keeps the message and tries again later. Either way, nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
+- **At the end of DATA, before the final reply**, once for each lane, key and domain. If an owner answers `DENY`, the message is queued anyway and delivery bounces that lane's recipients, so the message's other recipients still get it. If it answers anything else but `OK`, or no plugin owns the lane, the reply is 451: the client keeps the message and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
 - **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
 Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, and those in the `outbound` lane, run the `get_mx` hooks of plugins that own no lane, then DNS.
@@ -63,7 +63,7 @@ Recipients with no lane, such as those a relaying client sends and the bounces H
 this.register_lane({ exclusive: true })
 ```
 
-An exclusive lane suits a plugin that forwards the message during the SMTP session, whose result becomes the final reply to the message. Since SMTP gives a message one final reply, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. At the end of DATA, Haraka runs only the owner's `queue` hooks (`queue_outbound` for a relaying client). When the owner has no `queue_outbound` hook, or it answers `CONT`, a relaying client's message goes to outbound, as other relayed mail does.
+An exclusive lane suits a plugin that forwards the message during the SMTP session, whose result becomes the final reply to the message. Since SMTP gives a message one final reply, the owner takes the whole message: every recipient except those in `discard`, including recipients without a lane. At the end of DATA, Haraka runs the `queue` hooks (`queue_outbound` for a relaying client) of the owner and of plugins that own no lane, in config order, so checks such as `karma` and signers such as `dkim` see the message. A plugin that takes messages, such as `qmail-queue`, takes this one too if it's listed before the owner. When the owner has no `queue_outbound` hook, or it answers `CONT`, a relaying client's message goes to outbound, as other relayed mail does.
 
 When the message also has recipients in another lane, such as an alias whose targets land in both, the owner can't give the final reply for them. Haraka then queues the exclusive lane's recipients to outbound, and the owner's `get_mx` routes them. So an exclusive lane's owner registers a `get_mx` too.
 
@@ -89,7 +89,9 @@ The recipient is routed like a relayed one: the `get_mx` hooks of plugins that o
 
 ## Queue hooks
 
-A lane owner's `queue` and `queue_outbound` hooks run only for its own exclusive lane, so the owner of a delivery lane needs none. Plugins that own no lane, such as `qmail-queue`, `quarantine` or a RabbitMQ queue, take recipients that have no lane, as they always have.
+A lane owner's `queue` and `queue_outbound` hooks run only for its own exclusive lane, so the owner of a delivery lane needs none. Plugins that own no lane, such as `qmail-queue`, `quarantine` or a RabbitMQ queue, take recipients that have no lane, as they always have, and also see an exclusive lane's message.
+
+Recipients that go to outbound run no `queue` hooks. A plugin that checks every message belongs in `data_post`, and one that changes it before delivery in `pre_send_trans_email`, which outbound runs for every message it queues. `dkim` signs there.
 
 ## The queue step
 
@@ -97,12 +99,14 @@ At the end of DATA, Haraka asks the owner of each lane bound for outbound for a 
 
 1. recipients in `discard` are dropped
 2. an exclusive lane that is the message's only lane takes every other recipient
-3. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying) of plugins that own no lane. A relayed recipient that none of them takes joins the outbound share.
-4. delivery lanes, the `outbound` lane and an exclusive lane that shares the message go to outbound
+3. delivery lanes, the `outbound` lane and an exclusive lane that shares the message go to outbound
+4. recipients without a lane run the `queue` hooks (inbound) or `queue_outbound` hooks (relaying) of plugins that own no lane. A relayed recipient that none of them takes goes to outbound.
 
-When no recipient has a lane, only step 3 runs, as before lanes.
+When no recipient has a lane, only step 4 runs, as before lanes.
 
-`transaction.rcpt_to` holds each share's recipients while its hooks run, and every recipient afterwards. The client gets 250 when every share succeeds. Otherwise it gets the reply of the first share that failed, and the shares after it are not tried. A share that succeeded before a later one failed is not undone, so a client that retries may deliver it twice.
+`transaction.rcpt_to` holds each share's recipients while its hooks run, and every recipient afterwards.
+
+Until a share has taken the message, a share that fails gives the client its reply and the shares after it are not tried, so the client can send the message again. Once a share has taken it, sending it again would deliver it twice. So the client gets 250, and the recipients of a share that fails later bounce to the sender.
 
 ## Notes it replaces
 

@@ -1,6 +1,6 @@
 // Routing lanes: the plugin that decides where each recipient goes. See docs/Routing-Lanes.md.
 
-import { CONT, DENY, OK } from '@haraka/constants'
+import { DENY, OK } from '@haraka/constants'
 import Notes from '@haraka/notes'
 
 import logger from './logger.js'
@@ -17,6 +17,21 @@ export const routed_by_dns = (name) => !name || name === 'outbound'
 // A lane owner's get_mx and queue hooks run only for its own lane.
 export const owns_no_lane = (plugin) => !plugins.registered_lanes[plugin]
 
+// In the session, an exclusive lane's message runs the hooks of plugins that own no lane
+// too, so checks (karma) and signers (dkim) see it, as they did before lanes.
+export const owner_or_no_lane = (name) => (plugin) => plugin === name || owns_no_lane(plugin)
+
+// Not registered, so no plugin can name it: core puts the recipients of a share that failed
+// after another share took the message here, and outbound bounces them with the reason.
+const BOUNCE = 'bounce'
+export const to_bounce = (rcpts, reason) => {
+  for (const rcpt of rcpts) {
+    rcpt.lane = BOUNCE
+    rcpt.lane_key = reason
+  }
+}
+export const is_bounce = (name) => name === BOUNCE
+
 function forget(rcpt) {
   delete rcpt.lane
   delete rcpt.lane_key
@@ -27,7 +42,6 @@ export const choice_in = (msg) => {
   if ('lane' in msg || 'key' in msg) return msg
 }
 
-// Returns a reason to defer the recipient, or nothing once its lane is set.
 // Only the accepting plugin's answer counts: a lane left on the recipient by another is cleared.
 export const assign = (rcpt, accepted_by, { lane: named, key } = {}) => {
   forget(rcpt)
@@ -65,9 +79,10 @@ export const shares = (transaction, relaying) => {
     return shares
   }
 
-  shares.push({ kind: relaying ? 'relay' : 'inbound', rcpts: kept.filter((r) => !r.lane) })
-  // last, so relayed recipients that no queue_outbound hook takes can join it
+  // Outbound first: if its queue write fails, nothing is taken yet and the client can retry.
+  // A hook share that fails after it bounces its recipients through outbound.
   shares.push({ kind: 'outbound', rcpts: kept.filter((r) => r.lane) })
+  shares.push({ kind: relaying ? 'relay' : 'inbound', rcpts: kept.filter((r) => !r.lane) })
   return shares
 }
 
@@ -101,9 +116,9 @@ class RouteCheck {
 logger.add_log_methods(RouteCheck)
 
 // Asked before the client gets 250, so a lane its owner can't route is deferred by the
-// sender instead of sitting in our queue until it bounces. An owner's DENY, which would
-// bounce at delivery, refuses the message now. CONT replies 451, a local error; DENYSOFT
-// would answer 450, which RFC 5321 keeps for policy.
+// sender instead of sitting in our queue until it bounces. An owner's DENY is routed: the
+// message is queued and only that lane's recipients bounce at delivery, as refusing the
+// message would refuse its other recipients too.
 export const unrouted = async (transaction, rcpts) => {
   const groups = new Map()
   for (const rcpt of rcpts) {
@@ -115,10 +130,8 @@ export const unrouted = async (transaction, rcpts) => {
 
   for (const group of groups.values()) {
     const { lane: name, host } = group[0]
-    if (!lane(name)?.owner) return { retval: CONT, msg: `No plugin owns lane ${name}` }
+    if (!lane(name)?.owner) return `No plugin owns lane ${name}`
     const retval = await new RouteCheck(transaction, group).run()
-    if (retval === OK) continue
-    const msg = `Lane ${name} has no route for ${host}`
-    return { retval: retval === DENY ? DENY : CONT, msg }
+    if (retval !== OK && retval !== DENY) return `Lane ${name} has no route for ${host}`
   }
 }

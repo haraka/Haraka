@@ -1233,15 +1233,17 @@ class Connection {
 
         if (targets) return this.rcpt_expand(targets, plugin)
 
+        let deferral
         if (retval === constants.ok) {
-            const deferral = lanes.assign(this.transaction.rcpt_to.at(-1), accepted_by, lane_choice)
+            deferral = lanes.assign(this.transaction.rcpt_to.at(-1), accepted_by, lane_choice)
             if (deferral) {
                 retval = constants.denysoft
                 msg = deferral
             }
         }
 
-        let reply = msg
+        // a deferral names a lane, a plugin the client has no business seeing
+        let reply = deferral ? 'Local error with this recipient, try later' : msg
         let target
         if (this.rcpt_group) {
             if (retval === constants.ok) return this.rcpt_next_target()
@@ -1986,12 +1988,13 @@ class Connection {
             unrouted = await lanes.unrouted(this.transaction, rcpts)
         } catch (err) {
             this.logerror('route check failed', err)
-            unrouted = { retval: constants.cont, msg: 'Route check failed' }
+            unrouted = 'Route check failed'
         }
         if (!this.lane_queue_is_current()) return
         if (unrouted) {
-            this.logwarn(unrouted.msg)
-            return this.queue_shares_done(unrouted.retval, unrouted.msg)
+            this.logwarn(unrouted)
+            // CONT replies 451, a local error; DENYSOFT would answer 450, which RFC 5321 keeps for policy
+            return this.queue_shares_done(constants.cont, 'Local error, try later')
         }
         this.queue_next_share()
     }
@@ -2001,7 +2004,7 @@ class Connection {
     queue_next_share() {
         const lq = this.lane_queue
         const share = lq.shares.shift()
-        if (!share) return this.queue_shares_done(constants.ok)
+        if (!share) return this.queue_shares_done(constants.ok, lq.reply)
         if (!share.rcpts.length) return this.queue_next_share()
 
         lq.share = share
@@ -2011,7 +2014,7 @@ class Connection {
                 this.loginfo('discarded', { rcpts: share.rcpts.join(', ') })
                 return this.queue_share_respond(constants.ok)
             case 'exclusive':
-                return plugins.run_hooks(this.queue_hook(), this, null, lanes.owned_by(share.lane))
+                return plugins.run_hooks(this.queue_hook(), this, null, lanes.owner_or_no_lane(share.lane))
             case 'inbound':
             case 'relay':
                 return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
@@ -2029,7 +2032,7 @@ class Connection {
         if (!this.lane_queue_is_current()) return
         const lq = this.lane_queue
         if (retval === constants.cont && lq.share.kind === 'relay') {
-            lq.shares.find((s) => s.kind === 'outbound').rcpts.push(...lq.share.rcpts)
+            lq.shares.push({ kind: 'outbound', rcpts: lq.share.rcpts })
             return this.queue_next_share()
         }
         // as relayed mail that no queue_outbound hook takes, outbound delivers it
@@ -2037,13 +2040,29 @@ class Connection {
             lq.shares.unshift({ kind: 'outbound', rcpts: lq.share.rcpts })
             return this.queue_after_route_check(lq.share.rcpts)
         }
-        if (retval !== constants.ok) return this.queue_shares_done(retval, msg)
-        this.queue_next_share()
+        if (retval === constants.ok) {
+            if (lq.share.kind !== 'discard') lq.delivered = true
+            if (lq.share.kind !== 'discard' && lq.share.kind !== 'outbound') lq.reply = msg
+            return this.queue_next_share()
+        }
+        // A retry would deliver the shares already taken again, so the client gets 250 and
+        // this share's recipients bounce. Outbound sends the bounces, so it can't bounce itself.
+        if (lq.delivered && lq.share.kind !== 'outbound') {
+            const reason = this.queue_msg(retval, msg) || 'Queuing declined'
+            this.logwarn('bouncing a share that failed after another was queued', {
+                rcpts: lq.share.rcpts.join(', '),
+                reason,
+            })
+            lanes.to_bounce(lq.share.rcpts, reason)
+            lq.shares.push({ kind: 'outbound', rcpts: lq.share.rcpts })
+            return this.queue_next_share()
+        }
+        this.queue_shares_done(retval, msg)
     }
     queue_shares_done(retval, msg) {
         this.transaction.rcpt_to = this.lane_queue.rcpt_to
         this.lane_queue = null
-        this.queue_respond(retval, retval === constants.ok ? undefined : msg)
+        this.queue_respond(retval, msg)
     }
     max_data_exceeded_respond(retval) {
         // TODO: Maybe figure out what to do with other return codes
