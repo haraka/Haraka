@@ -2045,9 +2045,12 @@ class Connection {
             if (lq.share.kind !== 'discard' && lq.share.kind !== 'outbound') lq.reply = msg
             return this.queue_next_share()
         }
+        const denied = retval === constants.deny || retval === constants.denydisconnect
         // A retry would deliver the shares already taken again, so the client gets 250 and
         // this share's recipients bounce. Outbound sends the bounces, so it can't bounce itself.
-        if (lq.delivered && lq.share.kind !== 'outbound') {
+        // A DENY is a policy refusal: its 550 goes to the client, as a bounce to a forged sender
+        // is backscatter.
+        if (lq.delivered && lq.share.kind !== 'outbound' && !denied) {
             const reason = this.queue_msg(retval, msg) || 'Queuing declined'
             this.logwarn('bouncing a share that failed after another was queued', {
                 rcpts: lq.share.rcpts.join(', '),

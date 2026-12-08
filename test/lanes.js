@@ -239,8 +239,9 @@ describe('lanes.unrouted', () => {
         assert.equal(await lanes.unrouted(txn, rcpts), 'Lane dovecot has no route for example.com')
     })
 
-    it("counts an owner's DENY as routed, so delivery bounces only that lane", async () => {
-        assert.equal(await lanes.unrouted(txn, [rcpt('a@example.com', 'dovecot', 'refused')]), undefined)
+    it("counts an owner's DENY as no route", async () => {
+        const rcpts = [rcpt('a@example.com', 'dovecot', 'refused')]
+        assert.equal(await lanes.unrouted(txn, rcpts), 'Lane dovecot has no route for example.com')
     })
 
     it('names a lane no plugin owns, without asking', async () => {
@@ -537,6 +538,15 @@ describe('the queue step', () => {
         assert.equal(conn.transaction.rcpt_to[1].lane_key, 'qmail-queue failed')
     })
 
+    it('refuses a share a queue hook denies after another took the message, without a bounce', async () => {
+        answers['qmail-queue:queue'] = [constants.deny, 'spam']
+        message(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com'))
+        const reply = await queue()
+        assert.equal(reply.code, 550)
+        assert.match(reply.msg, /spam/)
+        assert.deepEqual(queued, [['a@example.com']])
+    })
+
     it("defers a message whose lane its owner can't route, before queueing any share, without naming it", async () => {
         answers['dovecot:get_mx'] = [constants.cont]
         message(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com'))
@@ -547,11 +557,11 @@ describe('the queue step', () => {
         assert.deepEqual(queued, [])
     })
 
-    it("queues a message whose lane owner's get_mx denies it, for delivery to bounce", async () => {
+    it("defers a message whose lane owner's get_mx denies it, before queueing any share", async () => {
         answers['dovecot:get_mx'] = [constants.deny]
         message(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com'))
-        assert.equal((await queue()).code, 250)
-        assert.deepEqual(queued, [['a@example.com']])
+        assert.equal((await queue()).code, 451)
+        assert.deepEqual(queued, [])
     })
 
     it("restores the message's recipients when the transaction resets with a share still out", async () => {

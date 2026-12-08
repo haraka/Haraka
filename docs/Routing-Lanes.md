@@ -52,7 +52,7 @@ exports.get_mx = function (next, hmail, domain) {
 
 It asks at two moments:
 
-- **At the end of DATA, before the final reply**, once for each lane, key and domain. If an owner answers `DENY`, the message is queued anyway and delivery bounces that lane's recipients, so the message's other recipients still get it. If it answers anything else but `OK`, or no plugin owns the lane, the reply is 451: the client keeps the message and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
+- **At the end of DATA, before the final reply**, once for each lane, key and domain. If an owner answers anything but `OK`, or no plugin owns the lane, the reply is 451: the client keeps the message and tries again later, so nothing unroutable enters the queue. This early `hmail` has no queue file: only `todo`, `notes` and the log methods.
 - **On every delivery attempt from the queue**, so a changed route reaches mail already queued. If the owner answers `CONT`, or its plugin was removed or renamed, outbound defers the delivery and retries it until the owner routes it or the message expires. It doesn't fall back to DNS as it does for recipients without a lane: DNS could find this host, or deliver a domain the owner never meant to accept.
 
 Recipients with no lane, such as those a relaying client sends and the bounces Haraka writes, and those in the `outbound` lane, run the `get_mx` hooks of plugins that own no lane, then DNS.
@@ -106,7 +106,7 @@ When no recipient has a lane, only step 4 runs, as before lanes.
 
 `transaction.rcpt_to` holds each share's recipients while its hooks run, and every recipient afterwards.
 
-Until a share has taken the message, a share that fails gives the client its reply and the shares after it are not tried, so the client can send the message again. Once a share has taken it, sending it again would deliver it twice. So the client gets 250, and the recipients of a share that fails later bounce to the sender.
+Until a share has taken the message, a share that fails gives the client its reply and the shares after it are not tried, so the client can send the message again. Once a share has taken it, sending it again would deliver it twice. So when a later share fails temporarily, the client gets 250 and that share's recipients bounce to the sender. When a later share answers `DENY`, the client gets the 550 and no bounce is sent, since the sender may be forged.
 
 ## Notes it replaces
 

@@ -1,6 +1,6 @@
 // Routing lanes: the plugin that decides where each recipient goes. See docs/Routing-Lanes.md.
 
-import { DENY, OK } from '@haraka/constants'
+import { OK } from '@haraka/constants'
 import Notes from '@haraka/notes'
 
 import logger from './logger.js'
@@ -116,9 +116,9 @@ class RouteCheck {
 logger.add_log_methods(RouteCheck)
 
 // Asked before the client gets 250, so a lane its owner can't route is deferred by the
-// sender instead of sitting in our queue until it bounces. An owner's DENY is routed: the
-// message is queued and only that lane's recipients bounce at delivery, as refusing the
-// message would refuse its other recipients too.
+// sender instead of sitting in our queue until it bounces. An owner's DENY is deferred too:
+// a 550 would refuse the message's other recipients, and a bounce to a forged sender is
+// backscatter. On retry the owner refuses that recipient at RCPT.
 export const unrouted = async (transaction, rcpts) => {
   const groups = new Map()
   for (const rcpt of rcpts) {
@@ -132,6 +132,6 @@ export const unrouted = async (transaction, rcpts) => {
     const { lane: name, host } = group[0]
     if (!lane(name)?.owner) return `No plugin owns lane ${name}`
     const retval = await new RouteCheck(transaction, group).run()
-    if (retval !== OK && retval !== DENY) return `Lane ${name} has no route for ${host}`
+    if (retval !== OK) return `Lane ${name} has no route for ${host}`
   }
 }
