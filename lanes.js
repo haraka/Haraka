@@ -35,7 +35,10 @@ exports.assign = (transaction, rcpt, accepted_by, { lane: named, key } = {}) => 
     if (!accepted_by) return
 
     const name = named ?? (lane(accepted_by.name) ? accepted_by.name : undefined)
-    if (!name) return
+    if (!name) {
+        if (key !== undefined) accepted_by.logwarn(`ignored key for ${rcpt}: name a lane, or register one`)
+        return
+    }
     rcpt.lane = name
     if (key !== undefined) rcpt.lane_key = key
 

@@ -742,6 +742,10 @@ class Connection {
         return `${this.uuid}.${this.tran_count}`
     }
     reset_transaction(cb) {
+        if (this.lane_queue_is_current()) {
+            this.transaction.rcpt_to = this.lane_queue.rcpt_to
+            this.lane_queue = null
+        }
         this.results.add(
             { name: 'reset' },
             {
@@ -1970,6 +1974,26 @@ class Connection {
         if (!shares) return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
 
         this.lane_queue = { shares, transaction: this.transaction, rcpt_to: this.transaction.rcpt_to }
+        const laned = shares.find((s) => s.kind === 'outbound')?.rcpts
+        if (!laned?.length) return this.queue_next_share()
+        this.queue_after_route_check(laned)
+    }
+    // before any share is queued, so a 451 for an unroutable lane doesn't make the
+    // client's retry deliver the other shares twice
+    async queue_after_route_check(rcpts) {
+        let unrouted
+        try {
+            unrouted = await lanes.unrouted(this.transaction, rcpts)
+        } catch (err) {
+            this.logerror('route check failed', err)
+            unrouted = 'Route check failed'
+        }
+        if (!this.lane_queue_is_current()) return
+        if (unrouted) {
+            this.logwarn(unrouted)
+            // CONT ends in 451, a local error; DENYSOFT would answer 450, which RFC 5321 keeps for policy
+            return this.queue_shares_done(constants.cont, unrouted)
+        }
         this.queue_next_share()
     }
     queue_hook() {
@@ -1993,30 +2017,14 @@ class Connection {
             case 'relay':
                 return plugins.run_hooks(this.queue_hook(), this, null, lanes.owns_no_lane)
             case 'outbound':
-                return this.queue_outbound_share()
+                return outbound.send_trans_email(this.transaction, (retval, msg) => {
+                    this.queue_share_respond(retval, msg)
+                })
         }
-    }
-    async queue_outbound_share() {
-        let unrouted
-        try {
-            unrouted = await lanes.unrouted(this.transaction, this.transaction.rcpt_to)
-        } catch (err) {
-            this.logerror('route check failed', err)
-            unrouted = 'Route check failed'
-        }
-        if (!this.lane_queue_is_current()) return
-        if (unrouted) {
-            this.logwarn(unrouted)
-            // CONT ends in 451, a local error; DENYSOFT would answer 450, which RFC 5321 keeps for policy
-            return this.queue_shares_done(constants.cont, unrouted)
-        }
-        outbound.send_trans_email(this.transaction, (retval, msg) => {
-            this.queue_share_respond(retval, msg)
-        })
     }
     // a disconnect resets the transaction while a share is still out
     lane_queue_is_current() {
-        return this.lane_queue?.transaction === this.transaction
+        return !!this.lane_queue && this.lane_queue.transaction === this.transaction
     }
     queue_share_respond(retval, msg) {
         if (!this.lane_queue_is_current()) return
@@ -2242,8 +2250,8 @@ function is_address(a) {
 function as_targets(msg) {
     if (!Array.isArray(msg)) return
     if (msg.length && !msg.some(is_address)) return
+    // a copy, so the lane core writes on a target never lands on an Address the plugin keeps
     return msg.map((a) => {
-        if (a instanceof Address) return a
         if (!is_address(a)) return null
         try {
             return new Address(a)

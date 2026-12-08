@@ -77,6 +77,16 @@ describe('lanes.assign', () => {
         assert.deepEqual([r.lane, r.lane_key], ['dovecot', 'k'])
     })
 
+    it('warns about a key from a plugin that names and owns no lane', () => {
+        const aliases = new plugins.Plugin('aliases')
+        const warnings = []
+        aliases.logwarn = (msg) => warnings.push(msg)
+        const r = rcpt('a@example.com')
+        lanes.assign({ rcpt_to: [r] }, r, aliases, { key: 'k' })
+        assert.deepEqual([r.lane, r.lane_key], [undefined, undefined])
+        assert.equal(warnings.length, 1)
+    })
+
     it('clears a lane set on the recipient by a plugin that did not accept it', () => {
         const r = rcpt('a@example.com', 'discard', 'k')
         lanes.assign({ rcpt_to: [r] }, r, new plugins.Plugin('rcpt_to.in_host_list'))
@@ -367,7 +377,10 @@ describe('connection', () => {
             conn.transaction.rcpt_to.push(...all)
             stub_queue_hooks({})
             await queue()
-            assert.deepEqual(calls.hooks[0], { hook: 'queue', only: 'queue/test', rcpts: ['<d@example.com>'] })
+            assert.deepEqual(
+                calls.hooks.find((h) => h.hook === 'queue'),
+                { hook: 'queue', only: 'queue/test', rcpts: ['<d@example.com>'] },
+            )
             assert.deepEqual(calls.outbound, [['<a@example.com>']])
             assert.equal(calls.respond.at(-1).code, 250)
             assert.deepEqual(conn.transaction.rcpt_to, all)
@@ -405,13 +418,33 @@ describe('connection', () => {
             assert.equal(conn.transaction.rcpt_to.length, 2)
         })
 
-        it("defers a message whose lane its owner can't route, before queueing it", async () => {
-            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'))
+        it("defers a message whose lane its owner can't route, before queueing any share", async () => {
+            conn.transaction.rcpt_to.push(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com'))
             stub_queue_hooks({ 'get_mx:dovecot': constants.cont })
             await queue()
+            assert.deepEqual(
+                calls.hooks.map((h) => h.hook),
+                ['get_mx'],
+            )
             assert.deepEqual(calls.outbound, [])
             assert.equal(calls.respond.at(-1).code, 451)
             assert.match(calls.respond.at(-1).msg, /^Lane dovecot has no route for example.com/)
+        })
+
+        it("restores the message's recipients when the transaction resets with a share still out", async () => {
+            const all = [rcpt('a@example.com', 'dovecot'), rcpt('b@example.com')]
+            conn.transaction.rcpt_to.push(...all)
+            const txn = conn.transaction
+            stub_queue_hooks({})
+            const answer = plugins.run_hooks
+            plugins.run_hooks = (hook, ...args) => {
+                if (hook !== 'queue') answer(hook, ...args)
+            }
+            await queue()
+            assert.deepEqual(txn.rcpt_to, [all[1]])
+            connection.Connection.prototype.reset_transaction.call(conn)
+            assert.deepEqual(txn.rcpt_to, all)
+            assert.equal(conn.lane_queue, null)
         })
 
         it('drops a route check that answers after the client disconnected', async () => {
@@ -634,6 +667,16 @@ describe('alias targets', () => {
                 ['c@example.com', 'dovecot'],
             ],
         )
+    })
+
+    it('copies the targets, so a lane is never written on an Address the plugin keeps', () => {
+        const kept = new Address('<a@example.com>')
+        register('cached_aliases', (next, connection, [r]) =>
+            r.host === 'cache.test' ? next(constants.ok, [kept]) : next(),
+        )
+        assert.equal(send('list@cache.test'), 250)
+        assert.equal(conn.transaction.rcpt_to[0].lane, 'dovecot')
+        assert.equal(kept.lane, undefined)
     })
 
     it('defers a recipient whose targets would share a message with an exclusive lane', () => {
