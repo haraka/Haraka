@@ -4,7 +4,7 @@ A recipient's lane names the plugin that decides where the message goes for that
 
 There are three kinds:
 
-- a **delivery lane** (the default): Haraka queues the recipient, the owner's `get_mx` gives the next hop, and outbound delivers to it
+- a **delivery lane** (the default): Haraka queues the message for the recipient, the owner's `get_mx` gives the next hop, and outbound delivers to it
 - an **exclusive lane**: the owner takes the whole message at the end of DATA and delivers it itself; Haraka queues none of it
 - **discard**, built in: the recipient is accepted and dropped
 
