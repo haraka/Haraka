@@ -40,7 +40,7 @@ As in any `rcpt` hook, answer `OK` only for a recipient you know. For a lane own
 
 Recipients in a delivery lane go to outbound. Outbound groups them by lane, key and domain, so each queue file holds one lane, and saves the lane and key as `todo.lane` and `todo.lane_key`.
 
-The lane owner's `get_mx` routes the recipients in its lane. No other `get_mx` hook runs for them, and the owner's runs for nothing else:
+The lane owner's `get_mx` routes only the recipients in its lane:
 
 ```js
 exports.get_mx = function (next, hmail, domain) {
