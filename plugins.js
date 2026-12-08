@@ -395,7 +395,7 @@ plugins._register_plugin = (plugin) => {
 // as the auth plugin clears notes.authenticating before it returns.
 const auth_lines = new WeakSet()
 
-plugins.run_hooks = (hook, object, params) => {
+plugins.run_hooks = (hook, object, params, select) => {
     if (client_disconnected(object) && !is_required_hook(hook)) {
         object.logdebug(`aborting ${hook} hook`)
         return
@@ -424,6 +424,7 @@ plugins.run_hooks = (hook, object, params) => {
 
     if (plugins.registered_hooks[hook]) {
         for (const item of plugins.registered_hooks[hook]) {
+            if (select && !select(item.plugin)) continue
             const plugin = plugins.registered_plugins[item.plugin]
             object.hooks_to_run.push([plugin, item.method])
         }
@@ -487,7 +488,7 @@ plugins.run_next_hook = (hook, object, params) => {
             plugins.run_hooks('deny', object, [retval, msg, item[0].name, item[1], params, hook])
         } else {
             object.hooks_to_run = []
-            object[respond_method](retval, msg, params)
+            object[respond_method](retval, msg, params, item?.[0])
         }
     }
 
