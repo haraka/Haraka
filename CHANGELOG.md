@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - feat: rcpt OK with Address targets checks each
+- fix: MAIL FROM requires a domain; bare postmaster is RCPT-only
 
 ### [3.5.2] - 2026-12-07
 

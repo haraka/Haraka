@@ -1219,6 +1219,38 @@ describe('connection', () => {
             assert.match(responses[0].msg, /^Invalid MAIL FROM address /)
         })
 
+        it('cmd_mail rejects a sender without a domain (RFC 5321 §4.1.2)', () => {
+            for (const sender of ['<postmaster>', '<Postmaster>', 'postmaster']) {
+                const responses = []
+                let started = false
+                this.connection.hello.host = 'example.test'
+                this.connection.lognotice = () => {}
+                this.connection.respond = (code, msg) => responses.push({ code, msg })
+                this.connection.init_transaction = () => {
+                    started = true
+                }
+
+                this.connection.cmd_mail(`FROM:${sender}`)
+
+                assert.equal(started, false, sender)
+                assert.equal(responses[0].code, 501, sender)
+                assert.match(responses[0].msg, /a domain is required$/, sender)
+            }
+        })
+
+        it('cmd_mail accepts the null reverse-path', () => {
+            let started = false
+            this.connection.hello.host = 'example.test'
+            this.connection.respond = () => {}
+            this.connection.init_transaction = () => {
+                started = true
+            }
+
+            this.connection.cmd_mail('FROM:<>')
+
+            assert.equal(started, true)
+        })
+
         it('cmd_mail accepts a postel-only address when main.postel is true', () => {
             const responses = []
             let started = false
@@ -1255,6 +1287,28 @@ describe('connection', () => {
 
             assert.equal(responses[0].code, 501)
             assert.match(responses[0].msg, /^Invalid RCPT TO address /)
+        })
+
+        it('cmd_rcpt accepts the bare <postmaster> (RFC 5321 §4.1.1.3)', () => {
+            const plugins = require('../plugins')
+            const originalRunHooks = plugins.run_hooks
+            const responses = []
+            this.connection.transaction = {
+                mail_from: new Address('<from@example.com>'),
+                rcpt_to: [],
+            }
+            this.connection.respond = (code, msg) => responses.push({ code, msg })
+            plugins.run_hooks = () => {}
+
+            try {
+                this.connection.cmd_rcpt('TO:<postmaster>')
+            } finally {
+                plugins.run_hooks = originalRunHooks
+            }
+
+            assert.equal(this.connection.transaction.rcpt_to.length, 1)
+            assert.equal(this.connection.transaction.rcpt_to[0].user, 'postmaster')
+            assert.deepEqual(responses, [])
         })
 
         it('cmd_rcpt accepts a postel-only address when main.postel is true', () => {
