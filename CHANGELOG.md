@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(tls): 503 to STARTTLS after AUTH #3718
 - feat(in_host_list): regexes go in host_list too #3719
 - dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
+- feat: core reads config/host_list; inbound mail no queue hook takes goes to outbound when no recipient is local
+- feat(outbound): route hook, on every delivery attempt
+- change(queue/lmtp): delivers by LMTP only to local domains (config/host_list) and domains with their own lmtp.ini section; others go to their MX. List your LMTP domains in config/host_list.
+- deprecate: queue.wants, queue.next_hop and using_lmtp notes; use the route hook
 
 ### [3.5.3] - 2026-12-08
 

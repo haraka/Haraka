@@ -50,6 +50,15 @@ Send these to the master process.
 A single-line file containing the server name used in `Received:` headers
 and elsewhere. Defaults to `hostname(1)`.
 
+## host_list
+
+The domains this host accepts mail for, one per line; `host_list_regex` adds patterns, each anchored with `^` and `$`. The `rcpt_to.in_host_list` plugin accepts recipients in these domains. Core uses them too:
+
+- Inbound mail that no `queue` hook takes goes to outbound when none of its recipients is in a listed domain. When one is, the client gets 451: DNS would route it back to this host.
+- Outbound gives a listed domain the `local` class in the [route](Outbound.md#route) hook.
+
+Haraka v4 reads the same list when no directory service is installed.
+
 ## connection.ini
 
 Per-connection limits and behaviours. See inline comments in the shipped

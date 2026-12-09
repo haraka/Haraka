@@ -170,6 +170,7 @@ These are the hook and their parameters (next excluded):
 - queue_ok - called when a mail has been queued successfully
 - reset_transaction - called before the transaction is reset (via RSET, EHLO/HELO, or when it ends)
 - deny - called when a plugin returns DENY, DENYSOFT or DENYDISCONNECT
+- route (hmail, route) - called by outbound on every delivery attempt to choose where the mail goes
 - get_mx (hmail, domain) - called by outbound to resolve the MX record
 - deferred (hmail, params) - called when an outbound message is deferred
 - bounce (hmail, err) - called when an outbound message bounces
@@ -242,6 +243,7 @@ The ordering of hooks is determined by the SMTP protocol. Knowledge of [RFC 5321
   - hook_data_post
   - hook_queue **OR** hook_queue_outbound
   - hook_queue_ok (called if hook_queue or hook_queue_outbound returns `next(OK)`)
+  - when no hook_queue takes the message: outbound queues it if none of its recipients is in `config/host_list`, else the client gets 451
 - hook_quit **OR** hook_rset **OR** hook_helo **OR** hook_ehlo (after a message has been sent or rejected, the client can disconnect or start a new transaction with RSET, EHLO or HELO)
   - hook_reset_transaction
 - hook_disconnect
@@ -254,7 +256,8 @@ mechanism. The Outbound queue is used when `connection.relaying = true` is set d
 The Outbound hook ordering mirrors the Inbound hook order above until after `hook_queue_outbound`, which is followed by:
 
 - hook_send_email
-- hook_get_mx
+- hook_route
+- hook_get_mx (unless hook_route set a relay)
 - at least one of:
   - hook_delivered (once per delivery domain with at least one successful recipient)
   - hook_deferred (once per delivery domain where at least one recipient or connection was deferred)

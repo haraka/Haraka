@@ -15,6 +15,7 @@ const { Address } = require('@haraka/email-address')
 const ResultStore = require('haraka-results')
 
 // Haraka libs
+const domains = require('./domains.mjs')
 const logger = require('./logger')
 const trans = require('./transaction')
 const plugins = require('./plugins')
@@ -2062,35 +2063,43 @@ class Connection {
                 })
                 break
             default:
-                outbound.send_trans_email(this.transaction, (retval2, msg2) => {
-                    if (!msg2) msg2 = this.queue_msg(retval2, msg)
-                    switch (retval2) {
-                        case constants.ok:
-                            if (!msg2) msg2 = this.queue_msg(retval2, msg2)
-                            plugins.run_hooks('queue_ok', this, msg2)
-                            break
-                        case constants.deny:
-                            if (!msg2) msg2 = this.queue_msg(retval2, msg2)
-                            this.respond(550, msg2, () => {
-                                this.msg_count.reject++
-                                this.transaction.msg_status = 'rejected'
-                                this.reset_transaction(() => {
-                                    this.resume()
-                                })
-                            })
-                            break
-                        default:
-                            this.logerror(`Unrecognized response from outbound layer: ${retval2} : ${msg2}`)
-                            this.respond(550, msg2 || 'Internal Server Error', () => {
-                                this.msg_count.reject++
-                                this.transaction.msg_status = 'rejected'
-                                this.reset_transaction(() => {
-                                    this.resume()
-                                })
-                            })
-                    }
-                })
+                this.queue_to_outbound(msg)
         }
+    }
+    queue_to_outbound(fallback_msg) {
+        outbound.send_trans_email(this.transaction, (retval, msg) => {
+            if (!msg) msg = this.queue_msg(retval, fallback_msg)
+            switch (retval) {
+                case constants.ok:
+                    if (!msg) msg = this.queue_msg(retval, msg)
+                    plugins.run_hooks('queue_ok', this, msg)
+                    break
+                case constants.deny:
+                    if (!msg) msg = this.queue_msg(retval, msg)
+                    this.respond(550, msg, () => {
+                        this.msg_count.reject++
+                        this.transaction.msg_status = 'rejected'
+                        this.reset_transaction(() => {
+                            this.resume()
+                        })
+                    })
+                    break
+                default:
+                    this.logerror(`Unrecognized response from outbound layer: ${retval} : ${msg}`)
+                    this.respond(550, msg || 'Internal Server Error', () => {
+                        this.msg_count.reject++
+                        this.transaction.msg_status = 'rejected'
+                        this.reset_transaction(() => {
+                            this.resume()
+                        })
+                    })
+            }
+        })
+    }
+    // Inbound mail no queue hook takes goes to outbound, as in v4, when none of its recipients is
+    // local: DNS would route a local recipient back to this host.
+    all_remote(rcpts) {
+        return !!rcpts?.length && rcpts.every((rcpt) => rcpt.host && !domains.kind(rcpt.host))
     }
     queue_respond(retval, msg) {
         msg = this.queue_msg(retval, msg)
@@ -2136,6 +2145,9 @@ class Connection {
                 })
                 break
             default:
+                if (retval === constants.cont && this.all_remote(this.transaction.rcpt_to)) {
+                    return this.queue_to_outbound(msg)
+                }
                 if (!msg) msg = 'Queuing declined or disabled, try later'
                 this.respond(451, msg, () => {
                     this.msg_count.tempfail++

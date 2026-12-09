@@ -22,6 +22,7 @@ const logger = require('../logger')
 const plugins = require('../plugins')
 const { is_oversized_reply } = require('../smtp_client')
 
+const domains = require('../domains.mjs')
 const client_pool = require('./client_pool')
 const _qfile = require('./qfile')
 const outbound = require('./index')
@@ -240,19 +241,63 @@ class HMailItem extends events.EventEmitter {
             })
         } else {
             this.logdebug(`Sending mail: ${this.filename}`)
-            this.get_mx()
+            this.find_route()
         }
     }
 
-    get_mx() {
+    // The shape of Haraka v4's Destination
+    find_route() {
         const { domain } = this.todo
-        plugins.run_hooks('get_mx', this, domain)
+        this.route = {
+            class: domains.kind(domain) === 'local' ? 'local' : 'remote',
+            domain,
+            transport: 'smtp',
+            relay: null,
+        }
+        plugins.run_hooks('route', this, this.route)
+    }
+
+    route_respond(retval, msg) {
+        switch (retval) {
+            case constants.deny:
+                this.logwarn(`route plugin returned DENY: ${msg}`)
+                for (const rcpt of this.todo.rcpt_to) {
+                    this.extend_rcpt_with_dsn(rcpt, DSN.addr_bad_dest_system(`No route for ${this.todo.domain}`))
+                }
+                return this.bounce(`No route for ${this.todo.domain}`)
+            case constants.denysoft:
+                this.logwarn(`route plugin returned DENYSOFT: ${msg}`)
+                for (const rcpt of this.todo.rcpt_to) {
+                    this.extend_rcpt_with_dsn(
+                        rcpt,
+                        DSN.addr_bad_dest_system(`Temporary routing error for ${this.todo.domain}`, 450),
+                    )
+                }
+                return this.temp_fail(`Temporary routing error for ${this.todo.domain}`)
+        }
+
+        const { relay } = this.route
+        if (!relay) return this.get_mx()
+        if (!relay.host && !relay.path) {
+            this.logerror(`route relay for ${this.todo.domain} has no host or path: ${JSON.stringify(relay)}`)
+            return this.temp_fail(`Invalid route for ${this.todo.domain}`)
+        }
+        this.logdebug(`route: ${this.todo.domain} => ${JSON.stringify(this.route)}`)
+        this.found_mx([new net_utils.HarakaMx({ exchange: relay.host, path: relay.path, port: relay.port })])
+    }
+
+    get route_domain() {
+        return this.route?.domain ?? this.todo.domain
+    }
+
+    get_mx() {
+        plugins.run_hooks('get_mx', this, this.route_domain)
     }
 
     async get_mx_respond(retval, mx) {
         switch (retval) {
             case constants.ok: {
-                this.logdebug(`MX from Plugin: ${this.todo.domain} => 0 ${JSON.stringify(mx)}`)
+                this.logdebug(`MX from Plugin: ${this.route_domain} => 0 ${JSON.stringify(mx)}`)
                 let mx_list
                 if (Array.isArray(mx)) {
                     mx_list = mx.map((m) => new net_utils.HarakaMx(m))
@@ -264,23 +309,23 @@ class HMailItem extends events.EventEmitter {
             case constants.deny:
                 this.logwarn(`get_mx plugin returned DENY: ${mx}`)
                 for (const rcpt of this.todo.rcpt_to) {
-                    this.extend_rcpt_with_dsn(rcpt, DSN.addr_bad_dest_system(`No MX for ${this.todo.domain}`))
+                    this.extend_rcpt_with_dsn(rcpt, DSN.addr_bad_dest_system(`No MX for ${this.route_domain}`))
                 }
-                return this.bounce(`No MX for ${this.todo.domain}`)
+                return this.bounce(`No MX for ${this.route_domain}`)
             case constants.denysoft:
                 this.logwarn(`get_mx plugin returned DENYSOFT: ${mx}`)
                 for (const rcpt of this.todo.rcpt_to) {
                     this.extend_rcpt_with_dsn(
                         rcpt,
-                        DSN.addr_bad_dest_system(`Temporary MX lookup error for ${this.todo.domain}`, 450),
+                        DSN.addr_bad_dest_system(`Temporary MX lookup error for ${this.route_domain}`, 450),
                     )
                 }
-                return this.temp_fail(`Temporary MX lookup error for ${this.todo.domain}`)
+                return this.temp_fail(`Temporary MX lookup error for ${this.route_domain}`)
         }
 
         // none of the above return codes, drop through to DNS
         try {
-            const exchanges = await net_utils.get_mx(this.todo.domain)
+            const exchanges = await net_utils.get_mx(this.route_domain)
 
             if (exchanges.length) {
                 this.found_mx(this.sort_mx(exchanges))
@@ -288,10 +333,10 @@ class HMailItem extends events.EventEmitter {
                 for (const rcpt of this.todo.rcpt_to) {
                     this.extend_rcpt_with_dsn(
                         rcpt,
-                        DSN.addr_bad_dest_system(`Nowhere to deliver mail to for domain: ${this.todo.domain}`),
+                        DSN.addr_bad_dest_system(`Nowhere to deliver mail to for domain: ${this.route_domain}`),
                     )
                 }
-                this.bounce(`Nowhere to deliver mail to for domain: ${this.todo.domain}`)
+                this.bounce(`Nowhere to deliver mail to for domain: ${this.route_domain}`)
             }
         } catch (e) {
             this.get_mx_error(e)
@@ -299,17 +344,17 @@ class HMailItem extends events.EventEmitter {
     }
 
     get_mx_error(err) {
-        this.lognotice(`MX Lookup for ${this.todo.domain} failed: ${err}`)
+        this.lognotice(`MX Lookup for ${this.route_domain} failed: ${err}`)
 
         if (err.code === dns.NXDOMAIN || err.code === dns.NOTFOUND) {
             for (const rcpt of this.todo.rcpt_to) {
-                this.extend_rcpt_with_dsn(rcpt, DSN.addr_bad_dest_system(`No Such Domain: ${this.todo.domain}`))
+                this.extend_rcpt_with_dsn(rcpt, DSN.addr_bad_dest_system(`No Such Domain: ${this.route_domain}`))
             }
-            this.bounce(`No Such Domain: ${this.todo.domain}`)
+            this.bounce(`No Such Domain: ${this.route_domain}`)
         } else {
             // every other error is transient
             for (const rcpt of this.todo.rcpt_to) {
-                this.extend_rcpt_with_dsn(rcpt, DSN.addr_unspecified(`DNS lookup failure: ${this.todo.domain}`))
+                this.extend_rcpt_with_dsn(rcpt, DSN.addr_unspecified(`DNS lookup failure: ${this.route_domain}`))
             }
             this.temp_fail(`DNS lookup failure: ${err}`)
         }
@@ -322,10 +367,14 @@ class HMailItem extends events.EventEmitter {
             for (const rcpt of this.todo.rcpt_to) {
                 this.extend_rcpt_with_dsn(
                     rcpt,
-                    DSN.addr_null_mx(`Domain ${this.todo.domain} sends and receives no email (NULL MX)`),
+                    DSN.addr_null_mx(`Domain ${this.route_domain} sends and receives no email (NULL MX)`),
                 )
             }
-            return this.bounce(`Domain ${this.todo.domain} sends and receives no email (NULL MX)`)
+            return this.bounce(`Domain ${this.route_domain} sends and receives no email (NULL MX)`)
+        }
+
+        if (this.route?.transport === 'lmtp') {
+            for (const mx of mxs) mx.using_lmtp = true
         }
 
         // resolves the MX hostnames to IPs

@@ -89,11 +89,40 @@ Parameters: `next, hmail`
 
 Called just before delivery starts. `next(DELAY, seconds)` defers the attempt.
 
+### route
+
+Parameters: `next, hmail, route`
+
+Called on every delivery attempt, before `get_mx`, with where the mail is going:
+
+| Property | Description |
+| --- | --- |
+| `class` | `local` if the domain is in `config/host_list` or `config/host_list_regex`, else `remote`. |
+| `domain` | The domain whose MX is looked up. Starts as `hmail.todo.domain`. |
+| `transport` | `smtp`, or `lmtp` to speak LMTP to every host. |
+| `relay` | `null`, or the host to deliver to: `{ host, port }` or `{ path }` for a socket. |
+
+Change `route` in place and answer `next()`: every `route` plugin runs, in order, and each sees what the ones before it set. `next(OK)` skips the plugins after it. With a `relay`, Haraka delivers there and asks neither `get_mx` nor DNS. Otherwise `get_mx` and DNS look up `route.domain`. `next(DENYSOFT)` defers the delivery and `next(DENY)` bounces it.
+
+A route is looked up on every attempt, so a config change reaches mail already queued. `route` has the shape of Haraka v4's `Destination`, which v4's `route` hook transforms the same way.
+
+`route` replaces the transaction notes that plugins used to pick a destination for a whole message: `queue.wants`, `queue.next_hop` and `using_lmtp`. They are deprecated. Plugins that read them still do, until a major release.
+
+```js
+exports.hook_route = function (next, hmail, route) {
+    if (route.class === 'local') {
+        route.relay = { path: '/run/dovecot/lmtp' }
+        route.transport = 'lmtp'
+    }
+    next()
+}
+```
+
 ### get_mx
 
 Parameters: `next, hmail, domain`
 
-Called when delivery begins, with the destination domain. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, `mx.bind` / `mx.bind_helo`
+Called after `route` when the route has no `relay`, with `route.domain`. Plugins can override MX lookup; most installs leave Haraka to do DNS. Respond with `next(OK, mx)` where `mx` is a [HarakaMx][url-harakamx] object, an array of them, or any HarakaMx-compatible input. Set `mx.auth_user` / `mx.auth_pass` to AUTH against the remote, `mx.bind` / `mx.bind_helo`
 to control source address and EHLO, or `mx.tls` to override `outbound.ini` `tls` for that MX.
 
 ### deferred
