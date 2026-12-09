@@ -1,3 +1,4 @@
-# add hosts in here we want to accept mail for
+# domains to accept mail for, one per line
+# a ^…$ entry is a case-insensitive regex
 haraka.local
-
+# ^.*\.haraka\.local$

@@ -1,25 +1,39 @@
 'use strict'
 // Base class for plugins that use config/host_list
 
-exports.load_host_list = function () {
-    const lowered_list = Object.create(null)
-    const raw_list = this.config.get('host_list', 'list', () => {
-        this.load_host_list()
-    })
+// ^…$ marks a regex; anything else is a name, matched exactly
+const regex_entry_re = /^\^(.+)\$$/
 
-    for (const i in raw_list) {
-        lowered_list[raw_list[i].toLowerCase()] = true
+exports.load_host_list = function () {
+    const reload = () => this.load_host_list()
+    const names = Object.create(null)
+    const patterns = []
+
+    for (const entry of this.config.get('host_list', 'list', reload)) {
+        const regex = regex_entry_re.exec(entry)
+        if (regex) patterns.push(regex[1])
+        else names[entry.toLowerCase()] = true
     }
 
-    this.host_list = lowered_list
+    const legacy = this.config.get('host_list_regex', 'list', reload)
+    if (legacy.length) this.logwarn('config/host_list_regex is deprecated, move its entries into config/host_list')
+
+    this.host_list = names
+    this.hl_re = this.compile_host_regex([...patterns, ...legacy])
 }
 
-exports.load_host_list_regex = function () {
-    this.host_list_regex = this.config.get('host_list_regex', 'list', () => {
-        this.load_host_list_regex()
+// one bad regex must not take the rest of the domains down with it
+exports.compile_host_regex = function (patterns) {
+    const valid = patterns.filter((pattern) => {
+        try {
+            new RegExp(pattern)
+            return true
+        } catch (err) {
+            this.logerror(`config/host_list: skipping ${pattern}: ${err.message}`)
+            return false
+        }
     })
-
-    this.hl_re = new RegExp(`^(?:${this.host_list_regex.join('|')})$`, 'i')
+    return valid.length ? new RegExp(`^(?:${valid.join('|')})$`, 'i') : null
 }
 
 exports.hook_mail = function (next, connection, params) {
@@ -56,10 +70,9 @@ exports.in_host_list = function (domain, connection) {
 }
 
 exports.in_host_regex = function (domain, connection) {
-    if (!this.host_list_regex) return false
-    if (!this.host_list_regex.length) return false
+    if (!this.hl_re) return false
 
-    this.logdebug(connection, `checking ${domain} against config/host_list_regex `)
+    this.logdebug(connection, `checking ${domain} against config/host_list regexes`)
 
-    return !!this.hl_re.test(domain)
+    return this.hl_re.test(domain)
 }
