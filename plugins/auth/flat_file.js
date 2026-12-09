@@ -24,10 +24,7 @@ exports.load_flat_ini = function () {
 }
 
 exports.hook_capabilities = function (next, connection) {
-    if (!connection.remote.is_private && !connection.tls.enabled) {
-        connection.logdebug(this, 'Auth disabled for insecure public connection')
-        return next()
-    }
+    if (!connection.tls.enabled) return next()
 
     const methods = this.cfg.core?.methods ? this.cfg.core.methods.split(',') : null
     if (methods && methods.length > 0) {

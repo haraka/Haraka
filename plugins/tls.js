@@ -81,6 +81,11 @@ exports.upgrade_connection = function (next, connection, params) {
     /* Watch for STARTTLS directive from client. */
     if (params[0].toUpperCase() !== 'STARTTLS') return next()
 
+    // RFC 3207 §4.2: TLS must not inherit a login from the plaintext leg
+    if (connection.notes.auth_user) {
+        return connection.respond(503, '5.5.1 STARTTLS not permitted after AUTH', () => next(OK))
+    }
+
     // RFC 3207 §4: discard any plaintext the client pipelined after
     // STARTTLS. Otherwise connection.respond() restores state to CMD and
     // re-enters _process_data(), parsing and executing those buffered

@@ -165,6 +165,10 @@ exports.check_user = function (next, connection, credentials, method) {
 exports.select_auth_method = function (next, connection, method) {
     const split = method.split(/\s+/)
     method = split.shift().toUpperCase()
+    // RFC 3207 §4.2 discards all pre-TLS state, so AUTH must happen inside TLS
+    if (!connection.tls.enabled) {
+        return connection.respond(530, '5.7.0 Must issue a STARTTLS command first', () => next(OK))
+    }
     if (!connection.notes.allowed_auth_methods) return next()
 
     // RFC 4954 §4: 503 whatever the mechanism, so check before the method
