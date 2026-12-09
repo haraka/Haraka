@@ -24,7 +24,7 @@ hook accepts the connection, it will be rejected.
 - host_list_regex
 
   Deprecated: move its entries into `host_list`. It is still read, and each
-  of its entries is a regex, even one that looks like a domain name.
+  of its entries is a regex.
 
 - host_list.anti_spoof
 
