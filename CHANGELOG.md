@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - feat: invalid HELO adds a helo fail result #3717
 - BREAKING: AUTH requires TLS from private IPs #3718
 - fix(tls): 503 to STARTTLS after AUTH #3718
-- feat(in_host_list): regexes go in host_list, host_list_regex is deprecated #3719
+- feat(in_host_list): regexes go in host_list too #3719
 
 ### [3.5.3] - 2026-12-08
 
