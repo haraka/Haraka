@@ -267,5 +267,22 @@ describe('auth/auth_proxy', () => {
             ])
             assert.equal(valid, true)
         })
+
+        for (const reply of ['250 ok', '200 fine', '199 hmm', '635 2.7.0 nonstandard']) {
+            it(`rejects a non-235 AUTH reply: ${reply}`, async () => {
+                plugin.config.get = () => ({ main: { tls: 'none' }, domains: {} })
+                const valid = await converse([
+                    '220 backend ESMTP',
+                    'EHLO haraka.test',
+                    '250-backend',
+                    '250 AUTH PLAIN LOGIN',
+                    auth_plain,
+                    reply,
+                    'QUIT',
+                    '221 bye',
+                ])
+                assert.equal(valid, false)
+            })
+        }
     })
 })

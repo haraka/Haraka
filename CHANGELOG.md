@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(auth_proxy): only a 235 reply authenticates
+
 ### [3.5.3] - 2026-12-08
 
 - fix: rcpt OK with Address targets checks each (#3710)

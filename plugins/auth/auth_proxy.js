@@ -207,9 +207,10 @@ exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
                 socket.send_command('EHLO', connection.local.host)
                 break
             case 'auth':
-                // AUTH was successful
                 auth_complete = true
-                auth_success = true
+                // RFC 4954 §6: only 235 means the credentials were accepted
+                auth_success = code === '235'
+                if (!auth_success) connection.logerror(self, `unexpected AUTH reply: ${line.trimEnd()}`)
                 socket.send_command('QUIT')
                 break
             case 'ehlo':
