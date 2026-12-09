@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(auth_proxy): only a 235 reply authenticates #3715
-- fix: HELO, XCLIENT, rDNS must be a host or IP
+- fix: HELO, XCLIENT, rDNS must be a host or IP #3717
 
 ### [3.5.3] - 2026-12-08
 
