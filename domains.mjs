@@ -1,5 +1,4 @@
-// The domains this host accepts mail for: config/host_list, where a ^…$ entry is a regex,
-// and the deprecated config/host_list_regex.
+// The domains this host accepts mail for: config/host_list, where a ^…$ entry is a regex.
 // Haraka v4 reads the same table (rules.domain) when no directory service is installed.
 
 import config from 'haraka-config'
@@ -34,6 +33,7 @@ function load() {
     else listed.add(entry.toLowerCase())
   }
   names = listed
+  // rcpt_to.in_host_list still accepts the deprecated file's domains; core must agree or their mail loops
   pattern = compile([...patterns, ...config.get('host_list_regex', 'list', load)])
 }
 

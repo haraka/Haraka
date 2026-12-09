@@ -97,7 +97,7 @@ Called on every delivery attempt, before `get_mx`, with where the mail is going:
 
 | Property | Description |
 | --- | --- |
-| `class` | `local` if the domain is in `config/host_list` or `config/host_list_regex`, else `remote`. |
+| `class` | `local` if the domain is in `config/host_list`, else `remote`. |
 | `domain` | The domain whose MX is looked up. Starts as `hmail.todo.domain`. |
 | `transport` | `smtp`, or `lmtp` to speak LMTP to every host. |
 | `relay` | `null`, or the host to deliver to: `{ host, port }` or `{ path }` for a socket. |
