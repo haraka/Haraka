@@ -5,6 +5,9 @@ const net = require('node:net')
 
 const utils = require('@haraka/utils')
 const DSN = require('haraka-dsn')
+
+const { is_hostname_or_ip } = require('../connection')
+
 let allowed_hosts = new Set()
 
 exports.register = function () {
@@ -73,14 +76,19 @@ exports.hook_unrecognized_command = function (next, connection, params) {
                         xclient[match[1]] = match[2]
                     }
                     break
+                // the remaining fields describe the *client*, not the relay sending XCLIENT
                 case 'name':
-                case 'port':
                 case 'helo':
+                    if (is_hostname_or_ip(match[2])) {
+                        xclient[match[1]] = match[2]
+                    } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
+                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${JSON.stringify(match[2])}`)
+                    }
+                    break
+                case 'port':
                 case 'login':
                 case 'destport':
                     if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        // These describe the *client*, not the relay sending
-                        // XCLIENT, and bypass the checks in cmd_helo / rdns.
                         xclient[match[1]] = utils.sanitize(match[2])
                     }
                     break

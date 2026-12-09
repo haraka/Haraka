@@ -907,26 +907,35 @@ describe('connection', () => {
             assert.match(header, /^from mail\.example\.com \(client\.example\.com/)
         })
 
-        it('stays folded when rDNS carries control characters', () => {
-            const hostile = 'evil\r\nX-Injected: yes'
-            const plugins = require('../plugins')
-            const originalRunHooks = plugins.run_hooks
-            plugins.run_hooks = () => {}
-            try {
-                this.connection.rdns_response(null, [hostile])
-            } finally {
-                plugins.run_hooks = originalRunHooks
-            }
+        for (const hostile of ['evil\r\nX-Injected: yes', 'evil)NOTE-INJECTED(x']) {
+            for (const [source, lookup] of [
+                ['dns.reverse', (conn) => conn.rdns_response(null, [hostile])],
+                ['a lookup_rdns plugin', (conn) => conn.lookup_rdns_respond(constants.ok, hostile)],
+            ]) {
+                it(`discards rDNS ${JSON.stringify(hostile)} from ${source}`, () => {
+                    const plugins = require('../plugins')
+                    const originalRunHooks = plugins.run_hooks
+                    plugins.run_hooks = () => {}
+                    const warnings = []
+                    this.connection.logwarn = (msg) => warnings.push(msg)
+                    try {
+                        lookup(this.connection)
+                    } finally {
+                        plugins.run_hooks = originalRunHooks
+                    }
 
-            assert.equal(this.connection.remote.host, 'evilX-Injected: yes', 'rDNS host is clean at rest')
-            assertWellFolded(
-                receivedWith({
-                    helo: 'mail.example.com',
-                    info: this.connection.remote.info,
-                    mail_from: '<a@example.com>',
-                }),
-            )
-        })
+                    assert.equal(this.connection.remote.host, 'Unknown')
+                    assert.deepEqual(warnings, [`ignoring invalid rDNS name: ${JSON.stringify(hostile)}`])
+                    assertWellFolded(
+                        receivedWith({
+                            helo: 'mail.example.com',
+                            info: this.connection.remote.info,
+                            mail_from: '<a@example.com>',
+                        }),
+                    )
+                })
+            }
+        }
 
         it('writes an IPv6 client as an address literal (§4.4)', () => {
             this.connection.set('remote', 'ip', '2001:db8::25')
@@ -1855,17 +1864,16 @@ describe('connection', () => {
     describe('header injection', () => {
         beforeEach(setUp)
 
-        it('cmd_helo rejects control chars in the host', () => {
-            const r = this.connection.cmd_helo('evil\rINJECTED')
-            assert.match(String(r), /^501/)
-            assert.equal(this.connection.hello.host, null)
-        })
-
-        it('cmd_ehlo rejects control chars in the host', () => {
-            const r = this.connection.cmd_ehlo('evil\r\nINJECTED')
-            assert.match(String(r), /^501/)
-            assert.equal(this.connection.hello.host, null)
-        })
+        for (const host of ['evil\rINJECTED', 'evil\r\nINJECTED', 'evil)NOTE-INJECTED(x']) {
+            for (const verb of ['helo', 'ehlo']) {
+                it(`cmd_${verb} rejects ${JSON.stringify(host)}`, () => {
+                    const r = this.connection[`cmd_${verb}`](host)
+                    assert.match(String(r), /^501/)
+                    assert.equal(this.connection.hello.host, null)
+                    assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
+                })
+            }
+        }
 
         it('auth_results strips CR/LF so it cannot inject a header', () => {
             const out = this.connection.auth_results('auth=fail smtp.auth=evil\r\nInjected-Header: pwned')
@@ -1874,5 +1882,56 @@ describe('connection', () => {
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\r'), false)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\n'), false)
         })
+    })
+
+    describe('is_hostname_or_ip', () => {
+        const { is_hostname_or_ip } = connection
+
+        for (const host of [
+            'mail.example.com',
+            'mail.example.com.',
+            'localhost',
+            'DESKTOP-AB12',
+            'my_pc.lan',
+            'xn--bcher-kva.example',
+            '192.0.2.5',
+            '2001:db8::1',
+            '[192.0.2.5]',
+            '[IPv6:2001:db8::1]',
+            '[ipv6:2001:db8::1]',
+            '[2001:db8::1]',
+            '123.example',
+            `${'a'.repeat(63)}.example`,
+            `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(61)}`,
+            `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(61)}.`,
+        ]) {
+            it(`accepts ${host}`, () => assert.equal(is_hostname_or_ip(host), true))
+        }
+
+        for (const host of [
+            '',
+            'evil)NOTE-INJECTED(x',
+            'mail.example.com([192.0.2.1])(',
+            'a\\b',
+            'foo@bar',
+            '"x"',
+            '<x>',
+            'a..b',
+            '.example.com',
+            'bücher.example',
+            '[192.0.2.5',
+            '[IPv6:192.0.2.5]',
+            '[tag:content]',
+            '[]',
+            `${'a'.repeat(64)}.example`,
+            `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(62)}`,
+            '1.2.3',
+            '999.999.999.999',
+            '123',
+            'host.123',
+            undefined,
+        ]) {
+            it(`rejects ${JSON.stringify(host)}`, () => assert.equal(is_hostname_or_ip(host), false))
+        }
     })
 })
