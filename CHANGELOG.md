@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix: unix socket listener drops every connection
+- fix(auth_proxy): only a 235 reply authenticates #3715
 
 ### [3.5.3] - 2026-12-08
 
