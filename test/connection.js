@@ -916,6 +916,8 @@ describe('connection', () => {
                     const plugins = require('../plugins')
                     const originalRunHooks = plugins.run_hooks
                     plugins.run_hooks = () => {}
+                    const warnings = []
+                    this.connection.logwarn = (msg) => warnings.push(msg)
                     try {
                         lookup(this.connection)
                     } finally {
@@ -923,6 +925,7 @@ describe('connection', () => {
                     }
 
                     assert.equal(this.connection.remote.host, 'Unknown')
+                    assert.deepEqual(warnings, [`ignoring invalid rDNS name: ${JSON.stringify(hostile)}`])
                     assertWellFolded(
                         receivedWith({
                             helo: 'mail.example.com',
@@ -1867,6 +1870,7 @@ describe('connection', () => {
                     const r = this.connection[`cmd_${verb}`](host)
                     assert.match(String(r), /^501/)
                     assert.equal(this.connection.hello.host, null)
+                    assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
                 })
             }
         }
@@ -1896,6 +1900,10 @@ describe('connection', () => {
             '[IPv6:2001:db8::1]',
             '[ipv6:2001:db8::1]',
             '[2001:db8::1]',
+            '123.example',
+            `${'a'.repeat(63)}.example`,
+            `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(61)}`,
+            `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(61)}.`,
         ]) {
             it(`accepts ${host}`, () => assert.equal(is_hostname_or_ip(host), true))
         }
@@ -1915,7 +1923,12 @@ describe('connection', () => {
             '[IPv6:192.0.2.5]',
             '[tag:content]',
             '[]',
-            `${'a'.repeat(250)}.example`,
+            `${'a'.repeat(64)}.example`,
+            `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(62)}`,
+            '1.2.3',
+            '999.999.999.999',
+            '123',
+            'host.123',
             undefined,
         ]) {
             it(`rejects ${JSON.stringify(host)}`, () => assert.equal(is_hostname_or_ip(host), false))

@@ -76,7 +76,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
                         xclient[match[1]] = match[2]
                     }
                     break
-                // These describe the *client*, not the relay sending XCLIENT
+                // the remaining fields describe the *client*, not the relay sending XCLIENT
                 case 'name':
                 case 'helo':
                     if (is_hostname_or_ip(match[2])) {

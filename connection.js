@@ -24,17 +24,20 @@ const outbound = require('./outbound')
 const states = constants.connection.state
 const version = utils.getVersion(__dirname)
 
-const hostname_re = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?$/i
+const hostname_re = /^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i
+// RFC 3696 §2: a TLD is never all-numeric, so 1.2.3 is a malformed IP
+const numeric_tld_re = /(?:^|\.)\d+\.?$/
 
 // RFC 5321 §4.1.1.1 wants a Domain or an address literal. Underscores, dotless
 // names, bare IPs and untagged IPv6 literals are common in the wild, so they
 // pass here and helo.checks scores them.
 function is_hostname_or_ip(host) {
-    if (typeof host !== 'string' || host.length > 255) return false
+    if (typeof host !== 'string') return false
     if (net.isIP(host)) return true
     const literal = /^\[(?:ipv6:(.+)|(.+))\]$/i.exec(host)
     if (literal) return literal[1] ? net.isIPv6(literal[1]) : net.isIP(literal[2]) !== 0
-    return hostname_re.test(host)
+    if (host.replace(/\.$/, '').length > 253) return false
+    return hostname_re.test(host) && !numeric_tld_re.test(host)
 }
 
 const MAX_POST_DATA_BYTES = 8192
@@ -824,7 +827,7 @@ class Connection {
     lookup_rdns_respond(retval, msg) {
         switch (retval) {
             case constants.ok:
-                this.set('remote', 'host', is_hostname_or_ip(msg) ? msg : 'Unknown')
+                this.set('remote', 'host', this._rdns_host(msg))
                 this.set('remote', 'info', this.remote.info || this.remote.host)
                 plugins.run_hooks('connect', this)
                 break
@@ -857,6 +860,11 @@ class Connection {
                 }
         }
     }
+    _rdns_host(name) {
+        if (is_hostname_or_ip(name)) return name
+        if (name) this.logwarn(`ignoring invalid rDNS name: ${JSON.stringify(name)}`)
+        return 'Unknown'
+    }
     rdns_response(err, domains) {
         if (err) {
             switch (err.code) {
@@ -869,7 +877,7 @@ class Connection {
                     break
             }
         } else {
-            this.set('remote', 'host', is_hostname_or_ip(domains[0]) ? domains[0] : 'Unknown')
+            this.set('remote', 'host', this._rdns_host(domains[0]))
             this.results.add({ name: 'remote' }, this.remote)
         }
         this.set('remote', 'info', this.remote.info || this.remote.host)
@@ -1488,6 +1496,7 @@ class Connection {
             return this.respond(501, `${verb} requires domain/address - see RFC-2821 4.1.1.1`)
         }
         if (!is_hostname_or_ip(host)) {
+            this.results.add({ name: 'helo' }, { fail: 'invalid_host' })
             return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
         }
 
