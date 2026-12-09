@@ -45,15 +45,12 @@ describe('auth/flat_file', () => {
             })
         })
 
-        it('adds AUTH methods for private connection (non-TLS)', (t, done) => {
+        it('skips for private non-TLS connection', (t, done) => {
             conn.remote.is_private = true
             plugin.cfg.core.methods = 'PLAIN,LOGIN'
             callHook(plugin, 'hook_capabilities', conn).then(({ rc }) => {
                 assert.equal(rc, undefined)
-                assert.ok(
-                    conn.capabilities.some((c) => c.startsWith('AUTH ')),
-                    'AUTH capability should be present',
-                )
+                assert.equal(conn.capabilities.length, 0)
                 done()
             })
         })

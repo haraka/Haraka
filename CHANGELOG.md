@@ -5,8 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(auth_proxy): only a 235 reply authenticates #3715
-- fix: HELO, XCLIENT, rDNS must be a host or IP #3717
+- BREAKING: 501 to a HELO that isn't a host or IP #3717
+- fix: XCLIENT, rDNS names must be a host or IP #3717
 - feat: invalid HELO adds a helo fail result #3717
+- BREAKING: AUTH requires TLS from private IPs #3718
+- fix(tls): 503 to STARTTLS after AUTH #3718
 
 ### [3.5.3] - 2026-12-08
 
