@@ -102,11 +102,11 @@ Called on every delivery attempt, before `get_mx`, with where the mail is going:
 | `transport` | `smtp`, or `lmtp` to speak LMTP to every host. |
 | `relay` | `null`, or the host to deliver to: `{ host, port }` or `{ path }` for a socket. |
 
-Change `route` in place and answer `next()`: every `route` plugin runs, in order, and each sees what the ones before it set. `next(OK)` skips the plugins after it. With a `relay`, Haraka delivers there and asks neither `get_mx` nor DNS. Otherwise `get_mx` and DNS look up `route.domain`. `next(DENYSOFT)` defers the delivery and `next(DENY)` bounces it.
+Change `route` in place and answer `next()`: every `route` plugin runs, in order. `next(OK)` skips the plugins after it. With a `relay`, Haraka delivers there and asks neither `get_mx` nor DNS. Otherwise `get_mx` and DNS look up `route.domain`. `next(DENYSOFT)` defers the delivery and `next(DENY)` bounces it.
 
-A route is looked up on every attempt, so a config change reaches mail already queued. `route` has the shape of Haraka v4's `Destination`, which v4's `route` hook transforms the same way.
+A config change reaches mail already queued. `route` has the shape of Haraka v4's `Destination`, which v4's `route` hook transforms the same way.
 
-`route` replaces the transaction notes that plugins used to pick a destination for a whole message: `queue.wants`, `queue.next_hop` and `using_lmtp`. They are deprecated. Plugins that read them still do, until a major release.
+`route` replaces the transaction notes that plugins used to pick a destination for a whole message: `queue.wants`, `queue.next_hop` and `using_lmtp`. They are deprecated and go away in the next major release.
 
 ```js
 exports.hook_route = function (next, hmail, route) {
