@@ -28,8 +28,7 @@ const hostname_re = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?$/i
 
 // RFC 5321 §4.1.1.1 wants a Domain or an address literal. Underscores, dotless
 // names, bare IPs and untagged IPv6 literals are common in the wild, so they
-// pass here and helo.checks scores them. Whatever passes is free of the
-// ( ) \ that would break the comments in the Received header.
+// pass here and helo.checks scores them.
 function is_hostname_or_ip(host) {
     if (typeof host !== 'string' || host.length > 255) return false
     if (net.isIP(host)) return true
