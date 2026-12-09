@@ -9,15 +9,14 @@ hook accepts the connection, it will be rejected.
 
 - host_list
 
-  The domains that are local to this server, one per line. An entry made only
-  of letters, digits, `.`, `-` and `_` (or an address literal such as
-  `[192.0.2.1]`) is a domain name and matches exactly. Any other entry is a
-  case-insensitive regex, anchored with `^…$`:
+  The domains that are local to this server, one per line, each matched
+  exactly. An entry that starts with `^` and ends with `$` is a
+  case-insensitive regex instead, anchored as a whole:
 
   ```
   example.com
-  .*\.example\.net
-  mx[0-9]+\.example\.org
+  ^.*\.example\.net$
+  ^mx[0-9]+\.example\.org$
   ```
 
   An invalid regex is logged and skipped.

@@ -41,22 +41,15 @@ describe('rcpt_to.host_list_base', () => {
             assert.equal(this.plugin.in_host_list('nothere.com'), false)
         })
 
-        it('reads host names literally', () => {
-            load(['mail.example.com', 'under_score.example.com'])
+        it('reads entries without ^…$ literally', () => {
+            load(['mail.example.com', '[192.0.2.1]', '.*\\.example\\.net', '[abc]'])
             assert.equal(this.plugin.in_host_list('mail.example.com'), true)
-            assert.equal(this.plugin.in_host_list('under_score.example.com'), true)
-            assert.equal(this.plugin.in_host_regex('mailxexample.com'), false)
-        })
-
-        it('reads address literals literally', () => {
-            load(['[192.0.2.1]', '[IPv6:2001:db8::1]'])
             assert.equal(this.plugin.in_host_list('[192.0.2.1]'), true)
-            assert.equal(this.plugin.in_host_list('[ipv6:2001:db8::1]'), true)
-            assert.equal(this.plugin.in_host_regex('1'), false)
+            assert.equal(this.plugin.hl_re, null)
         })
 
-        it('reads other entries as anchored regexes', () => {
-            load(['example.com', '.*\\.example\\.net', '[abc]\\.example\\.org'])
+        it('reads ^…$ entries as regexes', () => {
+            load(['example.com', '^.*\\.example\\.net$', '^[abc]\\.example\\.org$'])
             assert.equal(this.plugin.in_host_list('example.com'), true)
             assert.equal(this.plugin.in_host_regex('mx.example.net'), true)
             assert.equal(this.plugin.in_host_regex('example.net.evil.com'), false)
@@ -64,8 +57,15 @@ describe('rcpt_to.host_list_base', () => {
             assert.equal(this.plugin.in_host_regex('d.example.org'), false)
         })
 
+        it('anchors an alternation as a whole', () => {
+            load(['^a\\.example\\.com|b\\.example\\.com$'])
+            assert.equal(this.plugin.in_host_regex('a.example.com'), true)
+            assert.equal(this.plugin.in_host_regex('a.example.com.evil.net'), false)
+            assert.equal(this.plugin.in_host_regex('evil.b.example.com'), false)
+        })
+
         it('skips an invalid regex, keeps the rest', () => {
-            load(['*.example.com', 'mx[0-9]\\.example\\.com'])
+            load(['^*.example.com$', '^mx[0-9]\\.example\\.com$'])
             assert.equal(this.plugin.in_host_regex('mx1.example.com'), true)
             assert.equal(this.plugin.in_host_regex('www.example.com'), false)
         })

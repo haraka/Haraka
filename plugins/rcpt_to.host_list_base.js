@@ -1,17 +1,8 @@
 'use strict'
 // Base class for plugins that use config/host_list
 
-const net = require('node:net')
-
-const hostname_re = /^[a-z0-9._-]+$/i
-
-// config/host_list mixes names and regexes: an entry that can't be a host
-// name or an address literal is a regex
-function is_regex(entry) {
-    if (hostname_re.test(entry)) return false
-    const literal = /^\[(?:ipv6:)?(.+)\]$/i.exec(entry)
-    return !(literal && net.isIP(literal[1]))
-}
+// ^…$ marks a regex; anything else is a name, matched exactly
+const regex_entry_re = /^\^(.+)\$$/
 
 exports.load_host_list = function () {
     const reload = () => this.load_host_list()
@@ -19,7 +10,8 @@ exports.load_host_list = function () {
     const patterns = []
 
     for (const entry of this.config.get('host_list', 'list', reload)) {
-        if (is_regex(entry)) patterns.push(entry)
+        const regex = regex_entry_re.exec(entry)
+        if (regex) patterns.push(regex[1])
         else names[entry.toLowerCase()] = true
     }
 

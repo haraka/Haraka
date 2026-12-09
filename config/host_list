@@ -1,4 +1,4 @@
 # domains to accept mail for, one per line
-# entries with characters a host name can't have are regexes, anchored ^…$
+# a ^…$ entry is a case-insensitive regex
 haraka.local
-# .*\.haraka\.local
+# ^.*\.haraka\.local$
