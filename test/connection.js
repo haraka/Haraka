@@ -178,6 +178,18 @@ describe('connection', () => {
         })
     })
 
+    describe('unix socket connection', () => {
+        beforeEach(() => {
+            this.connection = connection.createConnection(makeClient(), makeServer('/run/smtp.sock'), Server.cfg)
+        })
+
+        it('is kept, as a loopback client', () => {
+            assert.equal(this.connection.remote.ip, '127.0.0.1')
+            assert.equal(this.connection.local.ip, '127.0.0.1')
+            assert.equal(this.connection.remote.is_local, true)
+        })
+    })
+
     describe('remote.every_hop_local', () => {
         const connect = (remoteAddress) =>
             connection.createConnection(
