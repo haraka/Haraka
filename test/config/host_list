@@ -1,2 +1,3 @@
 # tests hosts to accept mail for
 haraka.local
+^mx[0-9]+\.haraka\.test$
