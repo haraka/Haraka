@@ -13,7 +13,6 @@ exports.register = function () {
     this.inherits('rcpt_to.host_list_base')
 
     this.load_host_list()
-    this.load_host_list_regex()
 }
 
 exports.hook_rcpt = function (next, connection, params) {

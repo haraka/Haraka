@@ -1,3 +1,4 @@
-# add hosts in here we want to accept mail for
+# domains to accept mail for, one per line
+# entries with characters a host name can't have are regexes, anchored ^…$
 haraka.local
-
+# .*\.haraka\.local

@@ -1,25 +1,47 @@
 'use strict'
 // Base class for plugins that use config/host_list
 
-exports.load_host_list = function () {
-    const lowered_list = Object.create(null)
-    const raw_list = this.config.get('host_list', 'list', () => {
-        this.load_host_list()
-    })
+const net = require('node:net')
 
-    for (const i in raw_list) {
-        lowered_list[raw_list[i].toLowerCase()] = true
-    }
+const hostname_re = /^[a-z0-9._-]+$/i
 
-    this.host_list = lowered_list
+// config/host_list mixes names and regexes: an entry that can't be a host
+// name or an address literal is a regex
+function is_regex(entry) {
+    if (hostname_re.test(entry)) return false
+    const literal = /^\[(?:ipv6:)?(.+)\]$/i.exec(entry)
+    return !(literal && net.isIP(literal[1]))
 }
 
-exports.load_host_list_regex = function () {
-    this.host_list_regex = this.config.get('host_list_regex', 'list', () => {
-        this.load_host_list_regex()
-    })
+exports.load_host_list = function () {
+    const reload = () => this.load_host_list()
+    const names = Object.create(null)
+    const patterns = []
 
-    this.hl_re = new RegExp(`^(?:${this.host_list_regex.join('|')})$`, 'i')
+    for (const entry of this.config.get('host_list', 'list', reload)) {
+        if (is_regex(entry)) patterns.push(entry)
+        else names[entry.toLowerCase()] = true
+    }
+
+    const legacy = this.config.get('host_list_regex', 'list', reload)
+    if (legacy.length) this.logwarn('config/host_list_regex is deprecated, move its entries into config/host_list')
+
+    this.host_list = names
+    this.hl_re = this.compile_host_regex([...patterns, ...legacy])
+}
+
+// one bad regex must not take the rest of the domains down with it
+exports.compile_host_regex = function (patterns) {
+    const valid = patterns.filter((pattern) => {
+        try {
+            new RegExp(pattern)
+            return true
+        } catch (err) {
+            this.logerror(`config/host_list: skipping ${pattern}: ${err.message}`)
+            return false
+        }
+    })
+    return valid.length ? new RegExp(`^(?:${valid.join('|')})$`, 'i') : null
 }
 
 exports.hook_mail = function (next, connection, params) {
@@ -56,10 +78,9 @@ exports.in_host_list = function (domain, connection) {
 }
 
 exports.in_host_regex = function (domain, connection) {
-    if (!this.host_list_regex) return false
-    if (!this.host_list_regex.length) return false
+    if (!this.hl_re) return false
 
-    this.logdebug(connection, `checking ${domain} against config/host_list_regex `)
+    this.logdebug(connection, `checking ${domain} against config/host_list regexes`)
 
-    return !!this.hl_re.test(domain)
+    return this.hl_re.test(domain)
 }
