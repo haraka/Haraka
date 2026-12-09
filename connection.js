@@ -24,6 +24,20 @@ const outbound = require('./outbound')
 const states = constants.connection.state
 const version = utils.getVersion(__dirname)
 
+const hostname_re = /^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.?$/i
+
+// RFC 5321 §4.1.1.1 wants a Domain or an address literal. Underscores, dotless
+// names, bare IPs and untagged IPv6 literals are common in the wild, so they
+// pass here and helo.checks scores them. Whatever passes is free of the
+// ( ) \ that would break the comments in the Received header.
+function is_hostname_or_ip(host) {
+    if (typeof host !== 'string' || host.length > 255) return false
+    if (net.isIP(host)) return true
+    const literal = /^\[(?:ipv6:(.+)|(.+))\]$/i.exec(host)
+    if (literal) return literal[1] ? net.isIPv6(literal[1]) : net.isIP(literal[2]) !== 0
+    return hostname_re.test(host)
+}
+
 const MAX_POST_DATA_BYTES = 8192
 // far above any legitimate pipeline group
 const MAX_PENDING_COMMAND_BYTES = 1024 * 1024
@@ -811,7 +825,7 @@ class Connection {
     lookup_rdns_respond(retval, msg) {
         switch (retval) {
             case constants.ok:
-                this.set('remote', 'host', utils.sanitize(msg) || 'Unknown')
+                this.set('remote', 'host', is_hostname_or_ip(msg) ? msg : 'Unknown')
                 this.set('remote', 'info', this.remote.info || this.remote.host)
                 plugins.run_hooks('connect', this)
                 break
@@ -856,7 +870,7 @@ class Connection {
                     break
             }
         } else {
-            this.set('remote', 'host', utils.sanitize(domains[0]) || 'Unknown')
+            this.set('remote', 'host', is_hostname_or_ip(domains[0]) ? domains[0] : 'Unknown')
             this.results.add({ name: 'remote' }, this.remote)
         }
         this.set('remote', 'info', this.remote.info || this.remote.host)
@@ -1464,42 +1478,25 @@ class Connection {
         return this.respond(250, 'Command sent for execution. Check Haraka logs for results.')
     }
     cmd_helo(line) {
-        const results = String(line).split(/ +/)
-        const host = results[0]
-        if (!host) {
-            return this.respond(501, 'HELO requires domain/address - see RFC-2821 4.1.1.1')
-        }
-        // RFC 5321 §4.1.1.1: the domain/address-literal cannot contain
-        // control characters. process_line() only strips the first \r?\n,
-        // so a bare \r could otherwise survive into hello.host and the
-        // generated Received: header / logs (header injection).
-        if (/[\x00-\x1f\x7f]/.test(host)) {
-            return this.respond(501, 'HELO syntax error - see RFC-2821 4.1.1.1')
-        }
-
-        this.reset_transaction(() => {
-            this.set('hello', 'verb', 'HELO')
-            this.set('hello', 'host', host)
-            this.results.add({ name: 'helo' }, this.hello)
-            plugins.run_hooks('helo', this, host)
-        })
+        return this._hello('HELO', line)
     }
     cmd_ehlo(line) {
-        const results = String(line).split(/ +/)
-        const host = results[0]
+        return this._hello('EHLO', line)
+    }
+    _hello(verb, line) {
+        const host = String(line).split(/ +/)[0]
         if (!host) {
-            return this.respond(501, 'EHLO requires domain/address - see RFC-2821 4.1.1.1')
+            return this.respond(501, `${verb} requires domain/address - see RFC-2821 4.1.1.1`)
         }
-        // RFC 5321 §4.1.1.1: reject control chars (see cmd_helo).
-        if (/[\x00-\x1f\x7f]/.test(host)) {
-            return this.respond(501, 'EHLO syntax error - see RFC-2821 4.1.1.1')
+        if (!is_hostname_or_ip(host)) {
+            return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
         }
 
         this.reset_transaction(() => {
-            this.set('hello', 'verb', 'EHLO')
+            this.set('hello', 'verb', verb)
             this.set('hello', 'host', host)
             this.results.add({ name: 'helo' }, this.hello)
-            plugins.run_hooks('ehlo', this, host)
+            plugins.run_hooks(verb.toLowerCase(), this, host)
         })
     }
     cmd_quit(args) {
@@ -2184,6 +2181,8 @@ function as_targets(msg) {
 }
 
 exports.Connection = Connection
+
+exports.is_hostname_or_ip = is_hostname_or_ip
 
 exports.cfg = cfg
 
