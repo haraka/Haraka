@@ -216,6 +216,41 @@ describe('lanes.unrouted', () => {
     })
 })
 
+describe('transaction.set_lane', () => {
+    let txn
+    let r
+
+    beforeEach(() => {
+        owner('dovecot')
+        owner('quarantine')
+        txn = newConnection().transaction
+        r = rcpt('a@example.com', 'dovecot', 'k')
+        txn.rcpt_to.push(r)
+    })
+
+    it('moves a recipient to discard, outbound or a registered lane, setting or clearing its key', () => {
+        assert.equal(txn.set_lane(r, 'quarantine', { user: 'a' }), undefined)
+        assert.deepEqual([r.lane, r.lane_key], ['quarantine', { user: 'a' }])
+        for (const lane of ['outbound', 'discard']) {
+            assert.equal(txn.set_lane(r, lane), undefined)
+            assert.deepEqual([r.lane, r.lane_key], [lane, undefined])
+        }
+    })
+
+    it('refuses an unavailable lane, and the recipient keeps its lane and key', () => {
+        for (const lane of ['nope', 'constructor', undefined]) {
+            assert.equal(txn.set_lane(r, lane), `lane ${lane} is not available`)
+            assert.deepEqual([r.lane, r.lane_key], ['dovecot', 'k'])
+        }
+    })
+
+    it('refuses an address that is not one of the recipients', () => {
+        const copy = rcpt('a@example.com', 'dovecot')
+        assert.equal(txn.set_lane(copy, 'discard'), '<a@example.com> is not a recipient of this transaction')
+        assert.equal(copy.lane, 'dovecot')
+    })
+})
+
 describe('plugins.run_hooks', () => {
     it('runs only the hooks of the plugins it selects', () => {
         const ran = []
@@ -374,10 +409,26 @@ describe('the queue step', () => {
         plugin(name, fns, owns_lane)
     }
 
-    async function queue() {
-        conn.queue_message()
+    async function reply() {
         for (let i = 0; i < 20 && !conn.replies.length; i++) await new Promise(setImmediate)
         return conn.replies.at(-1)
+    }
+
+    function queue() {
+        conn.queue_message()
+        return reply()
+    }
+
+    // a content check at data_post decides, then the queue step runs, as at the end of DATA
+    function after_data(decide) {
+        plugin('spam_policy', {
+            data_post(next, connection) {
+                decide(connection.transaction)
+                next()
+            },
+        })
+        plugins.run_hooks('data_post', conn)
+        return reply()
     }
 
     beforeEach(() => {
@@ -465,6 +516,54 @@ describe('the queue step', () => {
         message(rcpt('a@example.com', 'dovecot'))
         assert.equal((await queue()).code, 451)
         assert.deepEqual(queued, [])
+    })
+
+    it('delivers the other recipients of one that data_post moves to discard', async () => {
+        const [, b] = message(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com', 'dovecot'))
+        assert.equal((await after_data((txn) => txn.set_lane(b, 'discard'))).code, 250)
+        assert.deepEqual(seen.slice(-1), ['dovecot:get_mx a@example.com'])
+        assert.deepEqual(queued, [['a@example.com']])
+    })
+
+    it("routes a recipient that data_post moves to another lane with a key by that lane's get_mx", async () => {
+        const keys = []
+        plugin(
+            'quarantine',
+            {
+                get_mx(next, hmail) {
+                    keys.push([hmail.todo.rcpt_to.map((r) => r.address), hmail.todo.lane_key])
+                    next(constants.ok, 'quarantine.local')
+                },
+            },
+            true,
+        )
+        const [, b] = message(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com', 'dovecot'))
+        assert.equal((await after_data((txn) => txn.set_lane(b, 'quarantine', 'spam'))).code, 250)
+        assert.deepEqual(keys, [[['b@example.com'], 'spam']])
+        assert.deepEqual(queued, [['a@example.com', 'b@example.com']])
+        assert.deepEqual([b.lane, b.lane_key], ['quarantine', 'spam'])
+    })
+
+    it('replies 250 and delivers nothing when data_post discards every recipient', async () => {
+        message(rcpt('a@example.com', 'dovecot'), rcpt('b@example.com'))
+        const reply = await after_data((txn) => {
+            for (const r of txn.rcpt_to) txn.set_lane(r, 'discard')
+        })
+        assert.equal(reply.code, 250)
+        assert.deepEqual(seen, [])
+        assert.deepEqual(queued, [])
+    })
+
+    it('refuses a lane change from a queue hook, as the queue step has read the lanes', async () => {
+        const [a] = message(rcpt('a@example.com', 'dovecot'))
+        let refusal
+        answers['karma:queue'] = (next) => {
+            refusal = conn.transaction.set_lane(a, 'discard')
+            next(constants.cont)
+        }
+        assert.equal((await queue()).code, 250)
+        assert.equal(refusal, 'the queue step has begun')
+        assert.deepEqual(queued, [['a@example.com']])
     })
 
     it('drops a route check that answers after the client disconnected', async () => {

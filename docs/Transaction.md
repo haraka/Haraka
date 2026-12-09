@@ -95,6 +95,10 @@ Prepend a header to the message. Most plugins want `add_header()`; use this only
 
 Remove all headers with `key`.
 
+### transaction.set_lane(rcpt, lane, key)
+
+Move one recipient to another lane after RCPT. See [Content decisions after DATA](Routing-Lanes.md#content-decisions-after-data).
+
 ### transaction.add_data(line)
 
 Append a raw line to the message. The input must already be in SMTP wire format (CRLF newlines, dot-stuffed). Not the right tool for adding banners or transforming body parts — see `set_banner()` and `add_body_filter()`.

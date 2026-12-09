@@ -78,6 +78,41 @@ next(OK, { lane: 'outbound' })
 
 The recipient is routed like a relayed one: the `get_mx` hooks of plugins that own no lane, then DNS, on each delivery attempt. Haraka doesn't ask for its route at the end of DATA. Unlike a relayed recipient, it reaches outbound from an inbound message too, so name it only for an address the plugin vouches for, such as an alias target the admin configured.
 
+## Content decisions after DATA
+
+A spam or virus check, or a user's spam policy, decides after the message arrives. It moves one recipient to another lane with `transaction.set_lane(rcpt, lane, key)`, from any hook after RCPT through `data_post`:
+
+- `rcpt` is a recipient in `transaction.rcpt_to`
+- `lane` is `discard`, `outbound` or a registered lane
+- `key` becomes the recipient's `lane_key`. Without one, the key is cleared.
+
+It returns nothing when the recipient moves. It logs and returns the reason, and the recipient keeps its lane and key, when the lane isn't registered, `rcpt` isn't in `transaction.rcpt_to`, or a `queue` hook calls it, as the queue step has read the lanes by then.
+
+A per-user spam policy, listed after `spamassassin`, discards one user's spam and sends another's to the lane of a `quarantine_store` plugin:
+
+```js
+const policy = {
+  'alice@example.com': ['discard'],
+  'bob@example.com': ['quarantine_store', 'spam'],
+}
+
+exports.register = function () {
+  this.register_hook('data_post', 'spam_policy')
+}
+
+exports.spam_policy = function (next, connection) {
+  const txn = connection.transaction
+  if (!/^yes/i.test(txn.header.get('X-Spam-Flag'))) return next()
+  for (const rcpt of txn.rcpt_to) {
+    const [lane, key] = policy[rcpt.address] ?? []
+    if (lane) txn.set_lane(rcpt, lane, key)
+  }
+  next()
+}
+```
+
+Bob's copy reaches outbound in its own queue file, and the `quarantine_store` `get_mx` reads `todo.lane_key` (`spam`). A `queue` hook that takes the message still takes every recipient left after discards.
+
 ## The queue step
 
 At the end of DATA, recipients in `discard` are removed from `transaction.rcpt_to`. Then:

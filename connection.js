@@ -1976,6 +1976,7 @@ class Connection {
         }
     }
     queue_message() {
+        this.transaction.queue_started = true
         const discarded = lanes.drop_discarded(this.transaction)
         if (discarded.length) this.loginfo('discarded', { rcpts: discarded.join(', ') })
         if (!this.transaction.rcpt_to.length) return this.queue_respond(constants.ok)

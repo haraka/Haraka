@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - feat: routing lanes #3706
+- feat: transaction.set_lane moves a recipient
 
 ### [3.5.3] - 2026-12-08
 

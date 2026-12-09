@@ -7,6 +7,9 @@ const Notes = require('@haraka/notes')
 const utils = require('@haraka/utils')
 const message = require('haraka-email-message')
 
+const lanes = require('./lanes.mjs')
+const logger = require('./logger')
+
 function isBlankLine(line) {
     let i = 0
     while (line[i] === 0x0d) i++
@@ -45,6 +48,17 @@ class Transaction {
         this.data_post_delay = 0
         this.encoding = 'utf8'
         this.mime_part_count = 0
+        this.queue_started = false
+    }
+
+    // The queue step reads the lanes once, as it drops the discarded recipients.
+    set_lane(rcpt, lane, key) {
+        let reason
+        if (this.queue_started) reason = 'the queue step has begun'
+        else if (!this.rcpt_to.includes(rcpt)) reason = `${rcpt} is not a recipient of this transaction`
+        else reason = lanes.move(rcpt, lane, key)
+        if (reason) logger.logwarn(this, `set_lane refused: ${reason}`)
+        return reason
     }
 
     ensure_body() {

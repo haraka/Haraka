@@ -17,6 +17,8 @@ export const routed_by_dns = (name) => !name || name === 'outbound'
 // A lane owner's get_mx runs only for its own lane.
 export const owns_no_lane = (plugin) => !plugins.registered_lanes[plugin]
 
+const unavailable = (name) => (lane(name) ? undefined : `lane ${name} is not available`)
+
 function forget(rcpt) {
   delete rcpt.lane
   delete rcpt.lane_key
@@ -37,14 +39,20 @@ export const assign = (rcpt, accepted_by, { lane: named, key } = {}) => {
     if (key !== undefined) accepted_by.logwarn(`ignored key for ${rcpt}: name a lane, or register one`)
     return
   }
+  const reason = unavailable(name)
+  if (reason) return reason
   rcpt.lane = name
   if (key !== undefined) rcpt.lane_key = key
+}
 
-  if (!lane(rcpt.lane)) {
-    const reason = `lane ${rcpt.lane} is not available`
-    forget(rcpt)
-    return reason
-  }
+// A content decision after DATA moves a recipient RCPT already put in a lane. A refused
+// move leaves the recipient where it was.
+export const move = (rcpt, name, key) => {
+  const reason = unavailable(name)
+  if (reason) return reason
+  rcpt.lane = name
+  if (key === undefined) delete rcpt.lane_key
+  else rcpt.lane_key = key
 }
 
 export const drop_discarded = (transaction) => {
