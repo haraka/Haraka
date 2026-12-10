@@ -6,7 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { describe, it, beforeEach, afterEach } = require('node:test')
 
-const fixtures = require('haraka-test-fixtures')
+const fixtures = require('@haraka/test-fixtures')
 const { makeConnection, makePlugin } = fixtures
 const outbound = require('../../outbound')
 const { TimerQueue } = require('@haraka/utils')

@@ -3,7 +3,7 @@
 const assert = require('node:assert')
 
 const { Address } = require('@haraka/email-address')
-const fixtures = require('haraka-test-fixtures')
+const fixtures = require('@haraka/test-fixtures')
 
 /**
  * Creates a HMailItem instance, which is passed to callback. Reports error on test param if creation fails.

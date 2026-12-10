@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events')
 const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 const Notes = require('@haraka/notes')
 
 // Haraka result codes (@haraka/constants)

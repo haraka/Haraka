@@ -3,7 +3,7 @@
 const assert = require('node:assert')
 const { describe, it, beforeEach } = require('node:test')
 
-const { callMail, callRcpt, makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { callMail, callRcpt, makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 const _set_up = () => {
     this.plugin = makePlugin('record_envelope_addresses')
