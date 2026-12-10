@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(outbound): DSN text is 7-bit (us-ascii or QP)
+- fix: HELO, XCLIENT, rDNS must be a host or IP
+- fix(smtp)!: AUTH of any mechanism requires TLS
+- feat(test-fixtures): the @haraka/test-fixtures 2 API
+- fix(outbound): queue an 8-bit DSN BODY=8BITMIME
+- fix(auth)!: no IMAP or POP3 login before TLS
+- fix(smtp): 503 to STARTTLS after AUTH
 - docs: family AGENTS.md, v4 rules in packages/
 - docs: README for the v4 branch
 - build: repository, homepage, bugs per package
