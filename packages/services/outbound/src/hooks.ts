@@ -33,7 +33,7 @@ export const deliveryContext: ContextSpec<DeliveryAttempt> = { view: (attempt) =
 /** The runtime half of `OutboundHooks`, for the server's composed `HookTable`. `pre_send_trans_email` is s-server's. */
 export const outboundHookTable: Omit<HookTable<OutboundHooks>, 'pre_send_trans_email'> = {
   send_email: { kind: 'decide', context: deliveryContext, decisions: ['accept', 'tempfail'] },
-  route: { kind: 'transform', context: deliveryContext },
+  route: { kind: 'transform', context: deliveryContext, decisions: ['reject', 'tempfail'] },
   get_mx: { kind: 'provide', context: deliveryContext, decisions: ['tempfail', 'reject'] },
   tls_policy: { kind: 'transform', context: deliveryContext },
   select_egress: { kind: 'transform', context: deliveryContext },

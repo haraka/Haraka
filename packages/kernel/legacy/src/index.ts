@@ -6,6 +6,7 @@ export { Plugin, bundledPluginsDir, loadAndCompile, registry, newGlobals } from 
 export { logger, pluginConsole } from './logger.ts'
 export { LegacyAddress, detectShape, toShape } from './address.ts'
 export * as outbound from './outbound.ts'
+export * as domains from './domains.ts'
 export { bounceParams, deferredParams, deliveredParams, HMailItem, hmailFor, mxHosts } from './hmail.ts'
 export { connectionContext, runPhase } from './phase.ts'
 export { bindCompat, legacyDecision, legacyDefinition } from './bridge.ts'

@@ -58,7 +58,6 @@ export interface DeliveryEvent {
   }
   /** The egress source (outbound.ini `[source:<name>]`) the attempt used; null without shaping. */
   readonly source: string | null
-  readonly lane: string | null
   /** The sending campaign (bulk injection); null without one, and for `fbl` (a report does not say). */
   readonly campaign: string | null
   /**

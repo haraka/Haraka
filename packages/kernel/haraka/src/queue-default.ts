@@ -167,11 +167,11 @@ export async function tryDirectLocal(
 
 /**
  * The core `queue`/`queue_outbound` default (00 §3.2.7, 07 §4.1): recipients in our local domains go to the `local`
- * class (the delivery step), the rest to `remote` per recipient domain. A recipient in a lane is queued with its lane
- * and key, whatever its domain: on each attempt its owner's `get_mx` (for `outbound`, DNS) resolves the hop. Resolves
+ * class (the delivery step), the rest to `remote` per recipient domain. Without a delivery step every recipient goes to
+ * `remote`, as v3 sent all mail to outbound, where a `route` hook (queue/lmtp) delivers the local ones. Resolves
  * once the queue store made it durable.
  */
-export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'domain'>) {
+export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'domain' | 'localDelivery'>) {
   return async (
     session: SmtpSession,
     txn: SmtpTransaction,
@@ -182,18 +182,9 @@ export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'do
     for (const rcpt of onlyRcpts ?? txn.rcpts) {
       const domain = String(rcpt.address.host).toLowerCase()
       const destination: Destination =
-        rcpt.lane !== undefined
-          ? {
-              class: 'remote',
-              domain,
-              transport: 'smtp',
-              relay: null,
-              lane: rcpt.lane,
-              ...(rcpt.laneKey === undefined ? {} : { laneKey: rcpt.laneKey }),
-            }
-          : (await rules.domain(domain, signal)) === 'local'
-            ? { class: 'local', domain, transport: 'store', relay: null }
-            : { class: 'remote', domain, transport: 'smtp', relay: null }
+        rules.localDelivery && (await rules.domain(domain, signal)) === 'local'
+          ? { class: 'local', domain, transport: 'store', relay: null }
+          : { class: 'remote', domain, transport: 'smtp', relay: null }
       rcpts.push({ address: rcpt.address, params: rcpt.params, destination })
     }
     const ret = param(txn.mailParams.RET)

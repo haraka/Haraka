@@ -22,7 +22,6 @@ export { hintQueue, isQueueHint, QUEUE_HINT, type QueueHintMessage } from './hin
 export { junkNote } from './junk.ts'
 export { messageIdOf, type QueueChannels, queuedEvents, readMessageId, watchMessageId } from './events.ts'
 export { type BodyPart, NONCE_BYTES, writeBodies } from './bodies.ts'
-export { BOUNCE_LANE, OUTBOUND_LANE, routedByDns } from './lanes.ts'
 export * from './local.ts'
 export * from './sender.ts'
 export * from './srs.ts'

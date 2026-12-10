@@ -232,23 +232,23 @@ test('destKey: a field beyond the four of today is part of the identity', () => 
   const base = remote('x.example')
   assert.equal(destKey(base), 'remote|x.example|smtp|')
   assert.equal(destKey({ ...base, domain: 'X.Example', relay: { host: 'h', port: 25 } }), 'remote|x.example|smtp|h:25')
-  const laned = { ...base, lane: 'bulk', laneKey: 'k' } as Destination
-  assert.equal(destKey(laned), 'remote|x.example|smtp||[["lane","bulk"],["laneKey","k"]]')
-  assert.equal(destKey({ ...base, lane: undefined } as Destination), destKey(base))
+  const bounced = { ...base, pool: 'bulk', bounce: 'r' } as Destination
+  assert.equal(destKey(bounced), 'remote|x.example|smtp||[["bounce","r"],["pool","bulk"]]')
+  assert.equal(destKey({ ...base, pool: undefined } as Destination), destKey(base))
 })
 
 test('a destination field beyond the four of today splits queues and is stored with the item', async () =>
   withQueue(async (ref) => {
     const store = await open(ref)
     try {
-      const laned = { ...remote('x.example'), lane: 'bulk' } as Destination
+      const pooled = { ...remote('x.example'), pool: 'bulk' } as Destination
       const items = await store.enqueue(
-        request({ rcpts: ['a@x.example', { address: 'b@x.example', destination: laned }] }),
+        request({ rcpts: ['a@x.example', { address: 'b@x.example', destination: pooled }] }),
       )
       assert.equal(items.length, 2)
       assert.equal((await store.ready()).length, 2)
-      const [l] = await store.lease(laned, 10, 60_000)
-      assert.deepEqual(l?.item.destination, laned)
+      const [l] = await store.lease(pooled, 10, 60_000)
+      assert.deepEqual(l?.item.destination, pooled)
       assert.equal(l?.item.rcpts[0]?.address.address, 'b@x.example')
       assert.equal((await store.lease(remote('x.example'), 10, 60_000)).length, 1)
       assert.deepEqual(await store.lease(remote('never.example'), 10, 60_000), [])

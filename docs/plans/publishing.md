@@ -119,4 +119,4 @@ Open questions for npm: [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
       `*` workspace dependency with the release version; then drop `private`.
 - [ ] Package metadata (`files`, `repository`, `engines`, READMEs) and a release-ready CHANGELOG.
 
-Related: [bulk outbound plan](bulk-outbound.md), [routing lanes](../reference/routing-lanes.md).
+Related: [bulk outbound plan](bulk-outbound.md).

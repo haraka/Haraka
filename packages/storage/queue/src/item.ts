@@ -12,7 +12,6 @@ import type {
   TransactionId,
   AuthIdentity,
 } from '@haraka/core'
-import { BOUNCE_LANE } from './lanes.ts'
 import type { TlsAttempt, TlsPolicy } from './tls-policy.ts'
 
 /**
@@ -29,14 +28,8 @@ export interface Destination {
   readonly transport: string
   /** Smarthost or LMTP target from routing; null = MX lookup. */
   readonly relay: { readonly host: string; readonly port: number } | null
-  /**
-   * The recipients' lane: its owner's `get_mx` resolves the hop on every attempt, and nothing else does (`outbound`:
-   * routed as without a lane). Only the lane and its key are stored, never the hop, so a config change reaches queued
-   * mail.
-   */
-  readonly lane?: string
-  /** The lane owner's token (`Accept.key`), never a host or a credential: queue items are readable by the admin API. */
-  readonly laneKey?: string
+  /** Set by an operator's bounce (`QueueStore.bounceMatching`): the next attempt fails every pending recipient with it. */
+  readonly bounce?: string
   /**
    * The item's tenant, campaign and egress pool, which the queue copies from the EnqueueRequest
    * (`queuedDestination`). Each tenant, campaign and pool of a domain is then a ready queue of its own: the scheduler
@@ -155,10 +148,10 @@ export function checkBounceReason(reason: string): void {
     throw new RangeError(`a bounce reason is 1 to ${BOUNCE_REASON_MAX} printable characters on one line`)
 }
 
-/** `d` in the bounce lane: its next attempt fails every pending recipient with `reason` (`QueueStore.bounceMatching`). */
+/** `d` bounced by an operator: its next attempt fails every pending recipient with `reason`. */
 export function bounceDestination(d: Destination, reason: string): Destination {
   checkBounceReason(reason)
-  return { ...d, lane: BOUNCE_LANE, laneKey: reason }
+  return { ...d, bounce: reason }
 }
 
 /**

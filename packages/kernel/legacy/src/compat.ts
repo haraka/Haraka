@@ -167,9 +167,6 @@ export interface LegacyHMailItem extends LegacyLogMethods {
     domain: string
     queue_time: number
     force_tls: boolean
-    /** The recipients' lane and its owner's key (haraka/Haraka#3709), when they have one. */
-    lane?: string
-    lane_key?: string
   }
   num_failures: number
   readonly path: null

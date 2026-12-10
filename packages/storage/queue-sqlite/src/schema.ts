@@ -26,8 +26,7 @@ const add = (row: 'new') =>
  * The queue index, by version; a released version's DDL is frozen and an upgrade adds a migration.
  *
  * Only what the scheduler and the admin API select or sort on is a column; the rest of an item is the JSON in
- * `items.data`, and of a destination the JSON in `dests.data`. A new destination field (a recipient lane, an egress
- * pool) is then a column added to `dests` and a part of its `key`, not a rewrite of the items.
+ * `items.data`, and of a destination the JSON in `dests.data`. A new destination field (a tenant, an egress pool) is then a column added to `dests` and a part of its `key`, not a rewrite of the items.
  *
  * `dests` holds one row per destination with items, with per-state counters and the earliest waiting `next_at`, kept
  * by triggers: `ready()` and `stats()` read these rows instead of walking a million items, and the triggers keep them

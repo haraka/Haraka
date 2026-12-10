@@ -39,7 +39,7 @@ target)` reaches every worker: a supervised worker sends a `QUEUE_HINT` message,
   scheduler shares a busy domain out between them. `QueueFilter` takes `campaign` and `pool`; `suspend` takes a domain,
   a tenant's campaign or a pool (`SuspendTarget`), and `suspension(target)` says whether and until when one holds;
   `rebind(filter, pool)` moves queued items to another pool (null
-  unbinds them); `bounceMatching(filter, reason)` moves them to the bounce lane, due now, so outbound bounces each
+  unbinds them); `bounceMatching(filter, reason)` marks them bounced with `reason`, due now, so outbound bounces each
   pending recipient with a DSN as for a permanent failure. Leased and quarantined items are left as they are, and a
   suspension holds a bounce until it ends. The reason is one line of printable text, 1 to 512 characters.
 - `summary(by, filter, page)`: the queue grouped by `domain`, `tenant`, `campaign` or `pool` (null key first), each

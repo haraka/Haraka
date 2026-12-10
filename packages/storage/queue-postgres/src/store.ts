@@ -223,7 +223,7 @@ const KEY_FIELDS = new Set(['class', 'domain', 'transport', 'relay'])
 
 /**
  * The destination's identity, which picks its `dests` row (the same key as @haraka/queue-sqlite's). Any field beyond
- * the four of today (a recipient lane, an egress pool) is part of it too, so a new field splits queues without a change
+ * the four of today (an operator's bounce, an egress pool) is part of it too, so a new field splits queues without a change
  * here; `dests.data` keeps the whole destination.
  */
 export function destKey(d: Destination): string {

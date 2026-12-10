@@ -146,6 +146,7 @@ const argsOf: Record<string, unknown[]> = {
   deny: [denied],
   pre_send_trans_email: [],
   send_email: [],
+  route: [{ class: 'remote', domain: 'example.test', transport: 'smtp', relay: null }],
   get_mx: ['example.test'],
   deferred: [{ delayMs: 60_000, error: '451 try later', rcpts: [] }],
   bounce: [{ code: 550, enhanced: '5.1.1', lines: ['no such user'] }, item().rcpts.slice(0, 1)],
@@ -395,5 +396,89 @@ describe('v3 outbound hooks on the HMailItem (hmail.js semantics)', () => {
   it('a v3 hook outside v3.4.2 is not wrapped', () => {
     const { def } = rig({ frobnicate: (next) => next(), tls_cert: (next) => next() })
     assert.deepEqual(Object.keys(def.hooks ?? {}), [])
+  })
+})
+
+describe('v3 route hook (haraka/Haraka#3716)', () => {
+  const dest = { class: 'remote', domain: 'example.test', transport: 'smtp', relay: null, campaign: 'c1' } as const
+
+  /** A kernel with one v3 plugin per method, in order, each answering the route hook. */
+  function routes(...methods: Method[]) {
+    const table = createHookTable(() => undefined as never)
+    const plugins = methods.map((m, i) => ({
+      definition: legacyPluginDefinition(
+        { ...v3({ route: m }), name: `r${i}` } as never,
+        table as never,
+        { ...binding, plugin: `r${i}` } as PluginBinding,
+      ) as never,
+      binding: { legacy: true },
+    }))
+    const run = createTestKernel<HarakaHooks>({ hooks: table, plugins })
+    const attempt: DeliveryAttempt = { item: item(), attempt: 0, startedAt: Date.now() }
+    return run.kernel.transform('route', attempt, dest as never)
+  }
+
+  it('offers v3 the read-only route; next() keeps the destination', async () => {
+    let seen: any
+    const out = await routes((next, _h, route) => {
+      seen = route
+      next()
+    })
+    assert.deepEqual(seen, { domain: 'example.test', transport: 'smtp', relay: null })
+    assert.equal(Object.isFrozen(seen), true)
+    assert.equal(out.value, dest)
+    assert.equal(out.decision, undefined)
+  })
+
+  it('OK merges the changes: a relay host and port (25 by default), a domain, a transport', async () => {
+    const value = async (changes: unknown) => (await routes((next) => next(C.ok, changes))).value as any
+    assert.deepEqual(await value({ relay: { host: 'smarthost.example.net', port: 587 } }), {
+      ...dest,
+      relay: { host: 'smarthost.example.net', port: 587 },
+    })
+    assert.deepEqual((await value({ relay: { host: 'h.test' }, transport: 'lmtp' })).relay, {
+      host: 'h.test',
+      port: 25,
+    })
+    assert.equal((await value({ relay: { host: 'h.test' }, transport: 'lmtp' })).transport, 'lmtp')
+    assert.equal((await value({ domain: 'example.net' })).domain, 'example.net')
+    assert.equal((await routes((next) => next(C.ok, { relay: null }))).value?.relay, null)
+    assert.deepEqual(await value(undefined), dest)
+  })
+
+  it('OK is final: the route hooks after it do not run', async () => {
+    let later = false
+    const out = await routes(
+      (next) => next(C.ok, { relay: { host: 'first.test', port: 24 }, transport: 'lmtp' }),
+      (next) => {
+        later = true
+        next(C.ok, { relay: { host: 'second.test', port: 25 } })
+      },
+    )
+    assert.equal(later, false)
+    assert.deepEqual((out.value as any).relay, { host: 'first.test', port: 24 })
+  })
+
+  it('a relay with no host defers; DENYSOFT defers; DENY bounces', async () => {
+    const decision = async (rc: number | undefined, msg?: unknown) => {
+      const d = (await routes((next) => next(rc, msg))).decision as any
+      return [d.action, d.code, d.enhanced, d.text]
+    }
+    assert.deepEqual(await decision(C.ok, { relay: { port: 25 } }), [
+      'tempfail',
+      451,
+      '4.3.0',
+      'Invalid route for example.test',
+    ])
+    assert.deepEqual(await decision(C.denysoft), ['tempfail', 450, '4.1.2', 'Temporary routing error for example.test'])
+    assert.deepEqual(await decision(C.deny), ['reject', 550, '5.1.2', 'No route for example.test'])
+  })
+
+  it('a relay to a unix socket path, or a bad port, is a plugin crash (the attempt defers)', async () => {
+    for (const relay of [{ path: '/run/dovecot/lmtp' }, { host: 'h.test', port: 70_000 }]) {
+      const out = await routes((next) => next(C.ok, { relay, transport: 'lmtp' }))
+      assert.equal(out.decision?.action, 'tempfail', JSON.stringify(relay))
+      assert.equal(out.decidedBy?.reason, 'error')
+    }
   })
 })

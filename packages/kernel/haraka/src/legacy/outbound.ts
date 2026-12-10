@@ -134,7 +134,6 @@ class GeneratedTransaction implements Transaction<MessageBody> {
     addRecipient: fixedEnvelope,
     replaceRecipient: fixedEnvelope,
     removeRecipient: fixedEnvelope,
-    setLane: fixedEnvelope,
   }
   readonly body = new MessageBody()
   readonly mailFrom: CoreAddress
@@ -186,10 +185,10 @@ export function sendTransEmail(kernel: HookKernel<HarakaHooks>): PrepareGenerate
   }
 }
 
-/** v3 `outbound.send_email` into the v4 queue: local recipients to the delivery step, the rest to outbound. */
+/** v3 `outbound.send_email` into the v4 queue: local recipients to the delivery step, if any, the rest to outbound. */
 export function queueSender(
   queue: QueueStore,
-  rules: Pick<DeliveryRules, 'domain'>,
+  rules: Pick<DeliveryRules, 'domain' | 'localDelivery'>,
   prepare?: PrepareGenerated,
 ): outbound.OutboundSender {
   return async ({ from, to, contents, options }) => {
@@ -198,7 +197,7 @@ export function queueSender(
     for (const t of Array.isArray(to) ? to : [to]) {
       const a = address(t)
       const domain = String(a.host).toLowerCase()
-      const local = (await rules.domain(domain, signal)) === 'local'
+      const local = rules.localDelivery && (await rules.domain(domain, signal)) === 'local'
       rcpts.push({
         address: a,
         params: {},

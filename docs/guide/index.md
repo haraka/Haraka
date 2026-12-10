@@ -25,5 +25,4 @@ The [user guide](README.md) covers each topic:
 
 - [Writing a plugin](plugins/writing.md): native and v3-style, with tests.
 - [The test kit](../../packages/kernel/testing/README.md)
-- [Routing lanes](../reference/routing-lanes.md)
 - [v3 plugin parity](../reference/v3-plugin-parity.md)

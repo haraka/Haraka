@@ -36,10 +36,6 @@ export interface Recipient {
   readonly dsn?: RecipientDsn
   /** The hosted recipient domain whose scope applies (00 §9.6), or null for a relay recipient. */
   readonly scopeDomain: DomainName | null
-  /** The lane a `rcpt` accept put the recipient in; unset for a recipient without one. */
-  readonly lane?: string
-  /** The lane owner's token for this recipient (`Accept.key`). */
-  readonly laneKey?: string
 }
 
 /** Envelope edits. Each records a change-log entry with the calling plugin and phase. */
@@ -48,10 +44,4 @@ export interface EnvelopeEditor {
   addRecipient(address: Address, params?: EsmtpParams): void
   replaceRecipient(index: number, address: Address): void
   removeRecipient(index: number): void
-  /**
-   * Moves recipient `index` to `lane` (a lane owner's name, `discard` or `outbound`) with `key` (none: no key), after
-   * RCPT and before the queue step, as v3's `transaction.set_lane`. Returns why it can't, as `rcpt` checks an accept's
-   * lane; the recipient then keeps its lane and key.
-   */
-  setLane(index: number, lane: string, key?: string): string | undefined
 }

@@ -2,18 +2,17 @@ import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { test } from 'node:test'
 import type { Address, BounceCategory, Clock, QueueId, TraceId } from '@haraka/core'
-import {
-  type AttemptEnd,
-  BOUNCE_LANE,
-  type Destination,
-  type EnqueueRequest,
-  type Lease,
-  type QueueChannels,
-  type QueueFilter,
-  type QueueGroup,
-  type QueueItem,
-  type QueueRecipient,
-  type QueueStore,
+import type {
+  AttemptEnd,
+  Destination,
+  EnqueueRequest,
+  Lease,
+  QueueChannels,
+  QueueFilter,
+  QueueGroup,
+  QueueItem,
+  QueueRecipient,
+  QueueStore,
 } from '@haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { spawnQueueHosts } from './processes.ts'
@@ -785,7 +784,7 @@ export function queueStoreConformance(name: string, harness: QueueHarness): void
     assert.equal(((await store.get((c as QueueItem).id)) as QueueItem).destination.pool, undefined)
   })
 
-  t('admin: bounceMatching moves matching items to the bounce lane, due now', async ({ store, clock }) => {
+  t('admin: bounceMatching marks matching items bounced with the reason, due now', async ({ store, clock }) => {
     const [a] = await store.enqueue(request({ rcpts: ['a@x.example'], campaign: 'promo' }))
     const [b] = await store.enqueue(request({ rcpts: ['b@y.example'], campaign: 'promo' }))
     const [keep] = await store.enqueue(request({ rcpts: ['k@x.example'] }))
@@ -796,14 +795,13 @@ export function queueStoreConformance(name: string, harness: QueueHarness): void
     assert.equal(await store.bounceMatching({ campaign: 'promo' }, 'campaign cancelled'), 2)
     for (const item of [a, b]) {
       const got = (await store.get((item as QueueItem).id)) as QueueItem
-      assert.equal(got.destination.lane, BOUNCE_LANE)
-      assert.equal(got.destination.laneKey, 'campaign cancelled')
+      assert.equal(got.destination.bounce, 'campaign cancelled')
       assert.equal(got.destination.campaign, 'promo')
       assert.ok(got.nextAttemptAt <= clock.now())
     }
-    const bounced = { ...remote('y.example'), campaign: 'promo', lane: BOUNCE_LANE, laneKey: 'campaign cancelled' }
+    const bounced = { ...remote('y.example'), campaign: 'promo', bounce: 'campaign cancelled' }
     assert.equal((await store.lease(bounced, 10, 60_000)).length, 1)
-    assert.equal(((await store.get((keep as QueueItem).id)) as QueueItem).destination.lane, undefined)
+    assert.equal(((await store.get((keep as QueueItem).id)) as QueueItem).destination.bounce, undefined)
   })
 
   t('admin: summary groups by domain, tenant, campaign and pool, a page at a time', async ({ store, clock }) => {
@@ -902,8 +900,8 @@ export function queueStoreConformance(name: string, harness: QueueHarness): void
     assert.equal(await store.retryNow({ category: 'reputation' }), 1)
     assert.equal(((await store.get((b as QueueItem).id)) as QueueItem).nextAttemptAt <= clock.now(), true)
     assert.equal(await store.bounceMatching({ category: 'rate_limit', campaign: 'promo' }, 'rate limited'), 1)
-    assert.equal(((await store.get((a as QueueItem).id)) as QueueItem).destination.lane, BOUNCE_LANE)
-    assert.equal(((await store.get((c as QueueItem).id)) as QueueItem).destination.lane, undefined)
+    assert.equal(((await store.get((a as QueueItem).id)) as QueueItem).destination.bounce, 'rate limited')
+    assert.equal(((await store.get((c as QueueItem).id)) as QueueItem).destination.bounce, undefined)
   })
 
   t('admin: suspend a campaign or a pool, then resume it', async ({ store, clock }) => {

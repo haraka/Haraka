@@ -147,7 +147,16 @@ export interface CertStore {
   list?(): Promise<readonly Pick<TlsCredentials, 'names' | 'notAfter'>[]>
 }
 
+/**
+ * The domains this server receives mail for: the directory's when one is installed, else config/host_list and smtp.ini
+ * `host_list`. `local`: mailboxes here; `relay`: accepted and forwarded; null: not ours.
+ */
+export interface DomainTable {
+  kind(domain: string, signal?: Cancellable): Promise<'local' | 'relay' | null>
+}
+
 export const dnsServiceRef = createServiceRef<DnsResolver>('core.dns')
+export const domainTableRef = createServiceRef<DomainTable>('core.domains')
 export const kvServiceRef = createServiceRef<KeyValueStore>('core.kv')
 export const pubsubServiceRef = createServiceRef<PubSub>('core.pubsub')
 export const metricsServiceRef = createServiceRef<Metrics>('core.metrics')

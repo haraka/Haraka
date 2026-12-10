@@ -334,7 +334,7 @@
       "scope": "mta",
       "hooks": [
         "queue",
-        "get_mx"
+        "route"
       ],
       "config": [
         "lmtp.ini"

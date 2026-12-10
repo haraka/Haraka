@@ -31,23 +31,21 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   local recipients as class `local`, others as `remote`), queue_ok, RSET, NOOP, VRFY, QUIT, `unrecognized_command`,
   STARTTLS, AUTH through `saslServiceRef` and the `auth` hook, submission `auth=required`, XCLIENT from trusted peers,
   PROXY v1/v2, implicit TLS, SRS bounce reversal, the ban check at connect (421 4.7.0).
-- Recipient lanes, as v3's haraka/Haraka#3709 ([routing lanes](../../../docs/reference/routing-lanes.md)): a plugin
-  with `lane: {}` (a v3 plugin: `this.register_lane()` in `register()`) owns the lane
-  named after it. A recipient its `rcpt` hook accepts is in that lane; an accept may name another (`discard`,
-  `outbound`) and a `key`. `txn.envelope.setLane` (v3: `transaction.set_lane`) moves a recipient up to `data_post`.
 - Alias targets, as v3's haraka/Haraka#3710: a `rcpt` accept with `targets` (v3: `next(OK, [Address, ...])`) accepts
   the recipient as those addresses, each checked by the `rcpt` hooks; at most `connection.ini [max] rcpt_targets` (5)
   per recipient, nested aliases counted, else 451.
 - Suppression: with the `suppression` service, a relaying session's recipient on the tenant's suppression list (its
   address, or its domain) gets `550 5.7.1 <addr> is on the suppression list (<reason>)`, or with suppression.ini
-  `action = drop` is accepted into the `discard` lane. A list that cannot be read answers 451 4.3.0. Inbound mail is
+  `action = drop` is accepted and left out of the delivery. A list that cannot be read answers 451 4.3.0. Inbound mail is
   not checked.
 - Reply mapping: v3 verdicts through `@haraka/smtp`'s v3 reply table, native decisions with their own codes.
 - Compat `Connection`/`Transaction` as a view over the v4 session for v3 plugins (shared notes and results, the v3
   header API and `message_stream`), and `outbound.send_email` for v3 plugins into the v4 queue.
-- Relay rules from the directory (`directoryServiceRef`, provided by haraka-suite's `@haraka/auth`) or `smtp.ini [main]
-host_list`; authenticated sessions relay. Without the suite, local mail goes to a `queue` plugin (LMTP, `smtp_forward`)
-  or gets 451, as in v3.
+- The domain table (`domainTableRef`): the directory's domains (`directoryServiceRef`, provided by haraka-suite's
+  `@haraka/auth`), else config/host_list (a `^…$` entry is a regex; host_list_regex is deprecated) and `smtp.ini [main]
+  host_list`, reloaded on change. Relay rules follow it; authenticated sessions relay. Without the suite, local mail
+  goes to a `queue` plugin (LMTP, `smtp_forward`) or gets 451, as in v3, and relayed mail to a local domain goes to
+  outbound, where a `route` hook (queue/lmtp) delivers it.
 - Backscatter rule: on sessions that do not relay, RCPT to a local address is refused when the
   delivery step's check (`@haraka/queue` `recipientCheckRef`, provided by haraka-suite's `deliver`) says delivery would refuse it (disabled mailbox, alias loop, full
   mailbox), and the end of DATA of a one-recipient local message is refused for the message size against the quota and

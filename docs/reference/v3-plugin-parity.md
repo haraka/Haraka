@@ -24,8 +24,8 @@ in the OS temp dir), `plugins/plugin-bundled/test/*.test.ts` (native ports, also
 | `prevent_credential_leaks` | native `prevent_credential_leaks` | flat-file.test.ts: after AUTH PLAIN or LOGIN, a text part (any transfer encoding, charset, inside an attached message) holding the login and password gets 550. The password stays inside the session (`Session.credentials`); the v3 file, when an install keeps its own copy, still reads `notes.auth_passwd`, which v4 leaves unset |
 | `process_title` | runs unchanged | parity.test.ts: `Haraka cn=… msgs=…`, in a worker `Haraka (worker) cn=…` with that worker's counters. `out=` shows the legacy shim's counter, not the v4 queue |
 | `profile` | native: notice | Obsolete (`v8-profiler`); use `node --cpu-prof` |
-| `rcpt_to.host_list_base` | runs unchanged | Base of `in_host_list`; `inherits()` finds it in the bundled dir |
-| `rcpt_to.in_host_list` | runs unchanged | parity.test.ts: `host_list`, `host_list_regex`, relaying local sender, `host_list.anti_spoof`. Native equivalent: smtp.ini `host_list`, or the directory's domains |
+| `rcpt_to.host_list_base` | runs v3's haraka/Haraka#3719 copy | Base of `in_host_list`; `inherits()` finds it in the bundled dir |
+| `rcpt_to.in_host_list` | runs v3's haraka/Haraka#3719 copy | parity.test.ts: `host_list` names and `^…$` regexes, `host_list_regex`, relaying local sender, `host_list.anti_spoof`. Core reads the same config/host_list as its domain table |
 | `record_envelope_addresses` | runs unchanged | parity.test.ts. As in v3 it must come before the rcpt plugin that answers OK |
 | `reseed_rng` | native: notice | Obsolete: `Math.seedrandom` is gone; `node:crypto` needs no reseed |
 | `status` | native `status` | bundled.test.ts: `STATUS QUEUE LIST/STATS/INSPECT/DISCARD/PUSH`, `POOL LIST`, local clients only. Same operations: `/api/v1/queue*` |
@@ -40,7 +40,7 @@ in the OS temp dir), `plugins/plugin-bundled/test/*.test.ts` (native ports, also
 | `auth/auth_vpopmaild` | native `auth/auth_vpopmaild` | vpopmaild.test.ts against a stand-in vpopmaild: `slogin`, `[main]` and per-domain sections, `constrain_sender`. CRAM-MD5 through the `sysadmin` account is not ported |
 | `queue/deliver` | runs unchanged | parity.test.ts: through the outbound shim into the v4 queue. Redundant: v4 queues relayed mail itself |
 | `queue/discard` | runs unchanged | parity.test.ts |
-| `queue/lmtp` | native `queue/lmtp` | lmtp.test.ts: each recipient queued for LMTP to its `lmtp.ini` section (or `[main]`, default 127.0.0.1:24), delivered by the outbound service with its retries. Unix socket `path` is not supported |
+| `queue/lmtp` | native `queue/lmtp` | lmtp.test.ts: each recipient queued for LMTP to its `lmtp.ini` section (or `[main]`, default 127.0.0.1:24), delivered by the outbound service with its retries; as v3 after haraka/Haraka#3716, its `route` hook also sends relayed mail to a host_list domain by LMTP. Unix socket `path` is not supported |
 | `queue/qmail-queue` | runs unchanged | parity.test.ts with a stand-in `qmail-queue`: message on fd 0, envelope on fd 1 |
 | `queue/quarantine` | runs unchanged | parity.test.ts: `quarantine_path`, sub-directory, `quarantine_action` |
 | `queue/smtp_bridge` | **not ported** | It relays with the client's own AUTH password, which v4 does not keep beyond the session. Use outbound.ini `[relay]` with fixed credentials |

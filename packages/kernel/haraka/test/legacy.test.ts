@@ -276,7 +276,8 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     const classes = (await q.list({}, { limit: 50 })).items.map(
       (i) => `${i.destination.class}:${i.rcpts[0]?.address.address}`,
     )
-    for (const want of ['local:local@example.com', 'remote:far@remote.test', 'remote:far2@remote.test'])
+    // no deliver service: outbound takes local mail too, where a route hook (queue/lmtp) delivers it
+    for (const want of ['remote:local@example.com', 'remote:far@remote.test', 'remote:far2@remote.test'])
       assert.ok(classes.includes(want), classes.join(' '))
     assert.equal(await c.send('MAIL FROM:<throws@b.test>'), '451 4.3.0 Temporary failure, try again later')
     assert.equal(await c.send('MAIL FROM:<a@b.test>'), '250 2.1.0 <a@b.test> OK')

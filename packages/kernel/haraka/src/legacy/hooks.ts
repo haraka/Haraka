@@ -11,9 +11,8 @@ import {
   mxHosts,
   toShape,
 } from '@haraka/legacy'
-import type { MxHost } from '@haraka/queue'
+import type { Destination, MxHost } from '@haraka/queue'
 import * as constants from '@haraka/constants'
-import { textKey } from '../lanes.ts'
 
 const { cont, ok, deny, denysoft, delay, denydisconnect, denysoftdisconnect } = constants
 
@@ -30,8 +29,13 @@ export interface V3Signature {
   readonly params: (args: readonly unknown[], on: any, shape: AddressShape) => unknown
   /** What `params` gives, for the hooks reference; needed unless params is `v3FirstArg` or `v3NoParams`. */
   readonly doc?: string
-  /** The decision (or provided value) v3's `<hook>_respond` acted on; undefined continues. */
-  readonly answer?: (r: LegacyResult, args: readonly unknown[]) => Decision | readonly MxHost[] | undefined
+  /** The decision (or provided or transformed value) v3's `<hook>_respond` acted on; undefined continues. */
+  readonly answer?: (
+    r: LegacyResult,
+    args: readonly unknown[],
+  ) => Decision | readonly MxHost[] | Destination | undefined
+  /** True when v3 would not run the hook's next plugin (`route` after an OK). */
+  readonly done?: (args: readonly unknown[]) => boolean
 }
 
 const v3Params = (params: Readonly<Record<string, string | true>>) => {
@@ -78,20 +82,51 @@ function asTargets(msg: unknown): readonly Address[] | undefined {
   return msg
 }
 
-/** `next(OK, { lane, key })` (lanes.mjs choice_in): a plain object with either key. */
-function laneChoice(msg: unknown): { lane?: string; key?: string } | undefined {
-  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return
-  const { lane, key } = msg as { lane?: unknown; key?: unknown }
-  if (!('lane' in msg) && !('key' in msg)) return
-  return {
-    ...(typeof lane === 'string' && { lane }),
-    ...(key !== undefined && { key: textKey(key) }),
+/** Destinations a v3 `route` hook answered OK for: v3 asks no further route plugin (hmail.js route_respond). */
+const routed = new WeakSet<object>()
+
+/** hmail.js find_route: v3's read-only view of where the mail goes. */
+const v3Route = (d: Destination) =>
+  Object.freeze({
+    domain: d.domain,
+    transport: d.transport,
+    relay: d.relay === null ? null : Object.freeze({ ...d.relay }),
+  })
+
+/**
+ * hmail.js route_respond: OK merges its changes (`domain`, `transport`, `relay` as `{ host, port }`), DENY bounces,
+ * DENYSOFT defers. A relay to a unix socket `path` is not supported, as for `get_mx`.
+ */
+function routeAnswer(r: LegacyResult, dest: Destination): Decision | Destination | undefined {
+  const domain = dest.domain
+  if (r.retval === deny) return reject(550, '5.1.2', `No route for ${domain}`)
+  if (r.retval === denysoft) return tempfail(450, '4.1.2', `Temporary routing error for ${domain}`)
+  if (r.retval !== ok) return
+  const changes = (typeof r.msg === 'object' && r.msg !== null ? r.msg : {}) as Record<string, any>
+  let relay = dest.relay
+  if (changes.relay) {
+    const { host, port = 25, path } = changes.relay
+    if (path !== undefined) throw new Error(`route: LMTP to a unix socket (${path}) is not supported`)
+    if (!host) return tempfail(451, '4.3.0', `Invalid route for ${domain}`)
+    const p = Number(port)
+    if (!Number.isInteger(p) || p < 1 || p > 65_535) throw new Error(`route: relay port ${port} is not a port`)
+    relay = { host: String(host), port: p }
+  } else if ('relay' in changes) {
+    relay = null
   }
+  const out: Destination = {
+    ...dest,
+    ...(typeof changes.domain === 'string' && { domain: changes.domain }),
+    ...(typeof changes.transport === 'string' && { transport: changes.transport }),
+    relay,
+  }
+  routed.add(out)
+  return out
 }
 
 /**
- * Every hook v3.4.2 runs (`run_hooks` in connection.js, server.js, logger.js, plugins.js and outbound/), with v3's
- * call shape. A v3 plugin's hook outside this table never ran in v3 and is not wrapped. Compat objects are built from
+ * Every hook v3.4.2 runs (`run_hooks` in connection.js, server.js, logger.js, plugins.js and outbound/), and v3's
+ * outbound `route` (haraka/Haraka#3716), with v3's call shape. A v3 plugin's hook outside this table never ran in v3 and is not wrapped. Compat objects are built from
  * the v4 hook context: a session's Connection, the server, or an HMailItem over the delivery attempt.
  */
 export const v3FirstArg = (args: readonly unknown[]): unknown => args[0]
@@ -121,7 +156,7 @@ export function v3Hooks(verdicts: WeakMap<object, LegacyResult>): Readonly<Recor
     connect_init: conn(),
     lookup_rdns: conn(),
     connect: conn(),
-    capabilities: conn(),
+    capabilities: conn(none),
     unrecognized_command: conn((args) => [args[0], args[1]], '`[verb, rest]`'),
     helo: conn(),
     ehlo: conn(),
@@ -141,13 +176,10 @@ export function v3Hooks(verdicts: WeakMap<object, LegacyResult>): Readonly<Recor
         ],
         '`[rcpt, esmtp_params]`',
       ),
-      // connection.js rcpt_respond: OK may give the recipient's targets, or name its lane and key; neither is reply text
+      // connection.js rcpt_respond: OK may give the recipient's targets, which are no reply text
       answer: (r) => {
-        if (r.retval !== ok) return legacyDecision('rcpt', r)
-        const targets = asTargets(r.msg)
-        if (targets !== undefined) return { action: 'accept', targets }
-        const choice = laneChoice(r.msg)
-        return choice === undefined ? legacyDecision('rcpt', r) : { action: 'accept', ...choice }
+        const targets = r.retval === ok ? asTargets(r.msg) : undefined
+        return targets === undefined ? legacyDecision('rcpt', r) : { action: 'accept', targets }
       },
     },
     // the recipient the client sent, which an expansion replaced in rcpt_to by its targets
@@ -175,6 +207,13 @@ export function v3Hooks(verdicts: WeakMap<object, LegacyResult>): Readonly<Recor
         r.retval === delay
           ? tempfail(451, '4.4.7', `delayed by ${r.plugin}`, { retryAfter: seconds(r.msg) ?? 0 })
           : undefined,
+    },
+    route: {
+      on: 'hmail',
+      params: (args) => v3Route(args[0] as Destination),
+      doc: '`{ domain, transport, relay }`, read-only',
+      answer: (r, args) => routeAnswer(r, args[0] as Destination),
+      done: (args) => routed.has(args[0] as object),
     },
     get_mx: {
       on: 'hmail',

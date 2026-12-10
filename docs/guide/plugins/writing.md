@@ -26,32 +26,37 @@ build step.
 Replace `plugins/subject_filter.ts`:
 
 ```ts
-import { definePlugin } from 'haraka'
+import { definePlugin } from "haraka";
 
 export default definePlugin({
-  name: 'subject_filter',
+  name: "subject_filter",
   config: {
-    file: 'subject_filter.ini',
+    file: "subject_filter.ini",
     schema: {
       main: {
-        words: 'list=',
-        strict: 'list<email>=',
+        words: "list=",
+        strict: "list<email>=",
       },
     },
   },
   hooks: {
     data_post(ctx) {
-      const subject = (ctx.headers.decoded('Subject')[0] ?? '').toLowerCase()
-      const word = ctx.config.main.words.find((w) => subject.includes(w.toLowerCase()))
-      if (word === undefined) return
-      ctx.results.add({ fail: word })
-      const strict = new Set(ctx.config.main.strict.map((a) => a.toLowerCase()))
-      ctx.txn.rcpts.forEach((rcpt, i) => {
-        if (strict.has(rcpt.address.address.toLowerCase())) ctx.txn.envelope.setLane(i, 'discard')
-      })
+      const subject = (ctx.headers.decoded("Subject")[0] ?? "").toLowerCase();
+      const word = ctx.config.main.words.find((w) =>
+        subject.includes(w.toLowerCase()),
+      );
+      if (word === undefined) return;
+      ctx.results.add({ fail: word });
+      const strict = new Set(
+        ctx.config.main.strict.map((a) => a.toLowerCase()),
+      );
+      for (let i = ctx.txn.rcpts.length - 1; i >= 0; i--) {
+        if (strict.has(ctx.txn.rcpts[i]?.address.address.toLowerCase() ?? ""))
+          ctx.txn.envelope.removeRecipient(i);
+      }
     },
   },
-})
+});
 ```
 
 - `config` names the file and its schema. The server checks the file against the schema, so `ctx.config.main.words`
@@ -63,9 +68,8 @@ export default definePlugin({
 - A hook returns nothing to let the message go on, or a decision: `reject(550, '5.7.1', 'text')`, `tempfail()`,
   `discard()`, all exported by `haraka`. A throw or a timeout becomes a `451`, so the sender retries.
 - `ctx.results.add` records what the plugin found, for the logs and later plugins.
-- `setLane(i, 'discard')` takes one recipient out of the delivery and leaves the others. It works from the end of
-  RCPT to `data_post`. A recipient can also move to `outbound` or to a lane a plugin owns:
-  [Routing lanes](../../reference/routing-lanes.md).
+- `envelope.removeRecipient(i)` takes one recipient out of the delivery and leaves the others; the change log records
+  it.
 
 Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/protocols/smtp/src/hooks.ts).
 
@@ -83,63 +87,74 @@ Replace `test/subject_filter.test.ts`. The test runs the real SMTP server in-pro
 (named by file without the extension), and a second plugin that takes each message in place of the queue:
 
 ```ts
-import assert from 'node:assert/strict'
-import { after, before, describe, it } from 'node:test'
-import { createServer, definePlugin, type Server } from 'haraka'
-import subjectFilter from '../plugins/subject_filter.ts'
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { createServer, definePlugin, type Server } from "haraka";
+import subjectFilter from "../plugins/subject_filter.ts";
 
 /** Takes every message instead of the queue and records who it would reach. */
-const reached: string[][] = []
+const reached: string[][] = [];
 const capture = definePlugin({
-  name: 'capture',
+  name: "capture",
   hooks: {
     queue(ctx) {
-      reached.push(ctx.txn.rcpts.map((r) => r.address.address))
-      return { id: 'test' }
+      reached.push(ctx.txn.rcpts.map((r) => r.address.address));
+      return { id: "test" };
     },
   },
-})
+});
 
-describe('subject_filter', () => {
-  let server: Server
+describe("subject_filter", () => {
+  let server: Server;
   before(async () => {
     server = await createServer({
       config: {
-        smtp: { main: { host_list: ['example.com'] }, 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
+        smtp: {
+          main: { host_list: ["example.com"] },
+          "listener:mx": { host: "127.0.0.1", port: 0, tls: "none" },
+        },
         http: { main: { enabled: false } },
-        log: { main: { level: 'emerg' } },
-        subject_filter: { main: { words: 'lottery,prize', strict: 'ann@example.com' } },
-        plugins: ['subject_filter', 'capture'],
+        log: { main: { level: "emerg" } },
+        subject_filter: {
+          main: { words: "lottery,prize", strict: "ann@example.com" },
+        },
+        plugins: ["subject_filter", "capture"],
       },
       plugins: [subjectFilter, capture],
-    })
-  })
-  after(() => server.close())
+    });
+  });
+  after(() => server.close());
 
   async function send(subject: string): Promise<string> {
-    const conn = server.inject('mx')
-    let reply = Buffer.from(await conn.read()).toString()
-    const lines = ['EHLO client.test', 'MAIL FROM:<x@sender.test>', 'RCPT TO:<ann@example.com>', 'RCPT TO:<bob@example.com>', 'DATA']
+    const conn = server.inject("mx");
+    let reply = Buffer.from(await conn.read()).toString();
+    const lines = [
+      "EHLO client.test",
+      "MAIL FROM:<x@sender.test>",
+      "RCPT TO:<ann@example.com>",
+      "RCPT TO:<bob@example.com>",
+      "DATA",
+    ];
     for (const line of [...lines, `Subject: ${subject}\r\n\r\nHello\r\n.`]) {
-      conn.write(`${line}\r\n`)
-      reply = Buffer.from(await conn.read()).toString()
+      conn.write(`${line}\r\n`);
+      reply = Buffer.from(await conn.read()).toString();
     }
-    await conn.end()
-    return reply
+    await conn.end();
+    return reply;
   }
 
-  it('delivers a clean message to everyone', async () => {
-    reached.length = 0
-    assert.match(await send('Minutes'), /^250 /)
-    assert.deepEqual(reached, [['ann@example.com', 'bob@example.com']])
-  })
+  it("delivers a clean message to everyone", async () => {
+    reached.length = 0;
+    assert.match(await send("Minutes"), /^250 /);
+    assert.deepEqual(reached, [["ann@example.com", "bob@example.com"]]);
+  });
 
-  it('drops a matching message for strict recipients only', async () => {
-    reached.length = 0
-    assert.match(await send('You won the LOTTERY'), /^250 /)
-    assert.deepEqual(reached, [['bob@example.com']])
-  })
-})
+  it("drops a matching message for strict recipients only", async () => {
+    reached.length = 0;
+    assert.match(await send("You won the LOTTERY"), /^250 /);
+    assert.deepEqual(reached, [["bob@example.com"]]);
+  });
+});
 ```
 
 ```sh
@@ -170,32 +185,34 @@ v3 plugins run unchanged on v4. This is `subject_filter` in the v3 API, as `plug
 
 ```js
 exports.register = function () {
-  this.load_subject_filter_ini()
-  this.register_hook('data_post', 'check_subject')
-}
+  this.load_subject_filter_ini();
+  this.register_hook("data_post", "check_subject");
+};
 
 exports.load_subject_filter_ini = function () {
-  this.cfg = this.config.get('subject_filter.ini', () => this.load_subject_filter_ini())
-}
+  this.cfg = this.config.get("subject_filter.ini", () =>
+    this.load_subject_filter_ini(),
+  );
+};
 
 const list = (value) =>
-  (value ?? '')
-    .split(',')
+  (value ?? "")
+    .split(",")
     .map((s) => s.trim().toLowerCase())
-    .filter(Boolean)
+    .filter(Boolean);
 
 exports.check_subject = function (next, connection) {
-  const txn = connection.transaction
-  const subject = (txn.header.get_decoded('Subject') ?? '').toLowerCase()
-  const word = list(this.cfg.main.words).find((w) => subject.includes(w))
-  if (!word) return next()
-  txn.results.add(this, { fail: word })
-  const strict = list(this.cfg.main.strict)
-  for (const rcpt of txn.rcpt_to) {
-    if (strict.includes(rcpt.address.toLowerCase())) txn.set_lane(rcpt, 'discard')
-  }
-  next()
-}
+  const txn = connection.transaction;
+  const subject = (txn.header.get_decoded("Subject") ?? "").toLowerCase();
+  const word = list(this.cfg.main.words).find((w) => subject.includes(w));
+  if (!word) return next();
+  txn.results.add(this, { fail: word });
+  const strict = list(this.cfg.main.strict);
+  txn.rcpt_to = txn.rcpt_to.filter(
+    (rcpt) => !strict.includes(rcpt.address.toLowerCase()),
+  );
+  next();
+};
 ```
 
 The same test passes once it stops importing the plugin and passes only `capture` by value: the server finds
@@ -205,9 +222,7 @@ The same test passes once it stops importing the plugin and passes only `capture
   itself, and a boolean must be declared (`{ booleans: ['+main.enabled'] }`).
 - `rcpt.address` is a string, as in Haraka 3.x. A plugin whose source calls the older `address()` method gets
   addresses of that shape as hook arguments.
-- `transaction.set_lane(rcpt, lane)` returns why a move was refused and logs it; it does not throw.
 - A v3 plugin's own test suite runs on v4's drop-in `@haraka/test-fixtures`
-  ([testing README](../../../packages/kernel/testing/README.md)). The fixtures follow Haraka 3.x and have no
-  `set_lane`, so test that through the server as above.
+  ([testing README](../../../packages/kernel/testing/README.md)).
 
 What changes for v3 plugins on v4, such as a crash becoming a `451`: [v3-to-v4.md](../../../packages/kernel/haraka/v3-to-v4.md#plugins).

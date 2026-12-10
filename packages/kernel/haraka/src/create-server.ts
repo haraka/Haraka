@@ -14,6 +14,8 @@ import {
   createKernel,
   createLogger,
   dnsServiceRef,
+  type DomainTable,
+  domainTableRef,
   HarakaError,
   jsonSink,
   type Kernel,
@@ -38,6 +40,7 @@ import {
 import { addressList } from '@haraka/core/public-net'
 import {
   bundledPluginsDir,
+  domains as legacyDomains,
   logger as legacyLogger,
   outbound as legacyOutbound,
   registry as legacyRegistry,
@@ -90,11 +93,12 @@ import { staticSiteMounts } from './static-site.ts'
 import { ownHosts } from './own-hosts.ts'
 import { injectConnection } from './inject.ts'
 import { bundledPlugins } from '@haraka/plugin-bundled'
+import { hostListLookup } from './domains.ts'
 import { queueSender, sendTransEmail } from './legacy/outbound.ts'
 import { bindLegacy, legacyPluginDefinition, loadLegacyPlugin } from './legacy/plugins.ts'
 import { Registry, subscribeMetrics } from './metrics.ts'
 import { pluginConfig } from './plugin-config.ts'
-import { Lanes, scopeHooks } from './lanes.ts'
+import { skipExpanders } from './smtp/expansion.ts'
 import { defaultEnqueue } from './queue-default.ts'
 import {
   adminRoutesExtensionPoint,
@@ -407,10 +411,9 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     () => drain.abort(),
   )
   await setupPlugins(loaded.plugins, registry, boot, drain.signal, teardown)
-  const lanes = new Lanes(loaded.plugins.map((p) => p.definition))
   const kernel: Kernel<HarakaHooks> = createKernel<HarakaHooks>({
     hooks: table,
-    plugins: scopeHooks(loaded.plugins, lanes),
+    plugins: skipExpanders(loaded.plugins),
     services: registry,
     log,
     deadlineMs: smtpCfg.main.plugin_timeout,
@@ -449,22 +452,31 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   if (!offersPqKeyExchange() && firstProcess())
     boot.warn(`OpenSSL ${process.versions.openssl} has no ML-KEM: TLS runs without post-quantum key exchange`)
 
-  // --- delivery rules: directory when installed, else smtp.ini host_list
-  const hostList = new Set(smtpCfg.main.host_list.map((h) => h.toLowerCase()))
-  const rules: DeliveryRules = {
-    async domain(domain, signal) {
+  // --- the domain table: directory when installed, else config/host_list and smtp.ini host_list
+  const hostListed = await hostListLookup(
+    loader,
+    smtpCfg.main.host_list,
+    log.child({ scope: 'config', origin: 'haraka' }),
+  )
+  const domainTable: DomainTable = {
+    async kind(domain, signal) {
       const dir = registry.find(directoryServiceRef)
-      if (dir === undefined) return hostList.has(domain) ? 'local' : null
+      if (dir === undefined) return hostListed(domain) ? 'local' : null
       const info = await dir.domain(domain, signal)
       if (info === null) return null
       return info.kind === 'relay' ? 'relay' : 'local'
     },
+  }
+  registry.provide(domainTableRef, domainTable)
+  legacyDomains.useHostList(hostListed)
+  teardown.push(() => legacyDomains.useHostList(null))
+  const rules: DeliveryRules = {
+    domain: (domain, signal) => domainTable.kind(domain, signal),
     async exists(address, signal) {
       const dir = registry.find(directoryServiceRef)
       if (dir === undefined) return true
       return (await dir.resolveAddress(address, signal)).type !== 'unknown'
     },
-    lanes,
     // a library caller that passes its own queue consumes it
     localDelivery: serviceNames.includes('deliver') || options.queue !== undefined,
     get enqueue() {

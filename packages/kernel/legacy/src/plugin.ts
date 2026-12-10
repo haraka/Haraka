@@ -9,6 +9,7 @@ import * as constants from '@haraka/constants'
 import { detectShape, type AddressShape } from './address.ts'
 import { projectConfig } from './connection.ts'
 import { logger, pluginConsole } from './logger.ts'
+import * as domains from './domains.ts'
 import * as outbound from './outbound.ts'
 import { HookRunner } from './runner.ts'
 import { v3Module } from './v3-modules.ts'
@@ -108,7 +109,6 @@ export class Plugin {
   last_err = ''
   server: Record<string, unknown> = { notes: {} }
   address_shape: AddressShape = 'modern'
-  lane: Record<string, never> | undefined
 
   /** `timeout`: seconds when the plugin has no `<name>.timeout` file. */
   constructor(name: string, timeout?: number) {
@@ -125,6 +125,7 @@ export class Plugin {
 
   haraka_require(name: string) {
     if (name === 'outbound') return outbound
+    if (name === 'domains.mjs') return domains
     return createRequire(path.join(projectRoot(), 'package.json'))(`./${name}`)
   }
 
@@ -198,11 +199,6 @@ export class Plugin {
     this.hooks[hook_name].push(method_name)
     registry.runner.register(hook_name, this, method_name, prio)
     this.loginfo(`registered hook ${hook_name} to ${this.name}.${method_name} priority ${prio}`)
-  }
-
-  /** Owns the lane named after the plugin (haraka/Haraka#3709): the recipients its `rcpt` hook accepts are in it. */
-  register_lane() {
-    this.lane = {}
   }
 
   inherits(parent_name: string) {

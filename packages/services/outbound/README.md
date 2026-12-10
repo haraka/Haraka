@@ -39,10 +39,11 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
 - TLS-RPT: collects RFC 8460 results and, when enabled, sends daily reports by HTTPS POST or mail (gzip).
 - Smarthost (`[relay]`): host, port, AUTH, LMTP, implicit TLS.
 - Hooks: `send_email`, `route`, `get_mx`, `tls_policy`, `select_egress`, `deferred`, `bounce`, `delivered`,
-  `delayed`, with one terminal event per recipient per attempt. `deferred` may `discard`, or `tempfail` with
+  `delayed`, with one terminal event per recipient per attempt. `route` runs on every attempt: a `relay` skips
+  `get_mx` and DNS, `reject` bounces and `tempfail` defers. `deferred` may `discard`, or `tempfail` with
   `retryAfter` to set the next attempt; `bounce` runs before the DSN is queued and `discard` sends none. An MX with
   `lmtp` is delivered by the `lmtp` transport.
-- An item in the bounce lane (an operator's `bounceMatching`) bounces every pending
+- An item an operator bounced (`bounceMatching`: the destination's `bounce` reason) bounces every pending
   recipient with `550 5.3.0 <reason>` before `send_email` or shaping: the `bounce` hook and DSNs run as for any
   permanent failure.
 - `dkim_sign` plugin (`queue_outbound`): DKIM-signs relayed mail for the From domain (else the envelope
