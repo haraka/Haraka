@@ -115,7 +115,13 @@ twice.
 **Signals.** SIGHUP reloads the config (v3 flushed the temp-fail queue: use `POST /api/v1/queue/retry`). SIGTERM and
 SIGINT drain gracefully; v3 drained on SIGTERM only as pid 1. SIGUSR2 restarts the workers one by one, as in v3.
 
-**Removed:** INTERNALCMD (it ran any master method named over SMTP). `-l`, `-o`, `-p` (scaffolds a v4 TypeScript
+**Removed:** INTERNALCMD (it ran any master method named over SMTP), and with it `--graceful` (send the server
+SIGUSR2); `-h <name>` (the documentation is online, and in each plugin's README); `--verbose`; `--qempty`. An unknown
+flag exits 2 with the usage. `-i <dir>` (`--install`) writes v3's layout (`config/`, `plugins/`, `docs/`, `README`,
+`package.json`) with v4's default config: smtp.ini (one listener on port 25), plugins (`rcpt_to.in_host_list`,
+`queue/smtp_forward`), smtp_forward.ini, log.ini, and `me` and `host_list` set to the host name. Into an existing
+directory it adds only the missing files; `-f` also replaces `README` and `package.json`, as in v3. `--configs` is
+`-c`. `-v` prints the version of `haraka`, and of `haraka-suite` when it runs. `-l`, `-o`, `-p` (scaffolds a v4 TypeScript
 plugin by default, or a v3 JS plugin with `--legacy`), `-t` (in-process plugin test runner for native and legacy
 plugins), `--qlist`, `--qstat` and `--qunstick` remain; the queue flags call the admin API of the running server, so
 `http.ini` must enable it; with `tls=true` they use https and check the certificate for `config/me`. As in v3, every command sets `HARAKA` to the `-c` directory (default: the working directory),

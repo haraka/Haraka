@@ -22,6 +22,7 @@ import { describeUnknown, invalidValues, readFiles, unchecked, unknownKeys, v3No
 import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
 import type { HarakaExtension } from './extension.ts'
 import { SUITE_COMMANDS, SUITE_HINT, suitePluginMissing } from './suite-names.ts'
+import { install } from './install.ts'
 import { usageFor } from './usage.ts'
 import type { Server } from './server.ts'
 import { clusterShaping } from './shaping-backend.ts'
@@ -31,6 +32,7 @@ import * as v3 from './v3-cli.ts'
 
 const USAGE_HEAD = `usage:
   haraka -c <dir>                 run the server (config in <dir>/config)
+  haraka -i <dir> [-f]            create an install directory; keeps files there (-f: README, package.json too)
   haraka config check [-c <dir>]  validate the config files of the configured services and plugins
   haraka explain <id> [-c <dir>]  every decision and change for a transaction or queue id
   haraka shaping import kumo <shaping.toml>...   KumoMTA shaping files as config/shaping.yaml, on stdout
@@ -73,7 +75,13 @@ const VERSION: string = (createRequire(import.meta.url)('../package.json') as { 
 
 const quietLog = (): Logger => createLogger({ sinks: [], level: 'emerg' }, { scope: 'config' })
 
-const noConfig = (dir: string) => `config directory ${dir} does not exist (haraka quickstart <domain> writes one)`
+const rootOf = (dir: string) => (path.basename(dir) === 'config' ? path.dirname(dir) : dir)
+
+const writesOne = (dir: string, extensions: readonly HarakaExtension[]) =>
+  `(haraka -i ${rootOf(dir)}${extensions.some((e) => e.commands?.quickstart) ? ' or haraka quickstart <domain>' : ''} writes one)`
+
+const noConfig = (dir: string, extensions: readonly HarakaExtension[]) =>
+  `config directory ${dir} does not exist ${writesOne(dir, extensions)}`
 
 export interface ConfigReport {
   readonly problems: readonly string[]
@@ -86,15 +94,12 @@ export interface ConfigReport {
  * configured services and plugins through their schemas, keys none of them defines included.
  */
 export async function checkConfig(dir: string, extensions: readonly HarakaExtension[] = []): Promise<ConfigReport> {
-  if (!fs.existsSync(dir)) return { problems: [noConfig(dir)], notes: [] }
+  if (!fs.existsSync(dir)) return { problems: [noConfig(dir, extensions)], notes: [] }
   if (!fs.readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.')))
-    return {
-      problems: [`config directory ${dir} has no config files (haraka quickstart <domain> writes one)`],
-      notes: [],
-    }
+    return { problems: [`config directory ${dir} has no config files ${writesOne(dir, extensions)}`], notes: [] }
   const problems: string[] = []
   const loader: ConfigLoader = createConfigLoader({ kind: 'directory', dir, watch: false }, quietLog())
-  const root = path.basename(dir) === 'config' ? path.dirname(dir) : dir
+  const root = rootOf(dir)
   const step = async (what: string, fn: () => Promise<unknown>) => {
     try {
       await fn()
@@ -177,7 +182,7 @@ export async function runDaemon(
   const main = (await readSmtpConfig(loader)).main
   const workers = workerCount(main.nodes)
   if (workers > 0 && !supervisedWorker()) {
-    const root = path.basename(dir) === 'config' ? path.dirname(dir) : dir
+    const root = rootOf(dir)
     const services = await readServices(loader)
     const stops: (() => Promise<void>)[] = []
     for (const e of extensions) {
@@ -258,6 +263,26 @@ export function guardProcess(
   }
 }
 
+const parseCliArgs = (argv: readonly string[]) =>
+  parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    options: {
+      config: { type: 'string', short: 'c' },
+      version: { type: 'boolean', short: 'v' },
+      help: { type: 'boolean', short: 'h' },
+      // v3 flags
+      configs: { type: 'string' },
+      install: { type: 'string', short: 'i' },
+      force: { type: 'boolean', short: 'f' },
+      list: { type: 'boolean', short: 'l' },
+      order: { type: 'boolean', short: 'o' },
+      qlist: { type: 'boolean' },
+      qstat: { type: 'boolean' },
+      qunstick: { type: 'boolean' },
+    },
+  })
+
 /**
  * A command's exit code, or the running daemon (`haraka -c <dir>`). `extensions` (haraka-suite) add services and
  * subcommands; a subcommand is the first argument and takes its own options.
@@ -278,22 +303,16 @@ export async function main(
   if (argv[0] === 'shaping') return shapingCommand(argv.slice(1), io)
   const v3Result = await v3.dispatch(argv, io)
   if (v3Result !== null) return v3Result
-  const { values, positionals } = parseArgs({
-    args: [...argv],
-    allowPositionals: true,
-    options: {
-      config: { type: 'string', short: 'c' },
-      version: { type: 'boolean', short: 'v' },
-      help: { type: 'boolean', short: 'h' },
-      // v3 flags
-      list: { type: 'boolean', short: 'l' },
-      order: { type: 'boolean', short: 'o' },
-      qlist: { type: 'boolean' },
-      qstat: { type: 'boolean' },
-      qunstick: { type: 'boolean' },
-    },
-  })
-  const dir = configDir(path.resolve(values.config ?? '.'))
+  let parsed: ReturnType<typeof parseCliArgs>
+  try {
+    parsed = parseCliArgs(argv)
+  } catch (err) {
+    io.err(`${(err as Error).message}\n${usageFor(io, usage(extensions))}\n`)
+    return 2
+  }
+  const { values, positionals } = parsed
+  const config = values.config ?? values.configs
+  const dir = configDir(path.resolve(config ?? '.'))
   if (values.version) {
     io.out(`haraka ${VERSION}\n`)
     for (const e of extensions) if (e.version) io.out(`${e.name} ${e.version}\n`)
@@ -303,8 +322,9 @@ export async function main(
     io.out(`${usageFor(io, usage(extensions))}\n`)
     return 0
   }
+  if (values.install !== undefined) return install(path.resolve(values.install), values.force === true, io)
   // v3 bin/haraka: the install root is HARAKA for every command; v3 plugins and the legacy loader read it
-  process.env.HARAKA = path.basename(dir) === 'config' ? path.dirname(dir) : dir
+  process.env.HARAKA = rootOf(dir)
   const [cmd, sub, arg] = positionals
   if (values.list) return v3.list(dir, io)
   if (values.order) return v3.order(dir, io)
@@ -324,13 +344,13 @@ export async function main(
     return 2
   }
   // as v3: the server starts only with -c; no arguments print the usage
-  if (values.config === undefined) {
+  if (config === undefined) {
     io.err(`${usageFor(io, usage(extensions))}\n`)
     return 2
   }
   // a missing directory would boot on defaults and die at its first file (the admin token), after making the queue
   if (!fs.existsSync(dir)) {
-    io.err(`${noConfig(dir)}\n`)
+    io.err(`${noConfig(dir, extensions)}\n`)
     return 1
   }
   const log = createLogger({ sinks: [textSink((l) => io.out(`${l}\n`))], level: 'info' }, { scope: 'supervisor' })

@@ -99,6 +99,11 @@ describe('the haraka CLI', () => {
     assert.match(a.out.join(''), /haraka config check/)
     assert.equal(await main(['frobnicate'], a.io), 2)
     assert.match(a.err.join(''), /unknown command frobnicate/)
+    const option = io()
+    assert.equal(await main(['--graceful', '-c', root], option.io), 2)
+    assert.match(option.err.join(''), /^Unknown option '--graceful'.*\nusage:\n/s)
+    // v3's long form of -c
+    assert.equal(await main(['config', 'check', '--configs', root], a.io), 0)
     // as v3, no arguments print the usage and start nothing; the server needs -c
     const none = io()
     assert.equal(await main([], none.io), 2)
@@ -172,10 +177,7 @@ describe('the haraka CLI', () => {
     const empty = fs.mkdtempSync(path.join(work, 'empty-'))
     try {
       assert.equal(await main(['config', 'check', '-c', empty], a.io), 1)
-      assert.equal(
-        a.err.join(''),
-        `config directory ${empty} has no config files (haraka quickstart <domain> writes one)\n`,
-      )
+      assert.equal(a.err.join(''), `config directory ${empty} has no config files (haraka -i ${empty} writes one)\n`)
       assert.equal(a.out.join(''), '')
       fs.writeFileSync(path.join(empty, '.DS_Store'), '')
       fs.mkdirSync(path.join(empty, 'dkim'))
@@ -191,7 +193,11 @@ describe('the haraka CLI', () => {
     const a = io()
     const missing = path.join(root, 'nowhere')
     assert.equal(await main(['-c', missing], a.io), 1)
-    assert.equal(a.err.join(''), `config directory ${missing} does not exist (haraka quickstart <domain> writes one)\n`)
+    assert.equal(a.err.join(''), `config directory ${missing} does not exist (haraka -i ${missing} writes one)\n`)
+    assert.equal(fs.existsSync(missing), false)
+    const withSuite = io()
+    assert.equal(await main(['-c', missing], withSuite.io, [suite]), 1)
+    assert.match(withSuite.err.join(''), / \(haraka -i \S+ or haraka quickstart <domain> writes one\)\n$/)
     assert.equal(fs.existsSync(missing), false)
   })
 

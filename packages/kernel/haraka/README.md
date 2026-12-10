@@ -125,6 +125,8 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 
 ```
 haraka -c <dir>                 run the server (config in <dir>/config, else <dir>; a missing <dir> is an error)
+haraka -i <dir> [-f]            write an install directory with the default config; keeps the files there (-f: README, package.json too)
+haraka --version                the version of haraka (and of haraka-suite when it runs)
 haraka config check [-c <dir>]  resolve config/services and config/plugins as boot does, and validate their config files (a missing directory, or one without config files, fails)
 haraka explain <id> [-c <dir>]  every decision and change for a transaction or queue id
 haraka -l | -o | -p <name> | -t <plugin|all> | --qlist | --qstat | --qunstick [domain]   v3 compatibility
