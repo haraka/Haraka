@@ -148,8 +148,11 @@ export interface OutboundHooks {
   pre_send_trans_email: LifecycleSpec<SendTransContext, [txn: Transaction]>
   /** v3: `tempfail` with `retryAfter` = v3 DELAY (ends the attempt as `delayed`); `accept` = the plugin took the message. */
   send_email: DecideSpec<DeliveryContext, [], 'accept' | 'tempfail'>
-  /** NEW: per-recipient routing before MX lookup (smarthost, LMTP, local class). */
-  route: TransformSpec<DeliveryContext, Destination>
+  /**
+   * v3 (haraka/Haraka#3716): where this attempt goes, before MX lookup (smarthost, LMTP, local class); a `relay` skips
+   * `get_mx` and DNS. `reject` bounces the attempt's recipients, `tempfail` defers them.
+   */
+  route: TransformSpec<DeliveryContext, Destination, [], 'reject' | 'tempfail'>
   get_mx: ProvideSpec<DeliveryContext, [domain: string], readonly MxHost[], 'tempfail' | 'reject'>
   /** NEW: computes the per-message TLS policy for this attempt. */
   tls_policy: TransformSpec<DeliveryContext, TlsPolicy>

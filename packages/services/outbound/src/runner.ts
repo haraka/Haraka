@@ -680,7 +680,19 @@ export class OutboundRunner {
 
     const settings = this.#o.settings()
     // a lane's hop is its owner's to choose, the smarthost included
-    const dest = (await kernel.transform('route', attempt, viaRelay(item.destination, settings))).value
+    const route = await kernel.transform('route', attempt, viaRelay(item.destination, settings))
+    const refused = route.decision
+    if (refused?.action === 'reject' || refused?.action === 'tempfail') {
+      log.info(`route refused ${item.destination.domain}: ${replyOf(refused).lines[0]}`)
+      return this.#finish(
+        lease,
+        attempt,
+        all(refused.action === 'reject' ? 'bounced' : 'deferred', replyOf(refused)),
+        null,
+        log,
+      )
+    }
+    const dest = route.value
     const routed = await this.#route(attempt, dest, settings, log, signal)
     if ('failure' in routed) {
       log.info(`routing ${dest.domain} failed: ${routed.failure.reply.lines[0]}`)

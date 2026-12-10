@@ -100,11 +100,13 @@ export function legacyPluginDefinition(
     if (info === undefined || sig === undefined) continue
     for (const method of methods) runner.register(hook, plugin as never, method)
     const allowed = new Set(info.decisions ?? [])
+    // v3 `capabilities` edits connection.capabilities in place; `route` answers with its changes
+    const editsCapabilities = info.kind === 'transform' && sig.answer === undefined
     const settle = (r: LegacyResult | null, on: Record<string, any>, args: readonly unknown[]): unknown => {
       if (r?.failure !== undefined) throw new PluginError(plugin.name, hook, r.failure)
-      if (info.kind === 'transform') return on.capabilities
+      if (editsCapabilities) return on.capabilities
       if (r === null || r.retval === cont) return undefined
-      if (info.kind !== 'decide' && info.kind !== 'provide') return undefined
+      if (info.kind === 'lifecycle' || info.kind === 'observe') return undefined
       const answer = sig.answer
         ? sig.answer(r, args)
         : info.kind === 'provide' && r.retval === ok
@@ -122,12 +124,12 @@ export function legacyPluginDefinition(
     hooks[hook] = (ctx, ...args) => {
       const on = targetOf(sig.on, ctx, plugin.address_shape)
       if (on === undefined) throw new Error(`${plugin.name}: no v3 ${sig.on} for ${hook} in this context`)
-      const hookArgs = info.kind === 'transform' ? args.slice(1) : args
-      if (info.kind === 'transform') on.capabilities = [...(args[0] as string[])]
+      if (sig.done?.(args)) return undefined
+      if (editsCapabilities) on.capabilities = [...(args[0] as string[])]
       // Observe hooks run after the reply, possibly beside the next phase: a child view keeps their chain state apart.
       const target = info.kind === 'observe' ? Object.create(on) : on
-      const r = runner.run(hook, target, sig.params(hookArgs, on, plugin.address_shape))
-      return r instanceof Promise ? r.then((x) => settle(x, on, hookArgs)) : settle(r, on, hookArgs)
+      const r = runner.run(hook, target, sig.params(args, on, plugin.address_shape))
+      return r instanceof Promise ? r.then((x) => settle(x, on, args)) : settle(r, on, args)
     }
   }
   return {

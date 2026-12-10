@@ -303,11 +303,12 @@ v3: `tempfail` with `retryAfter` = v3 DELAY (ends the attempt as `delayed`); `ac
 
 ### route
 
-NEW: per-recipient routing before MX lookup (smarthost, LMTP, local class).
+v3 (haraka/Haraka#3716): where this attempt goes, before MX lookup (smarthost, LMTP, local class); a `relay` skips `get_mx` and DNS. `reject` bounces the attempt's recipients, `tempfail` defers them.
 
 - Kind: transform; context: `DeliveryContext`
 - Arguments: none
-- Returns: a new `Destination`
+- Returns: a new `Destination`, `reject`, `tempfail`
+- v3: `hook_route(next, hmail, params)`, params: `{ domain, transport, relay }`, read-only; `OK` → the value, `DENY` → reject 550, `DENYSOFT` → tempfail 450
 
 ### get_mx
 

@@ -10,7 +10,7 @@ import { bundledPluginsDir, Plugin, registry } from '../src/index.ts'
 import { Client } from '../../haraka/test/support.ts'
 
 /**
- * The bundled v3.4.2 plugins (packages/kernel/legacy/plugins, unmodified) through the real server: an install root outside
+ * The bundled v3 plugins (packages/kernel/legacy/plugins, README.md there) through the real server: an install root outside
  * the repo, config/plugins naming them as v3 did, SMTP over TCP. Each case is a row of docs/reference/v3-plugin-parity.md.
  */
 
@@ -47,7 +47,7 @@ const CONFIG: Record<string, string> = {
   me: 'mx.test\n',
   'http.ini': '[main]\nenabled=false\n',
   'smtp.ini': '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
-  host_list: 'test.com\n',
+  host_list: 'test.com\n^mx[0-9]+\\.hl\\.test$\n',
   host_list_regex: '.*\\.regex\\.test\n',
   'block_me.recipient': 'block@test.com\n',
   'block_me.senders': 'admin@test.com\n',
@@ -121,12 +121,16 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     }
   })
 
-  it('rcpt_to.in_host_list accepts host_list and host_list_regex domains, refuses others, anti_spoof', async () => {
+  it('rcpt_to.in_host_list accepts host_list names and regexes and host_list_regex domains, refuses others, anti_spoof', async () => {
     const s = await serve(['parity_session', 'rcpt_to.in_host_list', 'parity_capture'])
     try {
-      const ok = await session(s.port, { to: ['user@test.com', 'x@a.regex.test'] })
+      const ok = await session(s.port, { to: ['user@test.com', 'x@a.regex.test', 'y@MX1.hl.test'] })
       assert.match(ok[2] as string, /^250 /)
       assert.match(ok[3] as string, /^250 /)
+      // haraka/Haraka#3719: a ^…$ entry in host_list is a regex, anchored as a whole
+      assert.match(ok[4] as string, /^250 /)
+      const unanchored = await session(s.port, { to: ['y@mx1.hl.test.elsewhere.test'] })
+      assert.match(last(unanchored), /^550 /)
       const no = await session(s.port, { to: ['user@elsewhere.test'] })
       assert.equal(last(no), '550 5.7.1 I cannot deliver mail for <user@elsewhere.test>')
       const local = await session(s.port, { ehlo: 'relay.test', from: 'me@test.com', to: ['far@elsewhere.test'] })

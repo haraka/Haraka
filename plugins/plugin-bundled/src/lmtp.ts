@@ -1,4 +1,4 @@
-import { definePluginFor, type MessageBody, type StandardSchemaV1 } from '@haraka/core'
+import { domainTableRef, definePluginFor, type MessageBody, type StandardSchemaV1 } from '@haraka/core'
 import { type OutboundHooks, queueStoreRef } from '@haraka/queue'
 import type { SmtpHooks } from '@haraka/smtp'
 
@@ -34,9 +34,8 @@ export const lmtpSchema: StandardSchemaV1<unknown, LmtpConfig> = {
 
 /**
  * Native `queue/lmtp`: queues the transaction for LMTP delivery to the lmtp.ini target of each recipient's domain.
- * As v3 handed it to outbound with a `get_mx` override, v4 queues it with transport `lmtp`, and the outbound service
- * asks this plugin's `get_mx` for the target on every attempt, so an lmtp.ini change reaches queued mail. A unix
- * socket `path` is not supported.
+ * As v3 (haraka/Haraka#3716) it queues to outbound, and its `route` hook names the target on every attempt, so an
+ * lmtp.ini change reaches queued mail. A unix socket `path` is not supported.
  */
 export const lmtpPlugin = definePluginFor<SmtpHooks<MessageBody> & OutboundHooks>()<LmtpConfig>({
   name: 'queue/lmtp',
@@ -85,10 +84,21 @@ export const lmtpPlugin = definePluginFor<SmtpHooks<MessageBody> & OutboundHooks
       ctx.log.info(`queued for LMTP: ${ids}`)
       return { id: ids }
     },
-    get_mx(ctx, domain) {
-      if (ctx.delivery.item.destination.transport !== 'lmtp') return
-      const t = ctx.config.domains.get(domain.toLowerCase()) ?? ctx.config.main
-      return [{ exchange: t.host, priority: 0, port: t.port, lmtp: true, fromDns: false }]
+    /**
+     * LMTP for the mail it queued, mail to a local domain (relayed mail and bounces too) and mail to a domain with its
+     * own lmtp.ini section; other mail goes to its MX. Mail another plugin claimed with the deprecated `queue.wants`
+     * or `queue.next_hop` notes is left to it, and v3's `using_lmtp` note asks for LMTP.
+     */
+    async route(ctx, dest) {
+      const notes = ctx.delivery.item.notes
+      const queue = (notes.queue ?? {}) as { wants?: unknown; next_hop?: unknown }
+      if ((queue.wants && queue.wants !== 'lmtp') || queue.next_hop) return
+      const section = ctx.config.domains.get(dest.domain.toLowerCase())
+      const queued = dest.transport === 'lmtp' || notes.using_lmtp === true
+      if (!section && !queued && (await ctx.services.get(domainTableRef).kind(dest.domain, ctx.signal)) !== 'local')
+        return
+      const t = section ?? ctx.config.main
+      return { ...dest, transport: 'lmtp', relay: { host: t.host, port: t.port } }
     },
   },
 })

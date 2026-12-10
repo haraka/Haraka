@@ -9,6 +9,7 @@ import * as constants from '@haraka/constants'
 import { detectShape, type AddressShape } from './address.ts'
 import { projectConfig } from './connection.ts'
 import { logger, pluginConsole } from './logger.ts'
+import * as domains from './domains.ts'
 import * as outbound from './outbound.ts'
 import { HookRunner } from './runner.ts'
 import { v3Module } from './v3-modules.ts'
@@ -125,6 +126,7 @@ export class Plugin {
 
   haraka_require(name: string) {
     if (name === 'outbound') return outbound
+    if (name === 'domains.mjs') return domains
     return createRequire(path.join(projectRoot(), 'package.json'))(`./${name}`)
   }
 

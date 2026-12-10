@@ -214,7 +214,7 @@ describe('v3 outbound hooks through the real server and outbound runner', () => 
 describe('outbound.send_trans_email keeps the transaction notes (v3 todo.js)', () => {
   it('the queued item carries them as JSON, so outbound hooks read hmail.todo.notes', async () => {
     const queue = memoryQueue()
-    const send = queueSender(queue, { domain: async () => null })
+    const send = queueSender(queue, { domain: async () => null, localDelivery: true })
     await send({
       from: 'a@src.test',
       to: ['b@far.test'],
@@ -233,7 +233,12 @@ describe('outbound.send_trans_email keeps the transaction notes (v3 todo.js)', (
 describe('outbound.send_email queues the message in the form an SMTP client would have sent (v3 #3683-#3686)', () => {
   const queued = async (contents: unknown, options?: Record<string, unknown>) => {
     const queue = memoryQueue()
-    await queueSender(queue, { domain: async () => null })({ from: 'a@src.test', to: 'b@far.test', contents, options })
+    await queueSender(queue, { domain: async () => null, localDelivery: true })({
+      from: 'a@src.test',
+      to: 'b@far.test',
+      contents,
+      options,
+    })
     const [item] = (await queue.list({}, { limit: 1 })).items
     const chunks: Uint8Array[] = []
     for await (const c of await queue.body((item as { id: QueueId }).id)) chunks.push(c)

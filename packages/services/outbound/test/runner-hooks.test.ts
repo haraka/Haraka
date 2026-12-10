@@ -276,6 +276,36 @@ describe('routing', () => {
     })
   })
 
+  it('a route refusal bounces and a route tempfail defers, without asking get_mx', async () => {
+    let asked = 0
+    const router = definePlugin({
+      name: 'router',
+      hooks: {
+        route: (_ctx, d) =>
+          d.domain === 'example.test'
+            ? reject(550, '5.1.2', 'No route for example.test')
+            : tempfail(450, '4.1.2', 'Temporary routing error for src.test'),
+        get_mx: () => {
+          asked++
+          return undefined
+        },
+      },
+    })
+    const rec = recorder()
+    await run({ plugins: [router, rec.plugin], settings: { retryScheduleMs: [60_000] } }, async (h) => {
+      await enqueue(h.store, { to: ['a@example.test'] })
+      await enqueue(h.store, { to: ['b@src.test'] })
+      h.runner.start()
+      await waitFor(() => rec.events.length >= 2, 'two outcomes')
+      assert.deepEqual(rec.events.toSorted(), ['bounce:a@example.test', 'deferred:b@src.test'])
+      assert.deepEqual(
+        rec.bounces.map((b) => [(b as { code: number }).code, (b as { lines: string[] }).lines]),
+        [[550, ['No route for example.test']]],
+      )
+      assert.equal(asked, 0)
+    })
+  })
+
   it('a laned item takes its hop from get_mx on each attempt, never the smarthost or DNS; no answer defers', async () => {
     const s = await sink()
     // the owner answers from its second call on: the retry comes 10 ms after the first attempt, too soon to change

@@ -128,8 +128,8 @@ const V3_CODES = {
   DELAY: constants.delay,
 } as const
 
-const outcome = (d: Decision | readonly unknown[]): string => {
-  if (Array.isArray(d)) return 'the value'
+const outcome = (d: Decision | object): string => {
+  if (!('action' in d)) return 'the value'
   const r = d as { action: string; code?: number; disconnect?: boolean }
   return [r.action, r.code, r.disconnect ? 'and disconnect' : ''].filter(Boolean).join(' ')
 }
@@ -137,10 +137,13 @@ const outcome = (d: Decision | readonly unknown[]): string => {
 /** What each v3 return code does at a hook: the hook's own `<hook>_respond`, else the generic mapping. */
 export function v3Codes(hook: string, sig: V3Signature, decisions: readonly Action[]): string[] {
   const out: string[] = []
+  // a transform hook's first argument is the value it transforms: route's is a Destination
+  const args =
+    hook === 'route' ? [{ class: 'remote', domain: 'example.com', transport: 'smtp', relay: null }] : ['example.com']
   for (const [name, retval] of Object.entries(V3_CODES)) {
     const msg = name === 'OK' ? 'mx.example.com' : name === 'DELAY' || name === 'DENYSOFT' ? '60' : 'text'
     const r: LegacyResult = { hook, retval, msg, plugin: null, method: null }
-    const d = sig.answer ? sig.answer(r, ['example.com']) : legacyDecision(hook, r)
+    const d = sig.answer ? sig.answer(r, args) : legacyDecision(hook, r)
     if (d === undefined || (!sig.answer && !decisions.includes((d as { action: Action }).action))) continue
     out.push(`${code(name)} → ${outcome(d)}`)
   }
