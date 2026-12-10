@@ -306,43 +306,7 @@ describe('routing', () => {
     })
   })
 
-  it('a laned item takes its hop from get_mx on each attempt, never the smarthost or DNS; no answer defers', async () => {
-    const s = await sink()
-    // the owner answers from its second call on: the retry comes 10 ms after the first attempt, too soon to change
-    // the answer from the test
-    let calls = 0
-    const owner = definePlugin({
-      name: 'owner',
-      hooks: {
-        get_mx: (ctx) =>
-          ctx.delivery.item.destination.lane === 'vault' && ++calls > 1
-            ? [{ exchange: 'relay.test', priority: 0, port: s.port, lmtp: false, fromDns: false }]
-            : undefined,
-      },
-    })
-    const rec = recorder()
-    await run(
-      {
-        sink: s,
-        plugins: [owner, rec.plugin],
-        settings: { retryScheduleMs: [10], relay: { host: 'smarthost.invalid', port: 1 } },
-      },
-      async (h) => {
-        await enqueue(h.store, { to: ['x@example.test'], destination: { lane: 'vault', laneKey: 'k' } })
-        h.runner.start()
-        await waitFor(() => rec.events.includes('delivered:x@example.test'), 'the attempt after the owner answered')
-        // example.test has an MX, but a lane never falls back to DNS: without the owner's answer the first attempt
-        // deferred
-        assert.deepEqual(rec.events, ['deferred:x@example.test', 'delivered:x@example.test'])
-        assert.deepEqual(
-          s.messages.map((m) => m.to),
-          [['x@example.test']],
-        )
-      },
-    )
-  })
-
-  it('an item in the bounce lane bounces with its reason; the outbound lane goes by the smarthost', async () => {
+  it('an item an operator bounced bounces with its reason; the others go by the smarthost', async () => {
     const s = await sink()
     const rec = recorder()
     await run(
@@ -352,11 +316,8 @@ describe('routing', () => {
         settings: { retryScheduleMs: [60_000], relay: { host: 'relay.test', port: s.port } },
       },
       async (h) => {
-        await enqueue(h.store, {
-          to: ['b@example.test'],
-          destination: { lane: 'bounce', laneKey: 'sink failed' },
-        })
-        await enqueue(h.store, { to: ['o@nowhere-in-dns.test'], destination: { lane: 'outbound' } })
+        await enqueue(h.store, { to: ['b@example.test'], destination: { bounce: 'sink failed' } })
+        await enqueue(h.store, { to: ['o@nowhere-in-dns.test'] })
         h.runner.start()
         await waitFor(() => rec.events.length >= 2, 'two outcomes')
         assert.deepEqual(rec.events.toSorted(), ['bounce:b@example.test', 'delivered:o@nowhere-in-dns.test'])

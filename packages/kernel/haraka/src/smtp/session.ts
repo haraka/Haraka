@@ -9,7 +9,6 @@ import type {
   DomainName,
   Logger,
   ListenerInfo,
-  QueueId,
   Recipient,
   Tempfail,
   TransactionId,
@@ -36,13 +35,7 @@ import {
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '@haraka/wire'
-import {
-  type DeliveryAttempt,
-  directDeliverRef,
-  type PendingMessage,
-  recipientCheckRef,
-  routedByDns,
-} from '@haraka/queue'
+import { directDeliverRef, type PendingMessage, recipientCheckRef } from '@haraka/queue'
 import { dsnReporterRef } from '@haraka/outbound'
 import { srsLookup } from '@haraka/queue'
 import { date_to_str } from '@haraka/utils'
@@ -50,8 +43,7 @@ import * as constants from '@haraka/constants'
 import type { HarakaHooks } from '../hooks.ts'
 import type { CompatHost } from '../legacy/compat.ts'
 import { bindLegacy } from '../legacy/plugins.ts'
-import { assignLane, deliveryGroups, dropDiscarded, type Laned, type Lanes, withSkipped } from '../lanes.ts'
-import { Expansion, sameMailbox, type Target } from './expansion.ts'
+import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts'
 import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
 import { recordSenderAuth, refusalDecision } from './backscatter.ts'
 import { mapReply } from './replies.ts'
@@ -96,7 +88,6 @@ export interface DeliveryRules {
   exists(address: string, signal: AbortSignal): Promise<boolean>
   /** Something consumes local mail (`deliver`, or the caller's own queue); else mail for local domains gets v3's 451. */
   readonly localDelivery: boolean
-  readonly lanes: Lanes
   /** The core default queue (null: no queue store, v3's 451 "Queuing declined"). */
   enqueue:
     | ((
@@ -527,7 +518,7 @@ export class SessionDriver implements CompatHost {
     }
     const refused = await this.#checkSender((sub, signal) => checkMailFrom(sub, raw, signal))
     if (refused !== null) return this.#submit(refused)
-    const txn = s.begin(this.#rt.rules.lanes)
+    const txn = s.begin()
     this.#rt.sessionOf.set(txn, s)
     txn.mailFrom = from
     txn.mailParams = params
@@ -572,16 +563,6 @@ export class SessionDriver implements CompatHost {
           return this.#rcptRefused(txn, rcpt, start, deferral, decidedBy, refused)
         }
       } else if (accepted) {
-        const acceptedBy = decidedBy?.plugin === 'core' ? undefined : decidedBy?.plugin
-        const unavailable = assignLane(this.#rt.rules.lanes, target.address, acceptedBy, decision, (msg) =>
-          this.#log.warn(msg),
-        )
-        if (unavailable !== undefined) {
-          // the lane names a plugin, which the client has no business seeing
-          const deferral = tempfail(450, '4.3.0', 'Local error with this recipient, try later')
-          const of = expansion === null ? undefined : target.address
-          return this.#rcptRefused(txn, rcpt, start, deferral, decidedBy, unavailable, of)
-        }
         const suppressed = await this.#suppressed(txn, target.address)
         if (suppressed !== null) {
           const of = expansion === null ? undefined : target.address
@@ -703,7 +684,7 @@ export class SessionDriver implements CompatHost {
 
   /**
    * Relayed mail to an address on the suppression list (the `suppression` service): a 550 to refuse, or, with
-   * suppression.ini `action = drop`, null after putting the recipient in core's `discard` lane. A list that cannot be
+   * suppression.ini `action = drop`, null after marking the recipient for the queue step to drop. A list that cannot be
    * read defers the recipient: sending to someone who complained or unsubscribed is the worse failure.
    */
   async #suppressed(
@@ -730,7 +711,7 @@ export class SessionDriver implements CompatHost {
     if (!entry) return null
     if (list.action === 'drop') {
       this.#log.info(`recipient ${address.format()} suppressed (${entry.reason}): dropped`)
-      ;(address as Address & Laned).lane = 'discard'
+      txn.dropped.add(address)
       return null
     }
     const text = `${address.format()} is on the suppression list (${entry.reason})`
@@ -912,13 +893,18 @@ export class SessionDriver implements CompatHost {
     await this.#queue(txn)
   }
 
-  /** The queue step (docs/reference/routing-lanes.md): a queue hook that takes the message takes every recipient. */
+  /** The queue step: a queue hook that takes the message takes every recipient but those suppression dropped. */
   async #queue(txn: SmtpTransaction): Promise<void> {
     const { kernel } = this.#rt
-    txn.queueing = true
-    const discarded = dropDiscarded(txn.legacy)
-    if (discarded.length > 0) {
-      this.#log.info(`discarded ${discarded.map((a) => a.address).join(', ')}: lane discard`)
+    const rcpts = txn.legacy.rcpt_to as Address[]
+    if (rcpts.some((a) => txn.dropped.has(a))) {
+      this.#log.info(
+        `dropped ${rcpts
+          .filter((a) => txn.dropped.has(a))
+          .map((a) => a.address)
+          .join(', ')}: suppressed`,
+      )
+      txn.legacy.rcpt_to = rcpts.filter((a) => !txn.dropped.has(a))
       if (txn.legacy.rcpt_to.length === 0) {
         this.#submit(r(250, '2.0.0', `Message Queued (${txn.id})`))
         kernel.observe('queue_ok', txn, { id: txn.id as string })
@@ -938,11 +924,8 @@ export class SessionDriver implements CompatHost {
       return this.#finish(m.reply !== null && m.reply.code < 500 ? 'tempfailed' : 'rejected')
     }
     if (receipt === undefined) {
-      const laned = txn.rcpts.some((rcpt) => rcpt.lane !== undefined)
-      if (laned && !(await this.#routed(txn, txn.legacy.rcpt_to))) return this.#unroutable()
       let onlyRcpts: readonly Recipient[] | undefined
-      // a laned recipient in a local domain is its owner's to route, not the mailbox store's
-      const direct = hook === 'queue' && !laned ? this.#rt.services.find(directDeliverRef) : undefined
+      const direct = hook === 'queue' ? this.#rt.services.find(directDeliverRef) : undefined
       if (direct?.enabled()) {
         try {
           const res = await tryDirectLocal(direct, this.session, txn, this.#rt.rules, this.#conn.signal)
@@ -962,14 +945,14 @@ export class SessionDriver implements CompatHost {
         }
       }
       if (receipt === undefined) {
-        const local = (onlyRcpts ?? txn.rcpts).filter((rcpt) => rcpt.lane === undefined)
-        const enqueue = hook === 'queue' && (await this.#localDeliveryMissing(local)) ? null : this.#rt.rules.enqueue
+        const missing = hook === 'queue' && (await this.#localDeliveryMissing(onlyRcpts ?? txn.rcpts))
+        const enqueue = missing ? null : this.#rt.rules.enqueue
         if (enqueue === null) {
           this.#answer('queue', undefined, null)
           return this.#finish('tempfailed')
         }
-        // v3 ran it in outbound.send_trans_email, which relayed and laned mail reach
-        if (hook === 'queue_outbound' || laned) {
+        // v3 ran it in outbound.send_trans_email, which relayed mail reaches
+        if (hook === 'queue_outbound') {
           const pre = await kernel.lifecycle('pre_send_trans_email', txn, txn)
           if (pre.decision) {
             const m = this.#answer(hook, pre.decision, pre.decidedBy)
@@ -988,67 +971,6 @@ export class SessionDriver implements CompatHost {
     this.#submit(r(250, '2.0.0', receipt.text ?? `Message Queued (${receipt.id})`))
     kernel.observe('queue_ok', txn, receipt)
     this.#finish('queued')
-  }
-
-  /** v3 replies 451 with the CONT text of a local error; DENYSOFT's 450 is for policy (RFC 5321). */
-  #unroutable(): Promise<void> {
-    this.#submit(r(451, '4.3.0', 'Local error, try later'))
-    return this.#finish('tempfailed')
-  }
-
-  /**
-   * Asks each lane's owner for a route, once per lane, key and domain, before the client gets 250: a lane its owner
-   * can't route is retried by the sender instead of sitting in our queue until it bounces. An owner's DENY defers too:
-   * a 550 would refuse the message's other recipients, and on retry the owner refuses that recipient at RCPT. The
-   * attempt has no queue item behind it: only its fields, notes and log context.
-   */
-  async #routed(txn: SmtpTransaction, rcpts: readonly Address[]): Promise<boolean> {
-    for (const group of deliveryGroups(rcpts.filter((a) => !routedByDns((a as Address & Laned).lane)))) {
-      const { lane, lane_key } = group[0] as Address & Laned
-      const domain = String(group[0]?.host).toLowerCase()
-      const now = Date.now()
-      const attempt: DeliveryAttempt = {
-        item: {
-          id: txn.id as string as QueueId,
-          traceId: txn.traceId,
-          tenant: txn.tenant,
-          destination: {
-            class: 'remote',
-            domain,
-            transport: 'smtp',
-            relay: null,
-            lane,
-            ...(lane_key === undefined ? {} : { laneKey: lane_key }),
-          },
-          mailFrom: txn.mailFrom as Address,
-          mailParams: txn.mailParams,
-          rcpts: group.map((a) => ({
-            address: a,
-            params: txn.meta.get(a)?.params ?? {},
-            status: 'pending',
-            attempts: 0,
-          })),
-          notes: jsonNotes(txn.notes.legacy),
-          origin: { session: txn.session, txn: txn.id, remoteIp: this.session.remote.ip, auth: this.session.auth },
-          size: txn.body?.size ?? 0,
-          queuedAt: now,
-          nextAttemptAt: now,
-          attempts: 0,
-          tlsPolicy: null,
-          tlsAttempts: [],
-          dsn: {},
-          priority: 0,
-        },
-        attempt: 0,
-        startedAt: now,
-      }
-      const out = await this.#rt.kernel.provide('get_mx', attempt, domain)
-      if (!out.value?.length) {
-        this.#log.warn(`lane ${lane} has no route for ${domain}: 451`)
-        return false
-      }
-    }
-    return true
   }
 
   /** A recipient in a local domain with nothing to deliver local mail: v3's 451, not a 250 that is never delivered. */

@@ -1,4 +1,4 @@
-import type { Address } from '@haraka/core'
+import type { Address, KernelPlugin } from '@haraka/core'
 import { Address as EmailAddress } from '@haraka/email-address'
 
 /** A target the `rcpt` hooks check, without the plugins that expanded it to itself. */
@@ -11,7 +11,7 @@ export interface Target {
 const keyOf = (a: Address) => `${a.user}@${String(a.host).toLowerCase()}`
 
 /**
- * A copy, so a lane core writes on a target never lands on an Address the plugin keeps. A plugin's Address can be
+ * A copy, so what core writes on a target never lands on an Address the plugin keeps. A plugin's Address can be
  * another copy of the class (ESM vs CJS, an older @haraka/email-address), so the shape counts; null: not an address.
  */
 function copy(a: unknown): Address | null {
@@ -72,4 +72,31 @@ export class Expansion {
   next(): Target | undefined {
     return this.#pending.shift()
   }
+}
+
+/** The plugins that expanded an alias target to itself: they don't check it again (haraka/Haraka#3710). */
+const skippedRcpt = new WeakMap<object, ReadonlySet<string>>()
+
+export function withSkipped<T>(txn: object, skip: ReadonlySet<string> | undefined, fn: () => Promise<T>): Promise<T> {
+  if (skip === undefined) return fn()
+  skippedRcpt.set(txn, skip)
+  return fn().finally(() => skippedRcpt.delete(txn))
+}
+
+type RcptHook = (ctx: { readonly txn?: object | null }, ...args: unknown[]) => unknown
+
+/**
+ * Each plugin's `rcpt` hook, skipped for the target `withSkipped` names it for. The binding stays the loader's object
+ * (its prototype), which swaps in each reloaded config.
+ */
+export function skipExpanders(plugins: readonly KernelPlugin[]): KernelPlugin[] {
+  return plugins.map((plugin) => {
+    const def = plugin.definition
+    const hooks = def.kind === 'plugin' ? (def.hooks as Record<string, RcptHook | undefined> | undefined) : undefined
+    const rcpt = hooks?.rcpt
+    if (rcpt === undefined) return plugin
+    const scoped: RcptHook = (ctx, ...args) =>
+      ctx.txn && skippedRcpt.get(ctx.txn)?.has(def.name) ? undefined : rcpt(ctx, ...args)
+    return Object.create(plugin, { definition: { value: { ...def, hooks: { ...hooks, rcpt: scoped } } } })
+  })
 }

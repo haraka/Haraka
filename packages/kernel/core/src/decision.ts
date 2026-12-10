@@ -30,13 +30,6 @@ export interface Accept {
   readonly enhanced?: EnhancedStatus
   readonly text?: ReplyText
   /**
-   * `rcpt` only: the lane to put the recipient in, a lane owner's name or core's `discard` or `outbound`. Unset: the
-   * accepting plugin's own lane when it owns one.
-   */
-  readonly lane?: string
-  /** `rcpt` only: a token the lane's owner reads in `get_mx` (a route name), never a host or a credential. */
-  readonly key?: string
-  /**
    * `rcpt` only: accepts the recipient as these addresses (an alias, a tap), each checked by the `rcpt` hooks as if the
    * client had sent it. The client gets 250 only if every target is accepted.
    */

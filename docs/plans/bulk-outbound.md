@@ -4,12 +4,11 @@
 > delivery, per-recipient ARC sealing, a DKIM key store, outbound `tls=required`/host lists, and the `@haraka/*` 2.x
 > modules, none of which change this plan.
 >
-> **Relation to [haraka/Haraka#3706](https://github.com/haraka/Haraka/issues/3706) (recipient lanes):** lanes answer
-> _who delivers each recipient_ (which plugin/transport owns it, resolved per attempt); this plan answers _how fast
-> and from where_ outbound mail leaves once its destination is known (MX-site grouping, egress IP pools, shaping,
-> backoff, campaign/tenant fairness, million-message queues). They stack: a lane's outbound recipients are grouped by
-> (lane, key, egress pool, MX site), and shaping applies per (pool, site). v4's lanes are described in
-> [routing lanes](../reference/routing-lanes.md).
+> **Relation to the outbound `route` hook ([haraka/Haraka#3716](https://github.com/haraka/Haraka/pull/3716)):** the
+> route hook answers _where each delivery attempt goes_ (MX, smarthost or LMTP, resolved per attempt); this plan answers
+> _how fast and from where_ outbound mail leaves once its destination is known (MX-site grouping, egress IP pools,
+> shaping, backoff, campaign/tenant fairness, million-message queues). They stack: shaping applies per (pool, site) to
+> the destination the route hook chose.
 
 Plan for adding ESP / bulk-sender outbound capabilities to Haraka v4, written against `main` (`15a9eef7`, 2026-12-02).
 File paths and types below are as read from that `main`.

@@ -40,7 +40,7 @@ import type { DsnAction } from './dsn.ts'
 import { type DsnSubject, notifies, type PrepareGenerated, queueDsn } from './dsn-queue.ts'
 import type { StsResolver } from './mta-sts.ts'
 import { resolveMx, type RouteFailure } from './mx.ts'
-import { BOUNCE_LANE, routedByDns, type UnverifiedPolicy } from '@haraka/queue'
+import type { UnverifiedPolicy } from '@haraka/queue'
 import { basePolicy, filterMx, raiseTls, type TlsSettings } from './tls-policy.ts'
 import type { TlsReportCollector } from './tls-rpt.ts'
 import type { Site } from './site.ts'
@@ -231,7 +231,7 @@ class UnrecordedOutcome extends Error {
 
 const ok = (r: Reply) => r.code >= 200 && r.code < 300
 const destKey = (d: Destination) =>
-  `${d.class}\0${d.domain}\0${d.transport}\0${d.relay?.host ?? ''}:${d.relay?.port ?? ''}\0${d.lane ?? ''}\0${d.laneKey ?? ''}`
+  `${d.class}\0${d.domain}\0${d.transport}\0${d.relay?.host ?? ''}:${d.relay?.port ?? ''}\0${d.bounce ?? ''}`
 /** A destination's ready queue within it (`Destination.tenant`, `campaign`, `pool`); the runner's `destKey` omits these. */
 const queueKey = (d: Destination) => `${d.tenant ?? ''}\0${d.campaign ?? ''}\0${d.pool ?? ''}`
 const groupKey = (d: Destination) => `${d.tenant ?? ''}/${d.campaign ?? ''}`
@@ -338,7 +338,7 @@ export class OutboundRunner {
     // `local` items belong to the delivery step (07 §4.2), which leases them itself
     if (!this.#running || d.class === 'local') return
     // a bounce sends nothing, so it takes no room at the recipient's site
-    const shaper = d.lane === BOUNCE_LANE ? null : (this.#o.shaper?.() ?? null)
+    const shaper = d.bounce !== undefined ? null : (this.#o.shaper?.() ?? null)
     if (!shaper) {
       this.#enter(`d\0${destKey(d)}`, d, null)
       return
@@ -655,8 +655,8 @@ export class OutboundRunner {
     const all = (outcome: Outcome, reply: Reply): Ended[] => pending.map((rcpt) => ({ rcpt, outcome, reply }))
 
     // an operator's bounce: it fails before any plugin could still deliver it
-    if (item.destination.lane === BOUNCE_LANE) {
-      const reply = localReply(550, '5.3.0', item.destination.laneKey ?? 'Queuing declined')
+    if (item.destination.bounce !== undefined) {
+      const reply = localReply(550, '5.3.0', item.destination.bounce)
       return this.#finish(lease, attempt, all('bounced', reply), null, log)
     }
 
@@ -679,7 +679,6 @@ export class OutboundRunner {
     }
 
     const settings = this.#o.settings()
-    // a lane's hop is its owner's to choose, the smarthost included
     const route = await kernel.transform('route', attempt, viaRelay(item.destination, settings))
     const refused = route.decision
     if (refused?.action === 'reject' || refused?.action === 'tempfail') {
@@ -693,7 +692,7 @@ export class OutboundRunner {
       )
     }
     const dest = route.value
-    const routed = await this.#route(attempt, dest, settings, log, signal)
+    const routed = await this.#route(attempt, dest, settings, signal)
     if ('failure' in routed) {
       log.info(`routing ${dest.domain} failed: ${routed.failure.reply.lines[0]}`)
       return this.#finish(
@@ -758,7 +757,6 @@ export class OutboundRunner {
     attempt: DeliveryAttempt,
     dest: Destination,
     settings: RunnerSettings,
-    log: Logger,
     signal: AbortSignal,
   ): Promise<{ hosts: readonly MxHost[]; relay: boolean } | { failure: RouteFailure }> {
     if (dest.relay) {
@@ -779,12 +777,6 @@ export class OutboundRunner {
       return { failure: { permanent: pd.action === 'reject', reply: replyOf(pd) } }
     }
     if (provided.value?.length) return { hosts: provided.value, relay: false }
-    // DNS may well name this host for a laned domain (an LMTP mailbox server's domain), or deliver a domain the owner
-    // never meant to accept: a lane whose owner gave no hop, or was removed while its mail was queued, waits for it
-    if (!routedByDns(dest.lane)) {
-      log.warn(`lane ${dest.lane}: its owner gave no route for ${dest.domain}; deferred`)
-      return { failure: { permanent: false, reply: localReply(451, '4.4.0', `no route from lane ${dest.lane}`) } }
-    }
     const mx = await resolveMx(dest.domain, this.#o.dns, signal, this.#o.random)
     return mx.ok ? { hosts: mx.hosts, relay: false } : { failure: mx.failure }
   }
@@ -1168,9 +1160,7 @@ export class OutboundRunner {
 
 /** The destination with the smarthost (`[relay]`) for remote mail that has no relay of its own. */
 export const viaRelay = (d: Destination, s: Pick<RunnerSettings, 'relay'>): Destination =>
-  d.relay === null && d.class !== 'local' && routedByDns(d.lane) && s.relay
-    ? { ...d, relay: { host: s.relay.host, port: s.relay.port } }
-    : d
+  d.relay === null && d.class !== 'local' && s.relay ? { ...d, relay: { host: s.relay.host, port: s.relay.port } } : d
 
 const expired = (last: Reply): Reply => ({
   code: 550,

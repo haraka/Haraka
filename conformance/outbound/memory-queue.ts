@@ -30,7 +30,7 @@ interface Entry {
 }
 
 const destKey = (d: Destination) =>
-  `${d.class}\0${d.domain}\0${d.transport}\0${d.relay ? `${d.relay.host}:${d.relay.port}` : ''}\0${d.lane ?? ''}\0${d.laneKey ?? ''}\0${d.tenant ?? ''}\0${d.campaign ?? ''}\0${d.pool ?? ''}`
+  `${d.class}\0${d.domain}\0${d.transport}\0${d.relay ? `${d.relay.host}:${d.relay.port}` : ''}\0${d.bounce ?? ''}\0${d.tenant ?? ''}\0${d.campaign ?? ''}\0${d.pool ?? ''}`
 const live = (r: QueueRecipient) => r.status === 'pending' || r.status === 'deferred'
 
 export interface MemoryQueue extends QueueStore {

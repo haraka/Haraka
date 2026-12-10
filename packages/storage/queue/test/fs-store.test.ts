@@ -386,27 +386,27 @@ test('ids: the transaction id when it is file-name safe, else a fresh uuid', () 
     assert.match(unsafe[0]?.id as string, /^[0-9A-F-]{36}\.1$/)
   }))
 
-test('lanes: one item per lane and key in a domain; the lane survives a reopen and keys the lease', () =>
+test('bounce: one item per bounce reason in a domain; it survives a reopen and keys the lease', () =>
   withDir(async ({ open }) => {
     const store = await open({ fsync: false })
-    const laned = (a: string, lane?: string, laneKey?: string) => ({
+    const to = (a: string, bounce?: string) => ({
       address: a,
-      destination: { ...remote('x.example'), ...(lane && { lane }), ...(laneKey && { laneKey }) },
+      destination: { ...remote('x.example'), ...(bounce && { bounce }) },
     })
     const items = await store.enqueue(
-      request({ rcpts: [laned('a@x.example'), laned('b@x.example', 'lmtp'), laned('c@x.example', 'lmtp', 'k2')] }),
+      request({ rcpts: [to('a@x.example'), to('b@x.example', 'k1'), to('c@x.example', 'k2')] }),
     )
     assert.deepEqual(
-      items.map((i) => [i.destination.lane, i.destination.laneKey, i.rcpts.map((r) => r.address.address)]),
+      items.map((i) => [i.destination.bounce, i.rcpts.map((r) => r.address.address)]),
       [
-        [undefined, undefined, ['a@x.example']],
-        ['lmtp', undefined, ['b@x.example']],
-        ['lmtp', 'k2', ['c@x.example']],
+        [undefined, ['a@x.example']],
+        ['k1', ['b@x.example']],
+        ['k2', ['c@x.example']],
       ],
     )
     await store.close()
     const again = await open({ fsync: false })
-    const leased = await again.lease({ ...remote('x.example'), lane: 'lmtp', laneKey: 'k2' }, 10, 60_000)
+    const leased = await again.lease({ ...remote('x.example'), bounce: 'k2' }, 10, 60_000)
     assert.deepEqual(
       leased.map((l) => l.item.rcpts[0]?.address.address),
       ['c@x.example'],

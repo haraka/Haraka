@@ -99,17 +99,12 @@ with the reason, as v3's `Reason:` line did (`<rcpt>: 550 No MX for example.com`
 `Diagnostic-Code`; a refusal from the remote server names it in `Remote-MTA`. A legacy get_mx DENY bounces as
 `No MX for <domain>`, as in v3.
 
-**Routing lanes (haraka/Haraka#3709).** v4 has v3's recipient lanes ([routing lanes](../../../docs/reference/routing-lanes.md)):
-a v3 plugin that calls `this.register_lane()`, answers `next(OK, { lane, key })`, or reads `rcpt.lane` and
-`todo.lane_key` runs unchanged, with the same replies and routes; as in its head `79fed56`, a `queue` hook that takes the message takes
-every recipient, whatever its lane, and `register_lane({ exclusive: true })` is a plain `register_lane()`.
-`transaction.set_lane(rcpt, lane, key)` moves a recipient after RCPT (natively `txn.envelope.setLane`). `queue.wants`, `queue.next_hop` and
-`notes.discard` still cover the whole message and apply to recipients without a lane. Still different: an inbound
-recipient without a lane that no `queue` hook takes goes to v4's default queue instead of 451; a lane key is text (an
-object key reaches `get_mx` as its JSON).
-Mail queue/lmtp queued reads lmtp.ini again on each attempt. As in v3.5.3 (haraka/Haraka#3710), a `rcpt` hook that
-answers `next(OK, [Address, ...])` accepts the recipient as those targets, each checked by the `rcpt` hooks and put in
-the lane of the plugin that accepts it, and a recipient the message already has is not added twice.
+**Routing (haraka/Haraka#3716).** As in v3, routing follows the domain table (config/host_list, see Config mapping) and
+the outbound `route` hook, which runs on every delivery attempt; the `queue.wants`, `queue.next_hop` and `using_lmtp`
+notes still work and are deprecated. Mail queue/lmtp queued reads lmtp.ini again on
+each attempt. As in v3.5.3 (haraka/Haraka#3710), a `rcpt` hook that answers `next(OK, [Address, ...])` accepts the
+recipient as those targets, each checked by the `rcpt` hooks, and a recipient the message already has is not added
+twice.
 
 **IMAP URLAUTH is off and BURL is not offered**: `imap.ini [extensions] urlauth=true` turns URLAUTH on.
 

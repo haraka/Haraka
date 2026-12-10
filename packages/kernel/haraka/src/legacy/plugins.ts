@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 plugin objects are untyped
-import type { Action, Decision, LaneSpec, PluginDefinition, PluginBinding, Session, Transaction } from '@haraka/core'
+import type { Action, Decision, PluginDefinition, PluginBinding, Session, Transaction } from '@haraka/core'
 import { PluginError } from '@haraka/core'
 import {
   type AddressShape,
@@ -25,8 +25,6 @@ export interface LegacyPlugin {
   timeout: number
   readonly hooks: Record<string, string[]>
   readonly address_shape: AddressShape
-  /** Set by `register_lane()`. */
-  readonly lane?: LaneSpec
   [method: string]: unknown
 }
 
@@ -135,7 +133,6 @@ export function legacyPluginDefinition(
   return {
     kind: 'plugin',
     name: plugin.name,
-    ...(plugin.lane && { lane: plugin.lane }),
     hooks: hooks as never,
     // v3's timeout (0: none) is the kernel deadline of this plugin's hooks too, not only of each method call
     ...(plugin.timeout > 0 ? { timeout_ms: plugin.timeout * 1000 } : {}),

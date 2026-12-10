@@ -46,9 +46,9 @@ export default definePlugin({
       if (word === undefined) return
       ctx.results.add({ fail: word })
       const strict = new Set(ctx.config.main.strict.map((a) => a.toLowerCase()))
-      ctx.txn.rcpts.forEach((rcpt, i) => {
-        if (strict.has(rcpt.address.address.toLowerCase())) ctx.txn.envelope.setLane(i, 'discard')
-      })
+      for (let i = ctx.txn.rcpts.length - 1; i >= 0; i--) {
+        if (strict.has(ctx.txn.rcpts[i]?.address.address.toLowerCase() ?? '')) ctx.txn.envelope.removeRecipient(i)
+      }
     },
   },
 })
@@ -63,9 +63,8 @@ export default definePlugin({
 - A hook returns nothing to let the message go on, or a decision: `reject(550, '5.7.1', 'text')`, `tempfail()`,
   `discard()`, all exported by `haraka`. A throw or a timeout becomes a `451`, so the sender retries.
 - `ctx.results.add` records what the plugin found, for the logs and later plugins.
-- `setLane(i, 'discard')` takes one recipient out of the delivery and leaves the others. It works from the end of
-  RCPT to `data_post`. A recipient can also move to `outbound` or to a lane a plugin owns:
-  [Routing lanes](../../reference/routing-lanes.md).
+- `envelope.removeRecipient(i)` takes one recipient out of the delivery and leaves the others; the change log records
+  it.
 
 Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/protocols/smtp/src/hooks.ts).
 
@@ -191,9 +190,7 @@ exports.check_subject = function (next, connection) {
   if (!word) return next()
   txn.results.add(this, { fail: word })
   const strict = list(this.cfg.main.strict)
-  for (const rcpt of txn.rcpt_to) {
-    if (strict.includes(rcpt.address.toLowerCase())) txn.set_lane(rcpt, 'discard')
-  }
+  txn.rcpt_to = txn.rcpt_to.filter((rcpt) => !strict.includes(rcpt.address.toLowerCase()))
   next()
 }
 ```
@@ -205,9 +202,7 @@ The same test passes once it stops importing the plugin and passes only `capture
   itself, and a boolean must be declared (`{ booleans: ['+main.enabled'] }`).
 - `rcpt.address` is a string, as in Haraka 3.x. A plugin whose source calls the older `address()` method gets
   addresses of that shape as hook arguments.
-- `transaction.set_lane(rcpt, lane)` returns why a move was refused and logs it; it does not throw.
 - A v3 plugin's own test suite runs on v4's drop-in `haraka-test-fixtures`
-  ([testing README](../../../packages/kernel/testing/README.md)). The fixtures follow Haraka 3.x and have no
-  `set_lane`, so test that through the server as above.
+  ([testing README](../../../packages/kernel/testing/README.md)).
 
 What changes for v3 plugins on v4, such as a crash becoming a `451`: [v3-to-v4.md](../../../packages/kernel/haraka/v3-to-v4.md#plugins).

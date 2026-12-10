@@ -15,7 +15,6 @@ test('queued: one event per recipient, local items too', () => {
         domain: 'example.net',
         transport: 'smtp',
         relay: null,
-        lane: 'l1',
         campaign: 'dec',
         pool: 'bulk',
       },
@@ -41,7 +40,6 @@ test('queued: one event per recipient, local items too', () => {
     attempt: 0,
     destination: { domain: 'example.net', class: 'remote', mx: null, ip: null, site: null },
     source: null,
-    lane: 'l1',
     campaign: 'dec',
     pool: 'bulk',
     reply: null,
@@ -97,7 +95,6 @@ test('local: the outbound event shape, with the mailbox of the copy and the reci
     source: null,
     campaign: null,
     pool: null,
-    lane: null,
     reply: { code: 250, enhanced: '2.0.0', text: 'Delivered to the mail store' },
     local: { account: 'acc1', mailbox: 'INBOX' },
   })
@@ -267,7 +264,6 @@ test('fbl: one event per complaining recipient, traced to the transaction that s
     attempt: 0,
     destination: { domain: 'receiver.example', class: 'remote', mx: null, ip: null, site: null },
     source: null,
-    lane: null,
     campaign: null,
     pool: null,
     reply: null,
@@ -321,10 +317,10 @@ test('an exported line keeps its bytes: field order and id', () => {
   )
   assert.equal(
     JSON.stringify(queued),
-    '{"v":1,"time":"2026-12-08T12:00:00.005Z","queueId":"Q1","messageId":"<m@x>","traceId":"t1","tenant":null,"sender":"a@example.org","lane":null,"campaign":"dec","pool":null,"id":"a94906d04e9b43788e354934343b8953","type":"queued","recipient":"b@example.net","attempt":0,"destination":{"domain":"example.net","class":"remote","mx":null,"ip":null,"site":null},"source":null,"reply":null}',
+    '{"v":1,"time":"2026-12-08T12:00:00.005Z","queueId":"Q1","messageId":"<m@x>","traceId":"t1","tenant":null,"sender":"a@example.org","campaign":"dec","pool":null,"id":"a94906d04e9b43788e354934343b8953","type":"queued","recipient":"b@example.net","attempt":0,"destination":{"domain":"example.net","class":"remote","mx":null,"ip":null,"site":null},"source":null,"reply":null}',
   )
   assert.equal(
     JSON.stringify(deferred),
-    '{"v":1,"time":"2026-12-08T12:00:00.005Z","queueId":"Q1","messageId":"<m@x>","traceId":"t1","tenant":null,"sender":"a@example.org","lane":null,"campaign":"dec","pool":null,"id":"4ae7f1d43fd1e8d5477e77bc2ee12d21","type":"deferred","recipient":"b@example.net","attempt":1,"destination":{"domain":"example.net","class":"remote","mx":"mx","ip":"192.0.2.1","site":"mx:example.net"},"source":null,"reply":{"code":451,"enhanced":"4.7.1","text":"later"},"nextAttempt":"2026-12-08T12:01:00.005Z","category":"greylist"}',
+    '{"v":1,"time":"2026-12-08T12:00:00.005Z","queueId":"Q1","messageId":"<m@x>","traceId":"t1","tenant":null,"sender":"a@example.org","campaign":"dec","pool":null,"id":"4ae7f1d43fd1e8d5477e77bc2ee12d21","type":"deferred","recipient":"b@example.net","attempt":1,"destination":{"domain":"example.net","class":"remote","mx":"mx","ip":"192.0.2.1","site":"mx:example.net"},"source":null,"reply":{"code":451,"enhanced":"4.7.1","text":"later"},"nextAttempt":"2026-12-08T12:01:00.005Z","category":"greylist"}',
   )
 })

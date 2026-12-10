@@ -32,17 +32,8 @@ export interface SetupEnv<C> {
   onReload(step: (config: Readonly<C>) => MaybePromise<void>): void
 }
 
-/**
- * Makes the plugin the owner of the lane named after it, v3's `this.register_lane()`: a recipient its `rcpt` hook
- * accepts is in that lane and, unless a `queue` hook takes the message, queued for outbound and routed only by its
- * `get_mx`, on every attempt.
- */
-export type LaneSpec = Readonly<Record<string, never>>
-
 interface PluginCommon<C> {
   readonly name: string
-  /** Makes the plugin a lane owner. */
-  readonly lane?: LaneSpec
   readonly version?: string
   readonly config?: PluginConfigSpec<C>
   /**

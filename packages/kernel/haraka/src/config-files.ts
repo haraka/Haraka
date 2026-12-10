@@ -236,6 +236,27 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     ],
   },
   {
+    file: 'host_list',
+    always: true,
+    other: [
+      {
+        source: 'packages/kernel/haraka/src/domains.ts',
+        about:
+          'The local domains, one per line, with smtp.ini `[main] host_list`, when no directory service is installed. An entry `^…$` is a case-insensitive regex; an invalid one is logged and skipped. Reloaded on change.',
+      },
+    ],
+  },
+  {
+    file: 'host_list_regex',
+    always: true,
+    other: [
+      {
+        source: 'packages/kernel/haraka/src/domains.ts',
+        about: 'v3, deprecated: one regex per line, anchored as a whole; move them into host_list as `^…$` entries.',
+      },
+    ],
+  },
+  {
     file: '<service>.ini',
     shapes: [{ module: 'haraka/config', name: 'serviceListenerShape', at: 'listener:<name>' }],
   },

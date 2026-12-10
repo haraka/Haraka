@@ -13,7 +13,6 @@ import {
 } from '@haraka/legacy'
 import type { Destination, MxHost } from '@haraka/queue'
 import * as constants from '@haraka/constants'
-import { textKey } from '../lanes.ts'
 
 const { cont, ok, deny, denysoft, delay, denydisconnect, denysoftdisconnect } = constants
 
@@ -81,17 +80,6 @@ function asTargets(msg: unknown): readonly Address[] | undefined {
   const isAddress = (a: any) => typeof a?.original === 'string' && typeof a.host === 'string'
   if (msg.length > 0 && !msg.some(isAddress)) return
   return msg
-}
-
-/** `next(OK, { lane, key })` (lanes.mjs choice_in): a plain object with either key. */
-function laneChoice(msg: unknown): { lane?: string; key?: string } | undefined {
-  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return
-  const { lane, key } = msg as { lane?: unknown; key?: unknown }
-  if (!('lane' in msg) && !('key' in msg)) return
-  return {
-    ...(typeof lane === 'string' && { lane }),
-    ...(key !== undefined && { key: textKey(key) }),
-  }
 }
 
 /** Destinations a v3 `route` hook answered OK for: v3 asks no further route plugin (hmail.js route_respond). */
@@ -188,13 +176,10 @@ export function v3Hooks(verdicts: WeakMap<object, LegacyResult>): Readonly<Recor
         ],
         '`[rcpt, esmtp_params]`',
       ),
-      // connection.js rcpt_respond: OK may give the recipient's targets, or name its lane and key; neither is reply text
+      // connection.js rcpt_respond: OK may give the recipient's targets, which are no reply text
       answer: (r) => {
-        if (r.retval !== ok) return legacyDecision('rcpt', r)
-        const targets = asTargets(r.msg)
-        if (targets !== undefined) return { action: 'accept', targets }
-        const choice = laneChoice(r.msg)
-        return choice === undefined ? legacyDecision('rcpt', r) : { action: 'accept', ...choice }
+        const targets = r.retval === ok ? asTargets(r.msg) : undefined
+        return targets === undefined ? legacyDecision('rcpt', r) : { action: 'accept', targets }
       },
     },
     // the recipient the client sent, which an expansion replaced in rcpt_to by its targets

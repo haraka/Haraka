@@ -134,7 +134,6 @@ class GeneratedTransaction implements Transaction<MessageBody> {
     addRecipient: fixedEnvelope,
     replaceRecipient: fixedEnvelope,
     removeRecipient: fixedEnvelope,
-    setLane: fixedEnvelope,
   }
   readonly body = new MessageBody()
   readonly mailFrom: CoreAddress

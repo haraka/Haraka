@@ -40,8 +40,7 @@ server uses it when `queue.ini [main] store = sqlite`; the file queue stays the 
   of waiting items, and lease expiry; `list` pages by age overall, per destination (a domain filter matches its
   `dests` rows) and per tenant.
 - `dests`: one row per destination with items: its `key`, `class`, `domain`, the whole `Destination` as JSON in
-  `data`, and per-state counters with the earliest waiting `next_at`. A new destination field (a recipient lane, an
-  egress pool) is part of the key without a code change (`destKey`), and becomes a column when something selects on
+  `data`, and per-state counters with the earliest waiting `next_at`. A new destination field (a tenant, an egress pool) is part of the key without a code change (`destKey`), and becomes a column when something selects on
   it; the items are not rewritten.
 - A waiting item becomes ready (state 1 → 0) when its time comes; the lease index then holds only ready items, so a
   lease reads `limit` rows whatever the backlog.

@@ -118,7 +118,7 @@ const codeOf = (err: unknown) => (err as NodeJS.ErrnoException).code
 const ignore = () => {}
 const systemClock: Clock = { now: () => Date.now(), monotonic: () => performance.now() }
 const destKey = (d: Destination) =>
-  `${d.class}|${d.domain.toLowerCase()}|${d.transport}|${d.relay ? `${d.relay.host}:${d.relay.port}` : ''}|${d.lane ?? ''}|${d.laneKey ?? ''}|${d.tenant ?? ''}|${d.campaign ?? ''}|${d.pool ?? ''}`
+  `${d.class}|${d.domain.toLowerCase()}|${d.transport}|${d.relay ? `${d.relay.host}:${d.relay.port}` : ''}|${d.bounce ?? ''}|${d.tenant ?? ''}|${d.campaign ?? ''}|${d.pool ?? ''}`
 const pendingRcpt = (r: QueueRecipient) => r.status === 'pending' || r.status === 'deferred'
 const token = () => randomBytes(9).toString('base64url').replace(/[_-]/g, 'x')
 const escapeHost = (host: string) => host.replace(/\\/g, '\\057').replace(/:/g, '\\072').replace(/_/g, '\\137')

@@ -152,7 +152,7 @@ export interface QueueStore {
    */
   rebind(filter: QueueFilter, pool: string | null, signal?: Cancellable): Promise<number>
   /**
-   * Fails the matching items as an operator's bounce: each moves to the bounce lane with `reason`
+   * Fails the matching items as an operator's bounce: each gets `reason` as its destination's `bounce`
    * (`bounceDestination`) and is due now, so its next attempt bounces every pending recipient as a permanent failure
    * does, with the `bounce` hook, DSNs and events. Leased and quarantined items are left as they are, and a suspension
    * holds the bounce until it ends. Resolves to the number of items moved.

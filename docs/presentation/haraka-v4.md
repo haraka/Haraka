@@ -357,12 +357,12 @@ Inbound, outbound and everything in between
 </div>
 <div class="card">
 
-### Routing lanes
+### Routing
 
-- Each recipient gets the plugin that delivers it
-- Mixed messages split cleanly
-- Route checked before the final `250`
-- Same API as v3 (#3709)
+- One domain table: the directory, or `config/host_list`
+- A `route` hook on every delivery attempt
+- LMTP, smarthost or MX per destination
+- Same API as v3 (#3716)
 
 </div>
 </div>

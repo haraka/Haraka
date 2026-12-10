@@ -22,6 +22,8 @@ verdict rules over the plugin's findings.
 | [`plugins`](#plugins) | no schema |
 | [`plugin_timeout`](#plugin_timeout) | no schema |
 | [`xclient.hosts`](#xclienthosts) | no schema |
+| [`host_list`](#host_list) | no schema |
+| [`host_list_regex`](#host_list_regex) | no schema |
 | [`<service>.ini`](#serviceini) | schema |
 | [`outbound.ini`](#outboundini) | schema |
 | [`shaping.yaml`](#shapingyaml) | no schema |
@@ -309,6 +311,18 @@ Read without a schema (`haraka`): v3: one line, seconds. Read as smtp.ini `[main
 Read by `haraka`.
 
 Read without a schema (`haraka`): v3: one address or CIDR per line allowed to send XCLIENT, added to smtp.ini `[xclient] hosts`.
+
+### `host_list`
+
+Read by `haraka`.
+
+Read without a schema (`haraka`): The local domains, one per line, with smtp.ini `[main] host_list`, when no directory service is installed. An entry `^…$` is a case-insensitive regex; an invalid one is logged and skipped. Reloaded on change.
+
+### `host_list_regex`
+
+Read by `haraka`.
+
+Read without a schema (`haraka`): v3, deprecated: one regex per line, anchored as a whole; move them into host_list as `^…$` entries.
 
 ### `<service>.ini`
 
