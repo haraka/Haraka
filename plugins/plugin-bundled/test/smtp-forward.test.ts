@@ -131,7 +131,7 @@ describe('queue/smtp_forward', () => {
     }
   })
 
-  it('passes downstream refusals back: 5xx as a reject, 4xx as a tempfail, an unreachable host as 451', async () => {
+  it('GHSA-25q4-g995-m7rm: passes downstream refusals back: 5xx as a reject, 4xx as a tempfail, an unreachable host as 451 at once', async () => {
     const no = await sink({ onRcpt: () => ({ code: 550, enhanced: '5.1.1', lines: ['no such user here'] }) })
     const busy = await sink({ onData: () => ({ code: 452, enhanced: '4.3.1', lines: ['disk full'] }) })
     const closed = net.createServer()
@@ -145,7 +145,9 @@ describe('queue/smtp_forward', () => {
     ] as const) {
       const s = await serve(`host=127.0.0.1\nport=${port}\n`)
       try {
+        const started = performance.now()
         const got = last(await send(s.port, {}))
+        assert.ok(performance.now() - started < 5000, 'answered before the plugin timeout')
         if (typeof want === 'string') assert.equal(got, want)
         else assert.match(got, want)
       } finally {

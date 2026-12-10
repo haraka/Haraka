@@ -885,7 +885,7 @@ describe('wire helpers', () => {
     assert.equal(listenOptions(l, { reusePort: false, backlog: 5 }, 'linux').reusePort, undefined)
   })
 
-  it('normalises mapped IPv4 and keys zoned IPv6 (#3660)', () => {
+  it('GHSA-f5h8-5vvh-r42w: normalises mapped IPv4 and keys zoned IPv6', () => {
     assert.equal(normaliseIp('::ffff:192.0.2.1'), '192.0.2.1')
     assert.equal(normaliseIp('::FFFF:192.0.2.1'), '192.0.2.1')
     assert.equal(normaliseIp('::ffff:c000:201'), '192.0.2.1')

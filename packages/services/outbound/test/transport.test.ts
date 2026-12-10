@@ -180,7 +180,7 @@ describe('SmtpTransport against a v4-engine peer', () => {
     )
   })
 
-  it('delivers to recipients accepted with 251 or 252 (RFC 5321 §4.2.1, v3 #3692)', async () => {
+  it('GHSA-pp46-jj2r-3rqf: delivers to recipients accepted with 251 or 252 (RFC 5321 §4.2.1)', async () => {
     const s = await sink({
       onRcpt: (to) =>
         to.startsWith('fwd')

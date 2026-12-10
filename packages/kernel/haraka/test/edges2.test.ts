@@ -79,7 +79,7 @@ describe('more session edges', () => {
     await c.end()
   })
 
-  it('PROXY v1 from a trusted proxy gives the session the real client', async () => {
+  it('GHSA-cvj5-6xg5-55gj: PROXY v1 from a trusted proxy gives the session the real client, once', async () => {
     const c = await Client.connect(port('proxied'))
     c.write('PROXY TCP4 192.0.2.77 127.0.0.1 5555 25\r\n')
     assert.match(await c.read(), /^220 /)

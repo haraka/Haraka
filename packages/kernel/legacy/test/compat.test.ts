@@ -202,7 +202,7 @@ describe('Connection is a view over session state', () => {
     assert.ok(noIp.destroyed)
     const plain = new Connection({ remoteAddress: '192.0.2.2' }, {}, cfg)
     assert.equal(plain.local.ip, '127.0.0.1')
-    // #3660: IPv6 zone IDs with '.' or '-' must not crash setupClient
+    // GHSA-f5h8-5vvh-r42w: IPv6 zone IDs with '.' or '-' must not crash setupClient
     const zoned = new Connection({ remoteAddress: 'fe80::1%eth0.1', localAddress: 'fe80::2%en0-1' }, {}, cfg)
     assert.equal(zoned.remote.ip, 'fe80::1%eth0.1')
     assert.equal(zoned.local.ip, 'fe80::2%en0-1')

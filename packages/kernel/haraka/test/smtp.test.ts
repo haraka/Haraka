@@ -96,7 +96,7 @@ describe('SMTP inbound through the real server', () => {
     await c.closed
   })
 
-  it('MAIL FROM needs a domain; RCPT TO:<postmaster> does not (RFC 5321 §4.1.2, §4.1.1.3; v3 #3711)', async () => {
+  it('GHSA-9vp7-mw5c-4g2q: MAIL FROM needs a domain; RCPT TO:<postmaster> does not (RFC 5321 §4.1.2, §4.1.1.3)', async () => {
     const c = await Client.connect(s.port)
     await c.read()
     await c.send('EHLO client.test')

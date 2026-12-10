@@ -99,7 +99,7 @@ describe('buildDsn', () => {
     )
   })
 
-  it('keeps CR and LF from a remote reply out of the report headers', () => {
+  it('GHSA-m7qc-jh7w-42vc: keeps CR and LF from a remote reply out of the report headers', () => {
     const text = Buffer.from(
       buildDsn({
         ...base,

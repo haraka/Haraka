@@ -6,7 +6,7 @@ import path from 'node:path'
 import tls from 'node:tls'
 import { after, describe, it } from 'node:test'
 import { Header } from '@haraka/email-message'
-import { textSink } from '@haraka/core'
+import { type LogSink, textSink } from '@haraka/core'
 import { parseStructured } from '../../packages/storage/message-index/src/params.ts'
 import { parseMimeHeader } from '../../packages/protocols/sieve/src/mime.ts'
 import { createServer, type Server } from 'haraka'
@@ -40,14 +40,18 @@ function install(files: Record<string, string>, ownPlugins: Record<string, strin
   for (const [f, t] of Object.entries(ownPlugins)) fs.writeFileSync(path.join(root, 'plugins', f), t)
 }
 
-async function serve(files: Record<string, string>, ownPlugins: Record<string, string> = {}, sink = recordSink()) {
+async function serve(
+  files: Record<string, string>,
+  ownPlugins: Record<string, string> = {},
+  sink: LogSink = recordSink(),
+) {
   install(files, ownPlugins)
   const server: Server = await createServer({
     config: { dir: cfg, watch: false },
     log: { sinks: [sink], level: 'info' },
   })
   const listeners = await server.listen()
-  return { server, ports: listeners.map((l) => l.info.port), port: listeners[0]?.info.port ?? 0 }
+  return { server, log: sink, ports: listeners.map((l) => l.info.port), port: listeners[0]?.info.port ?? 0 }
 }
 
 /**
@@ -344,6 +348,43 @@ describe('resource bounds', () => {
       assert.ok(c.socket.writableLength >= heldBefore - (1 << 20))
     } finally {
       c.close()
+      await server.close()
+    }
+  })
+})
+
+describe('Received field', () => {
+  it('GHSA-7f3g-8c85-p3cr: a HELO or rDNS name cannot close the comment of the Received field', async () => {
+    const { server, port, log } = await serve(
+      {
+        'smtp.ini': '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
+        plugins: 'evil_rdns\nrcpt_to.in_host_list\nkeep_received\n',
+      },
+      {
+        'evil_rdns.js': "exports.hook_lookup_rdns = function (next) { next(OK, 'evil)NOTE-INJECTED(x') }\n",
+        'keep_received.js':
+          'exports.hook_queue = function (next, connection) { globalThis.ghsaReceived = connection.transaction.header.get("Received"); next(OK) }\n',
+      },
+    )
+    try {
+      const c = await Client.connect(port)
+      await c.read()
+      assert.match(await c.send('EHLO evil)NOTE-INJECTED(x'), /^501 /)
+      assert.match(await c.send('EHLO client.test'), /^250-/)
+      assert.match(await c.send('MAIL FROM:<x@attacker.test>'), /^250 /)
+      assert.match(await c.send('RCPT TO:<bob@example.com>'), /^250 /)
+      assert.match(await c.send('DATA'), /^354 /)
+      c.write('Subject: hi\r\n\r\nbody\r\n.\r\n')
+      assert.match(await c.read(), /^250 /)
+      c.close()
+      const received = (globalThis as { ghsaReceived?: string }).ghsaReceived ?? ''
+      assert.match(received, /^from client\.test \(Unknown \[127\.0\.0\.1\]\)/)
+      assert.doesNotMatch(received, /NOTE-INJECTED/)
+      assert.match(
+        (log as ReturnType<typeof recordSink>).text(),
+        /ignoring invalid rDNS name: "evil\)NOTE-INJECTED\(x"/,
+      )
+    } finally {
       await server.close()
     }
   })
