@@ -437,6 +437,9 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
   #check(c: SmtpCommand): CommandError | null {
     const txn = this.#txn
     switch (c.verb) {
+      case 'STARTTLS':
+        // RFC 3207 §4.2 would discard the login: TLS must not inherit one from the plaintext leg (v3 #3718)
+        return this.#authenticated ? err(503, '5.5.1', 'STARTTLS not permitted after AUTH') : null
       case 'MAIL': {
         if (!this.#hello) return err(503, '5.5.1', 'Use EHLO/HELO before MAIL')
         if (txn) return err(503, '5.5.1', 'Nested MAIL command')

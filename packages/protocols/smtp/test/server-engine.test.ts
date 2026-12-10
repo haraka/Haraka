@@ -546,6 +546,14 @@ describe('server engine: STARTTLS (RFC 3207)', () => {
     assert.deepEqual(h.commands, [])
   })
 
+  // v3 #3718: TLS must not inherit a login from the plaintext leg
+  it('answers 503 to STARTTLS after AUTH and stays in plaintext', () => {
+    const h = ready().push('AUTH PLAIN AGFAYg==\r\n', 'STARTTLS\r\n', 'MAIL FROM:<a@b>\r\n')
+    assert.deepEqual(h.codes, [235, 503, 250])
+    assert.match(h.out, /\r\n503 5\.5\.1 STARTTLS not permitted after AUTH\r\n/)
+    assert.ok(!h.actions.some((a) => a.type === 'starttls'))
+  })
+
   it('treats STARTTLS, AUTH and BDAT as unknown unless advertised', () => {
     const h = new Harness().push('HELO x\r\n', 'STARTTLS\r\n', 'AUTH PLAIN\r\n', 'BDAT 4 LAST\r\n')
     assert.deepEqual(h.commands, ['HELO', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN'])

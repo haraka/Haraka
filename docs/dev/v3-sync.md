@@ -10,7 +10,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3641](https://github.com/haraka/Haraka/pull/3641) | in v4 | legacy/plugins/tarpit.js (3.4.2 copy); legacy/test/parity.test.ts |
 | [#3642](https://github.com/haraka/Haraka/pull/3642) | release |  |
 | [#3646](https://github.com/haraka/Haraka/pull/3646) | in v4 | outbound/src/dsn-queue.ts logs the DSN with the bounced item's queue_id |
-| [#3647](https://github.com/haraka/Haraka/pull/3647) | ported | outbound/src/dsn.ts textPart; test/dsn.test.ts. MIME-Version was already there |
+| [#3647](https://github.com/haraka/Haraka/pull/3647) | ported | outbound/src/dsn.ts textPart; a DSN returning 8-bit content is queued BODY=8BITMIME (dsn-queue.ts). MIME-Version was already there |
 | [#3648](https://github.com/haraka/Haraka/pull/3648) | in v4 | v3-to-v4.md Plugins table names haraka-plugin-arc |
 | [#3649](https://github.com/haraka/Haraka/pull/3649) | in v4 | kernel/haraka/src/smtp/body.ts; test/units.test.ts |
 | [#3650](https://github.com/haraka/Haraka/pull/3650) | in v4 | plugin-bundled/test/smtp-proxy.test.ts |
@@ -72,6 +72,6 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3715](https://github.com/haraka/Haraka/pull/3715) | in v4 | outbound/src/client.ts auth() takes only 235; guard test plugin-bundled/test/auth-proxy.test.ts |
 | [#3716](https://github.com/haraka/Haraka/pull/3716) | other sync | domain table, outbound route hook |
 | [#3717](https://github.com/haraka/Haraka/pull/3717) | ported | smtp/src/parser.ts isHostOrAddress, xclient.ts; kernel/haraka/src/smtp/session.ts (rDNS). No `helo` fail result: v4 records none of v3 core's helo results |
-| [#3718](https://github.com/haraka/Haraka/pull/3718) | ported | sasl/src/sasl/service.ts (SMTP: no mechanism before TLS unless auth.ini plaintext_without_tls), smtp/src/server-engine.ts (530); v3-to-v4.md. STARTTLS after AUTH discards the login (session.ts) where v3 answers 503 |
+| [#3718](https://github.com/haraka/Haraka/pull/3718) | ported | sasl/src/sasl/service.ts (no mechanism before TLS for SMTP, IMAP, POP3, ManageSieve unless auth.ini plaintext_without_tls), smtp/src/server-engine.ts (530 to AUTH before STARTTLS, 503 to STARTTLS after AUTH); v3-to-v4.md |
 | [#3719](https://github.com/haraka/Haraka/pull/3719) | other sync | in_host_list regexes |
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Not ported: plain ES-module plugin files (no server loads one) |

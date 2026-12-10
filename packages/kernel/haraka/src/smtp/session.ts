@@ -1145,14 +1145,6 @@ export class SessionDriver implements CompatHost {
       cipher: { name: tls.cipher, version: tls.version, standardName: tls.cipher },
     }
     s.state.hello = { verb: null, host: null }
-    // RFC 3207 §4.2: what AUTH granted before TLS is discarded with it; relaying from other sources (a v3 relay ACL) stays
-    if (s.auth !== null) {
-      s.setRelaying(false)
-      delete s.notes.legacy.auth_user
-      delete s.notes.legacy.auth_method
-      this.#submitter = null
-    }
-    s.auth = null
     return this.#resetTransaction()
   }
 
