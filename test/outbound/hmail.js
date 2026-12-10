@@ -468,14 +468,8 @@ describe('outbound/hmail', () => {
 
         it('offers a remote destination with no relay', () => {
             hmail.find_route()
-            assert.deepEqual(hmail.route, { class: 'remote', domain: 'example.com', transport: 'smtp', relay: null })
+            assert.deepEqual(hmail.route, { domain: 'example.com', transport: 'smtp', relay: null })
             assert.equal(asked, 'example.com')
-        })
-
-        it('classes a domain in config/host_list as local', () => {
-            hmail.todo.domain = 'haraka.local'
-            hmail.find_route()
-            assert.equal(hmail.route.class, 'local')
         })
 
         it('delivers to a relay without asking get_mx', () => {
@@ -531,7 +525,7 @@ describe('outbound/hmail', () => {
 
     it('found_mx speaks LMTP to every MX when the route says so', async () => {
         hmail.todo = { domain: 'example.com', notes: {}, rcpt_to: [] }
-        hmail.route = { class: 'local', domain: 'example.com', transport: 'lmtp', relay: null }
+        hmail.route = { domain: 'example.com', transport: 'lmtp', relay: null }
         hmail.try_deliver = () => {}
         const mx = new net_utils.HarakaMx({ exchange: '192.0.2.1', priority: 10 })
         await hmail.found_mx([mx])

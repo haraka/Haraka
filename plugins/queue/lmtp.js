@@ -3,10 +3,12 @@
 'use strict'
 
 let outbound
+let domains
 
 exports.register = function () {
     this.load_lmtp_ini()
     outbound = this.haraka_require('outbound')
+    domains = this.haraka_require('domains.mjs')
 }
 
 exports.load_lmtp_ini = function () {
@@ -15,10 +17,9 @@ exports.load_lmtp_ini = function () {
     })
 }
 
-// LMTP delivers to local mailboxes: a domain in config/host_list, or one with its own section
 exports.hook_route = function (next, hmail, route) {
     const section = Object.hasOwn(this.cfg, route.domain) ? this.cfg[route.domain] : undefined
-    if (route.class !== 'local' && !section) return next()
+    if (!section && domains.kind(route.domain) !== 'local') return next()
 
     const { host, port, path } = section ?? this.cfg.main
     route.relay = path ? { path } : { host: host ?? '127.0.0.1', port: port ?? 24 }

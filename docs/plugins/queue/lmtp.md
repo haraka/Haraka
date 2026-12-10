@@ -4,9 +4,7 @@ This plugin delivers inbound mail to local mailboxes via LMTP.
 
 ## Configuration
 
-LMTP is enabled by adding `queue/lmtp` to config/plugins. It queues inbound messages to outbound, and its [route](../../Outbound.md#route) hook sends each delivery for a domain in `config/host_list` by LMTP to the host in the `[main]` section of `config/lmtp.ini`. A domain with its own section in `lmtp.ini` goes to that section's host or path. Other domains go to their MX.
-
-Relayed mail and bounces to a local domain also go by LMTP.
+LMTP is enabled by adding `queue/lmtp` to config/plugins. It is configured in `config/lmtp.ini`.
 
 ### lmtp.ini
 
@@ -24,3 +22,9 @@ port=2400
 ; Using unix domain sockets
 path = /tmp/blah_com_socket
 ```
+
+## What LMTP does
+
+The LMTP plugin handles mail to local (inbound) domains, which are listed in `config/host_list`. For that email, LMTP queues messages to outbound. At delivery time, LMTP provides outbound with a forward LMTP [route](../../Outbound.md#route).
+
+Domain-specific configurations are preferred over the default.

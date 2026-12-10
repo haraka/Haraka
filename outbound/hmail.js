@@ -22,7 +22,6 @@ const logger = require('../logger')
 const plugins = require('../plugins')
 const { is_oversized_reply } = require('../smtp_client')
 
-const domains = require('../domains.mjs')
 const client_pool = require('./client_pool')
 const _qfile = require('./qfile')
 const outbound = require('./index')
@@ -245,15 +244,8 @@ class HMailItem extends events.EventEmitter {
         }
     }
 
-    // The shape of Haraka v4's Destination
     find_route() {
-        const { domain } = this.todo
-        this.route = {
-            class: domains.kind(domain) === 'local' ? 'local' : 'remote',
-            domain,
-            transport: 'smtp',
-            relay: null,
-        }
+        this.route = { domain: this.todo.domain, transport: 'smtp', relay: null }
         plugins.run_hooks('route', this, this.route)
     }
 

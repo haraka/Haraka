@@ -52,10 +52,9 @@ and elsewhere. Defaults to `hostname(1)`.
 
 ## host_list
 
-The domains this host accepts mail for, one per line. An entry that starts with `^` and ends with `$` is a case-insensitive regex. The `rcpt_to.in_host_list` plugin accepts recipients in these domains. Core uses them too:
+The domains this host accepts mail for, one per line. Entries that start with `^` and end with `$` are case-insensitive regexes. The `rcpt_to.in_host_list` plugin accepts recipients in these domains. When no `queue` hook takes inbound mail, Haraka passes it to outbound if none of its recipients is in a listed domain. If one is, the client gets 451, because outbound would look up that domain's MX and deliver the mail back to this host.
 
-- Inbound mail that no `queue` hook takes goes to outbound when none of its recipients is in a listed domain. When one is, the client gets 451: DNS would route it back to this host.
-- Outbound gives a listed domain the `local` class in the [route](Outbound.md#route) hook.
+Plugins look a domain up with `kind(domain)` from `domains.mjs`, which returns `local` or `null`.
 
 Haraka v4 reads the same list when no directory service is installed.
 
