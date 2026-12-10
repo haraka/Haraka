@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(smtp): dot-stuff a line that starts with NUL
+- fix(deps): mailauth 8.2.1, fast-xml-parser 5.12.1
 - feat: core reads config/host_list, regexes too
 - feat(outbound): v3 route hook on every attempt
 - feat(queue/lmtp): LMTP for host_list domains too
