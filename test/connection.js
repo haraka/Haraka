@@ -1371,7 +1371,7 @@ describe('connection', () => {
 
     // SMTP smuggling: wherever Haraka and the next hop disagree on what ends a line,
     // one of them reads a '.' line as end-of-DATA and the bytes after it as commands.
-    describe('bare CR or LF inside DATA', () => {
+    describe('bare CR, bare LF or NUL inside DATA', () => {
         beforeEach(setUp)
 
         const enterData = () => {
@@ -1500,6 +1500,20 @@ describe('connection', () => {
                 assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
                 assert.deepEqual(seen.commands, [])
                 assert.deepEqual(seen.stored, [], 'the bare-CR line is not stored as content')
+            })
+        }
+
+        // GHSA-cj9m-j47q-fvm4
+        for (const input of ['body\r\n\0.\r\n', 'a\0b\r\n', '\0\r\n']) {
+            it(`drops the connection on a NUL: ${JSON.stringify(input)}`, () => {
+                const seen = enterData()
+                this.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n.\r\n`))
+                assert.equal(seen.data_done, 0)
+                assert.deepEqual(seen.replies, [554])
+                assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
+                assert.deepEqual(seen.commands, [])
+                assert.ok(!seen.stored.some((l) => l.includes('\0')), 'the NUL line is not stored as content')
+                assert.ok(!seen.stored.some((l) => l.includes('forged')), 'nothing after it is stored')
             })
         }
     })
