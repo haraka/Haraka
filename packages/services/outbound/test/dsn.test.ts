@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { decode } from 'libqp'
 import { buildDsn, envelopeAddress, isUtf8 } from '../src/index.ts'
 
 const original = Buffer.from('Subject: hi\r\nFrom: <a@src.test>\r\n\r\nthe body\r\n')
@@ -114,6 +115,34 @@ describe('buildDsn', () => {
     ).toString()
     assert.doesNotMatch(text, /\r\nBcc:/)
     assert.match(text, /Diagnostic-Code: smtp; 550 bad Bcc: victim@example\.test\r\n/)
+  })
+
+  // v3 #3647: a DSN is composed before the next hop's 8BITMIME is known, so its text stays 7-bit
+  it('labels an ASCII explanation us-ascii and quoted-printables a UTF-8 one', () => {
+    const human = (diagnostic: string, address = 'b@example.test') =>
+      parts(
+        Buffer.from(
+          buildDsn({
+            ...base,
+            recipients: [
+              { address, action: 'failed', status: '5.1.1', diagnostic: { code: 550, lines: [diagnostic] } },
+            ],
+          }),
+        ),
+      )[0] as string
+    assert.match(human('no such user'), /^Content-Type: text\/plain; charset=us-ascii\r\n\r\n/)
+    for (const text of [human('Empfänger unbekannt'), human('no such user', 'jörg@example.test')]) {
+      const head = text.slice(0, text.indexOf('\r\n\r\n'))
+      const body = text.slice(head.length + 4)
+      assert.equal(head, 'Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable')
+      assert.match(body, /^[\t\r\n -~]*$/)
+      assert.ok(body.split('\r\n').every((line) => line.length <= 76))
+    }
+    const qp = human('Empfänger unbekannt')
+    assert.match(
+      decode(qp.slice(qp.indexOf('\r\n\r\n') + 4)).toString(),
+      /<b@example\.test>: 550 Empfänger unbekannt\r\n/,
+    )
   })
 
   it('uses RFC 6533 global delivery status for UTF-8 recipients', () => {
