@@ -1,6 +1,6 @@
 {
   "name": "@haraka/queue-sqlite",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "QueueStore on node:sqlite: queue entries in one WAL file, bodies in a blob store",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@haraka/jmap",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "JMAP server: core, mail, submission, push, blobs, quotas (RFC 8620, 8621, 8887, 9404, 9425)",
   "type": "module",
   "license": "MIT",

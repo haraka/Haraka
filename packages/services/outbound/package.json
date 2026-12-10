@@ -1,6 +1,6 @@
 {
   "name": "@haraka/outbound",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "Outbound delivery: MX, pools, retries, DSNs, TLS policy with MTA-STS, DKIM signing",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@haraka/queue-postgres",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "QueueStore on PostgreSQL or YugabyteDB: queue entries in tables, bodies in a blob store",
   "type": "module",
   "license": "MIT",

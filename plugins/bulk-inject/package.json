@@ -1,6 +1,6 @@
 {
   "name": "@haraka/bulk-inject",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "Bulk HTTP injection: POST /api/v1/inject with Handlebars-compatible templates, per-recipient fan-out, idempotency and RFC 8058 unsubscribe headers",
   "type": "module",
   "license": "MIT",

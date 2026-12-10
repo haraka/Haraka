@@ -1,6 +1,6 @@
 {
   "name": "@haraka/store-sqlite",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "MailStoreDriver on node:sqlite: one file per account, store processes, group commit",
   "type": "module",
   "license": "MIT",

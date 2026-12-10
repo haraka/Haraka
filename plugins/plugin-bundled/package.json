@@ -1,6 +1,6 @@
 {
   "name": "@haraka/plugin-bundled",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "Native ports of the plugins bundled with Haraka v3, under their v3 names and config files",
   "type": "module",
   "license": "MIT",

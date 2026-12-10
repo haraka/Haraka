@@ -1,6 +1,6 @@
 {
   "name": "@haraka/pop3",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "POP3 server: sans-IO engine, session and service",
   "type": "module",
   "license": "MIT",

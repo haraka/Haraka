@@ -1,6 +1,6 @@
 {
   "name": "haraka",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "CLI daemon and createServer() library entry",
   "type": "module",
   "license": "MIT",

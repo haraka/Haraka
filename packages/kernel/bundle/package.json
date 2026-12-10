@@ -1,6 +1,6 @@
 {
   "name": "@haraka/bundle",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "haraka quickstart, the Dockerfile and the Compose example",
   "type": "module",
   "license": "MIT",

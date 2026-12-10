@@ -1,6 +1,6 @@
 {
   "name": "@haraka/auth",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "SASL service, directory (SQLite, Postgres, LDAP), web sessions and admin routes",
   "type": "module",
   "license": "MIT",

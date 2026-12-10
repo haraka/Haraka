@@ -1,6 +1,6 @@
 {
   "name": "@haraka/v3-test-fixtures",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites",
   "type": "module",
   "license": "MIT",

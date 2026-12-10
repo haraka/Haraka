@@ -1,6 +1,6 @@
 {
   "name": "@haraka/ban",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "Auto-ban on auth failures per IP (/64 for IPv6) and per account, shared through a key-value store",
   "type": "module",
   "license": "MIT",

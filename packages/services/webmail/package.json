@@ -1,6 +1,6 @@
 {
   "name": "@haraka/webmail",
-  "version": "4.0.0-alpha.0",
+  "version": "4.0.0-alpha.1",
   "description": "JMAP webmail single-page app and the service that serves it",
   "type": "module",
   "license": "MIT",
