@@ -22,9 +22,10 @@ exports.hook_route = function (next, hmail, route) {
     if (!section && domains.kind(route.domain) !== 'local') return next()
 
     const { host, port, path } = section ?? this.cfg.main
-    route.relay = path ? { path } : { host: host ?? '127.0.0.1', port: port ?? 24 }
-    route.transport = 'lmtp'
-    next()
+    next(OK, {
+        relay: path ? { path } : { host: host ?? '127.0.0.1', port: port ?? 24 },
+        transport: 'lmtp',
+    })
 }
 
 exports.hook_queue = (next, connection) => {

@@ -4,18 +4,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix(auth_proxy): only a 235 reply authenticates #3715
 - BREAKING: 501 to a HELO that isn't a host or IP #3717
-- fix: XCLIENT, rDNS names must be a host or IP #3717
-- feat: invalid HELO adds a helo fail result #3717
 - BREAKING: AUTH requires TLS from private IPs #3718
+- fix(auth_proxy): only a 235 reply authenticates #3715
+- fix: XCLIENT, rDNS names must be a host or IP #3717
 - fix(tls): 503 to STARTTLS after AUTH #3718
+- feat: invalid HELO adds a helo fail result #3717
 - feat(in_host_list): regexes go in host_list too #3719
+- feat: core reads config/host_list as 'local' domains #3716
+  - inbound mail with no local recipients (no queue hook accepted) goes to outbound
+  - feat(outbound): route hook, on every delivery attempt
+  - change(queue/lmtp): deliver by LMTP only for local domains and domains specified in lmtp.ini. Others go to their MX. #3716
+  - deprecate: queue.wants, queue.next_hop and using_lmtp
 - dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
-- feat: core reads config/host_list; inbound mail no queue hook takes goes to outbound when no recipient is local #3716
-- feat(outbound): route hook, on every delivery attempt #3716
-- change(queue/lmtp): delivers by LMTP only to local domains (config/host_list) and domains with their own lmtp.ini section; others go to their MX. List your LMTP domains in config/host_list. #3716
-- deprecate: queue.wants, queue.next_hop and using_lmtp notes; use the route hook #3716
 
 ### [3.5.3] - 2026-12-08
 

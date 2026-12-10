@@ -23,10 +23,13 @@ describe('queue/lmtp', () => {
     describe('hook_route', () => {
         let plugin
 
-        const route_for = (domain) => ({ domain, transport: 'smtp', relay: null })
-        const run = (route) =>
+        const route = (domain) =>
             new Promise((resolve) => {
-                plugin.hook_route((rc) => resolve(rc), {}, route)
+                plugin.hook_route(
+                    (rc, changes) => resolve({ rc, changes }),
+                    {},
+                    Object.freeze({ domain, transport: 'smtp', relay: null }),
+                )
             })
 
         beforeEach(() => {
@@ -35,25 +38,21 @@ describe('queue/lmtp', () => {
 
         it('leaves a remote domain to get_mx and DNS', async () => {
             plugin.cfg = { main: {} }
-            const route = route_for('example.com')
-            assert.equal(await run(route), undefined)
-            assert.equal(route.relay, null)
-            assert.equal(route.transport, 'smtp')
+            assert.deepEqual(await route('example.com'), { rc: undefined, changes: undefined })
         })
 
         it('relays a local domain to the default host and port', async () => {
             plugin.cfg = { main: {} }
-            const route = route_for('haraka.local')
-            assert.equal(await run(route), undefined)
-            assert.deepEqual(route.relay, { host: '127.0.0.1', port: 24 })
-            assert.equal(route.transport, 'lmtp')
+            assert.deepEqual(await route('haraka.local'), {
+                rc: OK,
+                changes: { relay: { host: '127.0.0.1', port: 24 }, transport: 'lmtp' },
+            })
         })
 
         it('uses the [main] section', async () => {
             plugin.cfg = { main: { host: 'lmtp.default.com', port: 2400 } }
-            const route = route_for('haraka.local')
-            await run(route)
-            assert.deepEqual(route.relay, { host: 'lmtp.default.com', port: 2400 })
+            const { changes } = await route('haraka.local')
+            assert.deepEqual(changes.relay, { host: 'lmtp.default.com', port: 2400 })
         })
 
         it('uses a domain section, even for a remote domain', async () => {
@@ -61,17 +60,16 @@ describe('queue/lmtp', () => {
                 main: { host: '127.0.0.1' },
                 'example.com': { host: 'lmtp.example.com', port: 2400 },
             }
-            const route = route_for('example.com')
-            await run(route)
-            assert.deepEqual(route.relay, { host: 'lmtp.example.com', port: 2400 })
-            assert.equal(route.transport, 'lmtp')
+            assert.deepEqual(await route('example.com'), {
+                rc: OK,
+                changes: { relay: { host: 'lmtp.example.com', port: 2400 }, transport: 'lmtp' },
+            })
         })
 
         it('relays to a socket path', async () => {
             plugin.cfg = { main: { host: '127.0.0.1', path: '/var/run/lmtp.sock' } }
-            const route = route_for('haraka.local')
-            await run(route)
-            assert.deepEqual(route.relay, { path: '/var/run/lmtp.sock' })
+            const { changes } = await route('haraka.local')
+            assert.deepEqual(changes.relay, { path: '/var/run/lmtp.sock' })
         })
     })
 
@@ -108,24 +106,24 @@ describe('queue/lmtp', () => {
             plugin.cfg = { main: { host: '10.0.0.1', port: 2400 } }
         })
 
-        const run = (route) =>
+        const route = (domain) =>
             new Promise((resolve) => {
-                plugin.hook_route(resolve, {}, route)
+                plugin.hook_route(
+                    (rc, changes) => resolve(changes),
+                    {},
+                    Object.freeze({ domain, transport: 'smtp', relay: null }),
+                )
             })
 
         for (const name of ['__proto__', 'constructor', 'valueOf', 'toString', 'hasOwnProperty']) {
             it(`domain '${name}' isn't a section`, async () => {
-                const route = { domain: name, transport: 'smtp', relay: null }
-                await run(route)
-                assert.equal(route.relay, null)
+                assert.equal(await route(name), undefined)
             })
         }
 
         it('still resolves a configured domain section', async () => {
             plugin.cfg['test.com'] = { host: '1.2.3.4', port: 24 }
-            const route = { domain: 'test.com', transport: 'smtp', relay: null }
-            await run(route)
-            assert.deepEqual(route.relay, { host: '1.2.3.4', port: 24 })
+            assert.deepEqual((await route('test.com')).relay, { host: '1.2.3.4', port: 24 })
         })
     })
 })

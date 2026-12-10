@@ -245,12 +245,16 @@ class HMailItem extends events.EventEmitter {
     }
 
     find_route() {
-        this.route = { domain: this.todo.domain, transport: 'smtp', relay: null }
+        // read-only, as v4's Destination: a plugin changes it by answering next(OK, changes)
+        this.route = Object.freeze({ domain: this.todo.domain, transport: 'smtp', relay: null })
         plugins.run_hooks('route', this, this.route)
     }
 
     route_respond(retval, msg) {
         switch (retval) {
+            case constants.ok:
+                if (msg && typeof msg === 'object') this.route = Object.freeze({ ...this.route, ...msg })
+                break
             case constants.deny:
                 this.logwarn(`route plugin returned DENY: ${msg}`)
                 for (const rcpt of this.todo.rcpt_to) {

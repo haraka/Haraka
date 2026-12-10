@@ -440,12 +440,12 @@ describe('outbound/hmail', () => {
 
         beforeEach(() => {
             original_run_hooks = plugins.run_hooks
-            route_plugin = () => constants.cont
+            route_plugin = () => [constants.cont]
             found = null
             asked = null
             failed = null
             plugins.run_hooks = (hook, object, arg) => {
-                if (hook === 'route') return object.route_respond(route_plugin(arg))
+                if (hook === 'route') return object.route_respond(...route_plugin(arg))
                 if (hook === 'get_mx') asked = arg
             }
             hmail.todo = { domain: 'example.com', notes: {}, rcpt_to: [{ original: 'u@example.com' }] }
@@ -472,10 +472,24 @@ describe('outbound/hmail', () => {
             assert.equal(asked, 'example.com')
         })
 
-        it('delivers to a relay without asking get_mx', () => {
+        it('offers the plugin a read-only route', () => {
+            let frozen
             route_plugin = (route) => {
-                route.relay = { host: 'smarthost.example.net', port: 587 }
+                frozen = Object.isFrozen(route)
+                return [constants.cont]
             }
+            hmail.find_route()
+            assert.equal(frozen, true)
+        })
+
+        it('keeps the route when OK carries no changes', () => {
+            route_plugin = () => [constants.ok]
+            hmail.find_route()
+            assert.equal(asked, 'example.com')
+        })
+
+        it('delivers to a relay without asking get_mx', () => {
+            route_plugin = () => [constants.ok, { relay: { host: 'smarthost.example.net', port: 587 } }]
             hmail.find_route()
             assert.equal(asked, null)
             assert.equal(found.length, 1)
@@ -485,39 +499,34 @@ describe('outbound/hmail', () => {
         })
 
         it('delivers to a socket path', () => {
-            route_plugin = (route) => {
-                route.relay = { path: '/run/dovecot/lmtp' }
-                route.transport = 'lmtp'
-            }
+            route_plugin = () => [constants.ok, { relay: { path: '/run/dovecot/lmtp' }, transport: 'lmtp' }]
             hmail.find_route()
             assert.equal(found[0].path, '/run/dovecot/lmtp')
+            assert.equal(hmail.route.transport, 'lmtp')
+            assert.equal(hmail.route.domain, 'example.com')
         })
 
         it('asks get_mx for a domain a plugin rewrote', () => {
-            route_plugin = (route) => {
-                route.domain = 'example.net'
-            }
+            route_plugin = () => [constants.ok, { domain: 'example.net' }]
             hmail.find_route()
             assert.equal(asked, 'example.net')
         })
 
         it('defers a relay with no host or path', () => {
-            route_plugin = (route) => {
-                route.relay = { port: 25 }
-            }
+            route_plugin = () => [constants.ok, { relay: { port: 25 } }]
             hmail.find_route()
             assert.equal(found, null)
             assert.deepEqual(failed, { temp: 'Invalid route for example.com' })
         })
 
         it('defers on DENYSOFT', () => {
-            route_plugin = () => constants.denysoft
+            route_plugin = () => [constants.denysoft]
             hmail.find_route()
             assert.deepEqual(failed, { temp: 'Temporary routing error for example.com' })
         })
 
         it('bounces on DENY', () => {
-            route_plugin = () => constants.deny
+            route_plugin = () => [constants.deny]
             hmail.find_route()
             assert.deepEqual(failed, { bounce: 'No route for example.com' })
         })

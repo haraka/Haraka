@@ -93,7 +93,7 @@ Called just before delivery starts. `next(DELAY, seconds)` defers the attempt.
 
 Parameters: `next, hmail, route`
 
-Called on every delivery attempt, before `get_mx`, with where the mail is going:
+Called on every delivery attempt, before `get_mx`, with where the mail is going. `route` is read-only:
 
 | Property | Description |
 | --- | --- |
@@ -101,23 +101,27 @@ Called on every delivery attempt, before `get_mx`, with where the mail is going:
 | `transport` | `smtp`, or `lmtp` to speak LMTP to every host. |
 | `relay` | `null`, or the host to deliver to: `{ host, port }` or `{ path }` for a socket. |
 
-Change `route` in place and answer `next()`: every `route` plugin runs, in order. `next(OK)` skips the plugins after it. With a `relay`, Haraka delivers there and asks neither `get_mx` nor DNS. Otherwise `get_mx` and DNS look up `route.domain`. `next(DENYSOFT)` defers the delivery and `next(DENY)` bounces it.
+The arguments to next may be any of:
 
-A config change reaches mail already queued. `domain`, `transport` and `relay` are the fields of Haraka v4's `Destination`, which v4's `route` hook transforms the same way.
+- `next()` - bare, continue with the next route plugin
+- `next(OK)` - final, cease processing plugin routes
+- `next(OK, changes)` - final: merge <i>changes</i> into route.
+- `next(DENY)` - bounce the delivery
+- `next(DENYSOFT)` defer the delivery
 
-`route` replaces the transaction notes that plugins used to pick a destination for a whole message: `queue.wants`, `queue.next_hop` and `using_lmtp`. They are deprecated and go away in the next major release.
+If changes names a `relay`, Haraka delivers only there skipping `get_mx` and DNS. Otherwise `get_mx` and DNS look up `route.domain`.
+
+`route` replaces the transaction notes that plugins used to pick a destination for a whole message: `queue.wants`, `queue.next_hop` and `using_lmtp`. They are now deprecated.
 
 ```js
 exports.register = function () {
     this.domains = this.haraka_require('domains.mjs')
 }
 
+// remote mail leaving through a smarthost
 exports.hook_route = function (next, hmail, route) {
-    if (this.domains.kind(route.domain) === 'local') {
-        route.relay = { path: '/run/dovecot/lmtp' }
-        route.transport = 'lmtp'
-    }
-    next()
+    if (this.domains.kind(route.domain) === 'local') return next()
+    next(OK, { relay: { host: 'smarthost.example.net', port: 25 } })
 }
 ```
 
