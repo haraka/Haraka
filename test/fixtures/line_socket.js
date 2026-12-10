@@ -1,7 +1,7 @@
 'use strict'
 
 const events = require('node:events')
-const fixtures = require('haraka-test-fixtures')
+const fixtures = require('@haraka/test-fixtures')
 const { stub } = fixtures.stub
 
 class Socket extends events.EventEmitter {

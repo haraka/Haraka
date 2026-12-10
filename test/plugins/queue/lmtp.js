@@ -3,7 +3,7 @@
 const assert = require('node:assert')
 const { describe, it, beforeEach, before } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 before(() => {
     require('@haraka/constants').import(global)

@@ -4,7 +4,7 @@ const assert = require('node:assert')
 const crypto = require('node:crypto')
 const { describe, it, beforeEach } = require('node:test')
 
-const { callHook, makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { callHook, makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 describe('auth/flat_file', () => {
     let plugin

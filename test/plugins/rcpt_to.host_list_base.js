@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { describe, it, beforeEach } = require('node:test')
 
 const { Address } = require('@haraka/email-address')
-const { assertResult, makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { assertResult, makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 const _set_up = () => {
     this.plugin = makePlugin('rcpt_to.host_list_base', { register: false })

@@ -97,7 +97,7 @@
   },
   "devDependencies": {
     "@haraka/eslint-config": "^3.0.1",
-    "haraka-test-fixtures": "^1.7.2",
+    "@haraka/test-fixtures": "^2.0.1",
     "mock-require": "~3.0.3",
     "toobusy-js": "^0.5.1"
   },

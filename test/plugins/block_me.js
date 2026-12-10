@@ -5,7 +5,7 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const { describe, it, beforeEach, after } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 require('@haraka/constants').import(global)
 
 // block_me appends to <config>/mail_from.blocklist when a sender is blocked;
