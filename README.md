@@ -13,7 +13,7 @@ Two packages install it:
 - `haraka-suite`: `haraka` plus the mailbox suite. Store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV,
   ManageSieve, webmail, an admin UI, onboarding (DNS, ACME, DKIM keys) and MCP.
 
-The parts are also published as `@haraka/*` libraries ([publishing plan](docs/plans/publishing.md)).
+The parts are also published as `@haraka/*` libraries.
 
 ## Install
 
@@ -25,8 +25,10 @@ haraka-suite quickstart example.com --dir /srv/haraka
 haraka-suite -c /srv/haraka
 ```
 
-[User guide](docs/guide/README.md). Coming from Haraka v3: [upgrade guide](packages/kernel/haraka/v3-to-v4.md),
-[v3 code → v4 code](packages/kernel/haraka/internals-v3-to-v4.md).
+Documentation is at [harakamail.com](https://harakamail.com): the [install guide](https://harakamail.com/guides/install),
+[writing plugins](https://harakamail.com/plugins/writing) and the [benchmarks](https://harakamail.com/benchmarks). Coming
+from Haraka v3: [upgrading](https://harakamail.com/start/from-v3) and
+[every change from v3 to v4](https://harakamail.com/start/v3-to-v4).
 
 ## Development
 
@@ -39,9 +41,9 @@ npm run ci        # licences, lint, format:check, typecheck, coverage gate, buil
 ```
 
 Rules for contributors and agents: [AGENTS.md](AGENTS.md) (the Haraka family rules) and
-[packages/AGENTS.md](packages/AGENTS.md) (v4). Tooling: [docs/dev](docs/dev/README.md). Benchmarks:
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md), bulk sending: [docs/BENCHMARKS-BULK.md](docs/BENCHMARKS-BULK.md). Open
-questions: [docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md).
+[packages/AGENTS.md](packages/AGENTS.md) (v4). Tooling: [docs/dev](docs/dev/README.md). Open questions:
+[docs/OPEN-QUESTIONS.md](docs/OPEN-QUESTIONS.md). The docs under `docs/` and the package READMEs are the source of
+harakamail.com, which rebuilds when they change.
 
 [ci-img]: https://github.com/haraka/Haraka/actions/workflows/ci.yml/badge.svg?branch=v4
 [ci-url]: https://github.com/haraka/Haraka/actions/workflows/ci.yml?branch=v4
