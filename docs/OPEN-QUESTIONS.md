@@ -5,6 +5,26 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 "Matt" is the v4 owner; "Matt Simerson" maintains the haraka org on GitHub and npm.
 
+## Open
+
+### DSNs with 8-bit content
+
+A DSN's text part is 7-bit (v3 #3647), but the returned message (RET=FULL), raw UTF-8 headers of the original, and
+`message/global-delivery-status` can still hold 8-bit bytes. The DSN is queued without `BODY=8BITMIME`, so such a
+report goes to a peer as 8-bit data it was not told about.
+
+- Options: queue a DSN holding 8-bit bytes with `BODY=8BITMIME` (a peer without 8BITMIME then refuses it); return only
+  7-bit-safe headers; leave it.
+- Decides: Matt.
+
+### AUTH before TLS on IMAP and POP3
+
+SMTP now offers no SASL mechanism before TLS (v3 #3718), unless auth.ini `plaintext_without_tls`. IMAP and POP3 still
+offer SCRAM-SHA-256 (and CRAM-MD5 when enabled) before TLS; only the plaintext mechanisms wait for it.
+
+- Options: the same rule for every protocol (one check in the SASL service); keep SMTP only.
+- Decides: Matt.
+
 ## Deferred
 
 Parked by Matt; not needed for 4.0.
