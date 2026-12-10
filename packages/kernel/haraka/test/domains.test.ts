@@ -62,7 +62,11 @@ describe('the core domain table reads config/host_list', () => {
   const http = { main: { enabled: false } }
   const relay = definePlugin({
     name: 'relay_from',
-    hooks: { connect: (ctx) => void (ctx.session.remote.ip === '192.0.2.77' && ctx.session.setRelaying(true)) },
+    hooks: {
+      connect: (ctx) => void (ctx.session.remote.ip === '192.0.2.77' && ctx.session.setRelaying(true)),
+      // an alias plugin's accept of an address it forwards elsewhere
+      rcpt: (ctx, rcpt) => (rcpt.address.host === 'forwarded.test' ? { action: 'accept' } : undefined),
+    },
   })
 
   async function send(server: Server, to: string, ip = '192.0.2.9'): Promise<string[]> {
@@ -82,7 +86,7 @@ describe('the core domain table reads config/host_list', () => {
     return out.slice(3).map((l) => l.slice(0, 3))
   }
 
-  it('without local delivery: a listed domain is deferred, mail to other domains goes to outbound', async () => {
+  it('without local delivery: inbound mail no queue hook takes is deferred; relayed mail goes to outbound', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-domains-'))
     const server = await createServer({
       config: {
@@ -104,6 +108,8 @@ describe('the core domain table reads config/host_list', () => {
       assert.deepEqual(await send(server, 'u@haraka.local'), ['250', '451'])
       assert.deepEqual(await send(server, 'u@mx1.haraka.test'), ['250', '451'])
       assert.deepEqual(await send(server, 'u@far.test'), ['550'])
+      // v3 after haraka/Haraka#3716 (d1124ec): 451 whatever the recipients' domains
+      assert.deepEqual(await send(server, 'u@forwarded.test'), ['250', '451'])
       assert.deepEqual(await send(server, 'u@far.test', '192.0.2.77'), ['250', '250'])
       // nothing here delivers to the store: outbound and its route hook take the listed domain too
       assert.deepEqual(await send(server, 'u@haraka.local', '192.0.2.77'), ['250', '250'])

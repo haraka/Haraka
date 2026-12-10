@@ -86,7 +86,7 @@ export interface DeliveryRules {
   domain(domain: string, signal: AbortSignal): Promise<'local' | 'relay' | null>
   /** True when a local address resolves to a mailbox, alias, list or catch-all. */
   exists(address: string, signal: AbortSignal): Promise<boolean>
-  /** Something consumes local mail (`deliver`, or the caller's own queue); else mail for local domains gets v3's 451. */
+  /** Something consumes local mail (`deliver`, or the caller's own queue); else inbound mail no queue hook takes gets v3's 451. */
   readonly localDelivery: boolean
   /** The core default queue (null: no queue store, v3's 451 "Queuing declined"). */
   enqueue:
@@ -945,8 +945,8 @@ export class SessionDriver implements CompatHost {
         }
       }
       if (receipt === undefined) {
-        const missing = hook === 'queue' && (await this.#localDeliveryMissing(onlyRcpts ?? txn.rcpts))
-        const enqueue = missing ? null : this.#rt.rules.enqueue
+        // inbound mail goes to the delivery step; without one it gets v3's 451, as no queue hook took it
+        const enqueue = hook === 'queue' && !this.#rt.rules.localDelivery ? null : this.#rt.rules.enqueue
         if (enqueue === null) {
           this.#answer('queue', undefined, null)
           return this.#finish('tempfailed')
@@ -971,16 +971,6 @@ export class SessionDriver implements CompatHost {
     this.#submit(r(250, '2.0.0', receipt.text ?? `Message Queued (${receipt.id})`))
     kernel.observe('queue_ok', txn, receipt)
     this.#finish('queued')
-  }
-
-  /** A recipient in a local domain with nothing to deliver local mail: v3's 451, not a 250 that is never delivered. */
-  async #localDeliveryMissing(rcpts: readonly Recipient[]): Promise<boolean> {
-    if (this.#rt.rules.localDelivery) return false
-    for (const rcpt of rcpts) {
-      if ((await this.#rt.rules.domain(String(rcpt.address.host).toLowerCase(), this.#conn.signal)) === 'local')
-        return true
-    }
-    return false
   }
 
   #finish(outcome: 'queued' | 'rejected' | 'tempfailed'): Promise<void> {
