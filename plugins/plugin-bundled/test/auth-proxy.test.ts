@@ -125,8 +125,11 @@ describe('auth/auth_bridge', () => {
   })
 })
 
-/** A peer that offers STARTTLS and AUTH PLAIN, refuses STARTTLS with `starttls`, and records every line. */
-async function refusingPeer(starttls: string): Promise<{ port: number; lines: string[]; close(): Promise<void> }> {
+/** A peer that offers STARTTLS and AUTH PLAIN, refuses STARTTLS with `starttls`, answers AUTH with `auth`, and records every line. */
+async function refusingPeer(
+  starttls: string,
+  auth = '235 2.7.0 ok',
+): Promise<{ port: number; lines: string[]; close(): Promise<void> }> {
   const lines: string[] = []
   const server = net.createServer((s) => {
     s.write('220 refusing.test ESMTP\r\n')
@@ -139,7 +142,7 @@ async function refusingPeer(starttls: string): Promise<{ port: number; lines: st
         lines.push(line)
         if (/^EHLO/i.test(line)) s.write('250-refusing.test\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n')
         else if (line === 'STARTTLS') s.write(`${starttls}\r\n`)
-        else if (/^AUTH/.test(line)) s.write('235 2.7.0 ok\r\n')
+        else if (/^AUTH/.test(line)) s.write(`${auth}\r\n`)
         else if (line === 'QUIT') s.end('221 bye\r\n')
         else s.write('250 ok\r\n')
       }
@@ -180,6 +183,22 @@ describe('auth_proxy tls= (credentials only over TLS)', () => {
     sinks.push(plain)
     assert.equal(await proxyAuth([`127.0.0.1:${plain.port}`, ...host], 'u', 'p', log, 'required'), true)
   })
+
+  // v3 #3715: only a 235 reply authenticates
+  for (const reply of ['250 ok', '200 fine', '199 hmm', '635 2.7.0 nonstandard']) {
+    it(`refuses the login when the backend answers AUTH with ${reply}`, async () => {
+      const peer = await refusingPeer('454 4.7.0 TLS not available', reply)
+      try {
+        assert.equal(await proxyAuth([`127.0.0.1:${peer.port}`], 'u', 'p', log, 'none'), false)
+        assert.ok(
+          peer.lines.some((l) => l.startsWith('AUTH')),
+          'AUTH reached the backend',
+        )
+      } finally {
+        await peer.close()
+      }
+    })
+  }
 
   it('reads tls=, then the deprecated enable_tls, else verified', () => {
     assert.equal(tlsMode(), 'verified')
