@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - BREAKING: AUTH requires TLS from private IPs #3718
 - fix(tls): 503 to STARTTLS after AUTH #3718
 - feat(in_host_list): regexes go in host_list too #3719
-- dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2
+- dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
 
 ### [3.5.3] - 2026-12-08
 
