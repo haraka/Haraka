@@ -25,7 +25,7 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   category (below) says how: `rate_limit` and `reputation` (and any 421) back off (the destination's concurrency
   halves, at least 10 minutes), `greylist` waits at least 5 minutes. Past `max_age` it bounces 5.4.7 with the last
   error.
-- DSNs: RFC 3464 multipart/report (its text us-ascii, or quoted-printable UTF-8), RET FULL/HDRS, ENVID, ORCPT, NOTIFY; one delay DSN per recipient after
+- DSNs: RFC 3464 multipart/report (its text us-ascii, or quoted-printable UTF-8; `BODY=8BITMIME` when it returns 8-bit content), RET FULL/HDRS, ENVID, ORCPT, NOTIFY; one delay DSN per recipient after
   `delay_notice`; `relayed` DSNs; null-sender mail never bounced; DSNs queued as class `dsn` (class `local` for a
   sender with a mailbox here) and DKIM-signed from the key store (`dkimKeyStoreRef`, e.g. the `@haraka/onboard/dkim`
   service, else the files in dkim_sign.ini `keys_dir`, as `dkim_sign` reads them; no key: unsigned), with the keys of `main.me`, else of its
