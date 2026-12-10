@@ -403,18 +403,20 @@ class HMailItem extends events.EventEmitter {
                 this.mx_errors.push(`${mx.exchange} skipped: not preferred over local MX (${own})`)
             }
         }
-        if (!kept.length) this.logwarn(`${this.todo.domain}: this host is its most preferred MX, so not relaying`)
+        if (!kept.length) this.logwarn(`${this.route_domain}: this host is its most preferred MX, so not relaying`)
         return kept
     }
 
     async is_local_mx(mx) {
+        // a route relay is where a plugin chose to deliver, often this host (LMTP, a content filter)
+        if (this.route?.relay) return false
         return Boolean(mx.from_dns) && (await net_utils.is_local_host(mx.exchange))
     }
 
     async try_deliver() {
         // are any MXs left?
         if (this.mxlist.length === 0) {
-            const reason = `Tried all MXs ${this.todo.domain}`
+            const reason = `Tried all MXs ${this.route_domain}`
             for (const rcpt of this.todo.rcpt_to) {
                 this.extend_rcpt_with_dsn(rcpt, DSN.addr_bad_dest_system(reason))
             }

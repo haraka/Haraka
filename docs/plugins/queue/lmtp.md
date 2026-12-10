@@ -25,6 +25,6 @@ path = /tmp/blah_com_socket
 
 ## What LMTP does
 
-The LMTP plugin handles mail to local (inbound) domains, which are listed in `config/host_list`. For that email, LMTP queues messages to outbound. At delivery time, LMTP provides outbound with a forward LMTP [route](../../Outbound.md#route).
+The plugin queues inbound mail to outbound. At delivery time, its [route](../../Outbound.md#route) hook sends by LMTP the mail it queued, and mail to a domain in `config/host_list`, including relayed mail and bounces. A domain with its own `lmtp.ini` section uses that section; other mail uses `[main]`.
 
-Domain-specific configurations are preferred over the default.
+Mail that another plugin claimed with `queue.wants` or `queue.next_hop` is left to that plugin.

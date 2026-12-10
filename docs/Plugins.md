@@ -243,9 +243,6 @@ The ordering of hooks is determined by the SMTP protocol. Knowledge of [RFC 5321
   - hook_data_post
   - hook_queue **OR** hook_queue_outbound
   - hook_queue_ok (called if hook_queue or hook_queue_outbound returns `next(OK)`)
-  - when no hook_queue takes the message: 
-    - if no recipient is in `config/host_list`, outbound queues it
-    - otherwise delivery is deferred
 - hook_quit **OR** hook_rset **OR** hook_helo **OR** hook_ehlo (after a message has been sent or rejected, the client can disconnect or start a new transaction with RSET, EHLO or HELO)
   - hook_reset_transaction
 - hook_disconnect

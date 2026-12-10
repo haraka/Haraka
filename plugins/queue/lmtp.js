@@ -18,8 +18,13 @@ exports.load_lmtp_ini = function () {
 }
 
 exports.hook_route = function (next, hmail, route) {
+    const { notes } = hmail.todo
+    const wants = notes.get('queue.wants')
+    // another plugin (qmail-deliverable, smtp_forward) chose where this mail goes, and its get_mx delivers it
+    if ((wants && wants !== 'lmtp') || notes.get('queue.next_hop')) return next()
+
     const section = Object.hasOwn(this.cfg, route.domain) ? this.cfg[route.domain] : undefined
-    if (!section && domains.kind(route.domain) !== 'local') return next()
+    if (!section && !notes.using_lmtp && domains.kind(route.domain) !== 'local') return next()
 
     const { host, port, path } = section ?? this.cfg.main
     next(OK, {
@@ -36,5 +41,7 @@ exports.hook_queue = (next, connection) => {
 
     if (q_wants && q_wants !== 'lmtp') return next()
 
+    // routes this mail to LMTP even when its domain isn't in host_list
+    txn.notes.using_lmtp = true
     outbound.send_trans_email(txn, next)
 }

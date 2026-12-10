@@ -4,6 +4,7 @@ const assert = require('node:assert')
 const { describe, it, beforeEach, before } = require('node:test')
 
 const fixtures = require('@haraka/test-fixtures')
+const Notes = require('@haraka/notes')
 
 const { makeConnection } = fixtures
 
@@ -23,11 +24,11 @@ describe('queue/lmtp', () => {
     describe('hook_route', () => {
         let plugin
 
-        const route = (domain) =>
+        const route = (domain, notes = {}) =>
             new Promise((resolve) => {
                 plugin.hook_route(
                     (rc, changes) => resolve({ rc, changes }),
-                    {},
+                    { todo: { notes: new Notes(notes) } },
                     Object.freeze({ domain, transport: 'smtp', relay: null }),
                 )
             })
@@ -66,6 +67,23 @@ describe('queue/lmtp', () => {
             })
         })
 
+        it('relays mail it queued, whatever the domain', async () => {
+            plugin.cfg = { main: {} }
+            const { changes } = await route('example.com', { using_lmtp: true })
+            assert.deepEqual(changes.relay, { host: '127.0.0.1', port: 24 })
+        })
+
+        it('leaves mail another queue plugin wants to that plugin', async () => {
+            plugin.cfg = { main: {} }
+            assert.equal((await route('haraka.local', { queue: { wants: 'smtp_forward' } })).rc, undefined)
+        })
+
+        it('leaves mail with a queue.next_hop to get_mx', async () => {
+            plugin.cfg = { main: {} }
+            const notes = { using_lmtp: true, queue: { wants: 'lmtp', next_hop: 'lmtp://10.0.0.5:24' } }
+            assert.equal((await route('haraka.local', notes)).rc, undefined)
+        })
+
         it('relays to a socket path', async () => {
             plugin.cfg = { main: { host: '127.0.0.1', path: '/var/run/lmtp.sock' } }
             const { changes } = await route('haraka.local')
@@ -89,6 +107,14 @@ describe('queue/lmtp', () => {
             }, connNoTxn)
         })
 
+        it('marks the mail it queues for LMTP', async (t) => {
+            const outbound = require('../../../outbound')
+            t.mock.method(outbound, 'send_trans_email', (txn, next) => next(OK))
+            const rc = await new Promise((resolve) => plugin.hook_queue(resolve, conn))
+            assert.equal(rc, OK)
+            assert.equal(conn.transaction.notes.using_lmtp, true)
+        })
+
         it('calls next() when queue.wants is set to another plugin', (t, done) => {
             conn.transaction.notes.set('queue.wants', 'smtp_forward')
             plugin.hook_queue((rc) => {
@@ -110,7 +136,7 @@ describe('queue/lmtp', () => {
             new Promise((resolve) => {
                 plugin.hook_route(
                     (rc, changes) => resolve(changes),
-                    {},
+                    { todo: { notes: new Notes() } },
                     Object.freeze({ domain, transport: 'smtp', relay: null }),
                 )
             })

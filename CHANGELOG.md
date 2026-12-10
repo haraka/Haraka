@@ -12,9 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - feat: invalid HELO adds a helo fail result #3717
 - feat(in_host_list): regexes go in host_list too #3719
 - feat: core reads config/host_list as 'local' domains #3716
-  - inbound mail with no local recipients (no queue hook accepted) goes to outbound
   - feat(outbound): route hook, on every delivery attempt
-  - change(queue/lmtp): deliver by LMTP only for local domains and domains specified in lmtp.ini. Others go to their MX. #3716
+  - feat(queue/lmtp): LMTP for host_list domains too
   - deprecate: queue.wants, queue.next_hop and using_lmtp
 - dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
 

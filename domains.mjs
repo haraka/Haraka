@@ -1,4 +1,3 @@
-// The domains this host accepts mail for: config/host_list, where a ^…$ entry is a regex.
 // Haraka v4 reads the same table (rules.domain) when no directory service is installed.
 
 import config from 'haraka-config'
@@ -39,7 +38,6 @@ function load() {
 
 load()
 
-// 'local' for a domain this host accepts mail for, else null, as v4's rules.domain() answers
 export const kind = (domain) => {
   if (!domain) return null
   const name = String(domain).toLowerCase().replace(/\.$/, '')

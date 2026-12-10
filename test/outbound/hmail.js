@@ -532,6 +532,13 @@ describe('outbound/hmail', () => {
         })
     })
 
+    it('never skips a route relay as a local MX', async () => {
+        hmail.route = { domain: 'example.com', transport: 'lmtp', relay: { host: 'localhost', port: 24 } }
+        assert.equal(await hmail.is_local_mx({ exchange: '127.0.0.1', from_dns: 'localhost' }), false)
+        hmail.route = { domain: 'example.com', transport: 'smtp', relay: null }
+        assert.equal(await hmail.is_local_mx({ exchange: '127.0.0.1', from_dns: 'localhost' }), true)
+    })
+
     it('found_mx speaks LMTP to every MX when the route says so', async () => {
         hmail.todo = { domain: 'example.com', notes: {}, rcpt_to: [] }
         hmail.route = { domain: 'example.com', transport: 'lmtp', relay: null }

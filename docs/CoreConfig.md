@@ -52,7 +52,7 @@ and elsewhere. Defaults to `hostname(1)`.
 
 ## host_list
 
-The domains this host accepts mail for, one per line. Entries that start with `^` and end with `$` are case-insensitive regexes. The `rcpt_to.in_host_list` plugin accepts recipients in these domains. When no `queue` hook takes inbound mail, Haraka passes it to outbound if none of its recipients is in a listed domain. If one is, the client gets 451, because outbound would look up that domain's MX and deliver the mail back to this host.
+The domains this host accepts mail for, one per line. Entries that start with `^` and end with `$` are case-insensitive regexes. The `rcpt_to.in_host_list` plugin accepts recipients in these domains.
 
 Plugins look a domain up with `kind(domain)` from `domains.mjs`, which returns `local` or `null`.
 

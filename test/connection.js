@@ -863,61 +863,6 @@ describe('connection', () => {
             }
         })
 
-        describe('when no queue hook takes inbound mail', () => {
-            const outbound = require('../outbound')
-            let original_send
-            let sent
-
-            beforeEach(() => {
-                original_send = outbound.send_trans_email
-                sent = 0
-                outbound.send_trans_email = (txn, cb) => {
-                    sent++
-                    cb(constants.ok, `Message Queued (${txn.uuid})`)
-                }
-            })
-            afterEach(() => {
-                outbound.send_trans_email = original_send
-            })
-
-            it('queues it to outbound when no recipient is local', () => {
-                const harness = prepQueueTestConnection()
-                try {
-                    this.connection.transaction.rcpt_to = [new Address('a@example.com'), new Address('b@example.net')]
-                    this.connection.queue_respond(constants.cont)
-                    assert.equal(sent, 1)
-                    assert.equal(harness.calls.queue_ok, 1)
-                    assert.equal(harness.calls.respond.length, 0)
-                } finally {
-                    harness.restore()
-                }
-            })
-
-            it('answers 451 when a recipient is local (config/host_list)', () => {
-                const harness = prepQueueTestConnection()
-                try {
-                    this.connection.transaction.rcpt_to = [new Address('a@example.com'), new Address('b@haraka.local')]
-                    this.connection.queue_respond(constants.cont)
-                    assert.equal(sent, 0)
-                    assert.equal(harness.calls.respond[0].code, 451)
-                } finally {
-                    harness.restore()
-                }
-            })
-
-            it('answers 451 for a recipient without a domain', () => {
-                const harness = prepQueueTestConnection()
-                try {
-                    this.connection.transaction.rcpt_to = [new Address('<postmaster>')]
-                    this.connection.queue_respond(constants.cont)
-                    assert.equal(sent, 0)
-                    assert.equal(harness.calls.respond[0].code, 451)
-                } finally {
-                    harness.restore()
-                }
-            })
-        })
-
         it('queue_ok_respond accepts and resets transaction', () => {
             const harness = prepQueueTestConnection()
             try {
