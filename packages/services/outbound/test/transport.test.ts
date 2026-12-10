@@ -636,6 +636,33 @@ describe('SmtpTransport: hosts and failures', () => {
       assert.equal(dialled.length, 2)
       assert.deepEqual(outcomes(r), ['b@example.test:delivered:250'])
     })
+
+    it('GHSA-gv98-v566-q8jf: an MX whose only AAAA maps a loopback IPv4 is this host', async () => {
+      const mapped: Zone = {
+        ...zone,
+        'dotted.test': { AAAA: ['::ffff:127.0.0.1'] },
+        'hex.test': { AAAA: ['::ffff:7f00:1'] },
+      }
+      for (const host of ['dotted.test', 'hex.test']) {
+        const dialled: string[] = []
+        const r = await send(
+          {},
+          [mx(host)],
+          null,
+          {},
+          {
+            dns: zoneResolver(mapped),
+            localMxOk: false,
+            dialer: ((target, handler, l, signal) => {
+              dialled.push(target.ip)
+              return socketDialer(target, handler, l, signal)
+            }) as ConstructorParameters<typeof SmtpTransport>[0]['dialer'],
+          },
+        )
+        assert.deepEqual(dialled, [], host)
+        assert.equal(r.results[0]?.reply.enhanced, '5.4.6', host)
+      }
+    })
   })
 
   it('reaches an IPv6-only MX', async () => {
