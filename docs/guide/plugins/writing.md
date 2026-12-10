@@ -206,7 +206,7 @@ The same test passes once it stops importing the plugin and passes only `capture
 - `rcpt.address` is a string, as in Haraka 3.x. A plugin whose source calls the older `address()` method gets
   addresses of that shape as hook arguments.
 - `transaction.set_lane(rcpt, lane)` returns why a move was refused and logs it; it does not throw.
-- A v3 plugin's own test suite runs on v4's drop-in `haraka-test-fixtures`
+- A v3 plugin's own test suite runs on v4's drop-in `@haraka/test-fixtures`
   ([testing README](../../../packages/kernel/testing/README.md)). The fixtures follow Haraka 3.x and have no
   `set_lane`, so test that through the server as above.
 

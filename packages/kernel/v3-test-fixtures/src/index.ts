@@ -1,2 +1,2 @@
-// The CommonJS export a v3 plugin suite gets from `require('haraka-test-fixtures')`.
-export { 'module.exports' } from '@haraka/testing/fixtures'
+// `require()` gets the CommonJS export of haraka-test-fixtures; `import` gets the named exports of @haraka/test-fixtures 2.
+export * from '@haraka/testing/fixtures'

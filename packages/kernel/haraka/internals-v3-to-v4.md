@@ -231,8 +231,9 @@ kinds with typed decisions (`packages/kernel/core/src/hooks.ts`, `decision.ts`).
   hooks are read once at load.
 
 Parity per bundled plugin, with the test behind each row: [docs/reference/v3-plugin-parity.md](../../../docs/reference/v3-plugin-parity.md).
-The test kit `haraka-test-fixtures` is reimplemented over the compat objects in `packages/kernel/testing` and published
-as `@haraka/v3-test-fixtures`; a plugin suite installs it under the v3 name as an npm alias.
+The test kit `@haraka/test-fixtures` (formerly `haraka-test-fixtures`) is reimplemented over the compat objects in
+`packages/kernel/testing` and published as `@haraka/v3-test-fixtures`; a plugin suite installs it under the name it
+loads as an npm alias.
 
 ### Config, logging, results, notes
 

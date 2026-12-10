@@ -1,7 +1,7 @@
 {
   "name": "@haraka/v3-test-fixtures",
   "version": "4.0.0-dev.0",
-  "description": "The haraka-test-fixtures API on the v4 compat layer, for v3 plugin suites",
+  "description": "The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites",
   "type": "module",
   "license": "MIT",
   "homepage": "https://harakamail.com",

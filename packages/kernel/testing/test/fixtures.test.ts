@@ -14,6 +14,7 @@ import * as constants from '@haraka/constants'
 const require = createRequire(import.meta.url)
 const fixtures = require('@haraka/v3-test-fixtures')
 const { OK, DENY, DENYSOFT, CONT } = constants as unknown as Record<string, number>
+const states = constants.connection.state
 
 const plugin = (methods: Record<string, unknown>) => ({ name: 'p', hooks: {}, ...methods })
 
@@ -335,5 +336,101 @@ describe('haraka-test-fixtures surface', () => {
     assert.ok(ended)
     assert.deepEqual(remote, ['220 hi', '250 ok\r\n'])
     assert.deepEqual(failures, ['eq', 'mail', 'eq', 'missing next playbook entry'])
+  })
+})
+
+// v3 #3720: plugin suites move to @haraka/test-fixtures 2 (ES module, the same API with fixed responders)
+describe('@haraka/test-fixtures 2', () => {
+  const v2Exports = [
+    'results',
+    'result_store',
+    'assertions',
+    'connection',
+    'dns',
+    'helpers',
+    'hooks',
+    'line_socket',
+    'logger',
+    'plugin',
+    'transaction',
+    'stub',
+    'callHook',
+    'makePlugin',
+    'makeConnection',
+    'getResult',
+    'callConnect',
+    'callHelo',
+    'callEhlo',
+    'callMail',
+    'callRcpt',
+    'callRcptOk',
+    'callData',
+    'callDataPost',
+    'callQueue',
+    'callQueueOk',
+    'callDisconnect',
+    'assertCont',
+    'assertOk',
+    'assertDeny',
+    'assertResult',
+  ]
+
+  it('has its named exports for import, under its v2 name too', async () => {
+    const kit = path.join(path.dirname(require.resolve('@haraka/v3-test-fixtures')), '..')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-fixtures-v2-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'node_modules', '@haraka'), { recursive: true })
+      fs.symlinkSync(kit, path.join(dir, 'node_modules', '@haraka', 'test-fixtures'))
+      const from = createRequire(path.join(dir, 'index.js'))
+      assert.equal(from('@haraka/test-fixtures'), fixtures)
+      const esm = (await import(from.resolve('@haraka/test-fixtures'))) as Record<string, unknown>
+      for (const k of v2Exports) assert.equal(esm[k], fixtures[k], k)
+    } finally {
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('responders act on the verdict, by code or by name', () => {
+    const answer = (call: (conn: any) => void) => {
+      const conn = fixtures.makeConnection({ mailFrom: 'a@b.test', rcptTo: ['c@d.test'], silent: true })
+      const codes: number[] = []
+      conn.respond = (code: number, _msg: unknown, cb?: () => void) => {
+        codes.push(code)
+        cb?.()
+      }
+      call(conn)
+      return { codes, conn }
+    }
+    assert.deepEqual(answer((c) => c.mail_respond(DENY)).codes, [550])
+    assert.deepEqual(answer((c) => c.mail_respond('denysoft')).codes, [450])
+    assert.equal(answer((c) => c.mail_respond(constants.denydisconnect)).conn.state, states.DISCONNECTING)
+    assert.deepEqual(answer((c) => c.mail_respond(OK)).codes, [250])
+    const soft = answer((c) => c.rcpt_ok_respond(DENYSOFT))
+    assert.deepEqual([soft.codes, soft.conn.rcpt_count.tempfail, soft.conn.transaction.rcpt_to.length], [[450], 1, 0])
+    assert.equal(answer((c) => c.rcpt_respond(constants.denysoftdisconnect)).conn.state, states.DISCONNECTING)
+    const refused = answer((c) => c.rcpt_respond(CONT))
+    assert.deepEqual([refused.codes, refused.conn.rcpt_count.reject], [[550], 1])
+    assert.deepEqual(answer((c) => c.data_respond(DENYSOFT)).codes, [451])
+    assert.equal(answer((c) => c.data_respond('denydisconnect')).conn.state, states.DISCONNECTING)
+    const data = answer((c) => c.data_respond(CONT))
+    assert.deepEqual([data.codes, data.conn.state], [[354], states.DATA])
+  })
+
+  it('CONT to RCPT accepts a relaying client', () => {
+    const conn = fixtures.makeConnection({ rcptTo: ['c@d.test'], relaying: true, silent: true })
+    const codes: number[] = []
+    conn.respond = (code: number) => codes.push(code)
+    conn.rcpt_respond(CONT, 'relay ok')
+    assert.deepEqual(codes, [])
+    assert.equal(conn.last_rcpt_msg, 'relay ok')
+  })
+
+  it('fail() logs why, drops the remaining hooks and disconnects', () => {
+    const conn = fixtures.makeConnection({ stubLogs: true })
+    conn.hooks_to_run = ['next']
+    conn.fail('client went away')
+    assert.deepEqual(conn.logwarn.args, ['client went away', undefined])
+    assert.deepEqual(conn.hooks_to_run, [])
+    assert.equal(conn.state, states.DISCONNECTING)
   })
 })
