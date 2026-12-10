@@ -261,3 +261,59 @@ test('a host without an API: its instructions link and the zone file to download
   await page.getByRole('button', { name: 'Download zone file' }).click()
   expect((await download).suggestedFilename()).toBe(`${domain}.zone`)
 })
+
+/** The page and the DNS banner fit the viewport: nothing scrolls sideways. */
+async function fitsWidth(page: Page) {
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  expect(sideways).toBe(0)
+  const box = await banner(page).boundingBox()
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0)
+}
+
+test('a failing 2048-bit DKIM check wraps its value: no sideways scrolling on desktop or phone', async ({ page }) => {
+  const tenant = unique('wrap')
+  const domain = `${tenant}.test`
+  const admin = { username: `boss@${domain}`, password: 'wrap-password-1' }
+  const { directory, onboard } = await operator()
+  await directory.putTenant({ id: tenant, name: 'Wrap' })
+  await directory.putDomain({ name: domain, tenant, kind: 'local' })
+  await directory.createPrincipal({
+    name: admin.username,
+    emails: [admin.username],
+    tenant,
+    roles: ['tenant-admin'],
+    password: admin.password,
+  })
+  await onboard.generateDkim(domain, 'rsa-sha256', 2048)
+  const records = await onboard.records(domain)
+  const dkim = records.find((r) => r.id.startsWith('dkim:')) as (typeof records)[number]
+  // the DNS host cut the key at the first 255-octet string
+  await publish([
+    ...records.filter((r) => r !== dkim),
+    { name: dkim.name, type: 'TXT', value: dkim.value.slice(0, 255) },
+  ])
+  expect((await onboard.doctor(domain)).checks.find((c) => c.id === dkim.id)?.status).toBe('wrong')
+
+  await signIn(page, admin.username, admin.password)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/admin/#/domains/${domain}/dns`)
+    await expect(banner(page).locator(`li[data-check="${dkim.id}"]`)).toContainText(dkim.value)
+    await expect(page.getByRole('table', { name: 'DNS check' }).locator(`tr[data-check="${dkim.id}"]`)).toContainText(
+      dkim.value,
+    )
+    await expect(page.getByRole('table', { name: 'DNS records to publish' })).toContainText(dkim.value)
+    await fitsWidth(page)
+    await page.goto(`/admin/#/domains/${domain}/setup`)
+    await page.getByRole('button', { name: 'Next: DNS records' }).click()
+    await expect(page.getByRole('table', { name: 'DNS records to publish' })).toContainText(dkim.value)
+    await fitsWidth(page)
+    await page.getByRole('button', { name: 'Next: check DNS' }).click()
+    await expect(page.getByRole('table', { name: 'DNS check' }).locator(`tr[data-check="${dkim.id}"]`)).toContainText(
+      dkim.value,
+    )
+    await fitsWidth(page)
+  }
+})
