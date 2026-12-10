@@ -393,6 +393,11 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         this.#fail(err(503, '5.5.1', 'AUTH not permitted during a mail transaction'), text, 'bad-sequence')
         return
       }
+      // RFC 3207 §4: a listener whose AUTH is not offered yet but STARTTLS is offers it only inside TLS
+      if (!this.#ext.has('AUTH') && this.#ext.has('STARTTLS') && this.#opts.extensions.get('AUTH')) {
+        this.#fail(err(530, '5.7.0', 'Must issue a STARTTLS command first'), text, 'bad-sequence')
+        return
+      }
     }
     let command = parseCommand(text)
     if ('error' in command) {

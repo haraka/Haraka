@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  advertise,
+  auth,
   createExtensionRegistry,
   eightBitMime,
   binaryMime,
   chunking,
   enhancedStatusCodes,
   pipelining,
+  starttls,
 } from '../src/index.ts'
 import type { SmtpServerInput } from '../src/index.ts'
-import { acceptAll, Harness, inData, inTxn, r, ready } from './support.ts'
+import { acceptAll, Harness, inData, inTxn, plainSession, type Responder, r, ready } from './support.ts'
 
 const lines = (h: Harness) => h.out.split('\r\n').filter(Boolean)
 
@@ -525,6 +528,22 @@ describe('server engine: STARTTLS (RFC 3207)', () => {
       .transport({ type: 'tls-failed', error: new Error('bad hello') })
     assert.equal(h.closed, true)
     assert.equal((h.events.at(-1) as { error?: Error }).error?.message, 'bad hello')
+  })
+
+  // v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so AUTH happens inside TLS
+  it('answers 530 to AUTH while AUTH waits for STARTTLS', () => {
+    const reg = createExtensionRegistry([enhancedStatusCodes, starttls, auth((s) => (s.tls ? ['PLAIN'] : []))])
+    const ehlo: Responder = (ev, h) =>
+      ev.type === 'command' && ev.command.verb === 'EHLO'
+        ? { type: 'reply', reply: r(250, ['test.local Hello', ...advertise(reg, plainSession)]) }
+        : acceptAll(ev, h)
+    const h = new Harness({ extensions: reg }, ehlo)
+      .push('EHLO x\r\n')
+      .clear()
+      .push('AUTH PLAIN AGFAYg==\r\n', 'AUTH\r\n')
+    assert.deepEqual(h.codes, [530, 530])
+    assert.match(h.out, /^530 5\.7\.0 Must issue a STARTTLS command first\r\n/)
+    assert.deepEqual(h.commands, [])
   })
 
   it('treats STARTTLS, AUTH and BDAT as unknown unless advertised', () => {

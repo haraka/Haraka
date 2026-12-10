@@ -13,7 +13,7 @@ the directory interface live in `@haraka/sasl`, which this package re-exports.
   (accounts with TOTP use app passwords for IMAP/SMTP/POP3), authzid (same principal only, unless `impersonation`), failure sinks. A login,
   password or authzid with a control character (RFC 4013 §2.3: C0, DEL) fails as `malformed` with every
   mechanism and protocol, counted against the IP.
-  Plaintext mechanisms need TLS unless `plaintext_without_tls`.
+  Plaintext mechanisms, and SMTP AUTH of any mechanism, need TLS unless `plaintext_without_tls`.
 - Passwords: scrypt PHC strings (`$scrypt$ln=15,r=8,p=1$…`), OpaqueString normalisation, rehash on new parameters;
   setting a password also stores SCRAM-SHA-256 keys.
 - Directory: principals (individual, group, list, shared, resource), domains (local, relay, alias, catch-all),

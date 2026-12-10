@@ -25,6 +25,8 @@ export function createSaslService(options: SaslServiceOptions): SaslServiceImpl 
 
   const usable = (m: SaslMechanism, ctx: SaslContext): boolean => {
     if (m.requiresTls && !ctx.tls) return false
+    // RFC 3207 §4.2 discards all pre-TLS state, so SMTP AUTH of any mechanism happens inside TLS, as in v3 3.6
+    if (ctx.protocol === 'smtp' && !ctx.tls && !auth.policy.plaintextWithoutTls) return false
     if (m.channelBinding && !(ctx.tls && (ctx.tls.version === 'TLSv1.3' || ctx.tlsServerEndPoint))) return false
     if (m.verifies.includes('scram') && !auth.directory.capabilities.scram) return false
     if (m.verifies.includes('token') && auth.tokens.length === 0) return false

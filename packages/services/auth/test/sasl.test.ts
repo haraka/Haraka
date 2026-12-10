@@ -12,6 +12,7 @@ import {
   SqlDirectory,
   type DirectoryBackend,
   decodeSaslName,
+  type SaslContext,
   loginMechanism,
   oauthBearerMechanism,
   parseClientFinal,
@@ -478,6 +479,22 @@ describe('SaslService', () => {
     const noScram = Object.create(f.dir, { capabilities: { value: { ...f.dir.capabilities, scram: false } } })
     assert.deepEqual(service(noScram).mechanisms(ctx()), ['PLAIN', 'LOGIN'])
     assert.deepEqual(service(f.dir, [], { plaintextWithoutTls: true }).mechanisms(ctx({ tls: null })), [
+      'SCRAM-SHA-256',
+      'PLAIN',
+      'LOGIN',
+    ])
+  })
+
+  // v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so SMTP AUTH (any mechanism) happens inside TLS
+  test('SMTP offers no mechanism before TLS unless plaintext is allowed', async () => {
+    const smtp = (tls: SaslContext['tls']) => ctx({ protocol: 'smtp', service: 'smtp', tls })
+    assert.deepEqual(service().mechanisms(smtp(null)), [])
+    assert.deepEqual(await service().start('SCRAM-SHA-256', smtp(null))?.step(null), {
+      type: 'failure',
+      reason: 'mechanism-unavailable',
+    })
+    assert.deepEqual(service().mechanisms(smtp(tlsInfo('TLSv1.2'))), ['SCRAM-SHA-256', 'PLAIN', 'LOGIN'])
+    assert.deepEqual(service(f.dir, [], { plaintextWithoutTls: true }).mechanisms(smtp(null)), [
       'SCRAM-SHA-256',
       'PLAIN',
       'LOGIN',

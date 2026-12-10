@@ -48,10 +48,16 @@ async function secured(): Promise<Client> {
 }
 
 describe('auth/flat_file', () => {
-  it('offers the [core] methods (PLAIN and LOGIN after TLS only) and logs in the [users]', async () => {
+  // v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so AUTH (any mechanism) happens inside TLS
+  it('offers the [core] methods after TLS only and logs in the [users]', async () => {
     const plain = await Client.connect(port)
     await plain.read()
-    assert.match(await plain.send('EHLO client.test'), /\n250[- ]AUTH CRAM-MD5$/m)
+    assert.doesNotMatch(await plain.send('EHLO client.test'), /AUTH/)
+    assert.equal(await plain.send('AUTH CRAM-MD5'), '530 5.7.0 Must issue a STARTTLS command first')
+    assert.equal(
+      await plain.send(`AUTH PLAIN ${b64('\0alice@example.com\0Tr0ub4dor')}`),
+      '530 5.7.0 Must issue a STARTTLS command first',
+    )
     plain.close()
     const c = await secured()
     assert.match(await c.send('EHLO client.test'), /\n250[- ]AUTH PLAIN LOGIN CRAM-MD5$/m)
@@ -69,9 +75,7 @@ describe('auth/flat_file', () => {
   })
 
   it('logs in with CRAM-MD5 from the plaintext password', async () => {
-    const c = await Client.connect(port)
-    await c.read()
-    await c.send('EHLO client.test')
+    const c = await secured()
     const challenge = Buffer.from((await c.send('AUTH CRAM-MD5')).slice(4), 'base64')
     const digest = createHmac('md5', 'hunter2').update(challenge).digest('hex')
     assert.equal(await c.send(b64(`bob ${digest}`)), '235 2.7.0 Authentication successful')

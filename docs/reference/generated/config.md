@@ -810,7 +810,7 @@ Keys from [`authConfigShape`](../../../packages/services/auth/src/config.ts).
 | `[main] mechanisms` | `list` | `SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN OAUTHBEARER XOAUTH2` | Advertisement order. CRAM-MD5 also needs `cram_md5` (off by default); EXTERNAL (verified TLS client certificates) is offered only on connections that have one. |
 | `[main] secret_key` | `secret` | unset | Seals TOTP secrets in the directory (AES-256-GCM, key derived from this). Keep it: sealed secrets need it. |
 | `[main] cram_md5` | `bool` | `false` | Keep CRAM-MD5 contexts (password-equivalent for CRAM-MD5) when passwords are set. |
-| `[main] plaintext_without_tls` | `bool` | `false` | PLAIN, LOGIN, IMAP LOGIN and POP3 PASS only after TLS. |
+| `[main] plaintext_without_tls` | `bool` | `false` | SMTP AUTH, PLAIN, LOGIN, IMAP LOGIN and POP3 PASS only after TLS. |
 | `[main] totp_blocks_passwords` | `bool` | `true` | An account with TOTP enrolled uses app passwords for IMAP/SMTP/POP3. |
 | `[main] impersonation` | `bool` | `false` | A SASL PLAIN authzid may name another user on IMAP, POP3 and ManageSieve: operators any user, a tenant-admin its tenant's users (mailbox migration with imapsync). Never SMTP. |
 | `[main] server_secret` | `secret` | unset | Keys SCRAM decoy salts for unknown users; generated and kept in the KV store when unset. |

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import tls from 'node:tls'
 import { after, before, test } from 'node:test'
 import type { LogRecord, Server } from 'haraka'
 import { createServer } from 'haraka-suite'
@@ -11,6 +12,8 @@ import { scramClient } from './support.ts'
 // The auth service composed by the real server (library mode): SMTP AUTH over the shared SASL service, and the
 // HTTP mounts on the shared listener.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-auth-server-'))
+const pem = (name: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', '..', 'test', 'fixtures', 'tls', name), 'utf8')
 const records: LogRecord[] = []
 let server: Server
 
@@ -22,7 +25,11 @@ before(async () => {
       services: ['@haraka/auth', 'smtp'],
       ban: { main: { allowlist: ['192.0.2.0/24'] } },
       me: 'mail.suite.test',
-      smtp: { 'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'optional' } },
+      tls: { main: { key: pem('key.pem'), cert: pem('cert.pem') } },
+      smtp: {
+        'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'optional' },
+        'listener:submissions': { host: '127.0.0.1', port: 0, tls: 'implicit', auth: 'optional' },
+      },
       http: { main: { host: '127.0.0.1', port: 0 } },
       auth: {
         main: { scrypt_cost: 10, scram_iterations: 4096 },
@@ -39,8 +46,10 @@ after(async () => {
   fs.rmSync(tmp, { recursive: true, force: true })
 })
 
-function smtp(port: number) {
-  const s = net.connect(port, '127.0.0.1')
+function smtp(port: number, secure = false) {
+  const s = secure
+    ? tls.connect({ port, host: '127.0.0.1', rejectUnauthorized: false })
+    : net.connect(port, '127.0.0.1')
   let buf = ''
   const reply = () =>
     new Promise<string>((resolve) => {
@@ -62,13 +71,19 @@ function smtp(port: number) {
   return { send: (line: string) => s.write(`${line}\r\n`), reply, close: () => s.destroy() }
 }
 
-test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; PLAIN is not offered without TLS', async () => {
-  const port = server.listeners.find((l) => l.name === 'submission')?.port as number
-  const c = smtp(port)
+// v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so SMTP AUTH of any mechanism happens inside TLS
+test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; no AUTH without TLS', async () => {
+  const port = (name: string) => server.listeners.find((l) => l.name === name)?.port as number
+  const plain = smtp(port('submission'))
+  await plain.reply()
+  plain.send('EHLO client.test')
+  assert.doesNotMatch(await plain.reply(), /AUTH/)
+  plain.close()
+  const c = smtp(port('submissions'), true)
   await c.reply()
   c.send('EHLO client.test')
   const ehlo = await c.reply()
-  assert.match(ehlo, /AUTH SCRAM-SHA-256$/m)
+  assert.match(ehlo, /AUTH SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN$/m)
   const client = scramClient('alice@suite.test', 'alice-password')
   c.send(`AUTH SCRAM-SHA-256 ${Buffer.from(client.first).toString('base64')}`)
   const first = await c.reply()
