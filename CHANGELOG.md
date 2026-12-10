@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - feat(queue/lmtp): LMTP for host_list domains too
   - deprecate: queue.wants, queue.next_hop and using_lmtp
 - dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
-- fix: refuse NUL in DATA (SMTP smuggling)
+- fix: refuse NUL in DATA (SMTP smuggling) #3722
 
 ### [3.5.3] - 2026-12-08
 
