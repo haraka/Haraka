@@ -506,6 +506,51 @@ describe('outbound/hmail', () => {
             assert.equal(hmail.route.domain, 'example.com')
         })
 
+        it('delivers to a relay with its MX options', () => {
+            const relay = {
+                host: 'smarthost.example.net',
+                port: 587,
+                auth_type: 'plain',
+                auth_user: 'u',
+                auth_pass: 's3cret',
+                bind: '192.0.2.5',
+                bind_helo: 'out.example.com',
+                tls: 'starttls',
+            }
+            const logged = []
+            hmail.logdebug = (msg) => logged.push(msg)
+            route_plugin = () => [constants.ok, { relay }]
+            hmail.find_route()
+            const { host, ...options } = relay
+            assert.equal(found[0].exchange, host)
+            for (const [key, value] of Object.entries(options)) assert.equal(found[0][key], value, key)
+            assert.ok(!logged.join(' ').includes('s3cret'))
+        })
+
+        for (const [name, relay] of [
+            ['a URL', 'lmtp://u:s3cret@10.0.0.2:2400'],
+            ['an MX', { exchange: '10.0.0.2', port: 2400, using_lmtp: true, auth_user: 'u', auth_pass: 's3cret' }],
+        ]) {
+            it(`delivers to a relay given as ${name}`, () => {
+                const logged = []
+                hmail.logdebug = (msg) => logged.push(msg)
+                route_plugin = () => [constants.ok, { relay }]
+                hmail.find_route()
+                assert.equal(found[0].exchange, '10.0.0.2')
+                assert.equal(found[0].port, 2400)
+                assert.equal(found[0].using_lmtp, true)
+                assert.equal(found[0].auth_pass, 's3cret')
+                assert.ok(!logged.join(' ').includes('s3cret'))
+            })
+        }
+
+        it('defers a relay that does not parse', () => {
+            route_plugin = () => [constants.ok, { relay: 'smtp://[bad' }]
+            hmail.find_route()
+            assert.equal(found, null)
+            assert.deepEqual(failed, { temp: 'Invalid route for example.com' })
+        })
+
         it('asks get_mx for a domain a plugin rewrote', () => {
             route_plugin = () => [constants.ok, { domain: 'example.net' }]
             hmail.find_route()

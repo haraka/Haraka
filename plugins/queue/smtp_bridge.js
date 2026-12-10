@@ -21,25 +21,8 @@ exports.hook_data_post = (next, connection) => {
     return next()
 }
 
-exports.hook_get_mx = function (next, hmail) {
-    let priority = 10
-    if (this.cfg.main.priority) {
-        priority = this.cfg.main.priority
-    }
-    let authType = null
-    if (this.cfg.main.auth_type) {
-        authType = this.cfg.main.auth_type
-    }
-    let port = null
-    if (this.cfg.main.port) {
-        port = this.cfg.main.port
-    }
-    return next(OK, {
-        priority,
-        exchange: this.cfg.main.host,
-        port,
-        auth_type: authType,
-        auth_user: hmail.todo.notes.auth_user,
-        auth_pass: hmail.todo.notes.auth_passwd,
-    })
+exports.hook_route = function (next, hmail) {
+    const { host, port, auth_type } = this.cfg.main
+    const { auth_user, auth_passwd } = hmail.todo.notes
+    next(OK, { relay: { host, port, auth_type, auth_user, auth_pass: auth_passwd } })
 }

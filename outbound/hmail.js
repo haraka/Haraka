@@ -274,12 +274,22 @@ class HMailItem extends events.EventEmitter {
 
         const { relay } = this.route
         if (!relay) return this.get_mx()
-        if (!relay.host && !relay.path) {
-            this.logerror(`route relay for ${this.todo.domain} has no host or path: ${JSON.stringify(relay)}`)
+        let mx
+        try {
+            // anything get_mx answers with: a URL, host[:port], an MX, or { host, port, path, ...MX options }
+            mx = new net_utils.HarakaMx(
+                typeof relay === 'string' ? relay : { ...relay, exchange: relay.host ?? relay.exchange },
+            )
+        } catch (err) {
+            this.logerror(`route relay for ${this.todo.domain}: ${err.message}`)
+        }
+        if (!mx?.exchange && !mx?.path) {
+            this.logerror(`route relay for ${this.todo.domain} has no host or path`)
             return this.temp_fail(`Invalid route for ${this.todo.domain}`)
         }
-        this.logdebug(`route: ${this.todo.domain} => ${JSON.stringify(this.route)}`)
-        this.found_mx([new net_utils.HarakaMx({ exchange: relay.host, path: relay.path, port: relay.port })])
+        // toUrl masks the password
+        this.logdebug(`route: ${this.todo.domain} => ${mx.toUrl()}`)
+        this.found_mx([mx])
     }
 
     get route_domain() {
