@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import type { HookRequest } from '@haraka/core'
+import type { HookRequest, RegistrationRequest } from '@haraka/core'
 import { waitFor } from '@haraka/testing'
 import {
   type ReferenceScannerOptions,
@@ -83,6 +83,21 @@ describe('MTA Hooks client against the reference scanner', () => {
     assert.equal(data?.request.senderAuth, undefined)
     const [q] = [...s.queue.items.values()]
     assert.match(q?.body.toString() ?? '', /^X-Reference-Scanner: clean\r\n/)
+  })
+
+  it("names this package's version in the registration and the User-Agent", async () => {
+    const { version } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'))
+    const requests: RegistrationRequest[] = []
+    const sc = await scanner({
+      confirm: (req) => {
+        requests.push(req)
+        return req
+      },
+    })
+    const s = await server({ 'mtahooks.spam': section(sc) })
+    assert.match((await send(s.port)).dot as string, /^250/)
+    assert.equal(requests[0]?.softwareVersion, version)
+    assert.deepEqual([...sc.userAgents], [`Haraka/${version}`])
   })
 
   it('rejects at rcpt and data', async () => {

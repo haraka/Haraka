@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { storeDriversExtensionPoint } from '@haraka/store'
 import type { AnyPluginDefinition } from '@haraka/core'
 import type { HarakaExtension, SuitePlugin } from 'haraka/extension'
@@ -11,6 +12,7 @@ import { storeDriverRegistry } from './store-drivers.ts'
  */
 export const suite: HarakaExtension = {
   name: 'haraka-suite',
+  version: (createRequire(import.meta.url)('../package.json') as { version: string }).version,
   hooks: suiteHookTable,
   plugins: {
     junk_classify: async () => (await import('@haraka/deliver')).junkClassify,

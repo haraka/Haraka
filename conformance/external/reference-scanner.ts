@@ -85,6 +85,7 @@ export async function startReferenceScanner(options: ReferenceScannerOptions = {
   const registrations = new Map<string, Registration>()
   const hooks: Recorded[] = []
   const deleted: string[] = []
+  const userAgents = new Set<string>()
   let n = 0
 
   function register(req: RegistrationRequest): Registration {
@@ -156,6 +157,7 @@ export async function startReferenceScanner(options: ReferenceScannerOptions = {
     await new Promise<void>((resolve) => server.listen(options.path, resolve))
   } else {
     const handler: http.RequestListener = async (req, res) => {
+      if (req.headers['user-agent'] !== undefined) userAgents.add(req.headers['user-agent'])
       const chunks: Buffer[] = []
       for await (const c of req) chunks.push(c as Buffer)
       const body = Buffer.concat(chunks).toString()
@@ -250,6 +252,8 @@ export async function startReferenceScanner(options: ReferenceScannerOptions = {
     registrations,
     hooks,
     deleted,
+    /** The User-Agent of every HTTP request. */
+    userAgents,
     /** Ends a registration, as an expiry or a scanner restart does: its hooks get 404. */
     forget: (id: string) => registrations.delete(id),
     close: async () => {

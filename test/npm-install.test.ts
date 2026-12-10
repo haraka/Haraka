@@ -174,14 +174,24 @@ function get(port: number, pathname: string, ca: string): Promise<{ readonly sta
   })
 }
 
-/** The SMTP greeting of the server on `port`. */
-function greeting(port: number): Promise<string> {
+/** The replies of the server on `port`: its greeting, then one per command, each sent after the previous reply. */
+function converse(port: number, commands: readonly string[]): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const socket = net.connect(port, '127.0.0.1')
+    const replies: string[] = []
+    let reply = ''
     socket.setEncoding('utf8')
-    socket.once('data', (line: string) => {
-      socket.destroy()
-      resolve(line)
+    socket.on('data', (chunk: string) => {
+      reply += chunk
+      // RFC 5321 §4.2.1: the last line of a reply has a space after its code
+      if (!/(^|\n)\d{3} [^\n]*\n$/.test(reply)) return
+      replies.push(reply)
+      reply = ''
+      const next = commands[replies.length - 1]
+      if (next === undefined) {
+        socket.destroy()
+        resolve(replies)
+      } else socket.write(`${next}\r\n`)
     })
     socket.once('error', reject)
   })
@@ -210,13 +220,17 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.match((await haraka('auth', '-c', 'q', 'user', 'list')).out, /^admin@example\.test\t/)
   }
 
-  /** Starts the installed server on the install `root`, every listener on port 0; resolves with the port `ready` names. */
+  /**
+   * Starts the installed server on the install `root`, every listener in the `inis` files on port 0; resolves with the
+   * port `ready` names.
+   */
   async function serve(
     bin: string,
     root: string,
     ready: RegExp,
+    inis = '*.ini',
   ): Promise<{ readonly port: number; readonly stop: () => Promise<void> }> {
-    for (const file of fs.globSync(path.join(root, 'config', '*.ini'))) {
+    for (const file of fs.globSync(path.join(root, 'config', inis))) {
       fs.writeFileSync(
         file,
         fs.readFileSync(file, 'utf8').replace(/^(port=|\w+=127\.0\.0\.1:)\d+$/gm, (_, key) => `${key}0`),
@@ -276,19 +290,34 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
       assert.ok(packed.get(ui)?.files.includes('ui-dist/index.html'), `${ui} ships its built app`)
   })
 
-  it('haraka alone: the MTA serves SMTP from dist/; a suite command names haraka-suite', async () => {
+  it('haraka alone: haraka -i writes an install that runs an npm v3 plugin from dist/; a suite command names haraka-suite', async () => {
     assert.equal((await global('mta', haraka)).code, 0)
     assert.deepEqual(fs.readdirSync(path.join(work, 'mta', 'bin')), ['haraka'])
+    assert.equal(
+      (await bin('mta', 'haraka', work, '--version')).out,
+      `haraka ${packed.get('haraka')?.manifest.version}\n`,
+    )
     assert.doesNotMatch((await bin('mta', 'haraka', work, '--help')).out, /quickstart/)
     const auth = await bin('mta', 'haraka', work, 'auth')
     assert.equal(auth.code, 2)
     assert.match(auth.out, /^haraka auth is a haraka-suite command: install haraka-suite/)
-    const root = fs.mkdtempSync(path.join(work, 'mta-'))
-    fs.mkdirSync(path.join(root, 'config'))
-    fs.writeFileSync(path.join(root, 'config', 'smtp.ini'), '[main]\nlisten=127.0.0.1:0\n')
-    const server = await serve(path.join(work, 'mta', 'bin', 'haraka'), root, /listening: smtp=127\.0\.0\.1:(\d+)/)
+    const root = path.join(work, 'mta-install')
+    const missing = await bin('mta', 'haraka', work, '-c', root)
+    assert.equal(missing.code, 1)
+    assert.match(missing.out, new RegExp(`\\(haraka -i ${root} writes one\\)`))
+    assert.equal((await bin('mta', 'haraka', work, '-i', root)).code, 0)
+    // relayed mail: the plugin's relay_acl_allow makes the session relaying
+    assert.equal((await install(root, 'haraka-plugin-relay@1.0.3')).code, 0)
+    fs.appendFileSync(path.join(root, 'config', 'plugins'), 'relay\n')
+    fs.writeFileSync(path.join(root, 'config', 'relay_acl_allow'), '127.0.0.1/32\n')
+    const server = await serve(path.join(work, 'mta', 'bin', 'haraka'), root, /listening: smtp=\S+:(\d+)/, 'smtp.ini')
     try {
-      assert.match(await greeting(server.port), /^220 /)
+      const replies = await converse(server.port, ['EHLO client.test', 'MAIL FROM:<>', 'RCPT TO:<rcpt@example.org>'])
+      assert.deepEqual(
+        replies.map((r) => r.slice(0, 4)),
+        ['220 ', '250-', '250 ', '250 '],
+        replies.join(''),
+      )
     } finally {
       await server.stop()
     }
@@ -299,6 +328,10 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.deepEqual(fs.readdirSync(path.join(work, 'suite', 'bin')), ['haraka-suite'])
     const cwd = fs.mkdtempSync(path.join(work, 'run-'))
     await suiteWorks('haraka-suite', (...args) => bin('suite', 'haraka-suite', cwd, ...args))
+    assert.match(
+      (await bin('suite', 'haraka-suite', cwd, '-c', 'nowhere')).out,
+      / or haraka quickstart <domain> writes one\)/,
+    )
     const root = path.join(cwd, 'q')
     const server = await serve(path.join(work, 'suite', 'bin', 'haraka-suite'), root, /http listening on [^\s:]+:(\d+)/)
     try {
