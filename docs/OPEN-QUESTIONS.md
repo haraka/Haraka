@@ -5,6 +5,17 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 "Matt" is the v4 owner; "Matt Simerson" maintains the haraka org on GitHub and npm.
 
+## Open
+
+### Inbound mail no queue hook takes, without a deliver service
+
+v4 sends it to outbound when no recipient is in a local domain, and answers 451 otherwise. v3's haraka/Haraka#3716
+added the same rule but its merged version dropped it (commit d1124ec, "remove fallback"): v3 answers 451 to all such
+mail.
+
+- Options: keep v4's rule (an all-remote message accepted by a plugin's `rcpt` OK is delivered); answer 451 as v3.
+- Decides: Matt.
+
 ## Deferred
 
 Parked by Matt; not needed for 4.0.
