@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(legacy): v3 auth plugins answer AUTH again
 - fix(smtp): dot-stuff a line that starts with NUL
 - fix(deps): mailauth 8.2.1, fast-xml-parser 5.12.1
 - feat: core reads config/host_list, regexes too
