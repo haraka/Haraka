@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@haraka/testing": "*",
-    "mailauth": "^8.1.0"
+    "mailauth": "^8.2.1"
   },
   "files": [
     "dist"

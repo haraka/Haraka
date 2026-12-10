@@ -29,7 +29,7 @@
     "@haraka/core": "*",
     "@haraka/queue": "*",
     "@haraka/smtp": "*",
-    "mailauth": "8.1.0"
+    "mailauth": "8.2.1"
   },
   "devDependencies": {
     "@haraka/deliver": "*",
