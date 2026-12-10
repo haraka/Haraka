@@ -1622,6 +1622,8 @@ td.value {
 
 /* DNS status: the banner on every page, the nav badge, the highlighted check */
 .dns-banner {
+  /* a message can carry a DKIM key: base64 has no break points, and `anywhere` also lets the banner shrink */
+  overflow-wrap: anywhere;
   margin: 0 0 16px;
   padding: 12px 16px;
   border-radius: var(--radius-md);
