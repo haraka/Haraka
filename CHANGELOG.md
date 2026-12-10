@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(outbound): relay takes any get_mx answer #3721
+- change(smtp_forward, smtp_bridge): use route #3721
 - BREAKING: 501 to a HELO that isn't a host or IP #3717
 - BREAKING: AUTH requires TLS from private IPs #3718
 - fix(auth_proxy): only a 235 reply authenticates #3715

@@ -20,7 +20,6 @@ The configuration of this plugin is simple:
     host=localhost
     #port=
     #auth_type=
-    #priority=10
 
 - host: the host where you will be authenticating and posting,
   for example `smtp.host.tld`. This is the only setting required.
@@ -29,4 +28,3 @@ If needed you can also set
 
 - port: default to empty and Haraka will use 25.
 - auth_type: default to empty and Haraka will try to pick an appropriate method.
-- priority: default to 10.

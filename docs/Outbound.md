@@ -99,7 +99,7 @@ Called on every delivery attempt, before `get_mx`, with where the mail is going.
 | --- | --- |
 | `domain` | The domain whose MX is looked up. Starts as `hmail.todo.domain`. |
 | `transport` | `smtp`, or `lmtp` to speak LMTP to every host. |
-| `relay` | `null`, or the host to deliver to: `{ host, port }` or `{ path }` for a socket. |
+| `relay` | `null`, or the host to deliver to: `{ host, port }` or `{ path }` for a socket, plus any of the MX options `auth_type`, `auth_user`, `auth_pass`, `bind`, `bind_helo` and `tls`. A plugin may also answer with anything `get_mx` accepts: a URL such as `lmtp://user:pass@host:port`, `host:port`, or an MX. |
 
 The arguments to next may be any of:
 

@@ -34,7 +34,7 @@ exports.register = function () {
     }
 
     // may specify more specific [per-domain] outbound routes
-    this.register_hook('get_mx', 'get_mx')
+    this.register_hook('route', 'route')
 }
 
 exports.load_smtp_forward_ini = function () {
@@ -379,7 +379,18 @@ exports.get_mx_next_hop = (next_hop) => {
     return mx
 }
 
-exports.get_mx = function (next, hmail, domain) {
+exports.route = function (next, hmail, route) {
+    this.find_mx(
+        (rc, mx) => {
+            if (rc !== OK) return next()
+            next(OK, { relay: mx })
+        },
+        hmail,
+        route.domain,
+    )
+}
+
+exports.find_mx = function (next, hmail, domain) {
     const qw = hmail.todo.notes.get('queue.wants')
     if (qw && !['smtp_forward', 'outbound'].includes(qw)) return next()
 
