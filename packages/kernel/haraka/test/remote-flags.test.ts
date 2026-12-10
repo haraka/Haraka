@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { remoteState } from '../src/smtp/state.ts'
+import { remoteState, SmtpSession } from '../src/smtp/state.ts'
 
 // v3.4.2 connection.js set('remote.ip'): is_local from net_utils.is_local_ip, is_private from is_private_ip or is_local.
 // is_local_ip is also true for this host's interface addresses (macOS binds fe80::1 to lo0), so none is listed here.
@@ -41,4 +41,27 @@ describe('remote is_local / is_private (v3 parity)', () => {
       assert.equal(r.every_hop_local, local)
     })
   }
+})
+
+describe('GHSA-6v9h-wrxr-mxvm: a PROXY header cannot make a remote client local', () => {
+  const session = (proxyIp: string, clientIp: string) =>
+    new SmtpSession('S' as never, {
+      protocol: 'smtp',
+      listener: { name: 'mx' } as never,
+      remote: { ip: clientIp, port: 40000 },
+      local: { ip: '127.0.0.1', port: 25, host: 'mx.test' },
+      proxy: { proxyIp, proxyPort: 1 } as never,
+      tls: null,
+      scope: {} as never,
+      host: {} as never,
+      server: {},
+    })
+
+  it('every hop must be local: the proxy and the client it names', () => {
+    const spoofed = session('198.51.100.1', '127.0.0.1')
+    assert.equal(spoofed.remote.isLocal, true)
+    assert.equal(spoofed.remote.everyHopLocal, false)
+    assert.equal(session('127.0.0.1', '198.51.100.1').remote.everyHopLocal, false)
+    assert.equal(session('127.0.0.1', '127.0.0.1').remote.everyHopLocal, true)
+  })
 })
