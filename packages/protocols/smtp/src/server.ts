@@ -7,6 +7,8 @@ export type SmtpProtocolError =
   | 'line-too-long'
   /** A bare LF or bare CR outside DATA, or inside DATA when `bareLineEndings: 'reject'` (SMTP smuggling defence). */
   | 'bare-line-ending'
+  /** A NUL in a DATA line (SMTP smuggling defence; BDAT may carry NUL). */
+  | 'nul-in-data'
   | 'syntax'
   | 'bad-sequence'
   /** Client sent before the banner or before a non-pipelinable reply (early talker). */

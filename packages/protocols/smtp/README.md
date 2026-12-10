@@ -16,7 +16,8 @@ engine. Sockets come from `@haraka/wire`.
   a MAIL parameter named for an offered keyword without a rule (a v3 plugin's own capability) is accepted.
 - DATA path: per-chunk dot-unstuffing, size limit (`message-too-large`), body passed on as subarrays of the input.
 - Smuggling defences: bare LF/CR in commands → 500; in DATA `reject` (451 and close) or `normalise` (to CRLF, a CR run
-  before LF as one line end; the end marker must be a real CRLF.CRLF); lines pipelined after end-of-DATA get 503 each (8192 bytes closes); plaintext
+  before LF as one line end; the end marker must be a real CRLF.CRLF); a NUL in DATA → 554 and close (BDAT
+  may carry NUL); lines pipelined after end-of-DATA get 503 each (8192 bytes closes); plaintext
   pipelined after STARTTLS is discarded; a TLS ClientHello on a plaintext port gets 501 and a close.
 - Client engine (`createClientEngine`): greeting, EHLO, pipelined MAIL/RCPT groups, DATA dot-stuffing (bare CR/LF
   becomes CRLF), BDAT framing, LMTP replies, SASL steps, STARTTLS, reuse via RSET.
