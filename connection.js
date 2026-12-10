@@ -1852,6 +1852,17 @@ class Connection {
             return
         }
 
+        // A peer that drops NULs reads <NUL>.<CRLF> as end-of-DATA, while Haraka forwards
+        // it unstuffed as content (SMTP smuggling). NUL is legal only with BINARYMIME,
+        // which needs BDAT. RFC 5322 §2.3, RFC 6152, RFC 3030.
+        if (line.includes(0x00)) {
+            this.lognotice('Client sent NUL inside DATA')
+            this.respond(554, 'NUL not allowed in message content', () => {
+                this.disconnect()
+            })
+            return
+        }
+
         // Stop accumulating data as we're going to reject at dot.
         if (cfg.max.bytes && this.transaction.data_bytes > cfg.max.bytes) {
             return
