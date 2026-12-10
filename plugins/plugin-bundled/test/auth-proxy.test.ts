@@ -129,6 +129,7 @@ describe('auth/auth_bridge', () => {
 async function refusingPeer(
   starttls: string,
   auth = '235 2.7.0 ok',
+  ehlo = '250-refusing.test\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n',
 ): Promise<{ port: number; lines: string[]; close(): Promise<void> }> {
   const lines: string[] = []
   const server = net.createServer((s) => {
@@ -140,7 +141,7 @@ async function refusingPeer(
         const line = buf.slice(0, nl)
         buf = buf.slice(nl + 2)
         lines.push(line)
-        if (/^EHLO/i.test(line)) s.write('250-refusing.test\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n')
+        if (/^EHLO/i.test(line)) s.write(ehlo)
         else if (line === 'STARTTLS') s.write(`${starttls}\r\n`)
         else if (/^AUTH/.test(line)) s.write(`${auth}\r\n`)
         else if (line === 'QUIT') s.end('221 bye\r\n')
@@ -186,7 +187,7 @@ describe('auth_proxy tls= (credentials only over TLS)', () => {
 
   // v3 #3715: only a 235 reply authenticates
   for (const reply of ['250 ok', '200 fine', '199 hmm', '635 2.7.0 nonstandard']) {
-    it(`refuses the login when the backend answers AUTH with ${reply}`, async () => {
+    it(`GHSA-qgjx-8j4m-3h4h: refuses the login when the backend answers AUTH with ${reply}`, async () => {
       const peer = await refusingPeer('454 4.7.0 TLS not available', reply)
       try {
         assert.equal(await proxyAuth([`127.0.0.1:${peer.port}`], 'u', 'p', log, 'none'), false)
@@ -199,6 +200,21 @@ describe('auth_proxy tls= (credentials only over TLS)', () => {
       }
     })
   }
+
+  it('GHSA-38fg-fv8x-3f8p: STARTTLS comes first when the backend lists AUTH first or starttls in lower case', async () => {
+    const peer = await refusingPeer(
+      '454 4.7.0 TLS not available',
+      '235 2.7.0 ok',
+      '250-p\r\n250-AUTH PLAIN\r\n250 starttls\r\n',
+    )
+    try {
+      assert.equal(await proxyAuth([`127.0.0.1:${peer.port}`], 'u', 'p', log, 'opportunistic'), false)
+      assert.ok(peer.lines.includes('STARTTLS'))
+      assert.ok(!peer.lines.some((l) => l.startsWith('AUTH')), 'no AUTH in cleartext')
+    } finally {
+      await peer.close()
+    }
+  })
 
   it('reads tls=, then the deprecated enable_tls, else verified', () => {
     assert.equal(tlsMode(), 'verified')

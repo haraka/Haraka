@@ -138,7 +138,7 @@ describe('status', () => {
     }
   })
 
-  it('refuses STATUS when a remote XCLIENT peer claims 127.0.0.1, or after any remote hop (#3652)', async () => {
+  it('GHSA-gfj2-rhq9-g3r7, GHSA-vrcq-84rr-9hg3: refuses STATUS when a remote XCLIENT peer claims 127.0.0.1, or after any remote hop', async () => {
     const s = await serve(['status'], { 'xclient.hosts': '198.51.100.1\n192.0.2.7\n127.0.0.1\n' })
     try {
       // Remote XCLIENT relay (198.51.100.1) claiming local client 127.0.0.1
@@ -156,6 +156,9 @@ describe('status', () => {
       assert.doesNotMatch(await readText(remote), /\n250[- ]STATUS/)
       remote.write('STATUS QUEUE LIST\r\n')
       assert.equal(await readText(remote), '550 5.7.1 STATUS not allowed remotely')
+      // GHSA-6v9h-wrxr-mxvm: v4 has no INTERNALCMD
+      remote.write('INTERNALCMD performShutdown\r\n')
+      assert.equal(await readText(remote), '500 5.5.1 Unrecognized command')
       await remote.end()
 
       // Local peer (127.0.0.1) -> remote hop -> back to 127.0.0.1: sticky-false
@@ -178,7 +181,7 @@ describe('status', () => {
     }
   })
 
-  it('rejects path traversal ids in QUEUE DISCARD and QUEUE PUSH before touching the queue store (#3640)', async () => {
+  it('GHSA-p6r2-mcj6-x237: rejects path traversal ids in QUEUE DISCARD and QUEUE PUSH before touching the queue store', async () => {
     let called = false
     const fakeQueue = {
       remove: async () => {

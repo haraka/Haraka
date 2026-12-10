@@ -6,6 +6,7 @@ import { type HeaderChange, Headers } from './headers.ts'
 const CR = 0x0d
 const LF = 0x0a
 const DOT = 0x2e
+const NUL = 0x00
 /** v3 `headers.max_lines` × a generous line: a header block longer than this is treated as body. */
 const MAX_HEADER_BYTES = 1 << 20
 
@@ -416,7 +417,8 @@ class Transform {
         lineStart = true
         continue
       }
-      if (lineStart && b === DOT && stuff) out[w++] = DOT
+      // A next hop that drops NULs would read <NUL>.<CRLF> as the end of DATA; one that does not drops the added dot
+      if (lineStart && (b === DOT || b === NUL) && stuff) out[w++] = DOT
       lineStart = false
       out[w++] = b
     }

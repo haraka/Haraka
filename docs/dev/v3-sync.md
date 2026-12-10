@@ -75,3 +75,39 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3718](https://github.com/haraka/Haraka/pull/3718) | ported | sasl/src/sasl/service.ts (no mechanism before TLS for SMTP, IMAP, POP3, ManageSieve unless auth.ini plaintext_without_tls), smtp/src/server-engine.ts (530 to AUTH before STARTTLS, 503 to STARTTLS after AUTH); v3-to-v4.md |
 | [#3719](https://github.com/haraka/Haraka/pull/3719) | other sync | in_host_list regexes |
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Not ported: plain ES-module plugin files (no server loads one) |
+
+## Security advisories
+
+haraka/Haraka security advisories, published and closed, checked against v4 on 2026-12-10. Duplicates share a row. Each
+test runs the advisory's attack and its name starts with the GHSA id; test paths outside `test/` are under
+`packages/<group>/` or `plugins/`.
+
+| GHSA | v4 status | Test |
+| --- | --- | --- |
+| GHSA-7f3g-8c85-p3cr | tested | test/security/advisories.test.ts: a HELO or rDNS name cannot close the comment of the Received field |
+| GHSA-m54g-2g8g-m4f3 | tested | kernel/haraka/test/session.test.ts: refuses STARTTLS after AUTH |
+| GHSA-qgjx-8j4m-3h4h | tested | plugin-bundled/test/auth-proxy.test.ts: refuses the login when the backend answers AUTH with … |
+| GHSA-6xqg-c3h3-vj87, GHSA-cvj5-6xg5-55gj | tested | kernel/haraka/test/edges2.test.ts: PROXY v1 from a trusted proxy gives the session the real client, once |
+| GHSA-9vp7-mw5c-4g2q | tested | kernel/haraka/test/smtp.test.ts: MAIL FROM needs a domain; `RCPT TO:<postmaster>` does not |
+| GHSA-h88r-r3rg-mvvr | tested | plugin-bundled/test/smtp-proxy.test.ts: releases the downstream connection when the transaction resets without RSET |
+| GHSA-pp46-jj2r-3rqf | tested | outbound/test/transport.test.ts: delivers to recipients accepted with 251 or 252 |
+| GHSA-g5rr-3jv6-cjvv | tested | test/security/advisories.test.ts: a DATA line `.<CR><CR><LF>` neither ends DATA nor reaches the next hop |
+| GHSA-jf33-q6fh-xr2g | tested (native port; the v3 copy is not shipped) | plugin-bundled/test/vpopmaild.test.ts: never writes a credential with a control character or a space in the login to vpopmaild |
+| GHSA-5qcg-jg6h-833g | tested | test/security/advisories.test.ts: a client that pipelines RSET and never reads stops being read; smtp/test/wire.test.ts: stops reading pipelined commands at the read high-water mark … |
+| GHSA-gv98-v566-q8jf | tested | outbound/test/transport.test.ts: an MX whose only AAAA maps a loopback IPv4 is this host |
+| GHSA-f5h8-5vvh-r42w | tested | wire/test/driver.test.ts: normalises mapped IPv4 and keys zoned IPv6 |
+| GHSA-38fg-fv8x-3f8p | tested | plugin-bundled/test/auth-proxy.test.ts: STARTTLS comes first when the backend lists AUTH first or starttls in lower case |
+| GHSA-rw6j-4mj6-vq6p | n/a: the flaw is in haraka-plugin-relay (fixed in 1.0.3), which v4 does not ship |  |
+| GHSA-25q4-g995-m7rm | tested | plugin-bundled/test/smtp-forward.test.ts: passes downstream refusals back: … an unreachable host as 451 at once |
+| GHSA-gfj2-rhq9-g3r7, GHSA-vrcq-84rr-9hg3, GHSA-wpv6-2p8j-68r2 | tested | plugin-bundled/test/bundled.test.ts: refuses STATUS when a remote XCLIENT peer claims 127.0.0.1, or after any remote hop |
+| GHSA-6v9h-wrxr-mxvm, GHSA-3j23-9mj7-688j, GHSA-728m-9ffj-fcx6 | tested (INTERNALCMD is removed: 500) | kernel/haraka/test/remote-flags.test.ts: a PROXY header cannot make a remote client local; the bundled.test.ts STATUS test above |
+| GHSA-m346-w4v7-3x26 | tested | plugin-bundled/test/flat-file.test.ts: a failed AUTH username adds no Authentication-Results clause |
+| GHSA-p6r2-mcj6-x237 | tested | plugin-bundled/test/bundled.test.ts: rejects path traversal ids in QUEUE DISCARD and QUEUE PUSH … |
+| GHSA-wp53-9j28-p35v | tested | test/security/advisories.test.ts: a client gone right after the TLS handshake leaves the server up |
+| GHSA-rp4q-8m6x-c43c | tested | test/security/advisories.test.ts: a stuffed dot line in the header section reaches the next hop stuffed |
+| GHSA-xf4w-8v5p-24pc | tested | plugin-bundled/test/flat-file.test.ts: an Object.prototype member is no account, whatever its known password |
+| GHSA-4gxg-q43p-hfr2 | tested | test/security/advisories.test.ts: a Message-ID cannot add a line to the text log |
+| GHSA-m7qc-jh7w-42vc, GHSA-q5mf-gw94-w83x | tested | outbound/test/dsn.test.ts: keeps CR and LF from a remote reply out of the report headers |
+| GHSA-6f4j-gpc2-6p2g | tested | test/security/advisories.test.ts: RFC 2231 parameters parse in linear time |
+| GHSA-xph3-r2jf-4vp3 | tested | test/security/advisories.test.ts: a `__proto__` header field is a header like any other |
+| GHSA-55c8-h7h9-mw83 | fixed in dd3a4830: a line starting with NUL is dot-stuffed | test/security/advisories.test.ts: no bare CR/LF dot sequence ends DATA here or at the next hop |

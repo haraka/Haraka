@@ -100,7 +100,7 @@ describe('auth/auth_vpopmaild', () => {
     bad.close()
   })
 
-  it('never writes a credential with a control character or a space in the login to vpopmaild', async () => {
+  it('GHSA-jf33-q6fh-xr2g: never writes a credential with a control character or a space in the login to vpopmaild', async () => {
     const target = { host: '127.0.0.1', port: portOf(main) }
     main.received.length = 0
     for (const [user, pass] of [

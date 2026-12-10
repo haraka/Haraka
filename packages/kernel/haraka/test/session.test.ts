@@ -205,7 +205,7 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
   })
 
   // v3 #3718: RFC 3207 §4.2 would discard the login, so TLS cannot start after one
-  it('refuses STARTTLS after AUTH', async () => {
+  it('GHSA-m54g-2g8g-m4f3: refuses STARTTLS after AUTH', async () => {
     const c = await Client.connect(s.port)
     await c.read()
     await c.send('EHLO c.test')

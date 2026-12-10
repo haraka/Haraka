@@ -99,7 +99,7 @@ describe('queue/smtp_proxy', () => {
     }
   })
 
-  it('releases the downstream connection when the transaction resets without RSET (v3 #3693)', async () => {
+  it('GHSA-h88r-r3rg-mvvr: releases the downstream connection when the transaction resets without RSET', async () => {
     fs.writeFileSync(
       path.join(root, 'plugins', 'deny_late.js'),
       "exports.hook_mail = function (next, connection, params) { next(params[0].user === 'late' ? DENY : CONT) }\n",

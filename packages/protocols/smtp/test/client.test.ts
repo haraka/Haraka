@@ -408,6 +408,8 @@ describe('client body framing', () => {
     assert.equal(await run('a\r', 'b'), 'a\r\nb\r\n.\r\n')
     assert.equal(await run('a\r\n', '.', 'b\r\n'), 'a\r\n..b\r\n.\r\n')
     assert.equal(await run('smuggle\n.\r\nMAIL FROM:<x>\r\n'), 'smuggle\r\n..\r\nMAIL FROM:<x>\r\n.\r\n')
+    // GHSA-55c8-h7h9-mw83: a NUL-stripping next hop must not see a lone dot
+    assert.equal(await run('a\r\n\0.\r\nMAIL FROM:<x>\r\n'), 'a\r\n.\0.\r\nMAIL FROM:<x>\r\n.\r\n')
   })
 
   it('frames BDAT and tells the engine about each chunk', async () => {

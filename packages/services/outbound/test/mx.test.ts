@@ -168,10 +168,10 @@ describe('resolveHost', () => {
     for (const ip of ['192.0.2.1', '2001:db8::1', '10.0.0.1']) assert.ok(!isLocalAddress(ip), ip)
   })
 
-  it('knows its own addresses: local ones and those on an interface', () => {
+  it('GHSA-gv98-v566-q8jf: knows its own addresses, local, on an interface, or IPv4-mapped', () => {
     const nic = (address: string) => ({ address, family: 'IPv4', internal: false }) as never
     const interfaces = { eth0: [nic('192.0.2.25'), nic('2001:DB8::25')], down: undefined }
-    for (const ip of ['127.0.0.1', '192.0.2.25', '::ffff:192.0.2.25', '2001:db8::25']) {
+    for (const ip of ['127.0.0.1', '192.0.2.25', '::ffff:192.0.2.25', '::ffff:c000:219', '2001:db8::25']) {
       assert.ok(isSelfAddress(ip, interfaces), ip)
     }
     assert.ok(!isSelfAddress('192.0.2.26', interfaces))

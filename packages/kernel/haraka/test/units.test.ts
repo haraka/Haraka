@@ -156,6 +156,15 @@ describe('message body', () => {
     assert.equal(await text(b.stream({ skipHeaders: true, lineEndings: 'lf' })), 'a\r.\nMAIL FROM:<f@x>\n.\r\nb\r')
   })
 
+  // GHSA-55c8-h7h9-mw83: a next hop that drops NULs would read <NUL>.<CRLF> as the end of DATA
+  it('dot-stuffs a line that starts with NUL', async () => {
+    const b = bodyOf('\r\na\r\n\0.\r\nMAIL FROM:<f@x>\r\n')
+    assert.equal(
+      await text(b.stream({ skipHeaders: true, dotStuffed: true, endingDot: true })),
+      'a\r\n.\0.\r\nMAIL FROM:<f@x>\r\n.\r\n',
+    )
+  })
+
   it('accepts \r\r\n and \r\r\r\n as header/body separator (sSMTP / PHP 8 mail(), #3649)', async () => {
     for (const sep of ['\r\r\n', '\r\r\r\n']) {
       const b = bodyOf('Subject: test\r\nTo: a@b.com\r\n', sep, 'Para one.\r\r\n')
