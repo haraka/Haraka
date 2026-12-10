@@ -29,6 +29,7 @@
     "outbound/",
     "plugins/",
     "connection.js",
+    "domains.mjs",
     "haraka.js",
     "line_socket.js",
     "logger.js",
