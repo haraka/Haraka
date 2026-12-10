@@ -33,8 +33,8 @@ before(async () => {
       },
       http: { main: { host: '127.0.0.1', port: 0 } },
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
-      imap: { listener: { imap: '127.0.0.1:0' } },
-      pop3: { listener: { pop3: '127.0.0.1:0' } },
+      imap: { listener: { imap: '127.0.0.1:0', imaps: '127.0.0.1:0' } },
+      pop3: { listener: { pop3: '127.0.0.1:0', pop3s: '127.0.0.1:0' } },
       auth: {
         main: { scrypt_cost: 10, scram_iterations: 4096 },
         directory: { path: path.join(tmp, 'directory.sqlite') },
