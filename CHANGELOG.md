@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(smtp): refuse NUL in DATA (SMTP smuggling)
 ### [4.0.0-alpha.1] - 2026-12-10
 
 - fix(haraka): --version prints the installed version
