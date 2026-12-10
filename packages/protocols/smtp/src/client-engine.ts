@@ -10,6 +10,7 @@ type Expect = SmtpCommand['verb'] | 'GREETING' | 'DATA-END' | 'AUTH-STEP'
 const LF = 0x0a
 const CR = 0x0d
 const DOT = 0x2e
+const NUL = 0x00
 const EMPTY = Buffer.alloc(0)
 const NL = Buffer.from('\n')
 const CRLF = Buffer.from('\r\n')
@@ -75,7 +76,8 @@ export function parseCapabilities(reply: Reply): PeerCapabilities {
 
 /**
  * Dot-stuffs a message for DATA (RFC 5321 §4.5.2) and appends the terminator. Bare CR and bare LF become CRLF, so a
- * relayed message can never carry a smuggled `<LF>.<CRLF>` to the next hop.
+ * relayed message can never carry a smuggled `<LF>.<CRLF>` to the next hop. A line starting with NUL is stuffed too:
+ * a next hop that drops NULs would read `<NUL>.<CRLF>` as the end of DATA, and one that does not drops the added dot.
  */
 export function dotStuffer(): TransformStream<Uint8Array, Uint8Array> {
   let lineStart = true
@@ -98,7 +100,7 @@ export function dotStuffer(): TransformStream<Uint8Array, Uint8Array> {
       while (i < len) {
         if (lineStart) {
           lineStart = false
-          if (b[i] === DOT) {
+          if (b[i] === DOT || b[i] === NUL) {
             flush(i)
             controller.enqueue(DOT_BUF)
             seg = i
