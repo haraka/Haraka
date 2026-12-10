@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- docs(deck): release, v3 sync, security, screenshots
 ### [4.0.0-alpha.0] - 2026-12-10
 
 First prerelease of Haraka v4.
