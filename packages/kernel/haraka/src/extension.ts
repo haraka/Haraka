@@ -12,6 +12,8 @@ export type CliCommand = (args: readonly string[], io: CliIo) => Promise<number>
  */
 export interface HarakaExtension {
   readonly name: string
+  /** Printed by `haraka --version` after haraka's own. */
+  readonly version?: string
   /** Hook-table entries of the hooks its services fire. */
   readonly hooks?: Readonly<Record<string, HookInfo<never>>>
   /** Built-in plugins by config/plugins name; each is imported only when config/plugins names it. */

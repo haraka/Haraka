@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { bundledPluginsDir, renameV3Plugins } from '@haraka/legacy'
@@ -66,6 +67,9 @@ export function configDir(dir: string): string {
   const nested = path.join(dir, 'config')
   return fs.existsSync(nested) ? nested : dir
 }
+
+// ../package.json from src/ in the workspace and from dist/ in the published package
+const VERSION: string = (createRequire(import.meta.url)('../package.json') as { version: string }).version
 
 const quietLog = (): Logger => createLogger({ sinks: [], level: 'emerg' }, { scope: 'config' })
 
@@ -291,7 +295,8 @@ export async function main(
   })
   const dir = configDir(path.resolve(values.config ?? '.'))
   if (values.version) {
-    io.out('haraka 4.0.0-dev.0\n')
+    io.out(`haraka ${VERSION}\n`)
+    for (const e of extensions) if (e.version) io.out(`${e.name} ${e.version}\n`)
     return 0
   }
   if (values.help) {

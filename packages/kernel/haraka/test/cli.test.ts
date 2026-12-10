@@ -11,6 +11,7 @@ import { SUITE_COMMANDS } from '../src/extension.ts'
 import { supervise, WORKER_READY, WORKER_SEMI_SPACE_MB, workerExecArgv } from '../src/supervisor.ts'
 import { Client } from './support.ts'
 
+const versionOf = (dir: string): string => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
 const work = path.join(import.meta.dirname, '..', '..', '..', '..', '.work')
 const lines: string[] = []
 const log = createLogger({ sinks: [textSink((l) => void lines.push(l))], level: 'debug' }, { scope: 'boot' })
@@ -85,8 +86,15 @@ describe('the haraka CLI', () => {
 
   it('--version, --help, unknown commands', async () => {
     const a = io()
+    const pkg = path.join(import.meta.dirname, '..')
     assert.equal(await main(['--version'], a.io), 0)
-    assert.match(a.out.join(''), /^haraka 4/)
+    assert.equal(a.out.join(''), `haraka ${versionOf(pkg)}\n`)
+    const withSuite = io()
+    assert.equal(await main(['--version'], withSuite.io, [suite]), 0)
+    assert.equal(
+      withSuite.out.join(''),
+      `haraka ${versionOf(pkg)}\nharaka-suite ${versionOf(path.join(pkg, '..', 'suite'))}\n`,
+    )
     assert.equal(await main(['--help'], a.io), 0)
     assert.match(a.out.join(''), /haraka config check/)
     assert.equal(await main(['frobnicate'], a.io), 2)
@@ -104,7 +112,7 @@ describe('the haraka CLI', () => {
     const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts')
     const run = (...args: string[]) => spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8' })
     const version = run('--version')
-    assert.equal(version.stdout, 'haraka 4.0.0-dev.0\n')
+    assert.equal(version.stdout, `haraka ${versionOf(path.join(import.meta.dirname, '..'))}\n`)
     assert.equal(version.stderr, '')
     assert.match(run('--help').stdout, /^usage:\n {2}haraka -c <dir>/)
     assert.equal(run('config', 'check', '-c', root).stdout, `config OK (${path.join(root, 'config')})\n`)

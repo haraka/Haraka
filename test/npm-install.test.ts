@@ -279,6 +279,10 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
   it('haraka alone: the MTA serves SMTP from dist/; a suite command names haraka-suite', async () => {
     assert.equal((await global('mta', haraka)).code, 0)
     assert.deepEqual(fs.readdirSync(path.join(work, 'mta', 'bin')), ['haraka'])
+    assert.equal(
+      (await bin('mta', 'haraka', work, '--version')).out,
+      `haraka ${packed.get('haraka')?.manifest.version}\n`,
+    )
     assert.doesNotMatch((await bin('mta', 'haraka', work, '--help')).out, /quickstart/)
     const auth = await bin('mta', 'haraka', work, 'auth')
     assert.equal(auth.code, 2)
