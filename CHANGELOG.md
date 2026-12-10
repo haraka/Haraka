@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat: core reads config/host_list, regexes too
+- feat(outbound): v3 route hook on every attempt
+- feat(queue/lmtp): LMTP for host_list domains too
+- fix: relayed local mail goes to outbound sans deliver
+- deprecate: queue.wants, next_hop, using_lmtp
 - fix(outbound): DSN text is 7-bit (us-ascii or QP)
 - fix: HELO, XCLIENT, rDNS must be a host or IP
 - fix(smtp)!: AUTH of any mechanism requires TLS
