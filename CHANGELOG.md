@@ -6,28 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.5.4] - 2026-12-10
 
-#### Added
-
-- relay takes any get_mx answer (#3721)
-- core domain table; outbound route hook (#3716)
-- regexes go in host_list (#3719)
-
-#### Fixed
-
-- refuse NUL in DATA (SMTP smuggling) (#3722)
-- HELO, XCLIENT, rDNS must be a host or IP (#3717)
-- only a 235 reply authenticates (#3715)
-
-#### Other
-
-- dep(dev): use @haraka/test-fixtures 2 (#3720)
-- BREAKING: AUTH requires TLS from private IPs (#3718)
-
-
-- feat(outbound): relay takes any get_mx answer #3721
-- change(smtp_forward, smtp_bridge): use route #3721
 - BREAKING: 501 to a HELO that isn't a host or IP #3717
 - BREAKING: AUTH requires TLS from private IPs #3718
+- fix: refuse NUL in DATA (SMTP smuggling) #3722
 - fix(auth_proxy): only a 235 reply authenticates #3715
 - fix: XCLIENT, rDNS names must be a host or IP #3717
 - fix(tls): 503 to STARTTLS after AUTH #3718
@@ -37,8 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - feat(outbound): route hook, on every delivery attempt
   - feat(queue/lmtp): LMTP for host_list domains too
   - deprecate: queue.wants, queue.next_hop and using_lmtp
+- change(smtp_forward, smtp_bridge): use route #3721
 - dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
-- fix: refuse NUL in DATA (SMTP smuggling) #3722
 
 ### [3.5.3] - 2026-12-08
 
@@ -2146,3 +2127,5 @@ config files.
 [3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
 [3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
+[4.0.0-alpha.0]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.0
+[4.0.0-alpha.1]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.1
