@@ -16,9 +16,19 @@ describe('XCLIENT (Postfix XCLIENT_README)', () => {
     })
   })
 
-  it('strips control characters from client-described values (v3 3.3.3 fix)', () => {
-    assert.deepEqual(parseXclient('NAME=evil+0Dinjected HELO=a+0Ab LOGIN=x+00y'), {
-      attributes: { name: 'evilinjected', helo: 'ab', login: 'xy' },
+  it('strips control characters from LOGIN (v3 3.3.3 fix)', () => {
+    assert.deepEqual(parseXclient('LOGIN=x+00y'), { attributes: { login: 'xy' } })
+  })
+
+  // v3 #3717: NAME and HELO describe the client, so a trusted proxy forwards attacker-chosen text
+  it('drops a NAME or HELO that is not a host name or address', () => {
+    for (const value of ['evil+0Dinjected', 'evil)note-injected(x', 'a+0Ab']) {
+      assert.deepEqual(parseXclient(`ADDR=192.0.2.1 NAME=${value} HELO=${value}`), {
+        attributes: { addr: '192.0.2.1' },
+      })
+    }
+    assert.deepEqual(parseXclient('NAME=client.example.com HELO=[192.0.2.1]'), {
+      attributes: { name: 'client.example.com', helo: '[192.0.2.1]' },
     })
   })
 

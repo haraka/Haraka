@@ -1,3 +1,4 @@
+import { isIP, isIPv6 } from 'node:net'
 import type { EnhancedStatus, EsmtpParams } from '@haraka/core'
 import type { SmtpCommand, SmtpPath } from './commands.ts'
 
@@ -28,6 +29,22 @@ const NON_ASCII = /[^\x20-\x7e]/
 const MECHANISM = /^[A-Za-z0-9_-]{1,20}$/
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const BDAT_ARGS = /^(\d{1,15})(?: +(LAST))? *$/i
+
+const HOST_NAME = /^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i
+// RFC 3696 §2: a TLD is never all-numeric, so 1.2.3 is a malformed IP
+const NUMERIC_TLD = /(?:^|\.)\d+\.?$/
+
+/**
+ * RFC 5321 §4.1.1.1 wants a Domain or an address literal. Underscores, dotless names, bare IPs and untagged IPv6
+ * literals are common in the wild, so they pass too (as in v3). HELO, XCLIENT and rDNS names reach the Received field.
+ */
+export function isHostOrAddress(host: string): boolean {
+  if (isIP(host)) return true
+  const literal = /^\[(?:ipv6:(.+)|(.+))\]$/i.exec(host)
+  if (literal) return literal[1] ? isIPv6(literal[1]) : isIP(literal[2] as string) !== 0
+  if (host.replace(/\.$/, '').length > 253) return false
+  return HOST_NAME.test(host) && !NUMERIC_TLD.test(host)
+}
 
 /**
  * Splits `<path> params` (after `FROM:`/`TO:` and optional spaces, as v3 accepts). The path is in angle brackets, or
@@ -111,7 +128,7 @@ export function parseCommand(line: string): ParsedCommand {
     case 'LHLO': {
       const host = rest.split(' ')[0] as string
       if (host === '') return syntax(`${verb} requires domain/address - see RFC 5321 4.1.1.1`)
-      if (CONTROL.test(host)) return syntax(`${verb} syntax error - see RFC 5321 4.1.1.1`)
+      if (!isHostOrAddress(host)) return syntax(`${verb} syntax error - see RFC 5321 4.1.1.1`)
       return { verb, host }
     }
     case 'MAIL':

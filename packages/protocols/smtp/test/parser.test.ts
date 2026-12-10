@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { parseCommand, parseParams, redact, splitPath } from '../src/index.ts'
+import { isHostOrAddress, parseCommand, parseParams, redact, splitPath } from '../src/index.ts'
 
 const ok = (line: string) => {
   const c = parseCommand(line)
@@ -20,6 +20,8 @@ describe('parseCommand', () => {
     assert.deepEqual(ok('LHLO x'), { verb: 'LHLO', host: 'x' })
     assert.equal(bad('EHLO').code, 501)
     assert.match(bad('HELO bad\rhost').text, /syntax error/)
+    // v3 #3717: the name reaches the Received field, where `)` would close its comment
+    for (const verb of ['HELO', 'EHLO', 'LHLO']) assert.equal(bad(`${verb} evil)NOTE-INJECTED(x`).code, 501)
   })
 
   it('parses MAIL and RCPT paths with params', () => {
@@ -117,5 +119,59 @@ describe('parseCommand', () => {
     assert.deepEqual(splitPath('<a> X'), { path: 'a', rest: ' X' })
     assert.equal(splitPath('<a'), null)
     assert.deepEqual(parseParams('  A=1  B '), { A: '1', B: true })
+  })
+})
+
+// v3 #3717: RFC 5321 §4.1.1.1 wants a Domain or an address literal; the common bare forms pass too
+describe('isHostOrAddress', () => {
+  it('accepts host names, IPs and address literals', () => {
+    for (const host of [
+      'mail.example.com',
+      'mail.example.com.',
+      'localhost',
+      'DESKTOP-AB12',
+      'my_pc.lan',
+      'xn--bcher-kva.example',
+      '192.0.2.5',
+      '2001:db8::1',
+      '[192.0.2.5]',
+      '[IPv6:2001:db8::1]',
+      '[ipv6:2001:db8::1]',
+      '[2001:db8::1]',
+      '123.example',
+      `${'a'.repeat(63)}.example`,
+      `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(61)}`,
+      `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(61)}.`,
+    ]) {
+      assert.equal(isHostOrAddress(host), true, host)
+    }
+  })
+
+  it('refuses anything else', () => {
+    for (const host of [
+      '',
+      'evil)NOTE-INJECTED(x',
+      'mail.example.com([192.0.2.1])(',
+      'evil\r\nX-Injected: yes',
+      'a\\b',
+      'foo@bar',
+      '"x"',
+      '<x>',
+      'a..b',
+      '.example.com',
+      'bücher.example',
+      '[192.0.2.5',
+      '[IPv6:192.0.2.5]',
+      '[tag:content]',
+      '[]',
+      `${'a'.repeat(64)}.example`,
+      `${Array(3).fill('a'.repeat(63)).join('.')}.${'a'.repeat(62)}`,
+      '1.2.3',
+      '999.999.999.999',
+      '123',
+      'host.123',
+    ]) {
+      assert.equal(isHostOrAddress(host), false, host)
+    }
   })
 })

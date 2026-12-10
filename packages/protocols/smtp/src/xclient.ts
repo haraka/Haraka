@@ -1,5 +1,6 @@
 import { isIPv4, isIPv6 } from 'node:net'
 import { decodeXtext } from './dsn.ts'
+import { isHostOrAddress } from './parser.ts'
 
 /** Postfix XCLIENT attributes (XCLIENT_README): what a trusted proxy says about the real client. */
 export interface XclientAttributes {
@@ -33,8 +34,9 @@ const port = (value: string): number | null => {
 
 /**
  * Parses the arguments of `XCLIENT name=value ...`. Values are xtext; `[UNAVAILABLE]` and `[TEMPUNAVAIL]` mean
- * "unknown" and leave the attribute unset. NAME, HELO and LOGIN have control characters removed: they describe the
- * client, so they are attacker-controlled even from a trusted proxy (v3 xclient sanitisation, 3.3.3).
+ * "unknown" and leave the attribute unset. NAME, HELO and LOGIN describe the client, so they are attacker-controlled
+ * even from a trusted proxy: a NAME or HELO that is not a host name or address is dropped, LOGIN loses its control
+ * characters.
  */
 export function parseXclient(rest: string): XclientParse {
   const out: Record<string, string | number> = {}
@@ -69,8 +71,10 @@ export function parseXclient(rest: string): XclientParse {
       }
       case 'NAME':
       case 'HELO':
+        if (isHostOrAddress(raw)) out[key.toLowerCase()] = raw
+        break
       case 'LOGIN':
-        out[key.toLowerCase()] = raw.replace(CONTROL, '')
+        out.login = raw.replace(CONTROL, '')
         break
       default:
         return { error: `unknown attribute ${key}` }
