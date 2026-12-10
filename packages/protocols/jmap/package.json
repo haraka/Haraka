@@ -1,0 +1,47 @@
+{
+  "name": "@haraka/jmap",
+  "version": "4.0.0-dev.0",
+  "description": "JMAP server: core, mail, submission, push, blobs, quotas (RFC 8620, 8621, 8887, 9404, 9425)",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/protocols/jmap"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "@haraka/dav": "*",
+    "@haraka/email-address": "3.1.7",
+    "@haraka/groupware": "*",
+    "@haraka/message-index": "*",
+    "@haraka/queue": "*",
+    "@haraka/sieve": "*",
+    "@haraka/store": "*"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "haraka": "*",
+    "jmap-client-ts": "^1.0.0"
+  },
+  "files": [
+    "dist"
+  ]
+}

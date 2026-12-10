@@ -1,0 +1,44 @@
+{
+  "name": "@haraka/managesieve",
+  "version": "4.0.0-dev.0",
+  "description": "ManageSieve server (RFC 5804): sans-IO engine, session and service",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/protocols/managesieve"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "@haraka/sieve": "*",
+    "@haraka/store": "*",
+    "@haraka/wire": "*",
+    "haraka": "*"
+  },
+  "devDependencies": {
+    "@haraka/message-index": "*",
+    "@haraka/queue": "*",
+    "@haraka/testing": "*"
+  },
+  "files": [
+    "dist"
+  ]
+}

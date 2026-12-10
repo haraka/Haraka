@@ -1,0 +1,13 @@
+# Haraka bounce rules for AT&T (att.net, sbcglobal.net, bellsouth.net, prodigy.net) (MIT, part of @haraka/outbound),
+# written from AT&T's postmaster pages.
+version: 1
+pack: att
+description: AT&T
+sources:
+  - https://www.att.com/support/article/email-support/KM1041729/
+
+rules:
+  - category: reputation
+    match: '(?i)abuse_rbl@abuse-att\.net'
+  - category: dns
+    match: "(?i)Connections not accepted from servers without a valid sender domain"

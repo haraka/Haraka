@@ -1,0 +1,9385 @@
+{
+  "rfc9051:1250": {
+    "tag": "abcd",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1254": {
+    "tag": "efgh",
+    "name": "STARTTLS"
+  },
+  "rfc9051:1257": {
+    "tag": "ijkl",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1281": {
+    "tag": "a002",
+    "name": "NOOP"
+  },
+  "rfc9051:1284": {
+    "tag": "a047",
+    "name": "NOOP"
+  },
+  "rfc9051:1305": {
+    "tag": "A023",
+    "name": "LOGOUT"
+  },
+  "rfc9051:1391": {
+    "tag": "a001",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1394": {
+    "tag": "a002",
+    "name": "STARTTLS"
+  },
+  "rfc9051:1397": {
+    "tag": "a003",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1400": {
+    "tag": "a004",
+    "name": "AUTHENTICATE",
+    "mechanism": "PLAIN",
+    "initialResponse": "dGVzdAB0ZXN0AHRlc3Q="
+  },
+  "rfc9051:1524": {
+    "tag": "A001",
+    "name": "AUTHENTICATE",
+    "mechanism": "GSSAPI",
+    "initialResponse": null
+  },
+  "rfc9051:1546": {
+    "tag": "YDMGCSqGSIb3EgECAgIBAAD/////3LQBHXTpFfZgrejpLlLImP",
+    "name": "X-UNKNOWN",
+    "verb": "WKHBFA2QTEAQAGAG1YYWE=",
+    "args": []
+  },
+  "rfc9051:1556": {
+    "tag": "A01",
+    "name": "STARTTLS"
+  },
+  "rfc9051:1559": {
+    "tag": "A02",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1562": {
+    "tag": "A03",
+    "name": "AUTHENTICATE",
+    "mechanism": "PLAIN",
+    "initialResponse": "dGVzdAB0ZXN0AHRlc3Q="
+  },
+  "rfc9051:1571": {
+    "tag": "C01",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1574": {
+    "tag": "A01",
+    "name": "AUTHENTICATE",
+    "mechanism": "PLAIN",
+    "initialResponse": null
+  },
+  "rfc9051:1588": {
+    "tag": "C01",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1591": {
+    "tag": "A01",
+    "name": "AUTHENTICATE",
+    "mechanism": "EXTERNAL",
+    "initialResponse": "="
+  },
+  "rfc9051:1623": {
+    "tag": "a001",
+    "name": "LOGIN",
+    "username": "SMITH",
+    "password": "SESAME"
+  },
+  "rfc9051:1728": {
+    "tag": "t1",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1731": {
+    "tag": "t2",
+    "name": "ENABLE",
+    "capabilities": ["CONDSTORE", "X-GOOD-IDEA"]
+  },
+  "rfc9051:1734": {
+    "tag": "t3",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:1741": {
+    "tag": "a1",
+    "name": "ENABLE",
+    "capabilities": ["CONDSTORE"]
+  },
+  "rfc9051:1833": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:1844": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:1852": {
+    "tag": "A143",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:1891": {
+    "tag": "A932",
+    "name": "EXAMINE",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:1953": {
+    "tag": "A003",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "owatagusiam/",
+      "raw": {
+        "bytes": "owatagusiam/"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:1955": {
+    "tag": "A004",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "owatagusiam/blurdybloop",
+      "raw": {
+        "bytes": "owatagusiam/blurdybloop"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:1957": {
+    "tag": "A005",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "NonNormalized",
+      "raw": {
+        "bytes": "NonNormalized"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:2027": {
+    "tag": "A682",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2032": {
+    "tag": "A683",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    }
+  },
+  "rfc9051:2034": {
+    "tag": "A684",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc9051:2036": {
+    "tag": "A685",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo/bar",
+      "raw": {
+        "bytes": "foo/bar"
+      }
+    }
+  },
+  "rfc9051:2038": {
+    "tag": "A686",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2041": {
+    "tag": "A687",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc9051:2046": {
+    "tag": "A82",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2051": {
+    "tag": "A83",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    }
+  },
+  "rfc9051:2053": {
+    "tag": "A84",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc9051:2055": {
+    "tag": "A85",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2058": {
+    "tag": "A86",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2134": {
+    "tag": "A682",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2139": {
+    "tag": "A683",
+    "name": "RENAME",
+    "from": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "to": {
+      "name": "sarasoop",
+      "raw": {
+        "bytes": "sarasoop"
+      }
+    }
+  },
+  "rfc9051:2141": {
+    "tag": "A684",
+    "name": "RENAME",
+    "from": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "to": {
+      "name": "zowie",
+      "raw": {
+        "bytes": "zowie"
+      }
+    }
+  },
+  "rfc9051:2143": {
+    "tag": "A685",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2149": {
+    "tag": "Z432",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2153": {
+    "tag": "Z433",
+    "name": "RENAME",
+    "from": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "to": {
+      "name": "old-mail",
+      "raw": {
+        "bytes": "old-mail"
+      }
+    }
+  },
+  "rfc9051:2155": {
+    "tag": "Z434",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2165": {
+    "tag": "1001",
+    "name": "RENAME",
+    "from": {
+      "name": "X",
+      "raw": {
+        "bytes": "X"
+      }
+    },
+    "to": {
+      "name": "Y",
+      "raw": {
+        "bytes": "Y"
+      }
+    }
+  },
+  "rfc9051:2166": {
+    "tag": "1002",
+    "name": "SUBSCRIBE",
+    "mailbox": {
+      "name": "Y",
+      "raw": {
+        "bytes": "Y"
+      }
+    }
+  },
+  "rfc9051:2167": {
+    "tag": "1003",
+    "name": "UNSUBSCRIBE",
+    "mailbox": {
+      "name": "X",
+      "raw": {
+        "bytes": "X"
+      }
+    }
+  },
+  "rfc9051:2200": {
+    "tag": "A002",
+    "name": "SUBSCRIBE",
+    "mailbox": {
+      "name": "#news.comp.mail.mime",
+      "raw": {
+        "bytes": "#news.comp.mail.mime"
+      }
+    }
+  },
+  "rfc9051:2221": {
+    "tag": "A002",
+    "name": "UNSUBSCRIBE",
+    "mailbox": {
+      "name": "#news.comp.mail.mime",
+      "raw": {
+        "bytes": "#news.comp.mail.mime"
+      }
+    }
+  },
+  "rfc9051:2757": {
+    "tag": "A101",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "",
+        "raw": {
+          "bytes": ""
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2760": {
+    "tag": "A102",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "#news.comp.mail.misc",
+      "raw": {
+        "bytes": "#news.comp.mail.misc"
+      }
+    },
+    "patterns": [
+      {
+        "name": "",
+        "raw": {
+          "bytes": ""
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2763": {
+    "tag": "A103",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "/usr/staff/jones",
+      "raw": {
+        "bytes": "/usr/staff/jones"
+      }
+    },
+    "patterns": [
+      {
+        "name": "",
+        "raw": {
+          "bytes": ""
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2766": {
+    "tag": "A202",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "~/Mail/",
+      "raw": {
+        "bytes": "~/Mail/"
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2776": {
+    "tag": "A01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2797": {
+    "tag": "A02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2813": {
+    "tag": "A03",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc9051:2823": {
+    "tag": "A04",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc9051:2839": {
+    "tag": "A05",
+    "name": "LIST",
+    "select": ["REMOTE", "SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2857": {
+    "tag": "A06",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "SUBSCRIBED"
+      }
+    ]
+  },
+  "rfc9051:2875": {
+    "tag": "C01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2885": {
+    "tag": "CA3",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc9051:2894": {
+    "tag": "C02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2903": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2913": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2920": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2929": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2942": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc9051:2957": {
+    "tag": "D01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2973": {
+    "tag": "D02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:2986": {
+    "tag": "D03",
+    "name": "LIST",
+    "select": ["RECURSIVEMATCH", "SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*2",
+        "raw": {
+          "bytes": "*2"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3013": {
+    "tag": "D03",
+    "name": "LIST",
+    "select": ["RECURSIVEMATCH", "SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3036": {
+    "tag": "a1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "foo",
+        "raw": {
+          "bytes": "foo"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3040": {
+    "tag": "a2",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "foo/*",
+        "raw": {
+          "bytes": "foo/*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3044": {
+    "tag": "a3",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "foo",
+        "raw": {
+          "bytes": "foo"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc9051:3053": {
+    "tag": "a1",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3058": {
+    "tag": "a2",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3062": {
+    "tag": "a3",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3067": {
+    "tag": "a3.1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      },
+      {
+        "name": "music/rock",
+        "raw": {
+          "bytes": "music/rock"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3077": {
+    "tag": "A01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "STATUS",
+        "items": ["MESSAGES", "UNSEEN"]
+      }
+    ]
+  },
+  "rfc9051:3087": {
+    "tag": "A02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "STATUS",
+        "items": ["MESSAGES"]
+      }
+    ]
+  },
+  "rfc9051:3123": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3134": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3143": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3153": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3168": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3174": {
+    "tag": "A002",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "INBOX.Sent Mail",
+      "raw": {
+        "bytes": "INBOX.Sent Mail"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:3208": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3213": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": ["SPECIAL-USE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3221": {
+    "tag": "A003",
+    "name": "LIST",
+    "select": ["SPECIAL-USE"],
+    "reference": {
+      "name": "#mh/",
+      "raw": {
+        "bytes": "#mh/"
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3234": {
+    "tag": "A004",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "Sent Mail",
+      "raw": {
+        "bytes": "Sent Mail"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:3240": {
+    "tag": "A005",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "Delete Items",
+      "raw": {
+        "bytes": "Delete Items"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:3243": {
+    "tag": "A006",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "#mh/Deleted Items",
+      "raw": {
+        "bytes": "#mh/Deleted Items"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:3270": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3274": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "Other Users/%",
+        "raw": {
+          "bytes": "Other Users/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3288": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3299": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "#Users/%",
+        "raw": {
+          "bytes": "#Users/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3302": {
+    "tag": "A003",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "#Users/Mike/%",
+        "raw": {
+          "bytes": "#Users/Mike/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3317": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc9051:3323": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "~mark/%",
+        "raw": {
+          "bytes": "~mark/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc9051:3402": {
+    "tag": "A042",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "items": ["UIDNEXT", "MESSAGES"]
+  },
+  "rfc9051:3484": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@Blurdybloop.example>\r\nSubject: afternoon meeting\r\nTo: mooch@owatagu.siam.edu.example\r\nMessage-Id: <B27397-0100000@Blurdybloop.example>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc9051:3500": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@example.com>\r\nSubject: afternoon meeting\r\nTo: mooch@example.com\r\nMessage-Id: <B27397-0100000@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc9051:3512": {
+    "tag": "A004",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "mailbox": {
+      "name": "meeting",
+      "raw": {
+        "bytes": "meeting"
+      }
+    }
+  },
+  "rfc9051:3514": {
+    "tag": "A005",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[305, 310]]
+    },
+    "mailbox": {
+      "name": "meeting",
+      "raw": {
+        "bytes": "meeting"
+      }
+    }
+  },
+  "rfc9051:3516": {
+    "tag": "A006",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 2]]
+    },
+    "mailbox": {
+      "name": "funny",
+      "raw": {
+        "bytes": "funny"
+      }
+    }
+  },
+  "rfc9051:3518": {
+    "tag": "A007",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "funny",
+      "raw": {
+        "bytes": "funny"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:3591": {
+    "tag": "A001",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:3599": {
+    "tag": "A002",
+    "name": "IDLE"
+  },
+  "rfc9051:3606": {
+    "tag": "A003",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[4, 4]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "RFC822.SIZE"
+      },
+      {
+        "item": "ENVELOPE"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:3609": {
+    "tag": "A004",
+    "name": "IDLE"
+  },
+  "rfc9051:3620": {
+    "tag": "A005",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[3, 3]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "RFC822.SIZE"
+      },
+      {
+        "item": "ENVELOPE"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:3623": {
+    "tag": "A006",
+    "name": "IDLE"
+  },
+  "rfc9051:3664": {
+    "tag": "A341",
+    "name": "CLOSE"
+  },
+  "rfc9051:3684": {
+    "tag": "A342",
+    "name": "UNSELECT"
+  },
+  "rfc9051:3705": {
+    "tag": "A202",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc9051:3988": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:3995": {
+    "tag": "A283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4002": {
+    "tag": "A284",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "TEXT",
+      "value": "string not in mailbox"
+    }
+  },
+  "rfc9051:4005": {
+    "tag": "A285",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": "UTF-8",
+    "return": null,
+    "keys": {
+      "key": "TEXT",
+      "value": "отпуск"
+    }
+  },
+  "rfc9051:4017": {
+    "tag": "A284",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "UNSEEN"
+    }
+  },
+  "rfc9051:4027": {
+    "tag": "A285",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "MAX"
+      }
+    ],
+    "keys": {
+      "key": "SEQ",
+      "set": {
+        "type": "set",
+        "ranges": [[1, 5000]]
+      }
+    }
+  },
+  "rfc9051:4036": {
+    "tag": "A286",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "DELETED"
+    }
+  },
+  "rfc9051:4162": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4165": {
+    "tag": "A283",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "BODY[]",
+        "section": {
+          "part": [],
+          "text": "HEADER"
+        },
+        "peek": true
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:4175": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4177": {
+    "tag": "A283",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "BODY[]",
+        "section": {
+          "part": [],
+          "text": "HEADER"
+        },
+        "peek": true
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:4189": {
+    "tag": "A300",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2004-01-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4192": {
+    "tag": "A301",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UID",
+          "set": {
+            "type": "saved"
+          }
+        },
+        {
+          "key": "SMALLER",
+          "size": 4096
+        }
+      ]
+    }
+  },
+  "rfc9051:4198": {
+    "tag": "A301",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SEQ",
+          "set": {
+            "type": "saved"
+          }
+        },
+        {
+          "key": "SMALLER",
+          "size": 4096
+        }
+      ]
+    }
+  },
+  "rfc9051:4207": {
+    "tag": "P282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4210": {
+    "tag": "P283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": "UTF-8",
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "OR",
+          "of": [
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "saved"
+              }
+            },
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "set",
+                "ranges": [[1, 1], [3000, 3021]]
+              }
+            }
+          ]
+        },
+        {
+          "key": "TEXT",
+          "value": "мать"
+        }
+      ]
+    }
+  },
+  "rfc9051:4221": {
+    "tag": "B282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4224": {
+    "tag": "B283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": "KOI8-R",
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "OR",
+          "of": [
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "saved"
+              }
+            },
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "set",
+                "ranges": [[1, 1], [3000, 3021]]
+              }
+            }
+          ]
+        },
+        {
+          "key": "TEXT",
+          "value": "XXXX"
+        }
+      ]
+    }
+  },
+  "rfc9051:4249": {
+    "tag": "E282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-10-28"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Eric"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4251": {
+    "tag": "E283",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "mailbox": {
+      "name": "Other Messages",
+      "raw": {
+        "bytes": "Other Messages"
+      }
+    }
+  },
+  "rfc9051:4258": {
+    "tag": "F282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "KEYWORD",
+      "flag": "$Junk"
+    }
+  },
+  "rfc9051:4259": {
+    "tag": "F283",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "mailbox": {
+      "name": "Junk",
+      "raw": {
+        "bytes": "Junk"
+      }
+    }
+  },
+  "rfc9051:4260": {
+    "tag": "F284",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"]
+  },
+  "rfc9051:4267": {
+    "tag": "G282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "KEYWORD",
+      "flag": "$Junk"
+    }
+  },
+  "rfc9051:4268": {
+    "tag": "G283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-10-28"
+        },
+        {
+          "key": "FROM",
+          "value": "Eric"
+        }
+      ]
+    }
+  },
+  "rfc9051:4282": {
+    "tag": "H282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "KEYWORD",
+      "flag": "$Junk"
+    }
+  },
+  "rfc9051:4283": {
+    "tag": "H283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-10-28"
+        },
+        {
+          "key": "FROM",
+          "value": "Eric"
+        }
+      ]
+    }
+  },
+  "rfc9051:4294": {
+    "tag": "C282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4300": {
+    "tag": "C283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      },
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4306": {
+    "tag": "C284",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4312": {
+    "tag": "C285",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MAX"
+      },
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4318": {
+    "tag": "C286",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MAX"
+      },
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4324": {
+    "tag": "C286",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      },
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc9051:4465": {
+    "tag": "A654",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "BODY[]",
+        "section": {
+          "part": [],
+          "text": "HEADER.FIELDS",
+          "fields": ["DATE", "FROM"]
+        },
+        "peek": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:4596": {
+    "tag": "A003",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "op": "+",
+    "silent": false,
+    "flags": ["\\Deleted"]
+  },
+  "rfc9051:4647": {
+    "tag": "A003",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "mailbox": {
+      "name": "MEETING",
+      "raw": {
+        "bytes": "MEETING"
+      }
+    }
+  },
+  "rfc9051:4722": {
+    "tag": "a",
+    "name": "MOVE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[42, 69]]
+    },
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc9051:4792": {
+    "tag": "A003",
+    "name": "EXPUNGE",
+    "uids": {
+      "type": "set",
+      "ranges": [[3000, 3002]]
+    }
+  },
+  "rfc9051:4838": {
+    "tag": "A999",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[4827313, 4828442]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:4863": {
+    "tag": "a441",
+    "name": "CAPABILITY"
+  },
+  "rfc9051:4866": {
+    "tag": "A442",
+    "name": "X-UNKNOWN",
+    "verb": "XPIG-LATIN",
+    "args": []
+  },
+  "rfc9051:4953": {
+    "tag": "o356",
+    "name": "RENAME",
+    "from": {
+      "name": "this",
+      "raw": {
+        "bytes": "this"
+      }
+    },
+    "to": {
+      "name": "that",
+      "raw": {
+        "bytes": "that"
+      }
+    }
+  },
+  "rfc9051:4992": {
+    "tag": "b",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc9051:5020": {
+    "tag": "l",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "///////",
+      "raw": {
+        "bytes": "///////"
+      }
+    },
+    "use": []
+  },
+  "rfc9051:5061": {
+    "tag": "e",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc9051:5091": {
+    "tag": "i",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:5099": {
+    "tag": "d",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc9051:5107": {
+    "tag": "h",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "FROM",
+      "value": "maria@example.com"
+    }
+  },
+  "rfc9051:5116": {
+    "tag": "m356",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "Notes",
+      "raw": {
+        "bytes": "Notes"
+      }
+    }
+  },
+  "rfc9051:5129": {
+    "tag": "g",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    }
+  },
+  "rfc9051:5137": {
+    "tag": "m",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[42, 42]]
+    },
+    "op": "",
+    "silent": false,
+    "flags": ["f1", "f2", "f3", "f4", "f5", "...", "f250"]
+  },
+  "rfc9051:5144": {
+    "tag": "p",
+    "name": "RENAME",
+    "from": {
+      "name": "this",
+      "raw": {
+        "bytes": "this"
+      }
+    },
+    "to": {
+      "name": "that",
+      "raw": {
+        "bytes": "that"
+      }
+    }
+  },
+  "rfc9051:5152": {
+    "tag": "f",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:5163": {
+    "tag": "n1",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "mailbox": {
+      "name": "oldmail",
+      "raw": {
+        "bytes": "oldmail"
+      }
+    }
+  },
+  "rfc9051:5166": {
+    "tag": "n2",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "mailbox": {
+      "name": "oldmail",
+      "raw": {
+        "bytes": "oldmail"
+      }
+    }
+  },
+  "rfc9051:5200": {
+    "tag": "d",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc9051:5203": {
+    "tag": "d",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:5218": {
+    "tag": "j",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:5256": {
+    "tag": "a",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc9051:5286": {
+    "tag": "A001",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "blurdybloop"
+  },
+  "rfc9051:5304": {
+    "tag": "A222",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 2]]
+    },
+    "mailbox": {
+      "name": "owatagusiam",
+      "raw": {
+        "bytes": "owatagusiam"
+      }
+    }
+  },
+  "rfc9051:5307": {
+    "tag": "A223",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[3, 200]]
+    },
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    }
+  },
+  "rfc9051:5327": {
+    "tag": "...very",
+    "name": "X-UNKNOWN",
+    "verb": "LONG",
+    "args": [
+      {
+        "bytes": "command line..."
+      }
+    ]
+  },
+  "rfc9051:5329": {
+    "tag": "...empty",
+    "name": "X-UNKNOWN",
+    "verb": "LINE...",
+    "args": []
+  },
+  "rfc9051:5331": {
+    "tag": "A443",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc9051:6193": {
+    "tag": "A001",
+    "name": "LOGIN",
+    "username": "FRED FOOBAR",
+    "password": "fat man"
+  },
+  "rfc9051:6199": {
+    "tag": "A044",
+    "name": "X-UNKNOWN",
+    "verb": "BLURDYBLOOP",
+    "args": [
+      {
+        "bytes": "{0}"
+      },
+      {
+        "bytes": ""
+      }
+    ]
+  },
+  "rfc9051:6209": {
+    "tag": "a000",
+    "name": "STARTTLS"
+  },
+  "rfc9051:6212": {
+    "tag": "A001",
+    "name": "AUTHENTICATE",
+    "mechanism": "SCRAM-SHA-256",
+    "initialResponse": "biwsbj11c2VyLHI9ck9wck5HZndFYmVSV2diTkVrcU8="
+  },
+  "rfc9051:6216": {
+    "tag": "Yz1iaXdzLHI9ck9wck5HZndFYmVSV2diTkVrcU8laHZZRHBXVWEyUmFUQ0FmdXhG",
+    "name": "X-UNKNOWN",
+    "verb": "SWXQKWHOBEYKAZASCD1KSHPIWMFWV0LRNGPVAE4RVXRLOXL0YWC5EMPMTUHNC3FT",
+    "args": [
+      {
+        "bytes": "bWl6N0FuZFZRPQ=="
+      }
+    ]
+  },
+  "rfc9051:6223": {
+    "tag": "babc",
+    "name": "ENABLE",
+    "capabilities": ["IMAP4REV2"]
+  },
+  "rfc9051:6226": {
+    "tag": "a002",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc9051:6232": {
+    "tag": "a003",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[12, 12]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "RFC822.SIZE"
+      },
+      {
+        "item": "ENVELOPE"
+      },
+      {
+        "item": "BODY"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:6247": {
+    "tag": "a004",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[12, 12]]
+    },
+    "items": [
+      {
+        "item": "BODY[]",
+        "section": {
+          "part": [],
+          "text": "HEADER"
+        },
+        "peek": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9051:6260": {
+    "tag": "a005",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[12, 12]]
+    },
+    "op": "+",
+    "silent": false,
+    "flags": ["\\Deleted"]
+  },
+  "rfc9051:6263": {
+    "tag": "a006",
+    "name": "LOGOUT"
+  },
+  "rfc3501:1351": {
+    "tag": "abcd",
+    "name": "CAPABILITY"
+  },
+  "rfc3501:1355": {
+    "tag": "efgh",
+    "name": "STARTTLS"
+  },
+  "rfc3501:1358": {
+    "tag": "ijkl",
+    "name": "CAPABILITY"
+  },
+  "rfc3501:1380": {
+    "tag": "a002",
+    "name": "NOOP"
+  },
+  "rfc3501:1383": {
+    "tag": "a047",
+    "name": "NOOP"
+  },
+  "rfc3501:1421": {
+    "tag": "A023",
+    "name": "LOGOUT"
+  },
+  "rfc3501:1495": {
+    "tag": "a001",
+    "name": "CAPABILITY"
+  },
+  "rfc3501:1498": {
+    "tag": "a002",
+    "name": "STARTTLS"
+  },
+  "rfc3501:1501": {
+    "tag": "a003",
+    "name": "CAPABILITY"
+  },
+  "rfc3501:1504": {
+    "tag": "a004",
+    "name": "LOGIN",
+    "username": "joe",
+    "password": "password"
+  },
+  "rfc3501:1632": {
+    "tag": "A001",
+    "name": "AUTHENTICATE",
+    "mechanism": "GSSAPI",
+    "initialResponse": null
+  },
+  "rfc3501:1654": {
+    "tag": "YDMGCSqGSIb3EgECAgIBAAD/////3LQBHXTpFfZgrejpLlLImP",
+    "name": "X-UNKNOWN",
+    "verb": "WKHBFA2QTEAQAGAG1YYWE=",
+    "args": []
+  },
+  "rfc3501:1693": {
+    "tag": "a001",
+    "name": "LOGIN",
+    "username": "SMITH",
+    "password": "SESAME"
+  },
+  "rfc3501:1826": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc3501:1877": {
+    "tag": "A932",
+    "name": "EXAMINE",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc3501:1933": {
+    "tag": "A003",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "owatagusiam/",
+      "raw": {
+        "bytes": "owatagusiam/"
+      }
+    },
+    "use": []
+  },
+  "rfc3501:1935": {
+    "tag": "A004",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "owatagusiam/blurdybloop",
+      "raw": {
+        "bytes": "owatagusiam/blurdybloop"
+      }
+    },
+    "use": []
+  },
+  "rfc3501:1997": {
+    "tag": "A683",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    }
+  },
+  "rfc3501:1999": {
+    "tag": "A684",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc3501:2001": {
+    "tag": "A685",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo/bar",
+      "raw": {
+        "bytes": "foo/bar"
+      }
+    }
+  },
+  "rfc3501:2003": {
+    "tag": "A686",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2006": {
+    "tag": "A687",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc3501:2023": {
+    "tag": "A82",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2028": {
+    "tag": "A83",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    }
+  },
+  "rfc3501:2030": {
+    "tag": "A84",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc3501:2032": {
+    "tag": "A85",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2035": {
+    "tag": "A86",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2097": {
+    "tag": "A683",
+    "name": "RENAME",
+    "from": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "to": {
+      "name": "sarasoop",
+      "raw": {
+        "bytes": "sarasoop"
+      }
+    }
+  },
+  "rfc3501:2099": {
+    "tag": "A684",
+    "name": "RENAME",
+    "from": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "to": {
+      "name": "zowie",
+      "raw": {
+        "bytes": "zowie"
+      }
+    }
+  },
+  "rfc3501:2101": {
+    "tag": "A685",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2107": {
+    "tag": "Z432",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2111": {
+    "tag": "Z433",
+    "name": "RENAME",
+    "from": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "to": {
+      "name": "old-mail",
+      "raw": {
+        "bytes": "old-mail"
+      }
+    }
+  },
+  "rfc3501:2113": {
+    "tag": "Z434",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2162": {
+    "tag": "A002",
+    "name": "SUBSCRIBE",
+    "mailbox": {
+      "name": "#news.comp.mail.mime",
+      "raw": {
+        "bytes": "#news.comp.mail.mime"
+      }
+    }
+  },
+  "rfc3501:2181": {
+    "tag": "A002",
+    "name": "UNSUBSCRIBE",
+    "mailbox": {
+      "name": "#news.comp.mail.mime",
+      "raw": {
+        "bytes": "#news.comp.mail.mime"
+      }
+    }
+  },
+  "rfc3501:2359": {
+    "tag": "A101",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "",
+        "raw": {
+          "bytes": ""
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2362": {
+    "tag": "A102",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "#news.comp.mail.misc",
+      "raw": {
+        "bytes": "#news.comp.mail.misc"
+      }
+    },
+    "patterns": [
+      {
+        "name": "",
+        "raw": {
+          "bytes": ""
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2365": {
+    "tag": "A103",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "/usr/staff/jones",
+      "raw": {
+        "bytes": "/usr/staff/jones"
+      }
+    },
+    "patterns": [
+      {
+        "name": "",
+        "raw": {
+          "bytes": ""
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2368": {
+    "tag": "A202",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "~/Mail/",
+      "raw": {
+        "bytes": "~/Mail/"
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3501:2415": {
+    "tag": "A002",
+    "name": "LSUB",
+    "reference": {
+      "name": "#news.",
+      "raw": {
+        "bytes": "#news."
+      }
+    },
+    "pattern": {
+      "name": "comp.mail.*",
+      "raw": {
+        "bytes": "comp.mail.*"
+      }
+    }
+  },
+  "rfc3501:2419": {
+    "tag": "A003",
+    "name": "LSUB",
+    "reference": {
+      "name": "#news.",
+      "raw": {
+        "bytes": "#news."
+      }
+    },
+    "pattern": {
+      "name": "comp.%",
+      "raw": {
+        "bytes": "comp.%"
+      }
+    }
+  },
+  "rfc3501:2501": {
+    "tag": "A042",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "items": ["UIDNEXT", "MESSAGES"]
+  },
+  "rfc3501:2589": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@Blurdybloop.COM>\r\nSubject: afternoon meeting\r\nTo: mooch@owatagu.siam.edu\r\nMessage-Id: <B27397-0100000@Blurdybloop.COM>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc3501:2648": {
+    "tag": "FXXZ",
+    "name": "CHECK"
+  },
+  "rfc3501:2678": {
+    "tag": "A341",
+    "name": "CLOSE"
+  },
+  "rfc3501:2711": {
+    "tag": "A202",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc3501:2975": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc3501:2978": {
+    "tag": "A283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "TEXT",
+      "value": "string not in mailbox"
+    }
+  },
+  "rfc3501:2981": {
+    "tag": "A284",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": "UTF-8",
+    "return": null,
+    "keys": {
+      "key": "TEXT",
+      "value": "XXXXXX"
+    }
+  },
+  "rfc3501:3207": {
+    "tag": "A654",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "BODY[]",
+        "section": {
+          "part": [],
+          "text": "HEADER.FIELDS",
+          "fields": ["DATE", "FROM"]
+        },
+        "peek": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc3501:3281": {
+    "tag": "A003",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "op": "+",
+    "silent": false,
+    "flags": ["\\Deleted"]
+  },
+  "rfc3501:3328": {
+    "tag": "A003",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "mailbox": {
+      "name": "MEETING",
+      "raw": {
+        "bytes": "MEETING"
+      }
+    }
+  },
+  "rfc3501:3403": {
+    "tag": "A999",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[4827313, 4828442]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc3501:3446": {
+    "tag": "a441",
+    "name": "CAPABILITY"
+  },
+  "rfc3501:3449": {
+    "tag": "A442",
+    "name": "X-UNKNOWN",
+    "verb": "XPIG-LATIN",
+    "args": []
+  },
+  "rfc3501:3655": {
+    "tag": "A001",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "blurdybloop"
+  },
+  "rfc3501:3671": {
+    "tag": "A222",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 2]]
+    },
+    "mailbox": {
+      "name": "owatagusiam",
+      "raw": {
+        "bytes": "owatagusiam"
+      }
+    }
+  },
+  "rfc3501:3674": {
+    "tag": "A223",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[3, 200]]
+    },
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    }
+  },
+  "rfc3501:3703": {
+    "tag": "...very",
+    "name": "X-UNKNOWN",
+    "verb": "LONG",
+    "args": [
+      {
+        "bytes": "command line..."
+      }
+    ]
+  },
+  "rfc3501:3705": {
+    "tag": "...empty",
+    "name": "X-UNKNOWN",
+    "verb": "LINE...",
+    "args": []
+  },
+  "rfc3501:3707": {
+    "tag": "A443",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc3501:4404": {
+    "tag": "A001",
+    "name": "LOGIN",
+    "username": "FRED FOOBAR",
+    "password": "fat man"
+  },
+  "rfc3501:4410": {
+    "tag": "A044",
+    "name": "X-UNKNOWN",
+    "verb": "BLURDYBLOOP",
+    "args": [
+      {
+        "bytes": "{0}"
+      },
+      {
+        "bytes": ""
+      }
+    ]
+  },
+  "rfc2177:119": {
+    "tag": "A001",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc2177:125": {
+    "tag": "A002",
+    "name": "IDLE"
+  },
+  "rfc2177:132": {
+    "tag": "A003",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[4, 4]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "RFC822.SIZE"
+      },
+      {
+        "item": "ENVELOPE"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc2177:135": {
+    "tag": "A004",
+    "name": "IDLE"
+  },
+  "rfc2177:146": {
+    "tag": "A005",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[3, 3]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "RFC822.SIZE"
+      },
+      {
+        "item": "ENVELOPE"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc2177:149": {
+    "tag": "A006",
+    "name": "IDLE"
+  },
+  "rfc2342:162": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:183": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:193": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:204": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:220": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:233": {
+    "tag": "A002",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "INBOX.Sent Mail",
+      "raw": {
+        "bytes": "INBOX.Sent Mail"
+      }
+    },
+    "use": []
+  },
+  "rfc2342:261": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:271": {
+    "tag": "A002",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "Sent Mail",
+      "raw": {
+        "bytes": "Sent Mail"
+      }
+    },
+    "use": []
+  },
+  "rfc2342:277": {
+    "tag": "A003",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "Delete Items",
+      "raw": {
+        "bytes": "Delete Items"
+      }
+    },
+    "use": []
+  },
+  "rfc2342:287": {
+    "tag": "A004",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "#mh/Deleted Items",
+      "raw": {
+        "bytes": "#mh/Deleted Items"
+      }
+    },
+    "use": []
+  },
+  "rfc2342:315": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:319": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "Other Users/%",
+        "raw": {
+          "bytes": "Other Users/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc2342:343": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:354": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "#Users/%",
+        "raw": {
+          "bytes": "#Users/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc2342:357": {
+    "tag": "A003",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "#Users/Mike/%",
+        "raw": {
+          "bytes": "#Users/Mike/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc2342:373": {
+    "tag": "A001",
+    "name": "NAMESPACE"
+  },
+  "rfc2342:379": {
+    "tag": "A002",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "~mark/%",
+        "raw": {
+          "bytes": "~mark/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc2971:152": {
+    "tag": "a023",
+    "name": "ID",
+    "params": {
+      "map": [["name", "sodr"], ["version", "19.34"], ["vendor", "Pink Floyd Music Limited"]]
+    }
+  },
+  "rfc2971:175": {
+    "tag": "a042",
+    "name": "ID",
+    "params": null
+  },
+  "rfc3348:139": {
+    "tag": "A001",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc3502:175": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@Blurdybloop.example.COM>\r\nSubject: afternoon meeting\r\nTo: mooch@owatagu.example.net\r\nMessage-Id: <B27397-0100000@Blurdybloop.example.COM>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      },
+      {
+        "flags": ["\\Seen"],
+        "internalDate": "1994-02-07T22:43:04-08:00",
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 22:43:04 -0800 (PST)\r\nFrom: Joe Mooch <mooch@OWaTaGu.example.net>\r\nSubject: Re: afternoon meeting\r\nTo: foobar@blurdybloop.example.com\r\nMessage-Id: <a0434793874930@OWaTaGu.example.net>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\n3:30 is fine with me.\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc3502:199": {
+    "tag": "A004",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "bogusname",
+      "raw": {
+        "bytes": "bogusname"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Flagged"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": ""
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc3502:201": {
+    "tag": "A005",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "test",
+      "raw": {
+        "bytes": "test"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Flagged"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 2000 22:43:04 -0800 (PST)\r\nFrom: Fred Foobar <fred@example.com>\r\nSubject: hmm...\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      },
+      {
+        "flags": [],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": ""
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc3691:105": {
+    "tag": "A341",
+    "name": "UNSELECT"
+  },
+  "rfc4314:292": {
+    "tag": "A001",
+    "name": "SETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    },
+    "identifier": "David",
+    "rights": "lrswida"
+  },
+  "rfc4314:298": {
+    "tag": "A002",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    }
+  },
+  "rfc4314:323": {
+    "tag": "A003",
+    "name": "SETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    },
+    "identifier": "Byron",
+    "rights": "lrswikda"
+  },
+  "rfc4314:325": {
+    "tag": "A002",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    }
+  },
+  "rfc4314:464": {
+    "tag": "A001",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    }
+  },
+  "rfc4314:467": {
+    "tag": "A002",
+    "name": "SETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    },
+    "identifier": "Chris",
+    "rights": "+cda"
+  },
+  "rfc4314:469": {
+    "tag": "A003",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    }
+  },
+  "rfc4314:474": {
+    "tag": "A035",
+    "name": "SETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    },
+    "identifier": "John",
+    "rights": "lrQswicda"
+  },
+  "rfc4314:478": {
+    "tag": "A036",
+    "name": "SETACL",
+    "mailbox": {
+      "name": "INBOX/Drafts",
+      "raw": {
+        "bytes": "INBOX/Drafts"
+      }
+    },
+    "identifier": "John",
+    "rights": "lrqswicda"
+  },
+  "rfc4314:496": {
+    "tag": "B001",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc4314:499": {
+    "tag": "B002",
+    "name": "DELETEACL",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "identifier": "Fred"
+  },
+  "rfc4314:511": {
+    "tag": "B003",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc4314:535": {
+    "tag": "A002",
+    "name": "GETACL",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc4314:571": {
+    "tag": "a001",
+    "name": "LISTRIGHTS",
+    "mailbox": {
+      "name": "~/Mail/saved",
+      "raw": {
+        "bytes": "~/Mail/saved"
+      }
+    },
+    "identifier": "smith"
+  },
+  "rfc4314:575": {
+    "tag": "a005",
+    "name": "LISTRIGHTS",
+    "mailbox": {
+      "name": "archive/imap",
+      "raw": {
+        "bytes": "archive/imap"
+      }
+    },
+    "identifier": "anyone"
+  },
+  "rfc4314:593": {
+    "tag": "A003",
+    "name": "MYRIGHTS",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc4314:743": {
+    "tag": "A777",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc4314:804": {
+    "tag": "A003",
+    "name": "MYRIGHTS",
+    "mailbox": {
+      "name": "TargetMailbox",
+      "raw": {
+        "bytes": "TargetMailbox"
+      }
+    }
+  },
+  "rfc4314:808": {
+    "tag": "A004",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 3]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc4314:814": {
+    "tag": "A005",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 3]]
+    },
+    "mailbox": {
+      "name": "TargetMailbox",
+      "raw": {
+        "bytes": "TargetMailbox"
+      }
+    }
+  },
+  "rfc4314:824": {
+    "tag": "A007",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[77, 79]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc4314:838": {
+    "tag": "A007",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[77, 79]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc4314:915": {
+    "tag": "1",
+    "name": "CAPABILITY"
+  },
+  "rfc4314:923": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc4314:932": {
+    "tag": "A143",
+    "name": "MYRIGHTS",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc4314:939": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc4314:940": {
+    "tag": "A143",
+    "name": "MYRIGHTS",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc4315:119": {
+    "tag": "A003",
+    "name": "EXPUNGE",
+    "uids": {
+      "type": "set",
+      "ranges": [[3000, 3002]]
+    }
+  },
+  "rfc4315:231": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@example.com>\r\nSubject: afternoon meeting\r\nTo: mooch@example.com\r\nMessage-Id: <B27397-0100000@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc4315:243": {
+    "tag": "A004",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "mailbox": {
+      "name": "meeting",
+      "raw": {
+        "bytes": "meeting"
+      }
+    }
+  },
+  "rfc4315:245": {
+    "tag": "A005",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[305, 310]]
+    },
+    "mailbox": {
+      "name": "meeting",
+      "raw": {
+        "bytes": "meeting"
+      }
+    }
+  },
+  "rfc4315:247": {
+    "tag": "A006",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 2]]
+    },
+    "mailbox": {
+      "name": "funny",
+      "raw": {
+        "bytes": "funny"
+      }
+    }
+  },
+  "rfc4315:249": {
+    "tag": "A007",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "funny",
+      "raw": {
+        "bytes": "funny"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc4469:362": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen", "\\Draft", "$MDNSent"],
+        "internalDate": null,
+        "data": {
+          "type": "catenate",
+          "parts": [
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=20/;section=HEADER"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050907\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=20/;section=1.MIME"
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=20/;section=1"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050907\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=30"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050907--\r\n"
+                },
+                "binary": false
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "rfc4469:407": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen", "\\Draft", "$MDNSent"],
+        "internalDate": null,
+        "data": {
+          "type": "catenate",
+          "parts": [
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "Return-Path: <bar@example.org>\r\nReceived: from [127.0.0.2]\r\n          by rufus.example.org via TCP (internal) with ESMTPA;\r\n          Thu, 11 Nov 2004 16:57:07 +0000\r\nMessage-ID: <419399E1.6000505@example.org>\r\nDate: Thu, 12 Nov 2004 16:57:05 +0000\r\nFrom: Bob Ar <bar@example.org>\r\nX-Accept-Language: en-us, en\r\nMIME-Version: 1.0\r\nTo: foo@example.net\r\nSubject: About our holiday trip\r\nContent-Type: multipart/mixed;\r\n              boundary=\"------------030308070208000400050907\"\r\n\r\n--------------030308070208000400050907\r\nContent-Type: text/plain; charset=us-ascii; format=flowed\r\nContent-Transfer-Encoding: 7bit\r\n\r\nOur travel agent has sent the updated schedule.\r\n\r\nCheers,\r\nBob\r\n--------------030308070208000400050907\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=20/;Section=2.MIME"
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=20/;Section=2"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050907--\r\n"
+                },
+                "binary": false
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "rfc4469:439": {
+    "tag": "A004",
+    "name": "STORE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[20, 20]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"]
+  },
+  "rfc4469:460": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen", "\\Draft", "$MDNSent"],
+        "internalDate": null,
+        "data": {
+          "type": "catenate",
+          "parts": [
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=21/;section=HEADER"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050903\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=21/;section=1.MIME"
+            },
+            {
+              "kind": "URL",
+              "url": "/Drafts;UIDVALIDITY=385759045/;UID=21/;section=1"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050903\r\nContent-type: text/plain; charset=\"us-ascii\"\r\nContent-transfer-encoding: 7bit\r\n\r\nThis body part contained a Power Point presentation that was\r\ndeleted upon your request.\r\n--------------030308070208000400050903--\r\n"
+                },
+                "binary": false
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "rfc4469:517": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "Sent",
+      "raw": {
+        "bytes": "Sent"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen", "$MDNSent"],
+        "internalDate": null,
+        "data": {
+          "type": "catenate",
+          "parts": [
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "Return-Path: <foo@example.org>\r\nReceived: from [127.0.0.2]\r\n          by rufus.example.org via TCP (internal) with ESMTPA;\r\n          Thu, 11 Nov 2004 16:57:07 +0000\r\nMessage-ID: <419399E1.6000505@example.org>\r\nDate: Thu, 21 Nov 2004 16:57:05 +0000\r\nFrom: Farren Oo <foo@example.org>\r\nX-Accept-Language: en-us, en\r\nMIME-Version: 1.0\r\nTo: bar@example.org\r\nSubject: Digest of the mailing list for today\r\nContent-Type: multipart/digest;\r\n              boundary=\"------------030308070208000400050904\"\r\n\r\n--------------030308070208000400050904\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/INBOX;UIDVALIDITY=785799047/;UID=11467"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050904\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/INBOX;UIDVALIDITY=785799047/;UID=113330/;section=1.5.9"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050904\r\n"
+                },
+                "binary": false
+              }
+            },
+            {
+              "kind": "URL",
+              "url": "/INBOX;UIDVALIDITY=785799047/;UID=11916"
+            },
+            {
+              "kind": "TEXT",
+              "text": {
+                "kind": "buffered",
+                "bytes": {
+                  "bytes": "\r\n--------------030308070208000400050904--\r\n"
+                },
+                "binary": false
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "rfc4731:153": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc4731:158": {
+    "tag": "A283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc4731:175": {
+    "tag": "A284",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "UNSEEN"
+    }
+  },
+  "rfc4731:183": {
+    "tag": "A285",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "MAX"
+      }
+    ],
+    "keys": {
+      "key": "SEQ",
+      "set": {
+        "type": "set",
+        "ranges": [[1, 5000]]
+      }
+    }
+  },
+  "rfc4731:190": {
+    "tag": "A286",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "DELETED"
+    }
+  },
+  "rfc4731:215": {
+    "tag": "a1",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "620162338"
+      },
+      "entry": {
+        "name": "/flags/\\draft",
+        "type": "all"
+      }
+    }
+  },
+  "rfc4731:220": {
+    "tag": "a2",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MAX"
+      }
+    ],
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "620162338"
+      },
+      "entry": {
+        "name": "/flags/\\draft",
+        "type": "all"
+      }
+    }
+  },
+  "rfc4731:233": {
+    "tag": "a3",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "MAX"
+      }
+    ],
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "620162338"
+      },
+      "entry": {
+        "name": "/flags/\\draft",
+        "type": "all"
+      }
+    }
+  },
+  "rfc4731:238": {
+    "tag": "a4",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "620162338"
+      },
+      "entry": {
+        "name": "/flags/\\draft",
+        "type": "all"
+      }
+    }
+  },
+  "rfc4959:140": {
+    "tag": "C01",
+    "name": "CAPABILITY"
+  },
+  "rfc4959:143": {
+    "tag": "A01",
+    "name": "AUTHENTICATE",
+    "mechanism": "PLAIN",
+    "initialResponse": "dGVzdAB0ZXN0AHRlc3Q="
+  },
+  "rfc4959:152": {
+    "tag": "C01",
+    "name": "CAPABILITY"
+  },
+  "rfc4959:177": {
+    "tag": "C01",
+    "name": "CAPABILITY"
+  },
+  "rfc4959:180": {
+    "tag": "A01",
+    "name": "AUTHENTICATE",
+    "mechanism": "EXTERNAL",
+    "initialResponse": "="
+  },
+  "rfc4959:188": {
+    "tag": "C01",
+    "name": "CAPABILITY"
+  },
+  "rfc4978:184": {
+    "tag": "a",
+    "name": "STARTTLS"
+  },
+  "rfc4978:189": {
+    "tag": "b",
+    "name": "LOGIN",
+    "username": "arnt",
+    "password": "tnra"
+  },
+  "rfc4978:191": {
+    "tag": "c",
+    "name": "COMPRESS",
+    "mechanism": "DEFLATE"
+  },
+  "rfc4978:202": {
+    "tag": "c",
+    "name": "COMPRESS",
+    "mechanism": "DEFLATE"
+  },
+  "rfc5032:105": {
+    "tag": "a1",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNSEEN"
+        },
+        {
+          "key": "YOUNGER",
+          "seconds": 259200
+        }
+      ]
+    }
+  },
+  "rfc5161:147": {
+    "tag": "t1",
+    "name": "CAPABILITY"
+  },
+  "rfc5161:150": {
+    "tag": "t2",
+    "name": "ENABLE",
+    "capabilities": ["CONDSTORE", "X-GOOD-IDEA"]
+  },
+  "rfc5161:153": {
+    "tag": "t3",
+    "name": "CAPABILITY"
+  },
+  "rfc5161:159": {
+    "tag": "a1",
+    "name": "ENABLE",
+    "capabilities": ["CONDSTORE"]
+  },
+  "rfc5182:201": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:204": {
+    "tag": "A283",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "RFC822.HEADER"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc5182:213": {
+    "tag": "A282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "FLAGGED"
+        },
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:215": {
+    "tag": "A283",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "INTERNALDATE"
+      },
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "RFC822.HEADER"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc5182:235": {
+    "tag": "A300",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2004-01-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:238": {
+    "tag": "A301",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UID",
+          "set": {
+            "type": "saved"
+          }
+        },
+        {
+          "key": "SMALLER",
+          "size": 4096
+        }
+      ]
+    }
+  },
+  "rfc5182:243": {
+    "tag": "A301",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SEQ",
+          "set": {
+            "type": "saved"
+          }
+        },
+        {
+          "key": "SMALLER",
+          "size": 4096
+        }
+      ]
+    }
+  },
+  "rfc5182:251": {
+    "tag": "P282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:254": {
+    "tag": "P283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": "UTF-8",
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "OR",
+          "of": [
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "saved"
+              }
+            },
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "set",
+                "ranges": [[1, 1], [3000, 3021]]
+              }
+            }
+          ]
+        },
+        {
+          "key": "TEXT",
+          "value": "YYYYYYYY"
+        }
+      ]
+    }
+  },
+  "rfc5182:291": {
+    "tag": "B282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "1994-02-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:294": {
+    "tag": "B283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": "KOI8-R",
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "OR",
+          "of": [
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "saved"
+              }
+            },
+            {
+              "key": "SEQ",
+              "set": {
+                "type": "set",
+                "ranges": [[1, 1], [3000, 3021]]
+              }
+            }
+          ]
+        },
+        {
+          "key": "TEXT",
+          "value": "XXXX"
+        }
+      ]
+    }
+  },
+  "rfc5182:316": {
+    "tag": "E282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-10-28"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Eric"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:318": {
+    "tag": "E283",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "mailbox": {
+      "name": "Other Messages",
+      "raw": {
+        "bytes": "Other Messages"
+      }
+    }
+  },
+  "rfc5182:349": {
+    "tag": "F282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "KEYWORD",
+      "flag": "$Junk"
+    }
+  },
+  "rfc5182:350": {
+    "tag": "F283",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "mailbox": {
+      "name": "Junk",
+      "raw": {
+        "bytes": "Junk"
+      }
+    }
+  },
+  "rfc5182:351": {
+    "tag": "F284",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"]
+  },
+  "rfc5182:357": {
+    "tag": "G282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "KEYWORD",
+      "flag": "$Junk"
+    }
+  },
+  "rfc5182:358": {
+    "tag": "G283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-10-28"
+        },
+        {
+          "key": "FROM",
+          "value": "Eric"
+        }
+      ]
+    }
+  },
+  "rfc5182:372": {
+    "tag": "H282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "KEYWORD",
+      "flag": "$Junk"
+    }
+  },
+  "rfc5182:373": {
+    "tag": "H283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-10-28"
+        },
+        {
+          "key": "FROM",
+          "value": "Eric"
+        }
+      ]
+    }
+  },
+  "rfc5182:460": {
+    "tag": "C282",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:466": {
+    "tag": "C283",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      },
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:472": {
+    "tag": "C284",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:478": {
+    "tag": "C285",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MAX"
+      },
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:484": {
+    "tag": "C286",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "MAX"
+      },
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5182:490": {
+    "tag": "C286",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      },
+      {
+        "option": "SAVE"
+      },
+      {
+        "option": "MIN"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2006-02-12"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        }
+      ]
+    }
+  },
+  "rfc5256:296": {
+    "tag": "A282",
+    "name": "SORT",
+    "uid": false,
+    "criteria": [
+      {
+        "key": "SUBJECT",
+        "reverse": false
+      }
+    ],
+    "charset": "UTF-8",
+    "return": null,
+    "keys": {
+      "key": "SINCE",
+      "date": "1994-02-01"
+    }
+  },
+  "rfc5256:299": {
+    "tag": "A283",
+    "name": "SORT",
+    "uid": false,
+    "criteria": [
+      {
+        "key": "SUBJECT",
+        "reverse": false
+      },
+      {
+        "key": "DATE",
+        "reverse": true
+      }
+    ],
+    "charset": "UTF-8",
+    "return": null,
+    "keys": {
+      "key": "ALL"
+    }
+  },
+  "rfc5256:302": {
+    "tag": "A284",
+    "name": "SORT",
+    "uid": false,
+    "criteria": [
+      {
+        "key": "SUBJECT",
+        "reverse": false
+      }
+    ],
+    "charset": "US-ASCII",
+    "return": null,
+    "keys": {
+      "key": "TEXT",
+      "value": "not in mailbox"
+    }
+  },
+  "rfc5256:647": {
+    "tag": "A283",
+    "name": "THREAD",
+    "uid": false,
+    "algorithm": "ORDEREDSUBJECT",
+    "charset": "UTF-8",
+    "keys": {
+      "key": "SINCE",
+      "date": "2000-03-05"
+    }
+  },
+  "rfc5256:654": {
+    "tag": "A284",
+    "name": "THREAD",
+    "uid": false,
+    "algorithm": "ORDEREDSUBJECT",
+    "charset": "US-ASCII",
+    "keys": {
+      "key": "TEXT",
+      "value": "gewp"
+    }
+  },
+  "rfc5256:657": {
+    "tag": "A285",
+    "name": "THREAD",
+    "uid": false,
+    "algorithm": "REFERENCES",
+    "charset": "UTF-8",
+    "keys": {
+      "key": "SINCE",
+      "date": "2000-03-05"
+    }
+  },
+  "rfc5258:684": {
+    "tag": "A01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:704": {
+    "tag": "A02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:720": {
+    "tag": "A03",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc5258:738": {
+    "tag": "A04",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc5258:753": {
+    "tag": "A05",
+    "name": "LIST",
+    "select": ["REMOTE", "SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:771": {
+    "tag": "A06",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "SUBSCRIBED"
+      }
+    ]
+  },
+  "rfc5258:795": {
+    "tag": "BBB",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "INBOX",
+        "raw": {
+          "bytes": "INBOX"
+        }
+      },
+      {
+        "name": "Drafts",
+        "raw": {
+          "bytes": "Drafts"
+        }
+      },
+      {
+        "name": "Sent/%",
+        "raw": {
+          "bytes": "Sent/%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:808": {
+    "tag": "C01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:818": {
+    "tag": "CA3",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc5258:827": {
+    "tag": "C02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:835": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:853": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:859": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:868": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:880": {
+    "tag": "C04",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc5258:905": {
+    "tag": "D01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:921": {
+    "tag": "D02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:934": {
+    "tag": "D03",
+    "name": "LIST",
+    "select": ["RECURSIVEMATCH", "SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*2",
+        "raw": {
+          "bytes": "*2"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:968": {
+    "tag": "D03",
+    "name": "LIST",
+    "select": ["RECURSIVEMATCH", "SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:989": {
+    "tag": "a1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "foo",
+        "raw": {
+          "bytes": "foo"
+        }
+      },
+      {
+        "name": "foo/*",
+        "raw": {
+          "bytes": "foo/*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:993": {
+    "tag": "a2",
+    "name": "LIST",
+    "select": ["SUBSCRIBED"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "foo/*",
+        "raw": {
+          "bytes": "foo/*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:997": {
+    "tag": "a3",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "foo",
+        "raw": {
+          "bytes": "foo"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "CHILDREN"
+      }
+    ]
+  },
+  "rfc5258:1015": {
+    "tag": "a1",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:1020": {
+    "tag": "a2",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:1024": {
+    "tag": "a3",
+    "name": "LIST",
+    "select": ["REMOTE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5258:1029": {
+    "tag": "a3.1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      },
+      {
+        "name": "music/rock",
+        "raw": {
+          "bytes": "music/rock"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc5267:231": {
+    "tag": "E01",
+    "name": "SORT",
+    "uid": true,
+    "criteria": [
+      {
+        "key": "DATE",
+        "reverse": true
+      }
+    ],
+    "charset": "UTF-8",
+    "return": [],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc5267:291": {
+    "tag": "A01",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "CONTEXT"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc5267:351": {
+    "tag": "B01",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "UPDATE"
+      },
+      {
+        "option": "COUNT"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "DELETED"
+        },
+        {
+          "key": "KEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc5267:522": {
+    "tag": "B03",
+    "name": "NOOP"
+  },
+  "rfc5267:539": {
+    "tag": "B04",
+    "name": "CANCELUPDATE",
+    "tags": ["B01"]
+  },
+  "rfc5267:581": {
+    "tag": "A02",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [23500, 24000]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc5267:583": {
+    "tag": "A03",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [1, 500]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc5267:585": {
+    "tag": "A04",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [24000, 24500]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc5464:439": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": null,
+    "entries": ["/shared/comment"],
+    "options": {}
+  },
+  "rfc5464:458": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": ["/private/comment"],
+    "options": {}
+  },
+  "rfc5464:471": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": ["/shared/comment", "/private/comment"],
+    "options": {}
+  },
+  "rfc5464:494": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": ["/shared/comment", "/private/comment"],
+    "options": {
+      "maxSize": 1024
+    }
+  },
+  "rfc5464:536": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": ["/private/filters/values"],
+    "options": {
+      "depth": 1
+    }
+  },
+  "rfc5464:606": {
+    "tag": "a",
+    "name": "SETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": [
+      {
+        "name": "/private/comment",
+        "value": {
+          "bytes": "My new comment across\r\ntwo lines."
+        }
+      }
+    ]
+  },
+  "rfc5464:626": {
+    "tag": "a",
+    "name": "SETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": [
+      {
+        "name": "/private/comment",
+        "value": null
+      }
+    ]
+  },
+  "rfc5464:637": {
+    "tag": "a",
+    "name": "SETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": [
+      {
+        "name": "/private/comment",
+        "value": {
+          "bytes": "My new comment"
+        }
+      },
+      {
+        "name": "/shared/comment",
+        "value": {
+          "bytes": "This one is for you!"
+        }
+      }
+    ]
+  },
+  "rfc5464:647": {
+    "tag": "a",
+    "name": "SETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": [
+      {
+        "name": "/private/comment",
+        "value": {
+          "bytes": "My new comment"
+        }
+      }
+    ]
+  },
+  "rfc5464:689": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": null,
+    "entries": ["/shared/comment"],
+    "options": {}
+  },
+  "rfc5464:698": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": ["/private/comment", "/shared/comment"],
+    "options": {}
+  },
+  "rfc5464:708": {
+    "tag": "a",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "entries": ["/private/comment", "/shared/comment"],
+    "options": {}
+  },
+  "rfc5464:732": {
+    "tag": "a",
+    "name": "NOOP"
+  },
+  "rfc5464:741": {
+    "tag": "a",
+    "name": "NOOP"
+  },
+  "rfc5465:351": {
+    "tag": "a",
+    "name": "LOGIN",
+    "username": "bob",
+    "password": "alice"
+  },
+  "rfc5465:353": {
+    "tag": "b",
+    "name": "NOTIFY",
+    "spec": {
+      "status": true,
+      "groups": [
+        {
+          "mailboxes": {
+            "filter": "selected"
+          },
+          "events": ["MessageNew", "MessageExpunge"],
+          "fetch": [
+            {
+              "item": "UID"
+            },
+            {
+              "item": "BODY[]",
+              "section": {
+                "part": [],
+                "text": "HEADER.FIELDS",
+                "fields": ["from", "to", "subject"]
+              },
+              "peek": true
+            }
+          ]
+        },
+        {
+          "mailboxes": {
+            "filter": "subtree",
+            "mailboxes": [
+              {
+                "name": "Lists",
+                "raw": {
+                  "bytes": "Lists"
+                }
+              }
+            ]
+          },
+          "events": ["MessageNew"]
+        }
+      ]
+    }
+  },
+  "rfc5465:361": {
+    "tag": "c",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc5465:386": {
+    "tag": "d",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "misc",
+      "raw": {
+        "bytes": "misc"
+      }
+    },
+    "items": ["UIDVALIDITY", "UIDNEXT", "MESSAGES"]
+  },
+  "rfc5465:399": {
+    "tag": "e",
+    "name": "NOTIFY",
+    "spec": {
+      "status": false,
+      "groups": [
+        {
+          "mailboxes": {
+            "filter": "selected"
+          },
+          "events": ["MessageNew", "MessageExpunge"],
+          "fetch": [
+            {
+              "item": "UID"
+            },
+            {
+              "item": "BODY[]",
+              "section": {
+                "part": [],
+                "text": "HEADER.FIELDS",
+                "fields": ["from", "to", "subject"]
+              },
+              "peek": true
+            }
+          ]
+        },
+        {
+          "mailboxes": {
+            "filter": "subtree",
+            "mailboxes": [
+              {
+                "name": "Lists",
+                "raw": {
+                  "bytes": "Lists"
+                }
+              }
+            ]
+          },
+          "events": ["MessageNew"]
+        },
+        {
+          "mailboxes": {
+            "filter": "mailboxes",
+            "mailboxes": [
+              {
+                "name": "misc",
+                "raw": {
+                  "bytes": "misc"
+                }
+              }
+            ]
+          },
+          "events": ["MessageNew"]
+        }
+      ]
+    }
+  },
+  "rfc5465:762": {
+    "tag": "a",
+    "name": "NOTIFY",
+    "spec": {
+      "status": false,
+      "groups": [
+        {
+          "mailboxes": {
+            "filter": "mailboxes",
+            "mailboxes": [
+              {
+                "name": "INBOX",
+                "raw": {
+                  "bytes": "INBOX"
+                }
+              }
+            ]
+          },
+          "events": ["MessageNew", "MessageExpunge"]
+        },
+        {
+          "mailboxes": {
+            "filter": "personal"
+          },
+          "events": ["SubscriptionChange"]
+        }
+      ]
+    }
+  },
+  "rfc5465:774": {
+    "tag": "a",
+    "name": "NOTIFY",
+    "spec": {
+      "status": false,
+      "groups": [
+        {
+          "mailboxes": {
+            "filter": "selected"
+          },
+          "events": ["MessageNew", "MessageExpunge"],
+          "fetch": [
+            {
+              "item": "UID"
+            },
+            {
+              "item": "FLAGS"
+            }
+          ]
+        },
+        {
+          "mailboxes": {
+            "filter": "personal"
+          },
+          "events": ["MessageNew", "FlagChange", "MessageExpunge"]
+        }
+      ]
+    }
+  },
+  "rfc5530:101": {
+    "tag": "a",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc5530:124": {
+    "tag": "b",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc5530:149": {
+    "tag": "d",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc5530:158": {
+    "tag": "d",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc5530:161": {
+    "tag": "d",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc5530:179": {
+    "tag": "e",
+    "name": "LOGIN",
+    "username": "fred",
+    "password": "foo"
+  },
+  "rfc5530:187": {
+    "tag": "f",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc5530:199": {
+    "tag": "g",
+    "name": "DELETE",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    }
+  },
+  "rfc5530:207": {
+    "tag": "h",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "FROM",
+      "value": "fred@example.com"
+    }
+  },
+  "rfc5530:217": {
+    "tag": "i",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc5530:235": {
+    "tag": "j",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "/archive/projects/experiment-iv",
+      "raw": {
+        "bytes": "/archive/projects/experiment-iv"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc5530:253": {
+    "tag": "l",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "///////",
+      "raw": {
+        "bytes": "///////"
+      }
+    },
+    "use": []
+  },
+  "rfc5530:261": {
+    "tag": "m",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[42, 42]]
+    },
+    "op": "",
+    "silent": false,
+    "flags": ["f1", "f2", "f3", "f4", "f5", "...", "f250"]
+  },
+  "rfc5530:272": {
+    "tag": "n1",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "mailbox": {
+      "name": "oldmail",
+      "raw": {
+        "bytes": "oldmail"
+      }
+    }
+  },
+  "rfc5530:275": {
+    "tag": "n2",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "mailbox": {
+      "name": "oldmail",
+      "raw": {
+        "bytes": "oldmail"
+      }
+    }
+  },
+  "rfc5530:292": {
+    "tag": "o",
+    "name": "RENAME",
+    "from": {
+      "name": "this",
+      "raw": {
+        "bytes": "this"
+      }
+    },
+    "to": {
+      "name": "that",
+      "raw": {
+        "bytes": "that"
+      }
+    }
+  },
+  "rfc5530:299": {
+    "tag": "p",
+    "name": "RENAME",
+    "from": {
+      "name": "this",
+      "raw": {
+        "bytes": "this"
+      }
+    },
+    "to": {
+      "name": "that",
+      "raw": {
+        "bytes": "that"
+      }
+    }
+  },
+  "rfc5819:140": {
+    "tag": "A01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "STATUS",
+        "items": ["MESSAGES", "UNSEEN"]
+      }
+    ]
+  },
+  "rfc6154:351": {
+    "tag": "t1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc6154:365": {
+    "tag": "t1",
+    "name": "CAPABILITY"
+  },
+  "rfc6154:369": {
+    "tag": "t2",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "SPECIAL-USE"
+      }
+    ]
+  },
+  "rfc6154:386": {
+    "tag": "t3",
+    "name": "LIST",
+    "select": ["SPECIAL-USE"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": []
+  },
+  "rfc6154:407": {
+    "tag": "t1",
+    "name": "CAPABILITY"
+  },
+  "rfc6154:411": {
+    "tag": "t2",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "MySpecial",
+      "raw": {
+        "bytes": "MySpecial"
+      }
+    },
+    "use": ["\\Drafts", "\\Sent"]
+  },
+  "rfc6154:414": {
+    "tag": "t3",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "Everything",
+      "raw": {
+        "bytes": "Everything"
+      }
+    },
+    "use": ["\\All"]
+  },
+  "rfc6154:424": {
+    "tag": "t1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "SPECIAL-USE"
+      }
+    ]
+  },
+  "rfc6154:432": {
+    "tag": "t2",
+    "name": "GETMETADATA",
+    "mailbox": {
+      "name": "MyDrafts",
+      "raw": {
+        "bytes": "MyDrafts"
+      }
+    },
+    "entries": ["/private/specialuse"],
+    "options": {}
+  },
+  "rfc6154:437": {
+    "tag": "t3",
+    "name": "SETMETADATA",
+    "mailbox": {
+      "name": "SavedDrafts",
+      "raw": {
+        "bytes": "SavedDrafts"
+      }
+    },
+    "entries": [
+      {
+        "name": "/private/specialuse",
+        "value": {
+          "bytes": "\\Drafts"
+        }
+      }
+    ]
+  },
+  "rfc6154:442": {
+    "tag": "t4",
+    "name": "SETMETADATA",
+    "mailbox": {
+      "name": "SentMail",
+      "raw": {
+        "bytes": "SentMail"
+      }
+    },
+    "entries": [
+      {
+        "name": "/private/specialuse",
+        "value": null
+      }
+    ]
+  },
+  "rfc6154:456": {
+    "tag": "t5",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "SPECIAL-USE"
+      }
+    ]
+  },
+  "rfc6851:193": {
+    "tag": "a",
+    "name": "MOVE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[42, 69]]
+    },
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc7162:476": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc7162:522": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc7162:581": {
+    "tag": "a103",
+    "name": "STORE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[6, 6], [4, 4], [8, 8]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"],
+    "unchangedSince": {
+      "bigint": "12121230045"
+    }
+  },
+  "rfc7162:590": {
+    "tag": "a104",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [["*", "*"]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted", "$Processed"],
+    "unchangedSince": {
+      "bigint": "12121230045"
+    }
+  },
+  "rfc7162:597": {
+    "tag": "c101",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[50, 50]]
+    },
+    "op": "-",
+    "silent": true,
+    "flags": ["\\Deleted"],
+    "unchangedSince": {
+      "bigint": "12121230045"
+    }
+  },
+  "rfc7162:623": {
+    "tag": "d105",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[7, 7], [5, 5], [9, 9]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"],
+    "unchangedSince": {
+      "bigint": "320162338"
+    }
+  },
+  "rfc7162:633": {
+    "tag": "d105",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[7, 7], [5, 5], [9, 9]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"],
+    "unchangedSince": {
+      "bigint": "320162338"
+    }
+  },
+  "rfc7162:646": {
+    "tag": "a102",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[12, 12]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$MDNSent"],
+    "unchangedSince": {
+      "bigint": "0"
+    }
+  },
+  "rfc7162:691": {
+    "tag": "a106",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[100, 150]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "212030000000"
+    }
+  },
+  "rfc7162:701": {
+    "tag": "a107",
+    "name": "NOOP"
+  },
+  "rfc7162:711": {
+    "tag": "b107",
+    "name": "NOOP"
+  },
+  "rfc7162:718": {
+    "tag": "b108",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[101, 101]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "303011130956"
+    }
+  },
+  "rfc7162:738": {
+    "tag": "a106",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[100, 150]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "212030000000"
+    }
+  },
+  "rfc7162:754": {
+    "tag": "a106",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[100, 150]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "212030000000"
+    }
+  },
+  "rfc7162:766": {
+    "tag": "b108",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[101, 101]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "303011130956"
+    }
+  },
+  "rfc7162:774": {
+    "tag": "a106",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[100, 150]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "212030000000"
+    }
+  },
+  "rfc7162:799": {
+    "tag": "B001",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 7]]
+    },
+    "op": "+",
+    "silent": false,
+    "flags": ["\\Seen"],
+    "unchangedSince": {
+      "bigint": "320172338"
+    }
+  },
+  "rfc7162:804": {
+    "tag": "B002",
+    "name": "NOOP"
+  },
+  "rfc7162:817": {
+    "tag": "b003",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 2]]
+    },
+    "op": "+",
+    "silent": false,
+    "flags": ["\\Seen"],
+    "unchangedSince": {
+      "bigint": "320172340"
+    }
+  },
+  "rfc7162:880": {
+    "tag": "s100",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {
+      "changedSince": {
+        "bigint": "12345"
+      }
+    }
+  },
+  "rfc7162:929": {
+    "tag": "a",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 3]]
+    },
+    "items": [
+      {
+        "item": "MODSEQ"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc7162:967": {
+    "tag": "A160",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[7, 7]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Deleted"]
+  },
+  "rfc7162:975": {
+    "tag": "C180",
+    "name": "NOOP"
+  },
+  "rfc7162:982": {
+    "tag": "D210",
+    "name": "NOOP"
+  },
+  "rfc7162:988": {
+    "tag": "A240",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[7, 7]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Seen"]
+  },
+  "rfc7162:994": {
+    "tag": "C270",
+    "name": "NOOP"
+  },
+  "rfc7162:1001": {
+    "tag": "D300",
+    "name": "NOOP"
+  },
+  "rfc7162:1018": {
+    "tag": "A330",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[7, 7]]
+    },
+    "op": "-",
+    "silent": true,
+    "flags": ["\\Answered", "\\Seen"]
+  },
+  "rfc7162:1024": {
+    "tag": "C360",
+    "name": "NOOP"
+  },
+  "rfc7162:1030": {
+    "tag": "D390",
+    "name": "NOOP"
+  },
+  "rfc7162:1085": {
+    "tag": "a",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "620162338"
+      },
+      "entry": {
+        "name": "/flags/\\draft",
+        "type": "all"
+      }
+    }
+  },
+  "rfc7162:1095": {
+    "tag": "t",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "OR",
+      "of": [
+        {
+          "key": "NOT",
+          "of": {
+            "key": "MODSEQ",
+            "modseq": {
+              "bigint": "720162338"
+            }
+          }
+        },
+        {
+          "key": "LARGER",
+          "size": 50000
+        }
+      ]
+    }
+  },
+  "rfc7162:1139": {
+    "tag": "A042",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "blurdybloop",
+      "raw": {
+        "bytes": "blurdybloop"
+      }
+    },
+    "items": ["UIDNEXT", "MESSAGES", "HIGHESTMODSEQ"]
+  },
+  "rfc7162:1159": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": true
+    }
+  },
+  "rfc7162:1214": {
+    "tag": "a",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "ALL"
+      }
+    ],
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "1234"
+      }
+    }
+  },
+  "rfc7162:1226": {
+    "tag": "a",
+    "name": "SORT",
+    "uid": false,
+    "criteria": [
+      {
+        "key": "DATE",
+        "reverse": false
+      }
+    ],
+    "charset": "UTF-8",
+    "return": [
+      {
+        "option": "ALL"
+      }
+    ],
+    "keys": {
+      "key": "MODSEQ",
+      "modseq": {
+        "bigint": "1234"
+      }
+    }
+  },
+  "rfc7162:1277": {
+    "tag": "a106",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[100, 150]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["$Processed"],
+    "unchangedSince": {
+      "bigint": "212030000000"
+    }
+  },
+  "rfc7162:1483": {
+    "tag": "A02",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false,
+      "qresync": {
+        "uidValidity": 67890007,
+        "modseq": {
+          "bigint": "20050715194045000"
+        },
+        "knownUids": {
+          "type": "set",
+          "ranges": [[41, 41], [43, 211], [214, 541]]
+        }
+      }
+    }
+  },
+  "rfc7162:1543": {
+    "tag": "A03",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false,
+      "qresync": {
+        "uidValidity": 67890007,
+        "modseq": {
+          "bigint": "90060115194045000"
+        },
+        "knownUids": {
+          "type": "set",
+          "ranges": [[41, 211], [214, 541]]
+        }
+      }
+    }
+  },
+  "rfc7162:1612": {
+    "tag": "A04",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false,
+      "qresync": {
+        "uidValidity": 67890007,
+        "modseq": {
+          "bigint": "90060115194045000"
+        },
+        "knownUids": {
+          "type": "set",
+          "ranges": [[1, 29997]]
+        }
+      }
+    }
+  },
+  "rfc7162:1649": {
+    "tag": "B04",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false,
+      "qresync": {
+        "uidValidity": 67890007,
+        "modseq": {
+          "bigint": "90060115194045000"
+        },
+        "knownUids": {
+          "type": "set",
+          "ranges": [[1, 29997]]
+        },
+        "seqMatch": {
+          "seqs": {
+            "type": "set",
+            "ranges": [[5000, 5000], [7500, 7500], [9000, 9000], [9990, 9999]]
+          },
+          "uids": {
+            "type": "set",
+            "ranges": [
+              [15000, 15000],
+              [22500, 22500],
+              [27000, 27000],
+              [29970, 29970],
+              [29973, 29973],
+              [29976, 29976],
+              [29979, 29979],
+              [29982, 29982],
+              [29985, 29985],
+              [29988, 29988],
+              [29991, 29991],
+              [29994, 29994],
+              [29997, 29997]
+            ]
+          }
+        }
+      }
+    }
+  },
+  "rfc7162:1743": {
+    "tag": "s100",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[300, 500]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {
+      "changedSince": {
+        "bigint": "12345"
+      }
+    }
+  },
+  "rfc7162:1749": {
+    "tag": "s101",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "SEQ",
+      "set": {
+        "type": "set",
+        "ranges": [[300, 500]]
+      }
+    }
+  },
+  "rfc7162:1761": {
+    "tag": "s100",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[300, 500]]
+    },
+    "items": [
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {
+      "changedSince": {
+        "bigint": "12345"
+      },
+      "vanished": true
+    }
+  },
+  "rfc7162:1806": {
+    "tag": "A202",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc7162:1829": {
+    "tag": "B202",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc7162:1870": {
+    "tag": "A202",
+    "name": "CLOSE"
+  },
+  "rfc7162:1921": {
+    "tag": ".",
+    "name": "EXPUNGE",
+    "uids": {
+      "type": "set",
+      "ranges": [[3000, 3002]]
+    }
+  },
+  "rfc7162:2060": {
+    "tag": "A202",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc7162:2081": {
+    "tag": "A202",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc7162:2091": {
+    "tag": "A210",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc7162:2309": {
+    "tag": "A150",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 2]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Seen"],
+    "unchangedSince": {
+      "bigint": "96"
+    }
+  },
+  "rfc7162:2315": {
+    "tag": "A151",
+    "name": "STORE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[3, 3]]
+    },
+    "op": "+",
+    "silent": true,
+    "flags": ["\\Seen"]
+  },
+  "rfc7162:2319": {
+    "tag": "A152",
+    "name": "NOOP"
+  },
+  "rfc7162:2419": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false,
+      "qresync": {
+        "uidValidity": 3857529045,
+        "modseq": {
+          "bigint": "20010715194032001"
+        },
+        "knownUids": {
+          "type": "set",
+          "ranges": [[1, 198]]
+        }
+      }
+    }
+  },
+  "rfc7377:399": {
+    "tag": "tag1",
+    "name": "ESEARCH",
+    "sources": [
+      {
+        "filter": "mailboxes",
+        "mailboxes": [
+          {
+            "name": "folder1",
+            "raw": {
+              "bytes": "folder1"
+            }
+          }
+        ]
+      },
+      {
+        "filter": "subtree",
+        "mailboxes": [
+          {
+            "name": "folder2",
+            "raw": {
+              "bytes": "folder2"
+            }
+          }
+        ]
+      }
+    ],
+    "return": [],
+    "charset": null,
+    "keys": {
+      "key": "UNSEEN"
+    }
+  },
+  "rfc7377:400": {
+    "tag": "tag2",
+    "name": "ESEARCH",
+    "sources": [
+      {
+        "filter": "mailboxes",
+        "mailboxes": [
+          {
+            "name": "folder1",
+            "raw": {
+              "bytes": "folder1"
+            }
+          }
+        ]
+      },
+      {
+        "filter": "subtree-one",
+        "mailboxes": [
+          {
+            "name": "folder2",
+            "raw": {
+              "bytes": "folder2"
+            }
+          }
+        ]
+      }
+    ],
+    "return": [],
+    "charset": null,
+    "keys": {
+      "key": "SUBJECT",
+      "value": "chad"
+    }
+  },
+  "rfc7628:650": {
+    "tag": "t0",
+    "name": "CAPABILITY"
+  },
+  "rfc7628:685": {
+    "tag": "EHLO",
+    "name": "X-UNKNOWN",
+    "verb": "SENDER.EXAMPLE.COM",
+    "args": []
+  },
+  "rfc7628:694": {
+    "tag": "t1",
+    "name": "X-UNKNOWN",
+    "verb": "AUTH",
+    "args": [
+      {
+        "bytes": "OAUTHBEARER bixhPXVzZXJAZXhhbXBsZS5jb20sAWhvc3Q9c2Vy dmVyLmV4YW1wbGUuY29tAXBvcnQ9NTg3AWF1dGg9QmVhcmVyIHZGOWRmd DRxbVRjMk52YjNSbGNrQmhiSFJoZG1semRHRXVZMjl0Q2c9PQEB"
+      }
+    ]
+  },
+  "rfc7628:713": {
+    "tag": "t0",
+    "name": "CAPABILITY"
+  },
+  "rfc7628:757": {
+    "tag": "t0",
+    "name": "CAPABILITY"
+  },
+  "rfc7628:797": {
+    "tag": "t0",
+    "name": "CAPABILITY"
+  },
+  "rfc7888:202": {
+    "tag": "A001",
+    "name": "LOGIN",
+    "username": "FRED FOOBAR",
+    "password": "fat man"
+  },
+  "rfc7888:210": {
+    "tag": "A001",
+    "name": "LOGIN",
+    "username": "FRED FOOBAR",
+    "password": "fat man"
+  },
+  "rfc7889:135": {
+    "tag": "t1",
+    "name": "CAPABILITY"
+  },
+  "rfc7889:147": {
+    "tag": "t1",
+    "name": "CAPABILITY"
+  },
+  "rfc7889:183": {
+    "tag": "t1",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "items": ["APPENDLIMIT"]
+  },
+  "rfc7889:197": {
+    "tag": "t1",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "STATUS",
+        "items": ["APPENDLIMIT"]
+      }
+    ]
+  },
+  "rfc8438:153": {
+    "tag": "A01",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "frop",
+      "raw": {
+        "bytes": "frop"
+      }
+    },
+    "items": ["MESSAGES", "SIZE", "UIDNEXT"]
+  },
+  "rfc8438:178": {
+    "tag": "A02",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "frop",
+      "raw": {
+        "bytes": "frop"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc8438:187": {
+    "tag": "A03",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "items": [
+      {
+        "item": "RFC822.SIZE"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8438:205": {
+    "tag": "A04",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "STATUS",
+        "items": ["MESSAGES", "SIZE"]
+      }
+    ]
+  },
+  "rfc8474:196": {
+    "tag": "3",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "use": []
+  },
+  "rfc8474:198": {
+    "tag": "4",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "bar",
+      "raw": {
+        "bytes": "bar"
+      }
+    },
+    "use": []
+  },
+  "rfc8474:200": {
+    "tag": "5",
+    "name": "CREATE",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "use": []
+  },
+  "rfc8474:250": {
+    "tag": "6",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "items": ["MAILBOXID"]
+  },
+  "rfc8474:253": {
+    "tag": "7",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "bar",
+      "raw": {
+        "bytes": "bar"
+      }
+    },
+    "items": ["MAILBOXID"]
+  },
+  "rfc8474:256": {
+    "tag": "8",
+    "name": "RENAME",
+    "from": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "to": {
+      "name": "renamed",
+      "raw": {
+        "bytes": "renamed"
+      }
+    }
+  },
+  "rfc8474:259": {
+    "tag": "9",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "renamed",
+      "raw": {
+        "bytes": "renamed"
+      }
+    },
+    "items": ["MAILBOXID"]
+  },
+  "rfc8474:262": {
+    "tag": "10",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "bar",
+      "raw": {
+        "bytes": "bar"
+      }
+    },
+    "items": ["MAILBOXID"]
+  },
+  "rfc8474:271": {
+    "tag": "11",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "*",
+        "raw": {
+          "bytes": "*"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "STATUS",
+        "items": ["MAILBOXID"]
+      }
+    ]
+  },
+  "rfc8474:401": {
+    "tag": "5",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "messages": [
+      {
+        "flags": [],
+        "internalDate": "2018-03-20T03:07:37+11:00",
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "[...]\r\nSubject: Message A\r\nMessage-ID: <fake.1521475657.54797@example.com>\r\n[...]\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc8474:408": {
+    "tag": "11",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "messages": [
+      {
+        "flags": [],
+        "internalDate": "2018-03-20T03:07:37+11:00",
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "[...]\r\nSubject: Re: Message A\r\nMessage-ID: <fake.1521475657.21213@example.org>\r\nReferences: <fake.1521475657.54797@example.com>\r\n[...]\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc8474:416": {
+    "tag": "17",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "inbox"
+      }
+    },
+    "messages": [
+      {
+        "flags": [],
+        "internalDate": "2018-03-20T03:07:37+11:00",
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "[...]\r\nSubject: Message C\r\nMessage-ID: <fake.1521475657.60280@example.com>\r\n[...]\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc8474:423": {
+    "tag": "22",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "items": [
+      {
+        "item": "EMAILID"
+      },
+      {
+        "item": "THREADID"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8474:429": {
+    "tag": "23",
+    "name": "MOVE",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 2]]
+    },
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    }
+  },
+  "rfc8474:434": {
+    "tag": "24",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "items": [
+      {
+        "item": "EMAILID"
+      },
+      {
+        "item": "THREADID"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8474:438": {
+    "tag": "25",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "foo",
+      "raw": {
+        "bytes": "foo"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc8474:443": {
+    "tag": "26",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "items": [
+      {
+        "item": "EMAILID"
+      },
+      {
+        "item": "THREADID"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8474:457": {
+    "tag": "26",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, "*"]]
+    },
+    "items": [
+      {
+        "item": "EMAILID"
+      },
+      {
+        "item": "THREADID"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8474:479": {
+    "tag": "27",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "EMAILID",
+      "id": "M6d99ac3275bb4e"
+    }
+  },
+  "rfc8474:482": {
+    "tag": "28",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "THREADID",
+      "id": "T64b478a75b7ea9"
+    }
+  },
+  "rfc8508:181": {
+    "tag": "A003",
+    "name": "REPLACE",
+    "uid": false,
+    "target": 4,
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "message": {
+      "flags": ["\\Seen", "\\Draft"],
+      "internalDate": null,
+      "data": {
+        "type": "literal",
+        "literal": {
+          "kind": "buffered",
+          "bytes": {
+            "bytes": "Date: Thu, 1 Jan 2015 00:05:00 -0500 (EST)\r\nFrom: Fritz Schmidt <fritz.ze@example.org>\r\nSubject: happy new year !!\r\nTo: miss.mitzy@example.org\r\nMessage-Id: <B238822388-0100000@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nJust saw the best fireworks show. Wish you were here.\r\n\r\n"
+          },
+          "binary": false
+        },
+        "utf8": false
+      }
+    }
+  },
+  "rfc8508:206": {
+    "tag": "A004",
+    "name": "REPLACE",
+    "uid": true,
+    "target": 2000,
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "message": {
+      "flags": ["\\Seen", "\\Draft"],
+      "internalDate": null,
+      "data": {
+        "type": "literal",
+        "literal": {
+          "kind": "buffered",
+          "bytes": {
+            "bytes": "Date: Thu, 1 Jan 2015 00:06:00 -0500 (EST)\r\nFrom: Fritz Schmidt <fritz.ze@example.org>\r\nSubject: happy new year !!\r\nTo: miss.mitzy@example.org\r\nMessage-Id: <B238822389-0100000@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nJust saw the best fireworks show. Wish you were here.\r\nHopefully next year you can join us.\r\n\r\n"
+          },
+          "binary": false
+        },
+        "utf8": false
+      }
+    }
+  },
+  "rfc8508:347": {
+    "tag": "A010",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen", "\\Draft"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Thu, 1 Jan 2015 00:10:00 -0500 (EST)\r\nFrom: Fritz Schmidt <fritz.ze@example.org>\r\nMessage-ID: <B238822388-0100003@example.org>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed;\r\n        boundary=\"------------030305060306060609050804\"\r\n\r\n--------------030305060306060609050804\r\nContent-Type: text/plain; charset=utf-8; format=flowed\r\nContent-Transfer-Encoding: 7bit\r\n\r\nHere is picture from the fireworks\r\n\r\nYours...\r\nFritz\r\n\r\n--------------030305060306060609050804\r\nContent-Type: image/jpeg;\r\n        name=\"Fireworks.jpg\"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment;\r\n        filename=\"Fireworks.jpg\"\r\n <large base64 encoded part goes here>\r\n\r\n--------------030305060306060609050804--\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc8508:379": {
+    "tag": "A011",
+    "name": "REPLACE",
+    "uid": true,
+    "target": 3002,
+    "mailbox": {
+      "name": "Drafts",
+      "raw": {
+        "bytes": "Drafts"
+      }
+    },
+    "message": {
+      "flags": [],
+      "internalDate": null,
+      "data": {
+        "type": "catenate",
+        "parts": [
+          {
+            "kind": "TEXT",
+            "text": {
+              "kind": "buffered",
+              "bytes": {
+                "bytes": "To: Mitzy <miss.mitzy@example.org>\r\nSubject: My view of the fireworks\r\n"
+              },
+              "binary": false
+            }
+          },
+          {
+            "kind": "URL",
+            "url": "/Drafts/;UID=3002"
+          }
+        ]
+      }
+    }
+  },
+  "rfc8514:199": {
+    "tag": "A101",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[998, 998]]
+    },
+    "items": [
+      {
+        "item": "SAVEDATE"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8514:247": {
+    "tag": "A102",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "SAVEDON",
+      "date": "2014-12-28"
+    }
+  },
+  "rfc8514:250": {
+    "tag": "A103",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "SAVEDSINCE",
+      "date": "2014-12-28"
+    }
+  },
+  "rfc8970:155": {
+    "tag": "A1",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 1]]
+    },
+    "items": [
+      {
+        "item": "PREVIEW",
+        "lazy": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8970:282": {
+    "tag": "A1",
+    "name": "CAPABILITY"
+  },
+  "rfc8970:286": {
+    "tag": "A2",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 1]]
+    },
+    "items": [
+      {
+        "item": "RFC822.SIZE"
+      },
+      {
+        "item": "PREVIEW",
+        "lazy": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8970:299": {
+    "tag": "B1",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[1, 4]]
+    },
+    "items": [
+      {
+        "item": "ENVELOPE"
+      },
+      {
+        "item": "PREVIEW",
+        "lazy": true
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8970:312": {
+    "tag": "B2",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[3, 4]]
+    },
+    "items": [
+      {
+        "item": "PREVIEW",
+        "lazy": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8970:322": {
+    "tag": "C1",
+    "name": "CAPABILITY"
+  },
+  "rfc8970:326": {
+    "tag": "C2",
+    "name": "SEARCH",
+    "uid": false,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "FROM",
+      "value": "FOO"
+    }
+  },
+  "rfc8970:327": {
+    "tag": "C3",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "saved"
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "PREVIEW",
+        "lazy": true
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc8970:333": {
+    "tag": "C4",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[23, 23]]
+    },
+    "items": [
+      {
+        "item": "PREVIEW",
+        "lazy": false
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9208:272": {
+    "tag": "G0001",
+    "name": "GETQUOTA",
+    "root": "!partition/sda4"
+  },
+  "rfc9208:306": {
+    "tag": "G0002",
+    "name": "GETQUOTAROOT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    }
+  },
+  "rfc9208:357": {
+    "tag": "S0000",
+    "name": "GETQUOTA",
+    "root": "#user/alice"
+  },
+  "rfc9208:363": {
+    "tag": "S0001",
+    "name": "SETQUOTA",
+    "root": "#user/alice",
+    "limits": {
+      "map": [["STORAGE", 510]]
+    }
+  },
+  "rfc9208:373": {
+    "tag": "S0002",
+    "name": "SETQUOTA",
+    "root": "!partition/sda4",
+    "limits": {
+      "map": [["STORAGE", 99999999]]
+    }
+  },
+  "rfc9208:412": {
+    "tag": "S0003",
+    "name": "STATUS",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "items": ["MESSAGES", "DELETED", "DELETED-STORAGE"]
+  },
+  "rfc9208:480": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@Blurdybloop.example>\r\nSubject: afternoon meeting\r\nTo: mooch@owatagu.siam.edu.example\r\nMessage-Id: <B27397-0100000@Blurdybloop.example>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc9208:511": {
+    "tag": "A003",
+    "name": "APPEND",
+    "mailbox": {
+      "name": "saved-messages",
+      "raw": {
+        "bytes": "saved-messages"
+      }
+    },
+    "messages": [
+      {
+        "flags": ["\\Seen"],
+        "internalDate": null,
+        "data": {
+          "type": "literal",
+          "literal": {
+            "kind": "buffered",
+            "bytes": {
+              "bytes": "Date: Mon, 7 Feb 1994 21:52:25 -0800 (PST)\r\nFrom: Fred Foobar <foobar@Blurdybloop.example>\r\nSubject: afternoon meeting\r\nTo: mooch@owatagu.siam.edu.example\r\nMessage-Id: <B27397-0100000@Blurdybloop.example>\r\nMIME-Version: 1.0\r\nContent-Type: TEXT/PLAIN; CHARSET=US-ASCII\r\n\r\nHello Joe, do you think we can meet at 3:30 tomorrow?\r\n"
+            },
+            "binary": false
+          },
+          "utf8": false
+        }
+      }
+    ]
+  },
+  "rfc9208:528": {
+    "tag": "A004",
+    "name": "COPY",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[2, 4]]
+    },
+    "mailbox": {
+      "name": "MEETING",
+      "raw": {
+        "bytes": "MEETING"
+      }
+    }
+  },
+  "rfc9394:174": {
+    "tag": "A01",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [-1, -100]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc9394:182": {
+    "tag": "A02",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [23500, 24000]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc9394:184": {
+    "tag": "A03",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [1, 500]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc9394:186": {
+    "tag": "A04",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "PARTIAL",
+        "range": [24000, 24500]
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UNDELETED"
+        },
+        {
+          "key": "UNKEYWORD",
+          "flag": "$Junk"
+        }
+      ]
+    }
+  },
+  "rfc9394:268": {
+    "tag": "10",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[25900, 26600]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {
+      "partial": [-1, -3]
+    }
+  },
+  "rfc9394:275": {
+    "tag": "11",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[25900, 26600]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {
+      "partial": [1, 5]
+    }
+  },
+  "rfc9394:292": {
+    "tag": "101",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[25900, 26600]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {
+      "changedSince": {
+        "bigint": "98305"
+      },
+      "partial": [-1, -30]
+    }
+  },
+  "rfc9586:148": {
+    "tag": "07",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[10000, 14589]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9586:168": {
+    "tag": "01",
+    "name": "ENABLE",
+    "capabilities": ["UIDONLY"]
+  },
+  "rfc9586:199": {
+    "tag": "11",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[25900, 26600]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9586:216": {
+    "tag": "12",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc9586:244": {
+    "tag": "15",
+    "name": "MOVE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[597, 597]]
+    },
+    "mailbox": {
+      "name": "Archives/2023/2023-05",
+      "raw": {
+        "bytes": "Archives/2023/2023-05"
+      }
+    }
+  },
+  "rfc9590:135": {
+    "tag": "A00",
+    "name": "CAPABILITY"
+  },
+  "rfc9590:139": {
+    "tag": "A01",
+    "name": "LIST",
+    "select": [],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "METADATA",
+        "entries": ["/shared/vendor/cmu/cyrus-imapd/color"]
+      }
+    ]
+  },
+  "rfc9590:154": {
+    "tag": "A02",
+    "name": "LIST",
+    "select": ["SUBSCRIBED", "RECURSIVEMATCH"],
+    "reference": {
+      "name": "",
+      "raw": {
+        "bytes": ""
+      }
+    },
+    "patterns": [
+      {
+        "name": "%",
+        "raw": {
+          "bytes": "%"
+        }
+      }
+    ],
+    "return": [
+      {
+        "option": "METADATA",
+        "entries": ["/shared/vendor/cmu/cyrus-imapd/color"]
+      }
+    ]
+  },
+  "rfc9698:175": {
+    "tag": "1b",
+    "name": "GETJMAPACCESS"
+  },
+  "rfc9698:189": {
+    "tag": "2",
+    "name": "LOGIN",
+    "username": "arnt",
+    "password": "trondheim"
+  },
+  "rfc9698:197": {
+    "tag": "2b",
+    "name": "X-UNKNOWN",
+    "verb": "JMAPACCESS",
+    "args": []
+  },
+  "rfc9698:209": {
+    "tag": "3",
+    "name": "LOGIN",
+    "username": "arnt",
+    "password": "trondheim"
+  },
+  "rfc9698:223": {
+    "tag": "4",
+    "name": "LOGIN",
+    "username": "arnt",
+    "password": "oslo"
+  },
+  "rfc9738:175": {
+    "tag": "03",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[10000, 14589]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9738:188": {
+    "tag": "04",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": null,
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "UID",
+          "set": {
+            "type": "set",
+            "ranges": [[22000, 25000]]
+          }
+        },
+        {
+          "key": "UNDELETED"
+        }
+      ]
+    }
+  },
+  "rfc9738:198": {
+    "tag": "05",
+    "name": "COPY",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[18000, 21000]]
+    },
+    "mailbox": {
+      "name": "Trash",
+      "raw": {
+        "bytes": "Trash"
+      }
+    }
+  },
+  "rfc9738:213": {
+    "tag": "06",
+    "name": "MOVE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[18000, 21000]]
+    },
+    "mailbox": {
+      "name": "Archive/2021/2021-12",
+      "raw": {
+        "bytes": "Archive/2021/2021-12"
+      }
+    }
+  },
+  "rfc9738:235": {
+    "tag": "07",
+    "name": "STORE",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[18000, 20000]]
+    },
+    "op": "+",
+    "silent": false,
+    "flags": ["\\Seen"]
+  },
+  "rfc9738:253": {
+    "tag": "08",
+    "name": "EXPUNGE",
+    "uids": {
+      "type": "set",
+      "ranges": [[11000, 13000]]
+    }
+  },
+  "rfc9738:265": {
+    "tag": "09",
+    "name": "EXPUNGE",
+    "uids": null
+  },
+  "rfc9738:282": {
+    "tag": "10",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[22000, 25000]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "MODSEQ"
+      }
+    ],
+    "modifiers": {
+      "partial": [-1, -1500]
+    }
+  },
+  "rfc9738:290": {
+    "tag": "10",
+    "name": "FETCH",
+    "uid": true,
+    "set": {
+      "type": "set",
+      "ranges": [[22000, 25000]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      },
+      {
+        "item": "MODSEQ"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9738:303": {
+    "tag": "11",
+    "name": "FETCH",
+    "uid": false,
+    "set": {
+      "type": "set",
+      "ranges": [[10000, 14589]]
+    },
+    "items": [
+      {
+        "item": "UID"
+      },
+      {
+        "item": "FLAGS"
+      }
+    ],
+    "modifiers": {}
+  },
+  "rfc9738:361": {
+    "tag": "D0004",
+    "name": "SEARCH",
+    "uid": true,
+    "charset": null,
+    "return": [
+      {
+        "option": "SAVE"
+      }
+    ],
+    "keys": {
+      "key": "AND",
+      "of": [
+        {
+          "key": "SINCE",
+          "date": "2004-01-01"
+        },
+        {
+          "key": "NOT",
+          "of": {
+            "key": "FROM",
+            "value": "Smith"
+          }
+        },
+        {
+          "key": "UID",
+          "set": {
+            "type": "set",
+            "ranges": [[22000, 25000]]
+          }
+        },
+        {
+          "key": "UNDELETED"
+        }
+      ]
+    }
+  },
+  "rfc10022:158": {
+    "tag": "A142",
+    "name": "SELECT",
+    "mailbox": {
+      "name": "INBOX",
+      "raw": {
+        "bytes": "INBOX"
+      }
+    },
+    "params": {
+      "condstore": false
+    }
+  },
+  "rfc10022:167": {
+    "tag": "A143",
+    "name": "UIDBATCHES",
+    "size": 2000
+  },
+  "rfc10022:391": {
+    "tag": "A302",
+    "name": "UIDBATCHES",
+    "size": 2000,
+    "range": [10, 20]
+  },
+  "rfc10022:409": {
+    "tag": "A302",
+    "name": "UIDBATCHES",
+    "size": 2000,
+    "range": [1, 5]
+  },
+  "rfc10022:419": {
+    "tag": "A302",
+    "name": "UIDBATCHES",
+    "size": 2000,
+    "range": [4, 1]
+  },
+  "rfc10022:447": {
+    "tag": "A302",
+    "name": "UIDBATCHES",
+    "size": 2000,
+    "range": [1, 100]
+  },
+  "rfc10022:463": {
+    "tag": "A302",
+    "name": "UIDBATCHES",
+    "size": 2000,
+    "range": [6, 8]
+  },
+  "rfc10022:484": {
+    "tag": "A302",
+    "name": "UIDBATCHES",
+    "size": 2000
+  }
+}

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [v4]
+  pull_request:
+    branches: [v4]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: npm run ci (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    # a test file that leaves a handle open never exits (no --test-force-exit)
+    timeout-minutes: 30
+    # the engine floor, the current 24.x, the development line and the next one
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["24.22.0", "24", "26"]
+        experimental: [false]
+        include:
+          - node: "27-nightly"
+            experimental: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run ci
+      - if: matrix.node == '26'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lcov
+          path: coverage/lcov.info
+      - if: matrix.node == '26'
+        uses: codecov/codecov-action@v5
+        with:
+          files: coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}

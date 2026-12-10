@@ -1,0 +1,8 @@
+# Test-only schema: the two attributes the LDAP directory reads by default that stock OpenLDAP lacks.
+# OIDs under 1.3.6.1.4.1.32473 (RFC 5612, the documentation enterprise number).
+dn: cn=haraka-test,cn=schema,cn=config
+objectClass: olcSchemaConfig
+cn: haraka-test
+olcAttributeTypes: ( 1.3.6.1.4.1.32473.1.1 NAME 'mailAlternateAddress' EQUALITY caseIgnoreIA5Match SUBSTR caseIgnoreIA5SubstringsMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.26{256} )
+olcAttributeTypes: ( 1.3.6.1.4.1.32473.1.2 NAME 'nsAccountLock' EQUALITY booleanMatch SYNTAX 1.3.6.1.4.1.1466.115.121.1.7 SINGLE-VALUE )
+olcObjectClasses: ( 1.3.6.1.4.1.32473.2.1 NAME 'harakaMailUser' AUXILIARY MAY ( mailAlternateAddress $ nsAccountLock ) )

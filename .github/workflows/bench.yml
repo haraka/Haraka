@@ -1,0 +1,31 @@
+name: benchmarks
+# Manual: hosted runners are too noisy for a perf gate. Reviewed numbers come from bench/ec2/.
+on:
+  workflow_dispatch:
+    inputs:
+      areas:
+        description: "bench/suite.ts --areas"
+        default: "smtp,outbound,mailbox"
+      reps:
+        description: "repetitions"
+        default: "3"
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run bench:setup
+      - run: node bench/v4-setup.ts
+      - run: node bench/suite.ts --reps "${{ inputs.reps }}" --areas "${{ inputs.areas }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: bench/results/

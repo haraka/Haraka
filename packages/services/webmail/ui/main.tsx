@@ -1,0 +1,69 @@
+import { render } from 'preact'
+import { useState } from 'preact/hooks'
+import { AuthClient } from '../src/auth.ts'
+import type { RuntimeConfig } from '../src/runtime-config.ts'
+import { JmapClient } from '../src/jmap/client.ts'
+import { MailModel } from '../src/state/mail.ts'
+import { App } from './app.tsx'
+import { Login } from './login.tsx'
+import { onReturn } from './page-return.ts'
+import { applyTheme } from './theme.ts'
+import './styles.css'
+
+function Root({ config, auth, signedIn }: { config: RuntimeConfig; auth: AuthClient; signedIn: boolean }) {
+  const [model, setModel] = useState<MailModel | null>(() => (signedIn ? newModel() : null))
+  function newModel(): MailModel {
+    const client = new JmapClient({
+      sessionUrl: config.sessionUrl,
+      headers: auth.headers,
+      onUnauthenticated: () => setModel(null),
+    })
+    return new MailModel(client)
+  }
+  if (model === null) return <Login auth={auth} title={config.title} onDone={() => setModel(newModel())} />
+  return (
+    <App
+      key={String(auth.current?.username)}
+      model={model}
+      auth={auth}
+      config={config}
+      onSignOut={() => {
+        auth.logout().finally(() => setModel(null))
+      }}
+    />
+  )
+}
+
+/** A start request unanswered this long is retried: Safari can resume a page holding a dead connection. */
+const START_TIMEOUT = 15_000
+
+let attempt = new AbortController()
+
+async function boot(): Promise<void> {
+  attempt.abort()
+  const ac = new AbortController()
+  attempt = ac
+  const retry = setTimeout(boot, START_TIMEOUT)
+  const root = document.getElementById('app') as HTMLElement
+  try {
+    const res = await fetch('./config.json', { credentials: 'same-origin', signal: ac.signal })
+    const config = (await res.json()) as RuntimeConfig
+    document.title = config.title
+    const auth = new AuthClient(config.authUrl, { mode: config.auth, sessionUrl: config.sessionUrl })
+    const session = await auth.session(ac.signal)
+    stopRetrying()
+    root.textContent = ''
+    render(<Root config={config} auth={auth} signedIn={session !== null} />, root)
+  } catch (err) {
+    if (!ac.signal.aborted) root.textContent = `The webmail could not start: ${(err as Error).message}`
+  } finally {
+    clearTimeout(retry)
+  }
+}
+
+const stopRetrying = onReturn(() => void boot())
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { type: 'module' }).catch(() => {})
+
+applyTheme()
+boot()

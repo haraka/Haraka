@@ -1,0 +1,771 @@
+{
+  "plugins": [
+    {
+      "name": "dkim_sign",
+      "package": "@haraka/outbound",
+      "path": "packages/services/outbound",
+      "description": "DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=`",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "queue_outbound"
+      ],
+      "config": [
+        "dkim_sign.ini"
+      ]
+    },
+    {
+      "name": "spf",
+      "package": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "SPF on MAIL FROM, or on HELO for the null sender",
+      "kind": "native",
+      "type": "check",
+      "scope": "mta",
+      "hooks": [
+        "mail"
+      ],
+      "config": [
+        "spf.ini"
+      ]
+    },
+    {
+      "name": "dkim",
+      "package": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "verifies every signature (RSA, Ed25519)",
+      "kind": "native",
+      "type": "check",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "dkim.ini"
+      ]
+    },
+    {
+      "name": "arc",
+      "package": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "ARC chain verification of arriving mail",
+      "kind": "native",
+      "type": "check",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "arc.ini"
+      ]
+    },
+    {
+      "name": "dmarc",
+      "package": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains)",
+      "kind": "native",
+      "type": "check",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "dmarc.ini"
+      ]
+    },
+    {
+      "name": "fbl",
+      "package": "@haraka/suppression",
+      "path": "packages/services/suppression",
+      "description": "takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types`",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "rcpt",
+        "queue"
+      ],
+      "config": [
+        "suppression.ini"
+      ]
+    },
+    {
+      "name": "auth_results",
+      "package": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id",
+      "kind": "native",
+      "type": "policy",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "auth_results.ini"
+      ]
+    },
+    {
+      "name": "junk",
+      "package": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `@haraka/queue`)",
+      "kind": "native",
+      "type": "policy",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "junk.ini"
+      ]
+    },
+    {
+      "name": "junk_classify",
+      "package": "@haraka/deliver",
+      "path": "packages/services/deliver",
+      "description": "files a message `@haraka/queue`'s `junkNote` marks in the note's mailbox",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "suite",
+      "hooks": [
+        "deliver_classify"
+      ],
+      "config": []
+    },
+    {
+      "name": "imip",
+      "package": "@haraka/dav",
+      "path": "packages/protocols/dav",
+      "description": "applies the iTIP part of a mail stored for a local recipient to the recipient's calendars",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "suite",
+      "hooks": [
+        "delivered_local"
+      ],
+      "config": []
+    },
+    {
+      "name": "rspamd_learn",
+      "package": "haraka-suite",
+      "path": "packages/kernel/suite",
+      "description": "a move into `\\Junk` learns spam, out of it (not to `\\Trash`) ham (`@haraka/rspamd` `learn`)",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "suite",
+      "hooks": [
+        "message_moved"
+      ],
+      "config": [
+        "rspamd.ini"
+      ]
+    },
+    {
+      "name": "rspamd",
+      "package": "@haraka/rspamd",
+      "path": "plugins/rspamd",
+      "description": "POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender, recipients, queue ID, authenticated user)",
+      "kind": "native",
+      "type": "check",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "rspamd.ini"
+      ]
+    },
+    {
+      "name": "clamav",
+      "package": "@haraka/clamav",
+      "path": "plugins/clamav",
+      "description": "streams the received message (unedited) to clamd over TCP or a unix socket as INSTREAM chunks",
+      "kind": "native",
+      "type": "check",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": [
+        "clamav.ini"
+      ]
+    },
+    {
+      "name": "milter",
+      "package": "@haraka/external",
+      "path": "plugins/external",
+      "description": "the Sendmail milter protocol v6, as Postfix speaks it",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "connect",
+        "helo",
+        "ehlo",
+        "mail",
+        "rcpt",
+        "data",
+        "data_post",
+        "reset_transaction",
+        "disconnect"
+      ],
+      "config": [
+        "external.ini"
+      ]
+    },
+    {
+      "name": "policy",
+      "package": "@haraka/external",
+      "path": "plugins/external",
+      "description": "the Postfix policy delegation attribute protocol at MAIL, RCPT or DATA, over pooled connections, with the access(5) actions",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "mail",
+        "rcpt",
+        "data",
+        "data_post"
+      ],
+      "config": [
+        "external.ini"
+      ]
+    },
+    {
+      "name": "mtahooks",
+      "package": "@haraka/external",
+      "path": "plugins/external",
+      "description": "draft-degennaro-mta-hooks-02 at the inbound stages (connect, ehlo, mail, rcpt, data): discovery, registration and renewal, filters, property projection, JSON Patch responses validated against the granted paths, actions mapped to decisions, header, recipient and sender edits",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "connect",
+        "helo",
+        "ehlo",
+        "mail",
+        "rcpt",
+        "data_post"
+      ],
+      "config": [
+        "external.ini"
+      ]
+    },
+    {
+      "name": "toobusy",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "refuses connections while event-loop lag is over the limit",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "connect"
+      ],
+      "config": [
+        "toobusy.maxlag"
+      ]
+    },
+    {
+      "name": "status",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "the v3 STATUS verb (QUEUE LIST/INSPECT/STATS/DISCARD/PUSH, POOL LIST) over the v4 queue, only when every PROXY/XCLIENT hop is local, rejecting traversal queue ids",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "capabilities",
+        "unrecognized_command"
+      ],
+      "config": []
+    },
+    {
+      "name": "queue/smtp_forward",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "queues accepted mail for a downstream SMTP host, per-domain routes, also as `get_mx` routes",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "mail",
+        "rcpt",
+        "queue",
+        "queue_outbound",
+        "get_mx"
+      ],
+      "config": [
+        "smtp_forward.ini"
+      ]
+    },
+    {
+      "name": "queue/smtp_proxy",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "relays the transaction to a downstream host",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "mail",
+        "rcpt_ok",
+        "data",
+        "queue",
+        "queue_outbound",
+        "rset",
+        "reset_transaction",
+        "quit",
+        "disconnect"
+      ],
+      "config": [
+        "smtp_proxy.ini"
+      ]
+    },
+    {
+      "name": "queue/lmtp",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "queues mail for LMTP delivery over TCP (also with a v3 `queue.wants=lmtp`), including cross-domain aliases whose target domains have `lmtp.ini` sections",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "queue",
+        "get_mx"
+      ],
+      "config": [
+        "lmtp.ini"
+      ]
+    },
+    {
+      "name": "auth/flat_file",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "AUTH against a user/password list, with optional sender constraint",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "mail"
+      ],
+      "config": [
+        "auth_flat_file.ini"
+      ]
+    },
+    {
+      "name": "auth/auth_proxy",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "AUTH by trying the credentials on a downstream SMTP server",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [],
+      "config": [
+        "auth_proxy.ini"
+      ]
+    },
+    {
+      "name": "auth/auth_bridge",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "AUTH through the downstream host of `smtp_bridge`",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [],
+      "config": [
+        "smtp_bridge.ini"
+      ]
+    },
+    {
+      "name": "auth/auth_vpopmaild",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "AUTH against vpopmaild",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "mail"
+      ],
+      "config": [
+        "auth_vpopmaild.ini"
+      ]
+    },
+    {
+      "name": "prevent_credential_leaks",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "rejects mail that contains the session's own AUTH credentials",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [
+        "data_post"
+      ],
+      "config": []
+    },
+    {
+      "name": "tls",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "log where the feature lives now in v4 and do nothing else",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [],
+      "config": []
+    },
+    {
+      "name": "xclient",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "log where the feature lives now in v4 and do nothing else",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [],
+      "config": []
+    },
+    {
+      "name": "reseed_rng",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "log where the feature lives now in v4 and do nothing else",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [],
+      "config": []
+    },
+    {
+      "name": "profile",
+      "package": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "log where the feature lives now in v4 and do nothing else",
+      "kind": "native",
+      "type": "plugin",
+      "scope": "mta",
+      "hooks": [],
+      "config": []
+    }
+  ],
+  "packages": [
+    {
+      "name": "@haraka/bundle",
+      "path": "packages/kernel/bundle",
+      "description": "haraka quickstart, the Dockerfile and the Compose example",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/core",
+      "path": "packages/kernel/core",
+      "description": "Hook kernel, plugin and check definitions, decisions, policy, scopes, session and transaction context",
+      "scope": "mta"
+    },
+    {
+      "name": "haraka",
+      "path": "packages/kernel/haraka",
+      "description": "CLI daemon and createServer() library entry",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/legacy",
+      "path": "packages/kernel/legacy",
+      "description": "Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction",
+      "scope": "mta"
+    },
+    {
+      "name": "haraka-suite",
+      "path": "packages/kernel/suite",
+      "description": "Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/testing",
+      "path": "packages/kernel/testing",
+      "description": "Test kit built on the real core",
+      "scope": "library"
+    },
+    {
+      "name": "@haraka/v3-test-fixtures",
+      "path": "packages/kernel/v3-test-fixtures",
+      "description": "The haraka-test-fixtures API on the v4 compat layer, for v3 plugin suites",
+      "scope": "library"
+    },
+    {
+      "name": "@haraka/otel",
+      "path": "packages/observability/otel",
+      "description": "OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/dav",
+      "path": "packages/protocols/dav",
+      "description": "CalDAV and CardDAV: WebDAV over the groupware store, mounted at /dav/ on the shared HTTP listener",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/imap",
+      "path": "packages/protocols/imap",
+      "description": "Sans-IO IMAP engine: framer, parser, encoder, session",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/jmap",
+      "path": "packages/protocols/jmap",
+      "description": "JMAP server: core, mail, submission, push, blobs, quotas (RFC 8620, 8621, 8887, 9404, 9425)",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/managesieve",
+      "path": "packages/protocols/managesieve",
+      "description": "ManageSieve server (RFC 5804): sans-IO engine, session and service",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/mcp",
+      "path": "packages/protocols/mcp",
+      "description": "Model Context Protocol server: mail, calendar, contacts and filter tools over JMAP; operator tools over the admin API",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/pop3",
+      "path": "packages/protocols/pop3",
+      "description": "POP3 server: sans-IO engine, session and service",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/sieve",
+      "path": "packages/protocols/sieve",
+      "description": "Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/smtp",
+      "path": "packages/protocols/smtp",
+      "description": "Sans-IO SMTP/LMTP engine (server and client)",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/wire",
+      "path": "packages/protocols/wire",
+      "description": "Binds sans-IO protocol engines to sockets: TLS, PROXY, backpressure, timeouts, log context",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/admin-ui",
+      "path": "packages/services/admin-ui",
+      "description": "Operator, tenant admin and self-service web UI over the admin API",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/auth",
+      "path": "packages/services/auth",
+      "description": "SASL service, directory (SQLite, Postgres, LDAP), web sessions and admin routes",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/autoconfig",
+      "path": "packages/services/autoconfig",
+      "description": "Mail client autoconfiguration: Mozilla autoconfig, Autodiscover, Apple mobileconfig, MTA-STS policy",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/deliver",
+      "path": "packages/services/deliver",
+      "description": "Local delivery step: resolve, sieve, classify, store",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/lists",
+      "path": "packages/services/lists",
+      "description": "Mailing lists: posts, moderation, subscriptions, bounces, RFC 2369/2919/8058 headers, DMARC-safe From",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/onboard",
+      "path": "packages/services/onboard",
+      "description": "DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/outbound",
+      "path": "packages/services/outbound",
+      "description": "Outbound delivery: MX, pools, retries, DSNs, TLS policy with MTA-STS, DKIM signing",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/retention",
+      "path": "packages/services/retention",
+      "description": "Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/sasl",
+      "path": "packages/services/sasl",
+      "description": "SASL mechanisms, the Authenticator, password hashing and the directory interface",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/shaping-cluster",
+      "path": "packages/services/shaping-cluster",
+      "description": "Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/suppression",
+      "path": "packages/services/suppression",
+      "description": "Per-tenant suppression lists: hard bounces, ARF feedback-loop complaints, RFC 8058 one-click unsubscribes",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/webmail",
+      "path": "packages/services/webmail",
+      "description": "JMAP webmail single-page app and the service that serves it",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/blob-fs",
+      "path": "packages/storage/blob-fs",
+      "description": "BlobStore driver: content-addressed files in sharded directories",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/blob-pack",
+      "path": "packages/storage/blob-pack",
+      "description": "BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/blob-s3",
+      "path": "packages/storage/blob-s3",
+      "description": "BlobStore driver: S3-compatible object storage over fetch with a built-in SigV4 signer",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/groupware",
+      "path": "packages/storage/groupware",
+      "description": "Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/message-index",
+      "path": "packages/storage/message-index",
+      "description": "Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/notify",
+      "path": "packages/storage/notify",
+      "description": "Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/queue-postgres",
+      "path": "packages/storage/queue-postgres",
+      "description": "QueueStore on PostgreSQL or YugabyteDB: queue entries in tables, bodies in a blob store",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/queue-sqlite",
+      "path": "packages/storage/queue-sqlite",
+      "description": "QueueStore on node:sqlite: queue entries in one WAL file, bodies in a blob store",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/queue",
+      "path": "packages/storage/queue",
+      "description": "Queue store interface and the filesystem store",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/redis",
+      "path": "packages/storage/redis",
+      "description": "A small Redis and Valkey client: RESP2, commands with replies",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/search-fts5",
+      "path": "packages/storage/search-fts5",
+      "description": "SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/search-postgres",
+      "path": "packages/storage/search-postgres",
+      "description": "SearchIndex on PostgreSQL: pg_trgm substring candidates, tsvector or pg_textsearch BM25 ranking",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/store-postgres",
+      "path": "packages/storage/store-postgres",
+      "description": "PostgreSQL mail store driver and LISTEN/NOTIFY notifier for @haraka/store",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/store-sqlite",
+      "path": "packages/storage/store-sqlite",
+      "description": "MailStoreDriver on node:sqlite: one file per account, store processes, group commit",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/store",
+      "path": "packages/storage/store",
+      "description": "AccountStore and the four driver interfaces: mail store, blob store, search index, notifier",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/ban",
+      "path": "plugins/ban",
+      "description": "Auto-ban on auth failures per IP (/64 for IPv6) and per account, shared through a key-value store",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/bulk-events",
+      "path": "plugins/bulk-events",
+      "description": "Delivery event export: a local durable WAL shipped to webhook, S3 and NDJSON file sinks",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/bulk-inject",
+      "path": "plugins/bulk-inject",
+      "description": "Bulk HTTP injection: POST /api/v1/inject with Handlebars-compatible templates, per-recipient fan-out, idempotency and RFC 8058 unsubscribe headers",
+      "scope": "suite"
+    },
+    {
+      "name": "@haraka/clamav",
+      "path": "plugins/clamav",
+      "description": "ClamAV over clamd INSTREAM as a check",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/external",
+      "path": "plugins/external",
+      "description": "Out-of-process plugins: milter client, MTA Hooks client, Postfix policy delegation client",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/mailauth",
+      "path": "plugins/mailauth",
+      "description": "Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/plugin-bundled",
+      "path": "plugins/plugin-bundled",
+      "description": "Native ports of the plugins bundled with Haraka v3, under their v3 names and config files",
+      "scope": "mta"
+    },
+    {
+      "name": "@haraka/rspamd",
+      "path": "plugins/rspamd",
+      "description": "Rspamd over its HTTP API as a check, and spam training from Junk moves",
+      "scope": "mta"
+    }
+  ]
+}

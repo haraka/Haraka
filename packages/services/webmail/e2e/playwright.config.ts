@@ -1,0 +1,23 @@
+import { defineConfig, devices } from '@playwright/test'
+import { PHONES } from './phone.ts'
+
+export default defineConfig({
+  testDir: '.',
+  testMatch: '*.spec.ts',
+  globalSetup: './global-setup.ts',
+  workers: 1,
+  fullyParallel: false,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: [['list'], ['json', { outputFile: '../test-results/e2e.json' }]],
+  outputDir: '../test-results/artifacts',
+  use: { baseURL: process.env.WEBMAIL_E2E_URL, trace: 'retain-on-failure' },
+  projects: [
+    {
+      name: 'chromium',
+      testIgnore: 'phone.spec.ts',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } },
+    },
+    ...PHONES.map((p) => ({ ...p, testMatch: ['phone.spec.ts', 'resume.spec.ts'] })),
+  ],
+})

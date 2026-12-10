@@ -1,0 +1,332 @@
+import { type ChildProcess, fork } from 'node:child_process'
+import cluster from 'node:cluster'
+import { randomBytes } from 'node:crypto'
+import type { Logger } from '@haraka/core'
+import { MemoryShapingCoordinator, type ShapingBackend, shapingHub } from '@haraka/outbound'
+import { isQueueHint, type QueueHintTarget } from '@haraka/queue'
+import { REUSEPORT_ENV } from '@haraka/wire'
+import { mergeSnapshots, type MetricsSnapshot, type Registry, renderSnapshot } from './metrics.ts'
+
+export interface SupervisorOptions {
+  readonly workers: number
+  /** The worker entry (the CLI) and its arguments. */
+  readonly exec: string
+  readonly args: readonly string[]
+  readonly drainMs: number
+  readonly log: Logger
+  /** `reuseport`: independent processes, the kernel balances accepts (Linux); `cluster`: round-robin via the primary. */
+  readonly mode?: 'reuseport' | 'cluster'
+  /** Restart a worker that exits on its own after this delay, doubling with each crash of that worker (max 30 s). */
+  readonly restartDelayMs?: number
+  readonly platform?: NodeJS.Platform
+  /** The automated-backoff coordinator every worker reports to: a cluster backend, or one in this process. */
+  readonly shaping?: ShapingBackend
+}
+
+export interface Supervisor {
+  readonly pids: () => readonly number[]
+  /** SIGTERM to every worker, then SIGKILL after the drain deadline (+5 s); resolves when all have exited. */
+  stop(): Promise<void>
+  /** SIGHUP to every worker: config reload. A starting worker gets it once it reports `WORKER_READY`. */
+  reload(): void
+  /** v3 SIGUSR2: one worker at a time drains (SIGTERM) and a fresh one replaces it as soon as it exits. */
+  restart(): Promise<void>
+}
+
+export interface SendableProcess {
+  readonly connected: boolean
+  send(message: Parameters<ChildProcess['send']>[0], callback?: (error: Error | null) => void): boolean
+}
+
+/** Sends over IPC without throwing or emitting an unhandled error if the worker closed its channel mid-write. */
+export function safeSend(proc: SendableProcess, msg: unknown): boolean {
+  if (!proc.connected) return false
+  try {
+    proc.send(msg as Parameters<ChildProcess['send']>[0], (err) => {
+      // A worker exiting mid-write triggers EPIPE/ERR_IPC_CHANNEL_CLOSED; ignore so the supervisor stays up.
+      void err
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+interface Child {
+  readonly kill: (signal: NodeJS.Signals) => void
+  readonly pid: number | undefined
+  readonly send: (msg: unknown) => boolean
+  readonly onExit: (fn: (code: number | null, signal: NodeJS.Signals | null) => void) => void
+  readonly onMessage: (fn: (msg: unknown) => void) => void
+}
+
+const wrap = (c: ChildProcess | { process: ChildProcess; kill(sig?: string): void }): Child => {
+  const proc = 'process' in c ? c.process : c
+  return {
+    kill: (sig) => proc.kill(sig),
+    get pid() {
+      return proc.pid
+    },
+    send: (msg) => safeSend(proc, msg),
+    onExit: (fn) => proc.once('exit', fn),
+    onMessage: (fn) => proc.on('message', fn),
+  }
+}
+
+/**
+ * A worker's V8 young generation, per semi-space. V8 sizes it for a process alone on the machine, and N workers each
+ * kept ~100 MB of it under load; with 8 MiB a relay worker peaked at ~125 MB instead of ~230 MB, at the same CPU per
+ * message.
+ */
+export const WORKER_SEMI_SPACE_MB = 8
+
+/** The workers' Node flags: the supervisor's, plus the semi-space cap unless the operator set one. */
+export function workerExecArgv(execArgv: readonly string[], nodeOptions = process.env.NODE_OPTIONS ?? ''): string[] {
+  const set = [...execArgv, ...nodeOptions.split(/\s+/)].some((a) =>
+    a.replaceAll('_', '-').startsWith('--max-semi-space-size'),
+  )
+  return set ? [...execArgv] : [...execArgv, `--max-semi-space-size=${WORKER_SEMI_SPACE_MB}`]
+}
+
+/** The process that logs one-time startup warnings: a single process, or worker 1 of a supervisor. */
+export const firstProcess = (env: NodeJS.ProcessEnv = process.env): boolean =>
+  env.HARAKA_WORKER === undefined || env.HARAKA_WORKER === '1'
+
+/** True in a worker a supervisor started (smtp.ini nodes > 0): it shares the supervisor's store processes. */
+export const supervisedWorker = (env: NodeJS.ProcessEnv = process.env): boolean => env.HARAKA_WORKER !== undefined
+
+/**
+ * A worker's side of `hintQueue`: the supervisor passes every `QUEUE_HINT` to every worker, and this hands it to the
+ * worker's queue store. Returns the step that stops listening.
+ */
+export function listenForQueueHints(
+  hint: (target: QueueHintTarget) => Promise<void> | undefined,
+  onError: (err: Error) => void,
+  channel: Pick<NodeJS.Process, 'on' | 'off'> = process,
+): () => void {
+  const onMessage = (msg: unknown) => {
+    if (isQueueHint(msg)) hint(msg.target)?.catch(onError)
+  }
+  channel.on('message', onMessage)
+  return () => void channel.off('message', onMessage)
+}
+
+/**
+ * What a worker sends its supervisor once it handles SIGHUP. Until then SIGHUP's default action would end it, so a
+ * reload waits for this message.
+ */
+export const WORKER_READY = 'haraka:ready'
+
+export const METRICS_SCRAPE = 'haraka:metrics:scrape'
+export const METRICS_COLLECT = 'haraka:metrics:collect'
+export const METRICS_SNAPSHOT = 'haraka:metrics:snapshot'
+export const METRICS_REPLY = 'haraka:metrics:reply'
+
+export interface IpcChannel {
+  send(msg: unknown): void
+  on(event: 'message', fn: (msg: unknown) => void): void
+  off(event: 'message', fn: (msg: unknown) => void): void
+}
+
+export interface WorkerMetricsBridge {
+  scrape(): Promise<string>
+  close(): void
+}
+
+/**
+ * Worker-side IPC bridge for multi-worker `/api/v1/metrics` aggregation: responds to supervisor `METRICS_COLLECT`
+ * requests with this worker's snapshot and forwards incoming scrapes to the supervisor so Prometheus sees totals
+ * across every worker (even under SO_REUSEPORT).
+ */
+export function createWorkerMetricsBridge(
+  registry: Registry,
+  channel: IpcChannel = {
+    send: (m) => process.send?.(m),
+    on: (ev, fn) => void process.on(ev, fn),
+    off: (ev, fn) => void process.off(ev, fn),
+  },
+  timeoutMs = 2500,
+): WorkerMetricsBridge {
+  const pending = new Map<string, { resolve: (text: string) => void; timer: ReturnType<typeof setTimeout> }>()
+  const onMessage = (msg: unknown) => {
+    if (typeof msg !== 'object' || msg === null) return
+    const m = msg as { type?: string; id?: string; text?: string }
+    if (m.type === METRICS_COLLECT && typeof m.id === 'string') {
+      registry
+        .collect()
+        .then((snapshot) => channel.send({ type: METRICS_SNAPSHOT, id: m.id, snapshot }))
+        .catch(() => channel.send({ type: METRICS_SNAPSHOT, id: m.id, snapshot: registry.snapshot() }))
+    } else if (m.type === METRICS_REPLY && typeof m.id === 'string' && typeof m.text === 'string') {
+      const p = pending.get(m.id)
+      if (!p) return
+      pending.delete(m.id)
+      clearTimeout(p.timer)
+      p.resolve(m.text)
+    }
+  }
+  channel.on('message', onMessage)
+  return {
+    scrape() {
+      const id = randomBytes(8).toString('hex')
+      return new Promise<string>((resolve) => {
+        const timer = setTimeout(() => {
+          pending.delete(id)
+          void registry.render().then(resolve)
+        }, timeoutMs)
+        timer.unref()
+        pending.set(id, { resolve, timer })
+        channel.send({ type: METRICS_SCRAPE, id })
+      })
+    },
+    close() {
+      channel.off('message', onMessage)
+      for (const [, p] of pending) {
+        clearTimeout(p.timer)
+        void registry.render().then(p.resolve)
+      }
+      pending.clear()
+    },
+  }
+}
+
+/**
+ * The primary process of 00 §3.2.6: it only supervises. It never loads plugins and never sits in the accept path:
+ * on Linux each worker binds with SO_REUSEPORT; elsewhere (macOS dev) node:cluster shares the listen handle round
+ * robin. Lines it logs carry the `[supervisor]` scope.
+ */
+export function supervise(opts: SupervisorOptions): Supervisor {
+  const mode = opts.mode ?? ((opts.platform ?? process.platform) === 'linux' ? 'reuseport' : 'cluster')
+  const baseDelay = opts.restartDelayMs ?? 1000
+  const log = opts.log.child({ scope: 'supervisor', origin: 'supervisor' })
+  const children = new Map<number, Child>()
+  const crashes = new Map<number, number>()
+  const restarting = new Set<number>()
+  const ready = new Set<Child>()
+  const reloadWhenReady = new Set<Child>()
+  const scrapes = new Map<
+    string,
+    {
+      readonly requester: Child
+      readonly waiting: Set<Child>
+      readonly snapshots: MetricsSnapshot[]
+      readonly timer: ReturnType<typeof setTimeout>
+    }
+  >()
+  let stopping = false
+  // one backoff coordinator for every worker: a provider throttles this host's IPs, whichever worker it answered
+  const shaping = shapingHub(opts.shaping ?? new MemoryShapingCoordinator(), (msg) => {
+    for (const c of ready) c.send(msg)
+  })
+  const finishScrape = (id: string) => {
+    const s = scrapes.get(id)
+    if (!s) return
+    scrapes.delete(id)
+    clearTimeout(s.timer)
+    s.requester.send({ type: METRICS_REPLY, id, text: renderSnapshot(mergeSnapshots(s.snapshots)) })
+  }
+  const startScrape = (id: string, requester: Child) => {
+    const targets = new Set<Child>(ready)
+    if ([...children.values()].includes(requester)) targets.add(requester)
+    const waiting = new Set<Child>(targets)
+    const timer = setTimeout(() => finishScrape(id), 2000)
+    timer.unref()
+    scrapes.set(id, { requester, waiting, snapshots: [], timer })
+    for (const target of targets) {
+      if (!target.send({ type: METRICS_COLLECT, id })) waiting.delete(target)
+    }
+    if (waiting.size === 0) finishScrape(id)
+  }
+  const execArgv = workerExecArgv(process.execArgv)
+  if (mode === 'cluster') {
+    cluster.schedulingPolicy = cluster.SCHED_RR
+    cluster.setupPrimary({ exec: opts.exec, args: [...opts.args], execArgv })
+  }
+  const start = (n: number) => {
+    const env = {
+      ...process.env,
+      HARAKA_WORKER: String(n),
+      HARAKA_WORKERS: String(opts.workers),
+      ...(mode === 'reuseport' ? { [REUSEPORT_ENV]: '1' } : {}),
+    }
+    const child =
+      mode === 'cluster'
+        ? wrap(cluster.fork(env) as unknown as { process: ChildProcess; kill(sig?: string): void })
+        : wrap(fork(opts.exec, [...opts.args], { env, execArgv, stdio: 'inherit' }))
+    children.set(n, child)
+    log.info(`worker ${n} started pid=${child.pid}`)
+    child.onMessage((msg) => {
+      if (msg === WORKER_READY) {
+        ready.add(child)
+        log.info(`worker ${n} ready pid=${child.pid}`)
+        if (reloadWhenReady.delete(child)) child.kill('SIGHUP')
+        shaping.ready(child.send)
+        return
+      }
+      if (typeof msg !== 'object' || msg === null || shaping.message(msg, child.send)) return
+      if (isQueueHint(msg)) {
+        for (const c of ready) c.send(msg)
+        return
+      }
+      const m = msg as { type?: string; id?: string; snapshot?: MetricsSnapshot }
+      if (m.type === METRICS_SCRAPE && typeof m.id === 'string') {
+        startScrape(m.id, child)
+      } else if (m.type === METRICS_SNAPSHOT && typeof m.id === 'string' && Array.isArray(m.snapshot)) {
+        const s = scrapes.get(m.id)
+        if (!s?.waiting.delete(child)) return
+        s.snapshots.push(m.snapshot)
+        if (s.waiting.size === 0) finishScrape(m.id)
+      }
+    })
+    child.onExit((code, signal) => {
+      children.delete(n)
+      ready.delete(child)
+      shaping.gone(child.send)
+      reloadWhenReady.delete(child)
+      for (const [id, s] of [...scrapes]) {
+        if (s.waiting.delete(child) && s.waiting.size === 0) finishScrape(id)
+      }
+      if (stopping) return
+      if (restarting.delete(n)) return start(n)
+      const crashed = (crashes.get(n) ?? 0) + 1
+      crashes.set(n, crashed)
+      const delay = Math.min(30_000, baseDelay * 2 ** (crashed - 1))
+      log.error(`worker ${n} exited code=${code} signal=${signal}; restarting in ${delay} ms`)
+      setTimeout(() => {
+        if (!stopping) start(n)
+      }, delay).unref()
+    })
+  }
+  for (let n = 1; n <= opts.workers; n++) start(n)
+  return {
+    pids: () => [...children.values()].map((c) => c.pid as number),
+    reload() {
+      for (const c of children.values()) {
+        if (ready.has(c)) c.kill('SIGHUP')
+        else reloadWhenReady.add(c)
+      }
+    },
+    async restart() {
+      for (const [n, c] of [...children]) {
+        const exited = new Promise<void>((resolve) => c.onExit(() => resolve()))
+        restarting.add(n)
+        log.info(`worker ${n} restarting`)
+        c.kill('SIGTERM')
+        await exited
+      }
+    },
+    async stop() {
+      stopping = true
+      shaping.close()
+      for (const s of scrapes.values()) clearTimeout(s.timer)
+      scrapes.clear()
+      const exits = [...children.values()].map((c) => new Promise<void>((resolve) => c.onExit(() => resolve())))
+      for (const c of children.values()) c.kill('SIGTERM')
+      const timer = setTimeout(() => {
+        for (const c of children.values()) c.kill('SIGKILL')
+      }, opts.drainMs + 5000)
+      await Promise.all(exits)
+      clearTimeout(timer)
+      log.info('all workers stopped')
+    },
+  }
+}

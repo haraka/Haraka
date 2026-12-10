@@ -1,0 +1,10 @@
+# Haraka bounce rules for Zoho Mail (MIT, part of @haraka/outbound), written from Zoho Mail's help on bounces.
+version: 1
+pack: zoho
+description: Zoho Mail
+sources:
+  - https://www.zoho.com/mail/help/adminconsole/email-bounces.html
+
+rules:
+  - category: policy
+    match: "(?i)(MailPolicy violation|Mail rejected by destination domain)"

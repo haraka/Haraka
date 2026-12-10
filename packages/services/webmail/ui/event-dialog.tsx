@@ -1,0 +1,452 @@
+import type { JSX } from 'preact'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { parseAddresses } from '../src/compose.ts'
+import {
+  ALERT_CHOICES,
+  diff,
+  type EventForm,
+  eventProps,
+  formErrors,
+  formStart,
+  participantEmail,
+} from '../src/cal/event-form.ts'
+import { organizerOf } from '../src/cal/invite.ts'
+import { myParticipant, type Partstat, statusWords } from '../src/cal/rsvp.ts'
+import { describeRule, presets, ruleOf, WEEKDAYS, type Frequency } from '../src/cal/recurrence.ts'
+import { zoneList } from '../src/cal/time.ts'
+import type { CalendarEvent, Weekday } from '../src/cal/types.ts'
+import { type Scope, scopesFor } from '../src/state/calendar.ts'
+import { Dialog } from './dialogs.tsx'
+import { useApp, useStore } from './hooks.ts'
+
+export const RSVP_CHOICES: readonly (readonly [Partstat, string])[] = [
+  ['accepted', 'Yes'],
+  ['tentative', 'Maybe'],
+  ['declined', 'No'],
+]
+
+const DAY_LETTERS: Readonly<Record<Weekday, string>> = {
+  su: 'Sun',
+  mo: 'Mon',
+  tu: 'Tue',
+  we: 'Wed',
+  th: 'Thu',
+  fr: 'Fri',
+  sa: 'Sat',
+}
+
+/**
+ * The event editor. `existing` is the event (or occurrence) being edited; saving a change to an occurrence of a series
+ * asks which occurrences it is for.
+ */
+export function EventDialog({
+  initial,
+  existing,
+  recurring,
+  onSave,
+  onDelete,
+  onRsvp,
+  onClose,
+  readOnly = false,
+}: {
+  initial: EventForm
+  existing: CalendarEvent | null
+  recurring: boolean
+  onSave: (form: EventForm, scope: Scope, send: boolean) => Promise<void>
+  onDelete: ((scope: Scope) => Promise<void>) | null
+  onRsvp: ((status: Partstat) => Promise<void>) | null
+  onClose: () => void
+  /** A shared calendar the user may only view (no mayWriteAll, jmap-calendars §4). */
+  readOnly?: boolean
+}): JSX.Element {
+  const { calendar } = useApp()
+  const all = useStore(calendar.store, (s) => s.calendars)
+  const calendars = readOnly ? all : all.filter((c) => c.myRights?.mayWriteAll !== false)
+  const identities = useStore(calendar.store, (s) => s.identities)
+  const [f, setF] = useState(initial)
+  const [send, setSend] = useState(true)
+  const attendee = existing?.isOrigin === false
+  const me = existing === null ? null : myParticipant(existing, identities)
+  const others = parseAddresses(f.participants).length > 0
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [asking, setAsking] = useState<{ verb: 'save' | 'delete'; scopes: Scope[] } | null>(null)
+  const title = useRef<HTMLInputElement>(null)
+  useEffect(() => title.current?.focus(), [])
+  const set = (patch: Partial<EventForm>): void => setF((x) => ({ ...x, ...patch }))
+  const setRepeat = (patch: Partial<EventForm['repeat']>): void =>
+    setF((x) => ({ ...x, repeat: { ...x.repeat, ...patch } }))
+  const errors = formErrors(f)
+  const start = formStart(f)
+  const zones = useMemo(() => zoneList(f.timeZone, calendar.zone), [calendar.zone])
+  const rule = Number.isNaN(start) ? null : ruleOf(f.repeat, start)
+
+  const run = async (action: () => Promise<void>): Promise<void> => {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+      onClose()
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+  const save = (): void => {
+    const changes = existing === null ? null : diff(existing, eventProps(f, existing))
+    if (errors.length) setError(errors.join('. '))
+    else if (changes === null || !recurring) run(() => onSave(f, 'all', send))
+    else if (Object.keys(changes).length === 0) onClose()
+    else setAsking({ verb: 'save', scopes: scopesFor(changes) })
+  }
+  const remove = (): void => {
+    if (onDelete === null) return
+    if (recurring) setAsking({ verb: 'delete', scopes: ['this', 'following', 'all'] })
+    else if (window.confirm(`Delete "${f.title || '(No title)'}"?`)) run(() => onDelete('all'))
+  }
+
+  if (asking !== null)
+    return (
+      <ScopeDialog
+        verb={asking.verb}
+        scopes={asking.scopes}
+        onPick={(scope) =>
+          run(() =>
+            asking.verb === 'save' ? onSave(f, scope, send) : (onDelete as (s: Scope) => Promise<void>)(scope),
+          )
+        }
+        onClose={() => setAsking(null)}
+      />
+    )
+
+  return (
+    <Dialog title={existing === null ? 'New event' : 'Edit event'} onClose={onClose} wide>
+      <form
+        class="event-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        {attendee && me !== null && onRsvp !== null ? (
+          <fieldset class="rsvp" aria-label="Going?">
+            <span>Going?</span>
+            {RSVP_CHOICES.map(([status, label]) => (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={me[1].participationStatus === status}
+                class={me[1].participationStatus === status ? 'current' : ''}
+                disabled={busy}
+                onClick={() => run(() => onRsvp(status))}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
+        ) : null}
+        {attendee && existing?.organizerCalendarAddress ? (
+          <p class="muted">Organiser: {organizerOf(existing)}</p>
+        ) : null}
+        <label>
+          Title
+          <input
+            ref={title}
+            value={f.title}
+            placeholder="(No title)"
+            onInput={(e) => set({ title: e.currentTarget.value })}
+          />
+        </label>
+        <div class="row2">
+          <label>
+            Calendar
+            <select value={f.calendarId} onChange={(e) => set({ calendarId: e.currentTarget.value })}>
+              {calendars.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="check">
+            <input type="checkbox" checked={f.allDay} onChange={(e) => set({ allDay: e.currentTarget.checked })} /> All
+            day
+          </label>
+        </div>
+        <div class="row2">
+          <label>
+            Starts
+            <input
+              type="date"
+              required
+              value={f.startDate}
+              onInput={(e) => set({ startDate: e.currentTarget.value })}
+            />
+          </label>
+          {f.allDay ? null : (
+            <label>
+              Start time
+              <input
+                type="time"
+                required
+                value={f.startTime}
+                onInput={(e) => set({ startTime: e.currentTarget.value })}
+              />
+            </label>
+          )}
+          <label>
+            Ends
+            <input type="date" required value={f.endDate} onInput={(e) => set({ endDate: e.currentTarget.value })} />
+          </label>
+          {f.allDay ? null : (
+            <label>
+              End time
+              <input type="time" required value={f.endTime} onInput={(e) => set({ endTime: e.currentTarget.value })} />
+            </label>
+          )}
+        </div>
+        {f.allDay ? null : (
+          <label>
+            Time zone
+            <input
+              list="event-zones"
+              value={f.timeZone}
+              placeholder="Floating (the same clock time everywhere)"
+              onChange={(e) => set({ timeZone: e.currentTarget.value.trim() })}
+            />
+            <datalist id="event-zones">
+              {zones.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+          </label>
+        )}
+        <label>
+          Repeat
+          <select
+            value={f.repeat.preset}
+            onChange={(e) => setRepeat({ preset: e.currentTarget.value as EventForm['repeat']['preset'] })}
+          >
+            {(Number.isNaN(start) ? [] : presets(start)).map(([p, label]) => (
+              <option key={p} value={p}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {f.repeat.preset === 'custom' ? (
+          <fieldset class="repeat-custom">
+            <legend>Custom repeat</legend>
+            <div class="row2">
+              <label>
+                Every
+                <input
+                  type="number"
+                  min={1}
+                  value={f.repeat.interval}
+                  onInput={(e) => setRepeat({ interval: Number(e.currentTarget.value) })}
+                />
+              </label>
+              <label>
+                Unit
+                <select
+                  value={f.repeat.frequency}
+                  onChange={(e) => setRepeat({ frequency: e.currentTarget.value as Frequency })}
+                >
+                  <option value="daily">days</option>
+                  <option value="weekly">weeks</option>
+                  <option value="monthly">months</option>
+                  <option value="yearly">years</option>
+                </select>
+              </label>
+            </div>
+            {f.repeat.frequency === 'weekly' ? (
+              <fieldset class="weekdays" aria-label="On days">
+                {WEEKDAYS.map((d) => (
+                  <label key={d} class="check">
+                    <input
+                      type="checkbox"
+                      checked={f.repeat.byDay.includes(d)}
+                      onChange={(e) =>
+                        setRepeat({
+                          byDay: e.currentTarget.checked
+                            ? [...f.repeat.byDay, d]
+                            : f.repeat.byDay.filter((x) => x !== d),
+                        })
+                      }
+                    />
+                    {DAY_LETTERS[d]}
+                  </label>
+                ))}
+              </fieldset>
+            ) : null}
+          </fieldset>
+        ) : null}
+        {f.repeat.preset === 'none' ? null : (
+          <div class="row2">
+            <label>
+              Ends
+              <select
+                value={f.repeat.ends}
+                onChange={(e) => setRepeat({ ends: e.currentTarget.value as EventForm['repeat']['ends'] })}
+              >
+                <option value="never">Never</option>
+                <option value="until">On a date</option>
+                <option value="count">After a number of times</option>
+              </select>
+            </label>
+            {f.repeat.ends === 'until' ? (
+              <label>
+                Last date
+                <input
+                  type="date"
+                  value={f.repeat.until}
+                  onInput={(e) => setRepeat({ until: e.currentTarget.value })}
+                />
+              </label>
+            ) : null}
+            {f.repeat.ends === 'count' ? (
+              <label>
+                Times
+                <input
+                  type="number"
+                  min={1}
+                  value={f.repeat.count}
+                  onInput={(e) => setRepeat({ count: Number(e.currentTarget.value) })}
+                />
+              </label>
+            ) : null}
+          </div>
+        )}
+        {rule !== null && !Number.isNaN(start) ? <p class="muted rule-text">{describeRule(rule, start)}</p> : null}
+        <fieldset class="alerts">
+          <legend>Alerts</legend>
+          {f.alerts.map((m, i) => (
+            <div key={m} class="alert-row">
+              <select
+                aria-label={`Alert ${i + 1}`}
+                value={m}
+                onChange={(e) =>
+                  set({ alerts: [...new Set(f.alerts.map((x) => (x === m ? Number(e.currentTarget.value) : x)))] })
+                }
+              >
+                {ALERT_CHOICES.map(([v, label]) => (
+                  <option key={v} value={v}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <button type="button" class="link" onClick={() => set({ alerts: f.alerts.filter((x) => x !== m) })}>
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            class="link"
+            onClick={() => {
+              const next = ALERT_CHOICES.find(([v]) => !f.alerts.includes(v))
+              if (next) set({ alerts: [...f.alerts, next[0]] })
+            }}
+          >
+            Add alert
+          </button>
+        </fieldset>
+        <label>
+          Location
+          <input value={f.location} onInput={(e) => set({ location: e.currentTarget.value })} />
+        </label>
+        <label>
+          Participants
+          <input
+            value={f.participants}
+            placeholder="name@example.com, …"
+            onInput={(e) => set({ participants: e.currentTarget.value })}
+          />
+        </label>
+        {existing !== null && Object.keys(existing.participants ?? {}).length ? (
+          <ul class="participants" aria-label="Replies">
+            {Object.entries(existing.participants ?? {}).map(([id, p]) => (
+              <li key={id}>
+                {p.name || participantEmail(p)} <span class="muted">· {statusWords(p.participationStatus)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {others && !attendee ? (
+          <label class="check">
+            <input type="checkbox" checked={send} onChange={(e) => setSend(e.currentTarget.checked)} /> Send invitations
+            and updates to participants
+          </label>
+        ) : null}
+        <label>
+          Description
+          <textarea rows={4} value={f.description} onInput={(e) => set({ description: e.currentTarget.value })} />
+        </label>
+        {error ? (
+          <p class="error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div class="form-foot">
+          {readOnly ? null : (
+            <button type="submit" class="primary" disabled={busy}>
+              Save
+            </button>
+          )}
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          {onDelete !== null ? (
+            <button type="button" class="danger push-right" disabled={busy} onClick={remove}>
+              Delete
+            </button>
+          ) : null}
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+const SCOPE_LABELS: Readonly<Record<Scope, string>> = {
+  this: 'This event',
+  following: 'This and following events',
+  all: 'All events',
+}
+
+/** "This event / this and following / all": which occurrences of a series a change or a delete is for. */
+export function ScopeDialog({
+  verb,
+  scopes,
+  onPick,
+  onClose,
+}: {
+  verb: 'save' | 'delete' | 'move'
+  scopes: readonly Scope[]
+  onPick: (scope: Scope) => void
+  onClose: () => void
+}): JSX.Element {
+  const first = useRef<HTMLButtonElement>(null)
+  useEffect(() => first.current?.focus(), [])
+  return (
+    <Dialog title={verb === 'delete' ? 'Delete a repeating event' : 'Change a repeating event'} onClose={onClose}>
+      <p>{verb === 'delete' ? 'Which events do you want to delete?' : 'Which events do you want to change?'}</p>
+      <div class="scope-buttons">
+        {scopes.map((s, i) => (
+          <button
+            key={s}
+            ref={i === 0 ? first : undefined}
+            type="button"
+            class={i === 0 ? 'primary' : ''}
+            onClick={() => onPick(s)}
+          >
+            {SCOPE_LABELS[s]}
+          </button>
+        ))}
+        <button type="button" class="scope-btn" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Dialog>
+  )
+}

@@ -1,0 +1,30 @@
+# Bench relay: accept mail for example.com from anyone, queue it (fsync'd by Postfix before 250), relay it to the sink.
+# entrypoint.sh sets relayhost, the listener and the concurrency from the environment.
+compatibility_level = 3.6
+myhostname = postfix.bench.test
+mydestination =
+local_recipient_maps =
+local_transport = error:local delivery disabled
+alias_maps =
+alias_database =
+
+mynetworks = 0.0.0.0/0, [::]/0
+smtpd_relay_restrictions = permit_mynetworks, reject
+smtpd_recipient_restrictions = check_recipient_access inline:{ example.com=OK }, reject
+
+# No DNS: no client hostname lookup, the relayhost is an IP literal.
+smtpd_peername_lookup = no
+smtp_dns_support_level = disabled
+
+smtpd_tls_cert_file = /etc/postfix-tls/cert.pem
+smtpd_tls_key_file = /etc/postfix-tls/key.pem
+smtpd_tls_security_level = may
+smtp_tls_security_level = may
+
+# TUNING_README: in_flow_delay throttles intake to the delivery rate; the bench measures intake on its own.
+in_flow_delay = 0
+smtpd_error_sleep_time = 0
+message_size_limit = 104857600
+smtpd_recipient_limit = 1000
+
+maillog_file = /dev/stdout

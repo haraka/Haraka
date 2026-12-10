@@ -1,0 +1,89 @@
+# Auth HTTP API
+
+All responses are JSON with `cache-control: no-store`. Errors are RFC 9457 problem details:
+`{ "type": "<token>", "status": <n>, "detail"?: "<text>" }` with `content-type: application/problem+json`. Clients
+switch on `type`.
+
+## Credentials on a request
+
+| How | Use | Notes |
+| --- | --- | --- |
+| Cookie `__Host-haraka_session` | the webmail and the admin UI in a browser | set by `POST /auth/login`; unsafe methods also need `X-CSRF-Token: <csrfToken>` and a same-origin `Origin` |
+| `Authorization: Bearer <token>` | API clients, JMAP clients | a token from `POST /auth/token`, or an OIDC JWT when `[oidc]` is set |
+| `Authorization: Basic …` | JMAP/DAV clients | an app password, or the password of an account without TOTP; refused on plain HTTP when the listener says so |
+
+`401 unauthenticated` carries `WWW-Authenticate: Bearer realm="haraka"` (and `Basic …` when allowed). `403 csrf`: the
+CSRF token or Origin check failed. `429 too-many-attempts` (`Retry-After`): auto-ban. `503 temporarily-unavailable`
+(`Retry-After`): the directory or KV store is down.
+
+## `/auth`
+
+| Method and path | Body | Answer |
+| --- | --- | --- |
+| `POST /auth/login` | `{ username, password, totp? }` (JSON or form) | `200 { principal, account, username, tenant, domain, csrfToken, expiresAt }` + `Set-Cookie`. `401 totp-required`: resend with `totp`. `401 invalid-credentials`. `403 csrf` for a cross-origin login. App passwords are refused here |
+| `POST /auth/token` | same | `200 { access_token, token_type: "Bearer", expires_in, principal, … }`; app passwords scoped `http` (or unscoped) work without TOTP |
+| `GET /auth/session` | — | `200 { principal, account, username, tenant, domain, csrfToken?, expiresAt? }` |
+| `POST /auth/logout` | — | `204`; clears the cookie |
+| `POST /auth/password` | `{ current, new }` | `200` + a fresh session (cookie or `access_token`); every other session of the principal is revoked. `400 weak-password` |
+| `POST /auth/totp/setup` | — | `200 { secret, uri }` (`otpauth://` for a QR code); `409 totp-enrolled` |
+| `POST /auth/totp/confirm` | `{ code }` | `204`; `401` wrong code; `409 totp-not-pending` |
+| `POST /auth/totp/disable` | `{ code }` | `204`; `409 totp-not-enrolled` |
+| `POST /auth/webauthn/register/options` | — (signed in) | `PublicKeyCredentialCreationOptions` as JSON (base64url challenge and ids): pass to `navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(o) })` |
+| `POST /auth/webauthn/register` | `{ credential: credential.toJSON(), label? }` | `201 { id, kind: "webauthn", label, createdAt }`; `400 webauthn-invalid`; `409 webauthn-not-pending` |
+| `POST /auth/webauthn/login/options` | `{ username? }` (same origin) | `PublicKeyCredentialRequestOptions` JSON; without a username the browser offers its discoverable passkeys |
+| `POST /auth/webauthn/login` | `{ credential: credential.toJSON() }` (same origin) | as `/auth/login`: `200` + `Set-Cookie`; `401 invalid-credentials` |
+
+## `/api/v1/me` (any signed-in user)
+
+| Method and path | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/me` | — | the caller's `Principal` |
+| `GET /api/v1/me/credentials` | — | `{ items: StoredCredential[] }` (no secrets) |
+| `POST /api/v1/me/app-passwords` | `{ label?, scopes?: string[] }` | `201 { id, kind, label, scopes, createdAt, secret }`: the secret is shown once |
+| `DELETE /api/v1/me/credentials/:id` | — | `204`; app passwords and passkeys |
+
+Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`. Empty = all.
+
+## `/api/v1/directory` (operators; tenant admins within their tenant)
+
+| Method and path | Scope | Body / query | Answer |
+| --- | --- | --- | --- |
+| `GET /tenants` | operator | — | `{ items: [{ id, name }] }` |
+| `PUT /tenants/:id` | operator | `{ name? }` | `{ id, name }` |
+| `DELETE /tenants/:id` | operator | — | `204`; `409 in-use` |
+| `GET /domains` | tenant | — | `{ items: DomainInfo[] }` |
+| `GET /domains/:name` | tenant | — | `DomainInfo` |
+| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll? }`; tenant admin: `{ catchAll }` on its own domains | `DomainInfo` |
+| `DELETE /domains/:name` | operator | — | `204`; `409 in-use` while addresses use it |
+| `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
+| `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
+| `GET /principals/:id` | tenant | — | `Principal` |
+| `PATCH /principals/:id` | tenant | any field of the POST body except `password` | `Principal`; disabling revokes its sessions |
+| `DELETE /principals/:id` | tenant | — | `204`; deletes its store data and shares too; `409 conflict` under a legal hold |
+| `PUT /principals/:id/password` | tenant | `{ password }` | `204`; revokes its sessions |
+| `GET /principals/:id/credentials` | tenant | — | `{ items: StoredCredential[] }` |
+| `POST /principals/:id/app-passwords` | tenant | `{ label?, scopes? }` | `201` with `secret` |
+| `DELETE /principals/:id/credentials/:credential` | tenant | — | `204` |
+| `GET /aliases` | tenant | `?domain=` | `{ items: [{ address, targets, tenant }] }` |
+| `PUT /aliases/:address` | tenant | `{ targets: string[], tenant? }` | the alias |
+| `DELETE /aliases/:address` | tenant | — | `204` |
+| `GET /resolve` | operator | `?address=` | `AddressResolution` |
+
+A tenant admin sees other tenants' ids as `404`, cannot grant `operator`, cannot create or delete domains.
+Errors: `400 invalid-request`, `404 not-found`, `409 conflict` / `in-use`, `405 read-only-directory` (LDAP).
+
+## `/api/v1/bans` (operators)
+
+| Method and path | Body | Answer |
+| --- | --- | --- |
+| `GET /api/v1/bans` | — | `{ items: [{ target, until, reason }] }` |
+| `PUT /api/v1/bans/:target` | `{ seconds, reason? }` | `204`; `:target` is an IP or a CIDR (URL-encode the `/`) |
+| `DELETE /api/v1/bans/:target` | — | `204`, `404` when not banned |
+| `DELETE /api/v1/bans/accounts/:username` | — | `204`, `404` when not locked |
+
+## Types
+
+`Principal`: `{ id, kind: individual|group|list|shared|resource, name, tenant, account, emails, displayName?, disabled,
+quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll? }`.
+`StoredCredential`: `{ id, kind: password-hash|scram-sha-256|cram-md5|app-password|totp|webauthn, label?, scopes?, createdAt,
+lastUsedAt? }`. Definitions: `packages/services/auth/src/directory.ts`.

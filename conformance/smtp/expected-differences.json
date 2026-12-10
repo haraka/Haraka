@@ -1,0 +1,80 @@
+[
+  {
+    "script": "data-after-rejected-rcpt",
+    "step": 1,
+    "class": "intended",
+    "reason": "RFC 2920 §3.1: DATA after a pipelined group with no accepted RCPT gets 554 (v3 only used 554 when its own pipelining flag was set)"
+  },
+  {
+    "script": "nested-mail",
+    "step": 2,
+    "class": "intended",
+    "reason": "RFC 5321 §4.1.4/§3.3: MAIL inside an open transaction is a bad sequence (503); v3 silently reset the transaction"
+  },
+  {
+    "script": "bare-lf-command",
+    "step": 1,
+    "class": "intended",
+    "reason": "RFC 5321 §2.3.8 and WP0 smtp/server.ts ('bare-line-ending' outside DATA): command lines must end in CRLF; v3 accepted a bare LF"
+  },
+  {
+    "script": "tls-over-plaintext",
+    "step": 1,
+    "class": "intended",
+    "reason": "v4 spots a TLS record header (16 03 0x) at the start of a command line; v3 checks only lines that contain 8-bit bytes (see tls-over-plaintext-8bit, where both refuse)"
+  },
+  {
+    "script": "smuggle-cr-dot",
+    "step": 2,
+    "class": "intended",
+    "reason": "WP0 smtp/server.ts bareLineEndings 'reject' refuses a bare CR in DATA (451 + close); v3 stored it as content"
+  },
+  {
+    "script": "smuggle-cr-dot",
+    "step": 3,
+    "class": "intended",
+    "reason": "follows from step 2: the connection is already closed"
+  },
+  {
+    "script": "unknown-param",
+    "step": 1,
+    "class": "intended",
+    "reason": "RFC 5321 §4.1.1.11: an unrecognised MAIL/RCPT parameter gets 555; v3 ignored it"
+  },
+  {
+    "script": "size-too-big",
+    "step": 1,
+    "class": "intended",
+    "reason": "RFC 1870 §6.1: SIZE over the fixed maximum gets 552 5.3.4; v3 sent 550"
+  },
+  {
+    "script": "message-too-big",
+    "step": 2,
+    "class": "intended",
+    "reason": "RFC 1870 §6.2 / RFC 5321 §4.5.3.1.10: 552 for an oversized message; v3's max_data_exceeded default is 550 (kept in the legacy reply table)"
+  },
+  {
+    "script": "dsn-params",
+    "step": 3,
+    "class": "intended",
+    "reason": "v4 advertises DSN (RFC 3461 §4.1) and validates NOTIFY; v3 has no DSN and accepts any value"
+  },
+  {
+    "script": "utf8-address",
+    "step": 1,
+    "class": "intended",
+    "reason": "RFC 6531 §3.4: a UTF-8 address without the SMTPUTF8 parameter gets 553 5.6.7; v3 accepted it"
+  },
+  {
+    "script": "bdat",
+    "step": 2,
+    "class": "intended",
+    "reason": "v4 advertises CHUNKING (RFC 3030, 06 S2); v3 answers BDAT 500"
+  },
+  {
+    "script": "bdat",
+    "step": 3,
+    "class": "intended",
+    "reason": "follows from step 2: v3 read the chunk bytes as a command line"
+  }
+]

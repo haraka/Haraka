@@ -1,0 +1,154 @@
+import type { EnhancedStatus, EsmtpParams } from '@haraka/core'
+import type { SmtpCommand, SmtpPath } from './commands.ts'
+
+/** A line the engine answers itself, without a session decision. */
+export interface CommandError {
+  readonly error: true
+  readonly code: number
+  readonly enhanced: EnhancedStatus
+  readonly text: string
+}
+
+export type ParsedCommand = SmtpCommand | CommandError
+
+const fail = (code: number, enhanced: EnhancedStatus, text: string): CommandError => ({
+  error: true,
+  code,
+  enhanced,
+  text,
+})
+
+const syntax = (text = 'Syntax error'): CommandError => fail(501, '5.5.4', text)
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: RFC 5321 forbids control characters in these fields
+const CONTROL = /[\x00-\x1f\x7f]/
+// biome-ignore lint/suspicious/noControlCharactersInRegex: RFC 1869 §6 esmtp-value excludes control characters
+const PARAM = /^([A-Za-z0-9][A-Za-z0-9-]*)(?:=([^= \x00-\x1f\x7f]+))?$/
+const NON_ASCII = /[^\x20-\x7e]/
+const MECHANISM = /^[A-Za-z0-9_-]{1,20}$/
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+const BDAT_ARGS = /^(\d{1,15})(?: +(LAST))? *$/i
+
+/**
+ * Splits `<path> params` (after `FROM:`/`TO:` and optional spaces, as v3 accepts). The path is in angle brackets, or
+ * bare up to the first space (v3 leniency, `MAIL FROM: user@host`). Quoted local parts may hold spaces and `>`.
+ */
+export function splitPath(text: string): { path: string; rest: string } | null {
+  if (text[0] !== '<') {
+    const space = text.indexOf(' ')
+    const path = space < 0 ? text : text.slice(0, space)
+    if (path.includes('<') || path.includes('>')) return null
+    return { path, rest: space < 0 ? '' : text.slice(space) }
+  }
+  let quoted = false
+  for (let i = 1; i < text.length; i++) {
+    const c = text[i]
+    if (quoted) {
+      if (c === '\\') i++
+      else if (c === '"') quoted = false
+    } else if (c === '"') quoted = true
+    else if (c === '<') return null
+    else if (c === '>') {
+      const rest = text.slice(i + 1)
+      if (rest !== '' && rest[0] !== ' ') return null
+      return { path: text.slice(1, i), rest }
+    }
+  }
+  return null
+}
+
+function hasUnquotedSpace(path: string): boolean {
+  let quoted = false
+  for (let i = 0; i < path.length; i++) {
+    const c = path[i]
+    if (quoted && c === '\\') i++
+    else if (c === '"') quoted = !quoted
+    else if (c === ' ' && !quoted) return true
+  }
+  return false
+}
+
+/** RFC 1869 §6 parameters; keys upper-cased, a bare keyword is `true`. */
+export function parseParams(text: string): EsmtpParams | CommandError {
+  const params: Record<string, string | true> = {}
+  for (const token of text.split(' ')) {
+    if (token === '') continue
+    const m = PARAM.exec(token)
+    if (!m) return syntax(`Syntax error in parameters (${token})`)
+    const key = (m[1] as string).toUpperCase()
+    if (Object.hasOwn(params, key)) return syntax(`Duplicate parameter ${key}`)
+    params[key] = m[2] ?? true
+  }
+  return params
+}
+
+function parsePathCommand(rest: string, prefix: RegExp, verb: 'MAIL' | 'RCPT'): ParsedCommand {
+  const m = prefix.exec(rest)
+  if (!m) return syntax(verb === 'MAIL' ? 'Syntax: MAIL FROM:<address>' : 'Syntax: RCPT TO:<address>')
+  const split = splitPath(rest.slice(m[0].length))
+  if (!split) return syntax('Syntax error in address')
+  const { path: raw } = split
+  if (CONTROL.test(raw) || hasUnquotedSpace(raw)) return syntax('Syntax error in address')
+  if (verb === 'RCPT' && raw === '') return fail(501, '5.1.3', 'Recipient address required')
+  const params = parseParams(split.rest)
+  if ('error' in params) return params as CommandError
+  const path: SmtpPath = { raw, utf8: NON_ASCII.test(raw) }
+  return verb === 'MAIL' ? { verb, from: path, params } : { verb, to: path, params }
+}
+
+/**
+ * Parses one command line, CRLF removed, decoded as UTF-8. Never throws: a malformed line is a `CommandError` with
+ * the reply v3 gives for it (501 syntax), and an unknown verb is `UNKNOWN` for `unrecognized_command`.
+ */
+export function parseCommand(line: string): ParsedCommand {
+  const space = line.indexOf(' ')
+  const name = space < 0 ? line : line.slice(0, space)
+  const rest = space < 0 ? '' : line.slice(space + 1).replace(/^ +/, '')
+  const verb = name.toUpperCase()
+  switch (verb) {
+    case 'HELO':
+    case 'EHLO':
+    case 'LHLO': {
+      const host = rest.split(' ')[0] as string
+      if (host === '') return syntax(`${verb} requires domain/address - see RFC 5321 4.1.1.1`)
+      if (CONTROL.test(host)) return syntax(`${verb} syntax error - see RFC 5321 4.1.1.1`)
+      return { verb, host }
+    }
+    case 'MAIL':
+      return parsePathCommand(rest, /^FROM: */i, 'MAIL')
+    case 'RCPT':
+      return parsePathCommand(rest, /^TO: */i, 'RCPT')
+    case 'DATA':
+    case 'RSET':
+    case 'QUIT':
+    case 'STARTTLS':
+      return rest.trimEnd() === '' ? { verb } : syntax()
+    case 'VRFY':
+      // RFC 5321 §4.1.1.6: VRFY SP String
+      return rest.trim() === '' ? syntax('Syntax: VRFY <string>') : { verb, argument: rest }
+    case 'NOOP':
+    case 'HELP':
+    case 'EXPN':
+      return { verb, argument: rest }
+    case 'AUTH': {
+      const [mechanism = '', initial, extra] = rest.split(' ')
+      if (!MECHANISM.test(mechanism) || extra !== undefined) return fail(501, '5.5.2', 'Syntax: AUTH mechanism')
+      if (initial === undefined) return { verb, mechanism: mechanism.toUpperCase(), initialResponse: null }
+      if (initial !== '=' && !BASE64.test(initial)) return fail(501, '5.5.2', 'Invalid base64 in initial response')
+      return { verb, mechanism: mechanism.toUpperCase(), initialResponse: initial }
+    }
+    case 'BDAT': {
+      const m = BDAT_ARGS.exec(rest)
+      if (!m) return syntax('Syntax: BDAT size [LAST]')
+      return { verb, size: Number(m[1]), last: m[2] !== undefined }
+    }
+    default:
+      return { verb: 'UNKNOWN', name, rest }
+  }
+}
+
+/** The command line as it may be logged: AUTH initial responses are redacted. */
+export function redact(command: SmtpCommand, line: string): string {
+  if (command.verb === 'AUTH' && command.initialResponse !== null) return `AUTH ${command.mechanism} ****`
+  return line
+}

@@ -1,0 +1,716 @@
+import { Fragment, type JSX } from 'preact'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { emptyDraft, parseAddresses, unsubscribeOf } from '../src/compose.ts'
+import {
+  displayName,
+  formatSize,
+  fullDate,
+  hue,
+  initials,
+  linkify,
+  listDate,
+  quoteBlocks,
+  relativeAge,
+  safeDecode,
+} from '../src/format.ts'
+import type { Email, EmailAddress, EmailBodyPart } from '../src/jmap/types.ts'
+import { previewKind } from '../src/preview.ts'
+import { FRAME_SANDBOX } from '../src/sanitise.ts'
+import { errorText, type MailModel } from '../src/state/mail.ts'
+import { formatRoute } from '../src/routes.ts'
+import { saveBlob, useApp, useStore } from './hooks.ts'
+import { Icon } from './icons.tsx'
+import { InviteCards } from './invite.tsx'
+import { addressMenu, emlName, moveItems, responseDraft } from './mail-menus.tsx'
+import { isSmimePart } from '../src/state/smime.ts'
+import { DecryptedBody, SmimeBanner, useSmime } from './smime.tsx'
+import { dropdown } from './shell.tsx'
+import { contextMenu, openInNewTab } from './menu.tsx'
+import { useSource } from './source.tsx'
+
+export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
+  const { model } = useApp()
+  const count = useStore(model.store, (s) => s.selected.size)
+  return (
+    <div class="toolbar" role="toolbar" aria-label="Actions">
+      {count > 0 ? <span class="sel-count">{count} selected</span> : null}
+      <ActionButtons onMove={onMove} />
+      {count > 0 ? (
+        <button type="button" class="link" onClick={() => model.clearSelection()}>
+          Clear
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** Archive, Delete, Spam, Move to, Flag, Mark read: on the selection, else the cursor or open conversation. */
+function ActionButtons({ onMove }: { onMove: () => void }): JSX.Element {
+  const ctx = useApp()
+  const { model } = ctx
+  const role = useStore(model.store, (s) =>
+    s.view.search === '' ? (s.mailboxes.find((m) => m.id === s.view.mailboxId)?.role ?? null) : null,
+  )
+  useStore(model.store, (s) => s.selected)
+  useStore(model.store, (s) => s.cursor)
+  useStore(model.store, (s) => s.version)
+  // a shared folder: only what the owner allows (RFC 8621 §2 myRights)
+  const rights = useStore(model.store, () => model.rights)
+  const act = (fn: () => Promise<void>) => () => {
+    fn().catch(() => {})
+  }
+  const anyUnread = model.targets().some((id) => model.row(model.indexOf(id))?.unread)
+  return (
+    <>
+      {rights.mayRemoveItems ? (
+        <>
+          {role !== 'archive' ? (
+            <ToolButton icon="archive" label="Archive" keys="e" onClick={act(() => model.archive())} />
+          ) : null}
+          <ToolButton icon="trash" label="Delete" keys="#" onClick={act(() => model.remove())} />
+          {role !== 'junk' ? (
+            <ToolButton icon="spam" label="Spam" keys="!" onClick={act(() => model.markSpam())} />
+          ) : null}
+          <button
+            type="button"
+            class="tool"
+            title="Move to (m)"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              if (model.targets().length === 0) return
+              dropdown(e, 'Move to', [
+                ...moveItems(ctx, model.targets()),
+                '-',
+                { label: 'Choose a folder…', hint: 'm', run: onMove },
+              ])
+            }}
+          >
+            <Icon name="move" />
+            <span class="tool-label">Move to</span>
+            <Icon name="down" />
+          </button>
+        </>
+      ) : null}
+      {rights.maySetKeywords ? (
+        <ToolButton icon="flag" label="Flag" keys="s" onClick={act(() => model.toggleFlag())} />
+      ) : null}
+      {rights.maySetSeen ? (
+        <ToolButton
+          icon="unread"
+          label={anyUnread ? 'Mark read' : 'Mark unread'}
+          keys={anyUnread ? 'Shift+I' : 'Shift+U'}
+          onClick={act(() => model.toggleRead())}
+        />
+      ) : null}
+    </>
+  )
+}
+
+/** A toolbar button with its icon and its name; the name hides in a narrow pane. */
+function ToolButton({
+  icon,
+  label,
+  keys,
+  onClick,
+}: {
+  icon: string
+  label: string
+  keys: string
+  onClick: () => void
+}): JSX.Element {
+  return (
+    <button type="button" class="tool" title={`${label} (${keys})`} aria-keyshortcuts={keys} onClick={onClick}>
+      <Icon name={icon} />
+      <span class="tool-label">{label}</span>
+    </button>
+  )
+}
+
+/**
+ * The open conversation: Back, the actions and "n of N" above; the subject; one card per message, the unread ones
+ * and the last open; Reply, Reply all and Forward below.
+ */
+export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => void }): JSX.Element | null {
+  const ctx = useApp()
+  const { model, compose, pane } = ctx
+  const open = useStore(model.store, (s) => s.open)
+  useStore(model.store, (s) => s.version)
+  const total = useStore(model.store, (s) => s.list.total)
+  const index = useStore(model.store, (s) => (s.cursor === null ? -1 : s.list.ids.indexOf(s.cursor)))
+  const view = useStore(model.store, (s) => s.view)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const threadId = open?.threadId
+  const loaded = open !== null && !open.loading
+  // Unread messages open expanded; captured once per thread, so marking them read does not fold them away.
+  useEffect(() => {
+    if (!loaded || open === null) return
+    setExpanded(new Set(open.emailIds.filter((id) => !model.emails.get(id)?.keywords.$seen)))
+  }, [threadId, loaded])
+  // in place of the list, the conversation takes the focus the list (or the search box) had
+  const article = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!pane && threadId !== undefined) article.current?.focus({ preventScroll: true })
+  }, [threadId, pane])
+  if (open === null)
+    return pane ? (
+      <div class="reader empty-reader empty">
+        <Icon name="mail" />
+        <p class="empty-title">Select a conversation to read it</p>
+        <p class="empty-hints">
+          <span>
+            <kbd>c</kbd> Compose
+          </span>
+          <span class="empty-dot" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            <kbd>/</kbd> Search
+          </span>
+          <span class="empty-dot" aria-hidden="true">
+            ·
+          </span>
+          <span>
+            <kbd>?</kbd> Shortcuts
+          </span>
+        </p>
+      </div>
+    ) : null
+  const emails = open.emailIds.flatMap((id) => model.emails.get(id) ?? [])
+  const subject = emails[0]?.subject || '(no subject)'
+  const last = emails.at(-1)
+  const step = (delta: number) => () => {
+    model.moveCursor(delta).catch(() => {})
+  }
+  const link = formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: model.state.cursor })
+  return (
+    <article class="reader" aria-label="Conversation" ref={article} tabIndex={-1}>
+      <div class="toolbar reader-bar" role="toolbar" aria-label="Conversation actions">
+        <button type="button" class="tool back-btn" title="Back to the list (Esc)" onClick={onBack}>
+          <Icon name="back" />
+          <span class="tool-label">Back</span>
+        </button>
+        {pane ? null : <ActionButtons onMove={onMove} />}
+        {index >= 0 ? (
+          <span class="thread-nav">
+            <button
+              type="button"
+              class="icon-btn nav-up"
+              title="Previous conversation (k)"
+              disabled={index === 0}
+              onClick={step(-1)}
+            >
+              <Icon name="back" label="Previous conversation" />
+            </button>
+            <span>
+              {(index + 1).toLocaleString()} of {total.toLocaleString()}
+            </span>
+            <button
+              type="button"
+              class="icon-btn nav-down"
+              title="Next conversation (j)"
+              disabled={index >= total - 1}
+              onClick={step(1)}
+            >
+              <Icon name="back" label="Next conversation" />
+            </button>
+          </span>
+        ) : null}
+      </div>
+      <header class="reader-head">
+        <h1 class="thread-subject">{subject}</h1>
+        <button type="button" class="icon-btn" title="Open in a new tab" onClick={() => openInNewTab(link)}>
+          <Icon name="external" label="Open in a new tab" />
+        </button>
+      </header>
+      {open.loading && emails.every((e) => e.bodyValues === undefined) ? <div class="loading">Loading…</div> : null}
+      {emails.map((e) => {
+        const isOpen = e === last || expanded.has(e.id) || e.bodyValues === undefined
+        return (
+          <MessageView
+            key={e.id}
+            email={e}
+            expanded={isOpen}
+            onToggle={() =>
+              setExpanded((s) => {
+                const n = new Set(s)
+                if (n.has(e.id)) n.delete(e.id)
+                else n.add(e.id)
+                return n
+              })
+            }
+          />
+        )
+      })}
+      {last !== undefined ? (
+        <div class="reply-bar">
+          <button type="button" onClick={() => compose(responseDraft(ctx, last, 'reply'))}>
+            <Icon name="reply" /> Reply
+          </button>
+          <button type="button" onClick={() => compose(responseDraft(ctx, last, 'all'))}>
+            <Icon name="replyAll" /> Reply all
+          </button>
+          <button type="button" onClick={() => compose(responseDraft(ctx, last, 'forward'))}>
+            <Icon name="forward" /> Forward
+          </button>
+        </div>
+      ) : null}
+    </article>
+  )
+}
+
+/** One message as a card: who and when, its folders, its own actions; the body when expanded. */
+function MessageView({
+  email,
+  expanded,
+  onToggle,
+}: {
+  email: Email
+  expanded: boolean
+  onToggle: () => void
+}): JSX.Element {
+  const ctx = useApp()
+  const { model, contacts, compose, editDraft, navigate } = ctx
+  const identities = useStore(model.store, (s) => s.identities)
+  const mailboxes = useStore(model.store, (s) => s.mailboxes)
+  const [details, setDetails] = useState(false)
+  const { showSource, sourceDialog } = useSource()
+  const smime = useSmime(email)
+  const from = email.from?.[0] ?? { name: null, email: '' }
+  const isDraft = email.keywords.$draft === true
+  const flagged = email.keywords.$flagged === true
+  const when = email.sentAt ?? email.receivedAt
+  const folders = Object.keys(email.mailboxIds).flatMap((id) => mailboxes.find((m) => m.id === id) ?? [])
+  const unsubscribe = isDraft ? null : unsubscribeOf(email, { identities })
+  const report = (p: Promise<unknown>): void => {
+    p.catch((err) => model.notify(errorText(err), true))
+  }
+  const actions = (e: MouseEvent): void =>
+    dropdown(e, 'Message actions', [
+      !isDraft && { label: 'Reply', icon: 'reply', run: () => compose(responseDraft(ctx, email, 'reply')) },
+      !isDraft && { label: 'Reply all', icon: 'replyAll', run: () => compose(responseDraft(ctx, email, 'all')) },
+      !isDraft && { label: 'Forward', icon: 'forward', run: () => compose(responseDraft(ctx, email, 'forward')) },
+      '-',
+      {
+        label: 'Mark unread',
+        icon: 'unread',
+        run: () => report(model.setKeyword([email.id], '$seen', false, { thread: false })),
+      },
+      {
+        label: flagged ? 'Unflag' : 'Flag',
+        icon: 'flag',
+        run: () => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false })),
+      },
+      contacts.available &&
+        !!from.email &&
+        !isDraft && {
+          label: 'Add to contacts',
+          icon: 'contacts',
+          run: () =>
+            contacts.addSender(from).then(
+              ({ id, created }) => {
+                model.notify(created ? `Added ${displayName(from)} to contacts` : 'Already in your contacts')
+                navigate(formatRoute({ kind: 'contacts', card: id }))
+              },
+              (err) => model.notify(errorText(err), true),
+            ),
+        },
+      '-',
+      {
+        label: 'Show source',
+        run: () => showSource(email.blobId, emlName(email.subject)),
+      },
+      {
+        label: 'Download as .eml file',
+        run: () => report(saveBlob(model, email.blobId, emlName(email.subject), 'message/rfc822')),
+      },
+    ])
+  return (
+    <section class={`message${expanded ? ' expanded' : ''}`} data-email={email.id}>
+      <div class="message-top">
+        <button
+          type="button"
+          class="message-head"
+          aria-expanded={expanded}
+          onClick={onToggle}
+          onContextMenu={contextMenu(displayName(from), () => (from.email ? addressMenu(ctx, from) : null))}
+        >
+          <span class="avatar" style={{ '--h': hue(from.email) }}>
+            {initials(from)}
+          </span>
+          <span class="message-meta">
+            <span class="line">
+              <strong class="sender">{displayName(from)}</strong> <span class="addr">&lt;{from.email}&gt;</span>
+            </span>
+            {expanded ? null : <span class="line preview">{email.preview}</span>}
+          </span>
+          <time dateTime={when} title={fullDate(when)}>
+            {listDate(when)} <span class="age">({relativeAge(when)})</span>
+          </time>
+        </button>
+        {expanded && email.bodyValues !== undefined ? (
+          <span class="card-tools">
+            <button
+              type="button"
+              class={`icon-btn${flagged ? ' on' : ''}`}
+              aria-pressed={flagged}
+              title={flagged ? 'Unflag this message' : 'Flag this message'}
+              onClick={() => report(model.setKeyword([email.id], '$flagged', !flagged, { thread: false }))}
+            >
+              <Icon name="flag" label="Flag" />
+            </button>
+            {isDraft ? (
+              <button type="button" class="tool" onClick={() => editDraft(email.id)}>
+                <Icon name="drafts" /> Edit draft
+              </button>
+            ) : (
+              <button type="button" class="tool" onClick={() => compose(responseDraft(ctx, email, 'reply'))}>
+                <Icon name="reply" /> Reply
+              </button>
+            )}
+            <button type="button" class="tool" aria-haspopup="menu" onClick={actions}>
+              Actions <Icon name="down" />
+            </button>
+          </span>
+        ) : null}
+      </div>
+      {expanded ? (
+        <div class="recipients">
+          to <People list={email.to} />
+          {email.cc?.length ? (
+            <>
+              , cc <People list={email.cc} />
+            </>
+          ) : null}
+          <button type="button" class="link small" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
+            {details ? 'Hide details' : 'Details'}
+          </button>
+          {folders.map((m) => (
+            <span key={m.id} class="chip" data-role={m.role ?? undefined}>
+              {m.name}
+            </span>
+          ))}
+          {unsubscribe ? (
+            <button
+              type="button"
+              class="link small"
+              title="Stop getting mail from this mailing list"
+              onClick={() =>
+                unsubscribe.kind === 'web'
+                  ? window.open(unsubscribe.url, '_blank', 'noopener,noreferrer')
+                  : compose(unsubscribe.draft)
+              }
+            >
+              Unsubscribe
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {expanded && details ? (
+        <dl class="details">
+          <dt>From</dt>
+          <dd>
+            <People list={email.from} />
+          </dd>
+          <dt>To</dt>
+          <dd>
+            <People list={email.to} />
+          </dd>
+          {email.cc?.length ? (
+            <>
+              <dt>Cc</dt>
+              <dd>
+                <People list={email.cc} />
+              </dd>
+            </>
+          ) : null}
+          {email.bcc?.length ? (
+            <>
+              <dt>Bcc</dt>
+              <dd>
+                <People list={email.bcc} />
+              </dd>
+            </>
+          ) : null}
+          <dt>Date</dt>
+          <dd>{fullDate(when)}</dd>
+          <dt>Size</dt>
+          <dd>{formatSize(email.size)}</dd>
+        </dl>
+      ) : null}
+      {expanded && email.bodyValues !== undefined ? (
+        <>
+          <SmimeBanner email={email} result={smime} />
+          {smime?.content ? (
+            <DecryptedBody
+              content={smime.content}
+              html={(html, inline) => <HtmlBody html={html} inline={inline} />}
+              text={(text) => <PlainBody text={text} />}
+            />
+          ) : (
+            <>
+              <Body email={email} />
+              <InviteCards email={email} />
+              <Attachments email={email} />
+            </>
+          )}
+        </>
+      ) : null}
+      {sourceDialog}
+    </section>
+  )
+}
+
+/** A person in a message header: their name, with the menu for people (write to, invite, copy, add to contacts). */
+function Person({ a }: { a: EmailAddress }): JSX.Element {
+  const ctx = useApp()
+  const menu = contextMenu(displayName(a), () => addressMenu(ctx, a))
+  return (
+    <button type="button" class="person" title={a.email} aria-haspopup="menu" onClick={menu} onContextMenu={menu}>
+      {displayName(a)}
+    </button>
+  )
+}
+
+function People({ list }: { list: readonly EmailAddress[] | null | undefined }): JSX.Element {
+  return (
+    <>
+      {(list ?? []).map((a, i) => (
+        <Fragment key={`${i}${a.email}`}>
+          {i > 0 ? ', ' : ''}
+          <Person a={a} />
+        </Fragment>
+      ))}
+    </>
+  )
+}
+
+function partText(email: Email, parts: readonly EmailBodyPart[] | undefined, type: string): string | null {
+  const list = (parts ?? []).filter((p) => p.type === type && p.partId !== null)
+  if (list.length === 0) return null
+  return list.map((p) => email.bodyValues?.[p.partId as string]?.value ?? '').join('\n')
+}
+
+function Body({ email }: { email: Email }): JSX.Element {
+  const { model } = useApp()
+  const html = partText(email, email.htmlBody, 'text/html')
+  // the parts `cid:` URLs name, fetched through the client
+  const inline = useMemo(
+    () => () =>
+      Promise.all(
+        [...(email.attachments ?? []), ...(email.htmlBody ?? [])]
+          .filter((p) => p.cid && p.blobId)
+          .map(
+            async (p) =>
+              [
+                (p.cid as string).replace(/^<|>$/g, ''),
+                await model.client.download(p.blobId as string, p.name ?? 'inline', p.type),
+              ] as const,
+          ),
+      ),
+    [email, model],
+  )
+  if (html !== null) return <HtmlBody html={html} inline={inline} />
+  const text = partText(email, email.textBody, 'text/plain') ?? ''
+  return <PlainBody text={text} />
+}
+
+export function PlainBody({ text }: { text: string }): JSX.Element {
+  const blocks = useMemo(() => quoteBlocks(text), [text])
+  return (
+    <div class="plain-body">
+      {blocks.map((b, i) => {
+        const content = linkify(b.text).map((s, j) =>
+          'url' in s ? (
+            <a key={j} href={s.url} target="_blank" rel="noopener noreferrer">
+              {s.text}
+            </a>
+          ) : (
+            s.text
+          ),
+        )
+        if (b.level === 0) return <div key={i}>{content}</div>
+        return (
+          <details key={i} class="quote" style={{ '--level': b.level }}>
+            <summary>Quoted text</summary>
+            <blockquote>{content}</blockquote>
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
+/** `inline` fetches the parts the HTML's `cid:` URLs name, as Content-ID and bytes. */
+function HtmlBody({ html, inline }: { html: string; inline: () => Promise<(readonly [string, Blob])[]> }): JSX.Element {
+  const { model, sanitise, compose } = useApp()
+  const identities = useStore(model.store, (s) => s.identities)
+  const [allowRemote, setAllowRemote] = useState(false)
+  const [cids, setCids] = useState<ReadonlyMap<string, string>>(new Map())
+  const ref = useRef<HTMLIFrameElement>(null)
+
+  useEffect(() => {
+    let alive = true
+    const urls: string[] = []
+    inline()
+      .then((parts) => {
+        if (parts.length === 0) return
+        const pairs = parts.map(([cid, blob]) => {
+          const url = URL.createObjectURL(blob)
+          urls.push(url)
+          return [cid, url] as const
+        })
+        if (alive) setCids(new Map(pairs))
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+      for (const u of urls) URL.revokeObjectURL(u)
+    }
+  }, [inline])
+
+  const result = useMemo(
+    () => sanitise(html, { allowRemote, cid: (id) => cids.get(id) }),
+    [html, allowRemote, cids, sanitise],
+  )
+
+  const onLoad = (): void => {
+    const frame = ref.current
+    const doc = frame?.contentDocument
+    if (frame === null || doc === null || doc === undefined) return
+    const fit = (): void => {
+      frame.style.height = `${doc.documentElement.scrollHeight + 2}px`
+    }
+    fit()
+    new ResizeObserver(fit).observe(doc.documentElement)
+    for (const img of Array.from(doc.images)) img.addEventListener('load', fit)
+    doc.addEventListener('click', (e) => {
+      const a = (e.target as Element | null)?.closest?.('a')
+      const href = a?.getAttribute('href') ?? ''
+      if (!href.toLowerCase().startsWith('mailto:')) return
+      e.preventDefault()
+      const to = safeDecode(href.slice(7).split('?')[0] ?? '')
+      compose({
+        ...emptyDraft(identities[0]),
+        to: parseAddresses(to)
+          .map((x) => x.email)
+          .join(', '),
+      })
+    })
+  }
+
+  return (
+    <div class="html-body">
+      {result.remoteBlocked > 0 ? (
+        <div class="remote-bar">
+          <Icon name="image" /> Remote images are blocked to protect your privacy.
+          <button type="button" class="link" onClick={() => setAllowRemote(true)}>
+            Load images
+          </button>
+        </div>
+      ) : null}
+      <iframe
+        ref={ref}
+        title="Message body"
+        sandbox={FRAME_SANDBOX}
+        srcDoc={result.document}
+        onLoad={onLoad}
+        referrerpolicy="no-referrer"
+      />
+    </div>
+  )
+}
+
+function Attachments({ email }: { email: Email }): JSX.Element | null {
+  const { model, smime } = useApp()
+  // with S/MIME on, the banner stands for the signature and envelope parts
+  const list = (email.attachments ?? []).filter(
+    (a) => (a.disposition !== 'inline' || !a.cid) && !(smime !== null && isSmimePart(a.type, a.name)),
+  )
+  if (list.length === 0) return null
+  return (
+    <ul class="attachments" aria-label="Attachments">
+      {list.map((a) => (
+        <li key={a.partId ?? a.blobId}>
+          {a.blobId && previewKind(a.type, a.size) === 'image' ? (
+            <ImagePreview blobId={a.blobId} name={a.name ?? 'image'} type={a.type} />
+          ) : null}
+          <button
+            type="button"
+            class="attachment"
+            onClick={() => {
+              if (a.blobId)
+                saveBlob(model, a.blobId, a.name ?? 'attachment', a.type).catch((err) =>
+                  model.notify(String(err), true),
+                )
+            }}
+          >
+            <Icon name="attach" /> <span class="att-name">{a.name ?? 'attachment'}</span>{' '}
+            <span class="muted">{formatSize(a.size)}</span>
+          </button>
+          {a.blobId && previewKind(a.type, a.size) === 'pdf' ? (
+            <button
+              type="button"
+              class="link"
+              onClick={() => {
+                openPdf(model, a.blobId as string, a.name ?? 'document.pdf').catch((err) =>
+                  model.notify(String(err), true),
+                )
+              }}
+            >
+              Preview
+            </button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** A thumbnail from the bytes fetched through the client; `<img>` never runs script. Click to see it larger. */
+function ImagePreview({ blobId, name, type }: { blobId: string; name: string; type: string }): JSX.Element | null {
+  const { model } = useApp()
+  const [url, setUrl] = useState<string | null>(null)
+  const [big, setBig] = useState(false)
+  useEffect(() => {
+    let made: string | null = null
+    let alive = true
+    model.client.download(blobId, name, type).then(
+      (blob) => {
+        made = URL.createObjectURL(blob)
+        if (alive) setUrl(made)
+      },
+      () => {},
+    )
+    return () => {
+      alive = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [blobId, model])
+  if (url === null) return null
+  return (
+    <>
+      <button type="button" class="thumb" aria-label={`Preview ${name}`} onClick={() => setBig(true)}>
+        <img src={url} alt={name} />
+      </button>
+      {big ? (
+        // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a modal dialog natively
+        <dialog
+          class="dialog lightbox"
+          open
+          aria-label={name}
+          onClick={() => setBig(false)}
+          onClose={() => setBig(false)}
+        >
+          <img src={url} alt={name} />
+        </dialog>
+      ) : null}
+    </>
+  )
+}
+
+/** PDF opens in the browser's own viewer in a new tab; `download` types the blob application/pdf. */
+async function openPdf(model: MailModel, blobId: string, name: string): Promise<void> {
+  const url = URL.createObjectURL(await model.client.download(blobId, name, 'application/pdf'))
+  window.open(url, '_blank', 'noopener')
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}

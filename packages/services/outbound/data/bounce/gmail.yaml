@@ -1,0 +1,25 @@
+# Haraka bounce rules for Gmail and Google Workspace (MIT, part of @haraka/outbound), written from Google's public
+# list of SMTP errors. Gmail answers 4.7.0, 5.7.1 and 4.2.1/5.2.1 for several reasons each; the text tells them apart.
+version: 1
+pack: gmail
+description: Gmail and Google Workspace
+sources:
+  - https://support.google.com/a/answer/3726730
+
+rules:
+  - category: auth
+    match: "(?i)(rate limited because it is unauthenticated|(SPF|DKIM) authentication didn.t pass|SPF record of the sending domain has one or more suspicious entries|doesn.t have a DMARC record|isn.t aligned with either the authenticated SPF or DKIM)"
+  - category: dns
+    match: "(?i)(does(n.t| not) have a PTR record|IPv6 sending guidelines regarding PTR records)"
+  - category: policy
+    match: "(?i)(not using a TLS connection|wasn.t sent over a TLS connection|TLS required for RCPT domain|IP not in whitelist for RCPT domain)"
+  - category: reputation
+    match: "(?i)(very low reputation of the sending (IP|domain)|IP you.re using to send (e-?mail )?is not authorized to send (e-?mail )?directly to our servers)"
+  - category: rate_limit
+    match: "(?i)(unusual (rate|amount) of (unsolicited )?(e-?mail|mail)|exceeded the quota for sending messages that have the same Message-ID|(daily|peak) (user sending|SMTP relay|SMTP relay sending) limit exceeded)"
+  - category: spam
+    match: "(?i)(suspicious due to the nature of the content|likely unsolicited (e-?mail|mail))"
+  - category: virus
+    match: "(?i)content presents a potential security issue"
+  - category: content
+    match: "(?i)(This message is not RFC 5322 compliant|Messages missing a valid (address in (the )?From: header|Message-ID)|multiple addresses in the From: header|unicode character in a disallowed header|Encoded-word syntax is not permitted|exceeded Google.s message (size|header size) limits)"

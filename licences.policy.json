@@ -1,0 +1,17 @@
+{
+  "$comment": "Licence gate (07 \u00a73). docs/dev/README.md (Licence gate) explains the choice. Review every change to this file.",
+  "allow": [
+    "MIT",
+    "MIT-0",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Apache-2.0",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "BlueOak-1.0.0",
+    "PostgreSQL"
+  ],
+  "devOnly": ["Python-2.0", "CC-BY-4.0"]
+}

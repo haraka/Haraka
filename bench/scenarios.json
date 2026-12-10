@@ -1,0 +1,24 @@
+{
+  "$comment": "05 §8.4 item 2. Each load scenario runs `warmup` then `duration` seconds; idle holds n sessions after EHLO.",
+  "warmup": 2,
+  "duration": 10,
+  "scenarios": [
+    { "name": "2k-lockstep-c50", "plugins": "none", "load": { "conns": 50, "msgs": 100, "size": 2048, "procs": 4 } },
+    {
+      "name": "2k-pipelined-c50",
+      "plugins": "none",
+      "load": { "conns": 50, "msgs": 100, "size": 2048, "procs": 4, "pipe": true }
+    },
+    { "name": "2k-1msg-c50", "plugins": "none", "load": { "conns": 50, "msgs": 1, "size": 2048, "procs": 4 } },
+    { "name": "100k-c50", "plugins": "none", "load": { "conns": 50, "msgs": 100, "size": 102400, "procs": 4 } },
+    { "name": "5m-c10", "plugins": "none", "load": { "conns": 10, "msgs": 100, "size": 5242880, "procs": 2 } },
+    {
+      "name": "starttls-1msg-c50",
+      "plugins": "tls",
+      "load": { "conns": 50, "msgs": 1, "size": 2048, "procs": 4, "starttls": true }
+    },
+    { "name": "idle-5000", "plugins": "none", "idle": { "n": 5000, "hold": 3 } },
+    { "name": "2k-c50-noop50", "plugins": "noop50", "load": { "conns": 50, "msgs": 100, "size": 2048, "procs": 4 } },
+    { "name": "2k-c50-realistic", "plugins": "real", "load": { "conns": 50, "msgs": 100, "size": 2048, "procs": 4 } }
+  ]
+}

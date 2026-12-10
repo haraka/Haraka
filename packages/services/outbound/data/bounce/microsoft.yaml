@@ -1,0 +1,20 @@
+# Haraka bounce rules for Microsoft 365 (Exchange Online Protection) and Outlook.com/Hotmail (MIT, part of
+# @haraka/outbound), written from Microsoft's public NDR reference for Exchange Online. Exchange Online uses 5.4.1,
+# 5.5.0 and 5.2.12x for other reasons than RFC 3463 gives them.
+version: 1
+pack: microsoft
+description: Microsoft 365, Outlook.com and Hotmail
+sources:
+  - https://learn.microsoft.com/exchange/mail-flow-best-practices/non-delivery-reports-in-exchange-online/non-delivery-reports-in-exchange-online
+
+rules:
+  - category: reputation
+    match: "(?i)(part of their network is on our block list|rate limited due to IP reputation|banned sending IP|Access denied, banned sender|traffic not accepted from this IP|using Customer Block list)"
+  - category: rate_limit
+    match: "(?i)(limit for the number of messages they can (send|receive)|message receive limit|has exceeded permitted limits within|submission quota (was )?exceeded)"
+  - category: auth
+    match: "(?i)does(n.t| not) meet the required authentication level"
+  - category: invalid_recipient
+    match: '(?i)(^5\d\d 5\.4\.1 .*recipient address(es)? rejected ?: Access denied|RESOLVER\.ADR\.(RecipNotFound|RecipientNotFound))'
+  - category: transient
+    match: "(?i)Organization queue quota exceeded"

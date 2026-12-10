@@ -1,0 +1,17 @@
+# Haraka bounce rules for Comcast/Xfinity (MIT, part of @haraka/outbound), written from Comcast's postmaster pages.
+# A BL code is a bitmask of the blocklists the IP is on (BL000000: Comcast's own); RL codes are rate limits by
+# reputation; ES codes refuse dynamic or residential IP space.
+version: 1
+pack: comcast
+description: Comcast and Xfinity
+sources:
+  - https://postmaster.comcast.net/smtp-error-codes.php
+  - https://spa.xfinity.com/help/postmaster
+
+rules:
+  - category: reputation
+    match: '\b(BL0[01]{5}|ES0000(01|10))\b'
+  - category: rate_limit
+    match: '(?i)(\bRL00000[1-3]\b|too many recent messages|Too many sessions opened|Too many emails sent on this session)'
+  - category: mailbox_full
+    match: "(?i)extended quota violation"

@@ -1,0 +1,13 @@
+# Haraka bounce rules for Apple iCloud Mail (icloud.com, me.com, mac.com) (MIT, part of @haraka/outbound), written
+# from Apple's postmaster page for iCloud Mail. Apple does not say what its bracket codes ([CS01], [HM08]) stand for; a
+# "local policy" refusal with one is its spam filter's.
+version: 1
+pack: apple
+description: Apple iCloud Mail
+sources:
+  - https://support.apple.com/en-us/102322
+  - https://support.apple.com/en-us/HT204137
+
+rules:
+  - category: spam
+    match: '\[(CS|HM)\d\d\] Message rejected due to local policy'

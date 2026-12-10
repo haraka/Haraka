@@ -1,0 +1,185 @@
+import { HarakaError, type SuppressionList, type SuppressionReason, type TenantId } from '@haraka/core'
+import { csvField, parseCsv } from './csv.ts'
+import { MAX_PAGE, REASONS } from './store.ts'
+import { readUnsubscribeToken } from './token.ts'
+
+/** The admin API prefix. */
+export const ADMIN_PREFIX = '/api/v1/suppression'
+/** The one-click unsubscribe prefix (RFC 8058) on the shared HTTP listener. */
+export const UNSUBSCRIBE_PREFIX = '/unsubscribe'
+/** Rows one import takes: each is a write, and a request must finish while the client waits. */
+export const MAX_IMPORT_ROWS = 50_000
+const MAX_TENANT = 128
+
+const json = (body: unknown, status = 200) =>
+  new Response(`${JSON.stringify(body)}\n`, { status, headers: { 'content-type': 'application/json' } })
+const problem = (status: number, error: string) => json({ error }, status)
+
+class BadRequest extends Error {}
+
+function tenantOf(url: URL): TenantId | null {
+  const t = url.searchParams.get('tenant') ?? ''
+  if (t.length > MAX_TENANT) throw new BadRequest(`tenant is longer than ${MAX_TENANT}`)
+  return t === '' ? null : (t as TenantId)
+}
+
+function reasonOf(value: unknown, fallback?: SuppressionReason): SuppressionReason {
+  if ((value === undefined || value === null || value === '') && fallback) return fallback
+  if (!REASONS.includes(value as SuppressionReason)) throw new BadRequest(`reason must be one of ${REASONS.join(', ')}`)
+  return value as SuppressionReason
+}
+
+/** An ISO 8601 time or epoch ms; empty for none. */
+function expiresOf(value: unknown): number | null {
+  if (value === undefined || value === null || value === '') return null
+  const ms = typeof value === 'number' ? value : Date.parse(String(value))
+  if (!Number.isFinite(ms)) throw new BadRequest(`expires ${String(value)} is not a time`)
+  return ms
+}
+
+const iso = (ms: number | null) => (ms === null ? '' : new Date(ms).toISOString())
+
+/** `/api/v1/suppression`: list, add, remove, CSV import and export, and minting unsubscribe URLs. */
+export function suppressionAdminHandler(list: SuppressionList) {
+  const add = async (tenant: TenantId | null, target: unknown, reason: unknown, source: unknown, expires: unknown) => {
+    if (typeof target !== 'string') throw new BadRequest('target is required')
+    return list.add({
+      tenant,
+      target,
+      reason: reasonOf(reason, 'manual'),
+      source: typeof source === 'string' && source !== '' ? source.slice(0, 200) : 'admin',
+      expires: expiresOf(expires),
+    })
+  }
+
+  async function routes(request: Request, url: URL, sub: string): Promise<Response> {
+    const tenant = tenantOf(url)
+    const method = request.method
+    if (sub === '' && method === 'GET') {
+      const q = url.searchParams
+      const reason = q.get('reason')
+      return json(
+        await list.list({
+          tenant,
+          ...(reason ? { reason: reasonOf(reason) } : {}),
+          ...(q.get('search') ? { search: q.get('search') as string } : {}),
+          ...(q.get('after') ? { after: q.get('after') as string } : {}),
+          limit: Math.min(Number(q.get('limit')) || 100, MAX_PAGE),
+        }),
+      )
+    }
+    if (sub === '' && method === 'POST') {
+      const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+      if (body === null || typeof body !== 'object') throw new BadRequest('the body must be a JSON object')
+      return json(await add(tenant, body.target, body.reason, body.source, body.expires), 201)
+    }
+    if (sub === '/export' && method === 'GET') return exportCsv(list, tenant)
+    if (sub === '/import' && method === 'POST') {
+      const rows = parseCsv(await request.text())
+      if (rows[0]?.[0]?.trim().toLowerCase() === 'target') rows.shift()
+      if (rows.length > MAX_IMPORT_ROWS) throw new BadRequest(`at most ${MAX_IMPORT_ROWS} rows per import`)
+      let added = 0
+      const invalid: { line: number; error: string }[] = []
+      for (const [i, [target, reason, source, expires]] of rows.entries()) {
+        try {
+          await add(tenant, target?.trim(), reason?.trim(), source?.trim() || 'import', expires?.trim())
+          added++
+        } catch (err) {
+          if (!(err instanceof BadRequest || err instanceof HarakaError)) throw err
+          if (invalid.length < 100) invalid.push({ line: i + 1, error: err.message })
+        }
+      }
+      return json({ added, invalid })
+    }
+    if (sub === '/unsubscribe-url' && method === 'GET') {
+      const address = url.searchParams.get('address') ?? ''
+      if (!address.includes('@')) throw new BadRequest('address is required')
+      return json({ url: list.unsubscribeUrl(tenant, address) })
+    }
+    if (sub.startsWith('/') && method === 'DELETE') {
+      const removed = await list.remove(tenant, decodeURIComponent(sub.slice(1)))
+      return removed ? new Response(null, { status: 204 }) : problem(404, 'no such entry')
+    }
+    return problem(404, 'not found')
+  }
+
+  return async (request: Request): Promise<Response> => {
+    const url = new URL(request.url)
+    try {
+      return await routes(request, url, url.pathname.slice(ADMIN_PREFIX.length).replace(/\/$/, ''))
+    } catch (err) {
+      if (err instanceof BadRequest) return problem(400, err.message)
+      if (err instanceof HarakaError && err.code === 'SUPPRESSION_INVALID') return problem(400, err.message)
+      throw err
+    }
+  }
+}
+
+function exportCsv(list: SuppressionList, tenant: TenantId | null): Response {
+  const encoder = new TextEncoder()
+  let after: string | undefined
+  let started = false
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (!started) {
+        started = true
+        controller.enqueue(encoder.encode('target,reason,source,created,expires\r\n'))
+      }
+      const page = await list.list({ tenant, limit: MAX_PAGE, ...(after === undefined ? {} : { after }) })
+      const lines = page.entries.map((e) =>
+        [e.target, e.reason, e.source, iso(e.created), iso(e.expires)].map(csvField).join(','),
+      )
+      if (lines.length) controller.enqueue(encoder.encode(`${lines.join('\r\n')}\r\n`))
+      if (page.next === null) controller.close()
+      else after = page.next
+    },
+  })
+  return new Response(body, {
+    headers: {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="suppression${tenant ? `-${tenant.replace(/[^\w.-]/g, '_')}` : ''}.csv"`,
+    },
+  })
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
+
+const page = (status: number, title: string, body: string) =>
+  new Response(
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem"><h1>${title}</h1>${body}</body></html>`,
+    {
+      status,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'",
+        'referrer-policy': 'no-referrer',
+      },
+    },
+  )
+
+/**
+ * RFC 8058 one-click unsubscribe. A POST to the URL (the mail client's, or the page's button) adds an `unsubscribe`
+ * entry. A GET only shows the button: link scanners and prefetchers fetch URLs in mail, and must not unsubscribe.
+ */
+export function unsubscribeHandler(list: SuppressionList, secret: string) {
+  return async (request: Request): Promise<Response> => {
+    const url = new URL(request.url)
+    const token = url.pathname.slice(UNSUBSCRIBE_PREFIX.length + 1)
+    const who = readUnsubscribeToken(secret, token)
+    if (who === null) return page(404, 'Link not valid', '<p>This unsubscribe link is not valid.</p>')
+    const address = escapeHtml(who.address)
+    if (request.method === 'POST') {
+      await list.add({ tenant: who.tenant, target: who.address, reason: 'unsubscribe', source: 'unsubscribe' })
+      return page(200, 'Unsubscribed', `<p>No more mail will be sent to <strong>${address}</strong>.</p>`)
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD')
+      return new Response(null, { status: 405, headers: { allow: 'GET, HEAD, POST' } })
+    return page(
+      200,
+      'Unsubscribe',
+      `<p>Stop sending mail to <strong>${address}</strong>?</p><form method="post"><button type="submit">Unsubscribe</button></form>`,
+    )
+  }
+}

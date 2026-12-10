@@ -1,0 +1,46 @@
+{
+  "name": "@haraka/mcp",
+  "version": "4.0.0-dev.0",
+  "description": "Model Context Protocol server: mail, calendar, contacts and filter tools over JMAP; operator tools over the admin API",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/protocols/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "@haraka/email-address": "3.1.7",
+    "@haraka/jmap": "*",
+    "@haraka/sieve": "*",
+    "haraka": "*"
+  },
+  "devDependencies": {
+    "@haraka/groupware": "*",
+    "@haraka/message-index": "*",
+    "@haraka/queue": "*",
+    "@haraka/store": "*",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "files": [
+    "dist"
+  ]
+}

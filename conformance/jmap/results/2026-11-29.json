@@ -1,0 +1,1343 @@
+{
+  "date": "2026-11-29",
+  "suite": {
+    "repo": "https://github.com/fastmail/JMAP-TestSuite.git",
+    "commit": "2fa1934688d0e26249cf9f88b4f6cfa050dbdef4"
+  },
+  "totals": {
+    "files": 173,
+    "pass": 141,
+    "fail": 28,
+    "skip": 4
+  },
+  "files": {
+    "t/AddressBook/changes/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/set/create.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/set/destroy.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/set/on-destroy-remove-contacts.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/set/on-success-set-is-default.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/AddressBook/set/update.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/convert/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/copy/basic.t": {
+      "status": "skip",
+      "exit": 0,
+      "tests": 0,
+      "failed": 0,
+      "skipReason": "test requires implementation of pool_account_pair",
+      "failures": []
+    },
+    "t/Blob/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/get/chunks.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/lookup/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/set/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Blob/upload/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/changes/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/get/an-entity.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/get/no-ids.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/set/create.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/set/destroy.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Calendar/set/update.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/changes/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/copy/basic.t": {
+      "status": "skip",
+      "exit": 0,
+      "tests": 0,
+      "failed": 0,
+      "skipReason": "test requires implementation of pool_account_pair",
+      "failures": []
+    },
+    "t/CalendarEvent/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/query/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/query/expand-recurrences.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/queryChanges/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/set/create.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/set/destroy.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/CalendarEvent/set/update.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/changes/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/copy/basic.t": {
+      "status": "skip",
+      "exit": 0,
+      "tests": 0,
+      "failed": 0,
+      "skipReason": "test requires implementation of pool_account_pair",
+      "failures": []
+    },
+    "t/ContactCard/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/query/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/queryChanges/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/set/create.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/set/destroy.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/ContactCard/set/update.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/changes/cannot-calculate-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/changes/changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/changes/max-changes-has-more-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/changes/no-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/copy/basic.t": {
+      "status": "skip",
+      "exit": 0,
+      "tests": 0,
+      "failed": 0,
+      "skipReason": "test requires implementation of pool_account_pair",
+      "failures": []
+    },
+    "t/Email/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/attachments.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 3,
+      "failures": [
+        "tests > test from t/Email/get/attachments.t > image/audio/video in text only, attached > bodyStructure parts look right",
+        "tests > test from t/Email/get/attachments.t > image/audio/video in html only, attached > bodyStructure parts look right",
+        "tests > test from t/Email/get/attachments.t > image/audio/video in text and html, not attached > bodyStructure parts look right"
+      ],
+      "diag": "tests > test from t/Email/get/attachments.t > image/audio/video in text only, attached > bodyStructure parts look right:\n  Failed test 'bodyStructure parts look right'\n  at t/Email/get/attachments.t line 51.\nComparing hash keys of $data\nMissing: 'subParts'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a52',\n      'list' => [\n        {\n          'attachments' => [\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.2',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1.2',\n              'size' => 1,\n              'type' => 'image/jpeg'\n            },\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.3',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1.3',\n              'size' => 1,\n              'type' => 'audio/mp3'\n            },\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.4',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1.4',\n              'size' => 1,\n              'type' => 'video/avi'\n            }\n          ],\n          'bodyStructure' => {\n            'blobId' => undef,\n            'charset' => undef,\n            'cid' => undef,\n            'disposition' => undef,\n            'language' => undef,\n            'location' => undef,\n            'name' => undef,\n            'partId' => undef,\n            'size' => 829,\n            'type' => 'multipart/alternative'\n          },\n          'htmlBody' => [\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:2',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2',\n              'size' => 1,\n              'type' => 'text/html'\n            }\n          ],\n          'id' => 'MrrC2l4xJHexd',\n          'textBody' => [\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.1',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1.1',\n              'size' => 1,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.2',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1.2',\n              'size' => 1,\n              'type' => 'image/jpeg'\n            },\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.3',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1.3',\n              'size' => 1,\n              'type' => 'audio/mp3'\n            },\n            {\n              'blobId' => 'cc0466dfeb9e6867e8e55775cb595c29847205122ac1b7692af307edd2488e83:1.4',\n              'charset' => undef,\n           "
+    },
+    "t/Email/get/body-properties.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/body-structure-and-attachments.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 2,
+      "failures": [
+        "tests > test from t/Email/get/body-structure-and-attachments.t > order of parts is correct and includes expected parts > bodyStructure gives us correct parts in order",
+        "tests > test from t/Email/get/body-structure-and-attachments.t > bodyStructure attributes are as expected > bodyStructure parts look right"
+      ],
+      "diag": "tests > test from t/Email/get/body-structure-and-attachments.t > order of parts is correct and includes expected parts > bodyStructure gives us correct parts in order:\n  Failed test 'bodyStructure gives us correct parts in order'\n  at t/Email/get/body-structure-and-attachments.t line 91.\nCompared array length of $data\n   got : array with 0 element(s)\nexpect : array with 10 element(s)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a54',\n      'list' => [\n        {\n          'attachments' => [\n            {\n              'blobId' => 'df47a3bd6a11aad63a4743bcacfba655a5ff40a2bcd62d58eb3319c5cc4aca9b:2.1.1.2',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => 'inline',\n              'language' => undef,\n              'location' => undef,\n              'name' => 'c.jpg',\n              'partId' => '2.1.1.2',\n              'size' => 625,\n              'type' => 'image/jpeg'\n            },\n            {\n              'blobId' => 'df47a3bd6a11aad63a4743bcacfba655a5ff40a2bcd62d58eb3319c5cc4aca9b:2.1.2.2',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => 'inline',\n              'language' => undef,\n              'location' => undef,\n              'name' => 'f.jpg',\n              'partId' => '2.1.2.2',\n              'size' => 602,\n              'type' => 'image/jpeg'\n            },\n            {\n              'blobId' => 'df47a3bd6a11aad63a4743bcacfba655a5ff40a2bcd62d58eb3319c5cc4aca9b:2.2',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => 'attachment',\n              'language' => undef,\n              'location' => undef,\n              'name' => 'g.jpg',\n              'partId' => '2.2',\n              'size' => 603,\n              'type' => 'image/jpeg'\n            },\n            {\n              'blobId' => 'df47a3bd6a11aad63a4743bcacfba655a5ff40a2bcd62d58eb3319c5cc4aca9b:2.3',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2.3',\n              'size' => 14,\n              'type' => 'application/x-excel'\n            },\n            {\n              'blobId' => 'df47a3bd6a11aad63a4743bcacfba655a5ff40a2bcd62d58eb3319c5cc4aca9b:2.4',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2.4',\n              'size' => 135,\n              'type' => 'message/rfc822'\n            }\n          ],\n          'bodyStructure' => {\n            'blobId' => undef,\n            'charset' => undef,\n            'cid' => undef,\n            'disposition' => undef,\n            'language' => undef,\n            'location' => undef,\n            'name' => undef,\n            'partId' => undef,\n            'size' => 5162,\n            'subParts' => [],\n            'type' => 'multipart/mixed'\n          },\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part A\n'\n            },\n            '2.1.1.1' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part B\n'\n            },\n            '2.1.1.3' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part D\n'\n            },\n            '2.1.2.1' => {"
+    },
+    "t/Email/get/fetch-all-body-values.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/fetch-html-body-values.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/fetch-text-body-values.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/has-attachment.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/header-header-field-name.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/html-body.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/get/html-body.t > order of parts is correct and includes expected parts > htmlBody gives us correct parts in order"
+      ],
+      "diag": "tests > test from t/Email/get/html-body.t > order of parts is correct and includes expected parts > htmlBody gives us correct parts in order:\n  Failed test 'htmlBody gives us correct parts in order'\n  at t/Email/get/html-body.t line 58.\nComparing $data->[0] as a string\n   got : 'This is text part A\n'\nexpect : 'This is text part A\n'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a57',\n      'list' => [\n        {\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part A\n'\n            },\n            '2.1.2.1' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => '<html><body> This is html part E </body></html>\n'\n            },\n            '3' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part K\n'\n            }\n          },\n          'htmlBody' => [\n            {\n              'blobId' => '333b3d616148fd89e1e63776b53c886d570f061a9f70f4e8463bee3b0f06f78d:1',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 21,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => '333b3d616148fd89e1e63776b53c886d570f061a9f70f4e8463bee3b0f06f78d:2.1.2.1',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2.1.2.1',\n              'size' => 49,\n              'type' => 'text/html'\n            },\n            {\n              'blobId' => '333b3d616148fd89e1e63776b53c886d570f061a9f70f4e8463bee3b0f06f78d:3',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => 'inline',\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '3',\n              'size' => 21,\n              'type' => 'text/plain'\n            }\n          ],\n          'id' => 'MLJ2pE-Uus18a'\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'e'\n  ]\n]"
+    },
+    "t/Email/get/max-body-value-bytes.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/get/max-body-value-bytes.t > invalid values > no sentence found with name \"error\""
+      ],
+      "diag": "tests > test from t/Email/get/max-body-value-bytes.t > invalid values > no sentence found with name \"error\":"
+    },
+    "t/Email/get/no-ids.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/properties.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/get/text-body.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/get/text-body.t > order of parts is correct and includes expected parts > textBody gives us correct parts in order"
+      ],
+      "diag": "tests > test from t/Email/get/text-body.t > order of parts is correct and includes expected parts > textBody gives us correct parts in order:\n  Failed test 'textBody gives us correct parts in order'\n  at t/Email/get/text-body.t line 75.\nComparing $data->[0] as a string\n   got : 'This is text part A\n'\nexpect : 'This is text part A\n'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a59',\n      'list' => [\n        {\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part A\n'\n            },\n            '2.1.1.1' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part B\n'\n            },\n            '2.1.1.3' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part D\n'\n            },\n            '3' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'This is text part K\n'\n            }\n          },\n          'id' => 'MdjNOSpvJkv7t',\n          'textBody' => [\n            {\n              'blobId' => 'e2353c8cb8779c501f78ac6eda6cc8721e975f27c348f7a397fd3b79c4707f4e:1',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 21,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => 'e2353c8cb8779c501f78ac6eda6cc8721e975f27c348f7a397fd3b79c4707f4e:2.1.1.1',\n              'charset' => 'us-ascii',\n              'cid' => 'foo4*foo1@bar.net',\n              'disposition' => 'inline',\n              'language' => [\n                'en',\n                'de'\n              ],\n              'location' => 'foo/bar',\n              'name' => 'b.txt',\n              'partId' => '2.1.1.1',\n              'size' => 21,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => 'e2353c8cb8779c501f78ac6eda6cc8721e975f27c348f7a397fd3b79c4707f4e:2.1.1.2',\n              'charset' => undef,\n              'cid' => undef,\n              'disposition' => 'inline',\n              'language' => undef,\n              'location' => undef,\n              'name' => 'c.jpg',\n              'partId' => '2.1.1.2',\n              'size' => 625,\n              'type' => 'image/jpeg'\n            },\n            {\n              'blobId' => 'e2353c8cb8779c501f78ac6eda6cc8721e975f27c348f7a397fd3b79c4707f4e:2.1.1.3',\n              'charset' => 'iso-8859-1',\n              'cid' => undef,\n              'disposition' => 'inline',\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2.1.1.3',\n              'size' => 21,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => 'e2353c8cb8779c501f78ac6eda6cc8721e975f27c348f7a397fd3b79c4707f4e:3',\n              'charset' => 'us-ascii',\n              'cid' => undef,\n              'disposition' => 'inline',\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '3',\n              'size' => 21,\n              'type' => 'text/plain'\n            }\n          ]\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },"
+    },
+    "t/Email/import/bad-values.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/import/bad-values.t > EmailImport object -> required fields > got error about missing required fields"
+      ],
+      "diag": "tests > test from t/Email/import/bad-values.t > EmailImport object -> required fields > got error about missing required fields:\n  Failed test 'got error about missing required fields'\n  at t/Email/import/bad-values.t line 265.\nCompared array length of $data->{\"new\"}{\"properties\"}\n   got : array with 1 element(s)\nexpect : array with 2 element(s)\n[\n  [\n    'Email/import',\n    {\n      'accountId' => 'a60',\n      'created' => undef,\n      'newState' => '12',\n      'notCreated' => {\n        'new' => {\n          'properties' => [\n            'blobId'\n          ],\n          'type' => 'invalidProperties'\n        }\n      },\n      'oldState' => '12'\n    },\n    'o'\n  ]\n]"
+    },
+    "t/Email/import/download-after-import.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/import/good-imports.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 3,
+      "failures": [
+        "tests > test from t/Email/import/good-imports.t > single mailbox import, default values > email looks good",
+        "tests > test from t/Email/import/good-imports.t > multiple mailboxes > email looks good",
+        "tests > test from t/Email/import/good-imports.t > multiple mailboxes > email looks good"
+      ],
+      "diag": "tests > test from t/Email/import/good-imports.t > single mailbox import, default values > email looks good:\n  Failed test 'email looks good'\n  at t/Email/import/good-imports.t line 171.\nUsing Regexp on $data->{\"receivedAt\"}\n   got : '2026-11-29T03:14:56.389Z' (instance of JSON::Typist::String)\nexpect : (?^:\\A\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\ntests > test from t/Email/import/good-imports.t > multiple mailboxes > email looks good:\n  Failed test 'email looks good'\n  at t/Email/import/good-imports.t line 260.\nUsing Regexp on $data->{\"receivedAt\"}\n   got : '2026-11-29T03:14:56.471Z' (instance of JSON::Typist::String)\nexpect : (?^:\\A\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\ntests > test from t/Email/import/good-imports.t > multiple mailboxes > email looks good:\n  Failed test 'email looks good'\n  at t/Email/import/good-imports.t line 260.\nUsing Regexp on $data->{\"receivedAt\"}\n   got : '2026-11-29T03:14:56.471Z' (instance of JSON::Typist::String)\nexpect : (?^:\\A\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)"
+    },
+    "t/Email/import/invalid-email.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/import/one-fails-another-succeeds.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": ["tests > test from t/Email/import/one-fails-another-succeeds.t > email looks good"],
+      "diag": "tests > test from t/Email/import/one-fails-another-succeeds.t > email looks good:\n  Failed test 'email looks good'\n  at t/Email/import/one-fails-another-succeeds.t line 95.\nUsing Regexp on $data->{\"receivedAt\"}\n   got : '2026-11-29T03:14:56.678Z' (instance of JSON::Typist::String)\nexpect : (?^:\\A\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)"
+    },
+    "t/Email/query/filtering.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/query/filtering.t > allInThreadHaveKeyword filter, none match that all have > sorted as expected"
+      ],
+      "diag": "tests > test from t/Email/query/filtering.t > allInThreadHaveKeyword filter, none match that all have > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nCompared array length of $data->{\"ids\"}\n   got : array with 1 element(s)\nexpect : array with 0 element(s)\nGot:    aaa_keyword_some_reply_2\nWanted:\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/query/no-existing-entities.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/query/sorting.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/queryChanges/simple.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/attachments-using-blob-id.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/attachments-using-blob-id.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/attachments-using-blob-id.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:14:57.045Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a73',\n      'list' => [\n        {\n          'attachments' => [\n            {\n              'blobId' => '68ba202af73c9356421a08af2a4cb34d41deaf819f1ac468d65f37a28ea16544:2',\n              'charset' => undef,\n              'cid' => 'fooz',\n              'disposition' => 'attachment',\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => 'image.jpg',\n              'partId' => '2',\n              'size' => 10,\n              'type' => 'image/jpeg'\n            }\n          ],\n          'bcc' => undef,\n          'blobId' => '68ba202af73c9356421a08af2a4cb34d41deaf819f1ac468d65f37a28ea16544',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'this is a text part'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' ),\n          'htmlBody' => [\n            {\n              'blobId' => '68ba202af73c9356421a08af2a4cb34d41deaf819f1ac468d65f37a28ea16544:1',\n              'charset' => 'utf-8',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            }\n          ],\n          'id' => 'MP4w8TdciKxIJ',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => $VAR1->[0][1]{'list'}[0]{'hasAttachment'}\n          },\n          'messageId' => [\n            'f6c54416170869fd425d9b73@jmap.test'\n          ],\n          'preview' => 'this is a text part',\n          'receivedAt' => '2026-11-29T03:14:57.045Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:14:57Z',\n          'size' => 598,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => '68ba202af73c9356421a08af2a4cb34d41deaf819f1ac468d65f37a28ea16544:1',\n              'charset' => 'utf-8',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            }\n          ],\n          'threadId' => 'T86hwma0udlWv99uF',\n          'to' => undef\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/attachments.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 3,
+      "failures": [
+        "tests > test from t/Email/set/create/attachments.t > attachments create > Sentence for cid 'a' in response to 'Email/set' matches up",
+        "tests > test from t/Email/set/create/attachments.t > got the id",
+        "tests > test from t/Email/set/create/attachments.t > no sentence found with name \"Email/get\""
+      ],
+      "diag": "tests > test from t/Email/set/create/attachments.t > attachments create > Sentence for cid 'a' in response to 'Email/set' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/set' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nCompared reftype($data->{\"created\"})\n   got : undef\nexpect : 'HASH'\n[\n  [\n    'Email/set',\n    {\n      'accountId' => 'a77',\n      'created' => undef,\n      'destroyed' => undef,\n      'newState' => '12',\n      'notCreated' => {\n        'new' => {\n          'description' => 'a partId part must be text',\n          'properties' => [\n            'attachments/0/type'\n          ],\n          'type' => 'invalidProperties'\n        }\n      },\n      'notDestroyed' => undef,\n      'notUpdated' => undef,\n      'oldState' => '12',\n      'updated' => undef\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Email/set/create/attachments.t > got the id:\n  Failed test 'got the id'\n  at t/Email/set/create/attachments.t line 68.\ntests > test from t/Email/set/create/attachments.t > no sentence found with name \"Email/get\":"
+    },
+    "t/Email/set/create/blob-not-found.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/body-structure-cannot-duplicate-headers-from-email.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/body-structure-subparts.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/body-structure-subparts.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/body-structure-subparts.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:14:57.596Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a74',\n      'list' => [\n        {\n          'attachments' => [],\n          'bcc' => undef,\n          'blobId' => '544c0892ea9e20ce6f3ca847639654ba2957e9ad0db129091fa917fe4e26c53f',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'this is a text part'\n            },\n            '2' => {\n              'isEncodingProblem' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'this is a second text part'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n          'htmlBody' => [\n            {\n              'blobId' => '544c0892ea9e20ce6f3ca847639654ba2957e9ad0db129091fa917fe4e26c53f:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => '544c0892ea9e20ce6f3ca847639654ba2957e9ad0db129091fa917fe4e26c53f:2',\n              'charset' => 'utf-8',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2',\n              'size' => 26,\n              'type' => 'text/plain'\n            }\n          ],\n          'id' => 'MhVX3fhGYMLnZ',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' )\n          },\n          'messageId' => [\n            'f4cf56d88525f5457546a3bc@jmap.test'\n          ],\n          'preview' => 'this is a text part',\n          'receivedAt' => '2026-11-29T03:14:57.596Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:14:57Z',\n          'size' => 581,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => '544c0892ea9e20ce6f3ca847639654ba2957e9ad0db129091fa917fe4e26c53f:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            },\n            {\n              'blobId' => '544c0892ea9e20ce6f3ca847639654ba2957e9ad0db129091fa917fe4e26c53f:2',\n              'charset' => 'utf-8',\n              'cid' => undef,\n              'disposition' => undef,\n              'language' => undef,\n              'location' => undef,\n              'name' => undef,\n              'partId' => '2',\n              'size' => 26,\n              'type' => 'text/plain'\n            }\n          ],\n          'threadId'"
+    },
+    "t/Email/set/create/body-structure.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/body-structure.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/body-structure.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:14:58.047Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a75',\n      'list' => [\n        {\n          'attachments' => [],\n          'bcc' => undef,\n          'blobId' => 'fa3596b6f1fcc3ea7f5d503d082b4792f7345cd542c06e3599c877ad17e92e06',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'this is a text part'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n          'htmlBody' => [\n            {\n              'blobId' => 'fa3596b6f1fcc3ea7f5d503d082b4792f7345cd542c06e3599c877ad17e92e06:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            }\n          ],\n          'id' => 'Mb_jgOHGt3Zqq',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' )\n          },\n          'messageId' => [\n            '556459ca2065efb886fd5b4e@jmap.test'\n          ],\n          'preview' => 'this is a text part',\n          'receivedAt' => '2026-11-29T03:14:58.047Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:14:58Z',\n          'size' => 311,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => 'fa3596b6f1fcc3ea7f5d503d082b4792f7345cd542c06e3599c877ad17e92e06:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            }\n          ],\n          'threadId' => 'TCZ685itewzlfCLph',\n          'to' => undef\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/cannot-have-blobid-and-partid.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/content-transfer-encoding-not-allowed.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/created-response-required-properties.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/email-body-part-must-be-present.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/email-body-value-restrictions.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/email-body-value-restrictions.t > explicit true > isTruncated/isEncodingProblem explicit true fails > Sentence for cid 'a' in response to 'Email/set' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/email-body-value-restrictions.t > explicit true > isTruncated/isEncodingProblem explicit true fails > Sentence for cid 'a' in response to 'Email/set' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/set' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"notCreated\"}{\"new\"}{\"properties\"} as a Bag\nMissing: 'bodyValues/text/isEncodingProblem', 'bodyValues/text/isTruncated'\nExtra: 1 reference\n[\n  [\n    'Email/set',\n    {\n      'accountId' => 'a83',\n      'created' => undef,\n      'destroyed' => undef,\n      'newState' => '16',\n      'notCreated' => {\n        'new' => {\n          'description' => 'must be an untruncated EmailBodyValue without an encoding problem',\n          'properties' => [\n            'bodyValues/text'\n          ],\n          'type' => 'invalidProperties'\n        }\n      },\n      'notDestroyed' => undef,\n      'notUpdated' => undef,\n      'oldState' => '16',\n      'updated' => undef\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/empty-set-fields-are-null.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/header-header-field-name.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 12,
+      "failures": [
+        "tests > test from t/Email/set/create/header-header-field-name.t > :all suffix can provide a list > Email/set create with header:foo:all works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Sender:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Reply-To:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Cc:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Bcc:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Resent-From:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Resent-Sender:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Resent-Reply-To:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Resent-To:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Resent-Cc:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Resent-Bcc:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up",
+        "tests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:X-Foo:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/header-header-field-name.t > :all suffix can provide a list > Email/set create with header:foo:all works as expected > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"list\"}[0]{\"header\\:foo\\:asRaw\\:all\"}[0] as a string\n   got : 'cat'\nexpect : ' cat'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a86',\n      'list' => [\n        {\n          'header:foo:asRaw:all' => [\n            'cat',\n            'dog',\n            'mouse'\n          ],\n          'id' => 'MmcaG6iQiNEsT'\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Sender:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"list\"}[0]{\"header\\:Sender\\:asRaw\\:all\"}[0] as a string\n   got : ' Foo bar <foos529@example.net>'\nexpect : ' \"Foo bar\" <foos529@example.net>'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a86',\n      'list' => [\n        {\n          'header:Sender:asRaw:all' => [\n            ' Foo bar <foos529@example.net>'\n          ],\n          'id' => 'Mad6ZDwim3Mc5'\n        }\n      ],\n      'notFound' => [],\n      'state' => '19'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Reply-To:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"list\"}[0]{\"header\\:Reply\\-To\\:asRaw\\:all\"}[0] as a string\n   got : ' Foo bar <foos529@example.net>'\nexpect : ' \"Foo bar\" <foos529@example.net>'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a86',\n      'list' => [\n        {\n          'header:Reply-To:asRaw:all' => [\n            ' Foo bar <foos529@example.net>'\n          ],\n          'id' => 'MZvjZWsW6Vy6I'\n        }\n      ],\n      'notFound' => [],\n      'state' => '20'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Cc:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"list\"}[0]{\"header\\:Cc\\:asRaw\\:all\"}[0] as a string\n   got : ' Foo bar <foos529@example.net>'\nexpect : ' \"Foo bar\" <foos529@example.net>'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a86',\n      'list' => [\n        {\n          'header:Cc:asRaw:all' => [\n            ' Foo bar <foos529@example.net>'\n          ],\n          'id' => 'M3wwFqZ-Kgl5f'\n        }\n      ],\n      'notFound' => [],\n      'state' => '21'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Email/set/create/header-header-field-name.t > asAddresses > Email/set create with header:Bcc:asAddresses works as expected > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"list\"}[0]{\"header\\:Bcc\\:asRaw\\:all\"}[0] as a string\n   got : ' Foo bar <foos529@example.net>'\nexpect : ' \"Foo bar\" <foos529@example.net>'\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a86',\n      'list' => [\n        {\n          'header:Bcc:asRaw:all' => [\n            ' Foo bar <foos529@example.net"
+    },
+    "t/Email/set/create/headers-property-forbidden-in-body-structure.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/headers-property-forbidden.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/html-body-using-blob-id.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/html-body-using-blob-id.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/html-body-using-blob-id.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:14:59.547Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a87',\n      'list' => [\n        {\n          'attachments' => [],\n          'bcc' => undef,\n          'blobId' => '00cc32cbfdefc539c18b4557f601e5175307678eff7fa60aade60b6420220f7e',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'Hello there'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n          'htmlBody' => [\n            {\n              'blobId' => '00cc32cbfdefc539c18b4557f601e5175307678eff7fa60aade60b6420220f7e:1',\n              'charset' => 'us-ascii',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 11,\n              'type' => 'text/html'\n            }\n          ],\n          'id' => 'Mr9NijvXGOek9',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' )\n          },\n          'messageId' => [\n            'f0ddb651fc81cae15cec9adc@jmap.test'\n          ],\n          'preview' => 'Hello there',\n          'receivedAt' => '2026-11-29T03:14:59.547Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:14:59Z',\n          'size' => 294,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => '00cc32cbfdefc539c18b4557f601e5175307678eff7fa60aade60b6420220f7e:1',\n              'charset' => 'us-ascii',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 11,\n              'type' => 'text/html'\n            }\n          ],\n          'threadId' => 'T-MOidQkuaaDMu6NJ',\n          'to' => undef\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/html-body.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/html-body.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/html-body.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:14:59.844Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a89',\n      'list' => [\n        {\n          'attachments' => [],\n          'bcc' => undef,\n          'blobId' => 'bacae239edde82d03fba72227664f29c2f34a6bbcf748c847a50c15d117533e3',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'this is a text part'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n          'htmlBody' => [\n            {\n              'blobId' => 'bacae239edde82d03fba72227664f29c2f34a6bbcf748c847a50c15d117533e3:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/html'\n            }\n          ],\n          'id' => 'MNOY-3JduaIF4',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' )\n          },\n          'messageId' => [\n            '4b98ede057ba7a0d986b688c@jmap.test'\n          ],\n          'preview' => 'this is a text part',\n          'receivedAt' => '2026-11-29T03:14:59.844Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:14:59Z',\n          'size' => 310,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => 'bacae239edde82d03fba72227664f29c2f34a6bbcf748c847a50c15d117533e3:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/html'\n            }\n          ],\n          'threadId' => 'TkPhZ4EEQfxAa-jIJ',\n          'to' => undef\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/minimum-properties-required.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/no-charset-with-partid.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/no-content-headers-top-level.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/no-date-server-provides-one.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/no-duplicate-header-representations.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/no-duplicate-structural-representations.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/no-duplicate-structural-representations.t > got invalidProperties error > Sentence for cid 'a' in response to 'Email/set' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/no-duplicate-structural-representations.t > got invalidProperties error > Sentence for cid 'a' in response to 'Email/set' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/set' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nCompared array length of $data->{\"notCreated\"}{\"new\"}{\"properties\"}\n   got : array with 1 element(s)\nexpect : array with 3 element(s)\n[\n  [\n    'Email/set',\n    {\n      'accountId' => 'a92',\n      'created' => undef,\n      'destroyed' => undef,\n      'newState' => '12',\n      'notCreated' => {\n        'new' => {\n          'description' => 'not allowed with bodyStructure',\n          'properties' => [\n            'textBody'\n          ],\n          'type' => 'invalidProperties'\n        }\n      },\n      'notDestroyed' => undef,\n      'notUpdated' => undef,\n      'oldState' => '12',\n      'updated' => undef\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/no-message-id-server-provides-one.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/no-size-with-partid.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/only-one-part-in-html-body.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/only-one-part-in-text-body.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/size-with-blob-id-must-match.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/create/text-body-using-blob-id.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/text-body-using-blob-id.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/text-body-using-blob-id.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:15:01.079Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a100',\n      'list' => [\n        {\n          'attachments' => [],\n          'bcc' => undef,\n          'blobId' => '6f9f72503beda6a9da3a97fafa14baae6f1b1925b0ebb6cc2fb01e0c35edd937',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'Hello there'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n          'htmlBody' => [\n            {\n              'blobId' => '6f9f72503beda6a9da3a97fafa14baae6f1b1925b0ebb6cc2fb01e0c35edd937:1',\n              'charset' => 'us-ascii',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 11,\n              'type' => 'text/plain'\n            }\n          ],\n          'id' => 'MF__iBLDIpnuH',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' )\n          },\n          'messageId' => [\n            '104B8D44-EBA3-11F1-B2EB-A6A98B4084CA@example.net'\n          ],\n          'preview' => 'Hello there',\n          'receivedAt' => '2026-11-29T03:15:01.079Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:15:01Z',\n          'size' => 358,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => '6f9f72503beda6a9da3a97fafa14baae6f1b1925b0ebb6cc2fb01e0c35edd937:1',\n              'charset' => 'us-ascii',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 11,\n              'type' => 'text/plain'\n            }\n          ],\n          'threadId' => 'Tw2kjKoYaFXp-j4qK',\n          'to' => undef\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/create/text-body.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Email/set/create/text-body.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up"
+      ],
+      "diag": "tests > test from t/Email/set/create/text-body.t > get looks good > Sentence for cid 'a' in response to 'Email/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Email/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nUsing Regexp on $data->{\"list\"}[0]{\"receivedAt\"}\n   got : '2026-11-29T03:15:01.438Z' (instance of JSON::Typist::String)\nexpect : (?^:^\\d\\d\\d\\d-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ\\z)\n[\n  [\n    'Email/get',\n    {\n      'accountId' => 'a103',\n      'list' => [\n        {\n          'attachments' => [],\n          'bcc' => undef,\n          'blobId' => 'f07c3984012e1718f9ae654eeb699e341702b84c61eb429bcdb0df55bdd3a5c3',\n          'bodyValues' => {\n            '1' => {\n              'isEncodingProblem' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n              'isTruncated' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n              'value' => 'this is a text part'\n            }\n          },\n          'cc' => undef,\n          'from' => [\n            {\n              'email' => 'test@example.org',\n              'name' => 'Foo'\n            }\n          ],\n          'hasAttachment' => $VAR1->[0][1]{'list'}[0]{'bodyValues'}{'1'}{'isEncodingProblem'},\n          'htmlBody' => [\n            {\n              'blobId' => 'f07c3984012e1718f9ae654eeb699e341702b84c61eb429bcdb0df55bdd3a5c3:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            }\n          ],\n          'id' => 'M7HFkdY8CbgkN',\n          'inReplyTo' => undef,\n          'keywords' => {},\n          'mailboxIds' => {\n            '7' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' )\n          },\n          'messageId' => [\n            'bc7a0b7d84809184537b7930@jmap.test'\n          ],\n          'preview' => 'this is a text part',\n          'receivedAt' => '2026-11-29T03:15:01.438Z',\n          'references' => undef,\n          'replyTo' => undef,\n          'sender' => undef,\n          'sentAt' => '2026-11-29T03:15:01Z',\n          'size' => 311,\n          'subject' => 'a test subject',\n          'textBody' => [\n            {\n              'blobId' => 'f07c3984012e1718f9ae654eeb699e341702b84c61eb429bcdb0df55bdd3a5c3:1',\n              'charset' => 'utf-8',\n              'cid' => 'fooz',\n              'disposition' => undef,\n              'language' => [\n                'US'\n              ],\n              'location' => undef,\n              'name' => undef,\n              'partId' => '1',\n              'size' => 19,\n              'type' => 'text/plain'\n            }\n          ],\n          'threadId' => 'TM_Sw_n1GSiyzXny7',\n          'to' => undef\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3."
+    },
+    "t/Email/set/destroy/all-mailboxes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/if-in-state.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/nonexistent-id.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/update/email-keywords.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/update/keyword-set-clear.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Email/set/update/one-folder-to-another.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/EmailSubmission/changes/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/EmailSubmission/foreign-account.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/EmailSubmission/foreign-account.t > EmailSubmission/queryChanges accountId=OTHER: accountNotFound"
+      ],
+      "diag": "tests > test from t/EmailSubmission/foreign-account.t > EmailSubmission/queryChanges accountId=OTHER: accountNotFound:\n  Failed test 'EmailSubmission/queryChanges accountId=OTHER: accountNotFound'\n  at t/EmailSubmission/foreign-account.t line 20.\nComparing $data->{\"type\"} as a string\n   got : 'cannotCalculateChanges'\nexpect : 'accountNotFound'\n[\n  [\n    'error',\n    {\n      'description' => 'EmailSubmission/queryChanges is not supported; query again',\n      'type' => 'cannotCalculateChanges'\n    },\n    'f'\n  ]\n]"
+    },
+    "t/EmailSubmission/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/EmailSubmission/query/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Identity/changes/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Identity/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Identity/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Identity/set/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/MDN/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/MDN/parse/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/changes/cannot-calculate-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/changes/changed-properties.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/changes/container-state-tracking.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/changes/max-changes-has-more-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/changes/no-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/changes/with-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/get/limiting-properties-in-response.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/get/no-existing-entities.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/get/some-entities.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/query/filtering-with-filter-conditions.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/query/filtering-with-filter-operators.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Mailbox/query/filtering-with-filter-operators.t > OR - two conditions, diff conds > sorted as expected"
+      ],
+      "diag": "tests > test from t/Mailbox/query/filtering-with-filter-operators.t > OR - two conditions, diff conds > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nComparing ${$data->{\"ids\"}[0]} as a string\n   got : '7'\nexpect : '6'\nGot:    aaa Archive bbb Drafts Inbox Junk Sent Trash\nWanted: Archive Drafts Inbox Junk Sent Trash aaa bbb\nLooks like you failed 1 test of 3."
+    },
+    "t/Mailbox/query/no-existing-entities.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/query/sorting-and-limiting.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 7,
+      "failures": [
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by sortOrder, implict ascending order > sorted as expected",
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by sortOrder, explicit ascending order > sorted as expected",
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by sortOrder, explicit descending order > sorted as expected",
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by name, explicit ascending order, explicit position -1 > sorted as expected",
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by name, explicit ascending order, explicit position -3 > sorted as expected",
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by name, explicit ascending order, explicit position too high > sorted as expected",
+        "tests > test from t/Mailbox/query/sorting-and-limiting.t > limits > Negative limit > got invalidArguments for negative limit"
+      ],
+      "diag": "tests > test from t/Mailbox/query/sorting-and-limiting.t > sort by sortOrder, implict ascending order > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nComparing $data->{\"ids\"}[0] as a string\n   got : '10'\nexpect : '7'\nGot:    bbb aaa ccc ddd zzz xxx yyy\nWanted: zzz xxx yyy bbb aaa ccc ddd\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/query/sorting-and-limiting.t > sort by sortOrder, explicit ascending order > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nComparing $data->{\"ids\"}[0] as a string\n   got : '10'\nexpect : '7'\nGot:    bbb aaa ccc ddd zzz xxx yyy\nWanted: zzz xxx yyy bbb aaa ccc ddd\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/query/sorting-and-limiting.t > sort by sortOrder, explicit descending order > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nComparing $data->{\"ids\"}[0] as a string\n   got : '10'\nexpect : '13'\nGot:    bbb aaa ccc ddd zzz xxx yyy\nWanted: ddd ccc aaa bbb yyy xxx zzz\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/query/sorting-and-limiting.t > sort by name, explicit ascending order, explicit position -1 > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nCompared array length of $data->{\"ids\"}\n   got : array with 7 element(s)\nexpect : array with 1 element(s)\nGot:    aaa bbb ccc ddd xxx yyy zzz\nWanted: zzz\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/query/sorting-and-limiting.t > sort by name, explicit ascending order, explicit position -3 > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nCompared array length of $data->{\"ids\"}\n   got : array with 7 element(s)\nexpect : array with 3 element(s)\nGot:    aaa bbb ccc ddd xxx yyy zzz\nWanted: xxx yyy zzz\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/query/sorting-and-limiting.t > sort by name, explicit ascending order, explicit position too high > sorted as expected:\n  Failed test 'sorted as expected'\n  at lib/JMAP/TestSuite/Tester.pm line 84.\nComparing $data->{\"position\"} as a string\n   got : '11'\nexpect : '0'\nGot:\nWanted:\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/query/sorting-and-limiting.t > limits > Negative limit > got invalidArguments for negative limit:\n  Failed test 'got invalidArguments for negative limit'\n  at t/Mailbox/query/sorting-and-limiting.t line 213.\nComparing hash keys of $data\nMissing: 'type'\n[\n  [\n    'Mailbox/query',\n    {\n      'accountId' => 'a135',\n      'canCalculateChanges' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n      'ids' => [\n        '1',\n        '10',\n        '11',\n        '12',\n        '13',\n        '2',\n        '3',\n        '4'\n      ],\n      'position' => 0,\n      'queryState' => '19',\n      'total' => 13\n    },\n    'ab'\n  ]\n]"
+    },
+    "t/Mailbox/queryChanges/basic.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 4,
+      "failures": [
+        "tests > test from t/Mailbox/queryChanges/basic.t > canCalculateChanges is true",
+        "tests > test from t/Mailbox/queryChanges/basic.t > no changes > single sentence has name \"error\" not \"Mailbox/queryChanges\"",
+        "tests > test from t/Mailbox/queryChanges/basic.t > created mailbox appears in added > single sentence has name \"error\" not \"Mailbox/queryChanges\"",
+        "tests > test from t/Mailbox/queryChanges/basic.t > destroyed mailbox appears in removed > single sentence has name \"error\" not \"Mailbox/queryChanges\""
+      ],
+      "diag": "tests > test from t/Mailbox/queryChanges/basic.t > canCalculateChanges is true:\n  Failed test 'canCalculateChanges is true'\n  at t/Mailbox/queryChanges/basic.t line 29.\ntests > test from t/Mailbox/queryChanges/basic.t > no changes > single sentence has name \"error\" not \"Mailbox/queryChanges\":\nResponse sentences: [\n   [\n      \"error\",\n      {\n         \"description\" : \"Mailbox/queryChanges is not supported; query again\",\n         \"type\" : \"cannotCalculateChanges\"\n      },\n      \"f\"\n   ]\n]\ntests > test from t/Mailbox/queryChanges/basic.t > created mailbox appears in added > single sentence has name \"error\" not \"Mailbox/queryChanges\":\nResponse sentences: [\n   [\n      \"error\",\n      {\n         \"description\" : \"Mailbox/queryChanges is not supported; query again\",\n         \"type\" : \"cannotCalculateChanges\"\n      },\n      \"i\"\n   ]\n]\ntests > test from t/Mailbox/queryChanges/basic.t > destroyed mailbox appears in removed > single sentence has name \"error\" not \"Mailbox/queryChanges\":\nResponse sentences: [\n   [\n      \"error\",\n      {\n         \"description\" : \"Mailbox/queryChanges is not supported; query again\",\n         \"type\" : \"cannotCalculateChanges\"\n      },\n      \"j\"\n   ]\n]"
+    },
+    "t/Mailbox/set/create/all-settable-fields-provided.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Mailbox/set/create/all-settable-fields-provided.t > Confirm our name is good > Our mailbox settings looks good"
+      ],
+      "diag": "tests > test from t/Mailbox/set/create/all-settable-fields-provided.t > Confirm our name is good > Our mailbox settings looks good:\n  Failed test 'Our mailbox settings looks good'\n  at t/Mailbox/set/create/all-settable-fields-provided.t line 83.\nComparing (Part 2 of 2 in $data->{\"sortOrder\"}) as a number\n   got : 0\nexpect : 55\n[\n  [\n    'Mailbox/get',\n    {\n      'accountId' => 'a138',\n      'list' => [\n        {\n          'id' => '8',\n          'name' => '127D1F38-EBA3-11F1-9B47-CF2E05029F8F',\n          'parentId' => '7',\n          'sortOrder' => 0\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'e'\n  ]\n]"
+    },
+    "t/Mailbox/set/create/defaults-omitted.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/create/empty-set-fields-are-null.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/create/immutable-fields.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": [
+        "tests > test from t/Mailbox/set/create/immutable-fields.t > immutable properties with wrong values is not okay > got errors for immutable properties"
+      ],
+      "diag": "tests > test from t/Mailbox/set/create/immutable-fields.t > immutable properties with wrong values is not okay > got errors for immutable properties:\n  Failed test 'got errors for immutable properties'\n  at t/Mailbox/set/create/immutable-fields.t line 128.\nComparing $data->{\"properties\"} as a Bag\nMissing: 'myRights/mayAddItems', 'myRights/mayCreateChild', 'myRights/mayDelete', 'myRights/mayReadItems', 'myRights/mayRemoveItems', 'myRights/mayRename', 'myRights/maySetKeywords', 'myRights/maySetSeen', 'myRights/maySubmit'\nExtra: 1 reference\n[\n  [\n    'Mailbox/set',\n    {\n      'accountId' => 'a141',\n      'created' => undef,\n      'destroyed' => undef,\n      'newState' => '14',\n      'notCreated' => {\n        'new' => {\n          'properties' => [\n            'unreadEmails',\n            'totalEmails',\n            'unreadThreads',\n            'myRights',\n            'totalThreads',\n            'id'\n          ],\n          'type' => 'invalidProperties'\n        }\n      },\n      'notDestroyed' => undef,\n      'notUpdated' => undef,\n      'oldState' => '14',\n      'updated' => undef\n    },\n    'g'\n  ]\n]"
+    },
+    "t/Mailbox/set/create/missing-required-fields.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/destroy/empty-set-fields-are-null.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/destroy/good-destroy-no-messages.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/destroy/mailbox-has-child-error.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/destroy/mailbox-has-email-error.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/destroy/on-destroy-remove-messages-true-mail-in-other-boxes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/destroy/on-destroy-remove-messages-true-mail-only-here.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/if-in-state.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/nonexistent-id.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Mailbox/set/update/basic.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 5,
+      "failures": [
+        "tests > test from t/Mailbox/set/update/basic.t > change mutable fields > mailbox updated > Sentence for cid 'a' in response to 'Mailbox/set' matches up",
+        "tests > test from t/Mailbox/set/update/basic.t > change mutable fields > mailbox updated > Sentence for cid 'a' in response to 'Mailbox/get' matches up",
+        "tests > test from t/Mailbox/set/update/basic.t > can hand in immutable fields if they are same > mailbox updated",
+        "tests > test from t/Mailbox/set/update/basic.t > can hand in immutable fields if they are same > mailbox updated",
+        "tests > test from t/Mailbox/set/update/basic.t > cannot change immutable fields > got errors for immutable properties"
+      ],
+      "diag": "tests > test from t/Mailbox/set/update/basic.t > change mutable fields > mailbox updated > Sentence for cid 'a' in response to 'Mailbox/set' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Mailbox/set' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nCompared reftype($data->{\"updated\"})\n   got : undef\nexpect : 'HASH'\n[\n  [\n    'Mailbox/set',\n    {\n      'accountId' => 'a151',\n      'created' => undef,\n      'destroyed' => undef,\n      'newState' => '14',\n      'notCreated' => undef,\n      'notDestroyed' => undef,\n      'notUpdated' => {\n        '8' => {\n          'description' => 'sortOrder cannot be changed',\n          'properties' => [\n            'sortOrder'\n          ],\n          'type' => 'invalidProperties'\n        }\n      },\n      'oldState' => '14',\n      'updated' => undef\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/set/update/basic.t > change mutable fields > mailbox updated > Sentence for cid 'a' in response to 'Mailbox/get' matches up:\n  Failed test 'Sentence for cid 'a' in response to 'Mailbox/get' matches up'\n  at lib/JMAP/TestSuite/JMAP/Tester/WithSugarRole.pm line 145.\nComparing $data->{\"list\"}[0]{\"name\"} as a string\n   got : 'Folder 1 at 1795922105.884'\nexpect : 'New Name'\n[\n  [\n    'Mailbox/get',\n    {\n      'accountId' => 'a151',\n      'list' => [\n        {\n          'id' => '8',\n          'isSubscribed' => bless( do{\\(my $o = 0)}, 'JSON::PP::Boolean' ),\n          'myRights' => {\n            'mayAddItems' => bless( do{\\(my $o = 1)}, 'JSON::PP::Boolean' ),\n            'mayCreateChild' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'mayDelete' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'mayReadItems' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'mayRemoveItems' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'mayRename' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'maySetKeywords' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'maySetSeen' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'},\n            'maySubmit' => $VAR1->[0][1]{'list'}[0]{'myRights'}{'mayAddItems'}\n          },\n          'name' => 'Folder 1 at 1795922105.884',\n          'parentId' => undef,\n          'role' => undef,\n          'sortOrder' => 0,\n          'totalEmails' => 0,\n          'totalThreads' => 0,\n          'unreadEmails' => 0,\n          'unreadThreads' => 0\n        }\n      ],\n      'notFound' => [],\n      'state' => '14'\n    },\n    'a'\n  ]\n]\nLooks like you failed 1 test of 3.\ntests > test from t/Mailbox/set/update/basic.t > can hand in immutable fields if they are same > mailbox updated:\n  Failed test 'mailbox updated'\n  at t/Mailbox/set/update/basic.t line 69.\nCompared reftype($data)\n   got : undef\nexpect : 'HASH'\ntests > test from t/Mailbox/set/update/basic.t > can hand in immutable fields if they are same > mailbox updated:\n  Failed test 'mailbox updated'\n  at t/Mailbox/set/update/basic.t line 79.\nComparing $data->[0]{\"name\"} as a string\n   got : 'Folder 1 at 1795922105.884'\nexpect : 'A Newer Name'\ntests > test from t/Mailbox/set/update/basic.t > cannot change immutable fields > got errors for immutable properties:\n  Failed test 'got errors for immutable properties'\n  at t/Mailbox/set/update/basic.t line 126.\nComparing $data->{\"8\"}{\"properties\"} as a Bag\nMissing: 'myRights/mayAddItems', 'myRights/mayCreateChild', 'myRights/mayDelete', 'myRights/mayReadItems', 'myRights/mayRemoveItems', 'myRights/mayRename', 'myRights/maySetKeywords', 'myRights/maySetSeen', 'myRights/maySubmit'\nExtra: 1 reference\n[\n  [\n    'Mailbox/set',\n    {\n      'accountId' => 'a151',\n      'created' => undef,\n      'destroyed' => undef,\n      'newState' => '14',\n      'notCreated' => undef,\n      'notDestroyed' => undef,\n      'notUpdated' => {\n        '8' => {\n          'properties' => [\n            'myRights',\n            'totalEmails',\n     "
+    },
+    "t/Principal/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Principal/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Principal/getAvailability/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Quota/foreign-account.t": {
+      "status": "fail",
+      "exit": 1,
+      "tests": 1,
+      "failed": 1,
+      "failures": ["tests > test from t/Quota/foreign-account.t > Quota/queryChanges accountId=OTHER: accountNotFound"],
+      "diag": "tests > test from t/Quota/foreign-account.t > Quota/queryChanges accountId=OTHER: accountNotFound:\n  Failed test 'Quota/queryChanges accountId=OTHER: accountNotFound'\n  at t/Quota/foreign-account.t line 19.\nComparing $data->{\"type\"} as a string\n   got : 'cannotCalculateChanges'\nexpect : 'accountNotFound'\n[\n  [\n    'error',\n    {\n      'description' => 'Quota/queryChanges is not supported; query again',\n      'type' => 'cannotCalculateChanges'\n    },\n    'f'\n  ]\n]"
+    },
+    "t/Quota/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Quota/query/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/SearchSnippet/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/SearchSnippet/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/changes/changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/changes/max-changes-has-more-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/changes/no-changes.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/get/empty-list.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/get/few-messages.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/Thread/get/unknown-ids.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/VacationResponse/foreign-account.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/VacationResponse/get/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/VacationResponse/set/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/basic.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/core/accountId-required.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/core/backrefs-simple.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/core/create-and-reference-in-one-request.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/core/download.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/core/jmap-session-resource.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/core/upload.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/getMessageUpdates-sinceState.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/getMessages-htmlBody.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "t/previews.t": {
+      "status": "pass",
+      "exit": 0,
+      "tests": 1,
+      "failed": 0,
+      "failures": []
+    }
+  },
+  "unexpected": [],
+  "stale": []
+}

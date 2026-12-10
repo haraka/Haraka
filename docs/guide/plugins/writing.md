@@ -1,0 +1,213 @@
+# Writing a plugin
+
+Build a Haraka v4 plugin with a config file and tests, first as a native TypeScript plugin, then as a v3-style one.
+
+The example, `subject_filter`, looks at the Subject of each message after DATA. When it contains a listed word, the
+recipients who asked for strict filtering do not get the message; everyone else still does.
+
+## Set up a project
+
+Node 24.22 or later. Work in a directory with `haraka` installed, so the plugin and its tests can import it:
+
+```sh
+mkdir mail-plugins && cd mail-plugins
+npm init -y
+npm pkg set type=module
+npm i haraka
+npx haraka -p subject_filter
+```
+
+`haraka -p` writes `plugins/subject_filter.ts`, `test/subject_filter.test.ts` and a README for the plugin.
+`--check` writes a `defineCheck` plugin instead, `--legacy` a v3-style one. Node runs the `.ts` files directly, with no
+build step.
+
+## The native plugin
+
+Replace `plugins/subject_filter.ts`:
+
+```ts
+import { definePlugin } from 'haraka'
+
+export default definePlugin({
+  name: 'subject_filter',
+  config: {
+    file: 'subject_filter.ini',
+    schema: {
+      main: {
+        words: 'list=',
+        strict: 'list<email>=',
+      },
+    },
+  },
+  hooks: {
+    data_post(ctx) {
+      const subject = (ctx.headers.decoded('Subject')[0] ?? '').toLowerCase()
+      const word = ctx.config.main.words.find((w) => subject.includes(w.toLowerCase()))
+      if (word === undefined) return
+      ctx.results.add({ fail: word })
+      const strict = new Set(ctx.config.main.strict.map((a) => a.toLowerCase()))
+      ctx.txn.rcpts.forEach((rcpt, i) => {
+        if (strict.has(rcpt.address.address.toLowerCase())) ctx.txn.envelope.setLane(i, 'discard')
+      })
+    },
+  },
+})
+```
+
+- `config` names the file and its schema. The server checks the file against the schema, so `ctx.config.main.words`
+  is a string array. An invalid file stops the start; an invalid edit later keeps the last good config. Each key can
+  also come from
+  the environment (`HARAKA_SUBJECT_FILTER__MAIN__WORDS`). The schema language is in the
+  [@haraka/config README](https://github.com/haraka/haraka-config#schema-api); any Standard Schema (zod, valibot)
+  works too.
+- A hook returns nothing to let the message go on, or a decision: `reject(550, '5.7.1', 'text')`, `tempfail()`,
+  `discard()`, all exported by `haraka`. A throw or a timeout becomes a `451`, so the sender retries.
+- `ctx.results.add` records what the plugin found, for the logs and later plugins.
+- `setLane(i, 'discard')` takes one recipient out of the delivery and leaves the others. It works from the end of
+  RCPT to `data_post`. A recipient can also move to `outbound` or to a lane a plugin owns:
+  [Routing lanes](../../reference/routing-lanes.md).
+
+Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/protocols/smtp/src/hooks.ts).
+
+`config/subject_filter.ini`:
+
+```ini
+[main]
+words = lottery, prize
+strict = ann@example.com
+```
+
+## Test it
+
+Replace `test/subject_filter.test.ts`. The test runs the real SMTP server in-process, with the config as objects
+(named by file without the extension), and a second plugin that takes each message in place of the queue:
+
+```ts
+import assert from 'node:assert/strict'
+import { after, before, describe, it } from 'node:test'
+import { createServer, definePlugin, type Server } from 'haraka'
+import subjectFilter from '../plugins/subject_filter.ts'
+
+/** Takes every message instead of the queue and records who it would reach. */
+const reached: string[][] = []
+const capture = definePlugin({
+  name: 'capture',
+  hooks: {
+    queue(ctx) {
+      reached.push(ctx.txn.rcpts.map((r) => r.address.address))
+      return { id: 'test' }
+    },
+  },
+})
+
+describe('subject_filter', () => {
+  let server: Server
+  before(async () => {
+    server = await createServer({
+      config: {
+        smtp: { main: { host_list: ['example.com'] }, 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
+        http: { main: { enabled: false } },
+        log: { main: { level: 'emerg' } },
+        subject_filter: { main: { words: 'lottery,prize', strict: 'ann@example.com' } },
+        plugins: ['subject_filter', 'capture'],
+      },
+      plugins: [subjectFilter, capture],
+    })
+  })
+  after(() => server.close())
+
+  async function send(subject: string): Promise<string> {
+    const conn = server.inject('mx')
+    let reply = Buffer.from(await conn.read()).toString()
+    const lines = ['EHLO client.test', 'MAIL FROM:<x@sender.test>', 'RCPT TO:<ann@example.com>', 'RCPT TO:<bob@example.com>', 'DATA']
+    for (const line of [...lines, `Subject: ${subject}\r\n\r\nHello\r\n.`]) {
+      conn.write(`${line}\r\n`)
+      reply = Buffer.from(await conn.read()).toString()
+    }
+    await conn.end()
+    return reply
+  }
+
+  it('delivers a clean message to everyone', async () => {
+    reached.length = 0
+    assert.match(await send('Minutes'), /^250 /)
+    assert.deepEqual(reached, [['ann@example.com', 'bob@example.com']])
+  })
+
+  it('drops a matching message for strict recipients only', async () => {
+    reached.length = 0
+    assert.match(await send('You won the LOTTERY'), /^250 /)
+    assert.deepEqual(reached, [['bob@example.com']])
+  })
+})
+```
+
+```sh
+node --test
+```
+
+To try a message file against the plugin and the config in `config/`:
+
+```sh
+npx haraka -t subject_filter --message msg.eml --envrcpt ann@example.com,bob@example.com
+```
+
+It prints each SMTP reply, the hooks that ran and the results (`txn.subject_filter: {"fail":["lottery"]}`).
+`@haraka/testing` has `createTestKernel` for hook-level tests without a server:
+[its README](../../../packages/kernel/testing/README.md).
+
+## Install it
+
+Copy `plugins/subject_filter.ts` into the server's `plugins/` directory and `config/subject_filter.ini` into its
+`config/`, add `subject_filter` to `config/plugins` and restart. A plugin there imports `haraka` from the running
+server, also with a global install. A plugin published to npm as `haraka-plugin-<name>` ships compiled JavaScript:
+Node does not strip types under `node_modules`.
+
+## The same plugin, v3-style
+
+v3 plugins run unchanged on v4. This is `subject_filter` in the v3 API, as `plugins/subject_filter.js` (remove the
+`.ts`: it wins over the `.js`):
+
+```js
+exports.register = function () {
+  this.load_subject_filter_ini()
+  this.register_hook('data_post', 'check_subject')
+}
+
+exports.load_subject_filter_ini = function () {
+  this.cfg = this.config.get('subject_filter.ini', () => this.load_subject_filter_ini())
+}
+
+const list = (value) =>
+  (value ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+
+exports.check_subject = function (next, connection) {
+  const txn = connection.transaction
+  const subject = (txn.header.get_decoded('Subject') ?? '').toLowerCase()
+  const word = list(this.cfg.main.words).find((w) => subject.includes(w))
+  if (!word) return next()
+  txn.results.add(this, { fail: word })
+  const strict = list(this.cfg.main.strict)
+  for (const rcpt of txn.rcpt_to) {
+    if (strict.includes(rcpt.address.toLowerCase())) txn.set_lane(rcpt, 'discard')
+  }
+  next()
+}
+```
+
+The same test passes once it stops importing the plugin and passes only `capture` by value: the server finds
+`subject_filter` in `plugins/` by name, as it does in production.
+
+- `this.config.get` reads the same file, without a schema: every value is a string, so the plugin splits the lists
+  itself, and a boolean must be declared (`{ booleans: ['+main.enabled'] }`).
+- `rcpt.address` is a string, as in Haraka 3.x. A plugin whose source calls the older `address()` method gets
+  addresses of that shape as hook arguments.
+- `transaction.set_lane(rcpt, lane)` returns why a move was refused and logs it; it does not throw.
+- A v3 plugin's own test suite runs on v4's drop-in `haraka-test-fixtures`
+  ([testing README](../../../packages/kernel/testing/README.md)). The fixtures follow Haraka 3.x and have no
+  `set_lane`, so test that through the server as above.
+
+What changes for v3 plugins on v4, such as a crash becoming a `451`: [v3-to-v4.md](../../../packages/kernel/haraka/v3-to-v4.md#plugins).

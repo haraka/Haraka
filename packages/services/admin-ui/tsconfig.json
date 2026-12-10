@@ -1,0 +1,12 @@
+{
+  "$comment": "The browser app: DOM types and JSX, which the root (Node) check has neither of. test/ui-typecheck.test.ts runs it and e2e/tsconfig.json in CI.",
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": [],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "include": ["ui/**/*.ts", "ui/**/*.tsx"],
+  "exclude": []
+}

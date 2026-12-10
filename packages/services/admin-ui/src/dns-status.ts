@@ -1,0 +1,64 @@
+import type { DoctorCheck } from './onboard.ts'
+import { recordLabel } from './onboard.ts'
+import { formatRoute } from './routes.ts'
+
+/** A domain's latest DNS check as `/onboard/dns-status` lists it: only the checks that are not `ok`. */
+export interface DomainStatus {
+  readonly domain: string
+  /** The domain's tenant; operators see it named on each warning. */
+  readonly tenant: string | null
+  readonly checkedAt: string
+  readonly ok: boolean
+  readonly checks: readonly DoctorCheck[]
+}
+
+/** `error`: a required record or reverse DNS is missing or wrong (red); `warn`: advice (amber). */
+export type Severity = 'error' | 'warn'
+
+export interface DnsWarning {
+  readonly domain: string
+  readonly tenant: string | null
+  readonly check: DoctorCheck
+  readonly severity: Severity
+  readonly label: string
+  /** The domain's DNS page with the check highlighted. */
+  readonly href: string
+}
+
+const FAILING = new Set(['missing', 'wrong', 'error'])
+
+export function severityOf(c: DoctorCheck): Severity | null {
+  if (c.status === 'ok') return null
+  return c.required && FAILING.has(c.status) ? 'error' : 'warn'
+}
+
+/** Every warning, the red ones first, each linking to the place to fix it. */
+export function dnsWarnings(domains: readonly DomainStatus[]): DnsWarning[] {
+  const out: DnsWarning[] = []
+  for (const d of domains)
+    for (const check of d.checks) {
+      const severity = severityOf(check)
+      if (severity === null) continue
+      out.push({
+        domain: d.domain,
+        tenant: d.tenant,
+        check,
+        severity,
+        label: recordLabel(check.id),
+        href: formatRoute({ view: 'domains', id: d.domain, sub: 'dns', item: check.id }),
+      })
+    }
+  return out.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+}
+
+/** A domain's worst severity, or null when every check is `ok`. */
+export function domainSeverity(d: DomainStatus): Severity | null {
+  const all = d.checks.map(severityOf)
+  return all.includes('error') ? 'error' : all.includes('warn') ? 'warn' : null
+}
+
+/** How many domains have red problems, and how many only amber ones. */
+export function dnsCounts(domains: readonly DomainStatus[]): { failing: number; warning: number } {
+  const s = domains.map(domainSeverity)
+  return { failing: s.filter((x) => x === 'error').length, warning: s.filter((x) => x === 'warn').length }
+}

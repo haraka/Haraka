@@ -1,0 +1,13 @@
+# Haraka bounce rules for Yandex Mail (MIT, part of @haraka/outbound), written from Yandex's help on non-delivery
+# reports. Yandex answers an unknown user with 5.7.1.
+version: 1
+pack: yandex
+description: Yandex Mail
+sources:
+  - https://yandex.com/support/mail/bounces/other/message-rejected-under-suspicion-of-spam.html
+
+rules:
+  - category: spam
+    match: "(?i)Message rejected under suspicion of SPAM"
+  - category: invalid_recipient
+    match: '5\.7\.1 No such user!'

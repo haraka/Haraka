@@ -1,0 +1,37 @@
+{
+  "$comment": "One file for the coverage gate (00 §3.2.13). docs/dev/README.md (Coverage gate) explains each key.",
+  "tests": ["packages/*/*/test/**/*.test.ts", "plugins/*/test/**/*.test.ts", "test/**/*.test.ts"],
+  "include": [
+    "packages/*/*/src/**/*.ts",
+    "plugins/*/src/**/*.ts",
+    "tools/**/*.ts",
+    "bench/**/*.ts",
+    "conformance/**/*.ts"
+  ],
+  "exclude": ["**/*.test.ts", "**/node_modules/**", "bench/v3/**", "bench/micro/**/*.bench.ts", "conformance/work/**"],
+  "threshold": {
+    "lines": 95,
+    "branches": 95,
+    "functions": 95
+  },
+  "full": [
+    "packages/protocols/imap/src/{framer,parser,encoder}{.ts,/**}",
+    "packages/protocols/smtp/src/**",
+    "packages/kernel/core/src/{kernel,hooks,decision,error-policy}{.ts,/**}",
+    "packages/kernel/legacy/src/runner{.ts,/**}",
+    "packages/storage/message-index/src/**",
+    "packages/storage/store/src/**",
+    "packages/protocols/wire/src/proxy.ts",
+    "packages/storage/store-sqlite/src/{driver,tables,group-commit,schema,codec,groupware-tables}.ts",
+    "packages/storage/blob-fs/src/**",
+    "packages/storage/store-postgres/src/**",
+    "packages/storage/notify/src/**",
+    "packages/storage/redis/src/**",
+    "packages/storage/blob-s3/src/**",
+    "packages/storage/groupware/src/**",
+    "packages/protocols/dav/src/{paths,privileges}.ts",
+    "packages/kernel/core/src/rights.ts",
+    "packages/protocols/imap/src/namespace.ts"
+  ],
+  "testTimeoutMs": 300000
+}

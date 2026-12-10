@@ -1,0 +1,14 @@
+# Haraka bounce rules for Mail.ru (mail.ru, inbox.ru, list.ru, bk.ru) (MIT, part of @haraka/outbound), written from
+# Mail.ru's postmaster help on errors.
+version: 1
+pack: mailru
+description: Mail.ru
+sources:
+  - https://help.mail.ru/notspam-support/errors
+  - https://postmaster.mail.ru/
+
+rules:
+  - category: spam
+    match: '(?i)help\.mail\.ru/notspam-support'
+  - category: invalid_recipient
+    match: "(?i)Message was not accepted -- invalid mailbox"

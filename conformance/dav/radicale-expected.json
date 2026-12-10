@@ -1,0 +1,18 @@
+{
+  "principal discovery": "Radicale's principal URL is the address book home (/user01/); ours is /dav/principals/<account>/",
+  "home discovery": "Radicale's principal URL is the address book home (/user01/); ours is /dav/principals/<account>/",
+  "MKCOL on an existing book": "ours 405 (RFC 4918 \u00a79.3.1); Radicale 403",
+  "PUT duplicate UID": "ours 403 CARDDAV:no-uid-conflict (RFC 6352 \u00a76.3.2.1); Radicale 409",
+  "GET If-None-Match current": "ours 304 for a matching If-None-Match on GET (RFC 9110 \u00a713.1.2); Radicale ignores it (200)",
+  "PROPFIND Depth 1": "Radicale gives collections a getetag and getcontenttype and writes \"text/vcard;charset=utf-8\"; ours has neither on collections and stores \"text/vcard; charset=utf-8\"",
+  "PROPFIND Depth infinity": "ours refuses Depth: infinity (403 DAV:propfind-finite-depth, RFC 4918 \u00a79.1); Radicale answers it",
+  "DELETE card": "ours 204, Radicale 200 (both success)",
+  "DELETE book": "ours 204, Radicale 200 (both success)",
+  "PROPPATCH a protected property": "ours 403 cannot-modify-protected-property (RFC 4918 \u00a79.2); Radicale stores DAV:getetag as a dead property",
+  "unknown REPORT": "ours 403 DAV:supported-report (RFC 3253 \u00a73.6); Radicale 207",
+  "MKCALENDAR on an existing calendar": "ours 403 DAV:resource-must-be-null (RFC 4791 \u00a75.3.1.2); Radicale 409",
+  "PUT a VTODO into a VEVENT calendar": "ours 403 CALDAV:supported-calendar-component (RFC 4791 \u00a75.3.2.1); Radicale stores it despite the component set",
+  "PUT duplicate calendar UID": "ours 403 CALDAV:no-uid-conflict (RFC 4791 \u00a75.3.2.1); Radicale 409",
+  "calendar sync": "Radicale lists the VTODO it accepted into the VEVENT-only calendar",
+  "DELETE calendar": "ours 204, Radicale 200 (both success)"
+}

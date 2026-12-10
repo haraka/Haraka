@@ -1,0 +1,1348 @@
+[
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=zz\r\n\r\n--zz\r\nContent-Type: text/plain\r\n\r\npart one\r\n--zz\r\nContent-Type: TEXT/HTML; Charset=\"UTF-8\"\r\n\r\n<b>two</b>\r\n",
+    "size": 187,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "8", "0", null, null, null, null],
+      ["TEXT", "HTML", ["Charset", "UTF-8"], null, null, "7bit", "12", "1", null, null, null, null],
+      "mixed",
+      ["boundary", "zz"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "part one",
+      "2": "<b>two</b>\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=zz\r\n\r\n",
+      "TEXT": "--zz\r\nContent-Type: text/plain\r\n\r\npart one\r\n--zz\r\nContent-Type: TEXT/HTML; Charset=\"UTF-8\"\r\n\r\n<b>two</b>\r\n",
+      "1.MIME": "Content-Type: text/plain\r\n\r\n",
+      "2.MIME": "Content-Type: TEXT/HTML; Charset=\"UTF-8\"\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=\"zz\"\r\n\r\npre\r\n--zz\r\n\r\n--zz  \r\nX: y\r\n\r\nabc\r\n--zzjunk\r\nmore\r\n--zz--\r\nepi\r\n",
+    "size": 146,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "0", null, null, null, null],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "mixed",
+      ["boundary", "zz"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "2": "abc",
+      "3": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=\"zz\"\r\n\r\n",
+      "TEXT": "pre\r\n--zz\r\n\r\n--zz  \r\nX: y\r\n\r\nabc\r\n--zzjunk\r\nmore\r\n--zz--\r\nepi\r\n",
+      "1.MIME": "",
+      "2.MIME": "X: y\r\n\r\n",
+      "3.MIME": "more"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed\r\n\r\nhello\r\n",
+    "size": 75,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "mixed",
+      null,
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed\r\n\r\n",
+      "TEXT": "hello\r\n",
+      "1.MIME": ""
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/alternative; boundary=qq\r\n\r\nhello\r\nworld\r\n",
+    "size": 101,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "alternative",
+      ["boundary", "qq"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/alternative; boundary=qq\r\n\r\n",
+      "TEXT": "hello\r\nworld\r\n",
+      "1.MIME": ""
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: application/octet-stream; name*0*=utf-8''%C3%A4bc; name*1=def.txt\r\nContent-Disposition: attachment; filename*=iso-8859-1'en'%E4.txt\r\nContent-Transfer-Encoding: BASE64\r\nContent-ID: <x@y>\r\nContent-Description: desc\r\nContent-Language: en, de\r\nContent-Location: http://x/\r\nContent-MD5: abc\r\n\r\nYWJj\r\n",
+    "size": 344,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      "application",
+      "octet-stream",
+      ["name", "Ã¤bcdef.txt"],
+      "<x@y>",
+      "desc",
+      "BASE64",
+      "6",
+      "abc",
+      ["attachment", ["filename", "Ã¤.txt"]],
+      ["en", "de"],
+      "http://x/"
+    ],
+    "sections": {
+      "1": "YWJj\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: application/octet-stream; name*0*=utf-8''%C3%A4bc; name*1=def.txt\r\nContent-Disposition: attachment; filename*=iso-8859-1'en'%E4.txt\r\nContent-Transfer-Encoding: BASE64\r\nContent-ID: <x@y>\r\nContent-Description: desc\r\nContent-Language: en, de\r\nContent-Location: http://x/\r\nContent-MD5: abc\r\n\r\n",
+      "TEXT": "YWJj\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: application/octet-stream; name*0*=utf-8''%C3%A4bc; name*1=def.txt\r\nContent-Disposition: attachment; filename*=iso-8859-1'en'%E4.txt\r\nContent-Transfer-Encoding: BASE64\r\nContent-ID: <x@y>\r\nContent-Description: desc\r\nContent-Language: en, de\r\nContent-Location: http://x/\r\nContent-MD5: abc\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: message/rfc822\r\n\r\nFrom: x@y\r\nSubject: inner\r\n\r\ninner body\r\n--b--\r\n",
+    "size": 165,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        "message",
+        "rfc822",
+        null,
+        null,
+        null,
+        "7bit",
+        "39",
+        [
+          null,
+          "inner",
+          [[null, null, "x", "y"]],
+          [[null, null, "x", "y"]],
+          [[null, null, "x", "y"]],
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "10", "0", null, null, null, null],
+        "3",
+        null,
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "b"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "From: x@y\r\nSubject: inner\r\n\r\ninner body",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n",
+      "TEXT": "--b\r\nContent-Type: message/rfc822\r\n\r\nFrom: x@y\r\nSubject: inner\r\n\r\ninner body\r\n--b--\r\n",
+      "1.MIME": "Content-Type: message/rfc822\r\n\r\n",
+      "1.HEADER": "From: x@y\r\nSubject: inner\r\n\r\n",
+      "1.TEXT": "inner body",
+      "1.1": "inner body",
+      "1.1.MIME": "From: x@y\r\nSubject: inner\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom: \"Quoted \\\"Name\\\"\" <a@b>, c@d (Comment Name), =?utf-8?q?J=C3=B6rg?= <e@f>, bare, <@r1,@r2:x@y>, broken <x@\r\nTo: undisclosed-recipients:;\r\nCc: g: a@b, c@d;, z@w\r\nReply-To:\r\nSender: \r\nSubject: =?utf-8?b?w6TDtsO8?= \r\n folded\r\nDate:   Mon, 1 Jan 2024 00:00:00 +0000  \r\nMessage-ID:  <id@x> junk\r\nIn-Reply-To: foo <a@b> <c@d>\r\n\r\nb\r\n",
+    "size": 366,
+    "envelope": [
+      "Mon, 1 Jan 2024 00:00:00 +0000  ",
+      "=?utf-8?b?w6TDtsO8?= folded",
+      [
+        ["Quoted \"Name\"", null, "a", "b"],
+        ["Comment Name", null, "c", "d"],
+        ["=?utf-8?q?J=C3=B6rg?=", null, "e", "f"],
+        [null, null, "bare", "MISSING_DOMAIN"],
+        [null, "@r1,@r2", "x", "y"],
+        ["broken", null, "x", "SYNTAX_ERROR"]
+      ],
+      [
+        ["Quoted \"Name\"", null, "a", "b"],
+        ["Comment Name", null, "c", "d"],
+        ["=?utf-8?q?J=C3=B6rg?=", null, "e", "f"],
+        [null, null, "bare", "MISSING_DOMAIN"],
+        [null, "@r1,@r2", "x", "y"],
+        ["broken", null, "x", "SYNTAX_ERROR"]
+      ],
+      [
+        ["Quoted \"Name\"", null, "a", "b"],
+        ["Comment Name", null, "c", "d"],
+        ["=?utf-8?q?J=C3=B6rg?=", null, "e", "f"],
+        [null, null, "bare", "MISSING_DOMAIN"],
+        [null, "@r1,@r2", "x", "y"],
+        ["broken", null, "x", "SYNTAX_ERROR"]
+      ],
+      [[null, null, "undisclosed-recipients", null], [null, null, null, null]],
+      [
+        [null, null, "g", null],
+        [null, null, "a", "b"],
+        [null, null, "c", "d"],
+        [null, null, null, null],
+        [null, null, "z", "w"]
+      ],
+      null,
+      "foo <a@b> <c@d>",
+      "<id@x> junk"
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "b\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom: \"Quoted \\\"Name\\\"\" <a@b>, c@d (Comment Name), =?utf-8?q?J=C3=B6rg?= <e@f>, bare, <@r1,@r2:x@y>, broken <x@\r\nTo: undisclosed-recipients:;\r\nCc: g: a@b, c@d;, z@w\r\nReply-To:\r\nSender: \r\nSubject: =?utf-8?b?w6TDtsO8?= \r\n folded\r\nDate:   Mon, 1 Jan 2024 00:00:00 +0000  \r\nMessage-ID:  <id@x> junk\r\nIn-Reply-To: foo <a@b> <c@d>\r\n\r\n",
+      "TEXT": "b\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom: \"Quoted \\\"Name\\\"\" <a@b>, c@d (Comment Name), =?utf-8?q?J=C3=B6rg?= <e@f>, bare, <@r1,@r2:x@y>, broken <x@\r\nTo: undisclosed-recipients:;\r\nCc: g: a@b, c@d;, z@w\r\nReply-To:\r\nSender: \r\nSubject: =?utf-8?b?w6TDtsO8?= \r\n folded\r\nDate:   Mon, 1 Jan 2024 00:00:00 +0000  \r\nMessage-ID:  <id@x> junk\r\nIn-Reply-To: foo <a@b> <c@d>\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nSubject: Ã¤Ã¶\r\nContent-Type: text/plain\r\n\r\nx\r\n",
+    "size": 81,
+    "envelope": [null, "Ã¤Ã¶", null, null, null, null, null, null, null, null],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nSubject: Ã¤Ã¶\r\nContent-Type: text/plain\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nSubject: Ã¤Ã¶\r\nContent-Type: text/plain\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n--d\r\n\r\nFrom: a@b\r\n\r\nm1\r\n--d--\r\n",
+    "size": 112,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        "message",
+        "rfc822",
+        null,
+        null,
+        null,
+        "7bit",
+        "15",
+        [
+          null,
+          null,
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "2", "0", null, null, null, null],
+        "2",
+        null,
+        null,
+        null,
+        null
+      ],
+      "digest",
+      ["boundary", "d"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "From: a@b\r\n\r\nm1",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n",
+      "TEXT": "--d\r\n\r\nFrom: a@b\r\n\r\nm1\r\n--d--\r\n",
+      "1.MIME": "\r\n",
+      "1.HEADER": "From: a@b\r\n\r\n",
+      "1.TEXT": "m1",
+      "1.1": "m1",
+      "1.1.MIME": "From: a@b\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\nRnJvbTogYUBiDQoNCmJvZHkNCg==\r\n",
+    "size": 132,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      "message",
+      "rfc822",
+      null,
+      null,
+      null,
+      "base64",
+      "30",
+      [null, null, null, null, null, null, null, null, null, null],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "1",
+      null,
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "RnJvbTogYUBiDQoNCmJvZHkNCg==\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+      "TEXT": "RnJvbTogYUBiDQoNCmJvZHkNCg==\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\n",
+      "1.HEADER": "RnJvbTogYUBiDQoNCmJvZHkNCg==\r\n",
+      "1.TEXT": "",
+      "1.1": "",
+      "1.1.MIME": "RnJvbTogYUBiDQoNCmJvZHkNCg==\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom: a@b\r\nSubject: x\r\n",
+    "size": 58,
+    "envelope": [
+      null,
+      "x",
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom: a@b\r\nSubject: x\r\n",
+      "TEXT": "",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom: a@b\r\nSubject: x\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom: a@b\r\nthis is junk\r\nSubject: s\r\n\r\nbody\r\n",
+    "size": 80,
+    "envelope": [
+      null,
+      "s",
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "6", "1", null, null, null, null],
+    "sections": {
+      "1": "body\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom: a@b\r\nthis is junk\r\nSubject: s\r\n\r\n",
+      "TEXT": "body\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom: a@b\r\nthis is junk\r\nSubject: s\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nSubject: a  \r\n  b\r\nDate: x\r\n\tb\r\nIn-Reply-To: <a@b>\r\n\r\n\r\n",
+    "size": 91,
+    "envelope": ["x\tb", "a b", null, null, null, null, null, null, "<a@b>", null],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "2", "1", null, null, null, null],
+    "sections": {
+      "1": "\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nSubject: a  \r\n  b\r\nDate: x\r\n\tb\r\nIn-Reply-To: <a@b>\r\n\r\n",
+      "TEXT": "\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nSubject: a  \r\n  b\r\nDate: x\r\n\tb\r\nIn-Reply-To: <a@b>\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nSubject: first\r\nSubject: second\r\nFrom: a@b\r\nFrom: c@d\r\nMessage-ID: (c) <id@x> (d)\r\n\r\nx\r\n",
+    "size": 123,
+    "envelope": [
+      null,
+      "second",
+      [[null, null, "a", "b"], [null, null, "c", "d"]],
+      [[null, null, "a", "b"], [null, null, "c", "d"]],
+      [[null, null, "a", "b"], [null, null, "c", "d"]],
+      null,
+      null,
+      null,
+      null,
+      "(c) <id@x> (d)"
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nSubject: first\r\nSubject: second\r\nFrom: a@b\r\nFrom: c@d\r\nMessage-ID: (c) <id@x> (d)\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nSubject: first\r\nSubject: second\r\nFrom: a@b\r\nFrom: c@d\r\nMessage-ID: (c) <id@x> (d)\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom: \"\" <a@b>, <c@d>, ,  , e@f\r\nTo: John (x) Doe <a@b>, \"a b\"@c, a@[1.2.3.4], @b, <>, a@b.c.\r\nCc: =?utf-8?q?x?= =?utf-8?q?y?= <a@b>, \"raw Ã¤\" <a@b>, x y z\r\nBcc: <a@b> trailing, a@b <c@d>, (only comment)\r\nReply-To: g:;\r\nSender: g: a@b\r\n\r\nx\r\n",
+    "size": 276,
+    "envelope": [
+      null,
+      null,
+      [
+        [null, null, "a", "b"],
+        [null, null, "c", "d"],
+        [null, null, "MISSING_MAILBOX", "MISSING_DOMAIN"],
+        [null, null, "MISSING_MAILBOX", "MISSING_DOMAIN"],
+        [null, null, "e", "f"]
+      ],
+      [[null, null, "g", null], [null, null, "a", "b"], [null, null, null, null]],
+      [[null, null, "g", null], [null, null, null, null]],
+      [
+        ["John Doe", null, "a", "b"],
+        [null, null, "a b", "c"],
+        [null, null, "a", "[1.2.3.4]"],
+        [null, null, "MISSING_MAILBOX", "b"],
+        [null, null, "MISSING_MAILBOX", "MISSING_DOMAIN"],
+        [null, null, "a", "MISSING_DOMAIN"]
+      ],
+      [
+        ["=?utf-8?q?x?= =?utf-8?q?y?=", null, "a", "b"],
+        ["raw Ã¤", null, "a", "b"],
+        ["x y z", null, "MISSING_MAILBOX", "MISSING_DOMAIN"]
+      ],
+      [[null, null, "a", "b"]],
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom: \"\" <a@b>, <c@d>, ,  , e@f\r\nTo: John (x) Doe <a@b>, \"a b\"@c, a@[1.2.3.4], @b, <>, a@b.c.\r\nCc: =?utf-8?q?x?= =?utf-8?q?y?= <a@b>, \"raw Ã¤\" <a@b>, x y z\r\nBcc: <a@b> trailing, a@b <c@d>, (only comment)\r\nReply-To: g:;\r\nSender: g: a@b\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom: \"\" <a@b>, <c@d>, ,  , e@f\r\nTo: John (x) Doe <a@b>, \"a b\"@c, a@[1.2.3.4], @b, <>, a@b.c.\r\nCc: =?utf-8?q?x?= =?utf-8?q?y?= <a@b>, \"raw Ã¤\" <a@b>, x y z\r\nBcc: <a@b> trailing, a@b <c@d>, (only comment)\r\nReply-To: g:;\r\nSender: g: a@b\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: text\r\n\r\nx\r\n",
+    "size": 60,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["text", "", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: text\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: text\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: ;charset=x\r\n\r\nx\r\n",
+    "size": 66,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["", "", null, null, null, "7bit", "3", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: ;charset=x\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: ;charset=x\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset; format=flowed; X=\"a\\\"b\"; name=\"=?utf-8?q?x?=\"\r\n\r\nx\r\n",
+    "size": 122,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      "text",
+      "plain",
+      ["X", "a\"b", "name", "=?utf-8?q?x?=", "charset", "us-ascii"],
+      null,
+      null,
+      "7bit",
+      "3",
+      "1",
+      null,
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset; format=flowed; X=\"a\\\"b\"; name=\"=?utf-8?q?x?=\"\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset; format=flowed; X=\"a\\\"b\"; name=\"=?utf-8?q?x?=\"\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset=\"utf-8\r\n\r\nx\r\n",
+    "size": 82,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset=\"utf-8\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset=\"utf-8\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: image/png; name=a.png\r\nContent-Disposition: inline\r\n\r\nx\r\n",
+    "size": 106,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["image", "png", ["name", "a.png"], null, null, "7bit", "3", null, ["inline", null], null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: image/png; name=a.png\r\nContent-Disposition: inline\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: image/png; name=a.png\r\nContent-Disposition: inline\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: message/global\r\n\r\nFrom: a@b\r\nSubject: g\r\n\r\nx\r\n",
+    "size": 95,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["message", "global", null, null, null, "7bit", "28", null, null, null, null],
+    "sections": {
+      "1": "From: a@b\r\nSubject: g\r\n\r\nx\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: message/global\r\n\r\n",
+      "TEXT": "From: a@b\r\nSubject: g\r\n\r\nx\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: message/global\r\n\r\n",
+      "1.HEADER": "",
+      "1.TEXT": "",
+      "1.1": "",
+      "1.1.MIME": ""
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n--a\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\n\r\none\r\n--a\r\n\r\ntwo\r\n--a--\r\n",
+    "size": 167,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "0", null, null, null, null],
+        "alternative",
+        ["boundary", "b"],
+        null,
+        null,
+        null
+      ],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "0", null, null, null, null],
+      "mixed",
+      ["boundary", "a"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--b\r\n\r\none",
+      "2": "two",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n",
+      "TEXT": "--a\r\nContent-Type: multipart/alternative; boundary=b\r\n\r\n--b\r\n\r\none\r\n--a\r\n\r\ntwo\r\n--a--\r\n",
+      "1.MIME": "Content-Type: multipart/alternative; boundary=b\r\n\r\n",
+      "1.1": "one",
+      "1.1.MIME": "\r\n",
+      "2.MIME": "\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset=us-ascii (comment)\r\nContent-Transfer-Encoding: Quoted-Printable\r\nContent-Disposition: attachment; filename=\"a b.txt\"; size=3\r\nContent-Language: en (c)\r\nContent-ID: <a@b> x\r\n\r\nx=\r\n",
+    "size": 248,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      "text",
+      "plain",
+      ["charset", "us-ascii"],
+      "<a@b> x",
+      null,
+      "Quoted-Printable",
+      "4",
+      "1",
+      null,
+      ["attachment", ["filename", "a b.txt", "size", "3"]],
+      ["en"],
+      null
+    ],
+    "sections": {
+      "1": "x=\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset=us-ascii (comment)\r\nContent-Transfer-Encoding: Quoted-Printable\r\nContent-Disposition: attachment; filename=\"a b.txt\"; size=3\r\nContent-Language: en (c)\r\nContent-ID: <a@b> x\r\n\r\n",
+      "TEXT": "x=\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: text/plain; charset=us-ascii (comment)\r\nContent-Transfer-Encoding: Quoted-Printable\r\nContent-Disposition: attachment; filename=\"a b.txt\"; size=3\r\nContent-Language: en (c)\r\nContent-ID: <a@b> x\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom:a@b\r\nSubject:nospace\r\nX-Bad : value\r\n\r\nx\r\n",
+    "size": 82,
+    "envelope": [
+      null,
+      "nospace",
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom:a@b\r\nSubject:nospace\r\nX-Bad : value\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom:a@b\r\nSubject:nospace\r\nX-Bad : value\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nSubject: a   b\t c  \r\nDate: \r\nMessage-ID:\r\nIn-Reply-To: \r\n  <x@y>\r\n\r\nx\r\n",
+    "size": 106,
+    "envelope": ["", "a b c", null, null, null, null, null, null, "  <x@y>", ""],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nSubject: a   b\t c  \r\nDate: \r\nMessage-ID:\r\nIn-Reply-To: \r\n  <x@y>\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nSubject: a   b\t c  \r\nDate: \r\nMessage-ID:\r\nIn-Reply-To: \r\n  <x@y>\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nSubject:\r\nContent-Type: text/html\r\nContent-Type: image/gif\r\nFrom: a@b, c\r\n\r\nx\r\n",
+    "size": 114,
+    "envelope": [
+      null,
+      "",
+      [[null, null, "a", "b"], [null, null, "c", "MISSING_DOMAIN"]],
+      [[null, null, "a", "b"], [null, null, "c", "MISSING_DOMAIN"]],
+      [[null, null, "a", "b"], [null, null, "c", "MISSING_DOMAIN"]],
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "html", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nSubject:\r\nContent-Type: text/html\r\nContent-Type: image/gif\r\nFrom: a@b, c\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nSubject:\r\nContent-Type: text/html\r\nContent-Type: image/gif\r\nFrom: a@b, c\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom: a@b,\r\nTo: ,a@b\r\nCc: a b@c, a.b@c.d, a . b @ c . d, \"x\".\"y\"@z, a@b@c, <a@b, a@b>\r\nBcc: Name <a@b> (comment), \"q\" (c) <x@y>\r\n\r\nx\r\n",
+    "size": 169,
+    "envelope": [
+      null,
+      null,
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      [[null, null, "a", "b"]],
+      [[null, null, "MISSING_MAILBOX", "MISSING_DOMAIN"], [null, null, "a", "b"]],
+      [["a b", null, "MISSING_MAILBOX", "MISSING_DOMAIN"]],
+      [["Name", null, "a", "b"], ["q", null, "x", "y"]],
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom: a@b,\r\nTo: ,a@b\r\nCc: a b@c, a.b@c.d, a . b @ c . d, \"x\".\"y\"@z, a@b@c, <a@b, a@b>\r\nBcc: Name <a@b> (comment), \"q\" (c) <x@y>\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom: a@b,\r\nTo: ,a@b\r\nCc: a b@c, a.b@c.d, a . b @ c . d, \"x\".\"y\"@z, a@b@c, <a@b, a@b>\r\nBcc: Name <a@b> (comment), \"q\" (c) <x@y>\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nFrom: =?utf-8?q?a?=@b, x@=?utf-8?q?y?=\r\nTo: a:b:c@d;\r\nCc: g1: a@b, g2: c@d;;\r\n\r\nx\r\n",
+    "size": 118,
+    "envelope": [
+      null,
+      null,
+      [[null, null, "=?utf-8?q?a?=", "b"], [null, null, "x", "=?utf-8?q?y?="]],
+      [[null, null, "=?utf-8?q?a?=", "b"], [null, null, "x", "=?utf-8?q?y?="]],
+      [[null, null, "=?utf-8?q?a?=", "b"], [null, null, "x", "=?utf-8?q?y?="]],
+      [[null, null, "a", null], [null, null, "b", "MISSING_DOMAIN"], [null, null, null, null]],
+      [
+        [null, null, "g1", null],
+        [null, null, "a", "b"],
+        [null, null, "g2", "MISSING_DOMAIN"],
+        [null, null, null, null]
+      ],
+      null,
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nFrom: =?utf-8?q?a?=@b, x@=?utf-8?q?y?=\r\nTo: a:b:c@d;\r\nCc: g1: a@b, g2: c@d;;\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nFrom: =?utf-8?q?a?=@b, x@=?utf-8?q?y?=\r\nTo: a:b:c@d;\r\nCc: g1: a@b, g2: c@d;;\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart\r\n\r\nx\r\n",
+    "size": 65,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["application", "octet-stream", null, null, null, "7bit", "3", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: multipart\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: message\r\n\r\nx\r\n",
+    "size": 63,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["message", "", null, null, null, "7bit", "3", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: message\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: message\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: image\r\n\r\nx\r\n",
+    "size": 61,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["image", "", null, null, null, "7bit", "3", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: image\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: image\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/\r\n\r\nx\r\n",
+    "size": 66,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["", "", null, null, null, "7bit", "3", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed\r\n",
+    "size": 66,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "mixed",
+      null,
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed\r\n",
+      "TEXT": "",
+      "1.MIME": ""
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: text/\r\n\r\nx\r\n",
+    "size": 61,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["", "", null, null, null, "7bit", "3", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: text/\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: text/\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/x; boundary=\"\"\r\n\r\nx\r\n",
+    "size": 80,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "x",
+      ["boundary", ""],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/x; boundary=\"\"\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": ""
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: Multipart/Mixed; boundary=a\r\n\r\n--a\r\n\r\nx\r\n--a--\r\n",
+    "size": 97,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+      "Mixed",
+      ["boundary", "a"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "x",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: Multipart/Mixed; boundary=a\r\n\r\n",
+      "TEXT": "--a\r\n\r\nx\r\n--a--\r\n",
+      "1.MIME": "\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n--a\r\nContent-Type: multipart\r\n\r\nx\r\n--a--\r\n",
+    "size": 122,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["application", "octet-stream", null, null, null, "7bit", "1", null, null, null, null],
+      "mixed",
+      ["boundary", "a"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "x",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n",
+      "TEXT": "--a\r\nContent-Type: multipart\r\n\r\nx\r\n--a--\r\n",
+      "1.MIME": "Content-Type: multipart\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n--d\r\nFrom: a@b\r\nSubject: x\r\n--d--\r\n",
+    "size": 116,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        "message",
+        "rfc822",
+        null,
+        null,
+        null,
+        "7bit",
+        "0",
+        [null, null, null, null, null, null, null, null, null, null],
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+        "0",
+        null,
+        null,
+        null,
+        null
+      ],
+      "digest",
+      ["boundary", "d"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n",
+      "TEXT": "--d\r\nFrom: a@b\r\nSubject: x\r\n--d--\r\n",
+      "1.MIME": "From: a@b\r\nSubject: x",
+      "1.HEADER": "",
+      "1.TEXT": "",
+      "1.1": "",
+      "1.1.MIME": ""
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: message/rfc822\r\n\r\nFrom: a@b\r\nSubject: x\r\n--m--\r\n",
+    "size": 147,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        "message",
+        "rfc822",
+        null,
+        null,
+        null,
+        "7bit",
+        "23",
+        [
+          null,
+          "x",
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+        "2",
+        null,
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "m"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "From: a@b\r\nSubject: x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n",
+      "TEXT": "--m\r\nContent-Type: message/rfc822\r\n\r\nFrom: a@b\r\nSubject: x\r\n--m--\r\n",
+      "1.MIME": "Content-Type: message/rfc822\r\n\r\n",
+      "1.HEADER": "From: a@b\r\nSubject: x",
+      "1.TEXT": "",
+      "1.1": "",
+      "1.1.MIME": "From: a@b\r\nSubject: x"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: message/rfc822\r\n\r\nFrom: a@b\r\n\r\nbody\r\n--m--\r\n",
+    "size": 143,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        "message",
+        "rfc822",
+        null,
+        null,
+        null,
+        "7bit",
+        "17",
+        [
+          null,
+          null,
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "4", "0", null, null, null, null],
+        "2",
+        null,
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "m"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "From: a@b\r\n\r\nbody",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n",
+      "TEXT": "--m\r\nContent-Type: message/rfc822\r\n\r\nFrom: a@b\r\n\r\nbody\r\n--m--\r\n",
+      "1.MIME": "Content-Type: message/rfc822\r\n\r\n",
+      "1.HEADER": "From: a@b\r\n\r\n",
+      "1.TEXT": "body",
+      "1.1": "body",
+      "1.1.MIME": "From: a@b\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: message/rfc822\r\n\r\nFrom: a@b\r\n\r\n--m--\r\n",
+    "size": 137,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        "message",
+        "rfc822",
+        null,
+        null,
+        null,
+        "7bit",
+        "13",
+        [
+          null,
+          null,
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          [[null, null, "a", "b"]],
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+        "2",
+        null,
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "m"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "From: a@b\r\n\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n",
+      "TEXT": "--m\r\nContent-Type: message/rfc822\r\n\r\nFrom: a@b\r\n\r\n--m--\r\n",
+      "1.MIME": "Content-Type: message/rfc822\r\n\r\n",
+      "1.HEADER": "From: a@b\r\n",
+      "1.TEXT": "",
+      "1.1": "",
+      "1.1.MIME": "From: a@b\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n--m\r\nContent-Type: text/plain\r\nX: y\r\n--m--\r\n",
+    "size": 124,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+      "mixed",
+      ["boundary", "m"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=m\r\n\r\n",
+      "TEXT": "--m\r\nContent-Type: text/plain\r\nX: y\r\n--m--\r\n",
+      "1.MIME": "Content-Type: text/plain\r\nX: y"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n--o\r\nContent-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\na\r\n--i--\r\n--o\r\n\r\nb\r\n--o--\r\n",
+    "size": 164,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+        "mixed",
+        ["boundary", "i"],
+        null,
+        null,
+        null
+      ],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+      "mixed",
+      ["boundary", "o"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--i\r\n\r\na\r\n--i--\r\n",
+      "2": "b",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n",
+      "TEXT": "--o\r\nContent-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\na\r\n--i--\r\n--o\r\n\r\nb\r\n--o--\r\n",
+      "1.MIME": "Content-Type: multipart/mixed; boundary=i\r\n\r\n",
+      "1.1": "a",
+      "1.1.MIME": "\r\n",
+      "2.MIME": "\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n--o\r\nContent-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\na\r\n--i--\r\nepi\r\n--o\r\n\r\nb\r\n--o--\r\n",
+    "size": 169,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+        "mixed",
+        ["boundary", "i"],
+        null,
+        null,
+        null
+      ],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+      "mixed",
+      ["boundary", "o"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--i\r\n\r\na\r\n--i--\r\nepi",
+      "2": "b",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n",
+      "TEXT": "--o\r\nContent-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\na\r\n--i--\r\nepi\r\n--o\r\n\r\nb\r\n--o--\r\n",
+      "1.MIME": "Content-Type: multipart/mixed; boundary=i\r\n\r\n",
+      "1.1": "a",
+      "1.1.MIME": "\r\n",
+      "2.MIME": "\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n--o\r\nContent-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\na\r\n--i--\r\n\r\n--o\r\n\r\nb\r\n--o--\r\n",
+    "size": 166,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+        "mixed",
+        ["boundary", "i"],
+        null,
+        null,
+        null
+      ],
+      ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+      "mixed",
+      ["boundary", "o"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--i\r\n\r\na\r\n--i--\r\n",
+      "2": "b",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=o\r\n\r\n",
+      "TEXT": "--o\r\nContent-Type: multipart/mixed; boundary=i\r\n\r\n--i\r\n\r\na\r\n--i--\r\n\r\n--o\r\n\r\nb\r\n--o--\r\n",
+      "1.MIME": "Content-Type: multipart/mixed; boundary=i\r\n\r\n",
+      "1.1": "a",
+      "1.1.MIME": "\r\n",
+      "2.MIME": "\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n--a\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n--d\r\nContent-Language: en\r\n\r\n--d\r\n\r\nFrom: x@y\r\n\r\nz\r\n--d--\r\n--a--\r\n",
+    "size": 197,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        [
+          "message",
+          "rfc822",
+          null,
+          null,
+          null,
+          "7bit",
+          "0",
+          [null, null, null, null, null, null, null, null, null, null],
+          ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "0", "0", null, null, null, null],
+          "0",
+          null,
+          null,
+          ["en"],
+          null
+        ],
+        [
+          "message",
+          "rfc822",
+          null,
+          null,
+          null,
+          "7bit",
+          "14",
+          [
+            null,
+            null,
+            [[null, null, "x", "y"]],
+            [[null, null, "x", "y"]],
+            [[null, null, "x", "y"]],
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+          "2",
+          null,
+          null,
+          null,
+          null
+        ],
+        "digest",
+        ["boundary", "d"],
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "a"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--d\r\nContent-Language: en\r\n\r\n--d\r\n\r\nFrom: x@y\r\n\r\nz\r\n--d--\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n",
+      "TEXT": "--a\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n--d\r\nContent-Language: en\r\n\r\n--d\r\n\r\nFrom: x@y\r\n\r\nz\r\n--d--\r\n--a--\r\n",
+      "1.MIME": "Content-Type: multipart/digest; boundary=d\r\n\r\n",
+      "1.1": "",
+      "1.1.MIME": "Content-Language: en\r\n",
+      "1.1.HEADER": "",
+      "1.1.TEXT": "",
+      "1.1.1": "",
+      "1.1.1.MIME": "",
+      "1.2": "From: x@y\r\n\r\nz",
+      "1.2.MIME": "\r\n",
+      "1.2.HEADER": "From: x@y\r\n\r\n",
+      "1.2.TEXT": "z",
+      "1.2.1": "z",
+      "1.2.1.MIME": "From: x@y\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=\"simple\"\r\n\r\n--simple\r\nContent-Type: multipart/digest; boundary=\"simplex\"\r\n\r\n--simplex\r\n\r\nFrom: a@b\r\n\r\nx\r\n--simplex\r\n\r\nFrom: c@d\r\n\r\ny\r\n--simplex--\r\n--simple--\r\n",
+    "size": 234,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        [
+          "message",
+          "rfc822",
+          null,
+          null,
+          null,
+          "7bit",
+          "14",
+          [
+            null,
+            null,
+            [[null, null, "a", "b"]],
+            [[null, null, "a", "b"]],
+            [[null, null, "a", "b"]],
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+          "2",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "message",
+          "rfc822",
+          null,
+          null,
+          null,
+          "7bit",
+          "14",
+          [
+            null,
+            null,
+            [[null, null, "c", "d"]],
+            [[null, null, "c", "d"]],
+            [[null, null, "c", "d"]],
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "1", "0", null, null, null, null],
+          "2",
+          null,
+          null,
+          null,
+          null
+        ],
+        "digest",
+        ["boundary", "simplex"],
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "simple"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--simplex\r\n\r\nFrom: a@b\r\n\r\nx\r\n--simplex\r\n\r\nFrom: c@d\r\n\r\ny\r\n--simplex--\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=\"simple\"\r\n\r\n",
+      "TEXT": "--simple\r\nContent-Type: multipart/digest; boundary=\"simplex\"\r\n\r\n--simplex\r\n\r\nFrom: a@b\r\n\r\nx\r\n--simplex\r\n\r\nFrom: c@d\r\n\r\ny\r\n--simplex--\r\n--simple--\r\n",
+      "1.MIME": "Content-Type: multipart/digest; boundary=\"simplex\"\r\n\r\n",
+      "1.1": "From: a@b\r\n\r\nx",
+      "1.1.MIME": "\r\n",
+      "1.1.HEADER": "From: a@b\r\n\r\n",
+      "1.1.TEXT": "x",
+      "1.1.1": "x",
+      "1.1.1.MIME": "From: a@b\r\n\r\n",
+      "1.2": "From: c@d\r\n\r\ny",
+      "1.2.MIME": "\r\n",
+      "1.2.HEADER": "From: c@d\r\n\r\n",
+      "1.2.TEXT": "y",
+      "1.2.1": "y",
+      "1.2.1.MIME": "From: c@d\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=\"ab\"\r\n\r\n--ab\r\nContent-Type: multipart/mixed; boundary=\"abc\"\r\n\r\n--abcjunk\r\n\r\ninner\r\n--abc--\r\n--ab--\r\n",
+    "size": 175,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": [
+      [
+        ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "5", "0", null, null, null, null],
+        "mixed",
+        ["boundary", "abc"],
+        null,
+        null,
+        null
+      ],
+      "mixed",
+      ["boundary", "ab"],
+      null,
+      null,
+      null
+    ],
+    "sections": {
+      "1": "--abcjunk\r\n\r\ninner\r\n--abc--\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: multipart/mixed; boundary=\"ab\"\r\n\r\n",
+      "TEXT": "--ab\r\nContent-Type: multipart/mixed; boundary=\"abc\"\r\n\r\n--abcjunk\r\n\r\ninner\r\n--abc--\r\n--ab--\r\n",
+      "1.MIME": "Content-Type: multipart/mixed; boundary=\"abc\"\r\n\r\n",
+      "1.1": "inner",
+      "1.1.MIME": "\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nCc: <@route.example,\r\nBcc: <a@examp\r\nTo: Ünïcödé latin1 <x@y>\r\n\r\nx\r\n",
+    "size": 103,
+    "envelope": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      [["Ünïcödé latin1", null, "x", "y"]],
+      [[null, "INVALID_ROUTE", "MISSING_MAILBOX", "SYNTAX_ERROR"]],
+      [[null, null, "a", "SYNTAX_ERROR"]],
+      null,
+      null
+    ],
+    "bodyStructure": ["text", "plain", ["charset", "us-ascii"], null, null, "7bit", "3", "1", null, null, null, null],
+    "sections": {
+      "1": "x\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nCc: <@route.example,\r\nBcc: <a@examp\r\nTo: Ünïcödé latin1 <x@y>\r\n\r\n",
+      "TEXT": "x\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nCc: <@route.example,\r\nBcc: <a@examp\r\nTo: Ünïcödé latin1 <x@y>\r\n\r\n"
+    }
+  },
+  {
+    "bytes": "Return-Path: <sender@example.net>\r\nContent-Type: message/global\r\n\r\nFrom: a@b\r\nSubject: g\r\n\r\nx\r\n",
+    "size": 95,
+    "envelope": [null, null, null, null, null, null, null, null, null, null],
+    "bodyStructure": ["message", "global", null, null, null, "7bit", "28", null, null, null, null],
+    "sections": {
+      "1": "From: a@b\r\nSubject: g\r\n\r\nx\r\n",
+      "HEADER": "Return-Path: <sender@example.net>\r\nContent-Type: message/global\r\n\r\n",
+      "TEXT": "From: a@b\r\nSubject: g\r\n\r\nx\r\n",
+      "1.MIME": "Return-Path: <sender@example.net>\r\nContent-Type: message/global\r\n\r\n",
+      "1.HEADER": "",
+      "1.TEXT": "",
+      "1.1": "",
+      "1.1.MIME": ""
+    }
+  }
+]

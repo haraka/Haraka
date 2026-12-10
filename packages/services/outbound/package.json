@@ -1,0 +1,48 @@
+{
+  "name": "@haraka/outbound",
+  "version": "4.0.0-dev.0",
+  "description": "Outbound delivery: MX, pools, retries, DSNs, TLS policy with MTA-STS, DKIM signing",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/services/outbound"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "@haraka/email-address": "^3.1.7",
+    "@haraka/queue": "*",
+    "@haraka/sasl": "*",
+    "@haraka/smtp": "*",
+    "@haraka/utils": "3.0.1",
+    "@haraka/wire": "*",
+    "haraka": "*",
+    "re2js": "^2.10.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "mailauth": "^8.1.0"
+  },
+  "files": [
+    "dist",
+    "data"
+  ]
+}

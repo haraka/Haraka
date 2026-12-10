@@ -1,0 +1,39 @@
+From: abuse@isp.example
+To: fbl@sender.example
+Subject: Abuse report
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=feedback-report; boundary="part"
+
+--part
+Content-Type: text/plain
+
+Abuse report.
+--part
+Content-Type: message/feedback-report
+
+Feedback-Type: fraud
+User-Agent: IspFeedback/0.9
+Version: 1
+Original-Mail-From: <>
+Original-Rcpt-To: <Jane.Doe@mail.receiver.example>
+Original-Rcpt-To: rfc822; joe@mail.receiver.example
+Removal-Recipient: jane.doe@mail.receiver.example
+Arrival-Date: Mon, 07 Dec 2026 10:00:03 +0000
+Reported-Domain: sender.example
+
+--part
+Content-Type: text/rfc822-headers
+
+Received: from client.example.org (client.example.org [192.0.2.10])
+	by mail.sender.example (Haraka) with ESMTPSA id 6F0C2A3E-1B7D-4C55-9A10-2E8B3C4D5E6F.1
+	(envelope-from <news@sender.example>);
+	Mon, 07 Dec 2026 10:00:00 +0000
+From: Sender News <news@sender.example>
+To: Jane Doe <Jane.Doe@mail.receiver.example>
+Subject: Our December offers
+Message-ID: <offer-42@sender.example>
+Date: Mon, 07 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain
+
+--part--

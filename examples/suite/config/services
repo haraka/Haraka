@@ -1,0 +1,17 @@
+# Services in start order: the directory and SASL first, then the store.
+@haraka/auth
+@haraka/onboard/dkim
+store
+smtp
+@haraka/managesieve
+deliver
+outbound
+@haraka/imap
+@haraka/pop3
+@haraka/jmap
+@haraka/mcp
+@haraka/dav
+@haraka/webmail
+@haraka/autoconfig
+@haraka/onboard
+@haraka/admin-ui

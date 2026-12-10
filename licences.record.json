@@ -1,0 +1,1007 @@
+{
+  "@aws-sdk/client-route-53": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/core": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-env": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-http": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-ini": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-login": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-node": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-process": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-sso": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/credential-provider-web-identity": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/middleware-sdk-route53": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/nested-clients": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/signature-v4-multi-region": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/token-providers": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/types": [
+    "Apache-2.0"
+  ],
+  "@aws-sdk/xml-builder": [
+    "Apache-2.0"
+  ],
+  "@aws/lambda-invoke-store": [
+    "Apache-2.0"
+  ],
+  "@biomejs/biome": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-android-arm64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-android-x64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-darwin-arm64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-darwin-x64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-linux-arm64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-linux-arm64-musl": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-linux-x64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-linux-x64-musl": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-win32-arm64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@biomejs/cli-win32-x64": [
+    "MIT OR Apache-2.0"
+  ],
+  "@dual-bundle/import-meta-resolve": [
+    "MIT"
+  ],
+  "@esbuild/aix-ppc64": [
+    "MIT"
+  ],
+  "@esbuild/android-arm": [
+    "MIT"
+  ],
+  "@esbuild/android-arm64": [
+    "MIT"
+  ],
+  "@esbuild/android-x64": [
+    "MIT"
+  ],
+  "@esbuild/darwin-arm64": [
+    "MIT"
+  ],
+  "@esbuild/darwin-x64": [
+    "MIT"
+  ],
+  "@esbuild/freebsd-arm64": [
+    "MIT"
+  ],
+  "@esbuild/freebsd-x64": [
+    "MIT"
+  ],
+  "@esbuild/linux-arm": [
+    "MIT"
+  ],
+  "@esbuild/linux-arm64": [
+    "MIT"
+  ],
+  "@esbuild/linux-ia32": [
+    "MIT"
+  ],
+  "@esbuild/linux-loong64": [
+    "MIT"
+  ],
+  "@esbuild/linux-mips64el": [
+    "MIT"
+  ],
+  "@esbuild/linux-ppc64": [
+    "MIT"
+  ],
+  "@esbuild/linux-riscv64": [
+    "MIT"
+  ],
+  "@esbuild/linux-s390x": [
+    "MIT"
+  ],
+  "@esbuild/linux-x64": [
+    "MIT"
+  ],
+  "@esbuild/netbsd-arm64": [
+    "MIT"
+  ],
+  "@esbuild/netbsd-x64": [
+    "MIT"
+  ],
+  "@esbuild/openbsd-arm64": [
+    "MIT"
+  ],
+  "@esbuild/openbsd-x64": [
+    "MIT"
+  ],
+  "@esbuild/openharmony-arm64": [
+    "MIT"
+  ],
+  "@esbuild/sunos-x64": [
+    "MIT"
+  ],
+  "@esbuild/win32-arm64": [
+    "MIT"
+  ],
+  "@esbuild/win32-ia32": [
+    "MIT"
+  ],
+  "@esbuild/win32-x64": [
+    "MIT"
+  ],
+  "@exodus/bytes": [
+    "MIT"
+  ],
+  "@hapi/address": [
+    "BSD-3-Clause"
+  ],
+  "@hapi/formula": [
+    "BSD-3-Clause"
+  ],
+  "@hapi/hoek": [
+    "BSD-3-Clause"
+  ],
+  "@hapi/pinpoint": [
+    "BSD-3-Clause"
+  ],
+  "@hapi/tlds": [
+    "BSD-3-Clause"
+  ],
+  "@hapi/topo": [
+    "BSD-3-Clause"
+  ],
+  "@haraka/config": [
+    "MIT"
+  ],
+  "@haraka/constants": [
+    "MIT"
+  ],
+  "@haraka/dsn": [
+    "MIT"
+  ],
+  "@haraka/email-address": [
+    "MIT"
+  ],
+  "@haraka/email-message": [
+    "MIT"
+  ],
+  "@haraka/message-stream": [
+    "MIT"
+  ],
+  "@haraka/net-utils": [
+    "MIT"
+  ],
+  "@haraka/notes": [
+    "MIT"
+  ],
+  "@haraka/results": [
+    "MIT"
+  ],
+  "@haraka/tld": [
+    "MIT"
+  ],
+  "@haraka/utils": [
+    "MIT"
+  ],
+  "@hono/node-server": [
+    "MIT"
+  ],
+  "@modelcontextprotocol/sdk": [
+    "MIT"
+  ],
+  "@msimerson/stun": [
+    "MIT"
+  ],
+  "@noble/hashes": [
+    "MIT"
+  ],
+  "@nodable/entities": [
+    "MIT"
+  ],
+  "@opentelemetry/api": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/core": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/exporter-trace-otlp-http": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/otlp-exporter-base": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/otlp-transformer": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/resources": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/sdk-logs": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/sdk-metrics": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/sdk-trace": [
+    "Apache-2.0"
+  ],
+  "@opentelemetry/semantic-conventions": [
+    "Apache-2.0"
+  ],
+  "@peculiar/asn1-schema": [
+    "MIT"
+  ],
+  "@peculiar/asn1-x509": [
+    "MIT"
+  ],
+  "@peculiar/asn1-x509-logotype": [
+    "MIT"
+  ],
+  "@peculiar/utils": [
+    "MIT"
+  ],
+  "@pkgr/core": [
+    "MIT"
+  ],
+  "@playwright/test": [
+    "Apache-2.0"
+  ],
+  "@postalsys/vmc": [
+    "MIT"
+  ],
+  "@redis/bloom": [
+    "MIT"
+  ],
+  "@redis/client": [
+    "MIT"
+  ],
+  "@redis/json": [
+    "MIT"
+  ],
+  "@redis/search": [
+    "MIT"
+  ],
+  "@redis/time-series": [
+    "MIT"
+  ],
+  "@smithy/core": [
+    "Apache-2.0"
+  ],
+  "@smithy/credential-provider-imds": [
+    "Apache-2.0"
+  ],
+  "@smithy/fetch-http-handler": [
+    "Apache-2.0"
+  ],
+  "@smithy/node-http-handler": [
+    "Apache-2.0"
+  ],
+  "@smithy/signature-v4": [
+    "Apache-2.0"
+  ],
+  "@smithy/types": [
+    "Apache-2.0"
+  ],
+  "@standard-schema/spec": [
+    "MIT"
+  ],
+  "@types/node": [
+    "MIT"
+  ],
+  "@types/pg": [
+    "MIT"
+  ],
+  "@types/plist": [
+    "MIT"
+  ],
+  "@types/trusted-types": [
+    "MIT"
+  ],
+  "@typescript/typescript-aix-ppc64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-darwin-arm64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-darwin-x64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-freebsd-arm64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-freebsd-x64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-arm": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-arm64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-loong64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-mips64el": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-ppc64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-riscv64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-s390x": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-linux-x64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-netbsd-arm64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-netbsd-x64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-openbsd-arm64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-openbsd-x64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-sunos-x64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-win32-arm64": [
+    "Apache-2.0"
+  ],
+  "@typescript/typescript-win32-x64": [
+    "Apache-2.0"
+  ],
+  "@xmldom/xmldom": [
+    "MIT"
+  ],
+  "accepts": [
+    "MIT"
+  ],
+  "ajv": [
+    "MIT"
+  ],
+  "ajv-formats": [
+    "MIT"
+  ],
+  "anynum": [
+    "MIT"
+  ],
+  "asn1js": [
+    "BSD-3-Clause"
+  ],
+  "base64-js": [
+    "MIT"
+  ],
+  "bcp-47": [
+    "MIT"
+  ],
+  "bcp-47-match": [
+    "MIT"
+  ],
+  "binary-data": [
+    "MIT"
+  ],
+  "body-parser": [
+    "MIT"
+  ],
+  "bowser": [
+    "MIT"
+  ],
+  "bytes": [
+    "MIT"
+  ],
+  "bytestreamjs": [
+    "BSD-3-Clause"
+  ],
+  "call-bind-apply-helpers": [
+    "MIT"
+  ],
+  "call-bound": [
+    "MIT"
+  ],
+  "commander": [
+    "MIT"
+  ],
+  "content-disposition": [
+    "MIT"
+  ],
+  "content-type": [
+    "MIT"
+  ],
+  "cookie": [
+    "MIT"
+  ],
+  "cookie-signature": [
+    "MIT"
+  ],
+  "cors": [
+    "MIT"
+  ],
+  "cross-spawn": [
+    "MIT"
+  ],
+  "data-urls": [
+    "MIT"
+  ],
+  "debug": [
+    "MIT"
+  ],
+  "decimal.js": [
+    "MIT"
+  ],
+  "depd": [
+    "MIT"
+  ],
+  "dompurify": [
+    "(MPL-2.0 OR Apache-2.0)"
+  ],
+  "dunder-proto": [
+    "MIT"
+  ],
+  "ee-first": [
+    "MIT"
+  ],
+  "encodeurl": [
+    "MIT"
+  ],
+  "encoding-japanese": [
+    "MIT"
+  ],
+  "entities": [
+    "BSD-2-Clause"
+  ],
+  "es-define-property": [
+    "MIT"
+  ],
+  "es-errors": [
+    "MIT"
+  ],
+  "es-object-atoms": [
+    "MIT"
+  ],
+  "esbuild": [
+    "MIT"
+  ],
+  "escape-html": [
+    "MIT"
+  ],
+  "etag": [
+    "MIT"
+  ],
+  "eventsource": [
+    "MIT"
+  ],
+  "eventsource-parser": [
+    "MIT"
+  ],
+  "express": [
+    "MIT"
+  ],
+  "express-rate-limit": [
+    "MIT"
+  ],
+  "fast-check": [
+    "MIT"
+  ],
+  "fast-deep-equal": [
+    "MIT"
+  ],
+  "fast-uri": [
+    "BSD-3-Clause"
+  ],
+  "fast-xml-builder": [
+    "MIT"
+  ],
+  "fast-xml-parser": [
+    "MIT"
+  ],
+  "finalhandler": [
+    "MIT"
+  ],
+  "forwarded": [
+    "MIT"
+  ],
+  "fresh": [
+    "MIT"
+  ],
+  "fsevents": [
+    "MIT"
+  ],
+  "function-bind": [
+    "MIT"
+  ],
+  "generate-function": [
+    "MIT"
+  ],
+  "get-intrinsic": [
+    "MIT"
+  ],
+  "get-proto": [
+    "MIT"
+  ],
+  "gopd": [
+    "MIT"
+  ],
+  "has-symbols": [
+    "MIT"
+  ],
+  "hasown": [
+    "MIT"
+  ],
+  "hjson": [
+    "MIT"
+  ],
+  "hono": [
+    "MIT"
+  ],
+  "html-encoding-sniffer": [
+    "MIT"
+  ],
+  "http-errors": [
+    "MIT"
+  ],
+  "ical-generator": [
+    "MIT"
+  ],
+  "iconv-lite": [
+    "MIT"
+  ],
+  "imap-handler": [
+    "MIT"
+  ],
+  "imapkit": [
+    "MIT"
+  ],
+  "inherits": [
+    "ISC"
+  ],
+  "ip-address": [
+    "MIT"
+  ],
+  "ip2buf": [
+    "MIT"
+  ],
+  "ipaddr.js": [
+    "MIT"
+  ],
+  "is-alphabetical": [
+    "MIT"
+  ],
+  "is-alphanumerical": [
+    "MIT"
+  ],
+  "is-decimal": [
+    "MIT"
+  ],
+  "is-plain-object": [
+    "MIT"
+  ],
+  "is-potential-custom-element-name": [
+    "MIT"
+  ],
+  "is-promise": [
+    "MIT"
+  ],
+  "is-property": [
+    "MIT"
+  ],
+  "is-unsafe": [
+    "MIT"
+  ],
+  "isexe": [
+    "ISC"
+  ],
+  "isobject": [
+    "MIT"
+  ],
+  "jmap-client-ts": [
+    "MIT"
+  ],
+  "joi": [
+    "BSD-3-Clause"
+  ],
+  "jose": [
+    "MIT"
+  ],
+  "jsdom": [
+    "MIT"
+  ],
+  "json-schema-traverse": [
+    "MIT"
+  ],
+  "json-schema-typed": [
+    "BSD-2-Clause"
+  ],
+  "ldapts": [
+    "MIT"
+  ],
+  "libbase64": [
+    "MIT"
+  ],
+  "libmime": [
+    "MIT"
+  ],
+  "libqp": [
+    "MIT"
+  ],
+  "lru-cache": [
+    "BlueOak-1.0.0"
+  ],
+  "mailauth": [
+    "MIT"
+  ],
+  "math-intrinsics": [
+    "MIT"
+  ],
+  "media-typer": [
+    "MIT"
+  ],
+  "merge-descriptors": [
+    "MIT"
+  ],
+  "mime-db": [
+    "MIT"
+  ],
+  "mime-types": [
+    "MIT"
+  ],
+  "mitata": [
+    "MIT"
+  ],
+  "ms": [
+    "MIT"
+  ],
+  "negotiator": [
+    "MIT"
+  ],
+  "node-ical": [
+    "Apache-2.0"
+  ],
+  "nodemailer": [
+    "MIT-0"
+  ],
+  "object-assign": [
+    "MIT"
+  ],
+  "object-inspect": [
+    "MIT"
+  ],
+  "on-finished": [
+    "MIT"
+  ],
+  "once": [
+    "ISC"
+  ],
+  "parse5": [
+    "MIT"
+  ],
+  "parse5-parser-stream": [
+    "MIT"
+  ],
+  "parseurl": [
+    "MIT"
+  ],
+  "path-expression-matcher": [
+    "MIT"
+  ],
+  "path-key": [
+    "MIT"
+  ],
+  "path-to-regexp": [
+    "MIT"
+  ],
+  "pg": [
+    "MIT"
+  ],
+  "pg-cloudflare": [
+    "MIT"
+  ],
+  "pg-connection-string": [
+    "MIT"
+  ],
+  "pg-int8": [
+    "ISC"
+  ],
+  "pg-pool": [
+    "MIT"
+  ],
+  "pg-protocol": [
+    "MIT"
+  ],
+  "pg-types": [
+    "MIT"
+  ],
+  "pgpass": [
+    "MIT"
+  ],
+  "pkce-challenge": [
+    "MIT"
+  ],
+  "pkijs": [
+    "BSD-3-Clause"
+  ],
+  "playwright": [
+    "Apache-2.0"
+  ],
+  "playwright-core": [
+    "Apache-2.0"
+  ],
+  "plist": [
+    "MIT"
+  ],
+  "postgres-array": [
+    "MIT"
+  ],
+  "postgres-bytea": [
+    "MIT"
+  ],
+  "postgres-date": [
+    "MIT"
+  ],
+  "postgres-interval": [
+    "MIT"
+  ],
+  "preact": [
+    "MIT"
+  ],
+  "proxy-addr": [
+    "MIT"
+  ],
+  "punycode": [
+    "MIT"
+  ],
+  "punycode.js": [
+    "MIT"
+  ],
+  "pure-rand": [
+    "MIT"
+  ],
+  "pvtsutils": [
+    "MIT"
+  ],
+  "pvutils": [
+    "MIT"
+  ],
+  "qs": [
+    "BSD-3-Clause"
+  ],
+  "range-parser": [
+    "MIT"
+  ],
+  "raw-body": [
+    "MIT"
+  ],
+  "re2js": [
+    "MIT"
+  ],
+  "recheck": [
+    "MIT"
+  ],
+  "recheck-jar": [
+    "MIT"
+  ],
+  "recheck-linux-arm64": [
+    "MIT"
+  ],
+  "recheck-linux-x64": [
+    "MIT"
+  ],
+  "recheck-macos-arm64": [
+    "MIT"
+  ],
+  "recheck-macos-x64": [
+    "MIT"
+  ],
+  "recheck-windows-x64": [
+    "MIT"
+  ],
+  "redis": [
+    "MIT"
+  ],
+  "require-from-string": [
+    "MIT"
+  ],
+  "router": [
+    "MIT"
+  ],
+  "rrule": [
+    "BSD-3-Clause"
+  ],
+  "rrule-temporal": [
+    "MIT"
+  ],
+  "safer-buffer": [
+    "MIT"
+  ],
+  "sax": [
+    "BlueOak-1.0.0"
+  ],
+  "saxes": [
+    "ISC"
+  ],
+  "send": [
+    "MIT"
+  ],
+  "serve-static": [
+    "MIT"
+  ],
+  "setprototypeof": [
+    "ISC"
+  ],
+  "shebang-command": [
+    "MIT"
+  ],
+  "shebang-regex": [
+    "MIT"
+  ],
+  "side-channel": [
+    "MIT"
+  ],
+  "side-channel-list": [
+    "MIT"
+  ],
+  "side-channel-map": [
+    "MIT"
+  ],
+  "side-channel-weakmap": [
+    "MIT"
+  ],
+  "smol-toml": [
+    "BSD-3-Clause"
+  ],
+  "split2": [
+    "ISC"
+  ],
+  "statuses": [
+    "MIT"
+  ],
+  "strict-event-emitter-types": [
+    "ISC"
+  ],
+  "strnum": [
+    "MIT"
+  ],
+  "synckit": [
+    "MIT"
+  ],
+  "temporal-polyfill": [
+    "MIT"
+  ],
+  "temporal-spec": [
+    "Apache-2.0"
+  ],
+  "temporal-utils": [
+    "MIT"
+  ],
+  "tldts": [
+    "MIT"
+  ],
+  "tldts-core": [
+    "MIT"
+  ],
+  "toidentifier": [
+    "MIT"
+  ],
+  "tough-cookie": [
+    "BSD-3-Clause"
+  ],
+  "tr46": [
+    "MIT"
+  ],
+  "tsdav": [
+    "MIT"
+  ],
+  "tslib": [
+    "0BSD"
+  ],
+  "turbo-crc32": [
+    "MIT"
+  ],
+  "type-is": [
+    "MIT"
+  ],
+  "typescript": [
+    "Apache-2.0"
+  ],
+  "undici": [
+    "MIT"
+  ],
+  "undici-types": [
+    "MIT"
+  ],
+  "unpipe": [
+    "MIT"
+  ],
+  "uqr": [
+    "MIT"
+  ],
+  "vary": [
+    "MIT"
+  ],
+  "w3c-xmlserializer": [
+    "MIT"
+  ],
+  "webidl-conversions": [
+    "BSD-2-Clause"
+  ],
+  "whatwg-mimetype": [
+    "MIT"
+  ],
+  "whatwg-url": [
+    "MIT"
+  ],
+  "which": [
+    "ISC"
+  ],
+  "wrappy": [
+    "ISC"
+  ],
+  "xml-js": [
+    "MIT"
+  ],
+  "xml-name-validator": [
+    "Apache-2.0"
+  ],
+  "xml-naming": [
+    "MIT"
+  ],
+  "xmlbuilder": [
+    "MIT"
+  ],
+  "xmlchars": [
+    "MIT"
+  ],
+  "xtend": [
+    "MIT"
+  ],
+  "yaml": [
+    "ISC"
+  ],
+  "zod": [
+    "MIT"
+  ],
+  "zod-to-json-schema": [
+    "ISC"
+  ]
+}

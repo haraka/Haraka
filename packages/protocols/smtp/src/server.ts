@@ -1,0 +1,61 @@
+import type { Reply } from '@haraka/core'
+import type { Engine } from '@haraka/wire'
+import type { SmtpCommand } from './commands.ts'
+import type { ExtensionRegistry, SmtpLimits } from './extensions.ts'
+
+export type SmtpProtocolError =
+  | 'line-too-long'
+  /** A bare LF or bare CR outside DATA, or inside DATA when `bareLineEndings: 'reject'` (SMTP smuggling defence). */
+  | 'bare-line-ending'
+  | 'syntax'
+  | 'bad-sequence'
+  /** Client sent before the banner or before a non-pipelinable reply (early talker). */
+  | 'early-talker'
+  | 'non-ascii'
+  | 'too-many-errors'
+  | 'message-too-large'
+  | 'bdat-size'
+
+export type SmtpServerEvent =
+  | { readonly type: 'command'; readonly command: SmtpCommand; readonly raw: string; readonly pipelined: boolean }
+  /** Message bytes after dot-unstuffing (or BDAT chunk bytes), in order, scanned per chunk (00 §3.2.3). `last` marks end of data. */
+  | { readonly type: 'data'; readonly bytes: Uint8Array; readonly last: boolean }
+  /** A SASL continuation line during AUTH, base64 as sent; `*` is a client abort (RFC 4954). Never logged raw. */
+  | { readonly type: 'auth-response'; readonly response: string }
+  | { readonly type: 'protocol-error'; readonly error: SmtpProtocolError; readonly raw?: string }
+  | { readonly type: 'closed'; readonly error?: Error }
+
+/**
+ * After sending `reply`, the engine switches mode. When omitted, the code decides: 354 `data`, 334 `auth-continue`,
+ * 221/421 `close`, anything else `command`.
+ */
+export type ReplyThen = 'command' | 'data' | 'auth-continue' | 'starttls' | 'close'
+
+export type SmtpServerInput =
+  | { readonly type: 'banner'; readonly reply: Reply }
+  | { readonly type: 'reply'; readonly reply: Reply; readonly after?: ReplyThen }
+  /** LMTP: one reply per accepted recipient after end of data (RFC 2033 §4.2), in RCPT order. */
+  | { readonly type: 'lmtp-replies'; readonly replies: readonly Reply[] }
+  | { readonly type: 'extensions-changed' }
+  /** Stop reading the socket while the session cannot keep up with DATA (its spool is behind), and start again. */
+  | { readonly type: 'pause-reading' }
+  | { readonly type: 'resume-reading' }
+
+export interface SmtpServerOptions {
+  readonly mode: 'smtp' | 'lmtp'
+  readonly extensions: ExtensionRegistry
+  /** RFC 5321 §4.5.3.1.4: 512 octets incl. CRLF for command lines. */
+  readonly maxCommandLine: number
+  /** RFC 5321 §4.5.3.1.6: 1000 octets incl. CRLF for text lines. */
+  readonly maxDataLine: number
+  readonly maxMessageBytes: number
+  readonly maxErrors: number
+  readonly limits: SmtpLimits
+  /** 2026 smuggling rules: `reject` refuses bare CR/LF in DATA; `normalise` turns them into CRLF; never `accept`. */
+  readonly bareLineEndings: 'reject' | 'normalise'
+  /** Delay before the banner; input arriving earlier is an `early-talker` error. */
+  readonly earlyTalkerDelayMs: number
+}
+
+export type SmtpServerEngine = Engine<SmtpServerInput, SmtpServerEvent>
+export type SmtpServerEngineFactory = (opts: SmtpServerOptions) => SmtpServerEngine

@@ -1,0 +1,73 @@
+{
+  "name": "haraka",
+  "version": "4.0.0-dev.0",
+  "description": "CLI daemon and createServer() library entry",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/kernel/haraka"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./cli-console": "./src/cli-console.ts",
+    "./config": "./src/config.ts",
+    "./extension": "./src/extension.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/ban": "*",
+    "@haraka/blob-s3": "*",
+    "@haraka/clamav": "*",
+    "@haraka/config": "^2.2.0",
+    "@haraka/constants": "2.0.0",
+    "@haraka/core": "*",
+    "@haraka/email-address": "^3.1.7",
+    "@haraka/external": "*",
+    "@haraka/legacy": "*",
+    "@haraka/mailauth": "*",
+    "@haraka/message-index": "*",
+    "@haraka/net-utils": "2.1.1",
+    "@haraka/notes": "2.0.1",
+    "@haraka/outbound": "*",
+    "@haraka/plugin-bundled": "*",
+    "@haraka/queue": "*",
+    "@haraka/queue-postgres": "*",
+    "@haraka/queue-sqlite": "*",
+    "@haraka/results": "3.0.1",
+    "@haraka/rspamd": "*",
+    "@haraka/sasl": "*",
+    "@haraka/shaping-cluster": "*",
+    "@haraka/smtp": "*",
+    "@haraka/suppression": "*",
+    "@haraka/utils": "3.0.1",
+    "@haraka/wire": "*",
+    "libmime": "5.6.5",
+    "re2js": "^2.10.0",
+    "smol-toml": "^1.9.1",
+    "undici": "^7.30.2",
+    "yaml": "^2.9.1"
+  },
+  "bin": {
+    "haraka": "./src/bin.ts"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "haraka-suite": "*"
+  },
+  "files": [
+    "dist"
+  ]
+}

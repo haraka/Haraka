@@ -1,0 +1,1217 @@
+import { createHash, randomBytes } from 'node:crypto'
+import type { IncomingMessage } from 'node:http'
+import type { Duplex } from 'node:stream'
+import type { AccountId, Cancellable, Logger, OwnHost, SessionId } from '@haraka/core'
+import { publicBase, publishDiagnostic } from '@haraka/core'
+import { addressList } from '@haraka/core/public-net'
+import type { QueueStore } from '@haraka/queue'
+import {
+  type AccessibleAccount,
+  type Actor,
+  type PrincipalResolver,
+  type SharingPrincipal,
+  type SharingService,
+  StoreError,
+  type StoreService,
+} from '@haraka/store'
+import {
+  createGroupwareParser,
+  type GroupwareService,
+  type GroupwareStore,
+  type RecurrenceExpander,
+} from '@haraka/groupware'
+import { JmapAccount } from './account.ts'
+import { DELEGATION_CAPABILITY, delegationMethods } from './delegation.ts'
+import { type DirectoryBookSource, directoryBook } from './directory-book.ts'
+import { AVAILABILITY_CAPABILITY, MAX_AVAILABILITY_DAYS, principalMethods } from './principals.ts'
+import { shareNotificationMethods, shareNotificationStates } from './share-notification.ts'
+import { JMAP_SHARING_CAPABILITIES, jmapPrincipalId } from './sharing.ts'
+import { principalIdOf, standaloneSharing } from './standalone.ts'
+import type { Authenticator, JmapClient } from './auth.ts'
+import { blobBytes, blobMethods, resolveBlob, storeUpload, UploadTooLarge } from './blob.ts'
+import { dispatch, type MethodContext, type MethodSpec, parseRequest } from './dispatch.ts'
+import { MethodError, type MethodErrorType, RequestError } from './errors.ts'
+import { emailMethods } from './mail/email.ts'
+import { emailSetMethods } from './mail/email-set.ts'
+import { identityMethods } from './mail/identity.ts'
+import { mailboxMethods } from './mail/mailbox.ts'
+import { mdnMethods } from './mail/mdn.ts'
+import { COLLATIONS, queryMethods } from './mail/query.ts'
+import { defaultRoute, MAX_DELAYED_SEND, type SubmissionRoute, submissionMethods } from './mail/submission.ts'
+import { snippetMethods, threadMethods } from './mail/thread.ts'
+import { vacationMethods } from './mail/vacation.ts'
+import {
+  CAP,
+  type CoreLimits,
+  DEFAULT_LIMITS,
+  type JmapPrincipal,
+  type JmapResponse,
+  type SessionObject,
+} from './protocol.ts'
+import { type Changed, PushHub, type TypeState, viewKey } from './push/hub.ts'
+import { toBase64url } from './push/base64url.ts'
+import { WebPush } from './push/subscription.ts'
+import type { VapidKeys } from './push/vapid.ts'
+import { CloseCode, upgradeWebSocket } from './push/websocket.ts'
+import { CalendarAlerts } from './calendars/alerts.ts'
+import type { CalendarAlert } from '@haraka/groupware'
+import { Groupware, type SchedulingSender } from './calendars/gw.ts'
+import { type NotificationInput, recordCalendarEventNotification } from './calendars/notification.ts'
+import {
+  CALENDAR_CAPABILITIES,
+  type CalendarLimits,
+  calendarMethods,
+  calendarsAccountCapability,
+  DEFAULT_CALENDAR_LIMITS,
+} from './calendars/index.ts'
+import { contactMethods, migrateMetadataContacts } from './contacts.ts'
+import { quotaMethods } from './quota.ts'
+import {
+  JMAP_SIEVE_CAPABILITY,
+  metadataScriptStore,
+  type ScriptStore,
+  type SieveMethodContext,
+  sieveCapabilities,
+  sieveMethods,
+} from '@haraka/sieve'
+import type { AccountResolver } from './standard.ts'
+
+export interface JmapServerOptions {
+  readonly store: StoreService
+  readonly authenticate: Authenticator
+  readonly log: Logger
+  /** The outbound queue for EmailSubmission; read on each submission so a late-starting queue is picked up. */
+  readonly queue?: () => QueueStore | undefined
+  readonly route?: SubmissionRoute
+  readonly limits?: Partial<CoreLimits>
+  /** Absolute base URL for the session's URLs on a Host that is not `ownHost`; default: each request's origin. */
+  readonly publicUrl?: string
+  /** The server's own host names: a request on one gets session URLs on its own origin (`publicBase`). */
+  readonly ownHost?: OwnHost
+  readonly hostname?: string
+  readonly maxPingSeconds?: number
+  /** `@haraka/auth`'s credential changes: an open push channel re-checks its credentials at once. */
+  readonly credentialEvents?: { subscribe(listener: (principal: string) => void): () => void }
+  /** How often an open push channel re-checks its credentials (a change in another process); default 60 s. */
+  readonly recheckMs?: number
+  /** Accounts unused this long, with no push channel, are dropped from memory; default 10 minutes. */
+  readonly accountIdleMs?: number
+  /** RFC 8292 VAPID key pair for Web Push (advertised per RFC 9749). */
+  readonly vapid?: VapidKeys & { readonly subject: string }
+  /** PushSubscription lifetime cap; default 7 days. */
+  readonly maxSubscriptionAgeMs?: number
+  /** Allow `http:` push endpoints (tests, private push services). */
+  readonly allowHttpPush?: boolean
+  /** Seam for Web Push HTTP calls. */
+  readonly pushFetch?: typeof fetch
+  /** CIDRs a push endpoint may resolve to although not public (`jmap.ini [push] allow`); others must be public. */
+  readonly pushAllow?: readonly string[]
+  /** Sieve scripts for RFC 9661 (s-sieve's store); default: scripts in account metadata, as s-sieve's delivery reads them. */
+  readonly sieveScripts?: ScriptStore
+  /** Calendars and contacts; without it JMAP Contacts and Calendars are not offered. */
+  readonly groupware?: GroupwareService
+  /** The recurrence expander for the groupware parser and JMAP Calendars. */
+  readonly expander?: RecurrenceExpander
+  /** The scheduling service for `sendSchedulingMessages`; without it scheduling changes are refused. */
+  readonly schedule?: SchedulingSender
+  /** JMAP Calendars (`jmap.ini [calendars] enabled`); needs `groupware`. Default on. */
+  readonly calendars?: boolean
+  /** draft-35 §1.5.1 account limits; default `DEFAULT_CALENDAR_LIMITS`. */
+  readonly calendarLimits?: Partial<CalendarLimits>
+  /**
+   * The access layer (docs/reference/sharing.md §3): every account, the user's own included, opens through it. A
+   * mail-only server may leave it out: it then makes a standalone one whose directory is the authenticated users
+   * (`standaloneSharing`). Required with `groupware`.
+   */
+  readonly sharing?: SharingService
+  /** The directory for Principal/get and /query (RFC 9670); required with `sharing`. */
+  readonly principals?: PrincipalResolver
+  /** The company directory as a read-only address book in each user's own account. */
+  readonly directoryBook?: DirectoryBookSource
+  /** `store.ini [sharing] users_may_share_with_anyone`: the `anyone` principal's `mayShareWith`. */
+  readonly shareWithAnyone?: boolean
+  readonly now?: () => number
+}
+
+/** How long a user's account list is trusted when no access change was announced (group memberships). */
+const ACCOUNTS_TTL_MS = 10_000
+const MAX_PUSH_CHANNELS_PER_USER = 16
+const MAX_WS_PUSH_STATES = 256
+
+function safeDecode(s: string): string | null {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return null
+  }
+}
+
+/** One authenticated user: its sharing actor and the accounts it reaches, refreshed by `watchAccess`. */
+interface UserState {
+  readonly actor: Actor
+  accounts: readonly AccessibleAccount[] | null
+  at: number
+  generation: number
+  lastUsed: number
+  readonly onAccess: Set<() => void>
+  stop: () => void
+}
+
+/** A directory principal as a JMAP user (the owner of a shared account). */
+export const jmapUserOf = (p: SharingPrincipal): JmapPrincipal => ({
+  username: p.name,
+  accountId: p.account as AccountId,
+  principalId: p.id,
+  name: p.displayName ?? p.name,
+  emails: p.emails,
+})
+
+export const PATHS = {
+  wellKnown: '/.well-known/jmap',
+  session: '/jmap/session',
+  api: '/jmap/api',
+  upload: '/jmap/upload',
+  download: '/jmap/download',
+  eventSource: '/jmap/eventsource',
+  ws: '/jmap/ws',
+} as const
+
+const JSON_TYPE = 'application/json; charset=utf-8'
+
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'Authorization, Content-Type, Accept, Last-Event-ID',
+  'access-control-max-age': '86400',
+}
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': JSON_TYPE, 'cache-control': 'no-cache, no-store', ...CORS, ...headers },
+  })
+
+/** RFC 7807 problem details, the RFC 8620 §3.6.1 request-level error format. */
+const problem = (status: number, type: string, detail: string, extra: Record<string, unknown> = {}) =>
+  new Response(JSON.stringify({ type, status, detail, ...extra }), {
+    status,
+    headers: { 'content-type': 'application/problem+json', ...CORS },
+  })
+
+const unauthorized = () =>
+  new Response(JSON.stringify({ type: 'about:blank', status: 401, detail: 'authentication required' }), {
+    status: 401,
+    headers: { 'content-type': 'application/problem+json', 'www-authenticate': 'Basic realm="jmap", Bearer', ...CORS },
+  })
+
+async function readBody(request: Request, limit: number): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array(0)
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length
+    if (size > limit) return null
+    chunks.push(chunk)
+  }
+  return new Uint8Array(Buffer.concat(chunks))
+}
+
+/** Takes one of `limit` slots for `key`; null when all are taken. */
+const sameAccounts = (a: readonly AccountId[], b: readonly AccountId[]) =>
+  a.length === b.length && a.every((id) => b.includes(id))
+
+function acquire(counts: Map<string, number>, key: string, limit: number): (() => void) | null {
+  const n = counts.get(key) ?? 0
+  if (n >= limit) return null
+  counts.set(key, n + 1)
+  return () => {
+    const left = (counts.get(key) as number) - 1
+    if (left) counts.set(key, left)
+    else counts.delete(key)
+  }
+}
+
+/** WHATWG MIME Sniffing §4.6 JavaScript MIME type essences. */
+const JAVASCRIPT_TYPE = /^(?:application|text)\/(?:x-)?(?:ecma|java)script(?:1\.[0-5])?$|^text\/(?:jscript|livescript)$/
+
+/**
+ * Downloads are message and upload bytes on this origin, the webmail's and the admin UI's. Under `nosniff` a script
+ * runs only with a JavaScript type, which `script-src 'self'` would let in: such a type is served as octet-stream. The
+ * sandbox CSP keeps an HTML or SVG download that is opened as a page from running scripts or reaching this origin.
+ */
+function downloadHeaders(type: string): Record<string, string> {
+  const essence = (type.split(';')[0] as string).trim().toLowerCase()
+  return {
+    'content-type': JAVASCRIPT_TYPE.test(essence) ? 'application/octet-stream' : type,
+    'content-security-policy': "default-src 'none'; sandbox",
+    'x-content-type-options': 'nosniff',
+  }
+}
+
+/** RFC 6266 filename for Content-Disposition. */
+const disposition = (name: string) =>
+  `attachment; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`
+
+export interface JmapServer {
+  readonly methods: ReadonlyMap<string, MethodSpec>
+  readonly capabilities: ReadonlySet<string>
+  /** Every HTTP route under the JMAP prefixes. */
+  handle(request: Request, signal?: Cancellable, client?: JmapClient): Promise<Response>
+  /**
+   * Runs a Request object for `principal` in process, as POST /jmap/api does: the same methods, limits, access checks,
+   * state and push (the MCP tools use it). Throws the RequestError of a malformed request or a full slot.
+   */
+  call(principal: JmapPrincipal, request: unknown, signal?: Cancellable): Promise<JmapResponse>
+  /** The RFC 8620 session object for `principal`, as GET /jmap/session answers it (URLs from `publicUrl`). */
+  session(principal: JmapPrincipal, signal?: Cancellable): Promise<SessionObject>
+  /** RFC 8887: the `upgrade` event of a node:http server for `/jmap/ws`. */
+  upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, client?: JmapClient): Promise<void>
+  /** Open accounts and live push channels. */
+  stats(): { accounts: number; channels: number }
+  /** Records a draft-35 §7 CalendarEventNotification for `principal`'s account (an applied iTIP message). */
+  calendarNotification(principal: JmapPrincipal, n: NotificationInput): Promise<string>
+  close(): Promise<void>
+}
+
+export function createJmapServer(opts: JmapServerOptions): JmapServer {
+  const limits: CoreLimits = { ...DEFAULT_LIMITS, ...opts.limits }
+  const now = opts.now ?? Date.now
+  /** Open accounts by `viewKey(user, account)`: each user sees an account through its own sharing views. */
+  const accounts = new Map<string, JmapAccount>()
+  const opening = new Map<string, Promise<JmapAccount>>()
+  const inFlight = new Map<string, number>()
+  const uploadsInFlight = new Map<string, number>()
+  const pushInFlight = new Map<string, number>()
+  const channels = new Set<() => void>()
+  let closed = false
+  // calendar and address-book ACLs live in the groupware store's own sharing rows: those need the real service
+  if (opts.sharing ? !opts.principals : opts.groupware)
+    throw new Error('createJmapServer: groupware needs sharing, and sharing needs principals')
+  const standalone = opts.sharing ? null : standaloneSharing(opts.store)
+  const sharing = opts.sharing ?? (standalone as NonNullable<typeof standalone>).sharing
+  const principals = opts.principals ?? (standalone as NonNullable<typeof standalone>).principals
+  const hub = new PushHub(
+    (user, id) => openAccount(user, id),
+    opts.log,
+    20,
+    (account) => shareNotificationStates(account, sharing),
+  )
+  const webPush = new WebPush({
+    subscribe: (user, send) => subscribeUser(user, null, send),
+    log: opts.log,
+    ...(opts.vapid ? { vapid: opts.vapid } : {}),
+    maxAgeMs: opts.maxSubscriptionAgeMs ?? 7 * 86_400_000,
+    allowHttp: opts.allowHttpPush ?? false,
+    now,
+    ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
+    ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
+  })
+
+  const groupware: Groupware | null = opts.groupware
+    ? new Groupware({
+        service: opts.groupware,
+        parser: createGroupwareParser(opts.expander ? { expander: opts.expander } : {}),
+        ...(opts.expander ? { expander: opts.expander } : {}),
+        log: opts.log,
+        calendars: opts.calendars ?? true,
+        ...(opts.schedule ? { schedule: opts.schedule } : {}),
+        onOpen: async (account, store, signal) => {
+          await migrateMetadataContacts(account, store, groupware as Groupware, signal)
+        },
+        ...(opts.directoryBook && {
+          overlay: (account: JmapAccount, store: GroupwareStore): GroupwareStore =>
+            directoryBook(
+              store,
+              account.access?.actor.tenant ?? null,
+              opts.directoryBook as DirectoryBookSource,
+              (groupware as Groupware).parser,
+              now,
+            ),
+        }),
+      })
+    : null
+  const calendarsOn = groupware?.calendars === true
+  const alerts = groupware && calendarsOn ? new CalendarAlerts(groupware, now) : null
+  const calendarLimits: CalendarLimits = { ...DEFAULT_CALENDAR_LIMITS, ...opts.calendarLimits }
+
+  const users = new Map<string, Promise<UserState>>()
+
+  /** The user's sharing actor, watching its access channel (grants to it, its groups, anyone) from the first use. */
+  function userState(principal: JmapPrincipal, signal?: Cancellable): Promise<UserState> {
+    let pending = users.get(principal.username)
+    if (!pending) {
+      pending = (async () => {
+        standalone?.register(principal)
+        const actor = await sharing.actor(principalIdOf(principal), signal)
+        const state: UserState = {
+          actor,
+          accounts: null,
+          at: 0,
+          generation: 0,
+          lastUsed: now(),
+          onAccess: new Set(),
+          stop: () => {},
+        }
+        state.stop = sharing.watchAccess(actor, () => accessChanged(state))
+        return state
+      })()
+      users.set(principal.username, pending)
+      pending.catch(() => users.delete(principal.username))
+    }
+    return pending
+  }
+
+  function accessChanged(state: UserState) {
+    state.accounts = null
+    state.generation++
+    for (const f of state.onAccess) f()
+  }
+
+  /** `SharingService.accounts` for the user: its own account first, then every account it knows something in. */
+  async function accessible(principal: JmapPrincipal, signal?: Cancellable): Promise<readonly AccessibleAccount[]> {
+    const state = await userState(principal, signal)
+    state.lastUsed = now()
+    if (state.accounts && now() - state.at < ACCOUNTS_TTL_MS) return state.accounts
+    const generation = state.generation
+    const list = await sharing.accounts(state.actor, signal)
+    if (generation === state.generation) {
+      state.accounts = list
+      state.at = now()
+    }
+    return list
+  }
+
+  const idleMs = opts.accountIdleMs ?? 600_000
+  function drop(key: string, account: JmapAccount) {
+    accounts.delete(key)
+    if (account.hasMail)
+      account.store.close().catch((err) => opts.log.warn(`closing idle account ${account.id} failed`, err as Error))
+  }
+  function evictIdle() {
+    const before = now() - idleMs
+    for (const [key, account] of accounts) if (account.lastUsed < before && !hub.watching(key)) drop(key, account)
+    for (const [name, pending] of users)
+      void pending.then(
+        (u) => {
+          if (u.lastUsed < before && !u.onAccess.size && users.get(name) === pending) {
+            users.delete(name)
+            u.stop()
+          }
+        },
+        () => {},
+      )
+  }
+
+  /**
+   * The user's view of an account: its own, or one `accessible` lists (subscribed or not, RFC 9670 §1.4). Mail and
+   * groupware open through the sharing views; an account without mail for the user has no mail store.
+   */
+  async function openAccount(principal: JmapPrincipal, id: AccountId = principal.accountId): Promise<JmapAccount> {
+    evictIdle()
+    const key = viewKey(principal, id)
+    const found = accounts.get(key)
+    if (found) {
+      found.lastUsed = now()
+      return found
+    }
+    let pending = opening.get(key)
+    if (!pending) {
+      pending = (async () => {
+        const own = id === principal.accountId
+        if (own) await opts.store.ensureAccount(id)
+        const { actor } = await userState(principal)
+        const listed = (await accessible(principal)).find((a) => a.account === id)
+        if (!listed) throw new MethodError('accountNotFound', `no account ${id}`)
+        const mail = await sharing.openMail(actor, id).catch((err) => {
+          if (!own && err instanceof StoreError && err.code === 'STORE_NO_MAILBOX') return null
+          throw err
+        })
+        const account = new JmapAccount(
+          mail,
+          own ? principal : jmapUserOf(listed.owner),
+          now,
+          {
+            principal,
+            actor,
+            listed,
+            groupware: (signal) => sharing.openGroupware(actor, id, signal),
+            subscriptionsChanged: () => void userState(principal).then(accessChanged),
+          },
+          id,
+        )
+        groupware?.attach(account)
+        accounts.set(key, account)
+        if (own) webPush.refresh(account).catch((err) => opts.log.warn(`web push for ${id} failed`, err as Error))
+        return account
+      })().finally(() => opening.delete(key))
+      opening.set(key, pending)
+    }
+    return pending
+  }
+
+  /** RFC 8620 §3.6.2: an account the user knows nothing in is `accountNotFound`, as if it did not exist. */
+  const resolve: AccountResolver = async (ctx: MethodContext, accountId: string) => {
+    const id = accountId as AccountId
+    if (
+      id !== ctx.principal.accountId &&
+      !(await accessible(ctx.principal, ctx.signal)).some((a) => a.account === id)
+    ) {
+      const key = viewKey(ctx.principal, id)
+      const stale = accounts.get(key)
+      if (stale && !hub.watching(key)) drop(key, stale)
+      throw new MethodError('accountNotFound', `no account ${accountId}`)
+    }
+    return openAccount(ctx.principal, id)
+  }
+
+  /** The user's own account, where Principal, ShareNotification and Delegation live (RFC 9670 §1.5.1). */
+  const own = async (ctx: MethodContext, accountId: string) => {
+    const account = await resolve(ctx, accountId)
+    if (!account.isOwn) throw new MethodError('accountNotSupportedByMethod', 'use your own account')
+    return account
+  }
+  const shared = {
+    sharing,
+    actor: async (ctx: MethodContext) => (await userState(ctx.principal, ctx.signal)).actor,
+    accessible: (ctx: MethodContext) => accessible(ctx.principal, ctx.signal),
+    own,
+    principals,
+    shareWithAnyone: opts.shareWithAnyone ?? false,
+    sessionAccount: (account: AccessibleAccount, self: JmapPrincipal) => sessionAccount(account, self),
+  }
+
+  const sieveScripts = opts.sieveScripts ?? metadataScriptStore(opts.store)
+  const sieveCaps = sieveCapabilities({ scripts: sieveScripts })
+  const submission = { queue: opts.queue ?? (() => undefined), route: opts.route ?? defaultRoute, now }
+  const email = emailMethods(resolve)
+  const query = queryMethods(resolve)
+  const sets = emailSetMethods(resolve, { hostname: opts.hostname ?? 'localhost', now })
+  const methods = new Map<string, MethodSpec>([
+    ['Core/echo', { capability: CAP.core, handler: async (args) => ({ ...args }) }],
+    ...mailboxMethods(resolve),
+    ['Email/get', { capability: CAP.mail, handler: email.get }],
+    ['Email/changes', { capability: CAP.mail, handler: sets.changes }],
+    ['Email/query', { capability: CAP.mail, handler: query.query }],
+    ['Email/queryChanges', { capability: CAP.mail, handler: query.queryChanges }],
+    ['Email/set', { capability: CAP.mail, handler: sets.set }],
+    ['Email/import', { capability: CAP.mail, handler: sets.importEmails }],
+    ['Email/copy', { capability: CAP.mail, handler: sets.copy }],
+    ['Email/parse', { capability: CAP.mail, handler: sets.parse }],
+    ...threadMethods(resolve),
+    ...snippetMethods(resolve),
+    ...identityMethods(resolve, shared),
+    ...submissionMethods(resolve, { ...submission, shared }),
+    ...mdnMethods(own, { ...submission, shared }),
+    ...vacationMethods(own),
+    ...blobMethods(resolve, limits),
+    ...quotaMethods(resolve),
+    ...(groupware ? contactMethods(resolve, groupware) : []),
+    ...(groupware && calendarsOn ? calendarMethods(resolve, groupware, calendarLimits) : []),
+    ...sieveMethods({
+      scripts: sieveScripts,
+      methodError: (type, description) => new MethodError(type as MethodErrorType, description),
+      async upload(ctx: SieveMethodContext, bytes: Uint8Array) {
+        const account = await openAccount((ctx as MethodContext).principal)
+        return (await storeUpload(account, [bytes], 'application/sieve', limits.maxSizeUpload, ctx.signal)).id
+      },
+      async download(ctx: SieveMethodContext, blobId: string) {
+        const account = await openAccount((ctx as MethodContext).principal)
+        return blobBytes(account, blobId, ctx)
+      },
+    }),
+    ...webPush.methods((ctx) => openAccount(ctx.principal)),
+    ...principalMethods(shared, groupware && calendarsOn ? groupware : null),
+    ...shareNotificationMethods(shared),
+    ...delegationMethods(shared),
+  ])
+  const capabilities = new Set<string>([
+    ...Object.values(CAP).filter((c) => (c !== CAP.vapid || opts.vapid) && (c !== CAP.contacts || groupware)),
+    JMAP_SIEVE_CAPABILITY,
+    ...(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : []),
+    JMAP_SHARING_CAPABILITIES.principals,
+    JMAP_SHARING_CAPABILITIES.mailShare,
+    DELEGATION_CAPABILITY,
+  ])
+  const calendarCapabilities = (account: boolean) =>
+    calendarsOn
+      ? {
+          [CALENDAR_CAPABILITIES[0]]: account ? calendarsAccountCapability(calendarLimits) : {},
+          [CALENDAR_CAPABILITIES[1]]: {},
+        }
+      : {}
+
+  const MAIL_ACCOUNT = {
+    maxMailboxesPerEmail: null,
+    maxMailboxDepth: null,
+    maxSizeMailboxName: 1024,
+    maxSizeAttachmentsPerEmail: limits.maxSizeUpload,
+    emailQuerySortOptions: [
+      'receivedAt',
+      'size',
+      'from',
+      'to',
+      'subject',
+      'sentAt',
+      'hasKeyword',
+      'allInThreadHaveKeyword',
+      'someInThreadHaveKeyword',
+    ],
+  }
+  const SUBMISSION_ACCOUNT = {
+    maxDelayedSend: MAX_DELAYED_SEND,
+    submissionExtensions: { FUTURERELEASE: [String(MAX_DELAYED_SEND)] },
+  }
+  const BLOB_ACCOUNT = {
+    maxSizeBlobSet: limits.maxSizeUpload,
+    maxDataSources: 64,
+    supportedTypeNames: ['Email', 'Thread', 'Mailbox'],
+    supportedDigestAlgorithms: ['sha', 'sha-256'],
+  }
+
+  /**
+   * RFC 8620 §2 Account for one accessible account: the own account has everything; another's has mail,
+   * submission, contacts and calendars only for what the user reaches there, quota read-only, never vacation or Sieve.
+   * Every account names its owner (RFC 9670 §1.5.2) for Principal/get in the user's own account.
+   */
+  function sessionAccount(a: AccessibleAccount, self: JmapPrincipal) {
+    const isOwn = a.namespace === 'personal'
+    const mail = isOwn || a.kinds.includes('mailbox') || a.mayCreate.mailbox
+    const contacts = groupware !== null && (isOwn || a.kinds.includes('addressbook') || a.mayCreate.addressbook)
+    const calendars = calendarsOn && (isOwn || a.kinds.includes('calendar') || a.mayCreate.calendar)
+    const accountCapabilities: Record<string, unknown> = {
+      ...(mail
+        ? {
+            [CAP.mail]: { ...MAIL_ACCOUNT, mayCreateTopLevelMailbox: isOwn || a.mayCreate.mailbox },
+            [JMAP_SHARING_CAPABILITIES.mailShare]: {},
+            [CAP.blob]: BLOB_ACCOUNT,
+            [CAP.quota]: {},
+          }
+        : {}),
+      ...(isOwn || a.send ? { [CAP.submission]: SUBMISSION_ACCOUNT } : {}),
+      ...(isOwn ? { [CAP.vacation]: {}, [CAP.mdn]: {}, [JMAP_SIEVE_CAPABILITY]: sieveCaps.account } : {}),
+      ...(contacts
+        ? { [CAP.contacts]: { maxAddressBooksPerCard: 1, mayCreateAddressBook: isOwn || a.mayCreate.addressbook } }
+        : {}),
+      ...(calendars
+        ? {
+            [CALENDAR_CAPABILITIES[0]]: {
+              ...calendarsAccountCapability(calendarLimits),
+              mayCreateCalendar: isOwn || a.mayCreate.calendar,
+            },
+            [CALENDAR_CAPABILITIES[1]]: {},
+          }
+        : {}),
+      ...(isOwn
+        ? {
+            [JMAP_SHARING_CAPABILITIES.principals]: { currentUserPrincipalId: jmapPrincipalId(principalIdOf(self)) },
+            [DELEGATION_CAPABILITY]: {},
+            ...(calendarsOn
+              ? { [AVAILABILITY_CAPABILITY]: { maxAvailabilityDuration: MAX_AVAILABILITY_DAYS * 86_400 } }
+              : {}),
+          }
+        : {}),
+      [JMAP_SHARING_CAPABILITIES.owner]: {
+        accountIdForPrincipal: self.accountId,
+        principalId: jmapPrincipalId(isOwn ? principalIdOf(self) : a.owner.id),
+      },
+    }
+    return {
+      name: isOwn ? (self.emails[0] ?? self.username) : (a.owner.emails[0] ?? a.owner.name),
+      isPersonal: isOwn,
+      isReadOnly: !isOwn && a.readOnly,
+      accountCapabilities,
+    }
+  }
+
+  async function sessionObject(principal: JmapPrincipal, base: string, signal?: Cancellable): Promise<SessionObject> {
+    const id = principal.accountId
+    const listed = (await accessible(principal, signal)).filter((a) => a.namespace === 'personal' || a.subscribed)
+    const wsBase = base.replace(/^http/, 'ws')
+    const body = {
+      capabilities: {
+        [CAP.core]: { ...limits, collationAlgorithms: COLLATIONS },
+        [CAP.mail]: {},
+        [CAP.submission]: {},
+        [CAP.vacation]: {},
+        [CAP.websocket]: { url: `${wsBase}${PATHS.ws}`, supportsPush: true },
+        [CAP.blob]: {},
+        [CAP.quota]: {},
+        ...(groupware ? { [CAP.contacts]: {} } : {}),
+        [CAP.mdn]: {},
+        [JMAP_SIEVE_CAPABILITY]: sieveCaps.session,
+        ...calendarCapabilities(false),
+        ...(opts.vapid ? { [CAP.vapid]: { applicationServerKey: toBase64url(opts.vapid.publicKey) } } : {}),
+        [JMAP_SHARING_CAPABILITIES.principals]: {},
+        [JMAP_SHARING_CAPABILITIES.mailShare]: {},
+        [DELEGATION_CAPABILITY]: {},
+        ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
+      },
+      accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),
+      primaryAccounts: Object.fromEntries(
+        [
+          CAP.mail,
+          CAP.submission,
+          CAP.vacation,
+          CAP.blob,
+          CAP.quota,
+          CAP.contacts,
+          CAP.mdn,
+          JMAP_SIEVE_CAPABILITY,
+          JMAP_SHARING_CAPABILITIES.principals,
+          JMAP_SHARING_CAPABILITIES.mailShare,
+          DELEGATION_CAPABILITY,
+        ]
+          .filter((c) => c !== CAP.contacts || groupware)
+          .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])
+          .map((c) => [c, id]),
+      ),
+      username: principal.username,
+      apiUrl: `${base}${PATHS.api}`,
+      downloadUrl: `${base}${PATHS.download}/{accountId}/{blobId}/{name}?accept={type}`,
+      uploadUrl: `${base}${PATHS.upload}/{accountId}/`,
+      eventSourceUrl: `${base}${PATHS.eventSource}?types={types}&closeafter={closeafter}&ping={ping}`,
+    }
+    const state = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16)
+    return { ...body, state }
+  }
+
+  const baseOf = (request: Request) => publicBase(request, opts.publicUrl, opts.ownHost)
+
+  const requestLog = (principal: JmapPrincipal | null) =>
+    opts.log.child({
+      conn_id: `jmap-${randomBytes(6).toString('hex')}` as SessionId,
+      origin: 'jmap',
+      ...(principal ? { account: principal.accountId } : {}),
+    })
+
+  async function api(request: Request, principal: JmapPrincipal, log: Logger, signal: Cancellable) {
+    const release = acquire(inFlight, principal.username, limits.maxConcurrentRequests)
+    if (!release)
+      return problem(400, 'urn:ietf:params:jmap:error:limit', 'too many concurrent requests', {
+        limit: 'maxConcurrentRequests',
+      })
+    try {
+      const bytes = await readBody(request, limits.maxSizeRequest)
+      if (!bytes)
+        return problem(400, 'urn:ietf:params:jmap:error:limit', 'request too large', { limit: 'maxSizeRequest' })
+      let body: unknown
+      try {
+        body = JSON.parse(Buffer.from(bytes).toString('utf8'))
+      } catch {
+        return problem(400, 'urn:ietf:params:jmap:error:notJSON', 'the body is not valid JSON')
+      }
+      let req: ReturnType<typeof parseRequest>
+      try {
+        req = parseRequest(body, limits, capabilities)
+      } catch (err) {
+        const e = err as RequestError
+        return problem(e.status, `urn:ietf:params:jmap:error:${e.type}`, e.message, { ...e.extra })
+      }
+      const base = await baseOf(request)
+      const response = await dispatch(req, {
+        methods,
+        capabilities,
+        limits,
+        principal,
+        log,
+        signal,
+        sessionState: async () => (await sessionObject(principal, base, signal)).state,
+      })
+      return json(response)
+    } finally {
+      release()
+    }
+  }
+
+  async function call(principal: JmapPrincipal, body: unknown, signal?: Cancellable): Promise<JmapResponse> {
+    const release = acquire(inFlight, principal.username, limits.maxConcurrentRequests)
+    if (!release) throw new RequestError('limit', 'too many concurrent requests', { limit: 'maxConcurrentRequests' })
+    try {
+      const req = parseRequest(body, limits, capabilities)
+      const base = opts.publicUrl?.replace(/\/$/, '') ?? ''
+      return await dispatch(req, {
+        methods,
+        capabilities,
+        limits,
+        principal,
+        log: requestLog(principal),
+        signal,
+        sessionState: async () => (await sessionObject(principal, base, signal)).state,
+      })
+    } finally {
+      release()
+    }
+  }
+
+  /** An account the user reaches mail in, for the upload and download endpoints; null answers 404. */
+  async function mailAccount(principal: JmapPrincipal, accountId: string, signal?: Cancellable) {
+    const id = accountId as AccountId
+    if (id !== principal.accountId && !(await accessible(principal, signal)).some((a) => a.account === id)) return null
+    const account = await openAccount(principal, id)
+    return account.hasMail ? account : null
+  }
+
+  /**
+   * Push for every account of the user's session (RFC 8620 §7). When the user's access changes (`watchAccess`) the
+   * channel follows: an account that appears sends all its states; the own account its new ShareNotification state.
+   */
+  async function subscribeUser(
+    principal: JmapPrincipal,
+    types: readonly string[] | null,
+    send: (changed: Changed) => void,
+    initial?: Readonly<Record<string, TypeState>>,
+  ): Promise<() => void> {
+    const ids = async () =>
+      (await accessible(principal)).filter((a) => a.namespace === 'personal' || a.subscribed).map((a) => a.account)
+    let current = await ids()
+    let sub = await hub.subscribe(principal, current, types, send, initial)
+    const state = await userState(principal)
+    let queue = Promise.resolve()
+    let stopped = false
+    const follow = () => {
+      queue = queue
+        .then(async () => {
+          if (stopped) return
+          const next = await ids()
+          const known = Object.fromEntries(sub.last)
+          sub()
+          current = next
+          sub = await hub.subscribe(
+            principal,
+            next,
+            types,
+            send,
+            Object.fromEntries(next.map((id) => [id, known[id] ?? {}])),
+          )
+        })
+        .catch((err) => opts.log.warn('following an access change failed', err as Error))
+    }
+    state.onAccess.add(follow)
+    // an access change before `follow` was added went unseen
+    if (!sameAccounts(await ids(), current)) follow()
+    return () => {
+      stopped = true
+      state.onAccess.delete(follow)
+      sub()
+    }
+  }
+
+  async function upload(request: Request, principal: JmapPrincipal, accountId: string, signal: Cancellable) {
+    if (request.method !== 'POST') return problem(405, 'about:blank', 'POST only')
+    const account = await mailAccount(principal, accountId, signal)
+    if (!account) return problem(404, 'about:blank', 'no such account')
+    const release = acquire(uploadsInFlight, principal.username, limits.maxConcurrentUpload)
+    if (!release)
+      return problem(400, 'urn:ietf:params:jmap:error:limit', 'too many concurrent uploads', {
+        limit: 'maxConcurrentUpload',
+      })
+    try {
+      const type = request.headers.get('content-type') ?? 'application/octet-stream'
+      const body = (request.body ?? []) as AsyncIterable<Uint8Array>
+      const result = await storeUpload(account, body, type, limits.maxSizeUpload, signal)
+      return json({ accountId, blobId: result.id, type, size: result.size }, 201)
+    } catch (err) {
+      if (err instanceof UploadTooLarge)
+        return problem(413, 'urn:ietf:params:jmap:error:limit', err.message, { limit: 'maxSizeUpload' })
+      throw err
+    } finally {
+      release()
+    }
+  }
+
+  async function download(request: Request, principal: JmapPrincipal, rest: string[], signal: Cancellable) {
+    const decoded = rest.map(safeDecode)
+    if (decoded.some((s) => s === null)) return problem(400, 'about:blank', 'invalid percent-encoding')
+    const [accountId, blobId, name] = decoded as (string | undefined)[]
+    const account = accountId && blobId ? await mailAccount(principal, accountId, signal) : null
+    if (!account || !blobId) return problem(404, 'about:blank', 'not found')
+    await account.view.sync(signal)
+    const blob = await resolveBlob(account, blobId, { signal })
+    if (!blob) return problem(404, 'about:blank', 'not found')
+    const accept = new URL(request.url).searchParams.get('accept') || blob.type
+    return new Response(await blob.open(signal), {
+      headers: {
+        ...downloadHeaders(accept),
+        'content-length': String(blob.size),
+        'content-disposition': disposition(name ?? 'download'),
+        'cache-control': 'private, immutable, max-age=31536000',
+        ...CORS,
+      },
+    })
+  }
+
+  /** RFC 8620 §7.3 EventSource. */
+  /**
+   * CalendarAlerts of the user's own account and of each shared account with a subscribed calendar, following
+   * the user's access.
+   */
+  async function watchAlerts(
+    alerts: CalendarAlerts,
+    principal: JmapPrincipal,
+    emit: (alert: CalendarAlert) => void,
+    log: Logger,
+  ): Promise<() => void> {
+    const stops = new Map<AccountId, () => void>()
+    let stopped = false
+    const follow = async () => {
+      const ids = (await accessible(principal))
+        .filter((a) => a.namespace === 'personal' || (a.subscribed && a.kinds.includes('calendar')))
+        .map((a) => a.account)
+      for (const [id, stop] of stops)
+        if (!ids.includes(id)) {
+          stop()
+          stops.delete(id)
+        }
+      for (const id of ids) {
+        const account = await openAccount(principal, id)
+        if (!stopped && !stops.has(id))
+          stops.set(
+            id,
+            alerts.watch(account, emit, (err) => log.warn('calendar alerts failed', err)),
+          )
+      }
+    }
+    const state = await userState(principal)
+    const first = follow()
+    let queue = first.catch(() => {})
+    const onAccess = () => {
+      queue = queue.then(follow).catch((err) => log.warn('following calendar alerts failed', err as Error))
+    }
+    // added before the first read ends: an access change meanwhile runs `follow` again, after it
+    state.onAccess.add(onAccess)
+    try {
+      await first
+    } catch (err) {
+      state.onAccess.delete(onAccess)
+      throw err
+    }
+    return () => {
+      stopped = true
+      state.onAccess.delete(onAccess)
+      for (const stop of stops.values()) stop()
+    }
+  }
+
+  /**
+   * Keeps a push channel to the credentials that opened it: the request is authenticated again when the principal's
+   * credentials change in this process, and every `recheckMs` for other processes; `end` runs once it no longer names
+   * the same principal (password changed, session revoked, account disabled).
+   */
+  function holdCredentials(
+    request: Request,
+    client: JmapClient | undefined,
+    principal: JmapPrincipal,
+    log: Logger,
+    end: () => void,
+  ): () => void {
+    let checking = false
+    const check = async () => {
+      if (checking) return
+      checking = true
+      try {
+        const again = await opts.authenticate(request, undefined, client)
+        if (again?.principalId !== principal.principalId) {
+          log.info('credentials changed: push channel closed')
+          end()
+        }
+      } finally {
+        checking = false
+      }
+    }
+    const recheck = () => void check().catch((err) => log.warn('re-checking credentials failed', err as Error))
+    const timer = setInterval(recheck, opts.recheckMs ?? 60_000)
+    timer.unref()
+    const unsubscribe =
+      opts.credentialEvents?.subscribe((id) => {
+        if (id === principal.principalId) recheck()
+      }) ?? (() => {})
+    return () => {
+      clearInterval(timer)
+      unsubscribe()
+    }
+  }
+
+  async function eventSource(
+    request: Request,
+    principal: JmapPrincipal,
+    log: Logger,
+    signal: Cancellable,
+    client: JmapClient | undefined,
+  ) {
+    const releaseSlot = acquire(pushInFlight, principal.username, MAX_PUSH_CHANNELS_PER_USER)
+    if (!releaseSlot)
+      return problem(429, 'urn:ietf:params:jmap:error:limit', 'too many concurrent push channels', {
+        limit: 'maxConcurrentPushChannels',
+      })
+    const params = new URL(request.url).searchParams
+    const types = (params.get('types') || '*').split(',')
+    const closeAfter = params.get('closeafter') === 'state'
+    const rawPing = Number(params.get('ping') ?? 0)
+    // RFC 8620 §7.3: ping is an UnsignedInt in seconds; fractional values < 1 s cannot arm tight timers
+    const ping =
+      Number.isFinite(rawPing) && rawPing >= 1 ? Math.min(Math.floor(rawPing), opts.maxPingSeconds ?? 300) : 0
+    // the client may leave at any await below: whatever setup takes after that is released at once
+    const held = [releaseSlot]
+    let open = true
+    const stop = () => {
+      open = false
+      for (const release of held.splice(0)) release()
+    }
+    const hold = (release: () => void) => {
+      if (open) held.push(release)
+      else release()
+    }
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined
+    const end = () => {
+      if (!open) return
+      stop()
+      controller?.close()
+    }
+    signal?.addEventListener('abort', end, { once: true })
+    if (signal?.aborted) end()
+    try {
+      await openAccount(principal)
+    } catch (err) {
+      stop()
+      throw err
+    }
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream<Uint8Array>({
+      start: async (c) => {
+        controller = c
+        if (!open) return c.close()
+        const write = (event: string, data: unknown) => {
+          if (open) c.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+        }
+        try {
+          hold(
+            await subscribeUser(principal, types, (changed: Changed) => {
+              write('state', { '@type': 'StateChange', changed })
+              if (closeAfter) end()
+            }),
+          )
+          if (ping > 0) {
+            const timer = setInterval(() => write('ping', { interval: ping }), ping * 1000)
+            hold(() => clearInterval(timer))
+          }
+          // draft-ietf-jmap-calendars §6.4: the CalendarAlert pseudo-type, sent as the `calendarAlert` event
+          if (alerts && (types.includes('*') || types.includes('CalendarAlert')))
+            hold(await watchAlerts(alerts, principal, (a) => write('calendarAlert', a), log))
+          hold(holdCredentials(request, client, principal, log, end))
+          channels.add(end)
+          hold(() => channels.delete(end))
+          if (open) c.enqueue(encoder.encode(': jmap push\n\n'))
+        } catch (err) {
+          stop()
+          throw err
+        }
+      },
+      cancel: stop,
+    })
+    return new Response(stream, {
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache',
+        'x-accel-buffering': 'no',
+        ...CORS,
+      },
+    })
+  }
+
+  async function handle(request: Request, signal?: Cancellable, client?: JmapClient): Promise<Response> {
+    const url = new URL(request.url)
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
+    const principal = await opts.authenticate(request, signal, client)
+    const log = requestLog(principal)
+    const session = log.context.conn_id as SessionId | undefined
+    const started = performance.now()
+    // an authenticated request is one JMAP session for metrics (sessions_total, session_duration_seconds)
+    if (principal && session) publishDiagnostic('haraka:session:start', { session, protocol: 'jmap' })
+    try {
+      if (!principal) return unauthorized()
+      const path = url.pathname
+      if (path === PATHS.wellKnown || path === `${PATHS.wellKnown}/` || path === PATHS.session) {
+        if (request.method !== 'GET') return problem(405, 'about:blank', 'GET only')
+        return json(await sessionObject(principal, await baseOf(request), signal))
+      }
+      if (path === PATHS.api || path === `${PATHS.api}/`) {
+        if (request.method !== 'POST') return problem(405, 'about:blank', 'POST only')
+        return await api(request, principal, log, signal)
+      }
+      if (path.startsWith(`${PATHS.upload}/`)) {
+        const accountId = safeDecode(path.slice(PATHS.upload.length + 1).replace(/\/$/, ''))
+        if (accountId === null) return problem(400, 'about:blank', 'invalid percent-encoding')
+        return await upload(request, principal, accountId, signal)
+      }
+      if (path.startsWith(`${PATHS.download}/`))
+        return await download(request, principal, path.slice(PATHS.download.length + 1).split('/'), signal)
+      if (path === PATHS.eventSource || path === `${PATHS.eventSource}/`)
+        return await eventSource(request, principal, log, signal, client)
+      if (path === PATHS.ws) return problem(426, 'about:blank', 'WebSocket upgrade required', {})
+      return problem(404, 'about:blank', 'not found')
+    } catch (err) {
+      if (signal?.aborted) log.debug(`${request.method} ${url.pathname} aborted`)
+      else log.error(`${request.method} ${url.pathname} failed`, err as Error)
+      return problem(500, 'about:blank', 'internal error')
+    } finally {
+      if (principal && session)
+        publishDiagnostic('haraka:session:end', {
+          session,
+          protocol: 'jmap',
+          durationMs: performance.now() - started,
+        })
+    }
+  }
+
+  /** RFC 8887 JMAP over WebSocket. */
+  async function upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, from?: JmapClient): Promise<void> {
+    const headers = new Headers()
+    for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v)
+    // the shared listener passes the client it resolved (trusted proxies); a standalone server has only the socket
+    const client = from ?? {
+      ip: req.socket.remoteAddress ?? '',
+      secure: (req.socket as { encrypted?: boolean }).encrypted === true,
+    }
+    // the scheme the browser used, so a cookie handshake's Origin can match the request's own origin
+    const own = new Request(`${client.secure ? 'https' : 'http'}://${req.headers.host ?? 'localhost'}${req.url ?? '/'}`)
+    const base = await baseOf(own)
+    const handshake = new Request(`${base}${req.url ?? '/'}`, { headers })
+    const principal = await opts.authenticate(handshake, undefined, client)
+    if (!principal) {
+      socket.end(
+        'HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="jmap", Bearer\r\nContent-Length: 0\r\n\r\n',
+      )
+      return
+    }
+    const releaseSlot = acquire(pushInFlight, principal.username, MAX_PUSH_CHANNELS_PER_USER)
+    if (!releaseSlot) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
+    const ws = upgradeWebSocket(req, socket, head, {
+      protocols: ['jmap'],
+      requireProtocol: true,
+      maxMessageBytes: limits.maxSizeRequest,
+    })
+    if (!ws) {
+      releaseSlot()
+      return
+    }
+    const log = requestLog(principal)
+    log.info('websocket open')
+    let unsubscribe: (() => void) | null = null
+    let release = () => {}
+    // messages run one at a time, so a request after WebSocketPushEnable sees the subscription in place
+    let queue: Promise<void> = Promise.resolve()
+    let gone = false
+    const end = () => ws.close(CloseCode.goingAway, 'server shutting down')
+    channels.add(end)
+    // registered before any await, so a socket that closes during setup still frees its slot
+    ws.on('close', () => {
+      gone = true
+      release()
+      releaseSlot()
+      channels.delete(end)
+      // a WebSocketPushEnable still running subscribes after this point
+      void queue.then(() => unsubscribe?.())
+      log.info('websocket closed')
+    })
+    try {
+      await openAccount(principal)
+    } catch (err) {
+      log.error('websocket setup failed', err as Error)
+      ws.close(CloseCode.internalError, 'internal error')
+      return
+    }
+    if (gone) return
+    release = holdCredentials(handshake, client, principal, log, () =>
+      ws.close(CloseCode.policyViolation, 'credentials changed'),
+    )
+    const send = (o: unknown) => ws.send(JSON.stringify(o))
+    const pushState = (states: Readonly<Record<string, TypeState>>) =>
+      createHash('sha256').update(JSON.stringify(states)).digest('hex').slice(0, 16)
+    const known = new Map<string, Readonly<Record<string, TypeState>>>()
+    ws.on('message', (text: string) => {
+      const handle = async () => {
+        let msg: Record<string, unknown>
+        try {
+          msg = JSON.parse(text)
+        } catch {
+          send({ '@type': 'RequestError', type: 'urn:ietf:params:jmap:error:notJSON', status: 400, detail: 'not JSON' })
+          return
+        }
+        const requestId = typeof msg.id === 'string' ? msg.id : undefined
+        if (msg['@type'] === 'Request') {
+          try {
+            const req = parseRequest(msg, limits, capabilities)
+            const response = await dispatch(req, {
+              methods,
+              capabilities,
+              limits,
+              principal,
+              log,
+              signal: undefined,
+              sessionState: async () => (await sessionObject(principal, base)).state,
+            })
+            send({ '@type': 'Response', ...(requestId ? { requestId } : {}), ...response })
+          } catch (err) {
+            // parseRequest throws only RequestError; dispatch reports method failures inside the response
+            const e = err as RequestError
+            send({ '@type': 'RequestError', ...(requestId ? { requestId } : {}), ...e.toJSON() })
+          }
+        } else if (msg['@type'] === 'WebSocketPushEnable') {
+          unsubscribe?.()
+          const types = Array.isArray(msg.dataTypes) ? (msg.dataTypes as string[]) : null
+          const initial = typeof msg.pushState === 'string' ? known.get(msg.pushState) : undefined
+          const all: Record<string, TypeState> = { ...(initial ?? {}) }
+          unsubscribe = await subscribeUser(
+            principal,
+            types,
+            (changed) => {
+              for (const [id, s] of Object.entries(changed)) all[id] = { ...(all[id] ?? {}), ...s }
+              const state = pushState(all)
+              if (known.size >= MAX_WS_PUSH_STATES) known.delete(known.keys().next().value as string)
+              known.set(state, structuredClone(all))
+              send({ '@type': 'StateChange', changed, pushState: state })
+            },
+            initial,
+          )
+        } else if (msg['@type'] === 'WebSocketPushDisable') {
+          unsubscribe?.()
+          unsubscribe = null
+        } else
+          send({
+            '@type': 'RequestError',
+            type: 'urn:ietf:params:jmap:error:notRequest',
+            status: 400,
+            detail: 'unknown message type',
+            ...(requestId ? { requestId } : {}),
+          })
+      }
+      queue = queue.then(handle).catch((err) => log.error('websocket message failed', err as Error))
+    })
+  }
+
+  return {
+    methods,
+    capabilities,
+    handle,
+    call,
+    session: (principal, signal) => sessionObject(principal, opts.publicUrl?.replace(/\/$/, '') ?? '', signal),
+    upgrade,
+    stats: () => ({ accounts: accounts.size, channels: channels.size }),
+    calendarNotification: async (principal, n) => recordCalendarEventNotification(await openAccount(principal), n),
+    async close() {
+      if (closed) return
+      closed = true
+      for (const end of [...channels]) end()
+      webPush.close()
+      hub.close()
+      for (const a of accounts.values()) if (a.hasMail) await a.store.close()
+      accounts.clear()
+      for (const pending of users.values()) (await pending.catch(() => null))?.stop()
+      users.clear()
+      await standalone?.close()
+    },
+  }
+}

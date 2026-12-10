@@ -1,0 +1,53 @@
+name: Postgres queue on YugabyteDB
+# Manual, before each release: the queue conformance and crash kits against YugabyteDB (packages/storage/queue-postgres).
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "YugabyteDB image"
+        default: "yugabytedb/yugabyte:latest"
+      crash-iterations:
+        description: "kill -9 iterations of the crash kit"
+        default: "20"
+
+permissions:
+  contents: read
+
+jobs:
+  yugabyte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      # Read Committed is off by default in YugabyteDB; the store needs it (SKIP LOCKED claims)
+      - name: Start YugabyteDB
+        run: >
+          docker run -d --name yb -p 127.0.0.1:5433:5433 "${{ inputs.image }}"
+          bin/yugabyted start --background=false --tserver_flags=yb_enable_read_committed_isolation=true
+      - run: >
+          node --input-type=module -e "await (await import('./conformance/store/postgres.ts'))
+          .waitForPostgres('postgres://yugabyte@127.0.0.1:5433/yugabyte', 180000)"
+      - name: Conformance and store tests
+        env:
+          HARAKA_QUEUE_PG_URL: postgres://yugabyte@127.0.0.1:5433/yugabyte
+        run: >
+          node --test --test-concurrency=1 --test-timeout=600000
+          packages/storage/queue-postgres/test/conformance.test.ts
+          packages/storage/queue-postgres/test/store.test.ts
+      - name: Crash kit
+        env:
+          HARAKA_QUEUE_PG_URL: postgres://yugabyte@127.0.0.1:5433/yugabyte
+          QUEUE_CRASH_ITERATIONS: ${{ inputs.crash-iterations }}
+        run: node --test --test-timeout=1800000 packages/storage/queue-postgres/test/crash.test.ts
+      - if: always()
+        run: docker logs yb > yugabyte.log 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yugabyte
+          path: yugabyte.log

@@ -1,0 +1,9 @@
+{
+  "name": "haraka-v4-bench-v3-baseline",
+  "private": true,
+  "description": "Pinned Haraka v3 for the v4/v3 benchmark ratios (05 §8.4). Installed here, never globally.",
+  "license": "MIT",
+  "dependencies": {
+    "Haraka": "3.4.2"
+  }
+}

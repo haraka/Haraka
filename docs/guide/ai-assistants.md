@@ -1,0 +1,83 @@
+# AI assistants (MCP)
+
+Haraka has a Model Context Protocol server at `https://<your mail host>/mcp`. An AI assistant that speaks MCP (Claude
+Desktop, Claude Code, VS Code, Cursor and others) can then search and read your mail, write drafts, file messages,
+manage events and contacts, and edit your mail filters, as you. Each assistant asks for permission once, in the
+browser, with your normal mail password (and TOTP or passkey).
+
+## Turn it on
+
+Quickstart installs have it on. Otherwise add `@haraka/mcp` to `config/services` (after `@haraka/auth` and
+`@haraka/jmap`) and write `config/mcp.ini`:
+
+```ini
+[main]
+enabled=true
+; the URL clients use, when the server sits behind a proxy
+public_url=https://mail.example.com
+```
+
+The endpoint needs HTTPS for remote clients. OAuth settings (token lifetimes, client registration) are in
+`config/auth.ini [oauth]`.
+
+## Connect an assistant
+
+Use the URL `https://mail.example.com/mcp`. The assistant opens a browser window: sign in, untick anything you do not
+want to allow, and press **Allow**.
+
+- **Claude Code**: `claude mcp add --transport http haraka https://mail.example.com/mcp`, then run `/mcp` in a session
+  and choose *Authenticate*.
+- **Claude Desktop / claude.ai**: *Settings → Connectors → Add custom connector*, URL as above. Claude connects from
+  Anthropic's servers, so the mail host must be reachable from the internet.
+- **VS Code**: add to `.vscode/mcp.json`: `{ "servers": { "haraka": { "type": "http", "url": "https://mail.example.com/mcp" } } }`.
+- **Cursor**: add to `~/.cursor/mcp.json`: `{ "mcpServers": { "haraka": { "url": "https://mail.example.com/mcp" } } }`.
+- **Any other MCP client**: give it the URL; it finds the sign-in on its own (OAuth discovery from the server's
+  401 answer, then registration and the browser sign-in). The client must support MCP's Streamable HTTP transport
+  and OAuth. For a client that wants a pre-registered client id, use dynamic registration at `/oauth/register`.
+- **MCP Inspector** (testing): `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*. The Inspector runs
+  in the browser at `http://localhost:6274`; allow that origin with `origins=http://localhost:6274` in `mcp.ini`.
+
+## What an assistant may do
+
+| Permission | Tools |
+| --- | --- |
+| Read and search your mail (`mail:read`) | search, read a message or a conversation, list folders |
+| Write drafts, move, flag and delete mail (`mail:write`) | save drafts, move/archive, mark read or flagged, move to Trash |
+| Send mail as you (`mail:send`) | send a draft or a new message |
+| Calendars (`calendar:read`, `calendar:write`) | list events, free/busy, create, change and delete events |
+| Contacts (`contacts:read`, `contacts:write`) | search, create and change contacts |
+| Mail filters (`filters:write`) | read and replace your Sieve filters; filters that forward, auto-reply, notify or reject also need `mail:send` |
+
+Sending is off unless you tick it. Without it the assistant can only save drafts for you to review and send. Clients
+that support it ask you to confirm the recipients and subject before each send.
+
+Messages from other people can contain text written to trick an assistant. Haraka marks message, event and contact
+content as untrusted in every answer, and no single tool both reads mail and sends it. Still, grant only what you need.
+What these defaults do and do not prevent: [MCP threat model](../reference/mcp-threat-model.md).
+
+## Disconnect an assistant
+
+Each connected assistant is listed at `GET /api/v1/me/oauth/grants` (webmail and admin settings show the same
+list); `DELETE /api/v1/me/oauth/grants/<id>` ends its access at once. Operators list and revoke any user's grants at
+`/api/v1/oauth/grants?principal=<id>`. Disabling an account ends all its assistants' access.
+
+## Operators
+
+An operator's assistant can also run the server: queue statistics, listing, inspecting, retrying and discarding
+queued mail, health and key counters, the DNS doctor, account list/create/disable, app-password reset, and delivery
+results by queue or transaction id. Over `/mcp` this needs the **Operate the server** (`admin`) permission, which the
+consent page offers only to accounts with the operator role.
+
+On the mail host itself, `haraka mcp` serves the same tools over stdio for local clients:
+
+```sh
+claude mcp add haraka-ops --env HARAKA_USER=admin@example.com --env HARAKA_PASSWORD=… -- haraka mcp -c /srv/haraka
+```
+
+`HARAKA_TOKEN` (a session token from `POST /auth/token`) can replace the user and password; without either, the
+http.ini admin token reaches only the queue, health and explain routes.
+
+## Limits
+
+`mcp.ini [limits]`: 60 tool calls per minute per assistant, 50 results per list, message bodies cut at 20,000
+characters. Every tool call is logged (`mcp call tool=… account=… outcome=…`).

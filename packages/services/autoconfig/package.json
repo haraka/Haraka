@@ -1,0 +1,41 @@
+{
+  "name": "@haraka/autoconfig",
+  "version": "4.0.0-dev.0",
+  "description": "Mail client autoconfiguration: Mozilla autoconfig, Autodiscover, Apple mobileconfig, MTA-STS policy",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/services/autoconfig"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "haraka": "*"
+  },
+  "devDependencies": {
+    "@haraka/onboard": "*",
+    "@types/plist": "^3.0.5",
+    "plist": "^3.1.1"
+  },
+  "files": [
+    "dist"
+  ]
+}

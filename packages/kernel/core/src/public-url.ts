@@ -1,0 +1,14 @@
+/** Whether `host` (a URL's `hostname`: lowercase, no port) is one of this server's own names. */
+export type OwnHost = (host: string) => Promise<boolean>
+
+/**
+ * The base for the absolute URLs of a response to `request` (a JMAP session's apiUrl, an MCP resource): the request's
+ * origin when its host is one of the server's own names, so a client on any of them stays on its origin (browser CSP,
+ * host-only cookies). Another Host gets `publicUrl`: a forged Host header never names the server's URLs. Without a
+ * `publicUrl` every request gets its own origin.
+ */
+export async function publicBase(request: Request, publicUrl?: string, ownHost?: OwnHost): Promise<string> {
+  const url = new URL(request.url)
+  if (!publicUrl || (await ownHost?.(url.hostname))) return url.origin
+  return publicUrl.replace(/\/$/, '')
+}

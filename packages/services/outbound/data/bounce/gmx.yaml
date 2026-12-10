@@ -1,0 +1,16 @@
+# Haraka bounce rules for GMX, WEB.DE and mail.com (1&1 Mail & Media) (MIT, part of @haraka/outbound), written from
+# their postmaster pages. A policy refusal names what it was based on: the IP, the domain or the header.
+version: 1
+pack: gmx
+description: GMX, WEB.DE and mail.com
+sources:
+  - https://postmaster.gmx.net/en/error-messages
+  - https://postmaster.web.de/en/error-messages
+
+rules:
+  - category: reputation
+    match: '(?i)Reject due to policy restrictions \((IP|domain) based\)'
+  - category: content
+    match: '(?i)Reject due to policy restrictions \(header based\)'
+  - category: dns
+    match: "(?i)Invalid DNS MX or A/AAAA resource record"

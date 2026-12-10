@@ -1,0 +1,230 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { suite } from 'haraka-suite'
+import { builtinPlugins } from '../packages/kernel/haraka/src/create-server.ts'
+import { createHookTable } from '../packages/kernel/haraka/src/hook-table.ts'
+import { v3FirstArg, v3Hooks } from '../packages/kernel/haraka/src/legacy/hooks.ts'
+import { COMMANDS, helpText } from '../tools/docs-gen/cli.ts'
+import { CONFIG_FILES } from '../packages/kernel/haraka/src/config-files.ts'
+import { bound, configReads, fieldInfo, packageOf, rowsOf, sourceFiles, sourceOf } from '../tools/docs-gen/config.ts'
+import { hookDoc, hookMaps, interfaceOf, typeArgs, v3Codes } from '../tools/docs-gen/hooks.ts'
+import { main, OUT, PAGES } from '../tools/docs-gen/index.ts'
+import { cell, code, jsdoc, slug } from '../tools/docs-gen/markdown.ts'
+import { closure, directory, readmeLine } from '../tools/docs-gen/plugins.ts'
+import { literalComments } from '../tools/docs-gen/shape-source.ts'
+import { tmpDir } from './support/tmp.ts'
+
+const root = path.resolve(import.meta.dirname, '..')
+
+for (const [file, render] of Object.entries(PAGES)) {
+  test(`docs/reference/generated/${file} is up to date (npm run docs:gen)`, async () => {
+    assert.equal(fs.readFileSync(path.join(OUT, file), 'utf8'), await render())
+  })
+}
+
+test('main writes every page', async () => {
+  const dir = path.join(tmpDir('docs-gen'), 'out')
+  assert.equal(await main(dir), 0)
+  assert.deepEqual(fs.readdirSync(dir).sort(), Object.keys(PAGES).sort())
+})
+
+test('the config reference lists every config file the source reads, and only those', () => {
+  const read = new Set([...configReads(sourceFiles()).values()].flatMap((names) => [...names]))
+  const listed = new Set(CONFIG_FILES.map((f) => f.file))
+  assert.deepEqual(
+    [...read].filter((f) => !listed.has(f) && !f.includes('${')),
+    [],
+  )
+  // an entry with only `v3` is a v3 plugin's file v4 does not read
+  for (const entry of CONFIG_FILES.filter(
+    (e) => !e.file.startsWith('<') && !read.has(e.file) && (e.shapes || e.other),
+  )) {
+    const sources = [...(entry.shapes ?? []).map(sourceOf), ...(entry.other ?? []).map((s) => s.source)]
+    assert.ok(
+      sources.some((s) => fs.readFileSync(path.join(root, s), 'utf8').includes(`'${entry.file}'`)),
+      `${entry.file} is not read, nor named in ${sources.join(', ')}`,
+    )
+  }
+})
+
+test("every built-in plugin's config file is in the config reference", async () => {
+  const listed = new Set(CONFIG_FILES.map((f) => f.file))
+  const files = (await builtinPlugins(null, undefined, [suite])).flatMap((d) => (d.config ? [d.config.file] : []))
+  assert.deepEqual(
+    files.filter((f) => !listed.has(f)),
+    [],
+  )
+})
+
+test('a key no listed shape literal defines, or a shape the source does not export, is an error', async () => {
+  const store = 'haraka-suite/config'
+  await assert.rejects(rowsOf({ file: 'store.ini', shapes: [{ module: store, name: 'storeShape' }] }), /\[?sharing/)
+  await assert.rejects(rowsOf({ file: 'x.ini', shapes: [{ module: store, name: 'nope' }] }), /exports no nope/)
+  assert.throws(() => sourceOf({ module: store, name: 'nope' }), /assigns no nope/)
+})
+
+test('reads the comments of a shape literal by key path', () => {
+  const text = `const x = 1
+/** not this */
+export const shape = schema({
+  /** The main section. */
+  main: {
+    /**
+     * Two lines,
+     * one sentence (00 §3.2.6).
+     */
+    a: 'int=1',
+    'b-c': \`string=\${x}\`,
+    "d": { type: 'int', default: 2, min: 0 }, // trailing
+    list: ['x, y', { z: 1 }],
+    ...other,
+    e: (v) => v,
+    f: { short },
+  },
+})`
+  const comments = literalComments(text, 'shape')
+  assert.equal(comments.get('main'), 'The main section.')
+  assert.equal(comments.get('main.a'), 'Two lines, one sentence.')
+  assert.equal(comments.get('main.b-c'), '')
+  assert.equal(comments.get('main.d.min'), '')
+  assert.equal(comments.get('main.e'), '')
+  assert.equal(comments.has('main.z'), false)
+  assert.throws(() => literalComments(text, 'missing'), /no object literal assigned to missing/)
+  assert.throws(() => literalComments('const shape = { a: {', 'shape'), /unterminated/)
+})
+
+test('parses the field forms of the config DSL', () => {
+  assert.deepEqual(fieldInfo('int=5'), { type: 'int', optional: false, default: '5' })
+  assert.deepEqual(fieldInfo('secret?'), { type: 'secret', optional: true })
+  assert.deepEqual(fieldInfo('enum:a|b=a'), { type: 'enum:a|b', optional: false, default: 'a' })
+  assert.deepEqual(fieldInfo({ type: 'int', default: 3, min: 1, env: 'X', restart: true }), {
+    type: 'int',
+    optional: false,
+    default: '3',
+    min: 1,
+    env: 'X',
+    restart: true,
+  })
+  assert.deepEqual(fieldInfo({ type: 'bool', optional: true }), { type: 'bool', optional: true })
+})
+
+test('writes bounds in the unit of the config file', () => {
+  assert.deepEqual(
+    [
+      bound('duration', 1_800_000),
+      bound('duration', 1500),
+      bound('duration', 0),
+      bound('bytes', 8192),
+      bound('bytes', 4096 + 1),
+    ],
+    ['30m', '1500ms', '0', '8KB', '4097'],
+  )
+  assert.equal(bound('int', 100), '100')
+})
+
+test('names the package of a source file', () => {
+  assert.equal(packageOf('packages/kernel/haraka/src/config.ts'), 'haraka')
+  assert.throws(() => packageOf('/nowhere/x.ts'), /is in no package/)
+})
+
+test('the hook maps and the hook table name the same hooks, and v3 hooks are among them', () => {
+  const table = createHookTable(() => undefined as never, suite.hooks)
+  const mapped = hookMaps('SuiteHooks').flatMap((m) => m.hooks.map((h) => h.name))
+  assert.deepEqual([...mapped].sort(), Object.keys(table).sort())
+  assert.deepEqual(
+    Object.keys(v3Hooks(new WeakMap())).filter((h) => !mapped.includes(h)),
+    [],
+  )
+})
+
+test('reads interface members and the type arguments of a hook spec', () => {
+  const text = `export interface Hooks<B extends X = X> {
+  /** Doc. */
+  a: DecideSpec<Ctx, [x: Map<string, number>], 'accept'>
+  b?: TransformSpec<
+    Ctx,
+    (v: string) => string
+  >
+  c: ProvideSpec<Ctx, [], string>
+}
+export interface Both extends Hooks<Y>, Other {}`
+  const { members } = interfaceOf(text, 'Hooks')
+  assert.deepEqual(
+    members.map((m) => [m.name, m.doc]),
+    [
+      ['a', 'Doc.'],
+      ['b', ''],
+      ['c', ''],
+    ],
+  )
+  assert.deepEqual(interfaceOf(text, 'Both').extends, ['Hooks', 'Other'])
+  assert.deepEqual(typeArgs(members[0]?.type as string).args, ['Ctx', '[x: Map<string, number>]', "'accept'"])
+  assert.deepEqual(hookDoc(members[1] as never), {
+    name: 'b',
+    kind: 'transform',
+    context: 'Ctx',
+    args: '',
+    value: '(v: string) => string',
+    doc: '',
+  })
+  assert.equal(hookDoc(members[2] as never).value, 'string')
+  assert.throws(() => interfaceOf(text, 'Missing'), /no interface Missing/)
+})
+
+test('v3 codes follow the hook: the generic mapping where it may decide, its own answer elsewhere', () => {
+  const v3 = v3Hooks(new WeakMap())
+  assert.deepEqual(v3Codes('queue_ok', v3.queue_ok as never, []), [])
+  assert.deepEqual(v3Codes('send_email', v3.send_email as never, []), ['`DELAY` → tempfail 451'])
+  assert.ok(v3Codes('get_mx', v3.get_mx as never, []).includes('`OK` → the value'))
+})
+
+test('a v3 hook whose params are neither the first argument nor none needs a doc', async () => {
+  const { hooksPage } = await import('../tools/docs-gen/hooks.ts')
+  const v3 = v3Hooks(new WeakMap())
+  assert.equal(v3.helo?.params, v3FirstArg)
+  assert.ok(Object.values(v3).every((s) => s.params === v3FirstArg || s.doc !== undefined || s.params.length === 0))
+  assert.match(await hooksPage(), /### rcpt\n/)
+})
+
+test('a CLI command that fails its help text is an error', async () => {
+  assert.ok(COMMANDS.includes('store'))
+  await assert.rejects(helpText(['frobnicate']), /haraka frobnicate exited 2/)
+})
+
+test('finds the README line of a plugin: a list item or a table row', () => {
+  const readme = [
+    '- `spf` check (`mail`): SPF on MAIL FROM. More text.',
+    '- `junk` policy: rules; then more',
+    '  on a continuation line.',
+    '',
+    '| `queue/lmtp` | `lmtp.ini` | queues mail for LMTP |',
+    '| `tls`, `xclient` | none | log where it lives now |',
+  ].join('\n')
+  assert.equal(readmeLine(readme, 'spf'), 'SPF on MAIL FROM')
+  assert.equal(readmeLine(readme, 'junk'), 'rules')
+  assert.equal(readmeLine(readme, 'queue/lmtp'), 'queues mail for LMTP')
+  assert.equal(readmeLine(readme, 'xclient'), 'log where it lives now')
+  assert.equal(readmeLine(readme, 'dmarc'), undefined)
+})
+
+test('the plugin directory: every built-in plugin with its package, and the scope of each package', async () => {
+  const { plugins, packages } = await directory()
+  const byName = new Map(plugins.map((p) => [p.name, p]))
+  assert.equal(byName.get('spf')?.package, '@haraka/mailauth')
+  assert.equal(byName.get('tls')?.package, '@haraka/plugin-bundled')
+  assert.equal(byName.get('imip')?.scope, 'suite')
+  const scopes = new Map(packages.map((p) => [p.name, p.scope]))
+  assert.equal(scopes.get('@haraka/smtp'), 'mta')
+  assert.equal(scopes.get('@haraka/imap'), 'suite')
+  assert.deepEqual(closure('nope', new Map()), new Set())
+})
+
+test('markdown helpers', () => {
+  assert.equal(cell('a | b\n  c'), 'a \\| b c')
+  assert.equal(code('a`b'), '`` a`b ``')
+  assert.equal(slug('`smtp.ini`'), 'smtpini')
+  assert.equal(jsdoc('*\n * One (decisions-needed #2).\n '), 'One.')
+  assert.equal(jsdoc('06 M16: A (RFC 1, 06 M16) (06 M16: b).'), 'A (RFC 1) (b).')
+})

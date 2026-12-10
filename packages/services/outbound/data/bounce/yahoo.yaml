@@ -1,0 +1,18 @@
+# Haraka bounce rules for Yahoo and AOL (MIT, part of @haraka/outbound), written from Yahoo Sender Hub's list of SMTP
+# errors. Yahoo puts its own reason code in brackets: TS (deferred: complaints, volume, reputation), BL (blocklists),
+# PH (content: phishing, malware, bad links).
+version: 1
+pack: yahoo
+description: Yahoo and AOL
+sources:
+  - https://senders.yahooinc.com/smtp-error-codes/
+
+rules:
+  - category: reputation
+    match: '\[(TSS?\d\d|BL\d\d)\]'
+  - category: spam
+    match: '\[PH\d\d\]'
+  - category: rate_limit
+    match: "(?i)Max message per connection reached"
+  - category: invalid_recipient
+    match: '(?i)(dd This user doesn.t have a \S+ account|dd \S+ is no longer valid)'

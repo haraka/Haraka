@@ -1,0 +1,136 @@
+# Haraka shaping baseline (MIT, part of @haraka/outbound). Written from the providers' public sender guidelines;
+# it applies only with outbound.ini [shaping] enabled = true. config/shaping.json and config/shaping.yaml are merged
+# over it: limits key by key, automation rules appended; `replace_base: true` on an entry drops this one.
+#
+# Limits are per (egress source, site); regexes are re2js syntax and match "<code> <enhanced> <text>" of a reply;
+# a category is the reply's bounce category (data/bounce/).
+version: 1
+
+default:
+  max_connections: 10
+  max_deliveries_per_connection: 100
+  automation:
+    # a reputation block (a blocklist listing, a provider's own block list) is the source's problem at every site:
+    # take it out of rotation for a while
+    - category: reputation
+      threshold: 3
+      window: 1h
+      action: suspend_source
+      duration: 1h
+
+sites:
+  google:
+    # Gmail and Google Workspace share these MX hosts (aspmx.l.google.com, gmail-smtp-in.l.google.com, smtp.google.com)
+    mx_suffix: [.google.com, .googlemail.com]
+    max_connections: 20
+    max_deliveries_per_connection: 50
+    automation:
+      # https://support.google.com/mail/answer/3726730: 4.7.28 is Gmail's rate limit for a sending IP
+      - match: '^421 4\.7\.28 '
+        threshold: 3
+        window: 10m
+        action: throttle
+        max_connections: 2
+        max_message_rate: 30/min
+        duration: 30m
+      - match: "(?i)low reputation of the sending (ip|domain)"
+        threshold: 3
+        window: 1h
+        action: suspend
+        duration: 1h
+
+  microsoft:
+    # Microsoft 365 (Exchange Online Protection), including the DANE-enabled mx.microsoft hosts
+    mx_suffix: [.mail.protection.outlook.com, .mx.microsoft]
+    max_connections: 10
+    max_deliveries_per_connection: 50
+    automation: &microsoft # https://learn.microsoft.com/exchange/mail-flow-best-practices/non-delivery-reports-in-exchange-online
+      - match: '4\.7\.650 '
+        threshold: 2
+        window: 1h
+        action: throttle
+        max_connections: 1
+        max_message_rate: 1/min
+        duration: 1h
+      - match: '4\.7\.[56]\d\d '
+        threshold: 5
+        window: 1h
+        action: suspend
+        duration: 30m
+      - match: '5\.7\.606 |banned sending IP'
+        threshold: 2
+        window: 1h
+        action: suspend_source
+        duration: 6h
+
+  outlook:
+    # Outlook.com and Hotmail: a separate edge from Microsoft 365
+    mx_suffix: [.olc.protection.outlook.com]
+    max_connections: 10
+    max_deliveries_per_connection: 50
+    automation: *microsoft
+
+  yahoo:
+    # Yahoo and AOL: https://senders.yahooinc.com/smtp-error-codes/
+    mx_suffix: [.yahoodns.net]
+    max_connections: 10
+    max_deliveries_per_connection: 20
+    automation:
+      - match: '\[(TSS?|IPTS)0\d\]'
+        threshold: 3
+        window: 1h
+        action: suspend
+        duration: 1h
+      - match: '\[BL\d+\]'
+        threshold: 3
+        window: 1h
+        action: suspend_source
+        duration: 2h
+
+  apple:
+    # iCloud, me.com, mac.com: https://support.apple.com/en-us/102322
+    mx_suffix: [.icloud.com]
+    max_connections: 10
+    max_deliveries_per_connection: 10
+    automation:
+      - match: '^4\d\d .*(?i)(try again later|temporarily deferred)'
+        threshold: 5
+        window: 1h
+        action: suspend
+        duration: 15m
+
+  fastmail:
+    mx_suffix: [.messagingengine.com]
+    max_connections: 5
+    max_deliveries_per_connection: 50
+    automation:
+      - match: '^4\d\d .*(?i)(rate limit|too many)'
+        threshold: 3
+        window: 1h
+        action: throttle
+        max_message_rate: 10/min
+        duration: 30m
+
+  proofpoint:
+    # Proofpoint Essentials and Enterprise gateways; each customer runs its own policy behind them
+    mx_suffix: [.pphosted.com, .ppe-hosted.com]
+    max_connections: 5
+    max_deliveries_per_connection: 50
+    automation:
+      - match: '^4\d\d .*(?i)(rate limit|too many|try again later)'
+        threshold: 5
+        window: 1h
+        action: throttle
+        max_connections: 2
+        duration: 30m
+
+  mimecast:
+    mx_suffix: [.mimecast.com, .mimecast.co.za, .mimecast-offshore.com]
+    max_connections: 10
+    max_deliveries_per_connection: 100
+    automation:
+      - match: "Internal resource temporarily unavailable"
+        threshold: 3
+        window: 1h
+        action: suspend
+        duration: 30m

@@ -1,0 +1,2 @@
+{"@type":"create","object":"Certificate","value":{"bench-cert":{"certificate":{"@type":"File","filePath":"/etc/stalwart-tls/cert.pem"},"privateKey":{"@type":"File","filePath":"/etc/stalwart-tls/key.pem"}}}}
+{"@type":"update","object":"SystemSettings","value":{"defaultCertificateId":"#bench-cert"}}

@@ -1,0 +1,90 @@
+[
+  {
+    "command": "CAPABILITY",
+    "reason": "each server advertises its own extension set (RFC 9051 6.1.1); the replay compares behaviour, not capability lists"
+  },
+  {
+    "command": "NAMESPACE",
+    "reason": "we offer the Other Users and Shared Folders namespaces for shared mailboxes (RFC 2342 5); the reference Dovecot config has none"
+  },
+  {
+    "command": "LIST \"\" \"%\" RETURN (SPECIAL-USE)",
+    "reason": "we return \\HasNoChildren without RETURN (CHILDREN); RFC 5258 4 lets a server send child attributes unrequested"
+  },
+  {
+    "command": "LIST (SPECIAL-USE) \"\" \"*\"",
+    "reason": "same as above: unrequested \\HasNoChildren is allowed (RFC 5258 4)"
+  },
+  {
+    "command": "SELECT INBOX",
+    "reason": "we always send HIGHESTMODSEQ (RFC 7162 3.1.2.1 allows it before CONDSTORE is enabled) and MAILBOXID (RFC 8474 4.1: MUST with OBJECTID, which Dovecot does not advertise)"
+  },
+  {
+    "command": "EXAMINE Archive",
+    "reason": "HIGHESTMODSEQ and MAILBOXID always sent, as for SELECT INBOX"
+  },
+  {
+    "command": "SELECT INBOX (CONDSTORE)",
+    "reason": "MAILBOXID response code (RFC 8474 4.1); Dovecot has no OBJECTID"
+  },
+  {
+    "command": "FETCH 1:* ENVELOPE",
+    "reason": "quoted string vs literal for the same subject text (RFC 9051 4.3: either form is a string); Dovecot sends literals for some short subjects, we send one for a 1212-byte subject"
+  },
+  {
+    "command": "SEARCH SENTBEFORE 1-Jan-2010",
+    "reason": "a message without a Date: header: we use INTERNALDATE as its sent date (RFC 5256 2.2), Dovecot treats it as earlier than any date; RFC 9051 6.4.4 does not define the missing-header case"
+  },
+  {
+    "command": "SEARCH SENTSINCE 1-Jan-2010",
+    "reason": "the same missing-Date: messages, the other side of SENTBEFORE"
+  },
+  {
+    "command": "SEARCH OR SUBJECT a SUBJECT b",
+    "reason": "Dovecot matches 'a' in the decoded subject 'äöü' because its i;unicode-casemap comparator strips diacritics (RFC 5051, I18NLEVEL=1); the comparator is the server's choice (RFC 9051 6.4.4, RFC 5255)"
+  },
+  {
+    "command": "STORE 1:3 +FLAGS (\\Seen $Keyword1)",
+    "reason": "a new keyword: we also send the updated PERMANENTFLAGS, allowed with the FLAGS update (RFC 9051 7.1, 7.3.5)"
+  },
+  {
+    "command": "UID MOVE 4 Trash",
+    "reason": "Dovecot sends '* N RECENT' after the expunge; RFC 3501 7.3.2 does not require an update when the count drops, and IMAP4rev2 has no RECENT"
+  },
+  {
+    "command": "EXPUNGE",
+    "reason": "the same RECENT update as UID MOVE"
+  },
+  {
+    "command": "CREATE Projects",
+    "reason": "CREATE Projects/2026 created the superior name Projects as a mailbox (RFC 9051 6.3.4: SHOULD create superior names), so CREATE Projects is NO [ALREADYEXISTS]; Dovecot keeps it implicit"
+  },
+  {
+    "command": "LIST \"\" \"*\"",
+    "reason": "\\Marked is optional (RFC 3501 7.2.2, RFC 9051 7.3.1); Dovecot marks mailboxes that received messages"
+  },
+  {
+    "command": "LSUB \"\" \"*\"",
+    "reason": "LSUB attributes: Dovecot echoes special-use; INBOX is subscribed by default here, not in the reference config"
+  },
+  {
+    "command": "LIST (SUBSCRIBED) \"\" \"*\"",
+    "reason": "\\HasNoChildren unrequested (RFC 5258 4), \\Marked optional, INBOX subscribed by default"
+  },
+  {
+    "command": "DELETE Work",
+    "reason": "a mailbox with inferiors: RFC 9051 6.3.5 lets the server refuse (we) or delete its messages and leave \\Noselect (Dovecot); the second DELETE Work then succeeds for us and is NONEXISTENT for Dovecot"
+  },
+  {
+    "command": "LIST \"\" \"Work*\"",
+    "reason": "follows from DELETE Work: Work stays a selectable mailbox for us, \\Noselect for Dovecot"
+  },
+  {
+    "command": "STORE 1 +FLAGS (\\Seen)",
+    "reason": "STORE in an EXAMINEd mailbox: we answer NO [READ-ONLY] (RFC 9051 6.3.3: no permanent changes), Dovecot answers OK and stores nothing"
+  },
+  {
+    "command": "SELECT Nonexistent",
+    "reason": "a failed SELECT closes the selected mailbox; the CLOSED response code is required only after ENABLE QRESYNC (RFC 7162 3.2.11) or IMAP4rev2 (RFC 9051 7.1); this IMAP4rev1 session enabled neither, and we send it only then"
+  }
+]

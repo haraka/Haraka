@@ -1,0 +1,54 @@
+{
+  "name": "@haraka/webmail",
+  "version": "4.0.0-dev.0",
+  "description": "JMAP webmail single-page app and the service that serves it",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/services/webmail"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./sanitise": "./src/sanitise.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts",
+    "build:ui": "node src/build.ts",
+    "typecheck:ui": "tsc -p tsconfig.json",
+    "e2e": "node src/build.ts && playwright test -c e2e/playwright.config.ts",
+    "dev": "node src/build.ts && node test/support/dev-server.ts --port 26080",
+    "e2e:suite": "node src/build.ts && playwright test -c e2e/suite/playwright.config.ts",
+    "e2e:filters": "node src/build.ts && playwright test -c e2e/filters/playwright.config.ts",
+    "shots": "node src/build.ts && playwright test -c e2e/shots/playwright.config.ts"
+  },
+  "dependencies": {
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "asn1js": "^4.1.0",
+    "dompurify": "^3.5.0",
+    "haraka": "*",
+    "pkijs": "^4.0.1",
+    "preact": "^11.2.0"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "@playwright/test": "1.62.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.0.1"
+  },
+  "files": [
+    "dist",
+    "ui-dist"
+  ]
+}

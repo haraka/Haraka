@@ -1,0 +1,19 @@
+From: MAILER-DAEMON@receiver.example
+To: news@sender.example
+Subject: Undelivered Mail
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type=delivery-status; boundary="d"
+
+--d
+Content-Type: text/plain
+
+Delivery failed.
+--d
+Content-Type: message/delivery-status
+
+Reporting-MTA: dns; receiver.example
+
+Final-Recipient: rfc822; jane@receiver.example
+Action: failed
+Status: 5.1.1
+--d--

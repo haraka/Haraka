@@ -1,0 +1,40 @@
+{
+  "name": "@haraka/shaping-cluster",
+  "version": "4.0.0-dev.0",
+  "description": "Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/services/shaping-cluster"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/core": "*",
+    "@haraka/outbound": "*",
+    "@haraka/redis": "*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "@types/pg": "^8.23.1"
+  },
+  "files": [
+    "dist"
+  ]
+}

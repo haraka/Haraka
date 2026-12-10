@@ -1,0 +1,1255 @@
+# Bounce classification corpus: reply lines with the category the shipped packs must give and the pack whose rule
+# decides (`none`: no rule; the reply class decides). test/bounce-corpus.test.ts also fails when a shipped rule
+# decides no line here, so each rule has its evidence.
+#
+# Sources: the Gmail lines are quoted from Google's "Gmail SMTP errors and codes"
+# (https://support.google.com/a/answer/3726730, CC BY 4.0); the Exchange Online lines follow Microsoft's NDR reference
+# for Exchange Online; the other provider lines are replies as providers send them, as collected by the public
+# SMTP Field Manual (https://smtpfieldmanual.com) and the providers' postmaster pages. Addresses are replaced by
+# documentation ones (192.0.2.0/24, example.com).
+
+# --- Gmail and Google Workspace: every documented reply
+- {
+    reply: "450 4.2.1 The user you are trying to contact is receiving email too quickly. Please resend your message at a later time. If the user is able to receive email at that time, your message will be delivered. For more information, go to Limits for sending & getting email .",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "450 4.2.1 The user you are trying to contact is receiving email at a rate that prevents additional messages from being delivered. Please resend your message at a later time. If the user is able to receive email at that time, your message will be delivered. For more information, go to Limits for sending & getting email .",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "450 4.2.1 Peak SMTP relay limit exceeded for this customer. This is a temporary error. For more information on SMTP relay limits, contact your administrator or go to SMTP relay service error messages .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "452 4.2.2 The recipient's inbox is out of storage space. Please direct the recipient to Manage files in your Google Drive storage .",
+    category: mailbox_full,
+    pack: general,
+  }
+- {
+    reply: "451 4.3.0 Email server has temporarily rejected this message. Go to About SMTP error messages for more information.",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "451 4.3.0 Multiple destination domains per transaction is unsupported. Please try again. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "421 4.3.0 Temporary System Problem. Try again later. For more information, go to About SMTP error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "451 4.4.2 Timeout - closing connection. For more information, go to About SMTP error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "421 4.4.5 Server busy, try again later. For more information, go to About SMTP error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "451 4.5.0 SMTP protocol violation. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "452 4.5.3 Domain policy size per transaction exceeded, please try this recipient in a separate transaction. For more information, go to Message bounced due to a policy rule .",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "452 4.5.3 Your message has too many recipients. For more information regarding Google's sending limits, go to Limits for sending & getting email .",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "421 4.7.0 Connection expired, try reconnecting. For more information, go to About SMTP error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "421 4.7.0 IP not in whitelist for RCPT domain, closing connection. For more information, go to Allowlists, denylists, and approved senders .",
+    category: policy,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.0 Try again later, closing connection. ( command ) For more information, go to About SMTP error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "421 4.7.0 The IP address sending this message does not have a PTR record, or the corresponding forward DNS entry does not point to the sending IP. To protect our users from spam, email sent from your IP address has been temporarily rate limited. For more information, go to Email sender guidelines .",
+    category: dns,
+    pack: gmail,
+  }
+- {
+    reply: "454 4.7.0 Too many sign-in attempts, try again later. For details, go to SMTP relay service error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "454 4.7.0 Cannot sign in due to a temporary system problem. Try again later. For details, go to SMTP relay service error messages .",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "421 4.7.0 TLS required for RCPT domain, closing connection. For more information, go to Email encryption in transit .",
+    category: policy,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.0 This message is suspicious due to the very low reputation of the sending IP address. To protect our users from spam, email sent from your IP address has been temporarily rate limited. For more information, go to Why has Gmail blocked my messages? .",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.0 This message is suspicious due to the very low reputation of the sending domain. To best protect our users from spam, the message has been blocked. For more information, go to Why has Gmail blocked my messages? .",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.0 This message is suspicious due to the nature of the content or the links within. To best protect our users from spam, the message has been blocked. For more information, go to Why has Gmail blocked my messages? .",
+    category: spam,
+    pack: gmail,
+  }
+- {
+    reply: "451 4.7.23 192.0.2.1 The sending IP address for this message doesn't have a PTR record, or the PTR record's forward DNS entry doesn't match the sending IP address. To protect users from spam, your email has been temporarily rate limited. To learn more about IP address requirements for sending to Gmail, visit the IP addresses section of our sender guidelines. To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: dns,
+    pack: gmail,
+  }
+- {
+    reply: "451 4.7.24 The SPF record of the sending domain has one or more suspicious entries. To protect our users from spam, email sent from your IP address has been temporarily rate limited. For more information, go to Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "451 4.7.26 Unauthenticated email from example.com is not accepted due to domain's DMARC policy, but temporary DNS failures prevent authentication. Please contact the administrator of example.com domain if this was a legitimate email. To learn about the DMARC initiative, go to Control unauthenticated mail from your domain .",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "421 4.7.26 This email has been rate limited because it is unauthenticated. Gmail requires all senders to authenticate with either SPF or DKIM. Authentication results: DKIM = did not pass SPF example.com with ip: 192.0.2.1 = did not pass. To resolve this issue, go to Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.27 Your email has been rate limited because SPF authentication didn't pass for this message. Gmail requires all bulk email senders to authenticate their email with SPF. Authentication results: SPF example.com with IP address: 192.0.2.1 = Did not pass. To set up SPF for your sending domains, visit Set up SPF . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual rate of email. To protect our users from spam, email has been temporarily rate limited. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual rate of email originating from your IP address 192.0.2.1 . To protect our users from spam, email sent from your IP address has been temporarily rate limited. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual rate of unsolicited email originating from your IP Netblock 192.0.2.1 . To protect our users from spam, email sent from your IP Netblock has been temporarily rate limited. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual rate of unsolicited email originating from your DKIM domain example.com . To protect our users from spam, email sent from your domain has been temporarily rate limited. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual rate of unsolicited email originating from your SPF domain example.com . To protect our users from spam, email sent from your domain has been temporarily rate limited. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual rate of unsolicited email containing one of your URL domains. To protect our users from spam, email with the URL has been temporarily rate limited. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected an unusual amount of unsolicited email originating from your IP address. To protect our users from spam, email sent from your IP address has been temporarily blocked. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.28 Gmail has detected this sender exceeded the quota for sending messages that have the same Message-ID:. To best protect our users, the message has been temporarily rejected. For more information, go to Why has Gmail blocked my messages? .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.29 Your email has been rate limited because you're not using a TLS connection. Gmail requires all bulk email senders to use TLS/SSL for SMTP connections. To set up TLS for email, visit TLS & SSL connections . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: policy,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.30 Your email has been rate limited because DKIM authentication didn't pass for this message. Gmail requires all email bulk senders to authenticate their email with DKIM. Authentication results: DKIM = Did not pass. To set up DKIM for your sending domains, visit Set up DKIM . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.40 Your email has been rate limited because the sending domain doesn't have a DMARC record, or the DMARC record doesn't specify a DMARC policy. Gmail requires all bulk email senders to add a DMARC record to their sending domain. See Set up DMARC . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.32 Your email has been rate limited because the From: header (RFC5322) in this message isn't aligned with either the authenticated SPF or DKIM organizational domain. Learn more about DMARC alignment . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "421 5.7.32 Your email was blocked because the From: header (RFC5322) in this message isn't aligned with either the authenticated SPF or DKIM organizational domain. Learn more about DMARC alignment . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.1.1 The email account that you tried to reach does not exist. Please double-check the recipient's email address for typos or unnecessary spaces. For more information, go to Fix bounced or rejected emails .",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "553 5.1.2 We weren't able to find the recipient domain. Please check for any spelling errors and make sure you didn't enter any spaces, periods, or other punctuation after the recipient's email address. For more information, go to Fix bounced or rejected emails .",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "553 5.1.3 The recipient address address is not a valid RFC 5321 address. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "553 5.1.7 The sender address address is not a valid RFC 5321 address. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.2.1 The email account that you tried to reach is inactive. For more information, go to https://support.google.com/mail/?p=DisabledUser",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 5.2.1 The user you are trying to contact is receiving email at a rate that prevents additional messages from being delivered. For more information, go to Limits for sending & getting email .",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "552 5.2.2 The recipient's inbox is out of storage space and inactive. Please direct the recipient to Manage files in your Google Drive storage .",
+    category: mailbox_full,
+    pack: general,
+  }
+- {
+    reply: "552 5.3.4 Your message exceeded Google's message size limits. To view our message size guidelines, go to Send attachments with your Gmail message .",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "552 5.3.4 The number of attachments ( num-attachments ) exceeds Google's limit of limit attachments. To view our attachment size guidelines, go to Gmail receiving limits in Google Workspace .",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "552 5.3.4 The size of your message ( size bytes) exceeded Google's message size limits of limit bytes. To view our message size guidelines, go to Gmail receiving limits in Google Workspace .",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "552 5.3.4 Your message exceeded Google's message header size limits. To view our header size guidelines, go to Gmail message header limits .",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "552 5.3.4 Your message exceeded Google's message header size limits. Messages must not exceed limit total header bytes or limit header fields. To view our header size guidelines, go to Gmail message header limits .",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "552 5.3.4 The size of the header name header value ( size bytes) exceeds Google's limit of limit bytes per individual header size. To view our header size guidelines, go to Gmail message header limits .",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "552 5.3.4 The size of one of the header values ( size bytes) exceeds Google's limit of limit bytes per individual header size. To view our header size guidelines, go to Gmail message header limits .",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "552 5.3.4 The size of a header name ( size bytes) exceeds Google's header name limit of limit bytes. To view our header size guidelines, go to Gmail message header limits .",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "552 5.3.4 Your message has a Subject: header that exceeds Google's message header size limits. To view our header size guidelines, go to Gmail message header limits .",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "550 5.4.5 Daily user sending limit exceeded. For more information on Gmail sending limits, go to Gmail sending limits.",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.4.5 Daily SMTP relay limit exceeded for user. For more information on SMTP relay sending limits, contact your administrator or go to SMTP relay service error messages .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "554 5.4.6 Message exceeded 50 hops, this may show a mail loop. For details, go to SMTP relay service error messages .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "503 5.5.1 Bad sequence of commands. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "502 5.5.1 Unimplemented command. For more information, go to About SMTP error messages .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "502 5.5.1 Unrecognized command. For more information, go to About SMTP error messages .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "502 5.5.1 Too many unrecognized commands, goodbye. For more information, go to About SMTP error messages .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "503 5.5.1 No DATA after BDAT. An email transaction protocol command was issued out of sequence. For more information, go to About SMTP error messages and review RFC 3030 specifications.",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "503 5.5.1 EHLO/HELO first. An email transaction protocol command was issued out of sequence. For more information, go to HELO/EHLO email error .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "503 5.5.1 An email transaction protocol command was issued out of sequence. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "503 5.5.1 RCPT first. An email transaction protocol command was issued out of sequence. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "501 5.5.2 Syntax error, cannot decode response. For more information, go to About SMTP error messages .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "555 5.5.2 Syntax error. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "555 5.5.2 Syntax error, goodbye. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "550 5.5.3 Too many recipients for this sender. For more information, go to About SMTP error messages and review RFC 5321 specifications.",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "501 5.5.4 HELO/EHLO argument argument invalid closing connection. For more information, go to HELO/EHLO email error .",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "501 5.5.4 Empty HELO/EHLO argument not allowed, closing connection. For more information, go to HELO/EHLO email error .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "554 5.6.0 Email message is malformed. Not accepted. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "552 5.7.0 This message was blocked because its content presents a potential security issue. To review our message content and attachment content guidelines, go to File types blocked in Gmail .",
+    category: virus,
+    pack: gmail,
+  }
+- {
+    reply: "503 5.7.0 No identity changes permitted. For more information, go to About SMTP error messages .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.0 Email relay denied 192.0.2.1 . Invalid credentials for relay for one of the domains in: example.com (as obtained from HELO and (E)MAIL FROM). Email is being sent from a domain or IP address which isn't registered in your Workspace account. Please login to your Workspace account and verify that your sending device IP address has been registered within the Workspace SMTP Relay Settings. For more information, go to SMTP relay service error messages .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.0 Email relay denied 192.0.2.1 . The sending email account has been temporarily suspended due to abuse. For more information, go to SMTP relay spam policy in Gmail .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.0 Email sending denied. For more information, go to SMTP relay service error messages .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "554 5.7.0 Too many unauthenticated commands. For more information, go to About SMTP error messages .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "530 5.7.0 Authentication required. For more information, go to Can't sign in to your Google Account .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "530 5.7.0 Must issue a STARTTLS command first. For more information, go to About SMTP error messages and review RFC 3207 specifications.",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "552 5.7.0 This message was blocked because its content presents a potential security issue. To review our message and attachment content guidelines, go to File types blocked in Gmail .",
+    category: virus,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 The user or domain that you are sending to (or from) has a policy that prohibits the email that you sent. Contact your domain administrator for assistance. For more information, go to Sorry, a policy is in place that prevents your message from being sent .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 Invalid credentials for relay 192.0.2.1 . The IP address you've registered in your Workspace SMTP Relay service doesn't match the domain of the account this email is being sent from. If you are trying to relay email from a domain that isn't registered under your Workspace account or has empty envelope-from:, you must configure your email server either to use SMTP AUTH to identify the sending domain or to present one of your domain names in the HELO or EHLO command. For more information, go to SMTP relay service error messages .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 This message is likely unsolicited email. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Why has Gmail blocked my messages?",
+    category: spam,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message does not meet IPv6 sending guidelines regarding PTR records and authentication. For more information, go to Email sender guidelines .",
+    category: dns,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is likely suspicious due to the very low reputation of the sending IP address. To best protect our users from spam, the message has been blocked. For more information, go to Why has Gmail blocked my messages?",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is likely suspicious due to the very low reputation of the sending domain. To best protect our users from spam, the message has been blocked. For more information, go to Why has Gmail blocked my messages?",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 Messages missing a valid address in the From: header, or having no From: header, are not accepted. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 Messages missing a valid Message-ID: header are not accepted. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 Messages with multiple addresses in the From: header are not accepted. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 The message contains a unicode character in a disallowed header. To review our message and header content guidelines, go to File types blocked in Gmail .",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is not RFC 5322 compliant because it has duplicate headers. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is not RFC 5322 compliant because the From: header is missing. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is not RFC 5322 compliant because it has multiple From: headers. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is not RFC 5322 compliant because the From: header has a non-compliant domain name. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This email has been rate limited. For more information, go to Limits for sending & getting email .",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 The IP you're using to send email is not authorized to send email directly to our servers. Use the SMTP relay at your service provider instead. For more information, go to 'The IP you're using to send email is not authorized...' .",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 Daily SMTP relay sending limit exceeded for this customer. For more information on SMTP relay sending limits, contact your administrator or visit SMTP relay service error messages .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 Encoded-word syntax is not permitted in message header header-name . To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is not RFC 5322 compliant. There are multiple header-name headers. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 This message is not RFC 5322 compliant. There is a malformed header- name header. To reduce the amount of spam sent to Gmail, this message has been blocked. For more information, go to Email sender guidelines and review RFC 5322 specifications.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "523 5.7.10 SMTP protocol violation, no commands allowed to pipeline after STARTTLS. For more information, go to About SMTP error messages and review RFC 3207 specifications.",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "501 5.7.11 Syntax error (no parameters allowed). For more information, go to About SMTP error messages and review RFC 3207 specifications.",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "534 5.7.14 Please log in through your web browser and then try again. For more information, go to Can't sign in to your Google Account .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.24 The SPF record of the sending domain has one or more suspicious entries. For more information, go to Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.25 This message was blocked because the sending IP address doesn't have a PTR record, or the forwarding DNS entry doesn't reference the sending IP address. Gmail requires that sending IP addresses have a PTR record. Learn more about requirements for sending IP addresses . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: dns,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.26 This email has been blocked because the sender is unauthenticated. Gmail requires all senders to authenticate with either SPF or DKIM. Authentication results: DKIM = did not pass SPF [ example.com ] with ip: [ 192.0.2.1 ] = did not pass. For instructions on setting up authentication, go to Email sender guidelines .",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.26 The (E)MAIL FROM domain [ example.com ] has an SPF record with a hard fail policy (-all) but it fails to pass SPF checks with the ip: [ 192.0.2.1 ]. To best protect our users from spam and phishing, the message has been blocked. For more information, go to Email sender guidelines .",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.26 Unauthenticated email from example.com is not accepted due to domain's DMARC policy. Contact the administrator of example.com domain if this was legitimate email. To learn about the DMARC initiative, go to Control unauthenticated email from your domain .",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.27 This message was blocked because it didn't pass SPF authentication. Gmail requires bulk email senders to authenticate their email with SPF. Authentication results: SPF with 192.0.2.1 = did not pass To set up SPF for your sending domains, visit Set up SPF . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.28 There is an unusual rate of unsolicited email originating from your IP address. To protect our users from spam, email sent from your IP address has been blocked. To review our bulk email senders guidelines, go to Email sender guidelines .",
+    category: rate_limit,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.29 This message was blocked because it wasn't sent over a TLS connection. Gmail requires all bulk email senders to use TLS/SSL for SMTP connections. To set up TLS for email, visit TLS & SSL connections . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: policy,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.30 This message was blocked because it didn't pass DKIM authentication. Gmail requires bulk email senders to authenticate their email with DKIM. Authentication results: DKIM = did not pass To set up DKIM for your sending domains, visit Set up DKIM . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.40 Your message was blocked because the sending domain doesn't have a DMARC record or the DMARC record doesn't specify a DMARC policy. Gmail requires all bulk email senders to add a DMARC record to their sending domain. See Set up DMARC . To learn more about Gmail requirements for bulk email senders, visit Email sender guidelines .",
+    category: auth,
+    pack: gmail,
+  }
+- {
+    reply: "504 5.7.40 Unrecognized authentication type. For more information, go to About SMTP error messages .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "504 5.7.40 XOAUTH is no longer supported. For more information, go to OAuth 2.0 Mechanism for Google Developers .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "535 5.7.80 Username and Password not accepted. For more information, go to Can't sign in to your Google Account .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "534 5.7.90 Application-specific password required. For more information, go to Sign in with app passwords .",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "534 5.7.90 Please log in with your web browser and then try again. For more information, go to Can't sign in to your Google Account .",
+    category: policy,
+    pack: general,
+  }
+
+# --- apple
+- { reply: "421 4.7.0 me.com Error: too many errors", category: transient, pack: general }
+- {
+    reply: "421 4.7.1 Messages to example@icloud.com deferred due to excessive volume. Try again later - https://support.apple.com/en-us/HT204137",
+    category: rate_limit,
+    pack: general,
+  }
+- { reply: "451 4.7.1 Service unavailable - try again later", category: transient, pack: general }
+- { reply: "550 5.1.1 <example@icloud.com>: user does not exist", category: invalid_recipient, pack: general }
+- {
+    reply: "550 5.7.1 Your email was rejected due to having a domain present in the Spamhaus DBL -- see https://www.spamhaus.org/dbl/",
+    category: reputation,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 Your message was rejected due to example.com’s DMARC policy. See https://support.apple.com/en-us/HT204137 for info",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 [CS01] Message rejected due to local policy. Please visit https://support.apple.com/en-us/HT204137",
+    category: spam,
+    pack: apple,
+  }
+- { reply: "552 5.2.2 <example@icloud.com>: user is overquota", category: mailbox_full, pack: general }
+- {
+    reply: "554 5.7.1 [CS01] Message rejected due to local policy. Please visit https://support.apple.com/en-us/HT204137",
+    category: spam,
+    pack: apple,
+  }
+
+# --- att
+- {
+    reply: "550 5.2.1 <EXAMPLE@PRODIGY.NET>... Addressee unknown, relay=[192.0.2.1]",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 5.2.1 <example@prodigy.net>... blank mailhost - invalid address, relay=[192.0.2.1]",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 Connections not accepted from servers without a valid sender domain. ## Fix reverse DNS for 192.0.2.1",
+    category: dns,
+    pack: att,
+  }
+
+# --- comcast
+- { reply: "450 4.2.0 <example@comcast.net> - Recipient temporarily unavailable", category: transient, pack: general }
+- {
+    reply: "452 4.1.1 <example@comcast.net> too many recent messages; Try again later",
+    category: rate_limit,
+    pack: comcast,
+  }
+- { reply: "452 4.1.1 <example@comcast.net> user over quota", category: mailbox_full, pack: general }
+- { reply: "550 5.1.1 <example@comcast.net> recipient mailbox unallocated", category: invalid_recipient, pack: general }
+- { reply: "550 5.1.1 Not our Customer", category: invalid_recipient, pack: general }
+- { reply: "550 5.2.0 <example@comcast.net> - Recipient unavailable", category: other, pack: none }
+- {
+    reply: "550 5.2.0 Message rejected due to DMARC. Please see http://postmaster.comcast.net/smtp-error-codes.php#DM000001",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "552 5.1.1 <example@comcast.net> recipient rejected - extended quota violation",
+    category: mailbox_full,
+    pack: comcast,
+  }
+
+# --- free
+- { reply: "550 5.2.1 This mailbox has been blocked due to inactivity", category: invalid_recipient, pack: general }
+- { reply: "550 5.2.2 user quota exceeded", category: mailbox_full, pack: general }
+- { reply: "550 spam detected", category: spam, pack: general }
+- { reply: "550 virus detected", category: virus, pack: general }
+- { reply: "552 5.2.2 user quota exceeded (UserSearch)", category: mailbox_full, pack: general }
+- {
+    reply: "554 5.2.2 <example@free.fr>: Recipient address rejected: Quota exceeded (mailbox for user is full)",
+    category: mailbox_full,
+    pack: general,
+  }
+
+# --- gmx
+- { reply: "501 Syntax error in parameters or arguments", category: other, pack: none }
+- { reply: "550 Requested action not taken: mailbox unavailable", category: invalid_recipient, pack: general }
+- {
+    reply: "552 Requested mail action aborted: exceeded storage allocation Quota exceeded.",
+    category: mailbox_full,
+    pack: general,
+  }
+
+# --- Gmail as seen in bounces
+- {
+    reply: "552-5.2.3 Your message exceeded Google's message size limits. Please visit http://mail.google.com/support/bin/answer.py?answer=8770 to review our size guidelines.",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "552-5.7.0 Our system detected an illegal attachment on your message. Please visit http://mail.google.com/support/bin/answer.py?answer=6590 to review our attachment guidelines.",
+    category: content,
+    pack: general,
+  }
+- {
+    reply: "421 4.7.0 [192.0.2.1] Our system has detected that this message is suspicious due to the nature of the content and/or the links within. To best protect our users from spam, the message has been blocked. Please visit https://support.google.com/mail/answer/188131 for more information. - gsmtp",
+    category: spam,
+    pack: gmail,
+  }
+- {
+    reply: "421 4.7.0 [192.0.2.1] Our system has detected that this message is suspicious due to the very low reputation of the sending domain. To best protect our users from spam, the message has been blocked. Please visit https://support.google.com/mail/answer/188131 for more information. - gsmtp",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "450 4.2.1 The user you are trying to contact is receiving mail at a rate that prevents additional messages from being delivered. Please resend your message at a later time. If the user is able to receive mail at that time, your message will be delivered. For more information, please visit https://support.google.com/mail/?p=ReceivingRate - gsmtp",
+    category: rate_limit,
+    pack: general,
+  }
+- { reply: "451 4.3.0 Mail server temporarily rejected message. - gsmtp", category: transient, pack: general }
+- {
+    reply: "452 4.2.2 The email account that you tried to reach is over quota. Please direct the recipient to https://support.google.com/mail/?p=OverQuotaTemp - gsmtp",
+    category: mailbox_full,
+    pack: general,
+  }
+- {
+    reply: "550 5.1.1 The email account that you tried to reach does not exist. Please try double-checking the recipient's email address for typos or unnecessary spaces. Learn more at https://support.google.com/mail/?p=NoSuchUser - gsmtp",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 5.2.1 The email account that you tried to reach is disabled. Learn more at https://support.google.com/mail/?p=DisabledUser - gsmtp",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 5.2.1 The user you are trying to contact is receiving mail at a rate that prevents additional messages from being delivered. For more information, please visit https://support.google.com/mail/?p=ReceivingRatePerm - gsmtp",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 Unauthenticated email from example.com is not accepted due to domain's DMARC policy. Please contact the administrator of example.com domain if this was a legitimate mail. Please visit https://support.google.com/mail/answer/2451690 to learn about the DMARC initiative. - gsmtp",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 [192.0.2.1 14] Messages missing a valid address in From: header, or having no From: header, are not accepted. - gsmtp",
+    category: content,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 [192.0.2.1] Our system has detected that this message is likely suspicious due to the very low reputation of the sending domain. To best protect our users from spam, the message has been blocked. Please visit https://support.google.com/mail/answer/188131 for more information. - gsmtp",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "550 5.7.1 [192.0.2.1] Our system has detected that this message is likely unsolicited mail. To reduce the amount of spam sent to Gmail, this message has been blocked. Please visit https://support.google.com/mail/?p=UnsolicitedMessageError for more information. - gsmtp",
+    category: spam,
+    pack: gmail,
+  }
+- {
+    reply: "552 5.2.2 The email account that you tried to reach is over quota. Please direct the recipient to https://support.google.com/mail/?p=OverQuotaPerm - gsmtp",
+    category: mailbox_full,
+    pack: general,
+  }
+- {
+    reply: "553 5.1.2 The recipient address <example@example.com> is not a valid RFC-5321 address. - gsmtp",
+    category: invalid_recipient,
+    pack: general,
+  }
+
+# --- hey
+- {
+    reply: "550 5.1.1 <example@hey.com>: Recipient address rejected: User unknown",
+    category: invalid_recipient,
+    pack: general,
+  }
+
+# --- hostpoint
+- {
+    reply: "550-SPF-check failed: 550 example.com doesn't allow sending mails from 192.0.2.1 (in reply to MAIL FROM command)",
+    category: auth,
+    pack: general,
+  }
+
+# --- improvmx
+- { reply: "450 4.2.1 Please try again later. (#id-5.9.4)", category: transient, pack: general }
+- { reply: "550 5.7.1 Message considered as SPAM", category: spam, pack: general }
+- { reply: "551 5.7.1 Domain not found (#id-5.9.2)", category: policy, pack: general }
+- {
+    reply: "551 5.7.1 Due to the very low reputation of the sending domain, this message has been blocked (Code 2).",
+    category: reputation,
+    pack: gmail,
+  }
+- {
+    reply: "551 5.7.1 Loop detected: Email is sent and forwarded from/to improvmx.com. (#id-5.9.0)",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "551 5.7.1 Our database returned invalid pieces of information about the requested recipient’s domain (#id-5.9.3)",
+    category: policy,
+    pack: general,
+  }
+- {
+    reply: "551 5.7.1 Unable to correctly read the forwarding recipient (where to forward the email to) (#id-5.9.5)",
+    category: policy,
+    pack: general,
+  }
+
+# --- infomaniak
+- {
+    reply: "450 4.1.8 Sender address rejected: Domain not found (in reply to RCPT TO command))",
+    category: dns,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 rejected by DMARC policy for example.com (in reply to end of DATA command),",
+    category: auth,
+    pack: general,
+  }
+
+# --- orange
+- { reply: "501 5.1.0 Emetteur invalide. Invalid Sender. OFR004_405 [405]", category: policy, pack: general }
+- {
+    reply: "550 5.1.1 Adresse d au moins un destinataire invalide. Invalid recipient. OFR_416 [416]",
+    category: invalid_recipient,
+    pack: general,
+  }
+- { reply: "550 5.2.0 Mail rejete. Mail rejected. ofr_506 [506]", category: reputation, pack: orange }
+- {
+    reply: "550 mwinfXXXX ME Adresse IP source bloquee pour incident de spam. Client host blocked for spamming issues. OFR006_102 Ref http://csi.cloudmark.com/reset-request/?ip=xxx.xxx.xxx.xxx [102]",
+    category: reputation,
+    pack: general,
+  }
+- {
+    reply: "552 5.1.1 Boite du destinataire pleine. Recipient overquota. OFR_417 [417]",
+    category: mailbox_full,
+    pack: general,
+  }
+
+# --- outlook
+- { reply: "421 4.3.2 Service not available [outlook.com]", category: transient, pack: general }
+- { reply: "450 4.7.3 Organization queue quota exceeded. [outlook.com]", category: transient, pack: microsoft }
+- {
+    reply: "451 4.3.2 Temporary server error. Please try again later ATTR17 [outlook.com]",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "451 4.4.0 Message failed to be replicated: No healthy secondary server available to accept replica at this time. [outlook.com]",
+    category: transient,
+    pack: general,
+  }
+- {
+    reply: "451 4.7.0 Temporary server error. Please try again later. PRX6 NextHop: outlook.com [outlook.com]",
+    category: transient,
+    pack: general,
+  }
+- { reply: "452 4.3.1 Insufficient system resources (TSTE) [outlook.com]", category: transient, pack: general }
+- { reply: "501 5.1.3 Invalid address [outlook.com]", category: invalid_recipient, pack: general }
+- {
+    reply: "550 5.4.1 All recipient addresses rejected : Access denied [#.eop-nam02.prod.protection.outlook.com]",
+    category: invalid_recipient,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.5.0 Requested action not taken: mailbox unavailable. [#.eop-nam12.prod.protection.outlook.com]",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 Service unavailable, MailFrom domain is listed in Spamhaus. To request removal from this list see https://www.spamhaus.org/query/lookup/ (S8002) [#.eop-nam02.prod.protection.outlook.com]",
+    category: reputation,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.1 Unfortunately, messages from [192.0.2.1] weren't sent. Please contact your Internet service provider since part of their network is on our block list (S3150). You can also refer your provider to http://mail.live.com/mail/troubleshooting.aspx#errors. [#.eop-nam02.prod.protection.outlook.com]",
+    category: reputation,
+    pack: microsoft,
+  }
+- {
+    reply: "554 5.2.121 The sender has exceeded the limit for the number of messages they can send to this recipient per hour. For more information go to http://go.microsoft.com/fwlink/?LinkId=526653. [#.prod.outlook.com #]",
+    category: rate_limit,
+    pack: microsoft,
+  }
+- {
+    reply: "554 5.2.122 The recipient has exceeded their limit for the number of messages they can receive per hour. For more information go to http://go.microsoft.com/fwlink/?LinkId=526653. (#) [outlook.com]",
+    category: rate_limit,
+    pack: microsoft,
+  }
+
+# --- protonmail
+- { reply: "550 5.7.1 Rejected by spam filter (in reply to end of DATA command)", category: spam, pack: general }
+
+# --- qq
+- {
+    reply: "501 Bad address syntax. http://service.exmail.qq.com/cgi-bin/help?subtype=1&&id=20022&&no=1000730",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "550 DMARC check failed http://service.mail.qq.com/cgi-bin/help?subtype=1&&no=1001508&&id=16.",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 Mail content denied. http://service.exmail.qq.com/cgi-bin/help?subtype=1&&id=20022&&no=1000726",
+    category: content,
+    pack: qq,
+  }
+- { reply: "550 Mail is rejected by recipients", category: other, pack: none }
+- {
+    reply: "550 Mailbox not found. http://service.exmail.qq.com/cgi-bin/help?subtype=1&&id=20022&&no=1000728",
+    category: invalid_recipient,
+    pack: general,
+  }
+- { reply: "550 Mailbox unavailable or access denied", category: policy, pack: general }
+- {
+    reply: "550 Sender frequency limited. http://service.exmail.qq.com/cgi-bin/help?subtype=1&&id=20022&&no=1000723",
+    category: rate_limit,
+    pack: qq,
+  }
+- { reply: "550 Suspected spam sender.", category: spam, pack: general }
+
+# --- rackspace
+- {
+    reply: "550 5.1.1 Email address could not be found, or was misspelled (G8)",
+    category: invalid_recipient,
+    pack: general,
+  }
+
+# --- rambler
+- { reply: "452 4.5.3 rate limit exceeded", category: rate_limit, pack: general }
+- { reply: "540 5.7.1 <example@rambler.ru>: recipient address rejected: Blocked", category: policy, pack: general }
+- {
+    reply: "540 5.7.1 <example@rambler.ru>: recipient address rejected: Inactive",
+    category: invalid_recipient,
+    pack: general,
+  }
+- { reply: "554 5.7.1 Spam message rejected; If this is not spam contact abuse", category: spam, pack: general }
+
+# --- webde
+- { reply: "550 <example@example.com>: Bad DNS PTR resource record", category: dns, pack: general }
+- { reply: "550 <example@example.com>: IP address is block listed", category: reputation, pack: general }
+- { reply: "550 <example@example.com>: Invalid DNS MX or A/AAAA resource record", category: dns, pack: gmx }
+- {
+    reply: "550 <example@example.com>: Reject due to SPF policy. The originating IP of the message is not permitted by the domain owner",
+    category: auth,
+    pack: general,
+  }
+- { reply: "550 <example@example.com>: Reject due to policy restrictions (IP based)", category: reputation, pack: gmx }
+- {
+    reply: "550 <example@example.com>: Reject due to policy restrictions (domain based)",
+    category: reputation,
+    pack: gmx,
+  }
+- { reply: "550 <example@example.com>: Reject due to policy restrictions (header based)", category: content, pack: gmx }
+- {
+    reply: "550 <example@example.com>: Requested action not taken: mailbox unavailable",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "550 <example@example.com>: Requested mail action aborted: exceeded storage allocation, Quota exceeded",
+    category: mailbox_full,
+    pack: general,
+  }
+- { reply: "550 <example@example.com>: Syntax error in parameters or arguments", category: other, pack: none }
+
+# --- yahoo
+- {
+    reply: "421 4.7.0 [TSS04] Messages from 192.0.2.1 temporarily deferred due to unexpected volume or user complaints - 4.16.55.1; see https://postmaster.yahooinc.com/error-codes",
+    category: reputation,
+    pack: yahoo,
+  }
+- { reply: "421 Max message per connection reached, closing transmission channel", category: rate_limit, pack: yahoo }
+- { reply: "421 Service not available, closing transmission channel", category: transient, pack: general }
+- { reply: "450 User is receiving mail too quickly", category: rate_limit, pack: general }
+- { reply: "451 4.3.2 Internal server error", category: transient, pack: general }
+- {
+    reply: "451 mta1012.mail.gq1.yahoo.com Resources temporarily unavailable. Please try again later [#4.16.1].",
+    category: transient,
+    pack: general,
+  }
+- { reply: "452 temporary domain failure <example@example.com>", category: transient, pack: general }
+- { reply: "501 Syntax error in parameters or arguments", category: other, pack: none }
+- { reply: "550 relaying denied for <example@example.com>", category: policy, pack: general }
+- { reply: "552 1 Requested mail action aborted, mailbox not found", category: invalid_recipient, pack: general }
+- {
+    reply: "554 5.7.9 Message not accepted for policy reasons. See https://postmaster.yahooinc.com/error-codes",
+    category: policy,
+    pack: general,
+  }
+- { reply: "554 Message not allowed - Headers are not RFC compliant[291]", category: content, pack: general }
+- { reply: "554 Message not allowed - [299]", category: policy, pack: general }
+- {
+    reply: "554 Message not allowed - [PH01] Email not accepted for policy reasons. Please visit https://postmaster.yahooinc.com/error-codes",
+    category: spam,
+    pack: yahoo,
+  }
+- {
+    reply: "554 delivery error: dd Requested mail action aborted - mta1012.mail.gq1.yahoo.com",
+    category: other,
+    pack: none,
+  }
+- {
+    reply: "554 delivery error: dd Sorry, your message to example@example.com cannot be delivered. This mailbox is disabled (554.30). - mta1012.mail.gq1.yahoo.com",
+    category: invalid_recipient,
+    pack: general,
+  }
+- {
+    reply: "554 delivery error: dd This user doesn't have a example.com account (example@example.com) [-9] - mta1012.mail.gq1.yahoo.com",
+    category: invalid_recipient,
+    pack: yahoo,
+  }
+- {
+    reply: "554 delivery error: dd example@example.com is no longer valid. [-20] - mta1012.mail.gq1.yahoo.com",
+    category: invalid_recipient,
+    pack: yahoo,
+  }
+
+# --- yandex
+- { reply: "421 4.4.2 mail.yandex.net Error: timeout exceeded", category: transient, pack: general }
+- {
+    reply: "450 4.2.1 The recipient has exceeded message rate limit. Try again later.",
+    category: rate_limit,
+    pack: general,
+  }
+- {
+    reply: "451 4.7.1 Sorry, the service is currently unavailable. Please come back later.",
+    category: transient,
+    pack: general,
+  }
+- { reply: "550 5.7.1 No such user!", category: invalid_recipient, pack: yandex }
+- { reply: "550 5.7.1 Policy rejection on the target address", category: policy, pack: general }
+- { reply: "551 5.3.0 Unknown error", category: other, pack: none }
+- { reply: "552 5.2.2 Mailbox size limit exceeded", category: mailbox_full, pack: general }
+- {
+    reply: "554 5.7.1 [1] Message rejected under suspicion of SPAM; https://ya.cc/1IrBc ##",
+    category: spam,
+    pack: yandex,
+  }
+
+# --- zoho
+- { reply: "452 4.3.1 Temporary System Error", category: transient, pack: general }
+- { reply: "452 <example@zoho.com> Mailbox delivery restricted by policy error", category: policy, pack: general }
+- { reply: "541 5.4.1 Mail rejected by destination domain", category: policy, pack: zoho }
+- { reply: "550 5.1.1 <example@zoho.com> User unknown", category: invalid_recipient, pack: general }
+- { reply: "550 5.7.1 Email rejected per DMARC policy for zoho.com", category: auth, pack: general }
+- {
+    reply: "552 5.1.1 <example@zoho.com> Mailbox delivery failure policy error",
+    category: invalid_recipient,
+    pack: general,
+  }
+- { reply: "552 5.7.1 virus [name] detected by Zoho Mail", category: virus, pack: general }
+- { reply: "554 5.2.3 MailPolicy violation Error delivering to mailboxes,mx.zoho.com", category: policy, pack: zoho }
+- { reply: "554 5.7.1 Email cannot be delivered. Reason: Email flagged as Spam.", category: spam, pack: general }
+
+# --- mailru
+- {
+    reply: "550 Message was not accepted -- invalid mailbox. Local mailbox example@mail.ru is unavailable: account is disabled",
+    category: invalid_recipient,
+    pack: mailru,
+  }
+- {
+    reply: "550 spam message rejected. Please visit http://help.mail.ru/notspam-support/id?c=7y4ytdHbuOGv3O50NYTwpz1F-TVIpnactxtFPeFQSDYMAAAAaKgAAOX_3hE~ or report details to abuse@corp.mail.ru. Error code: ###. ID: #",
+    category: spam,
+    pack: mailru,
+  }
+
+# --- microsoft
+- {
+    reply: "550 5.7.515 Access denied, sending domain example.com doesn't meet the required authentication level.",
+    category: auth,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.7.606 Access denied, banned sending IP [192.0.2.1]. To request removal from this list please visit https://sender.office.com/ and follow the directions.",
+    category: reputation,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.7.511 Access denied, banned sender[192.0.2.1]. To request removal from this list please forward this message to delist@microsoft.com.",
+    category: reputation,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.7.708 Service unavailable. Access denied, traffic not accepted from this IP.",
+    category: reputation,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.7.513 Service unavailable, Client host [192.0.2.1] blocked by contoso.com using Customer Block list (AS16012607)",
+    category: reputation,
+    pack: microsoft,
+  }
+- {
+    reply: "451 4.7.650 The mail server [192.0.2.1] has been temporarily rate limited due to IP reputation. For e.g. 'S775', please visit https://sendersupport.olc.protection.outlook.com/pm",
+    category: reputation,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.7.508 Access denied, [192.0.2.1] has exceeded permitted limits within 2001:db8::/48 range",
+    category: rate_limit,
+    pack: microsoft,
+  }
+- { reply: "550 5.2.2 Submission quota exceeded", category: rate_limit, pack: microsoft }
+- {
+    reply: "550 5.1.10 RESOLVER.ADR.RecipientNotFound; Recipient not found by SMTP address lookup",
+    category: invalid_recipient,
+    pack: microsoft,
+  }
+- {
+    reply: "550 5.4.1 Recipient address rejected: Access denied. AS(201806281) [DM6NAM10FT034.eop-nam10.prod.protection.outlook.com]",
+    category: invalid_recipient,
+    pack: microsoft,
+  }
+
+# --- general
+- { reply: "550 5.4.1 Relay Access Denied", category: policy, pack: general }
+- {
+    reply: "550 5.7.509 Access denied, sending domain example.com does not pass DMARC verification and has a DMARC policy of reject.",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.23 The message was rejected because of Sender Policy Framework violation",
+    category: auth,
+    pack: general,
+  }
+- {
+    reply: "550 5.7.25 Access denied, the sending IPv6 address [2001:db8::25] must have a reverse DNS record",
+    category: dns,
+    pack: general,
+  }
+- { reply: "550 5.7.12 Sender was not authenticated by organization", category: policy, pack: general }
+- {
+    reply: "550 5.7.520 Access denied, Your organization does not allow external forwarding. Please contact your administrator for further assistance. AS(7555)",
+    category: policy,
+    pack: general,
+  }
+- { reply: "554 5.4.14 Hop count exceeded - possible mail loop ATTR34", category: other, pack: none }
+- { reply: "550 5.4.300 Message expired", category: transient, pack: general }
+- {
+    reply: "550 5.6.11 SMTPSEND.BareLinefeedsAreIllegal; message contains bare linefeeds, which cannot be sent via DATA",
+    category: content,
+    pack: general,
+  }
+- { reply: "554 5.7.1 PTR lookup failure", category: dns, pack: general }
+- {
+    reply: "554 Service unavailable; Client host [192.0.2.1] blocked using Barracuda Reputation; http://www.barracudanetworks.com/reputation/?pr=1&ip=192.0.2.1",
+    category: reputation,
+    pack: general,
+  }
+- {
+    reply: "554 5.7.1 Service unavailable; Client host [192.0.2.1] listed in RBL zen",
+    category: reputation,
+    pack: general,
+  }
+- { reply: "550 5.7.1 Message rejected because of poor sender reputation", category: reputation, pack: general }
+- { reply: "451 4.7.1 Greylisted, please try again in 300 seconds", category: greylist, pack: general }
+- { reply: "554 5.7.1 Message infected with Eicar-Test-Signature", category: virus, pack: general }
+- { reply: "550 5.1.8 Bad sender's system address", category: dns, pack: general }
+- { reply: "552 5.2.3 Message length exceeds administrative limit", category: content, pack: general }
+- { reply: "452 4.3.1 Mail system full", category: transient, pack: general }
+- { reply: "451 4.4.3 Directory server failure", category: dns, pack: general }
+- { reply: "550 5.4.4 Unable to route", category: dns, pack: general }
+- { reply: "451 4.4.1 No answer from host", category: transient, pack: general }
+- { reply: "550 5.5.3 Recipient count exceeds the limit for one transaction", category: rate_limit, pack: general }
+- { reply: "554 5.6.1 Media not supported", category: content, pack: general }
+- { reply: "552 5.7.16 Priority level does not allow this message length", category: content, pack: general }
+- { reply: "550 5.7.17 Mailbox owner has changed", category: invalid_recipient, pack: general }
+- { reply: "550 5.7.22 No valid author-matched signature found", category: auth, pack: general }
+- { reply: "550 5.7.27 Sender address has null MX", category: dns, pack: general }
+- { reply: "550 5.7.28 Mail flood detected", category: rate_limit, pack: general }
+- { reply: "550 5.7.1 Delivery not authorized, message refused", category: policy, pack: general }
+- { reply: "550 Requested action not taken: policy reasons", category: policy, pack: general }
+- { reply: "451 Requested action aborted: local error in processing", category: transient, pack: general }
+- { reply: "554 Transaction failed", category: other, pack: none }
+
+# --- comcast
+- {
+    reply: "554 resimta-po-21v.sys.comcast.net comcast 192.0.2.1 Comcast block for spam. Please see http://postmaster.comcast.net/smtp-error-codes.php#BL000000",
+    category: reputation,
+    pack: comcast,
+  }
+- {
+    reply: "554 5.7.1 192.0.2.1 is on one or more blocklists. Please see http://postmaster.comcast.net/smtp-error-codes.php#BL000011",
+    category: reputation,
+    pack: comcast,
+  }
+- {
+    reply: "554 5.7.1 192.0.2.1 is in dynamic or residential IP space. Please see http://postmaster.comcast.net/smtp-error-codes.php#ES000010",
+    category: reputation,
+    pack: comcast,
+  }
+- {
+    reply: "421 4.7.0 192.0.2.1 throttled. Please see http://postmaster.comcast.net/smtp-error-codes.php#RL000001",
+    category: rate_limit,
+    pack: comcast,
+  }
+- { reply: "421 4.7.0 Too many sessions opened", category: rate_limit, pack: comcast }
+- { reply: "452 4.5.3 Too many emails sent on this session", category: rate_limit, pack: comcast }
+
+# --- att
+- {
+    reply: "553 5.3.0 alph123 DNSBL:RBL 521< 192.0.2.1 >_is_blocked.For assistance forward this error to abuse_rbl@abuse-att.net",
+    category: reputation,
+    pack: att,
+  }
+
+# --- proofpoint
+- {
+    reply: "550 5.7.0 Blocked - see https://ipcheck.proofpoint.com/?ip=192.0.2.1",
+    category: reputation,
+    pack: proofpoint,
+  }
+
+# --- mimecast
+- {
+    reply: "550 Rejected by header based Anti-Spoofing policy: user@example.com - https://community.mimecast.com/docs/DOC-1369#550",
+    category: auth,
+    pack: mimecast,
+  }
+- {
+    reply: "554 Email rejected due to security policies - https://community.mimecast.com/docs/DOC-1369#554",
+    category: policy,
+    pack: mimecast,
+  }
+- {
+    reply: "550 Invalid Recipient - https://community.mimecast.com/docs/DOC-1369#550",
+    category: invalid_recipient,
+    pack: mimecast,
+  }
+- {
+    reply: "451 Internal resource temporarily unavailable - https://community.mimecast.com/docs/DOC-1369#451",
+    category: transient,
+    pack: mimecast,
+  }

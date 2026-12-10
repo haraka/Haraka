@@ -1,0 +1,52 @@
+{
+  "name": "@haraka/legacy",
+  "version": "4.0.0-dev.0",
+  "description": "Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/kernel/legacy"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/config": "^2.2.0",
+    "@haraka/constants": "2.0.0",
+    "@haraka/core": "*",
+    "@haraka/dsn": "2.1.0",
+    "@haraka/email-address": "^3.1.7",
+    "@haraka/email-message": "2.0.1",
+    "@haraka/message-stream": "3.0.1",
+    "@haraka/net-utils": "2.1.1",
+    "@haraka/notes": "2.0.1",
+    "@haraka/queue": "*",
+    "@haraka/results": "3.0.1",
+    "@haraka/smtp": "*",
+    "@haraka/tld": "2.0.1",
+    "@haraka/utils": "3.0.1",
+    "ipaddr.js": "^2.5.0"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "haraka": "*"
+  },
+  "files": [
+    "dist",
+    "plugins"
+  ]
+}

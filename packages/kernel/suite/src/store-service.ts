@@ -1,0 +1,573 @@
+import path from 'node:path'
+import { createFsBlobStore } from '@haraka/blob-fs'
+import { createPackBlobStore, packConfigShape, packOptions } from '@haraka/blob-pack'
+import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
+import { clockServiceRef, HarakaError, type HookKernel, type Logger } from '@haraka/core'
+import { messageIndexer } from '@haraka/message-index'
+import { directoryPrincipals, directoryServiceRef } from '@haraka/auth'
+import { davConfigShape } from '@haraka/dav/config'
+import { groupwareParser, groupwareServiceRef, indexWindow } from '@haraka/groupware'
+import {
+  type BlobStore,
+  type ChangeBeacon,
+  createSearchIndexer,
+  createGroupwareService,
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createMemoryGroupwareDriver,
+  createMemoryShareIndex,
+  createSharingService,
+  createStoreService,
+  DEFAULT_GROUPWARE_DEFAULTS,
+  DEFAULT_MAILBOXES,
+  type GroupwareDriver,
+  isGroupwareBeaconAccount,
+  type MailStoreDriver,
+  type Notifier,
+  type SearchIndex,
+  type ShareIndexDriver,
+  sharingServiceRef,
+  groupwareSharingDriver,
+  type StoreEvent,
+  storeConfigShape,
+  storeServiceRef,
+} from '@haraka/store'
+import {
+  createSqliteDriver,
+  createSqliteShareIndex,
+  createStoreClient,
+  SQLITE_CAPABILITIES,
+  type StoreProcesses,
+  type StoreProcessesOptions,
+  startStoreProcesses,
+  storeSockets,
+} from '@haraka/store-sqlite'
+import { createIpcNotifier, createIpcNotifierHub } from '@haraka/notify'
+import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
+import { type HarakaService, type ServiceContext, sendRightsRef } from 'haraka'
+import { firstProcess, supervisedWorker } from 'haraka/extension'
+import type { SuiteHooks } from './hooks.ts'
+import { openRetention } from './retention-service.ts'
+import { storeAdminRoutes } from './store-admin.ts'
+import { type Factory, type StoreDriverRegistry, storeDriverRegistry } from './store-drivers.ts'
+
+// blob-s3, store-postgres and search-postgres are imported only when store.ini selects them: a worker without them
+// does not load their code
+export const storeShape = {
+  ...storeConfigShape,
+  sqlite: {
+    /** The account databases (`driver = sqlite`), relative to the install root. */
+    dir: 'string=store/accounts',
+    /** macOS: F_FULLFSYNC on commit, which survives a power loss on drives that cache writes. */
+    fullfsync: 'bool=false',
+  },
+  fs: {
+    /** The blob files (`blob = fs`), relative to the install root. */
+    dir: 'string=store/blobs',
+  },
+  pack: packConfigShape,
+  search: {
+    /** The FTS5 index files (`search = fts5`), relative to the install root. */
+    dir: 'string=store/search',
+    /** FTS5 indexer process shards in the supervisor; 0 matches `[processes] count`. */
+    processes: 'int=0',
+    /** search = postgres: the database, when it is not `[postgres] url`. */
+    url: 'secret?',
+    /** Postgres schema of the search tables (`search = postgres`). */
+    schema: 'string=haraka_search',
+    /** `search = postgres` ranking: `tsvector` (`ts_rank`) or `bm25` (needs the pg_textsearch extension). */
+    ranking: 'enum:tsvector|bm25=tsvector',
+  },
+  postgres: {
+    /** `postgres://user:password@host:5432/db`: driver, notifier and search = postgres. */
+    url: 'secret?',
+    /** Postgres schema of the mail store tables. */
+    schema: 'string=haraka_store',
+    /** Mail store connections per process. */
+    pool_max: 'int=10',
+    /** The LISTEN/NOTIFY channel of notifier = postgres. */
+    channel: 'string=haraka_store',
+  },
+  s3: {
+    /** S3 endpoint URL (`blob = s3`). */
+    endpoint: 'string?',
+    /** S3 bucket. */
+    bucket: 'string?',
+    /** S3 region. */
+    region: 'string=us-east-1',
+    /** S3 access key; unset: the AWS default credential chain. */
+    access_key_id: 'string?',
+    /** S3 secret key. */
+    secret_access_key: 'secret?',
+    /** S3 session token of temporary credentials. */
+    session_token: 'secret?',
+    /** Key prefix in the bucket. */
+    prefix: 'string=',
+    /** `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. */
+    force_path_style: 'bool=false',
+    /** Writers spool messages above 1 MiB here (default: the OS temp dir). */
+    spool_dir: 'path?',
+  },
+} as const
+const storeSchema = schema(storeShape)
+type StoreSettings = Infer<typeof storeShape>
+
+const invalid = (message: string) => new HarakaError('CONFIG_INVALID', `store.ini ${message}`)
+
+/** `[postgres] url`, required by every Postgres-backed choice. */
+function postgresUrl(cfg: StoreSettings, what: string): string {
+  if (!cfg.postgres.url) throw invalid(`${what} = postgres needs [postgres] url`)
+  return cfg.postgres.url
+}
+
+/** A driver a plugin registered: it gets its own store.ini section (`[<name>]`) as options. */
+async function registered<T>(
+  kind: string,
+  name: string,
+  factories: Map<string, Factory<T>>,
+  raw: Readonly<Record<string, unknown>>,
+): Promise<T> {
+  const create = factories.get(name)
+  if (create === undefined) throw invalid(`${kind} ${name} is not built in and no plugin registers it`)
+  return create((raw[name] ?? {}) as Readonly<Record<string, unknown>>)
+}
+
+function storeProcessOptions(cfg: StoreSettings, base: string): StoreProcessesOptions {
+  const { socketDir, stores } = sharedPaths(cfg, base)
+  // the store processes listen on these: refuse one the OS would reject
+  stores()
+  return {
+    dir: path.resolve(base, cfg.sqlite.dir),
+    socketDir,
+    count: cfg.processes.count,
+    fullfsync: cfg.sqlite.fullfsync,
+    fsync: cfg.main.fsync,
+    pageSize: cfg.limits.page_size,
+    groupCommitMs: cfg.limits.group_commit_window,
+    maxMessageSize: cfg.main.max_message_size,
+    ...(cfg.main.blob === 'pack' ? { pack: packOptions(cfg.pack, base) } : {}),
+  }
+}
+
+/** `sockaddr_un.sun_path` in bytes: a longer socket path fails at listen with a bare EINVAL. */
+export const unixSocketPathMax = (platform: NodeJS.Platform = process.platform) => (platform === 'linux' ? 108 : 104)
+
+function unixSocket(socket: string): string {
+  const bytes = Buffer.byteLength(socket)
+  const max = unixSocketPathMax()
+  if (bytes > max)
+    throw invalid(
+      `[processes] socket_dir: socket path ${socket} is ${bytes} bytes, over this system's limit of ${max}; set a shorter socket_dir`,
+    )
+  return socket
+}
+
+/** The sockets of the store processes and the notifier hub; each getter refuses a path that is too long. */
+function sharedPaths(cfg: StoreSettings, base: string) {
+  const socketDir = path.resolve(base, cfg.processes.socket_dir ?? path.join(cfg.sqlite.dir, '..', 'sockets'))
+  return {
+    socketDir,
+    stores: () => storeSockets(socketDir, cfg.processes.count).map(unixSocket),
+    notifier: () => unixSocket(path.join(socketDir, 'notifier.sock')),
+  }
+}
+
+/**
+ * What a supervisor (smtp.ini nodes > 0) runs once for all its workers, by store.ini: the SQLite store processes, and
+ * the hub of the `in-process` notifier, so a change one worker commits reaches IDLE and push sessions in the others.
+ * Each worker's `store` service connects to them. A store that lives in each worker's memory cannot be shared.
+ */
+export async function startSharedStore(
+  loader: ConfigLoader,
+  root: string,
+  log: Logger,
+): Promise<{ close(): Promise<void> }> {
+  const cfg = (await loader.load('store.ini', storeSchema)).current().value
+  if (cfg.main.driver === 'memory')
+    throw invalid('driver = memory is one store per worker: it needs smtp.ini nodes = 0')
+  if (cfg.main.driver === 'sqlite' && cfg.processes.count === 0)
+    throw invalid('[processes] count = 0 opens the accounts in every worker: smtp.ini nodes > 0 needs count > 0')
+  const procs = cfg.main.driver === 'sqlite' ? await startStoreProcesses(storeProcessOptions(cfg, root)) : null
+  const searchShards = cfg.search.processes > 0 ? cfg.search.processes : cfg.processes.count
+  const indexing =
+    procs && supervisorIndexes(cfg) ? sharedIndexer(procs, path.resolve(root, cfg.search.dir), log, searchShards) : null
+  const hub =
+    cfg.main.notifier === 'in-process'
+      ? await createIpcNotifierHub({
+          socketPath: sharedPaths(cfg, root).notifier(),
+          ...(indexing ? { onPublish: indexing.onPublish } : {}),
+        }).catch(async (err: unknown) => {
+          await indexing?.close()
+          await procs?.close()
+          throw err
+        })
+      : null
+  return {
+    async close() {
+      await hub?.close()
+      await indexing?.close()
+      await procs?.close()
+    },
+  }
+}
+
+/**
+ * With workers, the SQLite store, FTS5 and the hub, the supervisor indexes every account in one FTS5 process, kicked by
+ * each beacon the workers publish; the workers' indexes only answer searches. One indexer per worker read every
+ * change once per worker and raced the others to apply it.
+ */
+const supervisorIndexes = (cfg: StoreSettings) =>
+  cfg.main.driver === 'sqlite' && cfg.main.search === 'fts5' && cfg.main.notifier === 'in-process'
+
+function sharedIndexer(procs: StoreProcesses, dir: string, log: Logger, shards: number) {
+  const client = procs.client()
+  const index = startFts5Process({ dir, shards })
+  const indexer = createSearchIndexer({
+    driver: client,
+    index,
+    onError: (account, err) => log.warn(`search index of ${account}: ${(err as Error).message}`),
+  })
+  return {
+    onPublish: (beacon: ChangeBeacon) => {
+      if (!isGroupwareBeaconAccount(beacon.account)) indexer.kick(beacon.account)
+    },
+    async close() {
+      await indexer.close()
+      await index.close()
+      await client.close()
+    },
+  }
+}
+
+/**
+ * store.ini `[main] search`: `fts5` (default) runs the FTS5 index in its own process (08 §6.2), `fts5-inline` in this
+ * process (tests, tiny installs), `postgres` in the shared database (clusters), `none` scans stored
+ * indexes on every text search.
+ */
+async function searchIndex(
+  cfg: StoreSettings,
+  dir: (d: string) => string,
+  drivers: StoreDriverRegistry,
+  raw: Readonly<Record<string, unknown>>,
+): Promise<SearchIndex | null> {
+  switch (cfg.main.search) {
+    case 'fts5':
+      return startFts5Process({ dir: dir(cfg.search.dir) })
+    case 'fts5-inline':
+      return createFts5SearchIndex({ dir: dir(cfg.search.dir) })
+    case 'postgres':
+      return (await import('@haraka/search-postgres')).createPostgresSearchIndex({
+        connectionString: cfg.search.url ?? postgresUrl(cfg, 'search'),
+        schema: cfg.search.schema,
+        ranking: cfg.search.ranking,
+      })
+    case 'none':
+      return null
+    default:
+      return registered('search', cfg.main.search, drivers.searchIndex, raw)
+  }
+}
+
+async function s3Blobs(cfg: StoreSettings): Promise<BlobStore> {
+  const s3 = cfg.s3
+  if (!s3.endpoint || !s3.bucket || !s3.access_key_id || !s3.secret_access_key)
+    throw invalid('blob = s3 needs [s3] endpoint, bucket, access_key_id and secret_access_key')
+  const { createS3BlobStore } = await import('@haraka/blob-s3')
+  return createS3BlobStore({
+    endpoint: s3.endpoint,
+    bucket: s3.bucket,
+    region: s3.region,
+    accessKeyId: s3.access_key_id,
+    secretAccessKey: s3.secret_access_key,
+    ...(s3.session_token ? { sessionToken: s3.session_token } : {}),
+    prefix: s3.prefix,
+    forcePathStyle: s3.force_path_style,
+    ...(s3.spool_dir ? { tmpDir: s3.spool_dir } : {}),
+  })
+}
+
+/** `dav.ini` limits and default collection names for the groupware store, read once at start. */
+async function groupwareSettings(ctx: ServiceContext) {
+  const dav = (await ctx.config.load('dav.ini', schema(davConfigShape))).current().value
+  return {
+    limits: {
+      maxResourceSize: dav.limits.max_resource_size,
+      maxCollections: dav.limits.max_collections,
+      maxObjectsPerCollection: dav.limits.max_objects_per_collection,
+    },
+    defaults: {
+      calendarName: dav.calendar.default_name,
+      addressBookName: dav.addressbook.default_name,
+      timeZone: dav.calendar.default_timezone === '' ? null : dav.calendar.default_timezone,
+    },
+  }
+}
+
+const closeOf = (x: unknown) => (x as { close?: () => Promise<void> }).close?.()
+
+/**
+ * The built-in `store` service (08 §3). store.ini `[main]` picks the mail store (`sqlite`, `postgres`, `memory`), the
+ * blob store (`fs`, `pack`, `s3`, `memory`), the search index (see `searchIndex`) and the change notifier
+ * (`in-process`, `postgres`); any other name is looked up among the drivers plugins registered through
+ * `storeDriversExtensionPoint`. Several nodes form a cluster on `postgres` + `s3` + `notifier = postgres`. It also
+ * provides the groupware store (calendars and contacts) on the same driver and notifier. Relative dirs are under the
+ * install root (the working directory in library mode). With `[processes] count > 0` the SQLite driver runs in store
+ * processes this process starts. A worker of a supervisor (`shared`, smtp.ini nodes > 0) connects to the store
+ * processes and the notifier hub its supervisor runs (`startSharedStore`) instead.
+ */
+export async function storeService(
+  ctx: ServiceContext,
+  drivers: StoreDriverRegistry = storeDriverRegistry(),
+  shared = supervisedWorker(),
+): Promise<HarakaService> {
+  const cfg = (await ctx.config.load('store.ini', storeSchema)).current().value
+  const raw = ((await ctx.config.raw('store.ini', 'ini')) ?? {}) as Readonly<Record<string, unknown>>
+  if (!cfg.main.fsync && firstProcess())
+    ctx.log.warn(
+      'store.ini fsync = false: account files (store-sqlite), blob-fs and blob-pack are not synced; ' +
+        'a power loss or kernel crash can lose mail already accepted (a process crash cannot)',
+    )
+  const base = ctx.root ?? process.cwd()
+  const dir = (d: string) => path.resolve(base, d)
+  const pageSize = cfg.limits.page_size
+  const closers: (() => Promise<unknown> | undefined)[] = []
+  let driver: MailStoreDriver
+  let groupwareDriver: GroupwareDriver
+  // the share index: sharing.sqlite beside the SQLite accounts, Postgres tables, else in this process
+  let shareIndex: ShareIndexDriver | undefined
+  // With processes.count === 0, store-sqlite runs the pack's segment fsyncs in its own commit rounds; with count > 0,
+  // each store process owns its exclusive blob-pack shard (<pack.dir>/shard-<i>/) and syncs locally.
+  let syncFile: ((file: string) => Promise<void>) | undefined
+  let shardedBlobs: BlobStore | undefined
+  try {
+    switch (cfg.main.driver) {
+      case 'memory':
+        driver = createMemoryDriver({ pageSize })
+        groupwareDriver = createMemoryGroupwareDriver()
+        break
+      case 'sqlite':
+        shareIndex = createSqliteShareIndex(path.join(dir(cfg.sqlite.dir), '..', 'sharing.sqlite'))
+        closers.push(() => shareIndex?.close())
+        if (shared) {
+          const client = createStoreClient({
+            sockets: sharedPaths(cfg, base).stores(),
+            capabilities: SQLITE_CAPABILITIES,
+            blobs: cfg.main.blob === 'pack',
+          })
+          driver = client
+          groupwareDriver = client.groupware
+          shardedBlobs = client.blobs
+          closers.push(() => client.close())
+          break
+        }
+        if (cfg.processes.count === 0) {
+          const sqlite = createSqliteDriver({
+            dir: dir(cfg.sqlite.dir),
+            fullfsync: cfg.sqlite.fullfsync,
+            fsync: cfg.main.fsync,
+            pageSize,
+            groupCommitMs: cfg.limits.group_commit_window,
+          })
+          driver = sqlite
+          groupwareDriver = sqlite.groupware
+          syncFile = (file) => sqlite.syncFile(file)
+          closers.push(() => sqlite.close())
+          break
+        }
+        {
+          const procs = await startStoreProcesses(storeProcessOptions(cfg, base))
+          const client = procs.client()
+          driver = client
+          groupwareDriver = client.groupware
+          shardedBlobs = client.blobs
+          closers.push(async () => {
+            await client.close()
+            await procs.close()
+          })
+        }
+        break
+      case 'postgres': {
+        const { createPostgresDriver } = await import('@haraka/store-postgres')
+        const pg = createPostgresDriver({
+          connectionString: postgresUrl(cfg, 'driver'),
+          schema: cfg.postgres.schema,
+          pool: { max: cfg.postgres.pool_max },
+          pageSize,
+        })
+        closers.push(() => pg.close())
+        // every node migrates at start; the driver serialises them on an advisory lock
+        await pg.migrate()
+        driver = pg
+        groupwareDriver = pg.groupware
+        shareIndex = pg.shareIndex
+        break
+      }
+      default: {
+        const custom = await registered('driver', cfg.main.driver, drivers.mailStore, raw)
+        closers.push(() => custom.close())
+        driver = custom
+        const groupware = (custom as { groupware?: GroupwareDriver }).groupware
+        if (groupware === undefined)
+          ctx.log.warn(
+            `store.ini driver ${cfg.main.driver} has no groupware driver: calendars and contacts stay in memory`,
+          )
+        groupwareDriver = groupware ?? createMemoryGroupwareDriver()
+      }
+    }
+    const blobs: BlobStore =
+      cfg.main.blob === 'memory'
+        ? createMemoryBlobStore()
+        : cfg.main.blob === 'pack'
+          ? (shardedBlobs ??
+            (await createPackBlobStore({
+              ...packOptions(cfg.pack, base),
+              ...(syncFile ? { sync: syncFile } : {}),
+              fsync: cfg.main.fsync,
+            })))
+          : cfg.main.blob === 'fs'
+            ? await createFsBlobStore({ dir: dir(cfg.fs.dir), fsync: cfg.main.fsync })
+            : cfg.main.blob === 's3'
+              ? await s3Blobs(cfg)
+              : await registered('blob', cfg.main.blob, drivers.blobStore, raw)
+    closers.push(() => closeOf(blobs))
+    const search = await searchIndex(cfg, dir, drivers, raw)
+    if (search) closers.push(() => search.close())
+    const notifier: Notifier =
+      cfg.main.notifier === 'in-process'
+        ? shared
+          ? createIpcNotifier({ socketPath: sharedPaths(cfg, base).notifier() })
+          : createInProcessNotifier()
+        : cfg.main.notifier === 'postgres'
+          ? (await import('@haraka/store-postgres')).createPostgresNotifier({
+              connectionString: postgresUrl(cfg, 'notifier'),
+              channel: cfg.postgres.channel,
+            })
+          : await registered('notifier', cfg.main.notifier, drivers.notifier, raw)
+    closers.push(() => notifier.close())
+    const retention = await openRetention(ctx, { s3: cfg.s3, pageSize, fsync: cfg.main.fsync }, base)
+    const specialUse = new Map(DEFAULT_MAILBOXES.map((m) => [m.name.toLowerCase(), m.specialUse]))
+    const service = createStoreService({
+      driver,
+      blobs,
+      notifier,
+      indexer: messageIndexer,
+      maxMessageSize: cfg.main.max_message_size,
+      pageSize,
+      // the directory may be composed after the store: looked up per write
+      quota: async (account, signal) =>
+        (await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal))?.quota ?? null,
+      defaultMailboxes: cfg.defaults.mailboxes.map((name) => ({
+        name,
+        specialUse: specialUse.get(name.toLowerCase()) ?? [],
+      })),
+      ...(search === null ? {} : { search }),
+      ...(retention ? { hold: retention.retention.hold } : {}),
+      ...(shared && supervisorIndexes(cfg) ? { indexInBackground: false } : {}),
+      ...(ctx.kernel
+        .plans()
+        .some(
+          (p) =>
+            p.entries.length > 0 &&
+            (p.hook === 'message_appended' ||
+              p.hook === 'flags_changed' ||
+              p.hook === 'message_moved' ||
+              p.hook === 'message_expunged' ||
+              p.hook === 'mailbox_changed'),
+        )
+        ? {
+            onEvent: (e: StoreEvent) =>
+              (ctx.kernel as unknown as HookKernel<SuiteHooks>).observe(
+                e.hook,
+                e.event as never,
+                ...(e.args as [never, never, never]),
+              ),
+          }
+        : {}),
+    })
+    closers.push(() => service.close())
+    const gwSettings = await groupwareSettings(ctx)
+    const clock = ctx.services.get(clockServiceRef)
+    const groupware = createGroupwareService({
+      driver: groupwareDriver,
+      // groupwareBeaconAccount keeps groupware beacons apart from mail's on a shared notifier
+      notifier,
+      ensureAccount: (account, signal) => service.ensureAccount(account, signal),
+      // `haraka store verify` re-derives each index the way DAV and JMAP wrote it
+      parse: (kind, bytes, name, window) =>
+        kind === 'calendar'
+          ? groupwareParser.parseObject('calendar', bytes, name, { window: window ?? indexWindow(clock.now()) })
+          : groupwareParser.parseObject('addressbook', bytes, name, { window: indexWindow(clock.now()) }),
+      // the directory's STORAGE limit less what mail uses; the directory may be composed after the store
+      storageQuota: async (account, signal) => {
+        const owner = await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal)
+        const limit = owner?.quota?.storage ?? null
+        if (limit === null) return null
+        const mail = await service.open(account, signal)
+        try {
+          const roots = await mail.quota(signal)
+          return Math.max(0, limit - (roots[0]?.resources.get('STORAGE')?.usage ?? 0))
+        } finally {
+          await mail.close()
+        }
+      },
+      ...gwSettings,
+      ...(retention ? { hold: retention.retention.hold } : {}),
+    })
+    if (retention) {
+      retention.retention.attach({ store: service, driver, groupware: groupwareDriver })
+      closers.push(() => retention.retention.stop())
+    }
+    const sharing = createSharingService({
+      store: service,
+      groupware,
+      // the directory may be composed after the store: looked up on every call
+      principals: directoryPrincipals(() => ctx.services.find(directoryServiceRef)),
+      notifier,
+      driver: groupwareSharingDriver({
+        groupware: groupwareDriver,
+        index: shareIndex ?? createMemoryShareIndex(),
+        defaults: { ...DEFAULT_GROUPWARE_DEFAULTS, ...gwSettings.defaults },
+      }),
+      config: {
+        enabled: cfg.sharing.enabled,
+        membershipTtl: cfg.sharing.membership_ttl,
+        maxGrants: cfg.sharing.max_grants,
+        usersMayShareWithAnyone: cfg.sharing.users_may_share_with_anyone,
+        freebusy: cfg.sharing.freebusy,
+      },
+    })
+    return {
+      name: 'store',
+      http: [
+        {
+          prefix: '/api/v1/store',
+          auth: 'operator',
+          handle: storeAdminRoutes({
+            driver,
+            service,
+            sharing,
+            directory: () => ctx.services.find(directoryServiceRef),
+          }),
+        },
+        ...(retention ? [retention.mount] : []),
+      ],
+      provides: [
+        { ref: storeServiceRef, impl: service },
+        { ref: groupwareServiceRef, impl: groupware },
+        { ref: sharingServiceRef, impl: sharing },
+        { ref: sendRightsRef, impl: sharing },
+      ],
+      // a removal from a held account fails until the holds are read
+      ...(retention ? { start: () => retention.retention.start() } : {}),
+      async drain() {
+        for (const close of [...closers].reverse()) await close()
+      },
+      health: () => [{ name: 'store', ok: true, detail: `${cfg.main.driver}+${cfg.main.blob}` }],
+    }
+  } catch (err) {
+    // a later driver refused its config: release the connections the earlier ones opened
+    for (const close of [...closers].reverse()) await close()
+    throw err
+  }
+}

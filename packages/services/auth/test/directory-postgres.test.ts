@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { after, before, test } from 'node:test'
+import {
+  DirectoryError,
+  mapPgError,
+  migrate,
+  openPostgresDb,
+  SCHEMA_VERSION,
+  type SqlDb,
+  SqlDirectory,
+} from '@haraka/auth'
+import pg from 'pg'
+import { directoryKit } from '../../../../conformance/auth/directory-kit.ts'
+import { type PostgresContainer, startPostgres } from '../../../../conformance/auth/postgres.ts'
+import { principalByAccountChecks } from './support.ts'
+
+const ready = async (url: string) => {
+  const c = new pg.Client({ connectionString: url })
+  c.on('error', () => {})
+  try {
+    await c.connect()
+    await c.query('SELECT 1')
+    return true
+  } catch {
+    return false
+  } finally {
+    await c.end().catch(() => {})
+  }
+}
+
+let server: PostgresContainer
+const opened: SqlDb[] = []
+before(async () => {
+  server = await startPostgres(ready)
+})
+after(async () => {
+  await Promise.all(opened.map((db) => db.close().catch(() => {})))
+  await server.stop()
+})
+
+const fresh = async (schema = `d_${randomBytes(5).toString('hex')}`) => {
+  const db = await openPostgresDb({ connectionString: server.url, schema })
+  opened.push(db)
+  return db
+}
+
+directoryKit('postgres', {
+  async open() {
+    const db = await fresh()
+    await migrate(db)
+    return db
+  },
+})
+
+test('postgres: principalByAccount', async () => {
+  const db = await fresh()
+  await migrate(db)
+  await principalByAccountChecks(new SqlDirectory({ db, scrypt: { ln: 4, r: 8, p: 1 } }))
+})
+
+test('postgres: concurrent migrations agree; a newer schema is refused', async () => {
+  const schema = `m_${randomBytes(5).toString('hex')}`
+  const [a, b] = [await fresh(schema), await fresh(schema)]
+  const results = await Promise.all([migrate(a), migrate(b)])
+  assert.deepEqual(results.map((r) => r.from).sort(), [0, SCHEMA_VERSION])
+  await a.run('UPDATE schema_version SET version = 99')
+  await assert.rejects(migrate(b), (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_SCHEMA')
+})
+
+test('postgres: constraint, missing-table and abort errors', async () => {
+  const db = await fresh()
+  await migrate(db)
+  const dir = new SqlDirectory({ db, scrypt: { ln: 4, r: 8, p: 1 } })
+  await dir.admin.upsertTenant({ id: 't' as never, name: 'T' })
+  await assert.rejects(
+    db.run("INSERT INTO tenants (id, name, created_at) VALUES ('t', 'x', 1)"),
+    (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_CONFLICT',
+  )
+  await assert.rejects(
+    db.all('SELECT * FROM nope'),
+    (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_UNAVAILABLE' && !e.temporary,
+  )
+  const ac = new AbortController()
+  ac.abort(new Error('stop'))
+  await assert.rejects(db.all('SELECT 1', [], ac.signal), /stop/)
+  await assert.rejects(db.run('SELECT 1', [], ac.signal), /stop/)
+  await assert.rejects(
+    db.transaction(async () => 1, ac.signal),
+    /stop/,
+  )
+  await assert.rejects(
+    db.transaction(async (tx) => {
+      await tx.run("INSERT INTO tenants (id, name, created_at) VALUES ('u', 'U', 1)")
+      return tx.transaction((inner) => inner.run("INSERT INTO tenants (id, name, created_at) VALUES ('u', 'U', 1)"))
+    }),
+    (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_CONFLICT',
+  )
+  assert.equal((await db.all("SELECT * FROM tenants WHERE id = 'u'")).length, 0)
+  await assert.rejects(openPostgresDb({ connectionString: server.url, schema: 'Bad-Name' }), DirectoryError)
+})
+
+test('postgres: an unreachable server is DIRECTORY_UNAVAILABLE and temporary', async () => {
+  const db = await openPostgresDb({ connectionString: 'postgres://x:y@127.0.0.1:1/db' }).catch((e: unknown) => e)
+  assert.ok(db instanceof DirectoryError && db.code === 'DIRECTORY_UNAVAILABLE' && db.temporary)
+  const t = mapPgError(Object.assign(new Error('admin shutdown'), { code: '57P01' }))
+  assert.ok(t instanceof DirectoryError && t.temporary)
+  const fk = mapPgError(Object.assign(new Error('fk'), { code: '23503' }))
+  assert.ok(fk instanceof DirectoryError && fk.code === 'DIRECTORY_INVALID')
+  const plain = new Error('no code')
+  assert.equal(mapPgError(plain), plain)
+})
+
+test('postgres: a transaction on a pool that cannot connect fails temporary', async () => {
+  const db = await fresh()
+  await db.close()
+  await assert.rejects(
+    db.transaction(async () => 1),
+    Error,
+  )
+})

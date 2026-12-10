@@ -1,0 +1,100 @@
+# Haraka bounce rules: the general pack (MIT, part of @haraka/outbound). It goes after every provider pack and reads
+# the enhanced status codes of RFC 3463 and the IANA "SMTP Enhanced Status Codes" registry, with the wording common to
+# many MTAs. Regexes are re2js syntax and match "<code> <enhanced> <text>" of the reply.
+#
+# First match wins: wording that names a reason outright, then the status codes, then weak wording, then the class.
+version: 1
+pack: general
+description: RFC 3463 enhanced status codes and common MTA wording
+sources:
+  - https://www.rfc-editor.org/rfc/rfc3463
+  - https://www.iana.org/assignments/smtp-enhanced-status-codes/
+
+rules:
+  # --- wording that names the reason -------------------------------------------------------------------------------
+  - category: virus
+    match: '(?i)\b(virus|malware|trojan|infected|eicar)\b'
+  - category: reputation
+    match: '(?i)(spamhaus|spamcop|barracuda ?(central|reputation)|sorbs\.net|abuseat|uceprotect|psbl\.|mailspike|cloudmark)'
+  - category: reputation
+    match: '(?i)\b(dnsbl|rbl|blocklist(ed)?|blacklist(ed)?|denylist(ed)?)\b'
+  - category: reputation
+    match: "(?i)(poor|bad|low|negative) (ip |sender |sending |domain )?reputation"
+  - category: auth
+    match: '(?i)(\bdmarc\b|\bspf\b|\bdkim\b|sender policy framework|unauthenticated (mail|email|sender)|sender is unauthenticated)'
+  - category: reputation
+    match: '(?i)(\bip\b|client host|sending host|your (host|server|network)).{0,60}\b(blocked|banned|listed|block listed|not (allowed|accepted|permitted))\b'
+  - category: greylist
+    match: '(?i)(gr[ae]y-?list|try again in \d+ ?(s|sec|seconds|m|min|minutes)\b)'
+  - category: transient
+    match: "(?i)(message|delivery time) expired"
+  - category: rate_limit
+    match: "(?i)(rate.?limit|too many (connections|concurrent|messages|mails|recipients|sessions)|throttl|slow down|receiving (e-?mail|mail) (too quickly|at a rate)|excessive (volume|message rate))"
+  - category: mailbox_full
+    match: "(?i)((mail ?box|inbox|mail ?folder)( for user)? (is )?full|(user|recipient|account|mailbox) (is )?over ?quota|(user|mailbox|disk|storage) quota (exceeded|full)|mailbox size limit|exceeded storage allocation|insufficient storage|out of storage)"
+  - category: dns
+    match: '(?i)(sender (address|domain).{0,40}(not found|does not exist|unresolvable|(cannot|could not|unable to) (be )?resolve)|reverse dns|\brdns\b|\bptr\b|unresolvable|(cannot|could not|unable to) resolve)'
+  - category: policy
+    match: '(?i)(\bsender (address |domain )?(rejected|invalid|denied|refused|not (allowed|permitted))|invalid sender|relay(ing)? (access )?(denied|not permitted|prohibited)|not permitted to relay|unable to relay)'
+  - category: invalid_recipient
+    match: "(?i)((user|mailbox|recipient|address|account|addressee)( name)? (is )?(unknown|not found|does not exist|doesn.t exist|invalid|disabled|inactive|deactivated|no longer (exists|active))|no such (user|mailbox|recipient|address|account)|unknown (user|recipient|mailbox|address)|invalid recipient|recipient address rejected: inactive|not our customer|Requested action not taken: mailbox unavailable)"
+  - category: spam
+    match: '(?i)(\bspam\b|unsolicited|junk mail|phish)'
+  - category: content
+    match: "(?i)(message (size )?(is )?too (big|large)|size limit|exceeds? (the )?(maximum )?(message )?size|attachment|content (rejected|denied|filter)|line too long|rfc ?5322|not rfc ?(2822 |5322 )?compliant|malformed)"
+
+  # --- RFC 3463 status codes ---------------------------------------------------------------------------------------
+  # X.1: addressing. X.1.7 and X.1.8 are about the sender: a refused sender must never count as invalid recipients.
+  - category: policy
+    enhanced: [x.1.7]
+  - category: dns
+    enhanced: [x.1.8]
+  - category: invalid_recipient
+    enhanced: [x.1.*]
+  # X.2: mailbox
+  # 4.2.1 is mostly "receiving mail too fast" in practice; a mailbox disabled for good says 5.2.1
+  - category: invalid_recipient
+    enhanced: [5.2.1]
+  - category: mailbox_full
+    enhanced: [x.2.2]
+  - category: content
+    enhanced: [x.2.3]
+  # X.3: mail system
+  - category: transient
+    enhanced: [x.3.1, x.3.2]
+  - category: content
+    enhanced: [x.3.4]
+  # X.4: network and routing
+  - category: transient
+    enhanced: [x.4.1, x.4.2, x.4.5, x.4.7]
+  - category: dns
+    enhanced: [x.4.3, x.4.4]
+  # X.5: protocol
+  - category: rate_limit
+    enhanced: [x.5.3]
+  # X.6: content
+  - category: content
+    enhanced: [x.6.*]
+  # X.7: security and policy. Many servers answer 4.7.x for any temporary refusal, so only 5.7.x is policy as such.
+  - category: content
+    enhanced: [x.7.16]
+  - category: invalid_recipient
+    enhanced: [x.7.17, x.7.18]
+  - category: auth
+    enhanced: [x.7.20, x.7.21, x.7.22, x.7.23, x.7.24, x.7.26, x.7.29]
+  - category: dns
+    enhanced: [x.7.25, x.7.27]
+  - category: rate_limit
+    enhanced: [x.7.28]
+  - category: policy
+    enhanced: [5.7.*]
+
+  # --- weak wording --------------------------------------------------------------------------------------------------
+  - category: policy
+    match: "(?i)(polic(y|ies)|not allowed|prohibited|access denied|refused|blocked)"
+  - category: transient
+    match: "(?i)(try (again )?later|temporar(il)?y|service (not |un)available|resources)"
+
+  # --- the reply class -----------------------------------------------------------------------------------------------
+  - category: transient
+    code: 4

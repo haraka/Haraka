@@ -1,0 +1,134 @@
+[
+  {
+    "file": "packages/services/admin-ui/src/api.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "The API base URL from the page config (trusted, short)."
+  },
+  {
+    "file": "packages/services/admin-ui/src/auth.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "The API base URL from the page config (trusted, short)."
+  },
+  {
+    "file": "packages/services/admin-ui/src/metrics.ts",
+    "source": "([a-zA-Z_][a-zA-Z0-9_]*)=\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,?\\s*",
+    "flags": "g",
+    "why": "Label pairs of the server's own /metrics output, read by an operator's browser."
+  },
+  {
+    "file": "packages/services/admin-ui/src/metrics.ts",
+    "source": "^#\\s+(HELP|TYPE)\\s+(\\S+)\\s*(.*)$",
+    "flags": "",
+    "why": "HELP/TYPE lines of the server's own /metrics output, read by an operator's browser."
+  },
+  {
+    "file": "packages/services/admin-ui/src/service.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "The mount prefix from code or admin-ui.ini (trusted)."
+  },
+  {
+    "file": "packages/services/admin-ui/src/webauthn.ts",
+    "source": "=+$",
+    "flags": "",
+    "why": "base64 of a WebAuthn buffer the browser produced (bounded, trusted)."
+  },
+  {
+    "file": "packages/services/sasl/src/password.ts",
+    "source": "=+$",
+    "flags": "",
+    "why": "base64 of a fixed-length salt or hash (at most a few hundred characters)."
+  },
+  {
+    "file": "packages/storage/blob-s3/src/client.ts",
+    "source": "<Contents>([\\s\\S]*?)<\\/Contents>",
+    "flags": "g",
+    "why": "ListObjectsV2 responses from the configured S3 endpoint (a trusted backend, at most 1000 keys per page)."
+  },
+  {
+    "file": "packages/kernel/core/src/loader/native.ts",
+    "source": "^\\s*export\\s+default\\b",
+    "flags": "m",
+    "why": "Source of an installed plugin (trusted code)."
+  },
+  {
+    "file": "packages/kernel/core/src/loader/plugins-file.ts",
+    "source": "[#;].*$",
+    "flags": "",
+    "why": "Lines of the operator-written config/plugins file."
+  },
+  {
+    "file": "packages/kernel/core/src/public-net.ts",
+    "source": "(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$",
+    "flags": "",
+    "why": "Only an address net.isIPv6 accepted reaches it (at most 45 characters)."
+  },
+  {
+    "file": "packages/storage/groupware/src/codec/values.ts",
+    "source": "\\.?0+$",
+    "flags": "",
+    "why": "n.toFixed(20) of a finite number below 1e21: at most 42 characters."
+  },
+  {
+    "file": "packages/kernel/haraka/src/admin.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "Admin route paths written in code."
+  },
+  {
+    "file": "packages/kernel/haraka/src/config.ts",
+    "source": "\\s*,\\s*",
+    "flags": "",
+    "why": "smtp.ini [main] listen, operator-written."
+  },
+  {
+    "file": "packages/kernel/haraka/src/http.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "Mount prefixes from code and service config."
+  },
+  {
+    "file": "packages/services/webmail/src/auth.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "The API base URL from the page config (trusted, short)."
+  },
+  {
+    "file": "packages/services/webmail/src/grants.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "The server URL from the page config (trusted, short)."
+  },
+  {
+    "file": "packages/services/webmail/src/jmap/client.ts",
+    "source": "\\{([^}]+)\\}",
+    "flags": "g",
+    "why": "URL templates from the server's JMAP session object (trusted, short)."
+  },
+  {
+    "file": "packages/services/webmail/src/sanitise.ts",
+    "source": "<head>([\\s\\S]*?)<\\/head>",
+    "flags": "i",
+    "why": "DOMPurify WHOLE_DOCUMENT output: one head element and entity-escaped text, so the first <head> matches."
+  },
+  {
+    "file": "packages/services/webmail/src/sanitise.ts",
+    "source": "<style[\\s\\S]*?<\\/style>",
+    "flags": "gi",
+    "why": "The head of DOMPurify output: every raw <style text is inside a style element that its </style> closes."
+  },
+  {
+    "file": "packages/services/webmail/src/sanitise.ts",
+    "source": "<body[^>]*>([\\s\\S]*)<\\/body>",
+    "flags": "i",
+    "why": "DOMPurify WHOLE_DOCUMENT output: one body element and entity-escaped text, so the first <body matches."
+  },
+  {
+    "file": "packages/services/webmail/src/service.ts",
+    "source": "\\/+$",
+    "flags": "",
+    "why": "The mount prefix from code or webmail.ini (trusted)."
+  }
+]

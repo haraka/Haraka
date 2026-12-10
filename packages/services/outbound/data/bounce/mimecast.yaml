@@ -1,0 +1,17 @@
+# Haraka bounce rules for Mimecast (MIT, part of @haraka/outbound), written from Mimecast's list of SMTP response
+# codes; its replies link to that list.
+version: 1
+pack: mimecast
+description: Mimecast
+sources:
+  - https://community.mimecast.com/s/article/Mimecast-SMTP-Error-Codes-842605754
+
+rules:
+  - category: auth
+    match: "(?i)Rejected by header based (Anti-)?Spoofing policy"
+  - category: policy
+    match: "(?i)(Email rejected due to security policies|Administrative prohibition)"
+  - category: invalid_recipient
+    match: '(?i)Invalid Recipient - https://community\.mimecast\.com'
+  - category: transient
+    match: "(?i)Internal resource temporarily unavailable"

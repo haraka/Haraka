@@ -1,0 +1,14 @@
+# Haraka bounce rules for Tencent QQ Mail and Exmail (qq.com, foxmail.com) (MIT, part of @haraka/outbound), written
+# from Tencent's mail help pages, which its replies link to.
+version: 1
+pack: qq
+description: Tencent QQ Mail and Exmail
+sources:
+  - https://service.mail.qq.com/
+  - https://service.exmail.qq.com/
+
+rules:
+  - category: rate_limit
+    match: "(?i)Sender frequency limited"
+  - category: content
+    match: "(?i)Mail content denied"

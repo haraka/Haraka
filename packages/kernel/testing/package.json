@@ -1,0 +1,43 @@
+{
+  "name": "@haraka/testing",
+  "version": "4.0.0-dev.0",
+  "description": "Test kit built on the real core",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/kernel/testing"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/constants": "2.0.0",
+    "@haraka/core": "*",
+    "@haraka/email-address": "^3.1.7",
+    "@haraka/legacy": "*",
+    "@haraka/results": "3.0.1",
+    "@haraka/wire": "*",
+    "ipaddr.js": "^2.5.0"
+  },
+  "devDependencies": {
+    "@haraka/v3-test-fixtures": "*"
+  },
+  "files": [
+    "dist"
+  ]
+}

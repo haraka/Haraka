@@ -1,0 +1,730 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ApiClient, ApiError } from '../src/api.ts'
+import { describeError, formatTime, relativeTime } from '../src/format.ts'
+import { parsePrometheus, summarize } from '../src/metrics.ts'
+import { accessOf, allowed, canManageDomains, home, sections } from '../src/nav.ts'
+import { type DkimKey, type DnsRecord, recordLabel, sortKeys, zoneFile, zoneValue } from '../src/onboard.ts'
+import {
+  actionsFor,
+  affected,
+  CATEGORIES,
+  categoriesText,
+  confirmText,
+  groupName,
+  rowTarget,
+  targetFromForm,
+} from '../src/bulk.ts'
+import { allowanceText, limitsText, overrideFromForm, overrideScope, warmupText } from '../src/outbound.ts'
+import { qrPath } from '../src/qr.ts'
+import {
+  addressText,
+  changeValue,
+  explainRows,
+  filterFromForm,
+  itemState,
+  lastError,
+  pendingRecipients,
+  replyText,
+} from '../src/queue.ts'
+import { mailboxText, policyFromForm, RetentionApi, type RunReport, runSummary, scopeText } from '../src/retention.ts'
+import { formatRoute, parseRoute } from '../src/routes.ts'
+import { dnsCounts, dnsWarnings, type DomainStatus, domainSeverity } from '../src/dns-status.ts'
+import { OPERATOR_REQUIRED, type QueueItem, queueQuery } from '../src/server-api.ts'
+import { Store } from '../src/store.ts'
+import { webmailLink } from '../src/webmail-link.ts'
+import {
+  addressList,
+  banTarget,
+  domainName,
+  emailAddress,
+  formatBytes,
+  parseCount,
+  parseDuration,
+  parseSize,
+  passwordProblem,
+  quotaFrom,
+  totpCode,
+} from '../src/validate.ts'
+import { creationOptions, credentialJson, fromB64url, requestOptions, toB64url } from '../src/webauthn.ts'
+
+test('domain names', () => {
+  assert.equal(domainName(' Example.COM. '), 'example.com')
+  assert.equal(domainName('mail.xn--bcher-kva.example'), 'mail.xn--bcher-kva.example')
+  assert.equal(domainName('a.xn--p1ai'), 'a.xn--p1ai')
+  for (const bad of ['', 'localhost', '-a.com', 'a-.com', 'a..com', 'a.c', 'a.123', 'a_b.com', `${'a'.repeat(64)}.com`])
+    assert.equal(domainName(bad), null, bad)
+  assert.equal(domainName(`${'a.'.repeat(127)}com`), null)
+})
+
+test('addresses and address lists', () => {
+  assert.equal(emailAddress(' Alice@Example.COM '), 'Alice@example.com')
+  for (const bad of [
+    'alice',
+    '@example.com',
+    'a b@example.com',
+    '.a@example.com',
+    'a.@example.com',
+    'a..b@example.com',
+    'a@b',
+    `${'a'.repeat(65)}@example.com`,
+  ])
+    assert.equal(emailAddress(bad), null, bad)
+  assert.deepEqual(addressList('a@example.com, b@example.com;\nnope a@example.com'), {
+    ok: ['a@example.com', 'b@example.com'],
+    bad: ['nope'],
+  })
+  assert.deepEqual(addressList('  '), { ok: [], bad: [] })
+})
+
+test('sizes, counts, durations', () => {
+  assert.equal(parseSize(''), null)
+  assert.equal(parseSize('1024'), 1024)
+  assert.equal(parseSize('2 GB'), 2 * 1024 ** 3)
+  assert.equal(parseSize('1.5GiB'), 1.5 * 1024 ** 3)
+  assert.equal(parseSize('500m'), 500 * 1024 ** 2)
+  assert.equal(parseSize('10 KB'), 10240)
+  assert.equal(parseSize('3T'), 3 * 1024 ** 4)
+  assert.equal(parseSize('12b'), 12)
+  assert.ok(Number.isNaN(parseSize('lots')))
+  assert.equal(formatBytes(null), 'unlimited')
+  assert.equal(formatBytes(undefined), 'unlimited')
+  assert.equal(formatBytes(512), '512 B')
+  assert.equal(formatBytes(1536), '1.5 KB')
+  assert.equal(formatBytes(2 * 1024 ** 3), '2 GB')
+  assert.equal(formatBytes(5 * 1024 ** 5), '5120 TB')
+  assert.equal(parseCount(''), null)
+  assert.equal(parseCount('42'), 42)
+  assert.ok(Number.isNaN(parseCount('4.2')))
+  assert.equal(parseDuration('90'), 90)
+  assert.equal(parseDuration('15m'), 900)
+  assert.equal(parseDuration('2H'), 7200)
+  assert.equal(parseDuration('1d'), 86_400)
+  assert.equal(parseDuration('1w'), 604_800)
+  assert.equal(parseDuration('0'), null)
+  assert.equal(parseDuration('soon'), null)
+})
+
+test('ban targets', () => {
+  for (const ok of [
+    '192.0.2.1',
+    '192.0.2.0/24',
+    '2001:db8::1',
+    '2001:DB8::/32',
+    '::1',
+    '::ffff:192.0.2.1',
+    '1:2:3:4:5:6:7:8',
+  ])
+    assert.equal(banTarget(ok), ok.toLowerCase(), ok)
+  for (const bad of [
+    '',
+    '256.1.1.1',
+    '192.0.2.0/33',
+    '2001:db8::/129',
+    'a/b/c',
+    '1::2::3',
+    'host.example',
+    '1:2:3:4:5:6:7',
+    '::ffff:999.1.1.1',
+    '12345::',
+    '192.0.2.0/x',
+  ])
+    assert.equal(banTarget(bad), null, bad)
+})
+
+test('passwords and TOTP codes', () => {
+  assert.match(passwordProblem('short', 'short') ?? '', /at least 8/)
+  assert.match(passwordProblem('long enough', 'other') ?? '', /differ/)
+  assert.equal(passwordProblem('long enough', 'long enough'), null)
+  assert.equal(passwordProblem('abc', 'abc', 3), null)
+  assert.equal(totpCode('123 456'), '123456')
+  assert.equal(totpCode('12345'), null)
+})
+
+test('times', () => {
+  assert.equal(formatTime(Date.UTC(2026, 10, 29, 4, 5)), '2026-11-29 04:05 UTC')
+  assert.equal(formatTime('2026-01-02T03:04:00Z'), '2026-01-02 03:04 UTC')
+  assert.equal(formatTime(null), '—')
+  assert.equal(formatTime(''), '—')
+  assert.equal(formatTime('not a date'), 'not a date')
+  const now = 1_000_000_000_000
+  assert.equal(relativeTime(now + 10_000, now), 'just now')
+  assert.equal(relativeTime(now + 4 * 60_000, now), 'in 4 min')
+  assert.equal(relativeTime(now - 3 * 3_600_000, now), '3 h ago')
+  assert.equal(relativeTime(now - 2 * 86_400_000, now), '2 d ago')
+})
+
+test('describeError', () => {
+  assert.equal(describeError(new Error('boom')), 'boom')
+  assert.equal(describeError('plain'), 'plain')
+  assert.match(
+    describeError(new ApiError(409, 'conflict', 'domain exists')),
+    /^That already exists\. \(domain exists\)$/,
+  )
+  assert.match(describeError(new ApiError(403, 'csrf', 'missing token')), /cross-site request\. Reload/)
+  assert.match(describeError(new ApiError(401, OPERATOR_REQUIRED, 'operator credentials required')), /admin token/)
+  assert.equal(describeError(new ApiError(418, 'teapot', 'short and stout')), 'short and stout (418)')
+  assert.equal(describeError(new ApiError(500, 'http-500')), 'The server answered 500.')
+  assert.equal(
+    describeError(new ApiError(404, 'not-found')),
+    'Not found. It may have been deleted, or it belongs to another tenant.',
+  )
+})
+
+test('ApiError.from reads problem details, core JSON and text', async () => {
+  const problem = await ApiError.from(
+    new Response('{"type":"conflict","status":409,"detail":"x"}', {
+      status: 409,
+      headers: { 'content-type': 'application/problem+json' },
+    }),
+  )
+  assert.deepEqual(
+    [problem.status, problem.type, problem.detail, problem.message],
+    [409, 'conflict', 'x', 'conflict: x'],
+  )
+  const core = await ApiError.from(
+    new Response('{"error":"not found"}', { status: 404, headers: { 'content-type': 'application/json' } }),
+  )
+  assert.deepEqual([core.type, core.detail], ['http-404', 'not found'])
+  const bad = await ApiError.from(
+    new Response('{oops', { status: 400, headers: { 'content-type': 'application/json' } }),
+  )
+  assert.deepEqual([bad.type, bad.detail], ['http-400', '{oops'])
+  const text = await ApiError.from(new Response('nope\n', { status: 401 }))
+  assert.deepEqual([text.type, text.detail, text.message], ['http-401', 'nope', 'http-401: nope'])
+  const empty = await ApiError.from(new Response(null, { status: 502 }))
+  assert.equal(empty.detail, undefined)
+})
+
+const METRICS = `# HELP haraka_sessions_total SMTP sessions opened
+# TYPE haraka_sessions_total counter
+haraka_sessions_total 7
+# TYPE haraka_sessions_active gauge
+haraka_sessions_active 2
+# HELP haraka_session_duration_seconds SMTP session length
+# TYPE haraka_session_duration_seconds histogram
+haraka_session_duration_seconds_bucket{le="0.5"} 3
+haraka_session_duration_seconds_bucket{le="+Inf"} 7
+haraka_session_duration_seconds_sum 1.5
+haraka_session_duration_seconds_count 7
+# TYPE haraka_transactions_total counter
+haraka_transactions_total{outcome="queued"} 5
+haraka_transactions_total{outcome="rejected"} 2
+haraka_decisions_total{plugin="core",hook="rcpt",reason="default",code=""} 6
+haraka_decisions_total{plugin="dnsbl",hook="connect",reason="listed \\"zen\\"\\nx",code="554"} 2
+haraka_decisions_total{plugin="greylist",hook="rcpt",reason="new",code="451"} 3 1700000000
+# a comment
+not a sample line!
+weird_inf -Inf
+weird_pinf +Inf
+`
+
+test('parsePrometheus and summarize', () => {
+  const families = parsePrometheus(METRICS)
+  const by = new Map(families.map((f) => [f.name, f]))
+  assert.equal(by.get('haraka_sessions_total')?.help, 'SMTP sessions opened')
+  assert.equal(by.get('haraka_sessions_active')?.type, 'gauge')
+  assert.equal(by.get('haraka_session_duration_seconds')?.samples.length, 4)
+  assert.equal(by.get('haraka_session_duration_seconds')?.samples[1]?.value, 7)
+  const dnsbl = by.get('haraka_decisions_total')?.samples[1]
+  assert.equal(dnsbl?.labels.reason, 'listed "zen"\nx')
+  assert.equal(by.get('haraka_decisions_total')?.type, 'untyped')
+  assert.equal(by.get('weird_inf')?.samples[0]?.value, Number.NEGATIVE_INFINITY)
+  assert.equal(by.get('weird_pinf')?.samples[0]?.value, Number.POSITIVE_INFINITY)
+  assert.deepEqual(summarize(families), {
+    sessionsTotal: 7,
+    sessionsActive: 2,
+    transactions: { queued: 5, rejected: 2 },
+    messagesIn: 5,
+    rejected: 2,
+    tempfailed: 3,
+    pluginErrors: null,
+  })
+  assert.deepEqual(summarize(parsePrometheus('x 1\nharaka_transactions_total{} 1')), {
+    sessionsTotal: null,
+    sessionsActive: null,
+    transactions: { '': 1 },
+    messagesIn: 0,
+    rejected: null,
+    tempfailed: null,
+    pluginErrors: null,
+  })
+  assert.equal(summarize([]).messagesIn, null)
+  assert.equal(
+    summarize(parsePrometheus('haraka_plugin_errors_total{plugin="a"} 2\nharaka_decisions_total 1')).pluginErrors,
+    2,
+  )
+})
+
+test('routes', () => {
+  assert.equal(parseRoute(''), null)
+  assert.equal(parseRoute('#/nowhere'), null)
+  assert.deepEqual(parseRoute('#/queue'), { view: 'queue', id: null, sub: null, item: null })
+  assert.deepEqual(parseRoute('#/domains/example.com/setup'), {
+    view: 'domains',
+    id: 'example.com',
+    sub: 'setup',
+    item: null,
+  })
+  assert.deepEqual(parseRoute('#/domains/example.com/dns/ptr%3A192.0.2.1'), {
+    view: 'domains',
+    id: 'example.com',
+    sub: 'dns',
+    item: 'ptr:192.0.2.1',
+  })
+  assert.deepEqual(parseRoute('#accounts/a%2Fb'), { view: 'accounts', id: 'a/b', sub: null, item: null })
+  assert.deepEqual(parseRoute('#/queue/%E0%A4%A'), { view: 'queue', id: '%E0%A4%A', sub: null, item: null })
+  assert.equal(
+    formatRoute({ view: 'domains', id: 'a.test', sub: 'dns', item: 'dkim:s1' }),
+    '#/domains/a.test/dns/dkim%3As1',
+  )
+  assert.equal(formatRoute({ view: 'domains', id: 'a.test', item: 'x' }), '#/domains/a.test')
+  assert.equal(formatRoute({ view: 'domains', id: 'a b', sub: 'setup' }), '#/domains/a%20b/setup')
+  assert.equal(formatRoute({ view: 'me' }), '#/me')
+  assert.equal(formatRoute({ view: 'me', sub: 'x' }), '#/me')
+})
+
+test('role-based navigation', () => {
+  const op = accessOf({ roles: ['operator'], tenant: null })
+  const ta = accessOf({ roles: ['tenant-admin'], tenant: 'acme' })
+  const orphan = accessOf({ roles: ['tenant-admin'], tenant: null })
+  const user = accessOf({ tenant: 'acme' })
+  assert.deepEqual(
+    sections(op).map((s) => s.view),
+    [
+      'dashboard',
+      'domains',
+      'accounts',
+      'groups',
+      'aliases',
+      'tenants',
+      'queue',
+      'bulk',
+      'egress',
+      'shaping',
+      'bans',
+      'certificates',
+      'retention',
+      'suppression',
+      'me',
+    ],
+  )
+  assert.deepEqual(
+    sections(ta).map((s) => s.view),
+    ['domains', 'accounts', 'groups', 'aliases', 'me'],
+  )
+  assert.deepEqual(
+    sections(user).map((s) => s.view),
+    ['me'],
+  )
+  assert.equal(orphan.tenantAdmin, false)
+  assert.equal(home(op), 'dashboard')
+  assert.equal(home(ta), 'domains')
+  assert.equal(home(user), 'me')
+  assert.equal(allowed('queue', ta), false)
+  assert.equal(allowed('egress', ta), false)
+  assert.equal(allowed('bulk', ta), false)
+  assert.equal(allowed('shaping', ta), false)
+  assert.equal(allowed('accounts', ta), true)
+  assert.equal(canManageDomains(op), true)
+  assert.equal(canManageDomains(ta), false)
+})
+
+const rec = (r: Partial<DnsRecord>): DnsRecord => ({
+  id: 'x',
+  type: 'TXT',
+  name: 'example.com',
+  value: 'v',
+  ttl: 300,
+  purpose: '',
+  required: true,
+  ...r,
+})
+
+test('zone file lines and record labels', () => {
+  const long = 'p'.repeat(300)
+  assert.equal(zoneValue(rec({ value: `a "q" \\ ${long}` })).split('" "').length, 2)
+  assert.equal(zoneValue(rec({ value: '' })), '""')
+  assert.equal(zoneValue(rec({ type: 'MX', value: '10 mail.example.com' })), '10 mail.example.com.')
+  assert.equal(zoneValue(rec({ type: 'CNAME', value: 'mail.example.com.' })), 'mail.example.com.')
+  assert.equal(zoneValue(rec({ type: 'A', value: '192.0.2.1' })), '192.0.2.1')
+  assert.equal(
+    zoneFile([rec({ value: 'v=spf1 mx -all' }), rec({ type: 'MX', value: '10 mx.example.com' })]),
+    'example.com. 300 IN TXT "v=spf1 mx -all"\nexample.com. 300 IN MX 10 mx.example.com.',
+  )
+  assert.equal(recordLabel('dkim:s1'), 'DKIM (s1)')
+  assert.equal(recordLabel('mx'), 'MX')
+  assert.equal(recordLabel('spf-lookups'), 'SPF lookups')
+  assert.equal(recordLabel('a:mail.example.com'), 'A (mail.example.com)')
+  assert.equal(recordLabel('custom'), 'custom')
+  const key = (selector: string, state: DkimKey['state'], createdAt: string): DkimKey => ({
+    selector,
+    state,
+    createdAt,
+    algorithm: 'rsa-sha256',
+    record: rec({}),
+  })
+  assert.deepEqual(
+    sortKeys([
+      key('r', 'retired', '1'),
+      key('p1', 'pending', '1'),
+      key('a', 'active', '0'),
+      key('p2', 'pending', '2'),
+    ]).map((k) => k.selector),
+    ['a', 'p2', 'p1', 'r'],
+  )
+})
+
+const item = (over: Partial<QueueItem>): QueueItem => ({
+  id: 'q1',
+  traceId: 't',
+  tenant: null,
+  destination: { class: 'remote', domain: 'example.net', transport: 'smtp', relay: null },
+  mailFrom: { user: 'a', host: 'example.com', original: '<a@example.com>' },
+  rcpts: [],
+  origin: { session: null, txn: null, remoteIp: null },
+  size: 10,
+  queuedAt: 0,
+  nextAttemptAt: 0,
+  attempts: 0,
+  priority: 0,
+  ...over,
+})
+
+test('queue helpers', () => {
+  assert.equal(addressText('x@y'), 'x@y')
+  assert.equal(addressText(null), '')
+  assert.equal(addressText({ user: 'a', host: 'example.com' }), 'a@example.com')
+  assert.equal(addressText({ user: 'postmaster', host: '' }), 'postmaster')
+  assert.equal(addressText({ original: '<b@example.org>' }), 'b@example.org')
+  assert.equal(addressText({ user: '', host: '', original: '<>' }), '<>')
+  assert.equal(itemState(item({}), 10), 'ready')
+  assert.equal(itemState(item({ attempts: 1, nextAttemptAt: 100 }), 10), 'deferred')
+  assert.equal(itemState(item({ attempts: 1, nextAttemptAt: 5 }), 10), 'ready')
+  assert.equal(itemState(item({ quarantined: { reason: 'crash', at: 1 } }), 10), 'quarantined')
+  const deferred = item({
+    rcpts: [
+      { address: { user: 'd', host: 'x.net' }, status: 'delivered', attempts: 1 },
+      {
+        address: { user: 'e', host: 'x.net' },
+        status: 'deferred',
+        attempts: 1,
+        lastReply: { code: 451, enhanced: '4.4.3', lines: ['DNS', 'failed'] },
+      },
+      {
+        address: { user: 'f', host: 'x.net' },
+        status: 'pending',
+        attempts: 0,
+        lastReply: { code: 421, lines: ['later'] },
+      },
+    ],
+  })
+  assert.equal(lastError(deferred), '451 4.4.3 DNS failed')
+  assert.deepEqual(pendingRecipients(deferred), ['e@x.net', 'f@x.net'])
+  assert.equal(lastError(item({ quarantined: { reason: 'crashed 5 times', at: 1 } })), 'crashed 5 times')
+  assert.equal(lastError(item({})), '')
+  assert.deepEqual(
+    filterFromForm(
+      { class: ' remote ', domain: 'X.NET', from: '', rcpt: 'b@x.net', state: 'deferred', olderThanMinutes: '10' },
+      1_000_000,
+    ),
+    {
+      class: 'remote',
+      domain: 'x.net',
+      rcpt: 'b@x.net',
+      state: 'deferred',
+      olderThan: 400_000,
+    },
+  )
+  assert.deepEqual(filterFromForm({ state: 'bogus', olderThanMinutes: 'x' }, 0), {})
+  assert.deepEqual(filterFromForm({ from: 'a@b.c', state: 'leased' }, 0), { from: 'a@b.c', state: 'leased' })
+  assert.equal(queueQuery({}), '')
+  assert.equal(
+    queueQuery({ domain: 'x.net', olderThan: 5, state: 'ready' }, { limit: '10' }, 'c1'),
+    '?domain=x.net&state=ready&older_than=5&limit=10&cursor=c1',
+  )
+})
+
+test('QR code path', () => {
+  const qr = qrPath('otpauth://totp/Haraka:alice%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=Haraka')
+  // version 5 (37 modules) at ECC M for this length, plus 4 modules of quiet zone each side
+  assert.equal((qr.size - 8 - 17) % 4, 0)
+  assert.ok(qr.size >= 29)
+  // the top-left finder pattern: a 7-module dark run on its first row
+  assert.ok(qr.d.startsWith('M4 4h7v1h-7z'))
+  assert.equal(qrPath('a').size, 21 + 8)
+})
+
+test('Store notifies subscribers until they leave', () => {
+  const s = new Store({ n: 0, m: 'x' })
+  const seen: number[] = []
+  const off = s.subscribe(() => seen.push(s.get().n))
+  s.set({ n: 1 })
+  s.set((st) => ({ n: st.n + 1 }))
+  off()
+  s.set({ n: 9 })
+  assert.deepEqual(seen, [1, 2])
+  assert.deepEqual(s.get(), { n: 9, m: 'x' })
+})
+
+test('quota fields', () => {
+  assert.deepEqual(quotaFrom({ storage: '1 GB', messages: '10', mailboxes: '' }), {
+    storage: 1024 ** 3,
+    messages: 10,
+    mailboxes: null,
+  })
+  assert.deepEqual(quotaFrom({}), { storage: null, messages: null, mailboxes: null })
+  assert.match(quotaFrom({ storage: 'big' }) as string, /Storage quota/)
+  assert.match(quotaFrom({ mailboxes: '1.5' }) as string, /whole numbers/)
+})
+
+test('explain rows, replies and change values', () => {
+  const rows = explainRows({
+    id: 'q',
+    decisions: [
+      { decision: { action: 'accept' }, decidedBy: { plugin: 'core', hook: 'rcpt', reason: 'default' } },
+      {
+        decision: { action: 'reject' },
+        decidedBy: { plugin: 'dnsbl', hook: 'connect', reason: 'listed' },
+        reply: { code: 554, enhanced: '5.7.1', lines: ['go', 'away'] },
+      },
+    ],
+    changes: [],
+  })
+  assert.deepEqual(rows, [
+    { hook: 'rcpt', plugin: 'core', action: 'accept', reason: 'default', reply: '' },
+    { hook: 'connect', plugin: 'dnsbl', action: 'reject', reason: 'listed', reply: '554 5.7.1 go away' },
+  ])
+  assert.equal(replyText({ code: 250, lines: ['ok'] }), '250 ok')
+  assert.equal(changeValue(undefined), '—')
+  assert.equal(changeValue('x'), 'x')
+  assert.equal(changeValue({ a: 1 }), '{"a":1}')
+})
+
+test('WebAuthn JSON ⇄ browser buffers', () => {
+  const bytes = new Uint8Array([0, 1, 250, 251, 252, 253, 254, 255])
+  assert.equal(toB64url(bytes), 'AAH6-_z9_v8')
+  assert.deepEqual([...fromB64url('AAH6-_z9_v8')], [...bytes])
+  assert.equal(toB64url(bytes.buffer), 'AAH6-_z9_v8')
+  assert.equal(toB64url(new DataView(bytes.buffer, 2, 2)), '-vs')
+  const created = creationOptions({
+    challenge: 'AAE',
+    rp: { id: 'localhost', name: 'Haraka' },
+    user: { id: 'cDE', name: 'a@b.c', displayName: 'A' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    timeout: 1000,
+    attestation: 'none',
+    authenticatorSelection: {},
+    excludeCredentials: [{ type: 'public-key', id: 'AQI' }],
+  })
+  assert.deepEqual([...created.challenge], [0, 1])
+  assert.deepEqual([...created.user.id], [112, 49])
+  assert.deepEqual([...(created.excludeCredentials[0]?.id ?? [])], [1, 2])
+  const req = requestOptions({
+    challenge: 'AQ',
+    rpId: 'localhost',
+    timeout: 1,
+    userVerification: 'required',
+    allowCredentials: [],
+  })
+  assert.deepEqual([...req.challenge], [1])
+  const json = credentialJson({
+    id: 'id1',
+    response: { clientDataJSON: new Uint8Array([1]).buffer, signature: new Uint8Array([2]).buffer, userHandle: null },
+  })
+  assert.deepEqual(json, { id: 'id1', response: { clientDataJSON: 'AQ', signature: 'Ag' } })
+})
+
+test('DNS warnings: red for failing required checks, amber for advice, each linking to the check', () => {
+  const check = (id: string, status: string, required: boolean) =>
+    ({ id, status, required, found: [], message: `${id} ${status}` }) as DomainStatus['checks'][number]
+  const domains: DomainStatus[] = [
+    { domain: 'a.test', tenant: 'acme', checkedAt: '', ok: true, checks: [check('dmarc', 'warn', true)] },
+    {
+      domain: 'b.test',
+      tenant: null,
+      checkedAt: '',
+      ok: false,
+      checks: [check('tls-rpt', 'missing', false), check('ptr:192.0.2.1', 'wrong', true), check('spf', 'ok', true)],
+    },
+    { domain: 'c.test', tenant: null, checkedAt: '', ok: true, checks: [] },
+  ]
+  const w = dnsWarnings(domains)
+  assert.deepEqual(
+    w.map((x) => `${x.severity} ${x.domain} ${x.label} ${x.href}`),
+    [
+      'error b.test Reverse DNS (PTR) (192.0.2.1) #/domains/b.test/dns/ptr%3A192.0.2.1',
+      'warn a.test DMARC #/domains/a.test/dns/dmarc',
+      'warn b.test TLS-RPT #/domains/b.test/dns/tls-rpt',
+    ],
+  )
+  assert.deepEqual(domains.map(domainSeverity), ['warn', 'error', null])
+  assert.deepEqual(dnsCounts(domains), { failing: 1, warning: 1 })
+})
+
+test('the webmail link shows when the webmail answers at its URL', async () => {
+  const installed = async (url: string) =>
+    url === '/webmail/config.json' ? Response.json({ title: 'Webmail' }) : new Response('', { status: 404 })
+  assert.equal(await webmailLink('/webmail/', installed), '/webmail/')
+  assert.equal(await webmailLink('/webmail', installed), '/webmail')
+  assert.equal(await webmailLink('/mail/', installed), null)
+  assert.equal(await webmailLink('', installed), null)
+  assert.equal(
+    await webmailLink('/webmail/', async () => {
+      throw new TypeError('Failed to fetch')
+    }),
+    null,
+  )
+})
+
+test('retention forms and text', async () => {
+  assert.deepEqual(policyFromForm({ scope: 'install', mailbox: 'Trash', days: '30' }), {
+    scope: { type: 'install' },
+    mailbox: { type: 'role', role: 'Trash' },
+    days: 30,
+    archive: false,
+  })
+  assert.deepEqual(policyFromForm({ scope: 'tenant', target: ' t1 ', mailbox: 'all', days: '7', archive: 'on' }), {
+    scope: { type: 'tenant', tenant: 't1' },
+    mailbox: { type: 'all' },
+    days: 7,
+    archive: true,
+  })
+  assert.deepEqual(
+    policyFromForm({ scope: 'principal', target: 'a@b', mailbox: 'name', mailboxValue: 'Lists/x', days: '1' }),
+    {
+      scope: { type: 'principal', principal: 'a@b' },
+      mailbox: { type: 'name', name: 'Lists/x' },
+      days: 1,
+      archive: false,
+    },
+  )
+  assert.match(policyFromForm({ scope: 'tenant', mailbox: 'all', days: '1' }) as string, /Name the tenant/)
+  assert.match(policyFromForm({ scope: 'install', mailbox: 'name', days: '1' }) as string, /mailbox name/)
+  assert.match(policyFromForm({ scope: 'install', mailbox: 'all', days: '0.5' }) as string, /whole number/)
+  assert.deepEqual((policyFromForm({ days: '3' }) as { mailbox: unknown }).mailbox, { type: 'role', role: '' })
+  assert.equal(scopeText({ type: 'install' }), 'Everyone')
+  assert.equal(scopeText({ type: 'tenant', tenant: 't' }), 'Tenant t')
+  assert.equal(scopeText({ type: 'principal', principal: 'p1', name: 'a@b' }), 'a@b')
+  assert.equal(scopeText({ type: 'principal', principal: 'p1' }), 'p1')
+  assert.equal(mailboxText({ type: 'all' }), 'All mailboxes')
+  assert.equal(mailboxText({ type: 'role', role: '\\Trash' }), 'Trash (special use)')
+  assert.equal(mailboxText({ type: 'name', name: 'X' }), 'X')
+  const r = { dryRun: false, messages: 3, bytes: 2048, accounts: 2, archived: 1, held: 1, tombstones: 4, errors: ['x'] }
+  assert.equal(
+    runSummary(r as unknown as RunReport),
+    'Deleted 3 messages (2 KB) in 2 accounts, 1 archived, 1 accounts on hold skipped, 4 tombstones trimmed, 1 errors',
+  )
+  const answer = (status: number) =>
+    new RetentionApi(
+      new ApiClient({ base: '/api/v1', csrf: () => null, fetch: async () => new Response('', { status }) }),
+    )
+  assert.equal(await answer(404).status(), null)
+  await assert.rejects(answer(500).status(), (e: ApiError) => e.status === 500)
+})
+
+test('egress and shaping text', () => {
+  assert.equal(overrideScope({ source: 'ip1', site: 'google' }), 'ip1 → google')
+  assert.equal(overrideScope({ source: null, site: 'google' }), 'every source → google')
+  assert.equal(overrideScope({ source: 'ip1', site: null }), 'ip1 → every site')
+  assert.equal(limitsText({}), '—')
+  assert.equal(
+    limitsText({ maxConnections: 2, maxMessageRate: '10/min', other: 1 }),
+    'connections 2, message rate 10/min, other 1',
+  )
+  assert.equal(warmupText(null), 'Done')
+  assert.equal(warmupText({ day: 2, lastDay: 30, perHour: null, perDay: null }), 'Day 2 of 30: no cap')
+  assert.equal(warmupText({ day: 2, lastDay: 30, perHour: null, perDay: 500 }), 'Day 2 of 30: 500/day')
+  const sent = { hour: 0, day: 0 }
+  assert.equal(allowanceText({ warmup: null, allowance: null, sent }), 'No cap')
+  assert.equal(
+    allowanceText({ warmup: { day: 1, lastDay: 2, perHour: 5, perDay: null }, allowance: null, sent }),
+    'No cap',
+  )
+  assert.equal(
+    allowanceText({
+      warmup: { day: 1, lastDay: 2, perHour: null, perDay: 9 },
+      allowance: { hour: null, day: 4 },
+      sent,
+    }),
+    '4 left of 9 today',
+  )
+  assert.equal(
+    allowanceText({ warmup: { day: 1, lastDay: 2, perHour: null, perDay: 9 }, allowance: null, sent }),
+    '0 left of 9 today',
+  )
+})
+
+test('the add-override form keeps only what the action takes', () => {
+  const form = {
+    source: 'ip1',
+    site: ' google ',
+    maxConnections: '2',
+    maxMessageRate: '100/m',
+    maxConnectionRate: '',
+    reason: ' slow ',
+    duration: '',
+  }
+  assert.deepEqual(overrideFromForm({ ...form, action: 'throttle' }), {
+    action: 'throttle',
+    duration: '1h',
+    source: 'ip1',
+    site: 'google',
+    reason: 'slow',
+    max_connections: 2,
+    max_message_rate: '100/m',
+  })
+  assert.deepEqual(overrideFromForm({ ...form, action: 'suspend_site', duration: '1d' }), {
+    action: 'suspend_site',
+    duration: '1d',
+    site: 'google',
+    reason: 'slow',
+  })
+  assert.deepEqual(overrideFromForm({ action: 'suspend_source', source: 'ip1', site: 'x' }), {
+    action: 'suspend_source',
+    duration: '1h',
+    source: 'ip1',
+  })
+  assert.deepEqual(overrideFromForm({}), { action: 'throttle', duration: '1h' })
+})
+
+test('bulk queue: names, counts, actions and confirmations', () => {
+  const g = { key: 'promo', ready: 1, deferred: 2, leased: 3, quarantined: 4, oldest: 0, nextAttempt: null }
+  assert.deepEqual(
+    (['suspend', 'retry', 'rebind', 'bounce'] as const).map((a) => affected(a, g)),
+    [10, 2, 3, 3],
+  )
+  assert.equal(groupName('site', null), '(no MX site)')
+  assert.equal(groupName('pool', null), '(no egress pool)')
+  assert.equal(groupName('campaign', 'promo'), 'promo')
+  assert.deepEqual(actionsFor('campaign', null), [])
+  assert.deepEqual(actionsFor('tenant', 't1'), ['retry', 'rebind', 'bounce'])
+  assert.equal(actionsFor('site', 'google').length, 5)
+  assert.deepEqual(targetFromForm({ domain: ' X.Test ', tenant: '', campaign: 'p', by: 'site' }), {
+    domain: 'x.test',
+    campaign: 'p',
+  })
+  assert.deepEqual(rowTarget('pool', 'bulk', { campaign: 'p' }), { campaign: 'p', pool: 'bulk' })
+  assert.equal(confirmText('bounce', 'campaign', 'promo', 1234), 'Bounce 1,234 items of campaign promo?')
+  assert.equal(confirmText('retry', 'domain', 'x.test', 1), 'Retry now 1 item of domain x.test?')
+  assert.equal(confirmText('rebind', 'pool', 'bulk', 2, 'warm'), 'Move 2 items of egress pool bulk to pool warm?')
+  assert.equal(
+    confirmText('rebind', 'pool', 'bulk', 2, null),
+    'Move 2 items of egress pool bulk to the default pool selection?',
+  )
+  assert.equal(confirmText('suspend', 'site', 'google', 5), 'Suspend MX site google (5 queued)?')
+  assert.equal(confirmText('rebind', 'pool', 'bulk', 2), 'Move 2 items of egress pool bulk to another pool?')
+  assert.equal(
+    confirmText('bounce', 'campaign', 'promo', 3, undefined, 'invalid_recipient'),
+    'Bounce up to 3 items of campaign promo failing with invalid_recipient?',
+  )
+  const c = { ...g, categories: { rate_limit: 7, dns: 1 } }
+  assert.equal(affected('bounce', c, 'rate_limit'), 2, 'at most the deferred items')
+  assert.equal(affected('retry', c, 'dns'), 1)
+  assert.equal(affected('retry', g, 'dns'), 0)
+  assert.equal(affected('suspend', c, 'dns'), 10)
+  assert.deepEqual(actionsFor('campaign', 'promo', 'dns'), ['retry', 'rebind', 'bounce'])
+  assert.equal(categoriesText(c.categories), 'rate_limit 7, dns 1')
+  assert.equal(categoriesText(undefined), '—')
+  assert.ok(CATEGORIES.includes('reputation'))
+})

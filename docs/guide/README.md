@@ -1,0 +1,433 @@
+# Haraka v4 user guide
+
+Haraka v4 is one server for a mail domain: SMTP in and out, IMAP, POP3, JMAP, ManageSieve, a webmail at `/webmail`
+and an admin UI at `/admin`. Step-by-step guides are in [index.md](index.md).
+
+## Install
+
+### From npm
+
+Node 24.22 or later.
+
+```sh
+npm i -g haraka-suite
+haraka-suite quickstart example.com --dir /srv/haraka
+haraka-suite -c /srv/haraka
+```
+
+`haraka-suite` is the whole server: every `npx haraka …` command in this guide is `haraka-suite …` here. `npm i -g
+haraka` installs the mail server alone (SMTP in and out, the v3 plugins) as the `haraka` command; with haraka-suite
+also installed globally, `haraka` runs the whole server too. In a project, `npm i haraka-suite` gives `npx haraka`.
+
+### Quickstart
+
+From a checkout:
+
+```sh
+npm ci
+npm run quickstart -- example.com --dir /srv/haraka
+npx haraka -c /srv/haraka
+```
+
+A systemd unit starts the same `haraka` bin: `ExecStart=/usr/bin/node <checkout>/node_modules/.bin/haraka -c
+/srv/haraka` with `WorkingDirectory=<checkout>`. `packages/kernel/haraka/src/cli.ts` is the mail server without the
+suite and refuses a suite install.
+
+Quickstart writes `config/`, `data/` and `queue/` under the install dir. It creates the first operator
+(`admin@<domain>`, password printed once), a `postmaster` alias, a DKIM key and a self-signed certificate. It prints
+the DNS records to publish and checks them on the zone's name servers, never through the server's resolver, so its
+cache holds no "no record" answer once you publish them. Run it again only with `--force`; that keeps the admin and the DKIM key.
+
+The certificate is self-signed. Set `[acme] enabled=true` in `config/onboard.ini` for Let's Encrypt (HTTP-01 on port
+80), or put your own certificate in `config/tls_key.pem` and `config/tls_cert.pem`.
+
+### Docker / Compose
+
+`packages/kernel/bundle/docker/` has a Dockerfile (non-root, read-only root filesystem) and `compose.yaml`. Mount one
+volume on the install dir. The optional Rspamd + Valkey profile adds spam scoring:
+
+```sh
+docker compose -f packages/kernel/bundle/docker/compose.yaml up -d
+```
+
+The first start writes the install into the volume (`HARAKA_DOMAIN` is required; `HARAKA_HOST`, `HARAKA_ADMIN` and
+`HARAKA_PUBLIC_IPS` are optional) and the admin password into `/data/admin.password` (mode 0600), never into the
+container log or a command line:
+
+```sh
+docker compose -f packages/kernel/bundle/docker/compose.yaml exec haraka cat /data/admin.password
+```
+
+## Ports
+
+| Port | Use |
+| --- | --- |
+| 25 | inbound MX (STARTTLS) |
+| 587 | submission (STARTTLS, AUTH required) |
+| 465 | submission over implicit TLS |
+| 143 / 993 | IMAP (STARTTLS) / IMAPS |
+| 4190 | ManageSieve |
+| 80 | ACME HTTP-01 challenges; every other request redirects to 443 |
+| 443 | HTTPS: webmail, JMAP, CalDAV/CardDAV, admin, autoconfig, MTA-STS policy, a static website |
+
+Listeners are `[listener:<name>]` sections in `smtp.ini`, `imap.ini`, `managesieve.ini`, `http.ini`.
+
+### Post-quantum TLS
+
+Every listener and the outbound SMTP client offer the `X25519MLKEM768` hybrid key exchange (ML-KEM-768 with X25519)
+and fall back to X25519 when the peer lacks it. This protects recorded traffic from later decryption by a quantum
+computer. It needs OpenSSL 3.5 or later, which official Node 24.22+ builds ship; a Node linked to an older system
+OpenSSL logs a warning at startup. Outbound delivery records the negotiated group in its TLS attempts.
+
+## Setting up DNS
+
+Open the domain in the admin UI (**Domains** → the domain, or the setup wizard's records step). It first says where
+the DNS is hosted: "Your DNS is hosted at Amazon Route 53 (zone example.com)", found from the zone's SOA and NS
+records.
+
+### Route 53 or Cloudflare: one button
+
+1. Enter credentials once per DNS host (per tenant; a tenant's credentials serve only its own domains). They are
+   checked against the host, stored encrypted under `auth.ini [main] secret_key`, and never shown again.
+   - Route 53: an access key, or the server's own AWS role (an EC2 instance profile). The card shows the IAM policy
+     the key needs, limited to the hosted zone: `route53:GetHostedZone`, `ListResourceRecordSets` and
+     `ChangeResourceRecordSets` on `arn:aws:route53:::hostedzone/<id>`, plus `ListHostedZonesByName` on `*` unless you
+     enter the hosted zone id.
+   - Cloudflare: an API token with **Zone · DNS · Edit** on that zone only.
+2. **Preview changes** lists every record: create, update (only what this server published before), unchanged,
+   conflict, or by hand (a name outside the zone). Conflicts are someone else's records: an existing SPF record
+   (the preview shows the merged record), an MX that sends mail elsewhere, a record where a CNAME must go, a name
+   Cloudflare proxies. Tick **Replace** on the ones to change.
+3. **Apply** writes only those changes, keeps every other record at the name, and opens a window that waits for
+   them. Each record goes from **Publishing** to **Published** (the zone's own name servers have it) to **Visible**
+   (the server's resolver, the path receivers use, sees it), with a timer; the window checks again with backoff and
+   says when every record is visible. With `[acme] enabled`, it also shows the certificate for the `mta-sts`,
+   `autoconfig` and `autodiscover` names, which the server orders as soon as their records are published.
+
+#### Why a published record can show as not visible
+
+A check before the publish leaves resolvers with a cached "no such record" answer, and they keep it for the zone's
+negative TTL: the lower of the SOA record's TTL and its MINIMUM field (15 minutes on Route 53). Until it runs out the
+record is **Published, not yet visible** (`pending`), not missing: nothing is wrong, and nothing needs fixing. After
+five minutes the window names the records still waiting and offers **Keep waiting 5 more minutes** or **Close**;
+the DNS check keeps them pending, and the scheduled check looks again once the negative TTL has passed. A resolver
+with several caching nodes (as the AWS VPC resolver has) can answer differently from one check to the next until
+then.
+
+### Other DNS hosts
+
+The card links to the host's instructions. Copy each value from the records table, or **Download zone file** to
+import it. The records are the ones quickstart prints: MX, A/AAAA for the mail host, SPF, DKIM, DMARC (starts at
+`p=quarantine`), MTA-STS and TLS-RPT, client SRV records, `autoconfig`/`autodiscover`, and CalDAV/CardDAV discovery
+(`SRV` and `TXT path=/dav/` at `_caldavs._tcp` and `_carddavs._tcp`).
+
+### Reverse DNS and port 25
+
+Reverse DNS (PTR) is set by whoever owns the address, not in your zone: ask your hosting provider to point each
+address at the mail host. On an AWS Elastic IP:
+
+```sh
+aws ec2 modify-address-attribute --allocation-id eipalloc-... --domain-name mail.example.com
+```
+
+The A record must resolve to the address first. Many clouds also block outbound port 25 for new accounts (on AWS,
+request removal of the email sending limitation); the DNS check probes it (`onboard.ini [doctor] port25_probe`).
+
+### Keeping it right
+
+The server checks every domain's DNS each hour (`onboard.ini [monitor] interval`). While a check fails, every admin
+page shows a red banner (amber for advice) naming the domain and the record, linked to the check; each problem says
+why it matters and the exact value to set. It also catches the common traps: several SPF records, SPF over 10 DNS
+lookups, DMARC `p=quarantine`/`p=reject` before the DKIM key verifies, a CNAME at the domain itself, an MX pointing
+elsewhere and a missing or wrong PTR. Tenant admins see only their own domains. The metric `haraka_dns_checks{status}`
+counts the checks for alerting.
+
+## Domains and users
+
+Sign in to `https://<host>/admin/` as the operator.
+
+- **Domains**: add a domain; the wizard shows its DNS records, publishes them where it can (see
+  [Setting up DNS](#setting-up-dns)) and checks them live. DKIM keys rotate from the same page.
+- **Accounts**: add users (with a password, quota and roles, so an operator or tenant admin in one step), aliases and
+  groups.
+- **App passwords**: each user can create them under their own settings. Use one per client; scopes limit it to
+  `smtp`, `imap`, `pop3`, `sieve` or `http`.
+- **Forwarding**: mail that leaves through an alias, a group or a Sieve `redirect` is sealed with ARC (RFC 8617) as the
+  install's domain, signed with its DKIM key, so the receiver still sees the sender's SPF, DKIM and DMARC results.
+  Quickstart writes `arc.ini [seal] domain`; without it nothing is sealed. The envelope sender is rewritten (SRS) with
+  `deliver.ini [srs] secret`.
+
+From the shell: `npx haraka auth -c <dir> user add …`.
+
+## Mail clients
+
+Thunderbird, Outlook and Apple Mail configure themselves from the email address (autoconfig, Autodiscover,
+`.mobileconfig`). Manual settings:
+
+| | Server | Port | Security | Auth |
+| --- | --- | --- | --- | --- |
+| IMAP | mail host | 993 | TLS | password or app password |
+| SMTP | mail host | 465 (TLS) or 587 (STARTTLS) | | same |
+| POP3 | mail host | 995 | TLS | same |
+| JMAP | `https://<host>/.well-known/jmap` | 443 | TLS | same |
+
+The username is the full email address.
+
+## Calendars and contacts
+
+Every account has a calendar (`Calendar`) and an address book (`Contacts`), created on its first use. They sync over
+CalDAV and CardDAV at `https://<host>/dav/` and over JMAP; the webmail uses JMAP. Quickstart prints both URLs.
+
+Use an app password with the `http` scope for each calendar or contacts app (see [Domains and users](#domains-and-users)).
+The username is the full email address.
+
+- **iPhone, iPad, Mac**: open `https://<host>/mobileconfig?email=<you@domain>` in Safari and install the profile
+  (Settings → General → VPN & Device Management on iOS; System Settings → Privacy & Security → Profiles on macOS). One
+  profile adds the mail, calendar and contacts accounts; each asks for the app password. The profile is signed with the
+  server's TLS certificate, so the device shows it "Verified" when that certificate comes from a CA it trusts (Let's
+  Encrypt via `[acme]`); with a self-signed certificate it warns that the profile is not verified.
+  Without the profile: Settings → Calendar → Accounts → Add Account → Other → Add CalDAV Account, server `<host>`
+  (contacts: Add CardDAV Account).
+- **Thunderbird**: add the mail account first. Its autoconfig file names the CalDAV and CardDAV URL. To add them by
+  hand: Address Book → New Address Book → Add CardDAV Address Book, and Calendar → New Calendar → On the Network, both
+  with your address and `https://<host>/dav/`.
+- **DAVx⁵ (Android)**: add an account with "Login with email address" and the app password. It finds the server from
+  the `_caldavs._tcp`/`_carddavs._tcp` records. Without them, choose "Login with URL and user name" and enter
+  `https://<host>/dav/`.
+
+Discovery from a bare address needs the SRV and TXT records from [Setting up DNS](#setting-up-dns). Without them, clients try
+`https://<domain>/.well-known/caldav` and `/.well-known/carddav`. The mail host answers both with a redirect to
+`/dav/`; if your domain's website runs elsewhere, have it redirect both paths to `https://<host>/dav/`. The DNS check
+tests the records and the redirects.
+
+## Webmail
+
+`https://<host>/webmail/`. Sign in with your address and password. Press `?` for the keyboard shortcuts. Search
+accepts `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` and more. Settings hold identities,
+signatures and the vacation reply.
+
+## Serve a website from Haraka
+
+The HTTPS listener also serves a static website: the output of `nuxt generate`, Hugo, or plain HTML. Point
+`http.ini [static] root` at the directory:
+
+```ini
+; config/http.ini
+[main]
+host = 0.0.0.0
+port = 443
+tls = true
+
+[static]
+root = /srv/site/current
+hosts = example.com, www.example.com
+canonical_host = example.com
+```
+
+- The site answers `/` and every path no other mount claims. `/webmail`, `/admin`, `/api/v1`, `/jmap`, `/dav` and
+  `/.well-known/…` keep their own paths.
+- With `hosts`, only those names get the site, and `www.example.com` redirects to `example.com`. The mail host keeps
+  its redirect from `/` to `/webmail/`. Without `hosts`, every name gets the site.
+- The names need DNS records pointing at this server, and a certificate. With `[acme]` on, order one:
+  `POST /api/v1/onboard/certificates` with `{"names": ["example.com", "www.example.com"]}`.
+- `/guides/dns` serves `guides/dns`, `guides/dns/index.html` or `guides/dns.html`. A missing page gets the site's
+  `404.html` with status 404.
+- Files under `/_nuxt/` (except `/_nuxt/builds/`) are cached for a year as immutable; set `immutable` for other
+  hashed paths. Everything else is cached for `max_age` (1 minute).
+- Build `.br` and `.gz` copies beside the files (Nuxt: `nitro.compressPublicAssets`); Haraka sends the one the browser
+  accepts. Without them, text over 1 KB is compressed per request.
+- The default `csp` suits a Nuxt site with no third-party origins. Add origins your pages load from.
+- Requests show in the access log (`http.ini access_log`) and in `haraka_http_requests_total` with `mount="/"`.
+- Port 80 redirects to https (301, same host and path, `canonical_host` applied) and still answers ACME HTTP-01
+  challenges. `http.ini [redirect] enabled = false` turns it off; `port` moves it. It replaces `onboard.ini [acme]
+  listen`, which is then unused.
+
+Deploy a new release by swapping a symlink with a rename, so no request sees a half-copied site and no reload is
+needed:
+
+```sh
+rsync -a .output/public/ /srv/site/releases/$SHA/
+ln -s releases/$SHA /srv/site/current.new && mv -T /srv/site/current.new /srv/site/current
+```
+
+A change to `[static]` takes effect when `http.ini` is saved, or on SIGHUP.
+
+## Filters
+
+Filters are Sieve scripts (RFC 5228). Edit them in the webmail, or with any ManageSieve client on port 4190.
+`fileinto`, `vacation`, `redirect`, `reject`, `imap4flags` and most RFC extensions work. A vacation reply goes once per
+sender per period.
+
+## Bounces and auto-replies
+
+Mail from the internet can carry a forged envelope sender. Haraka sends nothing to that sender after accepting the
+message unless the sender was verified: an authenticated or trusted client, an SPF `pass`, or a passing DKIM
+signature of the sender's domain (or a parent domain). Enable the `spf` and `dkim` checks in `config/plugins`;
+without them no internet sender counts as verified.
+
+- Refused before the 250: unknown and disabled mailboxes and full mailboxes at RCPT; a one-recipient message that does
+  not fit the quota or that the recipient's filter rejects, at the end of DATA.
+- Not sent to an unverified sender: bounces and delay notices, vacation replies, and bounces of forwarded mail (SRS
+  addresses). Each skipped bounce is logged with its queue id. Success notices (`NOTIFY=SUCCESS`) are never sent to an
+  unverified sender, and bounces to one carry only the headers.
+- `outbound.ini [dsn] unverified = send` sends bounces, delay notices, vacation replies and SRS bounces to unverified
+  senders again (headers only).
+
+## AI assistants (MCP)
+
+Assistants such as Claude, VS Code or Cursor connect to `https://<mail host>/mcp` and, after you allow them in the
+browser, read and organise mail, calendars, contacts and filters as you. Sending needs its own permission. Setup per
+client, permissions and how to disconnect: [ai-assistants.md](ai-assistants.md).
+
+## Milters, policy servers and scanners
+
+`@haraka/external` connects Haraka to filters that run outside it. Add the plugin name to `config/plugins` and a
+section to `config/external.ini`; [plugins/external/README.md](../../plugins/external/README.md) lists every key.
+
+- **Milter** (Rspamd, OpenDKIM, clamav-milter, …): `milter` in `config/plugins`, then
+  `[milter.rspamd]` with `socket = inet:127.0.0.1:11332`. A dead milter tempfails mail unless `on_error = continue`.
+- **Policy server** (postgrey, policyd-spf, …): `policy`, then `[policy.postgrey]` with `socket = unix:/run/postgrey.sock`
+  (checked at RCPT; `stage = mail` or `data` for the other points).
+- **MTA Hooks scanner** (HTTP/JSON, draft-degennaro-mta-hooks-02): `mtahooks`, then `[mtahooks.<label>]` with
+  `discovery = https://…/.well-known/mta-hooks` and `token = …`, `socket = unix:/…` for a local scanner, or
+  `command = node /opt/scanner/index.js` to have Haraka run it under Node's permission model. Each `grant[] = /path`
+  line allows one kind of change; without `relax` a scanner can only make a verdict stricter.
+
+## Admin
+
+The admin UI also shows the queue (retry, suspend, delete), bans, certificates and server health. The same actions are
+on the HTTP API under `/api/v1` (operator credentials). Repeated failed logins ban the client IP for a while
+(`ban.ini`); unban under Bans.
+
+The queue, health and explain routes take `Authorization: Bearer <token>`. The token is `http.ini [admin] token`, or
+when that is empty, the one the server writes to `<install dir>/admin.token` at first start (readable only by the
+server's user). The `haraka` CLI reads it; scripts on the server can too. No address is trusted without a token, not
+even localhost: a reverse proxy on the same host makes every visitor look local. Delete the file and restart to
+change it.
+
+Behind a reverse proxy, set `http.ini [main] trusted_proxies` to the proxy's address (and `proxy_header = forwarded`
+if it sends RFC 7239 `Forwarded`); otherwise bans and rate limits see every visitor as the proxy.
+
+"Sign out everywhere" ends every web session, OAuth grant and app password of an account: in webmail Settings, in the
+admin UI (My account, or an account's page for operators), or `haraka auth -c <dir> user sign-out-everywhere <login>`.
+A password change does the same except for the current session and app passwords; its form has an unchecked "Also
+revoke app passwords (sign out mail apps)" box (`user passwd --revoke-app-passwords` on the CLI).
+
+## Durability (fsync)
+
+By default Haraka v4 syncs mail to disk before it answers `250`: the queue file (`queue.ini [main] fsync`) and, for
+local mailboxes, the account file, the blob and the blob catalog (`store.ini [main] fsync`). Both default to `true`.
+
+Setting either to `false` trades durability for throughput (on Linux, several times the messages per second on
+network storage):
+
+| setting | what is no longer synced |
+| --- | --- |
+| `queue.ini [main] fsync = false` | each queue file and the queue directory, before `250` and when a delivery is recorded |
+| `store.ini [main] fsync = false` | store-sqlite account files (`synchronous = OFF`), blob-fs blobs and directories, blob-pack segments, new-segment directory entries and the catalog (`synchronous = OFF`); applies to the SQLite, fs and pack drivers only |
+
+- **Process crash** (Haraka killed, out of memory, a bug): nothing is lost. The data is in the operating system's
+  cache and reaches the disk later.
+- **Power loss, kernel crash, a VM stopped hard**: mail accepted in the last seconds can be lost, after the sender was
+  told `250`. Senders do not retry it. A store file can also need SQLite's recovery at the next start.
+
+The server logs one warning at start for each setting that is off. The directory (`auth.ini`), the FTS5 index and
+maintenance (recovery, compaction) always sync.
+
+### Direct local delivery (`deliver.ini [main] direct_local`)
+
+With `direct_local = true` in `deliver.ini [main]` (default `false`), non-relaying SMTP mail whose accepted recipients
+are all local is delivered straight to the mail store at end of DATA instead of writing a queue file first. SMTP returns
+`250` only after the store commits durably (honouring `store.ini [main] fsync`), eliminates queue fsyncs and queue drain
+backlog, and enforces quota and Sieve refusals synchronously. Transient store errors, deferrals, mixed local/remote
+messages, and `NOTIFY=SUCCESS` fall back automatically to the queue so no message is lost or double-delivered.
+It uses less CPU and memory per message. With `fsync` on, each session waits for its own synced commit, so on Linux
+it accepts fewer messages per second than the queue path ([benchmarks](../BENCHMARKS.md)); with `fsync = false` it is faster.
+
+## Backups
+
+Stop the server, or back up while it runs in this order:
+
+1. `data/directory.sqlite` and `data/accounts/` (the store databases): use `sqlite3 <file> ".backup <copy>"`.
+2. `data/blobs-pack/` (or `data/blobs/`): message bodies. Copy after step 1; extra blobs are harmless.
+3. `queue/`: mail not yet delivered.
+4. `config/`: includes the DKIM keys, TLS keys and `auth.ini`'s secret key. Keep it private.
+
+Restore by putting all four back and starting the server.
+
+## Cluster
+
+Several Haraka nodes can serve the same mailboxes. They share one PostgreSQL database (mail store, search index,
+change notifications, directory) and one S3-compatible bucket (message bodies). Mail delivered on one node shows up at
+once in IMAP IDLE, JMAP push and the webmail on every other node. Put the nodes behind a TCP load balancer or list them
+all as MX hosts.
+
+`config/store.ini` on every node:
+
+```ini
+[main]
+driver = postgres
+blob = s3
+search = postgres
+notifier = postgres
+
+[postgres]
+url = postgres://haraka:secret@db.internal:5432/mail
+; schema = haraka_store
+; pool_max = 10
+
+[search]
+; schema = haraka_search
+; ranking = bm25        ; needs the pg_textsearch extension; default tsvector
+
+[s3]
+endpoint = https://s3.eu-west-1.amazonaws.com
+region = eu-west-1
+bucket = example-mail
+prefix = blobs/
+access_key_id = AKIA...
+secret_access_key = ...
+; force_path_style = true   ; MinIO, Garage and most non-AWS servers
+```
+
+`config/auth.ini` on every node, so all nodes see the same users and web sessions:
+
+```ini
+[directory]
+backend = postgres
+url = postgres://haraka:secret@db.internal:5432/mail
+```
+
+Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or override any key with
+`HARAKA_STORE__POSTGRES__URL`, `HARAKA_STORE__S3__SECRET_ACCESS_KEY` and so on.
+
+- Each node creates or upgrades the database schemas at start; nodes may start together.
+- Automated outbound backoff (a provider's `421` slowing one node's IPs) reaches every node with `outbound.ini
+  [shaping] backend = postgres` (or `redis`, for Redis or Valkey) and the same `url` on each.
+- Each node keeps its own `queue/` and delivers the mail it accepted. Back up the database and the bucket instead of
+  `data/`.
+- Web sessions and ban counters live in the Postgres directory (`auth.ini [kv] backend = auto`); Redis/Valkey is
+  optional.
+- Store garbage collection has no command or schedule yet; when it gets one, run it from one node at a time.
+
+## Migrating from another server
+
+Copy mailboxes with imapsync, contacts and calendars over CardDAV/CalDAV, and Sieve filters over ManageSieve, without
+the users' passwords: [migrating.md](migrating.md).
+
+## Upgrading from Haraka v3
+
+The full upgrade guide is [packages/kernel/haraka/v3-to-v4.md](../../packages/kernel/haraka/v3-to-v4.md). In short:
+
+- v3 plugins run unchanged through the legacy layer: list them in `config/plugins` as before.
+- A plugin that throws or rejects now gives a temporary failure (`451`/`421`), so mail is retried, not lost. Set
+  `on_error = continue` for a plugin to keep v3's behaviour.
+- Stricter SMTP: commands sent before the end-of-DATA reply get `503`; a bare LF line ending gets
+  `500`; a second `MAIL` in a transaction gets `503`; unknown MAIL/RCPT parameters get `555`.
+- Config: one `.ini` per service (`smtp.ini`, `imap.ini`, `jmap.ini`, `auth.ini`, `store.ini`, `outbound.ini`, …),
+  checked against a schema at start; a key no schema defines is a warning at start. `haraka config check -c <dir>`
+  reports both as errors. Any key can be overridden with
+  `HARAKA_<FILE>__<SECTION>__<KEY>`. Services start in the order of `config/services`.
+- The v3 queue directory is read and delivered in place.
+
+Open questions about v4 are in [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).

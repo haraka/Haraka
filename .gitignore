@@ -1,0 +1,12 @@
+node_modules/
+/coverage/
+dist/
+.work/
+*.log
+bench/results/
+conformance/work/
+bench/v3/work/
+/data/
+.DS_Store
+admin.token
+examples/clients/local.env

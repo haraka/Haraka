@@ -1,0 +1,198 @@
+[
+  {
+    "name": "access",
+    "group": "org"
+  },
+  {
+    "name": "aliases",
+    "group": "org"
+  },
+  {
+    "name": "asn",
+    "group": "org"
+  },
+  {
+    "name": "attachment",
+    "group": "org"
+  },
+  {
+    "name": "bounce",
+    "group": "org"
+  },
+  {
+    "name": "clamd",
+    "group": "org"
+  },
+  {
+    "name": "dcc",
+    "group": "org"
+  },
+  {
+    "name": "dkim",
+    "group": "org"
+  },
+  {
+    "name": "dns-list",
+    "group": "org"
+  },
+  {
+    "name": "early_talker",
+    "group": "org"
+  },
+  {
+    "name": "fcrdns",
+    "group": "org"
+  },
+  {
+    "name": "geoip",
+    "group": "org"
+  },
+  {
+    "name": "greylist",
+    "group": "org"
+  },
+  {
+    "name": "headers",
+    "group": "org"
+  },
+  {
+    "name": "helo.checks",
+    "group": "org"
+  },
+  {
+    "name": "karma",
+    "group": "org"
+  },
+  {
+    "name": "known-senders",
+    "group": "org"
+  },
+  {
+    "name": "limit",
+    "group": "org"
+  },
+  {
+    "name": "mail_from.is_resolvable",
+    "group": "org"
+  },
+  {
+    "name": "messagesniffer",
+    "group": "org"
+  },
+  {
+    "name": "qmail-deliverable",
+    "group": "org"
+  },
+  {
+    "name": "relay",
+    "group": "org"
+  },
+  {
+    "name": "rspamd",
+    "group": "org"
+  },
+  {
+    "name": "spamassassin",
+    "group": "org"
+  },
+  {
+    "name": "spf",
+    "group": "org"
+  },
+  {
+    "name": "syslog",
+    "group": "org"
+  },
+  {
+    "name": "uribl",
+    "group": "org"
+  },
+  {
+    "name": "@tao.dong/haraka-plugin-duotail",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-arc",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-mongodb",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@ohos-ports/haraka-plugin-syslog",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@ohos-ports/haraka-plugin-attachment",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-pinehub",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@mailprotector/haraka-plugin-s3-fetch",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@mailprotector/haraka-plugin-prometheus",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-geoip-lite",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-zone-eu-rspamd",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@mailprotector/haraka-plugin-secrets-manager",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-opentelemetry",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@mailprotector/haraka-plugin-queue-rails",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-opendkim",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-accounting-files",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-resque",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-access-auth",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-amqp_reporting",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-domain-aliases-etcd-config",
+    "group": "thirdparty"
+  },
+  {
+    "name": "@mailprotector/haraka-plugin-rcpt-to-accept-all",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-ldap-authn",
+    "group": "thirdparty"
+  },
+  {
+    "name": "haraka-plugin-host-list-check-etcd",
+    "group": "thirdparty"
+  }
+]

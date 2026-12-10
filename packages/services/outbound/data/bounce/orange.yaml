@@ -1,0 +1,11 @@
+# Haraka bounce rules for Orange and Wanadoo (France) (MIT, part of @haraka/outbound), written from Orange's postmaster
+# pages. Orange replies in French and English and ends with its reason code (OFR_416 [416]).
+version: 1
+pack: orange
+description: Orange and Wanadoo
+sources:
+  - https://postmaster.orange.fr/
+
+rules:
+  - category: reputation
+    match: '(?i)\bOFR\w*_506\b'

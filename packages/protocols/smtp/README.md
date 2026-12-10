@@ -1,0 +1,77 @@
+# @haraka/smtp
+
+The sans-IO SMTP and LMTP engines (server and client), the ESMTP extension registry and the SMTP hook map. The server
+process runs the server engine for every SMTP/LMTP listener; `@haraka/outbound` and the deliver step run the client
+engine. Sockets come from `@haraka/wire`.
+
+## What it does
+
+- Server engine (`createServerEngine`): parses one command at a time and holds pipelined commands in its buffer;
+  emits `command`, `data`, `auth-response`, `protocol-error` and `closed` events; takes replies, the banner, LMTP
+  per-recipient replies, and `pause-reading`/`resume-reading` (the session's spool is behind: the driver stops
+  reading the socket).
+- Extensions: PIPELINING (RFC 2920 group check, early-talker detection), SIZE, 8BITMIME, BINARYMIME, SMTPUTF8,
+  ENHANCEDSTATUSCODES, STARTTLS, AUTH (334 continuations, 12288-octet lines, initial response redacted),
+  DSN, CHUNKING/BDAT, REQUIRETLS, LIMITS, DELIVERBY, MT-PRIORITY. Parameters of extensions not offered get 555;
+  a MAIL parameter named for an offered keyword without a rule (a v3 plugin's own capability) is accepted.
+- DATA path: per-chunk dot-unstuffing, size limit (`message-too-large`), body passed on as subarrays of the input.
+- Smuggling defences: bare LF/CR in commands → 500; in DATA `reject` (451 and close) or `normalise` (to CRLF, a CR run
+  before LF as one line end; the end marker must be a real CRLF.CRLF); lines pipelined after end-of-DATA get 503 each (8192 bytes closes); plaintext
+  pipelined after STARTTLS is discarded; a TLS ClientHello on a plaintext port gets 501 and a close.
+- Client engine (`createClientEngine`): greeting, EHLO, pipelined MAIL/RCPT groups, DATA dot-stuffing (bare CR/LF
+  becomes CRLF), BDAT framing, LMTP replies, SASL steps, STARTTLS, reuse via RSET.
+- Client policy: `planTls` chooses the per-message TLS step and the TLS-RPT failure; `mailParams`/`rcptParams` send
+  SIZE, 8BITMIME, SMTPUTF8, DSN and REQUIRETLS only where the peer offers them.
+- The v3.4.2 reply matrix as data (`legacyReplyTable`, `legacyReply`), including its oddities (DENYSOFT 421/450/451,
+  LOOP, pop-recipient, HOOK_NEXT), and the native `phaseDefaults`.
+- XCLIENT attribute parsing (`parseXclient`, Postfix attributes, xtext).
+
+## Public API
+
+- `createServerEngine(opts)`, `AUTH_LINE_MAX`, `POST_DATA_MAX`; types `SmtpServerOptions`,
+  `SmtpServerEvent`, `SmtpServerInput`, `SmtpProtocolError`.
+- `createClientEngine(opts)`, `REPLY_LINE_MAX`, `REPLY_BYTES_MAX`; types `SmtpClientEngine` (`pendingLmtpReplies`),
+  `SmtpClientOptions`, `SmtpClientEvent`, `SmtpClientInput`.
+- `planTls`, `mailParams`, `rcptParams`, `ClientTlsPolicy`, `TlsFailure`.
+- `createExtensionRegistry`, `advertise`, and the extensions `pipelining`, `enhancedStatusCodes`, `chunking`,
+  `binaryMime`, `eightBitMime`, `smtpUtf8`, `size(max)`, `starttls`, `auth(mechanisms)`, `dsn`, `requireTls`,
+  `limits(values)`, `deliverBy(min)`, `mtPriority`.
+- `parseCommand`, `parseParams`, `splitPath`, `redact`; DSN helpers `mailDsn`, `recipientDsn`, `parseNotify`,
+  `parseOrcpt`, `parseRet`, `parseEnvid`, `encodeXtext`, `decodeXtext`.
+- `formatReply`, `decorate`, `legacyReplyTable`, `legacyReply`, `phaseDefaults`, `parseXclient`.
+- Hook types: `SmtpHooks<B>` (every v3 session hook plus `tls_cert`, `auth`, `rcpt_rewrite`, `body_filter`),
+  `SmtpNeeds<B>`, `QueueReceipt`, `BodyPartInfo`.
+
+## Configuration
+
+None of its own. `haraka` builds `SmtpServerOptions` from `smtp.ini`.
+
+## Standards
+
+RFC 5321, 1870 (SIZE), 2034 (enhanced codes), 2920 (PIPELINING), 3030 (CHUNKING, BINARYMIME), 3207 (STARTTLS),
+3461 (DSN parameters), 3463, 4954 (AUTH), 6152 (8BITMIME), 6531 (SMTPUTF8), 6710 (MT-PRIORITY), 8689 (REQUIRETLS),
+8460 (TLS-RPT result types), 9422 (LIMITS), 2033 (LMTP), 2852 (DELIVERBY); Postfix XCLIENT.
+
+## Depends on / used by
+
+- Depends on: `@haraka/core`, `@haraka/wire`.
+- Used by: `haraka`, `outbound`, `deliver`, `legacy`, `external`, `mailauth`, `clamav`, `rspamd`, `plugin-bundled`.
+
+## Tests
+
+```sh
+node --test 'packages/protocols/smtp/test/**/*.test.ts'
+SMTP_FUZZ_RUNS=100000 SMTP_SPLIT_RUNS=20000 node --test packages/protocols/smtp/test/property.test.ts
+npm run conformance:smtp-diff   # differential against Haraka v3.4.2 (bench/v3)
+npm run bench:smtp              # engine CPU against the 05 §8.3 budgets
+```
+
+The engine is on the 100% coverage list. `v3-ported.test.ts` holds the ported v3 tests; `property.test.ts` checks
+chunk-split invariance and fuzzes the parser.
+
+## Limits and gaps
+
+- Every line that arrives after end-of-DATA before its reply is refused 503, including RFC 2920-legal RSET/MAIL/QUIT.
+- Bare LF in commands is refused (v3 accepted it); nested MAIL gets 503; unknown MAIL/RCPT parameters get 555.
+- `planTls` fails a `dane` policy with `dane-required`; TLSA matching is not here.
+- XCLIENT attributes are parsed; applying them to the session is the server's job.

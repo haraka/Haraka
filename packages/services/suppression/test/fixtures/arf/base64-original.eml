@@ -1,0 +1,37 @@
+From: staff@fbl.receiver.example
+To: fbl@sender.example
+Subject: complaint about message from 198.51.100.25
+MIME-Version: 1.0
+Content-Type: multipart/report; report-type="feedback-report"; boundary=b1_ms
+
+--b1_ms
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+A user of our service reported this message as junk. =E2=80=94 Feedback Loop
+
+--b1_ms
+Content-Type: message/feedback-report
+Content-Transfer-Encoding: 7bit
+
+Feedback-Type: abuse
+User-Agent: ReceiverJunkReporting/1.0
+Version: 1
+Received-Date: Mon, 07 Dec 2026 10:00:02 +0000
+Source-IP: 198.51.100.25
+
+--b1_ms
+Content-Type: message/rfc822
+Content-Transfer-Encoding: base64
+
+UmVjZWl2ZWQ6IGZyb20gY2xpZW50LmV4YW1wbGUub3JnIChjbGllbnQuZXhhbXBsZS5vcmcgWzE5
+Mi4wLjIuMTBdKQ0KCWJ5IG1haWwuc2VuZGVyLmV4YW1wbGUgKEhhcmFrYSkgd2l0aCBFU01UUFNB
+IGlkIDZGMEMyQTNFLTFCN0QtNEM1NS05QTEwLTJFOEIzQzRENUU2Ri4xDQoJKGVudmVsb3BlLWZy
+b20gPG5ld3NAc2VuZGVyLmV4YW1wbGU+KTsNCglNb24sIDA3IERlYyAyMDI2IDEwOjAwOjAwICsw
+MDAwDQpGcm9tOiBTZW5kZXIgTmV3cyA8bmV3c0BzZW5kZXIuZXhhbXBsZT4NClRvOiBKYW5lIERv
+ZSA8SmFuZS5Eb2VAbWFpbC5yZWNlaXZlci5leGFtcGxlPg0KU3ViamVjdDogT3VyIERlY2VtYmVy
+IG9mZmVycw0KTWVzc2FnZS1JRDogPG9mZmVyLTQyQHNlbmRlci5leGFtcGxlPg0KRGF0ZTogTW9u
+LCAwNyBEZWMgMjAyNiAxMDowMDowMCArMDAwMA0KTUlNRS1WZXJzaW9uOiAxLjANCkNvbnRlbnQt
+VHlwZTogdGV4dC9wbGFpbg0KDQpCdXkgdGhpbmdzLg0K
+
+--b1_ms--

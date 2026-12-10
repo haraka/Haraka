@@ -1,0 +1,359 @@
+#!/usr/bin/env node
+import fs from 'node:fs'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
+import { bundledPluginsDir, renameV3Plugins } from '@haraka/legacy'
+import { createConfigLoader, type ConfigLoader } from '@haraka/config/schema'
+import {
+  type AnyPluginDefinition,
+  createLogger,
+  type Logger,
+  type Metrics,
+  metricsServiceRef,
+  parsePluginsFile,
+  resolvePlugin,
+  ServiceRegistry,
+  textSink,
+} from '@haraka/core'
+import { adminClient } from './admin-client.ts'
+import { readListeners, readServices, readSmtpConfig, workerCount } from './config.ts'
+import { describeUnknown, invalidValues, readFiles, unchecked, unknownKeys, v3Notes } from './config-check.ts'
+import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
+import type { HarakaExtension } from './extension.ts'
+import { SUITE_COMMANDS, SUITE_HINT, suitePluginMissing } from './suite-names.ts'
+import { usageFor } from './usage.ts'
+import type { Server } from './server.ts'
+import { clusterShaping } from './shaping-backend.ts'
+import { supervise, supervisedWorker, WORKER_READY } from './supervisor.ts'
+import { shapingCommand } from './shaping-import.ts'
+import * as v3 from './v3-cli.ts'
+
+const USAGE_HEAD = `usage:
+  haraka -c <dir>                 run the server (config in <dir>/config)
+  haraka config check [-c <dir>]  validate the config files of the configured services and plugins
+  haraka explain <id> [-c <dir>]  every decision and change for a transaction or queue id
+  haraka shaping import kumo <shaping.toml>...   KumoMTA shaping files as config/shaping.yaml, on stdout
+  haraka shaping classify [-c <dir>] <reply>     the bounce category of a reply line or DSN diagnostic`
+const USAGE_TAIL = `  haraka --version
+v3 compatibility:
+  haraka -l [-c <dir>]            list the plugins available
+  haraka -o [-c <dir>]            config/plugins in order, with the hooks each registers
+  haraka -p <name> [-c <dir>] [--legacy] [--check] [--force]   scaffold a new plugin
+  haraka -t <plugin|all> [-c <dir>] [options]                  test plugin(s) in-process (haraka -t --help)
+  haraka --qlist | --qstat [-c <dir>]       the queue (admin API)
+  haraka --qunstick [domain] [-c <dir>]     retry deferred mail now`
+
+const usage = (extensions: readonly HarakaExtension[]) =>
+  [USAGE_HEAD, ...extensions.flatMap((e) => (e.usage ? [e.usage] : [])), USAGE_TAIL].join('\n')
+
+export interface CliIo {
+  /** The bin the user ran, named in usage texts; default `haraka`. */
+  readonly command?: string
+  readonly out: (text: string) => void
+  readonly err: (text: string) => void
+  readonly fetch: typeof fetch
+  readonly stdin?: () => Promise<Buffer>
+}
+
+const defaultIo: CliIo = {
+  out: (t) => void process.stdout.write(t),
+  err: (t) => void process.stderr.write(t),
+  fetch: (...a) => fetch(...a),
+}
+
+/** `haraka -c <dir>`: `<dir>/config` when it exists (v3 layout), else `<dir>` itself. */
+export function configDir(dir: string): string {
+  const nested = path.join(dir, 'config')
+  return fs.existsSync(nested) ? nested : dir
+}
+
+const quietLog = (): Logger => createLogger({ sinks: [], level: 'emerg' }, { scope: 'config' })
+
+const noConfig = (dir: string) => `config directory ${dir} does not exist (haraka quickstart <domain> writes one)`
+
+export interface ConfigReport {
+  readonly problems: readonly string[]
+  /** What the check could not look at. */
+  readonly notes: readonly string[]
+}
+
+/**
+ * Loads everything boot validates, without listening or loading plugins' code: the core files, and the files of the
+ * configured services and plugins through their schemas, keys none of them defines included.
+ */
+export async function checkConfig(dir: string, extensions: readonly HarakaExtension[] = []): Promise<ConfigReport> {
+  if (!fs.existsSync(dir)) return { problems: [noConfig(dir)], notes: [] }
+  if (!fs.readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.')))
+    return {
+      problems: [`config directory ${dir} has no config files (haraka quickstart <domain> writes one)`],
+      notes: [],
+    }
+  const problems: string[] = []
+  const loader: ConfigLoader = createConfigLoader({ kind: 'directory', dir, watch: false }, quietLog())
+  const root = path.basename(dir) === 'config' ? path.dirname(dir) : dir
+  const step = async (what: string, fn: () => Promise<unknown>) => {
+    try {
+      await fn()
+    } catch (err) {
+      problems.push(`${what}: ${(err as Error).message}`)
+    }
+  }
+  await step('smtp.ini', async () => workerCount((await readSmtpConfig(loader)).main.nodes))
+  await step('smtp.ini listeners', () => readListeners(loader))
+  let services: readonly string[] = []
+  await step('services', async () => {
+    services = await readServices(loader)
+    const known = [
+      ...BUILTIN_SERVICES,
+      ...extensions.flatMap((e) => Object.keys(e.boot?.(new ServiceRegistry()) ?? {})),
+    ]
+    for (const name of services)
+      if (!known.includes(name)) await step('services', () => resolveFactory(name, root, known))
+  })
+  const plugins: AnyPluginDefinition[] = []
+  await step('plugins', async () => {
+    const raw = (await loader.raw('plugins', 'binary')) as Buffer | null | undefined
+    const file = renameV3Plugins(parsePluginsFile(raw ? raw.toString('utf8') : ''), () => undefined)
+    const builtins = await builtinPlugins(dir, new Set(file.bindings.map((b) => b.plugin)), extensions)
+    for (const binding of file.bindings)
+      await step(`plugin ${binding.plugin}`, async () => {
+        const source = await resolvePlugin(binding, {
+          root,
+          builtins,
+          fallbackDirs: [bundledPluginsDir],
+          notFound: suitePluginMissing,
+        })
+        if (source.kind === 'native') plugins.push(source.definition)
+      })
+  })
+  const read = await readFiles({ services, plugins }, root)
+  // smtp.ini's values: readSmtpConfig and readListeners above, which first map v3's keys onto v4's
+  problems.push(...(await invalidValues(dir, loader, new Map([...read].filter(([file]) => file !== 'smtp.ini')))))
+  const found = unknownKeys(dir, read)
+  problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))
+  await loader.close()
+  return { problems, notes: [...v3Notes(found), ...unchecked(dir, read)] }
+}
+
+/** Asks the running server's admin API (http.ini) for one id. */
+export async function explainId(dir: string, id: string, io: CliIo): Promise<number> {
+  const client = await adminClient(dir, io.fetch)
+  try {
+    const headers: Record<string, string> = client.token ? { authorization: `Bearer ${client.token}` } : {}
+    const res = await client.fetch(`${client.url}/api/v1/explain/${encodeURIComponent(id)}`, { headers })
+    if (res.status === 404) {
+      io.err(`no record of ${id}\n`)
+      return 1
+    }
+    if (!res.ok) {
+      io.err(`admin API answered ${res.status}\n`)
+      return 1
+    }
+    io.out(await res.text())
+    return 0
+  } finally {
+    await client.close()
+  }
+}
+
+/** The daemon: a single process (`nodes=0`), or a supervisor with N workers (00 §3.2.6). */
+/** The running daemon: the server when single-process, null under a supervisor. */
+export interface Daemon {
+  readonly server: Server | null
+  stop(): Promise<void>
+}
+
+export async function runDaemon(
+  dir: string,
+  log: Logger,
+  script: string,
+  extensions: readonly HarakaExtension[] = [],
+): Promise<Daemon> {
+  const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
+  const main = (await readSmtpConfig(loader)).main
+  const workers = workerCount(main.nodes)
+  if (workers > 0 && !supervisedWorker()) {
+    const root = path.basename(dir) === 'config' ? path.dirname(dir) : dir
+    const services = await readServices(loader)
+    const stops: (() => Promise<void>)[] = []
+    for (const e of extensions) {
+      const stop = await e.beforeWorkers?.({ loader, root, services, log })
+      if (stop) stops.push(stop)
+    }
+    const shaping = await clusterShaping(loader, log)
+    await loader.close()
+    const sup = supervise({
+      workers,
+      exec: script,
+      args: ['-c', dir],
+      drainMs: main.drain_timeout,
+      log,
+      ...(shaping && { shaping }),
+    })
+    process.on('SIGHUP', () => sup.reload())
+    process.on('SIGUSR2', () => void sup.restart())
+    return {
+      server: null,
+      async stop() {
+        await sup.stop()
+        await shaping?.ended
+        for (const stop of stops.reverse()) await stop()
+      },
+    }
+  }
+  await loader.close()
+  const server = await createServer({ config: { dir, watch: true }, extensions })
+  await server.listen()
+  const unguard = guardProcess(log, undefined, server.services.find(metricsServiceRef))
+  process.on('SIGHUP', () => void server.reload())
+  process.send?.(WORKER_READY)
+  // v3 restarted cluster workers on SIGUSR2; Node's default for it would end the process
+  process.on('SIGUSR2', () => log.notice('SIGUSR2 ignored: a graceful restart needs smtp.ini nodes > 0'))
+  return {
+    server,
+    async stop() {
+      await server.drain(main.drain_timeout)
+      await server.close()
+      unguard.off()
+    },
+  }
+}
+
+/**
+ * The daemon's last line of defence (00 §8 phase 1 exit check c). A promise a plugin dropped (rejected, never
+ * awaited) is logged and the process keeps serving: nothing is left half-done by it. An uncaught exception may have
+ * left any state broken, so it is logged and the process exits; the supervisor (nodes > 0) starts a fresh worker.
+ */
+export function guardProcess(
+  log: Logger,
+  exit: (code: number) => void = (code) => process.exit(code),
+  metrics?: Metrics,
+): { off(): void; rejected(reason: unknown): void; uncaught(err: Error): void } {
+  const scoped = log.child({ origin: 'haraka' })
+  const dropped = metrics?.counter(
+    'unhandled_rejections_total',
+    'Promises rejected with no handler (logged, not fatal)',
+  )
+  const rejected = (reason: unknown) => {
+    dropped?.inc()
+    scoped.crit(`unhandled rejection: ${String(reason)}`, reason instanceof Error ? reason : new Error(String(reason)))
+  }
+  const uncaught = (err: Error) => {
+    scoped.crit(`uncaught exception, exiting: ${err.message}`, err)
+    exit(1)
+  }
+  process.on('unhandledRejection', rejected)
+  process.on('uncaughtException', uncaught)
+  return {
+    rejected,
+    uncaught,
+    off() {
+      process.off('unhandledRejection', rejected)
+      process.off('uncaughtException', uncaught)
+    },
+  }
+}
+
+/**
+ * A command's exit code, or the running daemon (`haraka -c <dir>`). `extensions` (haraka-suite) add services and
+ * subcommands; a subcommand is the first argument and takes its own options.
+ */
+export async function main(
+  argv: readonly string[],
+  io: CliIo = defaultIo,
+  extensions: readonly HarakaExtension[] = [],
+): Promise<number | Daemon> {
+  for (const e of extensions) {
+    const command = e.commands?.[argv[0] ?? '']
+    if (command) return command(argv.slice(1), io)
+  }
+  if (SUITE_COMMANDS.has(argv[0] ?? '')) {
+    io.err(`haraka ${argv[0]} is a haraka-suite command: ${SUITE_HINT}\n`)
+    return 2
+  }
+  if (argv[0] === 'shaping') return shapingCommand(argv.slice(1), io)
+  const v3Result = await v3.dispatch(argv, io)
+  if (v3Result !== null) return v3Result
+  const { values, positionals } = parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    options: {
+      config: { type: 'string', short: 'c' },
+      version: { type: 'boolean', short: 'v' },
+      help: { type: 'boolean', short: 'h' },
+      // v3 flags
+      list: { type: 'boolean', short: 'l' },
+      order: { type: 'boolean', short: 'o' },
+      qlist: { type: 'boolean' },
+      qstat: { type: 'boolean' },
+      qunstick: { type: 'boolean' },
+    },
+  })
+  const dir = configDir(path.resolve(values.config ?? '.'))
+  if (values.version) {
+    io.out('haraka 4.0.0-dev.0\n')
+    return 0
+  }
+  if (values.help) {
+    io.out(`${usageFor(io, usage(extensions))}\n`)
+    return 0
+  }
+  // v3 bin/haraka: the install root is HARAKA for every command; v3 plugins and the legacy loader read it
+  process.env.HARAKA = path.basename(dir) === 'config' ? path.dirname(dir) : dir
+  const [cmd, sub, arg] = positionals
+  if (values.list) return v3.list(dir, io)
+  if (values.order) return v3.order(dir, io)
+  if (values.qlist) return v3.qlist(dir, io)
+  if (values.qstat) return v3.qstat(dir, io)
+  if (values.qunstick) return v3.qunstick(dir, cmd, io)
+  if (cmd === 'config' && sub === 'check') {
+    const { problems, notes } = await checkConfig(dir, extensions)
+    for (const p of problems) io.err(`${p}\n`)
+    if (problems.length === 0) io.out(`config OK (${dir})\n`)
+    for (const n of notes) io.out(`${n}\n`)
+    return problems.length ? 1 : 0
+  }
+  if (cmd === 'explain' && sub !== undefined) return explainId(dir, sub, io)
+  if (cmd !== undefined) {
+    io.err(`unknown command ${[cmd, sub, arg].filter(Boolean).join(' ')}\n${usageFor(io, usage(extensions))}\n`)
+    return 2
+  }
+  // as v3: the server starts only with -c; no arguments print the usage
+  if (values.config === undefined) {
+    io.err(`${usageFor(io, usage(extensions))}\n`)
+    return 2
+  }
+  // a missing directory would boot on defaults and die at its first file (the admin token), after making the queue
+  if (!fs.existsSync(dir)) {
+    io.err(`${noConfig(dir)}\n`)
+    return 1
+  }
+  const log = createLogger({ sinks: [textSink((l) => io.out(`${l}\n`))], level: 'info' }, { scope: 'supervisor' })
+  return runDaemon(dir, log, process.argv[1] ?? import.meta.filename, extensions)
+}
+
+/** SIGTERM and SIGINT drain the daemon (00 §3.2.6), then the process exits. */
+export function stopOnSignals(daemon: Daemon, exit: (code: number) => void = (code) => process.exit(code)): void {
+  const stop = () =>
+    daemon.stop().then(
+      () => exit(0),
+      () => exit(1),
+    )
+  process.once('SIGTERM', stop)
+  process.once('SIGINT', stop)
+}
+
+/** Runs the CLI as its process: exits with a command's code, or keeps the daemon running until a signal. */
+export function runCli(extensions: readonly HarakaExtension[] = [], command = 'haraka'): void {
+  main(process.argv.slice(2), { ...defaultIo, command }, extensions).then(
+    (r) => (typeof r === 'number' ? process.exit(r) : stopOnSignals(r)),
+    (err: unknown) => {
+      process.stderr.write(`[boot] ${(err as Error).stack ?? err}\n`)
+      process.exit(1)
+    },
+  )
+}
+
+// the CLI entry runs only as its own process, which the coverage run does not measure
+/* node:coverage ignore next */
+if (import.meta.main) runCli()

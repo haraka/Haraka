@@ -1,0 +1,7 @@
+{
+  // Unmodified Haraka v3.4.2 sources (README.md): compared against, never edited.
+  "root": false,
+  "extends": "//",
+  "linter": { "enabled": false },
+  "formatter": { "enabled": false }
+}

@@ -1,0 +1,9 @@
+{
+  "$comment": "The archive script (ui/) and its Playwright test (e2e/): DOM types, which the root (Node) check has not. test/ui-typecheck.test.ts runs it in CI.",
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"]
+  },
+  "include": ["ui/**/*.ts", "e2e/**/*.ts"],
+  "exclude": []
+}

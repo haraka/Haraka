@@ -1,0 +1,65 @@
+dn: ou=people,dc=example,dc=com
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=com
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=alice,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: harakaMailUser
+uid: alice
+cn: Alice Liddell
+sn: Liddell
+displayName: Alice L.
+mail: Alice@Example.com
+mailAlternateAddress: postmaster@example.com
+mailAlternateAddress: alice@example.org
+userPassword: alice-secret
+
+dn: uid=bob,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+uid: bob
+cn: Bob Builder
+sn: Builder
+mail: bob@example.com
+userPassword: bob-secret
+
+dn: uid=carol,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: harakaMailUser
+uid: carol
+cn: Carol
+sn: Locked
+mail: carol@example.com
+nsAccountLock: TRUE
+userPassword: carol-secret
+
+dn: uid=dave,ou=people,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: harakaMailUser
+uid: dave
+cn: Dave
+sn: Catchall
+mail: dave@example.com
+mailAlternateAddress: not an address
+userPassword: dave-secret
+
+dn: cn=staff,ou=groups,dc=example,dc=com
+objectClass: groupOfNames
+objectClass: extensibleObject
+cn: staff
+mail: staff@example.com
+member: uid=alice,ou=people,dc=example,dc=com
+member: uid=bob,ou=people,dc=example,dc=com
+member: uid=carol,ou=people,dc=example,dc=com
+member: cn=ops,ou=groups,dc=example,dc=com
+
+dn: cn=ops,ou=groups,dc=example,dc=com
+objectClass: groupOfUniqueNames
+objectClass: extensibleObject
+cn: ops
+mail: ops@example.com
+uniqueMember: uid=dave,ou=people,dc=example,dc=com
+uniqueMember: uid=gone,ou=people,dc=example,dc=com

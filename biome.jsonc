@@ -1,0 +1,91 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/dist",
+      "!coverage",
+      "!.work",
+      // the msimerson/.release submodule
+      "!.release",
+      "!bench/v3",
+      "!bench/results",
+      "!conformance/work",
+      "!package-lock.json",
+      // written by `npm run licences:update`
+      "!licences.record.json",
+      // written by `npm run docs:gen`
+      "!docs/reference/generated/plugins.json"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  // The Haraka family style: single quotes, no semicolons, width 120.
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "semicolons": "asNeeded",
+      "trailingCommas": "all",
+      "arrowParentheses": "always"
+    }
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noExplicitAny": "error",
+        // Hook handler types return `X | undefined | void` on purpose: `void` lets a handler end without `return`;
+        // `undefined` alone rejects `() => {}`.
+        "noConfusingVoidType": "off"
+      },
+      "style": {
+        "useImportType": "error"
+      },
+      "correctness": {
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["packages/*/*/src/**", "plugins/*/src/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "error"
+          },
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:worker_threads": "08 §11.3: no worker_threads; synchronous drivers run in store processes",
+                  "worker_threads": "08 §11.3: no worker_threads; synchronous drivers run in store processes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      // Biome's Markdown formatter rewrites list items with link definitions; docs keep their authored layout.
+      "includes": ["**/*.md"],
+      "formatter": { "enabled": false }
+    }
+  ]
+}

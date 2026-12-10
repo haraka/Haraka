@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
+import type { MailboxInfo } from '@haraka/store'
+import { listEntries } from '../src/session/list.ts'
+import { compileSearch, UnsupportedKey, usesModseq } from '../src/session/search.ts'
+import { View } from '../src/session/view.ts'
+
+const view = new View({ id: 'm', name: 'INBOX' } as unknown as MailboxInfo, false, Uint32Array.from([1, 2, 3]), 4, 1n)
+view.recent.add(3)
+const ctx = { view, saved: [2] }
+
+describe('SEARCH keys to the store query', () => {
+  it('maps every key kind', () => {
+    assert.deepEqual(compileSearch({ key: 'HEADER', name: 'X-A', value: 'b' }, ctx), {
+      key: 'header',
+      name: 'X-A',
+      value: 'b',
+    })
+    assert.deepEqual(compileSearch({ key: 'THREADID', id: 't' }, ctx), { key: 'threadId', id: 't' })
+    assert.deepEqual(compileSearch({ key: 'EMAILID', id: 'e' }, ctx), { key: 'emailId', id: 'e' })
+    assert.deepEqual(compileSearch({ key: 'SAVEDATESUPPORTED' }, ctx), { key: 'all' })
+    assert.deepEqual(compileSearch({ key: 'OLD' }, ctx), { op: 'not', of: { key: 'uid', set: { ranges: [[3, 3]] } } })
+    assert.deepEqual(compileSearch({ key: 'UID', set: { type: 'saved' } }, ctx), {
+      key: 'uid',
+      set: { ranges: [[2, 2]] },
+    })
+    assert.deepEqual(compileSearch({ key: 'MODSEQ', modseq: 5n, entry: { name: '/flags/\\seen', type: 'all' } }, ctx), {
+      key: 'modseq',
+      min: 5n,
+      entry: { name: '/flags/\\seen', type: 'all' },
+    })
+    assert.throws(() => compileSearch({ key: 'FILTER', name: 'x' }, ctx), UnsupportedKey)
+    assert.equal(
+      usesModseq({ key: 'NOT', of: { key: 'OR', of: [{ key: 'ALL' }, { key: 'MODSEQ', modseq: 1n }] } }),
+      true,
+    )
+    assert.equal(usesModseq({ key: 'ALL' }), false)
+  })
+})
+
+describe('LIST entries', () => {
+  it('puts INBOX first and adds the parent levels of mailboxes and subscriptions', () => {
+    const mb = (name: string) => ({ name }) as unknown as MailboxInfo
+    const e = listEntries([mb('b'), mb('INBOX'), mb('a/x')], ['z/y'])
+    assert.deepEqual(
+      e.map((x) => [x.name, x.mailbox !== null, x.hasChildren, x.childSubscribed]),
+      [
+        ['INBOX', true, false, false],
+        ['a', false, true, false],
+        ['a/x', true, false, false],
+        ['b', true, false, false],
+        ['z', false, false, true],
+        ['z/y', false, false, false],
+      ],
+    )
+    assert.equal(listEntries([mb('b')], []).length, 1)
+  })
+})

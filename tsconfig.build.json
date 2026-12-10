@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  // no source or declaration maps: they would point into src/, which neither the npm tarballs nor the Docker image ship
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true
+  }
+}

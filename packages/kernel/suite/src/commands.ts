@@ -1,0 +1,239 @@
+import path from 'node:path'
+import readline from 'node:readline'
+import { parseArgs } from 'node:util'
+import {
+  admin,
+  adminClient,
+  type CliCommand,
+  type CliIo,
+  configDir,
+  type SuiteCommand,
+  usageFor,
+  wantsHelp,
+} from 'haraka/extension'
+
+export const SUITE_USAGE = `  haraka mcp [-c <dir>]           MCP operator tools over stdio for the running server (HARAKA_TOKEN, or
+                                  HARAKA_USER and HARAKA_PASSWORD of an operator)
+  haraka auth -c <dir> <command>  users, domains, aliases, passwords (haraka auth help)
+  haraka blob verify|repair|rebuild <dir>   the blob pack store
+  haraka store verify [--repair] [account...] [-c <dir>]   accounts and the share index of the running server
+  haraka store orphans [--delete [--yes]] [-c <dir>]   store accounts without a principal; --delete removes them
+  haraka store retention [--dry-run] [-c <dir>]   run the retention policies now (retention.ini enabled)
+  haraka store export <login> [-c <dir>]   export a principal's mail, calendars and contacts to the archive
+  haraka quickstart <domain>      write a working suite install (haraka quickstart --help)`
+
+const MCP_USAGE = `usage: haraka mcp [-c <dir>]
+
+MCP operator tools over stdio for the running server named by <dir>/http.ini (HARAKA_URL overrides it).
+Credentials: HARAKA_TOKEN, else a session from HARAKA_USER and HARAKA_PASSWORD of an operator, else the admin
+token (queue, health and explain only).
+`
+
+export interface McpIo extends CliIo {
+  readonly input: NodeJS.ReadableStream
+  readonly output: { write(text: string): unknown }
+  readonly env: Readonly<Record<string, string | undefined>>
+}
+
+/**
+ * `haraka mcp`: MCP over stdio for the running server's operator (no OAuth on stdio; credentials from the
+ * environment). Bearer: `HARAKA_TOKEN`, else a session from `HARAKA_USER`/`HARAKA_PASSWORD`, else the admin token
+ * (http.ini or `admin.token`; queue, health and explain only: the directory API needs an operator's session).
+ */
+export async function mcpCommand(args: readonly string[], io: McpIo): Promise<number> {
+  if (wantsHelp(args)) {
+    io.out(usageFor(io, MCP_USAGE))
+    return 0
+  }
+  const { values } = parseArgs({ args: [...args], options: { config: { type: 'string', short: 'c', default: '.' } } })
+  const client = await adminClient(configDir(path.resolve(values.config)), io.fetch)
+  try {
+    // HARAKA_URL names another server: plain fetch verifies its certificate for the URL's own host
+    const url = io.env.HARAKA_URL ?? client.url
+    const fetch = io.env.HARAKA_URL ? io.fetch : client.fetch
+    let token = io.env.HARAKA_TOKEN
+    if (!token && io.env.HARAKA_USER && io.env.HARAKA_PASSWORD) {
+      const res = await fetch(`${url}/auth/token`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: io.env.HARAKA_USER, password: io.env.HARAKA_PASSWORD }),
+      })
+      if (!res.ok) {
+        io.err(`[admin] sign-in as ${io.env.HARAKA_USER} failed: ${res.status}\n`)
+        return 1
+      }
+      token = ((await res.json()) as { access_token: string }).access_token
+    }
+    token ||= client.token ?? undefined
+    // loaded on demand: only this command needs the MCP code
+    const { runMcpStdio } = await import('@haraka/mcp')
+    return await runMcpStdio({
+      url,
+      ...(token ? { token } : {}),
+      ...(io.env.HARAKA_USER ? { account: io.env.HARAKA_USER } : {}),
+      input: io.input,
+      output: io.output,
+      errors: { write: io.err },
+      fetch,
+    })
+  } finally {
+    await client.close()
+  }
+}
+
+/**
+ * `haraka store verify`: the running server checks each account (UID/MODSEQ/quota/change-log invariants, blobs) and
+ * the share index against the ACLs; `--repair` rewrites the index rows that differ. Exit 1 on what is left.
+ */
+export async function storeVerify(
+  dir: string,
+  accounts: readonly string[],
+  repair: boolean,
+  io: CliIo,
+): Promise<number> {
+  const query = new URLSearchParams(accounts.map((a): [string, string] => ['account', a]))
+  if (repair) query.set('repair', 'true')
+  const r = (await admin(dir, io, `/store/verify?${query}`, 'POST')) as {
+    accounts: number
+    mail: { code: string; detail: string }[]
+    index: { problems: { account: string; kind: string; object: string; detail: string }[]; repaired: boolean }
+    orphans: string[]
+  }
+  for (const p of r.mail) io.out(`mail ${p.code}: ${p.detail}\n`)
+  for (const p of r.index.problems)
+    io.out(`index ${p.account} ${p.kind} ${p.object || '-'}: ${p.detail}${r.index.repaired ? ' (repaired)' : ''}\n`)
+  for (const account of r.orphans) io.out(`orphan ${account}: no principal owns it (haraka store orphans)\n`)
+  const left = r.mail.length + (r.index.repaired ? 0 : r.index.problems.length) + r.orphans.length
+  io.out(`${r.accounts} accounts: ${left ? `${left} problems` : 'OK'}\n`)
+  return left ? 1 : 0
+}
+
+/** The first line the operator types. */
+// tests answer through io.stdin; only an operator at a terminal reaches this
+/* node:coverage ignore next 9 */
+async function firstLine(): Promise<string> {
+  const lines = readline.createInterface({ input: process.stdin })
+  try {
+    for await (const line of lines) return line
+    return ''
+  } finally {
+    lines.close()
+  }
+}
+
+/**
+ * `haraka store orphans [--delete [--yes]]`: the store accounts no principal owns (their principal was deleted from the
+ * directory alone). `--delete` asks once, then deletes each the way deleting a principal does; a legal hold keeps one.
+ */
+export async function storeOrphans(dir: string, del: boolean, yes: boolean, io: CliIo): Promise<number> {
+  const { items } = (await admin(dir, io, '/store/orphans')) as { items: string[] }
+  if (!items.length) {
+    io.out('no orphaned accounts\n')
+    return 0
+  }
+  for (const account of items) io.out(`${account}\n`)
+  if (!del) return 0
+  if (!yes) {
+    io.err(`Delete these ${items.length} accounts with all their mail, calendars and contacts? [y/N] `)
+    // tests answer through io.stdin; only an operator at a terminal reaches firstLine
+    /* node:coverage ignore next */
+    const reply = io.stdin ? (await io.stdin()).toString() : await firstLine()
+    if (!['y', 'yes'].includes(reply.trim().toLowerCase())) {
+      io.out('nothing deleted\n')
+      return 1
+    }
+  }
+  let failed = 0
+  for (const account of items) {
+    try {
+      await admin(dir, io, `/store/orphans/${encodeURIComponent(account)}`, 'DELETE')
+      io.out(`deleted ${account}\n`)
+    } catch (err) {
+      failed++
+      io.err(`${(err as Error).message}\n`)
+    }
+  }
+  return failed ? 1 : 0
+}
+
+/** `haraka store retention [--dry-run]`: one run now, reported per account and mailbox. Exit 1 on errors. */
+export async function storeRetention(dir: string, dryRun: boolean, io: CliIo): Promise<number> {
+  const r = (await admin(dir, io, '/retention/runs', 'POST', { dryRun })) as {
+    accounts: number
+    messages: number
+    bytes: number
+    archived: number
+    held: number
+    tombstones: number
+    items: { account: string; mailbox: string; messages: number }[]
+    errors: string[]
+  }
+  for (const i of r.items) io.out(`${i.account} ${i.mailbox}: ${i.messages}\n`)
+  for (const e of r.errors) io.out(`error ${e}\n`)
+  io.out(
+    `${dryRun ? 'would delete' : 'deleted'} ${r.messages} messages (${r.bytes} bytes) in ${r.accounts} accounts; ` +
+      `${r.archived} archived, ${r.held} accounts held, ${r.tombstones} tombstones trimmed\n`,
+  )
+  return r.errors.length ? 1 : 0
+}
+
+/** `haraka store export <login>`: starts the export and prints where it is written; the admin API reports progress. */
+export async function storeExport(dir: string, principal: string, io: CliIo): Promise<number> {
+  const r = (await admin(dir, io, '/retention/exports', 'POST', { principal })) as { id: string; location: string }
+  io.out(`export ${r.id} started: ${r.location} (GET /api/v1/retention/exports/${r.id})\n`)
+  return 0
+}
+
+const STORE_USAGE =
+  'usage: haraka store verify [--repair] [account...] | orphans [--delete [--yes]] | retention [--dry-run] | ' +
+  'export <login> [-c <dir>]\n'
+
+/** `haraka store verify|orphans|retention|export`. */
+const storeCommand: CliCommand = async (args, io) => {
+  if (wantsHelp(args)) {
+    io.out(usageFor(io, STORE_USAGE))
+    return 0
+  }
+  const { values, positionals } = parseArgs({
+    args: [...args],
+    allowPositionals: true,
+    options: {
+      config: { type: 'string', short: 'c' },
+      repair: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      delete: { type: 'boolean' },
+      yes: { type: 'boolean' },
+    },
+  })
+  const [sub, ...rest] = positionals
+  const dir = configDir(path.resolve(values.config ?? '.'))
+  if (sub === 'verify') return storeVerify(dir, rest, values.repair === true, io)
+  if (sub === 'orphans' && rest.length === 0) return storeOrphans(dir, values.delete === true, values.yes === true, io)
+  if (sub === 'retention' && rest.length === 0) return storeRetention(dir, values['dry-run'] === true, io)
+  if (sub === 'export' && rest.length === 1) return storeExport(dir, rest[0] as string, io)
+  io.err(usageFor(io, STORE_USAGE))
+  return 2
+}
+
+/** The suite's subcommands of `haraka`. */
+export const suiteCommands: Readonly<Record<SuiteCommand, CliCommand>> = {
+  // each command loads its package on demand: `haraka --version` and the daemon load none of them
+  auth: async (args, io) =>
+    (await import('@haraka/auth')).runAuthCli(args, {
+      command: io.command ?? 'haraka',
+      out: io.out,
+      err: io.err,
+      deleteStoreData: async (dir, principal) =>
+        void (await admin(dir, io, `/store/principals/${encodeURIComponent(principal)}/data`, 'DELETE')),
+    }),
+  quickstart: async (args, io) => (await import('@haraka/bundle')).runQuickstartCli(args, io),
+  mcp: (args, io) => mcpCommand(args, { ...io, input: process.stdin, output: process.stdout, env: process.env }),
+  blob: async (args, io) => {
+    const r = await (await import('@haraka/blob-pack')).packCli(args)
+    ;(r.code === 0 ? io.out : io.err)(`${r.output}\n`)
+    return r.code
+  },
+  store: storeCommand,
+}
+
+/** The `haraka` CLI with the suite (`haraka`'s own bin hands over to this one when haraka-suite is installed). */

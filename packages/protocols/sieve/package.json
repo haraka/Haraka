@@ -1,0 +1,39 @@
+{
+  "name": "@haraka/sieve",
+  "version": "4.0.0-dev.0",
+  "description": "Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/protocols/sieve"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/core": "*",
+    "@haraka/deliver": "*",
+    "@haraka/message-index": "*",
+    "@haraka/queue": "*",
+    "@haraka/store": "*",
+    "re2js": "^2.10.0"
+  },
+  "files": [
+    "dist"
+  ]
+}

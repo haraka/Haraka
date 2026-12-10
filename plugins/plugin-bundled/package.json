@@ -1,0 +1,44 @@
+{
+  "name": "@haraka/plugin-bundled",
+  "version": "4.0.0-dev.0",
+  "description": "Native ports of the plugins bundled with Haraka v3, under their v3 names and config files",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "plugins/plugin-bundled"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../tools/prepack.ts",
+    "postpack": "node ../../tools/prepack.ts",
+    "postpublish": "node ../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "@haraka/message-index": "*",
+    "@haraka/outbound": "*",
+    "@haraka/queue": "*",
+    "@haraka/sasl": "*",
+    "@haraka/smtp": "*",
+    "@haraka/tld": "2.0.1"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*",
+    "haraka": "*"
+  },
+  "files": [
+    "dist"
+  ]
+}

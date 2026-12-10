@@ -1,0 +1,27 @@
+/** Send-later presets (RFC 4865 FUTURERELEASE through JMAP `HOLDUNTIL`). Times are local; `now` is injectable. */
+
+/** Local `hour`:00 on the day `days` after `now`'s day, as epoch milliseconds. */
+function localAt(now: Date, days: number, hour: number): number {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour, 0, 0, 0)
+  return d.getTime()
+}
+
+/** 08:00 tomorrow. */
+export const tomorrowMorning = (now: Date): number => localAt(now, 1, 8)
+
+/** 08:00 next Monday (a week ahead when today is Monday). */
+export function mondayMorning(now: Date): number {
+  const ahead = (8 - now.getDay()) % 7 || 7
+  return localAt(now, ahead, 8)
+}
+
+/** The `HOLDUNTIL` value: RFC 3339 in UTC, whole seconds. */
+export const holdUntil = (at: number): string => `${new Date(at).toISOString().slice(0, 19)}Z`
+
+/** Why `at` cannot be scheduled, or null. `maxSeconds` is the server's `maxDelayedSend`. */
+export function scheduleProblem(at: number, now: number, maxSeconds: number): string | null {
+  if (maxSeconds <= 0) return 'This server cannot send later'
+  if (Number.isNaN(at) || at <= now + 60_000) return 'Pick a time at least a minute from now'
+  if (at - now > maxSeconds * 1000) return `The server holds mail for at most ${Math.floor(maxSeconds / 86_400)} days`
+  return null
+}

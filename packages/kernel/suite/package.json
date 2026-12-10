@@ -1,0 +1,80 @@
+{
+  "name": "haraka-suite",
+  "version": "4.0.0-dev.0",
+  "description": "Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/kernel/suite"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./cli": "./src/cli.ts",
+    "./config": "./src/config.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "bin": {
+    "haraka-suite": "./src/cli.ts"
+  },
+  "dependencies": {
+    "@haraka/admin-ui": "*",
+    "@haraka/auth": "*",
+    "@haraka/autoconfig": "*",
+    "@haraka/blob-fs": "*",
+    "@haraka/blob-pack": "*",
+    "@haraka/blob-s3": "*",
+    "@haraka/bulk-events": "*",
+    "@haraka/bulk-inject": "*",
+    "@haraka/bundle": "*",
+    "@haraka/config": "^2.2.0",
+    "@haraka/core": "*",
+    "@haraka/dav": "*",
+    "@haraka/deliver": "*",
+    "@haraka/groupware": "*",
+    "@haraka/imap": "*",
+    "@haraka/jmap": "*",
+    "@haraka/lists": "*",
+    "@haraka/mailauth": "*",
+    "@haraka/managesieve": "*",
+    "@haraka/mcp": "*",
+    "@haraka/message-index": "*",
+    "@haraka/notify": "*",
+    "@haraka/onboard": "*",
+    "@haraka/otel": "*",
+    "@haraka/outbound": "*",
+    "@haraka/pop3": "*",
+    "@haraka/queue": "*",
+    "@haraka/retention": "*",
+    "@haraka/rspamd": "*",
+    "@haraka/sasl": "*",
+    "@haraka/search-fts5": "*",
+    "@haraka/search-postgres": "*",
+    "@haraka/sieve": "*",
+    "@haraka/store": "*",
+    "@haraka/store-postgres": "*",
+    "@haraka/store-sqlite": "*",
+    "@haraka/webmail": "*",
+    "haraka": "4.0.0-dev.0"
+  },
+  "devDependencies": {
+    "@haraka/ban": "*",
+    "@haraka/testing": "*",
+    "mailauth": "^8.1.0"
+  },
+  "files": [
+    "dist"
+  ]
+}

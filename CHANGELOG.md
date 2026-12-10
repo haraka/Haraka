@@ -1,0 +1,858 @@
+# Changelog
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/).
+
+### Unreleased
+
+- docs: family AGENTS.md, v4 rules in packages/
+- docs: README for the v4 branch
+- build: repository, homepage, bugs per package
+- ci: run on v4 and upload coverage to Codecov
+- fix(suite): say when store orphans finds none
+- docs(bench): name 1 as the target of limit ratios
+- fix(lists): fit the archive frame to the post
+- feat(haraka): note haraka-plugin-arc v3 keys
+- feat(haraka): note haraka-plugin-mailauth v3 keys
+- fix(notify): drop silent Redis connections
+- fix(notify): hold PUBLISH until Redis answers
+- feat: prepack builds dist for npm publish
+- feat: publish all workspace packages
+- feat: publish @haraka/v3-test-fixtures
+- test: install packed tarballs from a registry
+- feat(lists): share the archive with local subscribers
+- feat(lists): archive is a checkbox in the list's mailbox
+- feat(lists): share the archive with list members
+- feat(lists): link archive once it has a post
+- fix: config check resolves config/services
+- fix(admin-ui): say when lists service is missing
+- feat(lists): public list homepage
+- feat(lists): render archive HTML in the browser
+- feat(lists): web archive pages for list posts
+- feat(lists): add Archived-At, honour X-No-Archive
+- feat(admin-ui): set a list's web archive access
+- feat(webmail): centre the shell above 1680px
+- feat(store): report and delete orphaned accounts
+- fix(store): verify answers 404 for unknown account
+- fix(auth): deleting a principal deletes its data
+- fix(auth): create the store account with the principal
+- fix(pop3): first login creates a missing account
+- fix(jmap): session URLs follow own host names
+- fix(mcp): resource URL follows own host names
+- fix(queue-postgres): cap a refused pool by its connections
+- feat(http): redirect plain http to https on port 80
+- feat(webmail): link all users to account settings
+- test(auth): guard /me against other accounts
+- fix(onboard): check unpublished records on zone NS
+- feat(onboard): confirm records on the zone's NS
+- feat(onboard): order client host certs after check
+- feat(admin-ui): wait for published DNS records
+- docs: explain pending DNS records
+- test: keep quickstart tests off the real ui-dist
+- fix(webmail,admin-ui): swap rebuilt app in safely
+- test(wire): close a failed test's handles
+- test: build the browser apps once before a run
+- fix(queue-postgres): a refused pool halves its size
+- fix(retention): a dry run does not delay the next run
+- feat(auth): password change can revoke app pwds
+- feat(admin-ui): revoke app passwords checkbox
+- feat(config): config check covers all config files
+- feat(config): warn on unknown config keys at start
+- feat(config): note v3 settings v4 does not use
+- fix(cli): keep library console output off stdout
+- fix(queue-postgres): give a released client to a refused call
+- fix(retention): list same-millisecond records in order
+- test(notify): peers exit with the test process
+- test(queue): allow a deferred item due by the read
+- test(outbound): site rate bound that survives load
+- fix(http): cancel the body when the client leaves
+- feat(http): serve a static site from [static]
+- feat(http): scope an HttpMount to Host names
+- fix(cli): use https for the admin API with tls=true
+- fix(mcp): verify the local cert for config/me
+- fix(imap): imap.ini limits and IDLE timeout apply
+- fix: scaffolded native plugin test runs
+- fix: install plugins import haraka from server
+- docs: add start guides and plugin tutorial
+- docs: add v4 upgrading guide
+- fix(cli): every subcommand answers --help
+- docs: generated config, CLI, hooks reference
+- docs: generated plugin directory, plugins.json
+- docs: describe every config key in its schema
+- ci: release workflow for lockstep workspaces
+- chore: add the .release submodule
+- test: every workspace has the root version
+- docs(publishing): describe the release flow
+- feat(cli): usage names the command that ran
+- build: npm run build builds the UI apps
+- test: packed suite serves webmail and admin
+- build(suite): pin haraka at the same version
+- fix(bundle): print haraka-suite start command
+- test: npm installs of packed tarballs
+- docs: global install of haraka-suite
+- feat(docs): HTML benchmark pages with SVG charts
+- feat(tools): add npm run bench:html
+- refactor(lanes): queue hooks take whole message
+- feat(lanes): add set_lane after RCPT
+- docs: bulk benchmark final run, 2-16 workers
+- perf(bulk-events): reuse webhook connections
+- perf(bulk-events): fsync event log every 1s
+- perf(bulk-events): write event log every 100ms
+- perf(bulk-events): build events as one object
+- feat(bench): bulk outbound vs KumoMTA on EC2
+- feat(bench): simulated ISP with MX, DNS, limits
+- docs: BENCHMARKS-BULK.md, baseline and re-run
+- fix(queue-sqlite): handle a failed sweep claim
+- docs(haraka): size nodes for bulk sending
+- fix(shaping-cluster): count matches up to report time
+- fix(outbound): lend small limits to file-queue workers
+- fix(outbound): keep the site rate while leasing
+- fix(outbound): fewer, larger worker shares (SQLite)
+- fix(queue-sqlite): wake other workers on new mail
+- fix(queue-sqlite): bound the WAL with nodes > 0
+- feat(bench): report peak WAL size in inject
+- perf(queue-postgres): end batch items without a row lock
+- fix(outbound): retry an outcome write, never resend
+- fix(queue-postgres): wait for a refused connection
+- fix(queue-postgres): resolve a committed call
+- perf(queue-sqlite): check lease expiry once a second
+- perf(bulk-inject): queue a request in one commit
+- feat(queue): add QueueStore.enqueueMany
+- fix(shaping): burst 50 ms of a rate, not 1 s
+- test(redis): pin the refused-AUTH read path
+- perf(queue-sqlite): wait for write lock off loop
+- perf(queue-sqlite): one write txn per round
+- fix(redis): bound RESP replies to 16 MiB
+- fix(redis): hold commands until AUTH and SELECT
+- feat(redis): add reconnect, quit and logging
+- refactor(ban): use @haraka/redis
+- fix(ban): refuse rediss:// redis_url
+- test(wire): drain a failed test's listeners
+- fix(shaping-cluster): keep warm-up counts past skew
+- fix(blob-s3): keep a read stream through GC
+- fix(shaping-cluster): count Postgres matches exactly
+- fix(bulk-events): send no batch once close stops
+- test: fix nine load-dependent test races
+- fix(outbound): fill of a deleted site scope
+- fix(shaping): fire a rule once per burst
+- fix(shaping): worker shares add up to the limit
+- test(shaping): start warm-up test at its fixed time
+- feat(bulk-events): gzip webhook, S3, rotated files
+- feat(deliver): export local delivery events
+- perf(bulk-events): cut export CPU per message
+- fix(outbound): share warm-up caps across workers
+- feat(outbound): fair shares per MX site
+- feat(outbound): suspended pools hold routed mail
+- feat(queue): add QueueStore.suspension
+- fix(admin): resolve MX sites in by-site views
+- fix(admin-ui): Queue Filter reloads unchanged filter
+- feat(admin): shaping overrides, IP quarantine
+- feat(admin): bulk queue summary by site/campaign
+- feat(admin): bulk suspend/retry/rebind/bounce
+- feat(admin): failure categories in bulk queue
+- feat(queue): QueueStore.summary aggregates
+- feat(admin-ui): bulk queue, egress, shaping pages
+- feat(outbound): bounce classification rule packs
+- feat(outbound): bounce category on results/events
+- feat(outbound): category metric and shaping rules
+- feat(suppression): hard bounces by category
+- feat(haraka): haraka shaping classify command
+- refactor(outbound): retry backoff by bounce category
+- feat(outbound): greylist bounce category
+- feat(shaping): suspend source on reputation blocks
+- feat(queue): add campaign and pool to items
+- feat(queue): suspend by campaign or pool
+- feat(queue): add rebind and bounceMatching
+- feat(outbound): add select_egress hook
+- feat(outbound): share busy destinations fairly
+- feat(bulk-inject): queue campaign/pool as fields
+- feat(bulk-events): campaign and pool on events
+- feat(redis): add @haraka/redis client
+- feat(shaping): add Redis/Valkey shaping backend
+- fix(notify): refuse non-redis:// URLs
+- fix(legacy): v3 plugins always read @haraka/config
+- refactor(legacy): drop config-memo.ts
+- build(deps): @haraka/config ^2.2.0
+- refactor(legacy): drop stopLegacyConfigWatchers
+- perf(legacy): memoise only an install's haraka-config
+- fix(testing): rename fixtures to @haraka/v3-test-fixtures
+- feat: suppression lists with bounces and FBL
+- feat(haraka): refuse suppressed recipients at RCPT
+- feat: RFC 8058 one-click unsubscribe endpoint
+- feat(bulk-events): export fbl feedback events
+- feat(admin-ui): suppression list page
+- feat(core): suppression list service interface
+- feat(bulk-inject): Handlebars-subset templates
+- feat(bulk-inject): POST /api/v1/inject API
+- feat(suite): add the bulk-inject service
+- test(queue-postgres): hold queued items on a frozen clock
+- test(outbound): pick a fresh DNS fixture port on UDP clash
+- test(haraka): wait for start-up queue scan
+- feat(queue): hint() and hintQueue for shared stores
+- feat: @haraka/queue-postgres queue store
+- feat(haraka): queue.ini store = postgres
+- feat: shared queue needs S3 or shared bodies
+- feat: @haraka/shaping-cluster Postgres backend
+- ci: manual YugabyteDB queue workflow
+- refactor(blob-s3): need no suite package
+- bench(queue): million-item bench on Postgres
+- feat(core): EventSink and DeliveryEvent types
+- feat(queue): publish haraka:queue:queued
+- feat(outbound): publish recipient outcomes and DSNs
+- feat(bulk-events): export delivery events
+- bench(outbound): --events cost A/B
+- fix: DATA line limit 1000, stuffed dot free
+- fix: accept SMTP replies without text
+- fix(outbound): defer, not bounce, 552 to RCPT
+- fix(outbound): skip MXs not preferred over self
+- fix(smtp_proxy): release on transaction reset
+- fix: accept a MAIL param named for its keyword
+- fix: blank plugin message sends bare code
+- fix: RFC 5321 reply codes
+- fix: MAIL FROM requires a domain
+- fix: refuse PROXY after the header is applied
+- feat: v3 routing lanes (haraka/Haraka#3709)
+- feat: rcpt OK with targets checks each
+- feat: connection.ini max.rcpt_targets
+- change: lmtp and smtp_forward own no lane
+- fix(lists): rate-limit confirmation mail
+- fix(lists): refuse cross-site form posts
+- feat(webmail): S/MIME sign, verify, encrypt, decrypt
+- feat(webmail): [smime] enabled and trust roots
+- feat(webmail): S/MIME trusts the system CA store too
+- fix(retention): skip a scheduled run once stop() began
+- feat: run queue store=sqlite without the suite
+- refactor: move BlobStore to @haraka/core/blob
+- test(mailauth): fix flaky second-hop ARC seal
+- test: fix two CI timing races
+- feat(queue-sqlite): QueueStore on node:sqlite
+- feat(haraka): queue.ini store = sqlite
+- feat(queue): export makeAddress
+- bench: million-message SQLite queue
+- feat(store): legal hold at the removal choke point
+- feat(retention): retention policies and archiving
+- feat(retention): legal holds with an audit trail
+- feat(retention): mailbox export for offboarding
+- feat(retention): opt-in tombstone trimming
+- feat(suite): retention API and store CLI commands
+- feat(admin-ui): retention screens
+- feat(outbound): traffic shaping by MX site and pool
+- feat(outbound): automated backoff with TTL overrides
+- feat(haraka): haraka shaping import kumo
+- fix(outbound): keep a 421 reply to MAIL or RCPT
+- feat(lists): mailing lists service
+- feat(deliver): hand mailing lists their mail
+- feat(mailauth): reseal changed copies; DMARC lookup
+- feat(admin-ui): mailing list screens
+- feat(webmail): unsubscribe from list mail
+- feat(bundle): quickstart enables lists
+- feat: give each recipient a lane at RCPT
+- feat: split the queue step by recipient lane
+- feat: resolve lane hops via owner get_mx
+- feat: map v3 queue.wants/discard onto lanes
+- feat: smtp_forward and lmtp own lanes
+- feat(auth): impersonation via PLAIN authzid
+- docs(guide): migrate mailboxes with imapsync
+- docs: keep only guides, references, plans
+- docs: add OPEN-QUESTIONS.md and BENCHMARKS.md
+- test: check docs paths and Markdown links
+- chore: drop decision ids from code and docs
+- fix(haraka): run pre_send_trans_email on DSNs
+- fix(cli): -c sets HARAKA for every command
+- fix(haraka): name haraka-suite for suite plugins
+- fix(haraka): name haraka-suite for suite commands
+- docs: run the haraka bin, not src/cli.ts
+- fix(mailauth): skip SPF for private client IPs
+- refactor(sasl): split @haraka/sasl from auth
+- refactor(queue): own the local delivery seam
+- feat(suite): add haraka-suite; haraka is the MTA
+- feat(cli): haraka bin hands over to haraka-suite
+- test: check haraka reaches no suite package
+- fix(outbound): sign DSNs from keys_dir; no warning
+- feat(smtp_forward): read tls= modes (v3 #3676)
+- feat(smtp_forward): route tls applies to outbound
+- fix(examples): --local issues a local CA and leaf
+- fix(examples): verify profile with -purpose any
+- refactor: use @haraka/config/schema
+- fix(haraka): config check knows built-in plugins
+- feat(examples): tailnet name and IPs from env
+- fix(legacy): Q-encode non-ASCII added headers
+- fix(settings): a throwing validator keeps old config
+- fix(settings): restore restart field by path
+- fix(settings): case-insensitive bytes pattern
+- fix(settings): read only own input keys
+- fix(settings): null in an optional enum
+- fix(settings): require sections with required
+- fix(settings): report unreadable config file
+- fix(settings): env overrides before refs
+- fix(settings): freeze the snapshot object
+- fix(settings): watch a moved ref target
+- fix(settings): log a throwing subscriber
+- fix(settings): no watch after close
+- fix(settings): unwatch unused ref dirs
+- fix(settings): reject a yaml alias cycle
+- fix(settings): infer lists as readonly
+- fix(settings): load() takes Standard Schema
+- feat(webmail): redirect / to /webmail/
+- feat(webmail): Admin panel link for admins
+- feat(admin-ui): Back to webmail link
+- feat(onboard): detect the DNS host of a domain
+- feat(onboard): publish records to Route 53
+- feat(onboard): publish records to Cloudflare
+- feat(onboard): check DNS of every domain hourly
+- feat(onboard): haraka_dns_checks metric
+- feat(admin-ui): DNS warning banner and badges
+- feat(onboard): plain-language DNS fixes, traps
+- fix(smtp): collapse CR runs before LF (normalise)
+- feat(outbound): tls=required mode
+- feat(outbound): TLS host lists by MX name or IP
+- feat(outbound): honour a get_mx answer's tls
+- feat(outbound): send a client certificate
+- feat(tls): staple OCSP responses
+- feat(sieve): run scripts on streamed messages
+- test(jmap): ShareNotification order in one ms
+- fix(webmail): show at most 1 MiB of a source
+- fix(webmail): fit the calendar on phones
+- fix(webmail): recover when Safari returns
+- fix(onboard): keep RSA signing when Ed25519 activates
+- feat(onboard): DKIM key store service for signers
+- fix(outbound): DKIM-sign DSNs with the domain key
+- feat(onboard): keep retired DKIM keys 7 days
+- refactor: @haraka/config is now @haraka/settings
+- fix(testing): kit uses haraka-results
+- fix(haraka): v3 is_private/is_local via net-utils
+- fix(onboard): group ACME names by PSL domain
+- fix: validate email with @haraka/email-address
+- fix: RFC 5322 dates from @haraka/utils, no GMT
+- refactor: one CIDR list and IPv4 unmapping helper
+- fix: unmap hex IPv4-mapped IPv6 addresses
+- feat(legacy): v3 plugins get @haraka/* 2.x libs
+- chore(haraka): drop the unused haraka-config dep
+- fix(webmail): fit phones; stop iOS input zoom
+- feat(core): use @standard-schema/spec types
+- feat(config): own ConfigError, no core import
+- refactor: move pluginConfig to haraka
+- feat(config): take any logger with child/info
+- refactor(core): share the encrypted spool as core/spool
+- feat(deliver): stream messages over max_in_memory
+- feat(smtp): refusal check reads the body stream
+- feat(deliver): LMTP-in spools like SMTP
+- feat(mailauth): seal forwarded mail with ARC
+- fix(bench): move fixed ports below 32768
+- fix(blob-pack): drop handles of retired segments
+- fix(bundle): write docker admin password to file
+- fix(onboard): split ACME orders at 100 names
+- fix(legacy): keep header folds as v3 did
+- fix(imap): take a bare one-digit day in dates
+- fix(haraka): refuse a missing -c dir before boot
+- fix(haraka): config check names an empty dir
+- fix(auth): check the CLI usage before opening
+- test(bundle): isolate quickstart UI assets
+- feat(webmail): show source from list menu
+- feat(webmail): show message source
+- feat(webmail): filter by custom headers
+- fix(jmap): keep one header block for empty Cc/Bcc
+- fix(webmail): remake a deleted Sent or Drafts folder
+- fix(webmail): report a sent message not filed in Sent
+- fix(imap): refuse CREATE of a special use in use
+- fix(mailauth): skip checks on relaying sessions
+- fix(dav): expand recurrences beyond index window
+- fix(webmail): compose recipients fill the row
+- feat(autoconfig): sign the Apple profile (CMS)
+- fix(onboard): ACME start order covers all domains
+- fix(onboard): SRV "." target prints as ".."
+- feat(bundle): quickstart --password-file
+- fix(bundle): quickstart builds the UI apps
+- fix(ui): build failure names the command and user
+- feat(onboard): admin token on the onboard API
+- feat(admin-ui): New account form sets roles
+- feat(auth): `user role`; `user list` shows roles
+- fix(haraka): config check fails on a missing dir
+- fix(haraka): iconv notice at first message only
+- fix(onboard): certificate orders outlive the request
+- feat(onboard): order the host's certificate at start
+- fix(http): no admin API by default on v3 installs
+- fix(cli): say why the queue flags cannot reach the API
+- fix(legacy): let <name>.timeout outlast the phase
+- feat(core): timeout_ms may exceed plugin_timeout
+- fix(smtp): read v3 config/plugin_timeout
+- fix(smtp): read v3 smtp.ini, connection.ini keys
+- fix(outbound): read v3 outbound.ini keys
+- fix(log): accept v3 log.ini format=default
+- fix(cli): no arguments print usage; -c starts
+- fix(legacy): installed v3 plugins beat built-ins
+- feat(smtp): spool large bodies, encrypted
+- feat(smtp): pause reading while the spool is behind
+- fix(smtp): bound header parse without blank line
+- test(smtp): cover merged replies deterministically
+- fix(smtp): 451 when nothing delivers local mail
+- fix(smtp): let relay ACL skip AUTH on submission
+- fix(legacy): pipe to old-style write streams
+- fix(legacy): load plugins/<name>/ packages
+- fix(legacy): resolve npm plugins as Node does
+- fix(legacy): run process_title in workers
+- fix(smtp): require AUTH on v3 listen 587/465
+- fix(outbound): put local reasons in DSNs
+- fix(server): run outbound without config/services
+- fix(search-fts5): Node 27 rowid overflow on write
+- fix(legacy): v3 pipe options dot-stuff for SMTP
+- ci: bench and imaptest as manual workflows
+- fix(tools): retry a greeting on early close
+- fix(conformance): document the NAMESPACE difference
+- feat(tls): record the key-exchange group
+- feat(tls): warn when OpenSSL lacks ML-KEM
+- test(tls): negotiate X25519MLKEM768
+- fix(webmail): vacation dates keep their DST offset
+- fix(webmail): search dates keep their DST offset
+- test(apps): no wall-clock waits or fixed ports
+- test: arm crash kills on acknowledged writes
+- test: sweep contract cutoff between write batches
+- test: wait for events, not sleeps, in storage
+- test: closedPort for refused-port tests
+- test: IDLE model waits for the EXISTS push
+- fix: search test server temp dir from TMPDIR
+- test(e2e): wait for UI state; fixed zone and clock
+- fix(jmap,dav): read the clock from clockServiceRef
+- fix(imap,sieve,mcp): read the clock service
+- fix(dav): match overrides beyond the index window
+- test: wait for events, not for time (protocols)
+- test: pin protocol fixtures to a fixed clock
+- test: fail RawImap waits instead of hanging
+- fix(haraka): release resources on a failed boot
+- fix(external): linear newline scan in ndjson
+- test(kernel): wait for events, not time
+- fix(mtahooks): allow the socket env on Node 27
+- fix(store): deliver grantee beacons in order
+- test: wait for the beacon in imap.notify
+- test: assert fts5 phrase cap, not query time
+- test: hold the commit round to count batching
+- test: cover scan with body and server metadata delete
+- change: require Node 24.22
+- fix(queue): skip non-files in the queue directory
+- fix(mtahooks): allow net for scanners on Node 25+
+- fix(bench): read Linux CPU time from /proc
+- fix(store-sqlite): reply to stream $return
+- test: pass on Linux and Node 26
+- test: reap only this host's test containers
+- fix(legacy): send_email queues contents as SMTP
+- fix(smtp): keep non-UTF-8 header bytes on relay
+- fix(smtp): keep the dot of .<CR> when normalising
+- fix(legacy): stuff a dot after a bare CR in pipe
+- fix(outbound): no AUTH on a cleartext session
+- feat(auth_proxy): tls= policy, default verified
+- fix(smtp_forward): go on after STARTTLS refusal
+- fix(legacy): keep UTF-8 split across chunks
+- fix(smtp): backpressure pipelined commands
+- fix(outbound): settle every reply wait on close
+- fix(store-sqlite): close on an oversized reply
+- fix(store-sqlite): frame cap follows message size
+- perf(legacy): validate config paths on a miss
+- perf(haraka): find the header end line by line
+- feat(deliver): add [main] max_expansion
+- fix(queue): gate own-change sets on the watch
+- fix(haraka): handle a failed HTTP upgrade
+- fix(jmap): free push slots on early disconnect
+- fix(webmail): keep CSS escapes in mail styles
+- fix(onboard): report MTA-STS policy over 64 KiB
+- fix(mcp): refuse confirmations, never evict
+- fix(jmap): cap counts only live push subs
+- fix(queue): reopen the directory for each fsync
+
+- perf(store-sqlite): fast-path RPC framing & codec
+- perf(queue): single-pass small-msg read & format
+- perf(smtp): faster MessageBody & Headers parsing
+- perf(imap): faster fetchMetaResponse & parser
+- perf(groupware): faster iCal/vCard serialize/parse
+
+- fix(wire): block COMPRESS=DEFLATE zip bombs
+- fix(managesieve): drop STARTTLS buffered bytes
+- fix(deliver): bound alias DAG expansion (550)
+- fix(jmap): cap Web Push subs, check P-256 & ACL
+- fix(security): harden legacy cfg, OAuth, LMTP
+
+- feat(ui): WCAG AA contrast, empty states, breadcrumbs
+
+- feat(deliver): add opt-in direct_local fast path
+- perf(auth,deliver): dedup directory & refusal checks
+- perf(smtp): fast single-line reply & rule index
+- perf(haraka): O(1) rcpt lookup & empty jsonNotes
+- perf(outbound): reusable timer & pool-first reuse
+
+- fix(search-fts5): bound trigram queries & IPC
+- fix(outbound): cap MTA-STS cache & TLS-RPT fan-out
+- fix(mailauth): enforce ARC min_bits & SPF timeout
+- fix(rspamd): cap responses, block redirects
+- fix(onboard): validate ACME tokens & response size
+- fix(jmap): prevent origin spoofing in node adapter
+- fix(blob-s3): guard invalid XML numeric entities
+- test(security): add repo-wide security guard suite
+
+- perf(store-sqlite): bypass GroupCommit on idle reads
+- perf(store,fts5): skip body join, cache search stmts
+- perf(message-index): stream preview, ASCII casemap
+- perf(imap): Uint8Array Writer with ASCII fast paths
+- perf(jmap): byMailbox index, compiled query filter
+- perf(blob-pack): refcounted read-fd LRU cache
+
+- feat(webmail): cohesive v4 UI and dark mode
+
+- fix(auth): block Upgrade CSRF bypass, check OAuth URI
+- fix(groupware,config): block prototype pollution
+- fix(http,onboard): block //host open redirects
+- fix(webmail): harden CSS escapes and <head> sanitise
+- fix(ipc): 0600 sockets, frame caps, RPC allow-list
+- fix(core): block IPv4-translated IPv6 in SSRF guard
+- fix(security): guard %XX decode, cap MTA-STS fetch
+
+- fix(security): block prototype pollution in patch
+- fix(imap): protect internal vendor metadata
+- fix(dav): enforce tenant isolation in scheduling
+- fix(sieve): bound strings, edits, foreverypart
+- fix(jmap): cap SSE/WS, filter depth, references
+- fix(mcp): verify $draft, validate API segments
+- fix(security): cap kv, clamav, ban, mtahooks, URI
+
+- feat(admin-ui): cohesive v4 UI, icons, KPIs
+
+- fix(store): close search indexer before store
+- fix(search-fts5): guard late spawns and EPIPE
+- fix(core): abort deny phase on outer close
+- fix(wire): clear TLS timer on early peer close
+- fix(legacy): run plugin shutdown, stop watchers
+- fix(external): abort mtahooks ready() on stop
+- fix(ci): remove --test-force-exit
+
+- fix(outbound): preserve LMTP replies on drop
+- fix(smtp): cap reply bytes and pending cmds
+- fix(smtp): return 503 on bare/repeat AUTH
+- fix(wire): pause replies on write backpressure
+- fix(wire): redact client and non-b64 SASL logs
+- fix(status): refuse XCLIENT-relayed local
+- fix(status): validate queue ids before store
+- fix(lmtp): deliver cross-domain lmtp.ini alias
+- fix(legacy): support IPv6 zone IDs with . or -
+- fix(body): accept \r\r\n header separator
+
+- feat(sieve): add RFC 5703 mime and foreverypart
+- feat(sieve,imap): add RFC 6785 imapsieve
+- feat(haraka): aggregate metrics across workers
+- fix(sieve): enforce imapsieve sharing ACLs and DoS caps
+- fix(imap): advertise IMAPSIEVE, fix RFC 6785 reply order
+- fix(sieve): unique outer Message-ID on enclose
+- fix(haraka): scrape ready workers only, guard IPC send
+- feat(deliver): [vacation] unverified setting
+- perf(store-sqlite): shard blob-pack per store process
+- feat(sieve): add mboxmetadata/servermetadata tests
+- feat(sieve): add redirect :list and redirect-dsn
+- feat(sieve): add pluggable enotify method handlers
+- feat(haraka): add `haraka -p` plugin scaffold
+- feat(haraka): add `haraka -t` plugin test runner
+- perf(deliver): add appendRaw RPC and delivery metadata cache
+- perf(docker): run compiled dist/*.js in image
+- fix(store): resolve sibling child ext for dist/
+- perf(search-fts5): shard supervisor FTS5 indexing across store shards
+- feat(external): milter client (protocol v6)
+- feat(external): Postfix policy delegation client
+- feat(external): MTA Hooks client (HTTP, NDJSON)
+- feat(external): MTA Hooks spawn transport
+- feat(core): HeaderEditor.insert, MessageBody.replaceBody
+- feat(legacy): ship the v3 bundled plugins
+- feat(plugin-bundled): native toobusy and status
+- fix(legacy): load scoped and subdirectory plugins
+- fix(legacy): ignore extra next() arguments
+- fix(legacy): pass v3 params to deny hooks
+- fix(haraka): XCLIENT recomputes local/private
+- fix(core): never resolve Node builtins as plugins
+- feat(plugin-bundled): native smtp_forward and smtp_proxy
+- feat(plugin-bundled): native queue/lmtp and auth/flat_file
+- feat(plugin-bundled): native prevent_credential_leaks
+- feat(outbound): SmtpClient.command and data
+- feat(haraka): read v3 smtp.ini listen settings
+- feat(haraka): v3 CLI -l, -o, --qlist, --qstat, --qunstick
+- feat(haraka): SIGUSR2 restarts workers one by one
+- feat(legacy): load v3 renamed plugin names
+- feat(plugin-bundled): native auth_proxy and auth_bridge
+- feat(plugin-bundled): native auth_vpopmaild
+- fix(legacy): run v3 outbound hooks on an HMailItem
+- feat(outbound): bounce hook can suppress the DSN
+- feat(outbound): deferred tempfail sets the retry delay
+- fix(outbound): deliver to an lmtp MX with LMTP
+- fix(haraka): run pre_send_trans_email on relayed mail
+- fix(vpopmaild): refuse CR/LF and spaces in logins
+- fix(auth): refuse control characters in credentials
+- feat(core): add assertLineSafe and assertHeaderField
+- fix(legacy): drop vendored v3 auth_vpopmaild
+- fix(jmap): validate EmailSubmission envelope
+- fix(smtp): refuse control chars in client commands
+- fix(haraka): HeaderEditor allows folding only
+- fix(external): milter NUL cannot split fields
+- fix(message-index): decoded words stay one line
+- fix(sieve): drop addresses with control chars
+- fix(groupware): refuse controls in content lines
+- fix(dav): refuse iMIP addresses with controls
+- fix(core): log line breaks keep the id
+- fix(auth): tenant admins write only own-tenant ids
+- fix(auth): a login cannot equal another's address
+- fix(jmap): check a client Sender on submission
+- fix(jmap): MDN/send checks its From per send
+- fix(dav): parse Authentication-Results for iMIP
+- fix(store): enforce the quota on every write
+- fix(sieve): vacation :from must be one own address
+- fix(auth): tenant admins stay inside their tenant
+- fix(auth): bind OAuth tokens to this server's resources
+- fix(auth): app passwords cannot manage the account
+- fix(auth): count JMAP Basic failures by client IP
+- fix(auth): refuse cross-origin cookie WebSockets
+- fix(haraka): operator routes always need a token
+- fix(auth): require an OIDC audience
+- fix(auth): no account oracles in auth answers
+- fix(auth): cap and cache client metadata fetches
+- fix(auth): replayed OAuth tokens end the grant
+- fix(jmap,dav): directory Basic through the Authenticator
+- fix(auth): credential changes end old sessions
+- feat(auth): sign out everywhere
+- feat(haraka): add http.ini trusted_proxies
+- fix(auth): LDAP decoy bind for unknown logins
+- fix(security): guard server-side fetches (SSRF)
+- fix(security): inert types for JMAP downloads
+- fix(security): nosniff and DENY on every response
+- fix(webmail): safe percent-decoding, remote URLs
+- fix(mailauth): parse authserv-id when removing
+- fix(smtp): STARTTLS drops AUTH relaying
+- fix(oauth): no redirect on authorize errors
+- fix(http): HTTPS listener honours tls.ini min_version
+- fix(autoconfig): 404 for malformed autodiscover paths
+- fix(security): ReDoS gate over every regex, linear rewrites
+- fix(http): request body limit per mount (413)
+- fix(jmap): object limits enforced in dispatch
+- feat(haraka): connection caps per listener and per address
+- fix(smtp): server-wide message memory budget (452)
+- fix(imap,managesieve): pre-auth literal budget
+- fix(smtp): linear header-separator scan
+- fix(outbound): at most 10 MX addresses per attempt
+- feat(http): connection caps for the HTTP listener
+- fix(external): cap milter modifications, linear reader
+- fix(groupware): linear iCalendar/vCard parameter parsing
+- fix(dns): an aborted lookup cancels only itself
+- fix(pop3,managesieve): pre-auth deadline set once
+- feat(smtp): max_recipients per transaction (452 4.5.3)
+- fix(autoconfig): no regex over Autodiscover bodies
+- fix(imap): LIST patterns through RE2
+- fix(external): linear MTA Hooks glob matching
+- feat(outbound): [dsn] unverified, no backscatter DSNs
+- feat(haraka): refuse known failures at RCPT and DATA
+- feat(sieve): no vacation to unverified senders
+- feat(sieve): refuse bounces to unverified SRS senders
+- feat(plugin-bundled): smtp_forward routes outbound mail
+- fix(legacy): wait for the public suffix list
+- feat: add @haraka/groupware and @haraka/dav contracts
+- feat(store): groupware store on all drivers
+- feat: add groupware iCalendar/vCard codec
+- feat: expand groupware recurrences and zones
+- feat(dav): WebDAV core and CardDAV
+- feat(haraka): compose the groupware store
+- feat(jmap): JMAP Contacts on the groupware store
+- feat(jmap): JMAP Calendars (draft-35)
+- feat(dav): CalDAVTester CardDAV runner
+- feat(dav): Radicale differential runner
+- feat(dav): groupware quota and principals
+- fix(store-sqlite): stop store processes with open clients
+- fix(deliver): bounce permanent local failures
+- feat(haraka): store.ini postgres, s3 and notifier choices
+- feat(haraka): store drivers from plugins via extension point
+- feat(dav): CalDAV (RFC 4791)
+- feat(dav): scheduling and iMIP (RFC 6638, 6047)
+- feat(jmap): sendSchedulingMessages
+- fix(groupware): own VTIMEZONE wins over IANA
+- feat(autoconfig): CalDAV/CardDAV in Apple profile
+- feat(autoconfig): DAV entries in Thunderbird config
+- feat(onboard): RFC 6764 SRV and TXT records
+- feat(onboard): doctor checks DAV well-known
+- feat(bundle): quickstart prints DAV URLs
+- fix(queue): close the FS queue watch race
+- fix(test): keep test reports whole under force-exit
+- fix(haraka): hold SIGHUP until a worker is ready
+- test: fix four tests that failed under load
+- fix(imap,jmap): subscribe before reading state
+- fix(wire): keep sockets paused until TLS owns them
+- fix(imap): inflate commands pipelined behind COMPRESS
+- feat(wire): protocol trace of client input, close reason
+- docs(clients): iOS Mail needs IMAPS on 993; standard-ports.sh
+- fix(dav): free/busy honours X-CALENDARSERVER-MASK-UID
+- feat(webmail): RSVP from the event popover and menu
+- perf(queue): per-destination lease index
+- perf(deliver): 32 deliveries in flight
+- fix(deliver): no lost wake-up on refill
+- perf(legacy): config reads from memory
+- perf(store): MailView methods on a prototype
+- fix(wire): clear destroy timer on close
+- perf(smtp): faster DATA line-end scan
+- perf(store-sqlite): faster RPC codec
+- fix(haraka): bind HTTP and ACME listeners in every worker
+- fix(haraka): share store processes across workers
+- fix(store): retry SQLITE_BUSY when opening WAL files
+- fix(auth): tolerate concurrent directory bootstrap
+- fix(outbound): apply enabled=false on reload
+- perf(imap): watch grants lazily per session
+- perf(queue): partition the FS queue per worker
+- fix(queue): no double lease on watch/rename race
+- perf(haraka): cap worker young generation
+- perf(haraka): load mailauth only when used
+- fix(outbound): clear attempt deadline timer
+- fix(imap): claim \Recent once across workers
+- fix(store): refuse socket paths over sun_path
+- perf(haraka): load store drivers and dav on demand
+- perf(haraka): one FTS5 indexer for all workers
+- perf(blob-pack): touch reads before it updates
+- perf(store): one socket write per loop turn
+- perf(auth): load pg, ldapts and jose on demand
+- perf(auth): cache SQLite directory reads
+- perf(blob-pack): checkpoint in the store process
+- fix(blob-pack): wait for locks off the event loop
+- feat(store): store.ini fsync switch
+- docs(guide): durability and fsync settings
+- refactor: group packages, plugins/ at the root
+- fix(auth): wait for a concurrent directory seed
+- test: ci fails on untracked files left by tests
+- fix(groupware): refuse control chars and repeated UID
+- fix(outbound): default me to config/me
+- fix(groupware): write vCard 3.0 UID as text
+- feat(auth): add principalByAccount to directories
+- feat(store-sqlite): groupware tables (schema v3)
+- feat(store-postgres): groupware tables (schema v2)
+- feat(onboard): DNS records and the DNS doctor
+- feat(onboard): DKIM key generation and rotation
+- feat(onboard): ACME HTTP-01 certificates
+- feat(autoconfig): Thunderbird, Outlook, Apple setup
+- feat(autoconfig): serve the MTA-STS policy
+- feat(admin-ui): operator and self-service web UI
+- feat(bundle): haraka quickstart
+- feat(bundle): Dockerfile and Compose example
+- feat(webmail): Sieve filter editor
+- feat(webmail): calendar views and event editor
+- feat(webmail): contacts screen
+- feat(webmail): invitation card in the mail view
+- feat(webmail): Connected apps in Settings
+- feat(webmail): send and answer invitations
+- fix(webmail): rebuild a stale app at start
+- feat(mcp): MCP server at /mcp with mail, calendar tools
+- feat(mcp): operator tools and haraka mcp stdio
+- fix(mcp): invitations need the mail:send scope
+- feat(mcp): Sieve that sends needs mail:send
+- feat(sharing): rights model and access-layer contract
+- feat(sharing): enforcement matrix and generator
+- feat(store): sharing service, views, per-user state
+- feat(store): share index and sharing rows
+- feat(auth): directory principals for sharing
+- fix(auth): shared accounts never authenticate
+- feat(imap): sharing: namespaces, ACL, shared mailboxes
+- feat(imap): NOTIFY and MULTISEARCH across accounts
+- feat(dav): sharing through SharingService views
+- feat(dav): share-resource, CS:share, mounts
+- feat(dav): calendar-proxy delegation, SENT-BY
+- feat(dav): per-user alarms, directory book
+- feat(dav): share notifications and principal search
+- feat(dav): per-user properties on shared calendars
+- feat(haraka): store verify repairs the share index
+- feat(auth): LDAP principal search
+- feat(admin-ui): shared mailboxes, account shares, delegation
+- feat(jmap): sharing (RFC 9670), Delegation, send-as
+- feat(mcp): account argument, mail_list_accounts
+- feat(jmap): company directory address book
+- feat(jmap): alerts for subscribed shared calendars
+- feat(core): export the rights model as @haraka/core/rights
+- fix(store): admins create a missing account they manage
+- fix(store): operators resolve grantees of any tenant
+- feat(haraka): submission sender check
+- feat(store): checkSubmission, one send-as rule
+- feat(deliver): Sieve fileinto into shared mailboxes
+- feat(webmail): sharing: shared folders, Share dialog, delegation
+- feat(webmail): context menus everywhere
+- feat(webmail): app rail, top bar and scoped search
+- feat(webmail): full-width list, reading in place, tabs
+- feat(webmail): calendar week start, working hours, popover
+- fix(webmail): keyboard navigation race after j/u
+- feat(webmail): three-pane contacts with recent mail
+- fix(webmail): Escape right after opening a menu
+- feat(webmail): empty states, folder filter, dark-mode polish
+- feat: add examples/clients and npm run dev:clients
+- docs: add v3 → v4 internals map
+- docs: move upgrade guide to packages/haraka
+- feat(haraka): allow address lists in listener host
+- feat(haraka): add http.ini access_log
+- fix(haraka): honour log.ini timestamps
+- fix(auth): conn id on SMTP, POP3, ManageSieve auth lines
+- fix(store): a grant creates the grantee's account first
+- feat(sieve): sendingCommands, includedScripts
+- feat(admin-ui): Connected apps
+- feat(auth): OAuth 2.1 authorization server
+- fix(auth): consent page works in real browsers
+- feat(jmap): JmapServer.call for in-process requests
+- feat(search-postgres): Postgres search index driver
+- feat(blob-pack): segment-file blob store
+- feat(sieve): Sieve interpreter and delivery runner
+- feat(managesieve): ManageSieve service
+- feat(search-fts5): FTS5 search index driver
+- feat(auth): SASL service, directory and web sessions
+- feat(ban): auto-ban per IP and account
+- feat(imap): IMAP4rev2 server with Should tier
+- feat(pop3): POP3 service
+- feat(rspamd): Rspamd check and Junk training
+- feat(clamav): ClamAV check
+- feat(mailauth): SPF, DKIM, ARC and DMARC checks
+- feat(webmail): add JMAP webmail and its service
+- feat(jmap): JMAP Contacts
+- feat(queue): filesystem queue store
+- feat(haraka): end-to-end suite and crash injection
+- feat(jmap): JMAP core, mail, submission and push
+- feat(haraka): createServer, SMTP session on kernel
+- feat(haraka): v3 plugins on a compat view of v4
+- feat(haraka): haraka CLI, supervisor, drain
+- feat(haraka): shared HTTP listener, admin API
+- feat(haraka): Prometheus metrics from channels
+- feat(outbound): add outbound delivery service
+- feat(outbound): add DKIM signing plugin
+- feat(imap): framer, parser and encoder
+- test(imap): RFC corpus, fuzz and Dovecot oracles
+- feat(message-index): MIME tree and message index
+- feat(store): AccountStore over pluggable drivers
+- feat(store): in-memory driver and conformance kit
+- feat(store-sqlite): store processes, group commit
+- feat(store-postgres): Postgres mail store driver
+- feat(blob-fs, blob-s3): content-addressed blobs
+- feat(notify): IPC, Redis and LISTEN/NOTIFY beacons
+- feat(core): hook kernel with checks, policy, deny
+- feat(core): config/plugins parser, plugin loader
+- feat(config): loader with refs, env, reload, watch
+- feat(legacy): production v3 hook runner and compat
+- feat(legacy): run v3 plugins as kernel definitions
+- feat(testing): v4 haraka-test-fixtures, native kit
+- perf(bench): kernel micro-benchmarks
+- feat(smtp): sans-IO server and client engines
+- test(jmap): run Fastmail JMAP-TestSuite
+- feat(smtp): v3 reply table as data
+- feat(wire): socket driver with TLS and PROXY
+- test(smtp): v3 differential, fuzzer, split oracle
+- perf(smtp): engine CPU budget runner
+- feat: npm workspace with erasable TypeScript config
+- feat: Biome lint and format setup
+- feat: coverage gate, per package and 100% list
+- feat: import-all test for unloaded source files
+- feat: node:coverage ignore count and WHY check
+- feat: build emitting .js and .d.ts per package
+- feat: licence gate with record and exceptions
+- feat: log-ID test harness
+- feat: SMTP load generator and scenario runner
+- feat: pinned Haraka v3.4.2 benchmark baseline
+- feat: mitata micro-benchmark suite
+- feat: kill -9 crash-loop runner
+- feat: fast-check model-test scaffolding
+- feat: imaptest docker runner
+- feat: Dovecot differential replay
+- feat: config schema() with JSON Schema export
+- feat: explicit hook-map composition (HarakaHooks)
+- feat: lifecycle hook kind
+- feat: definePlugin accepts a DSL shape or schema
+- feat: queue delayed event, terminal-event rule
+- refactor!: drop ctx.onUndo
+- ci: GitHub workflow for Node 24.12, 26, 27
+- docs: AGENTS.md v4 rules

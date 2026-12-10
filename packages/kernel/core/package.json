@@ -1,0 +1,42 @@
+{
+  "name": "@haraka/core",
+  "version": "4.0.0-dev.0",
+  "description": "Hook kernel, plugin and check definitions, decisions, policy, scopes, session and transaction context",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/kernel/core"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./rights": "./src/rights.ts",
+    "./events": "./src/events.ts",
+    "./public-net": "./src/public-net.ts",
+    "./spool": "./src/spool.ts",
+    "./submission": "./src/submission.ts",
+    "./blob": "./src/blob.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "1.1.0"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*"
+  },
+  "files": [
+    "dist"
+  ]
+}

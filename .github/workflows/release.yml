@@ -1,0 +1,35 @@
+name: release
+
+on:
+  push:
+    # v4 only: the workspaces and tag inputs need haraka/.github#9, and a push here would fail at startup without it
+    branches: [v4]
+    paths:
+      - package.json
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    # npm trusted publishing and the GitHub Packages @haraka scope are tied to the haraka org's repo
+    if: github.repository == 'haraka/Haraka'
+    uses: haraka/.github/.github/workflows/release.yml@master
+    with:
+      workspaces: true
+      test-command: npm run ci
+    secrets: inherit
+    permissions:
+      contents: write
+
+  publish:
+    needs: release
+    if: needs.release.outputs.changed == 'true'
+    uses: haraka/.github/.github/workflows/publish.yml@master
+    with:
+      workspaces: true
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: write
+      id-token: write

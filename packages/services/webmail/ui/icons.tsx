@@ -1,0 +1,63 @@
+import type { JSX } from 'preact'
+
+const paths: Record<string, string> = {
+  archive: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  flag: 'M5 21V4h11l-2 4 2 4H5',
+  reply: 'M10 8L4 13l6 5M4 13h10a6 6 0 016 6',
+  replyAll: 'M8 8l-5 5 5 5M13 8l-5 5 5 5M8 13h7a6 6 0 016 6',
+  forward: 'M14 8l6 5-6 5M20 13H10a6 6 0 00-6 6',
+  compose: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  back: 'M15 5l-7 7 7 7',
+  close: 'M6 6l12 12M18 6L6 18',
+  spam: 'M12 3l9 16H3zM12 10v4M12 17v1',
+  move: 'M3 6h6l2 2h10v11H3zM12 13h6M15 10l3 3-3 3',
+  mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
+  unread: 'M3 6h18v12H3zM3 6l9 7 9-7M19 4a2 2 0 100 4 2 2 0 000-4',
+  attach: 'M8 12l6-6a3 3 0 014 4l-8 8a5 5 0 01-7-7l7-7',
+  settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  inbox: 'M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5',
+  sent: 'M3 11l18-8-8 18-2-8z',
+  drafts: 'M4 20h4L19 9l-4-4L4 16z',
+  junk: 'M12 3l9 16H3zM12 10v4',
+  plus: 'M12 5v14M5 12h14',
+  logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  contacts: 'M12 4a4 4 0 100 8 4 4 0 000-8zM4 20a8 8 0 0116 0',
+  image: 'M4 5h16v14H4zM8 10a1 1 0 100 2 1 1 0 000-2M4 17l5-5 4 4 3-3 4 4',
+  share: 'M18 5a3 3 0 100 .1M6 12a3 3 0 100 .1M18 19a3 3 0 100 .1M8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  bell: 'M6 16V11a6 6 0 0112 0v5l2 2H4zM10 20a2 2 0 004 0',
+  help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 015 0c0 1.5-2.5 2-2.5 3.5M12 17v.5',
+  down: 'M7 10l5 5 5-5',
+  sidebar: 'M4 5h16v14H4zM9 5v14',
+  more: 'M5 12h.5M11.75 12h.5M18.5 12h.5',
+  pane: 'M3 5h18v14H3zM12 5v14',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',
+}
+
+export function Icon({ name, label }: { name: string; label?: string }): JSX.Element {
+  const d = paths[name] ?? paths.folder
+  if (label === undefined)
+    return (
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d={d} />
+      </svg>
+    )
+  return (
+    <svg class="icon" viewBox="0 0 24 24" role="img">
+      <title>{label}</title>
+      <path d={d} />
+    </svg>
+  )
+}
+
+export const roleIcon = (role: string | null): string =>
+  ({ inbox: 'inbox', sent: 'sent', drafts: 'drafts', trash: 'trash', junk: 'junk', archive: 'archive' })[role ?? ''] ??
+  'folder'

@@ -1,0 +1,11 @@
+# Haraka bounce rules for Proofpoint gateways (Essentials, Enterprise) (MIT, part of @haraka/outbound), written from
+# Proofpoint's public IP reputation lookup. Many providers and companies receive through Proofpoint.
+version: 1
+pack: proofpoint
+description: Proofpoint gateways
+sources:
+  - https://ipcheck.proofpoint.com/
+
+rules:
+  - category: reputation
+    match: '(?i)(ipcheck\.proofpoint\.com|support\.proofpoint\.com/dnsbl-lookup)'

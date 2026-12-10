@@ -1,0 +1,18 @@
+# config/plugins: relay rules and local delivery are built in.
+# Native mail authentication (@haraka/mailauth): SPF at MAIL, DKIM/ARC/DMARC after DATA, the Authentication-Results
+# field and the Junk policy (no network beyond DNS).
+spf
+dkim
+arc
+dmarc
+auth_results
+junk
+junk_classify
+# Optional external scanners (need a running daemon; see rspamd.ini / clamav.ini):
+# rspamd
+# rspamd_learn
+# clamav
+# DKIM signing of outgoing mail with the keys the admin UI creates
+dkim_sign
+# Calendar invitations and replies arriving by mail (iMIP) update the recipient calendars (dav.ini [scheduling])
+imip

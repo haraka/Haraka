@@ -1,0 +1,96 @@
+import type {
+  Address,
+  AuthIdentity,
+  DecideSpec,
+  EsmtpParams,
+  HeaderView,
+  LifecycleSpec,
+  MessageBody,
+  ObserveSpec,
+  ProvideSpec,
+  Recipient,
+  RecordedDecision,
+  Refuse,
+  RemoteInfo,
+  SessionContext,
+  TlsCredentials,
+  TlsInfo,
+  TransactionContext,
+  TransformSpec,
+  Verdict,
+} from '@haraka/core'
+
+/** Returned by the `queue` and `queue_outbound` providers; becomes `250 <text>` and the queue_ok argument. */
+export interface QueueReceipt {
+  /** e.g. the downstream server's queue id, or the v4 queue id. */
+  readonly id: string
+  readonly text?: string
+}
+
+export interface BodyPartInfo {
+  readonly contentType: string
+  readonly transferEncoding: string
+  /** MIME part path, `1.2`; empty string for a single-part message. */
+  readonly part: string
+}
+
+/**
+ * The SMTP/LMTP session hooks: each v3 session hook with its v3 meaning (01 §12.3), plus native additions marked NEW.
+ * `B` is the message body type the transaction carries (`haraka` passes the body with `mime()`).
+ */
+export interface SmtpHooks<B extends MessageBody = MessageBody> {
+  /** Every handler runs; verdicts are ignored (v3). */
+  connect_init: LifecycleSpec<SessionContext>
+  /** Provides the verified PTR name, or null. */
+  lookup_rdns: ProvideSpec<SessionContext, [], string | null, Refuse>
+  connect: DecideSpec<SessionContext, [], Verdict>
+  /** NEW. SNI certificate selection before the TLS handshake completes. */
+  tls_cert: ProvideSpec<SessionContext, [servername: string | null], TlsCredentials>
+  /** EHLO keywords, e.g. `['PIPELINING', 'SIZE 26214400']`. */
+  capabilities: TransformSpec<SessionContext, readonly string[]>
+  /** `reply` = the plugin answered; v3 HOOK_NEXT exists only in the legacy stage. */
+  unrecognized_command: DecideSpec<SessionContext, [verb: string, rest: string], Refuse | 'reply'>
+  helo: DecideSpec<SessionContext, [host: string], Verdict>
+  ehlo: DecideSpec<SessionContext, [host: string], Verdict>
+  /** NEW. After a SASL exchange succeeded; may still refuse the identity (policy, bans, tenant state). */
+  auth: DecideSpec<SessionContext, [identity: AuthIdentity], Verdict>
+  /** The transaction exists before this hook runs (01 §10 C3). */
+  mail: DecideSpec<TransactionContext<B>, [from: Address, params: EsmtpParams], Verdict>
+  /** NEW. Alias/forward expansion before `rcpt`: one address in, one or more out. */
+  rcpt_rewrite: TransformSpec<TransactionContext<B>, readonly Address[], [params: EsmtpParams], Refuse>
+  /** CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 default kept). */
+  rcpt: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>
+  rcpt_ok: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>
+  data: DecideSpec<TransactionContext<B>, [], Verdict>
+  /** NEW (v3 `add_body_filter`). Rewrites one decoded MIME part on its way into the stored message. */
+  body_filter: TransformSpec<TransactionContext<B>, Uint8Array, [part: BodyPartInfo]>
+  data_post: DecideSpec<TransactionContext<B>, [], Verdict | 'discard' | 'quarantine'>
+  max_data_exceeded: DecideSpec<TransactionContext<B>, [], 'reject' | 'disconnect'>
+  /** First provider takes the message (v3 OK). Nothing provided = 451 "Queuing declined or disabled, try later". */
+  queue: ProvideSpec<TransactionContext<B>, [], QueueReceipt, Refuse | 'discard' | 'quarantine'>
+  /** As `queue`, for relaying transactions; default provider is the v4 outbound queue. */
+  queue_outbound: ProvideSpec<TransactionContext<B>, [], QueueReceipt, Refuse | 'discard' | 'quarantine'>
+  queue_ok: ObserveSpec<TransactionContext<B>, [receipt: QueueReceipt]>
+  /** The argument native handlers get; the legacy stage passes none (v3 `vrfy` gets no params, 01 §10 C2). */
+  vrfy: DecideSpec<SessionContext, [argument: string], Verdict>
+  noop: DecideSpec<SessionContext, [], Refuse>
+  rset: LifecycleSpec<SessionContext>
+  quit: LifecycleSpec<SessionContext>
+  reset_transaction: LifecycleSpec<SessionContext>
+  disconnect: ObserveSpec<SessionContext>
+  /** Runs on every reject/tempfail before it is sent. `accept` overrides it and resumes the original chain (v3 OK). */
+  deny: DecideSpec<SessionContext, [denied: RecordedDecision], 'accept'>
+}
+
+/** What an SMTP-phase check can declare in `needs`; core skips, delays or reorders checks on it. */
+export interface SmtpNeeds<B extends MessageBody = MessageBody> {
+  'remote.ip': RemoteInfo['ip']
+  'remote.host': RemoteInfo['host']
+  helo: string
+  tls: TlsInfo | null
+  auth: AuthIdentity | null
+  'envelope.mailFrom': Address
+  'envelope.rcpts': readonly Recipient[]
+  headers: HeaderView
+  body: B
+}

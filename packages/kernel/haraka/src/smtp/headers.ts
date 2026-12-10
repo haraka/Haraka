@@ -1,0 +1,183 @@
+import { isUtf8 } from 'node:buffer'
+import { assertHeaderField, type HeaderEditor, type HeaderField } from '@haraka/core'
+import { decodeWords } from '@haraka/message-index'
+
+const FOLD = /\r?\n(?=[ \t])/g
+
+/** One edit, for the transaction's change log. `index` is the field's position after an add, before a remove. */
+export type HeaderChange =
+  | { readonly op: 'add'; readonly index: number; readonly field: HeaderField }
+  | { readonly op: 'remove'; readonly index: number; readonly field: HeaderField }
+
+function hasWhitespace(s: string, end: number): boolean {
+  for (let i = 0; i < end; i++) {
+    const c = s.charCodeAt(i)
+    if (c === 0x20 || (c >= 0x09 && c <= 0x0d)) return true
+  }
+  return false
+}
+
+/**
+ * The header block, parsed once at the end of headers (00 §3.2.3). Edits keep the live list that output uses; the
+ * bytes as received stay in the body. Names match case-insensitively.
+ */
+export class Headers implements HeaderEditor {
+  readonly #fields: HeaderField[]
+  readonly #onChange: ((change: HeaderChange) => void) | undefined
+  /** Parsed fields of a block that is not UTF-8: the field as received, one latin1 char per byte. */
+  #received: Map<HeaderField, HeaderField> | null = null
+
+  constructor(fields: HeaderField[] = [], onChange?: (change: HeaderChange) => void) {
+    this.#fields = fields
+    this.#onChange = onChange
+  }
+
+  /**
+   * Parses a header block (without the blank separator line); lines that are not fields are dropped. A block that is
+   * not UTF-8 (8-bit legacy charsets, outside RFC 6532) reads with U+FFFD in place of bad bytes, and its fields keep
+   * their bytes as received for output: rewriting them would break a DKIM signature over them.
+   */
+  static parse(block: string | Uint8Array, onChange?: (change: HeaderChange) => void): Headers {
+    if (typeof block === 'string') return new Headers(splitFields(block), onChange)
+    const bytes = Buffer.from(block.buffer, block.byteOffset, block.byteLength)
+    if (isUtf8(bytes)) return new Headers(splitFields(bytes.toString('utf8')), onChange)
+    const received = splitFields(bytes.toString('latin1'))
+    const h = new Headers(
+      received.map((f) => ({ name: fromLatin1(f.name), raw: fromLatin1(f.raw) })),
+      onChange,
+    )
+    h.#received = new Map(received.map((f, i) => [h.#fields[i] as HeaderField, f]))
+    return h
+  }
+
+  get(name: string): readonly string[] {
+    const lower = name.toLowerCase()
+    const out: string[] = []
+    for (const f of this.#fields) if (f.name.toLowerCase() === lower) out.push(unfold(f.raw))
+    return out
+  }
+
+  first(name: string): string | undefined {
+    const lower = name.toLowerCase()
+    for (const f of this.#fields) if (f.name.toLowerCase() === lower) return unfold(f.raw)
+    return undefined
+  }
+
+  decoded(name: string): readonly string[] {
+    return this.get(name).map((v) => decodeWords(v))
+  }
+
+  has(name: string): boolean {
+    return this.first(name) !== undefined
+  }
+
+  fields(): readonly HeaderField[] {
+    return this.#fields
+  }
+
+  get size(): number {
+    let n = 2
+    for (const f of this.#fields) {
+      const received = this.#received?.get(f)
+      n += received
+        ? received.name.length + 1 + received.raw.length + 2
+        : Buffer.byteLength(f.name) + 1 + Buffer.byteLength(f.raw) + 2
+    }
+    return n
+  }
+
+  add(name: string, value: string): void {
+    assertHeaderField(name, value)
+    const field = { name, raw: ` ${value}` }
+    this.#fields.push(field)
+    this.#onChange?.({ op: 'add', index: this.#fields.length - 1, field })
+  }
+
+  prepend(name: string, value: string): void {
+    assertHeaderField(name, value)
+    const field = { name, raw: ` ${value}` }
+    this.#fields.unshift(field)
+    this.#onChange?.({ op: 'add', index: 0, field })
+  }
+
+  insert(index: number, name: string, value: string): void {
+    assertHeaderField(name, value)
+    const field = { name, raw: ` ${value}` }
+    const at = Math.max(0, Math.min(index, this.#fields.length))
+    this.#fields.splice(at, 0, field)
+    this.#onChange?.({ op: 'add', index: at, field })
+  }
+
+  remove(name: string, match?: string | RegExp): number {
+    const lower = name.toLowerCase()
+    let removed = 0
+    for (let i = this.#fields.length - 1; i >= 0; i--) {
+      const f = this.#fields[i] as HeaderField
+      if (f.name.toLowerCase() !== lower) continue
+      if (match !== undefined && !(typeof match === 'string' ? unfold(f.raw) === match : match.test(f.raw))) continue
+      this.#fields.splice(i, 1)
+      this.#onChange?.({ op: 'remove', index: i, field: f })
+      removed++
+    }
+    return removed
+  }
+
+  /** The block as it goes on the wire, with the blank separator line. */
+  render(): Buffer {
+    const received = this.#received
+    if (received === null) return Buffer.from(`${this.#fields.map(fieldLine).join('')}\r\n`)
+    const out = this.#fields.map((f) => {
+      const r = received.get(f)
+      return r ? Buffer.from(fieldLine(r), 'latin1') : Buffer.from(fieldLine(f))
+    })
+    return Buffer.concat([...out, CRLF])
+  }
+}
+
+const CRLF = Buffer.from('\r\n')
+
+const fieldLine = (f: HeaderField): string =>
+  `${f.name}:${f.raw.includes('\n') ? f.raw.replace(/\r?\n/g, '\r\n') : f.raw}\r\n`
+
+const fromLatin1 = (s: string): string => Buffer.from(s, 'latin1').toString('utf8')
+
+function splitFields(block: string): HeaderField[] {
+  const fields: HeaderField[] = []
+  const len = block.length
+  let start = 0
+  while (start <= len) {
+    let end = block.indexOf('\n', start)
+    while (end >= 0 && end + 1 < len) {
+      const next = block.charCodeAt(end + 1)
+      if (next !== 0x20 && next !== 0x09) break
+      end = block.indexOf('\n', end + 1)
+    }
+    const nextStart = end < 0 ? len + 1 : end + 1
+    let lineEnd = end < 0 ? len : end
+    while (lineEnd > start && block.charCodeAt(lineEnd - 1) === 0x0d) lineEnd--
+    const line = start === 0 && lineEnd === len ? block : block.slice(start, lineEnd)
+    start = nextStart
+    const colon = line.indexOf(':')
+    let nameEnd = colon
+    while (nameEnd > 0 && (line.charCodeAt(nameEnd - 1) === 0x20 || line.charCodeAt(nameEnd - 1) === 0x09)) nameEnd--
+    if (colon <= 0 || nameEnd === 0 || hasWhitespace(line, nameEnd)) {
+      const last = fields[fields.length - 1]
+      const c0 = line.charCodeAt(0)
+      if (last !== undefined && (c0 === 0x20 || c0 === 0x09))
+        fields[fields.length - 1] = { ...last, raw: `${last.raw}\r\n${line}` }
+      continue
+    }
+    fields.push({ name: line.slice(0, nameEnd), raw: line.slice(colon + 1) })
+  }
+  return fields
+}
+
+/** RFC 5322 §2.2.3 unfolding; the leading space after the colon is dropped. */
+export function unfold(raw: string): string {
+  const s = raw.includes('\n') ? raw.replace(FOLD, '') : raw
+  let start = 0
+  while (start < s.length && (s.charCodeAt(start) === 0x20 || s.charCodeAt(start) === 0x09)) start++
+  let end = s.length
+  while (end > start && (s.charCodeAt(end - 1) === 0x20 || s.charCodeAt(end - 1) === 0x09)) end--
+  return start === 0 && end === s.length ? s : s.slice(start, end)
+}

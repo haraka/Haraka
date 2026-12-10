@@ -1,0 +1,39 @@
+name: imaptest + Dovecot differential
+# Manual. Dovecot runs only as a black-box container.
+on:
+  workflow_dispatch:
+    inputs:
+      stress-secs:
+        description: "imaptest stress seconds"
+        default: "30"
+
+jobs:
+  imaptest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: docker pull dovecot/dovecot:latest && docker pull dovecot/imaptest:latest
+      - name: Start the v4 IMAP server
+        run: |
+          node conformance/imap/server.ts --data "$RUNNER_TEMP/imap" --log "$RUNNER_TEMP/server.log" &
+          node --input-type=module -e "await (await import('./tools/lib/net.ts')).waitForGreeting(23143, '* OK', 30000)"
+      # uidbatches: imaptest disagrees with the RFC on 7 commands
+      - run: npm run conformance:imaptest -- --network host --host 127.0.0.1 --port 23143 --output imaptest.out --max-failed 7
+      - run: npm run conformance:imaptest -- --network host --host 127.0.0.1 --port 23143 --mode stress --secs "${{ inputs.stress-secs }}"
+      - run: >
+          npm run conformance:diff -- --ours 23143,23024 --user diffa --start-dovecot
+          --tests conformance/work/imaptest-src/src/tests --expected conformance/imap/dovecot-expected.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance
+          path: |
+            imaptest.out
+            conformance/work/diff-report*
+            ${{ runner.temp }}/server.log

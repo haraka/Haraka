@@ -1,0 +1,956 @@
+{
+  "rfc5545-calendars": [
+    "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//hacksw/handcal//NONSGML v1.0//EN\nBEGIN:VEVENT\nUID:19970610T172345Z-AF23B2@example.com\nDTSTAMP:19970610T172345Z\nDTSTART:19970714T170000Z\nDTEND:19970715T040000Z\nSUMMARY:Bastille Day Party\nEND:VEVENT\nEND:VCALENDAR",
+    "BEGIN:VCALENDAR\nPRODID:-//xyz Corp//NONSGML PDA Calendar Version 1.0//EN\nVERSION:2.0\nBEGIN:VEVENT\nDTSTAMP:19960704T120000Z\nUID:uid1@example.com\nORGANIZER:mailto:jsmith@example.com\nDTSTART:19960918T143000Z\nDTEND:19960920T220000Z\nSTATUS:CONFIRMED\nCATEGORIES:CONFERENCE\nSUMMARY:Networld+Interop Conference\nDESCRIPTION:Networld+Interop Conference\n  and Exhibit\\nAtlanta World Congress Center\\n\n Atlanta\\, Georgia\nEND:VEVENT\nEND:VCALENDAR",
+    "BEGIN:VCALENDAR\nPRODID:-//RDU Software//NONSGML HandCal//EN\nVERSION:2.0\nBEGIN:VTIMEZONE\nTZID:America/New_York\nBEGIN:STANDARD\nDTSTART:19981025T020000\nTZOFFSETFROM:-0400\nTZOFFSETTO:-0500\nTZNAME:EST\nEND:STANDARD\nBEGIN:DAYLIGHT\nDTSTART:19990404T020000\nTZOFFSETFROM:-0500\nTZOFFSETTO:-0400\nTZNAME:EDT\nEND:DAYLIGHT\nEND:VTIMEZONE\nBEGIN:VEVENT\nDTSTAMP:19980309T231000Z\nUID:guid-1.example.com\nORGANIZER:mailto:mrbig@example.com\nATTENDEE;RSVP=TRUE;ROLE=REQ-PARTICIPANT;CUTYPE=GROUP:\n mailto:employee-A@example.com\nDESCRIPTION:Project XYZ Review Meeting\nCATEGORIES:MEETING\nCLASS:PUBLIC\nCREATED:19980309T130000Z\nSUMMARY:XYZ Project Review\nDTSTART;TZID=America/New_York:19980312T083000\nDTEND;TZID=America/New_York:19980312T093000\nLOCATION:1CP Conference Room 4350\nEND:VEVENT\nEND:VCALENDAR",
+    "BEGIN:VCALENDAR\nMETHOD:xyz\nVERSION:2.0\nPRODID:-//ABC Corporation//NONSGML My Product//EN\nBEGIN:VEVENT\nDTSTAMP:19970324T120000Z\nSEQUENCE:0\nUID:uid3@example.com\nORGANIZER:mailto:jdoe@example.com\nATTENDEE;RSVP=TRUE:mailto:jsmith@example.com\nDTSTART:19970324T123000Z\nDTEND:19970324T210000Z\nCATEGORIES:MEETING,PROJECT\nCLASS:PUBLIC\nSUMMARY:Calendaring Interoperability Planning Meeting\nDESCRIPTION:Discuss how we can test c&s interoperability\\n\n using iCalendar and other IETF standards.\nLOCATION:LDB Lobby\nATTACH;FMTTYPE=application/postscript:ftp://example.com/pub/\n conf/bkgrnd.ps\nEND:VEVENT\nEND:VCALENDAR",
+    "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//ABC Corporation//NONSGML My Product//EN\nBEGIN:VTODO\nDTSTAMP:19980130T134500Z\nSEQUENCE:2\nUID:uid4@example.com\nORGANIZER:mailto:unclesam@example.com\nATTENDEE;PARTSTAT=ACCEPTED:mailto:jqpublic@example.com\nDUE:19980415T000000\nSTATUS:NEEDS-ACTION\nSUMMARY:Submit Income Taxes\nBEGIN:VALARM\nACTION:AUDIO\nTRIGGER:19980403T120000Z\nATTACH;FMTTYPE=audio/basic:http://example.com/pub/audio-\n files/ssbanner.aud\nREPEAT:4\nDURATION:PT1H\nEND:VALARM\nEND:VTODO\nEND:VCALENDAR",
+    "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//ABC Corporation//NONSGML My Product//EN\nBEGIN:VJOURNAL\nDTSTAMP:19970324T120000Z\nUID:uid5@example.com\nORGANIZER:mailto:jsmith@example.com\nSTATUS:DRAFT\nCLASS:PUBLIC\nCATEGORIES:Project Report,XYZ,Weekly Meeting\nDESCRIPTION:Project xyz Review Meeting Minutes\\n\n Agenda\\n1. Review of project version 1.0 requirements.\\n2.\n  Definition\n of project processes.\\n3. Review of project schedule.\\n\n Participants: John Smith\\, Jane Doe\\, Jim Dandy\\n-It was\n  decided that the requirements need to be signed off by\n  product marketing.\\n-Project processes were accepted.\\n\n -Project schedule needs to account for scheduled holidays\n  and employee vacation time. Check with HR for specific\n  dates.\\n-New schedule will be distributed by Friday.\\n-\n Next weeks meeting is cancelled. No meeting until 3/23.\nEND:VJOURNAL\nEND:VCALENDAR",
+    "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//RDU Software//NONSGML HandCal//EN\nBEGIN:VFREEBUSY\nORGANIZER:mailto:jsmith@example.com\nDTSTART:19980313T141711Z\nDTEND:19980410T141711Z\nFREEBUSY:19980314T233000Z/19980315T003000Z\nFREEBUSY:19980316T153000Z/19980316T163000Z\nFREEBUSY:19980318T030000Z/19980318T040000Z\nURL:http://www.example.com/calendar/busytime/jsmith.ifb\nEND:VFREEBUSY\nEND:VCALENDAR"
+  ],
+  "rfc5545-properties": [
+    "ORGANIZER;CN=\"John Smith\":mailto:jsmith@example.com",
+    "ATTENDEE;CUTYPE=GROUP:mailto:ietf-calsch@example.org",
+    "ATTENDEE;DELEGATED-FROM=\"mailto:jsmith@example.com\":mailto:\n jdoe@example.com",
+    "ATTENDEE;DELEGATED-TO=\"mailto:jdoe@example.com\",\"mailto:jqpublic\n @example.com\":mailto:jsmith@example.com",
+    "ORGANIZER;DIR=\"ldap://example.com:6666/o=ABC%20Industries,\n c=US???(cn=Jim%20Dolittle)\":mailto:jimdo@example.com",
+    "ATTACH;FMTTYPE=text/plain;ENCODING=BASE64;VALUE=BINARY:TG9yZW\n 0gaXBzdW0gZG9sb3Igc2l0IGFtZXQsIGNvbnNlY3RldHVyIGFkaXBpc2ljaW\n 5nIGVsaXQsIHNlZCBkbyBlaXVzbW9kIHRlbXBvciBpbmNpZGlkdW50IHV0IG\n xhYm9yZSBldCBkb2xvcmUgbWFnbmEgYWxpcXVhLiBVdCBlbmltIGFkIG1pbm\n ltIHZlbmlhbSwgcXVpcyBub3N0cnVkIGV4ZXJjaXRhdGlvbiB1bGxhbWNvIG\n xhYm9yaXMgbmlzaSB1dCBhbGlxdWlwIGV4IGVhIGNvbW1vZG8gY29uc2VxdW\n F0LiBEdWlzIGF1dGUgaXJ1cmUgZG9sb3IgaW4gcmVwcmVoZW5kZXJpdCBpbi\n B2b2x1cHRhdGUgdmVsaXQgZXNzZSBjaWxsdW0gZG9sb3JlIGV1IGZ1Z2lhdC\n BudWxsYSBwYXJpYXR1ci4gRXhjZXB0ZXVyIHNpbnQgb2NjYWVjYXQgY3VwaW\n RhdGF0IG5vbiBwcm9pZGVudCwgc3VudCBpbiBjdWxwYSBxdWkgb2ZmaWNpYS\n BkZXNlcnVudCBtb2xsaXQgYW5pbSBpZCBlc3QgbGFib3J1bS4=",
+    "ATTACH;FMTTYPE=application/msword:ftp://example.com/pub/docs/\n agenda.doc",
+    "ATTENDEE;MEMBER=\"mailto:ietf-calsch@example.org\":mailto:\n jsmith@example.com",
+    "ATTENDEE;MEMBER=\"mailto:projectA@example.com\",\"mailto:pr\n ojectB@example.com\":mailto:janedoe@example.com",
+    "ATTENDEE;PARTSTAT=DECLINED:mailto:jsmith@example.com",
+    "RECURRENCE-ID;RANGE=THISANDFUTURE:19980401T133000Z",
+    "TRIGGER;RELATED=END:PT5M",
+    "RELATED-TO;RELTYPE=SIBLING:19960401-080045-4000F192713@\n example.com",
+    "ATTENDEE;ROLE=CHAIR:mailto:mrbig@example.com",
+    "ATTENDEE;RSVP=TRUE:mailto:jsmith@example.com",
+    "ORGANIZER;SENT-BY=\"mailto:sray@example.com\":mailto:\n jsmith@example.com",
+    "CALSCALE:GREGORIAN",
+    "ATTACH:CID:jsmith.part3.960817T083000.xyzMail@example.com",
+    "ATTACH;FMTTYPE=application/postscript:ftp://example.com/pub/\n reports/r-960812.ps",
+    "CATEGORIES:APPOINTMENT,EDUCATION",
+    "CATEGORIES:MEETING",
+    "CLASS:PUBLIC",
+    "COMMENT:The meeting really needs to include both ourselves\n and the customer. We can't hold this meeting without them.\n As a matter of fact\\, the venue for the meeting ought to be at\n their site. - - John",
+    "GEO:37.386013;-122.082932",
+    "LOCATION:Conference Room - F123\\, Bldg. 002",
+    "LOCATION;ALTREP=\"http://xyzcorp.com/conf-rooms/f123.vcf\":\n Conference Room - F123\\, Bldg. 002",
+    "RESOURCES:EASEL,PROJECTOR,VCR",
+    "RESOURCES;LANGUAGE=fr:Nettoyeur haute pression",
+    "SUMMARY:Department Party",
+    "DTEND:19960401T150000Z",
+    "DTEND;VALUE=DATE:19980704",
+    "DUE:19980430T000000Z",
+    "DTSTART:19980118T073000Z",
+    "FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:19970308T160000Z/PT8H30M",
+    "FREEBUSY;FBTYPE=FREE:19970308T160000Z/PT3H,19970308T200000Z/PT1H",
+    "FREEBUSY;FBTYPE=FREE:19970308T160000Z/PT3H,19970308T200000Z/PT1H\n ,19970308T230000Z/19970309T000000Z",
+    "TZNAME:EST",
+    "TZNAME;LANGUAGE=fr-CA:HNE",
+    "TZOFFSETFROM:-0500",
+    "TZOFFSETFROM:+1345",
+    "TZOFFSETTO:-0400",
+    "TZOFFSETTO:+1245",
+    "RECURRENCE-ID;VALUE=DATE:19960401",
+    "RECURRENCE-ID;RANGE=THISANDFUTURE:19960120T120000Z",
+    "URL:http://example.com/pub/calendars/jsmith/mytime.ics",
+    "UID:19960401T080045Z-4000F192713-0052@example.com",
+    "EXDATE:19960402T010000Z,19960403T010000Z,19960404T010000Z",
+    "RDATE:19970714T123000Z",
+    "RDATE;TZID=America/New_York:19970714T083000",
+    "RDATE;VALUE=PERIOD:19960403T020000Z/19960403T040000Z,\n 19960404T010000Z/PT3H",
+    "RDATE;VALUE=DATE:19970101,19970120,19970217,19970421\n 19970526,19970704,19970901,19971014,19971128,19971129,19971225",
+    "CREATED:19960329T133000Z",
+    "DTSTAMP:19971210T080000Z",
+    "LAST-MODIFIED:19960817T133000Z"
+  ],
+  "rfc5545-rrules": [
+    "EXDATE;TZID=America/New_York:19970902T090000",
+    "RRULE:FREQ=DAILY;BYHOUR=9,10,11,12,13,14,15,16;BYMINUTE=0,20,40",
+    "RRULE:FREQ=DAILY;COUNT=10",
+    "RRULE:FREQ=DAILY;INTERVAL=10;COUNT=5",
+    "RRULE:FREQ=DAILY;INTERVAL=2",
+    "RRULE:FREQ=DAILY;UNTIL=19971224T000000Z",
+    "RRULE:FREQ=DAILY;UNTIL=20000131T140000Z;BYMONTH=1",
+    "RRULE:FREQ=HOURLY;INTERVAL=3;UNTIL=19970902T170000Z",
+    "RRULE:FREQ=MINUTELY;INTERVAL=15;COUNT=6",
+    "RRULE:FREQ=MINUTELY;INTERVAL=20;BYHOUR=9,10,11,12,13,14,15,16",
+    "RRULE:FREQ=MINUTELY;INTERVAL=90;COUNT=4",
+    "RRULE:FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13",
+    "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-2",
+    "RRULE:FREQ=MONTHLY;BYDAY=SA;BYMONTHDAY=7,8,9,10,11,12,13",
+    "RRULE:FREQ=MONTHLY;BYMONTHDAY=-3",
+    "RRULE:FREQ=MONTHLY;BYMONTHDAY=15,30;COUNT=5",
+    "RRULE:FREQ=MONTHLY;COUNT=10;BYDAY=1FR",
+    "RRULE:FREQ=MONTHLY;COUNT=10;BYMONTHDAY=1,-1",
+    "RRULE:FREQ=MONTHLY;COUNT=10;BYMONTHDAY=2,15",
+    "RRULE:FREQ=MONTHLY;COUNT=3;BYDAY=TU,WE,TH;BYSETPOS=3",
+    "RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=-2MO",
+    "RRULE:FREQ=MONTHLY;INTERVAL=18;COUNT=10;BYMONTHDAY=10,11,12,\n 13,14,15",
+    "RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=TU",
+    "RRULE:FREQ=MONTHLY;INTERVAL=2;COUNT=10;BYDAY=1SU,-1SU",
+    "RRULE:FREQ=MONTHLY;UNTIL=19971224T000000Z;BYDAY=1FR",
+    "RRULE:FREQ=WEEKLY;COUNT=10",
+    "RRULE:FREQ=WEEKLY;COUNT=10;WKST=SU;BYDAY=TU,TH",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=MO",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=4;BYDAY=TU,SU;WKST=SU",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2;COUNT=8;WKST=SU;BYDAY=TU,TH",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=19971224T000000Z;WKST=SU;\n BYDAY=MO,WE,FR",
+    "RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU",
+    "RRULE:FREQ=WEEKLY;UNTIL=19971007T000000Z;WKST=SU;BYDAY=TU,TH",
+    "RRULE:FREQ=WEEKLY;UNTIL=19971224T000000Z",
+    "RRULE:FREQ=YEARLY;BYDAY=20MO",
+    "RRULE:FREQ=YEARLY;BYDAY=TH;BYMONTH=6,7,8",
+    "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=TH",
+    "RRULE:FREQ=YEARLY;BYWEEKNO=20;BYDAY=MO",
+    "RRULE:FREQ=YEARLY;COUNT=10;BYMONTH=6,7",
+    "RRULE:FREQ=YEARLY;INTERVAL=2;COUNT=10;BYMONTH=1,2,3",
+    "RRULE:FREQ=YEARLY;INTERVAL=3;COUNT=10;BYYEARDAY=1,100,200",
+    "RRULE:FREQ=YEARLY;INTERVAL=4;BYMONTH=11;BYDAY=TU;\n BYMONTHDAY=2,3,4,5,6,7,8",
+    "RRULE:FREQ=YEARLY;UNTIL=20000131T140000Z;\n BYMONTH=1;BYDAY=SU,MO,TU,WE,TH,FR,SA"
+  ],
+  "rfc6350-vcards": [
+    "BEGIN:VCARD\nVERSION:4.0\nKIND:individual\nFN:Jane Doe\nORG:ABC\\, Inc.;North American Division;Marketing\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nKIND:org\nFN:ABC Marketing\nORG:ABC\\, Inc.;North American Division;Marketing\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nKIND:group\nFN:The Doe family\nMEMBER:urn:uuid:03a0e51f-d1aa-4385-8a53-e29025acd8af\nMEMBER:urn:uuid:b8767877-b4a1-4c70-9acc-505d3819e519\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nFN:John Doe\nUID:urn:uuid:03a0e51f-d1aa-4385-8a53-e29025acd8af\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nFN:Jane Doe\nUID:urn:uuid:b8767877-b4a1-4c70-9acc-505d3819e519\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nKIND:group\nFN:Funky distribution list\nMEMBER:mailto:subscriber1@example.com\nMEMBER:xmpp:subscriber2@example.com\nMEMBER:sip:subscriber3@example.com\nMEMBER:tel:+1-418-555-5555\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nEMAIL;PID=4.2,5.1:jdoe@example.com\nCLIENTPIDMAP:1;urn:uuid:3eef374e-7179-4196-a914-27358c3e6527\nCLIENTPIDMAP:2;urn:uuid:42bcd5a7-1699-4514-87b4-056edf68e9cc\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nEMAIL;PID=5.1,5.2:john@example.com\nCLIENTPIDMAP:1;urn:uuid:0c75c629-6a8d-4d5e-a07f-1bb35846854d\nCLIENTPIDMAP:2;urn:uuid:3eef374e-7179-4196-a914-27358c3e6527\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nUID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\nFN;PID=1.1:J. Doe\nN:Doe;J.;;;\nEMAIL;PID=1.1:jdoe@example.com\nCLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nUID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\nFN;PID=1.1:J. Doe\nN:Doe;J.;;;\nEMAIL;PID=1.1:jdoe@example.com\nTEL;PID=1.1;VALUE=uri:tel:+1-555-555-5555\nCLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nUID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\nFN;PID=1.1:J. Doe\nN:Doe;J.;;;\nEMAIL;PID=1.1:jdoe@example.com\nEMAIL;PID=2.1:boss@example.com\nTEL;PID=1.1;VALUE=uri:tel:+1-555-555-5555\nTEL;PID=2.1;VALUE=uri:tel:+1-666-666-6666\nCLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nUID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\nFN;PID=1.1:J. Doe\nN:Doe;J.;;;\nEMAIL;PID=1.1:jdoe@example.com\nEMAIL;PID=2.2:ceo@example.com\nTEL;PID=1.1;VALUE=uri:tel:+1-555-555-5555\nTEL;PID=2.2;VALUE=uri:tel:+1-666-666-6666\nCLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556\nCLIENTPIDMAP:2;urn:uuid:1f762d2b-03c4-4a83-9a03-75ff658a6eee\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nUID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\nFN:J. Doe\nN:Doe;J.;;;\nEMAIL;PID=1.1:jdoe@example.com\nEMAIL;PID=2.1:boss@example.com\nEMAIL;PID=2.2:ceo@example.com\nTEL;PID=1.1;VALUE=uri:tel:+1-555-555-5555\nTEL;PID=2.1,2.2;VALUE=uri:tel:+1-666-666-6666\nCLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556\nCLIENTPIDMAP:2;urn:uuid:1f762d2b-03c4-4a83-9a03-75ff658a6eee\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nUID:urn:uuid:4fbe8971-0bc3-424c-9c26-36c3e1eff6b1\nFN:J. Doe\nN:Doe;J.;;;\nEMAIL;PID=1.1:jdoe@example.com\nEMAIL;PID=2.1:boss@example.com\nEMAIL;PID=3.1:ceo@example.com\nTEL;PID=1.1;VALUE=uri:tel:+1-555-555-5555\nTEL;PID=2.1;VALUE=uri:tel:+1-666-666-6666\nCLIENTPIDMAP:1;urn:uuid:53e374d9-337e-4727-8803-a1e9c14e0556\nEND:VCARD",
+    "BEGIN:VCARD\nVERSION:4.0\nFN:Simon Perreault\nN:Perreault;Simon;;;ing. jr,M.Sc.\nBDAY:--0203\nANNIVERSARY:20090808T1430-0500\nGENDER:M\nLANG;PREF=1:fr\nLANG;PREF=2:en\nORG;TYPE=work:Viagenie\nADR;TYPE=work:;Suite D2-630;2875 Laurier;\n Quebec;QC;G1V 2M2;Canada\nTEL;VALUE=uri;TYPE=\"work,voice\";PREF=1:tel:+1-418-656-9254;ext=102\nTEL;VALUE=uri;TYPE=\"work,cell,voice,video,text\":tel:+1-418-262-6501\nEMAIL;TYPE=work:simon.perreault@viagenie.ca\nGEO;TYPE=work:geo:46.772673,-71.282945\nKEY;TYPE=work;VALUE=uri:\n http://www.viagenie.ca/simon.perreault/simon.asc\nTZ:-0500\nURL;TYPE=home:http://nomis80.org\nEND:VCARD"
+  ],
+  "rfc6350-properties": [
+    "SOURCE:ldap://ldap.example.com/cn=Babs%20Jensen,%20o=Babsco,%20c=US",
+    "SOURCE:http://directory.example.com/addressbooks/jdoe/\n Jean%20Dupont.vcf",
+    "FN:Mr. John Q. Public\\, Esq.",
+    "N:Public;John;Quinlan;Mr.;Esq.",
+    "N:Stevenson;John;Philip,Paul;Dr.;Jr.,M.D.,A.C.P.",
+    "NICKNAME:Robbie",
+    "NICKNAME:Jim,Jimmie",
+    "NICKNAME;TYPE=work:Boss",
+    "PHOTO:http://www.example.com/pub/photos/jqpublic.gif",
+    "PHOTO:data:image/jpeg;base64,MIICajCCAdOgAwIBAgICBEUwDQYJKoZIhv\n AQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENvbW11bm\n ljYXRpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n <...remainder of base64-encoded data...>",
+    "BDAY:19960415",
+    "BDAY:--0415",
+    "BDAY;VALUE=text:circa 1800",
+    "ANNIVERSARY:19960415",
+    "GENDER:M",
+    "GENDER:F",
+    "GENDER:M;Fellow",
+    "GENDER:F;grrrl",
+    "GENDER:O;intersex",
+    "GENDER:;it's complicated",
+    "TEL;VALUE=uri;PREF=1;TYPE=\"voice,home\":tel:+1-555-555-5555;ext=5555",
+    "TEL;VALUE=uri;TYPE=home:tel:+33-01-23-45-67",
+    "EMAIL;TYPE=work:jqpublic@xyz.example.com",
+    "EMAIL;PREF=1:jane_doe@example.com",
+    "IMPP;PREF=1:xmpp:alice@example.com",
+    "LANG;TYPE=work;PREF=1:en",
+    "LANG;TYPE=work;PREF=2:fr",
+    "LANG;TYPE=home:fr",
+    "TZ:Raleigh/North America",
+    "TZ;VALUE=utc-offset:-0500",
+    "GEO:geo:37.386013,-122.082932",
+    "TITLE:Research Scientist",
+    "ROLE:Project Leader",
+    "LOGO:http://www.example.com/pub/logos/abccorp.jpg",
+    "LOGO:data:image/jpeg;base64,MIICajCCAdOgAwIBAgICBEUwDQYJKoZIhvc\n AQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENvbW11bm\n ljYXRpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n <...the remainder of base64-encoded data...>",
+    "KIND:group",
+    "FN:The Doe family",
+    "MEMBER:urn:uuid:03a0e51f-d1aa-4385-8a53-e29025acd8af",
+    "MEMBER:urn:uuid:b8767877-b4a1-4c70-9acc-505d3819e519",
+    "FN:John Doe",
+    "UID:urn:uuid:03a0e51f-d1aa-4385-8a53-e29025acd8af",
+    "FN:Jane Doe",
+    "UID:urn:uuid:b8767877-b4a1-4c70-9acc-505d3819e519",
+    "KIND:group",
+    "FN:Funky distribution list",
+    "MEMBER:mailto:subscriber1@example.com",
+    "MEMBER:xmpp:subscriber2@example.com",
+    "MEMBER:sip:subscriber3@example.com",
+    "MEMBER:tel:+1-418-555-5555",
+    "CATEGORIES:TRAVEL AGENT",
+    "CATEGORIES:INTERNET,IETF,INDUSTRY,INFORMATION TECHNOLOGY",
+    "NOTE:This fax number is operational 0800 to 1715\n EST\\, Mon-Fri.",
+    "PRODID:-//ONLINE DIRECTORY//NONSGML Version 1//EN",
+    "REV:19951031T222710Z",
+    "SOUND:CID:JOHNQPUBLIC.part8.19960229T080000.xyzMail@example.com",
+    "SOUND:data:audio/basic;base64,MIICajCCAdOgAwIBAgICBEUwDQYJKoZIh\n AQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENvbW11bm\n ljYXRpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n <...the remainder of base64-encoded data...>",
+    "UID:urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
+    "TEL;PID=3.1,4.2;VALUE=uri:tel:+1-555-555-5555",
+    "EMAIL;PID=4.1,5.2:jdoe@example.com",
+    "CLIENTPIDMAP:1;urn:uuid:3df403f4-5924-4bb7-b077-3c711d9eb34b",
+    "CLIENTPIDMAP:2;urn:uuid:d89c9c7a-2e1b-4832-82de-7e992d95faa5",
+    "URL:http://example.org/restaurant.french/~chezchic.html",
+    "KEY:http://www.example.com/keys/jdoe.cer",
+    "KEY;MEDIATYPE=application/pgp-keys:ftp://example.com/keys/jdoe",
+    "KEY:data:application/pgp-keys;base64,MIICajCCAdOgAwIBAgICBE\n UwDQYJKoZIhvcNAQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05l\n <... remainder of base64-encoded data ...>",
+    "FBURL;PREF=1:http://www.example.com/busy/janedoe",
+    "FBURL;MEDIATYPE=text/calendar:ftp://example.com/busy/project-a.ifb",
+    "CALADRURI;PREF=1:mailto:janedoe@example.com",
+    "CALADRURI:http://example.com/calendar/jdoe",
+    "CALURI;PREF=1:http://cal.example.com/calA",
+    "CALURI;MEDIATYPE=text/calendar:ftp://ftp.example.com/calA.ics"
+  ],
+  "rfc2426-vcards": [
+    "BEGIN:vCard\nVERSION:3.0\nFN:Frank Dawson\nORG:Lotus Development Corporation\nADR;TYPE=WORK,POSTAL,PARCEL:;;6544 Battleford Drive\n ;Raleigh;NC;27613-3502;U.S.A.\nTEL;TYPE=VOICE,MSG,WORK:+1-919-676-9515\nTEL;TYPE=FAX,WORK:+1-919-676-9564\nEMAIL;TYPE=INTERNET,PREF:Frank_Dawson@Lotus.com\nEMAIL;TYPE=INTERNET:fdawson@earthlink.net\nURL:http://home.earthlink.net/~fdawson\nEND:vCard",
+    "BEGIN:vCard\nVERSION:3.0\nFN:Tim Howes\nORG:Netscape Communications Corp.\nADR;TYPE=WORK:;;501 E. Middlefield Rd.;Mountain View;\n CA; 94043;U.S.A.\nTEL;TYPE=VOICE,MSG,WORK:+1-415-937-3419\nTEL;TYPE=FAX,WORK:+1-415-528-4164\nEMAIL;TYPE=INTERNET:howes@netscape.com\nEND:vCard"
+  ],
+  "rfc2426-properties": [
+    "FN:Mr. John Q. Public\\, Esq.",
+    "N:Public;John;Quinlan;Mr.;Esq.",
+    "N:Stevenson;John;Philip,Paul;Dr.;Jr.,M.D.,A.C.P.",
+    "NICKNAME:Robbie",
+    "NICKNAME:Jim,Jimmie",
+    "PHOTO;VALUE=uri:http://www.abc.com/pub/photos\n /jqpublic.gif",
+    "PHOTO;ENCODING=b;TYPE=JPEG:MIICajCCAdOgAwIBAgICBEUwDQYJKoZIhvcN\n AQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENvbW11bm\n ljYXRpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n <...remainder of \"B\" encoded binary data...>",
+    "LABEL;TYPE=dom,home,postal,parcel:Mr.John Q. Public\\, Esq.\\n\n Mail Drop: TNE QB\\n123 Main Street\\nAny Town\\, CA  91921-1234\n \\nU.S.A.",
+    "TEL;TYPE=work,voice,pref,msg:+1-213-555-1234",
+    "EMAIL;TYPE=internet:jqpublic@xyz.dom1.com",
+    "EMAIL;TYPE=internet:jdoe@isp.net",
+    "EMAIL;TYPE=internet,pref:jane_doe@abc.com",
+    "MAILER:PigeonMail 2.1",
+    "GEO:37.386013;-122.082932",
+    "TITLE:Director\\, Research and Development",
+    "ROLE:Programmer",
+    "LOGO;VALUE=uri:http://www.abc.com/pub/logos/abccorp.jpg",
+    "LOGO;ENCODING=b;TYPE=JPEG:MIICajCCAdOgAwIBAgICBEUwDQYJKoZIhvcN\n AQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENvbW11bm\n ljYXRpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n <...the remainder of \"B\" encoded binary data...>",
+    "AGENT;VALUE=uri:\n CID:JQPUBLIC.part3.960129T083020.xyzMail@host3.com",
+    "AGENT:BEGIN:VCARD\\nFN:Susan Thomas\\nTEL:+1-919-555-\n 1234\\nEMAIL\\;INTERNET:sthomas@host.com\\nEND:VCARD\\n",
+    "CATEGORIES:TRAVEL AGENT",
+    "CATEGORIES:INTERNET,IETF,INDUSTRY,INFORMATION TECHNOLOGY",
+    "NOTE:This fax number is operational 0800 to 1715\n EST\\, Mon-Fri.",
+    "PRODID:-//ONLINE DIRECTORY//NONSGML Version 1//EN",
+    "REV:1995-10-31T22:27:10Z",
+    "REV:1997-11-15",
+    "SOUND;TYPE=BASIC;VALUE=uri:CID:JOHNQPUBLIC.part8.\n 19960229T080000.xyzMail@host1.com",
+    "SOUND;TYPE=BASIC;ENCODING=b:MIICajCCAdOgAwIBAgICBEUwDQYJKoZIhvcN\n AQEEBQAwdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENvbW11bm\n ljYXRpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n <...the remainder of \"B\" encoded binary data...>",
+    "UID:19950401-080045-40000F192713-0052",
+    "URL:http://www.swbyps.restaurant.french/~chezchic.html",
+    "KEY;ENCODING=b:MIICajCCAdOgAwIBAgICBEUwDQYJKoZIhvcNAQEEBQA\n wdzELMAkGA1UEBhMCVVMxLDAqBgNVBAoTI05ldHNjYXBlIENbW11bmljYX\n Rpb25zIENvcnBvcmF0aW9uMRwwGgYDVQQLExNJbmZvcm1hdGlvbiBTeXN0\n ZW1zMRwwGgYDVQQDExNyb290Y2EubmV0c2NhcGUuY29tMB4XDTk3MDYwNj\n E5NDc1OVoXDTk3MTIwMzE5NDc1OVowgYkxCzAJBgNVBAYTAlVTMSYwJAYD\n VQQKEx1OZXRzY2FwZSBDb21tdW5pY2F0aW9ucyBDb3JwLjEYMBYGA1UEAx\n MPVGltb3RoeSBBIEhvd2VzMSEwHwYJKoZIhvcNAQkBFhJob3dlc0BuZXRz\n Y2FwZS5jb20xFTATBgoJkiaJk/IsZAEBEwVob3dlczBcMA0GCSqGSIb3DQ\n EBAQUAA0sAMEgCQQC0JZf6wkg8pLMXHHCUvMfL5H6zjSk4vTTXZpYyrdN2\n dXcoX49LKiOmgeJSzoiFKHtLOIboyludF90CgqcxtwKnAgMBAAGjNjA0MB\n EGCWCGSAGG+EIBAQQEAwIAoDAfBgNVHSMEGDAWgBT84FToB/GV3jr3mcau\n +hUMbsQukjANBgkqhkiG9w0BAQQFAAOBgQBexv7o7mi3PLXadkmNP9LcIP\n mx93HGp0Kgyx1jIVMyNgsemeAwBM+MSlhMfcpbTrONwNjZYW8vJDSoi//y\n rZlVt9bJbs7MNYZVsyF1unsqaln4/vy6Uawfg8VUMk1U7jt8LYpo4YULU7\n UZHPYVUaSgVttImOHZIKi4hlPXBOhcUQ=="
+  ],
+  "jscalendar-icalendar-31": [
+    {
+      "figure": 12,
+      "icalendar": "BEGIN:VCALENDAR\nUID:41aa02b6-42d0-4f45-8cb4-8b5075be2e14\nBEGIN:VEVENT\n...",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"entries\": [\n    {\n      \"...\": \"\",\n      \"@type\": \"Event\"\n    }\n  ],\n  \"uid\": \"41aa02b6-42d0-4f45-8cb4-8b5075be2e14\",\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 13,
+      "icalendar": "BEGIN:VCALENDAR\n...\nBEGIN:VEVENT\nUID:F4257E1D-5461-4EF6-840F-9DFC653EB559\nRRULE:FREQ=DAILY\nDTSTART;TZID=Europe/Berlin:20240101T140000\n...\nEND:VEVENT\nBEGIN:VEVENT\nUID:F4257E1D-5461-4EF6-840F-9DFC653EB559\nRECURRENCE-ID;TZID=Europe/Berlin:20240202T140000\nDTSTART;TZID=Europe/Berlin:20240202T160000\n...\nEND:VEVENT\nEND:VCALENDAR",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"entries\": [\n    {\n      \"...\": \"\",\n      \"@type\": \"Event\",\n      \"recurrenceOverrides\": {\n        \"2024-02-02T14:00:00\": {\n          \"start\": \"2024-02-02T16:00:00\"\n        }\n      },\n      \"recurrenceRule\": {\n        \"@type\": \"RecurrenceRule\",\n        \"frequency\": \"daily\"\n      },\n      \"start\": \"2024-01-01T14:00:00\",\n      \"timeZone\": \"Europe/Berlin\",\n      \"uid\": \"F4257E1D-5461-4EF6-840F-9DFC653EB559\"\n    }\n  ],\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 14,
+      "icalendar": "BEGIN:VCALENDAR\n...\nBEGIN:VEVENT\nUID:F4257E1D-5461-4EF6-840F-9DFC653EB559\nRECURRENCE-ID;TZID=Europe/Berlin:20240202T140000\nDTSTART;TZID=Europe/Berlin:20240202T160000\n...\nEND:VEVENT\nBEGIN:VEVENT\nUID:F4257E1D-5461-4EF6-840F-9DFC653EB559\nRECURRENCE-ID;TZID=Europe/Berlin:20240103T140000\nDTSTART;TZID=Europe/Berlin:20240103T170000\n...\nEND:VEVENT\nEND:VCALENDAR",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"entries\": [\n    {\n      \"...\": \"\",\n      \"@type\": \"Event\",\n      \"recurrenceId\": \"2024-02-02T14:00:00\",\n      \"recurrenceIdTimeZone\": \"Europe/Berlin\",\n      \"start\": \"2024-02-02T16:00:00\",\n      \"timeZone\": \"Europe/Berlin\",\n      \"uid\": \"F4257E1D-5461-4EF6-840F-9DFC653EB559\"\n    },\n    {\n      \"...\": \"\",\n      \"@type\": \"Event\",\n      \"recurrenceId\": \"2024-01-03T14:00:00\",\n      \"recurrenceIdTimeZone\": \"Europe/Berlin\",\n      \"start\": \"2024-01-03T17:00:00\",\n      \"timeZone\": \"Europe/Berlin\",\n      \"uid\": \"F4257E1D-5461-4EF6-840F-9DFC653EB559\"\n    }\n  ],\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 15,
+      "icalendar": "BEGIN:PARTICIPANT\nUID:47AD2E1C-49D4-45DF-BD83-8398ACC7D8E2\nDESCRIPTION:A participant\n...\nEND:PARTICIPANT",
+      "jscalendar": "\"participants\": {\n  \"47AD2E1C-49D4-45DF-BD83-8398ACC7D8E2\": {\n    \"@type\": \"Participant\",\n    \"description\": \"A participant\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"participant\",\n      \"properties\": [\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"47AD2E1C-49D4-45DF-BD83-8398ACC7D8E2\"\n        ]\n      ]\n    }\n  }\n}"
+    },
+    {
+      "figure": 16,
+      "icalendar": "BEGIN:VALARM\nUID:04DC2968-6468-4B92-BC09-5A17D7D3D4E\nTRIGGER:-PT30M\nACTION:DISPLAY\nDESCRIPTION:Breakfast meeting\nEND:VALARM",
+      "jscalendar": "\"alerts\": {\n  \"04DC2968-6468-4B92-BC09-5A17D7D3D4E\": {\n    \"@type\": \"Alert\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"valarm\",\n      \"properties\": [\n        [\n          \"description\",\n          {},\n          \"text\",\n          \"Breakfast meeting\"\n        ],\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"04DC2968-6468-4B92-BC09-5A17D7D3D4E\"\n        ]\n      ]\n    },\n    \"trigger\": {\n      \"@type\": \"OffsetTrigger\",\n      \"offset\": \"-PT30M\"\n    },\n    \"action\": \"display\"\n  }\n}"
+    },
+    {
+      "figure": 17,
+      "icalendar": "BEGIN:VCALENDAR\n...\nBEGIN:VEVENT\nUID:DE935D01-3DF7-4201-B61A-D77D05C8B21A\nDTSTART:20060102T030405Z\n...\nEND:VEVENT\nBEGIN:VEVENT\nUID:60BE3D6E-6383-473A-BCF1-3C43EA1FA571\n...\nEND:VEVENT\nEND:VCALENDAR",
+      "jscalendar": "{\n  \"...\": \"\",\n  \"@type\": \"Group\",\n  \"entries\": [\n    {\n      \"@type\": \"Event\",\n      \"start\": \"2006-01-02T03:04:05\",\n      \"timeZone\": \"Etc/UTC\",\n      \"uid\": \"DE935D01-3DF7-4201-B61A-D77D05C8B21A\",\n      \"...\": \"\"\n    },\n    {\n      \"@type\": \"Event\",\n      \"uid\": \"60BE3D6E-6383-473A-BCF1-3C43EA1FA571\",\n      \"...\": \"\"\n    }\n  ]\n}"
+    },
+    {
+      "figure": 18,
+      "icalendar": "BEGIN:VLOCATION\nUID:4954DC22-5BD6-4E98-844D-0302982F54AC\nNAME:The venue\nSTRUCTURED-DATA;VALUE=URI:\n http://dir.example.com/venues/big-hall.vcf\n...\nEND:VLOCATION",
+      "jscalendar": "\"locations\": {\n  \"4954DC22-5BD6-4E98-844D-0302982F54AC\": {\n    \"@type\": \"Location\",\n    \"name\": \"The venue\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"vlocation\",\n      \"properties\": [\n        [\n          \"structured-data\",\n          {},\n          \"uri\",\n          \"http://dir.example.com/venues/big-hall.vcf\"\n        ],\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"4954DC22-5BD6-4E98-844D-0302982F54AC\"\n        ]\n      ]\n    }\n  }\n}"
+    },
+    {
+      "figure": 19,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VALARM\nACKNOWLEDGED:20241002T114703Z\n...",
+      "jscalendar": "\"alerts\": {\n  \"1204B2FA-E4A0-4335-B7CD-0DDC09C9B890\": {\n    \"@type\": \"Alert\",\n    \"acknowledged\": \"2024-10-02T11:47:03Z\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 20,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VALARM\nACTION:DISPLAY\n...",
+      "jscalendar": "\"alerts\": {\n  \"02E4CAD6-B7A7-4EE4-93A6-4AA5AFD080E2\": {\n    \"@type\": \"Alert\",\n    \"action\": \"display\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 21,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VALARM\nACTION:AUDIO\n...",
+      "jscalendar": "\"alerts\": {\n  \"FC529A2B-D10F-461D-BDCF-55C77BB4B933\": {\n    \"@type\": \"Alert\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"valarm\",\n      \"properties\": [\n        [\n          \"action\",\n          {},\n          \"text\",\n          \"AUDIO\"\n        ]\n      ]\n    },\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 22,
+      "icalendar": "ATTACH:https://example.com/foo.pdf",
+      "jscalendar": "\"links\": {\n  \"245708bf-8e07-5d3b-a5da-2974a63c3b91\": {\n    \"@type\": \"Link\",\n    \"href\": \"https://example.com/foo.pdf\"\n  }\n}"
+    },
+    {
+      "figure": 23,
+      "icalendar": "ATTACH;ENCODING=BASE64;VALUE=BINARY;FMTTYPE=application/octet-stream:\n AAECAwQF",
+      "jscalendar": "\"links\": {\n  \"6c16f063-d57d-5692-8822-2dceec9f9487\": {\n    \"@type\": \"Link\",\n    \"href\": \"data:application/octet-stream;base64,AAECAwQF\",\n    \"contentType\": \"application/octet-stream\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 24,
+      "icalendar": "ATTENDEE;RSVP=TRUE;PARTSTAT=TENTATIVE;CN=Henry Cabot:\n mailto:hcabot@example.com\nORGANIZER:mailto:organizer@example.com",
+      "jscalendar": "\"participants\": {\n  \"0b235cc4-f04d-5fc4-98a3-c066650b3fbf\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:hcabot@example.com\",\n    \"name\": \"Henry Cabot\",\n    \"participationStatus\": \"tentative\",\n    \"expectReply\": true\n  },\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"isOwner\": true\n  }\n},\n\"organizerCalendarAddress\": \"mailto:organizer@example.com\""
+    },
+    {
+      "figure": 25,
+      "icalendar": "BEGIN:PARTICIPANT\nUID:6CF544E4-BBC7-45A2-97FF-DFD1908CCE40\nCALENDAR-ADDRESS:mailto:foo@example.com\nDESCRIPTION:some description\n...\nEND:PARTICIPANT\nATTENDEE;RSVP=TRUE;PARTSTAT=TENTATIVE:mailto:foo@example.com\nORGANIZER:mailto:organizer@example.com\n...",
+      "jscalendar": "\"participants\": {\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"participationStatus\": \"tentative\",\n    \"expectReply\": true,\n    \"description\": \"some description\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"participant\",\n      \"properties\": [\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"6CF544E4-BBC7-45A2-97FF-DFD1908CCE40\"\n        ]\n      ]\n    },\n    \"...\": \"\"\n  },\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"...\": \"\"\n  }\n},\n\"organizerCalendarAddress\": \"mailto:organizer@example.com\""
+    },
+    {
+      "figure": 26,
+      "icalendar": "ATTENDEE;RSVP=TRUE:mailto:foo@example.com\nATTENDEE;OWNER=TRUE;ROLE=CHAIR;RSVP=TRUE:mailto:bar@example.com\nORGANIZER:mailto:organizer@example.com",
+      "jscalendar": "\"participants\": {\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"expectReply\": true\n  },\n  \"5b6f4fa0-3695-53a7-904b-d0a6f8bc326f\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:bar@example.com\",\n    \"expectReply\": true,\n    \"isOwner\": true,\n    \"role\": \"chair\"\n  }\n},\n\"organizerCalendarAddress\": \"mailto:organizer@example.com\""
+    },
+    {
+      "figure": 27,
+      "icalendar": "ATTENDEE;EMAIL=jürgen@example.com;\n SENT-BY=\"mailto:sekret%C3%A4r@example.com\":\n mailto:juergen@example.com\nORGANIZER:mailto:organizer@example.com",
+      "jscalendar": "\"participants\": {\n  \"a13e7aa7-b1a7-56b4-91d6-e4d6f414a0e5\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:juergen@example.com\",\n    \"email\": \"jürgen@example.com\",\n    \"sentBy\": \"sekretär@example.com\"\n  },\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"...\": \"\"\n  }\n},\n\"organizerCalendarAddress\": \"mailto:organizer@example.com\""
+    },
+    {
+      "figure": 28,
+      "icalendar": "BEGIN:PARTICIPANT\nCALENDAR-ADDRESS:mailto:foo@example.com\nUID:47AD2E1C-49D4-45DF-BD83-8398ACC7D8E2\n...\nEND:PARTICIPANT\nORGANIZER:mailto:organizer@example.com\n...",
+      "jscalendar": "\"participants\": {\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"participant\",\n      \"convertedProperties\": {\n        \"calendarAddress\": {\n          \"@type\": \"ICalProperty\",\n          \"name\": \"calendar-address\"\n        }\n      },\n      \"properties\": [\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"47AD2E1C-49D4-45DF-BD83-8398ACC7D8E2\"\n        ]\n      ]\n    }\n  },\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"...\": \"\"\n  }\n},\n\"organizerCalendarAddress\": \"mailto:organizer@example.com\""
+    },
+    {
+      "figure": 29,
+      "icalendar": "CATEGORIES:Favorites\nCATEGORIES:Meeting",
+      "jscalendar": "\"keywords\": {\n  \"Favorites\": true,\n  \"Meeting\": true\n}"
+    },
+    {
+      "figure": 30,
+      "icalendar": "CLASS:PRIVATE",
+      "jscalendar": "\"privacy\": \"private\""
+    },
+    {
+      "figure": 31,
+      "icalendar": "COLOR:maroon",
+      "jscalendar": "\"color\": \"maroon\""
+    },
+    {
+      "figure": 32,
+      "icalendar": "COLOR:#ffa07a",
+      "jscalendar": "\"color\": \"#ffa07a\""
+    },
+    {
+      "figure": 33,
+      "icalendar": "CONCEPT:https://example.com/event-types/arts/music\nCONCEPT:https://example.com/event-types/arts/literature",
+      "jscalendar": "\"categories\": {\n  \"https://example.com/event-types/arts/music\": true,\n  \"https://example.com/event-types/arts/literature\": true\n}"
+    },
+    {
+      "figure": 34,
+      "icalendar": "CONFERENCE;VALUE=URI;FEATURE=AUDIO,VIDEO;\n LABEL=\"Web video chat, access code=76543\"\n :https://chat.example.com/audio?id=123456",
+      "jscalendar": "\"virtualLocations\": {\n  \"67e4a1e9-cffc-5bd4-9602-1a5dfc8e1626\": {\n    \"@type\": \"VirtualLocation\",\n    \"name\": \"Web video chat, access code=76543\",\n    \"uri\": \"https://chat.example.com/audio?id=123456\",\n    \"features\": {\n      \"audio\": true,\n      \"video\": true\n    }\n  }\n}"
+    },
+    {
+      "figure": 35,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VLOCATION\nCOORDINATES;VALUE=URI:geo:48.198634,16.371648;crs=wgs84;u=40\n...",
+      "jscalendar": "\"locations\": {\n  \"B995322D-2C00-4DE0-8958-DB6687CF3DB3\": {\n    \"@type\": \"Location\",\n    \"coordinates\": \"geo:48.198634,16.371648;crs=wgs84;u=40\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 36,
+      "icalendar": "CREATED:20240329T133000Z",
+      "jscalendar": "\"created\": \"2024-03-29T13:30:00Z\""
+    },
+    {
+      "figure": 37,
+      "icalendar": "DESCRIPTION:Pancakes are delicious\\; they are fluffy and sweet.",
+      "jscalendar": "\"description\": \"Pancakes are delicious; they are fluffy and sweet.\""
+    },
+    {
+      "figure": 38,
+      "icalendar": "DTSTART;TZID=Europe/Berlin:20241017T130000\nDTEND;TZID=Asia/Bangkok:20241018T040000",
+      "jscalendar": "\"start\": \"2024-10-17T13:00:00\",\n\"timeZone\": \"Europe/Berlin\",\n\"duration\": \"PT10H\",\n\"endTimeZone\": \"Asia/Bangkok\""
+    },
+    {
+      "figure": 39,
+      "icalendar": "DTSTART;TZID=Australia/Melbourne:20241002T130000\nDTEND;TZID=Australia/Melbourne:20241002T140000",
+      "jscalendar": "\"start\": \"2024-10-02T13:00:00\",\n\"timeZone\": \"Australia/Melbourne\",\n\"duration\": \"PT1H\",\n\"iCalendar\": {\n  \"@type\": \"ICalComponent\",\n  \"name\": \"vevent\",\n  \"convertedProperties\": {\n    \"duration\": {\n      \"@type\": \"ICalProperty\",\n      \"name\": \"dtend\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 40,
+      "icalendar": "DTSTART;VALUE=DATE:20240102\nDTEND;VALUE=DATE:20240107",
+      "jscalendar": "\"start\": \"2024-01-02T00:00:00\",\n\"duration\": \"P5D\",\n\"showWithoutTime\": true,\n\"iCalendar\": {\n  \"@type\": \"ICalComponent\",\n  \"name\": \"vevent\",\n  \"convertedProperties\": {\n    \"duration\": {\n      \"@type\": \"ICalProperty\",\n      \"name\": \"dtend\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 41,
+      "icalendar": "BEGIN:VCALENDAR\nMETHOD:REPLY\nBEGIN:VEVENT\nDTSTAMP:20240304T132000Z\n...",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"entries\": [\n    {\n      \"@type\": \"Event\",\n      \"method\": \"reply\",\n      \"updated\": \"2024-03-04T13:20:00Z\",\n      \"...\": \"\"\n    }\n  ],\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 42,
+      "icalendar": "DTSTART;TZID=Europe/Berlin:20240921T105302",
+      "jscalendar": "\"start\": \"2024-09-21T10:53:02\",\n\"timeZone\": \"Europe/Berlin\",\n\"showWithoutTime\": false"
+    },
+    {
+      "figure": 43,
+      "icalendar": "DTSTART:20240921T105302Z",
+      "jscalendar": "\"start\": \"2024-09-21T10:53:02\",\n\"timeZone\": \"Etc/UTC\",\n\"showWithoutTime\": false"
+    },
+    {
+      "figure": 44,
+      "icalendar": "DTSTART:20240921T105302",
+      "jscalendar": "\"start\": \"2024-09-21T10:53:02\",\n\"showWithoutTime\": false"
+    },
+    {
+      "figure": 45,
+      "icalendar": "DTSTART;VALUE=DATE:20240921",
+      "jscalendar": "\"start\": \"2024-09-21T00:00:00\",\n\"duration\": \"P1D\",\n\"showWithoutTime\": true"
+    },
+    {
+      "figure": 46,
+      "icalendar": "DURATION:PT1H",
+      "jscalendar": "\"duration\": \"PT1H\""
+    },
+    {
+      "figure": 47,
+      "icalendar": "DTSTART:20230101T130000Z\nRRULE:FREQ=MONTHLY\nEXDATE:20230801T130000Z",
+      "jscalendar": "\"start\": \"2023-01-01T13:00:00\",\n\"timeZone\": \"Etc/UTC\",\n\"recurrenceRule\": {\n  \"@type\": \"RecurrenceRule\",\n  \"frequency\": \"monthly\"\n},\n\"recurrenceOverrides\": {\n  \"2023-08-01T13:00:00\": {\n    \"excluded\": true\n  }\n}"
+    },
+    {
+      "figure": 48,
+      "icalendar": "GEO;JSID=loc1:45.5;-93.3",
+      "jscalendar": "\"locations\": {\n  \"loc1\": {\n    \"@type\": \"Location\",\n    \"coordinates\": \"geo:45.5,-93.3\"\n  }\n},\n\"iCalendar\": {\n  \"@type\": \"ICalComponent\",\n  \"name\": \"vevent\",\n  \"convertedProperties\": {\n    \"locations/loc1/coordinates\": {\n      \"@type\": \"ICalProperty\",\n      \"name\": \"geo\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 49,
+      "icalendar": "LOCATION;JSID=loc1:Taj Mahal\nGEO;JSID=loc1:27.175;78.041944",
+      "jscalendar": "\"locations\": {\n  \"loc1\": {\n    \"@type\": \"Location\",\n    \"name\": \"Taj Mahal\",\n    \"coordinates\": \"geo:27.175,78.041944\",\n    \"...\": \"\"\n  }\n},\n\"iCalendar\": {\n  \"@type\": \"ICalComponent\",\n  \"name\": \"vevent\",\n  \"convertedProperties\": {\n    \"locations/loc1/coordinates\": {\n      \"@type\": \"ICalProperty\",\n      \"name\": \"geo\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 50,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VLOCATION\nNAME:Eiffel Tower\nGEO:48.858222;2.2945\n...",
+      "jscalendar": "\"locations\": {\n  \"8FC58765-4559-49BC-8718-A5E46FC433B9\": {\n    \"@type\": \"Location\",\n    \"name\": \"Eiffel Tower\",\n    \"coordinates\": \"geo:48.858222,2.2945\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"vlocation\",\n      \"convertedProperties\": {\n        \"coordinates\": {\n          \"@type\": \"ICalProperty\",\n          \"name\": \"geo\"\n        }\n      },\n      \"...\": \"\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 51,
+      "icalendar": "IMAGE;VALUE=URI;DISPLAY=BADGE,THUMBNAIL;FILENAME=An image;\n FMTTYPE=image/png:https://example.com/images/party.png",
+      "jscalendar": "\"links\": {\n  \"2c42ac17-1eaf-5a75-a216-aef848785d79\": {\n    \"@type\": \"Link\",\n    \"href\": \"https://example.com/images/party.png\",\n    \"rel\": \"icon\",\n    \"display\": {\n      \"badge\": true,\n      \"thumbnail\": true\n    },\n    \"contentType\": \"image/png\",\n    \"title\": \"An image\"\n  }\n}"
+    },
+    {
+      "figure": 52,
+      "icalendar": "BEGIN:VCALENDAR\nLAST-MODIFIED:20240914T231257Z\n...",
+      "jscalendar": "\"@type\": \"Group\",\n\"updated\": \"2024-09-14T23:12:57Z\""
+    },
+    {
+      "figure": 53,
+      "icalendar": "LINK;LINKREL=\"https://example.com/linkrel/source\";LABEL=Venue;\n VALUE=URI:https://example.com/events",
+      "jscalendar": "\"links\": {\n  \"63023b12-fcf4-53fa-841d-8c1684b9f80b\": {\n    \"@type\": \"Link\",\n    \"href\": \"https://example.com/events\",\n    \"title\": \"Venue\",\n    \"rel\": \"https://example.com/linkrel/source\"\n  }\n}"
+    },
+    {
+      "figure": 54,
+      "icalendar": "LOCATION:Conference Room - F123\\, Bldg. 002",
+      "jscalendar": "\"locations\": {\n  \"adde7a5b-2fb5-52aa-b760-595ea9edb80a\": {\n    \"@type\": \"Location\",\n    \"name\": \"Conference Room - F123, Bldg. 002\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 55,
+      "icalendar": "LOCATION;DERIVED=TRUE:Fred's Bar\nBEGIN:VLOCATION\nJSID:loc1\nNAME:Fred's Bar\nLOCATION-TYPE:bar\n...\nEND:VLOCATION\nBEGIN:VLOCATION\nUID:6B1C3968-38D2-46AF-B436-BF3F72D459D4\nNAME:XYZ Parking\nLOCATION-TYPE:parking\nCOORDINATES;VALUE=URI:geo:40.71427,-74.00597\n...\nEND:VLOCATION\n...",
+      "jscalendar": "\"locations\": {\n  \"loc1\": {\n    \"@type\": \"Location\",\n    \"name\": \"Fred's Bar\",\n    \"locationTypes\": {\n      \"bar\": true\n    },\n    \"...\": \"\"\n  },\n  \"6B1C3968-38D2-46AF-B436-BF3F72D459D4\": {\n    \"@type\": \"Location\",\n    \"name\": \"XYZ Parking\",\n    \"locationTypes\": {\n      \"parking\": true\n    },\n    \"coordinates\": \"geo:40.71427,-74.00597\",\n    \"...\": \"\"\n  }\n},\n\"mainLocationId\": \"loc1\""
+    },
+    {
+      "figure": 56,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VLOCATION\nLOCATION-TYPE:hotel,restaurant\n...",
+      "jscalendar": "\"locations\": {\n  \"0EA3F99A-835E-49CC-970C-8A4707A4C076\": {\n    \"@type\": \"Location\",\n    \"locationTypes\": {\n      \"hotel\": true,\n      \"restaurant\": true\n    },\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 57,
+      "icalendar": "BEGIN:VCALENDAR\nMETHOD:REQUEST\nBEGIN:VEVENT\n...",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"entries\": [\n    {\n      \"@type\": \"Event\",\n      \"method\": \"request\",\n      \"...\": \"\"\n    }\n  ],\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 58,
+      "icalendar": "BEGIN:VCALENDAR\nNAME;LANGUAGE=de:Feiertage Deutschland 2025\n...",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"title\": \"Feiertage Deutschland 2025\",\n  \"locale\": \"de\",\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 59,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:VLOCATION\nNAME:Room B\n...\nEND:VLOCATION\n...",
+      "jscalendar": "\"locations\": {\n  \"8DE8404B-3BFA-443F-92B4-C678AD0F67DB\": {\n    \"@type\": \"Location\",\n    \"name\": \"Room B\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"vlocation\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 60,
+      "icalendar": "ORGANIZER:mailto:organizer@example.com\nATTENDEE;RSVP=TRUE:mailto:foo@example.com",
+      "jscalendar": "\"organizerCalendarAddress\": \"mailto:organizer@example.com\",\n\"participants\": {\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"isOwner\": true\n  },\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"expectReply\": true,\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 61,
+      "icalendar": "ORGANIZER;CN=Jane Doe:mailto:organizer@example.com\nATTENDEE;PARTSTAT=ACCEPTED;CN=Jane Doe:mailto:organizer@example.com\nATTENDEE;RSVP=TRUE;PARTSTAT=TENTATIVE:mailto:foo@example.com",
+      "jscalendar": "\"organizerCalendarAddress\": \"mailto:organizer@example.com\",\n\"participants\": {\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"name\": \"Jane Doe\",\n    \"participationStatus\": \"accepted\",\n    \"isOwner\": true\n  },\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"expectReply\": true,\n    \"participationStatus\": \"tentative\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 62,
+      "icalendar": "ORGANIZER;CN=Jane Doe:mailto:organizer@example.com\nATTENDEE;OWNER=TRUE;RSVP=TRUE:mailto:foo@example.com",
+      "jscalendar": "\"organizerCalendarAddress\": \"mailto:organizer@example.com\",\n\"participants\": {\n  \"251d3e9f-d83f-534c-8c45-c2896c75670c\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:organizer@example.com\",\n    \"name\": \"Jane Doe\",\n    \"isOwner\": true\n  },\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"expectReply\": true,\n    \"isOwner\": true,\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 63,
+      "icalendar": "ORGANIZER:mailto:organizer@example.com\nATTENDEE;OWNER=TRUE;RSVP=TRUE:mailto:foo@example.com",
+      "jscalendar": "\"organizerCalendarAddress\": \"mailto:organizer@example.com\",\n\"participants\": {\n  \"59eb121c-e8f2-558a-9049-ef750a5976bd\": {\n    \"@type\": \"Participant\",\n    \"calendarAddress\": \"mailto:foo@example.com\",\n    \"expectReply\": true,\n    \"isOwner\": true,\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 64,
+      "icalendar": "PRIORITY:3",
+      "jscalendar": "\"priority\": 3"
+    },
+    {
+      "figure": 65,
+      "icalendar": "BEGIN:VCALENDAR\nPRODID:-//BAZ//bam//EN\nBEGIN:VEVENT\n...",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"prodId\": \"-//BAZ//bam//EN\",\n  \"entries\": [\n    {\n      \"@type\": \"Event\",\n      \"...\": \"\"\n    }\n  ],\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 66,
+      "icalendar": "DTSTART:20230101T130000Z\nRRULE:FREQ=MONTHLY\nRDATE:20230805T170000Z",
+      "jscalendar": "\"start\": \"2023-01-01T13:00:00\",\n\"timeZone\": \"Etc/UTC\",\n\"recurrenceRule\": {\n  \"@type\": \"RecurrenceRule\",\n  \"frequency\": \"monthly\"\n},\n\"recurrenceOverrides\": {\n  \"2023-08-05T17:00:00\": {}\n}"
+    },
+    {
+      "figure": 67,
+      "icalendar": "DTSTART:20230101T130000Z\nDURATION:PT1H\nRRULE:FREQ=MONTHLY\nRDATE;VALUE=PERIOD:20231223T150000Z/PT2H",
+      "jscalendar": "\"start\": \"2023-01-01T13:00:00\",\n\"duration\": \"PT1H\",\n\"timeZone\": \"Etc/UTC\",\n\"recurrenceRule\": {\n  \"@type\": \"RecurrenceRule\",\n  \"frequency\": \"monthly\"\n},\n\"recurrenceOverrides\": {\n  \"2023-12-23T15:00:00\": {\n    \"duration\": \"PT2H\"\n  }\n},\n\"iCalendar\": {\n  \"@type\": \"ICalComponent\",\n  \"convertedProperties\": {\n    \"recurrenceOverrides/2023-12-23T15:00:00\": {\n      \"@type\": \"ICalProperty\",\n      \"name\": \"rdate\",\n      \"valueType\": \"period\"\n    }\n  },\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 68,
+      "icalendar": "BEGIN:VEVENT\nRELATED-TO;RELTYPE=CHILD:4E05861C-A0C9-46AC-9A66-760FC1E0E167\nRELATED-TO:4120A9B1-1133-4AC0-9185-C4C8396048ED\n...",
+      "jscalendar": "\"relatedTo\": {\n  \"4E05861C-A0C9-46AC-9A66-760FC1E0E167\": {\n    \"@type\": \"Relation\",\n    \"relation\": {\n      \"child\": true\n    }\n  },\n  \"4120A9B1-1133-4AC0-9185-C4C8396048ED\": {\n    \"@type\": \"Relation\"\n  }\n}"
+    },
+    {
+      "figure": 69,
+      "icalendar": "BEGIN:VEVENT\n...\nBEGIN:VALARM\nUID:8297C37D-BA2D-4476-91AE-C1EAA364F8E1\nJSID:alert1\nTRIGGER:-PT15M\nDESCRIPTION:Event reminder\nACTION:DISPLAY\nACKNOWLEDGED:20210302T151514Z\nEND:VALARM\n...\nBEGIN:VALARM\nUID:DE7B5C34-83FF-47FE-BE9E-FF41AE6DD097\nJSID:alert2\nTRIGGER;VALUE=DATE-TIME:20210302T152000Z\nRELATED-TO;RELTYPE=SNOOZE:8297C37D-BA2D-4476-91AE-C1EAA364F8E1\nDESCRIPTION:Event reminder\nACTION:DISPLAY\nEND:VALARM\n...",
+      "jscalendar": "\"alerts\": {\n  \"alert1\": {\n    \"@type\": \"Alert\",\n    \"trigger\": {\n      \"@type\": \"OffsetTrigger\",\n      \"offset\": \"-PT15M\"\n    },\n    \"acknowledged\": \"2021-03-02T15:15:14Z\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"valarm\",\n      \"properties\": [\n        [\n          \"description\",\n          {},\n          \"text\",\n          \"Event reminder\"\n        ],\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"8297C37D-BA2D-4476-91AE-C1EAA364F8E1\"\n        ]\n      ]\n    },\n    \"...\": \"\"\n  },\n  \"alert2\": {\n    \"@type\": \"Alert\",\n    \"trigger\": {\n      \"@type\": \"AbsoluteTrigger\",\n      \"when\": \"2021-03-02T15:20:00Z\"\n    },\n    \"relatedTo\": {\n      \"alert1\": {\n        \"@type\": \"Relation\",\n        \"relation\": {\n          \"snooze\": true\n        }\n      }\n    },\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"valarm\",\n      \"properties\": [\n        [\n          \"description\",\n          {},\n          \"text\",\n          \"Event reminder\"\n        ],\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"DE7B5C34-83FF-47FE-BE9E-FF41AE6DD097\"\n        ]\n      ]\n    },\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 70,
+      "icalendar": "DTSTART;TZID=Europe/Berlin:20240101T010000\nRRULE:FREQ=YEARLY\n ;INTERVAL=2\n ;BYMONTH=1\n ;BYDAY=SU\n ;BYHOUR=8,9\n ;BYMINUTE=30\n ;UNTIL=20240930T120000Z",
+      "jscalendar": "\"recurrenceRule\": {\n  \"@type\": \"RecurrenceRule\",\n  \"frequency\": \"yearly\",\n  \"interval\": 2,\n  \"byMonth\": [\n    \"1\"\n  ],\n  \"byDay\": [\n    {\n      \"@type\": \"NDay\",\n      \"day\": \"su\"\n    }\n  ],\n  \"byHour\": [\n    8,\n    9\n  ],\n  \"byMinute\": [\n    30\n  ],\n  \"until\": \"2024-09-30T14:00:00\"\n},\n\"start\": \"2024-01-01T01:00:00\",\n\"timeZone\": \"Europe/Berlin\""
+    },
+    {
+      "figure": 71,
+      "icalendar": "SEQUENCE:3",
+      "jscalendar": "\"sequence\": 3"
+    },
+    {
+      "figure": 72,
+      "icalendar": "DTSTART;TZID=America/Chicago:20250521T080000\nDURATION:PT12H\nSHOW-WITHOUT-TIME;VALUE=BOOLEAN:TRUE",
+      "jscalendar": "\"start\": \"2025-05-21T08:00:00\",\n\"timeZone\": \"America/Chicago\",\n\"duration\": \"PT12H\",\n\"showWithoutTime\": true"
+    },
+    {
+      "figure": 73,
+      "icalendar": "STATUS:TENTATIVE",
+      "jscalendar": "\"status\": \"tentative\""
+    },
+    {
+      "figure": 74,
+      "icalendar": "BEGIN:VCALENDAR\nSOURCE;VALUE=URI:https://example.com/holidays.ics\n...",
+      "jscalendar": "{\n  \"@type\": \"Group\",\n  \"source\": \"https://example.com/holidays.ics\",\n  \"...\": \"\"\n}"
+    },
+    {
+      "figure": 75,
+      "icalendar": "STYLED-DESCRIPTION;VALUE=TEXT;FMTTYPE=text/html:\n <html><body>hello\\,<b>world</b></body></html>",
+      "jscalendar": "\"description\": \"<html><body>hello,<b>world</b></body></html>\",\n\"descriptionContentType\": \"text/html\""
+    },
+    {
+      "figure": 76,
+      "icalendar": "SUMMARY:Birthday Party",
+      "jscalendar": "\"title\": \"Birthday Party\""
+    },
+    {
+      "figure": 77,
+      "icalendar": "SUMMARY;LANGUAGE=fr:Fête d'anniversaire",
+      "jscalendar": "\"title\": \"Fête d'anniversaire\",\n\"locale\": \"fr\""
+    },
+    {
+      "figure": 78,
+      "icalendar": "BEGIN:VEVENT\nBEGIN:PARTICIPANT\nSUMMARY:John\n...",
+      "jscalendar": "\"participants\": {\n  \"858DA9AE-695B-43CD-BA4E-294C945356BC\": {\n    \"@type\": \"Participant\",\n    \"name\": \"John\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 79,
+      "icalendar": "TRANSP:TRANSPARENT",
+      "jscalendar": "\"freeBusyStatus\": \"free\""
+    },
+    {
+      "figure": 80,
+      "icalendar": "BEGIN:VEVENT\n...\nBEGIN:VALARM\nTRIGGER;RELATED=END:PT5M\n...",
+      "jscalendar": "\"alerts\": {\n  \"2D3D674B-E3E4-4C63-BBF5-4582ED49BCB7\": {\n    \"@type\": \"Alert\",\n    \"trigger\": {\n      \"@type\": \"OffsetTrigger\",\n      \"offset\": \"PT5M\",\n      \"relativeTo\": \"end\"\n    },\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 81,
+      "icalendar": "BEGIN:VEVENT\n...\nBEGIN:VALARM\nTRIGGER;VALUE=DATE-TIME:20250302T010203Z\n...",
+      "jscalendar": "\"alerts\": {\n  \"6AB751CF-515B-4925-9B8D-5AA2185F3E64\": {\n    \"@type\": \"Alert\",\n    \"trigger\": {\n      \"@type\": \"AbsoluteTrigger\",\n      \"when\": \"2025-03-02T01:02:03Z\"\n    },\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 82,
+      "icalendar": "UID:5ACEA86F-40CF-47EE-9CCA-7C85588A589F",
+      "jscalendar": "\"uid\": \"5ACEA86F-40CF-47EE-9CCA-7C85588A589F\""
+    },
+    {
+      "figure": 83,
+      "icalendar": "URL:https://example.com/myurl",
+      "jscalendar": "\"links\": {\n  \"6669391a-2c73-5b89-9cfe-7a6c95a855e3\": {\n    \"@type\": \"Link\",\n    \"href\": \"https://example.com/myurl\",\n    \"rel\": \"describedby\"\n  }\n}"
+    },
+    {
+      "figure": 84,
+      "icalendar": "ATTACH;JSID=mylink1:https://example.com",
+      "jscalendar": "\"links\": {\n  \"mylink1\": {\n    \"@type\": \"Link\",\n    \"href\": \"https://example.com\"\n  }\n}"
+    },
+    {
+      "figure": 85,
+      "icalendar": "BEGIN:VEVENT\n...\nBEGIN:VALARM\nUID:52DFB000-3C49-4577-8003-3086001BD26A\nJSID:myalert\n...\nEND:VALARM",
+      "jscalendar": "\"@type\": \"Event\",\n\"alerts\": {\n  \"myalert\": {\n    \"@type\": \"Alert\",\n    \"iCalendar\": {\n      \"@type\": \"ICalComponent\",\n      \"name\": \"valarm\",\n      \"properties\": [\n        [\n          \"uid\",\n          {},\n          \"text\",\n          \"52DFB000-3C49-4577-8003-3086001BD26A\"\n        ]\n      ]\n    },\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 86,
+      "icalendar": "JSPROP;JSPTR=\"example.com:foo\":true",
+      "jscalendar": "\"example.com:foo\": true"
+    },
+    {
+      "figure": 87,
+      "icalendar": "JSPROP;JSPTR=\"example.com:foo\":{\"bar\":1234\\,\"baz\":\"bam\"}",
+      "jscalendar": "\"example.com:foo\": {\n  \"bar\": 1234,\n  \"baz\": \"bam\"\n}"
+    },
+    {
+      "figure": 88,
+      "icalendar": "BEGIN:VEVENT\n...\nBEGIN:VALARM\nJSPROP;JSPTR=\"example.com:foo\":\"bar\"\n...\nEND:VALARM",
+      "jscalendar": "\"@type\": \"Event\",\n\"alerts\": {\n  \"DB7A8058-2212-46D9-87C2-867C7F65D625\": {\n    \"@type\": \"Alert\",\n    \"example.com:foo\": \"bar\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 89,
+      "icalendar": "BEGIN:VEVENT\n...\nATTACH;JSID=mylink1:https://www.rfc-editor.org/rfc/rfc8984.html\nJSPROP;JSPTR=\"links/mylink1/example.com:foo\":\"bar\"\n...",
+      "jscalendar": "\"@type\": \"Event\",\n\"links\": {\n  \"mylink1\": {\n    \"@type\": \"Link\",\n    \"href\": \"https://www.rfc-editor.org/rfc/rfc8984.html\",\n    \"example.com:foo\": \"bar\",\n    \"...\": \"\"\n  }\n}"
+    },
+    {
+      "figure": 90,
+      "icalendar": "BEGIN:VEVENT\nSUMMARY;X-FOO=bar:test\n...\nX-BAR:bam\n...\nBEGIN:X-BAZ\nUID:507A08F9-81D8-4D16-9480-D6D75E977943\nEND:X-BAZ\n...",
+      "jscalendar": "{\n  \"@type\": \"Event\",\n  \"title\": \"test\",\n  \"iCalendar\": {\n    \"@type\": \"ICalComponent\",\n    \"name\": \"vevent\",\n    \"convertedProperties\": {\n      \"title\": {\n        \"@type\": \"ICalProperty\",\n        \"name\": \"summary\",\n        \"parameters\": {\n          \"x-foo\": \"bar\"\n        }\n      }\n    },\n    \"properties\": [\n      [\n        \"x-bar\",\n        {},\n        \"unknown\",\n        \"bam\"\n      ]\n    ],\n    \"components\": [\n      [\n        \"x-baz\",\n        [\n          [\n            \"uid\",\n            {},\n            \"text\",\n            \"507A08F9-81D8-4D16-9480-D6D75E977943\"\n          ]\n        ],\n        []\n      ]\n    ]\n  },\n  \"...\": \"\"\n}"
+    }
+  ],
+  "rfc9555": [
+    {
+      "figure": 1,
+      "direction": "to-jscontact",
+      "vcard": "item1.TEL;VALUE=uri:tel:+1-555-555-5555",
+      "jscontact": "\"phones\": {\n  \"p1\": {\n    \"number\": \"tel:+1-555-555-5555\",\n    \"vCardParams\" : {\n     \"group\" : \"item1\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 2,
+      "direction": "to-jscontact",
+      "vcard": "item2.X-FOO:bar",
+      "jscontact": "\"vCardProps\": [\n  [\"x-foo\", {\n    \"group\": \"item2\"\n  }, \"unknown\", \"bar\"]\n]"
+    },
+    {
+      "figure": 3,
+      "direction": "to-jscontact",
+      "vcard": "FN;LANGUAGE=EN:John Doe\nTITLE;ALTID=1;LANGUAGE=EN:Boss\nTITLE;ALTID=1;LANGUAGE=fr:Patron",
+      "jscontact": "\"language\": \"en\",\n\"name\": {\n  \"full\": \"John Doe\"\n},\n\"titles\": {\n  \"t1\": {\n    \"name\": \"Boss\"\n  }\n},\n\"localizations\": {\n  \"fr\": {\n    \"titles/t1/name\": \"Patron\"\n  }\n}"
+    },
+    {
+      "figure": 4,
+      "direction": "to-jscontact",
+      "vcard": "FN:John Doe\nTITLE;ALTID=1:Boss\nTITLE;ALTID=1;LANGUAGE=fr:Patron",
+      "jscontact": "\"name\": {\n  \"full\": \"John Doe\"\n},\n\"titles\": {\n  \"t1\": {\n    \"name\": \"Boss\"\n  }\n},\n\"localizations\": {\n  \"fr\": {\n    \"titles/t1/name\": \"Patron\"\n  }\n}"
+    },
+    {
+      "figure": 5,
+      "direction": "to-jscontact",
+      "vcard": "LANGUAGE=zh-Hant\nN;ALTID=1;LANGUAGE=zh-Hant:孫;中山;文,逸仙;;\nN;ALTID=1;PHONETIC=jyut;\n  SCRIPT=Latn;LANGUAGE=yue:syun1;zung1saan1;man4,jat6sin1;;",
+      "jscontact": "\"language\": \"zh-Hant\",\n\"name\": {\n  \"components\": [\n    { \"kind\": \"surname\", \"value\": \"孫\" },\n    { \"kind\": \"given\", \"value\": \"中山\" },\n    { \"kind\": \"given2\", \"value\": \"文\" },\n    { \"kind\": \"given2\", \"value\": \"逸仙\" }\n  ]\n},\n\"localizations\": {\n  \"yue\": {\n    \"name/phoneticSystem\": \"jyut\",\n    \"name/phoneticScript\": \"Latn\",\n    \"name/components/0/phonetic\": \"syun1\",\n    \"name/components/1/phonetic\": \"zung1saan1\",\n    \"name/components/2/phonetic\": \"man4\",\n    \"name/components/3/phonetic\": \"jat6sin1\"\n  }\n}"
+    },
+    {
+      "figure": 6,
+      "direction": "to-jscontact",
+      "vcard": "TEL;PROP-ID=PHONE-A;VALUE=uri;PREF=1;TYPE=\"voice,home\"\n  :tel:+1-555-555-5555;ext=5555\nTEL;PROP-ID=PHONE-B;VALUE=uri;TYPE=home\n  :tel:+33-01-23-45-67",
+      "jscontact": "\"phones\": {\n  \"PHONE-A\": {\n    \"contexts\": { \"private\": true },\n    \"features\": { \"voice\": true },\n    \"number\": \"tel:+1-555-555-5555;ext=5555\",\n    \"pref\": 1\n  },\n  \"PHONE-B\": {\n    \"contexts\": { \"private\": true },\n    \"number\": \"tel:+33-01-23-45-67\"\n  }\n}"
+    },
+    {
+      "figure": 7,
+      "direction": "to-jscontact",
+      "vcard": "KIND:individual",
+      "jscontact": "\"kind\": \"individual\""
+    },
+    {
+      "figure": 8,
+      "direction": "to-jscontact",
+      "vcard": "SOURCE:https://dir.example.com/addrbook/jdoe/Jean%20Dupont.vcf",
+      "jscontact": "\"directories\": {\n   \"ENTRY-1\": {\n     \"kind\": \"entry\",\n     \"uri\": \"https://dir.example.com/addrbook/jdoe/Jean%20Dupont.vcf\"\n   }\n}"
+    },
+    {
+      "figure": 9,
+      "direction": "to-jscontact",
+      "vcard": "BDAY:19531015T231000Z\nBIRTHPLACE:\n 123 Main Street\\nAny Town, CA 91921-1234\\nU.S.A.\nDEATHDATE:19960415\nDEATHPLACE:\n 5 Court Street\\nNew England, ND 58647\\nU.S.A.\nANNIVERSARY:19860201",
+      "jscontact": "\"anniversaries\": {\n  \"ANNIVERSARY-1\" : {\n    \"kind\": \"birth\",\n    \"date\": {\n      \"@type\": \"Timestamp\",\n      \"utc\": \"1953-10-15T23:10:00Z\"\n    },\n    \"place\": {\n      \"full\":\n         \"123 Main Street\\nAny Town, CA 91921-1234\\nU.S.A.\"\n    }\n  },\n  \"ANNIVERSARY-2\" : {\n    \"kind\": \"death\",\n    \"date\": {\n      \"year\": 1996,\n      \"month\": 4,\n      \"year\": 15\n    },\n    \"place\": {\n      \"full\": \"5 Court Street\\nNew England, ND 58647\\nU.S.A.\"\n    }\n  },\n  \"ANNIVERSARY-3\" : {\n    \"kind\": \"wedding\",\n    \"date\": {\n      \"year\": 1986,\n      \"month\": 2,\n      \"day\": 1\n    }\n  }\n}"
+    },
+    {
+      "figure": 10,
+      "direction": "to-jscontact",
+      "vcard": "FN:John Q. Public, Esq.",
+      "jscontact": "\"name\": {\n  \"full\": \"John Q. Public, Esq.\"\n}"
+    },
+    {
+      "figure": 11,
+      "direction": "to-jscontact",
+      "vcard": "GRAMGENDER:NEUTER\nPRONOUNS;PREF=2:they/them\nPRONOUNS;PREF=1:xe/xir",
+      "jscontact": "\"speakToAs\": {\n  \"grammaticalGender\": \"neuter\",\n  \"pronouns\": {\n    \"PRONOUNS-1\": {\n      \"pronouns\": \"they/them\",\n      \"pref\": 2\n    },\n    \"PRONOUNS-2\": {\n      \"pronouns\": \"xe/xir\",\n      \"pref\": 1\n    }\n  }\n}"
+    },
+    {
+      "figure": 12,
+      "direction": "to-jscontact",
+      "vcard": "N;SORT-AS=\"Stevenson,John Philip\":\n Stevenson;John;Philip,Paul;Dr.;Jr.,M.D.,A.C.P.;;Jr.",
+      "jscontact": "\"name\": {\n  \"components\":[\n    { \"kind\": \"surname\", \"value\": \"Stevenson\" },\n    { \"kind\": \"given\", \"value\": \"John\" },\n    { \"kind\": \"given2\", \"value\": \"Philip\" },\n    { \"kind\": \"given2\", \"value\": \"Paul\" },\n    { \"kind\": \"title\", \"value\": \"Dr.\" },\n    { \"kind\": \"credential\", \"value\": \"M.D.\" },\n    { \"kind\": \"credential\", \"value\": \"A.C.P.\" },\n    { \"kind\": \"generation\", \"value\": \"Jr.\" }\n  ],\n  \"sortAs\": {\n    \"surname\": \"Stevenson\",\n    \"given\": \"John Philip\"\n  }\n}"
+    },
+    {
+      "figure": 13,
+      "direction": "to-jscontact",
+      "vcard": "NICKNAME:Johnny",
+      "jscontact": "\"nicknames\": {\n   \"NICK-1\": {\n    \"name\": \"Johnny\"\n   }\n}"
+    },
+    {
+      "figure": 14,
+      "direction": "to-jscontact",
+      "vcard": "PHOTO:https://www.example.com/pub/photos/jqpublic.gif",
+      "jscontact": "\"media\": {\n   \"PHOTO-1\": {\n     \"kind\": \"photo\",\n     \"uri\": \"https://www.example.com/pub/photos/jqpublic.gif\"\n   }\n}"
+    },
+    {
+      "figure": 15,
+      "direction": "to-jscontact",
+      "vcard": "ADR;TYPE=work;CC=US:\n ;;54321 Oak St;Reston;VA;20190;USA;;;;54321;Oak St;;;;;;",
+      "jscontact": "\"addresses\": {\n  \"ADDR-1\" : {\n    \"contexts\": { \"work\": true },\n    \"components\": [\n      { \"kind\": \"number\", \"value\": \"54321\" },\n      { \"kind\": \"name\", \"value\": \"Oak St\" },\n      { \"kind\": \"locality\", \"value\": \"Reston\" },\n      { \"kind\": \"region\", \"value\": \"VA\" },\n      { \"kind\": \"postcode\", \"value\": \"20190\" },\n      { \"kind\": \"country\", \"value\": \"USA\" }\n    ],\n    \"countryCode\": \"US\"\n  }\n}"
+    },
+    {
+      "figure": 16,
+      "direction": "to-jscontact",
+      "vcard": "EMAIL;TYPE=work:jqpublic@xyz.example.com\nEMAIL;PREF=1:jane_doe@example.com",
+      "jscontact": "\"emails\": {\n  \"EMAIL-1\": {\n    \"contexts\": { \"work\": true },\n    \"address\": \"jqpublic@xyz.example.com\"\n  },\n  \"EMAIL-2\": {\n    \"address\": \"jane_doe@example.com\",\n    \"pref\": 1\n  }\n}"
+    },
+    {
+      "figure": 17,
+      "direction": "to-jscontact",
+      "vcard": "IMPP;PREF=1:xmpp:alice@example.com",
+      "jscontact": "\"onlineServices\": {\n  \"OS-1\": {\n    \"uri\": \"xmpp:alice@example.com\",\n    \"pref\": 1,\n    \"vCardName\": \"impp\"\n  }\n}"
+    },
+    {
+      "figure": 18,
+      "direction": "to-jscontact",
+      "vcard": "LANG;TYPE=work;PREF=1:en\nLANG;TYPE=work;PREF=2:fr\nLANG;TYPE=home:fr",
+      "jscontact": "\"preferredLanguages\": {\n  \"LANG-1\": {\n    \"language\": \"en\",\n    \"contexts\": { \"work\": true },\n    \"pref\": 1\n  },\n  \"LANG-2\": {\n    \"language\": \"fr\",\n    \"contexts\": { \"work\": true },\n    \"pref\": 2\n  },\n  \"LANG-3\": {\n    \"language\": \"fr\",\n    \"contexts\": { \"private\": true }\n  }\n}"
+    },
+    {
+      "figure": 19,
+      "direction": "to-jscontact",
+      "vcard": "LANGUAGE:de-AT",
+      "jscontact": "\"language\": \"de-AT\""
+    },
+    {
+      "figure": 20,
+      "direction": "to-jscontact",
+      "vcard": "SOCIALPROFILE;SERVICE-TYPE=Mastodon:https://example.com/@foo",
+      "jscontact": "\"onlineServices\": {\n  ...\n  \"OS-1\": {\n    \"service\": \"Mastodon\",\n    \"uri\": \"https://example.com/@foo\"\n  }\n}"
+    },
+    {
+      "figure": 21,
+      "direction": "to-jscontact",
+      "vcard": "TEL;VALUE=uri;PREF=1;TYPE=\"voice,home\":tel:+1-555-555-5555;ext=5555\nTEL;VALUE=uri;TYPE=home:tel:+33-01-23-45-67",
+      "jscontact": "\"phones\": {\n  \"PHONE-1\": {\n    \"contexts\": { \"private\": true },\n    \"features\": { \"voice\": true },\n    \"number\": \"tel:+1-555-555-5555;ext=5555\",\n    \"pref\": 1\n  },\n  \"PHONE-2\": {\n    \"contexts\": { \"private\": true },\n    \"number\": \"tel:+33-01-23-45-67\"\n  }\n}"
+    },
+    {
+      "figure": 22,
+      "direction": "to-jscontact",
+      "vcard": "CONTACT-URI;PREF=1:mailto:contact@example.com",
+      "jscontact": "\"links\": {\n  \"CONTACT-1\": {\n    \"kind\": \"contact\",\n    \"uri\": \"mailto:contact@example.com\",\n    \"pref\": 1\n  }\n}"
+    },
+    {
+      "figure": 23,
+      "direction": "to-jscontact",
+      "vcard": "LOGO:https://www.example.com/pub/logos/abccorp.jpg",
+      "jscontact": "\"media\": {\n  \"LOGO-1\": {\n    \"kind\": \"logo\",\n    \"uri\": \"https://www.example.com/pub/logos/abccorp.jpg\"\n  }\n}"
+    },
+    {
+      "figure": 24,
+      "direction": "to-jscontact",
+      "vcard": "KIND:group\nFN:The Doe family\nMEMBER:urn:uuid:03a0e51f-d1aa-4385-8a53-e29025acd8af\nMEMBER:urn:uuid:b8767877-b4a1-4c70-9acc-505d3819e519",
+      "jscontact": "\"kind\": \"group\",\n\"name\": {\n  \"full\": \"The Doe family\"\n},\n\"uid\": \"urn:uuid:ab4310aa-fa43-11e9-8f0b-362b9e155667\",\n\"members\": {\n  \"urn:uuid:03a0e51f-d1aa-4385-8a53-e29025acd8af\": true,\n  \"urn:uuid:b8767877-b4a1-4c70-9acc-505d3819e519\": true\n}"
+    },
+    {
+      "figure": 25,
+      "direction": "to-jscontact",
+      "vcard": "ORG;SORT-AS=\"ABC\":ABC\\, Inc.;North American Division;Marketing",
+      "jscontact": "\"organizations\": {\n  \"ORG-1\": {\n    \"name\": \"ABC, Inc.\",\n    \"units\":[\n      { \"name\": \"North American Division\" },\n      { \"name\": \"Marketing\" }\n    ],\n    \"sortAs\": \"ABC\"\n  }\n}"
+    },
+    {
+      "figure": 26,
+      "direction": "to-jscontact",
+      "vcard": "RELATED;TYPE=friend:urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6\nRELATED;TYPE=contact:https://example.com/directory/john.vcf\nRELATED;VALUE=text:Please contact my deputy John for any inquiries.",
+      "jscontact": "\"relatedTo\" : {\n  \"urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6\" : {\n    \"relation\" : {\n      \"friend\" : true\n    }\n  },\n  \"https://example.com/directory/john.vcf\" : {\n    \"relation\" : {\n      \"contact\" : true\n    }\n  },\n  \"Please contact my deputy John for any inquiries.\" : {\n    \"relation\" : { }\n  }\n}"
+    },
+    {
+      "figure": 27,
+      "direction": "to-jscontact",
+      "vcard": "TITLE:Research Scientist\ngroup1.ROLE:Project Leader\ngroup1.ORG:ABC, Inc.",
+      "jscontact": "\"titles\": {\n  \"TITLE-1\": {\n    \"kind\": \"title\",\n    \"name\": \"Research Scientist\"\n  },\n  \"TITLE-2\": {\n    \"kind\": \"role\",\n    \"name\": \"Project Leader\",\n    \"organizationId\": \"ORG-1\"\n  }\n},\n\"organizations\": {\n  \"ORG-1\": {\n    \"name\": \"ABC, Inc.\"\n  }\n}"
+    },
+    {
+      "figure": 28,
+      "direction": "to-jscontact",
+      "vcard": "EXPERTISE;LEVEL=beginner;INDEX=2:Chinese literature\nEXPERTISE;INDEX=1;LEVEL=expert:chemistry",
+      "jscontact": "\"personalInfo\": {\n  \"PERSINFO-1\" : {\n    \"kind\": \"expertise\",\n    \"value\": \"Chinese literature\",\n     \"level\": \"low\",\n     \"listAs\": 2\n  },\n  \"PERSINFO-2\" : {\n    \"kind\": \"expertise\",\n    \"value\": \"chemistry\",\n    \"level\": \"high\",\n    \"listAs\": 1\n  }\n}"
+    },
+    {
+      "figure": 29,
+      "direction": "to-jscontact",
+      "vcard": "HOBBY;INDEX=1;LEVEL=high:reading\nHOBBY;INDEX=2;LEVEL=high:sewing",
+      "jscontact": "\"personalInfo\": {\n  \"PERSINFO-1\" : {\n    \"kind\": \"hobby\",\n    \"value\": \"reading\",\n    \"level\": \"high\",\n    \"listAs\": 1\n  },\n  \"PERSINFO-2\" : {\n    \"kind\": \"hobby\",\n    \"value\": \"sewing\",\n    \"level\": \"high\",\n    \"listAs\": 2\n  }\n}"
+    },
+    {
+      "figure": 30,
+      "direction": "to-jscontact",
+      "vcard": "INTEREST;INDEX=1;LEVEL=medium:r&b music\nINTEREST;INDEX=2;LEVEL=high:rock&roll music",
+      "jscontact": "\"personalInfo\": {\n  \"PERSINFO-1\" : {\n    \"kind\": \"interest\",\n    \"value\": \"r&b music\",\n    \"level\": \"medium\",\n    \"listAs\": 1\n  },\n  \"PERSINFO-2\" : {\n    \"kind\": \"interest\",\n    \"value\": \"rock&roll music\",\n    \"level\": \"high\",\n    \"listAs\": 2\n  }\n}"
+    },
+    {
+      "figure": 31,
+      "direction": "to-jscontact",
+      "vcard": "ORG-DIRECTORY;INDEX=1:https://directory.mycompany.example.com\nORG-DIRECTORY;PREF=1:ldap://ldap.tech.example/o=Tech,ou=Engineering",
+      "jscontact": "\"directories\": {\n  \"DIRECTORY-1\": {\n    \"kind\": \"directory\",\n    \"uri\": \"https://directory.mycompany.example.com\",\n    \"listAs\": 1\n  },\n  \"DIRECTORY-2\": {\n    \"kind\": \"directory\",\n    \"uri\": \"ldap://ldap.tech.example/o=Tech,ou=Engineering\",\n    \"pref\": 1\n  }\n}"
+    },
+    {
+      "figure": 32,
+      "direction": "to-jscontact",
+      "vcard": "CATEGORIES:internet,IETF,Industry,Information Technology",
+      "jscontact": "\"keywords\": {\n  \"internet\": true,\n  \"IETF\": true,\n  \"Industry\": true,\n  \"Information Technology\": true\n}"
+    },
+    {
+      "figure": 33,
+      "direction": "to-jscontact",
+      "vcard": "CREATED:19940930T143510Z",
+      "jscontact": "\"created\": \"1994-09-30T14:35:10Z\""
+    },
+    {
+      "figure": 34,
+      "direction": "to-jscontact",
+      "vcard": "NOTE;CREATED=20221123T150132Z;AUTHOR-NAME=\"John\":\n  Office hours are from 0800 to 1715 EST\\, Mon-Fri.",
+      "jscontact": "\"notes\": {\n  \"NOTE-1\" : {\n     \"note\": \"Office hours are from 0800 to 1715 EST, Mon-Fri.\",\n     \"created\": \"2022-11-23T15:01:32Z\",\n     \"author\": {\n       \"name\": \"John\"\n     }\n  }\n}"
+    },
+    {
+      "figure": 35,
+      "direction": "to-jscontact",
+      "vcard": "PRODID:ACME Contacts App version 1.23.5",
+      "jscontact": "\"prodId\": \"ACME Contacts App version 1.23.5\""
+    },
+    {
+      "figure": 36,
+      "direction": "to-jscontact",
+      "vcard": "REV:19951031T222710Z",
+      "jscontact": "\"updated\": \"1995-10-31T22:27:10Z\""
+    },
+    {
+      "figure": 37,
+      "direction": "to-jscontact",
+      "vcard": "SOUND:CID:JOHNQPUBLIC.19960229T080000.xyzMail@example.com",
+      "jscontact": "\"media\": {\n  ...\n  \"SOUND-1\": {\n    \"kind\": \"sound\",\n    \"uri\": \"CID:JOHNQPUBLIC.19960229T080000.xyzMail@example.com\"\n  }\n}"
+    },
+    {
+      "figure": 38,
+      "direction": "to-jscontact",
+      "vcard": "UID:urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
+      "jscontact": "\"uid\": \"urn:uuid:f81d4fae-7dec-11d0-a765-00a0c91e6bf6\""
+    },
+    {
+      "figure": 39,
+      "direction": "to-jscontact",
+      "vcard": "URL:https://example.org/restaurant.french/~chezchic.html",
+      "jscontact": "\"links\": {\n  \"LINK-1\": {\n    \"uri\": \"https://example.org/restaurant.french/~chezchic.html\"\n  }\n}"
+    },
+    {
+      "figure": 40,
+      "direction": "to-jscontact",
+      "vcard": "item1.TEL;VALUE=uri:tel:+1-555-555-5555\nitem1.X-ABLabel:foo",
+      "jscontact": "\"phones\": {\n  \"p1\": {\n    \"number\": \"tel:+1-555-555-5555\",\n    \"label\": \"foo\"\n  }\n}"
+    },
+    {
+      "figure": 41,
+      "direction": "to-jscontact",
+      "vcard": "KEY:https://www.example.com/keys/jdoe.cer",
+      "jscontact": "\"cryptoKeys\": {\n  \"KEY-1\": {\n    \"uri\": \"https://www.example.com/keys/jdoe.cer\"\n  }\n}"
+    },
+    {
+      "figure": 42,
+      "direction": "to-jscontact",
+      "vcard": "CALADRURI;PREF=1:mailto:janedoe@example.com\nCALADRURI:https://example.com/calendar/jdoe",
+      "jscontact": "\"schedulingAddresses\": {\n  \"SCHEDULING-1\": {\n    \"uri\": \"mailto:janedoe@example.com\",\n    \"pref\": 1\n  },\n  \"SCHEDULING-2\": {\n    \"uri\": \"https://example.com/calendar/jdoe\"\n  }\n}"
+    },
+    {
+      "figure": 43,
+      "direction": "to-jscontact",
+      "vcard": "CALURI;PREF=1:https://cal.example.com/calA\nCALURI;MEDIATYPE=text/calendar:https://ftp.example.com/calA.ics",
+      "jscontact": "\"calendars\": {\n  \"CAL-1\": {\n    \"kind\": \"calendar\",\n    \"uri\": \"https://cal.example.com/calA\",\n    \"pref\": 1\n  },\n  \"CAL-2\": {\n    \"kind\": \"calendar\",\n    \"uri\": \"https://ftp.example.com/calA.ics\",\n    \"mediaType\": \"text/calendar\"\n  }\n}"
+    },
+    {
+      "figure": 44,
+      "direction": "to-jscontact",
+      "vcard": "FBURL;PREF=1:https://www.example.com/busy/janedoe\nFBURL;MEDIATYPE=text/calendar:https://example.com/busy/project-a.ifb",
+      "jscontact": "\"calendars\": {\n  \"FBURL-1\": {\n    \"kind\": \"freeBusy\",\n    \"uri\": \"https://www.example.com/busy/janedoe\",\n    \"pref\": 1\n  },\n  \"FBURL-2\": {\n    \"kind\": \"freeBusy\",\n    \"uri\": \"https://example.com/busy/project-a.ifb\",\n    \"mediaType\": \"text/calendar\"\n  }\n}"
+    },
+    {
+      "figure": 45,
+      "direction": "to-jscontact",
+      "vcard": "item1.X-FOO;X-BAR=Hello:World!",
+      "jscontact": "\"vCardProps\": [\n  [\"x-foo\", {\n    \"x-bar\": \"Hello\",\n    \"group\": \"item1\"\n  }, \"unknown\", \"World!\"]\n]"
+    },
+    {
+      "figure": 46,
+      "direction": "to-jscontact",
+      "vcard": "EMAIL;X-FOO=Bar:jane_doe@example.com",
+      "jscontact": "\"emails\": {\n  \"email1\": {\n    \"address\": \"jane_doe@example.com\",\n    \"vCardParams\": {\n      \"x-foo\": \"Bar\"\n    }\n  }\n}"
+    },
+    {
+      "figure": 47,
+      "direction": "to-jscontact",
+      "vcard": "IMPP:xmpp:alice@example.com",
+      "jscontact": "\"onlineServices\": {\n  \"os1\": {\n    \"uri\": \"xmpp:alice@example.com\",\n    \"vCardName\": \"impp\"\n  },\n}"
+    },
+    {
+      "figure": 48,
+      "direction": "to-vcard",
+      "jscontact": "\"someUnknownProperty\": true",
+      "vcard": "JSPROP;JSPTR=\"someUnknownProperty\":true"
+    },
+    {
+      "figure": 49,
+      "direction": "to-vcard",
+      "jscontact": "\"example.com:foo\": {\n  \"bar\": 1234\n}",
+      "vcard": "JSPROP;JSPTR=\"example.com:foo\":{\"bar\":1234}"
+    },
+    {
+      "figure": 50,
+      "direction": "to-vcard",
+      "jscontact": "\"phones\": {\n  \"phone1\": {\n    \"number\": \"tel:+33-01-23-45-67\",\n    \"example.com:foo/bar\": \"tux hux\"\n  }\n}",
+      "vcard": "TEL:tel:+33-01-23-45-67\nJSPROP;JSPTR=\"phones/phone1/example.com:foo~1bar\":\n \"tux hux\""
+    },
+    {
+      "figure": 51,
+      "direction": "to-vcard",
+      "jscontact": "\"name\": {\n  \"components\": [\n    { \"kind\": \"given\", \"value\": \"Jane\" },\n    { \"kind\": \"surname\", \"value\": \"Doe\" }\n  ],\n  \"isOrdered\": true\n}",
+      "vcard": "N;JSCOMPS=\";1;0\":Doe;Jane;;;;;;\nFN;DERIVED=TRUE:Jane Doe"
+    },
+    {
+      "figure": 52,
+      "direction": "to-vcard",
+      "jscontact": "\"name\": {\n  \"components\": [\n    { \"kind\": \"given\", \"value\": \"John\" },\n    { \"kind\": \"given2\", \"value\": \"Philip\" },\n    { \"kind\": \"given2\", \"value\": \"Paul\" },\n    { \"kind\": \"surname\", \"value\": \"Stevenson\" },\n    { \"kind\": \"generation\", \"value\": \"Jr.\" },\n    { \"kind\": \"credential\", \"value\": \"M.D.\" }\n  ],\n  \"isOrdered\": true\n}",
+      "vcard": "N;JSCOMPS=\";1;2;2,1;0;6;4,1\":\n Stevenson;John;Philip,Paul;;Jr.,M.D.;;Jr."
+    },
+    {
+      "figure": 53,
+      "direction": "to-vcard",
+      "jscontact": "\"addresses\": {\n  \"a1\": {\n    \"components\": [\n      { \"kind\": \"number\", \"value\": \"54321\" },\n      { \"kind\": \"separator\", \"value\": \" \" },\n      { \"kind\": \"name\", \"value\": \"Oak St\" },\n      { \"kind\": \"locality\", \"value\": \"Reston\" }\n    ],\n    \"defaultSeparator\": \", \",\n    \"isOrdered\": true\n  }\n}",
+      "vcard": "ADR;JSCOMPS=\"s,\\, ;11;s, ;10;3\":\n ;;54321 Oak St;Reston;;;;;;;Oak St;54321;;;;;;"
+    }
+  ]
+}

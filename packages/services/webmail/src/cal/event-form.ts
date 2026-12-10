@@ -1,0 +1,213 @@
+import { formatAddress, invalidAddresses, parseAddresses } from '../compose.ts'
+import { type Repeat, repeatOf, ruleOf } from './recurrence.ts'
+import { DAY_MS, durationMs, formatDuration, localMs, parseDuration, toLocal } from './time.ts'
+import type { Alert, CalendarEvent, Participant } from './types.ts'
+
+/** The event dialog's fields. Dates are `YYYY-MM-DD`, times `HH:MM`, both wall-clock in `timeZone`. */
+export interface EventForm {
+  readonly title: string
+  readonly calendarId: string
+  readonly allDay: boolean
+  readonly startDate: string
+  readonly startTime: string
+  /** All-day events: the last day (inclusive). */
+  readonly endDate: string
+  readonly endTime: string
+  /** IANA zone; empty for floating time. */
+  readonly timeZone: string
+  readonly location: string
+  readonly description: string
+  readonly repeat: Repeat
+  /** Minutes before the start; 0 = at the start. */
+  readonly alerts: readonly number[]
+  /** Addresses, comma separated. */
+  readonly participants: string
+}
+
+/** The alert choices of the dialog, in minutes before the start. */
+export const ALERT_CHOICES: readonly (readonly [number, string])[] = [
+  [0, 'At the start'],
+  [5, '5 minutes before'],
+  [10, '10 minutes before'],
+  [15, '15 minutes before'],
+  [30, '30 minutes before'],
+  [60, '1 hour before'],
+  [120, '2 hours before'],
+  [1440, '1 day before'],
+  [2880, '2 days before'],
+  [10080, '1 week before'],
+]
+
+/** An alert the dialog can show: an offset before the start (RFC 8984 §4.5.2 OffsetTrigger). */
+function alertMinutes(a: Alert): number | null {
+  const t = a.trigger
+  if (t['@type'] !== 'OffsetTrigger' || !('offset' in t) || (t.relativeTo ?? 'start') !== 'start') return null
+  const d = parseDuration(t.offset)
+  const ms = durationMs(d)
+  if (ms > 0 || ms % 60_000 !== 0) return null
+  return -ms / 60_000
+}
+
+/** Local ms of the end of an event (its duration added to its wall-clock start). */
+export function endOf(e: Pick<CalendarEvent, 'start' | 'duration'>): number {
+  return localMs(e.start) + durationMs(parseDuration(e.duration))
+}
+
+const hhmm = (ms: number): string => toLocal(ms).slice(11, 16)
+const date = (ms: number): string => toLocal(ms).slice(0, 10)
+
+/** A new event's form: `start` local ms in `zone`, an hour long (or the one day, all-day). */
+export function newForm(start: number, opts: { calendarId: string; zone: string; allDay?: boolean }): EventForm {
+  const end = start + (opts.allDay ? 0 : 3_600_000)
+  return {
+    title: '',
+    calendarId: opts.calendarId,
+    allDay: opts.allDay ?? false,
+    startDate: date(start),
+    startTime: hhmm(start),
+    endDate: date(end),
+    endTime: hhmm(end),
+    timeZone: opts.zone,
+    location: '',
+    description: '',
+    repeat: repeatOf(null, start),
+    alerts: [],
+    participants: '',
+  }
+}
+
+/** The form of an event (or one occurrence of it: then `e` is the occurrence and `rule` the series'). */
+export function formOf(e: CalendarEvent, zone: string): EventForm {
+  const start = localMs(e.start)
+  const allDay = e.showWithoutTime === true
+  const end = allDay ? Math.max(start, endOf(e) - DAY_MS) : endOf(e)
+  const alerts = Object.values(e.alerts ?? {})
+    .map(alertMinutes)
+    .filter((m) => m !== null)
+    .sort((a, b) => a - b)
+  return {
+    title: e.title ?? '',
+    calendarId: Object.keys(e.calendarIds)[0] ?? '',
+    allDay,
+    startDate: date(start),
+    startTime: hhmm(start),
+    endDate: date(end),
+    endTime: hhmm(end),
+    timeZone: allDay ? zone : (e.timeZone ?? ''),
+    location: Object.values(e.locations ?? {})[0]?.name ?? '',
+    description: e.description ?? '',
+    repeat: repeatOf(e.recurrenceRule, start),
+    alerts: [...new Set(alerts)],
+    participants: Object.values(e.participants ?? {})
+      .filter((p) => p.email ?? p.calendarAddress)
+      .map((p) => formatAddress({ name: p.name ?? null, email: participantEmail(p) }))
+      .join(', '),
+  }
+}
+
+/** A participant's address: `email`, else the `mailto:` calendar address. */
+export function participantEmail(p: Participant): string {
+  return p.email ?? (p.calendarAddress ?? '').replace(/^mailto:/i, '')
+}
+
+export function formStart(f: EventForm): number {
+  return localMs(f.allDay ? f.startDate : `${f.startDate}T${f.startTime}`)
+}
+
+export function formEnd(f: EventForm): number {
+  return f.allDay ? localMs(f.endDate) + DAY_MS : localMs(`${f.endDate}T${f.endTime}`)
+}
+
+/** What is wrong with the form, for the dialog; empty when it can be saved. */
+export function formErrors(f: EventForm): string[] {
+  const errors: string[] = []
+  const start = formStart(f)
+  const end = formEnd(f)
+  if (Number.isNaN(start) || Number.isNaN(end)) errors.push('Enter a start and an end')
+  else if (end < start || (end === start && f.allDay)) errors.push('The event must end after it starts')
+  if (f.calendarId === '') errors.push('Choose a calendar')
+  const bad = invalidAddresses(f.participants)
+  if (bad.length) errors.push(`Not an email address: ${bad.join(', ')}`)
+  return errors
+}
+
+/**
+ * The JSCalendar properties the form sets, ready for CalendarEvent/set. `before` (the event being edited) keeps
+ * what the form cannot show: alerts it has no choice for, a participant's status and other properties, the
+ * location's id.
+ */
+export function eventProps(f: EventForm, before?: CalendarEvent): Record<string, unknown> {
+  const start = formStart(f)
+  const end = formEnd(f)
+  const alerts: Record<string, Alert> = {}
+  const covered = new Set<number>()
+  for (const [id, a] of Object.entries(before?.alerts ?? {})) {
+    const m = alertMinutes(a)
+    if (m !== null && (!f.alerts.includes(m) || covered.has(m))) continue
+    alerts[id] = a
+    if (m !== null) covered.add(m)
+  }
+  for (const m of f.alerts)
+    if (!covered.has(m))
+      alerts[`m${m}`] = {
+        '@type': 'Alert',
+        trigger: { '@type': 'OffsetTrigger', offset: formatDuration(-m * 60_000), relativeTo: 'start' },
+        action: 'display',
+      }
+  const known = new Map(
+    Object.entries(before?.participants ?? {}).map(([id, p]) => [participantEmail(p).toLowerCase(), [id, p] as const]),
+  )
+  const participants: Record<string, Participant> = Object.fromEntries(
+    Object.entries(before?.participants ?? {}).filter(([, p]) => participantEmail(p) === ''),
+  )
+  parseAddresses(f.participants).forEach((a, i) => {
+    const [id, p] = known.get(a.email.toLowerCase()) ?? [`p${i + 1}`, undefined]
+    participants[id] =
+      p === undefined
+        ? {
+            '@type': 'Participant',
+            kind: 'individual',
+            role: 'required',
+            participationStatus: 'needs-action',
+            expectReply: true,
+            ...(a.name ? { name: a.name } : {}),
+            email: a.email,
+            calendarAddress: `mailto:${a.email}`,
+          }
+        : { ...p, ...(a.name ? { name: a.name } : {}) }
+  })
+  const locationId = Object.keys(before?.locations ?? {})[0] ?? 'l1'
+  return {
+    calendarIds: { [f.calendarId]: true },
+    title: f.title.trim(),
+    description: f.description,
+    showWithoutTime: f.allDay,
+    start: toLocal(start),
+    timeZone: f.allDay || f.timeZone === '' ? null : f.timeZone,
+    duration: formatDuration(end - start),
+    locations: f.location.trim() ? { [locationId]: { '@type': 'Location', name: f.location.trim() } } : null,
+    recurrenceRule: ruleOf(f.repeat, start),
+    alerts: Object.keys(alerts).length ? alerts : null,
+    participants: Object.keys(participants).length ? participants : null,
+  }
+}
+
+/** JSON with sorted keys; an absent value, `null`, `''`, `false` and `{}` read alike (the JSCalendar defaults). */
+export function canonical(v: unknown): string {
+  if (v === undefined || v === null || v === '' || v === false) return 'null'
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
+  if (typeof v !== 'object') return JSON.stringify(v)
+  const keys = Object.keys(v)
+    .filter((k) => canonical((v as Record<string, unknown>)[k]) !== 'null')
+    .sort()
+  if (keys.length === 0) return 'null'
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`
+}
+
+/** A /set patch (RFC 8620 §5.3) of the top-level properties that differ; a missing value is null. */
+export function diff(before: object, after: object): Record<string, unknown> {
+  const patch: Record<string, unknown> = {}
+  const old = before as Readonly<Record<string, unknown>>
+  for (const [k, v] of Object.entries(after)) if (canonical(old[k]) !== canonical(v)) patch[k] = v ?? null
+  return patch
+}

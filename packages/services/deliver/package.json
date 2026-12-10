@@ -1,0 +1,43 @@
+{
+  "name": "@haraka/deliver",
+  "version": "4.0.0-dev.0",
+  "description": "Local delivery step: resolve, sieve, classify, store",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/services/deliver"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/core": "*",
+    "@haraka/imap": "*",
+    "@haraka/message-index": "*",
+    "@haraka/queue": "*",
+    "@haraka/smtp": "*",
+    "@haraka/store": "*",
+    "@haraka/wire": "*"
+  },
+  "devDependencies": {
+    "@haraka/testing": "*"
+  },
+  "files": [
+    "dist"
+  ]
+}

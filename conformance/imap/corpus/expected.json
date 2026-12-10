@@ -1,0 +1,332 @@
+{
+  "$comment": "RFC examples that do not parse or round-trip, by category. Each category's reason is in `categories`; every listed entry must still fail, so the list cannot rot.",
+  "categories": {
+    "sasl": "SASL exchange line (base64 response, `*` cancel), not a command: the framer delivers it in authenticate mode (RFC 9051 \u00a76.2.2)",
+    "idle": "IDLE `DONE`, not a command: the framer reports it as idle-done (RFC 2177, RFC 9051 \u00a76.3.13)",
+    "placeholder": "the RFC elides part of the example (`...`, `[...]`, `<M>`, prose); not valid wire syntax",
+    "prose": "the RFC prints prose inside an example line",
+    "wrapped": "the RFC wraps a base64 token across lines; the original line break position is unknowable",
+    "rejected": "the RFC shows this command being rejected or unsupported; we answer BAD too",
+    "erratum": "the RFC example violates its own ABNF (double space, missing space, BADCHARSET without parentheses, a space after `(`, indented literal content)",
+    "later": "Later-tier syntax not implemented yet (08 \u00a72): NOTIFY, MULTISEARCH, UIDONLY's UIDFETCH response, MESSAGELIMIT's UIDAFTER",
+    "type-gap": "extension data the typed Response does not carry (LIST tagged extensions, NAMESPACE extensions); documented gap",
+    "foreign": "not IMAP: an SMTP line or a made-up extension response (XPIG-LATIN)"
+  },
+  "entries": {
+    "rfc2177:129": {
+      "category": "idle"
+    },
+    "rfc2177:141": {
+      "category": "placeholder"
+    },
+    "rfc2177:144": {
+      "category": "idle"
+    },
+    "rfc2342:221": {
+      "category": "erratum"
+    },
+    "rfc2342:262": {
+      "category": "type-gap"
+    },
+    "rfc3501:1634": {
+      "category": "sasl"
+    },
+    "rfc3501:3208": {
+      "category": "placeholder"
+    },
+    "rfc3501:3209": {
+      "category": "placeholder"
+    },
+    "rfc3501:3210": {
+      "category": "placeholder"
+    },
+    "rfc3501:3450": {
+      "category": "foreign"
+    },
+    "rfc4314:809": {
+      "category": "erratum"
+    },
+    "rfc4314:817": {
+      "category": "placeholder"
+    },
+    "rfc4466:182": {
+      "category": "rejected"
+    },
+    "rfc4466:191": {
+      "category": "rejected"
+    },
+    "rfc4466:202": {
+      "category": "rejected"
+    },
+    "rfc4959:155": {
+      "category": "prose"
+    },
+    "rfc4959:159": {
+      "category": "sasl"
+    },
+    "rfc4959:191": {
+      "category": "prose"
+    },
+    "rfc5182:205": {
+      "category": "placeholder"
+    },
+    "rfc5182:217": {
+      "category": "placeholder"
+    },
+    "rfc5182:296": {
+      "category": "erratum"
+    },
+    "rfc5267:356": {
+      "category": "rejected"
+    },
+    "rfc5267:380": {
+      "category": "rejected"
+    },
+    "rfc5267:477": {
+      "category": "type-gap"
+    },
+    "rfc5465:366": {
+      "category": "placeholder"
+    },
+    "rfc5465:369": {
+      "category": "later"
+    },
+    "rfc5465:870": {
+      "category": "later"
+    },
+    "rfc5465:872": {
+      "category": "later"
+    },
+    "rfc5465:873": {
+      "category": "placeholder"
+    },
+    "rfc5465:875": {
+      "category": "later"
+    },
+    "rfc5530:134": {
+      "category": "placeholder"
+    },
+    "rfc5530:138": {
+      "category": "placeholder"
+    },
+    "rfc5530:242": {
+      "category": "placeholder"
+    },
+    "rfc5530:245": {
+      "category": "placeholder"
+    },
+    "rfc5819:141": {
+      "category": "erratum"
+    },
+    "rfc5819:150": {
+      "category": "erratum"
+    },
+    "rfc5819:152": {
+      "category": "erratum"
+    },
+    "rfc7162:694": {
+      "category": "placeholder"
+    },
+    "rfc7162:742": {
+      "category": "placeholder"
+    },
+    "rfc7162:758": {
+      "category": "placeholder"
+    },
+    "rfc7162:779": {
+      "category": "placeholder"
+    },
+    "rfc7162:962": {
+      "category": "placeholder"
+    },
+    "rfc7162:2432": {
+      "category": "placeholder"
+    },
+    "rfc7377:197": {
+      "category": "later"
+    },
+    "rfc7377:201": {
+      "category": "later"
+    },
+    "rfc7628:653": {
+      "category": "wrapped"
+    },
+    "rfc7628:692": {
+      "category": "placeholder"
+    },
+    "rfc7628:716": {
+      "category": "wrapped"
+    },
+    "rfc7628:760": {
+      "category": "wrapped"
+    },
+    "rfc7628:766": {
+      "category": "sasl"
+    },
+    "rfc7628:800": {
+      "category": "wrapped"
+    },
+    "rfc7628:806": {
+      "category": "sasl"
+    },
+    "rfc7889:198": {
+      "category": "erratum"
+    },
+    "rfc8474:218": {
+      "category": "placeholder"
+    },
+    "rfc8474:440": {
+      "category": "placeholder"
+    },
+    "rfc8970:300": {
+      "category": "placeholder"
+    },
+    "rfc8970:302": {
+      "category": "placeholder"
+    },
+    "rfc8970:304": {
+      "category": "placeholder"
+    },
+    "rfc8970:306": {
+      "category": "placeholder"
+    },
+    "rfc9051:1526": {
+      "category": "sasl"
+    },
+    "rfc9051:1576": {
+      "category": "sasl"
+    },
+    "rfc9051:3078": {
+      "category": "erratum"
+    },
+    "rfc9051:3089": {
+      "category": "erratum"
+    },
+    "rfc9051:3169": {
+      "category": "erratum"
+    },
+    "rfc9051:3209": {
+      "category": "type-gap"
+    },
+    "rfc9051:3603": {
+      "category": "idle"
+    },
+    "rfc9051:3615": {
+      "category": "placeholder"
+    },
+    "rfc9051:3618": {
+      "category": "idle"
+    },
+    "rfc9051:4166": {
+      "category": "placeholder"
+    },
+    "rfc9051:4179": {
+      "category": "placeholder"
+    },
+    "rfc9051:4227": {
+      "category": "erratum"
+    },
+    "rfc9051:4466": {
+      "category": "placeholder"
+    },
+    "rfc9051:4467": {
+      "category": "placeholder"
+    },
+    "rfc9051:4468": {
+      "category": "placeholder"
+    },
+    "rfc9051:4724": {
+      "category": "placeholder"
+    },
+    "rfc9051:4867": {
+      "category": "foreign"
+    },
+    "rfc9051:5002": {
+      "category": "placeholder"
+    },
+    "rfc9051:5006": {
+      "category": "placeholder"
+    },
+    "rfc9051:5036": {
+      "category": "placeholder"
+    },
+    "rfc9051:5039": {
+      "category": "placeholder"
+    },
+    "rfc9051:5688": {
+      "category": "type-gap"
+    },
+    "rfc9051:5690": {
+      "category": "type-gap"
+    },
+    "rfc9051:6233": {
+      "category": "erratum"
+    },
+    "rfc9051:6248": {
+      "category": "erratum"
+    },
+    "rfc9585:158": {
+      "category": "placeholder"
+    },
+    "rfc9585:167": {
+      "category": "placeholder"
+    },
+    "rfc9586:192": {
+      "category": "placeholder"
+    },
+    "rfc9586:194": {
+      "category": "later"
+    },
+    "rfc9586:195": {
+      "category": "later"
+    },
+    "rfc9586:196": {
+      "category": "later"
+    },
+    "rfc9586:200": {
+      "category": "later"
+    },
+    "rfc9586:201": {
+      "category": "later"
+    },
+    "rfc9586:202": {
+      "category": "later"
+    },
+    "rfc9586:203": {
+      "category": "later"
+    },
+    "rfc9586:204": {
+      "category": "placeholder"
+    },
+    "rfc9698:165": {
+      "category": "placeholder"
+    },
+    "rfc9738:189": {
+      "category": "placeholder"
+    },
+    "rfc9738:217": {
+      "category": "placeholder"
+    },
+    "rfc9738:237": {
+      "category": "placeholder"
+    },
+    "rfc9738:255": {
+      "category": "placeholder"
+    },
+    "rfc9738:267": {
+      "category": "placeholder"
+    },
+    "rfc9738:292": {
+      "category": "placeholder"
+    },
+    "rfc9738:336": {
+      "category": "later"
+    },
+    "rfc9738:337": {
+      "category": "placeholder"
+    },
+    "rfc10022:682": {
+      "category": "placeholder"
+    }
+  }
+}
