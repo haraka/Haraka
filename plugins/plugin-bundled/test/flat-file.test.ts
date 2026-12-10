@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
-import { createServer, type Server } from 'haraka'
+import { createServer, definePlugin, type Server } from 'haraka'
 import { Client, recordSink } from '../../../packages/kernel/haraka/test/support.ts'
 import { flatFileDirectory, flatFileSchema } from '../src/index.ts'
 
@@ -14,6 +14,11 @@ let server: Server
 let port: number
 const fixtures = path.join(import.meta.dirname, '..', '..', '..', 'test', 'fixtures', 'tls')
 const b64 = (s: string) => Buffer.from(s).toString('base64')
+const authResults: string[][] = []
+const capture = definePlugin({
+  name: 'capture',
+  hooks: { data_post: (ctx) => void authResults.push([...ctx.txn.headers.get('Authentication-Results')]) },
+})
 
 before(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-x-parity-auth-'))
@@ -24,12 +29,16 @@ before(async () => {
     'http.ini': '[main]\nenabled=false\n',
     'tls.ini': `[main]\nkey=${path.join(fixtures, 'key.pem')}\ncert=${path.join(fixtures, 'cert.pem')}\n`,
     'smtp.ini': '[main]\nnodes=0\nhost_list=example.com\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=starttls\n',
-    plugins: 'auth/flat_file\nprevent_credential_leaks\n',
+    plugins: 'auth/flat_file\nprevent_credential_leaks\ncapture\n',
     'auth_flat_file.ini':
       '[core]\nmethods=PLAIN,LOGIN,CRAM-MD5,DIGEST-MD5\n\n[users]\nalice@example.com=Tr0ub4dor\nbob=hunter2\n',
   }
   for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(cfg, f), t)
-  server = await createServer({ config: { dir: cfg, watch: false }, log: { sinks: [recordSink()] } })
+  server = await createServer({
+    config: { dir: cfg, watch: false },
+    plugins: [capture],
+    log: { sinks: [recordSink()] },
+  })
   port = (await server.listen())[0]?.info.port ?? 0
 })
 after(async () => {
@@ -95,6 +104,33 @@ describe('auth/flat_file', () => {
     await b.send(`AUTH PLAIN ${b64('\0bob\0hunter2')}`)
     assert.match(await b.send('MAIL FROM:<any@where.test>'), /^250 /)
     b.close()
+  })
+
+  it('GHSA-xf4w-8v5p-24pc: an Object.prototype member is no account, whatever its known password', async () => {
+    for (const user of ['__proto__', 'constructor', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'toString']) {
+      const known = String(({} as Record<string, unknown>)[user])
+      const c = await secured()
+      const challenge = Buffer.from((await c.send('AUTH CRAM-MD5')).slice(4), 'base64')
+      const digest = createHmac('md5', known).update(challenge).digest('hex')
+      assert.equal(await c.send(b64(`${user} ${digest}`)), '535 5.7.8 Authentication failed', user)
+      assert.equal(await c.send(`AUTH PLAIN ${b64(`\0${user}\0${known}`)}`), '535 5.7.8 Authentication failed', user)
+      c.close()
+    }
+  })
+
+  it('GHSA-m346-w4v7-3x26: a failed AUTH username adds no Authentication-Results clause', async () => {
+    const forged = 'x; dkim=pass header.d=bank.example; spf=pass smtp.mailfrom=bank.example; dmarc=pass'
+    const c = await secured()
+    assert.equal(await c.send(`AUTH PLAIN ${b64(`\0${forged}\0anything`)}`), '535 5.7.8 Authentication failed')
+    await c.send('MAIL FROM:<ceo@bank.example>')
+    assert.match(await c.send('RCPT TO:<alice@example.com>'), /^250 /)
+    assert.match(await c.send('DATA'), /^354 /)
+    authResults.length = 0
+    c.write('From: ceo@bank.example\r\nSubject: wire\r\n\r\npay\r\n.\r\n')
+    await c.read()
+    c.close()
+    assert.equal(authResults.length, 1)
+    assert.doesNotMatch(authResults.join('\n'), /=pass/)
   })
 })
 
