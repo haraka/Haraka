@@ -24,7 +24,9 @@ engine. Sockets come from `@haraka/wire`.
   SIZE, 8BITMIME, SMTPUTF8, DSN and REQUIRETLS only where the peer offers them.
 - The v3.4.2 reply matrix as data (`legacyReplyTable`, `legacyReply`), including its oddities (DENYSOFT 421/450/451,
   LOOP, pop-recipient, HOOK_NEXT), and the native `phaseDefaults`.
-- XCLIENT attribute parsing (`parseXclient`, Postfix attributes, xtext).
+- HELO/EHLO/LHLO take a host name or address (`isHostOrAddress`), else 501.
+- XCLIENT attribute parsing (`parseXclient`, Postfix attributes, xtext); a NAME or HELO that is not a host name or
+  address is dropped.
 
 ## Public API
 
@@ -36,7 +38,7 @@ engine. Sockets come from `@haraka/wire`.
 - `createExtensionRegistry`, `advertise`, and the extensions `pipelining`, `enhancedStatusCodes`, `chunking`,
   `binaryMime`, `eightBitMime`, `smtpUtf8`, `size(max)`, `starttls`, `auth(mechanisms)`, `dsn`, `requireTls`,
   `limits(values)`, `deliverBy(min)`, `mtPriority`.
-- `parseCommand`, `parseParams`, `splitPath`, `redact`; DSN helpers `mailDsn`, `recipientDsn`, `parseNotify`,
+- `parseCommand`, `parseParams`, `splitPath`, `redact`, `isHostOrAddress`; DSN helpers `mailDsn`, `recipientDsn`, `parseNotify`,
   `parseOrcpt`, `parseRet`, `parseEnvid`, `encodeXtext`, `decodeXtext`.
 - `formatReply`, `decorate`, `legacyReplyTable`, `legacyReply`, `phaseDefaults`, `parseXclient`.
 - Hook types: `SmtpHooks<B>` (every v3 session hook plus `tls_cert`, `auth`, `rcpt_rewrite`, `body_filter`),

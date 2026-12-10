@@ -44,8 +44,8 @@ without the server. `haraka` depends on `@haraka/core`, `smtp`, `wire`, `queue`,
 `mailauth`, `rspamd`, `clamav`, `ban`, `external`, `queue-sqlite` with `blob-fs` (`queue.ini store = sqlite`), and
 `queue-postgres` with `blob-s3` and `shaping-cluster` with `redis` (`store = postgres`, `[shaping] backend = postgres` or
 `redis`); every other
-package is the suite's. `@haraka/v3-test-fixtures` is the `haraka-test-fixtures` API on the v4 compat layer; a v3
-plugin's suite installs it under that name as an npm alias. All share one version number with `haraka`. v4 uses the
+package is the suite's. `@haraka/v3-test-fixtures` is the `@haraka/test-fixtures` 2 API on the v4 compat layer; a v3
+plugin's suite installs it under that name (or `haraka-test-fixtures`) as an npm alias. All share one version number with `haraka`. v4 uses the
 existing `@haraka/*` 2.x libraries (`@haraka/results`, `@haraka/notes`, `@haraka/net-utils`, …) and publishes none of
 their names. None of the new names is taken on npm.
 

@@ -28,6 +28,7 @@ import { Address as EmailAddress } from '@haraka/email-address'
 import {
   advertise,
   type ExtensionRegistry,
+  isHostOrAddress,
   parseXclient,
   type QueueReceipt,
   type RespondHook,
@@ -293,7 +294,7 @@ export class SessionDriver implements CompatHost {
       this.#record('lookup_rdns', rdns.decision, rdns.decidedBy, m.reply)
       return this.#bannerReply(m.reply as Reply, m.close)
     }
-    s.remote.host = typeof rdns.value === 'string' ? rdns.value : await this.#reverse()
+    s.remote.host = this.#rdnsHost(typeof rdns.value === 'string' ? rdns.value : await this.#reverse())
     s.remote.info ??= s.remote.host
     const out = await kernel.decide('connect', s)
     const m = mapReply('connect', out.decision)
@@ -324,6 +325,13 @@ export class SessionDriver implements CompatHost {
     if (reply.code !== 421 && !close) this.#loop = reply
     this.#conn.submit({ type: 'banner', reply })
     if (close) this.#close('refused at connect')
+  }
+
+  /** A PTR record or a lookup_rdns plugin may name anything, and the name reaches the Received field. */
+  #rdnsHost(name: string): string {
+    if (isHostOrAddress(name)) return name
+    this.#log.warn(`ignoring invalid rDNS name: ${JSON.stringify(name)}`)
+    return 'Unknown'
   }
 
   async #reverse(): Promise<string> {
@@ -1137,14 +1145,6 @@ export class SessionDriver implements CompatHost {
       cipher: { name: tls.cipher, version: tls.version, standardName: tls.cipher },
     }
     s.state.hello = { verb: null, host: null }
-    // RFC 3207 §4.2: what AUTH granted before TLS is discarded with it; relaying from other sources (a v3 relay ACL) stays
-    if (s.auth !== null) {
-      s.setRelaying(false)
-      delete s.notes.legacy.auth_user
-      delete s.notes.legacy.auth_method
-      this.#submitter = null
-    }
-    s.auth = null
     return this.#resetTransaction()
   }
 

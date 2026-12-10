@@ -182,6 +182,33 @@ describe('outbound client certificate (v3 tls.ini [outbound] key, cert)', () => 
     await h.close()
   })
 
+  // v3 #3675: a client certificate never turns off the check of the server's
+  it('still verifies the MX certificate under tls=verify', async () => {
+    const self = await sink({ tls: selfSigned })
+    const trusted = await sink({ tls: { key: testCerts.key, cert: testCerts.cert } })
+    const zone = {
+      ...twoMx,
+      'two.test': {
+        MX: [
+          { exchange: 'mx1.two.test', priority: 1 },
+          { exchange: 'mx.example.test', priority: 2 },
+        ],
+      },
+      'mx.example.test': { A: ['127.0.0.1'] },
+    }
+    const h = harness({
+      zone,
+      ports: { 'mx1.two.test': self.port, 'mx.example.test': trusted.port },
+      settings: { tls: { ...required, mode: 'verify' } },
+      clientCert: { key: testCerts.selfKey, cert: testCerts.selfCert },
+    })
+    await enqueue(h.store, { to: ['a@two.test'] })
+    h.runner.start()
+    await waitFor(() => trusted.messages.length === 1, 'delivered to the verified MX')
+    assert.equal(self.messages.length, 0)
+    await h.close()
+  })
+
   it('presents none without one', async () => {
     const s = await sink({
       tls: { key: testCerts.key, cert: testCerts.cert },

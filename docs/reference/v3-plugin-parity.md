@@ -34,7 +34,7 @@ in the OS temp dir), `plugins/plugin-bundled/test/*.test.ts` (native ports, also
 | `toobusy` | native `toobusy` | bundled.test.ts: 421 while the event loop lags past `toobusy.maxlag`. v3's toobusy-js is WTFPL |
 | `xclient` | native: built in | bundled.test.ts: XCLIENT from hosts in `config/xclient.hosts` or smtp.ini `[xclient] hosts` |
 | `auth/auth_base` | native: `@haraka/auth` | v4 handles AUTH in the session through the SASL service; v3 auth plugins load but are never asked |
-| `auth/flat_file` | native `auth/flat_file` | flat-file.test.ts: `[users]` log in with the `[core] methods` (PLAIN, LOGIN after TLS; CRAM-MD5), `constrain_sender`. Provides the SASL service, so it replaces `@haraka/auth` logins on that server |
+| `auth/flat_file` | native `auth/flat_file` | flat-file.test.ts: `[users]` log in with the `[core] methods` (PLAIN, LOGIN, CRAM-MD5; after TLS), `constrain_sender`. Provides the SASL service, so it replaces `@haraka/auth` logins on that server |
 | `auth/auth_proxy` | native `auth/auth_proxy` | auth-proxy.test.ts: `user@domain` checked by AUTH against the hosts `auth_proxy.ini [domains]` lists, next host on a connection failure, the local part after a refusal of the full name |
 | `auth/auth_bridge` | native `auth/auth_bridge` | auth-proxy.test.ts: every login checked by AUTH against `smtp_bridge.ini` host:port |
 | `auth/auth_vpopmaild` | native `auth/auth_vpopmaild` | vpopmaild.test.ts against a stand-in vpopmaild: `slogin`, `[main]` and per-domain sections, `constrain_sender`. CRAM-MD5 through the `sysadmin` account is not ported |

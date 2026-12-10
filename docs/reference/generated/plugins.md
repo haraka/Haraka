@@ -49,7 +49,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/legacy`](../../../packages/kernel/legacy/README.md) | mta | Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction |
 | [`haraka-suite`](../../../packages/kernel/suite/README.md) | suite | Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI |
 | [`@haraka/testing`](../../../packages/kernel/testing/README.md) | library | Test kit built on the real core |
-| [`@haraka/v3-test-fixtures`](../../../packages/kernel/v3-test-fixtures/README.md) | library | The haraka-test-fixtures API on the v4 compat layer, for v3 plugin suites |
+| [`@haraka/v3-test-fixtures`](../../../packages/kernel/v3-test-fixtures/README.md) | library | The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites |
 | [`@haraka/otel`](../../../packages/observability/otel/README.md) | suite | OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP |
 | [`@haraka/dav`](../../../packages/protocols/dav/README.md) | suite | CalDAV and CardDAV: WebDAV over the groupware store, mounted at /dav/ on the shared HTTP listener |
 | [`@haraka/imap`](../../../packages/protocols/imap/README.md) | suite | Sans-IO IMAP engine: framer, parser, encoder, session |

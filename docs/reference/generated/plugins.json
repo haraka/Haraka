@@ -494,7 +494,7 @@
     {
       "name": "@haraka/v3-test-fixtures",
       "path": "packages/kernel/v3-test-fixtures",
-      "description": "The haraka-test-fixtures API on the v4 compat layer, for v3 plugin suites",
+      "description": "The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites",
       "scope": "library"
     },
     {

@@ -57,6 +57,13 @@ describe('DSNs to unverified senders (backscatter)', () => {
     assert.match(dsns[0]?.body.toString() ?? '', /Content-Type: message\/rfc822/)
   })
 
+  it('a DSN returning 8-bit content goes BODY=8BITMIME; a 7-bit one without BODY', async () => {
+    const mail = { to: ['bad@example.test'], notes: note(true), remoteIp: '192.0.2.1', dsn: { ret: 'FULL' as const } }
+    const eightBit = await run({ ...mail, mailParams: { BODY: '8BITMIME' }, body: 'Subject: x\r\n\r\nGrüße\r\n' })
+    assert.equal(eightBit.dsns[0]?.mailParams.BODY, '8BITMIME')
+    assert.equal((await run(mail)).dsns[0]?.mailParams.BODY, undefined)
+  })
+
   it('unverified = send sends failure DSNs, headers only even for RET=FULL', async () => {
     const { dsns } = await run(
       { to: ['bad@example.test'], notes: note(false), remoteIp: '192.0.2.1', dsn: { ret: 'FULL' } },

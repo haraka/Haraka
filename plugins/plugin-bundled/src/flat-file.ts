@@ -84,8 +84,8 @@ export function flatFileDirectory(users: () => ReadonlyMap<string, string>): Dir
 
 /**
  * Native `auth/flat_file`: the users of auth_flat_file.ini log in over SMTP AUTH as in v3 (PLAIN, LOGIN, CRAM-MD5 as
- * `[core] methods` lists them; others are ignored), through a SASL service this plugin provides. Users load at boot. As everywhere in v4, PLAIN and LOGIN are
- * offered only after TLS. `constrain_sender` refuses a MAIL FROM whose organizational domain differs from the login's.
+ * `[core] methods` lists them; others are ignored), through a SASL service this plugin provides. Users load at boot. As everywhere in v4, SMTP AUTH is offered
+ * only after TLS. `constrain_sender` refuses a MAIL FROM whose organizational domain differs from the login's.
  */
 export function flatFilePlugin() {
   return definePlugin<FlatFileConfig>({

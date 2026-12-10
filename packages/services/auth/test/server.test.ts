@@ -3,14 +3,18 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import tls from 'node:tls'
 import { after, before, test } from 'node:test'
 import type { LogRecord, Server } from 'haraka'
 import { createServer } from 'haraka-suite'
+import { waitFor } from '@haraka/testing'
 import { scramClient } from './support.ts'
 
 // The auth service composed by the real server (library mode): SMTP AUTH over the shared SASL service, and the
 // HTTP mounts on the shared listener.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-auth-server-'))
+const pem = (name: string) =>
+  fs.readFileSync(path.join(import.meta.dirname, '..', '..', '..', '..', 'test', 'fixtures', 'tls', name), 'utf8')
 const records: LogRecord[] = []
 let server: Server
 
@@ -19,11 +23,18 @@ before(async () => {
   fs.writeFileSync(accounts, JSON.stringify({ accounts: [{ login: 'alice@suite.test', password: 'alice-password' }] }))
   server = await createServer({
     config: {
-      services: ['@haraka/auth', 'smtp'],
+      services: ['@haraka/auth', 'store', 'smtp', '@haraka/imap', '@haraka/pop3'],
       ban: { main: { allowlist: ['192.0.2.0/24'] } },
       me: 'mail.suite.test',
-      smtp: { 'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'optional' } },
+      tls: { main: { key: pem('key.pem'), cert: pem('cert.pem') } },
+      smtp: {
+        'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'optional' },
+        'listener:submissions': { host: '127.0.0.1', port: 0, tls: 'implicit', auth: 'optional' },
+      },
       http: { main: { host: '127.0.0.1', port: 0 } },
+      store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
+      imap: { listener: { imap: '127.0.0.1:0' } },
+      pop3: { listener: { pop3: '127.0.0.1:0' } },
       auth: {
         main: { scrypt_cost: 10, scram_iterations: 4096 },
         directory: { path: path.join(tmp, 'directory.sqlite') },
@@ -39,8 +50,10 @@ after(async () => {
   fs.rmSync(tmp, { recursive: true, force: true })
 })
 
-function smtp(port: number) {
-  const s = net.connect(port, '127.0.0.1')
+function smtp(port: number, secure = false) {
+  const s = secure
+    ? tls.connect({ port, host: '127.0.0.1', rejectUnauthorized: false })
+    : net.connect(port, '127.0.0.1')
   let buf = ''
   const reply = () =>
     new Promise<string>((resolve) => {
@@ -62,13 +75,19 @@ function smtp(port: number) {
   return { send: (line: string) => s.write(`${line}\r\n`), reply, close: () => s.destroy() }
 }
 
-test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; PLAIN is not offered without TLS', async () => {
-  const port = server.listeners.find((l) => l.name === 'submission')?.port as number
-  const c = smtp(port)
+// v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so SMTP AUTH of any mechanism happens inside TLS
+test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; no AUTH without TLS', async () => {
+  const port = (name: string) => server.listeners.find((l) => l.name === name)?.port as number
+  const plain = smtp(port('submission'))
+  await plain.reply()
+  plain.send('EHLO client.test')
+  assert.doesNotMatch(await plain.reply(), /AUTH/)
+  plain.close()
+  const c = smtp(port('submissions'), true)
   await c.reply()
   c.send('EHLO client.test')
   const ehlo = await c.reply()
-  assert.match(ehlo, /AUTH SCRAM-SHA-256$/m)
+  assert.match(ehlo, /AUTH SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN$/m)
   const client = scramClient('alice@suite.test', 'alice-password')
   c.send(`AUTH SCRAM-SHA-256 ${Buffer.from(client.first).toString('base64')}`)
   const first = await c.reply()
@@ -84,6 +103,47 @@ test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; PLAIN is not offe
   c.send('QUIT')
   await c.reply()
   c.close()
+})
+
+/** Writes each chunk after the previous answer matched; returns every answer. */
+async function converse(listener: string, steps: [chunk: string | null, until: RegExp][]): Promise<string[]> {
+  const port = server.listeners.find((l) => l.name === listener)?.port as number
+  const socket = net.connect(port, '127.0.0.1')
+  let buf = ''
+  socket.on('data', (d) => {
+    buf += d
+  })
+  const answers: string[] = []
+  try {
+    for (const [chunk, until] of steps) {
+      if (chunk !== null) socket.write(chunk)
+      await waitFor(() => until.test(buf), `${until} from ${listener}`)
+      answers.push(buf)
+      buf = ''
+    }
+    return answers
+  } finally {
+    socket.destroy()
+  }
+}
+
+// v3 #3718 for IMAP and POP3: no mechanism before TLS, unless auth.ini plaintext_without_tls
+test('IMAP and POP3 offer no authentication before TLS', async () => {
+  const [greeting, refused] = await converse('imap', [
+    [null, /^\* OK .*\r\n/],
+    ['A1 AUTHENTICATE SCRAM-SHA-256\r\n', /^(A1 |\+).*\r\n/m],
+  ])
+  assert.doesNotMatch(greeting as string, /AUTH=/)
+  assert.match(greeting as string, /STARTTLS.* LOGINDISABLED/)
+  assert.match(refused as string, /^A1 NO /m)
+  const [, capa, auth] = await converse('pop3', [
+    [null, /^\+OK .*\r\n/],
+    ['CAPA\r\n', /^\.\r\n/m],
+    ['AUTH SCRAM-SHA-256\r\n', /^(-ERR|\+).*\r\n/m],
+  ])
+  assert.doesNotMatch(capa as string, /^(SASL|USER)/m)
+  assert.match(capa as string, /^STLS\r$/m)
+  assert.match(auth as string, /^-ERR /)
 })
 
 test('HTTP: /auth/token, then the admin API as the bootstrap operator', async () => {

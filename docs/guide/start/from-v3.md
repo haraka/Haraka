@@ -16,7 +16,7 @@ not checked. Run it beside v3 before you move traffic.
 ## What stays the same
 
 - v3 plugins, your own and npm `haraka-plugin-*` packages, run unchanged. So do their test suites, on v4's drop-in
-  `haraka-test-fixtures` ([testing README](../../../packages/kernel/testing/README.md)).
+  `@haraka/test-fixtures` (or `haraka-test-fixtures`) ([testing README](../../../packages/kernel/testing/README.md)).
 - The config files and their keys. v4 reads each v3 key it replaces (`smtp.ini listen`, `connection.ini`,
   `outbound.ini`, `tls.ini`, …).
 - The queue directory, delivered in place, and the CLI flags `-l`, `-o`, `-t`, `--qlist`, `--qstat`, `--qunstick`.

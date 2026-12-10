@@ -145,7 +145,8 @@ export async function queueDsn(
     traceId: item.traceId,
     tenant: item.tenant,
     mailFrom: mail.mailFrom,
-    mailParams: {},
+    // the returned message (or its raw UTF-8 headers) can be 8-bit; the text part never is
+    mailParams: ready.message.some((b) => b > 0x7f) ? { BODY: '8BITMIME' } : {},
     rcpts: [
       {
         address: item.mailFrom,

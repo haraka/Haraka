@@ -32,7 +32,7 @@ STARTTLS) and `imaps` (993, implicit TLS); sockets come from `@haraka/wire`.
   READ-ONLY and PERMANENTFLAGS from the rights; per-user \Seen, subscriptions and /private metadata; a revoked
   selected mailbox answers `NO [NOPERM]`; IDLE, NOTIFY and MULTISEARCH reach shared mailboxes; quota roots of the owner.
 - Limits: line, literal, literals per command, nesting, ranges, SEARCH keys, APPENDLIMIT, sessions per IP and per
-  account, three auth failures per connection, LOGINDISABLED before TLS.
+  account, three auth failures per connection, LOGINDISABLED and no `AUTH=` before TLS.
 - A banned IP gets `* BYE` at connect; SASL records failures.
 - Hooks through the kernel: `imap_connect`, `imap_auth`, `imap_capabilities`, `imap_command` (may `reply` to an
   `X-UNKNOWN` command), `imap_append`, `imap_disconnect`.

@@ -24,7 +24,9 @@ export function createSaslService(options: SaslServiceOptions): SaslServiceImpl 
   for (const m of options.mechanisms) byName.set(m.name.toUpperCase(), m)
 
   const usable = (m: SaslMechanism, ctx: SaslContext): boolean => {
-    if (m.requiresTls && !ctx.tls) return false
+    // RFC 3207 §4.2 (and STARTTLS/STLS alike) discards all pre-TLS state, so no mechanism authenticates before TLS
+    // (v3 #3718); `plaintext_without_tls` allows those that do not need it
+    if (!ctx.tls && (m.requiresTls || !auth.policy.plaintextWithoutTls)) return false
     if (m.channelBinding && !(ctx.tls && (ctx.tls.version === 'TLSv1.3' || ctx.tlsServerEndPoint))) return false
     if (m.verifies.includes('scram') && !auth.directory.capabilities.scram) return false
     if (m.verifies.includes('token') && auth.tokens.length === 0) return false

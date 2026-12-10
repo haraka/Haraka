@@ -13,6 +13,30 @@ import { v3Module } from './v3-modules.ts'
 
 const states = constants.connection.state
 
+/** A verdict by code (DENY) or by name ('deny'), as @haraka/test-fixtures 2 takes it. */
+const verdict = (retval: unknown): unknown =>
+  typeof retval === 'string' ? (constants as Record<string, unknown>)[retval.toLowerCase()] : retval
+
+interface Refusal {
+  readonly temp: boolean
+  readonly disconnect: boolean
+}
+
+/** How a *_respond refuses a DENY-family verdict; null for every other verdict. */
+function refusal(retval: unknown): Refusal | null {
+  switch (verdict(retval)) {
+    case constants.deny:
+      return { temp: false, disconnect: false }
+    case constants.denydisconnect:
+      return { temp: false, disconnect: true }
+    case constants.denysoft:
+      return { temp: true, disconnect: false }
+    case constants.denysoftdisconnect:
+      return { temp: true, disconnect: true }
+  }
+  return null
+}
+
 type Client = Record<string, any>
 type Server = Record<string, any>
 type Cfg = Record<string, any>
@@ -151,7 +175,9 @@ export class Connection {
     client.on('data', (data: Buffer) => self.process_data(data))
   }
 
-  fail(..._args: unknown[]) {
+  fail(err?: string, errData?: unknown) {
+    if (err) this.logwarn(err, errData)
+    this.hooks_to_run = []
     this.disconnect()
   }
 
@@ -254,19 +280,28 @@ export class Connection {
     return capabilities
   }
 
-  // The *_respond methods below keep haraka-test-fixtures 1.7.2 behaviour exactly, including its comparison of
-  // numeric verdicts with strings ('deny'), which makes every branch but the accept branch unreachable.
-  mail_respond(_retval: unknown, msg?: string) {
+  // The *_respond methods are @haraka/test-fixtures 2's: v4 sessions never call them.
+  mail_respond(retval: unknown, msg?: string) {
     if (!this.transaction) {
       this.logerror('mail_respond found no transaction!')
       return
     }
-    const addr = this.transaction.mail_from.format()
-    this.transaction.results?.add(
-      { name: 'mail_from' },
-      { action: 'accept', address: addr.length > 2 ? addr.slice(1, -1) : addr },
-    )
-    this.respond(250, msg || `sender ${addr} OK`)
+    const sender = this.transaction.mail_from.format()
+    const store = (action: string) =>
+      this.transaction.results?.add(
+        { name: 'mail_from' },
+        { action, address: sender.length > 2 ? sender.slice(1, -1) : sender },
+      )
+    const no = refusal(retval)
+    if (!no) {
+      store('accept')
+      return this.respond(250, msg || `sender ${sender} OK`)
+    }
+    this.respond(no.temp ? 450 : 550, msg || `sender ${sender} denied`, () => {
+      store(no.temp ? 'tempfail' : 'reject')
+      if (no.disconnect) this.disconnect()
+      else this.reset_transaction()
+    })
   }
 
   rcpt_incr(rcpt: { format(): string }, action: 'accept' | 'tempfail' | 'reject', msg?: unknown) {
@@ -277,12 +312,23 @@ export class Connection {
     this.transaction.results?.push({ name: 'rcpt_to' }, { recipient })
   }
 
-  rcpt_ok_respond(_retval: unknown, msg?: unknown) {
+  #rcptRefused(no: Refusal, msg: unknown) {
+    const rcpt = this.transaction.rcpt_to[this.transaction.rcpt_to.length - 1]
+    this.respond(no.temp ? 450 : 550, msg || `recipient ${rcpt.format()} denied`, () => {
+      this.rcpt_incr(rcpt, no.temp ? 'tempfail' : 'reject', msg)
+      if (no.disconnect) this.disconnect()
+      else this.transaction.rcpt_to.pop()
+    })
+  }
+
+  rcpt_ok_respond(retval: unknown, msg?: unknown) {
     if (!this.transaction) {
       this.logerror('rcpt_ok_respond found no transaction')
       return
     }
     const m = msg || this.last_rcpt_msg
+    const no = refusal(retval)
+    if (no) return this.#rcptRefused(no, m)
     const rcpt = this.transaction.rcpt_to[this.transaction.rcpt_to.length - 1]
     this.respond(250, m || `recipient ${rcpt.format()} OK`, () => this.rcpt_incr(rcpt, 'accept', m))
   }
@@ -292,7 +338,10 @@ export class Connection {
       this.logerror('rcpt_respond found no transaction')
       return
     }
-    if (retval === 'ok') {
+    const code = verdict(retval)
+    const no = refusal(code)
+    if (no) return this.#rcptRefused(no, msg)
+    if (code === constants.ok || (code === constants.cont && this.relaying)) {
       this.last_rcpt_msg = msg
       return
     }
@@ -304,7 +353,14 @@ export class Connection {
     })
   }
 
-  data_respond(_retval: unknown, _msg?: unknown) {
+  data_respond(retval: unknown, msg?: unknown) {
+    const no = refusal(retval)
+    if (no) {
+      return this.respond(no.temp ? 451 : 554, msg || 'Message denied', () => {
+        if (no.disconnect) this.disconnect()
+        else this.reset_transaction()
+      })
+    }
     this.respond(354, 'go ahead, make my day', () => {
       this.state = states.DATA
       if (this.transaction) this.transaction.data_bytes = 0

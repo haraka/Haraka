@@ -204,17 +204,16 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     c.close()
   })
 
-  it('STARTTLS discards relaying that AUTH granted before it (RFC 3207 §4.2)', async () => {
+  // v3 #3718: RFC 3207 §4.2 would discard the login, so TLS cannot start after one
+  it('refuses STARTTLS after AUTH', async () => {
     const c = await Client.connect(s.port)
     await c.read()
     await c.send('EHLO c.test')
     assert.equal(await c.send('AUTH FINAL'), `334 ${b64('v=server-final')}`)
     assert.equal(await c.send(''), '235 2.7.0 Authentication successful')
-    assert.equal(await c.send('STARTTLS'), '220 2.0.0 Go ahead.')
-    await c.starttls()
-    await c.send('EHLO c.test')
+    assert.equal(await c.send('STARTTLS'), '503 5.5.1 STARTTLS not permitted after AUTH')
     await c.send('MAIL FROM:<a@b.test>')
-    assert.equal(await c.send('RCPT TO:<x@far.test>'), '550 5.7.1 I cannot deliver mail for <x@far.test>')
+    assert.match(await c.send('RCPT TO:<x@far.test>'), /^250 /)
     c.close()
   })
 

@@ -13,7 +13,12 @@ const edges = definePlugin({
     connect_init(ctx) {
       if (ctx.remote.ip === '192.0.2.1') throw new Error('init crash')
     },
-    lookup_rdns: (ctx) => (ctx.remote.ip === '192.0.2.2' ? reject(554, '5.7.1', 'no rdns for you') : 'rdns.test'),
+    lookup_rdns: (ctx) =>
+      ctx.remote.ip === '192.0.2.2'
+        ? reject(554, '5.7.1', 'no rdns for you')
+        : ctx.remote.ip === '192.0.2.3'
+          ? 'evil)NOTE-INJECTED(x'
+          : 'rdns.test',
     mail(ctx) {
       ctx.txn.headers.prepend('X-Early', 'before data')
       ctx.txn.headers.add('X-Early-2', 'also')
@@ -79,6 +84,12 @@ describe('session edges through inject()', () => {
     assert.match(out[0] as string, /^554 no rdns for you/)
     assert.match(out[1] as string, /^503 no rdns for you/)
     assert.match(out[2] as string, /^221 /)
+  })
+
+  // v3 #3717: the name reaches the Received field, where `)` would close its comment
+  it('an rDNS name that is not a host name is Unknown', async () => {
+    assert.match((await talk('192.0.2.3', ['HELO x']))[1] as string, /^250 \S+ Hello Unknown \[192\.0\.2\.3\]/)
+    assert.ok(s.log.records.some((r) => r.msg === 'ignoring invalid rDNS name: "evil)NOTE-INJECTED(x"'))
   })
 
   it('envelope edits are logged, headers added before DATA land on top, discard answers 250', async () => {

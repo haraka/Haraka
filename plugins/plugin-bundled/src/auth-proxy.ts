@@ -133,7 +133,7 @@ export const authProxySchema: StandardSchemaV1<unknown, ProxyConfig> = {
 
 /**
  * Native `auth/auth_proxy`: a login `user@domain` is checked by AUTH PLAIN/LOGIN against the hosts auth_proxy.ini lists
- * for its domain. Provides the SASL service; PLAIN and LOGIN after TLS, as v3.
+ * for its domain. Provides the SASL service; PLAIN and LOGIN after TLS.
  */
 export const authProxyPlugin = definePlugin<ProxyConfig>({
   name: 'auth/auth_proxy',

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { EnhancedStatus, Reply } from '@haraka/core'
 import { date_to_str } from '@haraka/utils'
+import { encode, wrap } from 'libqp'
 import { isUtf8 } from './address.ts'
 
 export type DsnAction = 'failed' | 'delayed' | 'delivered' | 'relayed'
@@ -62,6 +63,16 @@ function headersOf(original: Uint8Array): Uint8Array {
   return b.subarray(0, end)
 }
 
+/**
+ * RFC 2046 §4.1.2: the lowest charset that fits. Non-ASCII text is quoted-printable: the report is composed before the
+ * next hop's 8BITMIME is known, and outbound does not downgrade.
+ */
+function textPart(text: string): string {
+  if (!/[^\p{ASCII}]/u.test(text)) return `Content-Type: text/plain; charset=us-ascii\r\n\r\n${text}`
+  const qp = wrap(encode(Buffer.from(text)), 76)
+  return `Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${qp}`
+}
+
 const diagnostic = (r: Reply): string =>
   `smtp; ${r.code}${r.enhanced ? ` ${r.enhanced}` : ''} ${clean(r.lines.join(' '))}`
 
@@ -88,22 +99,16 @@ export function buildDsn(input: DsnInput): Uint8Array {
     'This is a MIME-encapsulated message.',
     '',
     `--${boundary}`,
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: 8bit',
-    '',
-    `This is the mail system at ${input.reportingMta}.`,
-    '',
-    SUMMARIES[kind],
-    '',
   ]
+  const explanation = [`This is the mail system at ${input.reportingMta}.`, '', SUMMARIES[kind], '']
   for (const r of input.recipients) {
     const why = r.diagnostic
       ? `${r.remoteMta ? `${clean(r.remoteMta)} said: ` : ''}${r.diagnostic.code} ${clean(r.diagnostic.lines.join(' '))}`
       : r.status
-    lines.push(`<${clean(r.address)}>: ${why}`)
+    explanation.push(`<${clean(r.address)}>: ${why}`)
   }
+  lines.push(textPart(`${explanation.join('\r\n')}\r\n`))
   lines.push(
-    '',
     `--${boundary}`,
     `Content-Type: message/${global ? 'global-' : ''}delivery-status`,
     '',
