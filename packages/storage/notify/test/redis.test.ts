@@ -71,6 +71,8 @@ describe('redis notifier', () => {
     const early = new Set<net.Socket>()
     let wire = ''
     const server = net.createServer((socket) => {
+      // the notifier may reset a connection the forward still holds; that is not the test's failure
+      socket.on('error', () => {})
       socket.on('data', (chunk) => {
         // the forward takes the bytes, then closes without a reply
         if (!up) return void early.add(socket)
