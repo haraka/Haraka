@@ -95,6 +95,7 @@ import { injectConnection } from './inject.ts'
 import { bundledPlugins } from '@haraka/plugin-bundled'
 import { hostListLookup } from './domains.ts'
 import { queueSender, sendTransEmail } from './legacy/outbound.ts'
+import { isLegacyAuth, type LegacyAuthPlugin } from './legacy/auth.ts'
 import { bindLegacy, legacyPluginDefinition, loadLegacyPlugin } from './legacy/plugins.ts'
 import { Registry, subscribeMetrics } from './metrics.ts'
 import { pluginConfig } from './plugin-config.ts'
@@ -389,6 +390,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     ['.ts', '.mjs', '.js', '/package.json'].some((ext) =>
       fs.existsSync(path.join(pluginRoot, 'plugins', `${name}${ext}`)),
     )
+  let legacyAuth: LegacyAuthPlugin | null = null
   const file = renameV3Plugins(parsePluginsFile(pluginsText), (text) => boot.notice(text), ownPlugin)
   resolveHarakaImports()
   const loaded = await loadPlugins({
@@ -402,6 +404,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     config: (def, binding) => configOf(def, binding),
     legacy: async (_source, binding) => {
       const plugin = loadLegacyPlugin(binding.plugin, smtpCfg.main.plugin_timeout / 1000)
+      if (legacyAuth === null && isLegacyAuth(plugin)) legacyAuth = plugin
       return legacyPluginDefinition(plugin as never, table, binding) as AnyPluginDefinition
     },
   })
@@ -636,6 +639,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
         get sasl() {
           return sasl()
         },
+        legacyAuth,
         legacyServer,
         sessionOf,
         explained: recordExplain,

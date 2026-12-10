@@ -42,6 +42,7 @@ import { srsLookup } from '@haraka/queue'
 import { date_to_str } from '@haraka/utils'
 import * as constants from '@haraka/constants'
 import type { HarakaHooks } from '../hooks.ts'
+import { type LegacyAuthPlugin, legacyAuthSasl } from '../legacy/auth.ts'
 import type { CompatHost } from '../legacy/compat.ts'
 import { bindLegacy } from '../legacy/plugins.ts'
 import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts'
@@ -116,6 +117,8 @@ export interface SmtpRuntime {
   readonly extensions: ExtensionRegistry
   readonly rules: DeliveryRules
   readonly sasl: SaslService | null
+  /** A v3 auth plugin (it inherits auth/auth_base): it answers AUTH when no SASL service is configured. */
+  readonly legacyAuth: LegacyAuthPlugin | null
   /** The v3 `server` object legacy plugins get (`server.notes`). */
   readonly legacyServer: Record<string, any>
   readonly sessionOf: WeakMap<object, SmtpSession>
@@ -168,6 +171,7 @@ export class SessionDriver implements CompatHost {
   /** v3 LOOP: after a connect-time refusal every command but QUIT gets the same reply. */
   #loop: Reply | null = null
   #sasl: SaslExchange | null = null
+  #legacySasl: SaslService | null = null
   /** Success with server-final data (SCRAM `v=`) sent as a 334, waiting for the client's empty line. */
   #saslDone: AuthIdentity | null = null
   #authMechanism = ''
@@ -486,9 +490,14 @@ export class SessionDriver implements CompatHost {
     const greeting = `${s.local.host} Hello ${s.remote.host ?? 'Unknown'} [${s.remote.ip}], ${this.#rt.settings.heloText}`
     if (verb === 'HELO') return this.#submit(r(250, undefined, greeting))
     const caps = await this.#rt.kernel.transform('capabilities', s, advertise(this.#rt.extensions, s))
-    s.state.capabilities = caps.value
-    s.state.pipelining = caps.value.includes('PIPELINING')
-    this.#submit(r(250, undefined, greeting, ...caps.value))
+    // RFC 3207 §4.2 (v3 #3718): AUTH waits for TLS, also when a v3 auth plugin's capabilities hook offers it sooner
+    const value =
+      this.#rt.legacyAuth !== null && this.#rt.sasl === null && s.tls === null
+        ? caps.value.filter((c) => !/^AUTH(?: |$)/i.test(c))
+        : caps.value
+    s.state.capabilities = value
+    s.state.pipelining = value.includes('PIPELINING')
+    this.#submit(r(250, undefined, greeting, ...value))
   }
 
   async #resetTransaction(): Promise<void> {
@@ -1072,8 +1081,16 @@ export class SessionDriver implements CompatHost {
     }
   }
 
+  /** The v3 auth plugin checks credentials with this session's compat Connection. */
+  #legacyAuth(): SaslService | null {
+    const plugin = this.#rt.legacyAuth
+    if (plugin === null) return null
+    this.#legacySasl ??= legacyAuthSasl(plugin, this.session.connection, this.#log)
+    return this.#legacySasl
+  }
+
   async #auth(mechanism: string, initial: string | null): Promise<void> {
-    const sasl = this.#rt.sasl
+    const sasl = this.#rt.sasl ?? this.#legacyAuth()
     const exchange = sasl?.start(mechanism.toUpperCase(), this.#saslContext()) ?? null
     if (exchange === null) return this.#submit(r(504, '5.5.4', 'Unrecognized authentication type'))
     this.#sasl = exchange
