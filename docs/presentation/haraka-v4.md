@@ -43,10 +43,14 @@ style: |
   .card { background: var(--panel); border-radius: 12px; padding: 18px 22px; font-size: 0.8em; }
   .card h3 { color: var(--accent); }
   .card ul { padding-left: 1.1em; margin: 0; }
+  .card * + h3 { margin-top: 0.8em; }
   .tag { display: inline-block; background: var(--accent-soft); color: var(--accent); border-radius: 999px;
          padding: 2px 14px; font-size: 0.6em; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
   .big { font-size: 2.6em; font-weight: 800; color: var(--accent); line-height: 1; }
   .muted { color: var(--muted); font-size: 0.75em; }
+  .shot img { border: 1px solid #d5dae3; border-radius: 8px; box-shadow: 0 6px 18px rgba(29, 36, 51, 0.12); }
+  .shot p { margin: 0; }
+  .cols.wide { grid-template-columns: 2fr 3fr; }
   section.lead { background: linear-gradient(135deg, #1d2433 0%, #2b3550 60%, #d9480f 160%); color: #fff; justify-content: center; }
   section.lead h1 { color: #fff; font-size: 2.6em; }
   section.lead h2 { color: #ffd8c2; }
@@ -136,6 +140,34 @@ Haraka has been a fast, extensible **SMTP server in Node.js** for over a decade.
 
 ---
 
+## Released: 4.0.0-alpha.0
+
+<div class="cols">
+<div>
+
+```sh
+npm i haraka@next
+npm i haraka-suite@next
+```
+
+- On haraka/Haraka, branch `v4`
+- `haraka`, `haraka-suite` and 50 `@haraka/*` libraries, one version
+- Published by the haraka org's release flow: npm trusted publishing with provenance, no stored token
+
+</div>
+<div class="card">
+
+### Running on v4 today
+
+- **harakamail.com**: the docs and site, served by Haraka itself (static hosting, ACME), rebuilt when the docs change
+- A docs chatbot, a separate v4 service package: about $0.001 a question
+- **mail.baudehlo.com**: Rspamd with attachment blocking, the lists service
+
+</div>
+</div>
+
+---
+
 <!-- _class: divider -->
 <!-- _footer: '' -->
 
@@ -200,6 +232,10 @@ A production v3 project was ported with **no plugin or config change**:
 - 162 of 162 of its tests pass
 - Docker image builds and boots healthy
 - Runs on the MTA package alone
+
+### In sync with v3
+
+Through v3 `d10a6d5`: the domain table and `route` hook, HELO and rDNS rules, AUTH only after TLS, npm auth plugins.
 
 </div>
 </div>
@@ -387,8 +423,10 @@ Inbound, outbound and everything in between
 
 ### Safe by default
 
+- All 33 v3 security advisories checked: a regression test per GHSA id
 - Every protocol engine fuzzed
-- Smuggling defences: bare CR/LF, pipelining after DATA, STARTTLS buffer discard
+- Smuggling defences: bare CR/LF, NUL-dot, pipelining after DATA, STARTTLS buffer discard
+- AUTH only after TLS: SMTP, IMAP, POP3, ManageSieve
 - Bounded memory for every input
 - SSRF guard on every outbound HTTP call
 
@@ -399,30 +437,48 @@ Inbound, outbound and everything in between
 
 ## Outbound and bulk sending
 
-<div class="cols">
-<div>
+<div class="cols wide">
+<div class="card">
 
 ### Delivery controls
 
 - Limits per **egress IP and MX site** (every Google domain shares one)
-- IP pools with warm-up schedules
-- Token buckets: connections, messages, per connection
-- Provider shaping rules (YAML), importable from KumoMTA
+- IP pools with warm-up; shaping rules in YAML, importable from KumoMTA
 - Automatic backoff on 421s, shared across a cluster
+- Inject API with SES / KumoMTA templates; suppression lists, bounce categories
+- File, **SQLite** or **Postgres / YugabyteDB** queue
+- Delivery events to webhooks, S3 or NDJSON
 
 </div>
-<div>
+<div class="shot">
 
-### Queues and events
+![w:660](images/admin-bulk-queue.png)
 
-- File queue (v3-like), **SQLite** or **Postgres / YugabyteDB**
-- 1M deferred messages in ~32 MB above baseline (SQLite)
-- Leases, crash-safe, conformance-tested
-- Delivery events to webhooks, S3 or NDJSON, at-least-once
-- `hint()` API for change-feed wake-ups
+<p class="muted">The admin UI's bulk queue by MX site: suspend, retry, move or bounce a whole group.</p>
 
 </div>
 </div>
+
+---
+
+## Bulk sending against KumoMTA
+
+<p class="muted">60,000-recipient campaigns over HTTP to a simulated ISP with per-site limits. Both sync to disk before answering.</p>
+
+|                                            |   Haraka v4 |           KumoMTA |
+| ------------------------------------------ | ----------: | ----------------: |
+| Open campaign, delivered msg/s             |   **1,335** |               853 |
+| CPU per message, open campaign (ms)        |    **0.79** |              1.42 |
+| Shaped campaign (300/s per site), msg/s    |         736 |               740 |
+| Busiest second ÷ the site's limit          |    **1.04** |              1.08 |
+| Injection, recipients/s                    | **11,400+** |              ~840 |
+| `421` replies drawn by a provider throttle |      **74** |           ~29,000 |
+| 1M deferred: re-attempted after a restart  |       **0** | 580,000–1,000,000 |
+| 1M deferred: disk                          |  **3.6 GB** |           21.9 GB |
+| Peak memory: campaign / 1M deferred (MB)   | 532 / 1,578 |     **145 / 258** |
+
+<p class="muted">Medians of 3 runs, EC2 c7i.4xlarge pair; v4 with 2 workers on SQLite (1M rows: 16). KumoMTA restarts faster and
+recovered from a suspension in 4 s (v4: 32 s). Method and all rows in docs/BENCHMARKS-BULK.md.</p>
 
 ---
 
@@ -465,29 +521,42 @@ A complete mail system in one install
 
 ---
 
-## Webmail and admin
+## Webmail
 
-<div class="cols">
-<div class="card">
+<div class="cols shot">
+<div>
 
-### Webmail
-
-- Fast and mobile-friendly
-- Mail, calendar, contacts, filters
-- **S/MIME**: sign, verify, encrypt, decrypt
-- Message source, unsubscribe, shared folders
-- Signed Apple configuration profiles
+![w:540](images/webmail-inbox.png)
 
 </div>
-<div class="card">
+<div>
 
-### Admin UI
+![w:540](images/webmail-calendar.png)
+
+</div>
+</div>
+
+- Mail, calendar, contacts and filters; fast and mobile-friendly
+- **S/MIME** sign, verify, encrypt, decrypt; shared folders; signed Apple configuration profiles
+
+---
+
+## Admin UI
+
+<div class="cols wide">
+<div>
 
 - Domains, users, groups, roles, tenants
 - **DNS doctor** with plain-language fixes
 - DKIM keys with safe rotation
+- Bulk queue, egress IPs, shaping, suppression
 - Retention, legal hold, mailing lists
 - Passkeys, TOTP, app passwords
+
+</div>
+<div class="shot">
+
+![w:660](images/admin-accounts.png)
 
 </div>
 </div>
@@ -560,19 +629,31 @@ npx haraka-suite quickstart example.com
 
 ---
 
-## Mailing lists, migration, and AI assistants
+## Mailing lists
 
-<div class="cols3">
-<div class="card">
+<div class="cols">
+<div>
 
-### Mailing lists
-
-- Double opt-in, moderation
+- A public homepage per list, with double opt-in subscribe
+- **Archive posts** is a checkbox: the archive is a mailbox shared with members over IMAP, JMAP and webmail
+- Web archive: off, members only, or public
+- Moderation, bounce processing
 - RFC 2369 / 8058 headers, one-click unsubscribe
 - DMARC-safe From rewrite, ARC sealing
-- Bounce processing, archives
 
 </div>
+<div class="shot">
+
+![h:500](images/admin-mailing-list.png)
+
+</div>
+</div>
+
+---
+
+## Migration and AI assistants
+
+<div class="cols">
 <div class="card">
 
 ### Migration
@@ -635,6 +716,7 @@ npx haraka-suite quickstart example.com
 - Structured logs with session and trace IDs
 - Every event on `node:diagnostics_channel` for your own tooling
 - Graceful drain and reload, multi-process supervisor
+- `haraka config check`: every config file, services resolved as boot does
 - Docker image, systemd, one config directory
 
 </div>
@@ -686,4 +768,4 @@ No copyleft, no open-core split, no "enterprise edition".
 
 `npm i haraka@next` · `npm i haraka-suite@next`
 
-**github.com/haraka/Haraka**
+**harakamail.com · github.com/haraka/Haraka (branch v4)**
