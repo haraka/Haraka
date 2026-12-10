@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   HookRequest,
@@ -17,7 +18,9 @@ import { httpTransport, ndjsonTransport, type Registered, type Transport, Transp
 /** After a failed registration, the next attempt waits this long; invocations meanwhile fail (onFailure). */
 const REGISTER_BACKOFF_MS = 10_000
 
-export const SOFTWARE_VERSION = '4.0.0'
+// ../../package.json from src/mtahooks/ in the workspace and from dist/mtahooks/ in the published package
+export const SOFTWARE_VERSION: string = (createRequire(import.meta.url)('../../package.json') as { version: string })
+  .version
 
 /** A scanner failure (§7.3): the caller applies the subscription's onFailure. */
 export class ScannerFailure extends Error {}
