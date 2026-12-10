@@ -12,7 +12,7 @@ The POP3 server: a sans-IO engine, the session over `@haraka/store` and the `pop
   `SASL <mechs>`, `STLS`. Response codes `[AUTH]`, `[SYS/TEMP]`, `[SYS/PERM]`, `[IN-USE]`.
 - The engine answers one line at a time; pipelined lines wait in the buffer. STLS drops everything buffered after the
   STLS line.
-- Before TLS (default): USER/PASS are refused and PLAIN/LOGIN are hidden.
+- Before TLS (default): USER/PASS are refused and no SASL mechanism is offered.
 - The maildrop is a snapshot of INBOX at login; message numbers never shift; UIDL is `<uidvalidity>.<uid>`. The first
   login creates a missing account with the default mailboxes, as IMAP and JMAP do.
 - DELE marks in memory; QUIT in TRANSACTION sets `\Deleted` on exactly those UIDs and expunges them. A dropped

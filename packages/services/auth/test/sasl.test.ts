@@ -12,7 +12,6 @@ import {
   SqlDirectory,
   type DirectoryBackend,
   decodeSaslName,
-  type SaslContext,
   loginMechanism,
   oauthBearerMechanism,
   parseClientFinal,
@@ -470,7 +469,7 @@ describe('SaslService', () => {
 
   test('advertises by TLS, channel binding, directory and token capabilities', () => {
     assert.deepEqual(service().mechanisms(ctx()), ['SCRAM-SHA-256-PLUS', 'SCRAM-SHA-256', 'PLAIN', 'LOGIN'])
-    assert.deepEqual(service().mechanisms(ctx({ tls: null })), ['SCRAM-SHA-256'])
+    assert.deepEqual(service().mechanisms(ctx({ tls: null })), [])
     assert.deepEqual(service().mechanisms(ctx({ tls: tlsInfo('TLSv1.2') })), ['SCRAM-SHA-256', 'PLAIN', 'LOGIN'])
     assert.deepEqual(
       service(f.dir, [token]).mechanisms(ctx({ tls: tlsInfo('TLSv1.2'), tlsServerEndPoint: Buffer.alloc(32) })),
@@ -485,20 +484,21 @@ describe('SaslService', () => {
     ])
   })
 
-  // v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so SMTP AUTH (any mechanism) happens inside TLS
-  test('SMTP offers no mechanism before TLS unless plaintext is allowed', async () => {
-    const smtp = (tls: SaslContext['tls']) => ctx({ protocol: 'smtp', service: 'smtp', tls })
-    assert.deepEqual(service().mechanisms(smtp(null)), [])
-    assert.deepEqual(await service().start('SCRAM-SHA-256', smtp(null))?.step(null), {
-      type: 'failure',
-      reason: 'mechanism-unavailable',
-    })
-    assert.deepEqual(service().mechanisms(smtp(tlsInfo('TLSv1.2'))), ['SCRAM-SHA-256', 'PLAIN', 'LOGIN'])
-    assert.deepEqual(service(f.dir, [], { plaintextWithoutTls: true }).mechanisms(smtp(null)), [
-      'SCRAM-SHA-256',
-      'PLAIN',
-      'LOGIN',
-    ])
+  // v3 #3718: RFC 3207 §4.2 discards all pre-TLS state, so no protocol authenticates (any mechanism) before TLS
+  test('no mechanism before TLS unless plaintext is allowed', async () => {
+    for (const protocol of ['smtp', 'imap', 'pop3'] as const) {
+      const plain = ctx({ protocol, service: protocol, tls: null })
+      assert.deepEqual(service().mechanisms(plain), [], protocol)
+      assert.deepEqual(await service().start('SCRAM-SHA-256', plain)?.step(null), {
+        type: 'failure',
+        reason: 'mechanism-unavailable',
+      })
+      assert.deepEqual(service(f.dir, [], { plaintextWithoutTls: true }).mechanisms(plain), [
+        'SCRAM-SHA-256',
+        'PLAIN',
+        'LOGIN',
+      ])
+    }
   })
 
   test('start: unknown is null, unusable fails at once, names are case-insensitive', async () => {
@@ -519,7 +519,7 @@ describe('SaslService', () => {
       verifies: ['password'],
       start: () => ({ step: async () => ({ type: 'failure', reason: 'disabled' }), abort() {} }),
     })
-    assert.deepEqual(s.mechanisms(ctx({ tls: null })), ['SCRAM-SHA-256', 'PLAIN'])
+    assert.deepEqual(s.mechanisms(ctx()), ['SCRAM-SHA-256-PLUS', 'SCRAM-SHA-256', 'PLAIN', 'LOGIN'])
     assert.equal((await s.start('PLAIN', ctx())?.step(null))?.type, 'failure')
   })
 

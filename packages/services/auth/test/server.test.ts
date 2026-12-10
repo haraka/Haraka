@@ -7,6 +7,7 @@ import tls from 'node:tls'
 import { after, before, test } from 'node:test'
 import type { LogRecord, Server } from 'haraka'
 import { createServer } from 'haraka-suite'
+import { waitFor } from '@haraka/testing'
 import { scramClient } from './support.ts'
 
 // The auth service composed by the real server (library mode): SMTP AUTH over the shared SASL service, and the
@@ -22,7 +23,7 @@ before(async () => {
   fs.writeFileSync(accounts, JSON.stringify({ accounts: [{ login: 'alice@suite.test', password: 'alice-password' }] }))
   server = await createServer({
     config: {
-      services: ['@haraka/auth', 'smtp'],
+      services: ['@haraka/auth', 'store', 'smtp', '@haraka/imap', '@haraka/pop3'],
       ban: { main: { allowlist: ['192.0.2.0/24'] } },
       me: 'mail.suite.test',
       tls: { main: { key: pem('key.pem'), cert: pem('cert.pem') } },
@@ -31,6 +32,9 @@ before(async () => {
         'listener:submissions': { host: '127.0.0.1', port: 0, tls: 'implicit', auth: 'optional' },
       },
       http: { main: { host: '127.0.0.1', port: 0 } },
+      store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
+      imap: { listener: { imap: '127.0.0.1:0' } },
+      pop3: { listener: { pop3: '127.0.0.1:0' } },
       auth: {
         main: { scrypt_cost: 10, scram_iterations: 4096 },
         directory: { path: path.join(tmp, 'directory.sqlite') },
@@ -99,6 +103,47 @@ test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; no AUTH without T
   c.send('QUIT')
   await c.reply()
   c.close()
+})
+
+/** Writes each chunk after the previous answer matched; returns every answer. */
+async function converse(listener: string, steps: [chunk: string | null, until: RegExp][]): Promise<string[]> {
+  const port = server.listeners.find((l) => l.name === listener)?.port as number
+  const socket = net.connect(port, '127.0.0.1')
+  let buf = ''
+  socket.on('data', (d) => {
+    buf += d
+  })
+  const answers: string[] = []
+  try {
+    for (const [chunk, until] of steps) {
+      if (chunk !== null) socket.write(chunk)
+      await waitFor(() => until.test(buf), `${until} from ${listener}`)
+      answers.push(buf)
+      buf = ''
+    }
+    return answers
+  } finally {
+    socket.destroy()
+  }
+}
+
+// v3 #3718 for IMAP and POP3: no mechanism before TLS, unless auth.ini plaintext_without_tls
+test('IMAP and POP3 offer no authentication before TLS', async () => {
+  const [greeting, refused] = await converse('imap', [
+    [null, /^\* OK .*\r\n/],
+    ['A1 AUTHENTICATE SCRAM-SHA-256\r\n', /^(A1 |\+).*\r\n/m],
+  ])
+  assert.doesNotMatch(greeting as string, /AUTH=/)
+  assert.match(greeting as string, /STARTTLS.* LOGINDISABLED/)
+  assert.match(refused as string, /^A1 NO /m)
+  const [, capa, auth] = await converse('pop3', [
+    [null, /^\+OK .*\r\n/],
+    ['CAPA\r\n', /^\.\r\n/m],
+    ['AUTH SCRAM-SHA-256\r\n', /^(-ERR|\+).*\r\n/m],
+  ])
+  assert.doesNotMatch(capa as string, /^(SASL|USER)/m)
+  assert.match(capa as string, /^STLS\r$/m)
+  assert.match(auth as string, /^-ERR /)
 })
 
 test('HTTP: /auth/token, then the admin API as the bootstrap operator', async () => {

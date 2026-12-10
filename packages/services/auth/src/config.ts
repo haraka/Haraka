@@ -12,7 +12,7 @@ export const authConfigShape = {
     secret_key: 'secret?',
     /** Keep CRAM-MD5 contexts (password-equivalent for CRAM-MD5) when passwords are set. */
     cram_md5: 'bool=false',
-    /** 06 M16: SMTP AUTH, PLAIN, LOGIN, IMAP LOGIN and POP3 PASS only after TLS. */
+    /** 06 M16: any SASL mechanism, IMAP LOGIN and POP3 PASS only after TLS. */
     plaintext_without_tls: 'bool=false',
     /** An account with TOTP enrolled uses app passwords for IMAP/SMTP/POP3. */
     totp_blocks_passwords: 'bool=true',
