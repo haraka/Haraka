@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(haraka): --version prints the installed version
+- feat(haraka): add -i/--install (v3 install dir)
+- fix(haraka): unknown flag exits 2 with usage
+- fix(external): MTA Hooks reports the package version
 - fix(admin-ui): wrap long DNS values in banner
 - docs(deck): release, v3 sync, security, screenshots
 ### [4.0.0-alpha.0] - 2026-12-10
