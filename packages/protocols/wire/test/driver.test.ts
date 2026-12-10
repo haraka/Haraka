@@ -895,7 +895,7 @@ describe('wire helpers', () => {
     assert.equal(addressKey('fe80::1%en0-1'), 'fe80:0:0:0::/64')
   })
 
-  it('bounds unread replies by pausing event delivery on write backpressure (#3658)', async () => {
+  it('GHSA-5qcg-jg6h-833g: bounds unread replies by pausing event delivery on write backpressure', async () => {
     let delivered = 0
     const chunkSize = 262_144
     const chunk = 'r'.repeat(chunkSize)

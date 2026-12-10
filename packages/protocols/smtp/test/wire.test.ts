@@ -69,7 +69,7 @@ async function flood(banner: boolean): Promise<{ buffered: number; closed: boole
 
 describe('server engine over the wire driver', () => {
   for (const banner of [true, false]) {
-    it(`stops reading pipelined commands at the read high-water mark ${banner ? 'behind a pending MAIL reply' : 'before the banner'} (#3658)`, async () => {
+    it(`stops reading pipelined commands at the read high-water mark ${banner ? 'behind a pending MAIL reply' : 'before the banner'} (GHSA-5qcg-jg6h-833g)`, async () => {
       const { buffered, closed, clientBacklog } = await flood(banner)
       assert.equal(closed, false)
       assert.ok(buffered > HWM && buffered <= HWM + (1 << 16), `${buffered} bytes buffered`)
