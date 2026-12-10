@@ -1,6 +1,6 @@
 {
   "name": "@haraka/redis",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "A small Redis and Valkey client: RESP2, commands with replies",
   "type": "module",
   "license": "MIT",

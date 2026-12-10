@@ -1,6 +1,6 @@
 {
   "name": "@haraka/bulk-events",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Delivery event export: a local durable WAL shipped to webhook, S3 and NDJSON file sinks",
   "type": "module",
   "license": "MIT",

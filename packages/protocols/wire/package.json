@@ -1,6 +1,6 @@
 {
   "name": "@haraka/wire",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Binds sans-IO protocol engines to sockets: TLS, PROXY, backpressure, timeouts, log context",
   "type": "module",
   "license": "MIT",

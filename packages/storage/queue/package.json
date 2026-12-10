@@ -1,6 +1,6 @@
 {
   "name": "@haraka/queue",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Queue store interface and the filesystem store",
   "type": "module",
   "license": "MIT",

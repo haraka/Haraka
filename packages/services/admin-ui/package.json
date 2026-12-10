@@ -1,6 +1,6 @@
 {
   "name": "@haraka/admin-ui",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Operator, tenant admin and self-service web UI over the admin API",
   "type": "module",
   "license": "MIT",

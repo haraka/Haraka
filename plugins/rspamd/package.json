@@ -1,6 +1,6 @@
 {
   "name": "@haraka/rspamd",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Rspamd over its HTTP API as a check, and spam training from Junk moves",
   "type": "module",
   "license": "MIT",

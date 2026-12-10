@@ -1,6 +1,6 @@
 {
   "name": "@haraka/mailauth",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing",
   "type": "module",
   "license": "MIT",

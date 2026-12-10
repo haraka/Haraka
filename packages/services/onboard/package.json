@@ -1,6 +1,6 @@
 {
   "name": "@haraka/onboard",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@haraka/testing",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Test kit built on the real core",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@haraka/store",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "AccountStore and the four driver interfaces: mail store, blob store, search index, notifier",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@haraka/legacy",
-  "version": "4.0.0-dev.0",
+  "version": "4.0.0-alpha.0",
   "description": "Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction",
   "type": "module",
   "license": "MIT",

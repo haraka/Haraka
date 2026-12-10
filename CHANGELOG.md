@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [4.0.0-alpha.0] - 2026-12-10
+
+First prerelease of Haraka v4.
+
 - fix(legacy): v3 auth plugins answer AUTH again
 - fix(smtp): dot-stuff a line that starts with NUL
 - fix(deps): mailauth 8.2.1, fast-xml-parser 5.12.1
