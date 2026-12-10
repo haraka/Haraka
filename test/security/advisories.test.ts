@@ -3,25 +3,32 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import tls from 'node:tls'
 import { after, describe, it } from 'node:test'
+import { Header } from '@haraka/email-message'
+import { textSink } from '@haraka/core'
+import { parseStructured } from '../../packages/storage/message-index/src/params.ts'
+import { parseMimeHeader } from '../../packages/protocols/sieve/src/mime.ts'
 import { createServer, type Server } from 'haraka'
 import { Client, recordSink } from '../../packages/kernel/haraka/test/support.ts'
 
 /** Attacks from haraka/Haraka security advisories, run against the real server booted from a v3 config dir. */
 const fixtures = path.join(import.meta.dirname, '..', 'fixtures', 'tls')
-const roots: string[] = []
 const peers: net.Server[] = []
+// one install root: v3 plugins and their config resolve from HARAKA, which the legacy loader reads once
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-ghsa-'))
+const cfg = path.join(root, 'config')
+process.env.HARAKA = root
 after(() => {
-  for (const r of roots) fs.rmSync(r, { recursive: true, force: true })
+  delete process.env.HARAKA
+  fs.rmSync(root, { recursive: true, force: true })
   for (const p of peers) p.close()
 })
 
-async function serve(files: Record<string, string>, ownPlugins: Record<string, string> = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-ghsa-'))
-  roots.push(root)
-  const cfg = path.join(root, 'config')
+function install(files: Record<string, string>, ownPlugins: Record<string, string>) {
+  fs.rmSync(cfg, { recursive: true, force: true })
   fs.mkdirSync(cfg)
-  fs.mkdirSync(path.join(root, 'plugins'))
+  fs.mkdirSync(path.join(root, 'plugins'), { recursive: true })
   const base = {
     me: 'mx.test\n',
     'http.ini': '[main]\nenabled=false\n',
@@ -31,10 +38,16 @@ async function serve(files: Record<string, string>, ownPlugins: Record<string, s
   }
   for (const [f, t] of Object.entries({ ...base, ...files })) fs.writeFileSync(path.join(cfg, f), t)
   for (const [f, t] of Object.entries(ownPlugins)) fs.writeFileSync(path.join(root, 'plugins', f), t)
-  const log = recordSink()
-  const server: Server = await createServer({ config: { dir: cfg, watch: false }, log: { sinks: [log], level: 'info' } })
+}
+
+async function serve(files: Record<string, string>, ownPlugins: Record<string, string> = {}, sink = recordSink()) {
+  install(files, ownPlugins)
+  const server: Server = await createServer({
+    config: { dir: cfg, watch: false },
+    log: { sinks: [sink], level: 'info' },
+  })
   const listeners = await server.listen()
-  return { server, root, log, ports: listeners.map((l) => l.info.port), port: listeners[0]?.info.port ?? 0 }
+  return { server, ports: listeners.map((l) => l.info.port), port: listeners[0]?.info.port ?? 0 }
 }
 
 /**
@@ -98,7 +111,8 @@ async function openData(port: number, ehlo = 'EHLO client.test'): Promise<Client
   return c
 }
 
-const smuggled = 'MAIL FROM:<ceo@example.com>\r\nRCPT TO:<ceo@internal.test>\r\nDATA\r\nSubject: smuggled\r\n\r\nevil\r\n'
+const smuggled =
+  'MAIL FROM:<ceo@example.com>\r\nRCPT TO:<ceo@internal.test>\r\nDATA\r\nSubject: smuggled\r\n\r\nevil\r\n'
 const mails = (commands: string[]) => commands.filter((c) => /^MAIL FROM/i.test(c))
 
 describe('SMTP smuggling into the next hop', () => {
@@ -133,7 +147,17 @@ describe('SMTP smuggling into the next hop', () => {
   })
 
   // The payloads the report lists: bare CR and LF around the dot, with and without a NUL
-  const payloads = ['\n.\n', '\n.\r', '\r.\n', '\r.\r', '\n.\r\n', '\r.\r\n', '\r\n\x00.\r\n', '\n\x00.\n', '\r\x00.\r\n']
+  const payloads = [
+    '\n.\n',
+    '\n.\r',
+    '\r.\n',
+    '\r.\r',
+    '\n.\r\n',
+    '\r.\r\n',
+    '\r\n\x00.\r\n',
+    '\n\x00.\n',
+    '\r\x00.\r\n',
+  ]
   it('GHSA-55c8-h7h9-mw83: no bare CR/LF dot sequence ends DATA here or at the next hop', async () => {
     const { server, backend, port } = await forwarding()
     try {
@@ -155,6 +179,171 @@ describe('SMTP smuggling into the next hop', () => {
       assert.deepEqual(new Set(mails(backend.commands)), new Set(['MAIL FROM:<x@attacker.test>']))
       assert.equal(backend.messages.length, mails(backend.commands).length)
     } finally {
+      await server.close()
+    }
+  })
+})
+
+const queueAll = 'exports.hook_queue = function (next) { next(OK) }\n'
+
+describe('message parsing', () => {
+  it('GHSA-xph3-r2jf-4vp3: a __proto__ header field is a header like any other', async () => {
+    const { server, port } = await serve(
+      { plugins: 'rcpt_to.in_host_list\nread_headers\nqueue_all\n' },
+      {
+        'queue_all.js': queueAll,
+        'read_headers.js': `exports.hook_data = function (next, connection) { connection.transaction.parse_body = true; next() }
+exports.hook_data_post = function (next, connection) {
+  const h = connection.transaction.header
+  connection.transaction.notes.proto = [h.get('__proto__'), h.get_all('__proto__').length, h.get_decoded('__proto__')]
+  connection.results.add(this, { msg: JSON.stringify(connection.transaction.notes.proto) })
+  next()
+}
+`,
+      },
+    )
+    try {
+      for (let i = 0; i < 2; i++) {
+        const c = await openData(port)
+        assert.match(await c.send('DATA'), /^354 /)
+        c.write('From: x@x.test\r\n__proto__: crash\r\nconstructor: x\r\n\r\nbody\r\n.\r\n')
+        assert.match(await c.read(), /^250 /)
+        c.close()
+      }
+    } finally {
+      await server.close()
+    }
+  })
+
+  // A folded header field of many RFC 2231 `name*=` tokens; v3's parser took seconds per 100 KB
+  const rfc2231Bomb = `attachment;${' a*=b'.repeat(20).concat('\r\n').repeat(2_000)}`.trimEnd()
+  it('GHSA-6f4j-gpc2-6p2g: RFC 2231 parameters parse in linear time', async () => {
+    const { server, port } = await serve(
+      { plugins: 'rcpt_to.in_host_list\nread_mime\nqueue_all\n' },
+      {
+        'queue_all.js': queueAll,
+        'read_mime.js': `exports.hook_data = function (next, connection) { connection.transaction.parse_body = true; next() }
+exports.hook_data_post = function (next, connection) {
+  connection.transaction.header.get_decoded('Content-Disposition')
+  next()
+}
+`,
+      },
+    )
+    try {
+      const folded = rfc2231Bomb.replaceAll('\r\n', '\r\n\t')
+      const c = await openData(port)
+      assert.match(await c.send('DATA'), /^354 /)
+      const started = performance.now()
+      c.write(
+        `Content-Disposition: ${folded}\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n` +
+          `--b\r\nContent-Disposition: ${folded}\r\n\r\npart\r\n--b--\r\n.\r\n`,
+      )
+      assert.match(await c.read(), /^250 /)
+      const elapsed = performance.now() - started
+      c.close()
+      assert.ok(elapsed < 2000, `${Math.round(elapsed)} ms`)
+    } finally {
+      await server.close()
+    }
+    const value = rfc2231Bomb.replaceAll('\r\n', '\r\n ')
+    for (const [name, parse] of [
+      ['@haraka/email-message', () => new Header().parse([`Content-Disposition: ${value}\n`])],
+      ['@haraka/message-index', () => parseStructured(value, false)],
+      ['@haraka/sieve', () => parseMimeHeader(value)],
+    ] as const) {
+      const t0 = performance.now()
+      parse()
+      assert.ok(performance.now() - t0 < 1000, name)
+    }
+  })
+})
+
+describe('log writers', () => {
+  it('GHSA-4gxg-q43p-hfr2: a Message-ID cannot add a line to the text log', async () => {
+    const lines: string[] = []
+    const { server, port } = await serve(
+      {
+        'smtp.ini': '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
+        plugins: 'rcpt_to.in_host_list\nqueue_all\n',
+      },
+      { 'queue_all.js': queueAll },
+      textSink((l) => lines.push(l)),
+    )
+    try {
+      const c = await openData(port)
+      assert.match(await c.send('DATA'), /^354 /)
+      c.write(
+        'Message-ID: <a@x.test>\r\n [CRIT] [FORGED] [core] forged one\r\n' +
+          'Message-ID: <b@x.test>\r\n\t[CRIT] [FORGED] [core] forged two\r\n\r\nbody\r\n.\r\n',
+      )
+      assert.match(await c.read(), /^250 /)
+      c.close()
+      await server.close()
+      const summary = lines.filter((l) => l.includes('mid='))
+      assert.equal(summary.length, 1, summary.join('\n'))
+      assert.match(summary[0] as string, /mid=<a@x\.test> \[CRIT\] \[FORGED\] \[core\] forged one size=/)
+      assert.deepEqual(
+        lines.filter((l) => l.includes('forged')),
+        summary,
+      )
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('TLS', () => {
+  it('GHSA-wp53-9j28-p35v: a client gone right after the TLS handshake leaves the server up', async () => {
+    const { server, ports } = await serve({
+      'smtp.ini':
+        '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=starttls\n' +
+        '[listener:smtps]\nhost=127.0.0.1\nport=0\ntls=implicit\n',
+    })
+    const [starttls, implicit] = ports as [number, number]
+    const handshakeThenReset = (socket: tls.TLSSocket) =>
+      new Promise<void>((resolve) => {
+        socket.once('secureConnect', () => {
+          socket.destroy()
+          resolve()
+        })
+        socket.once('error', () => resolve())
+      })
+    try {
+      for (let i = 0; i < 20; i++) {
+        await handshakeThenReset(tls.connect({ host: '127.0.0.1', port: implicit, rejectUnauthorized: false }))
+        const c = await Client.connect(starttls)
+        await c.read()
+        await c.send('EHLO client.test')
+        assert.match(await c.send('STARTTLS'), /^220 /)
+        await handshakeThenReset(tls.connect({ socket: c.socket, rejectUnauthorized: false }))
+      }
+      const c = await Client.connect(starttls)
+      assert.match(await c.read(), /^220 /)
+      c.close()
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+describe('resource bounds', () => {
+  it('GHSA-5qcg-jg6h-833g: a client that pipelines RSET and never reads stops being read', async () => {
+    const { server, port } = await serve({})
+    const c = await Client.connect(port)
+    try {
+      await c.read()
+      c.socket.pause()
+      const flood = 'RSET\r\n'.repeat(1 << 16)
+      for (let i = 0; i < 64; i++) c.socket.write(flood)
+      // the server reads only while it can write the replies: the rest stays queued at the client
+      await new Promise((r) => setTimeout(r, 1000))
+      assert.ok(c.socket.writableLength > 0, 'the server read every command')
+      const heldBefore = c.socket.writableLength
+      await new Promise((r) => setTimeout(r, 500))
+      assert.ok(c.socket.writableLength >= heldBefore - (1 << 20))
+    } finally {
+      c.close()
       await server.close()
     }
   })
