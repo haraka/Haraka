@@ -750,6 +750,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     let pos = 0
     let seg = 0
     let nextCr = -2
+    const nul = text.indexOf('\0')
     for (;;) {
       if (this.#lineStart) {
         if (pos >= len) break
@@ -781,6 +782,14 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
       if (nextCr >= 0 && nextCr < lineEnd) bare = nextCr
       else if (nl >= 0 && (nl === 0 || b[nl - 1] !== CR)) bare = nl
       const contentEnd = bare >= 0 ? bare : lineEnd
+      // A next hop that drops NULs reads <NUL>.<CRLF> as end of DATA. NUL is legal only in BINARYMIME, which needs
+      // BDAT (RFC 5322 §2.3, RFC 6152, RFC 3030).
+      if (nul >= 0 && nul < contentEnd) {
+        this.#write(reply(554, '5.6.0', 'NUL not allowed in message content'))
+        this.#protocolError('nul-in-data')
+        this.#close()
+        return -1
+      }
       if (this.#lineLen + contentEnd - pos > maxContent) {
         const wrapAt = pos + maxContent - this.#lineLen
         this.#emit(b.subarray(seg, wrapAt))

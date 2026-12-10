@@ -75,6 +75,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3718](https://github.com/haraka/Haraka/pull/3718) | ported | sasl/src/sasl/service.ts (no mechanism before TLS for SMTP, IMAP, POP3, ManageSieve unless auth.ini plaintext_without_tls), smtp/src/server-engine.ts (530 to AUTH before STARTTLS, 503 to STARTTLS after AUTH); v3-to-v4.md |
 | [#3719](https://github.com/haraka/Haraka/pull/3719) | other sync | in_host_list regexes |
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Not ported: plain ES-module plugin files (no server loads one) |
+| [#3722](https://github.com/haraka/Haraka/pull/3722) | ported | smtp/src/server-engine.ts; test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
 
 ## Security advisories
 
@@ -111,3 +112,4 @@ test runs the advisory's attack and its name starts with the GHSA id; test paths
 | GHSA-6f4j-gpc2-6p2g | tested | test/security/advisories.test.ts: RFC 2231 parameters parse in linear time |
 | GHSA-xph3-r2jf-4vp3 | tested | test/security/advisories.test.ts: a `__proto__` header field is a header like any other |
 | GHSA-55c8-h7h9-mw83 | fixed in dd3a4830: a line starting with NUL is dot-stuffed | test/security/advisories.test.ts: no bare CR/LF dot sequence ends DATA here or at the next hop |
+| GHSA-cj9m-j47q-fvm4 | fixed (v3 #3722): a NUL in DATA gets 554 and closes | test/security/advisories.test.ts: a DATA line <NUL>. neither ends DATA nor reaches the next hop |

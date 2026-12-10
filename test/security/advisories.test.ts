@@ -186,6 +186,20 @@ describe('SMTP smuggling into the next hop', () => {
       await server.close()
     }
   })
+  it('GHSA-cj9m-j47q-fvm4: a DATA line <NUL>. neither ends DATA nor reaches the next hop', async () => {
+    const { server, backend, port } = await forwarding()
+    try {
+      const c = await openData(port)
+      assert.match(await c.send('DATA'), /^354 /)
+      c.write(`Subject: outer\r\n\r\nouter body\r\n\0.\r\n${smuggled}.\r\n`)
+      assert.match(await c.read(), /^554 5\.6\.0 /)
+      await c.closed
+      assert.deepEqual(mails(backend.commands), [])
+      assert.deepEqual(backend.messages, [])
+    } finally {
+      await server.close()
+    }
+  })
 })
 
 const queueAll = 'exports.hook_queue = function (next) { next(OK) }\n'

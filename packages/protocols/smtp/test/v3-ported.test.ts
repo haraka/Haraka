@@ -92,6 +92,42 @@ describe('v3 test/connection.js: bare CR or LF inside DATA (#3682)', () => {
   })
 })
 
+// A peer that drops NULs reads <NUL>.<CRLF> as end of DATA (SMTP smuggling)
+describe('v3 test/connection.js: NUL inside DATA (#3722)', () => {
+  for (const input of ['body\r\n\0.\r\n', 'a\0b\r\n', '\0\r\n']) {
+    it(`drops the connection on a NUL: ${JSON.stringify(input)}`, () => {
+      const h = inData().push(`${input}MAIL FROM:<forged@example.com>\r\n.\r\n`)
+      assert.equal(h.ended, 0)
+      assert.equal(h.out, '554 5.6.0 NUL not allowed in message content\r\n')
+      assert.equal(h.closed, true)
+      assert.deepEqual(h.errors, ['nul-in-data'])
+      assert.deepEqual(h.commands, [])
+      assert.ok(!h.body.includes('\0'), 'the NUL line is not stored as content')
+      assert.ok(!h.body.includes('forged'), 'nothing after it is stored')
+    })
+  }
+
+  it('drops the connection on a NUL in a line split across reads, with bare_lf=normalise too', () => {
+    const h = inData({ bareLineEndings: 'normalise' }).push('ok\r\nab', 'c\0', '.\r\n.\r\n')
+    assert.equal(h.ended, 0)
+    assert.deepEqual(h.codes, [554])
+    assert.equal(h.closed, true)
+    assert.ok(!h.body.includes('\0'))
+  })
+
+  it('refuses a NUL past the line limit before wrapping the line', () => {
+    const h = inData({ maxDataLine: 8 }).push(`${'x'.repeat(10)}\0\r\n.\r\n`)
+    assert.deepEqual(h.codes, [554])
+    assert.equal(h.body, '')
+  })
+
+  it('leaves BDAT alone: BINARYMIME content may hold NUL (RFC 3030)', () => {
+    const h = inTxn().push('BDAT 5 LAST\r\na\0.\r\n')
+    assert.equal(h.body, 'a\0.\r\n')
+    assert.equal(h.closed, false)
+  })
+})
+
 describe('v3 test/connection.js: pipelining after end of DATA (GHSA-rp4q-8m6x-c43c)', () => {
   const window = (after: string) => {
     const h = inData()
