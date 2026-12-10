@@ -246,4 +246,30 @@ describe('a v3 auth plugin from npm (inherits auth/auth_base)', () => {
       await server.close()
     }
   })
+
+  it('prevent_credential_leaks refuses a message quoting the login and password, as in v3', async () => {
+    const { port, server } = await serve('auth-imap\nprevent_credential_leaks')
+    try {
+      for (const [login, body, reply] of [
+        [
+          `AUTH PLAIN ${b64('\0alice@example.com\0Tr0ub4dor')}`,
+          'my login is alice@example.com, password Tr0ub4dor',
+          /^550 5\.7\.1 Credential leak detected/,
+        ],
+        [`AUTH PLAIN ${b64('\0alice@example.com\0Tr0ub4dor')}`, 'nothing to see', /^250 /],
+      ] as const) {
+        const c = await secured(port)
+        await c.send('EHLO client.test')
+        assert.equal(await c.send(login), '235 2.7.0 Authentication successful')
+        await c.send('MAIL FROM:<alice@example.com>')
+        await c.send('RCPT TO:<friend@far.test>')
+        assert.match(await c.send('DATA'), /^354 /)
+        c.write(`Subject: hi\r\n\r\n${body}\r\n.\r\n`)
+        assert.match(await c.read(), reply)
+        c.close()
+      }
+    } finally {
+      await server.close()
+    }
+  })
 })
