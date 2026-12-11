@@ -86,7 +86,6 @@ class pluggableStream extends stream.Stream {
         })
         this.targetsocket.once('error', (exception) => {
             this.writable = this.targetsocket.writable
-            exception.source = 'tls'
             if (this.listenerCount('error') > 0) this.emit('error', exception)
         })
         this.targetsocket.on('timeout', () => {
@@ -820,6 +819,8 @@ function connect(conn_options = {}) {
         try {
             secureContext = options.secureContext ?? exports.clientSecureContext(options)
         } catch (err) {
+            // our TLS config is broken, not the remote's handshake
+            err.source = 'tls_config'
             return cryptoSocket.destroy(err)
         }
 
@@ -831,12 +832,22 @@ function connect(conn_options = {}) {
 
         pipe(cleartext, cryptoSocket)
 
+        // source 'tls' marks a failed handshake, which outbound's TLS NO-GO acts on. A TLS 1.3
+        // server rejects a handshake (e.g. a missing client cert) after secureConnect, and it
+        // closes with our EHLO unread, so its RST can discard the alert: until data arrives,
+        // any TLS 1.3 error counts. TLS 1.2 is done at secureConnect; only a TLS-layer error does.
+        let phase = 'handshake'
+        const failed_handshake = (err) => {
+            if (phase === 'handshake' || phase === 'TLSv1.3') return true
+            return phase === 'secured' && err.code?.startsWith('ERR_SSL_')
+        }
         cleartext.on('error', (err) => {
-            err.source = 'tls'
+            if (failed_handshake(err)) err.source = 'tls'
             socket.emit('error', err)
         })
 
         cleartext.once('secureConnect', () => {
+            phase = cleartext.getProtocol() === 'TLSv1.3' ? 'TLSv1.3' : 'secured'
             log.debug('client TLS secured.')
             const cipher = cleartext.getCipher()
             if (!cipher) return cleartext.destroy()
@@ -853,6 +864,7 @@ function connect(conn_options = {}) {
         cleartext.setKeepAlive(socket._keepalive)
 
         socket.attach(socket.cleartext)
+        cleartext.once('data', () => (phase = 'proven'))
 
         log.debug('client TLS upgrade in progress, awaiting secured.')
     }

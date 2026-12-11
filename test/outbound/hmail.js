@@ -772,6 +772,63 @@ describe('outbound/hmail', () => {
             assert.equal(next_mx, 1)
         })
 
+        describe('a broken local TLS config', () => {
+            let orig_mark, marked
+            const config_error = () => Object.assign(new Error('bad ecdhCurve'), { source: 'tls_config' })
+
+            beforeEach(() => {
+                orig_mark = hmail.obtls.mark_tls_nogo
+                marked = null
+                hmail.obtls.mark_tls_nogo = (host, cb) => {
+                    marked = host
+                    cb()
+                }
+                hmail.logwarn = () => {}
+                hmail.mxlist = []
+            })
+
+            afterEach(() => {
+                hmail.obtls.mark_tls_nogo = orig_mark
+            })
+
+            it('with TLS NO-GO on, redelivers to the same MX without TLS and leaves it unmarked', () => {
+                hmail.obtls.cfg = { redis: { disable_for_failed_hosts: true } }
+                const mx = { bind_helo: 'h', exchange: 'relay' }
+                hmail.try_deliver_host_on_socket(mx, '192.0.2.1', 25, socket)
+                socket.emit('error', config_error())
+                assert.equal(marked, null)
+                assert.equal(next_mx, 1)
+                assert.equal(hmail.mxlist.length, 1)
+                assert.equal(hmail.mxlist[0].exchange, 'relay')
+                assert.equal(hmail.mxlist[0].without_tls, true)
+                assert.equal(mx.without_tls, undefined, "the plugin's mx object is unchanged")
+            })
+
+            it('skips STARTTLS on the redelivery', () => {
+                converse({ without_tls: true }, ['220 hi', '250-relay', '250 STARTTLS'])
+                assert.ok(!writes.includes('STARTTLS\r\n'))
+                assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
+            })
+
+            it('with TLS NO-GO off, tries the next MX', () => {
+                converse({}, ['220 hi'])
+                socket.emit('error', config_error())
+                assert.equal(marked, null)
+                assert.equal(next_mx, 1)
+                assert.deepEqual(hmail.mxlist, [])
+            })
+
+            for (const tls of ['required', 'verified']) {
+                it(`${tls}: never falls back to plaintext`, () => {
+                    hmail.obtls.cfg = { redis: { disable_for_failed_hosts: true } }
+                    converse({}, ['220 hi'], tls)
+                    socket.emit('error', config_error())
+                    assert.equal(marked, null)
+                    assert.deepEqual(hmail.mxlist, [])
+                })
+            }
+        })
+
         it('opportunistic: continues unencrypted on a 454 STARTTLS refusal', () => {
             converse({}, ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available'])
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')

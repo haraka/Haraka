@@ -49,7 +49,7 @@ exports.advertise_starttls = function (next, connection) {
     }
 
     const { redis } = server.notes
-    const dbkey = `no_tls|${connection.remote.ip}`
+    const dbkey = `no_tls_in|${connection.remote.ip}`
 
     redis
         .get(dbkey)
@@ -72,7 +72,7 @@ exports.set_notls = function (connection) {
 
     this.lognotice(connection, `STARTTLS failed. Marking ${connection.remote.ip} as non-TLS host for ${expiry} seconds`)
 
-    server.notes.redis.setEx(`no_tls|${connection.remote.ip}`, expiry, new Date().toISOString())
+    server.notes.redis.setEx(`no_tls_in|${connection.remote.ip}`, expiry, new Date().toISOString())
 }
 
 exports.upgrade_connection = function (next, connection, params) {

@@ -2,9 +2,13 @@
 
 const assert = require('node:assert/strict')
 const path = require('node:path')
-const { describe, it, beforeEach } = require('node:test')
+const { describe, it, beforeEach, afterEach } = require('node:test')
 
 const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+
+const tls_socket = require('../../tls_socket')
+
+const plugins = require('../../plugins')
 
 const _set_up = () => {
     this.plugin = makePlugin('tls', { register: false, configDir: 'test' })
@@ -108,6 +112,46 @@ describe('tls', () => {
             assert.equal(rc, OK)
             assert.equal(upgraded, false)
             assert.notEqual(c.current_data, null, 'plaintext session continues')
+        })
+    })
+
+    // GHSA-9v5r-h9fv-hh4j: outbound uses no_tls_out|, so one direction can't disable TLS in the other
+    describe('TLS NO-GO', () => {
+        let saved
+        beforeEach(() => {
+            tls_socket.load_tls_ini()
+            saved = {
+                redis_cfg: tls_socket.cfg.redis,
+                redis: plugins.server.notes.redis,
+                valid: tls_socket.tls_valid,
+            }
+            tls_socket.cfg.redis = { disable_for_failed_hosts: true }
+            // Haraka's loader hands a CJS plugin plugins.server as its server global
+            this.plugin = plugins._load_and_compile_plugin('tls')
+            this.connection.remote.ip = '192.0.2.5'
+        })
+        afterEach(() => {
+            tls_socket.cfg.redis = saved.redis_cfg
+            plugins.server.notes.redis = saved.redis
+            tls_socket.tls_valid = saved.valid
+        })
+
+        it('set_notls marks the client under no_tls_in|', () => {
+            const keys = []
+            plugins.server.notes.redis = { setEx: (key) => (keys.push(key), Promise.resolve()) }
+            this.plugin.set_notls(this.connection)
+            assert.deepEqual(keys, ['no_tls_in|192.0.2.5'])
+        })
+
+        it('advertise_starttls reads no_tls_in|', async () => {
+            const keys = []
+            plugins.server.notes.redis = { get: (key) => (keys.push(key), Promise.resolve(null)) }
+            tls_socket.tls_valid = true
+            this.connection.local.port = 25
+            this.connection.capabilities = []
+            await new Promise((resolve) => this.plugin.advertise_starttls(resolve, this.connection))
+            assert.deepEqual(keys, ['no_tls_in|192.0.2.5'])
+            assert.equal(this.connection.tls.advertised, true)
         })
     })
 })

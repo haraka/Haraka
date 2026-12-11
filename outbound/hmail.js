@@ -502,6 +502,14 @@ class HMailItem extends events.EventEmitter {
             self.mx_errors.push(`${endpoint} ${err}`)
             processing_mail = false
             client_pool.release_client(socket, mx)
+            // With TLS NO-GO on, a broken local TLS config must not hold mail. The host isn't
+            // at fault, so redeliver to it without TLS rather than marking it for disable_expiry.
+            // A copy, because a plugin may reuse its mx objects across messages.
+            if (err.source === 'tls_config' && !requires_tls && obtls.cfg?.redis?.disable_for_failed_hosts) {
+                self.logwarn(`Outbound TLS config failed (${err.message}); delivering to ${host} without TLS`)
+                self.mxlist.unshift(Object.assign(Object.create(Object.getPrototypeOf(mx)), mx, { without_tls: true }))
+                return self.try_deliver()
+            }
             // A plaintext retry can't satisfy a mandatory mode, and marking would
             // downgrade this host for opportunistic deliveries too.
             if (err.source === 'tls' && !requires_tls)
@@ -730,7 +738,7 @@ class HMailItem extends events.EventEmitter {
                 })
                 return send_command('STARTTLS')
             }
-            if (tls_mode === 'none') return auth_and_mail_phase()
+            if (tls_mode === 'none' || mx.without_tls) return auth_and_mail_phase()
             if (!smtp_properties.tls) return auth_and_mail_phase() // TLS not advertised by remote
 
             if (obtls.cfg === undefined) {
