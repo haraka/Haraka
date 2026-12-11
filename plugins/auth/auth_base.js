@@ -282,16 +282,22 @@ exports.constrain_sender = function (next, connection, params) {
     const ad = /@/.test(au) ? au.split('@').pop() : null
     const ed = params[0].host
 
-    if (!ad || !ed) return next()
+    if (!ed) return next()
 
     // the TLD lists load asynchronously; before then every domain reduces to null
     this.tlds_ready().then(
         () => {
             // a domain without a public suffix (corp.local) has no organizational
             // domain, and null === null would match any two such domains
-            const auth_od = tlds.get_organizational_domain(ad) ?? ad.toLowerCase()
             const envelope_od = tlds.get_organizational_domain(ed) ?? ed.toLowerCase()
 
+            if (!ad) {
+                const domains = this.haraka_require('domains.mjs')
+                if (domains.kind(ed) === 'local' || domains.kind(envelope_od) === 'local') return next()
+                return next(DENY, `Envelope domain '${envelope_od}' isn't a local domain`)
+            }
+
+            const auth_od = tlds.get_organizational_domain(ad) ?? ad.toLowerCase()
             if (auth_od === envelope_od) return next()
 
             next(DENY, `Envelope domain '${envelope_od}' doesn't match AUTH domain '${auth_od}'`)
