@@ -11,7 +11,11 @@ import type { DriverConnection, ProtocolHandler } from '#wire'
 import { isUtf8 } from './address.ts'
 import type { DialTarget, Dialer } from './dial.ts'
 
-export type FailureStage = 'connect' | 'greeting' | 'ehlo' | 'starttls' | 'auth' | 'transaction' | 'timeout'
+/**
+ * `starttls` is the STARTTLS command and its reply; `tls` the handshake and the session until its first reply, as TLS
+ * 1.3 servers reject a handshake (a missing client certificate) after the client finished it.
+ */
+export type FailureStage = 'connect' | 'greeting' | 'ehlo' | 'starttls' | 'tls' | 'auth' | 'transaction' | 'timeout'
 
 /** A connection-level failure: the host could not take a transaction. `reply` is the peer's, or a local one. */
 export class SmtpFailure extends Error {
@@ -246,11 +250,11 @@ export class SmtpClient {
     ;(this.#conn as DriverConnection<SmtpClientInput>).submit(input)
   }
 
-  /** EHLO (LHLO for LMTP); falls back to HELO when EHLO is refused. */
-  async hello(): Promise<void> {
+  /** EHLO (LHLO for LMTP); falls back to HELO when EHLO is refused. `stage` names a failure before the first reply. */
+  async hello(stage: FailureStage = 'ehlo'): Promise<void> {
     const verb = this.#opts.mode === 'lmtp' ? 'LHLO' : 'EHLO'
     this.#submit({ type: 'send', commands: [{ verb, host: this.#opts.helo }] })
-    const event = await this.#event('ehlo', ['capabilities', 'reply'])
+    const event = await this.#event(stage, ['capabilities', 'reply'])
     if (event.type === 'capabilities') {
       this.#caps = event.capabilities
       return
@@ -273,8 +277,8 @@ export class SmtpClient {
     this.#submit({ type: 'send', commands: [{ verb: 'STARTTLS' }] })
     const reply = await this.#reply('starttls')
     if (reply.code !== 220) throw new SmtpFailure('starttls', reply, true)
-    const event = await this.#event('starttls', ['tls-established'])
-    await this.hello()
+    const event = await this.#event('tls', ['tls-established'])
+    await this.hello('tls')
     return event.tls
   }
 

@@ -5,4 +5,5 @@ install's own `plugins/` and `node_modules/`, as v3 searched its core plugins di
 (`haraka/plugin-bundled`, the server's built-ins) takes precedence.
 
 Removed: `auth/auth_vpopmaild.js` (it wrote SMTP AUTH credentials into the vpopmaild line protocol unchecked; a
-misspelt `config/plugins` name such as `auth/./auth_vpopmaild` loaded it instead of the native port). Parity status of each: docs/reference/v3-plugin-parity.md.
+misspelt `config/plugins` name such as `auth/./auth_vpopmaild` loaded it instead of the native port); `tls.js` (the native `tls` notice takes its name, and it needs v3's `tls_socket`,
+which v4 does not ship). Parity status of each: docs/reference/v3-plugin-parity.md.
