@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- fix: uuid follows the enhanced status code
+- fix: uuid follows the enhanced status code #3728
 - fix: 530 to MAIL before AUTH on 587/465 #3725
 - fix: sanitize logged rDNS, HELO and XCLIENT #3725
 - change: log an invalid rDNS name at info #3725
