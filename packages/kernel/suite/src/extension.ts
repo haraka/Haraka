@@ -15,7 +15,7 @@ export const suite: HarakaExtension = {
   version: (createRequire(import.meta.url)('../package.json') as { version: string }).version,
   hooks: suiteHookTable,
   plugins: {
-    junk_classify: async () => (await import('@haraka/deliver')).junkClassify,
+    junk_classify: async () => (await import('#deliver')).junkClassify,
     imip: async () => (await import('#dav')).imipPlugin,
     rspamd_learn: async () => (await import('./rspamd-learn.ts')).rspamdLearn,
   } satisfies Readonly<Record<SuitePlugin, () => Promise<AnyPluginDefinition>>>,
@@ -36,6 +36,12 @@ export const suite: HarakaExtension = {
       'bulk-events': async (c) => (await import('./bulk-events-service.ts')).bulkEventsService(c),
       'bulk-inject': async (c) => (await import('./bulk-inject-service.ts')).bulkInjectService(c),
       // config/services names these services by the packages they were published as, as quickstart writes them
+      '@haraka/auth': async (c) => (await import('#auth')).service(c),
+      '@haraka/onboard/dkim': async (c) => (await import('#onboard/dkim-service')).service(c),
+      '@haraka/onboard': async (c) => (await import('#onboard')).service(c),
+      '@haraka/autoconfig': async (c) => (await import('#autoconfig')).service(c),
+      '@haraka/webmail': async (c) => (await import('#webmail')).service(c),
+      '@haraka/admin-ui': async (c) => (await import('#admin-ui')).service(c),
       '@haraka/imap': async (c) => (await import('#imap')).service(c),
       '@haraka/pop3': async (c) => (await import('#pop3')).service(c),
       '@haraka/jmap': async (c) => (await import('#jmap')).service(c),

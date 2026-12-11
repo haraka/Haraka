@@ -64,8 +64,8 @@ the volume and ignore these variables. POP3 (110, 995) and ManageSieve (4190) li
 With Compose, from a checkout (it builds the image when the registry has no `4` yet):
 
 ```sh
-HARAKA_DOMAIN=example.com docker compose -f packages/kernel/bundle/docker/compose.yaml up -d
-docker compose -f packages/kernel/bundle/docker/compose.yaml exec haraka cat /data/admin.password
+HARAKA_DOMAIN=example.com docker compose -f packages/kernel/suite/docker/compose.yaml up -d
+docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /data/admin.password
 ```
 
 `--profile filter` adds Rspamd and Valkey for spam scoring; `compose.yaml` says how to enable the check.

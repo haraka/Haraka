@@ -1,6 +1,6 @@
 import type { AccountId, PrincipalId } from 'haraka/core'
 import { createLogger, textSink } from 'haraka/core'
-import type { Principal } from '@haraka/auth'
+import type { Principal } from '#auth'
 import { recurrenceExpander } from '#groupware'
 import {
   createJmapServer,

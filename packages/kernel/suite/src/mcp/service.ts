@@ -1,4 +1,4 @@
-import { oauthServiceRef, type Principal, webAuthServiceRef } from '@haraka/auth'
+import { oauthServiceRef, type Principal, webAuthServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
 import { clockServiceRef } from 'haraka/core'
 import { jmapServerRef } from '#jmap'
@@ -26,7 +26,7 @@ export interface McpServiceOptions {
 }
 
 /**
- * The MCP service: Streamable HTTP at `/mcp` with RFC 9728 metadata, OAuth through @haraka/auth's
+ * The MCP service: Streamable HTTP at `/mcp` with RFC 9728 metadata, OAuth through haraka-suite/auth's
  * authorization server, user tools over the in-process JMAP method layer.
  */
 export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFactory {

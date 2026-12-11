@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId, HookKernel, ServiceRef, Services, SessionId } from 'haraka/core'
-import { saslServiceRef } from '@haraka/auth'
+import { saslServiceRef } from '#auth'
 import { createConfigLoader, schema } from '@haraka/config/schema'
 import { storeServiceRef } from '#store'
 import type { ConnectionInfo, DriverConnection, EngineAction } from 'haraka/wire'

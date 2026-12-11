@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { Principal } from '@haraka/auth'
+import type { Principal } from '#auth'
 import { createLogger } from 'haraka/core'
 import { expandMatrix } from '#store'
 import { acceptable, type CaseEnv, type Op, runCase } from '../jmap/matrix/cases.ts'

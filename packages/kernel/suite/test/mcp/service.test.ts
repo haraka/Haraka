@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { oauthServiceRef } from '@haraka/auth'
+import { oauthServiceRef } from '#auth'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger, ServiceRegistry, textSink } from 'haraka/core'
 import { jmapServerRef } from '#jmap'

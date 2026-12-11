@@ -4,7 +4,7 @@ import type { QueueId } from '#core'
 import type { QueueItem } from './item.ts'
 
 /**
- * The seam between the SMTP session and a local delivery step (`@haraka/deliver` in haraka-suite). The session uses
+ * The seam between the SMTP session and a local delivery step (`haraka-suite/deliver` in haraka-suite). The session uses
  * these refs only when a service provides them; an MTA without one queues local mail as v3 did.
  */
 
@@ -89,7 +89,7 @@ export interface LocalRecipientsEnded {
   readonly nextAttemptAt?: number
 }
 
-/** The diagnostics channels of a local delivery (`@haraka/deliver` publishes them). */
+/** The diagnostics channels of a local delivery (`haraka-suite/deliver` publishes them). */
 export interface LocalDeliveryChannels {
   'haraka:delivery:start': {
     readonly queue: QueueId

@@ -5,7 +5,7 @@ import { X509Certificate } from 'node:crypto'
 import tls from 'node:tls'
 import { createLogger, textSink } from '../../../packages/kernel/haraka/src/core/index.ts'
 import { startHttp } from '../../../packages/kernel/haraka/src/http.ts'
-import { createAcmeManager } from '../../../packages/services/onboard/src/acme/index.ts'
+import { createAcmeManager } from '../../../packages/kernel/suite/src/onboard/acme/index.ts'
 import { docker, runDetached } from '../../lib/docker.ts'
 
 /**

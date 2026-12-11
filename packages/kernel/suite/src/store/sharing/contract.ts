@@ -48,7 +48,7 @@ import type { AclEntry, MailboxInfo, UidSet } from '../model.ts'
  *    calendar properties and alerts belong to the actor; the owner's are the base values.
  */
 
-/** A principal as sharing needs it. `@haraka/auth`'s `Principal` is assignable. */
+/** A principal as sharing needs it. `haraka-suite/auth`'s `Principal` is assignable. */
 export interface SharingPrincipal {
   readonly id: PrincipalId
   readonly kind: 'individual' | 'group' | 'list' | 'shared' | 'resource' | 'domain' | 'tenant'
@@ -58,11 +58,11 @@ export interface SharingPrincipal {
   readonly account: AccountId | null
   readonly tenant: TenantId | null
   readonly disabled: boolean
-  /** Admin scopes (`@haraka/auth` `PrincipalRole`): `SharingService.actor` derives `Actor.admin` from them. */
+  /** Admin scopes (`haraka-suite/auth` `PrincipalRole`): `SharingService.actor` derives `Actor.admin` from them. */
   readonly roles?: readonly ('operator' | 'tenant-admin')[]
 }
 
-/** The directory as sharing reads it; `@haraka/auth` provides one over its `DirectoryBackend`. */
+/** The directory as sharing reads it; `haraka-suite/auth` provides one over its `DirectoryBackend`. */
 export interface PrincipalResolver {
   principal(id: PrincipalId, signal?: Cancellable): Promise<SharingPrincipal | null>
   byAccount(account: AccountId, signal?: Cancellable): Promise<SharingPrincipal | null>

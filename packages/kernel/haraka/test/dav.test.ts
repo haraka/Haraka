@@ -3,10 +3,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
-import { type DirectoryBackend, directoryServiceRef, webAuthServiceRef } from '@haraka/auth'
+import { type DirectoryBackend, directoryServiceRef, webAuthServiceRef } from 'haraka-suite/auth'
 import type { AccountId, PrincipalId } from '#core'
 import { groupwareServiceRef } from 'haraka-suite/groupware'
-import { memoryDirectory, quota } from '../../../services/deliver/test/support/directory.ts'
+import { memoryDirectory, quota } from '../../suite/test/deliver/support/directory.ts'
 import { type Started, start } from './support.ts'
 
 const memory = memoryDirectory({

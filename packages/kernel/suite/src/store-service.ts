@@ -4,7 +4,7 @@ import { createPackBlobStore, packConfigShape, packOptions } from '#blob-pack'
 import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
 import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Logger } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { directoryPrincipals, directoryServiceRef } from '@haraka/auth'
+import { directoryPrincipals, directoryServiceRef } from '#auth'
 import { davConfigShape } from '#dav/config'
 import { groupwareParser, groupwareServiceRef, indexWindow } from '#groupware'
 import {

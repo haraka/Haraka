@@ -85,7 +85,7 @@ export interface JmapServerOptions {
   readonly ownHost?: OwnHost
   readonly hostname?: string
   readonly maxPingSeconds?: number
-  /** `@haraka/auth`'s credential changes: an open push channel re-checks its credentials at once. */
+  /** `haraka-suite/auth`'s credential changes: an open push channel re-checks its credentials at once. */
   readonly credentialEvents?: { subscribe(listener: (principal: string) => void): () => void }
   /** How often an open push channel re-checks its credentials (a change in another process); default 60 s. */
   readonly recheckMs?: number

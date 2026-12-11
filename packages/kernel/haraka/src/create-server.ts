@@ -1054,7 +1054,7 @@ export async function resolveFactory(
   }
   const factory = mod.service ?? mod.default
   if (typeof factory !== 'function') {
-    // a package that holds a service's code is often named for it (`@haraka/lists` for `lists`)
+    // a package that holds a service's code is often named for it (`haraka-suite/lists` for `lists`)
     const bare = name.split('/').at(-1) as string
     const hint = known.includes(bare) || SUITE_SERVICES.has(bare) ? `; did you mean ${bare}?` : ''
     throw new HarakaError('SERVICE_INVALID', `config/services names ${name}, which exports no service factory${hint}`)

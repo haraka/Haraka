@@ -1,5 +1,5 @@
 import { publishDiagnostic } from 'haraka/core'
-import type { SaslService } from '@haraka/auth'
+import type { SaslService } from '#auth'
 import type { BanService } from 'haraka/ban'
 import type { StoreService } from '#store'
 import type { DriverConnection, ProtocolHandler } from 'haraka/wire'

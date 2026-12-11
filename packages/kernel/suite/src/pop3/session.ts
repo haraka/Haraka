@@ -11,7 +11,7 @@ import {
   type TlsInfo,
   type Uid,
 } from 'haraka/core'
-import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '@haraka/auth'
+import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '#auth'
 import { type AccountStore, type ChangeOrigin, type StoreService, StoreError, uidSet } from '#store'
 import type { DriverConnection } from 'haraka/wire'
 import type { Pop3Command, Pop3Reply } from './ast.ts'

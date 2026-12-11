@@ -8,7 +8,7 @@ import {
   boolean,
   subjectAltNameExtension,
   toPem,
-} from '../../../packages/services/onboard/src/acme/index.ts'
+} from '../../../packages/kernel/suite/src/onboard/acme/index.ts'
 
 export interface TestCa {
   readonly key: KeyObject

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore } from '@haraka/auth'
+import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore } from '#auth'
 import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from 'haraka/bulk-inject'
 import { clockServiceRef, importOptional, kvServiceRef, suppressionListRef } from 'haraka/core'
 import { signMessage } from 'haraka/outbound'

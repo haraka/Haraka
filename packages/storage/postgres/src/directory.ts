@@ -1,4 +1,4 @@
-import { DirectoryError, type SqlDb, type SqlRow, type SqlValue } from '@haraka/auth'
+import { DirectoryError, type SqlDb, type SqlRow, type SqlValue } from 'haraka-suite/auth'
 import { type Cancellable, HarakaError } from 'haraka/core'
 import pg from 'pg'
 

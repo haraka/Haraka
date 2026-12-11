@@ -14,20 +14,7 @@ import { workspaceDirs } from '../tools/lib/workspaces.ts'
 const ROOT = path.join(import.meta.dirname, '..')
 
 /** The suite's packages: what `npm i haraka` must not install. */
-const SUITE = new Set([
-  'haraka-suite',
-  '@haraka/admin-ui',
-  '@haraka/auth',
-  '@haraka/autoconfig',
-  '@haraka/bundle',
-  '@haraka/deliver',
-  '@haraka/lists',
-  '@haraka/onboard',
-  '@haraka/otel',
-  '@haraka/retention',
-  '@haraka/sieve',
-  '@haraka/webmail',
-])
+const SUITE = new Set(['haraka-suite', '@haraka/otel', '@haraka/sieve'])
 
 /** Packages for tests of plugins: neither `haraka` nor the suite depends on them. */
 const TEST_KITS = new Set(['@haraka/testing', '@haraka/v3-test-fixtures'])

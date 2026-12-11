@@ -83,8 +83,13 @@ describe('unknown config keys', () => {
   })
 
   it('config check resolves each config/services line as boot does, and names the right one', async () => {
-    const dir = install({ 'config/services': 'smtp\n@haraka/lists\n' })
-    const problem = 'config/services names @haraka/lists, which exports no service factory; did you mean lists?'
+    // a package named for a suite service that holds no service factory
+    const dir = install({
+      'config/services': 'smtp\n@example/lists\n',
+      'node_modules/@example/lists/package.json': '{"name":"@example/lists","type":"module","main":"index.js"}',
+      'node_modules/@example/lists/index.js': 'export const lists = {}\n',
+    })
+    const problem = 'config/services names @example/lists, which exports no service factory; did you mean lists?'
     assert.deepEqual((await checkConfig(dir, [suite])).problems, [`services: ${problem}`])
     process.env.HARAKA = path.dirname(dir)
     try {

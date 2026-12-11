@@ -6,7 +6,7 @@ import type { QueueItem } from 'haraka/queue'
 import { dkimKey, memoryKeyStore, signMessage } from 'haraka/outbound'
 import { authenticate } from 'mailauth'
 import { zoneResolver, type Zone } from '../../../conformance/outbound/fake-dns.ts'
-import { logger, makeItem } from '../../../packages/services/deliver/test/support/harness.ts'
+import { logger, makeItem } from '../../../packages/kernel/suite/test/deliver/support/harness.ts'
 import { createArcSealer } from '../src/index.ts'
 
 const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })

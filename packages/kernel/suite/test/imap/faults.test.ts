@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import type { SaslService } from '@haraka/auth'
+import type { SaslService } from '#auth'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,

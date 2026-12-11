@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId, JsonValue } from 'haraka/core'
-import { createDeliverService, type RecipientOutcome } from '@haraka/deliver'
+import { createDeliverService, type RecipientOutcome } from 'haraka-suite/deliver'
 import { SENDER_AUTH_NOTE } from 'haraka/queue'
 import type { QueueItem } from 'haraka/queue'
 import { type MailboxInfo, uidSet } from 'haraka-suite/store'
-import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
-import { logger, makeItem, memoryStore } from '../../../services/deliver/test/support/harness.ts'
-import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
+import { memoryDirectory } from '../../../kernel/suite/test/deliver/support/directory.ts'
+import { logger, makeItem, memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
+import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
 import {
   compile,
   createImapSieveRunner,

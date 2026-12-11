@@ -22,7 +22,8 @@
     "./config": "./src/config.ts",
     "./groupware": "./src/groupware/index.ts",
     "./store": "./src/store/index.ts",
-    "./imap/namespace": "./src/imap/namespace.ts"
+    "./auth": "./src/auth/index.ts",
+    "./deliver": "./src/deliver/index.ts"
   },
   "imports": {
     "#store": "./src/store/index.ts",
@@ -48,7 +49,25 @@
     "#managesieve": "./src/managesieve/index.ts",
     "#managesieve/*": "./src/managesieve/*.ts",
     "#mcp": "./src/mcp/index.ts",
-    "#mcp/*": "./src/mcp/*.ts"
+    "#mcp/*": "./src/mcp/*.ts",
+    "#deliver": "./src/deliver/index.ts",
+    "#deliver/*": "./src/deliver/*.ts",
+    "#auth": "./src/auth/index.ts",
+    "#auth/*": "./src/auth/*.ts",
+    "#onboard": "./src/onboard/index.ts",
+    "#onboard/*": "./src/onboard/*.ts",
+    "#autoconfig": "./src/autoconfig/index.ts",
+    "#autoconfig/*": "./src/autoconfig/*.ts",
+    "#lists": "./src/lists/index.ts",
+    "#lists/*": "./src/lists/*.ts",
+    "#retention": "./src/retention/index.ts",
+    "#retention/*": "./src/retention/*.ts",
+    "#webmail": "./src/webmail/index.ts",
+    "#webmail/*": "./src/webmail/*.ts",
+    "#admin-ui": "./src/admin-ui/index.ts",
+    "#admin-ui/*": "./src/admin-ui/*.ts",
+    "#bundle": "./src/bundle/index.ts",
+    "#bundle/*": "./src/bundle/*.ts"
   },
   "bin": {
     "haraka-suite": "./src/cli.ts"
@@ -56,27 +75,42 @@
   "scripts": {
     "prepack": "node ../../../tools/prepack.ts",
     "postpack": "node ../../../tools/prepack.ts",
-    "postpublish": "node ../../../tools/prepack.ts"
+    "postpublish": "node ../../../tools/prepack.ts",
+    "build:ui": "node src/webmail/build.ts && node src/admin-ui/build.ts && node src/lists/archive-script.ts",
+    "webmail:build": "node src/webmail/build.ts",
+    "webmail:typecheck": "tsc -p ui/webmail/tsconfig.json",
+    "webmail:dev": "node src/webmail/build.ts && node test/webmail/support/dev-server.ts --port 26080",
+    "webmail:e2e": "node src/webmail/build.ts && playwright test -c e2e/webmail/playwright.config.ts",
+    "webmail:e2e:suite": "node src/webmail/build.ts && playwright test -c e2e/webmail/suite/playwright.config.ts",
+    "webmail:e2e:filters": "node src/webmail/build.ts && playwright test -c e2e/webmail/filters/playwright.config.ts",
+    "webmail:shots": "node src/webmail/build.ts && playwright test -c e2e/webmail/shots/playwright.config.ts",
+    "admin-ui:build": "node src/admin-ui/build.ts",
+    "admin-ui:typecheck": "tsc -p ui/admin-ui/tsconfig.json",
+    "admin-ui:dev": "node src/admin-ui/build.ts && node test/admin-ui/support/dev-server.ts --port 31500",
+    "admin-ui:e2e": "node src/admin-ui/build.ts && playwright test -c e2e/admin-ui/playwright.config.ts",
+    "lists:build": "node src/lists/archive-script.ts",
+    "lists:e2e": "playwright test -c e2e/lists/playwright.config.ts"
   },
   "dependencies": {
-    "@haraka/admin-ui": "*",
-    "@haraka/auth": "*",
-    "@haraka/autoconfig": "*",
-    "@haraka/bundle": "*",
+    "@aws-sdk/client-route-53": "^3.1185.0",
     "@haraka/config": "^2.2.0",
-    "@haraka/deliver": "*",
     "@haraka/email-address": "3.1.7",
-    "@haraka/lists": "*",
     "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
-    "@haraka/onboard": "*",
     "@haraka/otel": "*",
-    "@haraka/retention": "*",
     "@haraka/sieve": "*",
+    "@haraka/smtp": "*",
+    "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.1",
-    "@haraka/webmail": "*",
+    "asn1js": "^4.1.0",
+    "dompurify": "^3.5.0",
     "haraka": "4.0.0-alpha.2",
-    "re2js": "^2.10.0"
+    "jose": "^6.2.18",
+    "ldapts": "^9.3.6",
+    "pkijs": "^4.0.1",
+    "preact": "^11.2.0",
+    "re2js": "^2.10.0",
+    "uqr": "^0.1.3"
   },
   "peerDependencies": {
     "@haraka/postgres": "*"
@@ -90,16 +124,22 @@
     "@haraka/postgres": "*",
     "@haraka/testing": "*",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@playwright/test": "1.62.0",
+    "@types/plist": "^3.0.5",
+    "esbuild": "^0.28.2",
     "ical-generator": "^11.1.4",
     "imapkit": "^5.3.2",
     "jmap-client-ts": "^1.0.0",
+    "jsdom": "^31.0.1",
     "mailauth": "^8.2.1",
     "node-ical": "^0.27.7",
     "pg": "^8.23.1",
+    "plist": "^3.1.1",
     "rrule": "^2.8.1",
     "tsdav": "^2.5.2"
   },
   "files": [
-    "dist"
+    "dist",
+    "ui-dist"
   ]
 }

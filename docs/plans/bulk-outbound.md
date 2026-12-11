@@ -188,7 +188,7 @@ export interface EgressPool {
 Today's `FsQueueStore` keeps a full `Map<QueueId, Entry>` in every worker's heap (~1 KB/item → 1 GB per worker at 1M
 deferred items × 16 workers = 16 GB). Two backends solve this behind the existing `QueueStore` contract:
 
-1. **`packages/storage/queue-postgres` (`@haraka/postgres`) — cluster & ESP scale:**
+1. **`packages/storage/postgres/src/queue` (`@haraka/postgres`) — cluster & ESP scale:**
    - Metadata table `queue_items` indexed on `(state, class, site, pool, next_attempt_at)` plus `(tenant, campaign)`.
    - Bodies stored in `haraka/blob-fs` or `haraka/blob-s3` (content-addressed: a 100k-recipient campaign with identical
      or shared attachments deduplicates bodies automatically!).
@@ -196,7 +196,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
      and `lease_expires_at` atomically.
    - `onReady` via Postgres `LISTEN/NOTIFY` (already used in `@haraka/postgres/store`).
    - Worker RAM stays O(in-flight items), independent of whether the queue holds 1,000 or 10,000,000 deferred messages.
-2. **`packages/storage/queue-sqlite` (`haraka/queue-sqlite`) — single-node million-message spool:**
+2. **`packages/kernel/haraka/src/queue-sqlite` (`haraka/queue-sqlite`) — single-node million-message spool:**
    - One WAL SQLite index per queue shard (or owned by a dedicated queue process, matching `store-sqlite` processes) +
      bodies in `haraka/blob-fs` / `haraka-suite/blob-pack`.
    - Zero full-directory `readdir` on startup, bounded RAM at 1M+ deferred messages, no Postgres dependency.
@@ -286,11 +286,11 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 | **O0** | `packages/kernel/haraka/src/queue/{item,store,outbound}.ts`                       | Interface freeze: `campaign`/`pool`/`site` fields, `QueueFilter` extensions, `rebind`, `select_egress` hook, `EventSink` & `SuppressionStore` contracts | —          |
 | **O1** | `packages/kernel/haraka/src/outbound/{site,egress,rate}.ts`                       | MX-site resolver, egress IP pools + warmup + source quarantine, `(source, site)` token-bucket rate limiter, fair `(tenant, campaign)` scheduler         | O0         |
 | **O2** | `packages/kernel/haraka/src/outbound/{shaping,tsa,classify}.ts`, `data/`          | Provider shaping data files, `re2js` bounce classifier, in-supervisor / cluster `tsa` shaping coordinator, admin override routes                        | O0, O1     |
-| **O3** | `packages/storage/queue-postgres/**`                                         | Postgres `SKIP LOCKED` queue store with `haraka/blob-fs`/`blob-s3` bodies, `LISTEN/NOTIFY` wakeups, conformance + crash + 1M-item bench                | O0         |
-| **O4** | `packages/storage/queue-sqlite/**`                                           | Single-node SQLite-indexed queue store (bounded RAM at 1M+ deferred items, optional dedicated queue process)                                            | O0         |
+| **O3** | `packages/storage/postgres/src/queue/**`                                         | Postgres `SKIP LOCKED` queue store with `haraka/blob-fs`/`blob-s3` bodies, `LISTEN/NOTIFY` wakeups, conformance + crash + 1M-item bench                | O0         |
+| **O4** | `packages/kernel/haraka/src/queue-sqlite/**`                                           | Single-node SQLite-indexed queue store (bounded RAM at 1M+ deferred items, optional dedicated queue process)                                            | O0         |
 | **O5** | `packages/kernel/haraka/src/bulk-inject/**`                                                     | `POST /api/v1/inject` API, safe `{{var}}` templating, idempotency, batch fan-out, RFC 8058 headers                                                      | O0         |
 | **O6** | `packages/kernel/haraka/src/bulk-events/**`                                                     | Disk-WAL event buffer, webhook (SSRF-guarded) / NDJSON / S3 sinks, RFC 5965 ARF FBL parser, per-tenant suppression store                                | O0         |
-| **O7** | `packages/kernel/haraka/src/admin.ts`, `packages/services/admin-ui/**`       | Admin API + UI screens for queue summary by site/campaign, suspend/rebind/bounce, egress pools/warmup, live shaping overrides, suppression list         | O1, O2, O6 |
+| **O7** | `packages/kernel/haraka/src/admin.ts`, `packages/kernel/suite/src/admin-ui/**`       | Admin API + UI screens for queue summary by site/campaign, suspend/rebind/bounce, egress pools/warmup, live shaping overrides, suppression list         | O1, O2, O6 |
 | **O8** | `conformance/outbound/isp-sink.ts`, `bench/queue/million.ts`, `bench/ec2/`   | Simulated ISP oracle suite, 1M-item memory/latency bench, EC2 bulk comparison vs KumoMTA                                                                | O1–O6      |
 
 ### Milestones

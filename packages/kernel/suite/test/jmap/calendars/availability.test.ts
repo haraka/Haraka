@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { Principal } from '@haraka/auth'
+import type { Principal } from '#auth'
 import type { AccountId } from 'haraka/core'
 import { jmapPrincipalId } from '../../../src/jmap/index.ts'
 import { CAST, type Json, type MatrixWorld, matrixWorld, person, T1 } from '../matrix/world.ts'

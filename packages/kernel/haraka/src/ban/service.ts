@@ -29,7 +29,7 @@ export interface AuthFailure extends AuthAttempt {
 }
 
 /**
- * Satisfies `AuthThrottle` from @haraka/auth structurally (auth depends on ban, not the reverse). An empty or
+ * Satisfies `AuthThrottle` from haraka-suite/auth structurally (auth depends on ban, not the reverse). An empty or
  * unparsable ip is never banned and is not counted; its account still is. Reads fail open: when the KV store is
  * unreachable nothing is banned or locked, and a warning is logged.
  */

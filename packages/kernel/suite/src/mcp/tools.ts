@@ -1,5 +1,5 @@
 import type { Cancellable, Logger } from 'haraka/core'
-import type { Principal } from '@haraka/auth'
+import type { Principal } from '#auth'
 import type { JsonSchema } from './schema.ts'
 
 /** OAuth scopes, one per tool group. `mail:send` is separate so a client can draft without sending. */

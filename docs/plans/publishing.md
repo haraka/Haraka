@@ -40,7 +40,7 @@ the link both packages declared.
 The parts are published as `@haraka/*` packages (`haraka/core`, `@haraka/smtp`, `haraka/sasl`, `@haraka/sieve`,
 `haraka-suite/imap`, `haraka-suite/store`, `@haraka/testing`, `@haraka/v3-test-fixtures`, …), so a project can depend on one piece
 without the server. `haraka` depends on `haraka/core`, `smtp`, `wire`, `queue`, `outbound`, `legacy`, `message-index`
-(the MIME parser), `sasl` (the SASL engine the v3 `auth/*` plugins use, split from `@haraka/auth`), `plugin-bundled`,
+(the MIME parser), `sasl` (the SASL engine the v3 `auth/*` plugins use, split from `haraka-suite/auth`), `plugin-bundled`,
 `mailauth`, `rspamd`, `clamav`, `ban`, `external`, `queue-sqlite` with `blob-fs` (`queue.ini store = sqlite`), and
 `queue-postgres` with `blob-s3` and `shaping-cluster` with `redis` (`store = postgres`, `[shaping] backend = postgres` or
 `redis`); every other

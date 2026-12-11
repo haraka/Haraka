@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
-import { DirectoryError, migrate, SCHEMA_VERSION, type SqlDb, SqlDirectory } from '@haraka/auth'
+import { DirectoryError, migrate, SCHEMA_VERSION, type SqlDb, SqlDirectory } from 'haraka-suite/auth'
 import { waitFor } from '@haraka/testing'
 import pg from 'pg'
 import { directoryKit } from '../../../../conformance/auth/directory-kit.ts'
 import { type PostgresContainer, startPostgres } from '../../../../conformance/auth/postgres.ts'
 import { terminateClients } from '../../../../conformance/store/postgres.ts'
-import { principalByAccountChecks } from '../../../services/auth/test/support.ts'
+import { principalByAccountChecks } from '../../../kernel/suite/test/auth/support.ts'
 import { mapPgError, openPostgresDb } from '../src/directory.ts'
 
 const ready = async (url: string) => {

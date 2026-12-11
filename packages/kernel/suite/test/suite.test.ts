@@ -10,7 +10,7 @@ import { createLogger, definePluginFor } from 'haraka/core'
 import { directoryServiceRef } from 'haraka/sasl'
 import { storeServiceRef } from '#store'
 import { waitFor } from '@haraka/testing'
-import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
+import { memoryDirectory } from './deliver/support/directory.ts'
 import { mcpCommand, suiteCommands } from '../src/commands.ts'
 import { createServer, type SuiteHooks, suite } from '../src/index.ts'
 

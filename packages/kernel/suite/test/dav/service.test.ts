@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Principal, webAuthServiceRef } from '@haraka/auth'
+import { type Principal, webAuthServiceRef } from '#auth'
 import { createConfigLoader, schema } from '@haraka/config/schema'
 import { clockServiceRef, createLogger, ServiceRegistry } from 'haraka/core'
 import { DAV_COMPLIANCE, davConfigShape, type DavPrincipal, davService, wellKnownMounts } from '#dav'

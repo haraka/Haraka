@@ -7,7 +7,7 @@ browser, with your normal mail password (and TOTP or passkey).
 
 ## Turn it on
 
-Quickstart installs have it on. Otherwise add `haraka-suite/mcp` to `config/services` (after `@haraka/auth` and
+Quickstart installs have it on. Otherwise add `haraka-suite/mcp` to `config/services` (after `haraka-suite/auth` and
 `haraka-suite/jmap`) and write `config/mcp.ini`:
 
 ```ini

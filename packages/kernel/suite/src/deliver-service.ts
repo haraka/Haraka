@@ -1,14 +1,8 @@
 import os from 'node:os'
 import path from 'node:path'
-import { directoryServiceRef } from '@haraka/auth'
+import { directoryServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
-import {
-  createDeliverService,
-  createLmtpHandler,
-  mailingListsRef,
-  sharedFolders,
-  startLocalDelivery,
-} from '@haraka/deliver'
+import { createDeliverService, createLmtpHandler, mailingListsRef, sharedFolders, startLocalDelivery } from '#deliver'
 import { directDeliverRef, recipientCheckRef } from 'haraka/queue'
 import { imapSieveRef } from '#imap/imapsieve'
 import { DEFAULT_NAMESPACES } from '#imap/namespace'

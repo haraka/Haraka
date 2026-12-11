@@ -16,7 +16,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`fbl`](../../../packages/kernel/haraka/README.md#suppression-lists-srcsuppression) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
 | [`auth_results`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
 | [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
-| [`junk_classify`](../../../packages/services/deliver/README.md) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
+| [`junk_classify`](../../../packages/kernel/suite/README.md#local-delivery-srcdeliver) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
 | [`imip`](../../../packages/kernel/suite/README.md#caldav-and-carddav-srcdav) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
 | [`rspamd_learn`](../../../packages/kernel/suite/README.md) | plugin | suite | `message_moved` | `rspamd.ini` | a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`haraka/rspamd` `learn`) |
 | [`rspamd`](../../../packages/kernel/haraka/README.md#rspamd-srcrspamd) | check | mta | `data_post` | `rspamd.ini` | POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender, recipients, queue ID, authenticated user) |
@@ -43,7 +43,6 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 
 | Package | Scope | Description |
 | --- | --- | --- |
-| [`@haraka/bundle`](../../../packages/kernel/bundle/README.md) | suite | haraka quickstart, the Dockerfile and the Compose example |
 | [`haraka`](../../../packages/kernel/haraka/README.md) | mta | CLI daemon and createServer() library entry |
 | [`haraka-suite`](../../../packages/kernel/suite/README.md) | suite | Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI |
 | [`@haraka/testing`](../../../packages/kernel/testing/README.md) | library | Test kit built on the real core |
@@ -51,14 +50,6 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/otel`](../../../packages/observability/otel/README.md) | suite | OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP |
 | [`@haraka/sieve`](../../../packages/protocols/sieve/README.md) | suite | Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage |
 | [`@haraka/smtp`](../../../packages/protocols/smtp/README.md) | mta | Sans-IO SMTP/LMTP engine (server and client) |
-| [`@haraka/admin-ui`](../../../packages/services/admin-ui/README.md) | suite | Operator, tenant admin and self-service web UI over the admin API |
-| [`@haraka/auth`](../../../packages/services/auth/README.md) | suite | SASL service, directory (SQLite, Postgres, LDAP), web sessions and admin routes |
-| [`@haraka/autoconfig`](../../../packages/services/autoconfig/README.md) | suite | Mail client autoconfiguration: Mozilla autoconfig, Autodiscover, Apple mobileconfig, MTA-STS policy |
-| [`@haraka/deliver`](../../../packages/services/deliver/README.md) | suite | Local delivery step: resolve, sieve, classify, store |
-| [`@haraka/lists`](../../../packages/services/lists/README.md) | suite | Mailing lists: posts, moderation, subscriptions, bounces, RFC 2369/2919/8058 headers, DMARC-safe From |
-| [`@haraka/onboard`](../../../packages/services/onboard/README.md) | suite | DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain |
-| [`@haraka/retention`](../../../packages/services/retention/README.md) | suite | Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store |
-| [`@haraka/webmail`](../../../packages/services/webmail/README.md) | suite | JMAP webmail single-page app and the service that serves it |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |
 | [`@haraka/postgres`](../../../packages/storage/postgres/README.md) | library | PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory |
 | [`@haraka/mailauth`](../../../plugins/mailauth/README.md) | mta | Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing |

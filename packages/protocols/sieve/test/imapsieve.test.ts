@@ -10,7 +10,7 @@ import {
   metadataScriptStore,
   type OutgoingMessage,
 } from '../src/index.ts'
-import { memoryStore } from '../../../services/deliver/test/support/harness.ts'
+import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

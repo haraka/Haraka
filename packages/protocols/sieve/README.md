@@ -1,7 +1,7 @@
 # @haraka/sieve
 
 The Sieve language (RFC 5228 and extensions) and everything that runs it: a sans-IO parser, compiler and interpreter,
-the delivery runner for `@haraka/deliver`, script storage, vacation, SRS forwarding and the JMAP Sieve methods. The
+the delivery runner for `haraka-suite/deliver`, script storage, vacation, SRS forwarding and the JMAP Sieve methods. The
 runner executes in the server process inside the local delivery step; ManageSieve (`haraka-suite/managesieve`) and JMAP
 (`haraka-suite/jmap`) edit scripts through the same script store.
 
@@ -82,8 +82,8 @@ Sieve), 4790 and 5051 (comparators), 3894 (copy), 3834 (vacation responses), dra
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `haraka-suite/store`, `haraka/queue`, `@haraka/deliver`, `@haraka/message-index`,
-  `@haraka/auth`; `re2js` (MIT).
+- Depends on: `haraka/core`, `haraka-suite/store`, `haraka/queue`, `haraka-suite/deliver`, `@haraka/message-index`,
+  `haraka-suite/auth`; `re2js` (MIT).
 - Used by: haraka-suite (deliver service), `managesieve`, `jmap`.
 
 ## Tests

@@ -1,5 +1,5 @@
-import type { DirectoryBackend } from '@haraka/auth'
-import { directoryServiceRef } from '@haraka/auth'
+import type { DirectoryBackend } from '#auth'
+import { directoryServiceRef } from '#auth'
 import {
   type AccountId,
   clockServiceRef,
@@ -10,7 +10,7 @@ import {
 } from 'haraka/core'
 import type { CollectionKind } from '#groupware'
 import { type Actor, type SendRight, type SharingService, sharingServiceRef } from '#store'
-import { memoryDirectory } from '../../../../services/deliver/test/support/directory.ts'
+import { memoryDirectory } from '../deliver/support/directory.ts'
 import { type Started, start } from '../../../haraka/test/support.ts'
 import { parseXml, type XmlElement } from '#dav'
 import { FIXED_NOW } from './support.ts'

@@ -219,14 +219,14 @@ const storeCommand: CliCommand = async (args, io) => {
 export const suiteCommands: Readonly<Record<SuiteCommand, CliCommand>> = {
   // each command loads its package on demand: `haraka --version` and the daemon load none of them
   auth: async (args, io) =>
-    (await import('@haraka/auth')).runAuthCli(args, {
+    (await import('#auth')).runAuthCli(args, {
       command: io.command ?? 'haraka',
       out: io.out,
       err: io.err,
       deleteStoreData: async (dir, principal) =>
         void (await admin(dir, io, `/store/principals/${encodeURIComponent(principal)}/data`, 'DELETE')),
     }),
-  quickstart: async (args, io) => (await import('@haraka/bundle')).runQuickstartCli(args, io),
+  quickstart: async (args, io) => (await import('#bundle')).runQuickstartCli(args, io),
   mcp: (args, io) => mcpCommand(args, { ...io, input: process.stdin, output: process.stdout, env: process.env }),
   blob: async (args, io) => {
     const r = await (await import('#blob-pack')).packCli(args)

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { after, before, describe, it } from 'node:test'
-import { directoryServiceRef } from '@haraka/auth'
+import { directoryServiceRef } from 'haraka-suite/auth'
 import type { AccountId } from '#core'
 import { storeServiceRef } from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
-import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
-import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
+import { memoryDirectory } from '../../suite/test/deliver/support/directory.ts'
+import { memoryQueue } from '../../suite/test/deliver/support/memory-queue.ts'
 import { Client, type Started, start } from './support.ts'
 
 /** The message count of alice's INBOX once delivery has put anything there. */

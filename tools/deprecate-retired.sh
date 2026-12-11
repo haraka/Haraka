@@ -40,4 +40,13 @@ done <<'EOF'
 @haraka/dav haraka-suite
 @haraka/managesieve haraka-suite
 @haraka/mcp haraka-suite
+@haraka/deliver haraka-suite
+@haraka/auth haraka-suite
+@haraka/onboard haraka-suite
+@haraka/autoconfig haraka-suite
+@haraka/lists haraka-suite
+@haraka/retention haraka-suite
+@haraka/webmail haraka-suite
+@haraka/admin-ui haraka-suite
+@haraka/bundle haraka-suite
 EOF

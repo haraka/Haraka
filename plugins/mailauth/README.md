@@ -29,7 +29,7 @@ service.
 - A private client IP (RFC 1918, loopback, link-local) gets no SPF check, as in v3: an internal host is in no SPF
   record. DMARC judges its mail on DKIM alone.
 - `junk` policy: rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the
-  transaction (`junkNote` of `haraka/queue`); haraka-suite's `junk_classify` (`@haraka/deliver`) files each local copy
+  transaction (`junkNote` of `haraka/queue`); haraka-suite's `junk_classify` (`haraka-suite/deliver`) files each local copy
   in the Junk mailbox.
 
 ## Public API

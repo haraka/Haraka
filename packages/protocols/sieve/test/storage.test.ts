@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import { memoryStore } from '../../../services/deliver/test/support/harness.ts'
+import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
 import { checkName, DEFAULT_SCRIPT_LIMITS, metadataScriptStore, ScriptError } from '../src/index.ts'
 
 const A = 'alice' as AccountId

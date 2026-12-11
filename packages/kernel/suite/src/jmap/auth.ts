@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { AccountId, Cancellable, Logger } from 'haraka/core'
-import { type DirectoryBackend, directoryBasic, type Principal } from '@haraka/auth'
+import { type DirectoryBackend, directoryBasic, type Principal } from '#auth'
 import type { JmapPrincipal } from './protocol.ts'
 
 /** The HTTP peer (haraka's `HttpClient`): auto-ban counts by `ip`; passwords need `secure`. */
@@ -53,7 +53,7 @@ export function principalFromDirectory(p: Principal): JmapPrincipal | null {
 }
 
 /**
- * For a server without `@haraka/auth`'s web verifier: HTTP Basic through its `directoryBasic` (the same login rules
+ * For a server without `haraka-suite/auth`'s web verifier: HTTP Basic through its `directoryBasic` (the same login rules
  * and auto-ban peer rule as every protocol), and Bearer tokens through the directory's `verifyToken`.
  */
 export function directoryAuthenticator(directory: DirectoryBackend, log: Logger): Authenticator {

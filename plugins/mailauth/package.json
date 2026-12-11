@@ -31,8 +31,8 @@
     "mailauth": "8.2.1"
   },
   "devDependencies": {
-    "@haraka/deliver": "*",
-    "@haraka/testing": "*"
+    "@haraka/testing": "*",
+    "haraka-suite": "*"
   },
   "files": [
     "dist"

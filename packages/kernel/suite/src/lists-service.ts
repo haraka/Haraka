@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore, webAuthServiceRef } from '@haraka/auth'
+import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore, webAuthServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
 import { clockServiceRef, dnsServiceRef, importOptional, type TraceId } from 'haraka/core'
-import { mailingListsRef } from '@haraka/deliver'
+import { mailingListsRef } from '#deliver'
 import {
   createListEngine,
   createRequestLimiter,
@@ -15,7 +15,7 @@ import {
   listsAdminHandler,
   listsPublicHandler,
   migrateLists,
-} from '@haraka/lists'
+} from '#lists'
 import { dmarcPolicy } from '@haraka/mailauth'
 import { signMessage } from 'haraka/outbound'
 import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
@@ -67,7 +67,7 @@ const toAddress = (raw: string) => {
 }
 
 /**
- * The `lists` service: mailing lists on list principals of the directory (`@haraka/lists`). It gives the delivery step
+ * The `lists` service: mailing lists on list principals of the directory (`haraka-suite/lists`). It gives the delivery step
  * `mailingListsRef`, queues each member's copy (local members through delivery, others outbound), signs it with the
  * list domain's DKIM key and seals it with `arc.ini [seal]`, and serves `/lists` and the operator API `/api/v1/lists`.
  */

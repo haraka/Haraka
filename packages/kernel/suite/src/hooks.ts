@@ -1,5 +1,5 @@
 import type { HookInfo } from 'haraka/core'
-import { type DeliverHooks, deliverHookTable } from '@haraka/deliver'
+import { type DeliverHooks, deliverHookTable } from '#deliver'
 import type { ImipHooks } from '#groupware'
 import type { ImapHooks } from '#imap'
 import type { StoreHooks } from '#store'

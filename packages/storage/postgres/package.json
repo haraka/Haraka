@@ -36,7 +36,6 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/auth": "*",
     "@haraka/message-index": "*",
     "pg": "^8.23.1"
   },

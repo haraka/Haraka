@@ -1,5 +1,5 @@
 import type { AuthIdentity, AccountId, DomainName, PrincipalId } from 'haraka/core'
-import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '@haraka/auth'
+import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '#auth'
 
 export interface FixtureUser {
   readonly password: string

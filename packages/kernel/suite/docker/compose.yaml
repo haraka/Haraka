@@ -1,0 +1,56 @@
+# Haraka v4 suite: SMTP, IMAP, JMAP, webmail and admin from one container.
+#   HARAKA_DOMAIN=example.com docker compose -f packages/kernel/suite/docker/compose.yaml up -d
+#   docker compose -f packages/kernel/suite/docker/compose.yaml logs haraka   # the DNS records
+#   docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /data/admin.password
+# Optional spam filtering: `--profile filter` starts Rspamd and Valkey; then enable the rspamd check
+# (`rspamd`) in /data/config/plugins and set rspamd.ini url=http://rspamd:11333.
+name: haraka
+
+services:
+  haraka:
+    # pulled from the registry, or built from this checkout when the registry lacks the tag
+    image: ghcr.io/haraka/haraka:next
+    build:
+      context: ../../..
+      dockerfile: packages/kernel/suite/docker/Dockerfile
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # lets the non-root user bind 25, 80, 443 ... (Docker's default since 20.10, stated for other runtimes)
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    environment:
+      HARAKA_DOMAIN: ${HARAKA_DOMAIN:?set HARAKA_DOMAIN}
+      HARAKA_HOST: ${HARAKA_HOST:-}
+      HARAKA_PUBLIC_IPS: ${HARAKA_PUBLIC_IPS:-}
+    volumes:
+      - haraka-data:/data
+    ports:
+      - "25:25"
+      - "587:587"
+      - "465:465"
+      - "143:143"
+      - "993:993"
+      - "80:80"
+      - "443:443"
+
+  rspamd:
+    profiles: [filter]
+    image: rspamd/rspamd:latest
+    restart: unless-stopped
+    environment:
+      RSPAMD_REDIS_SERVERS: valkey
+    depends_on: [valkey]
+
+  valkey:
+    profiles: [filter]
+    image: valkey/valkey:8
+    restart: unless-stopped
+    volumes:
+      - valkey-data:/data
+
+volumes:
+  haraka-data:
+  valkey-data:

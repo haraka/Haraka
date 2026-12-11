@@ -13,7 +13,7 @@ import type {
 } from 'haraka/core'
 import { changeRights, hasAnyRight, imapRights, SUPPORTED_RIGHTS } from 'haraka/core'
 import { publishDiagnostic } from 'haraka/core'
-import type { DirectoryBackend, SaslContext, SaslExchange, SaslService } from '@haraka/auth'
+import type { DirectoryBackend, SaslContext, SaslExchange, SaslService } from '#auth'
 import type { BanService } from 'haraka/ban'
 import {
   type AccountStore,

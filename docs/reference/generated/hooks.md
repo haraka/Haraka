@@ -452,7 +452,7 @@ Into or out of a `\Junk` mailbox is the spam-training signal.
 
 ## `DeliverHooks`
 
-From `@haraka/deliver`.
+From `haraka-suite`.
 
 ### deliver_resolve
 

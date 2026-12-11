@@ -1,4 +1,4 @@
-import type { Principal } from '@haraka/auth'
+import type { Principal } from '#auth'
 import { COLLEAGUE, type CaseEnv, errorOf, type Op, setOutcome } from './cases.ts'
 import { CAST, type Json } from './world.ts'
 

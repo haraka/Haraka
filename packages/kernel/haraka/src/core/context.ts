@@ -73,7 +73,7 @@ export interface TlsInfo {
   exportChannelBinding(): Uint8Array
 }
 
-/** Who a session authenticated as. Shared by SMTP AUTH, IMAP, POP3, ManageSieve, JMAP and DAV (`@haraka/auth`). */
+/** Who a session authenticated as. Shared by SMTP AUTH, IMAP, POP3, ManageSieve, JMAP and DAV (`haraka-suite/auth`). */
 export interface AuthIdentity {
   readonly principal: PrincipalId
   readonly account: AccountId | null

@@ -291,8 +291,11 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
         if (packed.has(dep) && spec !== manifest.version) problems.push(`${name}: ${dep}@${spec}`)
     }
     assert.deepEqual(problems, [])
-    for (const ui of ['@haraka/webmail', '@haraka/admin-ui'])
-      assert.ok(packed.get(ui)?.files.includes('ui-dist/index.html'), `${ui} ships its built app`)
+    for (const app of ['webmail', 'admin-ui'])
+      assert.ok(
+        packed.get('haraka-suite')?.files.includes(`ui-dist/${app}/index.html`),
+        `haraka-suite ships ${app} built`,
+      )
   })
 
   it('haraka alone: haraka -i writes an install that runs an npm v3 plugin from dist/; a suite command names haraka-suite', async () => {

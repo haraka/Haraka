@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
-import { DirectoryError, type SqlDb, SqlDirectory, SqlKeyValueStore } from '@haraka/auth'
+import { DirectoryError, type SqlDb, SqlDirectory, SqlKeyValueStore } from 'haraka-suite/auth'
 import type { DomainName, PrincipalId, TenantId } from 'haraka/core'
 
 export interface KitTarget {
@@ -169,7 +169,7 @@ export function directoryKit(name: string, target: KitTarget): void {
       const group = await admin().upsertPrincipal({ ...base, name: 'nogroup', kind: 'group' })
       assert.equal(group.account, null)
       assert.deepEqual(group.members, [])
-      // a list's account holds its archive (@haraka/lists)
+      // a list's account holds its archive (haraka-suite/lists)
       const list = await admin().upsertPrincipal({ ...base, name: 'somelist', kind: 'list' })
       assert.ok(list.account)
       assert.equal((await admin().upsertPrincipal({ ...list, displayName: 'Some list' })).account, list.account)

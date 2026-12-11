@@ -1,4 +1,4 @@
-import { saslServiceRef } from '@haraka/auth'
+import { saslServiceRef } from '#auth'
 import { banServiceRef } from 'haraka/ban'
 import { schema } from '@haraka/config/schema'
 import { storeServiceRef } from '#store'

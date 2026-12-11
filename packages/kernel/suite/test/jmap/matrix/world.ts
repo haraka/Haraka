@@ -1,4 +1,4 @@
-import { type DirectoryAdmin, type DirectoryBackend, directoryServiceRef, type Principal } from '@haraka/auth'
+import { type DirectoryAdmin, type DirectoryBackend, directoryServiceRef, type Principal } from '#auth'
 import {
   type AccountId,
   clockServiceRef,

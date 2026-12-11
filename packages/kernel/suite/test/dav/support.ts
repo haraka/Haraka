@@ -1,6 +1,6 @@
 import { type AccountId, createLogger, type HookKernel, type PrincipalId, textSink } from 'haraka/core'
 import { schema } from '@haraka/config/schema'
-import type { DirectoryBackend } from '@haraka/auth'
+import type { DirectoryBackend } from '#auth'
 import {
   type GroupwareService,
   groupwareParser,
@@ -10,7 +10,7 @@ import {
   vcardCodec,
 } from '#groupware'
 import type { DkimKeyStore } from 'haraka/outbound'
-import { memoryQueue } from '../../../../services/deliver/test/support/memory-queue.ts'
+import { memoryQueue } from '../deliver/support/memory-queue.ts'
 import { messageIndexer } from '@haraka/message-index'
 import {
   createGroupwareService,

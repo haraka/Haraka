@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import type { DirectoryBackend } from '@haraka/auth'
+import type { DirectoryBackend } from '#auth'
 import { assertLineSafe, createServiceRef } from 'haraka/core'
 import { date_to_str } from '@haraka/utils'
 import type {

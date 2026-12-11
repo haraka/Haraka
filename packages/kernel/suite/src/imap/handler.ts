@@ -1,5 +1,5 @@
 import { type HookKernel, publishDiagnostic } from 'haraka/core'
-import type { DirectoryBackend, SaslService } from '@haraka/auth'
+import type { DirectoryBackend, SaslService } from '#auth'
 import type { BanService } from 'haraka/ban'
 import type { SharingService, StoreService } from '#store'
 import type { ConnectionInfo, DriverConnection, ProtocolHandler } from 'haraka/wire'
@@ -26,7 +26,7 @@ export interface ImapHandlerOptions {
   readonly parser?: Partial<ParserLimits>
   readonly preAuthMs?: number
   readonly now?: () => number
-  /** `@haraka/auth`'s credential changes: a session re-checks its login at once (`SessionDeps.credentialEvents`). */
+  /** `haraka-suite/auth`'s credential changes: a session re-checks its login at once (`SessionDeps.credentialEvents`). */
   readonly credentialEvents?: SessionDeps['credentialEvents']
   readonly recheckMs?: number
   /** RFC 6785 IMAP Sieve runner (direct or lazy lookup so service order does not matter). */

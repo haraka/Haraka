@@ -86,4 +86,4 @@ Errors: `400 invalid-request`, `404 not-found`, `409 conflict` / `in-use`, `405 
 `Principal`: `{ id, kind: individual|group|list|shared|resource, name, tenant, account, emails, displayName?, disabled,
 quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll? }`.
 `StoredCredential`: `{ id, kind: password-hash|scram-sha-256|cram-md5|app-password|totp|webauthn, label?, scopes?, createdAt,
-lastUsedAt? }`. Definitions: `packages/services/auth/src/directory.ts`.
+lastUsedAt? }`. Definitions: `packages/kernel/suite/src/auth/directory.ts`.

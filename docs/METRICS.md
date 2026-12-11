@@ -107,7 +107,7 @@ request per page.
 
 ## Retention
 
-`@haraka/retention`, with `retention.ini [main] enabled`. Counters only: each process counts what it did (runs in the
+`haraka-suite/retention`, with `retention.ini [main] enabled`. Counters only: each process counts what it did (runs in the
 scheduling process, held copies where the removal happened).
 
 | Metric | Type | Labels | Meaning |

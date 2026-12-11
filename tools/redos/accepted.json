@@ -1,36 +1,36 @@
 [
   {
-    "file": "packages/services/admin-ui/src/api.ts",
+    "file": "packages/kernel/suite/src/admin-ui/api.ts",
     "source": "\\/+$",
     "flags": "",
     "why": "The API base URL from the page config (trusted, short)."
   },
   {
-    "file": "packages/services/admin-ui/src/auth.ts",
+    "file": "packages/kernel/suite/src/admin-ui/auth.ts",
     "source": "\\/+$",
     "flags": "",
     "why": "The API base URL from the page config (trusted, short)."
   },
   {
-    "file": "packages/services/admin-ui/src/metrics.ts",
+    "file": "packages/kernel/suite/src/admin-ui/metrics.ts",
     "source": "([a-zA-Z_][a-zA-Z0-9_]*)=\"((?:[^\"\\\\]|\\\\.)*)\"\\s*,?\\s*",
     "flags": "g",
     "why": "Label pairs of the server's own /metrics output, read by an operator's browser."
   },
   {
-    "file": "packages/services/admin-ui/src/metrics.ts",
+    "file": "packages/kernel/suite/src/admin-ui/metrics.ts",
     "source": "^#\\s+(HELP|TYPE)\\s+(\\S+)\\s*(.*)$",
     "flags": "",
     "why": "HELP/TYPE lines of the server's own /metrics output, read by an operator's browser."
   },
   {
-    "file": "packages/services/admin-ui/src/service.ts",
+    "file": "packages/kernel/suite/src/admin-ui/service.ts",
     "source": "\\/+$",
     "flags": "",
     "why": "The mount prefix from code or admin-ui.ini (trusted)."
   },
   {
-    "file": "packages/services/admin-ui/src/webauthn.ts",
+    "file": "packages/kernel/suite/src/admin-ui/webauthn.ts",
     "source": "=+$",
     "flags": "",
     "why": "base64 of a WebAuthn buffer the browser produced (bounded, trusted)."
@@ -90,43 +90,43 @@
     "why": "Mount prefixes from code and service config."
   },
   {
-    "file": "packages/services/webmail/src/auth.ts",
+    "file": "packages/kernel/suite/src/webmail/auth.ts",
     "source": "\\/+$",
     "flags": "",
     "why": "The API base URL from the page config (trusted, short)."
   },
   {
-    "file": "packages/services/webmail/src/grants.ts",
+    "file": "packages/kernel/suite/src/webmail/grants.ts",
     "source": "\\/+$",
     "flags": "",
     "why": "The server URL from the page config (trusted, short)."
   },
   {
-    "file": "packages/services/webmail/src/jmap/client.ts",
+    "file": "packages/kernel/suite/src/webmail/jmap/client.ts",
     "source": "\\{([^}]+)\\}",
     "flags": "g",
     "why": "URL templates from the server's JMAP session object (trusted, short)."
   },
   {
-    "file": "packages/services/webmail/src/sanitise.ts",
+    "file": "packages/kernel/suite/src/webmail/sanitise.ts",
     "source": "<head>([\\s\\S]*?)<\\/head>",
     "flags": "i",
     "why": "DOMPurify WHOLE_DOCUMENT output: one head element and entity-escaped text, so the first <head> matches."
   },
   {
-    "file": "packages/services/webmail/src/sanitise.ts",
+    "file": "packages/kernel/suite/src/webmail/sanitise.ts",
     "source": "<style[\\s\\S]*?<\\/style>",
     "flags": "gi",
     "why": "The head of DOMPurify output: every raw <style text is inside a style element that its </style> closes."
   },
   {
-    "file": "packages/services/webmail/src/sanitise.ts",
+    "file": "packages/kernel/suite/src/webmail/sanitise.ts",
     "source": "<body[^>]*>([\\s\\S]*)<\\/body>",
     "flags": "i",
     "why": "DOMPurify WHOLE_DOCUMENT output: one body element and entity-escaped text, so the first <body matches."
   },
   {
-    "file": "packages/services/webmail/src/service.ts",
+    "file": "packages/kernel/suite/src/webmail/service.ts",
     "source": "\\/+$",
     "flags": "",
     "why": "The mount prefix from code or webmail.ini (trusted)."

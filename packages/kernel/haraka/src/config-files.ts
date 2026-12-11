@@ -129,7 +129,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     ],
     other: [
       {
-        source: 'packages/services/onboard/src/service.ts',
+        source: 'packages/kernel/suite/src/onboard/service.ts',
         about: '`[main] cert`, the certificate an MX host presents when ACME has none for it.',
       },
       {
@@ -360,7 +360,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'retention.ini',
     services: ['store'],
-    shapes: [{ module: '@haraka/retention', name: 'retentionConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'retentionConfigShape' }],
   },
   {
     file: 'bulk-events.ini',
@@ -409,7 +409,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'auth.ini',
     services: ['@haraka/auth', '@haraka/onboard'],
-    shapes: [{ module: '@haraka/auth', name: 'authConfigShape' }],
+    shapes: [{ module: 'haraka-suite/auth', name: 'authConfigShape' }],
     other: [
       {
         source: HARAKA,
@@ -423,22 +423,22 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'admin.ini',
     services: ['@haraka/admin-ui'],
-    shapes: [{ module: '@haraka/admin-ui', name: 'adminConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'adminConfigShape' }],
   },
   {
     file: 'webmail.ini',
     services: ['@haraka/webmail'],
-    shapes: [{ module: '@haraka/webmail', name: 'webmailConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'webmailConfigShape' }],
   },
   {
     file: 'autoconfig.ini',
     services: ['@haraka/autoconfig'],
-    shapes: [{ module: '@haraka/autoconfig', name: 'autoconfigConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'autoconfigConfigShape' }],
   },
   {
     file: 'onboard.ini',
     services: ['@haraka/onboard', '@haraka/onboard/dkim'],
-    shapes: [{ module: '@haraka/onboard', name: 'onboardConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'onboardConfigShape' }],
   },
   { file: 'otel.ini', services: ['@haraka/otel'], shapes: [{ module: '@haraka/otel', name: 'otelConfigShape' }] },
   {

@@ -450,7 +450,7 @@ export async function readListeners(loader: ConfigLoader): Promise<readonly List
 
 /**
  * auth.ini `[main] plaintext_without_tls`, for every SMTP AUTH path of the MTA (native auth plugins, v3 auth plugins);
- * `@haraka/auth` reads the same key with the rest of the file.
+ * `haraka-suite/auth` reads the same key with the rest of the file.
  */
 export async function readAuthPolicy(loader: ConfigLoader): Promise<Partial<AuthPolicy>> {
   const main = (await loader.load('auth.ini', authPolicySchema)).current().value.main

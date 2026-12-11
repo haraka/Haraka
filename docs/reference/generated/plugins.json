@@ -125,8 +125,9 @@
     },
     {
       "name": "junk_classify",
-      "package": "@haraka/deliver",
-      "path": "packages/services/deliver",
+      "package": "haraka-suite",
+      "path": "packages/kernel/suite",
+      "section": "local-delivery-srcdeliver",
       "description": "files a message `haraka/queue`'s `junkNote` marks in the note's mailbox",
       "kind": "native",
       "type": "plugin",
@@ -478,12 +479,6 @@
   ],
   "packages": [
     {
-      "name": "@haraka/bundle",
-      "path": "packages/kernel/bundle",
-      "description": "haraka quickstart, the Dockerfile and the Compose example",
-      "scope": "suite"
-    },
-    {
       "name": "haraka",
       "path": "packages/kernel/haraka",
       "description": "CLI daemon and createServer() library entry",
@@ -524,54 +519,6 @@
       "path": "packages/protocols/smtp",
       "description": "Sans-IO SMTP/LMTP engine (server and client)",
       "scope": "mta"
-    },
-    {
-      "name": "@haraka/admin-ui",
-      "path": "packages/services/admin-ui",
-      "description": "Operator, tenant admin and self-service web UI over the admin API",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/auth",
-      "path": "packages/services/auth",
-      "description": "SASL service, directory (SQLite, Postgres, LDAP), web sessions and admin routes",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/autoconfig",
-      "path": "packages/services/autoconfig",
-      "description": "Mail client autoconfiguration: Mozilla autoconfig, Autodiscover, Apple mobileconfig, MTA-STS policy",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/deliver",
-      "path": "packages/services/deliver",
-      "description": "Local delivery step: resolve, sieve, classify, store",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/lists",
-      "path": "packages/services/lists",
-      "description": "Mailing lists: posts, moderation, subscriptions, bounces, RFC 2369/2919/8058 headers, DMARC-safe From",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/onboard",
-      "path": "packages/services/onboard",
-      "description": "DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/retention",
-      "path": "packages/services/retention",
-      "description": "Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/webmail",
-      "path": "packages/services/webmail",
-      "description": "JMAP webmail single-page app and the service that serves it",
-      "scope": "suite"
     },
     {
       "name": "@haraka/message-index",

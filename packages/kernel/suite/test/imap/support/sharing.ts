@@ -1,5 +1,5 @@
 import type { AccountId, MailboxId, PrincipalId, Rights, TenantId } from 'haraka/core'
-import { directoryServiceRef, saslServiceRef } from '@haraka/auth'
+import { directoryServiceRef, saslServiceRef } from '#auth'
 import { hasAnyRight, KNOWN_RIGHTS } from 'haraka/core'
 import {
   type Actor,
@@ -12,7 +12,7 @@ import {
   uidSet,
 } from '#store'
 import { RawImap } from '../../../../../../conformance/clients/imap-raw.ts'
-import { memoryDirectory } from '../../../../../services/deliver/test/support/directory.ts'
+import { memoryDirectory } from '../../deliver/support/directory.ts'
 import { type Started, start, tlsCert, tlsKey } from '../../../../haraka/test/support.ts'
 import { fixtureSasl } from './fixtures.ts'
 

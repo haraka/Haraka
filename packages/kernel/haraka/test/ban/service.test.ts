@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { describe, test } from 'node:test'
-import type { AuthThrottle } from '@haraka/auth'
+import type { AuthThrottle } from 'haraka-suite/auth'
 import { HarakaError, type KeyValueStore } from '#core'
 import { assertLogIds } from '../../../../../tools/log-ids/index.ts'
 import { banConfigDefaults, banConfigSchema } from '../../src/ban/config.ts'

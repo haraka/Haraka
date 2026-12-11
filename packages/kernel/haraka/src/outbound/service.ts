@@ -211,7 +211,7 @@ export function outboundService(opts: OutboundServiceOptions = {}): ServiceFacto
       cache: kv ? kvStsCache(kv) : memoryStsCache(),
       ...(clock && { clock }),
     })
-    // as dkim_sign and the ARC sealer: the key store service (@haraka/onboard/dkim), else dkim_sign.ini keys_dir; a
+    // as dkim_sign and the ARC sealer: the key store service (haraka-suite/onboard/dkim), else dkim_sign.ini keys_dir; a
     // domain without keys there is signed only by a v3 signer in `beforeQueue` (haraka-plugin-dkim)
     const keys =
       ctx.services.find(dkimKeyStoreRef) ??

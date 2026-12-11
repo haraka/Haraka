@@ -6,10 +6,10 @@ import { docker, runDetached } from '../../lib/docker.ts'
 import { parsePublishedPort } from '../acme/pebble.ts'
 
 /**
- * Smoke test of the official image (packages/kernel/bundle/docker): first start runs `haraka quickstart`, then the suite
+ * Smoke test of the official image (packages/kernel/suite/docker): first start runs `haraka quickstart`, then the suite
  * answers EHLO on 25 and 587, SMTP submission (implicit TLS, AUTH), IMAPS and HTTPS /admin and /webmail from a
  * read-only root file system as `node`. The docker workflow runs it.
- *   docker build -f packages/kernel/bundle/docker/Dockerfile -t haraka:4 . && node conformance/admin/docker/smoke.ts haraka:4
+ *   docker build -f packages/kernel/suite/docker/Dockerfile -t haraka:4 . && node conformance/admin/docker/smoke.ts haraka:4
  */
 export const SMOKE_PORTS = [25, 587, 465, 993, 443] as const
 

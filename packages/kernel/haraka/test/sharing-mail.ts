@@ -1,5 +1,5 @@
 import type { AccountId, MailboxId, PrincipalId, TenantId, Uid } from '#core'
-import { directoryServiceRef, saslServiceRef } from '@haraka/auth'
+import { directoryServiceRef, saslServiceRef } from 'haraka-suite/auth'
 import { metadataScriptStore } from '@haraka/sieve'
 import {
   type Actor,
@@ -11,9 +11,9 @@ import {
   uidRange,
 } from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
-import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
+import { memoryQueue } from '../../suite/test/deliver/support/memory-queue.ts'
 import { fixtureSasl } from '../../suite/test/imap/support/fixtures.ts'
-import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
+import { memoryDirectory } from '../../suite/test/deliver/support/directory.ts'
 import { PEOPLE, type Who } from '../../suite/test/imap/support/sharing.ts'
 import { Client, type Started, start } from './support.ts'
 

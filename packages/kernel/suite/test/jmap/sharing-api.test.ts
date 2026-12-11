@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
-import type { Principal } from '@haraka/auth'
+import type { Principal } from '#auth'
 import type { AccountId, MailboxId } from 'haraka/core'
 import type { SharingService } from '#store'
 import { jmapPrincipalId } from '../../src/jmap/index.ts'
@@ -994,7 +994,7 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
 
   it('Mailbox/get returns live sharee myRights and null shareWith after group membership revocation (no stale view cache)', async () => {
     const { createServer } = await import('haraka-suite')
-    const { directoryServiceRef } = await import('@haraka/auth')
+    const { directoryServiceRef } = await import('#auth')
     const { queueStoreRef } = await import('haraka/queue')
     const { sharingServiceRef } = await import('#store')
     const { matrixDirectory, passwordOf, USING } = await import('./matrix/world.ts')

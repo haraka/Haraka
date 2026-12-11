@@ -19,7 +19,7 @@ import {
   type PrincipalResolver,
   type SharingPrincipal,
 } from 'haraka-suite/store'
-import type { DirectoryBackend } from '@haraka/auth'
+import type { DirectoryBackend } from 'haraka-suite/auth'
 import {
   createDavHandler,
   createScheduler,

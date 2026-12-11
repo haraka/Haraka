@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import type { SieveAction, SieveInput } from '@haraka/deliver'
+import type { SieveAction, SieveInput } from 'haraka-suite/deliver'
 import { messageIndexer } from '@haraka/message-index'
-import { logger, memoryStore } from '../../../services/deliver/test/support/harness.ts'
-import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
+import { logger, memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
+import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
 import {
   createQueueSender,
   createSieveRunner,

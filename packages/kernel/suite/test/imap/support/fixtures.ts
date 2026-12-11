@@ -1,5 +1,5 @@
 import type { AccountId, AuthIdentity, ListenerName, Logger, PrincipalId } from 'haraka/core'
-import type { SaslExchange, SaslMechanism, SaslService } from '@haraka/auth'
+import type { SaslExchange, SaslMechanism, SaslService } from '#auth'
 import { messageIndexer } from '@haraka/message-index'
 import {
   createInProcessNotifier,

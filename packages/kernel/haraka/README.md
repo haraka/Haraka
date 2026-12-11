@@ -44,7 +44,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 - Compat `Connection`/`Transaction` as a view over the v4 session for v3 plugins (shared notes and results, the v3
   header API and `message_stream`), and `outbound.send_email` for v3 plugins into the v4 queue.
 - The domain table (`domainTableRef`): the directory's domains (`directoryServiceRef`, provided by haraka-suite's
-  `@haraka/auth`), else config/host_list (a `^…$` entry is a regex; host_list_regex is deprecated) and `smtp.ini [main]
+  `haraka-suite/auth`), else config/host_list (a `^…$` entry is a regex; host_list_regex is deprecated) and `smtp.ini [main]
   host_list`, reloaded on change. Relay rules follow it; authenticated sessions relay. Without the suite, local mail
   goes to a `queue` plugin (LMTP, `smtp_forward`) or gets 451, as in v3, and relayed mail to a local domain goes to
   outbound, where a `route` hook (queue/lmtp) delivers it.
@@ -570,7 +570,7 @@ Each file is a 4-byte big-endian header length, a JSON header, then the raw mess
   `V3QueueFileName`.
 - Local delivery seam: `recipientCheckRef`, `directDeliverRef` (`DirectDeliverHandle`),
   `PendingMessage`, `MessageSource`, `RefusalRequest`, `LocalOutcome`, `LocalDeliveryChannels`,
-  `LocalRecipientsEnded`; `@haraka/deliver`
+  `LocalRecipientsEnded`; `haraka-suite/deliver`
   provides them, the SMTP session uses them when present.
 - Sender verdict the session notes and outbound and deliver read: `SENDER_AUTH_NOTE` (`sender_auth`), `SenderAuth`,
   `senderAuth`, `senderVerified`, `mayReply`, `dkimAligned`, `unverifiedReason`, `UnverifiedPolicy`; `junkNote`;
@@ -960,7 +960,7 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   error.
 - DSNs: RFC 3464 multipart/report (its text us-ascii, or quoted-printable UTF-8; `BODY=8BITMIME` when it returns 8-bit content), RET FULL/HDRS, ENVID, ORCPT, NOTIFY; one delay DSN per recipient after
   `delay_notice`; `relayed` DSNs; null-sender mail never bounced; DSNs queued as class `dsn` (class `local` for a
-  sender with a mailbox here) and DKIM-signed from the key store (`dkimKeyStoreRef`, e.g. the `@haraka/onboard/dkim`
+  sender with a mailbox here) and DKIM-signed from the key store (`dkimKeyStoreRef`, e.g. the `haraka-suite/onboard/dkim`
   service, else the files in dkim_sign.ini `keys_dir`, as `dkim_sign` reads them; no key: unsigned), with the keys of `main.me`, else of its
   nearest parent domain with keys (relaxed DMARC alignment); TLS reports too. Before signing, the `beforeQueue` option
   runs on each (haraka runs v3 plugins' `pre_send_trans_email` there, so haraka-plugin-dkim signs them as in v3). The same builder reports the delivery
@@ -1054,7 +1054,7 @@ destination keeps its own limit either way. Mail with no tenant, campaign or poo
 **Backscatter rule.** `queueDsn` makes
 every DSN, from this runner and from the delivery step's `DsnReporter`. When the queue item's envelope sender is not
 verified (received unauthenticated, no SPF pass, no aligned DKIM pass: the `sender_auth` note, `senderVerified` in
-`@haraka/deliver`), it sends no `delivered`/`relayed` report, sends `failed`/`delayed` reports only with
+`haraka-suite/deliver`), it sends no `delivered`/`relayed` report, sends `failed`/`delayed` reports only with
 `[dsn] unverified = send` and then headers only, and otherwise logs `… DSN for … not sent: sender not verified …`
 with the item's `queue_id`. `DsnReporter.unverified` gives the setting to the vacation and SRS paths.
 
@@ -1250,8 +1250,8 @@ The tests deliver to a v4-engine SMTP sink over TCP (`conformance/outbound`), wi
 
 ## SASL (`src/sasl`)
 
-The SASL engine every protocol authenticates through, split from `@haraka/auth` so `haraka` (the MTA) carries it
-without the directory, web sessions or their dependencies. `@haraka/auth` re-exports all of it.
+The SASL engine every protocol authenticates through, split from `haraka-suite/auth` so `haraka` (the MTA) carries it
+without the directory, web sessions or their dependencies. `haraka-suite/auth` re-exports all of it.
 
 ### What it does
 
@@ -1262,13 +1262,13 @@ without the directory, web sessions or their dependencies. `@haraka/auth` re-exp
 - The directory interface (`DirectoryBackend`, `Principal`, …) and the refs `saslServiceRef`, `directoryServiceRef`,
   `authFailureSinkRef`, `authPolicyRef` (the server's auth.ini policy, which every auth plugin's `Authenticator` takes), with the extension points for mechanisms and directory backends.
 
-The v3 `auth/*` plugins in `haraka/plugin-bundled` build their `Authenticator` from it. `@haraka/auth`'s README
+The v3 `auth/*` plugins in `haraka/plugin-bundled` build their `Authenticator` from it. `haraka-suite/auth`'s README
 describes the behaviour in full.
 
 ### Depends on / used by
 
 - Depends on: `haraka/core`.
-- Used by: `haraka`, `@haraka/auth`, `haraka/outbound`, `haraka/plugin-bundled`.
+- Used by: `haraka`, `haraka-suite/auth`, `haraka/outbound`, `haraka/plugin-bundled`.
 
 ## Suppression lists (`src/suppression`)
 
@@ -1627,7 +1627,7 @@ node conformance/mailauth/blackbox.ts   # real ClamAV (EICAR), Rspamd and Redis 
 ## Auto-ban (`src/ban`)
 
 Auto-ban on authentication failures: per IP (IPv6 per /64) and per account, counted in a shared key-value store so
-every process using one Redis/Valkey sees the same counts and bans. `@haraka/auth`'s service creates it in the server
+every process using one Redis/Valkey sees the same counts and bans. `haraka-suite/auth`'s service creates it in the server
 process and provides it as `banServiceRef`; SMTP, IMAP and POP3 consult it at connect and SASL consults it on every
 attempt.
 
@@ -1650,7 +1650,7 @@ attempt.
 
 - `banServiceRef` (`ban.service`), `createBanService({ kv, log, clock?, config? })` → `BanService`: `isBanned(ip)`,
   `check(ip, username)`, `record(failure)`, `success(attempt)`, `ban(ipOrCidr, ms, reason)`, `unban`, `unlock`,
-  `list`. It satisfies `@haraka/auth`'s `AuthThrottle` structurally.
+  `list`. It satisfies `haraka-suite/auth`'s `AuthThrottle` structurally.
 - `createMemoryKv(clock?, sweepMs?, maxEntries?)` (FIFO-evicted cap, default 100,000), `createRedisKv({ url | host, port, username?, password?, db?, log })`
   (`redis://` only).
 - `banConfigShape`, `banConfigSchema`, `banConfigDefaults`.
@@ -1659,7 +1659,7 @@ attempt.
 
 ### Configuration
 
-`ban.ini` (loaded by `@haraka/auth`'s service):
+`ban.ini` (loaded by `haraka-suite/auth`'s service):
 
 | Key | Default |
 | --- | --- |
@@ -1675,7 +1675,7 @@ attempt.
 | `[main] allowlist` | `127.0.0.0/8,::1` (replaced when set) |
 | `[main] key_prefix` | `ban:` |
 
-The KV store is chosen in `auth.ini [kv]` (see `@haraka/auth`).
+The KV store is chosen in `auth.ini [kv]` (see `haraka-suite/auth`).
 
 ### Standards
 
@@ -2007,7 +2007,7 @@ config/services and bulk-events.ini sets a sink; an install without it runs exac
 
 - Subscribes to the `node:diagnostics_channel` channels core publishes: `haraka:queue:queued` (every queue store, once
   the items are durable), `haraka:delivery:delivered`, `:deferred`, `:bounced`, `:expired` (the outbound runner, once
-  the queue recorded the outcome), `haraka:delivery:local` (the delivery step of `@haraka/deliver`: queue, `direct_local`
+  the queue recorded the outcome), `haraka:delivery:local` (the delivery step of `haraka-suite/deliver`: queue, `direct_local`
   and LMTP-in), `haraka:dsn:queued` (every DSN) and `haraka:fbl:report` (every feedback-loop report
   the `fbl` plugin of `haraka/suppression` takes). Without this service nobody subscribes, and
   publishing builds nothing.

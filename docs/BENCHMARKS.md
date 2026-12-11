@@ -113,7 +113,7 @@ msg/s durable (1 and 8 accounts, 2.59 and 3.81 ms CPU), 2,954 and 3,902 msg/s wi
 
 ### IMAP: imaptest stress, 10 clients, 300 s
 
-v4: the `haraka` daemon (`@haraka/auth`, `store`, `haraka-suite/imap`; store-sqlite, sharded `blob-pack`, sharded FTS5), 16
+v4: the `haraka` daemon (`haraka-suite/auth`, `store`, `haraka-suite/imap`; store-sqlite, sharded `blob-pack`, sharded FTS5), 16
 workers, 4 store processes, compiled `dist/*.js`, accounts hashed with v4's default scrypt.
 
 | server | commands/s | errors | CPU ms/command | peak MB |

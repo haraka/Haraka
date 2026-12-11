@@ -333,7 +333,7 @@ that needs quoting is refused.
 
 ## Directory
 
-`@haraka/postgres/directory`: `openPostgresDb({ connectionString, schema, max })`, the `SqlDb` behind `@haraka/auth`'s
+`@haraka/postgres/directory`: `openPostgresDb({ connectionString, schema, max })`, the `SqlDb` behind `haraka-suite/auth`'s
 `SqlDirectory` for `auth.ini [directory] backend = postgres` (schema `haraka_directory`), and the Postgres store of
 `lists.ini` and `bulk-inject.ini` (`[store] backend = postgres`). `mapPgError` maps SQLSTATEs to `DirectoryError`s:
 unique and foreign-key violations to `DIRECTORY_CONFLICT` and `DIRECTORY_INVALID`, connection and serialization failures

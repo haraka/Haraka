@@ -1,10 +1,4 @@
-import {
-  type DirectoryBackend,
-  directoryBasic,
-  directoryServiceRef,
-  type Principal,
-  webAuthServiceRef,
-} from '@haraka/auth'
+import { type DirectoryBackend, directoryBasic, directoryServiceRef, type Principal, webAuthServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
 import {
   type AccountId,

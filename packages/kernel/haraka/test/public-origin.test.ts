@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { after, before, describe, it } from 'node:test'
-import { type DirectoryBackend, directoryServiceRef } from '@haraka/auth'
+import { type DirectoryBackend, directoryServiceRef } from 'haraka-suite/auth'
 import type { AccountId, PrincipalId } from '#core'
-import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
-import { selfSignedCertificate } from '../../../services/onboard/src/acme/x509.ts'
+import { memoryDirectory } from '../../suite/test/deliver/support/directory.ts'
+import { selfSignedCertificate } from '../../suite/src/onboard/acme/x509.ts'
 import { ownHosts } from '../src/own-hosts.ts'
 import { type Started, start } from './support.ts'
 

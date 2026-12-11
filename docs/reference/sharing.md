@@ -69,7 +69,7 @@ SETACL and DAV sharing too, so `a` cannot be used to escalate. Admins (operator,
 the admin API but get no data access from that. Share targets: individuals and groups of the owner's tenant, and
 `anyone` (users may grant `anyone` only when `store.ini [sharing] users_may_share_with_anyone`; default off).
 Shared accounts, lists, domains and tenants are never targets, with one exception: a list's own account (its
-`@haraka/lists` archive) may name the list itself, which reaches the list's directory members as a group does. An unknown, foreign-tenant or non-target identifier
+`haraka-suite/lists` archive) may name the list itself, which reaches the list's directory members as a group does. An unknown, foreign-tenant or non-target identifier
 gets one answer (IMAP `NO`, JMAP `forbidden`, DAV 403), so principals cannot be enumerated.
 
 **JMAP mapping** (`JMAP_RIGHTS`; a property is true when all its letters are held):

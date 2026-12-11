@@ -1,6 +1,6 @@
-import { directoryServiceRef } from '@haraka/auth'
+import { directoryServiceRef } from 'haraka-suite/auth'
 import { type Address, clockServiceRef, type Logger, type PrincipalId, type Services } from 'haraka/core'
-import type { DeliverServiceOptions, SieveRunner } from '@haraka/deliver'
+import type { DeliverServiceOptions, SieveRunner } from 'haraka-suite/deliver'
 import { type Destination, queueStoreRef } from 'haraka/queue'
 import { storeServiceRef } from 'haraka-suite/store'
 import { createQueueForward, createQueueSender, type ForwardSeal } from './forward.ts'

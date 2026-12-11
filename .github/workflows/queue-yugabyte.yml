@@ -1,5 +1,5 @@
 name: Postgres queue on YugabyteDB
-# Manual, before each release: the queue conformance and crash kits against YugabyteDB (packages/storage/queue-postgres).
+# Manual, before each release: the queue conformance and crash kits against YugabyteDB (packages/storage/postgres).
 on:
   workflow_dispatch:
     inputs:

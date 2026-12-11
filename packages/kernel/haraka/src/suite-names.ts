@@ -17,6 +17,12 @@ export const SUITE_SERVICES: ReadonlySet<string> = new Set([
   '@haraka/managesieve',
   '@haraka/mcp',
   '@haraka/dav',
+  '@haraka/auth',
+  '@haraka/onboard',
+  '@haraka/onboard/dkim',
+  '@haraka/autoconfig',
+  '@haraka/webmail',
+  '@haraka/admin-ui',
 ])
 export const SUITE_PLUGINS: ReadonlySet<string> = new Set(suitePlugins)
 export const SUITE_COMMANDS: ReadonlySet<string> = new Set(suiteCommands)

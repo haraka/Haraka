@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { AccountId, Cancellable, Logger } from 'haraka/core'
-import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from '@haraka/deliver'
+import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from 'haraka-suite/deliver'
 import { type AccountStore, isResyncBeacon, StoreError, type StoreService } from 'haraka-suite/store'
 import { type CompiledScript, compile, type CompileResult } from './compile.ts'
 import {
@@ -110,7 +110,7 @@ const clampPeriod = (seconds: number | null, p: PeriodLimits) =>
   Math.min(p.maxSeconds, Math.max(p.minSeconds, seconds ?? p.defaultSeconds))
 
 /**
- * The `SieveRunner` for `@haraka/deliver`: the account's active script from the script store, run against the
+ * The `SieveRunner` for `haraka-suite/deliver`: the account's active script from the script store, run against the
  * message, then the side effects the delivery step does not do itself (vacation, notify, duplicate tracking). The
  * returned actions are those the step executes: keep, fileinto, redirect, discard, reject.
  */

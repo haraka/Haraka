@@ -162,7 +162,7 @@ v3, not used by v4: `[uuid] deny_chars`: deny replies carry no session id; `bann
 
 ### `tls.ini`
 
-Read by `@haraka/onboard`, `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`tlsShape`](../../../packages/kernel/haraka/src/config.ts), [`v3TlsIniShape`](../../../packages/kernel/haraka/src/outbound/config.ts).
 
@@ -178,7 +178,7 @@ Keys from [`tlsShape`](../../../packages/kernel/haraka/src/config.ts), [`v3TlsIn
 | `[outbound] key` | `string` | unset | v3; read as outbound.ini `[tls] key` when that is unset. |
 | `[outbound] cert` | `string` | unset | v3; read as outbound.ini `[tls] cert` when that is unset. |
 
-Also read without a schema (`@haraka/onboard`): `[main] cert`, the certificate an MX host presents when ACME has none for it.
+Also read without a schema (`haraka-suite`): `[main] cert`, the certificate an MX host presents when ACME has none for it.
 
 Also read without a schema (`haraka`): v3's `[main] requestOCSP` and `enableOCSPStapling`, read as `ocsp_stapling` when that is unset.
 
@@ -448,7 +448,7 @@ Read without a schema (`haraka`): bounce_rules.yaml as JSON.
 
 ### `dkim_sign.ini`
 
-Read by `@haraka/onboard`, `haraka`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`dkimSignConfigShape`](../../../packages/kernel/haraka/src/outbound/dkim/plugin.ts).
 
@@ -558,9 +558,9 @@ Keys from [`listsSchema`](../../../packages/kernel/suite/src/lists-service.ts).
 
 ### `retention.ini`
 
-Read by `@haraka/retention`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`retentionConfigShape`](../../../packages/services/retention/src/config.ts).
+Keys from [`retentionConfigShape`](../../../packages/kernel/suite/src/retention/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -807,9 +807,9 @@ Keys from [`davConfigShape`](../../../packages/kernel/suite/src/dav/config.ts).
 
 ### `auth.ini`
 
-Read by `@haraka/auth`, `@haraka/onboard`, `haraka`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`authConfigShape`](../../../packages/services/auth/src/config.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts).
 
 `[ldap]`: `backend = ldap`: read-only, users and groups from LDAP; mail domains listed here.
 
@@ -879,7 +879,7 @@ Also read without a schema (`haraka`): `[main] plaintext_without_tls`, also with
 
 ### `ban.ini`
 
-Read by `@haraka/auth`, `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`banConfigShape`](../../../packages/kernel/haraka/src/ban/config.ts).
 
@@ -899,9 +899,9 @@ Keys from [`banConfigShape`](../../../packages/kernel/haraka/src/ban/config.ts).
 
 ### `admin.ini`
 
-Read by `@haraka/admin-ui`.
+Read by `haraka-suite`.
 
-Keys from [`adminConfigShape`](../../../packages/services/admin-ui/src/config.ts).
+Keys from [`adminConfigShape`](../../../packages/kernel/suite/src/admin-ui/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -914,9 +914,9 @@ Keys from [`adminConfigShape`](../../../packages/services/admin-ui/src/config.ts
 
 ### `webmail.ini`
 
-Read by `@haraka/webmail`.
+Read by `haraka-suite`.
 
-Keys from [`webmailConfigShape`](../../../packages/services/webmail/src/config.ts).
+Keys from [`webmailConfigShape`](../../../packages/kernel/suite/src/webmail/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -932,9 +932,9 @@ Keys from [`webmailConfigShape`](../../../packages/services/webmail/src/config.t
 
 ### `autoconfig.ini`
 
-Read by `@haraka/autoconfig`.
+Read by `haraka-suite`.
 
-Keys from [`autoconfigConfigShape`](../../../packages/services/autoconfig/src/config.ts).
+Keys from [`autoconfigConfigShape`](../../../packages/kernel/suite/src/autoconfig/config.ts).
 
 `[submission_starttls]`: STARTTLS submission (RFC 6409) beside implicit TLS (RFC 8314), for clients that only speak 587.
 
@@ -966,9 +966,9 @@ Keys from [`autoconfigConfigShape`](../../../packages/services/autoconfig/src/co
 
 ### `onboard.ini`
 
-Read by `@haraka/onboard`.
+Read by `haraka-suite`.
 
-Keys from [`onboardConfigShape`](../../../packages/services/onboard/src/config.ts).
+Keys from [`onboardConfigShape`](../../../packages/kernel/suite/src/onboard/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
