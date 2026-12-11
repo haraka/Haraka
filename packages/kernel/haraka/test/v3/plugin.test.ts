@@ -55,6 +55,15 @@ exports.self = this
 console.log('plain says hi')
 `,
   )
+  write(
+    'core/plugins/esm.js',
+    `import util from 'node:util'
+import helper from '../helper.js'
+export function register() { this.register_hook('rcpt', 'check') }
+export function check(next) { next(DENY, \`esm \${typeof util.format} \${helper}\`) }
+export const seen = { ok: OK, server: typeof server }
+`,
+  )
   write('core/plugins/local_dep.js', 'module.exports = "plugin-dir dep"')
   write('core/plugins/sloppy.js', 'undeclared = 1')
   write('core/plugins/child.js', `exports.register = function () { this.inherits('plain') }`)
@@ -84,11 +93,8 @@ describe('package plugins', () => {
     const plugin = new Plugin('haraka-plugin-pkg')
     assert.equal(plugin.name, 'pkg')
     assert.ok(plugin.hasPackageJson)
-    assert.equal(
-      plugin.seen_server,
-      'undefined',
-      'server becomes global only after the first package require (02 §4.6)',
-    )
+    // v3 #3730: before the package loads
+    assert.equal(plugin.seen_server, 'object')
     assert.equal((globalThis as Record<string, unknown>).server, registry.server)
     assert.equal(plugin.address_shape, 'rfc2821')
     assert.deepEqual(newGlobals.get('pkg'), ['leakedGlobal'])
@@ -216,6 +222,21 @@ describe('plain-file plugins (same-realm function wrapper)', () => {
     })
     assert.equal(plugin.self.exports, plugin, 'top-level this is the per-plugin scope, as the vm context global was')
     assert.ok(lines.includes('[INFO] [boot] [plain] plain says hi'))
+    assert.equal(plugin.address_shape, 'modern')
+  })
+
+  // v3 #3730: a plugin file with import or export is an ES module
+  it('an ES module file loads with require(esm), its exports on the instance, the constants and server global', () => {
+    at('core')
+    const plugin = new Plugin('esm')
+    plugin.register()
+    assert.deepEqual(plugin.hooks.rcpt, ['check'])
+    assert.deepEqual(plugin.seen, { ok: constants.ok, server: 'object' })
+    let answer: unknown[] = []
+    plugin.check((...args: unknown[]) => {
+      answer = args
+    })
+    assert.deepEqual(answer, [constants.deny, 'esm function root helper'])
     assert.equal(plugin.address_shape, 'modern')
   })
 
