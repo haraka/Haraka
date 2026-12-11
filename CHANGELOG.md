@@ -4,6 +4,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(smtp): smtp.ini invalid_helo=accept on every port
+- fix(smtp): name bare CR or LF in the 451 reply
+- fix(config): name the v3 plugin that reads a file
+- docs: bare_lf=normalise refuses a bare-LF last line
+- test: read tracked sources in the retired-name check
 - fix(smtp): enhanced status codes after HELO
 - refactor!: config/services drops @haraka/ prefix
 - refactor!: @haraka/onboard/dkim is now dkim-keys
