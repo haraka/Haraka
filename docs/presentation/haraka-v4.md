@@ -140,7 +140,7 @@ Haraka has been a fast, extensible **SMTP server in Node.js** for over a decade.
 
 ---
 
-## Released: 4.0.0-alpha.0
+## Released: 4.0.0-alpha.2
 
 <div class="cols">
 <div>
@@ -151,7 +151,9 @@ npm i haraka-suite@next
 ```
 
 - On haraka/Haraka, branch `v4`
-- `haraka`, `haraka-suite` and 50 `@haraka/*` libraries, one version
+- One version for `haraka`, `haraka-suite`, the libraries `@haraka/smtp`, `@haraka/message-index`, `@haraka/sieve`
+  and the add-ons `@haraka/testing`, `@haraka/v3-test-fixtures`, `@haraka/postgres`, `@haraka/otel`
+- A Docker image with each release
 - Published by the haraka org's release flow: npm trusted publishing with provenance, no stored token
 
 </div>
@@ -202,7 +204,7 @@ What changes, what stays the same
 
 ### Built to be tested
 
-- ~7,000 tests, ≥ 95% coverage everywhere
+- ~8,000 tests, ≥ 95% coverage everywhere
 - Fuzzers, crash kits, protocol conformance
 - CI on Node 24, 26 and 27-nightly
 
@@ -219,7 +221,7 @@ What changes, what stays the same
 - v3 plugins load **unchanged** through a compatibility layer: the v3 hook runner, `next()`, `connection`, `transaction`, notes, results
 - An installed `haraka-plugin-<name>` **wins over** v4's built-in of the same name
 - v3 `config/` directories and keys are read as before
-- The v3 CLI flags work: `-c`, `-o`, `--qstat`, `--qunstick`
+- The v3 CLI flags work: `-c`, `-i`, `-o`, `--qstat`, `--qunstick`
 - `haraka-test-fixtures` tests run against the v4 layer
 
 </div>
@@ -235,7 +237,7 @@ A production v3 project was ported with **no plugin or config change**:
 
 ### In sync with v3
 
-Through v3 `d10a6d5`: the domain table and `route` hook, HELO and rDNS rules, AUTH only after TLS, npm auth plugins.
+Through v3 master #3724: the domain table and `route` hook, HELO and rDNS rules, AUTH only after TLS, npm auth plugins, NUL in DATA refused.
 
 </div>
 </div>
@@ -277,7 +279,7 @@ export const toobusy = definePlugin<number>({
 
 ## Config that can't surprise you
 
-The v4 schema loader now ships upstream as **`@haraka/config/schema`** (haraka-config 2.1).
+The v4 schema loader now ships upstream as **`@haraka/config/schema`** (`@haraka/config` 2.1).
 
 <div class="cols">
 <div>
@@ -423,9 +425,9 @@ Inbound, outbound and everything in between
 
 ### Safe by default
 
-- All 33 v3 security advisories checked: a regression test per GHSA id
+- All 34 v3 security advisories checked: a regression test per GHSA id
 - Every protocol engine fuzzed
-- Smuggling defences: bare CR/LF, NUL-dot, pipelining after DATA, STARTTLS buffer discard
+- Smuggling defences: bare CR/LF, NUL in DATA, pipelining after DATA, STARTTLS buffer discard
 - AUTH only after TLS: SMTP, IMAP, POP3, ManageSieve
 - Bounded memory for every input
 - SSRF guard on every outbound HTTP call
