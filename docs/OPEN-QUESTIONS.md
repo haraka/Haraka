@@ -9,7 +9,7 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 ### Cycles between published packages
 
-`@haraka/smtp`, `@haraka/mailauth` and `@haraka/message-index` import `haraka/core`, and `haraka` depends on them;
+`@haraka/smtp`, `haraka/mailauth` and `@haraka/message-index` import `haraka/core`, and `haraka` depends on them;
 `@haraka/sieve` imports `haraka-suite/store`, `/auth` and `/deliver`, and haraka-suite depends on it. npm installs each
 cycle once, but `npm i @haraka/smtp` installs the whole MTA and `npm i @haraka/sieve` the whole suite.
 

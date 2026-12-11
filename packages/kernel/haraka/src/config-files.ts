@@ -51,8 +51,8 @@ const SUITE = 'packages/kernel/suite/src'
 const main = (...keys: string[]): KeyPattern[] => keys.map((key) => ['main', key])
 const anyKey = (...sections: string[]): KeyPattern[] => sections.map((section) => [section, '<key>'])
 const MAILAUTH_SHAPES: readonly ShapeRef[] = [
-  { module: '@haraka/mailauth', name: 'authConfigShape' },
-  { module: '@haraka/mailauth', name: 'skipShape', at: 'skip' },
+  { module: 'haraka/mailauth', name: 'authConfigShape' },
+  { module: 'haraka/mailauth', name: 'skipShape', at: 'skip' },
 ]
 /** A v3 npm plugin's own keys in the file of the native check that runs when that plugin is not installed. */
 const v3Plugin = (name: string, keys: readonly KeyPattern[], instead: string): V3Setting => ({
@@ -466,7 +466,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'arc.ini',
     services: ['deliver'],
-    shapes: [...MAILAUTH_SHAPES, { module: '@haraka/mailauth', name: 'arcSealShape', at: 'seal' }],
+    shapes: [...MAILAUTH_SHAPES, { module: 'haraka/mailauth', name: 'arcSealShape', at: 'seal' }],
     v3: [
       v3Plugin(
         'arc',
@@ -499,11 +499,11 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'auth_results.ini',
     shapes: [
-      { module: '@haraka/mailauth', name: 'authResultsConfigShape' },
-      { module: '@haraka/mailauth', name: 'skipShape', at: 'skip' },
+      { module: 'haraka/mailauth', name: 'authResultsConfigShape' },
+      { module: 'haraka/mailauth', name: 'skipShape', at: 'skip' },
     ],
   },
-  { file: 'junk.ini', shapes: [{ module: '@haraka/mailauth', name: 'junkConfigShape' }] },
+  { file: 'junk.ini', shapes: [{ module: 'haraka/mailauth', name: 'junkConfigShape' }] },
   {
     file: 'rspamd.ini',
     shapes: [{ module: 'haraka/rspamd', name: 'rspamdConfigShape' }],

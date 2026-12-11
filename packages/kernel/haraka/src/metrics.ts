@@ -275,7 +275,7 @@ export interface MetricsOptions {
   readonly certificates?: () => MaybePromise<readonly CertificateExpiry[]>
 }
 
-/** The finding of each mail authentication check that holds its result (plugins/mailauth). */
+/** The finding of each mail authentication check that holds its result (`src/mailauth`). */
 const AUTH_CHECK_RESULT: Readonly<Record<string, string>> = {
   spf: 'mfrom',
   dkim: 'result',

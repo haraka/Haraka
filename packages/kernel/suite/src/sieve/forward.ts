@@ -10,7 +10,7 @@ import type { OutgoingMessage } from '@haraka/sieve'
 export const REDIRECT_HEADER = 'X-Haraka-Sieve-Redirect'
 
 /**
- * Seals a message this server forwards (ARC, RFC 8617; `createArcSealer` in @haraka/mailauth): it reads the body as it
+ * Seals a message this server forwards (ARC, RFC 8617; `createArcSealer` in haraka/mailauth): it reads the body as it
  * goes out and returns the header block for its top, or null when nothing was sealed.
  */
 export type ForwardSeal = (input: {

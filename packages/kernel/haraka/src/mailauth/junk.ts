@@ -1,6 +1,6 @@
-import { definePolicyFor, type MessageBody } from 'haraka/core'
+import { definePolicyFor, type MessageBody } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
-import { junkNote } from 'haraka/queue'
+import { junkNote } from '#queue'
 import type { SmtpHooks } from 'haraka'
 
 export const junkConfigShape = {

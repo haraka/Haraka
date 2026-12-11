@@ -41,7 +41,6 @@ describe('coverage config', () => {
   it('accepts the repo config', () => {
     const repo = loadCoverageConfig()
     assert.ok(repo.include.includes('packages/*/*/src/**/*.ts'))
-    assert.ok(repo.include.includes('plugins/*/src/**/*.ts'))
     assert.equal(repo.threshold.lines, 95)
   })
 

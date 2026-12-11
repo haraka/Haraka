@@ -1,13 +1,7 @@
 {
   "$comment": "One file for the coverage gate (00 §3.2.13). docs/dev/README.md (Coverage gate) explains each key.",
-  "tests": ["packages/*/*/test/**/*.test.ts", "plugins/*/test/**/*.test.ts", "test/**/*.test.ts"],
-  "include": [
-    "packages/*/*/src/**/*.ts",
-    "plugins/*/src/**/*.ts",
-    "tools/**/*.ts",
-    "bench/**/*.ts",
-    "conformance/**/*.ts"
-  ],
+  "tests": ["packages/*/*/test/**/*.test.ts", "test/**/*.test.ts"],
+  "include": ["packages/*/*/src/**/*.ts", "tools/**/*.ts", "bench/**/*.ts", "conformance/**/*.ts"],
   "exclude": ["**/*.test.ts", "**/node_modules/**", "bench/v3/**", "bench/micro/**/*.bench.ts", "conformance/work/**"],
   "threshold": {
     "lines": 95,

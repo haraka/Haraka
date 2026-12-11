@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { zoneResolver } from '../../../conformance/outbound/fake-dns.ts'
-import { dmarcPolicy } from '../src/index.ts'
+import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
+import { dmarcPolicy } from '../../src/mailauth/index.ts'
 
 const dns = zoneResolver({
   '_dmarc.strict.test': { TXT: ['v=DMARC1; p=reject; sp=quarantine'] },

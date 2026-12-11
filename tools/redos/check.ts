@@ -63,7 +63,7 @@ export function review(
 }
 
 export const ACCEPTED_FILE = path.join(import.meta.dirname, 'accepted.json')
-export const SOURCES = ['packages/*/*/src/**/*.{ts,tsx}', 'plugins/*/src/**/*.{ts,tsx}']
+export const SOURCES = ['packages/*/*/src/**/*.{ts,tsx}']
 
 export const loadAccepted = (file = ACCEPTED_FILE): Accepted[] =>
   JSON.parse(fs.readFileSync(file, 'utf8')) as Accepted[]

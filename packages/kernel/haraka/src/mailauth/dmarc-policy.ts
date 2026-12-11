@@ -1,4 +1,4 @@
-import type { Cancellable, DnsResolver } from 'haraka/core'
+import type { Cancellable, DnsResolver } from '#core'
 import getDmarcRecord from 'mailauth/lib/dmarc/get-dmarc-record'
 import { mailauthResolver } from './resolver.ts'
 

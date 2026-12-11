@@ -77,7 +77,7 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 | `store.ini [main]` | see `haraka-suite/store`. `driver`: `sqlite`, `postgres`, `memory`; `blob`: `fs`, `pack`, `s3`, `memory`; `search`: `fts5`, `fts5-inline`, `postgres`, `none`; `notifier`: `in-process`, `postgres`; any other name: a driver a plugin registered through `storeDriversExtensionPoint`, given its own `[<name>]` section |
 | `store.ini` driver sections | `[sqlite] dir` (`store/accounts`), `fullfsync`; `[fs] dir` (`store/blobs`); `[pack]`; `[search] dir` (`store/search`), `url` (default `[postgres] url`), `schema` (`haraka_search`), `ranking` (`tsvector`; `bm25`); `[postgres] url`, `schema` (`haraka_store`), `pool_max` (10), `channel` (`haraka_store`); `[s3] endpoint`, `bucket`, `region` (`us-east-1`), `access_key_id`, `secret_access_key`, `session_token`, `prefix`, `force_path_style` (false), `spool_dir` |
 | `deliver.ini` | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]` |
-| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`@haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's) |
+| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's) |
 | `dav.ini` | groupware limits and default collection names (see `haraka-suite/dav`) |
 | `bulk-events.ini` | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set |
 | `bulk-inject.ini` | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services |
@@ -85,7 +85,7 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 
 ## Depends on / used by
 
-- Depends on: `haraka` (at its own version), `@haraka/sieve`, `@haraka/otel`, `@haraka/mailauth`, `@haraka/smtp`,
+- Depends on: `haraka` (at its own version), `@haraka/sieve`, `@haraka/otel`, `haraka/mailauth`, `@haraka/smtp`,
   `@haraka/message-index`; `@haraka/postgres` when installed (an optional peer, loaded only when a config selects
   Postgres).
 - Used by: installs of the full server; `@haraka/sieve` and `@haraka/postgres` import its store, auth and deliver
@@ -2320,7 +2320,7 @@ None of its own; the records and settings it writes follow `haraka-suite/onboard
 ### Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/config/schema`, `haraka-suite/auth`, `haraka-suite/autoconfig`, `haraka-suite/onboard`,
-  `haraka`; the install it writes also uses `haraka-suite/dav`, `@haraka/mailauth` and `haraka-suite/pop3`.
+  `haraka`; the install it writes also uses `haraka-suite/dav`, `haraka/mailauth` and `haraka-suite/pop3`.
 - Used by: `haraka` (`haraka quickstart`).
 
 ### Tests
@@ -2363,7 +2363,7 @@ through the same script store.
   otherwise), with SRS0/SRS1 rewriting of the sender (`haraka/queue`'s SRS) when an SRS secret is set. The
   sender of a message whose envelope sender was not verified gets an SRS address under a derived key (same format);
   `srsLookup` tells it apart, so the SMTP session can refuse bounces to it. A `seal` option
-  (`ForwardSeal`, the server's ARC sealer from `@haraka/mailauth`) reads each forwarded body as it goes out and puts its
+  (`ForwardSeal`, the server's ARC sealer from `haraka/mailauth`) reads each forwarded body as it goes out and puts its
   header block on top; a sealer that fails leaves the forward as it was.
 - Before acceptance: the runner's `refusal(script, input)` reports the script's `reject`/`ereject` without side
   effects (no vacation, notify or duplicate tracking); `SieveInput.autoReply: false` sends no vacation response (an

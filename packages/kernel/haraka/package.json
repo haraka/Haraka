@@ -41,7 +41,8 @@
     "./shaping-cluster": "./src/shaping-cluster/index.ts",
     "./suppression": "./src/suppression/index.ts",
     "./v3": "./src/v3/index.ts",
-    "./wire": "./src/wire/index.ts"
+    "./wire": "./src/wire/index.ts",
+    "./mailauth": "./src/mailauth/index.ts"
   },
   "imports": {
     "#core": "./src/core/index.ts",
@@ -81,7 +82,9 @@
     "#bulk-inject": "./src/bulk-inject/index.ts",
     "#bulk-inject/*": "./src/bulk-inject/*.ts",
     "#bulk-events": "./src/bulk-events/index.ts",
-    "#bulk-events/*": "./src/bulk-events/*.ts"
+    "#bulk-events/*": "./src/bulk-events/*.ts",
+    "#mailauth": "./src/mailauth/index.ts",
+    "#mailauth/*": "./src/mailauth/*.ts"
   },
   "bin": {
     "haraka": "./src/bin.ts"
@@ -97,7 +100,6 @@
     "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
     "@haraka/email-message": "2.0.1",
-    "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
     "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
@@ -110,6 +112,7 @@
     "ipaddr.js": "^2.5.0",
     "libmime": "5.6.5",
     "libqp": "3.0.2",
+    "mailauth": "8.2.1",
     "re2js": "^2.10.0",
     "smol-toml": "^1.9.1",
     "undici": "^7.30.2",
@@ -131,8 +134,7 @@
     "@haraka/otel": "*",
     "@haraka/postgres": "*",
     "@haraka/testing": "*",
-    "haraka-suite": "*",
-    "mailauth": "^8.2.1"
+    "haraka-suite": "*"
   },
   "files": [
     "dist",

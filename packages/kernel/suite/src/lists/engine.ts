@@ -33,7 +33,7 @@ export interface ListMail {
   readonly item: QueueItem | null
 }
 
-/** `ArcSealer.changed` of @haraka/mailauth. */
+/** `ArcSealer.changed` of haraka/mailauth. */
 export type ListSeal = (input: {
   readonly item: QueueItem
   readonly received: ReadableStream<Uint8Array>

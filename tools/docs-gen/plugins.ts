@@ -42,7 +42,7 @@ interface Pkg {
 /** Every workspace package by npm name, with its repo-relative directory. */
 export function workspace(dir = ROOT): Map<string, Pkg & { path: string }> {
   const out = new Map<string, Pkg & { path: string }>()
-  for (const file of fs.globSync(['packages/*/*/package.json', 'plugins/*/package.json'], { cwd: dir }).sort()) {
+  for (const file of fs.globSync('packages/*/*/package.json', { cwd: dir }).sort()) {
     const pkg = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Pkg
     out.set(pkg.name, { ...pkg, path: path.dirname(file) })
   }

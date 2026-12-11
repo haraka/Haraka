@@ -225,7 +225,7 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
     'config/me': `${o.host}\n`,
     'config/services': `# Services in start order. Written by haraka quickstart.\n${SERVICES.join('\n')}\n`,
     'config/plugins': [
-      '# Mail authentication (@haraka/mailauth): SPF at MAIL, DKIM/ARC/DMARC after DATA, Authentication-Results, Junk.',
+      '# Mail authentication: SPF at MAIL, DKIM/ARC/DMARC after DATA, Authentication-Results, Junk.',
       'spf',
       'dkim',
       'arc',

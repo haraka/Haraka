@@ -1032,9 +1032,9 @@ Keys from [`suppressionShape`](../../../packages/kernel/haraka/src/suppression/s
 
 ### `spf.ini`
 
-Read by `@haraka/mailauth`.
+Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../plugins/mailauth/src/checks.ts), [`skipShape`](../../../plugins/mailauth/src/checks.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1048,9 +1048,9 @@ v3, not used by v4: `[main] lookup_timeout`, `[main] dns_timeout`, `[relay] <key
 
 ### `dkim.ini`
 
-Read by `@haraka/mailauth`.
+Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../plugins/mailauth/src/checks.ts), [`skipShape`](../../../plugins/mailauth/src/checks.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1064,9 +1064,9 @@ v3, not used by v4: `[main] headers_to_sign`, `[main] body_canon`, `[sign] <key>
 
 ### `dmarc.ini`
 
-Read by `@haraka/mailauth`.
+Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../plugins/mailauth/src/checks.ts), [`skipShape`](../../../plugins/mailauth/src/checks.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1078,9 +1078,9 @@ Keys from [`authConfigShape`](../../../plugins/mailauth/src/checks.ts), [`skipSh
 
 ### `arc.ini`
 
-Read by `@haraka/mailauth`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`authConfigShape`](../../../plugins/mailauth/src/checks.ts), [`skipShape`](../../../plugins/mailauth/src/checks.ts), [`arcSealShape`](../../../plugins/mailauth/src/seal.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`arcSealShape`](../../../packages/kernel/haraka/src/mailauth/seal.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1106,9 +1106,9 @@ v3, not used by v4: `[main] minBitLength`: read by haraka-plugin-mailauth, which
 
 ### `auth_results.ini`
 
-Read by `@haraka/mailauth`.
+Read by `haraka`.
 
-Keys from [`authResultsConfigShape`](../../../plugins/mailauth/src/auth-results.ts), [`skipShape`](../../../plugins/mailauth/src/checks.ts).
+Keys from [`authResultsConfigShape`](../../../packages/kernel/haraka/src/mailauth/auth-results.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1119,9 +1119,9 @@ Keys from [`authResultsConfigShape`](../../../plugins/mailauth/src/auth-results.
 
 ### `junk.ini`
 
-Read by `@haraka/mailauth`.
+Read by `haraka`.
 
-Keys from [`junkConfigShape`](../../../plugins/mailauth/src/junk.ts).
+Keys from [`junkConfigShape`](../../../packages/kernel/haraka/src/mailauth/junk.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |

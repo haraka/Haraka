@@ -15,7 +15,6 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json tsconfig.build.json ./
 COPY tools ./tools
 COPY packages ./packages
-COPY plugins ./plugins
 # npm run build compiles all workspace packages to dist/ and builds the browser apps into ui-dist/; dist-stage rewrites
 # exports/bin to dist/*.js and strips src/ so the runtime image runs plain JS without runtime TypeScript stripping.
 # A native addon (*.node) would be built for the build platform only, so it fails the build.
@@ -37,7 +36,6 @@ WORKDIR /app
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages ./packages
-COPY --from=build /app/plugins ./plugins
 COPY packages/kernel/suite/docker/entrypoint.sh /usr/local/bin/haraka-entrypoint
 # a new volume takes this directory's owner, so the non-root user can write the install into it
 RUN mkdir /data && chown node:node /data

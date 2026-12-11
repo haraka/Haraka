@@ -16,7 +16,7 @@ test:coverage, build.
 
 ## Repo layout
 
-One npm workspace. The root `package.json` `workspaces` (`packages/*/*`, `plugins/*`) is the list of package
+One npm workspace. The root `package.json` `workspaces` (`packages/*/*`) is the list of package
 directories; the directories group packages and do not change their names. Every workspace is published.
 
 | Directory                 | Packages                                                                                                                         |
@@ -25,7 +25,6 @@ directories; the directories group packages and do not change their names. Every
 | `packages/protocols/`     | smtp, sieve                                                                                                                      |
 | `packages/storage/`       | message-index, postgres (every PostgreSQL and YugabyteDB driver)                                                                 |
 | `packages/observability/` | otel (OpenTelemetry traces, opt-in through `config/services`)                                                                    |
-| `plugins/`                | mailauth                                                                                                                         |
 
 `haraka` and `haraka-suite` hold their modules in directories: `src/<module>/` and `test/<module>/` (`core`, `queue`,
 `outbound`, … in haraka; `store`, `imap`, `webmail`, … in haraka-suite; each package README has a section per

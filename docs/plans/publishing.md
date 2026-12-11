@@ -42,7 +42,6 @@ Besides `haraka` and `haraka-suite`, these are published, all with the version o
 | Package                    | What                                                                                                   | Depends on                          |
 | -------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------- |
 | `@haraka/smtp`             | Sans-IO SMTP/LMTP engine                                                                               | `haraka`                            |
-| `@haraka/mailauth`         | Native SPF, DKIM, ARC and DMARC checks, DKIM signing, ARC sealing                                      | `haraka`                            |
 | `@haraka/message-index`    | The MIME parser and message index                                                                      | `haraka`                            |
 | `@haraka/sieve`            | Sieve parser and interpreter, delivery runner, script storage                                          | `haraka`, `haraka-suite`            |
 | `@haraka/otel`             | OpenTelemetry traces                                                                                   | `haraka`                            |
@@ -50,8 +49,7 @@ Besides `haraka` and `haraka-suite`, these are published, all with the version o
 | `@haraka/testing`          | Test kit built on the real core                                                                        | `haraka`                            |
 | `@haraka/v3-test-fixtures` | The `@haraka/test-fixtures` 2 API on the v4 compat layer                                               | `@haraka/testing`                   |
 
-`haraka` depends on `@haraka/smtp`, `@haraka/mailauth` and `@haraka/message-index`, which import `haraka/core` back:
-npm installs such a cycle once. The rest of the MTA (core, wire, the v3 runner, queue, outbound, SASL, the built-in
+`haraka` depends on `@haraka/smtp` and `@haraka/message-index`. The rest of the MTA (core, wire, the v3 runner, queue, outbound, SASL, the built-in
 plugins, …) and of the suite (store, IMAP, POP3, JMAP, DAV, webmail, admin UI, …) are directories of `haraka` and
 `haraka-suite`; each package exports a subpath of one (`haraka/core`, `haraka/queue`, `haraka-suite/store`, …) only
 where another published package imports it. `@haraka/postgres` is an optional peer of `haraka` and `haraka-suite`: they
@@ -64,8 +62,9 @@ publishes none of their names. None of the new names is taken on npm.
 
 Overlaps with org repos:
 
-- `@haraka/mailauth` (native SPF, DKIM, DMARC, ARC, DKIM signing and ARC sealing) becomes the next major of
-  `haraka-plugin-mailauth`. `haraka-plugin-spf` and `haraka-plugin-dkim` stay for v3.
+- The native SPF, DKIM, DMARC and ARC checks (with DKIM signing and ARC sealing) are built into `haraka`; publishing
+  them as the next major of `haraka-plugin-mailauth` is dropped for now. `haraka-plugin-spf` and `haraka-plugin-dkim`
+  stay for v3.
 - The `rspamd` and `clamav` checks stay v4 built-ins; `haraka-plugin-rspamd` and `haraka-plugin-clamd` serve v3.
 - TLS and OCSP stapling stay in `haraka`'s core; `ocsp` stays a v3 library. `haraka-tls` is abandoned.
 

@@ -1,9 +1,9 @@
 import type { KeyObject } from 'node:crypto'
 import { Readable } from 'node:stream'
-import type { Cancellable, DnsResolver, Logger } from 'haraka/core'
+import type { Cancellable, DnsResolver, Logger } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
-import { deliveryLogContext } from 'haraka/queue'
-import type { QueueItem } from 'haraka/queue'
+import { deliveryLogContext } from '#queue'
+import type { QueueItem } from '#queue'
 import { authenticate, type ARCResult, type AuthenticateResult, type SPFResult, sealMessage } from 'mailauth'
 import { mailauthResolver } from './resolver.ts'
 

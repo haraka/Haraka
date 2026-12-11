@@ -97,7 +97,6 @@
     "@aws-sdk/client-route-53": "^3.1185.0",
     "@haraka/config": "^2.2.0",
     "@haraka/email-address": "3.1.7",
-    "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
     "@haraka/sieve": "*",
     "@haraka/smtp": "*",

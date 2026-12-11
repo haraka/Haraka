@@ -994,17 +994,17 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
 }
 
 /**
- * Built-ins whose package is imported only when config/plugins names them: @haraka/mailauth adds ~25 MB to every
+ * Built-ins whose package is imported only when config/plugins names them: haraka/mailauth adds ~25 MB to every
  * process that loads it.
  */
 const lazyPlugins: Readonly<Record<string, () => Promise<AnyPluginDefinition>>> = {
-  spf: async () => (await import('@haraka/mailauth')).spfCheck,
-  dkim: async () => (await import('@haraka/mailauth')).dkimCheck,
-  arc: async () => (await import('@haraka/mailauth')).arcCheck,
-  dmarc: async () => (await import('@haraka/mailauth')).dmarcCheck,
+  spf: async () => (await import('#mailauth')).spfCheck,
+  dkim: async () => (await import('#mailauth')).dkimCheck,
+  arc: async () => (await import('#mailauth')).arcCheck,
+  dmarc: async () => (await import('#mailauth')).dmarcCheck,
   fbl: async () => (await import('#suppression')).fblPlugin,
-  auth_results: async () => (await import('@haraka/mailauth')).authResultsPolicy,
-  junk: async () => (await import('@haraka/mailauth')).junkPolicy,
+  auth_results: async () => (await import('#mailauth')).authResultsPolicy,
+  junk: async () => (await import('#mailauth')).junkPolicy,
 }
 
 /**

@@ -9,13 +9,13 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | Plugin | Type | Scope | Hooks | Config | Description |
 | --- | --- | --- | --- | --- | --- |
 | [`dkim_sign`](../../../packages/kernel/haraka/README.md#outbound-delivery-srcoutbound) | plugin | mta | `queue_outbound` | `dkim_sign.ini` | DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=` |
-| [`spf`](../../../plugins/mailauth/README.md) | check | mta | `mail` | `spf.ini` | SPF on MAIL FROM, or on HELO for the null sender |
-| [`dkim`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dkim.ini` | verifies every signature (RSA, Ed25519) |
-| [`arc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `arc.ini` | ARC chain verification of arriving mail |
-| [`dmarc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dmarc.ini` | RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains) |
+| [`spf`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `mail` | `spf.ini` | SPF on MAIL FROM, or on HELO for the null sender |
+| [`dkim`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `data_post` | `dkim.ini` | verifies every signature (RSA, Ed25519) |
+| [`arc`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `data_post` | `arc.ini` | ARC chain verification of arriving mail |
+| [`dmarc`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `data_post` | `dmarc.ini` | RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains) |
 | [`fbl`](../../../packages/kernel/haraka/README.md#suppression-lists-srcsuppression) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
-| [`auth_results`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
-| [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
+| [`auth_results`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
+| [`junk`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
 | [`junk_classify`](../../../packages/kernel/suite/README.md#local-delivery-srcdeliver) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
 | [`imip`](../../../packages/kernel/suite/README.md#caldav-and-carddav-srcdav) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
 | [`rspamd_learn`](../../../packages/kernel/suite/README.md) | plugin | suite | `message_moved` | `rspamd.ini` | a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`haraka/rspamd` `learn`) |
@@ -52,4 +52,3 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/smtp`](../../../packages/protocols/smtp/README.md) | mta | Sans-IO SMTP/LMTP engine (server and client) |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |
 | [`@haraka/postgres`](../../../packages/storage/postgres/README.md) | library | PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory |
-| [`@haraka/mailauth`](../../../plugins/mailauth/README.md) | mta | Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing |

@@ -6,13 +6,13 @@ import type {
   HookTable,
   MessageBody,
   Transaction,
-} from 'haraka/core'
-import { transactionContext } from 'haraka/core'
+} from '#core'
+import { transactionContext } from '#core'
 import type { SmtpHooks } from 'haraka'
 import { createTestKernel, type TestKernel } from '@haraka/testing'
-import { envelopeAddress, parseHeaderBlock } from 'haraka/outbound'
-import { zoneResolver, type Zone } from '../../../../conformance/outbound/fake-dns.ts'
-import { dnsServiceRef } from 'haraka/core'
+import { envelopeAddress, parseHeaderBlock } from '#outbound'
+import { zoneResolver, type Zone } from '../../../../../../conformance/outbound/fake-dns.ts'
+import { dnsServiceRef } from '#core'
 
 type H = SmtpHooks<MessageBody>
 

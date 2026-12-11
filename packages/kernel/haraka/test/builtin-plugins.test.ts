@@ -8,7 +8,7 @@ const createServerUrl = new URL('../src/create-server.ts', import.meta.url).href
 const suiteUrl = import.meta.resolve('haraka-suite')
 
 const WATCHED = [
-  '@haraka/mailauth',
+  '#mailauth',
   '#dav',
   '@haraka/postgres',
   '@haraka/postgres/store',
@@ -40,11 +40,11 @@ process.stdout.write('\\nimported=' + JSON.stringify([...imported].sort()) + '\\
   )
 
 describe('built-in plugins', () => {
-  it("imports the store drivers, @haraka/mailauth and the suite's DAV only when the config selects them", () => {
+  it("imports the store drivers, mail authentication and the suite's DAV only when the config selects them", () => {
     assert.deepEqual(imported(['dkim_sign', 'rspamd']), [])
-    assert.deepEqual(imported(['dmarc', 'imip']), ['@haraka/mailauth'])
+    assert.deepEqual(imported(['dmarc', 'imip']), ['#mailauth'])
     assert.deepEqual(imported(['dkim_sign', 'rspamd'], true), [])
-    assert.deepEqual(imported(['dmarc', 'imip'], true), ['#dav', '@haraka/mailauth'])
+    assert.deepEqual(imported(['dmarc', 'imip'], true), ['#dav', '#mailauth'])
   })
   it('returns each lazily imported plugin under the name config/plugins uses', async () => {
     const always = new Set((await builtinPlugins(null, new Set(), [suite])).map((d) => d.name))

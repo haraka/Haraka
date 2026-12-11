@@ -446,7 +446,7 @@ describe('RFC 6785 IMAP Sieve runner', () => {
     // A scoped store that denies expunge (simulating a sharee without `e` right)
     const noExpungeStore = Object.assign(Object.create(ownerStore), {
       expunge: async () => {
-        const { StoreError } = await import('haraka-suite/store')
+        const { StoreError } = await import('#store')
         throw new StoreError('STORE_NO_PERMISSION', 'needs e')
       },
     })

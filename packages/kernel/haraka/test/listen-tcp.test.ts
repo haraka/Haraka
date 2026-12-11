@@ -12,7 +12,7 @@ const repo = path.resolve(import.meta.dirname, '../../../..')
  */
 it('every TCP listener in package sources binds through listenTcp', () => {
   const direct: string[] = []
-  for (const file of fs.globSync(['packages/*/*/src/**/*.ts', 'plugins/*/src/**/*.ts'], { cwd: repo })) {
+  for (const file of fs.globSync('packages/*/*/src/**/*.ts', { cwd: repo })) {
     if (file === path.join('packages', 'kernel', 'haraka', 'src', 'wire', 'socket-driver.ts')) continue
     const lines = fs.readFileSync(path.join(repo, file), 'utf8').split('\n')
     lines.forEach((line, i) => {

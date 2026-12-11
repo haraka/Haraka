@@ -95,7 +95,7 @@ function recipient(r: Recipient): MtaHooksRecipient {
   }
 }
 
-/** Sender authentication results the checks found so far (results keyed by check, `@haraka/mailauth`). */
+/** Sender authentication results the checks found so far (results keyed by check, `haraka/mailauth`). */
 function senderAuth(txn: Transaction): SenderAuth {
   const of = (check: string, key: string) => {
     const v = txn.results.get(check)?.[key]
