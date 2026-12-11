@@ -33,7 +33,11 @@
     "./blob-fs": "./src/blob-fs/index.ts",
     "./blob-s3": "./src/blob-s3/index.ts",
     "./queue": "./src/queue/index.ts",
-    "./redis": "./src/redis/index.ts"
+    "./redis": "./src/redis/index.ts",
+    "./outbound": "./src/outbound/index.ts",
+    "./sasl": "./src/sasl/index.ts",
+    "./shaping-cluster": "./src/shaping-cluster/index.ts",
+    "./suppression": "./src/suppression/index.ts"
   },
   "imports": {
     "#core": "./src/core/index.ts",
@@ -51,7 +55,15 @@
     "#blob-s3": "./src/blob-s3/index.ts",
     "#blob-s3/*": "./src/blob-s3/*.ts",
     "#redis": "./src/redis/index.ts",
-    "#redis/*": "./src/redis/*.ts"
+    "#redis/*": "./src/redis/*.ts",
+    "#outbound": "./src/outbound/index.ts",
+    "#outbound/*": "./src/outbound/*.ts",
+    "#sasl": "./src/sasl/index.ts",
+    "#sasl/*": "./src/sasl/*.ts",
+    "#suppression": "./src/suppression/index.ts",
+    "#suppression/*": "./src/suppression/*.ts",
+    "#shaping-cluster": "./src/shaping-cluster/index.ts",
+    "#shaping-cluster/*": "./src/shaping-cluster/*.ts"
   },
   "bin": {
     "haraka": "./src/bin.ts"
@@ -75,19 +87,16 @@
     "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
     "@haraka/notes": "2.0.1",
-    "@haraka/outbound": "*",
     "@haraka/plugin-bundled": "*",
     "@haraka/results": "3.0.1",
     "@haraka/rspamd": "*",
-    "@haraka/sasl": "*",
-    "@haraka/shaping-cluster": "*",
     "@haraka/smtp": "*",
-    "@haraka/suppression": "*",
     "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.1",
     "@standard-schema/spec": "1.1.0",
     "ipaddr.js": "^2.5.0",
     "libmime": "5.6.5",
+    "libqp": "3.0.2",
     "re2js": "^2.10.0",
     "smol-toml": "^1.9.1",
     "undici": "^7.30.2",
@@ -104,10 +113,12 @@
   "devDependencies": {
     "@haraka/postgres": "*",
     "@haraka/testing": "*",
-    "haraka-suite": "*"
+    "haraka-suite": "*",
+    "mailauth": "^8.2.1"
   },
   "files": [
     "dist",
-    "plugins"
+    "plugins",
+    "data"
   ]
 }

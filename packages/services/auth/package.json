@@ -27,7 +27,6 @@
   "dependencies": {
     "@haraka/ban": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/sasl": "*",
     "@haraka/store": "*",
     "haraka": "*",
     "jose": "^6.2.18",

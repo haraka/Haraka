@@ -3,7 +3,7 @@ import { type ApiClient, ApiError, seg } from './api.ts'
 export type SuppressionReason = 'bounce' | 'complaint' | 'unsubscribe' | 'manual'
 export const REASONS: readonly SuppressionReason[] = ['bounce', 'complaint', 'unsubscribe', 'manual']
 
-/** An entry of `/api/v1/suppression` (`@haraka/suppression`). */
+/** An entry of `/api/v1/suppression` (`haraka/suppression`). */
 export interface SuppressionEntry {
   readonly tenant: string | null
   readonly target: string

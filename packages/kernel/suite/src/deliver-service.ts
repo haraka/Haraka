@@ -12,7 +12,7 @@ import {
 import { directDeliverRef, recipientCheckRef } from 'haraka/queue'
 import { imapSieveRef } from '@haraka/imap/imapsieve'
 import { DEFAULT_NAMESPACES } from '@haraka/imap/namespace'
-import { dsnReporterRef } from '@haraka/outbound'
+import { dsnReporterRef } from 'haraka/outbound'
 import { sieveDeliverySeams } from '@haraka/sieve'
 import { queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '@haraka/store'

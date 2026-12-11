@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
-import { dkimKeyStoreRef, fileKeyStore, signMessage } from '@haraka/outbound'
+import { dkimKeyStoreRef, fileKeyStore, signMessage } from 'haraka/outbound'
 import { createServer } from 'haraka-suite'
 import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
 import {

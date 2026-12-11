@@ -12,7 +12,7 @@ import {
   sessionContext,
 } from '#core'
 import { createConnection, createTransaction } from '#v3'
-import { deliveryContext } from '@haraka/outbound'
+import { deliveryContext } from '#outbound'
 import type { DeliveryAttempt, DeliveryReport, MxHost, QueueItem } from '#queue'
 import { createTestKernel } from '@haraka/testing'
 import * as constants from '@haraka/constants'

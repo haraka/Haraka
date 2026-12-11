@@ -1,8 +1,8 @@
 import { hash } from 'node:crypto'
 import type { DeliveryEvent, DeliveryEventType, Reply } from 'haraka/core'
-import type { DsnChannels, OutboundChannels, RecipientsEnded } from '@haraka/outbound'
+import type { DsnChannels, OutboundChannels, RecipientsEnded } from 'haraka/outbound'
 import { campaignOf, type LocalRecipientsEnded, poolOf, type QueueChannels, type QueueItem } from 'haraka/queue'
-import type { FblChannels } from '@haraka/suppression'
+import type { FblChannels } from 'haraka/suppression'
 
 /**
  * The event id: a hash of what makes the event this event (type, queue id, attempt, recipient, and a DSN's action), so

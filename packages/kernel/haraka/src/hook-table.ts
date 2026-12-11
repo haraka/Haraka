@@ -12,7 +12,7 @@ import {
   type Transaction,
   transactionContext,
 } from '#core'
-import { outboundHookTable } from '@haraka/outbound'
+import { outboundHookTable } from '#outbound'
 import type { OutboundHooks } from '#queue'
 import type { HarakaHooks } from './hooks.ts'
 

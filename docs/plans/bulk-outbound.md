@@ -31,8 +31,8 @@ File paths and types below are as read from that `main`.
    - **campaign and tenant queues** with fairness, suspend, rebind, and bulk bounce;
    - **million-message deferred-queue footprint** without holding every queued item in worker RAM;
    - **bulk HTTP injection** with templating, **buffered delivery/bounce/FBL webhooks**, and **suppression lists**.
-3. **Architecture rule:** keep `@haraka/outbound` lean for normal mail servers. Core scheduling seams (site keying,
-   rate limits, egress source selection, campaign/pool metadata) live in `haraka/queue` and `@haraka/outbound` with
+3. **Architecture rule:** keep `haraka/outbound` lean for normal mail servers. Core scheduling seams (site keying,
+   rate limits, egress source selection, campaign/pool metadata) live in `haraka/queue` and `haraka/outbound` with
    zero cost when unused; heavy bulk features (Postgres/disk-indexed million-message queue, HTTP injection, event
    shipper, ARF FBLs, shaping automation) ship as opt-in packages and plugins (`@haraka/*` packages, plugins as `@haraka/plugin-*`).
 
@@ -81,17 +81,17 @@ Every extension point needed already exists or needs minimal additive fields:
 | `packages/kernel/haraka/src/queue/item.ts`         | `QueueItem` has `tenant`, `traceId`, `notes`, `destination: { class, domain, transport, relay }`                                                                  | Optional `campaign?: string                                                                                                                                           | null`, `pool?: string | null`, `site?: string | null`on`Destination`/`QueueItem`/`EnqueueRequest` |
 | `packages/kernel/haraka/src/queue/store.ts`        | `QueueStore` has `lease`, `ready`, `suspend`, `retryNow`, `list(QueueFilter)` with `tenant`/`domain`/`class`/`state`; `Lease` designed for Postgres `SKIP LOCKED` | Add `campaign`, `pool`, `site` to `QueueFilter`; add `rebind(filter, target)` and `bounce(filter, reason)` (or keep bounce in outbound over `lease`)                  |
 | `packages/kernel/haraka/src/queue/outbound.ts`     | `MxHost` has `bindIp?: string`; `OutboundHooks` has `send_email`, `route`, `get_mx`, `tls_policy`, `deferred`, `bounce`, `delivered`, `delayed`                   | Add `select_egress` hook (or extend `route` result with `pool`, `campaign`); add `site` and `source` to `DeliveryReport` / `DeferInfo`                                |
-| `packages/services/outbound/src/dial.ts`     | `DialTarget` already passes `localAddress` to `haraka/wire`                                                                                                      | None                                                                                                                                                                  |
-| `packages/services/outbound/src/pool.ts`     | `ConnectionPool` already keys parked connections by `(ip, port, servername, source, mode, user)`                                                                  | Add per-site `maxMessages` override on checkout/park                                                                                                                  |
-| `packages/services/outbound/src/classify.ts` | `ClassRule[]` already "shipped as data so it can be replaced"                                                                                                     | Extend `FailureClass` with structured bounce categories (`hard`, `soft`, `block`, `auth`, `content`, `quota`, `ooto`) and compile external rule packs with `re2js`    |
-| `packages/services/outbound/src/runner.ts`   | Per-destination concurrency + halves limit on `throttle`                                                                                                          | Replace flat destination map with `(source, site)` scheduler + token-bucket rate limiter + fair round-robin across `(tenant, campaign)` queues + live shaping overlay |
+| `packages/kernel/haraka/src/outbound/dial.ts`     | `DialTarget` already passes `localAddress` to `haraka/wire`                                                                                                      | None                                                                                                                                                                  |
+| `packages/kernel/haraka/src/outbound/pool.ts`     | `ConnectionPool` already keys parked connections by `(ip, port, servername, source, mode, user)`                                                                  | Add per-site `maxMessages` override on checkout/park                                                                                                                  |
+| `packages/kernel/haraka/src/outbound/classify.ts` | `ClassRule[]` already "shipped as data so it can be replaced"                                                                                                     | Extend `FailureClass` with structured bounce categories (`hard`, `soft`, `block`, `auth`, `content`, `quota`, `ooto`) and compile external rule packs with `re2js`    |
+| `packages/kernel/haraka/src/outbound/runner.ts`   | Per-destination concurrency + halves limit on `throttle`                                                                                                          | Replace flat destination map with `(source, site)` scheduler + token-bucket rate limiter + fair round-robin across `(tenant, campaign)` queues + live shaping overlay |
 | `packages/kernel/haraka/src/admin.ts`        | `/api/v1/queue*` routes, operator token + tenant scoping                                                                                                          | Add site/campaign summary, suspend/rebind/bounce endpoints, egress pool status, live shaping overrides                                                                |
 
 ---
 
 ## 4. MX-site grouping, egress IP pools & traffic shaping
 
-### 4.1 MX-site resolver (`packages/services/outbound/src/site.ts`)
+### 4.1 MX-site resolver (`packages/kernel/haraka/src/outbound/site.ts`)
 
 - Given a recipient domain, resolve its MX hostnames (reusing `resolveMx` cache) and compute a canonical `SiteId`:
   1. Check explicit provider-mapping rules first (e.g. `*.aspmx.l.google.com` / `*.googlemail.com` → `site:google`,
@@ -104,7 +104,7 @@ Every extension point needed already exists or needs minimal additive fields:
   `destination.domain`. When `egress` / `shaping` are unconfigured, `sourceName = 'default'` and behaviour degrades
   cleanly to today's defaults.
 
-### 4.2 Egress sources & IP pools (`packages/services/outbound/src/egress.ts`)
+### 4.2 Egress sources & IP pools (`packages/kernel/haraka/src/outbound/egress.ts`)
 
 Config file `egress.ini` (or `egress.json` / `egress.yaml`, hot-reloaded via `@haraka/config`):
 
@@ -139,7 +139,7 @@ export interface EgressPool {
   of the same pool without re-queuing.
 - `DialTarget.localAddress` gets `source.ip`, and EHLO sends `source.helo`.
 
-### 4.3 Token buckets & provider shaping (`packages/services/outbound/src/shaping.ts`)
+### 4.3 Token buckets & provider shaping (`packages/kernel/haraka/src/outbound/shaping.ts`)
 
 - Each `(source, site)` holds:
   - concurrency cap (`maxConnections`, slow-start ramp from low concurrency on new/cold sites);
@@ -147,7 +147,7 @@ export interface EgressPool {
   - message rate token bucket (`maxMessageRate`, e.g. `100/m`, `5000/h`);
   - per-connection cap (`maxDeliveriesPerConnection`, overriding `[pool] max_messages` for that site);
   - idle timeout and retry schedule override.
-- **Versioned shaping data files:** ship a clean MIT baseline (`packages/services/outbound/data/shaping-defaults.json`
+- **Versioned shaping data files:** ship a clean MIT baseline (`packages/kernel/haraka/data/outbound/shaping-defaults.json`
   and `bounce-rules.json`) covering major ISPs (Gmail, Microsoft 365/Outlook, Yahoo/AOL, Apple iCloud, Fastmail,
   Proofpoint, Mimecast) plus operator overlay files (`config/shaping.json` / `shaping.yaml`, hot-reloaded).
 - **ReDoS invariant:** every regex in shaping and bounce rule files is compiled via `re2js` (already a dependency in
@@ -284,8 +284,8 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 | WP     | Directory ownership                                                          | Scope                                                                                                                                                   | Depends on |
 | ------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | **O0** | `packages/kernel/haraka/src/queue/{item,store,outbound}.ts`                       | Interface freeze: `campaign`/`pool`/`site` fields, `QueueFilter` extensions, `rebind`, `select_egress` hook, `EventSink` & `SuppressionStore` contracts | —          |
-| **O1** | `packages/services/outbound/src/{site,egress,rate}.ts`                       | MX-site resolver, egress IP pools + warmup + source quarantine, `(source, site)` token-bucket rate limiter, fair `(tenant, campaign)` scheduler         | O0         |
-| **O2** | `packages/services/outbound/src/{shaping,tsa,classify}.ts`, `data/`          | Provider shaping data files, `re2js` bounce classifier, in-supervisor / cluster `tsa` shaping coordinator, admin override routes                        | O0, O1     |
+| **O1** | `packages/kernel/haraka/src/outbound/{site,egress,rate}.ts`                       | MX-site resolver, egress IP pools + warmup + source quarantine, `(source, site)` token-bucket rate limiter, fair `(tenant, campaign)` scheduler         | O0         |
+| **O2** | `packages/kernel/haraka/src/outbound/{shaping,tsa,classify}.ts`, `data/`          | Provider shaping data files, `re2js` bounce classifier, in-supervisor / cluster `tsa` shaping coordinator, admin override routes                        | O0, O1     |
 | **O3** | `packages/storage/queue-postgres/**`                                         | Postgres `SKIP LOCKED` queue store with `haraka/blob-fs`/`blob-s3` bodies, `LISTEN/NOTIFY` wakeups, conformance + crash + 1M-item bench                | O0         |
 | **O4** | `packages/storage/queue-sqlite/**`                                           | Single-node SQLite-indexed queue store (bounded RAM at 1M+ deferred items, optional dedicated queue process)                                            | O0         |
 | **O5** | `plugins/bulk-inject/**`                                                     | `POST /api/v1/inject` API, safe `{{var}}` templating, idempotency, batch fan-out, RFC 8058 headers                                                      | O0         |

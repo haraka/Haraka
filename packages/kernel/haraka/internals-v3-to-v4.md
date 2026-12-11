@@ -28,12 +28,12 @@ code for a developer who knows Haraka v3.4.2 from the inside.
 | `http/`, `setup_http_listeners` | | `packages/kernel/haraka/src/http.ts`, `admin.ts`, `metrics.ts` | 202, 181, 176 |
 | `outbound/index.js` | 348 | `packages/kernel/haraka/src/queue-default.ts`; `packages/kernel/haraka/src/v3/outbound.ts`, `packages/kernel/haraka/src/legacy/outbound.ts` | 60; 52, 60 |
 | `outbound/queue.js`, `qfile.js`, `todo.js` | 402, 93, 17 | `packages/kernel/haraka/src/queue/fs-store.ts`, `qfile.ts`, `item.ts`, `store.ts`, `outbound.ts` | 1373, 230, 97, 92, 150 |
-| `outbound/hmail.js` | 1529 | `packages/services/outbound/src/runner.ts`, `transport.ts`, `client.ts`, `mx.ts`, `classify.ts` | 634, 370, 336, 138, 112 |
-| `outbound/hmail.js` (bounces), haraka-dsn | | `packages/services/outbound/src/dsn.ts`, `dsn-queue.ts` | 134, 153 |
-| `outbound/client_pool.js` | 57 | `packages/services/outbound/src/pool.ts`, `dial.ts` | 90, 51 |
-| `outbound/tls.js` | 85 | `packages/services/outbound/src/tls-policy.ts`, `mta-sts.ts`, `dane.ts`, `tls-rpt.ts`, `tls-rpt-send.ts`; `packages/protocols/smtp/src/client-policy.ts` | 72, 236, 77, 150, 164, 110 |
-| `outbound/config.js` | 134 | `packages/services/outbound/src/config.ts` | 155 |
-| `smtp_client.js` | 489 | `packages/protocols/smtp/src/client-engine.ts`; `packages/services/outbound/src/client.ts` (`SmtpClient`) | 429 |
+| `outbound/hmail.js` | 1529 | `packages/kernel/haraka/src/outbound/runner.ts`, `transport.ts`, `client.ts`, `mx.ts`, `classify.ts` | 634, 370, 336, 138, 112 |
+| `outbound/hmail.js` (bounces), haraka-dsn | | `packages/kernel/haraka/src/outbound/dsn.ts`, `dsn-queue.ts` | 134, 153 |
+| `outbound/client_pool.js` | 57 | `packages/kernel/haraka/src/outbound/pool.ts`, `dial.ts` | 90, 51 |
+| `outbound/tls.js` | 85 | `packages/kernel/haraka/src/outbound/tls-policy.ts`, `mta-sts.ts`, `dane.ts`, `tls-rpt.ts`, `tls-rpt-send.ts`; `packages/protocols/smtp/src/client-policy.ts` | 72, 236, 77, 150, 164, 110 |
+| `outbound/config.js` | 134 | `packages/kernel/haraka/src/outbound/config.ts` | 155 |
+| `smtp_client.js` | 489 | `packages/protocols/smtp/src/client-engine.ts`; `packages/kernel/haraka/src/outbound/client.ts` (`SmtpClient`) | 429 |
 | `plugins/queue/lmtp.js`, `smtp_forward.js`, … | | local delivery: `packages/services/deliver/src/`; native ports: `plugins/plugin-bundled/src/` | |
 
 The rest of the suite (store, IMAP, JMAP, DAV, webmail) has no v3 ancestor and is out of scope here.
@@ -49,7 +49,7 @@ The rest of the suite (store, IMAP, JMAP, DAV, webmail) has no v3 ancestor and i
    plugin becomes one kernel plugin.
 6. `packages/kernel/haraka/src/wire/socket-driver.ts`: sockets, TLS, PROXY, backpressure.
 7. `packages/kernel/haraka/src/queue/store.ts` and `outbound.ts`: the queue contract and `AttemptEnd`.
-8. `packages/services/outbound/src/runner.ts` (`#run`, `#finish`), then `transport.ts` and `client.ts`.
+8. `packages/kernel/haraka/src/outbound/runner.ts` (`#run`, `#finish`), then `transport.ts` and `client.ts`.
 
 ## 1. The SMTP server path
 
@@ -273,7 +273,7 @@ v4 one queue holds both; the classes decide who leases them.
   real handler and engine, no socket. Tests and embedders use it; v3 had no equivalent.
 - Mail from inside the server goes straight to `QueueStore.enqueue`: v3 plugins' `outbound.send_email` (above), JMAP
   `EmailSubmission` (`packages/protocols/jmap/src/mail/submission.ts`, with `holdUntil` for send-later and Undo Send), DSNs
-  (`packages/services/outbound/src/dsn-queue.ts`), TLS-RPT reports (`tls-rpt-send.ts`), Sieve redirects and vacation
+  (`packages/kernel/haraka/src/outbound/dsn-queue.ts`), TLS-RPT reports (`tls-rpt-send.ts`), Sieve redirects and vacation
   (`packages/protocols/sieve/src/forward.ts`), iMIP (`packages/protocols/dav/src/scheduling/scheduler.ts`).
 - LMTP-in (`packages/services/deliver/src/lmtp.ts`, `deliver.ini [listener:lmtp]`) skips the queue and delivers to the store
   directly, one reply per recipient.
@@ -319,7 +319,7 @@ Every attempt ends in terminal events that cover each recipient once (below). A 
 | `get_mx:219`, `get_mx_respond:224`, `get_mx_error:273`, haraka-net-utils `get_mx` | `#route` in `runner.ts`; `resolveMx`, `resolveHost`, `sortMx` in `mx.ts`; v3 answers: `mxHosts` (`packages/kernel/haraka/src/v3/hmail.ts`) | NXDOMAIN and Null MX bounce; every other DNS error defers, even a throwing resolver (v3 #3516). Null MX only when every record is `.`. Implicit MX. DNS goes through `dnsServiceRef` |
 | `found_mx:290` (`resolve_mx_hosts`, `inet_prefer`) | `resolveHost`, `address_preference` | Default `prefer-ipv4`; every address of every MX is tried |
 | `try_deliver:324` (`local_mx_ok`, next MX on connect failure) | `SmtpTransport.deliver` (`transport.ts`) | Loopback/link-local MX skipped. Connection, greeting, EHLO and TLS failures move to the next address; MAIL/RCPT/DATA replies are final for the attempt. After a partly sent body the attempt defers and the next MX waits for the next attempt |
-| `try_deliver_host_on_socket:382` (580 lines: an inline client state machine) | `SmtpClient` (`packages/services/outbound/src/client.ts`) over `SmtpClientEngineImpl` (`packages/protocols/smtp/src/client-engine.ts`) | The engine is sans-IO like the server's. EHLO→HELO fallback, LHLO, STARTTLS + re-EHLO, AUTH PLAIN/LOGIN, PIPELINING groups MAIL+RCPT*+DATA when offered (v3 sent one command at a time), SIZE/8BITMIME/SMTPUTF8/DSN/REQUIRETLS only where offered, RFC 5321 §4.5.3.2 timeouts. DATA, not BDAT. Dot-stuffing turns bare CR/LF into CRLF so no relay forwards a smuggled terminator |
+| `try_deliver_host_on_socket:382` (580 lines: an inline client state machine) | `SmtpClient` (`packages/kernel/haraka/src/outbound/client.ts`) over `SmtpClientEngineImpl` (`packages/protocols/smtp/src/client-engine.ts`) | The engine is sans-IO like the server's. EHLO→HELO fallback, LHLO, STARTTLS + re-EHLO, AUTH PLAIN/LOGIN, PIPELINING groups MAIL+RCPT*+DATA when offered (v3 sent one command at a time), SIZE/8BITMIME/SMTPUTF8/DSN/REQUIRETLS only where offered, RFC 5321 §4.5.3.2 timeouts. DATA, not BDAT. Dot-stuffing turns bare CR/LF into CRLF so no relay forwards a smuggled terminator |
 | `client_pool.js` `get_client:15`, `release_client:53` (3.4.2: a new socket per delivery, destroyed after) | `ConnectionPool` (`pool.ts`), `socketDialer` (`dial.ts`) | Reuse by (address, port, MX name, source address, mode, AUTH user), RSET on checkout, `pool.max_messages` (100), `pool.idle` (30 s). A pooled connection carries a message only when that message's TLS policy is met. `dial.ts` dials an IP with `servername` = MX name and `localAddress` = `MxHost.bindIp` |
 | `split_to_new_recipients:1460` (partial failure → new queue file) | per-recipient outcomes in one item; `complete`/`defer` record each | One file per destination for its whole life |
 | `delivered:1320`, `delivered_respond:1407` | `delivered` observe hook with a `DeliveryReport` | v3's positional params become a record. The hook cannot keep the file |
@@ -329,7 +329,7 @@ Every attempt ends in terminal events that cover each recipient once (below). A 
 | `bounce_message`, `bounce_message_html`, `bounce_message_image` templates | none | Fixed text. A `bounce` hook suppresses the DSN with `discard` (v3: any verdict but CONT); it runs before the DSN is queued |
 | `get_force_tls:1414`, `tls.js` `get_tls_options:39`, `[outbound]` in tls.ini, `no_tls_hosts`/`force_tls_hosts` | `basePolicy`, `filterMx` (`tls-policy.ts`), `tls_policy` hook, `planTls` (`packages/protocols/smtp/src/client-policy.ts`) | Strictest wins: `[tls] mode` (`none`, `opportunistic`, `required`, `verify`), a v3 queue file's `force_tls` (at least `required`), `verify_domains`, `no_tls_domains`, MTA-STS, DANE, REQUIRETLS |
 | `check_tls_nogo:52`, `mark_tls_nogo:67` (Redis: skip TLS for a failing host for 7 days) | cleartext fallback on a new connection, per attempt | No memory of TLS failures; a policy that requires TLS never falls back |
-| none in v3.4.2 core or bundled plugins | MTA-STS (`mta-sts.ts`, RFC 8461), DANE (`dane.ts`, `stubResolver` in `packages/services/outbound/src/dns/`, RFC 7672), REQUIRETLS (RFC 8689), `TLS-Required: No`, TLS-RPT collection and daily sending (`tls-rpt.ts`, `tls-rpt-send.ts`) | MTA-STS policies cached in KV when a KV service exists |
+| none in v3.4.2 core or bundled plugins | MTA-STS (`mta-sts.ts`, RFC 8461), DANE (`dane.ts`, `stubResolver` in `packages/kernel/haraka/src/outbound/dns/`, RFC 7672), REQUIRETLS (RFC 8689), `TLS-Required: No`, TLS-RPT collection and daily sending (`tls-rpt.ts`, `tls-rpt-send.ts`) | MTA-STS policies cached in KV when a KV service exists |
 | `get_mx` OK with `auth_user`/`auth_pass`, `smtp_forward` for outbound | `outbound.ini [relay]` (`host`, `port`, `user`, `pass`, `lmtp`, `implicit_tls`) for all non-local mail; `route` hook per destination; `get_mx` returning `MxHost.auth` | A refused AUTH to a relay defers, never bounces. AUTH CRAM-MD5 is not offered |
 | `mx.using_lmtp`, `queue/lmtp` | transport `lmtp` (built-in `SmtpTransport` in LMTP mode), also for an MX with `lmtp` (a `get_mx` answer); native `queue/lmtp` queues with that transport | Per-recipient LMTP replies. Unix-socket `path` targets are not supported |
 | `queue/lmtp` or `smtp_forward` to a separate mailbox server | class `local` → `startLocalDelivery` (`packages/services/deliver/src/worker.ts`) → `DeliverService` (`service.ts`) → `AccountStore.append` | Built-in `deliver` service (`packages/kernel/haraka/src/deliver-service.ts`). Resolve (aliases, lists, forwards, catch-all), Sieve, classify (Junk), quota, store. Local bounces go through outbound's DSN builder (`dsnReporterRef`). An external store over LMTP: `createLmtpStoreTransport` (`lmtp-out.ts`) |
@@ -337,13 +337,13 @@ Every attempt ends in terminal events that cover each recipient once (below). A 
 | `received_header` (`Received: (Haraka outbound)` on relayed mail) | none | The inbound `Received` field already names the submission |
 | `notes.outbound_helo`, `mx.bind_helo` | `[main] me` for every connection | Per-MX HELO is not built; `MxHost.bindIp` sets the source address |
 | `cfg.disabled` | `[main] enabled` | |
-| none | DKIM signing: native `dkim_sign` on `queue_outbound` (`packages/services/outbound/src/dkim/`) | RSA-SHA256 and Ed25519-SHA256, every key of the From domain, oversigning. Keys from `dkimKeyStoreRef` or `config/dkim/<domain>/<selector>.pem` |
+| none | DKIM signing: native `dkim_sign` on `queue_outbound` (`packages/kernel/haraka/src/outbound/dkim/`) | RSA-SHA256 and Ed25519-SHA256, every key of the From domain, oversigning. Keys from `dkimKeyStoreRef` or `config/dkim/<domain>/<selector>.pem` |
 
 ### `outbound.ini` keys
 
 The v3 keys of outbound.ini itself are read for their v4 key when that is unset (`outboundConfigSchema`).
 
-| v3 (`outbound/config.js`, `tls.ini [outbound]`) | v4 (`packages/services/outbound/src/config.ts` `outboundConfigShape`) |
+| v3 (`outbound/config.js`, `tls.ini [outbound]`) | v4 (`packages/kernel/haraka/src/outbound/config.ts` `outboundConfigShape`) |
 | --- | --- |
 | `disabled` | `[main] enabled` (true) |
 | `concurrency_max` (code default 10000) | `[main] max_connections` (100), `max_per_destination` (10), `[classes] dsn`, `report` (2) |

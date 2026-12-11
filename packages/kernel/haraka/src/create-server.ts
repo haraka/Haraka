@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { authPolicyRef, directoryServiceRef, saslServiceRef } from '@haraka/sasl'
+import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
 import { type ConfigLoader, createConfigLoader } from '@haraka/config/schema'
 import type { BlobStore } from '#core/blob'
 import {
@@ -131,7 +131,7 @@ import { BodyBudget } from './smtp/body.ts'
 import { createSmtpHandler } from './smtp/handler.ts'
 import { clusterShaping } from './shaping-backend.ts'
 import { createWorkerMetricsBridge, firstProcess, listenForQueueHints, supervisedWorker } from './supervisor.ts'
-import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '@haraka/outbound'
+import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
 import { rspamdCheck } from '@haraka/rspamd'
 import { clamavCheck } from '@haraka/clamav'
 import { externalPlugins } from '@haraka/external'
@@ -554,7 +554,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
         ...(cluster && { shaping: { backend: cluster, workers: 1 } }),
       })(c)
     },
-    suppression: async (c) => (await import('@haraka/suppression')).suppressionService(c),
+    suppression: async (c) => (await import('#suppression')).suppressionService(c),
   } satisfies Record<BuiltinService, ServiceFactory>
   const builtin: Record<string, ServiceFactory> = { ...own, ...extensionServices }
   try {
@@ -1000,7 +1000,7 @@ const lazyPlugins: Readonly<Record<string, () => Promise<AnyPluginDefinition>>> 
   dkim: async () => (await import('@haraka/mailauth')).dkimCheck,
   arc: async () => (await import('@haraka/mailauth')).arcCheck,
   dmarc: async () => (await import('@haraka/mailauth')).dmarcCheck,
-  fbl: async () => (await import('@haraka/suppression')).fblPlugin,
+  fbl: async () => (await import('#suppression')).fblPlugin,
   auth_results: async () => (await import('@haraka/mailauth')).authResultsPolicy,
   junk: async () => (await import('@haraka/mailauth')).junkPolicy,
 }

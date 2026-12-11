@@ -49,7 +49,7 @@ export interface QueueRecipient {
   readonly status: QueueRecipientStatus
   readonly attempts: number
   readonly lastReply?: Reply
-  /** Why the last attempt failed for this recipient, read from `lastReply` (`@haraka/outbound` bounce rule packs). */
+  /** Why the last attempt failed for this recipient, read from `lastReply` (`haraka/outbound` bounce rule packs). */
   readonly category?: BounceCategory
   readonly dsn?: DsnFields
 }

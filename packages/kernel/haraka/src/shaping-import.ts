@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { compileShaping, mergeLayers, parseRate, parseSpan, type ShapingLayer, SHAPING_VERSION } from '@haraka/outbound'
+import { compileShaping, mergeLayers, parseRate, parseSpan, type ShapingLayer, SHAPING_VERSION } from '#outbound'
 import { RE2JS } from 're2js'
 import type { CliIo } from './cli.ts'
 import { CLASSIFY_SYNOPSIS, classifyCommand } from './shaping-classify.ts'

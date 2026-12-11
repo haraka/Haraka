@@ -7,9 +7,9 @@ import {
   type Principal,
   plainMechanism,
   saslServiceRef,
-} from '@haraka/sasl'
+} from 'haraka/sasl'
 import type { Logger, PrincipalId, SetupEnv, StandardSchemaV1 } from 'haraka/core'
-import { hostList, SmtpClient } from '@haraka/outbound'
+import { hostList, SmtpClient } from 'haraka/outbound'
 import { definePlugin } from './define.ts'
 import { openDownstream, TLS_MODES, type TlsMode } from './downstream.ts'
 import type { ForwardConfig } from './smtp-forward.ts'

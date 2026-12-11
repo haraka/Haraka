@@ -45,7 +45,7 @@ own.
   across restarts (`<publish dir>/reports.json`); a manual check or a publish replaces it. The gauge
   `haraka_dns_checks{status}` counts the checks of the latest reports. A domain list the directory cannot answer
   keeps the old reports.
-- DKIM keys in `@haraka/outbound`'s signer layout (`<keys_dir>/<domain>/<selector>.pem`), RSA or Ed25519, with
+- DKIM keys in `haraka/outbound`'s signer layout (`<keys_dir>/<domain>/<selector>.pem`), RSA or Ed25519, with
   pending → active → retired rotation per algorithm (an RSA and an Ed25519 key sign side by side); activation checks
   that the zone's name servers have the TXT record (or is forced; never through the resolver, which would cache the
   key's absence) and retires the active key of the same algorithm. A retired key's
@@ -119,7 +119,7 @@ RFC 1035, 3596, 5321 (MX), 7208 (SPF), 6376 and 8463 (DKIM), 9989 (DMARC), 8461 
 ## Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/auth` (also `seal`/`sealKey`), `@haraka/autoconfig`,
-  `@haraka/outbound`, `haraka` (service types, `readSmtpConfig`, `adminTokenRef`), `@haraka/tld`,
+  `haraka/outbound`, `haraka` (service types, `readSmtpConfig`, `adminTokenRef`), `@haraka/tld`,
   `@aws-sdk/client-route-53` (Apache-2.0); `mailauth` (tests).
 - Used by: `bundle` (quickstart writes its DKIM key and records); `admin-ui` talks to its API.
 

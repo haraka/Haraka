@@ -17,4 +17,8 @@ done <<'EOF'
 @haraka/blob-fs haraka
 @haraka/blob-s3 haraka
 @haraka/redis haraka
+@haraka/outbound haraka
+@haraka/sasl haraka
+@haraka/suppression haraka
+@haraka/shaping-cluster haraka
 EOF

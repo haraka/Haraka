@@ -8,7 +8,7 @@ import {
   type RData,
   typeName,
   type WireRecord,
-} from '@haraka/outbound'
+} from 'haraka/outbound'
 
 /** A name's records by type; `secure` sets the AD bit on its answers, `bogus` answers SERVFAIL (as a validator does). */
 export interface ServedName {

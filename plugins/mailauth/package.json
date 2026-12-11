@@ -32,7 +32,6 @@
   },
   "devDependencies": {
     "@haraka/deliver": "*",
-    "@haraka/outbound": "*",
     "@haraka/testing": "*"
   },
   "files": [

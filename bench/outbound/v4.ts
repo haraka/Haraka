@@ -15,7 +15,7 @@ import {
   socketDialer,
   TlsReportCollector,
   TrafficShaper,
-} from '@haraka/outbound'
+} from 'haraka/outbound'
 import { bulkEventsSchema, exporterSettings, fileSink, startEventExporter, webhookSink } from '@haraka/bulk-events'
 import { addressList } from 'haraka/core/public-net'
 import { createConfigLoader } from '@haraka/config/schema'

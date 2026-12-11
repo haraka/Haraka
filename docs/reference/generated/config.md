@@ -162,21 +162,21 @@ v3, not used by v4: `[uuid] deny_chars`: deny replies carry no session id; `bann
 
 ### `tls.ini`
 
-Read by `@haraka/onboard`, `@haraka/outbound`, `haraka`.
+Read by `@haraka/onboard`, `haraka`.
 
-Keys from [`tlsShape`](../../../packages/kernel/haraka/src/config.ts), [`v3TlsIniShape`](../../../packages/services/outbound/src/config.ts).
+Keys from [`tlsShape`](../../../packages/kernel/haraka/src/config.ts), [`v3TlsIniShape`](../../../packages/kernel/haraka/src/outbound/config.ts).
 
-| Key | Type | Default | Description | Package |
-| --- | --- | --- | --- | --- |
-| `[main] key` | `string` | `tls_key.pem` | PEM files, relative to the config dir. | `haraka` |
-| `[main] cert` | `string` | `tls_cert.pem` | PEM certificate chain, relative to the config dir. | `haraka` |
-| `[main] min_version` | `TLSv1.2` \| `TLSv1.3` | `TLSv1.2` | Oldest TLS version offered. | `haraka` |
-| `[main] ocsp_stapling` | `bool` | `false` | Staple the OCSP response of a certificate that names a responder (v3 `requestOCSP`). | `haraka` |
-| `[main] force_tls_hosts` | `list` | unset | v3; outbound `verify` for these hosts and domains when `[outbound] force_tls_hosts` is unset. | `@haraka/outbound` |
-| `[outbound] no_tls_hosts` | `list` | empty | v3; read as outbound.ini `[tls] no_tls_domains` and `no_tls_hosts` when those are unset. | `@haraka/outbound` |
-| `[outbound] force_tls_hosts` | `list` | unset | v3; read as outbound.ini `[tls] verify_domains` and `verify_hosts` when those are unset. | `@haraka/outbound` |
-| `[outbound] key` | `string` | unset | v3; read as outbound.ini `[tls] key` when that is unset. | `@haraka/outbound` |
-| `[outbound] cert` | `string` | unset | v3; read as outbound.ini `[tls] cert` when that is unset. | `@haraka/outbound` |
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[main] key` | `string` | `tls_key.pem` | PEM files, relative to the config dir. |
+| `[main] cert` | `string` | `tls_cert.pem` | PEM certificate chain, relative to the config dir. |
+| `[main] min_version` | `TLSv1.2` \| `TLSv1.3` | `TLSv1.2` | Oldest TLS version offered. |
+| `[main] ocsp_stapling` | `bool` | `false` | Staple the OCSP response of a certificate that names a responder (v3 `requestOCSP`). |
+| `[main] force_tls_hosts` | `list` | unset | v3; outbound `verify` for these hosts and domains when `[outbound] force_tls_hosts` is unset. |
+| `[outbound] no_tls_hosts` | `list` | empty | v3; read as outbound.ini `[tls] no_tls_domains` and `no_tls_hosts` when those are unset. |
+| `[outbound] force_tls_hosts` | `list` | unset | v3; read as outbound.ini `[tls] verify_domains` and `verify_hosts` when those are unset. |
+| `[outbound] key` | `string` | unset | v3; read as outbound.ini `[tls] key` when that is unset. |
+| `[outbound] cert` | `string` | unset | v3; read as outbound.ini `[tls] cert` when that is unset. |
 
 Also read without a schema (`@haraka/onboard`): `[main] cert`, the certificate an MX host presents when ACME has none for it.
 
@@ -241,7 +241,7 @@ v3, not used by v4: `[main] docroot`: v4 serves no directory; the admin UI and w
 
 ### `queue.ini`
 
-Read by `@haraka/suppression`, `haraka`.
+Read by `haraka`.
 
 Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 
@@ -268,7 +268,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[bodies] secret_access_key` | `secret` | unset | S3 secret key. |
 | `[bodies] path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
 
-Also read without a schema (`@haraka/suppression`): `[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.
+Also read without a schema (`haraka`): `[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.
 
 ### `log.ini`
 
@@ -342,9 +342,9 @@ Keys from [`serviceListenerShape`](../../../packages/kernel/haraka/src/config.ts
 
 ### `outbound.ini`
 
-Read by `@haraka/outbound`, `haraka`.
+Read by `haraka`.
 
-Keys from [`outboundConfigShape`](../../../packages/services/outbound/src/config.ts).
+Keys from [`outboundConfigShape`](../../../packages/kernel/haraka/src/outbound/config.ts).
 
 `[classes]`: Concurrent attempts per destination of a traffic class, below `max_per_destination`.
 
@@ -401,7 +401,7 @@ Keys from [`outboundConfigShape`](../../../packages/services/outbound/src/config
 | `[tls_rpt] contact` | `string` | unset | contact-info; `postmaster@<me>` when unset. |
 | `[tls_rpt] from` | `string` | unset | From address of report mail; `noreply-tlsrpt@<me>` when unset. |
 | `[shaping] enabled` | `bool` | `false` | Traffic shaping per MX site and egress source (config/shaping.yaml). |
-| `[shaping] backend` | `memory` \| `postgres` \| `redis` | `memory` | Where automated backoff state lives. `memory`: this host (the supervisor, or the process itself). `postgres`, `redis`: shared by every host that names the same database (`@haraka/shaping-cluster`). |
+| `[shaping] backend` | `memory` \| `postgres` \| `redis` | `memory` | Where automated backoff state lives. `memory`: this host (the supervisor, or the process itself). `postgres`, `redis`: shared by every host that names the same database (`haraka/shaping-cluster`). |
 | `[shaping] url` | `secret` | unset | `postgres://user:pass@host:port/db` or `redis://user:pass@host:port`; required with a shared backend. |
 | `[shaping] schema` | `string` | `haraka_shaping` | Postgres: the schema of its tables. |
 | `[shaping] prefix` | `string` | `haraka:shaping:` | Redis: the prefix of its keys. |
@@ -414,7 +414,7 @@ Keys from [`outboundConfigShape`](../../../packages/services/outbound/src/config
 | `[relay] lmtp` | `bool` | `false` | Speak LMTP to the smarthost. |
 | `[relay] implicit_tls` | `bool` | `false` | TLS from the first byte (RFC 8314 submissions port 465) instead of STARTTLS. |
 
-Also read without a schema (`@haraka/outbound`): v3's `[main]` keys, read for the v4 keys they map to when those are unset (v3-to-v4.md, Config mapping).
+Also read without a schema (`haraka`): v3's `[main]` keys, read for the v4 keys they map to when those are unset (v3-to-v4.md, Config mapping).
 
 v3, not used by v4: `[main] received_header`: v4 outbound adds no Received field.
 
@@ -424,33 +424,33 @@ v3, not used by v4: `[main] pool_concurrency_max`: `[main] max_connections` and 
 
 ### `shaping.yaml`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): Traffic shaping per destination: see the `@haraka/outbound` README (`haraka shaping import kumo` writes one).
+Read without a schema (`haraka`): Traffic shaping per destination: see the `haraka/outbound` README section (`haraka shaping import kumo` writes one).
 
 ### `shaping.json`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): shaping.yaml as JSON; both load, in this order.
+Read without a schema (`haraka`): shaping.yaml as JSON; both load, in this order.
 
 ### `bounce_rules.yaml`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): Operator bounce rules, tried before the shipped packs: see the `@haraka/outbound` README.
+Read without a schema (`haraka`): Operator bounce rules, tried before the shipped packs: see the `haraka/outbound` README section.
 
 ### `bounce_rules.json`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): bounce_rules.yaml as JSON.
+Read without a schema (`haraka`): bounce_rules.yaml as JSON.
 
 ### `dkim_sign.ini`
 
-Read by `@haraka/onboard`, `@haraka/outbound`, `haraka-suite`.
+Read by `@haraka/onboard`, `haraka`, `haraka-suite`.
 
-Keys from [`dkimSignConfigShape`](../../../packages/services/outbound/src/dkim/plugin.ts).
+Keys from [`dkimSignConfigShape`](../../../packages/kernel/haraka/src/outbound/dkim/plugin.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1011,9 +1011,9 @@ Keys from [`otelConfigShape`](../../../packages/observability/otel/src/service.t
 
 ### `suppression.ini`
 
-Read by `@haraka/suppression`.
+Read by `haraka`.
 
-Keys from [`suppressionShape`](../../../packages/services/suppression/src/service.ts).
+Keys from [`suppressionShape`](../../../packages/kernel/haraka/src/suppression/service.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1024,7 +1024,7 @@ Keys from [`suppressionShape`](../../../packages/services/suppression/src/servic
 | `[postgres] schema` | `string` | `haraka_suppression` | Postgres schema of the suppression tables. |
 | `[bounce] threshold` | `int` (≥ 0) | `1` | Hard bounces of one address within `window` that suppress it; 0 turns bounce suppression off. |
 | `[bounce] window` | `duration` | `30d` | The window `threshold` counts hard bounces in. |
-| `[bounce] categories` | `list` | `invalid_recipient` | Bounce categories (`@haraka/outbound` README) of a 5xx reply that count. |
+| `[bounce] categories` | `list` | `invalid_recipient` | Bounce categories (`haraka/outbound` README) of a 5xx reply that count. |
 | `[bounce] expire` | `duration` | `0` | How long a bounce entry lasts; 0: until removed. |
 | `[fbl] addresses` | `list` | empty | The feedback-loop addresses: the `fbl` plugin takes mail to them as ARF reports. |
 | `[fbl] types` | `list` | `abuse,fraud,virus` | RFC 5965 feedback types that add a complaint entry. |

@@ -9,7 +9,7 @@ import {
   type VCardCodec,
   vcardCodec,
 } from '@haraka/groupware'
-import type { DkimKeyStore } from '@haraka/outbound'
+import type { DkimKeyStore } from 'haraka/outbound'
 import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
 import { messageIndexer } from '@haraka/message-index'
 import {

@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { type ConfigLoader, type Infer, preprocess, schema, v3True } from '@haraka/config/schema'
 import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '#core'
-import type { AuthPolicy } from '@haraka/sasl'
+import type { AuthPolicy } from '#sasl'
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_IP } from './service.ts'
 
 /** The directory the server reads config from: `<root>/config`, or the root itself; library mode: `./config`. */

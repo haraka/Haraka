@@ -11,7 +11,7 @@ config/services and bulk-events.ini sets a sink; an install without it runs exac
   the items are durable), `haraka:delivery:delivered`, `:deferred`, `:bounced`, `:expired` (the outbound runner, once
   the queue recorded the outcome), `haraka:delivery:local` (the delivery step of `@haraka/deliver`: queue, `direct_local`
   and LMTP-in), `haraka:dsn:queued` (every DSN) and `haraka:fbl:report` (every feedback-loop report
-  the `fbl` plugin of `@haraka/suppression` takes). Without this service nobody subscribes, and
+  the `fbl` plugin of `haraka/suppression` takes). Without this service nobody subscribes, and
   publishing builds nothing.
 - Appends each channel message's events to a write-ahead log in `<[main] dir>/<worker>` (one per process; the first
   process also ships the logs of worker indexes no longer running, after a change of `smtp.ini nodes`). Appending only queues the
@@ -63,7 +63,7 @@ One JSON object per recipient and event; `v` changes only when a field is rename
 | `pool`               | string \| null | The egress pool: the one the attempt sent from (traffic shaping), else the pool the item is bound to; null without either, and for `fbl`                                                                                                                    |
 | `reply`              | object \| null | `{ code, enhanced, text }`: the reply that decided the outcome (text at most 4096 characters); null for `queued` and `dsn`                                                                                                                                  |
 | `nextAttempt`        | string         | `deferred` only: when the next attempt is due                                                                                                                                                                                                               |
-| `category`           | string         | `deferred`, `bounced`, `expired`: why, read from `reply` by `@haraka/outbound`'s bounce rule packs (`invalid_recipient`, `mailbox_full`, `spam`, `reputation`, `policy`, `rate_limit`, `dns`, `auth`, `greylist`, `transient`, `content`, `virus`, `other`) |
+| `category`           | string         | `deferred`, `bounced`, `expired`: why, read from `reply` by `haraka/outbound`'s bounce rule packs (`invalid_recipient`, `mailbox_full`, `spam`, `reputation`, `policy`, `rate_limit`, `dns`, `auth`, `greylist`, `transient`, `content`, `virus`, `other`) |
 | `local`              | object         | Local delivery only: `{ account, mailbox }`, where a `delivered` copy was stored; both null for a forwarded or discarded copy and for failures                                                                                                              |
 | `dsn`                | object         | `dsn` only: `{ action, queueId }`, the notification's action (`failed`, `delayed`, `delivered`, `relayed`) and its own queue item                                                                                                                           |
 | `fbl`                | object         | `fbl` only: `{ feedbackType, userAgent, arrivalDate, reportingMta, sourceIp }` from the RFC 5965 report. `recipient` is `""` when the reporter redacted it, `sender` is the report's `Original-Mail-From`                                                   |
@@ -113,7 +113,7 @@ One JSON object per recipient and event; `v` changes only when a field is rename
 
 ## Depends on / used by
 
-- Depends on: `haraka/core` (`EventSink`, public-net), `haraka/queue`, `@haraka/outbound` and `@haraka/suppression` (channel types),
+- Depends on: `haraka/core` (`EventSink`, public-net), `haraka/queue`, `haraka/outbound` and `haraka/suppression` (channel types),
   `haraka/blob-s3` (the S3 client), `@haraka/config`.
 - Used by: `haraka-suite` (`bulk-events` service).
 

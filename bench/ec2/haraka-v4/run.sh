@@ -66,7 +66,7 @@ prefill() {
   (cd "$REPO" && node --input-type=module -e "
     const { createLogger } = await import('haraka/core')
     const { createFsQueueStore } = await import('haraka/queue')
-    const { envelopeAddress } = await import('@haraka/outbound')
+    const { envelopeAddress } = await import('haraka/outbound')
     const { MESSAGE } = await import('./bench/outbound/v4.ts')
     const log = createLogger({ sinks: [], level: 'warn' }, { scope: 'boot' })
     const store = createFsQueueStore({ dir: '$1', log, exclusive: true, watch: false })

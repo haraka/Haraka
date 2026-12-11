@@ -2,7 +2,7 @@
 
 The operator, tenant-admin and self-service web UI, served at `/admin` on the shared HTTP listener in the server
 process. A Preact single-page app over the admin APIs: `@haraka/auth`'s directory, `/me`, bans and web sessions,
-`@haraka/onboard` (DNS records, DNS check, DKIM, certificates), `@haraka/retention`, `@haraka/suppression`, and the server core's queue, metrics and explain routes.
+`@haraka/onboard` (DNS records, DNS check, DKIM, certificates), `@haraka/retention`, `haraka/suppression`, and the server core's queue, metrics and explain routes.
 
 Enable it with a line in `config/services` (after `@haraka/auth` and `@haraka/onboard`):
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import path from 'node:path'
-import type { ShapingEvent } from '@haraka/outbound'
+import type { ShapingEvent } from 'haraka/outbound'
 
 /**
  * Runs shaping-reporter.ts: another host, made by the `factory` export of `module` (a URL) with `options`, reporting

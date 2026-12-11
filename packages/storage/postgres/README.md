@@ -312,7 +312,7 @@ node packages/storage/postgres/bench/run.ts --messages 100000 --body 1000-4000 -
 ## Shaping backend
 
 `createPostgresShapingBackend(options)` → `PostgresShapingBackend`, a `ClusterShapingBackend` of
-`@haraka/shaping-cluster` for `outbound.ini [shaping] backend = postgres`: options `url`, `pool` (`pg.Pool` settings),
+`haraka/shaping-cluster` for `outbound.ini [shaping] backend = postgres`: options `url`, `pool` (`pg.Pool` settings),
 `schema` (`haraka_shaping`), and the cluster options (`pollMs`, `now`, `log`). The Postgres role needs `CREATE` on the
 database for the first start (it creates the schema and tables).
 
@@ -327,7 +327,7 @@ warm-up count and tables made after a failed start.
 
 ## Suppression list
 
-`postgresSuppressionDb(url, schema)`: the `Db` of `@haraka/suppression`'s `SuppressionStore` for `suppression.ini
+`postgresSuppressionDb(url, schema)`: the `Db` of `haraka/suppression`'s `SuppressionStore` for `suppression.ini
 store = postgres` (or `auto` with `queue.ini store = postgres`), in its own schema (`haraka_suppression`); a schema name
 that needs quoting is refused.
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createLogger, jsonSink } from 'haraka/core'
-import { SmtpClient, socketDialer } from '@haraka/outbound'
+import { SmtpClient, socketDialer } from 'haraka/outbound'
 
 /**
  * Stands in for `haraka -i <dir>` and `haraka -c <dir>` in the outbound benchmark's test: `-c` delivers every file of

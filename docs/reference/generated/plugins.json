@@ -2,8 +2,8 @@
   "plugins": [
     {
       "name": "dkim_sign",
-      "package": "@haraka/outbound",
-      "path": "packages/services/outbound",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
       "description": "DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=`",
       "kind": "native",
       "type": "plugin",
@@ -77,8 +77,8 @@
     },
     {
       "name": "fbl",
-      "package": "@haraka/suppression",
-      "path": "packages/services/suppression",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
       "description": "takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types`",
       "kind": "native",
       "type": "plugin",
@@ -576,34 +576,10 @@
       "scope": "suite"
     },
     {
-      "name": "@haraka/outbound",
-      "path": "packages/services/outbound",
-      "description": "Outbound delivery: MX, pools, retries, DSNs, TLS policy with MTA-STS, DKIM signing",
-      "scope": "mta"
-    },
-    {
       "name": "@haraka/retention",
       "path": "packages/services/retention",
       "description": "Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store",
       "scope": "suite"
-    },
-    {
-      "name": "@haraka/sasl",
-      "path": "packages/services/sasl",
-      "description": "SASL mechanisms, the Authenticator, password hashing and the directory interface",
-      "scope": "mta"
-    },
-    {
-      "name": "@haraka/shaping-cluster",
-      "path": "packages/services/shaping-cluster",
-      "description": "Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey",
-      "scope": "mta"
-    },
-    {
-      "name": "@haraka/suppression",
-      "path": "packages/services/suppression",
-      "description": "Per-tenant suppression lists: hard bounces, ARF feedback-loop complaints, RFC 8058 one-click unsubscribes",
-      "scope": "mta"
     },
     {
       "name": "@haraka/webmail",

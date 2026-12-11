@@ -39,11 +39,11 @@
     "@haraka/auth": "*",
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
-    "@haraka/outbound": "*",
-    "@haraka/shaping-cluster": "*",
     "@haraka/store": "*",
-    "@haraka/suppression": "*",
     "pg": "^8.23.1"
+  },
+  "peerDependencies": {
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",
@@ -51,8 +51,5 @@
   },
   "files": [
     "dist"
-  ],
-  "peerDependencies": {
-    "haraka": "*"
-  }
+  ]
 }

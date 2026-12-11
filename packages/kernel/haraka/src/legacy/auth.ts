@@ -16,7 +16,7 @@ import {
   type SaslService,
   text,
   utf8,
-} from '@haraka/sasl'
+} from '#sasl'
 
 type Check = (connection: unknown, user: string, secret: string, cb: (valid: unknown) => void) => void
 

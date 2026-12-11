@@ -1,7 +1,7 @@
 import type net from 'node:net'
 import { type Cancellable, createServiceRef, type DnsRecordType, type DnsResolver, HarakaError } from 'haraka/core'
 import { isPublicAddress } from 'haraka/core/public-net'
-import { stubResolver } from '@haraka/outbound'
+import { stubResolver } from 'haraka/outbound'
 import { detectDnsHost } from './dns-host.ts'
 
 /** The name servers that hold a domain's zone, asked directly. */

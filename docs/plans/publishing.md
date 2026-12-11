@@ -37,7 +37,7 @@ the link both packages declared.
 
 ## Libraries
 
-The parts are published as `@haraka/*` packages (`haraka/core`, `@haraka/smtp`, `@haraka/sasl`, `@haraka/sieve`,
+The parts are published as `@haraka/*` packages (`haraka/core`, `@haraka/smtp`, `haraka/sasl`, `@haraka/sieve`,
 `@haraka/imap`, `@haraka/store`, `@haraka/testing`, `@haraka/v3-test-fixtures`, …), so a project can depend on one piece
 without the server. `haraka` depends on `haraka/core`, `smtp`, `wire`, `queue`, `outbound`, `legacy`, `message-index`
 (the MIME parser), `sasl` (the SASL engine the v3 `auth/*` plugins use, split from `@haraka/auth`), `plugin-bundled`,

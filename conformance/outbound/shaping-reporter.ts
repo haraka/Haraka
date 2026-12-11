@@ -1,5 +1,5 @@
-import type { ShapingEvent } from '@haraka/outbound'
-import type { ClusterShapingBackend } from '@haraka/shaping-cluster'
+import type { ShapingEvent } from 'haraka/outbound'
+import type { ClusterShapingBackend } from 'haraka/shaping-cluster'
 
 /** `node shaping-reporter.ts <module> <factory> <options> <event>`: another host, reporting `threshold` matches of one event. */
 async function main(module: string, factory: string, options: string, text: string): Promise<void> {

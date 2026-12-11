@@ -8,12 +8,12 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 
 | Plugin | Type | Scope | Hooks | Config | Description |
 | --- | --- | --- | --- | --- | --- |
-| [`dkim_sign`](../../../packages/services/outbound/README.md) | plugin | mta | `queue_outbound` | `dkim_sign.ini` | DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=` |
+| [`dkim_sign`](../../../packages/kernel/haraka/README.md) | plugin | mta | `queue_outbound` | `dkim_sign.ini` | DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=` |
 | [`spf`](../../../plugins/mailauth/README.md) | check | mta | `mail` | `spf.ini` | SPF on MAIL FROM, or on HELO for the null sender |
 | [`dkim`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dkim.ini` | verifies every signature (RSA, Ed25519) |
 | [`arc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `arc.ini` | ARC chain verification of arriving mail |
 | [`dmarc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dmarc.ini` | RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains) |
-| [`fbl`](../../../packages/services/suppression/README.md) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
+| [`fbl`](../../../packages/kernel/haraka/README.md) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
 | [`auth_results`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
 | [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
 | [`junk_classify`](../../../packages/services/deliver/README.md) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
@@ -63,11 +63,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/deliver`](../../../packages/services/deliver/README.md) | suite | Local delivery step: resolve, sieve, classify, store |
 | [`@haraka/lists`](../../../packages/services/lists/README.md) | suite | Mailing lists: posts, moderation, subscriptions, bounces, RFC 2369/2919/8058 headers, DMARC-safe From |
 | [`@haraka/onboard`](../../../packages/services/onboard/README.md) | suite | DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain |
-| [`@haraka/outbound`](../../../packages/services/outbound/README.md) | mta | Outbound delivery: MX, pools, retries, DSNs, TLS policy with MTA-STS, DKIM signing |
 | [`@haraka/retention`](../../../packages/services/retention/README.md) | suite | Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store |
-| [`@haraka/sasl`](../../../packages/services/sasl/README.md) | mta | SASL mechanisms, the Authenticator, password hashing and the directory interface |
-| [`@haraka/shaping-cluster`](../../../packages/services/shaping-cluster/README.md) | mta | Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey |
-| [`@haraka/suppression`](../../../packages/services/suppression/README.md) | mta | Per-tenant suppression lists: hard bounces, ARF feedback-loop complaints, RFC 8058 one-click unsubscribes |
 | [`@haraka/webmail`](../../../packages/services/webmail/README.md) | suite | JMAP webmail single-page app and the service that serves it |
 | [`@haraka/blob-pack`](../../../packages/storage/blob-pack/README.md) | suite | BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite |
 | [`@haraka/groupware`](../../../packages/storage/groupware/README.md) | suite | Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types |

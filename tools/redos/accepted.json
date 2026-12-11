@@ -36,7 +36,7 @@
     "why": "base64 of a WebAuthn buffer the browser produced (bounded, trusted)."
   },
   {
-    "file": "packages/services/sasl/src/password.ts",
+    "file": "packages/kernel/haraka/src/sasl/password.ts",
     "source": "=+$",
     "flags": "",
     "why": "base64 of a fixed-length salt or hash (at most a few hundred characters)."

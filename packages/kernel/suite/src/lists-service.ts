@@ -17,7 +17,7 @@ import {
   migrateLists,
 } from '@haraka/lists'
 import { dmarcPolicy } from '@haraka/mailauth'
-import { signMessage } from '@haraka/outbound'
+import { signMessage } from 'haraka/outbound'
 import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '@haraka/store'
 import type { HarakaService, ServiceContext } from 'haraka'

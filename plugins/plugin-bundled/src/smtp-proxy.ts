@@ -1,5 +1,5 @@
 import { type Reply, reject, type Session, tempfail } from 'haraka/core'
-import { SmtpClient } from '@haraka/outbound'
+import { SmtpClient } from 'haraka/outbound'
 import { definePlugin } from './define.ts'
 import { failed, type Outcome, openDownstream } from './downstream.ts'
 import { type ForwardConfig, forwardSchema } from './smtp-forward.ts'

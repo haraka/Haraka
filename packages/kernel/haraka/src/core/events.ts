@@ -6,7 +6,7 @@ import type { EnhancedStatus } from './decision.ts'
  */
 export type DeliveryEventType = 'queued' | 'delivered' | 'deferred' | 'bounced' | 'expired' | 'dsn' | 'fbl'
 
-/** Why a recipient was not delivered, read from the reply by the bounce rule packs (`@haraka/outbound` README). */
+/** Why a recipient was not delivered, read from the reply by the bounce rule packs (`haraka/outbound` README). */
 export const BOUNCE_CATEGORIES = {
   invalid_recipient: 'the mailbox or its domain does not exist, or is disabled',
   mailbox_full: 'the mailbox is over its quota',

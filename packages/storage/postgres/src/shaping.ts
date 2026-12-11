@@ -8,14 +8,14 @@ import {
   type WarmupRequest,
   warmupGrant,
   warmupPeriods,
-} from '@haraka/outbound'
+} from 'haraka/outbound'
 import pg from 'pg'
 import {
   type ClusterShapingOptions,
   ClusterShapingBackend,
   type ShapingStore,
   WARMUP_SKEW_MS,
-} from '@haraka/shaping-cluster'
+} from 'haraka/shaping-cluster'
 
 export interface PostgresShapingOptions extends ClusterShapingOptions {
   /** `postgres://user:pass@host:port/db`; or give `pool.connectionString`. */

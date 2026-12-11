@@ -1,5 +1,5 @@
 import { BOUNCE_CATEGORIES, type BounceCategory, type TenantId } from '#core'
-import { type EgressAdmin, ShapingError } from '@haraka/outbound'
+import { type EgressAdmin, ShapingError } from '#outbound'
 import {
   checkBounceReason,
   GROUP_BY,

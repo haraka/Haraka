@@ -1,5 +1,5 @@
 import type { QueueId } from '#core'
-import { type EgressAdmin, ShapingError } from '@haraka/outbound'
+import { type EgressAdmin, ShapingError } from '#outbound'
 import type { QueueFilter, QueueStore } from '#queue'
 import { queueBulkRoutes, queueFilter } from './admin-queue.ts'
 import type { AdminRoute, Explanation, HealthReport } from './server.ts'

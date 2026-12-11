@@ -78,7 +78,7 @@ node --test 'plugins/mailauth/test/**/*.test.ts'
 node conformance/mailauth/blackbox.ts   # Rspamd, Redis and ClamAV containers (Docker)
 ```
 
-Test messages are signed with `@haraka/outbound`'s DKIM signer; DNS comes from fixtures, including SERVFAIL.
+Test messages are signed with `haraka/outbound`'s DKIM signer; DNS comes from fixtures, including SERVFAIL.
 `seal.test.ts` seals with the sealer and verifies each set with mailauth's `authenticate` (second hop, `cv=fail`,
 timeout, no key, Ed25519); `packages/kernel/haraka/test/arc-seal.test.ts` sends through the real server.
 

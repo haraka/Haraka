@@ -1,6 +1,6 @@
 import type { ConfigLoader } from '@haraka/config/schema'
 import { HarakaError, importOptional, type Logger } from '#core'
-import { outboundConfigSchema, type ShapingBackend } from '@haraka/outbound'
+import { outboundConfigSchema, type ShapingBackend } from '#outbound'
 
 /** A cluster backend that can be awaited once closed, so the process exits with no connection left open. */
 export type ClusterShaping = ShapingBackend & { readonly ended: Promise<void> }
@@ -15,7 +15,7 @@ export async function clusterShaping(loader: ConfigLoader, log: Logger): Promise
   if (!cfg.url) throw new HarakaError('CONFIG_INVALID', `outbound.ini [shaping] backend = ${cfg.backend} needs url`)
   const backend =
     cfg.backend === 'redis'
-      ? (await import('@haraka/shaping-cluster')).createRedisShapingBackend({
+      ? (await import('#shaping-cluster')).createRedisShapingBackend({
           url: cfg.url,
           prefix: cfg.prefix,
           pollMs: cfg.poll,

@@ -17,7 +17,7 @@ import type {
   TenantInfo,
   WebAuthnCredential,
   WebAuthnStore,
-} from '@haraka/sasl'
+} from 'haraka/sasl'
 import {
   DEFAULT_SCRYPT,
   hashPassword,
@@ -25,9 +25,9 @@ import {
   preparePassword,
   type ScryptParams,
   verifyPassword,
-} from '@haraka/sasl'
-import { cramMd5Contexts } from '@haraka/sasl'
-import { DEFAULT_SCRAM_ITERATIONS, scramSecrets } from '@haraka/sasl'
+} from 'haraka/sasl'
+import { cramMd5Contexts } from 'haraka/sasl'
+import { DEFAULT_SCRAM_ITERATIONS, scramSecrets } from 'haraka/sasl'
 import { base32Encode } from '../totp.ts'
 import { DirectoryError } from './errors.ts'
 import { seal, unseal } from './sealed.ts'

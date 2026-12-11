@@ -10,7 +10,7 @@ import type {
   PasswordCheck,
   Principal,
   PrincipalQuery,
-} from '@haraka/sasl'
+} from 'haraka/sasl'
 import { DirectoryError } from './errors.ts'
 import { type ResolveSource, resolveAddress } from './resolve.ts'
 import { normalizeAddress, normalizeLogin } from './sql.ts'

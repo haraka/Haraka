@@ -120,7 +120,7 @@ sites:
 Every failed recipient gets a bounce category (`rate_limit`, `reputation`, `invalid_recipient`, …).
 `haraka-suite shaping classify '<reply>'` shows the category of a reply line, and `config/bounce_rules.yaml` adds
 your own rules. **Shaping** in the admin UI lists the live throttles and suspensions, and adds or ends one. Every key,
-limits across workers and the cluster backend: [Traffic shaping](../../../packages/services/outbound/README.md#traffic-shaping).
+limits across workers and the cluster backend: [Traffic shaping](../../../packages/kernel/haraka/README.md#traffic-shaping).
 
 ## Suppression and feedback loops
 
@@ -143,7 +143,7 @@ removes, imports and exports entries; the same through `/api/v1/suppression`:
 curl -H "Authorization: Bearer $(cat /srv/haraka/admin.token)" https://mail.notify.example.com/api/v1/suppression
 ```
 
-Settings and the API: [suppression README](../../../packages/services/suppression/README.md).
+Settings and the API: [suppression README](../../../packages/kernel/haraka/README.md).
 
 ## Events
 

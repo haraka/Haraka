@@ -30,7 +30,6 @@
     "@haraka/auth": "*",
     "@haraka/autoconfig": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/outbound": "*",
     "@haraka/tld": "2.0.1",
     "haraka": "*"
   },

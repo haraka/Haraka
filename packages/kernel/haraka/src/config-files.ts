@@ -125,7 +125,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     always: true,
     shapes: [
       { module: 'haraka/config', name: 'tlsShape', schema: 'tlsSchema' },
-      { module: '@haraka/outbound', name: 'v3TlsIniShape' },
+      { module: 'haraka/outbound', name: 'v3TlsIniShape' },
     ],
     other: [
       {
@@ -185,7 +185,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     shapes: [{ module: 'haraka/config', name: 'queueShape' }],
     other: [
       {
-        source: 'packages/services/suppression/src/service.ts',
+        source: 'packages/kernel/haraka/src/suppression/service.ts',
         about: '`[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.',
       },
     ],
@@ -263,10 +263,10 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'outbound.ini',
     services: ['outbound'],
-    shapes: [{ module: '@haraka/outbound', name: 'outboundConfigShape', schema: 'outboundConfigSchema' }],
+    shapes: [{ module: 'haraka/outbound', name: 'outboundConfigShape', schema: 'outboundConfigSchema' }],
     other: [
       {
-        source: 'packages/services/outbound/src/config.ts',
+        source: 'packages/kernel/haraka/src/outbound/config.ts',
         about:
           "v3's `[main]` keys, read for the v4 keys they map to when those are unset (v3-to-v4.md, Config mapping).",
         keys: main(
@@ -295,35 +295,38 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     file: 'shaping.yaml',
     other: [
       {
-        source: 'packages/services/outbound/src/service.ts',
+        source: 'packages/kernel/haraka/src/outbound/service.ts',
         about:
-          'Traffic shaping per destination: see the `@haraka/outbound` README (`haraka shaping import kumo` writes one).',
+          'Traffic shaping per destination: see the `haraka/outbound` README section (`haraka shaping import kumo` writes one).',
       },
     ],
   },
   {
     file: 'shaping.json',
     other: [
-      { source: 'packages/services/outbound/src/service.ts', about: 'shaping.yaml as JSON; both load, in this order.' },
+      {
+        source: 'packages/kernel/haraka/src/outbound/service.ts',
+        about: 'shaping.yaml as JSON; both load, in this order.',
+      },
     ],
   },
   {
     file: 'bounce_rules.yaml',
     other: [
       {
-        source: 'packages/services/outbound/src/service.ts',
-        about: 'Operator bounce rules, tried before the shipped packs: see the `@haraka/outbound` README.',
+        source: 'packages/kernel/haraka/src/outbound/service.ts',
+        about: 'Operator bounce rules, tried before the shipped packs: see the `haraka/outbound` README section.',
       },
     ],
   },
   {
     file: 'bounce_rules.json',
-    other: [{ source: 'packages/services/outbound/src/service.ts', about: 'bounce_rules.yaml as JSON.' }],
+    other: [{ source: 'packages/kernel/haraka/src/outbound/service.ts', about: 'bounce_rules.yaml as JSON.' }],
   },
   {
     file: 'dkim_sign.ini',
     services: ['outbound', '@haraka/onboard/dkim', 'deliver'],
-    shapes: [{ module: '@haraka/outbound', name: 'dkimSignConfigShape' }],
+    shapes: [{ module: 'haraka/outbound', name: 'dkimSignConfigShape' }],
   },
   {
     file: 'deliver.ini',
@@ -429,7 +432,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'suppression.ini',
     services: ['suppression'],
-    shapes: [{ module: '@haraka/suppression', name: 'suppressionShape' }],
+    shapes: [{ module: 'haraka/suppression', name: 'suppressionShape' }],
   },
   mailauthCheck(
     'spf.ini',

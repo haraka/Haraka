@@ -1,4 +1,4 @@
-export * from '@haraka/sasl'
+export * from 'haraka/sasl'
 export * from './directory/errors.ts'
 export * from './directory/sql-db.ts'
 export * from './directory/resolve.ts'

@@ -1,5 +1,5 @@
 import type { Cancellable, PrincipalId } from 'haraka/core'
-import type { AddressResolution, DomainInfo, Principal } from '@haraka/sasl'
+import type { AddressResolution, DomainInfo, Principal } from 'haraka/sasl'
 
 /** What address resolution reads; the SQL and LDAP backends each answer these from their own storage. */
 export interface ResolveSource {

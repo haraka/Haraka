@@ -1,5 +1,5 @@
 import type { Cancellable } from 'haraka/core'
-import type { DirectoryAdmin, Principal } from '@haraka/sasl'
+import type { DirectoryAdmin, Principal } from 'haraka/sasl'
 
 /**
  * Whether `admin` (the writable directory) holds `p`. A routed directory also returns its LDAP principals, which only

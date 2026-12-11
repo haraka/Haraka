@@ -1,7 +1,7 @@
 import { type ApiClient, seg } from './api.ts'
 import { operatorCall } from './server-api.ts'
 
-/** `/api/v1/outbound/...` of the server core (packages/kernel/haraka/src/admin.ts, @haraka/outbound README). */
+/** `/api/v1/outbound/...` of the server core (packages/kernel/haraka/src/admin.ts, haraka/outbound README). */
 export type ShapingAction = 'throttle' | 'suspend' | 'suspend_site' | 'suspend_source'
 
 export interface WarmupStage {

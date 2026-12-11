@@ -7,7 +7,7 @@ import {
   loginMechanism,
   plainMechanism,
   saslServiceRef,
-} from '@haraka/sasl'
+} from 'haraka/sasl'
 import { hasControl, type Logger, type PrincipalId, type StandardSchemaV1 } from 'haraka/core'
 import { definePlugin } from './define.ts'
 import { constrainSender, tldReady } from './flat-file.ts'

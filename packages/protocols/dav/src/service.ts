@@ -14,7 +14,7 @@ import {
   type Logger,
   type ServiceRef,
 } from 'haraka/core'
-import { dkimKeyStoreRef } from '@haraka/outbound'
+import { dkimKeyStoreRef } from 'haraka/outbound'
 import { queueStoreRef } from 'haraka/queue'
 import {
   type GroupwareParser,

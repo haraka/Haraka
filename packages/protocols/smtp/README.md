@@ -1,7 +1,7 @@
 # @haraka/smtp
 
 The sans-IO SMTP and LMTP engines (server and client), the ESMTP extension registry and the SMTP hook map. The server
-process runs the server engine for every SMTP/LMTP listener; `@haraka/outbound` and the deliver step run the client
+process runs the server engine for every SMTP/LMTP listener; `haraka/outbound` and the deliver step run the client
 engine. Sockets come from `haraka/wire`.
 
 ## What it does

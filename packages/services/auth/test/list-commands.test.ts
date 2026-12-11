@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { SqlDirectory } from '@haraka/auth'
-import type { Principal } from '@haraka/sasl'
+import type { Principal } from 'haraka/sasl'
 import { type Fixture, fixture } from './support.ts'
 
 let f: Fixture

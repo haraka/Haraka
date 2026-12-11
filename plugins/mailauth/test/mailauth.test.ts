@@ -3,7 +3,7 @@ import { generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { describe, it } from 'node:test'
 import { junkClassify } from '@haraka/deliver'
 import { type DeliveryAttempt, junkNote } from 'haraka/queue'
-import { dkimKey, signMessage } from '@haraka/outbound'
+import { dkimKey, signMessage } from 'haraka/outbound'
 import { sealMessage } from 'mailauth'
 import {
   arcCheck,

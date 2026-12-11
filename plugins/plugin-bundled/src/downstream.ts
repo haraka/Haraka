@@ -1,6 +1,6 @@
 import type { CertStore, Logger, Reply } from 'haraka/core'
 import { inAddressList } from 'haraka/core/public-net'
-import { type HostList, SmtpClient, SmtpFailure, socketDialer } from '@haraka/outbound'
+import { type HostList, SmtpClient, SmtpFailure, socketDialer } from 'haraka/outbound'
 import type { ForwardConfig, ForwardRoute } from './smtp-forward.ts'
 
 /** v3 `tls=` toward a backend (outbound, smtp_forward, smtp_proxy, auth_proxy): credentials go only over TLS unless `none`. */

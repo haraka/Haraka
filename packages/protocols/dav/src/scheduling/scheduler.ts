@@ -31,7 +31,7 @@ import {
   type ScheduleTag,
   type StoredObject,
 } from '@haraka/groupware'
-import { type DkimKeyStore, envelopeAddress, signMessage } from '@haraka/outbound'
+import { type DkimKeyStore, envelopeAddress, signMessage } from 'haraka/outbound'
 import type { QueueStore } from 'haraka/queue'
 import type { DavConfig } from '../config.ts'
 import { applyCancel, applyReply, applyRequest, calAddress, organizerOf, sequenceOf, uidOf } from './itip.ts'

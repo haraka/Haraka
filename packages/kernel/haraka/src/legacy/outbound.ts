@@ -14,7 +14,7 @@ import {
   type TransactionId,
 } from '#core'
 import { logger, type outbound } from '#v3'
-import type { GeneratedMessage, PrepareGenerated } from '@haraka/outbound'
+import type { GeneratedMessage, PrepareGenerated } from '#outbound'
 import type { QueueStore } from '#queue'
 import HarakaResults from '@haraka/results'
 import type { HarakaHooks } from '../hooks.ts'

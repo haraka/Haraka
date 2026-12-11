@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { AuthIdentity, Cancellable, KeyValueStore, PrincipalId } from 'haraka/core'
-import type { TokenVerifier } from '@haraka/sasl'
+import type { TokenVerifier } from 'haraka/sasl'
 
 export interface WebSession {
   readonly principal: PrincipalId

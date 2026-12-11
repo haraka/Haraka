@@ -26,7 +26,7 @@ import {
 } from '@haraka/ban'
 import { type AuthConfig, authConfigSchema } from './config.ts'
 import { credentialEventsRef, Credentials } from './credentials.ts'
-import type { DirectoryBackend, PrincipalRole, TokenVerifier } from '@haraka/sasl'
+import type { DirectoryBackend, PrincipalRole, TokenVerifier } from 'haraka/sasl'
 import { DirectoryError } from './directory/errors.ts'
 import { createLdapDirectory, type LdapDirectoryOptions } from './directory/ldap.ts'
 import { routedDirectory } from './directory/routed.ts'
@@ -37,7 +37,7 @@ import { migrate, SqlDirectory } from './directory/sql.ts'
 import { openSqliteDb } from './directory/sqlite.ts'
 import { type MetadataFetch, OAuthServer } from './oauth/server.ts'
 import { createOidcVerifier } from './oidc.ts'
-import { Authenticator } from '@haraka/sasl'
+import { Authenticator } from 'haraka/sasl'
 import {
   cramMd5Mechanism,
   externalMechanism,
@@ -46,10 +46,10 @@ import {
   plainMechanism,
   scramMechanism,
   xoauth2Mechanism,
-} from '@haraka/sasl'
-import { createSaslService, type SaslServiceImpl } from '@haraka/sasl'
-import type { SaslMechanism } from '@haraka/sasl'
-import { authFailureSinkRef, directoryServiceRef, saslServiceRef } from '@haraka/sasl'
+} from 'haraka/sasl'
+import { createSaslService, type SaslServiceImpl } from 'haraka/sasl'
+import type { SaslMechanism } from 'haraka/sasl'
+import { authFailureSinkRef, directoryServiceRef, saslServiceRef } from 'haraka/sasl'
 import { AdminApi } from './web/admin.ts'
 import { sharingServiceRef, storeServiceRef } from '@haraka/store'
 import { operatorAuthRef } from 'haraka'

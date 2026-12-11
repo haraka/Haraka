@@ -21,7 +21,7 @@ import type {
 import { type Kernel, reject, suppressionListRef, tempfail } from '#core'
 import { inAddressList } from '#core/public-net'
 import { SpoolPause } from '#core/spool'
-import { authPolicyRef, type SaslExchange, type SaslService } from '@haraka/sasl'
+import { authPolicyRef, type SaslExchange, type SaslService } from '#sasl'
 import { banServiceRef } from '@haraka/ban'
 import { Address as EmailAddress } from '@haraka/email-address'
 import {
@@ -37,7 +37,7 @@ import {
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
-import { dsnReporterRef } from '@haraka/outbound'
+import { dsnReporterRef } from '#outbound'
 import { srsLookup } from '#queue'
 import { date_to_str } from '@haraka/utils'
 import * as constants from '@haraka/constants'

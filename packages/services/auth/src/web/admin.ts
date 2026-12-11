@@ -10,7 +10,7 @@ import type {
   PrincipalRole,
   Quota,
   StoredCredential,
-} from '@haraka/sasl'
+} from 'haraka/sasl'
 import { DirectoryError } from '../directory/errors.ts'
 import { inWritableDirectory } from '../directory/writable.ts'
 import type { ClientInfo } from './http.ts'

@@ -1,5 +1,5 @@
 import { HarakaError } from 'haraka/core'
-import { type Db, SUPPRESSION_SCHEMA } from '@haraka/suppression'
+import { type Db, SUPPRESSION_SCHEMA } from 'haraka/suppression'
 import pg from 'pg'
 
 const SAFE_NAME = /^[a-z_][a-z0-9_]{0,62}$/

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Resolver } from 'node:dns/promises'
 import { after, before, describe, test } from 'node:test'
 import { addressList } from 'haraka/core/public-net'
-import type { RData } from '@haraka/outbound'
+import type { RData } from 'haraka/outbound'
 import { type DnsServer, type ServedName, startDnsServer } from '../../../../conformance/outbound/dns-server.ts'
 import { type Zone, zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import {

@@ -59,7 +59,7 @@ consumer domain; `other`; `local` for the store): never a domain.
 | --- | --- | --- | --- |
 | `haraka_delivery_attempts_total` | counter | `step`, `result`, `provider` | Attempts by final outcome: `delivered`, `deferred`, `bounced`, `delayed` (outbound); `stored`, `forwarded`, `rejected`, `deferred`, `discarded` (local). |
 | `haraka_delivery_recipients_total` | counter | `step`, `result`, `provider` | Recipients by that outcome. |
-| `haraka_delivery_failures_total` | counter | `result` (`deferred`, `bounced`), `category`, `provider` | Outbound recipients not delivered, by bounce category (`@haraka/outbound` README). |
+| `haraka_delivery_failures_total` | counter | `result` (`deferred`, `bounced`), `category`, `provider` | Outbound recipients not delivered, by bounce category (`haraka/outbound` README). |
 | `haraka_delivery_active` | gauge | `step` | Attempts and deliveries in flight. |
 | `haraka_delivery_attempt_duration_seconds` | histogram | `step` | Time of one attempt (connection, TLS, the SMTP session). |
 | `haraka_delivery_latency_seconds` | histogram | `provider` | Queued to delivered: the item's age when a recipient was delivered, retries included. |
@@ -135,7 +135,7 @@ scheduling process, held copies where the removal happened).
 
 ## Suppression
 
-`@haraka/suppression`: the `suppression` service and the `fbl` plugin.
+`haraka/suppression`: the `suppression` service and the `fbl` plugin.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |

@@ -1,7 +1,7 @@
 import { createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { type DkimKey, type DkimKeyStore, dkimKey, fileKeyStore } from '@haraka/outbound'
+import { type DkimKey, type DkimKeyStore, dkimKey, fileKeyStore } from 'haraka/outbound'
 
 export type DkimAlgorithm = 'rsa-sha256' | 'ed25519-sha256'
 export type DkimKeyState = 'active' | 'pending' | 'retired'
