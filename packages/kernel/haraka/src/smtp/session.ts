@@ -475,7 +475,7 @@ export class SessionDriver implements CompatHost {
     if (m.reply === null && this.#pending) this.#submit(r(500, '5.5.1', 'Unrecognized command'))
   }
 
-  /** v3 #3724: the engine passes an invalid name on only on submission ports; the client's address stands in. */
+  /** v3 #3724: the engine passes an invalid name on only on submission ports or with `invalid_helo=accept`; the client's address stands in. */
   #invalidHello(verb: string, host: string): string {
     this.#log.info(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
     this.session.results.add('helo', { fail: 'invalid_host' })
