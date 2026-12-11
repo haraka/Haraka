@@ -12,7 +12,7 @@ import {
   suspendKey,
   suspendKeysOf,
   type TrafficClass,
-} from '@haraka/queue'
+} from 'haraka/queue'
 
 const destKey = (d: Pick<Destination, 'class' | 'domain'>) => `${d.class}|${d.domain}`
 

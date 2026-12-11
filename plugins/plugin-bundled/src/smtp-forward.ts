@@ -12,7 +12,7 @@ import {
 import type { SmtpHooks } from '@haraka/smtp'
 import { hostList, type HostList, SmtpClient } from '@haraka/outbound'
 import { failed, type Outcome, openDownstream, TLS_MODES, type TlsMode } from './downstream.ts'
-import type { MxHost, OutboundHooks } from '@haraka/queue'
+import type { MxHost, OutboundHooks } from 'haraka/queue'
 
 /** One route: `[main]`, or a `[domain]` / `[user@domain]` section with `[main]` filling the keys it leaves out. */
 export interface ForwardRoute {

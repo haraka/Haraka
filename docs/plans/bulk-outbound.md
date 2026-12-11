@@ -32,7 +32,7 @@ File paths and types below are as read from that `main`.
    - **million-message deferred-queue footprint** without holding every queued item in worker RAM;
    - **bulk HTTP injection** with templating, **buffered delivery/bounce/FBL webhooks**, and **suppression lists**.
 3. **Architecture rule:** keep `@haraka/outbound` lean for normal mail servers. Core scheduling seams (site keying,
-   rate limits, egress source selection, campaign/pool metadata) live in `@haraka/queue` and `@haraka/outbound` with
+   rate limits, egress source selection, campaign/pool metadata) live in `haraka/queue` and `@haraka/outbound` with
    zero cost when unused; heavy bulk features (Postgres/disk-indexed million-message queue, HTTP injection, event
    shipper, ARF FBLs, shaping automation) ship as opt-in packages and plugins (`@haraka/*` packages, plugins as `@haraka/plugin-*`).
 
@@ -53,8 +53,8 @@ File paths and types below are as read from that `main`.
 - **Campaign & tenant queue isolation:** `campaign` and `pool` dimensions on `QueueItem` and `QueueFilter`, fair
   scheduling across tenants/campaigns sharing a site, plus admin API suspend, resume, rebind (move to another pool),
   and bulk bounce.
-- **Million-message queue backend:** `@haraka/postgres` (`SKIP LOCKED` leases, bodies in `@haraka/blob-fs` or
-  `@haraka/blob-s3`, zero in-RAM item map) and an optional single-node SQLite-indexed queue (`@haraka/queue-sqlite`) so
+- **Million-message queue backend:** `@haraka/postgres` (`SKIP LOCKED` leases, bodies in `haraka/blob-fs` or
+  `haraka/blob-s3`, zero in-RAM item map) and an optional single-node SQLite-indexed queue (`haraka/queue-sqlite`) so
   holding 1M+ deferred messages stays in tens of MB of RAM.
 - **Bulk HTTP injection & safe templating (`plugins/bulk-inject`):** scoped `POST /api/v1/inject` with batch recipient
   fan-out, idempotency keys, and safe non-eval template substitution.
@@ -78,9 +78,9 @@ Every extension point needed already exists or needs minimal additive fields:
 
 | Existing file in `main`                      | What is already there                                                                                                                                             | Additive change needed                                                                                                                                                |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | --------------------- | ------------------------------------------------- |
-| `packages/storage/queue/src/item.ts`         | `QueueItem` has `tenant`, `traceId`, `notes`, `destination: { class, domain, transport, relay }`                                                                  | Optional `campaign?: string                                                                                                                                           | null`, `pool?: string | null`, `site?: string | null`on`Destination`/`QueueItem`/`EnqueueRequest` |
-| `packages/storage/queue/src/store.ts`        | `QueueStore` has `lease`, `ready`, `suspend`, `retryNow`, `list(QueueFilter)` with `tenant`/`domain`/`class`/`state`; `Lease` designed for Postgres `SKIP LOCKED` | Add `campaign`, `pool`, `site` to `QueueFilter`; add `rebind(filter, target)` and `bounce(filter, reason)` (or keep bounce in outbound over `lease`)                  |
-| `packages/storage/queue/src/outbound.ts`     | `MxHost` has `bindIp?: string`; `OutboundHooks` has `send_email`, `route`, `get_mx`, `tls_policy`, `deferred`, `bounce`, `delivered`, `delayed`                   | Add `select_egress` hook (or extend `route` result with `pool`, `campaign`); add `site` and `source` to `DeliveryReport` / `DeferInfo`                                |
+| `packages/kernel/haraka/src/queue/item.ts`         | `QueueItem` has `tenant`, `traceId`, `notes`, `destination: { class, domain, transport, relay }`                                                                  | Optional `campaign?: string                                                                                                                                           | null`, `pool?: string | null`, `site?: string | null`on`Destination`/`QueueItem`/`EnqueueRequest` |
+| `packages/kernel/haraka/src/queue/store.ts`        | `QueueStore` has `lease`, `ready`, `suspend`, `retryNow`, `list(QueueFilter)` with `tenant`/`domain`/`class`/`state`; `Lease` designed for Postgres `SKIP LOCKED` | Add `campaign`, `pool`, `site` to `QueueFilter`; add `rebind(filter, target)` and `bounce(filter, reason)` (or keep bounce in outbound over `lease`)                  |
+| `packages/kernel/haraka/src/queue/outbound.ts`     | `MxHost` has `bindIp?: string`; `OutboundHooks` has `send_email`, `route`, `get_mx`, `tls_policy`, `deferred`, `bounce`, `delivered`, `delayed`                   | Add `select_egress` hook (or extend `route` result with `pool`, `campaign`); add `site` and `source` to `DeliveryReport` / `DeferInfo`                                |
 | `packages/services/outbound/src/dial.ts`     | `DialTarget` already passes `localAddress` to `haraka/wire`                                                                                                      | None                                                                                                                                                                  |
 | `packages/services/outbound/src/pool.ts`     | `ConnectionPool` already keys parked connections by `(ip, port, servername, source, mode, user)`                                                                  | Add per-site `maxMessages` override on checkout/park                                                                                                                  |
 | `packages/services/outbound/src/classify.ts` | `ClassRule[]` already "shipped as data so it can be replaced"                                                                                                     | Extend `FailureClass` with structured bounce categories (`hard`, `soft`, `block`, `auth`, `content`, `quota`, `ooto`) and compile external rule packs with `re2js`    |
@@ -183,22 +183,22 @@ export interface EgressPool {
   - `POST /api/v1/queue/bounce` (administratively fail matching queued items with a chosen 5xx reason, optionally
     suppressing DSNs).
 
-### 5.2 Million-message queue stores (`@haraka/postgres` & `@haraka/queue-sqlite`)
+### 5.2 Million-message queue stores (`@haraka/postgres` & `haraka/queue-sqlite`)
 
 Today's `FsQueueStore` keeps a full `Map<QueueId, Entry>` in every worker's heap (~1 KB/item → 1 GB per worker at 1M
 deferred items × 16 workers = 16 GB). Two backends solve this behind the existing `QueueStore` contract:
 
 1. **`packages/storage/queue-postgres` (`@haraka/postgres`) — cluster & ESP scale:**
    - Metadata table `queue_items` indexed on `(state, class, site, pool, next_attempt_at)` plus `(tenant, campaign)`.
-   - Bodies stored in `@haraka/blob-fs` or `@haraka/blob-s3` (content-addressed: a 100k-recipient campaign with identical
+   - Bodies stored in `haraka/blob-fs` or `haraka/blob-s3` (content-addressed: a 100k-recipient campaign with identical
      or shared attachments deduplicates bodies automatically!).
    - `lease()` uses `SELECT ... FROM queue_items WHERE ... FOR UPDATE SKIP LOCKED LIMIT $n`, updating `lease_token`
      and `lease_expires_at` atomically.
    - `onReady` via Postgres `LISTEN/NOTIFY` (already used in `@haraka/postgres/store`).
    - Worker RAM stays O(in-flight items), independent of whether the queue holds 1,000 or 10,000,000 deferred messages.
-2. **`packages/storage/queue-sqlite` (`@haraka/queue-sqlite`) — single-node million-message spool:**
+2. **`packages/storage/queue-sqlite` (`haraka/queue-sqlite`) — single-node million-message spool:**
    - One WAL SQLite index per queue shard (or owned by a dedicated queue process, matching `store-sqlite` processes) +
-     bodies in `@haraka/blob-fs` / `@haraka/blob-pack`.
+     bodies in `haraka/blob-fs` / `@haraka/blob-pack`.
    - Zero full-directory `readdir` on startup, bounded RAM at 1M+ deferred messages, no Postgres dependency.
    - `FsQueueStore` stays the default for small/v3-interop installs.
 
@@ -229,7 +229,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
   - **Webhook sink:** HTTPS POST with HMAC-SHA256 signature header, gzip optional, retries with backoff, **every target
     URL checked through `haraka/core/public-net` SSRF guard** (same class fix as `sec-web`);
   - **NDJSON file sink:** size/time-rotated compressed logs (easy to tail into Vector/FluentBit/ClickHouse);
-  - **S3 sink:** batched `.ndjson.gz` objects via `@haraka/blob-s3` credentials.
+  - **S3 sink:** batched `.ndjson.gz` objects via `haraka/blob-s3` credentials.
 - **ARF feedback-loop parser (RFC 5965):** inbound `deliver` / SMTP hook recognizes `multipart/report;
 report-type=feedback-report` on designated FBL addresses (checking SPF/DKIM authentication before trusting), extracts
   `Original-Rcpt-To`, `Feedback-Type`, `Arrival-Date`, and original `Message-ID`/`X-Haraka-Trace`, emits an `fbl`
@@ -262,7 +262,7 @@ report-type=feedback-report` on designated FBL addresses (checking SPF/DKIM auth
      repeated `421 4.7.28` and drops rate across all workers within 1 s, then recovers after TTL; (c) quarantining one
      IP shifts traffic cleanly to remaining pool IPs; (d) a 10k-msg campaign does not starve transactional mail.
 2. **Million-message queue benchmark (`bench/queue/million.ts`):**
-   - Pre-loads 1,000,000 deferred items into `@haraka/postgres` and `@haraka/queue-sqlite`, measures RSS per
+   - Pre-loads 1,000,000 deferred items into `@haraka/postgres` and `haraka/queue-sqlite`, measures RSS per
      worker (budget: **< 150 MB/worker**), `lease()` p99 latency (**< 10 ms**), `ready()` latency (**< 20 ms**), and
      kill `-9` crash recovery (0 lost/duplicated recipients).
 3. **EC2 comparison vs KumoMTA (`bench/ec2/`):**
@@ -283,10 +283,10 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 
 | WP     | Directory ownership                                                          | Scope                                                                                                                                                   | Depends on |
 | ------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **O0** | `packages/storage/queue/src/{item,store,outbound}.ts`                       | Interface freeze: `campaign`/`pool`/`site` fields, `QueueFilter` extensions, `rebind`, `select_egress` hook, `EventSink` & `SuppressionStore` contracts | —          |
+| **O0** | `packages/kernel/haraka/src/queue/{item,store,outbound}.ts`                       | Interface freeze: `campaign`/`pool`/`site` fields, `QueueFilter` extensions, `rebind`, `select_egress` hook, `EventSink` & `SuppressionStore` contracts | —          |
 | **O1** | `packages/services/outbound/src/{site,egress,rate}.ts`                       | MX-site resolver, egress IP pools + warmup + source quarantine, `(source, site)` token-bucket rate limiter, fair `(tenant, campaign)` scheduler         | O0         |
 | **O2** | `packages/services/outbound/src/{shaping,tsa,classify}.ts`, `data/`          | Provider shaping data files, `re2js` bounce classifier, in-supervisor / cluster `tsa` shaping coordinator, admin override routes                        | O0, O1     |
-| **O3** | `packages/storage/queue-postgres/**`                                         | Postgres `SKIP LOCKED` queue store with `@haraka/blob-fs`/`blob-s3` bodies, `LISTEN/NOTIFY` wakeups, conformance + crash + 1M-item bench                | O0         |
+| **O3** | `packages/storage/queue-postgres/**`                                         | Postgres `SKIP LOCKED` queue store with `haraka/blob-fs`/`blob-s3` bodies, `LISTEN/NOTIFY` wakeups, conformance + crash + 1M-item bench                | O0         |
 | **O4** | `packages/storage/queue-sqlite/**`                                           | Single-node SQLite-indexed queue store (bounded RAM at 1M+ deferred items, optional dedicated queue process)                                            | O0         |
 | **O5** | `plugins/bulk-inject/**`                                                     | `POST /api/v1/inject` API, safe `{{var}}` templating, idempotency, batch fan-out, RFC 8058 headers                                                      | O0         |
 | **O6** | `plugins/bulk-events/**`                                                     | Disk-WAL event buffer, webhook (SSRF-guarded) / NDJSON / S3 sinks, RFC 5965 ARF FBL parser, per-tenant suppression store                                | O0         |
@@ -297,7 +297,7 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 
 - **BO1 (Core bulk routing & shaping — O0 + O1 + O2):** MX-site grouping, egress IP pools, token-bucket rate limits,
   provider shaping rules, and automated `tsa` backoff passing the simulated ISP sink.
-- **BO2 (Million-message queue — O3 + O4):** `@haraka/postgres` and `@haraka/queue-sqlite` passing the full queue
+- **BO2 (Million-message queue — O3 + O4):** `@haraka/postgres` and `haraka/queue-sqlite` passing the full queue
   conformance + crash kits with < 150 MB worker RSS at 1M deferred messages.
 - **BO3 (ESP surface — O5 + O6 + O7):** HTTP injection, buffered webhooks, ARF FBLs, suppression lists, and admin UI.
 - **BO4 (Verification — O8):** 1M-item benchmark + EC2 bulk comparison against KumoMTA, full `npm run ci` green.
@@ -307,9 +307,9 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 ## 10. Build order and design choices
 
 - Build BO1 and BO2 first, then BO3; BO4 verifies.
-- Build `@haraka/queue-sqlite` first, then `@haraka/postgres`, both behind the pluggable `QueueStore`. The
+- Build `haraka/queue-sqlite` first, then `@haraka/postgres`, both behind the pluggable `QueueStore`. The
   database holds only the queue entry (envelope, per-recipient state, destination, next attempt, lease); bodies stay in
-  `@haraka/blob-fs`/`blob-s3`. NOTIFY is a hint, sent only when a destination goes from empty to non-empty; the
+  `haraka/blob-fs`/`blob-s3`. NOTIFY is a hint, sent only when a destination goes from empty to non-empty; the
   scheduler keeps a timer on the next due time and polls as a fallback. Cluster docs require synchronous replication
   (Patroni `synchronous_mode_strict`) or state what a failover can lose. The Postgres store uses a separate lease
   table, fillfactor with HOT updates, and batching.

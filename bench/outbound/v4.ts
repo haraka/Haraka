@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createKernel, createLogger, type HookTable, ServiceRegistry, type TraceId } from 'haraka/core'
-import { createFsQueueStore, type OutboundHooks, type OutboundTransport } from '@haraka/queue'
+import { createFsQueueStore, type OutboundHooks, type OutboundTransport } from 'haraka/queue'
 import {
   compileShaping,
   ConnectionPool,

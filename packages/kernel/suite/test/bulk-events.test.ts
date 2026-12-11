@@ -12,7 +12,7 @@ import {
   type TraceId,
   textSink,
 } from 'haraka/core'
-import { createFsQueueStore } from '@haraka/queue'
+import { createFsQueueStore } from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import type { ServiceContext } from 'haraka'
 import { EventWal } from '@haraka/bulk-events'

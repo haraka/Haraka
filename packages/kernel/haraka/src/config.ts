@@ -314,7 +314,7 @@ export const httpSchema = preprocess(schema(httpShape), (input) => {
 export const queueShape = {
   main: {
     /**
-     * `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`:
+     * `fs`: one file per item in `dir`. `sqlite`: `haraka/queue-sqlite` in `[sqlite] dir`. `postgres`:
      * `@haraka/postgres` at `[postgres] url`, which several hosts can share.
      */
     store: 'enum:fs|sqlite|postgres=fs',
@@ -339,7 +339,7 @@ export const queueShape = {
   },
   /** Where `store = postgres` keeps the message bodies. */
   bodies: {
-    /** `fs`: `@haraka/blob-fs` in `dir`. `s3`: `@haraka/blob-s3`, any S3-compatible endpoint. */
+    /** `fs`: `haraka/blob-fs` in `dir`. `s3`: `haraka/blob-s3`, any S3-compatible endpoint. */
     store: 'enum:fs|s3=fs',
     /** `bodies/` goes here, relative to the install root. */
     dir: 'string=queue-postgres',

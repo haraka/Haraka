@@ -35,7 +35,6 @@
   "devDependencies": {
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
-    "@haraka/queue": "*",
     "@haraka/store": "*",
     "@modelcontextprotocol/sdk": "^1.32.2"
   },

@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { createPackBlobStore, packConfigShape, packOptions } from '@haraka/blob-pack'
 import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
 import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Logger } from 'haraka/core'
@@ -275,7 +275,7 @@ async function s3Blobs(cfg: StoreSettings): Promise<BlobStore> {
   const s3 = cfg.s3
   if (!s3.endpoint || !s3.bucket || !s3.access_key_id || !s3.secret_access_key)
     throw invalid('blob = s3 needs [s3] endpoint, bucket, access_key_id and secret_access_key')
-  const { createS3BlobStore } = await import('@haraka/blob-s3')
+  const { createS3BlobStore } = await import('haraka/blob-s3')
   return createS3BlobStore({
     endpoint: s3.endpoint,
     bucket: s3.bucket,

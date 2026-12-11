@@ -1,5 +1,5 @@
 import type { ContextSpec, ContextView, HookTable, LogContext } from 'haraka/core'
-import { deliveryLogContext } from '@haraka/queue'
+import { deliveryLogContext } from 'haraka/queue'
 import { resolveScope } from 'haraka/core'
 import type { DeliverHooks, LocalDelivery } from './index.ts'
 

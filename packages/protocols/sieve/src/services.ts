@@ -1,12 +1,12 @@
 import { directoryServiceRef } from '@haraka/auth'
 import { type Address, clockServiceRef, type Logger, type PrincipalId, type Services } from 'haraka/core'
 import type { DeliverServiceOptions, SieveRunner } from '@haraka/deliver'
-import { type Destination, queueStoreRef } from '@haraka/queue'
+import { type Destination, queueStoreRef } from 'haraka/queue'
 import { storeServiceRef } from '@haraka/store'
 import { createQueueForward, createQueueSender, type ForwardSeal } from './forward.ts'
 import { createImapSieveRunner, type ImapSieveRunner } from './imapsieve.ts'
 import { createSieveRunner, type SieveRunnerOptions } from './runner.ts'
-import type { SrsOptions } from '@haraka/queue'
+import type { SrsOptions } from 'haraka/queue'
 import { metadataScriptStore, sieveScriptStoreRef } from './storage.ts'
 
 export interface SieveDeliverySeams {

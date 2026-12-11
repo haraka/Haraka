@@ -12,7 +12,7 @@ import {
   type QueueItem,
   type QueueStore,
   type TlsPolicy,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
 import { MemoryShapingCoordinator } from '../src/index.ts'

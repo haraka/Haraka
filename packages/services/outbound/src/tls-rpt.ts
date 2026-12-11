@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { createServiceRef } from 'haraka/core'
-import type { TlsAttempt, TlsFailureType, TlsPolicy } from '@haraka/queue'
+import type { TlsAttempt, TlsFailureType, TlsPolicy } from 'haraka/queue'
 import { tlsaStrings } from './dane.ts'
 
 /** One TLS session result for one recipient domain, as RFC 8460 §4.3 counts them. */

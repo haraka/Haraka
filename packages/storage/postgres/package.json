@@ -37,18 +37,15 @@
   },
   "dependencies": {
     "@haraka/auth": "*",
-    "@haraka/blob-fs": "*",
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
     "@haraka/outbound": "*",
-    "@haraka/queue": "*",
     "@haraka/shaping-cluster": "*",
     "@haraka/store": "*",
     "@haraka/suppression": "*",
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@haraka/blob-s3": "*",
     "@haraka/testing": "*",
     "@types/pg": "^8.23.1"
   },

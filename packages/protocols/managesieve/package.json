@@ -33,7 +33,6 @@
   },
   "devDependencies": {
     "@haraka/message-index": "*",
-    "@haraka/queue": "*",
     "@haraka/testing": "*"
   },
   "files": [

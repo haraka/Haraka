@@ -31,7 +31,6 @@
     "@haraka/ban": "*",
     "@haraka/deliver": "*",
     "@haraka/message-index": "*",
-    "@haraka/queue": "*",
     "@haraka/store": "*",
     "@haraka/webmail": "*",
     "haraka": "*"

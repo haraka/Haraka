@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { createS3Client } from '@haraka/blob-s3'
+import { createS3Client } from 'haraka/blob-s3'
 import {
   type ArchiveStore,
   checkKey,
@@ -15,7 +15,7 @@ import {
   segment,
   writeJson,
 } from '@haraka/retention'
-import { type S3Mock, startS3Mock } from '../../../storage/blob-s3/test/s3mock.ts'
+import { type S3Mock, startS3Mock } from '../../../kernel/haraka/test/blob-s3/s3mock.ts'
 
 const text = (b: Uint8Array | null) => (b === null ? null : Buffer.from(b).toString())
 

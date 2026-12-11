@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { BlobId, Cancellable } from 'haraka/core'
 import { SPOOL_WINDOW, Spool } from 'haraka/core/spool'
 import { type MessageIndex, messageIndexer } from '@haraka/message-index'
-import type { MessageSource, PendingMessage } from '@haraka/queue'
+import type { MessageSource, PendingMessage } from 'haraka/queue'
 
 /** The message of one delivery: in memory, or re-read from its source for every pass that needs it. */
 export interface MessageBytes {

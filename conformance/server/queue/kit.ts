@@ -13,7 +13,7 @@ import type {
   QueueItem,
   QueueRecipient,
   QueueStore,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { spawnQueueHosts } from './processes.ts'
 

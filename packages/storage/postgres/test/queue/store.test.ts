@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { createLogger, type QueueId } from 'haraka/core'
-import type { Destination, Lease, QueueItem } from '@haraka/queue'
+import type { Destination, Lease, QueueItem } from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import pg from 'pg'
 import {
@@ -451,7 +451,7 @@ test('a body left behind by its last item goes at the next sweep', async () =>
   }))
 
 async function scratchBlobs() {
-  const { createFsBlobStore } = await import('@haraka/blob-fs')
+  const { createFsBlobStore } = await import('haraka/blob-fs')
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'haraka-v4-queue-pg-blobs-'))
   const blobs = await createFsBlobStore({ dir })
   return { blobs, dir }

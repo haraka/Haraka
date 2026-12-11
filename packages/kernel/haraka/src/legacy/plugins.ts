@@ -10,7 +10,7 @@ import {
   legacyDecision,
   Plugin,
 } from '#v3'
-import type { DeliveryAttempt } from '@haraka/queue'
+import type { DeliveryAttempt } from '#queue'
 import * as constants from '@haraka/constants'
 import { type V3Target, v3Hooks } from './hooks.ts'
 

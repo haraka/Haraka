@@ -1,4 +1,4 @@
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from 'haraka/queue'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { clockServiceRef, dnsServiceRef } from 'haraka'
 import type { FakeZone } from '../../../../../conformance/admin/dns/route53.ts'

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { AccountId, MailboxId } from 'haraka/core'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import {
   type AccountDriver,
   type BlobStore,

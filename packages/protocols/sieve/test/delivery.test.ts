@@ -9,7 +9,7 @@ import v8 from 'node:v8'
 import vm from 'node:vm'
 import type { AccountId, JsonValue, QueueId } from 'haraka/core'
 import { createDeliverService, type RecipientOutcome } from '@haraka/deliver'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 import { createMemoryBlobStore, uidRange } from '@haraka/store'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { counts, logger, makeItem, memoryStore, stored } from '../../../services/deliver/test/support/harness.ts'
@@ -22,7 +22,7 @@ import {
   JMAP_VACATION_ENTRY,
   metadataScriptStore,
 } from '../src/index.ts'
-import { srsLookup, srsReverse } from '@haraka/queue'
+import { srsLookup, srsReverse } from 'haraka/queue'
 
 const SRS = { secret: 'sekrit', domain: 'example.com' }
 

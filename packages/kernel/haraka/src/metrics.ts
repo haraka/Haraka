@@ -1,5 +1,5 @@
 import diagnostics_channel from 'node:diagnostics_channel'
-import type { LocalDeliveryChannels, QueueStats } from '@haraka/queue'
+import type { LocalDeliveryChannels, QueueStats } from '#queue'
 import type { AuthChannels } from '@haraka/sasl'
 import type { BanChannels } from '@haraka/ban'
 import type { DkimSignChannels, OutboundChannels } from '@haraka/outbound'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { QueueItem, QueueRecipient } from '@haraka/queue'
+import type { QueueItem, QueueRecipient } from 'haraka/queue'
 import { memoryQueue } from '../../../../conformance/outbound/memory-queue.ts'
 import { enqueue } from './support/harness.ts'
 

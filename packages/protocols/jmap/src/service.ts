@@ -3,7 +3,7 @@ import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } 
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan } from '@haraka/dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from 'haraka/queue'
 import { sieveScriptStoreRef } from '@haraka/sieve'
 import { sharingServiceRef, storeConfigShape, storeServiceRef } from '@haraka/store'
 import {

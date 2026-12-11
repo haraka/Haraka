@@ -1,7 +1,7 @@
 import os from 'node:os'
 import type { Address, EsmtpParams, QueueId, Reply, Session, TraceId, TransactionId } from 'haraka/core'
 import { Spool, SpoolPause } from 'haraka/core/spool'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 import {
   advertise,
   chunking,
@@ -20,10 +20,10 @@ import type { DriverConnection, ProtocolHandler } from 'haraka/wire'
 import { toAddress } from './address.ts'
 import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
 import type { DeliverService, RecipientOutcome } from './index.ts'
-import type { MessageSource } from '@haraka/queue'
+import type { MessageSource } from 'haraka/queue'
 import { streamOf } from './message.ts'
 import { reply } from './replies.ts'
-import { SENDER_AUTH_NOTE } from '@haraka/queue'
+import { SENDER_AUTH_NOTE } from 'haraka/queue'
 
 export interface LmtpHandlerOptions {
   readonly deliver: DeliverService

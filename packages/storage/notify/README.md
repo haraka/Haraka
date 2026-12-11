@@ -16,7 +16,7 @@ the IPC hub and each worker's `in-process` notifier is an IPC client.
 
 - IPC wire format: newline-delimited JSON over a unix socket; `modseq` is a decimal string. Clients subscribe per
   account, so the hub forwards only relevant beacons; clients filter by `MailboxSet` with `beaconMatches`.
-- Redis: `@haraka/redis`'s RESP2 over `node:net`, one connection for PUBLISH and one for SUBSCRIBE. A URL other than
+- Redis: `haraka/redis`'s RESP2 over `node:net`, one connection for PUBLISH and one for SUBSCRIBE. A URL other than
   `redis://` (such as `rediss://`, TLS) is refused.
 - Both reconnect with exponential backoff and resubscribe. `publish` never throws; while disconnected, frames wait in a
   bounded queue (`queueLimit`, default 10 000, oldest dropped). The Redis notifier's frames also wait on a new
@@ -55,7 +55,7 @@ through `storeDriversExtensionPoint`.
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/redis`, `@haraka/store`.
+- Depends on: `haraka/core`, `haraka/redis`, `@haraka/store`.
 - Used by: no workspace package.
 
 ## Tests

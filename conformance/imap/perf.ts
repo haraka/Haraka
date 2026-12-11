@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import v8 from 'node:v8'
 import vm from 'node:vm'
 import type { AccountId, ListenerName, MailboxId } from 'haraka/core'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { createImapHandler } from '@haraka/imap'
 import { messageIndexer } from '@haraka/message-index'
 import {

@@ -1,4 +1,4 @@
-import { campaignOf, poolOf, type QueueItem } from '@haraka/queue'
+import { campaignOf, poolOf, type QueueItem } from 'haraka/queue'
 import type { EgressSource, PoolMember, PoolSelection, WarmupStep } from './shaping.ts'
 
 const HOUR = 3_600_000

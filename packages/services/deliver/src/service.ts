@@ -3,7 +3,7 @@ import os from 'node:os'
 import type { AccountId, Cancellable, Decision, HookKernel, Logger, PrincipalId, QueueId, Reply } from 'haraka/core'
 import type { DirectoryBackend } from '@haraka/auth'
 import type { MessageIndex } from '@haraka/message-index'
-import type { LocalRecipientEnd, QueueItem } from '@haraka/queue'
+import type { LocalRecipientEnd, QueueItem } from 'haraka/queue'
 import {
   type AccountStore,
   type BlobWriteResult,
@@ -18,7 +18,7 @@ import {
 } from '@haraka/store'
 import { junkReason } from './classify.ts'
 import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
-import { deliveryLogContext } from '@haraka/queue'
+import { deliveryLogContext } from 'haraka/queue'
 import type {
   DeliverHooks,
   DeliverService,
@@ -29,11 +29,11 @@ import type {
   SieveAction,
   SieveRunner,
 } from './index.ts'
-import type { PendingMessage } from '@haraka/queue'
+import type { PendingMessage } from 'haraka/queue'
 import { hold, indexOfChunks, indexOfStream, type MessageBytes, pendingBytes, streamOf } from './message.ts'
 import { deferred, failedDsn, fromRefusal, rejected, reply, smtpRefusal } from './replies.ts'
 import { directoryFailure, type ListRecipient, Resolver } from './resolve.ts'
-import { mayReply, type UnverifiedPolicy } from '@haraka/queue'
+import { mayReply, type UnverifiedPolicy } from 'haraka/queue'
 import type { PostTarget, SharedFolders } from './shared.ts'
 
 /** Alias forwards and Sieve redirects leave through the outbound queue; the server supplies the enqueue. */

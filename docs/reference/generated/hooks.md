@@ -281,7 +281,7 @@ Runs on every reject/tempfail before it is sent. `accept` overrides it and resum
 
 ## `OutboundHooks`
 
-From `@haraka/queue`.
+From `haraka`.
 
 ### pre_send_trans_email
 

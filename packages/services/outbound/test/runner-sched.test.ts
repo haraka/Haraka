@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import { type Cancellable, HarakaError, type Logger, type QueueId } from 'haraka/core'
-import type { MxHost, OutboundTransport, QueueItem, TlsPolicy } from '@haraka/queue'
+import type { MxHost, OutboundTransport, QueueItem, TlsPolicy } from 'haraka/queue'
 import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
 import { localReply, type TrafficShaper } from '../src/index.ts'
 import { waitFor } from '@haraka/testing'

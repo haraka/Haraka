@@ -9,7 +9,7 @@ import v8 from 'node:v8'
 import vm from 'node:vm'
 import { definePluginFor, type MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 import { createTestKernel } from '@haraka/testing'
 import {
   createInProcessNotifier,
@@ -28,7 +28,7 @@ import {
   type SieveAction,
   type SieveRunner,
 } from '../src/index.ts'
-import type { MessageSource } from '@haraka/queue'
+import type { MessageSource } from 'haraka/queue'
 import { memoryDirectory } from './support/directory.ts'
 import { logger, makeItem, memoryStore, stored } from './support/harness.ts'
 

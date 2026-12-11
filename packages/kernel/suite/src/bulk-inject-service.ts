@@ -4,7 +4,7 @@ import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore } from 
 import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from '@haraka/bulk-inject'
 import { clockServiceRef, importOptional, kvServiceRef, suppressionListRef } from 'haraka/core'
 import { signMessage } from '@haraka/outbound'
-import { type Destination, queueStoreRef } from '@haraka/queue'
+import { type Destination, queueStoreRef } from 'haraka/queue'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { dkimKeys } from './signing.ts'
 

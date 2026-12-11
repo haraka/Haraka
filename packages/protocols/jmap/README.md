@@ -85,7 +85,7 @@ RFC 8620 (JMAP core), 8621 (mail), 9670 (sharing), draft-ietf-jmap-mail-sharing-
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/store`, `@haraka/message-index`, `@haraka/queue`,
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/store`, `@haraka/message-index`, `haraka/queue`,
   `@haraka/sieve`, `@haraka/groupware`, `@haraka/auth`, `haraka` (service types); `@haraka/email-address`.
 - Used by: loaded by `haraka` through `config/services`; `webmail` talks to it over HTTP.
 

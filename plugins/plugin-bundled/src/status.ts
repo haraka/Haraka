@@ -1,5 +1,5 @@
 import { type QueueId, reject, reply } from 'haraka/core'
-import { type QueueStore, queueStoreRef } from '@haraka/queue'
+import { type QueueStore, queueStoreRef } from 'haraka/queue'
 import { definePlugin } from './define.ts'
 
 /** v3 #3652: STATUS answers only when the socket peer and every PROXY/XCLIENT hop were local. */

@@ -27,7 +27,7 @@ uses it when `outbound.ini [shaping] backend = redis`, or `postgres` with `@hara
   window after its last match), one hash of the overrides (`<prefix>overrides`), and warm-up counters per source
   (`<prefix>warmup:<source>:h<hour>` and `:d<day>`, expiring an hour after their period). A Lua script counts each
   match, so counting is exact; overrides and warm-up counts are written by compare-and-swap.
-- Commands go through `@haraka/redis`'s `createRedisClient`: one connection, made again on the first command after it
+- Commands go through `haraka/redis`'s `createRedisClient`: one connection, made again on the first command after it
   drops. One endpoint only: no Redis Cluster, Sentinel or TLS (`rediss://` is refused). Needs `EVAL` (Redis 2.6+, any
   Valkey); a Redis ACL user needs `+eval +hgetall +zadd +zremrangebyscore +zcard +pexpire +del +hget +hset +hdel +get
   +incrby`.
@@ -47,7 +47,7 @@ uses it when `outbound.ini [shaping] backend = redis`, or `postgres` with `@hara
 ## Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/outbound` (the `ShapingBackend` types and the coordinator's rules),
-  `@haraka/redis`.
+  `haraka/redis`.
 - Used by: `haraka` (`outbound.ini [shaping] backend = redis`), `@haraka/postgres` (`backend = postgres`).
 
 ## Tests

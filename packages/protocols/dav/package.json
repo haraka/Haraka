@@ -32,7 +32,6 @@
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
     "@haraka/outbound": "*",
-    "@haraka/queue": "*",
     "@haraka/store": "*",
     "@haraka/utils": "3.0.1",
     "haraka": "*"

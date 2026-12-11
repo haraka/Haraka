@@ -37,7 +37,7 @@ KumoMTA ran black box (its official image and docs.kumomta.com).
 
 | | Haraka v4 | KumoMTA 2026.09.29-b90d8bc1 |
 | --- | --- | --- |
-| durable spool | `queue.ini store = sqlite` (`@haraka/queue-sqlite`) or `postgres` (postgres:17 on the same box, `max_connections = 200`, `synchronous_commit` on), `fsync = true` | LocalDisk spool, `flush = true` (syncs before the inject response) |
+| durable spool | `queue.ini store = sqlite` (`haraka/queue-sqlite`) or `postgres` (postgres:17 on the same box, `max_connections = 200`, `synchronous_commit` on), `fsync = true` | LocalDisk spool, `flush = true` (syncs before the inject response) |
 | processes | `smtp.ini nodes = 2`, `4` or `16` (one per CPU) | default threads (one per core) + tsa-daemon |
 | per-site limits | `shaping.json`: `max_connections 20`, `max_message_rate 300/s` (shaped scenarios), `max_deliveries_per_connection 100`, a site per MX suffix | `shaping.toml` via `policy-extras.shaping`: `connection_limit 20`, `max_message_rate "300/s"`, `max_deliveries_per_connection 100`, one domain block per site, rolled up to its MX |
 | automation | `421 4.7.28` 3× in 1 min → `throttle` to 120/s, or `suspend`, for 30 s | the same rule: `SetConfig max_message_rate 120/s` or `Suspend`, `Threshold "3/min"`, 30 s (tsa-daemon) |

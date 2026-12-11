@@ -33,7 +33,7 @@ runner executes in the server process inside the local delivery step; ManageSiev
   `/private/vendor/haraka/*` internal secrets); spam and virus scores from the check findings. With `shared`,
   `mailboxexists` and `metadata` on another account's mailbox respect the script owner's ACLs (RFC 5490).
 - Forwarding: redirects and vacation replies go to the outbound queue (`local` class for our own domains, `remote`
-  otherwise), with SRS0/SRS1 rewriting of the sender (`@haraka/queue`'s SRS) when an SRS secret is set. The
+  otherwise), with SRS0/SRS1 rewriting of the sender (`haraka/queue`'s SRS) when an SRS secret is set. The
   sender of a message whose envelope sender was not verified gets an SRS address under a derived key (same format);
   `srsLookup` tells it apart, so the SMTP session can refuse bounces to it. A `seal` option
   (`ForwardSeal`, the server's ARC sealer from `@haraka/mailauth`) reads each forwarded body as it goes out and puts its
@@ -82,7 +82,7 @@ Sieve), 4790 and 5051 (comparators), 3894 (copy), 3834 (vacation responses), dra
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/store`, `@haraka/queue`, `@haraka/deliver`, `@haraka/message-index`,
+- Depends on: `haraka/core`, `@haraka/store`, `haraka/queue`, `@haraka/deliver`, `@haraka/message-index`,
   `@haraka/auth`; `re2js` (MIT).
 - Used by: haraka-suite (deliver service), `managesieve`, `jmap`.
 

@@ -27,7 +27,7 @@ code for a developer who knows Haraka v3.4.2 from the inside.
 | haraka-results, haraka-notes | | `packages/kernel/haraka/src/core/runtime/results.ts` (`bindResults`), `notes.ts`; `@haraka/results` backs sessions and the test kit | 13, 50 |
 | `http/`, `setup_http_listeners` | | `packages/kernel/haraka/src/http.ts`, `admin.ts`, `metrics.ts` | 202, 181, 176 |
 | `outbound/index.js` | 348 | `packages/kernel/haraka/src/queue-default.ts`; `packages/kernel/haraka/src/v3/outbound.ts`, `packages/kernel/haraka/src/legacy/outbound.ts` | 60; 52, 60 |
-| `outbound/queue.js`, `qfile.js`, `todo.js` | 402, 93, 17 | `packages/storage/queue/src/fs-store.ts`, `qfile.ts`, `item.ts`, `store.ts`, `outbound.ts` | 1373, 230, 97, 92, 150 |
+| `outbound/queue.js`, `qfile.js`, `todo.js` | 402, 93, 17 | `packages/kernel/haraka/src/queue/fs-store.ts`, `qfile.ts`, `item.ts`, `store.ts`, `outbound.ts` | 1373, 230, 97, 92, 150 |
 | `outbound/hmail.js` | 1529 | `packages/services/outbound/src/runner.ts`, `transport.ts`, `client.ts`, `mx.ts`, `classify.ts` | 634, 370, 336, 138, 112 |
 | `outbound/hmail.js` (bounces), haraka-dsn | | `packages/services/outbound/src/dsn.ts`, `dsn-queue.ts` | 134, 153 |
 | `outbound/client_pool.js` | 57 | `packages/services/outbound/src/pool.ts`, `dial.ts` | 90, 51 |
@@ -48,7 +48,7 @@ The rest of the suite (store, IMAP, JMAP, DAV, webmail) has no v3 ancestor and i
 5. `packages/kernel/haraka/src/legacy/plugins.ts` (`legacyPluginDefinition`), then `packages/kernel/haraka/src/v3/runner.ts`: how a v3
    plugin becomes one kernel plugin.
 6. `packages/kernel/haraka/src/wire/socket-driver.ts`: sockets, TLS, PROXY, backpressure.
-7. `packages/storage/queue/src/store.ts` and `outbound.ts`: the queue contract and `AttemptEnd`.
+7. `packages/kernel/haraka/src/queue/store.ts` and `outbound.ts`: the queue contract and `AttemptEnd`.
 8. `packages/services/outbound/src/runner.ts` (`#run`, `#finish`), then `transport.ts` and `client.ts`.
 
 ## 1. The SMTP server path
@@ -307,8 +307,8 @@ Every attempt ends in terminal events that cover each recipient once (below). A 
 | `outbound/index.js` `send_email:76`, `send_trans_email:215` | `defaultEnqueue` (SMTP path), `queueSender` (v3 plugins), `QueueStore.enqueue` | Enqueue is one call with all destinations; the store splits and fsyncs them as a group |
 | `get_deliveries:190` (split per domain, `always_split`) | `EnqueueRequest.rcpts[].destination`; one `QueueItem` per destination | `always_split` is gone; per-recipient state lives in the item |
 | `process_delivery:280`, `build_todo:318` (todo JSON + body in one file) | `FsQueueStore.enqueue` (`fs-store.ts`), `encodeNative` (`qfile.ts`) | Same container: 4-byte length, JSON header, raw message. The header is a `QueueItem` (`v: 1`) |
-| `TODOItem` (`todo.js`) | `QueueItem` (`packages/storage/queue/src/item.ts`) | Adds `traceId`, `tenant`, `destination` (class, domain, transport, relay), per-recipient `status`/`attempts`/`lastReply`/`dsn`, `origin`, `tlsPolicy`, `priority`, `holdUntil`, `quarantined` |
-| `HMailItem:67` (one object per file, EventEmitter, `refcount`) | `Lease` + `DeliveryAttempt` (`packages/storage/queue/src/outbound.ts`) | Holding a lease is the right to deliver; no in-memory object per queued message |
+| `TODOItem` (`todo.js`) | `QueueItem` (`packages/kernel/haraka/src/queue/item.ts`) | Adds `traceId`, `tenant`, `destination` (class, domain, transport, relay), per-recipient `status`/`attempts`/`lastReply`/`dsn`, `origin`, `tlsPolicy`, `priority`, `holdUntil`, `quarantined` |
+| `HMailItem:67` (one object per file, EventEmitter, `refcount`) | `Lease` + `DeliveryAttempt` (`packages/kernel/haraka/src/queue/outbound.ts`) | Holding a lease is the right to deliver; no in-memory object per queued message |
 | `queue.js` `delivery_queue:88` (`concurrency_max`), `temp_fail_queue:105` (`TimerQueue`), `load_queue` | `OutboundRunner` (`runner.ts`): `kick`, `#fill`, `#take`, `#start`; `QueueStore.ready`/`lease`/`onReady` | No in-memory list of every message: ready queues per (class, domain, transport, relay) live in the store. Slots are reserved before the lease awaits |
 | per-pid ownership: `rename_to_actual_pid:171`, `scan_queue_pids:381`, `load_pid_queue:319`, heirs on worker exit | rename-as-claim leases in one shared directory | Any worker can take any item; an expired lease is taken over and ends as one `deferred` |
 | `qfile.js` names `<arrival>_<next>_<attempts>_<pid>_<uniq>_<counter>_<host>` | `q4_<fmt>_<id>_<rev>_<state>_<nextAttemptAt>_<attempts>_<expires>_<token>` (`formatNative`, `parseName`) | State `R`/`L`/`C`/`Q` in the name. v3 files are indexed in place (id `v3.<queueTime>.<pid>.<uniq>.<counter>`) and rewritten natively on their first change. v3 ignores v4 names. Writing v3 format for a downgrade is not built |
@@ -361,7 +361,7 @@ The v3 keys of outbound.ini itself are read for their v4 key when that is unset 
 
 ### Hooks
 
-| v3 hook (on `HMailItem`) | v4 hook (`OutboundHooks` in `packages/storage/queue/src/outbound.ts`) | Kind |
+| v3 hook (on `HMailItem`) | v4 hook (`OutboundHooks` in `packages/kernel/haraka/src/queue/outbound.ts`) | Kind |
 | --- | --- | --- |
 | `pre_send_trans_email` | `pre_send_trans_email` | lifecycle |
 | `send_email` | `send_email` | decide: `accept`, `tempfail` (with `retryAfter` = DELAY) |
@@ -394,7 +394,7 @@ Order inside `#finish`: `deferred` and `bounce` decide hooks → DSNs enqueued �
 between steps may repeat a DSN or one of those hooks, never lose a DSN.
 Gap: outbound does not fire the `deferred` hook for a lease the store expired after a crash (the store records it).
 
-### Queue store internals (`packages/storage/queue/src/fs-store.ts`)
+### Queue store internals (`packages/kernel/haraka/src/queue/fs-store.ts`)
 
 - Durability: enqueue writes temp files, fsyncs them, renames them in, fsyncs the directory once per group.
   `complete`/`defer` claim (`L`→`C`), write rev+1 to a temp file, fsync, rename, unlink the claim, fsync the

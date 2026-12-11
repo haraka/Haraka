@@ -1,0 +1,745 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { test } from 'node:test'
+import { createLogger, type LogRecord, type QueueId } from '#core'
+import { waitFor } from '@haraka/testing'
+import {
+  delivered,
+  deferred,
+  EventLog,
+  readBody,
+  remote,
+  request,
+} from '../../../../../conformance/server/queue/kit.ts'
+import { hostOps, serveQueueHost, type HostChannel } from '../../../../../conformance/server/queue/host.ts'
+import {
+  createFsQueueStore,
+  type FsQueueStore,
+  type FsQueueStoreOptions,
+  type QueueItem,
+} from '../../src/queue/index.ts'
+import { Heap, partitionOf } from '../../src/queue/fs-store.ts'
+import { encodeHeader, formatNative, formatTmp, parseName } from '../../src/queue/qfile.ts'
+import { makeV3Queue, SAMPLE_MESSAGE, v3Address, writeV3File } from './fixtures/make-v3-queue.ts'
+
+const FIXTURES = path.join(import.meta.dirname, 'fixtures', 'v3-queue')
+interface Ctx {
+  dir: string
+  records: LogRecord[]
+  log: EventLog
+  open(extra?: Partial<FsQueueStoreOptions>): Promise<FsQueueStore>
+}
+
+async function withDir(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'haraka-v4-queue-fs-'))
+  const records: LogRecord[] = []
+  const logger = createLogger(
+    { sinks: [{ format: 'json', write: (r) => records.push(r) }], level: 'debug' },
+    { scope: 'worker:1' },
+  )
+  const log = new EventLog()
+  const stores: FsQueueStore[] = []
+  const open = async (extra: Partial<FsQueueStoreOptions> = {}) => {
+    const s = createFsQueueStore({ dir, log: logger, onAttemptEnd: log.onAttemptEnd, host: 'qhost', ...extra })
+    stores.push(s)
+    await s.opened
+    return s
+  }
+  try {
+    await fn({ dir, records, log, open })
+    // 00 §3.2.14: every line carries its queue id or a process scope.
+    for (const r of records) assert.ok(r.queue_id || r.scope, `log line without id: ${r.msg}`)
+  } finally {
+    await Promise.all(stores.map((s) => s.close()))
+    await fs.rm(dir, { recursive: true, force: true })
+  }
+}
+
+const files = async (dir: string) => (await fs.readdir(dir)).sort()
+
+test('v3 queue in place: indexed as remote items with v3 fields; bodies are the bytes after the todo', () =>
+  withDir(async ({ dir, open }) => {
+    for (const f of await fs.readdir(FIXTURES)) await fs.copyFile(path.join(FIXTURES, f), path.join(dir, f))
+    const store = await open()
+    const { items } = await store.list({}, { limit: 10 })
+    assert.equal(items.length, 5)
+    const by = (uniq: string) => items.find((i) => i.id.includes(`.${uniq}.`)) as QueueItem
+    const fresh = by('Fresh1')
+    assert.deepEqual(fresh.destination, remote('example.com'))
+    assert.equal(fresh.traceId, 'A1B2C3D4-0000-4000-8000-000000000001.1')
+    assert.equal(fresh.mailFrom.address, 'alice@example.org')
+    assert.deepEqual(
+      fresh.rcpts.map((r) => [r.address.address, r.status, r.attempts]),
+      [['bob@example.com', 'pending', 0]],
+    )
+    assert.deepEqual(fresh.notes, { spf_mail_result: 'Pass', queue: { wants: 'outbound' } })
+    assert.equal(fresh.queuedAt, 1772445600000)
+    assert.equal(fresh.size, Buffer.byteLength(SAMPLE_MESSAGE))
+    assert.equal(await readBody(await store.body(fresh.id)), SAMPLE_MESSAGE)
+    const def = by('Defer2')
+    assert.equal(def.destination.domain, 'example.net')
+    assert.equal(def.attempts, 2)
+    assert.equal(def.nextAttemptAt, 4102444800000)
+    assert.deepEqual(
+      def.rcpts.map((r) => [r.status, r.attempts]),
+      [
+        ['deferred', 2],
+        ['deferred', 2],
+      ],
+    )
+    assert.equal(by('Bounce').mailFrom.isNull(), true)
+    assert.equal(by('ForceT').tlsPolicy?.source, 'v3:force_tls')
+    assert.equal(by('ForceT').tlsPolicy?.mode, 'required')
+    const real = by('socVUF')
+    assert.equal(real.destination.domain, 'cambmail.com')
+    assert.deepEqual(real.notes.queue, { wants: 'outbound', next_hop: 'smtp://172.16.15.8' })
+    assert.match(await readBody(await store.body(real.id)), /^Received: \(Haraka outbound\)/)
+    assert.equal((await store.list({ state: 'deferred' }, { limit: 10 })).items.length, 1)
+  }))
+
+test('v3 items: delivered ones are removed, deferred ones rewritten natively with their body', () =>
+  withDir(async ({ dir, open, log }) => {
+    await makeV3Queue(dir)
+    const store = await open()
+    const [l1] = await store.lease(remote('example.com'), 1, 60_000)
+    await store.complete(l1 as never, (l1 as { item: QueueItem }).item.rcpts.map(delivered))
+    assert.equal(
+      (await files(dir)).some((f) => f.includes('Fresh1')),
+      false,
+    )
+
+    assert.equal(await store.retryNow({ domain: 'example.net' }), 1)
+    const [l2] = await store.lease(remote('example.net'), 1, 60_000)
+    assert.equal(l2?.item.attempts, 2)
+    const [carol, dave] = (l2 as { item: QueueItem }).item.rcpts
+    await store.defer(l2 as never, Date.now() + 60_000, [delivered(carol as never), deferred(dave as never)])
+    assert.deepEqual(
+      log.of(l2?.item.id as QueueId).map((e) => [e.event, e.attempt]),
+      [
+        ['delivered', 3],
+        ['deferred', 3],
+      ],
+    )
+    const names = await files(dir)
+    assert.equal(
+      names.some((f) => f.includes('Defer2') && parseName(f)?.kind === 'v3'),
+      false,
+    )
+    const native = names.map(parseName).filter((p) => p?.kind === 'native')
+    assert.equal(native.length, 1)
+    assert.equal(native[0]?.kind === 'native' && native[0].name.fmt, 4)
+
+    // A release keeps v3 content under a native name; a restart reads both.
+    const [l3] = await store.lease(remote('tls.example'), 1, 60_000)
+    await store.release(l3 as never)
+    await store.close()
+    const again = await open()
+    const def = (await again.get(l2?.item.id as QueueId)) as QueueItem
+    assert.deepEqual(
+      def.rcpts.map((r) => r.status),
+      ['delivered', 'deferred'],
+    )
+    assert.equal(def.attempts, 3)
+    assert.equal(await readBody(await again.body(def.id)), SAMPLE_MESSAGE)
+    assert.equal(await readBody(await again.body(l3?.item.id as QueueId)), SAMPLE_MESSAGE)
+    assert.equal((await again.get(l3?.item.id as QueueId))?.tlsPolicy?.source, 'v3:force_tls')
+  }))
+
+test('unreadable files move to error.<name>; unknown names are skipped with one warning', () =>
+  withDir(async ({ dir, open, records }) => {
+    const t = Date.now()
+    await fs.writeFile(path.join(dir, `${t}_${t}_0_1_zero_1_h`), '')
+    const todo = { queue_time: t, domain: 'x', rcpt_to: [], mail_from: v3Address('a', 'x'), notes: {}, uuid: 'u' }
+    const name = await writeV3File(dir, `${t}_${t}_0_1_short_2_h`, todo, 'body')
+    const broken = await fs.readFile(path.join(dir, name))
+    broken.writeUInt32BE(broken.readUInt32BE(0) - 3, 0)
+    await fs.writeFile(path.join(dir, name), broken)
+    await fs.writeFile(path.join(dir, `${t}_${t}_0_1_long_3_h`), Buffer.from([0, 0, 1, 0, 65]))
+    const native = (id: string) =>
+      formatNative({
+        fmt: 4,
+        id: id as QueueId,
+        rev: 1,
+        state: 'R',
+        nextAttempt: t,
+        attempts: 0,
+        expires: 0,
+        token: '-',
+      })
+    await fs.writeFile(path.join(dir, native('badjson')), encodeHeader('{"v":1,'))
+    await fs.writeFile(path.join(dir, native('badversion')), encodeHeader('{"v":9}'))
+    const store = await open()
+    const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
+    const good = await fs.readFile(
+      path.join(dir, (await files(dir)).find((f) => f.includes(item?.id as string)) as string),
+    )
+    await fs.writeFile(path.join(dir, native('otherid')), good)
+    await fs.writeFile(path.join(dir, 'README'), 'not a queue file')
+    await fs.mkdir(path.join(dir, 'q4_4_dir_1_R_1_0_0_-'))
+    const again = await open({ watch: false })
+    assert.equal((await again.stats()).items, 1)
+    await again.stats()
+    const errors = (await files(dir)).filter((f) => f.startsWith('error.'))
+    assert.equal(errors.length, 6)
+    assert.ok(records.some((r) => r.msg.startsWith('cannot read queue file q4_4_dir_1_R')))
+    assert.equal(records.filter((r) => r.msg.includes('README')).length, 1)
+  }))
+
+test('stats: items per class and state (ready, deferred, leased, quarantined), bytes and the oldest', () =>
+  withDir(async ({ open }) => {
+    const store = await open()
+    const one = <T>(xs: readonly T[]): T => xs[0] as T
+    const first = one(await store.enqueue(request({ rcpts: ['a@example.com'] })))
+    const ready = one(await store.enqueue(request({ rcpts: ['b@example.com'] })))
+    const held = one(
+      await store.enqueue(
+        request({
+          rcpts: [
+            {
+              address: 'c@local.test',
+              destination: { class: 'local', domain: 'local.test', transport: 'store', relay: null },
+            },
+          ],
+        }),
+      ),
+    )
+    const later = one(await store.enqueue(request({ rcpts: ['d@example.net'] })))
+    const leaseA = one(await store.lease(first.destination, 1, 60_000))
+    const leaseD = one(await store.lease(later.destination, 1, 60_000))
+    await store.defer(leaseD, Date.now() + 3_600_000, later.rcpts)
+    await store.quarantine(held.id, 'test')
+    const s = await store.stats()
+    assert.equal(s.items, 4)
+    assert.equal(s.bytes, first.size + ready.size + held.size + later.size)
+    assert.equal(s.oldest, first.queuedAt)
+    assert.deepEqual(
+      [...s.byClassState].sort((x, y) => x.class.localeCompare(y.class) || x.state.localeCompare(y.state)),
+      [
+        { class: 'local', state: 'quarantined', count: 1 },
+        { class: 'remote', state: 'deferred', count: 1 },
+        { class: 'remote', state: 'leased', count: 1 },
+        { class: 'remote', state: 'ready', count: 1 },
+      ],
+    )
+    await store.release(leaseA)
+  }))
+
+test('open removes temp files of dead processes on this host and old ones from anywhere', () =>
+  withDir(async ({ dir, open }) => {
+    const dead = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))']).stdout.toString()
+    const deadOurs = formatTmp(Number(dead), 'qhost_n1', 1)
+    const deadV3 = `__tmp__.1_1_0_${dead}_abc_1_qhost`
+    const liveOurs = formatTmp(process.pid, 'qhost_n2', 1)
+    const otherHost = formatTmp(Number(dead), 'elsewhere_n3', 1)
+    const oldOther = formatTmp(Number(dead), 'elsewhere_n4', 1)
+    for (const f of [deadOurs, deadV3, liveOurs, otherHost, oldOther]) await fs.writeFile(path.join(dir, f), 'x')
+    const old = new Date(Date.now() - 2 * 3_600_000)
+    await fs.utimes(path.join(dir, oldOther), old, old)
+    await open()
+    assert.deepEqual(await files(dir), [liveOurs, otherHost].sort())
+  }))
+
+test('two files for one id (a commit cut short): the higher revision wins, the other is removed', () =>
+  withDir(async ({ dir, open }) => {
+    const store = await open()
+    const [item] = await store.enqueue(request({ rcpts: ['a@x.example', 'b@x.example'] }))
+    const [l] = await store.lease(remote('x.example'), 1, 60_000)
+    await store.defer(l as never, Date.now(), [delivered(item?.rcpts[0] as never)])
+    await store.close()
+    const [current] = await files(dir)
+    const p = parseName(current as string)
+    assert.equal(p?.kind === 'native' && p.name.rev, 2)
+    const stale = formatNative({
+      ...(p?.kind === 'native' ? p.name : ({} as never)),
+      rev: 1,
+      state: 'C',
+      expires: 1,
+      token: 'old',
+    })
+    await fs.writeFile(path.join(dir, stale), 'stale content is never read')
+    const lower = formatNative({ ...(p?.kind === 'native' ? p.name : ({} as never)), rev: 0 })
+    await fs.writeFile(path.join(dir, lower), 'x')
+    const again = await open()
+    assert.deepEqual(await files(dir), [current])
+    assert.deepEqual(
+      (await again.get(item?.id as QueueId))?.rcpts.map((r) => r.status),
+      ['delivered', 'deferred'],
+    )
+  }))
+
+test('an abandoned commit (C past its deadline) ends as one deferred for its lost attempt', () =>
+  withDir(async ({ dir, open, log }) => {
+    const store = await open()
+    const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
+    await store.close()
+    const [file] = await files(dir)
+    const p = parseName(file as string)
+    const claim = formatNative({
+      ...(p?.kind === 'native' ? p.name : ({} as never)),
+      state: 'C',
+      expires: Date.now() - 1,
+      token: 'dead',
+    })
+    await fs.rename(path.join(dir, file as string), path.join(dir, claim))
+    const again = await open()
+    const [lease] = await again.lease(remote('x.example'), 1, 60_000)
+    assert.equal(lease?.item.attempts, 1)
+    assert.deepEqual(
+      log.of(item?.id as QueueId).map((e) => [e.event, e.attempt]),
+      [['deferred', 1]],
+    )
+  }))
+
+test('admin changes wait for another holder to finish its commit', () =>
+  withDir(async ({ dir, open }) => {
+    const store = await open()
+    const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
+    await store.close()
+    const [file] = await files(dir)
+    const p = parseName(file as string)
+    const claim = formatNative({
+      ...(p?.kind === 'native' ? p.name : ({} as never)),
+      state: 'C',
+      expires: Date.now() + 60_000,
+      token: 'busy',
+    })
+    await fs.rename(path.join(dir, file as string), path.join(dir, claim))
+    const again = await open({ watch: false })
+    setTimeout(() => void fs.rename(path.join(dir, claim), path.join(dir, file as string)), 60)
+    assert.equal(await again.remove(item?.id as QueueId), true)
+    assert.deepEqual(await files(dir), [])
+  }))
+
+test('a second store sees enqueues, removals and suspensions through the directory watch', () =>
+  withDir(async ({ open }) => {
+    const a = await open()
+    const b = await open()
+    const woke: string[] = []
+    b.onReady((d) => woke.push(d.domain))
+    const [item] = await a.enqueue(request({ rcpts: ['a@x.example'] }))
+    await waitFor(() => woke.length > 0, 'a wake-up for the enqueue')
+    assert.deepEqual(woke, ['x.example'])
+    assert.equal((await b.ready())[0]?.count, 1)
+    await a.suspend({ class: 'remote', domain: 'x.example' }, null)
+    await waitFor(async () => (await b.ready()).length === 0, 'the suspension')
+    assert.deepEqual(await b.ready(), [])
+    await a.suspend({ class: 'remote', domain: 'x.example' }, 0)
+    await waitFor(() => woke.length > 1, 'a wake-up for the resumption')
+    assert.deepEqual(woke, ['x.example', 'x.example'])
+    const [l] = await a.lease(remote('x.example'), 1, 60_000)
+    await a.complete(l as never, (item as QueueItem).rcpts.map(delivered))
+    await waitFor(async () => (await b.ready()).length === 0, 'the completion')
+    assert.deepEqual(await b.ready(), [])
+  }))
+
+test('two stores race for an item: one leases it, the other re-reads its name and follows later changes', () =>
+  withDir(async ({ open }) => {
+    const a = await open()
+    const b = await open()
+    const [item] = await a.enqueue(request({ rcpts: ['a@x.example'] }))
+    await waitFor(async () => (await b.ready()).length === 1, 'the enqueue in b')
+    const [la, lb] = await Promise.all([
+      a.lease(remote('x.example'), 1, 60_000),
+      b.lease(remote('x.example'), 1, 60_000),
+    ])
+    assert.equal(la.length + lb.length, 1)
+    const [winner, loser] = la.length ? [a, b] : [b, a]
+    const lease = (la[0] ?? lb[0]) as never
+    await waitFor(async () => (await loser.ready()).length === 0, 'the lease in the loser')
+    assert.deepEqual(await loser.lease(remote('x.example'), 1, 60_000), [])
+    // deferred by the winner: the loser sees it again, not yet due
+    await winner.defer(lease, Date.now() + 3_600_000, [deferred((item as QueueItem).rcpts[0] as never)])
+    await waitFor(async () => (await loser.ready())[0]?.count === 0, 'the deferral in the loser')
+    assert.ok(((await loser.ready())[0]?.nextAt as number) > Date.now())
+    // a new item for a suspended destination is indexed but not announced
+    const woke: string[] = []
+    loser.onReady((d) => woke.push(d.domain))
+    await winner.suspend({ class: 'remote', domain: 'y.example' }, null)
+    await winner.enqueue(request({ rcpts: ['b@y.example'] }))
+    await sleep(500)
+    assert.deepEqual(woke, [])
+    assert.equal((await loser.list({ domain: 'y.example' }, { limit: 10 })).items.length, 1)
+  }))
+
+test('without a watch, stale names are healed by rescans: lease, body and rescan interval', () =>
+  withDir(async ({ open }) => {
+    const a = await open({ watch: false, rescanMs: 0 })
+    const b = await open({ watch: false, rescanMs: 30 })
+    const [item] = await a.enqueue(request({ rcpts: ['a@x.example'], body: 'B' }))
+    await waitFor(async () => (await b.ready()).length > 0, 'a rescan of b')
+    const [lb] = await b.lease(remote('x.example'), 1, 60_000)
+    assert.ok(lb)
+    assert.deepEqual(await a.lease(remote('x.example'), 1, 60_000), [])
+    assert.equal(await readBody(await a.body(item?.id as QueueId)), 'B')
+    await b.complete(lb as never, (item as QueueItem).rcpts.map(delivered))
+    await assert.rejects(a.body(item?.id as QueueId), { code: 'QUEUE_NOT_FOUND' })
+    assert.equal(await a.get(item?.id as QueueId), null)
+  }))
+
+test('ids: the transaction id when it is file-name safe, else a fresh uuid', () =>
+  withDir(async ({ open }) => {
+    const store = await open({ fsync: false })
+    const req = (txn: string) => ({
+      ...request({ rcpts: ['a@x.example', 'b@y.example'] }),
+      origin: { session: null, txn: txn as never, remoteIp: null, auth: null },
+    })
+    const items = await store.enqueue(req('8E6D2D1A-1.1'))
+    assert.deepEqual(
+      items.map((i) => i.id),
+      ['8E6D2D1A-1.1.1', '8E6D2D1A-1.1.2'],
+    )
+    const dup = await store.enqueue(req('8E6D2D1A-1.1'))
+    assert.match(dup[0]?.id as string, /^[0-9A-F-]{36}\.1$/)
+    const unsafe = await store.enqueue(req('a_b/c.1'))
+    assert.match(unsafe[0]?.id as string, /^[0-9A-F-]{36}\.1$/)
+  }))
+
+test('bounce: one item per bounce reason in a domain; it survives a reopen and keys the lease', () =>
+  withDir(async ({ open }) => {
+    const store = await open({ fsync: false })
+    const to = (a: string, bounce?: string) => ({
+      address: a,
+      destination: { ...remote('x.example'), ...(bounce && { bounce }) },
+    })
+    const items = await store.enqueue(
+      request({ rcpts: [to('a@x.example'), to('b@x.example', 'k1'), to('c@x.example', 'k2')] }),
+    )
+    assert.deepEqual(
+      items.map((i) => [i.destination.bounce, i.rcpts.map((r) => r.address.address)]),
+      [
+        [undefined, ['a@x.example']],
+        ['k1', ['b@x.example']],
+        ['k2', ['c@x.example']],
+      ],
+    )
+    await store.close()
+    const again = await open({ fsync: false })
+    const leased = await again.lease({ ...remote('x.example'), bounce: 'k2' }, 10, 60_000)
+    assert.deepEqual(
+      leased.map((l) => l.item.rcpts[0]?.address.address),
+      ['c@x.example'],
+    )
+  }))
+
+test('large headers and bodies round-trip', () =>
+  withDir(async ({ open }) => {
+    const store = await open()
+    const notes = { big: 'n'.repeat(100_000) }
+    const body = 'b'.repeat(300_000)
+    const [item] = await store.enqueue(request({ rcpts: ['a@x.example'], notes, body }))
+    const [l] = await store.lease(remote('x.example'), 1, 60_000)
+    await store.defer(l as never, Date.now(), [deferred(item?.rcpts[0] as never)])
+    await store.close()
+    const again = await open()
+    assert.equal((await again.get(item?.id as QueueId))?.notes.big, notes.big)
+    assert.equal(await readBody(await again.body(item?.id as QueueId)), body)
+  }))
+
+test('listener failures are logged, not thrown', () =>
+  withDir(async ({ open, records }) => {
+    const store = await open({
+      onAttemptEnd: () => {
+        throw new Error('listener boom')
+      },
+    })
+    store.onReady(() => {
+      throw new Error('ready boom')
+    })
+    const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
+    const [l] = await store.lease(remote('x.example'), 1, 60_000)
+    await store.complete(l as never, (item as QueueItem).rcpts.map(delivered))
+    assert.ok(records.some((r) => r.msg === 'onReady listener failed'))
+    assert.ok(records.some((r) => r.msg === 'onAttemptEnd listener failed' && r.queue_id === item?.id))
+  }))
+
+test('an unusable directory fails open and every call; a closed store refuses calls', () =>
+  withDir(async ({ dir, open }) => {
+    const file = path.join(dir, 'not-a-dir')
+    await fs.writeFile(file, '')
+    const bad = createFsQueueStore({ dir: file })
+    await assert.rejects(bad.opened, { code: 'QUEUE_IO' })
+    await assert.rejects(bad.stats(), { code: 'QUEUE_IO' })
+    await bad.close()
+    const store = await open()
+    await store.close()
+    await store.close()
+    await assert.rejects(store.ready(), { code: 'QUEUE_IO' })
+  }))
+
+test('the conformance host serves its ops over a channel', async () =>
+  withDir(async ({ dir }) => {
+    const sent: { id?: number; ok?: boolean; result?: unknown; error?: string; event?: unknown; ready?: boolean }[] = []
+    let deliver: (m: never) => void = () => {}
+    const channel: HostChannel = {
+      send: (m) => sent.push(m as never),
+      on: (_e, l) => {
+        deliver = l
+      },
+    }
+    const store = await serveQueueHost(path.join(import.meta.dirname, 'fixtures', 'fs-host.ts'), dir, channel)
+    try {
+      assert.deepEqual(sent.shift(), { ready: true })
+      const call = async (id: number, op: string, ...args: unknown[]) => {
+        deliver({ id, op, args } as never)
+        await waitFor(() => sent.some((m) => m.id === id), `the reply to ${op}`, { timeoutMs: 30_000 })
+        return sent.find((m) => m.id === id)
+      }
+      const ids = (await call(1, 'enqueue', ['a@x.example'], 'body'))?.result as string[]
+      assert.equal(ids.length, 1)
+      const leased = (await call(2, 'lease', 'x.example', 1, 60_000))?.result as { token: string }[]
+      const l = leased[0]
+      assert.equal((await call(3, 'finish', l?.token, 'defer'))?.ok, true)
+      assert.deepEqual((await call(4, 'drain', 'x.example'))?.result, ids)
+      await call(6, 'enqueue', ['b@y.example'], 'body')
+      const second = (await call(7, 'lease', 'y.example', 1, 60_000))?.result as { token: string }[]
+      assert.equal((await call(8, 'finish', second[0]?.token, 'complete'))?.ok, true)
+      assert.equal((await call(5, 'nope'))?.ok, false)
+      await waitFor(() => sent.filter((m) => m.event).length >= 3, 'three events', { timeoutMs: 30_000 })
+      assert.deepEqual(
+        sent.filter((m) => m.event).map((m) => (m.event as { event: string }).event),
+        ['deferred', 'delivered', 'delivered'],
+      )
+    } finally {
+      await store.close()
+    }
+    const ops = hostOps(store)
+    assert.equal(typeof ops.drain, 'function')
+  }))
+
+const isRoot = process.getuid?.() === 0
+
+test(
+  'I/O failures surface as QUEUE_IO and leave the item as it was',
+  { skip: isRoot && 'root ignores permissions' },
+  () =>
+    withDir(async ({ dir, open, log }) => {
+      const store = await open()
+      const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
+      const id = item?.id as QueueId
+      const [l] = await store.lease(remote('x.example'), 1, 60_000)
+      const file = path.join(dir, (await files(dir))[0] as string)
+      // An unreadable file: the claim succeeds, the rewrite fails, the claim is undone and the lease still holds.
+      await fs.chmod(file, 0o000)
+      await assert.rejects(store.defer(l as never, Date.now(), [deferred(item?.rcpts[0] as never)]), {
+        code: 'QUEUE_IO',
+      })
+      await assert.rejects(store.body(id), { code: 'QUEUE_IO' })
+      const peer = await open({ watch: false })
+      assert.equal(await peer.get(id), null)
+      await fs.chmod(path.join(dir, (await files(dir))[0] as string), 0o644)
+      // A read-only directory: nothing can be claimed, written or renamed.
+      await fs.chmod(dir, 0o500)
+      try {
+        await assert.rejects(store.complete(l as never, (item as QueueItem).rcpts.map(delivered)), { code: 'QUEUE_IO' })
+        await assert.rejects(store.enqueue(request({ rcpts: ['b@x.example'] })), { code: 'QUEUE_IO' })
+        await assert.rejects(store.suspend({ class: 'remote', domain: 'x.example' }, null), { code: 'QUEUE_IO' })
+      } finally {
+        await fs.chmod(dir, 0o700)
+      }
+      await store.complete(l as never, (item as QueueItem).rcpts.map(delivered))
+      assert.deepEqual(
+        log.of(id).map((e) => e.event),
+        ['delivered'],
+      )
+    }),
+)
+
+test('a change by another process under a stale index: claims fail cleanly', () =>
+  withDir(async ({ dir, open }) => {
+    const store = await open({ watch: false, rescanMs: 0, onAttemptEnd: undefined })
+    const [a, b] = await Promise.all([
+      store.enqueue(request({ rcpts: ['a@x.example'] })),
+      store.enqueue(request({ rcpts: ['b@y.example'] })),
+    ])
+    const [la] = await store.lease(remote('x.example'), 1, 60_000)
+    const [lb] = await store.lease(remote('y.example'), 1, 60_000)
+    const takeOver = async (id: string) => {
+      const f = (await files(dir)).find((n) => n.includes(id)) as string
+      const p = parseName(f)
+      const to = formatNative({
+        ...(p?.kind === 'native' ? p.name : ({} as never)),
+        state: 'R',
+        expires: 0,
+        token: '-',
+      })
+      await fs.rename(path.join(dir, f), path.join(dir, to))
+    }
+    await takeOver(a?.[0]?.id as string)
+    await assert.rejects(store.release(la as never), { code: 'QUEUE_LEASE_LOST' })
+    await takeOver(b?.[0]?.id as string)
+    await assert.rejects(store.complete(lb as never, []), { code: 'QUEUE_LEASE_LOST' })
+    const [c] = await store.enqueue(request({ rcpts: ['c@z.example'] }))
+    await takeOver(c?.id as string)
+    const f = (await files(dir)).find((n) => n.includes(c?.id as string)) as string
+    await fs.rename(path.join(dir, f), path.join(dir, f.replace('_R_', '_Q_')))
+    assert.equal(await store.remove(c?.id as QueueId), false)
+    // The failed claims scheduled rescans; the index catches up.
+    const domains = async () =>
+      (await store.ready())
+        .map((r) => r.destination.domain)
+        .sort()
+        .join()
+    await waitFor(async () => (await domains()) === 'x.example,y.example', 'the rescans')
+    assert.equal(await domains(), 'x.example,y.example')
+  }))
+
+test('a burst of foreign changes is refreshed by one scan; unreadable suspensions and scan failures are logged', () =>
+  withDir(async ({ dir, open, records }) => {
+    await fs.writeFile(path.join(dir, '.suspended.json'), '{not json')
+    const a = await open()
+    const b = await open({ rescanMs: 20 })
+    assert.ok(records.some((r) => r.msg.startsWith('unreadable .suspended.json')))
+    await Promise.all(Array.from({ length: 80 }, (_, i) => a.enqueue(request({ rcpts: [`r${i}@x.example`] }))))
+    await waitFor(async () => (await b.ready())[0]?.count === 80, '80 items in b')
+    assert.equal((await b.ready())[0]?.count, 80)
+    await fs.rm(dir, { recursive: true, force: true })
+    await waitFor(() => records.some((r) => r.msg === 'queue scan failed'), 'a failed scan')
+    assert.ok(records.some((r) => r.msg === 'queue scan failed'))
+    await fs.mkdir(dir)
+  }))
+
+test('close() before the directory is indexed leaves no watcher or rescan timer', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'haraka-v4-queue-fs-'))
+  const store = createFsQueueStore({ dir, rescanMs: 50 })
+  await store.close()
+  const handles = (process as unknown as { _getActiveHandles(): object[] })._getActiveHandles()
+  assert.ok(!handles.some((h) => h.constructor.name === 'FSWatcher'))
+  await fs.rm(dir, { recursive: true, force: true })
+})
+
+test('Heap: smallest first, in any push order', () => {
+  const h = new Heap<number>((a, b) => a < b)
+  for (const n of [5, 1, 4, 2, 3, 1]) h.push(n)
+  assert.equal(h.peek(), 1)
+  const out: number[] = []
+  while (h.size) out.push(h.pop() as number)
+  assert.deepEqual(out, [1, 1, 2, 3, 4, 5])
+  assert.equal(h.pop(), undefined)
+  h.push(7)
+  h.clear()
+  assert.equal(h.size, 0)
+})
+
+test('a lease smaller than the backlog takes the highest priority, then the oldest', () =>
+  withDir(async ({ open }) => {
+    const store = await open()
+    const ids: string[] = []
+    for (const priority of [0, 3, 0, 9, 3]) {
+      const [item] = await store.enqueue(request({ rcpts: [`r${ids.length}@x.example`], priority }))
+      ids.push(item?.id as string)
+    }
+    const leases = await store.lease(remote('x.example'), 3, 60_000)
+    assert.deepEqual(
+      leases.map((l) => l.item.id),
+      [ids[3], ids[1], ids[4]],
+    )
+    assert.equal((await store.ready())[0]?.count, 2)
+  }))
+
+test('the lease index rebuilds when re-indexed entries pile up stale slots', () =>
+  withDir(async ({ open }) => {
+    const store = await open()
+    const [item] = await store.enqueue(request({ rcpts: ['r@x.example'] }))
+    const id = item?.id as QueueId
+    // each defer leaves a slot behind in the not-yet-due heap once retryNow makes the item due again
+    for (let i = 0; i < 70; i++) {
+      const [lease] = await store.lease(remote('x.example'), 1, 60_000)
+      assert.equal(lease?.item.id, id)
+      await store.defer(lease as never, Date.now() + 3_600_000, [deferred(lease?.item.rcpts[0] as never)])
+      assert.equal(await store.retryNow({}), 1)
+    }
+    assert.equal((await store.lease(remote('x.example'), 5, 60_000)).length, 1)
+  }))
+
+test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns a peer enqueue by the watch', () =>
+  withDir(async ({ dir, open }) => {
+    const a = await open({ partition: { index: 0, count: 2 } })
+    const b = await open({ partition: { index: 1, count: 2 } })
+    const woke = { a: 0, b: 0 }
+    a.onReady(() => woke.a++)
+    b.onReady(() => woke.b++)
+    const items: QueueItem[] = []
+    for (let i = 0; i < 24; i++) items.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
+    const owner = (id: QueueId) => partitionOf(id, 2)
+    const mine = { a: items.filter((i) => owner(i.id) === 0), b: items.filter((i) => owner(i.id) === 1) }
+    assert.ok(mine.a.length > 0 && mine.b.length > 0)
+    await waitFor(async () => (await b.ready())[0]?.count === mine.b.length, "b's share of the items")
+    assert.equal((await a.ready())[0]?.count, mine.a.length)
+    assert.equal((await b.ready())[0]?.count, mine.b.length)
+    assert.ok(woke.a > 0 && woke.b > 0)
+    const la = await a.lease(remote('x.example'), 100, 60_000)
+    const lb = await b.lease(remote('x.example'), 100, 60_000)
+    assert.deepEqual(la.map((l) => l.item.id).sort(), mine.a.map((i) => i.id).sort())
+    assert.deepEqual(lb.map((l) => l.item.id).sort(), mine.b.map((i) => i.id).sort())
+    // no other store leases a partition's items: leases stay in memory, the files keep their ready names
+    assert.ok((await files(dir)).every((f) => parseName(f)?.kind !== 'native' || f.includes('_R_')))
+    for (const l of lb) await b.complete(l, l.item.rcpts.map(delivered))
+    // admin calls see the whole directory, whichever store answers
+    assert.equal((await a.stats()).items, mine.a.length)
+    const other = mine.a[0] as QueueItem
+    assert.equal((await b.get(other.id))?.id, other.id)
+    assert.equal((await b.list({}, { limit: 100 })).items.length, mine.a.length)
+    assert.equal(await b.remove(other.id), true)
+    // its owner learns of the removal through the watch
+    await waitFor(async () => (await a.get(other.id)) === null, 'the removal in a')
+    assert.equal(await a.get(other.id), null)
+  }))
+
+test('a watching store does not re-read the files it wrote or removed itself, exclusive or not', () =>
+  withDir(async ({ dir, open }) => {
+    const stat = fs.stat
+    let reads = 0
+    fs.stat = ((p: Parameters<typeof stat>[0], ...rest: unknown[]) => {
+      if (String(p).startsWith(dir)) reads++
+      return (stat as (...a: unknown[]) => unknown)(p, ...rest)
+    }) as typeof stat
+    try {
+      for (const exclusive of [true, false]) {
+        const store = await open({ exclusive, watch: true })
+        reads = 0
+        const domain = `own-${exclusive}.example`
+        for (let i = 0; i < 10; i++) await store.enqueue(request({ rcpts: [`a${i}@${domain}`], body: 'b' }))
+        const leases = await store.lease(remote(domain), 10, 60_000)
+        for (const l of leases) await store.complete(l, l.item.rcpts.map(delivered))
+        await sleep(100)
+        assert.equal(reads, 0, `exclusive=${exclusive}`)
+        await store.close()
+      }
+    } finally {
+      fs.stat = stat
+    }
+  }))
+
+test('exclusive store handles small, empty, and large (>64 KiB) bodies and closes directory fsync handle cleanly', () =>
+  withDir(async ({ dir, open }) => {
+    const store = await open({ exclusive: true, fsync: true, watch: false })
+    const large = 'A'.repeat(70 * 1024)
+    const [smallItem] = await store.enqueue(request({ rcpts: ['a@x.example'], body: 'small body' }))
+    const [emptyItem] = await store.enqueue(request({ rcpts: ['b@x.example'], body: '' }))
+    const [largeItem] = await store.enqueue(request({ rcpts: ['c@x.example'], body: large }))
+    assert.equal(await readBody(await store.body((smallItem as QueueItem).id)), 'small body')
+    assert.equal(await readBody(await store.body((emptyItem as QueueItem).id)), '')
+    assert.equal(await readBody(await store.body((largeItem as QueueItem).id)), large)
+    // Short read when file is truncated after indexing terminates cleanly without looping
+    const smallFile = (await files(dir)).find((f) => f.includes((smallItem as QueueItem).id)) as string
+    const st = await fs.stat(path.join(dir, smallFile))
+    await fs.truncate(path.join(dir, smallFile), st.size - 5)
+    assert.equal(await readBody(await store.body((smallItem as QueueItem).id)), 'small')
+    const leases = await store.lease(remote('x.example'), 10, 60_000)
+    assert.equal(leases.length, 3)
+    for (const l of leases) await store.complete(l, l.item.rcpts.map(delivered))
+    assert.equal((await store.stats()).items, 0)
+    // Also exercise fsync=false without onAttemptEnd
+    const noSync = createFsQueueStore({ dir, exclusive: true, fsync: false, watch: false })
+    try {
+      await noSync.enqueue(request({ rcpts: ['d@x.example'], body: 'fast' }))
+      const [lease] = await noSync.lease(remote('x.example'), 1, 60_000)
+      await noSync.complete(lease as never, (lease?.item.rcpts ?? []).map(delivered))
+    } finally {
+      await noSync.close()
+    }
+  }))

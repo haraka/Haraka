@@ -28,9 +28,9 @@ import type {
   RecipientOutcome,
   TlsAttempt,
   TlsPolicy,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import { headerValue, readHeaderBlock, stripHeader, tlsRequiredNo } from './headers.ts'
-import { messageIdOf, watchMessageId } from '@haraka/queue'
+import { messageIdOf, watchMessageId } from 'haraka/queue'
 import { type BounceRule, classifyReply, shippedBounceRules } from './bounce.ts'
 import { planRetry, retryClass } from './classify.ts'
 import { WeightedRotation } from './egress.ts'
@@ -40,7 +40,7 @@ import type { DsnAction } from './dsn.ts'
 import { type DsnSubject, notifies, type PrepareGenerated, queueDsn } from './dsn-queue.ts'
 import type { StsResolver } from './mta-sts.ts'
 import { resolveMx, type RouteFailure } from './mx.ts'
-import type { UnverifiedPolicy } from '@haraka/queue'
+import type { UnverifiedPolicy } from 'haraka/queue'
 import { basePolicy, filterMx, raiseTls, type TlsSettings } from './tls-policy.ts'
 import type { TlsReportCollector } from './tls-rpt.ts'
 import type { Site } from './site.ts'

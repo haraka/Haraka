@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { createSqliteDriver } from '@haraka/store-sqlite'
 import type { HostModule } from './crash-kit.ts'
 

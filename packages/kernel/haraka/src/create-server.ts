@@ -47,7 +47,7 @@ import {
   registry as legacyRegistry,
   renameV3Plugins,
 } from '#v3'
-import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '@haraka/queue'
+import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '#queue'
 import {
   auth as authExtension,
   chunking,
@@ -181,7 +181,7 @@ async function s3Bodies(c: QueueConfig['bodies']): Promise<BlobStore> {
       'CONFIG_INVALID',
       'queue.ini [bodies] store = s3 needs endpoint, bucket, access_key_id and secret_access_key',
     )
-  const { createS3BlobStore } = await import('@haraka/blob-s3')
+  const { createS3BlobStore } = await import('#blob-s3')
   return createS3BlobStore({
     endpoint: c.endpoint,
     bucket: c.bucket,
@@ -295,7 +295,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     if (queue === undefined && main.store !== 'fs' && dir !== null && firstProcess())
       await warnLeftInFileQueue(main.store, path.resolve(base, dir), boot)
     if (queue === undefined && main.store === 'sqlite') {
-      const { createSqliteQueueStore } = await import('@haraka/queue-sqlite')
+      const { createSqliteQueueStore } = await import('#queue-sqlite')
       const store: QueueStore = createSqliteQueueStore({
         dir: path.resolve(base, queueCfg.sqlite.dir),
         log,

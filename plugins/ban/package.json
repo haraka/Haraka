@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/redis": "*",
     "haraka": "*"
   },
   "devDependencies": {

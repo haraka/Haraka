@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import { definePluginFor } from 'haraka/core'
-import type { DeliveryCtx, OutboundHooks, OutboundTransport, QueueItem } from '@haraka/queue'
+import type { DeliveryCtx, OutboundHooks, OutboundTransport, QueueItem } from 'haraka/queue'
 import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
 import { waitFor } from '@haraka/testing'
 import { enqueue, harness } from './support/harness.ts'

@@ -17,7 +17,7 @@ import {
   SieveMessage,
   vacationReply,
 } from '../src/index.ts'
-import { srsForward, srsLookup, srsReverse } from '@haraka/queue'
+import { srsForward, srsLookup, srsReverse } from 'haraka/queue'
 import { toAddress } from '../src/forward.ts'
 import { quotedPrintable, textEntity, vacationRefusal } from '../src/vacation.ts'
 

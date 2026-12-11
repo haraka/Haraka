@@ -18,7 +18,7 @@ import type {
 import { createServiceRef } from 'haraka/core'
 import type { AddressResolution, Principal } from '@haraka/auth'
 import type { MessageIndex } from '@haraka/message-index'
-import type { MessageSource, QueueItem, RefusalRequest } from '@haraka/queue'
+import type { MessageSource, QueueItem, RefusalRequest } from 'haraka/queue'
 import type { Flag, MailboxInfo } from '@haraka/store'
 
 /**

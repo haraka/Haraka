@@ -8,7 +8,7 @@ import {
   type QueueGroupBy,
   type QueueStore,
   type SuspendTarget,
-} from '@haraka/queue'
+} from '#queue'
 import type { AdminRoute } from './server.ts'
 
 /** What the queue routes need from the admin core (`AdminCore`). */

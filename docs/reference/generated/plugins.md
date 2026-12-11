@@ -15,8 +15,8 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`dmarc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dmarc.ini` | RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains) |
 | [`fbl`](../../../packages/services/suppression/README.md) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
 | [`auth_results`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
-| [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `@haraka/queue`) |
-| [`junk_classify`](../../../packages/services/deliver/README.md) | plugin | suite | `deliver_classify` |  | files a message `@haraka/queue`'s `junkNote` marks in the note's mailbox |
+| [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
+| [`junk_classify`](../../../packages/services/deliver/README.md) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
 | [`imip`](../../../packages/protocols/dav/README.md) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
 | [`rspamd_learn`](../../../packages/kernel/suite/README.md) | plugin | suite | `message_moved` | `rspamd.ini` | a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`@haraka/rspamd` `learn`) |
 | [`rspamd`](../../../plugins/rspamd/README.md) | check | mta | `data_post` | `rspamd.ini` | POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender, recipients, queue ID, authenticated user) |
@@ -69,16 +69,11 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/shaping-cluster`](../../../packages/services/shaping-cluster/README.md) | mta | Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey |
 | [`@haraka/suppression`](../../../packages/services/suppression/README.md) | mta | Per-tenant suppression lists: hard bounces, ARF feedback-loop complaints, RFC 8058 one-click unsubscribes |
 | [`@haraka/webmail`](../../../packages/services/webmail/README.md) | suite | JMAP webmail single-page app and the service that serves it |
-| [`@haraka/blob-fs`](../../../packages/storage/blob-fs/README.md) | mta | BlobStore driver: content-addressed files in sharded directories |
 | [`@haraka/blob-pack`](../../../packages/storage/blob-pack/README.md) | suite | BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite |
-| [`@haraka/blob-s3`](../../../packages/storage/blob-s3/README.md) | mta | BlobStore driver: S3-compatible object storage over fetch with a built-in SigV4 signer |
 | [`@haraka/groupware`](../../../packages/storage/groupware/README.md) | suite | Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |
 | [`@haraka/notify`](../../../packages/storage/notify/README.md) | suite | Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub |
 | [`@haraka/postgres`](../../../packages/storage/postgres/README.md) | library | PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory |
-| [`@haraka/queue-sqlite`](../../../packages/storage/queue-sqlite/README.md) | mta | QueueStore on node:sqlite: queue entries in one WAL file, bodies in a blob store |
-| [`@haraka/queue`](../../../packages/storage/queue/README.md) | mta | Queue store interface and the filesystem store |
-| [`@haraka/redis`](../../../packages/storage/redis/README.md) | mta | A small Redis and Valkey client: RESP2, commands with replies |
 | [`@haraka/search-fts5`](../../../packages/storage/search-fts5/README.md) | suite | SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process |
 | [`@haraka/store-sqlite`](../../../packages/storage/store-sqlite/README.md) | suite | MailStoreDriver on node:sqlite: one file per account, store processes, group commit |
 | [`@haraka/store`](../../../packages/storage/store/README.md) | suite | AccountStore and the four driver interfaces: mail store, blob store, search index, notifier |

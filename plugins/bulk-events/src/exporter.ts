@@ -10,7 +10,7 @@ import {
   type Metrics,
 } from 'haraka/core'
 import type { DsnChannels, RecipientsEnded } from '@haraka/outbound'
-import type { LocalRecipientsEnded, QueueChannels } from '@haraka/queue'
+import type { LocalRecipientsEnded, QueueChannels } from 'haraka/queue'
 import type { FblChannels } from '@haraka/suppression'
 import { dsnEvents, type EndedType, endedEvents, fblEvents, localEvents, queuedEvents } from './schema.ts'
 import { EventWal } from './wal.ts'

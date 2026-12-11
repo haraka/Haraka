@@ -1,5 +1,5 @@
 import type { Cancellable, DnsResolver, MxRecord } from 'haraka/core'
-import type { Destination } from '@haraka/queue'
+import type { Destination } from 'haraka/queue'
 import { addressLiteral } from './mx.ts'
 import { type DomainRule, type Policy, type Shaping, siteForMx } from './shaping.ts'
 

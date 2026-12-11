@@ -28,7 +28,6 @@
     "@haraka/auth": "*",
     "@haraka/imap": "*",
     "@haraka/message-index": "*",
-    "@haraka/queue": "*",
     "@haraka/smtp": "*",
     "@haraka/store": "*",
     "haraka": "*"

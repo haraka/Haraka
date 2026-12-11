@@ -1,4 +1,4 @@
-import { createS3BlobStore, type S3BlobStoreOptions } from '@haraka/blob-s3'
+import { createS3BlobStore, type S3BlobStoreOptions } from 'haraka/blob-s3'
 import type { QueueHostModule } from '../../../../../../conformance/server/queue/host.ts'
 import { createPostgresQueueStore } from '../../../src/queue/index.ts'
 

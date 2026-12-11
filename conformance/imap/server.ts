@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { AccountId } from 'haraka/core'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { createImapHandler } from '@haraka/imap'
 import { messageIndexer } from '@haraka/message-index'
 import {

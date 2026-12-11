@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { createS3Client } from '@haraka/blob-s3'
+import { createS3Client } from 'haraka/blob-s3'
 import type { ConfigLoader } from '@haraka/config/schema'
 import { schema } from '@haraka/config/schema'
 import type { Infer } from '@haraka/config/schema'

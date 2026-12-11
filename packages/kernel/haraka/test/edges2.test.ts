@@ -145,7 +145,7 @@ describe('more session edges', () => {
 
 describe('SRS bounces', () => {
   it('a bounce to a rewritten sender goes back to the original sender; a forged one is refused', async () => {
-    const { srsForward } = await import('@haraka/queue')
+    const { srsForward } = await import('#queue')
     const { memoryQueue } = await import('./support.ts')
     const queue = memoryQueue()
     const s = await start({ deliver: { srs: { secret: 'srs-test-secret' } } }, { queue })

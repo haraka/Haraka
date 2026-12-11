@@ -3,7 +3,7 @@ import cluster from 'node:cluster'
 import { randomBytes } from 'node:crypto'
 import type { Logger } from '#core'
 import { MemoryShapingCoordinator, type ShapingBackend, shapingHub } from '@haraka/outbound'
-import { isQueueHint, type QueueHintTarget } from '@haraka/queue'
+import { isQueueHint, type QueueHintTarget } from '#queue'
 import { REUSEPORT_ENV } from '#wire'
 import { mergeSnapshots, type MetricsSnapshot, type Registry, renderSnapshot } from './metrics.ts'
 

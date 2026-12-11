@@ -25,7 +25,6 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/redis": "*",
     "@haraka/store": "*",
     "haraka": "*"
   },

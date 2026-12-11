@@ -3,7 +3,7 @@ import type net from 'node:net'
 import tls from 'node:tls'
 import type { Cancellable, Clock, DnsResolver, KeyValueStore } from 'haraka/core'
 import { publicOnly } from 'haraka/core/public-net'
-import type { TlsFailureType } from '@haraka/queue'
+import type { TlsFailureType } from 'haraka/queue'
 
 /** RFC 8461 §3.2. `mx` patterns are lower-case; `*.` matches exactly one leftmost label. */
 export interface StsPolicy {

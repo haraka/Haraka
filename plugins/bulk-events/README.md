@@ -113,8 +113,8 @@ One JSON object per recipient and event; `v` changes only when a field is rename
 
 ## Depends on / used by
 
-- Depends on: `haraka/core` (`EventSink`, public-net), `@haraka/queue`, `@haraka/outbound` and `@haraka/suppression` (channel types),
-  `@haraka/blob-s3` (the S3 client), `@haraka/config`.
+- Depends on: `haraka/core` (`EventSink`, public-net), `haraka/queue`, `@haraka/outbound` and `@haraka/suppression` (channel types),
+  `haraka/blob-s3` (the S3 client), `@haraka/config`.
 - Used by: `haraka-suite` (`bulk-events` service).
 
 ## Tests

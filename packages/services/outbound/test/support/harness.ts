@@ -1,5 +1,5 @@
 import type { AnyPluginDefinition, DnsResolver, EsmtpParams, HookTable, TraceId } from 'haraka/core'
-import type { Destination, OutboundHooks, OutboundTransport, QueueItem, QueueStore } from '@haraka/queue'
+import type { Destination, OutboundHooks, OutboundTransport, QueueItem, QueueStore } from 'haraka/queue'
 import { createTestKernel } from '@haraka/testing'
 import { memoryQueue } from '../../../../../conformance/outbound/memory-queue.ts'
 import { testCerts } from '../../../../../conformance/outbound/sink.ts'

@@ -1,6 +1,6 @@
 import diagnostics_channel from 'node:diagnostics_channel'
-import type { LocalRecipientsEnded } from '@haraka/queue'
-import { readMessageId } from '@haraka/queue'
+import type { LocalRecipientsEnded } from 'haraka/queue'
+import { readMessageId } from 'haraka/queue'
 
 const channel = diagnostics_channel.channel('haraka:delivery:local')
 

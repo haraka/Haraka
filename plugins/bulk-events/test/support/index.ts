@@ -10,7 +10,7 @@ import {
   type QueueId,
   type TraceId,
 } from 'haraka/core'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 
 export const address = (a: string): Address => {
   const at = a.lastIndexOf('@')

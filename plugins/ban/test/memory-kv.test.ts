@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { createRespParser } from '@haraka/redis'
+import { createRespParser } from 'haraka/redis'
 import { systemClock } from '../src/clock.ts'
 import { createMemoryKv } from '../src/memory-kv.ts'
 import { fakeClock } from './support.ts'

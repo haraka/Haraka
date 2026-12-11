@@ -110,7 +110,7 @@
       "name": "junk",
       "package": "@haraka/mailauth",
       "path": "plugins/mailauth",
-      "description": "rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `@haraka/queue`)",
+      "description": "rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`)",
       "kind": "native",
       "type": "policy",
       "scope": "mta",
@@ -125,7 +125,7 @@
       "name": "junk_classify",
       "package": "@haraka/deliver",
       "path": "packages/services/deliver",
-      "description": "files a message `@haraka/queue`'s `junkNote` marks in the note's mailbox",
+      "description": "files a message `haraka/queue`'s `junkNote` marks in the note's mailbox",
       "kind": "native",
       "type": "plugin",
       "scope": "suite",
@@ -612,22 +612,10 @@
       "scope": "suite"
     },
     {
-      "name": "@haraka/blob-fs",
-      "path": "packages/storage/blob-fs",
-      "description": "BlobStore driver: content-addressed files in sharded directories",
-      "scope": "mta"
-    },
-    {
       "name": "@haraka/blob-pack",
       "path": "packages/storage/blob-pack",
       "description": "BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite",
       "scope": "suite"
-    },
-    {
-      "name": "@haraka/blob-s3",
-      "path": "packages/storage/blob-s3",
-      "description": "BlobStore driver: S3-compatible object storage over fetch with a built-in SigV4 signer",
-      "scope": "mta"
     },
     {
       "name": "@haraka/groupware",
@@ -652,24 +640,6 @@
       "path": "packages/storage/postgres",
       "description": "PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory",
       "scope": "library"
-    },
-    {
-      "name": "@haraka/queue-sqlite",
-      "path": "packages/storage/queue-sqlite",
-      "description": "QueueStore on node:sqlite: queue entries in one WAL file, bodies in a blob store",
-      "scope": "mta"
-    },
-    {
-      "name": "@haraka/queue",
-      "path": "packages/storage/queue",
-      "description": "Queue store interface and the filesystem store",
-      "scope": "mta"
-    },
-    {
-      "name": "@haraka/redis",
-      "path": "packages/storage/redis",
-      "description": "A small Redis and Valkey client: RESP2, commands with replies",
-      "scope": "mta"
     },
     {
       "name": "@haraka/search-fts5",

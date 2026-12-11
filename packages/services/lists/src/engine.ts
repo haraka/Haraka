@@ -12,7 +12,7 @@ import type {
 } from 'haraka/core'
 import type { DirectoryBackend, Principal } from '@haraka/auth'
 import type { ListDelivery, MailingLists, RecipientOutcome } from '@haraka/deliver'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 import { messageIds } from '@haraka/message-index'
 import { archiveSegment, archiveUrl } from './archive-url.ts'
 import { hardBounce } from './bounce.ts'

@@ -11,7 +11,7 @@ import {
   mxHosts,
   toShape,
 } from '#v3'
-import type { Destination, MxHost } from '@haraka/queue'
+import type { Destination, MxHost } from '#queue'
 import * as constants from '@haraka/constants'
 
 const { cont, ok, deny, denysoft, delay, denydisconnect, denysoftdisconnect } = constants

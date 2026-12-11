@@ -12,4 +12,9 @@ done <<'EOF'
 @haraka/core haraka
 @haraka/wire haraka
 @haraka/legacy haraka
+@haraka/queue haraka
+@haraka/queue-sqlite haraka
+@haraka/blob-fs haraka
+@haraka/blob-s3 haraka
+@haraka/redis haraka
 EOF

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
 import { basePolicy, readHeaderBlock, tlsRequiredNo } from '../src/index.ts'
 import { waitFor } from '@haraka/testing'

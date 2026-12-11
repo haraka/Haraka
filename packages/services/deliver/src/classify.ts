@@ -1,5 +1,5 @@
 import type { JsonValue } from 'haraka/core'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from 'haraka/queue'
 
 type Notes = QueueItem['notes']
 

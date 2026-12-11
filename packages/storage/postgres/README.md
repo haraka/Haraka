@@ -8,15 +8,15 @@ or haraka-suite (`npm install -g haraka @haraka/postgres`): it uses their instal
 
 ## Queue store
 
-A `QueueStore` for `@haraka/queue` on PostgreSQL or YugabyteDB: the queue entries in tables, the message bodies in a
+A `QueueStore` for `haraka/queue` on PostgreSQL or YugabyteDB: the queue entries in tables, the message bodies in a
 blob store. Nothing per item stays in worker memory. Several Haraka hosts can share one queue, so a dead node's mail
 keeps moving. The server uses it when `queue.ini [main] store = postgres`; the file queue stays the default.
 
 ### What it does
 
 - The database holds only the queue entries: envelope, per-recipient state and last reply, destination, next attempt
-  time, lease. The bodies go to `@haraka/blob-fs` in `<dir>/bodies`, or to any `BlobStore` passed as `blobs`
-  (`@haraka/blob-s3` for a shared queue, below).
+  time, lease. The bodies go to `haraka/blob-fs` in `<dir>/bodies`, or to any `BlobStore` passed as `blobs`
+  (`haraka/blob-s3` for a shared queue, below).
 - A claim is one statement: it locks the destination's first ready items with `FOR UPDATE SKIP LOCKED` in lease order
   (priority, then age) and inserts their `leases` rows. Every process of every host leases from every destination
   without partitioning and without waiting on another's claim. Writers run Read Committed and lock an item row before
@@ -46,8 +46,8 @@ processes and hosts are found by:
 change feed on `items` sees in `dest_id`), its `destKey`, or `'*'` for everything due. A wrong or late hint costs a
 query; missing hints cost only latency.
 
-A plugin gets the store from the service registry (`queueStoreRef` from `@haraka/queue`). Under a
-supervisor (`smtp.ini nodes > 0`) each worker has its own store: `hintQueue(store, target)` (`@haraka/queue`) sends the hint to the
+A plugin gets the store from the service registry (`queueStoreRef` from `haraka/queue`). Under a
+supervisor (`smtp.ini nodes > 0`) each worker has its own store: `hintQueue(store, target)` (`haraka/queue`) sends the hint to the
 supervisor, which passes it to every worker (the IPC message is `QUEUE_HINT`); in a single process it calls
 `store.hint` directly. One worker (say `server.worker === 1`) should run the feed, so the install reads it once.
 
@@ -110,7 +110,7 @@ sync (NTP), and keep the lease time (outbound `lease`) well above the skew.
   `url`, `pool` (`pg.Pool` settings such as `max`), `schema`, `dir`, `blobs`, `shared`, `sharedBodies`, `clock`, `log`,
   `fsync` (default true), `onAttemptEnd`.
 - `destKey(destination)`, `migrateQueueSchema(client, schema)`, `MIGRATIONS`, `SCHEMA_VERSION`.
-- `hintQueue` and `QUEUE_HINT` are `@haraka/queue`'s.
+- `hintQueue` and `QUEUE_HINT` are `haraka/queue`'s.
 
 ### Configuration
 
@@ -124,7 +124,7 @@ sync (NTP), and keep the lease time (outbound `lease`) well above the skew.
 | `[postgres] schema`                                                                                   | `haraka_queue`   | the schema of the tables                                            |
 | `[postgres] pool`                                                                                     | `10`             | connections per process                                             |
 | `[postgres] shared`                                                                                   | `false`          | several hosts lease from this queue (below)                         |
-| `[bodies] store`                                                                                      | `fs`             | `fs`: `@haraka/blob-fs` in `dir`; `s3`: `@haraka/blob-s3`           |
+| `[bodies] store`                                                                                      | `fs`             | `fs`: `haraka/blob-fs` in `dir`; `s3`: `haraka/blob-s3`           |
 | `[bodies] dir`                                                                                        | `queue-postgres` | the directory of `bodies/`, relative to the install root            |
 | `[bodies] shared`                                                                                     | `false`          | `dir` is a filesystem every host mounts (NFS, EFS)                  |
 | `[bodies] endpoint`, `bucket`, `region`, `prefix`, `access_key_id`, `secret_access_key`, `path_style` |                  | the S3 bucket (`path_style = true` for most servers other than AWS) |
@@ -147,12 +147,12 @@ whose transaction committed always resolves: a failure after the commit (the wak
 
 ### Standards
 
-None of its own; the delivery semantics are `@haraka/queue`'s.
+None of its own; the delivery semantics are `haraka/queue`'s.
 
 ### Depends on / used by
 
-- Depends on: `haraka/core` (the `BlobStore` type), `@haraka/queue`, `@haraka/blob-fs`, `pg`.
-- Used by: `haraka` (`queue.ini [main] store = postgres`, with `@haraka/blob-s3` for `[bodies] store = s3`).
+- Depends on: `haraka/core` (the `BlobStore` type), `haraka/queue`, `haraka/blob-fs`, `pg`.
+- Used by: `haraka` (`queue.ini [main] store = postgres`, with `haraka/blob-s3` for `[bodies] store = s3`).
 
 ### Tests
 

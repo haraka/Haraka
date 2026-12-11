@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { TenantId } from 'haraka/core'
-import type { QueueStore } from '@haraka/queue'
+import type { QueueStore } from 'haraka/queue'
 import { assertLogIds } from '../../../tools/log-ids/index.ts'
 import { type Harness, harness, SETTINGS, structured, TOKEN_A, TOKEN_B } from './support.ts'
 

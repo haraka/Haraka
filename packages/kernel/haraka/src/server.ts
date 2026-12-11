@@ -18,7 +18,7 @@ import type {
 import { createExtensionPoint, createServiceRef } from '#core'
 import type { LibraryConfig, ReloadResult } from '@haraka/config/schema'
 import type { SendAs } from '#core/submission'
-import type { QueueStore } from '@haraka/queue'
+import type { QueueStore } from '#queue'
 import type { RunningListener } from '#wire'
 import type { HarakaExtension } from './extension.ts'
 import type { HttpClient } from './service.ts'

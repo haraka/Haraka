@@ -11,7 +11,7 @@ import {
   type UsersDirectory,
 } from '@haraka/jmap'
 import { messageIndexer } from '@haraka/message-index'
-import type { EnqueueRequest, QueueItem, QueueStore } from '@haraka/queue'
+import type { EnqueueRequest, QueueItem, QueueStore } from 'haraka/queue'
 import {
   type AccountStore,
   createGroupwareService,

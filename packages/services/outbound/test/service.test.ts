@@ -16,7 +16,7 @@ import {
 } from 'haraka/core'
 import { inAddressList } from 'haraka/core/public-net'
 import { createConfigLoader, schema } from '@haraka/config/schema'
-import { type OutboundHooks, queueStoreRef } from '@haraka/queue'
+import { type OutboundHooks, queueStoreRef } from 'haraka/queue'
 import type { ServiceContext } from 'haraka'
 import { type Zone, zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { memoryQueue } from '../../../../conformance/outbound/memory-queue.ts'

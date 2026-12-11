@@ -1,5 +1,5 @@
 import type { Session, Transaction as V4Transaction, Address } from '#core'
-import type { QueueItem } from '@haraka/queue'
+import type { QueueItem } from '#queue'
 
 /**
  * Address shape per plugin (02 §5.4). `modern`: `@haraka/email-address` (`.address` a string). `rfc2821`:

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
-import { SENDER_AUTH_NOTE, type SenderAuth } from '@haraka/queue'
+import { SENDER_AUTH_NOTE, type SenderAuth } from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { enqueue, harness } from './support/harness.ts'
 

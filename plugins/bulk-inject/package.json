@@ -27,7 +27,6 @@
   "dependencies": {
     "@haraka/config": "^2.2.0",
     "@haraka/email-address": "3.1.7",
-    "@haraka/queue": "*",
     "haraka": "*"
   },
   "devDependencies": {

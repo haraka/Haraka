@@ -1,5 +1,5 @@
 import { domainTableRef, definePluginFor, type MessageBody, type StandardSchemaV1 } from 'haraka/core'
-import { type OutboundHooks, queueStoreRef } from '@haraka/queue'
+import { type OutboundHooks, queueStoreRef } from 'haraka/queue'
 import type { SmtpHooks } from '@haraka/smtp'
 
 export interface LmtpTarget {

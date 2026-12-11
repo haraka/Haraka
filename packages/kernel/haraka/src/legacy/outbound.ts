@@ -15,7 +15,7 @@ import {
 } from '#core'
 import { logger, type outbound } from '#v3'
 import type { GeneratedMessage, PrepareGenerated } from '@haraka/outbound'
-import type { QueueStore } from '@haraka/queue'
+import type { QueueStore } from '#queue'
 import HarakaResults from '@haraka/results'
 import type { HarakaHooks } from '../hooks.ts'
 import { jsonNotes } from '../queue-default.ts'

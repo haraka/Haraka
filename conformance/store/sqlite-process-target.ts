@@ -1,6 +1,6 @@
 import { fork } from 'node:child_process'
 import path from 'node:path'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { createSqliteDriver, createStoreClient, SQLITE_CAPABILITIES } from '@haraka/store-sqlite'
 import { withoutCoverage } from '../lib/spawn.ts'
 import { type CrashTarget, storeOps } from './crash-kit.ts'

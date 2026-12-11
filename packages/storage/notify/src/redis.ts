@@ -8,7 +8,7 @@ import {
   RespError,
   type RespValue,
   redisEndpoint,
-} from '@haraka/redis'
+} from 'haraka/redis'
 import { createOutbox, ignore, keepConnected, type RetryOptions } from './link.ts'
 import { createSubscriptions, fromWire, toWire, type WireBeacon } from './subscriptions.ts'
 

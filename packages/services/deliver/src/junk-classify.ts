@@ -1,5 +1,5 @@
 import { definePluginFor, quarantine } from 'haraka/core'
-import { junkNote } from '@haraka/queue'
+import { junkNote } from 'haraka/queue'
 import type { DeliverHooks } from './index.ts'
 
 /** The delivery step's classify hook: a message marked Junk goes to that mailbox (07 §4.2). */

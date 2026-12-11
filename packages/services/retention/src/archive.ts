@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Cancellable } from 'haraka/core'
-import type { S3Client } from '@haraka/blob-s3'
+import type { S3Client } from 'haraka/blob-s3'
 
 /**
  * Named objects for retention: archived and exported mail, the copies a legal hold keeps, and the retention state.
@@ -138,7 +138,7 @@ export function createFsArchive(opts: { readonly dir: string; readonly fsync?: b
   }
 }
 
-/** Objects in an S3 bucket below `prefix` (empty, or ending in `/`), through `@haraka/blob-s3`'s client. */
+/** Objects in an S3 bucket below `prefix` (empty, or ending in `/`), through `haraka/blob-s3`'s client. */
 export function createS3Archive(
   client: S3Client,
   opts: { readonly bucket: string; readonly prefix: string },

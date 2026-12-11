@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { TraceId } from 'haraka/core'
-import type { AttemptEnd, Destination, QueueItem } from '@haraka/queue'
+import type { AttemptEnd, Destination, QueueItem } from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { assertLogIds, LogCapture, marksFromChannels, writerSource } from '../../../../tools/log-ids/index.ts'
 import { createDeliverService, type DeliverService, LOCAL_RETRY_SCHEDULE, startLocalDelivery } from '../src/index.ts'

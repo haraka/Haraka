@@ -49,7 +49,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   goes to a `queue` plugin (LMTP, `smtp_forward`) or gets 451, as in v3, and relayed mail to a local domain goes to
   outbound, where a `route` hook (queue/lmtp) delivers it.
 - Backscatter rule: on sessions that do not relay, RCPT to a local address is refused when the
-  delivery step's check (`@haraka/queue` `recipientCheckRef`, provided by haraka-suite's `deliver`) says delivery would refuse it (disabled mailbox, alias loop, full
+  delivery step's check (`haraka/queue` `recipientCheckRef`, provided by haraka-suite's `deliver`) says delivery would refuse it (disabled mailbox, alias loop, full
   mailbox), and the end of DATA of a one-recipient local message is refused for the message size against the quota and
   the recipient's Sieve `reject`/`ereject`. After data_post the sender verdict (`sender_auth` note: authenticated,
   relaying, SPF pass or aligned DKIM pass) goes into the transaction notes; for an unverified sender `NOTIFY=SUCCESS`
@@ -83,7 +83,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   listener (the protocol listeners and the shared HTTP listener) binds through `haraka/wire` `listenTcp`, so each
   worker binds every port. An extension's `beforeWorkers` step runs in the supervisor (haraka-suite: the shared store
   processes). Each worker's FS queue is a partition: it leases and watches
-  only the items whose id hashes to it (`@haraka/queue` `partition`). A `QUEUE_HINT` a worker sends (`hintQueue`) goes
+  only the items whose id hashes to it (`haraka/queue` `partition`). A `QUEUE_HINT` a worker sends (`hintQueue`) goes
   to every worker's queue store. Workers run with `--max-semi-space-size=8` unless the operator's flags or
   `NODE_OPTIONS` set it.
 - Sizing `nodes`: each worker holds its own V8 heap, loaded modules, SQLite page cache and connection pools (about
@@ -157,10 +157,10 @@ The server (`-c <dir>` alone) keeps `console.log` on stdout, as v3 did.
 | `http.ini`                   | `[main] enabled` (true; false in a v3 install, a daemon without `config/services`), `host` (`127.0.0.1`; a list as for listeners), `port` (8080), `tls` (false; with true the CLI connects over https to the listener, checking its certificate for `config/me` against the system roots and tls.ini `cert`), `access_log` (false: one line per request under its connection id), `max_connections` (2000), `max_connections_per_ip` (500, IPv6 by /64; over it the connection is closed; trusted proxies are exempt), `trusted_proxies` (empty: proxy headers ignored; CIDRs of reverse proxies whose header names the client, read right to left, one hop per trusted proxy: auth throttling, bans, rate limits, logs and the TLS state use that client), `proxy_header` (`x-forwarded-for` with `X-Forwarded-Proto`, or `forwarded`, RFC 7239; the other is ignored); request bodies above a mount's `maxBodyBytes` (1 MiB default) get 413; `[admin] token` (empty: the daemon keeps one in `<root>/admin.token`, mode 0600, made at first start; the CLI reads it; library mode makes one per process, `Server.adminToken`); every response carries `nosniff` and `X-Frame-Options: DENY` unless the mount sets its own |
 | `http.ini [static]`          | a static website (`static-site.ts`), every key reloads: `root` (empty: none; relative to the install root; resolved per request, so renaming a new symlink over it deploys atomically; v3 `[main] docroot` when unset), `prefix` (`/`: it takes the bare address from the webmail's redirect, longer prefixes keep their mounts), `hosts` (empty: every host; else only these Host names, the others keep the other mounts), `canonical_host` (one of `hosts`; the others get 301 to it), `immutable` (`/_nuxt/,!/_nuxt/builds/`: path prefixes cached a year, `!` excludes), `max_age` (`1m`, everything else), `csp` (Nuxt-ready default with `'unsafe-inline'` and `'wasm-unsafe-eval'`; empty: none), `hsts` (`365d` on TLS requests; 0: none), `compress` (true), `compress_min` (`1KB`). Serves `x`, `x/index.html`, `x.html`; the site's `404.html` with 404; `.br`/`.gz` beside a file by Accept-Encoding, else on-the-fly brotli/gzip for text; ETag, Last-Modified, 304; HEAD; one byte range; never a path outside the root (symlinks resolved) or a dotfile outside `/.well-known/`                                                                                                                              |
 | `http.ini [redirect]`        | a plain-HTTP listener on `[main] host`, read at start: `enabled` (unset: on when `[static] root` is set and `[main] tls` is on), `port` (80). Every request gets a 301 to https on `[main] port` (same host, path and query; the site's `canonical_host` applied), except `HttpMount.plain` mounts (ACME HTTP-01), which it serves. It provides `plainHttpRef`, so onboard opens no `[acme] listen` responder; `Server.httpRedirect` is its address                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `queue.ini [main]`           | `store` (`fs`; `sqlite`: `@haraka/queue-sqlite`; `postgres`: `@haraka/postgres`, installed beside haraka; both warn at start when the file queue `dir` still holds mail), `dir` (`queue`: the file queue), `fsync` (true; false logs a warning at start, docs/guide Durability)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `queue.ini [main]`           | `store` (`fs`; `sqlite`: `haraka/queue-sqlite`; `postgres`: `@haraka/postgres`, installed beside haraka; both warn at start when the file queue `dir` still holds mail), `dir` (`queue`: the file queue), `fsync` (true; false logs a warning at start, docs/guide Durability)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `queue.ini [sqlite]`         | `dir` (`queue-sqlite`: `queue.sqlite` and the bodies)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `queue.ini [postgres]`       | `url` (required for `store = postgres`), `schema` (`haraka_queue`), `pool` (10 connections per process), `shared` (false; true: several hosts lease from the queue, and `[bodies]` must be S3 or a shared mount, else it refuses to start)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `queue.ini [bodies]`         | The bodies of `store = postgres`: `store` (`fs`; `s3`: `@haraka/blob-s3`), `dir` (`queue-postgres`), `shared` (false; true: `dir` is a filesystem every host mounts), `endpoint`, `bucket`, `region`, `prefix`, `access_key_id`, `secret_access_key`, `path_style`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `queue.ini [bodies]`         | The bodies of `store = postgres`: `store` (`fs`; `s3`: `haraka/blob-s3`), `dir` (`queue-postgres`), `shared` (false; true: `dir` is a filesystem every host mounts), `endpoint`, `bucket`, `region`, `prefix`, `access_key_id`, `secret_access_key`, `path_style`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `otel.ini`                   | Only read by the opt-in `@haraka/otel` service (`config/services`; docs/METRICS.md lists the native metrics): `[main] sample_ratio` (1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `log.ini [main]`             | `level` (`info`), `format` (`text`; `json`, `logfmt`; v3's `default` is `text`; v3 values in any case), `timestamps` (false; text lines start with the ISO time)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
@@ -184,9 +184,8 @@ HTTP listener.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/config`, `smtp`, `queue`, `message-index` (the MIME parser), `sasl`,
-  `outbound`, `ban`, `mailauth`, `rspamd`, `clamav`, `external`, `plugin-bundled`, `queue-sqlite` with
-  `blob-s3` (loaded only for `queue.ini store = sqlite`), `shaping-cluster` (loaded only for `outbound.ini [shaping]
+- Depends on: `@haraka/config`, `smtp`, `message-index` (the MIME parser), `sasl`,
+  `outbound`, `ban`, `mailauth`, `rspamd`, `clamav`, `external`, `plugin-bundled`, `shaping-cluster` (loaded only for `outbound.ini [shaping]
   backend = redis`); `@haraka/postgres` when installed (an optional peer, loaded only for a Postgres store or backend);
   the 2.x line of v3's libraries: `@haraka/constants`, `@haraka/net-utils`,
   `@haraka/notes`, `@haraka/results`, `@haraka/utils`. No package of the suite (`test/package-split.test.ts`).
@@ -286,7 +285,7 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   spill to it; deliver copies a body it cannot re-read to it.
 - The blob store contract (`haraka/core/blob`): `BlobStore`, `BlobWriter`, `BlobWriteResult`, `bytesStream`, and
   `StoreError`/`StoreErrorCode`, which blob drivers throw. `@haraka/store` re-exports them; here so that
-  `@haraka/blob-fs`, `@haraka/blob-s3` and the queue stores need no suite package.
+  `haraka/blob-fs`, `haraka/blob-s3` and the queue stores need no suite package.
 - External plugin types: MTA Hooks request, response, registration and discovery objects, `MilterSpec`,
   `PolicyDelegationSpec`, `HARAKA_EXT` (`com.harakamail`).
 - Sharing rights (`rights.ts`, docs/reference/sharing.md §1): `Right`, `Rights`, `ShareKind`, `Grantee`,
@@ -459,7 +458,7 @@ Haraka v3.4.2 plugin API and hook semantics ([Plugins.md](https://github.com/har
 
 ### Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/smtp`, `@haraka/queue`, `@haraka/email-address`, and the 2.x line of the v3
+- Depends on: `haraka/core`, `@haraka/smtp`, `haraka/queue`, `@haraka/email-address`, and the 2.x line of the v3
   libraries: `@haraka/config`, `@haraka/constants`, `@haraka/dsn`, `@haraka/email-message`, `@haraka/message-stream`,
   `@haraka/net-utils`, `@haraka/notes`, `@haraka/results`, `@haraka/tld`, `@haraka/utils`.
 - Used by: `haraka` (v3 plugin loading, the v3 CLI), `testing` (the `haraka-test-fixtures` drop-in).
@@ -483,3 +482,452 @@ on the 100% coverage list.
 - v4 behaviour changes for v3 operators: [packages/kernel/haraka/v3-to-v4.md](v3-to-v4.md).
 
 Details: [docs/reference/v3-plugin-parity.md](../../../docs/reference/v3-plugin-parity.md).
+
+## Queue: the QueueStore contract and the file queue (`haraka/queue`)
+
+The `QueueStore` contract, the outbound hook types and the filesystem queue store. The server process (and each
+worker when `nodes` > 0) opens the store; SMTP acceptance enqueues into it, and `@haraka/outbound` and the local
+deliver step lease from it.
+
+### What it does
+
+- Defines `QueueStore`: durable `enqueue` before the 250, `enqueueMany` (many messages, all or none; the SQL stores
+  write them in one blob and one transaction), per-destination `lease`/`ready`, `complete`/`defer`/
+  `release`/`quarantine`, the admin calls (`get`, `list`, `retryNow`, `remove`, `suspend`, `suspension`, `rebind`, `bounceMatching`, `stats`, `summary`) and `onReady`
+  wake-ups. The contract (durability, leases, terminal events, no loss and no duplicates across crashes) is TSDoc on
+  the interface.
+- Optional `hint(target)` for stores several processes share: a wake-up from outside (a change feed). `hintQueue(store,
+target)` reaches every worker: a supervised worker sends a `QUEUE_HINT` message, which the supervisor passes to
+  every worker.
+- Terminal-event rule (`AttemptEnd`): every attempt reports each recipient once as `delivered`, `bounced` or
+  `deferred`, or the item once as `delayed` after a `send_email` DELAY.
+- `createFsQueueStore`: one file per item and destination, state in the file name, a rename of the exact name read as
+  the claim, so several worker processes share one directory without lock files.
+- Content changes write a new revision through a temp file, fsync it, rename it and fsync the directory; concurrent
+  enqueues share the directory fsync.
+- Reads a Haraka v3 queue directory in place (both v3 name forms); a v3 item is rewritten in the native format on its
+  first content change.
+- Watches the directory for other processes' changes (the watch is live before `opened` resolves), rescans every
+  `rescanMs`, removes stale temp files, renames
+  unreadable files to `error.<name>`, and shares suspensions through `.suspended.json`.
+- `exclusive: true` (single process, `nodes=0`) keeps leases in memory: a delivery costs one unlink and a grouped
+  directory fsync.
+- `partition: { index, count }` (the workers of `nodes` > 0): the store leases, announces and expires only the items
+  whose id hashes to its index (`partitionOf`, FNV-1a), and its watch and rescans skip the others by name, so a change
+  costs only its owner a read. Leases stay in memory as with `exclusive` (after a worker crash its leased items are
+  ready again, with no `deferred` for the lost attempt). An item another worker enqueues reaches its owner through the
+  watch. Admin calls read the whole directory. A dead worker's items wait for its restart (the supervisor restarts the
+  same index).
+- `holdUntil` on an item keeps it from being leased before that time.
+- Campaigns and egress pools: the store copies the request's `tenant`, `campaign` and `pool` into each item's
+  `Destination` (`queuedDestination`), so each tenant, campaign and pool of a domain is a ready queue of its own: the
+  scheduler shares a busy domain out between them. `QueueFilter` takes `campaign` and `pool`; `suspend` takes a domain,
+  a tenant's campaign or a pool (`SuspendTarget`), and `suspension(target)` says whether and until when one holds;
+  `rebind(filter, pool)` moves queued items to another pool (null
+  unbinds them); `bounceMatching(filter, reason)` marks them bounced with `reason`, due now, so outbound bounces each
+  pending recipient with a DSN as for a permanent failure. Leased and quarantined items are left as they are, and a
+  suspension holds a bounce until it ends. The reason is one line of printable text, 1 to 512 characters.
+- `summary(by, filter, page)`: the queue grouped by `domain`, `tenant`, `campaign` or `pool` (null key first), each
+  group's items by state, its oldest item and next attempt, a page of groups at a time; the admin queue view. The FS
+  store counts its in-memory index; `summarize` does it for any store that holds its items in memory. With
+  `categories`, each group also counts its deferred recipients by the category of their last failure
+  (`QueueRecipient.category`); `QueueFilter.category` selects items with a deferred recipient of one category.
+- `haraka:queue:queued` (`QueueChannels`): every store publishes the items of an `enqueue` once durable, with the
+  message's `Message-ID` (`queuedEvents`, `messageIdOf`); without a subscriber the body is not watched.
+  `readMessageId(stream)` reads it from the start of a message.
+
+### On-disk format
+
+Each file is a 4-byte big-endian header length, a JSON header, then the raw message, as in v3 (`build_todo`).
+
+- Native files: header `{ "v": 1, ...QueueItem }` without `nextAttemptAt`/`attempts`. The state lives in the name,
+  `q4_<fmt>_<id>_<rev>_<state>_<nextAttemptAt>_<attempts>_<expires>_<token>`: `fmt` 4 (3 for a v3 file leased but
+  not rewritten yet), `rev` the content revision, `state` `R` ready/deferred, `L` leased, `C` committing or `Q`
+  quarantined, `attempts` the attempts finished, `expires`/`token` the lease or commit deadline. v3 ignores these
+  files (`qfile.parts` accepts only 4 or 7 `_`-fields).
+- Temp files are `__tmp__.q4t_<pid>_<host>_<nonce>_<n>`; `.suspended.json` holds suspensions; unreadable files are
+  renamed `error.<name>`.
+- v3 files (`<queueTime>_<nextAttempt>_<attempts>_<pid>_<uniq>_<counter>_<host>` and the pre-2017 4-field form) are
+  `remote` items with id `v3.<queueTime>.<pid>.<uniq>.<counter>`. Every recipient is `pending` (`deferred` when
+  attempts > 0): v3 kept no per-recipient state.
+
+### Public API
+
+- `queueStoreRef` (`queue.store`): the `ServiceRef` the server provides.
+- `hintQueue(store, target)`, `QUEUE_HINT`, `isQueueHint`, `QueueHintMessage`, `QueueHintTarget`.
+- `queueStoresExtensionPoint` (`queue.stores`): register another queue store driver by name.
+- `outboundTransportsExtensionPoint` (`queue.outboundTransports`): register an `OutboundTransport`.
+- `createFsQueueStore(options)`, `FsQueueStore`, `FsQueueStoreOptions` (`dir`, `host`, `clock`, `log`, `fsync`,
+  `onAttemptEnd`, `commitMs` 5 min, `watch`, `exclusive`, `partition`, `rescanMs` 30 s, `tmpMaxAgeMs` 1 h);
+  `partitionOf(id, count)`; `makeAddress` (the core `Address` over plain fields, for stores that keep items as data).
+- Campaign and pool helpers: `queuedDestination`, `withPool`, `bounceDestination`, `checkBounceReason`,
+  `suspendKey`, `suspendKeysOf`; for `summary`: `summarize`, `groupKey`, `groupMatches`, `groupCursor`, `afterGroup`,
+  `compareKeys`, `GROUP_BY`; `campaignOf(item)` and `poolOf(item)` also read the `bulk_inject` notes of items
+  queued before campaign and pool were fields.
+- Types: `QueueStore`, `QueueItem`, `EnqueueRequest`, `Destination`, `TrafficClass` (`remote`, `local`, `dsn`,
+  `report`), `QueueRecipient`, `Lease`, `QueueFilter`, `SuspendTarget`, `QueueStats`, `QueueGroup`, `QueueGroupBy`,
+  `QueueGroupFilter`, `QueueErrorCode`, `TlsPolicy`,
+  `TlsFailureType`, `MxHost`, `DeliveryReport`, `AttemptEnd`, `OutboundTransport`, `OutboundOptions`,
+  `V3QueueFileName`.
+- Local delivery seam: `recipientCheckRef`, `directDeliverRef` (`DirectDeliverHandle`),
+  `PendingMessage`, `MessageSource`, `RefusalRequest`, `LocalOutcome`, `LocalDeliveryChannels`,
+  `LocalRecipientsEnded`; `@haraka/deliver`
+  provides them, the SMTP session uses them when present.
+- Sender verdict the session notes and outbound and deliver read: `SENDER_AUTH_NOTE` (`sender_auth`), `SenderAuth`,
+  `senderAuth`, `senderVerified`, `mayReply`, `dkimAligned`, `unverifiedReason`, `UnverifiedPolicy`; `junkNote`;
+  `deliveryLogContext(item)`.
+- SRS (Shevek/Mail::SRS): `srsForward`, `srsReverse`, `srsLookup`, `SrsOptions`.
+- `OutboundHooks`: the v3 hooks `pre_send_trans_email`, `send_email`, `get_mx`, `deferred`, `bounce`, `delivered`,
+  and the new `route`, `tls_policy`, `select_egress`, `delayed`. `bounce` is a decide hook (`discard`: no DSN); `deferred`
+  allows `discard` and `tempfail` with `retryAfter`.
+
+### Configuration
+
+The store takes options; `haraka` fills them from `queue.ini`:
+
+| Key            | Default                                | Meaning                                                |
+| -------------- | -------------------------------------- | ------------------------------------------------------ |
+| `[main] store` | `fs`                                   | `fs` is this store; `sqlite` is `haraka/queue-sqlite` |
+| `[main] dir`   | `queue` (daemon); none in library mode | queue directory, relative to the install root          |
+| `[main] fsync` | `true`                                 | off only for benchmarks and tests                      |
+
+### Standards
+
+- Haraka v3 queue file format (`outbound/qfile.js`): read in place.
+- RFC 3461 DSN fields, RFC 8460 TLS failure types and RFC 8689 REQUIRETLS in the item and policy types.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`.
+- Used by: `haraka`, `outbound`, `deliver`, `legacy`, `jmap` (EmailSubmission), `sieve`, `plugin-bundled`, `mailauth`.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/queue/**/*.test.ts'
+QUEUE_CRASH_ITERATIONS=150 node --test packages/kernel/haraka/test/queue/crash.test.ts   # kill -9 under load
+node packages/kernel/haraka/test/queue/bench-enqueue.ts 2000 1 8 32
+```
+
+`conformance.test.ts` runs `queueStoreConformance` (`conformance/server/queue/kit.ts`) against the FS store, including
+cross-process cases.
+
+### Limits and gaps
+
+- Writing the v3 format (`v3Interop`, for a downgrade) is not built.
+- No `QUEUE_FULL` limit.
+- Full rescans read the whole directory (a partitioned store loads only its own items).
+- A partitioned store whose watch misses an event (or fails) learns of a peer's enqueue only at the next rescan.
+- On macOS, a watch started anywhere in the process restarts libuv's FSEvents stream, and changes made meanwhile reach
+  the other watches only at the next rescan.
+
+## SQLite queue store (`queue.ini store = sqlite`)
+
+A `QueueStore` for `haraka/queue` on `node:sqlite`: the queue entries in one WAL file, the message bodies in a blob
+store. Nothing per item stays in worker memory, so a queue of a million deferred messages costs disk, not RAM. The
+server uses it when `queue.ini [main] store = sqlite`; the file queue stays the default.
+
+### What it does
+
+- `<dir>/queue.sqlite` holds the entries: envelope, per-recipient state and last reply, destination, next attempt
+  time, lease. The bodies go to `haraka/blob-fs` in `<dir>/bodies` (or any `BlobStore` passed as `blobs`).
+- Every process of the server (`smtp.ini nodes > 0`) opens the same file. A lease is one `UPDATE … RETURNING` in a
+  write transaction, which SQLite serialises across processes: every worker leases from every destination, with no
+  partitioning and no file watch.
+- A process waits for the file's write lock on a timer (1 to 16 ms, up to 30 s), never in SQLite's busy handler,
+  which blocks the event loop (on macOS a second per try). The writes the process queues meanwhile (enqueues, leases,
+  outcomes) run as one transaction once it has the lock, each in a savepoint, so one that fails undoes only itself.
+- Leases carry a token, an expiry and their holder (`pid@process start`). An expired lease ends as one `deferred` for
+  the lost attempt; at open, the leases of a process that is gone (a crashed worker, an earlier run of a container's
+  pid 1) are taken back at once instead of after their expiry. `lease` looks for expired leases when one of the
+  process's own is due and otherwise at most once a second, so another process's expired lease may wait up to a
+  second for it (the timers and `ready()` take it back when due).
+- `onReady` fires for enqueues, releases, retries, resumes, and items that become due. No polling: each process arms
+  one timer on the next due time in the file (next attempt, lease expiry, suspension end). Changes another process
+  makes are seen at its next wake or at the next `ready()`, which the schedulers call on their poll. A destination
+  that gets ready items after none (new mail, a retry come due) is also passed to `notify`, which the server sends to
+  every worker (`hintQueue`); `hint(destId)` fires `onReady` for it.
+- Durability: `synchronous = NORMAL`, and the WAL is fsynced off the event loop before `enqueue`, `complete`, `defer`
+  and the other outcome calls resolve; concurrent callers share one fsync (group commit). A body is durable in the
+  blob store before its row commits.
+- `suspend` (a domain, a campaign or a pool), `rebind`, `bounceMatching`, `retryNow`, `list`, `get`, `remove`,
+  `quarantine`, `stats` and `summary` for the admin API. `ready()`, `stats()` and `summary()` read per-destination
+  counters that triggers keep, so they cost the number of destinations, not of items; a summary's failure categories
+  and a `category` filter read the recipients of the matching waiting items.
+
+### Schema
+
+- `items`: `id`, `dest_id`, `state` (0 ready, 1 waiting, 2 leased, 3 quarantined), `next_at`, `priority`,
+  `queued_at`, `attempts`, the lease columns, `tenant`, `size`, `body` (blob id) and `data`, the rest of the
+  `QueueItem` as JSON. Partial indexes serve the lease order (priority, then age, ready items only), the due times
+  of waiting items, and lease expiry; `list` pages by age overall, per destination (a domain filter matches its
+  `dests` rows) and per tenant.
+- `dests`: one row per destination with items: its `key`, `class`, `domain`, the whole `Destination` as JSON in
+  `data`, and per-state counters with the earliest waiting `next_at`. A new destination field (a tenant, an egress pool) is part of the key without a code change (`destKey`), and becomes a column when something selects on
+  it; the items are not rewritten.
+- A waiting item becomes ready (state 1 → 0) when its time comes; the lease index then holds only ready items, so a
+  lease reads `limit` rows whatever the backlog.
+- `bodies`: how many items share a body blob (the items one enqueue splits per destination, or all the items of an
+  `enqueueMany`). The blob is deleted after the last of them is gone and that deletion is durable. Each blob starts
+  with 16 random bytes, so no two enqueues share one (blob ids are content hashes); `body()` skips them.
+- `items.body_at` (schema 3): where the item's body starts in its blob. `enqueueMany` writes the bodies of a batch one
+  after another into one blob and commits all its items in one transaction with one WAL fsync; a deferred item keeps
+  the whole blob on disk until the last item of its batch is gone.
+- `dests.campaign` and `dests.pool` (schema 2): the campaign and pool filters match `dests` rows, as the domain
+  filter does. `rebind` and `bounceMatching` move items to another `dests` row.
+- `suspended`: per class and domain; `suspended_groups`: per campaign or pool (`suspendKey`). Both are read by every
+  process.
+- Schema versions are `PRAGMA user_version`; a newer file is refused (`QUEUE_CORRUPT`).
+
+### Public API
+
+- `createSqliteQueueStore(options)` → `SqliteQueueStore` (a `QueueStore`, with `opened`); options `dir`, `blobs`,
+  `clock`, `log`, `fsync` (default true), `onAttemptEnd`, `notify`. `hint(destId)` wakes this process's scheduler
+  for a destination another process's `notify` named.
+- `destKey(destination)`, `openQueueDb(file, fsync)`, `MIGRATIONS`, `SCHEMA_VERSION`.
+
+### Configuration
+
+`haraka` fills the options from `queue.ini`:
+
+| Key            | Default | Meaning                                                                             |
+| -------------- | ------- | ----------------------------------------------------------------------------------- |
+| `[main] store` | `fs`    | `sqlite` selects this store                                                         |
+| `[main] dir`   | `queue` | the directory of `queue.sqlite` and `bodies/`, relative to the install root         |
+| `[main] fsync` | `true`  | `false`: `synchronous = OFF` and no body fsync; a power loss can lose accepted mail |
+
+A v3 queue directory is not read. To switch, put the new install on the listening address and leave the old one
+running outbound-only until its queue is empty.
+
+### Standards
+
+None of its own; the delivery semantics are `haraka/queue`'s.
+
+### Depends on / used by
+
+- Depends on: `haraka/core` (the `BlobStore` type), `haraka/queue`, `haraka/blob-fs`.
+- Used by: `haraka` (`queue.ini [main] store = sqlite`).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/queue-sqlite/**/*.test.ts'
+QUEUE_CRASH_ITERATIONS=300 node --test packages/kernel/haraka/test/queue-sqlite/crash.test.ts
+node bench/queue/million.ts            # 1M deferred items: RSS and call latencies
+```
+
+The queue conformance kit (`conformance/server/queue/`) runs against it in process, with a peer store, and across
+three host processes; the crash test kill -9s a host under load and then checks the ledger, `integrity_check`, the
+trigger-kept counters and the body references.
+
+### Limits and gaps
+
+- The SQLite calls are synchronous: each blocks the event loop for its duration (microseconds for a lease or an
+  outcome; `retryNow` or `list` with a filter over a million items take longer). A PASSIVE WAL checkpoint runs after
+  a WAL fsync once 200 commits piled up, on the loop of that process (SQLite's automatic checkpoint is off: it ran
+  inside whichever commit crossed its threshold, often a lease).
+- The WAL file stays near 16 MB with any number of processes: past that size, the checkpoint after a sync is followed
+  by a TRUNCATE checkpoint, which empties the file once it gets the write lock with no reader on an older snapshot. A
+  PASSIVE checkpoint alone never starts the WAL over while other processes keep committing, and a WAL of tens of GB
+  makes every read and every open after a crash slow.
+- Memory: the SQLite page cache (8 MB) is the only part that grows with the queue. `node bench/queue/million.ts`
+  (1M deferred items, 1000 destinations, M-series Mac under load): 32 MB RSS beyond the loaded modules, `lease` p99
+  1.2 ms, `ready` p99 1.3 ms, `complete` p99 10 ms (WAL fsync), list of a domain 1 ms, 871 MB on disk.
+- A promotion or expiry pass changes at most 5000 rows per transaction and continues on the next tick.
+- Orphaned bodies (a crash between the blob commit and the row commit) are swept at open, at most every 6 hours over
+  all processes, once they are an hour old. A start whose first write fails (a full disk, a write lock held past the
+  wait) skips the sweep and logs why.
+- Postgres/YugabyteDB, for a queue shared between hosts, is a separate store (`@haraka/postgres`, not built).
+
+## Blob store on files (`haraka/blob-fs`)
+
+A `BlobStore` driver (`haraka/core/blob`): content-addressed files at `<dir>/<ab>/<sha256>`, stored byte for byte.
+The server's `store` service uses it when `store.ini [main] blob = fs` (the default); it runs in the server process.
+
+```ts
+const blobs = await createFsBlobStore({ dir: '/var/lib/haraka/blobs' })
+```
+
+### What it does
+
+- Write path: stream to `<dir>/tmp` while hashing, fsync, hard-link into place (atomic, never replaces an existing
+  blob), fsync the shard directory, unlink the tmp name. `commit()` resolves only after that. Concurrent commits to one
+  shard share directory fsyncs: a commit waits for an fsync that started after its link.
+- One shard level (256 directories), so concurrent commits often share a directory fsync.
+- Each new blob still costs one file fsync; for more fs threads set `UV_THREADPOOL_SIZE` (default 4) in store
+  processes.
+- Identical bytes are stored once; a second commit returns `created: false` and refreshes the blob's mtime.
+- Ranged reads; ids that are not lower-case sha256 hex are treated as missing (no path traversal).
+- A `kill -9` leaves at most tmp files and unreferenced blobs. `sweep` removes both.
+
+#### Sweep safety rule
+
+`sweep(referenced, { graceMs })` deletes a blob only when `referenced(id)` is false **and** its mtime is more than
+`graceMs` old. Every commit sets or refreshes the mtime, so a blob whose mail store row has not committed yet stays
+inside the grace period. The caller must commit the row that references a blob within `graceMs` of `commit()`
+resolving. A sweep moves each candidate aside first and restores it when a writer refreshed it meanwhile; a crashed
+sweep's leftovers are restored or deleted by the next one. Run one sweep at a time per directory.
+
+### Public API
+
+- `createFsBlobStore({ dir, pageSize? })` → `FsBlobStore` (a `BlobStore`: `writer`, `get`, `has`, `size`, `delete`,
+  `list`, `sweep`, `close`).
+
+- `fsync: false` (store.ini `[main] fsync = false`): no fsync of a new blob or its directory; a power loss can lose recent blobs, a process crash cannot.
+
+### Configuration
+
+`store.ini`, read by the server's `store` service:
+
+| Key | Default |
+| --- | --- |
+| `[main] blob` | `fs` |
+| `[fs] dir` | `store/blobs` (relative to the install root) |
+
+### Standards
+
+None; blob ids are SHA-256 hex.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`.
+- Used by: haraka-suite (the `store` service), `haraka/queue-sqlite` (the queue bodies).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/blob-fs/**/*.test.ts'     # includes the kill -9 test
+node packages/kernel/haraka/test/blob-fs/fixtures/throughput.ts /tmp 3
+```
+
+`conformance.test.ts` runs `blobStoreConformance` (`conformance/store/blob-kit.ts`).
+
+### Limits and gaps
+
+- One file fsync per new blob caps throughput at a few hundred new blobs per second; `@haraka/blob-pack` is the
+  batched alternative.
+- Power loss is not tested (kill -9 only). On macOS, libuv's fsync is `F_FULLFSYNC`.
+
+## Blob store on S3 (`haraka/blob-s3`)
+
+A `BlobStore` driver (the contract is in `haraka/core/blob`) on S3-compatible object storage. No AWS SDK: a SigV4 signer (`signV4`, checked
+against the AWS test suite and the S3 documentation examples) and a fetch-based client. The server's `store` service
+selects it with `store.ini [main] blob = s3`.
+
+```ts
+const blobs = createS3BlobStore({
+  endpoint: 'https://s3.eu-west-1.amazonaws.com',
+  region: 'eu-west-1',
+  bucket: 'mail-blobs',
+  prefix: 'blobs/',
+  accessKeyId,
+  secretAccessKey,
+})
+```
+
+### What it does
+
+- Key = `prefix` + sha256. A writer keeps up to `spoolBytes` (1 MiB) in memory, then spools to a file in `tmpDir`;
+  `commit()` HEADs the key (for `created`) and PUTs the bytes with `x-amz-content-sha256` = the id.
+- Every commit PUTs, also for bytes already stored: that resets `LastModified`, which `sweep` uses as the age.
+- Client calls: PUT, GET with Range, HEAD, DELETE, ListObjectsV2 with continuation, CreateBucket; virtual-host or
+  path-style URLs (`forcePathStyle`).
+- Errors: 404 → `BLOB_NOT_FOUND`; 416 (start past the end) → an empty stream; 5xx, 429 and network errors →
+  temporary `BLOB_IO`; other statuses → permanent `BLOB_IO` with the S3 error code.
+
+#### Sweep safety rule
+
+As blob-fs: an object is deleted only when `referenced(id)` is false and its `LastModified` is more than `graceMs`
+old. The sweep re-reads `Last-Modified` just before each DELETE. One race remains: a deduplicating commit between
+that HEAD and the DELETE. Keep `graceMs` well above the time from blob commit to row commit and above the clock skew to
+the S3 server. Spool files older than `graceMs` are removed too.
+
+### Public API
+
+- `createS3BlobStore(options)` → `S3BlobStore` (a `BlobStore` plus `client`). Options: `endpoint`, `bucket`,
+  `region` (default `us-east-1`), `accessKeyId`, `secretAccessKey`, `sessionToken`, `forcePathStyle`, `prefix`,
+  `spoolBytes`, `tmpDir`, `pageSize` (≤ 1000).
+- `createS3Client(options)` → `S3Client` (`url`, `request`, `createBucket`, `listPage`); `parseListPage`, `xmlText`.
+- `signV4(request, credentials)`, `sha256Hex`, `uriEncode`, `amzDate`.
+
+### Configuration
+
+None read by the package. The server's `store` service passes `store.ini [s3]`: `endpoint`, `bucket`, `region`
+(`us-east-1`), `access_key_id`, `secret_access_key`, `session_token`, `prefix`, `force_path_style` (false) and
+`spool_dir` (`tmpDir`).
+
+### Standards
+
+- AWS Signature Version 4 (header signing, single-chunk payload).
+- S3 REST API: PutObject, GetObject (Range), HeadObject, DeleteObject, ListObjectsV2, CreateBucket.
+- RFC 3986 unreserved characters for URI encoding.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`.
+- Used by: `haraka` (the `store` service; the bodies of `queue.ini store = postgres` with `[bodies] store = s3`).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/blob-s3/**/*.test.ts'   # starts and removes an adobe/s3mock container (Docker)
+```
+
+`sigv4.test.ts` checks the signer against the vendored AWS vectors (`test/fixtures/sigv4-vectors.json`);
+`s3.test.ts` runs `blobStoreConformance` on s3mock.
+
+### Limits and gaps
+
+- No multipart upload (one PUT, ≤ 5 GiB) and no retries on temporary errors (the caller retries).
+- s3mock checks no signatures: SigV4 is proven by the AWS vectors only, not against a real AWS endpoint.
+- One sweeper per bucket at a time.
+
+## Redis and Valkey client (`haraka/redis`)
+
+A small Redis and Valkey client over `node:net`: RESP2 encoding and parsing, and commands with replies. Used by
+`@haraka/notify` (pub/sub), `@haraka/shaping-cluster` (shaping state) and `@haraka/ban` (its key-value store).
+
+### What it does
+
+- `createRedisClient`: one connection, made on the first command and again on the first command after it drops (no
+  reconnect loop or queue: a command while Redis is down fails at once). With `reconnect`, it connects at once and
+  again after each drop, backing off from `minDelayMs` (100) doubling to `maxDelayMs` (5000); a command while it is
+  down between attempts fails at once. Replies are matched to commands in order, so commands pipeline. AUTH and
+  SELECT run first on each connection and commands wait for them; a refused one fails them with its error. A command
+  in flight when the connection drops fails: whether Redis applied it is unknown. An unrequested reply or a protocol
+  violation drops the connection.
+- A reply, or the bytes buffered for one, is at most 16 MiB; a larger one is a protocol violation.
+- `redisEndpoint`: host, port, user, password and database from a `redis://` URL or options. Any other scheme
+  (`rediss://`, TLS) is refused: the client would send the password unencrypted.
+
+### Public API
+
+- `createRedisClient({ url | host, port, username?, password?, db?, reconnect?, logger?, logPrefix? })` → `RedisClient`:
+  `command(args)` resolves with the reply (rejects with `RespError` for the command's error reply, else with an
+  `Error`), `close()` (fails the commands in flight), `quit()` (QUIT after them). `logger` gets connects, drops and
+  their causes, each line starting with `logPrefix` (default `redis`).
+- `redisEndpoint(opts)`, `RedisEndpointOptions`, `RedisClientOptions`, `RedisLog`.
+- `encodeCommand(args)`, `createRespParser()`, `RespError`, `RespValue`.
+
+### Configuration
+
+None read by the package.
+
+### Standards
+
+- Redis RESP2; works with Valkey.
+
+### Depends on / used by
+
+- Depends on: nothing.
+- Used by: `@haraka/notify`, `@haraka/shaping-cluster`, `@haraka/ban`.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/redis/*.test.ts'   # starts and removes a valkey/valkey container (Docker)
+```
+
+### Limits and gaps
+
+- One endpoint: no TLS, Redis Cluster or Sentinel. RESP3 is not negotiated.

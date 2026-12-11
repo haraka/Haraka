@@ -36,9 +36,9 @@ import {
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
-import { directDeliverRef, type PendingMessage, recipientCheckRef } from '@haraka/queue'
+import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
 import { dsnReporterRef } from '@haraka/outbound'
-import { srsLookup } from '@haraka/queue'
+import { srsLookup } from '#queue'
 import { date_to_str } from '@haraka/utils'
 import * as constants from '@haraka/constants'
 import type { HarakaHooks } from '../hooks.ts'

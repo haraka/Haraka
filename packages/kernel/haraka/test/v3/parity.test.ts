@@ -5,7 +5,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createServer, type Server } from 'haraka'
 import { waitFor } from '@haraka/testing'
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from '#queue'
 import { bundledPluginsDir, Plugin, registry } from '../../src/v3/index.ts'
 import { Client } from '../support.ts'
 

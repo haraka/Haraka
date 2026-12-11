@@ -249,7 +249,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] store` | `fs` \| `sqlite` \| `postgres` | `fs` | `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`: `@haraka/postgres` at `[postgres] url`, which several hosts can share. |
+| `[main] store` | `fs` \| `sqlite` \| `postgres` | `fs` | `fs`: one file per item in `dir`. `sqlite`: `haraka/queue-sqlite` in `[sqlite] dir`. `postgres`: `@haraka/postgres` at `[postgres] url`, which several hosts can share. |
 | `[main] dir` | `string` | unset | The file queue's directory, relative to the install root. Daemon default `queue` (v3's place); library mode: no queue unless set. |
 | `[main] fsync` | `bool` | `true` | Off only for benchmarks and tests: an acknowledged message may be lost on power failure. |
 | `[sqlite] dir` | `string` | `queue-sqlite` | `queue.sqlite` and the bodies, relative to the install root (the working directory in library mode). |
@@ -257,7 +257,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[postgres] schema` | `string` | `haraka_queue` | Postgres schema of the queue tables. |
 | `[postgres] pool` | `int` | `10` | Connections per process. |
 | `[postgres] shared` | `bool` | `false` | Several hosts lease from this queue; its `[bodies]` must then be S3 or a directory every host mounts. |
-| `[bodies] store` | `fs` \| `s3` | `fs` | `fs`: `@haraka/blob-fs` in `dir`. `s3`: `@haraka/blob-s3`, any S3-compatible endpoint. |
+| `[bodies] store` | `fs` \| `s3` | `fs` | `fs`: `haraka/blob-fs` in `dir`. `s3`: `haraka/blob-s3`, any S3-compatible endpoint. |
 | `[bodies] dir` | `string` | `queue-postgres` | `bodies/` goes here, relative to the install root. |
 | `[bodies] shared` | `bool` | `false` | `dir` is a filesystem every host mounts (NFS, EFS), so a shared queue may keep its bodies there. |
 | `[bodies] endpoint` | `string` | unset | S3 endpoint URL (`store = s3`). |

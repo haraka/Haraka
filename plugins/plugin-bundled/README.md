@@ -53,7 +53,7 @@ Haraka v3.4.2 behaviour of each plugin; RFC 5321 and RFC 2033 for the downstream
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/smtp`, `@haraka/queue`, `@haraka/outbound`, `@haraka/sasl`,
+- Depends on: `haraka/core`, `@haraka/smtp`, `haraka/queue`, `@haraka/outbound`, `@haraka/sasl`,
   `@haraka/message-index`; `@haraka/tld`.
 - Used by: `haraka` (built-in plugins).
 

@@ -2,7 +2,7 @@ import diagnostics_channel from 'node:diagnostics_channel'
 import type { AccountId, JsonValue, Logger, QueueId, SessionId, TraceId, TransactionId } from 'haraka/core'
 import { createLogger, jsonSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import type { LocalRecipientsEnded, QueueItem, QueueRecipient } from '@haraka/queue'
+import type { LocalRecipientsEnded, QueueItem, QueueRecipient } from 'haraka/queue'
 import {
   type AccountStore,
   createInProcessNotifier,
@@ -15,7 +15,7 @@ import {
   uidRange,
 } from '@haraka/store'
 import { toAddress } from '../../src/address.ts'
-import { SENDER_AUTH_NOTE } from '@haraka/queue'
+import { SENDER_AUTH_NOTE } from 'haraka/queue'
 
 export function memoryStore(extra: Partial<StoreServiceOptions> = {}): StoreService {
   return createStoreService({

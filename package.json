@@ -11,6 +11,10 @@
     "packages/*/*",
     "plugins/*"
   ],
+  "imports": {
+    "#haraka/*": "./packages/kernel/haraka/src/*.ts",
+    "#suite/*": "./packages/kernel/suite/src/*.ts"
+  },
   "scripts": {
     "test": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=300000 'packages/*/*/test/**/*.test.ts' 'plugins/*/test/**/*.test.ts' 'test/**/*.test.ts'",
     "test:file": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=60000 --test-force-exit",

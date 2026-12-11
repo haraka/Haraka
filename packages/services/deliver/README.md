@@ -59,7 +59,7 @@ the server process and, when configured, an LMTP listener for an external MTA.
 - LMTP-out (`createLmtpStoreTransport`): an `OutboundTransport` handing mail to an external store over LMTP.
 - Log lines carry `queue_id`, `trace_id`, `txn_id`, `tenant` and `account`; `haraka:delivery:start`/`end` diagnostics
   channels mark each delivery, the end one with every recipient's outcome and the timings (docs/METRICS.md).
-- Event export: `haraka:delivery:local` (`LocalRecipientsEnded` of `@haraka/queue`, for `@haraka/bulk-events`)
+- Event export: `haraka:delivery:local` (`LocalRecipientsEnded` of `haraka/queue`, for `@haraka/bulk-events`)
   carries the recipients of one outcome once it is final, with the item, attempt and Message-ID: `delivered` (with
   the account and mailbox of a stored copy) from every delivery, `bounced`, `deferred` and `expired` from the queue
   worker once it recorded the attempt, `bounced` and `deferred` from LMTP-in once it answered. Nothing is read or
@@ -70,10 +70,10 @@ the server process and, when configured, an LMTP listener for an external MTA.
 - `createDeliverService(options)` → `DeliverService` (`deliver(item, body, signal)`, `refusal({ rcpt, message, log,
 signal })`); options include `directory`, `store`, `log`, `kernel`, `sieve`, `forward`, `lists`, `junk`, `shared`,
   `unverified` (`() => 'drop' | 'send'`, default `drop`), `maxInMemory` (bytes, default 1 MiB) and `spoolDir`.
-- It provides `@haraka/queue`'s `recipientCheckRef` and `directDeliverRef` and reads a message from its
+- It provides `haraka/queue`'s `recipientCheckRef` and `directDeliverRef` and reads a message from its
   `MessageSource` and `PendingMessage`: the SMTP session's side of local delivery lives in the MTA.
 - `SieveInput.body()` and `ForwardRequest.body()` may return a promise: a large message is opened from its source.
-- `junk_classify` plugin (`junkClassify`, `deliver_classify`): files a message `@haraka/queue`'s `junkNote` marks in
+- `junk_classify` plugin (`junkClassify`, `deliver_classify`): files a message `haraka/queue`'s `junkNote` marks in
   the note's mailbox.
 - `sharedFolders({ sharing, directory, namespaces? })` → `SharedFolders` (`target(principal, name)`: a `PostTarget`,
   `personal`, or null).
@@ -108,7 +108,7 @@ fields), 6154 (`\Junk`).
 ## Depends on / used by
 
 - Depends on: `haraka/core` (and `haraka/core/spool`, the encrypted body spool), `@haraka/auth`, `@haraka/store`,
-  `@haraka/queue`, `@haraka/smtp`, `haraka/wire`, `@haraka/message-index`, `@haraka/imap/namespace` (mailbox names
+  `haraka/queue`, `@haraka/smtp`, `haraka/wire`, `@haraka/message-index`, `@haraka/imap/namespace` (mailbox names
   of other accounts).
 - Used by: `haraka` (the `deliver` service and `DeliverHooks`), `sieve` (implements its seams), `mailauth` (Junk
   classification).

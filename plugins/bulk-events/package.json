@@ -25,10 +25,8 @@
     "postpublish": "node ../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/blob-s3": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/outbound": "*",
-    "@haraka/queue": "*",
     "@haraka/suppression": "*",
     "haraka": "*"
   },

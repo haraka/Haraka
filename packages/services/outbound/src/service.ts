@@ -11,7 +11,7 @@ import {
   kvServiceRef,
   metricsServiceRef,
 } from 'haraka/core'
-import { type OutboundHooks, type OutboundTransport, queueStoreRef } from '@haraka/queue'
+import { type OutboundHooks, type OutboundTransport, queueStoreRef } from 'haraka/queue'
 import { directoryServiceRef } from '@haraka/sasl'
 import type { HarakaService, ServiceContext, ServiceFactory } from 'haraka'
 import { outboundConfigSchema, type ServiceSettings, toSettings, v3TlsIniSchema } from './config.ts'

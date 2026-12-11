@@ -5,7 +5,7 @@ import type {
   QueueItem,
   QueueRecipient,
   RecipientOutcome as TransportOutcome,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import { createClientEngine, type SmtpClientEvent, type SmtpClientInput, type SmtpCommand } from '@haraka/smtp'
 import { createWireDriver, type DriverConnection, type WireDriver } from 'haraka/wire'
 import type { LmtpStoreTarget } from './index.ts'

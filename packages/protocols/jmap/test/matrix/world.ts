@@ -7,7 +7,7 @@ import {
   type PrincipalId,
   type TenantId,
 } from 'haraka/core'
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, type SharingService, storeServiceRef, type StoreService } from '@haraka/store'
 import type { Server } from 'haraka'
 import { createServer } from 'haraka-suite'

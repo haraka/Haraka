@@ -18,7 +18,7 @@ It extends `haraka` through its extension seam; `haraka` imports nothing from he
   hub of the `in-process` notifier once; the workers connect to them (`startSharedStore`). `driver = memory` and
   `[processes] count = 0` are refused with `nodes` > 0.
 - The `deliver` service (`deliver.ini`): the local delivery step (`@haraka/deliver`) with Sieve, IMAP Sieve, shared
-  folders, ARC sealing of forwards (`arc.ini [seal]`), optional LMTP-in; it provides `@haraka/queue`'s
+  folders, ARC sealing of forwards (`arc.ini [seal]`), optional LMTP-in; it provides `haraka/queue`'s
   `recipientCheckRef` and `directDeliverRef` to the SMTP session.
 - `createServer(options)`: `haraka`'s with the suite, plus the library-mode `store` option (injected drivers).
 - `rspamd_learn`: a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`@haraka/rspamd` `learn`).

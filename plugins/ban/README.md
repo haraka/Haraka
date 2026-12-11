@@ -17,7 +17,7 @@ attempt.
 - Admin bans of an address or a CIDR range, `unban` (also forgets the address's failures and offences), `unlock`, and
   `list` of active bans.
 - Reads fail open: when the KV store is unreachable nothing is banned or locked, and a warning is logged.
-- Key-value stores: an in-memory store with TTLs (one process) and Redis/Valkey over `@haraka/redis`, which reconnects
+- Key-value stores: an in-memory store with TTLs (one process) and Redis/Valkey over `haraka/redis`, which reconnects
   with backoff (atomic increment with TTL in one `EVAL`).
 
 ## Public API
@@ -58,7 +58,7 @@ The KV store is chosen in `auth.ini [kv]` (see `@haraka/auth`).
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/redis`.
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/redis`.
 - Used by: `auth` (creates and provides it), `haraka` (SMTP connect check), `imap`, `pop3`.
 
 ## Tests

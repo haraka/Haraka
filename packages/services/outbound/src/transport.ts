@@ -9,7 +9,7 @@ import type {
   TlsAttempt,
   TlsFailureType,
   TlsPolicy,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import { mailParams, planTls, rcptParams, recipientDsn, type TlsStep, type Unsendable } from '@haraka/smtp'
 import type { TlsOptions } from 'haraka/wire'
 import { isUtf8 } from './address.ts'

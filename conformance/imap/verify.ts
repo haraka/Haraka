@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { messageIndexer } from '@haraka/message-index'
 import { createInProcessNotifier, createStoreService } from '@haraka/store'
 import { createSqliteDriver } from '@haraka/store-sqlite'

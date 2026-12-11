@@ -4,13 +4,13 @@ import { directoryServiceRef } from '@haraka/auth'
 import type { AccountId } from 'haraka/core'
 import { clockServiceRef, type QueueId, ServiceRegistry } from 'haraka/core'
 import { createDeliverService, type RecipientOutcome } from '@haraka/deliver'
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from 'haraka/queue'
 import { storeServiceRef } from '@haraka/store'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { logger, makeItem, memoryStore } from '../../../services/deliver/test/support/harness.ts'
 import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
 import { metadataScriptStore, sieveDeliverySeams, sieveScriptStoreRef } from '../src/index.ts'
-import { srsReverse } from '@haraka/queue'
+import { srsReverse } from 'haraka/queue'
 
 const body = (text: string) =>
   new ReadableStream<Uint8Array>({

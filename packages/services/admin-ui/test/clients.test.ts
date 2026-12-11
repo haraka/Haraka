@@ -26,7 +26,7 @@ import {
 } from '../src/outbound.ts'
 import { importSummary, SuppressionApi } from '../src/suppression.ts'
 import { groupTotal, rowTarget } from '../src/bulk.ts'
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from 'haraka/queue'
 import { request } from '../../../../conformance/server/queue/kit.ts'
 import { AdminSession } from '../src/session.ts'
 import { OnboardingWizard, reportCounts } from '../src/wizard.ts'

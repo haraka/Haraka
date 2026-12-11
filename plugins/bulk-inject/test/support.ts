@@ -11,7 +11,7 @@ import {
   type TenantId,
   textSink,
 } from 'haraka/core'
-import { createFsQueueStore, type FsQueueStore, type QueueItem } from '@haraka/queue'
+import { createFsQueueStore, type FsQueueStore, type QueueItem } from 'haraka/queue'
 import { LogCapture, writerSource } from '../../../tools/log-ids/index.ts'
 import { createInjector, type InjectSettings, type InjectorDeps } from '../src/inject.ts'
 import { parseTokens } from '../src/tokens.ts'

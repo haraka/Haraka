@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import {
   type BlobId,
   type BounceCategory,
@@ -44,7 +44,7 @@ import {
   withPool,
   writeBodies,
   type BodyPart,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import pg from 'pg'
 import { migrateQueueSchema, QUARANTINED, READY, SAFE_NAME, WAITING } from './schema.ts'
 
@@ -55,7 +55,7 @@ export interface PostgresQueueStoreOptions {
   readonly pool?: pg.PoolConfig
   /** The schema the tables live in (default `haraka_queue`): lower case, no quoting needed. */
   readonly schema?: string
-  /** Holds the bodies in `bodies/` (@haraka/blob-fs) unless `blobs` is given. */
+  /** Holds the bodies in `bodies/` (haraka/blob-fs) unless `blobs` is given. */
   readonly dir?: string
   /** Where bodies go; the store owns it and closes it. Never a blob store shared with the mail store (see the sweep). */
   readonly blobs?: BlobStore
@@ -64,7 +64,7 @@ export interface PostgresQueueStoreOptions {
    * (`sharedBodies`); a queue without them refuses to open.
    */
   readonly shared?: boolean
-  /** The bodies are readable by every host: `blobs` is S3 (`@haraka/blob-s3`), or `dir` is a mount every host shares. */
+  /** The bodies are readable by every host: `blobs` is S3 (`haraka/blob-s3`), or `dir` is a mount every host shares. */
   readonly sharedBodies?: boolean
   readonly clock?: Clock
   /** Lines about one item carry its `queue_id`; others carry the scope of the logger passed in (`worker:3`). */
@@ -222,7 +222,7 @@ const types: pg.CustomTypesConfig = {
 const KEY_FIELDS = new Set(['class', 'domain', 'transport', 'relay'])
 
 /**
- * The destination's identity, which picks its `dests` row (the same key as @haraka/queue-sqlite's). Any field beyond
+ * The destination's identity, which picks its `dests` row (the same key as haraka/queue-sqlite's). Any field beyond
  * the four of today (an operator's bounce, an egress pool) is part of it too, so a new field splits queues without a change
  * here; `dests.data` keeps the whole destination.
  */

@@ -29,7 +29,11 @@
     "./core/spool": "./src/core/spool.ts",
     "./core/submission": "./src/core/submission.ts",
     "./v3": "./src/v3/index.ts",
-    "./wire": "./src/wire/index.ts"
+    "./wire": "./src/wire/index.ts",
+    "./blob-fs": "./src/blob-fs/index.ts",
+    "./blob-s3": "./src/blob-s3/index.ts",
+    "./queue": "./src/queue/index.ts",
+    "./redis": "./src/redis/index.ts"
   },
   "imports": {
     "#core": "./src/core/index.ts",
@@ -37,7 +41,17 @@
     "#wire": "./src/wire/index.ts",
     "#wire/*": "./src/wire/*.ts",
     "#v3": "./src/v3/index.ts",
-    "#v3/*": "./src/v3/*.ts"
+    "#v3/*": "./src/v3/*.ts",
+    "#queue": "./src/queue/index.ts",
+    "#queue/*": "./src/queue/*.ts",
+    "#queue-sqlite": "./src/queue-sqlite/index.ts",
+    "#queue-sqlite/*": "./src/queue-sqlite/*.ts",
+    "#blob-fs": "./src/blob-fs/index.ts",
+    "#blob-fs/*": "./src/blob-fs/*.ts",
+    "#blob-s3": "./src/blob-s3/index.ts",
+    "#blob-s3/*": "./src/blob-s3/*.ts",
+    "#redis": "./src/redis/index.ts",
+    "#redis/*": "./src/redis/*.ts"
   },
   "bin": {
     "haraka": "./src/bin.ts"
@@ -49,7 +63,6 @@
   },
   "dependencies": {
     "@haraka/ban": "*",
-    "@haraka/blob-s3": "*",
     "@haraka/clamav": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/constants": "2.0.0",
@@ -64,8 +77,6 @@
     "@haraka/notes": "2.0.1",
     "@haraka/outbound": "*",
     "@haraka/plugin-bundled": "*",
-    "@haraka/queue": "*",
-    "@haraka/queue-sqlite": "*",
     "@haraka/results": "3.0.1",
     "@haraka/rspamd": "*",
     "@haraka/sasl": "*",

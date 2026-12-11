@@ -21,7 +21,7 @@ import {
   summarize,
   type TrafficClass,
   withPool,
-} from '@haraka/queue'
+} from 'haraka/queue'
 
 interface Entry {
   item: QueueItem

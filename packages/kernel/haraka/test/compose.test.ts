@@ -21,7 +21,7 @@ import { Client, recordSink } from './support.ts'
 const work = path.join(import.meta.dirname, '..', '..', '..', '..', '.work')
 
 const ECHO = `
-import { createServiceRef } from 'haraka/core'
+import { createServiceRef } from ${JSON.stringify('haraka/core')}
 export const echoRef = createServiceRef('test.echo')
 let healthy = true
 export const service = (ctx) => ({

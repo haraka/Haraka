@@ -1,4 +1,4 @@
-import { createFsBlobStore } from '@haraka/blob-fs'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import { createPostgresDriver } from '@haraka/postgres/store'
 import type { HostModule } from './crash-kit.ts'
 

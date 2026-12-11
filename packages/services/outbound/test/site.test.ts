@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { Destination } from '@haraka/queue'
+import type { Destination } from 'haraka/queue'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { compileShaping, parseRate, SiteResolver } from '../src/index.ts'
 

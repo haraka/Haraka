@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "@haraka/outbound": "*",
-    "@haraka/redis": "*",
     "haraka": "*"
   },
   "devDependencies": {

@@ -8,7 +8,7 @@ import { createConfigLoader } from '@haraka/config/schema'
 import type { AccountId, PrincipalId } from 'haraka/core'
 import { clockServiceRef, createLogger, ServiceRegistry, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { queueStoreRef } from '@haraka/queue'
+import { queueStoreRef } from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import type { HttpMount } from 'haraka'
 import {

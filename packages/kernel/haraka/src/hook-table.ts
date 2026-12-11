@@ -13,7 +13,7 @@ import {
   transactionContext,
 } from '#core'
 import { outboundHookTable } from '@haraka/outbound'
-import type { OutboundHooks } from '@haraka/queue'
+import type { OutboundHooks } from '#queue'
 import type { HarakaHooks } from './hooks.ts'
 
 export const VERDICT: readonly Action[] = ['accept', 'reject', 'tempfail', 'disconnect']

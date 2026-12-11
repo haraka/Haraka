@@ -13,7 +13,8 @@ const WATCHED = [
   '@haraka/postgres',
   '@haraka/postgres/store',
   '@haraka/postgres/search',
-  '@haraka/blob-s3',
+  '#blob-s3',
+  'haraka/blob-s3',
 ]
 
 /**

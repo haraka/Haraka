@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { createRedisClient, type RedisClient, type RedisEndpointOptions } from '@haraka/redis'
+import { createRedisClient, type RedisClient, type RedisEndpointOptions } from 'haraka/redis'
 import {
   alreadyFired,
   fireOverride,

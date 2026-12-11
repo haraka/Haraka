@@ -5,7 +5,7 @@ import type { AccountId, QueueId } from 'haraka/core'
 import { recurrenceExpander } from '@haraka/groupware'
 import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import type { EnqueueRequest, QueueItem, QueueStore } from '@haraka/queue'
+import type { EnqueueRequest, QueueItem, QueueStore } from 'haraka/queue'
 import {
   type AccountStore,
   createInProcessNotifier,

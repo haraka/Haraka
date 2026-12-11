@@ -8,7 +8,7 @@ import {
   type SieveRunner,
   toAddress,
 } from '../src/index.ts'
-import { type PendingMessage, SENDER_AUTH_NOTE } from '@haraka/queue'
+import { type PendingMessage, SENDER_AUTH_NOTE } from 'haraka/queue'
 import { memoryDirectory, quota } from './support/directory.ts'
 import { bodyOf, logger, MESSAGE, makeItem, memoryStore } from './support/harness.ts'
 
