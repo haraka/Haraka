@@ -12,6 +12,7 @@ import type {
   TransactionId,
   AuthIdentity,
 } from '#core'
+import type { MxHost } from './outbound.ts'
 import type { TlsAttempt, TlsPolicy } from './tls-policy.ts'
 
 /**
@@ -20,14 +21,18 @@ import type { TlsAttempt, TlsPolicy } from './tls-policy.ts'
  */
 export type TrafficClass = 'remote' | 'local' | 'dsn' | 'report' | (string & {})
 
+export type Relay = { readonly host: string; readonly port: number } & Partial<
+  Pick<MxHost, 'lmtp' | 'auth' | 'bindIp' | 'tls'>
+>
+
 export interface Destination {
   readonly class: TrafficClass
   /** Recipient domain for `remote`; account shard or store name for `local`. */
   readonly domain: string
   /** Outbound transport name (`smtp`, `lmtp`, `store`, an ESP plugin). */
   readonly transport: string
-  /** Smarthost or LMTP target from routing; null = MX lookup. */
-  readonly relay: { readonly host: string; readonly port: number } | null
+  /** Smarthost or LMTP target from routing, with the MX options a `route` hook may give; null = MX lookup. */
+  readonly relay: Relay | null
   /** Set by an operator's bounce (`QueueStore.bounceMatching`): the next attempt fails every pending recipient with it. */
   readonly bounce?: string
   /**

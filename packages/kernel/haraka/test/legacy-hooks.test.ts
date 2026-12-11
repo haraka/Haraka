@@ -464,14 +464,49 @@ describe('v3 route hook (haraka/Haraka#3716)', () => {
       const d = (await routes((next) => next(rc, msg))).decision as any
       return [d.action, d.code, d.enhanced, d.text]
     }
-    assert.deepEqual(await decision(C.ok, { relay: { port: 25 } }), [
-      'tempfail',
-      451,
-      '4.3.0',
-      'Invalid route for example.test',
-    ])
+    for (const relay of [{ port: 25 }, 'smtp://[bad']) {
+      assert.deepEqual(await decision(C.ok, { relay }), ['tempfail', 451, '4.3.0', 'Invalid route for example.test'])
+    }
     assert.deepEqual(await decision(C.denysoft), ['tempfail', 450, '4.1.2', 'Temporary routing error for example.test'])
     assert.deepEqual(await decision(C.deny), ['reject', 550, '5.1.2', 'No route for example.test'])
+  })
+
+  it('a relay is anything get_mx answers, with its MX options (haraka/Haraka#3721)', async () => {
+    const relay = async (r: unknown) => ((await routes((next) => next(C.ok, { relay: r }))).value as any).relay
+    // haraka-plugin-relay force_routing (relay#10): its nexthop
+    assert.deepEqual(await relay('other-server:2525'), { host: 'other-server', port: 2525 })
+    // haraka-plugin-qmail-deliverable (#33): an LMTP MX from queue.next_hop, with its credentials
+    assert.deepEqual(
+      await relay({
+        using_lmtp: true,
+        exchange: '127.1.1.1',
+        port: 23,
+        priority: 0,
+        auth_type: 'plain',
+        auth_user: 'user',
+        auth_pass: 'pass',
+      }),
+      { host: '127.1.1.1', port: 23, lmtp: true, auth: { user: 'user', pass: 'pass', mechanism: 'PLAIN' } },
+    )
+    // haraka-plugin-recipient-routes (#42): an MX parsed from its lmtp:// route, the port a string
+    assert.deepEqual(await relay({ exchange: 'mail.example.com', port: '2525', using_lmtp: true }), {
+      host: 'mail.example.com',
+      port: 2525,
+      lmtp: true,
+    })
+    assert.deepEqual(await relay('lmtp://u:s3cret@10.0.0.2:2400'), {
+      host: '10.0.0.2',
+      port: 2400,
+      lmtp: true,
+      auth: { user: 'u', pass: 's3cret' },
+    })
+    assert.deepEqual(await relay({ host: 'h.test', bind: '192.0.2.5', tls: 'verified' }), {
+      host: 'h.test',
+      port: 25,
+      bindIp: '192.0.2.5',
+      tls: 'verify',
+    })
+    assert.deepEqual(await relay('lmtp://h.test'), { host: 'h.test', port: 24, lmtp: true })
   })
 
   it('a relay to a unix socket path, or a bad port, is a plugin crash (the attempt defers)', async () => {

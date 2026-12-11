@@ -76,9 +76,21 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3718](https://github.com/haraka/Haraka/pull/3718) | ported | sasl/src/sasl/service.ts (no mechanism before TLS for SMTP, IMAP, POP3, ManageSieve unless auth.ini plaintext_without_tls), smtp/src/server-engine.ts (530 to AUTH before STARTTLS, 503 to STARTTLS after AUTH); v3-to-v4.md |
 | [#3719](https://github.com/haraka/Haraka/pull/3719) | other sync | in_host_list regexes |
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Not ported: plain ES-module plugin files (no server loads one) |
+| [#3721](https://github.com/haraka/Haraka/pull/3721) | ported | kernel/haraka/src/legacy/hooks.ts routeAnswer (through v3/hmail.ts mxHost); queue/item.ts `Relay` carries `lmtp`, `auth`, `bindIp`, `tls`; outbound/runner.ts; test/legacy-hooks.test.ts, outbound/runner-hooks.test.ts. smtp_forward and smtp_bridge are not shipped as v3 files |
 | [#3722](https://github.com/haraka/Haraka/pull/3722) | ported | smtp/src/server-engine.ts; test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
 | [#3724](https://github.com/haraka/Haraka/pull/3724) | ported | smtp/src/server-engine.ts `acceptInvalidHello` (an 8-bit name too); kernel/haraka/src/smtp/handler.ts sets it on local ports 587 and 465, session.ts uses the address literal and adds the `helo` fail result; test/security/advisories.test.ts |
 | [#3732](https://github.com/haraka/Haraka/pull/3732) | n/a: v4 remembers no TLS NO-GO host (GHSA-9v5r-h9fv-hh4j) | kernel/haraka/src/outbound/transport.ts opens a cleartext connection only after STARTTLS is refused, the handshake fails or the TLS session closes before its first reply; service.ts refuses an unusable client certificate at start; the unreachable v3 plugins/tls.js (inbound `no_tls\|`) is removed; test/outbound/transport.test.ts, service.test.ts |
+
+## Other haraka repositories
+
+Plugin and library changes merged in the haraka org from 2026-12-09, checked against v4. A plugin v4 runs from npm
+through its v3 layer needs nothing here unless v4 has a native port of it.
+
+| Repository | Change | Status | Where |
+| --- | --- | --- | --- |
+| haraka-plugin-relay | [#10](https://github.com/haraka/haraka-plugin-relay/pull/10) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
+| haraka-plugin-qmail-deliverable | [#33](https://github.com/haraka/haraka-plugin-qmail-deliverable/pull/33) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
+| haraka-plugin-recipient-routes | [#42](https://github.com/haraka/haraka-plugin-recipient-routes/pull/42) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
 
 ## Security advisories
 

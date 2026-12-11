@@ -8,6 +8,7 @@ import {
   type HMailItem,
   type LegacyResult,
   legacyDecision,
+  mxHost,
   mxHosts,
   toShape,
 } from '#v3'
@@ -94,8 +95,9 @@ const v3Route = (d: Destination) =>
   })
 
 /**
- * hmail.js route_respond: OK merges its changes (`domain`, `transport`, `relay` as `{ host, port }`), DENY bounces,
- * DENYSOFT defers. A relay to a unix socket `path` is not supported, as for `get_mx`.
+ * hmail.js route_respond: OK merges its changes (`domain`, `transport`, `relay`), DENY bounces, DENYSOFT defers. A
+ * relay is anything `get_mx` answers (haraka/Haraka#3721): a URL, `host[:port]`, an MX, or `{ host, port }` with MX
+ * options. A relay to a unix socket `path` is not supported, as for `get_mx`.
  */
 function routeAnswer(r: LegacyResult, dest: Destination): Decision | Destination | undefined {
   const domain = dest.domain
@@ -105,12 +107,28 @@ function routeAnswer(r: LegacyResult, dest: Destination): Decision | Destination
   const changes = (typeof r.msg === 'object' && r.msg !== null ? r.msg : {}) as Record<string, any>
   let relay = dest.relay
   if (changes.relay) {
-    const { host, port = 25, path } = changes.relay
-    if (path !== undefined) throw new Error(`route: LMTP to a unix socket (${path}) is not supported`)
-    if (!host) return tempfail(451, '4.3.0', `Invalid route for ${domain}`)
-    const p = Number(port)
-    if (!Number.isInteger(p) || p < 1 || p > 65_535) throw new Error(`route: relay port ${port} is not a port`)
-    relay = { host: String(host), port: p }
+    const answer = typeof changes.relay === 'string' ? changes.relay : { ...changes.relay }
+    if (typeof answer !== 'string') {
+      if (answer.path !== undefined) throw new Error(`route: LMTP to a unix socket (${answer.path}) is not supported`)
+      answer.exchange = answer.host ?? answer.exchange
+    }
+    let mx: MxHost
+    try {
+      mx = mxHost(answer, domain)
+    } catch {
+      return tempfail(451, '4.3.0', `Invalid route for ${domain}`)
+    }
+    if (!Number.isInteger(mx.port) || mx.port < 1 || mx.port > 65_535)
+      throw new Error(`route: relay port ${mx.port} is not a port`)
+    const { exchange, port, lmtp, auth, bindIp, tls } = mx
+    relay = {
+      host: exchange,
+      port,
+      ...(lmtp && { lmtp }),
+      ...(auth && { auth }),
+      ...(bindIp && { bindIp }),
+      ...(tls && { tls }),
+    }
   } else if ('relay' in changes) {
     relay = null
   }
