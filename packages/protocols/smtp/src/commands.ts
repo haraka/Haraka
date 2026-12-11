@@ -11,7 +11,8 @@ export interface SmtpPath {
 }
 
 export type SmtpCommand =
-  | { readonly verb: 'HELO' | 'EHLO' | 'LHLO'; readonly host: string }
+  /** `invalid`: the name is not a host name or address literal (RFC 5321 §4.1.1.1). */
+  | { readonly verb: 'HELO' | 'EHLO' | 'LHLO'; readonly host: string; readonly invalid?: true }
   | { readonly verb: 'MAIL'; readonly from: SmtpPath; readonly params: EsmtpParams }
   | { readonly verb: 'RCPT'; readonly to: SmtpPath; readonly params: EsmtpParams }
   | { readonly verb: 'DATA' }

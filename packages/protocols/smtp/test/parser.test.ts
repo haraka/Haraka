@@ -19,9 +19,11 @@ describe('parseCommand', () => {
     assert.deepEqual(ok('HELO [192.0.2.1]'), { verb: 'HELO', host: '[192.0.2.1]' })
     assert.deepEqual(ok('LHLO x'), { verb: 'LHLO', host: 'x' })
     assert.equal(bad('EHLO').code, 501)
-    assert.match(bad('HELO bad\rhost').text, /syntax error/)
-    // v3 #3717: the name reaches the Received field, where `)` would close its comment
-    for (const verb of ['HELO', 'EHLO', 'LHLO']) assert.equal(bad(`${verb} evil)NOTE-INJECTED(x`).code, 501)
+    // v3 #3717: the name reaches the Received field, where `)` would close its comment; the server engine refuses it
+    for (const verb of ['HELO', 'EHLO', 'LHLO'] as const) {
+      assert.deepEqual(ok(`${verb} evil)NOTE-INJECTED(x`), { verb, host: 'evil)NOTE-INJECTED(x', invalid: true })
+    }
+    assert.deepEqual(ok('HELO bad\rhost'), { verb: 'HELO', host: 'bad\rhost', invalid: true })
   })
 
   it('parses MAIL and RCPT paths with params', () => {

@@ -29,6 +29,10 @@ export function withTlsEvents(engine: Engine<SmtpServerInput, SmtpServerEvent>):
   }
 }
 
+// v3 #3724: broken MUA settings send a URL or an address as the EHLO name; on these ports MAIL needs AUTH anyway
+// (RFC 6409 §4.3). The local port is the PROXY header's destination port behind a proxy, as in v3.
+const SUBMISSION_PORTS = new Set([587, 465])
+
 /** The SMTP protocol handler for one listener: one `SessionDriver` per connection. */
 export function createSmtpHandler(
   rt: SmtpRuntime,
@@ -37,7 +41,10 @@ export function createSmtpHandler(
 ): ProtocolHandler<SmtpServerInput, SessionEvent> {
   const drivers = new WeakMap<DriverConnection<SmtpServerInput>, SessionDriver>()
   return {
-    createEngine: () => withTlsEvents(createServerEngine(engine)),
+    createEngine: (info) =>
+      withTlsEvents(
+        createServerEngine(SUBMISSION_PORTS.has(info.local.port) ? { ...engine, acceptInvalidHello: true } : engine),
+      ),
     refuse: () => Buffer.from(TOO_MANY_CONNECTIONS),
     onOpen(conn) {
       const driver = new SessionDriver(rt, conn)

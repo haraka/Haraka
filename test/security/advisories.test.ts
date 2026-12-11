@@ -97,11 +97,12 @@ async function lenientBackend(): Promise<{ port: number; commands: string[]; mes
   return { port: (server.address() as net.AddressInfo).port, commands, messages }
 }
 
-async function forwarding() {
+async function forwarding(files: Record<string, string> = {}) {
   const backend = await lenientBackend()
   const s = await serve({
     plugins: 'rcpt_to.in_host_list\nqueue/smtp_forward\n',
     'smtp_forward.ini': `[main]\nhost=127.0.0.1\nport=${backend.port}\ntls=none\n`,
+    ...files,
   })
   return { ...s, backend }
 }
@@ -135,16 +136,18 @@ describe('SMTP smuggling into the next hop', () => {
     }
   })
 
-  it('GHSA-g5rr-3jv6-cjvv: a DATA line .<CR><CR><LF> neither ends DATA nor reaches the next hop', async () => {
+  it('GHSA-g5rr-3jv6-cjvv: a DATA line .<CR><CR><LF> ends DATA, as at the next hop, and what follows is refused', async () => {
     const { server, backend, port } = await forwarding()
     try {
       const c = await openData(port)
       assert.match(await c.send('DATA'), /^354 /)
       c.write(`From: <x@attacker.test>\r\nSubject: outer\r\n\r\nouter body\r\n.\r\r\n${smuggled}.\r\n`)
-      assert.match(await c.read(), /^451 /)
-      await c.closed
-      assert.deepEqual(mails(backend.commands), [])
-      assert.deepEqual(backend.messages, [])
+      assert.match(await c.read(), /^250 /)
+      assert.match(await c.read(), /^503 /)
+      c.close()
+      assert.deepEqual(mails(backend.commands), ['MAIL FROM:<x@attacker.test>'])
+      assert.equal(backend.messages.length, 1)
+      assert.doesNotMatch(backend.messages[0] as string, /smuggled|evil/)
     } finally {
       await server.close()
     }
@@ -162,30 +165,34 @@ describe('SMTP smuggling into the next hop', () => {
     '\n\x00.\n',
     '\r\x00.\r\n',
   ]
-  it('GHSA-55c8-h7h9-mw83: no bare CR/LF dot sequence ends DATA here or at the next hop', async () => {
-    const { server, backend, port } = await forwarding()
-    try {
-      for (const p of payloads) {
-        const c = await openData(port)
-        assert.match(await c.send('DATA'), /^354 /)
-        c.write(`Subject: outer\r\n\r\nouter${p}${smuggled}.\r\n`)
-        const reply = await c.read()
-        assert.doesNotMatch(reply, /^354 |^250 .*\n/, JSON.stringify(p))
-        c.close()
-        // BDAT carries the bytes as they are: the forward must still not end the message early
-        const b = await openData(port)
-        const body = `Subject: outer\r\n\r\nouter${p}${smuggled}`
-        b.write(`BDAT ${Buffer.byteLength(body, 'latin1')} LAST\r\n`)
-        b.write(Buffer.from(body, 'latin1'))
-        assert.match(await b.read(), /^250 /, JSON.stringify(p))
-        b.close()
+  for (const bareLf of ['reject', 'normalise']) {
+    it(`GHSA-55c8-h7h9-mw83: no bare CR/LF dot sequence ends DATA here or at the next hop (bare_lf=${bareLf})`, async () => {
+      const { server, backend, port } = await forwarding({
+        'smtp.ini': `[main]\nnodes=0\nbare_lf=${bareLf}\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=starttls\n`,
+      })
+      try {
+        for (const p of payloads) {
+          const c = await openData(port)
+          assert.match(await c.send('DATA'), /^354 /)
+          c.write(`Subject: outer\r\n\r\nouter${p}${smuggled}.\r\n`)
+          const reply = await c.read()
+          assert.doesNotMatch(reply, /^354 |^250 .*\n/, JSON.stringify(p))
+          c.close()
+          // BDAT carries the bytes as they are: the forward must still not end the message early
+          const b = await openData(port)
+          const body = `Subject: outer\r\n\r\nouter${p}${smuggled}`
+          b.write(`BDAT ${Buffer.byteLength(body, 'latin1')} LAST\r\n`)
+          b.write(Buffer.from(body, 'latin1'))
+          assert.match(await b.read(), /^250 /, JSON.stringify(p))
+          b.close()
+        }
+        assert.deepEqual(new Set(mails(backend.commands)), new Set(['MAIL FROM:<x@attacker.test>']))
+        assert.equal(backend.messages.length, mails(backend.commands).length)
+      } finally {
+        await server.close()
       }
-      assert.deepEqual(new Set(mails(backend.commands)), new Set(['MAIL FROM:<x@attacker.test>']))
-      assert.equal(backend.messages.length, mails(backend.commands).length)
-    } finally {
-      await server.close()
-    }
-  })
+    })
+  }
   it('GHSA-cj9m-j47q-fvm4: a DATA line <NUL>. neither ends DATA nor reaches the next hop', async () => {
     const { server, backend, port } = await forwarding()
     try {
@@ -398,6 +405,56 @@ describe('Received field', () => {
         (log as ReturnType<typeof recordSink>).text(),
         /ignoring invalid rDNS name: "evil\)NOTE-INJECTED\(x"/,
       )
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('GHSA-7f3g-8c85-p3cr: on ports 587 and 465 an invalid HELO name becomes the client address literal (v3 #3724)', async () => {
+    const { server, port, log } = await serve(
+      {
+        'smtp.ini':
+          '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\nproxy=true\nproxy_trusted=127.0.0.1\n',
+        plugins: 'fixed_rdns\nrcpt_to.in_host_list\nkeep_received\n',
+      },
+      {
+        'fixed_rdns.js': "exports.hook_lookup_rdns = function (next) { next(OK, 'rdns.test') }\n",
+        'keep_received.js':
+          'exports.hook_queue = function (next, connection) { globalThis.ghsaReceived = connection.transaction.header.get("Received"); globalThis.ghsaHelo = connection.results.get("helo"); next(OK) }\n',
+      },
+    )
+    const viaProxy = async (header: string) => {
+      const c = await Client.connect(port)
+      c.write(`PROXY ${header}\r\n`)
+      assert.match(await c.read(), /^220 /)
+      return c
+    }
+    try {
+      const cases = [
+        ['TCP4 192.0.2.77 127.0.0.1 5555 587', 'evil)NOTE-INJECTED(x', '[192.0.2.77]'],
+        ['TCP6 2001:db8::1 ::1 5555 465', 'drucker-büro', '[IPv6:2001:db8::1]'],
+      ]
+      for (const [header, name, literal] of cases as [string, string, string][]) {
+        const c = await viaProxy(header)
+        assert.match(await c.send(`EHLO ${name}`), /^250-/)
+        assert.match(await c.send('MAIL FROM:<x@attacker.test>'), /^250 /)
+        assert.match(await c.send('RCPT TO:<bob@example.com>'), /^250 /)
+        assert.match(await c.send('DATA'), /^354 /)
+        c.write('Subject: hi\r\n\r\nbody\r\n.\r\n')
+        assert.match(await c.read(), /^250 /)
+        c.close()
+        const received = (globalThis as { ghsaReceived?: string }).ghsaReceived ?? ''
+        assert.ok(received.startsWith(`from ${literal} (rdns.test `), received)
+        assert.doesNotMatch(received, /NOTE-INJECTED|drucker/)
+        assert.deepEqual((globalThis as { ghsaHelo?: { fail: string[] } }).ghsaHelo?.fail, ['invalid_host'])
+        assert.ok(
+          (log as ReturnType<typeof recordSink>).text().includes(`ignoring invalid EHLO name: ${JSON.stringify(name)}`),
+        )
+      }
+      const c = await viaProxy('TCP4 192.0.2.78 127.0.0.1 5555 25')
+      assert.match(await c.send('EHLO drucker-büro'), /^501 /)
+      assert.match(await c.send('EHLO evil)NOTE-INJECTED(x'), /^501 /)
+      c.close()
     } finally {
       await server.close()
     }

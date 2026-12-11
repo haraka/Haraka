@@ -27,7 +27,8 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   workers. haraka imports no extension; its `haraka` bin (`src/bin.ts`) hands over to haraka-suite's CLI when Node
   resolves `haraka-suite` from it: in a project that has it, and globally when haraka-suite is installed beside it.
 - SMTP session over `@haraka/smtp`, `@haraka/wire` and the kernel: connect_init → lookup_rdns (a name that is not a host name is `Unknown`) → connect → banner,
-  HELO/EHLO and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, data_post, `queue`/`queue_outbound` (default: enqueue
+  HELO/EHLO (on ports 587 and 465 a name that is not a host name or address becomes the client's address literal,
+  as v3 #3724) and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, data_post, `queue`/`queue_outbound` (default: enqueue
   local recipients as class `local`, others as `remote`), queue_ok, RSET, NOOP, VRFY, QUIT, `unrecognized_command`,
   STARTTLS, AUTH through `saslServiceRef` and the `auth` hook, submission `auth=required`, XCLIENT from trusted peers,
   PROXY v1/v2, implicit TLS, SRS bounce reversal, the ban check at connect (421 4.7.0).

@@ -22,6 +22,7 @@ const DOT = 0x2e
 const EMPTY = Buffer.alloc(0)
 const CRLF = Buffer.from('\r\n')
 const WRAP = Buffer.from('\r\n ')
+const HELLO = /^(?:HELO|EHLO|LHLO) /i
 
 /** RFC 4954 §4: a SASL line may be up to 12288 octets. */
 export const AUTH_LINE_MAX = 12288
@@ -338,22 +339,23 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     }
   }
 
-  /** The line without its ending, or null after answering a bare CR/LF (RFC 5321 §2.3.8). */
+  /** The line without its ending, or null after answering a bare CR, or a bare LF unless normalised (RFC 5321 §2.3.8). */
   #lineText(line: Buffer): string | null {
-    const end = line.length - 1
+    const lf = line.length - 1
+    const end = lf > 0 && line[lf - 1] === CR ? lf - 1 : lf
     const cr = line.indexOf(CR)
-    if (end === 0 || line[end - 1] !== CR || (cr >= 0 && cr < end - 1)) {
+    if ((end === lf && this.#opts.bareLineEndings !== 'normalise') || (cr >= 0 && cr < end)) {
       this.#refuse(reply(500, '5.5.2', 'Line must end with CRLF'), 'bare-line-ending', line)
       return null
     }
-    const body = line.subarray(0, end - 1)
+    const body = line.subarray(0, end)
     for (let i = 0; i < body.length; i++) {
       if ((body[i] as number) < 0x80) continue
-      if (!this.#ext.has('SMTPUTF8') || !isUtf8(body)) {
-        this.#refuse(reply(501, '5.5.2', 'Syntax error (8-bit characters not allowed)'), 'non-ascii', line)
-        return null
-      }
-      return body.toString('utf8')
+      if (this.#ext.has('SMTPUTF8') && isUtf8(body)) return body.toString('utf8')
+      // as in v3, an 8-bit HELO/EHLO name is an invalid name: 501, or the address literal on submission ports
+      if (HELLO.test(body.toString('latin1', 0, 5))) return body.toString(isUtf8(body) ? 'utf8' : 'latin1')
+      this.#refuse(reply(501, '5.5.2', 'Syntax error (8-bit characters not allowed)'), 'non-ascii', line)
+      return null
     }
     return body.toString('latin1')
   }
@@ -437,6 +439,12 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
   #check(c: SmtpCommand): CommandError | null {
     const txn = this.#txn
     switch (c.verb) {
+      case 'HELO':
+      case 'EHLO':
+      case 'LHLO':
+        return c.invalid && !this.#opts.acceptInvalidHello
+          ? err(501, '5.5.4', `${c.verb} syntax error - see RFC 5321 4.1.1.1`)
+          : null
       case 'STARTTLS':
         // RFC 3207 §4.2 would discard the login: TLS must not inherit one from the plaintext leg (v3 #3718)
         return this.#authenticated ? err(503, '5.5.1', 'STARTTLS not permitted after AUTH') : null
@@ -736,6 +744,12 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     }
   }
 
+  #refuseBareLineEnding(): void {
+    this.#write(reply(451, '4.5.0', 'Bare line-feed; see https://haraka.github.io/barelf/'))
+    this.#protocolError('bare-line-ending')
+    this.#close()
+  }
+
   /**
    * Scans `b` for line rules and the terminator. Returns the offset after `CRLF.CRLF`, or -1 when more input is
    * needed. Bytes that need lookahead (a trailing CR, a line-start dot) are carried to the next chunk.
@@ -754,19 +768,29 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     for (;;) {
       if (this.#lineStart) {
         if (pos >= len) break
-        if (b[pos] === DOT && !this.#noDot) {
-          if (pos + 1 >= len || (b[pos + 1] === CR && pos + 2 >= len)) {
+        if (b[pos] === DOT) {
+          // a CR run before LF is one line end, so .<CR><CR><LF> ends DATA too; the line limit bounds the carry
+          let end = pos + 1
+          while (end < len && b[end] === CR && end - pos <= maxContent) end++
+          if (end >= len) {
             this.#emit(b.subarray(seg, pos))
             this.#carry = Buffer.from(b.subarray(pos))
             return -1
           }
-          if (b[pos + 1] === CR && b[pos + 2] === LF) {
-            this.#emit(b.subarray(seg, pos))
-            return pos + 3
+          if (b[end] === LF || end > pos + 1) {
+            if (b[end] === LF && end > pos + 1 && !this.#noDot) {
+              this.#emit(b.subarray(seg, pos))
+              return end + 1
+            }
+            // A lone dot beside a bare CR or LF ends DATA for a peer that ends lines there, and is content for a
+            // CRLF-only one. Ending DATA would let a CRLF-only relay before this one smuggle a message; as content,
+            // a client that meant the end would wait for a reply until it times out.
+            this.#refuseBareLineEnding()
+            return -1
           }
-          // RFC 5321 §4.5.2: a line-start dot followed by more text loses the dot; one followed by a bare CR or LF
-          // is a line of its own. §4.5.3.1.6: the line limit does not count the removed dot.
-          if (b[pos + 1] !== LF && b[pos + 1] !== CR) {
+          // RFC 5321 §4.5.2: a line-start dot followed by more text loses the dot. §4.5.3.1.6: the line limit does
+          // not count the removed dot.
+          if (!this.#noDot) {
             this.#emit(b.subarray(seg, pos))
             pos++
             seg = pos
@@ -804,14 +828,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         continue
       }
       if (bare >= 0) {
-        if (!normalise) {
-          this.#write(reply(451, '4.5.0', 'Bare line-feed; see https://haraka.github.io/barelf/'))
-          this.#protocolError('bare-line-ending')
-          this.#close()
-          return -1
-        }
-        // a run of CRs before LF is one line end (sSMTP with PHP 8 doubles the CR); the run counts against the line
-        // limit, which also bounds the carry
+        // a run of CRs before LF is one line end, as in v3 (sSMTP with PHP 8 doubles the CR); the run counts against
+        // the line limit, which also bounds the carry
         if (b[bare] === CR) {
           let run = bare + 1
           while (run < len && b[run] === CR) run++
@@ -829,6 +847,10 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
             this.#lineLen = 0
             continue
           }
+        }
+        if (!normalise) {
+          this.#refuseBareLineEnding()
+          return -1
         }
         this.#emit(b.subarray(seg, bare))
         this.#emit(CRLF)
