@@ -4,7 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- ci: upload coverage to Qlty
 - fix(smtp): refuse NUL in DATA (SMTP smuggling)
+
 ### [4.0.0-alpha.1] - 2026-12-10
 
 - fix(haraka): --version prints the installed version
