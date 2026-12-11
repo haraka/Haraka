@@ -836,15 +836,18 @@ function connect(conn_options = {}) {
         pipe(cleartext, cryptoSocket)
 
         // source 'tls' marks a failed handshake, which outbound's TLS NO-GO acts on. A TLS 1.3
-        // server rejects a handshake (e.g. a missing client cert) after secureConnect, so the
-        // session is proven only once data arrives over it.
-        let handshake_proven = false
+        // server rejects a handshake (e.g. a missing client cert) with an alert after
+        // secureConnect, so until data arrives a TLS-layer error still counts.
+        let phase = 'handshake'
         cleartext.on('error', (err) => {
-            if (!handshake_proven) err.source = 'tls'
+            if (phase === 'handshake' || (phase === 'secured' && err.code?.startsWith('ERR_SSL_'))) {
+                err.source = 'tls'
+            }
             socket.emit('error', err)
         })
 
         cleartext.once('secureConnect', () => {
+            phase = 'secured'
             log.debug('client TLS secured.')
             const cipher = cleartext.getCipher()
             if (!cipher) return cleartext.destroy()
@@ -861,7 +864,7 @@ function connect(conn_options = {}) {
         cleartext.setKeepAlive(socket._keepalive)
 
         socket.attach(socket.cleartext)
-        cleartext.once('data', () => (handshake_proven = true))
+        cleartext.once('data', () => (phase = 'proven'))
 
         log.debug('client TLS upgrade in progress, awaiting secured.')
     }

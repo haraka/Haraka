@@ -186,48 +186,81 @@ test('tls_socket', async (t) => {
             }
         })
 
-        await t.test('does not tag an error after data arrives over TLS', async () => {
+        // tls_socket.connect() verifies the server, so it needs a current cert it can trust
+        let localhost
+        const localhostCert = () => {
+            if (localhost) return localhost
             const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
             const keyFile = path.join(tmp, 'key.pem')
             const certFile = path.join(tmp, 'cert.pem')
-            // tls_socket.connect() verifies the server, so it needs a current cert it can trust
-            execFileSync(
-                'openssl',
-                ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile].concat([
-                    '-days',
-                    '1',
-                    '-subj',
-                    '/CN=localhost',
-                    '-addext',
-                    'subjectAltName=DNS:localhost',
-                ]),
-                { stdio: 'pipe' },
-            )
-            const cert = fs.readFileSync(certFile)
-            const key = fs.readFileSync(keyFile)
-            fs.rmSync(tmp, { recursive: true, force: true })
-
-            let peer
-            const server = net.createServer((raw) => {
-                peer = raw
-                const secure = new tls.TLSSocket(raw, { isServer: true, cert, key })
-                secure.on('error', () => {})
-                secure.once('secure', () => secure.write('250 ready\r\n'))
-            })
-            const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
             try {
-                await once(socket, 'connect')
-                socket.upgrade({ ca: cert, servername: 'localhost' }, () => {})
-                await once(socket, 'data')
-                peer.resetAndDestroy()
-                const err = await firstError(socket)
+                execFileSync(
+                    'openssl',
+                    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile].concat([
+                        '-days',
+                        '1',
+                        '-subj',
+                        '/CN=localhost',
+                        '-addext',
+                        'subjectAltName=DNS:localhost',
+                    ]),
+                    { stdio: 'pipe' },
+                )
+                localhost = { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }
+            } finally {
+                fs.rmSync(tmp, { recursive: true, force: true })
+            }
+            return localhost
+        }
+
+        const tlsPeer = async (serverOpts, onSecure = () => {}) => {
+            const { cert, key } = localhostCert()
+            const peer = {}
+            peer.server = net.createServer((raw) => {
+                peer.raw = raw
+                const secure = new tls.TLSSocket(raw, { isServer: true, cert, key, ...serverOpts })
+                secure.on('error', () => {})
+                secure.once('secure', () => onSecure(secure))
+            })
+            peer.socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(peer.server) })
+            await once(peer.socket, 'connect')
+            return peer
+        }
+
+        await t.test('does not tag an error after data arrives over TLS', async () => {
+            const peer = await tlsPeer({}, (secure) => secure.write('250 ready\r\n'))
+            try {
+                peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, () => {})
+                await once(peer.socket, 'data')
+                peer.raw.resetAndDestroy()
+                const err = await firstError(peer.socket)
                 assert.equal(err.code, 'ECONNRESET')
                 assert.equal(err.source, undefined)
             } finally {
-                socket.destroy()
-                await new Promise((resolve) => server.close(resolve))
+                peer.socket.destroy()
+                await new Promise((resolve) => peer.server.close(resolve))
             }
         })
+
+        for (const version of ['TLSv1.2', 'TLSv1.3']) {
+            await t.test(`does not tag a reset after a ${version} handshake, before data`, async () => {
+                const peer = await tlsPeer({ minVersion: version, maxVersion: version })
+                try {
+                    let negotiated
+                    peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, (...args) => {
+                        negotiated = args[3].version
+                        peer.raw.resetAndDestroy()
+                    })
+                    const err = await firstError(peer.socket)
+                    assert.equal(negotiated, version)
+                    assert.equal(err.code, 'ECONNRESET')
+                    assert.equal(err.source, undefined)
+                } finally {
+                    peer.socket.destroy()
+                    await new Promise((resolve) => peer.server.close(resolve))
+                }
+            })
+        }
 
         await t.test('second error handler does not crash when first handler removes all listeners', () => {
             // Regression test for issue #3553
