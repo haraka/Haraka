@@ -269,12 +269,14 @@ exports.tlds_ready = () => tlds.ready
 // constrain_sender answers DENYSOFT for it instead
 tlds.ready.catch(() => {})
 
+// Inheriting plugins declare their settings in different sections: flat_file uses
+// [core], auth_vpopmaild uses [main]. Only the declared section is populated.
+function setting(plugin, name) {
+    return plugin?.cfg?.main?.[name] ?? plugin?.cfg?.core?.[name]
+}
+
 exports.constrain_sender = function (next, connection, params) {
-    // Inheriting plugins declare this in different sections: flat_file uses
-    // `+core.constrain_sender`, auth_vpopmaild uses `+main.constrain_sender`.
-    // Only the declared section is populated, so consult both.
-    const constrain = this?.cfg?.main?.constrain_sender ?? this?.cfg?.core?.constrain_sender
-    if (constrain === false) return next()
+    if (setting(this, 'constrain_sender') === false) return next()
 
     const au = connection.results.get('auth')?.user
     if (!au) return next()
@@ -282,16 +284,23 @@ exports.constrain_sender = function (next, connection, params) {
     const ad = /@/.test(au) ? au.split('@').pop() : null
     const ed = params[0].host
 
-    if (!ad || !ed) return next()
+    if (!ed) return next()
+    if (!ad && setting(this, 'constrain_domain') === false) return next()
 
     // the TLD lists load asynchronously; before then every domain reduces to null
     this.tlds_ready().then(
         () => {
             // a domain without a public suffix (corp.local) has no organizational
             // domain, and null === null would match any two such domains
-            const auth_od = tlds.get_organizational_domain(ad) ?? ad.toLowerCase()
             const envelope_od = tlds.get_organizational_domain(ed) ?? ed.toLowerCase()
 
+            if (!ad) {
+                const domains = this.haraka_require('domains.mjs')
+                if (domains.kind(ed) === 'local' || domains.kind(envelope_od) === 'local') return next()
+                return next(DENY, `Envelope domain '${envelope_od}' isn't a local domain`)
+            }
+
+            const auth_od = tlds.get_organizational_domain(ad) ?? ad.toLowerCase()
             if (auth_od === envelope_od) return next()
 
             next(DENY, `Envelope domain '${envelope_od}' doesn't match AUTH domain '${auth_od}'`)

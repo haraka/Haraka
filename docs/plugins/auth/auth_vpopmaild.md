@@ -16,6 +16,8 @@ The configuration file is stored in `config/auth_vpopmaild.ini`.
 
 - constrain_sender: (default: true). For outbound messages (due to successful AUTH), constrain the envelope sender (MAIL FROM) to the same domain as the authenticated user. This setting, combined with `rate_rcpt_sender` in the [limit](https://github.com/haraka/haraka-plugin-limit) plugin can dramatically reduce the amount of backscatter and spam sent when an email account is compromised.
 
+- constrain_domain: (default: true). Users who log in without a domain (`bob`, not `bob@example.com`) may only send from a domain in [config/host_list](../../CoreConfig.md#host_list). Set false to let them send from any domain.
+
 ### Per-domain Configuration
 
 Additionally, domains can each have their own configuration for connecting

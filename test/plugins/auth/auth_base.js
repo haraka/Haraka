@@ -882,17 +882,58 @@ describe('auth_base', () => {
             )
         })
 
-        it('constrain_sender, no domain', (t, done) => {
-            this.mfrom = new Address('user@example.com')
-            this.connection.results.add({ name: 'auth' }, { user: 'user' })
-            this.plugin.constrain_sender(
-                (resCode) => {
-                    assert.equal(resCode, undefined)
-                    done()
-                },
-                this.connection,
-                [this.mfrom],
-            )
+        describe('AUTH user without a domain', () => {
+            // The fixture's haraka_require resolves inside @haraka/test-fixtures, which has no domains.mjs
+            beforeEach(() => {
+                this.plugin.haraka_require = (name) => require(`../../../${name}`)
+            })
+
+            const verdict = (user, mfrom) => {
+                this.connection.results.add({ name: 'auth' }, { user })
+                return new Promise((resolve) =>
+                    this.plugin.constrain_sender((code, msg) => resolve({ code, msg }), this.connection, [
+                        new Address(mfrom),
+                    ]),
+                )
+            }
+
+            it('accepts a sender in config/host_list', async () => {
+                assert.equal((await verdict('user', 'user@haraka.local')).code, undefined)
+            })
+
+            it('accepts a sender whose organizational domain is local', async () => {
+                this.plugin.haraka_require = () => ({ kind: (d) => (d === 'example.com' ? 'local' : null) })
+                assert.equal((await verdict('user', 'user@mail.example.com')).code, undefined)
+            })
+
+            it('denies a sender outside config/host_list', async () => {
+                const { code, msg } = await verdict('user', 'ceo@external.test')
+                assert.equal(code, DENY)
+                assert.match(msg, /external\.test/)
+            })
+
+            it('treats an empty domain as none', async () => {
+                assert.equal((await verdict('user@', 'ceo@external.test')).code, DENY)
+            })
+
+            it('accepts the null sender', async () => {
+                assert.equal((await verdict('user', '<>')).code, undefined)
+            })
+
+            it('is disabled by core.constrain_domain=false (flat_file)', async () => {
+                this.plugin.cfg = { main: {}, core: { constrain_sender: true, constrain_domain: false } }
+                assert.equal((await verdict('user', 'ceo@external.test')).code, undefined)
+            })
+
+            it('is disabled by main.constrain_domain=false (vpopmaild)', async () => {
+                this.plugin.cfg = { main: { constrain_sender: true, constrain_domain: false } }
+                assert.equal((await verdict('user', 'ceo@external.test')).code, undefined)
+            })
+
+            it('constrain_domain=false leaves users with a domain constrained', async () => {
+                this.plugin.cfg = { main: { constrain_sender: true, constrain_domain: false } }
+                assert.equal((await verdict('user@example.com', 'user@example.net')).code, DENY)
+            })
         })
 
         it('is disabled by main.constrain_sender=false', (t, done) => {
