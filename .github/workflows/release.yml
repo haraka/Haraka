@@ -2,8 +2,8 @@ name: release
 
 on:
   push:
-    # v4 only. The independent input and the released output need haraka/.github (docs/OPEN-QUESTIONS.md, Releasing
-    # only changed packages); a push here fails at startup without them.
+    # v4 only. The independent input and the released output need https://github.com/haraka/.github/pull/10;
+    # a push here fails at startup without them.
     branches: [v4]
     # `npm run changeset:version` writes the versions
     paths:

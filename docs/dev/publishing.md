@@ -43,7 +43,8 @@ commit passes, since it changes each version.
    --tag next -w <name>` packs one of them.
 3. Commit (`Release haraka@4.0.0-alpha.4`, naming each released package) and push to `v4`.
 
-The push runs `.github/workflows/release.yml` with the haraka org's reusable workflows: `npm run ci`, then for each
+The push runs `.github/workflows/release.yml` with the haraka org's reusable workflows, which need their
+`independent` input from [haraka/.github#10](https://github.com/haraka/.github/pull/10) (until it is merged, the workflow fails at startup): `npm run ci`, then for each
 workspace whose version is not on npm a `<name>@<version>` tag and GitHub release, and the publish: npm through
 trusted publishing with provenance (no stored token), `next` dist-tag for a prerelease, `haraka` again as `Haraka`,
 and a GitHub Packages copy under `@haraka/`. When `haraka` was released, the `docker` job pushes the image from the

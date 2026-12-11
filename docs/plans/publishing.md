@@ -114,8 +114,7 @@ Open questions for npm: [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
 - [ ] Rolling upgrades from 4.0.0: shared-store schema migrations are additive for one release (drop a column or
       table one release later), and CI runs the previous release's node against the new schema.
 - [ ] Smoke-test the packed `haraka` with a v3 config dir and an npm plugin.
-- [ ] The `independent` input in haraka/.github's release and publish workflows
-      ([OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md)).
+- [ ] The `independent` input in haraka/.github's release and publish workflows ([haraka/.github#10](https://github.com/haraka/.github/pull/10)).
 - [x] A `prepack` in each published package that builds `dist/`, points `exports` and `bin` at it, and replaces each
       `*` workspace dependency with the release version; then drop `private`.
 - [ ] Package metadata (`files`, `repository`, `engines`, READMEs) and a release-ready CHANGELOG.
