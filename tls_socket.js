@@ -824,6 +824,8 @@ function connect(conn_options = {}) {
         try {
             secureContext = options.secureContext ?? tls_socket.clientSecureContext(options)
         } catch (err) {
+            // our TLS config is broken, not the remote's handshake
+            err.source = 'tls_config'
             return cryptoSocket.destroy(err)
         }
 

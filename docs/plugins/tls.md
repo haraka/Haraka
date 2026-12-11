@@ -243,7 +243,7 @@ use that plugin name for plugin specific options.
 
 ## `[redis]` section
 
-This section is mainly used to enable so called _TLS NO-GO_ feature that essentially stops advertising/using TLS if there was a problem setting it up previously. Inbound flags are stored in redis as `no_tls_in|ip.add.re.ss`, outbound flags as `no_tls_out|ip.add.re.ss`, so a failure in one direction does not disable TLS in the other. Outbound marks a host only when the TLS handshake fails, not on other connection errors. There are a couple of settings that control the behavior:
+This section is mainly used to enable so called _TLS NO-GO_ feature that essentially stops advertising/using TLS if there was a problem setting it up previously. Inbound flags are stored in redis as `no_tls_in|ip.add.re.ss`, outbound flags as `no_tls_out|ip.add.re.ss`, so a failure in one direction does not disable TLS in the other. Outbound marks a host only when the TLS handshake fails, not on other connection errors. If Haraka's own outbound TLS config is broken, mail is delivered without TLS and no host is marked. There are a couple of settings that control the behavior:
 
 `disable_for_failed_hosts = true` to enable the feature
 

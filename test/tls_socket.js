@@ -135,7 +135,7 @@ test('tls_socket', async (t) => {
             }
         })
 
-        await t.test('closes the socket with an untagged error when the context cannot be built', async () => {
+        await t.test('closes the socket with a tls_config error when the context cannot be built', async () => {
             const peers = []
             const server = net.createServer((peer) => peers.push(peer))
             const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
@@ -149,7 +149,7 @@ test('tls_socket', async (t) => {
                 assert.doesNotThrow(() => socket.upgrade({ key: 'not a key', cert: 'not a cert' }, () => {}))
                 assert.equal(await Promise.race([closed, sleep(1000, 'left open')]), 'closed')
                 assert.ok(errors[0], 'an error is emitted')
-                assert.equal(errors[0].source, undefined, 'a local error is not a handshake failure')
+                assert.equal(errors[0].source, 'tls_config', 'a local error is not a handshake failure')
             } finally {
                 for (const peer of peers) peer.destroy()
                 await new Promise((resolve) => server.close(resolve))
