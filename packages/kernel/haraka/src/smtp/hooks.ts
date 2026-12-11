@@ -1,6 +1,7 @@
 import type {
   Address,
   AuthIdentity,
+  Cancellable,
   DecideSpec,
   EsmtpParams,
   HeaderView,
@@ -19,6 +20,18 @@ import type {
   TransformSpec,
   Verdict,
 } from '#core'
+import type { MimeTree } from '@haraka/message-index'
+
+/** The MTA's message body with lazy MIME (00 §3.2.3); `haraka` passes it as the SMTP transaction's body type. */
+export interface MimeBody extends MessageBody {
+  /** Parses MIME on first call; later calls return the same tree. */
+  mime(signal?: Cancellable): Promise<MimeTree>
+}
+
+/** What a check can declare in `needs` once MIME is available. */
+export interface MimeNeeds {
+  mime: MimeTree
+}
 
 /** Returned by the `queue` and `queue_outbound` providers; becomes `250 <text>` and the queue_ok argument. */
 export interface QueueReceipt {

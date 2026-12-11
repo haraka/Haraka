@@ -29,7 +29,8 @@ it, and the server process uses the lazy MIME tree for plugins.
   `casemap`, `asciiCasemap`, `decodeWords`, `parseDate`, `dateZone` (the zone a Date header was written in),
   `messageIds`, `htmlToText` (HTML to search/preview text in one forward scan).
 - Types: `MessageIndex`, `MimePart`, `Envelope`, `BodyStructure`, `SortKeys`, `ThreadKeys`, `IndexedText`,
-  `MimeParseProblem`, `MimeBody`, `MimeNeeds`, `MimeTree`.
+  `MimeParseProblem`, `MimeTree`, `BlobId` (also from `@haraka/message-index/ids`, which imports nothing; haraka's core
+  re-exports it). haraka's `MimeBody` and `MimeNeeds` extend `MimeTree` onto the SMTP transaction body.
 
 ## Configuration
 
@@ -43,7 +44,7 @@ RFC leaves it open, output matches Dovecot 2.4 (black-box).
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`.
+- Depends on: nothing.
 - Used by: `haraka`, `store`, `store-sqlite`, `imap`, `jmap`, `deliver`, `sieve`, `plugin-bundled`; the search
   drivers take its `IndexedText` through `haraka-suite/store`.
 

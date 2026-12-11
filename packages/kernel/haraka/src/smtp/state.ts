@@ -25,7 +25,7 @@ import type {
   TransactionId,
 } from '#core'
 import { createNotes } from '#core'
-import type { MimeBody } from '@haraka/message-index'
+import type { MimeBody } from './hooks.ts'
 import { is_local_ip, is_private_ip } from '@haraka/net-utils'
 import * as constants from '@haraka/constants'
 import HarakaNotes from '@haraka/notes'

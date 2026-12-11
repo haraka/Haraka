@@ -1,4 +1,3 @@
-import type { Cancellable } from 'haraka/core'
 import { indexBuilder } from './builder.ts'
 import type { MessageIndexer } from './index-schema.ts'
 import type { ByteRange, MimePart, MimeTree } from './mime.ts'
@@ -6,7 +5,7 @@ import { MimeParser } from './parser.ts'
 import { toMimePart } from './part.ts'
 import { transferDecoder } from './transfer.ts'
 
-type Read = (range: ByteRange, signal?: Cancellable) => ReadableStream<Uint8Array>
+type Read = (range: ByteRange, signal?: AbortSignal) => ReadableStream<Uint8Array>
 
 class LazyTree implements MimeTree {
   readonly root: MimePart
@@ -17,11 +16,11 @@ class LazyTree implements MimeTree {
     this.#read = read
   }
 
-  raw(range: ByteRange, signal?: Cancellable): ReadableStream<Uint8Array> {
+  raw(range: ByteRange, signal?: AbortSignal): ReadableStream<Uint8Array> {
     return this.#read(range, signal)
   }
 
-  decoded(part: MimePart, signal?: Cancellable): ReadableStream<Uint8Array> {
+  decoded(part: MimePart, signal?: AbortSignal): ReadableStream<Uint8Array> {
     const decoder = transferDecoder(part.transferEncoding)
     return this.#read(part.body, signal).pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({

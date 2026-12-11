@@ -1,5 +1,5 @@
 import type { CoreHooks } from '#core'
-import type { MimeBody, MimeNeeds } from '@haraka/message-index'
+import type { MimeBody, MimeNeeds } from './smtp/hooks.ts'
 import type { OutboundHooks } from '#queue'
 import type { SmtpHooks, SmtpNeeds } from './smtp/hooks.ts'
 

@@ -1,5 +1,3 @@
-import type { Cancellable } from 'haraka/core'
-
 /** Half-open `[start, end)` byte offsets into the message bytes exactly as stored. */
 export interface ByteRange {
   readonly start: number
@@ -55,9 +53,9 @@ export interface MimePart {
 export interface MimeTree {
   readonly root: MimePart
   /** Decoded (transfer-encoding removed) body bytes of one part. */
-  decoded(part: MimePart, signal?: Cancellable): ReadableStream<Uint8Array>
+  decoded(part: MimePart, signal?: AbortSignal): ReadableStream<Uint8Array>
   /** Raw bytes of a range. */
-  raw(range: ByteRange, signal?: Cancellable): ReadableStream<Uint8Array>
+  raw(range: ByteRange, signal?: AbortSignal): ReadableStream<Uint8Array>
 }
 
 export interface MimeLimits {

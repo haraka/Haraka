@@ -1,5 +1,6 @@
 import type { MessageBody } from '#core'
-import type { MimeBody, MimePart, MimeTree } from '@haraka/message-index'
+import type { MimePart, MimeTree } from '@haraka/message-index'
+import type { MimeBody } from '../smtp/hooks.ts'
 
 async function decode(tree: MimeTree, part: MimePart): Promise<string> {
   const chunks: Uint8Array[] = []

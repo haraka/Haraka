@@ -1,6 +1,7 @@
 import type { BodyStreamOptions, Cancellable } from '#core'
 import { Spool } from '#core/spool'
-import { type MimeBody, type MimeTree, messageIndexer } from '@haraka/message-index'
+import { type MimeTree, messageIndexer } from '@haraka/message-index'
+import type { MimeBody } from './hooks.ts'
 import { type HeaderChange, Headers } from './headers.ts'
 
 const CR = 0x0d
