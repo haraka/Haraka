@@ -167,13 +167,23 @@ export function createScopedLogger(options: LoggerOptions, context: LogContext =
   return new ContextLogger(options.sinks, context, { threshold: LOG_LEVELS[options.level ?? 'info'] }, true)
 }
 
-const quoteLogfmt = (s: string): string =>
-  /^[^\s="\\]+$/.test(s)
+/**
+ * C0 controls but the line breaks the sinks split or escape, DEL, and C1 controls: in a client's HELO name or a header,
+ * ESC or U+009B (CSI) would drive the terminal that shows the log.
+ */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g
+const printable = (s: string): string => s.replace(CONTROL, '?')
+
+const quoteLogfmt = (text: string): string => {
+  const s = printable(text)
+  return /^[^\s="\\]+$/.test(s)
     ? s
     : `"${s
         .replace(/["\\]/g, (c) => `\\${c}`)
         .replace(/\n/g, '\\n')
         .replace(/\r/g, '\\r')}"`
+}
 
 /** Any line break: a bare CR ends a line for many log readers too. */
 const BREAK = /\r\n|\r|\n/
@@ -186,7 +196,7 @@ function lines(record: LogRecord): string[] {
     out[0] = `${out[0]} ${first}`
     out.push(...more)
   }
-  return out
+  return out.map(printable)
 }
 
 /**

@@ -328,7 +328,7 @@ export class SessionDriver implements CompatHost {
   /** A PTR record or a lookup_rdns plugin may name anything, and the name reaches the Received field. */
   #rdnsHost(name: string): string {
     if (isHostOrAddress(name)) return name
-    this.#log.warn(`ignoring invalid rDNS name: ${JSON.stringify(name)}`)
+    this.#log.info(`ignoring invalid rDNS name: ${JSON.stringify(name)}`)
     return 'Unknown'
   }
 

@@ -89,7 +89,10 @@ describe('session edges through inject()', () => {
   // v3 #3717: the name reaches the Received field, where `)` would close its comment
   it('an rDNS name that is not a host name is Unknown', async () => {
     assert.match((await talk('192.0.2.3', ['HELO x']))[1] as string, /^250 \S+ Hello Unknown \[192\.0\.2\.3\]/)
-    assert.ok(s.log.records.some((r) => r.msg === 'ignoring invalid rDNS name: "evil)NOTE-INJECTED(x"'))
+    // v3 #3725: at info
+    assert.ok(
+      s.log.records.some((r) => r.level === 'info' && r.msg === 'ignoring invalid rDNS name: "evil)NOTE-INJECTED(x"'),
+    )
   })
 
   it('envelope edits are logged, headers added before DATA land on top, discard answers 250', async () => {
