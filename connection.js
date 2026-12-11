@@ -180,20 +180,23 @@ class Connection {
         Connection.setupClient(this)
     }
     static setupClient(self) {
-        const ip = self.client.remoteAddress
+        const local_addr = self.server.address()
+        // a unix socket listener's address() is its path, and its peers have no IP:
+        // only local processes can reach it, so it is a loopback client
+        const is_unix = !self.client.remoteAddress && typeof local_addr === 'string'
+        const ip = is_unix ? '127.0.0.1' : self.client.remoteAddress
         if (!ip) {
             self.logdebug('setupClient got no IP address for this connection!')
             self.client.destroy()
             return
         }
 
-        const local_addr = self.server.address()
-        self.set('local', 'ip', net_utils.normalize_ip(self.client.localAddress || local_addr.address))
-        self.set('local', 'port', self.client.localPort || local_addr.port)
+        self.set('local', 'ip', is_unix ? ip : net_utils.normalize_ip(self.client.localAddress || local_addr.address))
+        self.set('local', 'port', is_unix ? 0 : self.client.localPort || local_addr.port)
         self.results.add({ name: 'local' }, self.local)
 
         self.set('remote', 'ip', net_utils.normalize_ip(ip))
-        self.set('remote', 'port', self.client.remotePort)
+        self.set('remote', 'port', is_unix ? 0 : self.client.remotePort)
         self.results.add({ name: 'remote' }, self.remote)
 
         self.lognotice('connect', {

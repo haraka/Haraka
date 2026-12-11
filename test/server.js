@@ -3,6 +3,7 @@
 const { describe, it, beforeEach, afterEach, mock } = require('node:test')
 const assert = require('node:assert/strict')
 const { createHmac } = require('node:crypto')
+const fs = require('node:fs')
 const net = require('node:net')
 const { EventEmitter, once } = require('node:events')
 const path = require('node:path')
@@ -939,6 +940,8 @@ describe('server', () => {
 
             afterEach(() => {
                 Object.assign(process, original)
+                mock.restoreAll()
+                this.server.listeners = []
                 delete this.server.cfg.main.group
                 delete this.server.cfg.main.user
             })
@@ -948,6 +951,17 @@ describe('server', () => {
                 this.server.listening()
                 assert.deepEqual(creds, { uid: 65534, gid: 20, groups: [] })
                 assert.equal(this.server.ready, 1)
+            })
+
+            it('gives unix sockets to the configured group', () => {
+                const chown = mock.method(fs, 'chownSync', () => {})
+                this.server.listeners = [{ address: () => '/run/haraka.sock' }, { address: () => ({ port: 25 }) }]
+                creds = { uid: 0, gid: 0, groups: [0] }
+                this.server.listening()
+                assert.deepEqual(
+                    chown.mock.calls.map((c) => c.arguments),
+                    [['/run/haraka.sock', -1, 20]],
+                )
             })
 
             it('marks ready when already running as the configured uid/gid', () => {

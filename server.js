@@ -884,6 +884,10 @@ Server.listening = () => {
         Server.lognotice(`Switching from current gid: ${process.getgid()}`)
         process.setgid(c.group)
         Server.lognotice(`New gid: ${process.getgid()}`)
+        // unix sockets were created as root: give them to the group, so a mode like 660 lets it in
+        for (const addr of Server.listeners.map((l) => l.address())) {
+            if (typeof addr === 'string') fs.chownSync(addr, -1, process.getgid())
+        }
     }
     if (c.user) {
         Server.lognotice(`Switching from current uid: ${process.getuid()}`)
