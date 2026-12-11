@@ -1461,7 +1461,7 @@ the SMTP session when `config/plugins` names them; an install's own plugin file 
 | `queue/smtp_forward` | `smtp_forward.ini` | queues accepted mail for a downstream SMTP host, per-domain routes, also as `get_mx` routes |
 | `queue/smtp_proxy` | `smtp_proxy.ini` | relays the transaction to a downstream host |
 | `queue/lmtp` | `lmtp.ini` (default `127.0.0.1:24`) | queues mail for LMTP delivery over TCP (also with a v3 `queue.wants=lmtp`), including cross-domain aliases whose target domains have `lmtp.ini` sections; its `route` hook reads the target on each attempt, and also sends mail to a local domain and to a domain with its own section by LMTP (haraka/Haraka#3716) |
-| `auth/flat_file` | `auth_flat_file.ini` | AUTH against a user/password list, with optional sender constraint |
+| `auth/flat_file` | `auth_flat_file.ini` | AUTH against a user/password list, with optional sender constraint (a login without a domain sends from a local domain) |
 | `auth/auth_proxy` | `auth_proxy.ini` | AUTH by trying the credentials on a downstream SMTP server; `[main] tls` = `none`, `opportunistic`, `required`, `verified` (default) |
 | `auth/auth_bridge` | `smtp_bridge.ini` | AUTH through the downstream host of `smtp_bridge`; `[main] tls` as auth_proxy (v3 read it from auth_proxy.ini) |
 | `auth/auth_vpopmaild` | `auth_vpopmaild.ini` (default `127.0.0.1:89`) | AUTH against vpopmaild; a login or password with a control character or a space fails without contacting vpopmaild |

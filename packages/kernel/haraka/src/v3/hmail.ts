@@ -102,31 +102,34 @@ export function deliveredParams(hmail: HMailItem, report: DeliveryReport, shape:
  * v4 MX hosts, through v3's own HarakaMx (hmail.js get_mx_respond).
  */
 export function mxHosts(answer: unknown, domain: string): MxHost[] {
-  return (Array.isArray(answer) ? answer : [answer]).map((a) => {
-    const mx = new HarakaMx(a, domain) as Record<string, any>
-    if (typeof mx.exchange !== 'string' || mx.exchange === '') {
-      throw new Error(`get_mx answered OK without an exchange: ${JSON.stringify(a)}`)
-    }
-    if (mx.path !== undefined) throw new Error(`get_mx: LMTP to a unix socket (${mx.path}) is not supported`)
-    const lmtp = mx.using_lmtp === true
-    const port = Number(mx.port) || (lmtp ? 24 : 25)
-    return {
-      exchange: mx.exchange,
-      priority: Number(mx.priority) || 0,
-      port,
-      lmtp,
-      fromDns: false,
-      ...(mx.auth_user !== undefined && {
-        auth: {
-          user: String(mx.auth_user),
-          pass: String(mx.auth_pass ?? ''),
-          ...(mx.auth_type !== undefined && { mechanism: String(mx.auth_type).toUpperCase() }),
-        },
-      }),
-      ...(mx.bind !== undefined && { bindIp: String(mx.bind) }),
-      ...tlsOf(mx),
-    }
-  })
+  return (Array.isArray(answer) ? answer : [answer]).map((a) => mxHost(a, domain))
+}
+
+/** One get_mx answer as a v4 MX host. */
+export function mxHost(answer: unknown, domain: string): MxHost {
+  const mx = new HarakaMx(answer as ConstructorParameters<typeof HarakaMx>[0], domain) as Record<string, any>
+  if (typeof mx.exchange !== 'string' || mx.exchange === '') {
+    throw new Error(`get_mx answered OK without an exchange: ${JSON.stringify(answer)}`)
+  }
+  if (mx.path !== undefined) throw new Error(`get_mx: LMTP to a unix socket (${mx.path}) is not supported`)
+  const lmtp = mx.using_lmtp === true
+  const port = Number(mx.port) || (lmtp ? 24 : 25)
+  return {
+    exchange: mx.exchange,
+    priority: Number(mx.priority) || 0,
+    port,
+    lmtp,
+    fromDns: false,
+    ...(mx.auth_user !== undefined && {
+      auth: {
+        user: String(mx.auth_user),
+        pass: String(mx.auth_pass ?? ''),
+        ...(mx.auth_type !== undefined && { mechanism: String(mx.auth_type).toUpperCase() }),
+      },
+    }),
+    ...(mx.bind !== undefined && { bindIp: String(mx.bind) }),
+    ...tlsOf(mx),
+  }
 }
 
 const V3_TLS = new Map<string, NonNullable<MxHost['tls']>>([

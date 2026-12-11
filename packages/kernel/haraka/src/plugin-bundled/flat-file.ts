@@ -11,7 +11,7 @@ import {
   plainMechanism,
   saslServiceRef,
 } from '#sasl'
-import { type Address, type PrincipalId, reject, type StandardSchemaV1 } from '#core'
+import { type Address, domainTableRef, type PrincipalId, reject, type Services, type StandardSchemaV1 } from '#core'
 import { get_organizational_domain, ready } from '@haraka/tld'
 import { definePlugin } from './define.ts'
 
@@ -47,16 +47,35 @@ export const flatFileSchema: StandardSchemaV1<unknown, FlatFileConfig> = {
 export const tldReady = ready
 const getOrganizationalDomain = (host: string) => get_organizational_domain(host)
 
+// a domain without a public suffix (corp.local) has no organizational domain, and null === null would match any two
+const organizationalDomain = (host: string) => getOrganizationalDomain(host) ?? host.toLowerCase()
+
 /**
  * v3 auth_base `constrain_sender`: a MAIL FROM whose organizational domain differs from a qualified login's is refused.
+ * A login without a domain sends only from a domain `isLocal` names, or one whose organizational domain it names
+ * (haraka/Haraka#3727).
  */
-export function constrainSender(login: string | undefined, from: Address) {
-  if (!login?.includes('@') || from.host === null) return
-  const authOd = getOrganizationalDomain(login.split('@').pop() as string)
-  const envOd = getOrganizationalDomain(from.host)
+export async function constrainSender(
+  login: string | undefined,
+  from: Address,
+  isLocal: (domain: string) => Promise<boolean>,
+) {
+  if (login === undefined || !from.host) return
+  const envOd = organizationalDomain(from.host)
+  const authDomain = login.includes('@') ? (login.split('@').pop() as string) : ''
+  if (authDomain === '') {
+    if ((await isLocal(from.host)) || (await isLocal(envOd))) return
+    return reject(550, '5.7.1', `Envelope domain '${envOd}' isn't a local domain`)
+  }
+  const authOd = organizationalDomain(authDomain)
   if (authOd === envOd) return
   return reject(550, '5.7.1', `Envelope domain '${envOd}' doesn't match AUTH domain '${authOd}'`)
 }
+
+/** The domain table's `local` domains: config/host_list, or the directory's. */
+export const localDomain =
+  (ctx: { readonly services: Services; readonly signal: AbortSignal }) => async (domain: string) =>
+    (await ctx.services.get(domainTableRef).kind(domain, ctx.signal)) === 'local'
 
 const id = (user: string) => `flat_file:${user}` as PrincipalId
 
@@ -105,7 +124,8 @@ export function flatFilePlugin() {
       env.provideService(saslServiceRef, createSaslService({ authenticator: auth, mechanisms }))
     },
     hooks: {
-      mail: (ctx, from) => (ctx.config.constrainSender ? constrainSender(ctx.session.auth?.username, from) : undefined),
+      mail: (ctx, from) =>
+        ctx.config.constrainSender ? constrainSender(ctx.session.auth?.username, from, localDomain(ctx)) : undefined,
     },
   })
 }

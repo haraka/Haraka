@@ -397,6 +397,11 @@ const DEFAULT_LISTENERS: Readonly<Record<string, Readonly<Record<string, unknown
 
 /** `host:port`, `[v6]:port` or a bare host (port 25), as v3's haraka-net-utils Endpoint parsed `listen`. */
 function endpoint(text: string, port: number): { host: string; port: number } {
+  if (text.startsWith('/'))
+    throw new HarakaError(
+      'CONFIG_INVALID',
+      `smtp.ini [main] listen: ${text}: a unix socket listener is not supported; listen on 127.0.0.1 or ::1`,
+    )
   if (isIPv6(text)) return { host: text === '::0' ? '::' : text, port }
   const m = /^\[([^\]]+)\](?::(\d+))?$/.exec(text) ?? /^([^:]+)(?::(\d+))?$/.exec(text)
   if (m === null) throw new HarakaError('CONFIG_INVALID', `smtp.ini [main] listen: cannot parse '${text}'`)

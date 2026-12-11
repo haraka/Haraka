@@ -101,7 +101,7 @@
     "@haraka/sieve": "*",
     "@haraka/smtp": "*",
     "@haraka/tld": "2.0.1",
-    "@haraka/utils": "3.0.1",
+    "@haraka/utils": "3.0.2",
     "asn1js": "^4.1.0",
     "dompurify": "^3.5.0",
     "haraka": "4.0.0-alpha.2",

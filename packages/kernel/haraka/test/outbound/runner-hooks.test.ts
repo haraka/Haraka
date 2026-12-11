@@ -276,6 +276,33 @@ describe('routing', () => {
     })
   })
 
+  it("a route relay's MX options reach the transport: LMTP, the relay's own credentials", async () => {
+    const lmtp = await sink({ mode: 'lmtp' })
+    const toLmtp = definePlugin({
+      name: 'route',
+      hooks: { route: (_ctx, d) => ({ ...d, relay: { host: 'relay.test', port: lmtp.port, lmtp: true } }) },
+    })
+    await run({ sink: lmtp, plugins: [toLmtp] }, async (h) => {
+      await enqueue(h.store, { to: ['l@nowhere-in-dns.test'] })
+      h.runner.start()
+      await waitFor(() => h.store.size === 0, 'an empty queue')
+      assert.ok(lmtp.commands.some((c) => / LHLO /.test(c)))
+    })
+    const s = await sink({ auth: { user: 'r', pass: 'p' }, tls: { key: testCerts.key, cert: testCerts.cert } })
+    const withAuth = definePlugin({
+      name: 'route',
+      hooks: {
+        route: (_ctx, d) => ({ ...d, relay: { host: 'relay.test', port: s.port, auth: { user: 'r', pass: 'p' } } }),
+      },
+    })
+    await run({ sink: s, plugins: [withAuth] }, async (h) => {
+      await enqueue(h.store, { to: ['a@nowhere-in-dns.test'] })
+      h.runner.start()
+      await waitFor(() => h.store.size === 0, 'an empty queue')
+      assert.equal(s.messages.at(-1)?.authUser, 'r')
+    })
+  })
+
   it('a route refusal bounces and a route tempfail defers, without asking get_mx', async () => {
     let asked = 0
     const router = definePlugin({

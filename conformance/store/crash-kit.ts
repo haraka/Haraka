@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { MailboxId } from 'haraka/core'
 import { type AccountStore, type StoreService, uidSet } from 'haraka-suite/store'
 import { killHard, spawnServer } from '../lib/spawn.ts'
-import { runCrashLoop } from '../crash/loop.ts'
+import { childState, runCrashLoop } from '../crash/loop.ts'
 import { ALICE, collect, input, message, ORIGIN, readAll, type StoreParts, service } from './kit.ts'
 
 export const BOXES = ['INBOX', 'Archive'] as const
@@ -19,7 +19,8 @@ export interface CrashOps {
 
 export interface CrashTarget {
   /** Starts the process that will be killed; `ops` reach the store through it. */
-  start(): Promise<{ child: ChildProcess; ops: CrashOps; stop(): Promise<void> }>
+  /** `output`: what the process wrote, for the failure message when it dies on its own. */
+  start(): Promise<{ child: ChildProcess; ops: CrashOps; stop(): Promise<void>; output?: () => string }>
   /** After the kill: the same data opened in this process, for the check. */
   inspect(): Promise<StoreParts & { close(): Promise<void> }>
 }
@@ -62,7 +63,7 @@ export function hostTarget(module: string, dataRef: string): CrashTarget {
   return {
     async start() {
       const s = await spawnServer<Record<string, never>>({ command: process.execPath, args: [HOST, module, dataRef] })
-      return { child: s.child, ops: ipcOps(s.child), stop: async () => {} }
+      return { child: s.child, ops: ipcOps(s.child), stop: async () => {}, output: s.output }
     },
     async inspect() {
       const mod = (await import(pathToFileURL(module).href)) as HostModule
@@ -299,11 +300,11 @@ export async function storeCrashTest(
       const s = await target.start()
       stop = s.stop
       // The kill timer starts after one acknowledged APPEND: on a loaded machine a timed kill can land before any.
-      await appendOne(s.ops, ledger, 'INBOX').catch(async (err) => {
+      await appendOne(s.ops, ledger, 'INBOX').catch(async (err: Error) => {
         await killHard(s.child)
-        throw err
+        throw new Error(`the first APPEND failed: ${err.message}; ${childState(s.child, s.output)}`)
       })
-      return { child: s.child, endpoints: s.ops }
+      return { child: s.child, endpoints: s.ops, output: s.output }
     },
     workload: (ops, alive) => workload(ops, ledger, alive),
     async check(i) {

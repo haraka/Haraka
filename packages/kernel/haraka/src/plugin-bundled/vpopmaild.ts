@@ -10,7 +10,7 @@ import {
 } from '#sasl'
 import { hasControl, type Logger, type PrincipalId, type StandardSchemaV1 } from '#core'
 import { definePlugin } from './define.ts'
-import { constrainSender, tldReady } from './flat-file.ts'
+import { constrainSender, localDomain, tldReady } from './flat-file.ts'
 
 export interface VpopmaildTarget {
   readonly host: string
@@ -152,6 +152,7 @@ export const vpopmaildPlugin = definePlugin<VpopmaildConfig>({
     env.provideService(saslServiceRef, createSaslService({ authenticator: auth, mechanisms }))
   },
   hooks: {
-    mail: (ctx, from) => (ctx.config.constrainSender ? constrainSender(ctx.session.auth?.username, from) : undefined),
+    mail: (ctx, from) =>
+      ctx.config.constrainSender ? constrainSender(ctx.session.auth?.username, from, localDomain(ctx)) : undefined,
   },
 })

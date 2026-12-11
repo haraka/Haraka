@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -53,6 +54,48 @@ describe('crash loop', () => {
       check: async (i) => (++checks === 2 ? [`iteration ${i}: broken`] : []),
     })
     assert.deepEqual(result, { iterations: 2, meanKillMs: 15, failures: ['iteration 1: broken'] })
+  })
+
+  it('names a server that died before the kill: its exit and its last output', async () => {
+    const result = await runCrashLoop({
+      iterations: 3,
+      killAfterMs: [200, 201],
+      start: () =>
+        spawnServer(
+          node('process.send({ ready: true }); console.error("disk full"); setTimeout(() => process.exit(7), 20)'),
+        ),
+      workload: async () => undefined,
+      check: async () => [],
+    })
+    assert.equal(result.failures.length, 1)
+    assert.match(
+      result.failures[0] as string,
+      /^iteration 0: died before the kill: server pid \d+ exited \(7\); its last output:\ndisk full$/,
+    )
+  })
+
+  it('a test process that exits mid-iteration writes where it was to stderr', () => {
+    const loop = new URL('../../conformance/crash/loop.ts', import.meta.url).href
+    const spawn = new URL('../../conformance/lib/spawn.ts', import.meta.url).href
+    const script = `const { runCrashLoop } = await import(${JSON.stringify(loop)})
+const { spawnServer } = await import(${JSON.stringify(spawn)})
+let child
+await runCrashLoop({
+  iterations: 1,
+  start: async () => {
+    const s = await spawnServer({ command: process.execPath, args: ['-e', 'process.send({ ready: true }); setInterval(() => {}, 1000)'] })
+    child = s.child
+    return s
+  },
+  workload: async () => {
+    child.kill('SIGKILL')
+    process.exit(3)
+  },
+  check: async () => [],
+})`
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' })
+    assert.equal(r.status, 3)
+    assert.match(r.stderr, /^crash loop: the process exits in iteration 0; server pid \d+ running$/m)
   })
 
   it('finds nothing wrong with a server that persists before it acknowledges', async () => {

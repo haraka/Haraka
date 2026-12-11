@@ -56,6 +56,16 @@ function requireBare(fromPlugin: NodeJS.Require, module: string): unknown {
     return v3Module(module) ?? fromLegacy(module)
   }
 }
+/** plugins.js is_module: import and export cannot compile as a script, which is how Node detects module syntax too. */
+function isModule(source: string, filename: string): boolean {
+  try {
+    new vm.Script(source, { filename })
+    return false
+  } catch (err) {
+    return err instanceof SyntaxError && /\b(import|export)\b/.test(err.message)
+  }
+}
+
 const isFile = (p: string) => {
   try {
     return fs.statSync(p).isFile()
@@ -248,14 +258,20 @@ export class Plugin {
 
   /** Package plugins load with real require, exports copied onto the instance, constants and server global (plugins.js:142-176). */
   _load_package(pp: string) {
-    const dir = path.dirname(pp)
-    const req = createRequire(pp)
-    const mod = req(dir)
+    const main = createRequire(pp).resolve(path.dirname(pp))
+    this._load_module(main)
+    this.address_shape = detectShape(fs.readFileSync(main, 'utf8'), this.haraka?.address)
+  }
+
+  /**
+   * Package and ES module plugins, as v3 since haraka/Haraka#3730: the constants and `server` are globals before the
+   * module loads, so an ES module can read them at its top level. require(esm) loads an ES module synchronously.
+   */
+  _load_module(file: string) {
     constants.import(globalThis)
     ;(globalThis as Record<string, unknown>).server = registry.server
+    const mod = createRequire(file)(file)
     for (const k in mod) this[k] = mod[k]
-    const main = req.resolve(dir)
-    this.address_shape = detectShape(fs.readFileSync(main, 'utf8'), this.haraka?.address)
   }
 
   /**
@@ -269,6 +285,8 @@ export class Plugin {
     } catch (err) {
       throw `Loading plugin ${this.name} failed: ${err}`
     }
+    this.address_shape = detectShape(source)
+    if (isModule(source, pp)) return this._load_module(pp)
     const scope: Record<string, unknown> = {
       require: this._make_custom_require(),
       __filename: pp,
@@ -294,7 +312,6 @@ export class Plugin {
       scope,
       names.map((n) => scope[n]),
     )
-    this.address_shape = detectShape(source)
   }
 }
 

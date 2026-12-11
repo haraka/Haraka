@@ -760,13 +760,15 @@ export class OutboundRunner {
     signal: AbortSignal,
   ): Promise<{ hosts: readonly MxHost[]; relay: boolean } | { failure: RouteFailure }> {
     if (dest.relay) {
-      const auth = settings.relay?.host === dest.relay.host ? settings.relay.auth : undefined
+      const { host: exchange, port, lmtp, auth: own, ...options } = dest.relay
+      const auth = own ?? (settings.relay?.host === exchange ? settings.relay.auth : undefined)
       const host: MxHost = {
-        exchange: dest.relay.host,
+        exchange,
         priority: 0,
-        port: dest.relay.port,
-        lmtp: dest.transport === 'lmtp' || settings.relay?.lmtp === true,
+        port,
+        lmtp: lmtp === true || dest.transport === 'lmtp' || settings.relay?.lmtp === true,
         fromDns: false,
+        ...options,
         ...(auth && { auth }),
       }
       return { hosts: [host], relay: true }

@@ -79,6 +79,22 @@ describe('logger', () => {
     for (const line of [...c.lines, ...l.lines]) assert.doesNotMatch(line, /[\r\n]/)
   })
 
+  it('a control character in a message, an error message or a field is written as ?, C1 controls too', () => {
+    const c = capture()
+    const l = capture()
+    const log = createLogger({ sinks: [textSink(c.write), logfmtSink(l.write)] }, { conn_id: 'C4' as never })
+    // ESC and U+009B (CSI) start terminal escape sequences; TAB stays
+    log.info('helo evil\x1b[2J\u009b31m\x00\x7fx\tend', { f: 'a\u009bb' })
+    const noStack = new Error('e\x1b[0m')
+    noStack.stack = undefined
+    log.error('failed', noStack)
+    assert.deepEqual(c.lines, [
+      '[INFO] [C4] [core] helo evil?[2J?31m??x\tend f=a?b',
+      '[ERROR] [C4] [core] failed Error: e?[0m',
+    ])
+    assert.match(l.lines[0] as string, /msg="helo evil\?\[2J\?31m\?\?x\tend" f=a\?b$/)
+  })
+
   it('levels: threshold, isLevelEnabled, setLevel shared with children', () => {
     const records: LogRecord[] = []
     const log = createLogger({ sinks: [{ format: 'json', write: (r) => records.push(r) }] }, { scope: 'boot' })
