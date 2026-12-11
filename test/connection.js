@@ -10,6 +10,7 @@ const constants = require('@haraka/constants')
 const DSN = require('haraka-dsn')
 const { Address } = require('@haraka/email-address')
 const { Header } = require('haraka-email-message')
+const utils = require('@haraka/utils')
 
 const connection = require('../connection')
 const Server = require('../server')
@@ -937,7 +938,9 @@ describe('connection', () => {
                     }
 
                     assert.equal(this.connection.remote.host, 'Unknown')
-                    assert.deepEqual(infos, [`ignoring invalid rDNS name: ${connection.log_quote(hostile)}`])
+                    assert.deepEqual(infos, [
+                        `ignoring invalid rDNS name: ${utils.sanitize(hostile, { replacement: '?' })}`,
+                    ])
                     assertWellFolded(
                         receivedWith({
                             helo: 'mail.example.com',
@@ -1920,7 +1923,7 @@ describe('connection', () => {
                 this.connection.loginfo = (msg) => infos.push(msg)
                 this.connection.cmd_ehlo('evil)NOTE-INJECTED(x')
                 assert.equal(this.connection.hello.host, '[192.0.2.1]')
-                assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil)NOTE-INJECTED(x"'])
+                assert.deepEqual(infos, ['ignoring invalid EHLO name: evil)NOTE-INJECTED(x'])
                 assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
                 this.connection.transaction = { uuid: 'txn-1', mail_from: { format: () => '<a@example.com>' } }
                 assert.match(this.connection.received_line(), /^from \[192\.0\.2\.1\] /)
@@ -1946,16 +1949,6 @@ describe('connection', () => {
             // the only CRLF present is the legitimate folding (;\r\n\t)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\r'), false)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\n'), false)
-        })
-    })
-
-    describe('log_quote', () => {
-        it('escapes C0, DEL and C1', () => {
-            assert.equal(connection.log_quote('a\r\x00b\x7fc\u009b[31m'), '"a\\r\\u0000b\\u007fc\\u009b[31m"')
-        })
-
-        it('leaves other non-ASCII alone', () => {
-            assert.equal(connection.log_quote('mail.bücher.example'), '"mail.bücher.example"')
         })
     })
 
