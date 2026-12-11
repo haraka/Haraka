@@ -73,7 +73,7 @@ export async function resolveAddress(
   const command = dash > 0 ? LIST_COMMANDS.get(parts.local.slice(dash + 1)) : undefined
   if (command) {
     const list = await source.byEmail(`${parts.local.slice(0, dash)}@${domain}`, signal)
-    if (list?.kind === 'list') return classify(source, list, command, signal)
+    if (list?.kind === 'list') return { ...(await listOf(source, list, command, signal)), commandAddress: true }
   }
   const cut = [...parts.local].findIndex((c) => options.separators.includes(c))
   if (cut > 0) {
@@ -103,6 +103,15 @@ async function classify(
   signal?: Cancellable,
 ): Promise<AddressResolution> {
   if (principal.kind !== 'list' && principal.kind !== 'group') return { type: 'principal', principal, detail }
+  return listOf(source, principal, detail, signal)
+}
+
+async function listOf(
+  source: ResolveSource,
+  principal: Principal,
+  detail: string | null,
+  signal?: Cancellable,
+): Promise<Extract<AddressResolution, { type: 'list' }>> {
   const members = new Set<string>()
   const seen = new Set<PrincipalId>([principal.id])
   const walk = async (p: Principal, depth: number): Promise<void> => {

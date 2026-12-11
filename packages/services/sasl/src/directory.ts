@@ -49,6 +49,8 @@ export type AddressResolution =
       readonly members: readonly string[]
       /** The subaddress (`team+subscribe@`), or the command a list command address (`team-sub@`) stands for. */
       readonly detail: string | null
+      /** A list manager's command address (`team-sub@`): only a mailing list has one. */
+      readonly commandAddress?: true
     }
   | { readonly type: 'forward'; readonly targets: readonly string[]; readonly keepCopy: boolean }
   | { readonly type: 'unknown' }

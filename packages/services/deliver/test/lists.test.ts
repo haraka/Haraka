@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import type { DirectoryBackend } from '@haraka/auth'
 import type { QueueId } from '@haraka/core'
 import { createDeliverService, type ListDelivery, type MailingLists, type RecipientOutcome } from '../src/index.ts'
 import { memoryDirectory } from './support/directory.ts'
 import { bodyOf, counts, logger, makeItem, memoryStore } from './support/harness.ts'
 
 const DOMAINS = [{ name: 'example.com' }]
+
+/** `<list>-sub@` as the SQL and LDAP directories resolve it: the list, marked as a command address. */
+function withCommandAddresses(dir: DirectoryBackend): DirectoryBackend {
+  return {
+    ...dir,
+    async resolveAddress(address) {
+      const m = /^(.+)-sub(@.+)$/.exec(address.toLowerCase())
+      const r = m ? await dir.resolveAddress(`${m[1]}${m[2]}`) : null
+      if (r?.type === 'list') return { ...r, detail: 'subscribe', commandAddress: true }
+      return dir.resolveAddress(address)
+    },
+  }
+}
 
 function setup(lists: MailingLists | undefined) {
   const directory = memoryDirectory({
@@ -17,11 +31,18 @@ function setup(lists: MailingLists | undefined) {
       'team@example.com': ['alice@example.com', 'bob@example.com'],
       'plain@example.com': ['alice@example.com'],
     },
+    aliases: { 'both@example.com': ['plain-sub@example.com', 'bob@example.com'] },
     domains: DOMAINS,
   })
   const store = memoryStore()
   const { log } = logger()
-  const service = createDeliverService({ directory, store, log, lists: () => lists, now: () => 5000 })
+  const service = createDeliverService({
+    directory: withCommandAddresses(directory),
+    store,
+    log,
+    lists: () => lists,
+    now: () => 5000,
+  })
   return { service, store }
 }
 
@@ -72,6 +93,28 @@ describe('createDeliverService: mailing lists', () => {
       ['subscribe', null],
     )
     assert.equal(out.get('TEAM+subscribe@example.com')?.outcome, 'discarded')
+  })
+
+  it('takes a command address (team-sub@) for a mailing list; a plain list has none and refuses it at RCPT TO', async () => {
+    const lists = recorder({ outcome: 'discarded', reason: 'command' })
+    const s = setup(lists)
+    const { log } = logger()
+    const out = await s.service.deliver(makeItem(['team-sub@example.com', 'plain-sub@example.com']), bodyOf())
+    assert.deepEqual(
+      lists.got.map((d) => d.detail),
+      ['subscribe'],
+    )
+    const plain = out.get('plain-sub@example.com') as Extract<RecipientOutcome, { outcome: 'rejected' }>
+    assert.equal(`${plain.reply.code} ${plain.reply.enhanced}`, '550 5.1.1')
+    const rcpt = (address: string) => makeItem([address]).rcpts[0]?.address as never
+    const refused = await s.service.refusal({ rcpt: rcpt('plain-sub@example.com'), message: null, log })
+    assert.equal(`${refused?.code} ${refused?.enhanced}`, '550 5.1.1')
+    // as an alias target it is one failed branch of several
+    assert.equal(await s.service.refusal({ rcpt: rcpt('both@example.com'), message: null, log }), null)
+    assert.equal(
+      (await s.service.deliver(makeItem(['both@example.com']), bodyOf())).get('both@example.com')?.outcome,
+      'stored',
+    )
   })
 
   it('expands a list the lists service does not know, and every list without the service', async () => {

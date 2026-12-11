@@ -77,6 +77,15 @@ before(async () => {
     disabled: false,
   })
   team = list.id
+  await directory.admin.upsertPrincipal({
+    kind: 'list',
+    name: 'plain',
+    tenant: null,
+    account: null,
+    emails: ['plain@local.test'],
+    members: [alice],
+    disabled: false,
+  })
   const listsDb = openSqliteDb(path.join(tmp, 'lists.sqlite'))
   await migrateLists(listsDb)
   const store = new ListStore(listsDb)
@@ -188,7 +197,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     assert.ok(!(await remote('new@remote.test')).some((c) => c.text.includes('Third')))
   })
 
-  it('conventional command addresses: RCPT TO takes team-sub@, which asks for confirmation; an account there keeps its mail', async () => {
+  it('conventional command addresses: RCPT TO takes team-sub@, which asks for confirmation; an account there keeps its mail; a plain list has none', async () => {
     // `send` asserts the RCPT TO reply is 250
     await send('joiner@remote.test', 'team-sub@local.test', 'From: joiner@remote.test\nSubject: join\n\n')
     const confirm = await waitFor(async () => (await remote('joiner@remote.test'))[0], 'confirmation')
@@ -197,6 +206,17 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     await send('alice@local.test', 'team-help@local.test', 'From: alice@local.test\nSubject: Desk\n\nHi.')
     await waitFor(async () => (await inbox('team-help')).includes('Subject: Desk'), 'the account copy')
     assert.ok(!(await inbox('alice')).includes('Help for team'))
+    const c = await Client.connect(s.port)
+    try {
+      await c.read()
+      await c.send('EHLO client.test')
+      await c.send('MAIL FROM:<joiner@remote.test>')
+      // a plain distribution list (no list settings) has no command addresses
+      assert.match(await c.send('RCPT TO:<plain-sub@local.test>'), /^550 5\.1\.1 /)
+      assert.match(await c.send('RCPT TO:<plain+sub@local.test>'), /^250 /)
+    } finally {
+      c.close()
+    }
   })
 
   it('the subscribe form answers 429 once one client IP is over lists.ini [limits] per_ip', async () => {
