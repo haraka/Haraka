@@ -44,6 +44,9 @@
     "haraka-suite": "*"
   },
   "peerDependenciesMeta": {
+    "haraka": {
+      "optional": true
+    },
     "haraka-suite": {
       "optional": true
     }

@@ -3,7 +3,8 @@
 OpenTelemetry traces for Haraka v4: one trace per session, following a message from the connection through its
 transaction, the hooks and the checks, into the queue and out to every delivery attempt. Opt-in: the service runs only
 when `config/services` lists `otel`, and nothing is built otherwise (the diagnostics channels it subscribes to
-are free without a subscriber).
+are free without a subscriber). Install it beside `haraka` or `haraka-suite` (`npm i -g haraka @haraka/otel`): `haraka`
+is its optional peer, so it uses the installed one, and only an install that wants traces gets the OpenTelemetry SDK.
 
 ## What it does
 

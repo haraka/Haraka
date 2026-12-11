@@ -37,23 +37,26 @@ the link both packages declared.
 
 ## Libraries
 
-Besides `haraka` and `haraka-suite`, these are published, all with the version of `haraka`:
+Besides `haraka` and `haraka-suite`, these are published, all with the version of `haraka`. The libraries `haraka` and
+`haraka-suite` depend on need nothing from either; the add-ons build on them and name them as peers only
+(`test/package-split.test.ts`).
 
-| Package                    | What                                                                                                   | Depends on                          |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------- |
-| `@haraka/smtp`             | Sans-IO SMTP/LMTP engine                                                                               | `haraka`                            |
-| `@haraka/message-index`    | The MIME parser and message index                                                                      | `haraka`                            |
-| `@haraka/sieve`            | Sieve parser and interpreter, delivery runner, script storage                                          | `haraka`, `haraka-suite`            |
-| `@haraka/otel`             | OpenTelemetry traces                                                                                   | `haraka`                            |
-| `@haraka/postgres`         | Every PostgreSQL and YugabyteDB driver: queue, mail store and notifier, search, shaping, suppression, directory | peers `haraka`, `haraka-suite` (optional) |
-| `@haraka/testing`          | Test kit built on the real core                                                                        | `haraka`                            |
-| `@haraka/v3-test-fixtures` | The `@haraka/test-fixtures` 2 API on the v4 compat layer                                               | `@haraka/testing`                   |
+| Package                    | What                                                                     | Depends on                                    |
+| -------------------------- | ------------------------------------------------------------------------ | --------------------------------------------- |
+| `@haraka/smtp`             | Sans-IO SMTP/LMTP engine, the sans-IO engine contract                    | nothing                                       |
+| `@haraka/message-index`    | The MIME parser and message index                                        | nothing                                       |
+| `@haraka/sieve`            | Sieve parser and interpreter                                             | `@haraka/smtp`, `@haraka/message-index`       |
+| `@haraka/otel`             | Add-on: OpenTelemetry traces (`config/services` `otel`)                  | peer `haraka`, optional                       |
+| `@haraka/postgres`         | Add-on: every PostgreSQL and YugabyteDB driver                           | peers `haraka`, `haraka-suite`, both optional |
+| `@haraka/testing`          | Add-on: test kit built on the real core                                  | peer `haraka`                                 |
+| `@haraka/v3-test-fixtures` | Add-on: the `@haraka/test-fixtures` 2 API on the v4 compat layer         | `@haraka/testing`, peer `haraka`              |
 
-`haraka` depends on `@haraka/smtp` and `@haraka/message-index`. The rest of the MTA (core, wire, the v3 runner, queue, outbound, SASL, the built-in
-plugins, …) and of the suite (store, IMAP, POP3, JMAP, DAV, webmail, admin UI, …) are directories of `haraka` and
-`haraka-suite`; each package exports a subpath of one (`haraka/core`, `haraka/queue`, `haraka-suite/store`, …) only
-where another published package imports it. `@haraka/postgres` is an optional peer of `haraka` and `haraka-suite`: they
-load it when a config selects Postgres, so `pg` is installed only with it (`npm i -g haraka @haraka/postgres`).
+The rest of the MTA (core, wire, the v3 runner, queue, outbound, SASL, mail authentication, the built-in plugins, …)
+and of the suite (store, IMAP, POP3, JMAP, DAV, Sieve delivery, webmail, admin UI, …) are directories of `haraka` and
+`haraka-suite`; each exports a subpath of one (`haraka/core`, `haraka/queue`, `haraka-suite/store`, …) only where
+another published package imports it. `haraka` and `haraka-suite` name `@haraka/otel` and `@haraka/postgres` as optional
+peers and load them when a config selects them, so their dependencies (`pg`, the OpenTelemetry SDK) are installed only
+with them (`npm i -g haraka @haraka/postgres`). npm installs a non-optional peer, so a test kit brings its `haraka`.
 `tools/deprecate-retired.sh` deprecates on npm each absorbed `@haraka/*` name, pointing at the package that has it now.
 
 `@haraka/v3-test-fixtures`: a v3 plugin's suite installs it under the v3 name (or `haraka-test-fixtures`) as an npm

@@ -5,19 +5,6 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 "Matt" is the v4 owner; "Matt Simerson" maintains the haraka org on GitHub and npm.
 
-## Package consolidation
-
-### Cycles between published packages
-
-`@haraka/smtp`, `haraka/mailauth` and `@haraka/message-index` import `haraka/core`, and `haraka` depends on them;
-`@haraka/sieve` imports `haraka-suite/store`, `/auth` and `/deliver`, and haraka-suite depends on it. npm installs each
-cycle once, but `npm i @haraka/smtp` installs the whole MTA and `npm i @haraka/sieve` the whole suite.
-
-- Options: keep it; move the types and helpers they need (`Reply`, `Session`, `MessageBody`, the store errors, …) into a
-  small published contracts package they all depend on; or merge `smtp`, `mailauth` and `message-index` into haraka and
-  `sieve` into haraka-suite.
-- Decides: Matt.
-
 ## Deferred
 
 Parked by Matt; not needed for 4.0.
