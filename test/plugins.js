@@ -223,6 +223,49 @@ describe('plugin', () => {
         })
     })
 
+    describe('register_hook', () => {
+        let saved
+        beforeEach(() => {
+            saved = plugin.registered_hooks
+            plugin.registered_hooks = {}
+        })
+        afterEach(() => {
+            plugin.registered_hooks = saved
+        })
+
+        const order = () => plugin.registered_hooks.connect.map((h) => `${h.plugin}.${h.method}`)
+
+        it('keeps each hook list in priority order', () => {
+            const a = new plugin.Plugin('a')
+            const b = new plugin.Plugin('b')
+            a.register_hook('connect', 'late', 50)
+            b.register_hook('connect', 'early', -50)
+            a.register_hook('connect', 'middle')
+            assert.deepEqual(order(), ['b.early', 'a.middle', 'a.late'])
+        })
+
+        it('keeps registration order within a priority', () => {
+            const a = new plugin.Plugin('a')
+            const b = new plugin.Plugin('b')
+            a.register_hook('connect', 'first')
+            b.register_hook('connect', 'second')
+            a.register_hook('connect', 'third', 0)
+            assert.deepEqual(order(), ['a.first', 'b.second', 'a.third'])
+        })
+
+        it('a hook registered after load_plugins, as by an async register(), runs in priority order', async () => {
+            const early = new plugin.Plugin('early')
+            const asyncRegister = new plugin.Plugin('async_register')
+            asyncRegister.register = async function () {
+                await Promise.resolve()
+                this.register_hook('connect', 'lookup', -10)
+            }
+            early.register_hook('connect', 'check')
+            await asyncRegister.register()
+            assert.deepEqual(order(), ['async_register.lookup', 'early.check'])
+        })
+    })
+
     describe('plugin_config', () => {
         beforeEach(() => {
             delete process.env.HARAKA

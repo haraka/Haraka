@@ -24,8 +24,6 @@ plugins.registered_hooks = {}
 plugins.registered_plugins = {}
 plugins.plugin_list = []
 
-let order = 0
-
 class Plugin {
     constructor(name) {
         this.name = name
@@ -115,15 +113,15 @@ class Plugin {
         if (priority > 100) priority = 100
         if (priority < -100) priority = -100
 
-        if (!Array.isArray(plugins.registered_hooks[hook_name])) {
-            plugins.registered_hooks[hook_name] = []
-        }
-        plugins.registered_hooks[hook_name].push({
+        const hooks = (plugins.registered_hooks[hook_name] ??= [])
+        // Inserted in priority order: a hook registered after load_plugins()
+        // returns, as from an async register(), still runs in priority order.
+        const at = hooks.findIndex((h) => h.priority > priority)
+        hooks.splice(at === -1 ? hooks.length : at, 0, {
             plugin: this.name,
             method: method_name,
             priority,
             timeout: this.timeout,
-            order: order++,
         })
         this.hooks[hook_name] = this.hooks[hook_name] || []
         this.hooks[hook_name].push(method_name)
@@ -321,19 +319,6 @@ plugins.load_plugins = (override) => {
     }
 
     plugins.plugin_list = Object.keys(plugins.registered_plugins)
-
-    // Sort registered_hooks by priority
-    for (const hook of Object.keys(plugins.registered_hooks)) {
-        plugins.registered_hooks[hook].sort((a, b) => {
-            if (a.priority < b.priority) return -1
-            if (a.priority > b.priority) return 1
-            if (a.priority == b.priority) {
-                if (a.order > b.order) return 1
-                return -1
-            }
-            return 0
-        })
-    }
 
     logger.dump_logs() // now logging plugins are loaded.
 }
