@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { loadCoverageConfig, sourceFiles, type CoverageConfig } from './config.ts'
+import { loadCoverageConfig, moduleDirs, sourceFiles, type CoverageConfig } from './config.ts'
 import { checkFull, checkGroups, formatResults } from './gate.ts'
 import { formatIgnores, scanIgnores } from './ignores.ts'
 import { parseLcov } from './lcov.ts'
@@ -42,7 +42,7 @@ export interface GateReport {
  */
 export function gate(config: CoverageConfig, lcovText: string, cwd = process.cwd(), requireAll = false): GateReport {
   const files = parseLcov(lcovText, cwd)
-  const groups = checkGroups(files, config)
+  const groups = checkGroups(files, config, moduleDirs(cwd))
   const full = checkFull(files, config)
   const sources = sourceFiles(config, cwd)
   const measured = new Set(files.map((f) => f.file))

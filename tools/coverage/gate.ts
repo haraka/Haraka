@@ -14,8 +14,13 @@ export interface GroupResult {
 
 const metrics = ['lines', 'branches', 'functions'] as const
 
-/** The package directory (`packages/<group>/<name>`, `plugins/<name>`) for package sources, else the top-level directory */
-export function groupOf(file: string): string {
+/**
+ * The package directory (`packages/<group>/<name>`, `plugins/<name>`) for package sources, else the top-level directory.
+ * A file of one of the `modules` (directories a package names in its `#` imports) is in that module's group instead.
+ */
+export function groupOf(file: string, modules: readonly string[] = []): string {
+  const module = modules.find((m) => file.startsWith(`${m}${path.sep}`))
+  if (module) return module
   const parts = file.split(path.sep)
   const depth = { packages: 3, plugins: 2 }[parts[0] as string] ?? 1
   return parts.length > depth ? parts.slice(0, depth).join('/') : (parts[0] as string)
@@ -33,8 +38,12 @@ function summarise(name: string, files: FileCoverage[], required: Thresholds): G
 }
 
 /** each package and each tooling directory must meet the threshold on its own */
-export function checkGroups(files: FileCoverage[], config: CoverageConfig): GroupResult[] {
-  const groups = Map.groupBy(files, (f) => groupOf(f.file))
+export function checkGroups(
+  files: FileCoverage[],
+  config: CoverageConfig,
+  modules: readonly string[] = [],
+): GroupResult[] {
+  const groups = Map.groupBy(files, (f) => groupOf(f.file, modules))
   return [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, list]) => summarise(name, list, config.threshold))

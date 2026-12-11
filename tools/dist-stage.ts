@@ -32,6 +32,7 @@ export interface StageOptions {
 export interface StageSummary {
   readonly packages: number
   readonly rewrittenExports: number
+  readonly rewrittenImports: number
   readonly rewrittenBins: number
   readonly updatedBinLinks: number
 }
@@ -60,7 +61,7 @@ function relinkBin(root: string, pkgDir: string, pkgName: string, binName: strin
 
 /**
  * Prepares a built workspace tree for compiled-JS runtime (e.g. inside the Docker `build` stage):
- * verifies every package's `dist/` exists, rewrites `package.json` `exports` and `bin` from `./src/*.ts` to
+ * verifies every package's `dist/` exists, rewrites `package.json` `exports`, `imports` and `bin` from `./src/*.ts` to
  * `./dist/*.js`, updates `node_modules/.bin/*` symlinks, and optionally removes `src/` and non-runtime files so
  * Node cannot fall back to runtime TypeScript stripping.
  */
@@ -69,6 +70,7 @@ export function stageDist(opts: StageOptions = {}): StageSummary {
   const dirs = opts.dirs ?? workspaceDirs(root)
   const prune = opts.prune ?? true
   let rewrittenExports = 0
+  let rewrittenImports = 0
   let rewrittenBins = 0
   let updatedBinLinks = 0
 
@@ -85,6 +87,14 @@ export function stageDist(opts: StageOptions = {}): StageSummary {
       if (JSON.stringify(next) !== JSON.stringify(pkg.exports)) {
         pkg.exports = next
         rewrittenExports++
+        changed = true
+      }
+    }
+    if (pkg.imports !== undefined) {
+      const next = rewriteTree(pkg.imports)
+      if (JSON.stringify(next) !== JSON.stringify(pkg.imports)) {
+        pkg.imports = next
+        rewrittenImports++
         changed = true
       }
     }
@@ -111,7 +121,7 @@ export function stageDist(opts: StageOptions = {}): StageSummary {
     }
   }
 
-  return { packages: dirs.length, rewrittenExports, rewrittenBins, updatedBinLinks }
+  return { packages: dirs.length, rewrittenExports, rewrittenImports, rewrittenBins, updatedBinLinks }
 }
 
 // CLI entrypoint, invoked only in the Docker build stage or manual runs.
@@ -120,6 +130,6 @@ if (import.meta.main) {
   const prune = !process.argv.includes('--no-prune')
   const s = stageDist({ prune })
   process.stdout.write(
-    `dist-stage: ${s.packages} packages, ${s.rewrittenExports} exports, ${s.rewrittenBins} bins, ${s.updatedBinLinks} bin links\n`,
+    `dist-stage: ${s.packages} packages, ${s.rewrittenExports} exports, ${s.rewrittenImports} imports, ${s.rewrittenBins} bins, ${s.updatedBinLinks} bin links\n`,
   )
 }

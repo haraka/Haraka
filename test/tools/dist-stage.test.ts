@@ -30,6 +30,7 @@ describe('stageDist', () => {
           './sub': { import: './src/sub.ts', types: './dist/sub.d.ts' },
           './list': ['./src/a.ts', null, 1, true],
         },
+        imports: { '#mod': './src/mod/index.ts', '#mod/*': './src/mod/*.ts' },
         bin: { app: './src/cli.ts', missing: './src/missing.ts' },
       }),
       'packages/g/app/src/index.ts': 'export const x = 1\n',
@@ -74,6 +75,7 @@ describe('stageDist', () => {
     assert.deepEqual(summary, {
       packages: 4,
       rewrittenExports: 2,
+      rewrittenImports: 1,
       rewrittenBins: 3,
       updatedBinLinks: 2,
     })
@@ -84,6 +86,7 @@ describe('stageDist', () => {
       './sub': { import: './dist/sub.js', types: './dist/sub.d.ts' },
       './list': ['./dist/a.js', null, 1, true],
     })
+    assert.deepEqual(appPkg.imports, { '#mod': './dist/mod/index.js', '#mod/*': './dist/mod/*.js' })
     assert.deepEqual(appPkg.bin, { app: './dist/cli.js', missing: './dist/missing.js' })
     assert.equal(fs.readlinkSync(path.join(binDir, 'app')), '../@haraka/app/dist/cli.js')
     assert.equal(fs.readlinkSync(path.join(binDir, 'strbin')), '../strbin/dist/bin.js')
