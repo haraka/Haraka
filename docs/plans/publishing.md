@@ -118,5 +118,6 @@ Open questions for npm: [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
 - [x] A `prepack` in each published package that builds `dist/`, points `exports` and `bin` at it, and replaces each
       `*` workspace dependency with the release version; then drop `private`.
 - [ ] Package metadata (`files`, `repository`, `engines`, READMEs) and a release-ready CHANGELOG.
+- [ ] At 4.0.0: the Docker examples (install guide, `compose.yaml`, the Dockerfile comment) move from `:next` to `:4`.
 
 Related: [bulk outbound plan](bulk-outbound.md).

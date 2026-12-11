@@ -44,14 +44,14 @@ The certificate is self-signed. Set `[acme] enabled=true` in `config/onboard.ini
 ### Docker
 
 Each release publishes the whole server as `ghcr.io/haraka/haraka` for amd64 and arm64. Tags: the version
-(`4.0.0`), `4` and `latest` for the newest release, `next` for the newest prerelease. The image runs as a non-root user
+(`4.0.0`), `4` and `latest` for the newest release, `next` for the newest prerelease (the only one until 4.0.0, so the examples use it). The image runs as a non-root user
 and keeps the install (config, mail, queue) in one volume at `/data`.
 
 ```sh
 docker run -d --name haraka --restart unless-stopped --read-only --tmpfs /tmp \
   -e HARAKA_DOMAIN=example.com -v haraka-data:/data \
   -p 25:25 -p 587:587 -p 465:465 -p 143:143 -p 993:993 -p 80:80 -p 443:443 \
-  ghcr.io/haraka/haraka:4
+  ghcr.io/haraka/haraka:next
 docker logs haraka                          # the DNS records to publish
 docker exec haraka cat /data/admin.password
 ```
@@ -72,15 +72,15 @@ docker compose -f packages/kernel/bundle/docker/compose.yaml exec haraka cat /da
 
 ## Ports
 
-| Port | Use |
-| --- | --- |
-| 25 | inbound MX (STARTTLS) |
-| 587 | submission (STARTTLS, AUTH required) |
-| 465 | submission over implicit TLS |
-| 143 / 993 | IMAP (STARTTLS) / IMAPS |
-| 4190 | ManageSieve |
-| 80 | ACME HTTP-01 challenges; every other request redirects to 443 |
-| 443 | HTTPS: webmail, JMAP, CalDAV/CardDAV, admin, autoconfig, MTA-STS policy, a static website |
+| Port      | Use                                                                                       |
+| --------- | ----------------------------------------------------------------------------------------- |
+| 25        | inbound MX (STARTTLS)                                                                     |
+| 587       | submission (STARTTLS, AUTH required)                                                      |
+| 465       | submission over implicit TLS                                                              |
+| 143 / 993 | IMAP (STARTTLS) / IMAPS                                                                   |
+| 4190      | ManageSieve                                                                               |
+| 80        | ACME HTTP-01 challenges; every other request redirects to 443                             |
+| 443       | HTTPS: webmail, JMAP, CalDAV/CardDAV, admin, autoconfig, MTA-STS policy, a static website |
 
 Listeners are `[listener:<name>]` sections in `smtp.ini`, `imap.ini`, `managesieve.ini`, `http.ini`.
 
@@ -176,12 +176,12 @@ From the shell: `npx haraka auth -c <dir> user add …`.
 Thunderbird, Outlook and Apple Mail configure themselves from the email address (autoconfig, Autodiscover,
 `.mobileconfig`). Manual settings:
 
-| | Server | Port | Security | Auth |
-| --- | --- | --- | --- | --- |
-| IMAP | mail host | 993 | TLS | password or app password |
-| SMTP | mail host | 465 (TLS) or 587 (STARTTLS) | | same |
-| POP3 | mail host | 995 | TLS | same |
-| JMAP | `https://<host>/.well-known/jmap` | 443 | TLS | same |
+|      | Server                            | Port                        | Security | Auth                     |
+| ---- | --------------------------------- | --------------------------- | -------- | ------------------------ |
+| IMAP | mail host                         | 993                         | TLS      | password or app password |
+| SMTP | mail host                         | 465 (TLS) or 587 (STARTTLS) |          | same                     |
+| POP3 | mail host                         | 995                         | TLS      | same                     |
+| JMAP | `https://<host>/.well-known/jmap` | 443                         | TLS      | same                     |
 
 The username is the full email address.
 
@@ -252,7 +252,7 @@ canonical_host = example.com
 - Requests show in the access log (`http.ini access_log`) and in `haraka_http_requests_total` with `mount="/"`.
 - Port 80 redirects to https (301, same host and path, `canonical_host` applied) and still answers ACME HTTP-01
   challenges. `http.ini [redirect] enabled = false` turns it off; `port` moves it. It replaces `onboard.ini [acme]
-  listen`, which is then unused.
+listen`, which is then unused.
 
 Deploy a new release by swapping a symlink with a rename, so no request sees a half-copied site and no reload is
 needed:
@@ -333,9 +333,9 @@ local mailboxes, the account file, the blob and the blob catalog (`store.ini [ma
 Setting either to `false` trades durability for throughput (on Linux, several times the messages per second on
 network storage):
 
-| setting | what is no longer synced |
-| --- | --- |
-| `queue.ini [main] fsync = false` | each queue file and the queue directory, before `250` and when a delivery is recorded |
+| setting                          | what is no longer synced                                                                                                                                                                                                  |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queue.ini [main] fsync = false` | each queue file and the queue directory, before `250` and when a delivery is recorded                                                                                                                                     |
 | `store.ini [main] fsync = false` | store-sqlite account files (`synchronous = OFF`), blob-fs blobs and directories, blob-pack segments, new-segment directory entries and the catalog (`synchronous = OFF`); applies to the SQLite, fs and pack drivers only |
 
 - **Process crash** (Haraka killed, out of memory, a bug): nothing is lost. The data is in the operating system's
@@ -415,7 +415,7 @@ Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or o
 
 - Each node creates or upgrades the database schemas at start; nodes may start together.
 - Automated outbound backoff (a provider's `421` slowing one node's IPs) reaches every node with `outbound.ini
-  [shaping] backend = postgres` (or `redis`, for Redis or Valkey) and the same `url` on each.
+[shaping] backend = postgres` (or `redis`, for Redis or Valkey) and the same `url` on each.
 - Each node keeps its own `queue/` and delivers the mail it accepted. Back up the database and the bucket instead of
   `data/`.
 - Web sessions and ban counters live in the Postgres directory (`auth.ini [kv] backend = auto`); Redis/Valkey is

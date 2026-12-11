@@ -3,7 +3,7 @@
 #   docker build -f packages/kernel/bundle/docker/Dockerfile -t haraka:4 .
 # First start on an empty /data volume runs `haraka quickstart $HARAKA_DOMAIN`; later starts run the install in /data:
 #   docker run -d --name haraka -e HARAKA_DOMAIN=example.com -v haraka-data:/data --read-only --tmpfs /tmp \
-#     -p 25:25 -p 587:587 -p 465:465 -p 143:143 -p 993:993 -p 80:80 -p 443:443 ghcr.io/haraka/haraka:4
+#     -p 25:25 -p 587:587 -p 465:465 -p 143:143 -p 993:993 -p 80:80 -p 443:443 ghcr.io/haraka/haraka:next
 #   docker logs haraka                        # the DNS records
 #   docker exec haraka cat /data/admin.password
 # Runs as the image's non-root `node` user with a read-only root file system; everything it writes is under /data.
