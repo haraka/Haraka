@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - fix: use the IP for an invalid HELO on 587/465 #3724
 - fix: unix socket listener drops every connection
-- doc(README): list subscribe address is haraka+subscribe@
+- doc(README): update list subscription address
 
 ### [3.5.4] - 2026-12-10
 
