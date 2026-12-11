@@ -8,7 +8,7 @@ import {
   type TenantId,
   type TransactionId,
 } from '#core'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from '../smtp/hooks.ts'
 import { type ArfReport, parseArf } from './arf.ts'
 import { type SuppressionConfig, suppressionSchema } from './service.ts'
 

@@ -1,6 +1,6 @@
 import { isIP, isIPv6 } from 'node:net'
-import type { EnhancedStatus, EsmtpParams } from 'haraka/core'
 import type { SmtpCommand, SmtpPath } from './commands.ts'
+import type { EnhancedStatus, EsmtpParams } from './protocol.ts'
 
 /** A line the engine answers itself, without a session decision. */
 export interface CommandError {

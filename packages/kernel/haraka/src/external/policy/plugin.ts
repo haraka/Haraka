@@ -10,7 +10,7 @@ import {
   type TransactionCtx,
 } from '#core'
 import { Address as EmailAddress } from '@haraka/email-address'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from '../../smtp/hooks.ts'
 import { EXTERNAL_INI, type ExternalConfig, externalConfigSchema } from '../config.ts'
 import { ptrName } from '../milter/macros.ts'
 import { parseSocket } from '../socket.ts'

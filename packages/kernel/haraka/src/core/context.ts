@@ -1,3 +1,4 @@
+import type { TlsInfo } from '@haraka/smtp/protocol'
 import type { ChangeLog } from './changes.ts'
 import type { RecordedDecision } from './decision.ts'
 import type { Address, EnvelopeEditor, EsmtpParams, Recipient } from './envelope.ts'
@@ -17,6 +18,8 @@ import type { HeaderEditor, MessageBody } from './message.ts'
 import type { PluginBinding, ResolvedScope } from './scope.ts'
 import type { DnsResolver, Services } from './services.ts'
 import type { Notes, PluginResults, ResultStore } from './state.ts'
+
+export type { TlsInfo } from '@haraka/smtp/protocol'
 
 export type Protocol = 'smtp' | 'lmtp' | 'imap' | 'pop3' | 'managesieve' | 'http'
 
@@ -54,23 +57,6 @@ export interface ProxyInfo {
   readonly proxyPort: number
   /** PROXY v2 TLVs by type number (e.g. 0x20 SSL, 0x05 unique id). */
   readonly tlvs: ReadonlyMap<number, Uint8Array>
-}
-
-export interface TlsInfo {
-  readonly version: string
-  readonly cipher: string
-  /** Key-exchange group, e.g. `X25519MLKEM768` (post-quantum hybrid). Node reports it on client sockets only. */
-  readonly group: string | null
-  readonly sni: string | null
-  readonly alpn: string | null
-  /** Client certificate verified against the configured CAs. */
-  readonly verified: boolean
-  readonly verifyError: string | null
-  readonly peer: { readonly subject: string; readonly fingerprint256: string } | null
-  /** The certificates the peer sent (DER), leaf first: DANE matches TLSA records against them (RFC 7672). */
-  readonly peerChain?: readonly Uint8Array[]
-  /** RFC 9266 tls-exporter channel binding, for SCRAM-*-PLUS. */
-  exportChannelBinding(): Uint8Array
 }
 
 /** Who a session authenticated as. Shared by SMTP AUTH, IMAP, POP3, ManageSieve, JMAP and DAV (`haraka-suite/auth`). */

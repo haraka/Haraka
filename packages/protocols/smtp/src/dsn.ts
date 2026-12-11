@@ -1,4 +1,4 @@
-import type { EsmtpParams, RecipientDsn } from 'haraka/core'
+import type { EsmtpParams, RecipientDsn } from './protocol.ts'
 
 const XTEXT = /^(?:[!-*,-<>-~]|\+[0-9A-F]{2})*$/
 

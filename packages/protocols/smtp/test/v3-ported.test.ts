@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { Reply } from 'haraka/core'
+import type { Reply } from '../src/index.ts'
 import { decorate, formatReply, legacyReply } from '../src/index.ts'
 import { acceptAll, Harness, inData, inTxn, r, ready } from './support.ts'
 

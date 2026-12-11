@@ -1,7 +1,6 @@
-import type { Reply, TlsInfo } from 'haraka/core'
-import type { Engine } from 'haraka/wire'
 import type { SmtpCommand } from './commands.ts'
 import type { PeerCapabilities } from './extensions.ts'
+import type { Engine, Reply, TlsInfo } from './protocol.ts'
 
 export type SmtpClientInput =
   /** Commands sent together when the peer advertised PIPELINING (RFC 2920 groups), else one at a time. */

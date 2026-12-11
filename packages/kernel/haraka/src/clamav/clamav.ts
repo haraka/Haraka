@@ -1,7 +1,7 @@
 import net from 'node:net'
 import { type Cancellable, defineCheckFor, type MessageBody } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
-import type { SmtpHooks, SmtpNeeds } from '@haraka/smtp'
+import type { SmtpHooks, SmtpNeeds } from '../smtp/hooks.ts'
 
 export const clamavConfigShape = {
   main: {

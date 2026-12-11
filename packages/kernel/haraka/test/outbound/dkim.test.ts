@@ -6,7 +6,7 @@ import path from 'node:path'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { after, describe, it } from 'node:test'
 import { type HookTable, type MessageBody, transactionContext } from '#core'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from 'haraka'
 import { createTestKernel, type TestKernel } from '@haraka/testing'
 import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
 import {

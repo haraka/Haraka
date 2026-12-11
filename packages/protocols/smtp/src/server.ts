@@ -1,7 +1,6 @@
-import type { Reply } from 'haraka/core'
-import type { Engine } from 'haraka/wire'
 import type { SmtpCommand } from './commands.ts'
 import type { ExtensionRegistry, SmtpLimits } from './extensions.ts'
+import type { Engine, Reply } from './protocol.ts'
 
 export type SmtpProtocolError =
   | 'line-too-long'

@@ -64,7 +64,7 @@ v3; legacy stage only. Native logging uses LogSink, never a hook chain.
 
 ## `SmtpHooks`
 
-From `@haraka/smtp`.
+From `haraka`.
 
 ### connect_init
 

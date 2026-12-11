@@ -1,20 +1,13 @@
+import type { EnhancedStatus, Reply } from '@haraka/smtp/protocol'
 import type { Address } from './envelope.ts'
 import type { PluginName } from './ids.ts'
 import type { HookKind } from './hooks.ts'
 import type { ScopeRef } from './scope.ts'
 
-/** RFC 3463 enhanced status code. The class digit must agree with the reply code's first digit. */
-export type EnhancedStatus = `${2 | 4 | 5}.${number}.${number}`
+export type { EnhancedStatus, Reply } from '@haraka/smtp/protocol'
 
 /** A string is one line; an array is a multi-line reply, one element per line, no CRLF inside. */
 export type ReplyText = string | readonly string[]
-
-/** A reply as written to the wire, after the reply table resolved code and default text. */
-export interface Reply {
-  readonly code: number
-  readonly enhanced?: EnhancedStatus
-  readonly lines: readonly string[]
-}
 
 /** RFC 3464 per-recipient DSN fields a decision can carry into a bounce or a delay notice. */
 export interface DsnFields {

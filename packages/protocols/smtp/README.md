@@ -45,8 +45,10 @@ engine. Sockets come from `haraka/wire`.
 - `parseCommand`, `parseParams`, `splitPath`, `redact`, `isHostOrAddress`; DSN helpers `mailDsn`, `recipientDsn`, `parseNotify`,
   `parseOrcpt`, `parseRet`, `parseEnvid`, `encodeXtext`, `decodeXtext`.
 - `formatReply`, `decorate`, `legacyReplyTable`, `legacyReply`, `phaseDefaults`, `parseXclient`.
-- Hook types: `SmtpHooks<B>` (every v3 session hook plus `tls_cert`, `auth`, `rcpt_rewrite`, `body_filter`),
-  `SmtpNeeds<B>`, `QueueReceipt`, `BodyPartInfo`.
+- `@haraka/smtp/protocol`, which imports nothing: the types `Reply`, `EnhancedStatus`, `EsmtpParams`, `RecipientDsn`,
+  `TlsInfo`, the sans-IO engine contract (`Engine`, `EngineAction`, `TransportEvent`, `TimerName`) and the line-safety
+  helpers `hasControl`, `assertLineSafe` (`UnsafeValueError`, code `UNSAFE_VALUE`). The main entry exports them too;
+  haraka's core and wire re-export them.
 
 ## Configuration
 
@@ -60,8 +62,9 @@ RFC 5321, 1870 (SIZE), 2034 (enhanced codes), 2920 (PIPELINING), 3030 (CHUNKING,
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `haraka/wire`.
-- Used by: `haraka`, `outbound`, `deliver`, `legacy`, `external`, `mailauth`, `clamav`, `rspamd`, `plugin-bundled`.
+- Depends on: nothing (`haraka` only for its tests).
+- Used by: `haraka` (the SMTP session, outbound, the hook map `SmtpHooks`), `haraka-suite` (LMTP), `@haraka/sieve`
+  (line safety).
 
 ## Tests
 

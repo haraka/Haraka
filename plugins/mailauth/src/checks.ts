@@ -1,6 +1,6 @@
 import { defineCheckFor, type MessageBody, type TransactionCtx } from 'haraka/core'
 import { type Infer, schema } from '@haraka/config/schema'
-import type { SmtpHooks, SmtpNeeds } from '@haraka/smtp'
+import type { SmtpHooks, SmtpNeeds } from 'haraka'
 import { type SpfInput, type VerifyOptions, verifyArc, verifyDkim, verifyDmarc, verifySpf } from './verify.ts'
 
 const defineCheck = defineCheckFor<SmtpHooks<MessageBody>, SmtpNeeds<MessageBody>>()
