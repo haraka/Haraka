@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- refactor!: config/services drops @haraka/ prefix
+- refactor!: @haraka/onboard/dkim is now dkim-keys
+- refactor!: @haraka/smtp needs nothing from haraka
+- refactor!: message-index needs nothing of haraka
+- refactor!: Sieve delivery moves into haraka-suite
+- refactor!: merge @haraka/mailauth into haraka
+- build!: add-ons take haraka as a peer only
 - build: map # imports to dist in prepack
 - build: one coverage group per module
 - feat: add @haraka/postgres for every pg driver
