@@ -4,20 +4,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-### [3.6.0] - 2026-12-11
-
 - change: core and bundled plugins are ES modules #3730
 - feat: load plugin files that are ES modules #3730
 - deprecate: script plugins; export functions instead #3730
 - dep: @haraka/config 2, dsn 2, results 3 #3730
-- BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
 - fix: uuid follows the enhanced status code #3728
+- BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
+- fix: use the IP for an invalid HELO on 587/465 #3724
+- fix: unix socket listener drops every connection
+- feat(outbound): relay takes any get_mx answer #3721
 - fix: 530 to MAIL before AUTH on 587/465 #3725
 - fix: sanitize logged rDNS, HELO and XCLIENT #3725
 - change: log an invalid rDNS name at info #3725
 - dep: @haraka/utils 3.0.2 #3725
 - fix: use the IP for an invalid HELO on 587/465 #3724
-- fix: unix socket listener drops every connection #3713
+- fix: unix socket listener drops every connection
 - doc(README): update list subscription address
 
 ### [3.5.4] - 2026-12-10
@@ -2144,4 +2145,3 @@ config files.
 [3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
 [3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
-[3.6.0]: https://github.com/haraka/Haraka/releases/tag/v3.6.0
