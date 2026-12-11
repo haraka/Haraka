@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - change: log an invalid rDNS name at info #3725
 - fix: use the IP for an invalid HELO on 587/465 #3724
 - fix: unix socket listener drops every connection
+- feat(outbound): relay takes any get_mx answer #3721
 
 ### [3.5.4] - 2026-12-10
 
@@ -2133,5 +2134,3 @@ config files.
 [3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
 [3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
-[4.0.0-alpha.0]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.0
-[4.0.0-alpha.1]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.1
