@@ -1,11 +1,12 @@
-'use strict'
 // An SMTP Transaction
 
-const util = require('node:util')
+import util from 'node:util'
 
-const Notes = require('@haraka/notes')
-const utils = require('@haraka/utils')
-const message = require('haraka-email-message')
+import Notes from '@haraka/notes'
+import * as utils from '@haraka/utils'
+import message from 'haraka-email-message'
+
+const transaction = {}
 
 function isBlankLine(line) {
     let i = 0
@@ -274,8 +275,11 @@ class Transaction {
     }
 }
 
-exports.Transaction = Transaction
+transaction.Transaction = Transaction
 
-exports.createTransaction = (uuid, cfg) => {
+transaction.createTransaction = (uuid, cfg) => {
     return new Transaction(uuid, cfg)
 }
+
+export default transaction
+export { transaction as 'module.exports' }

@@ -1,21 +1,20 @@
-'use strict'
+import { describe, it, before, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert'
+import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
+import fs from 'node:fs'
+import path from 'node:path'
 
-const { describe, it, before, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert')
-const { EventEmitter } = require('node:events')
-const { Readable } = require('node:stream')
-const fs = require('node:fs')
-const path = require('node:path')
-
-const { Address } = require('@haraka/email-address')
+import { Address } from '@haraka/email-address'
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
-const outbound = require('../../outbound')
+import outbound from '../../outbound/index.js'
 const Hmail = outbound.HMailItem
-const client_pool = require('../../outbound/client_pool')
-const constants = require('@haraka/constants')
-const net_utils = require('@haraka/net-utils')
-const obc = require('../../outbound/config')
+import client_pool from '../../outbound/client_pool.js'
+import * as constants from '@haraka/constants'
+import * as net_utils from '@haraka/net-utils'
+import obc from '../../outbound/config.js'
+import plugins from '../../plugins.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -431,7 +430,6 @@ describe('outbound/hmail', () => {
     })
 
     describe('route hook', () => {
-        const plugins = require('../../plugins')
         let original_run_hooks
         let route_plugin
         let found

@@ -1,9 +1,9 @@
-'use strict'
+import assert from 'node:assert'
 
-const assert = require('node:assert')
+import { Address } from '@haraka/email-address'
+import * as fixtures from '@haraka/test-fixtures'
 
-const { Address } = require('@haraka/email-address')
-const fixtures = require('@haraka/test-fixtures')
+const util_hmailitem = {}
 
 /**
  * Creates a HMailItem instance, which is passed to callback. Reports error on test param if creation fails.
@@ -12,9 +12,9 @@ const fixtures = require('@haraka/test-fixtures')
  * @param options
  * @param callback
  */
-exports.newMockHMailItem = (outbound_context, done, options, callback) => {
+util_hmailitem.newMockHMailItem = (outbound_context, done, options, callback) => {
     const opts = options || {}
-    exports.createHMailItem(outbound_context, opts, (err, hmail) => {
+    util_hmailitem.createHMailItem(outbound_context, opts, (err, hmail) => {
         if (err) {
             assert.ok(false, `Could not create HMailItem: ${err}`)
             done()
@@ -39,7 +39,7 @@ exports.newMockHMailItem = (outbound_context, done, options, callback) => {
  * @param options
  * @param callback(err, hmail)
  */
-exports.createHMailItem = (outbound_context, options, callback) => {
+util_hmailitem.createHMailItem = (outbound_context, options, callback) => {
     const mail_from = options.mail_from || 'sender@domain'
     const delivery_domain = options.delivery_domain || 'domain'
     const mail_recipients = options.mail_recipients || [new Address('recipient@domain')]
@@ -98,7 +98,7 @@ exports.createHMailItem = (outbound_context, options, callback) => {
  * @param test
  * @param playbook
  */
-exports.playTestSmtpConversation = (hmail, socket, done, playbook, callback) => {
+util_hmailitem.playTestSmtpConversation = (hmail, socket, done, playbook, callback) => {
     const testmx = {
         bind_helo: 'haraka.test',
         exchange: 'remote.testhost',
@@ -154,3 +154,6 @@ function getNextEntryFromPlaybook(ofType, playbook) {
     }
     return false
 }
+
+export default util_hmailitem
+export { util_hmailitem as 'module.exports' }

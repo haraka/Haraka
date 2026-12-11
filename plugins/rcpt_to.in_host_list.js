@@ -1,4 +1,3 @@
-'use strict'
 // Check RCPT TO domain is in config/host_list
 
 // Previous versions of this plugin (Haraka <= 2.4.0) did not account for
@@ -9,13 +8,13 @@
 // connection.transaction.notes.local_sender=true. During RCPT TO, if relaying
 // is enabled and the sending domain is local, the receipt is OK.
 
-exports.register = function () {
+export function register() {
     this.inherits('rcpt_to.host_list_base')
 
     this.load_host_list()
 }
 
-exports.hook_rcpt = function (next, connection, params) {
+export function hook_rcpt(next, connection, params) {
     const txn = connection?.transaction
     if (!txn) return
 

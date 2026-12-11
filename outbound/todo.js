@@ -1,5 +1,3 @@
-'use strict'
-
 // queue file header data
 class TODOItem {
     constructor(domain, recipients, transaction) {
@@ -14,4 +12,5 @@ class TODOItem {
     }
 }
 
-module.exports = TODOItem
+export default TODOItem
+export { TODOItem as 'module.exports' }

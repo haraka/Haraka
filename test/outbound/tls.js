@@ -1,9 +1,7 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert')
-
-const obtls = require('../../outbound/tls')
+import obtls from '../../outbound/tls.js'
 
 describe('outbound/tls non-TLS marks', () => {
     let orig_cfg, orig_db, calls

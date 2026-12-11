@@ -6,7 +6,7 @@
  ** This allows relays and authenticated users to bypass pre-DATA rejections.
  */
 
-exports.hook_deny = function (next, connection, params) {
+export function hook_deny(next, connection, params) {
     /* params
      ** [0] = plugin return value (DENY or DENYSOFT)
      ** [1] = plugin return message
@@ -101,7 +101,7 @@ exports.hook_deny = function (next, connection, params) {
     }
 }
 
-exports.hook_rcpt_ok = function (next, connection) {
+export function hook_rcpt_ok(next, connection) {
     const transaction = connection?.transaction
     if (!transaction) return next()
 
@@ -135,7 +135,7 @@ exports.hook_rcpt_ok = function (next, connection) {
     next()
 }
 
-exports.hook_data = (next, connection) => {
+export const hook_data = (next, connection) => {
     const transaction = connection?.transaction
     if (!transaction) return next()
 

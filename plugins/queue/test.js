@@ -1,9 +1,9 @@
-const fs = require('node:fs')
-const os = require('node:os')
+import fs from 'node:fs'
+import os from 'node:os'
 
 const tempDir = os.tmpdir()
 
-exports.hook_queue = function (next, connection) {
+export function hook_queue(next, connection) {
     const txn = connection?.transaction
     if (!txn) return next()
 

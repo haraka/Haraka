@@ -1,7 +1,7 @@
-'use strict'
+import events from 'node:events'
+import * as fixtures from '@haraka/test-fixtures'
 
-const events = require('node:events')
-const fixtures = require('@haraka/test-fixtures')
+const line_socket = {}
 const { stub } = fixtures.stub
 
 class Socket extends events.EventEmitter {
@@ -16,6 +16,9 @@ class Socket extends events.EventEmitter {
     }
 }
 
-exports.Socket = Socket
+line_socket.Socket = Socket
 
-exports.connect = (port, host) => new Socket(port, host)
+line_socket.connect = (port, host) => new Socket(port, host)
+
+export default line_socket
+export { line_socket as 'module.exports' }

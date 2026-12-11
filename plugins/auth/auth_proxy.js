@@ -1,18 +1,20 @@
 // Proxy AUTH requests selectively by domain
 
-const utils = require('@haraka/utils')
-const net_utils = require('@haraka/net-utils')
+import * as utils from '@haraka/utils'
+import * as net_utils from '@haraka/net-utils'
 
-const tls_socket = require('../../tls_socket')
-const { is_oversized_reply } = require('../../smtp_client')
+import smtp_client from '../../smtp_client.js'
+import tls_socket from '../../tls_socket.js'
+
+const { is_oversized_reply } = smtp_client
 
 const smtp_regexp = /^(\d{3})([ -])(.*)/
 
-exports.register = function () {
+export function register() {
     this.inherits('auth/auth_base')
 }
 
-exports.hook_capabilities = (next, connection) => {
+export const hook_capabilities = (next, connection) => {
     if (connection.tls.enabled) {
         const methods = ['PLAIN', 'LOGIN']
         connection.capabilities.push(`AUTH ${methods.join(' ')}`)
@@ -21,7 +23,7 @@ exports.hook_capabilities = (next, connection) => {
     next()
 }
 
-exports.check_plain_passwd = function (connection, user, passwd, cb) {
+export function check_plain_passwd(connection, user, passwd, cb) {
     const match = /@([^@]+)$/.exec(user)
     if (!match) {
         connection.logerror(this, `AUTH user="${user}" error="not in required format"`)
@@ -42,9 +44,9 @@ exports.check_plain_passwd = function (connection, user, passwd, cb) {
     this.try_auth_proxy(connection, hosts, user, passwd, cb)
 }
 
-exports.connect_backend = (options) => tls_socket.connect(options)
+export const connect_backend = (options) => tls_socket.connect(options)
 
-exports.try_auth_proxy = function (connection, hosts, user, passwd, cb) {
+export function try_auth_proxy(connection, hosts, user, passwd, cb) {
     if (typeof hosts === 'string') hosts = [hosts]
     if (!hosts?.length) return cb(false)
 

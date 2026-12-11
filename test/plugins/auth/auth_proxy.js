@@ -1,9 +1,9 @@
-'use strict'
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
 
-const assert = require('node:assert/strict')
-const { describe, it, beforeEach } = require('node:test')
-
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import { try_auth_proxy } from '../../../plugins/auth/auth_proxy.js'
+import line_socket from '../../fixtures/line_socket.js'
 
 describe('auth/auth_proxy', () => {
     let plugin, connection, proxied
@@ -18,8 +18,6 @@ describe('auth/auth_proxy', () => {
         connection = makeConnection()
         proxied = null
         plugin.try_auth_proxy = (conn, hosts) => {
-            // the plugin is compiled in a vm context, so an array it built has a
-            // foreign Array.prototype that assert/strict will not match
             proxied = hosts === null ? null : [...hosts]
         }
     })
@@ -68,11 +66,9 @@ describe('auth/auth_proxy', () => {
             done()
         })
 
-        it('sandboxed try_auth_proxy skips an invalid host without connecting', (t, done) => {
-            // a fresh plugin keeps its vm-compiled try_auth_proxy, where Error
-            // from net_utils belongs to another realm
-            const sandboxed = makePlugin('auth/auth_proxy', { register: false })
-            sandboxed.try_auth_proxy(connection, ['not a host'], 'u', 'p', (valid) => {
+        it('try_auth_proxy skips an invalid host without connecting', (t, done) => {
+            const fresh = makePlugin('auth/auth_proxy', { register: false })
+            fresh.try_auth_proxy(connection, ['not a host'], 'u', 'p', (valid) => {
                 assert.equal(valid, false)
                 done()
             })
@@ -81,7 +77,7 @@ describe('auth/auth_proxy', () => {
         it('try_auth_proxy does not mutate the array it is given', (t, done) => {
             const hosts = ['bad host', 'also bad']
             const before = [...hosts]
-            plugin.try_auth_proxy = require('../../../plugins/auth/auth_proxy.js').try_auth_proxy
+            plugin.try_auth_proxy = try_auth_proxy
             // every entry is an invalid endpoint, so it walks the whole list and fails
             plugin.try_auth_proxy(connection, hosts, 'u', 'p', (valid) => {
                 assert.equal(valid, false)
@@ -140,9 +136,9 @@ describe('auth/auth_proxy', () => {
         let socket
 
         beforeEach(() => {
-            plugin.try_auth_proxy = require('../../../plugins/auth/auth_proxy.js').try_auth_proxy
+            plugin.try_auth_proxy = try_auth_proxy
             connection.local.host = 'haraka.test'
-            socket = require('../../fixtures/line_socket').connect()
+            socket = line_socket.connect()
             socket.upgrade = () => socket.emit('secure')
             socket.end = () => socket.emit('close')
             plugin.connect_backend = () => socket

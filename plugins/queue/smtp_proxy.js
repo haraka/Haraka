@@ -1,15 +1,14 @@
-'use strict'
 // Proxy to an SMTP server
 // Opens the connection to the ongoing SMTP server at MAIL FROM time
 // and passes back any errors seen on the ongoing server to the
 // originating server.
 
-const net_utils = require('@haraka/net-utils')
+import * as net_utils from '@haraka/net-utils'
 
-const smtp_client_mod = require('../../smtp_client')
-const tls_socket = require('../../tls_socket')
+import smtp_client_mod from '../../smtp_client.js'
+import tls_socket from '../../tls_socket.js'
 
-exports.register = function () {
+export function register() {
     this.load_smtp_proxy_ini()
 
     if (this.cfg.main.enable_outbound) {
@@ -17,7 +16,7 @@ exports.register = function () {
     }
 }
 
-exports.load_smtp_proxy_ini = function () {
+export function load_smtp_proxy_ini() {
     this.cfg = this.config.get(
         'smtp_proxy.ini',
         {
@@ -43,7 +42,7 @@ exports.load_smtp_proxy_ini = function () {
     }
 }
 
-exports.hook_mail = function (next, connection) {
+export function hook_mail(next, connection) {
     const c = this.cfg.main
     connection.loginfo(
         this,
@@ -89,7 +88,7 @@ exports.hook_mail = function (next, connection) {
     })
 }
 
-exports.hook_rcpt_ok = (next, connection, recipient) => {
+export function hook_rcpt_ok(next, connection, recipient) {
     const { smtp_client } = connection.notes
     if (!smtp_client) return next()
     if (smtp_client.is_dead_sender(this, connection)) {
@@ -100,7 +99,7 @@ exports.hook_rcpt_ok = (next, connection, recipient) => {
     smtp_client.send_command('RCPT', `TO:${recipient.format(!smtp_client.smtputf8)}`)
 }
 
-exports.hook_data = (next, connection) => {
+export function hook_data(next, connection) {
     const { smtp_client } = connection.notes
     if (!smtp_client) return next()
 
@@ -112,7 +111,7 @@ exports.hook_data = (next, connection) => {
     smtp_client.send_command('DATA')
 }
 
-exports.hook_queue = function (next, connection) {
+export function hook_queue(next, connection) {
     if (!connection?.transaction || !connection?.notes) return next()
 
     const { smtp_client } = connection.notes
@@ -126,7 +125,7 @@ exports.hook_queue = function (next, connection) {
     smtp_client.start_data(connection.transaction.message_stream)
 }
 
-exports.hook_rset = (next, connection) => {
+export const hook_rset = (next, connection) => {
     const { smtp_client } = connection.notes
     if (!smtp_client) return next()
     smtp_client.release()
@@ -137,11 +136,11 @@ exports.hook_rset = (next, connection) => {
 // EHLO, HELO, STARTTLS, AUTH and every rejection reset the
 // transaction without an RSET. Release the backend client then too, or each
 // MAIL leaves one open until its idle timeout.
-exports.hook_reset_transaction = exports.hook_rset
+export { hook_rset as hook_reset_transaction }
 
-exports.hook_quit = exports.hook_rset
+export { hook_rset as hook_quit }
 
-exports.hook_disconnect = (next, connection) => {
+export const hook_disconnect = (next, connection) => {
     const { smtp_client } = connection.notes
     if (!smtp_client) return next()
     smtp_client.release()

@@ -1,13 +1,11 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import path from 'node:path'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert/strict')
-const { EventEmitter } = require('node:events')
-const path = require('node:path')
-
-const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
-const Notes = require('@haraka/notes')
+import { Address } from '@haraka/email-address'
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import Notes from '@haraka/notes'
 
 // Haraka result codes (@haraka/constants)
 const OK = 906
@@ -17,7 +15,7 @@ const DENYSOFT = 903
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 // repo `test/` dir (holds config/), independent of cwd
-const TEST_DIR = path.resolve(__dirname, '../..')
+const TEST_DIR = path.resolve(import.meta.dirname, '../..')
 
 function makeHmail(notes = {}) {
     const n = new Notes()
@@ -69,7 +67,11 @@ class MockSMTPClient extends EventEmitter {
 }
 
 // Temporarily replace smtp_client_mod.get_client_plugin for queue_forward tests
-const smtp_client_mod = require('../../../smtp_client')
+import smtp_client_mod from '../../../smtp_client.js'
+import tls_socket from '../../../tls_socket.js'
+import config from '@haraka/config'
+import * as net_utils from '@haraka/net-utils'
+import HMailItem from '../../../outbound/hmail.js'
 
 function stubGetClientPlugin(factory) {
     const orig = smtp_client_mod.get_client_plugin
@@ -143,14 +145,13 @@ describe('smtp_forward register', () => {
 // ─── tls_options ─────────────────────────────────────────────────────────────
 
 describe('smtp_forward tls_options', () => {
-    const tls_socket = require('../../../tls_socket')
     let origTlsConfig, origTlsCfg
 
     beforeEach(() => {
         // Redirect tls_socket.config at test/config so tls.ini fixtures load.
         origTlsConfig = tls_socket.config
         origTlsCfg = tls_socket.cfg
-        tls_socket.config = require('haraka-config').module_config(TEST_DIR)
+        tls_socket.config = config.module_config(TEST_DIR)
         tls_socket.cfg = undefined
     })
 
@@ -1125,8 +1126,7 @@ describe('smtp_forward find_mx', () => {
         plugin.cfg['test1.com'].tls = 'required'
         plugin.find_mx(
             (code, mx) => {
-                const harakaMx = new (require('@haraka/net-utils').HarakaMx)(mx)
-                const HMailItem = require('../../../outbound/hmail')
+                const harakaMx = new net_utils.HarakaMx(mx)
                 const tls_mode = HMailItem.prototype.get_tls_mode.call({ todo: { domain: 'test1.com' } }, harakaMx)
                 assert.equal(tls_mode, 'required')
                 done()

@@ -1,10 +1,10 @@
-const assert = require('node:assert/strict')
-const { spawn } = require('node:child_process')
-const fs = require('node:fs')
-const net = require('node:net')
-const os = require('node:os')
-const path = require('node:path')
-const { describe, it, afterEach } = require('node:test')
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { describe, it, afterEach } from 'node:test'
 
 const free_port = () =>
     new Promise((resolve, reject) => {
@@ -29,7 +29,7 @@ async function start_haraka(smtp_ini) {
         fs.writeFileSync(path.join(dir, 'config', name), content)
     }
 
-    const proc = spawn(process.execPath, [path.join(__dirname, '..', 'haraka.js')], {
+    const proc = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'haraka.js')], {
         env: { ...process.env, HARAKA: dir },
     })
     // exitCode stays null when a signal kills the process

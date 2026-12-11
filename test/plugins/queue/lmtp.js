@@ -1,10 +1,13 @@
-'use strict'
+import { createRequire } from 'node:module'
+import * as constants from '@haraka/constants'
+import assert from 'node:assert'
+import { describe, it, beforeEach, before } from 'node:test'
 
-const assert = require('node:assert')
-const { describe, it, beforeEach, before } = require('node:test')
+import * as fixtures from '@haraka/test-fixtures'
+import Notes from '@haraka/notes'
+import outbound from '../../../outbound/index.js'
 
-const fixtures = require('@haraka/test-fixtures')
-const Notes = require('@haraka/notes')
+const require = createRequire(import.meta.url)
 
 const { makeConnection } = fixtures
 
@@ -17,7 +20,7 @@ const makePlugin = () => {
 }
 
 before(() => {
-    require('@haraka/constants').import(global)
+    constants.import(global)
 })
 
 describe('queue/lmtp', () => {
@@ -108,7 +111,6 @@ describe('queue/lmtp', () => {
         })
 
         it('marks the mail it queues for LMTP', async (t) => {
-            const outbound = require('../../../outbound')
             t.mock.method(outbound, 'send_trans_email', (txn, next) => next(OK))
             const rc = await new Promise((resolve) => plugin.hook_queue(resolve, conn))
             assert.equal(rc, OK)

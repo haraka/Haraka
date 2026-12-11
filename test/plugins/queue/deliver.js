@@ -1,43 +1,19 @@
-'use strict'
+import * as constants from '@haraka/constants'
+import assert from 'node:assert'
+import { describe, it, beforeEach, before, mock } from 'node:test'
 
-const assert = require('node:assert')
-const path = require('node:path')
-const Module = require('node:module')
-const { describe, it, beforeEach, before, after } = require('node:test')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+import outbound from '../../../outbound/index.js'
 
-// deliver.js does `require('./outbound')` at the top level. In a running
-// Haraka that resolves to the core outbound module (Haraka/outbound/index.js),
-// which we don't want to load here: it would pull in the real delivery
-// machinery. So we intercept Module._resolveFilename to map './outbound' to a
-// stable path and pre-populate the require cache with a mock at that path
-// before loading the plugin.
-const outboundPath = path.resolve('outbound/index.js')
 let mockOutbound
-let origResolve
 
 before(() => {
-    require('@haraka/constants').import(global)
+    constants.import(global)
 
+    // stand in for the real delivery machinery
     mockOutbound = { send_trans_email: () => {} }
-    require.cache[outboundPath] = {
-        id: outboundPath,
-        filename: outboundPath,
-        loaded: true,
-        exports: mockOutbound,
-    }
-
-    origResolve = Module._resolveFilename
-    Module._resolveFilename = function (request, parent, isMain, options) {
-        if (request === './outbound') return outboundPath
-        return origResolve.call(this, request, parent, isMain, options)
-    }
-})
-
-after(() => {
-    Module._resolveFilename = origResolve
-    delete require.cache[outboundPath]
+    mock.method(outbound, 'send_trans_email', (...args) => mockOutbound.send_trans_email(...args))
 })
 
 function buildConnection(opts = {}) {

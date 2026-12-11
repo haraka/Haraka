@@ -16,7 +16,7 @@ Haraka's defining feature is its plugin system. Every SMTP transaction is a sequ
 The result is that behaviours which would require a custom MTA elsewhere are typically a small file in Haraka. For example, accepting qmail-style tagged addresses (`user-anything@domain.com`) and rewriting them to `user@domain.com` before forwarding to an Exchange or IMAP backend looks roughly like this:
 
 ```js
-exports.hook_rcpt = (next, connection, params) => {
+export function hook_rcpt(next, connection, params) {
   const rcpt = params[0]
   const [user] = rcpt.user.split('-')
   rcpt.user = user

@@ -16,6 +16,7 @@
     "url": "git://github.com/haraka/Haraka.git"
   },
   "main": "haraka.js",
+  "type": "module",
   "files": [
     "bin/",
     "config/",
@@ -45,10 +46,13 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@haraka/config": "~2.2.0",
     "@haraka/constants": "~2.0.0",
+    "@haraka/dsn": "~2.1.0",
     "@haraka/email-address": "~3.1.7",
     "@haraka/net-utils": "~2.1.1",
     "@haraka/notes": "~2.0.1",
+    "@haraka/results": "~3.0.1",
     "@haraka/tld": "~2.0.1",
     "@haraka/utils": "~3.0.2",
     "haraka-config": "~1.8.0",

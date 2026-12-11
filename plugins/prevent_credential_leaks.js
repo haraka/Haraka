@@ -5,7 +5,7 @@ function escapeRegExp(str) {
     return str.replace(/[-[\]/{}()*+?.\\^$|]/g, '\\$&')
 }
 
-exports.hook_data = (next, connection) => {
+export const hook_data = (next, connection) => {
     const { notes, transaction } = connection ?? {}
 
     if (transaction && notes?.auth_user && notes.auth_passwd) {
@@ -14,7 +14,7 @@ exports.hook_data = (next, connection) => {
     next()
 }
 
-exports.hook_data_post = (next, connection) => {
+export const hook_data_post = (next, connection) => {
     if (!(connection.notes.auth_user && connection.notes.auth_passwd)) {
         return next()
     }

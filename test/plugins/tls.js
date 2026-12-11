@@ -1,19 +1,19 @@
-'use strict'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { describe, it, beforeEach } from 'node:test'
 
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { describe, it, beforeEach } = require('node:test')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+const t = {}
 
 const _set_up = () => {
-    this.plugin = makePlugin('tls', { register: false, configDir: 'test' })
-    this.connection = makeConnection()
+    t.plugin = makePlugin('tls', { register: false, configDir: 'test' })
+    t.connection = makeConnection()
 
     // use test/config instead of ./config
-    this.plugin.net_utils.set_config(this.plugin.net_utils.config.module_config(path.resolve('test')))
+    t.plugin.net_utils.set_config(t.plugin.net_utils.config.module_config(path.resolve('test')))
 
-    this.plugin.tls_opts = {}
+    t.plugin.tls_opts = {}
 }
 
 describe('tls', () => {
@@ -22,21 +22,21 @@ describe('tls', () => {
     const methods = ['register', 'upgrade_connection', 'advertise_starttls', 'emit_upgrade_msg']
     for (const method of methods) {
         it(`has function ${method}`, () => {
-            assert.equal(typeof this.plugin[method], 'function')
+            assert.equal(typeof t.plugin[method], 'function')
         })
     }
 
     describe('register', () => {
         it('with certs, should register hooks', () => {
-            this.plugin.register()
-            assert.ok(Object.keys(this.plugin.hooks).length)
+            t.plugin.register()
+            assert.ok(Object.keys(t.plugin.hooks).length)
         })
     })
 
     describe('emit_upgrade_msg', () => {
         it('should emit a log message', () => {
             assert.equal(
-                this.plugin.emit_upgrade_msg(this.connection, true, '', {
+                t.plugin.emit_upgrade_msg(t.connection, true, '', {
                     subject: {
                         CN: 'TLS.subject',
                         O: 'TLS.org',
@@ -48,7 +48,7 @@ describe('tls', () => {
 
         it('should emit a log message with error', () => {
             assert.equal(
-                this.plugin.emit_upgrade_msg(this.connection, true, 'oops', {
+                t.plugin.emit_upgrade_msg(t.connection, true, 'oops', {
                     subject: {
                         CN: 'TLS.subject',
                         O: 'TLS.org',
@@ -63,7 +63,7 @@ describe('tls', () => {
         // RFC 3207 §4: data pipelined after STARTTLS but before the TLS
         // handshake must be discarded, not processed on the cleartext channel.
         it('discards pipelined plaintext before the TLS handshake', () => {
-            const c = this.connection
+            const c = t.connection
             c.tls = { advertised: true }
             c.notes = {}
             // attacker pipelined an injected command after STARTTLS
@@ -75,9 +75,9 @@ describe('tls', () => {
                 },
             }
             c.respond = () => {} // bypass the real _process_data path
-            this.plugin.timeout = 0
+            t.plugin.timeout = 0
 
-            this.plugin.upgrade_connection(() => {}, c, ['STARTTLS'])
+            t.plugin.upgrade_connection(() => {}, c, ['STARTTLS'])
 
             assert.equal(dataAtUpgrade, null, 'buffer cleared before upgrade()')
             assert.equal(c.current_data, null)
@@ -86,7 +86,7 @@ describe('tls', () => {
 
     describe('upgrade_connection after AUTH', () => {
         it('refuses STARTTLS once the client has authenticated', () => {
-            const c = this.connection
+            const c = t.connection
             c.tls = { advertised: true }
             c.notes = { auth_user: 'test' }
             c.current_data = Buffer.from('MAIL FROM:<a@example.com>\r\n')
@@ -102,7 +102,7 @@ describe('tls', () => {
                 cb()
             }
             let rc
-            this.plugin.upgrade_connection((code) => (rc = code), c, ['STARTTLS'])
+            t.plugin.upgrade_connection((code) => (rc = code), c, ['STARTTLS'])
 
             assert.deepEqual(replies, [503])
             assert.equal(rc, OK)

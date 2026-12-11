@@ -1,18 +1,18 @@
-'use strict'
+import util from 'node:util'
 
-const util = require('node:util')
+import * as utils from '@haraka/utils'
+import * as net_utils from '@haraka/net-utils'
 
-const utils = require('@haraka/utils')
-const net_utils = require('@haraka/net-utils')
+import tls_socket from '../tls_socket.js'
+import logger from '../logger.js'
+import obc from './config.js'
 
-const tls_socket = require('../tls_socket')
-const logger = require('../logger')
-const obc = require('./config')
+const client_pool = {}
 
-exports.name = 'outbound'
+client_pool.name = 'outbound'
 
 // Get a socket for the given attributes.
-exports.get_client = function (mx, callback) {
+client_pool.get_client = function (mx, callback) {
     const socketArgs = mx.path ? { path: mx.path } : { port: mx.port, host: mx.exchange, localAddress: mx.bind }
 
     const socket = tls_socket.connect(socketArgs)
@@ -22,7 +22,7 @@ exports.get_client = function (mx, callback) {
     socket.__uuid = utils.uuid()
     socket.setTimeout(obc.cfg.connect_timeout * 1000)
 
-    logger.debug(exports, `created ${socket.name}`, { uuid: socket.__uuid })
+    logger.debug(client_pool, `created ${socket.name}`, { uuid: socket.__uuid })
 
     socket.once('connect', () => {
         socket.removeAllListeners('error') // these get added after callback
@@ -50,8 +50,11 @@ exports.get_client = function (mx, callback) {
     })
 }
 
-exports.release_client = (socket) => {
-    logger.debug(exports, `release_client: ${socket.name}`)
+client_pool.release_client = (socket) => {
+    logger.debug(client_pool, `release_client: ${socket.name}`)
     socket.removeAllListeners()
     socket.destroy()
 }
+
+export default client_pool
+export { client_pool as 'module.exports' }

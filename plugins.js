@@ -1,21 +1,28 @@
-'use strict'
 // load all defined plugins
 
 // node built-ins
-const fs = require('node:fs')
-const path = require('node:path')
-const vm = require('node:vm')
+import fs from 'node:fs'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import vm from 'node:vm'
 
 // npm modules
-exports.config = require('haraka-config')
-const constants = require('@haraka/constants')
+import config from '@haraka/config'
+import * as constants from '@haraka/constants'
 
 // local modules
-const logger = require('./logger')
+import logger from './logger.js'
 
-exports.registered_hooks = {}
-exports.registered_plugins = {}
-exports.plugin_list = []
+// vm plugins and ES module plugins resolve modules as a CommonJS file here would
+const require = createRequire(import.meta.url)
+const __dirname = import.meta.dirname
+
+const plugins = {}
+
+plugins.config = config
+plugins.registered_hooks = {}
+plugins.registered_plugins = {}
+plugins.plugin_list = []
 
 let order = 0
 
@@ -85,21 +92,21 @@ class Plugin {
         if (this.hasPackageJson) {
             // It's a package/folder plugin - look in plugin folder for defaults,
             // haraka/config folder for overrides
-            return exports.config.module_config(path.dirname(this.plugin_path), process.env.HARAKA || __dirname)
+            return plugins.config.module_config(path.dirname(this.plugin_path), process.env.HARAKA || __dirname)
         }
 
         if (process.env.HARAKA) {
             // Plain .js file, installed mode - look in core folder for defaults,
             // install dir for overrides
-            return exports.config.module_config(__dirname, process.env.HARAKA)
+            return plugins.config.module_config(__dirname, process.env.HARAKA)
         }
 
         if (process.env.HARAKA_TEST_DIR) {
-            return exports.config.module_config(process.env.HARAKA_TEST_DIR)
+            return plugins.config.module_config(process.env.HARAKA_TEST_DIR)
         }
 
         // Plain .js file, git mode - just look in this folder
-        return exports.config.module_config(__dirname)
+        return plugins.config.module_config(__dirname)
     }
 
     register_hook(hook_name, method_name, priority) {
@@ -108,10 +115,10 @@ class Plugin {
         if (priority > 100) priority = 100
         if (priority < -100) priority = -100
 
-        if (!Array.isArray(exports.registered_hooks[hook_name])) {
-            exports.registered_hooks[hook_name] = []
+        if (!Array.isArray(plugins.registered_hooks[hook_name])) {
+            plugins.registered_hooks[hook_name] = []
         }
-        exports.registered_hooks[hook_name].push({
+        plugins.registered_hooks[hook_name].push({
             plugin: this.name,
             method: method_name,
             priority,
@@ -141,11 +148,11 @@ class Plugin {
 
     _make_custom_require() {
         return (module) => {
-            if (this.hasPackageJson) {
-                const mod = require(module)
+            // package and ES module plugins see the constants and server as globals
+            if (this.hasPackageJson || this.isModule) {
                 constants.import(global)
                 global.server = plugins.server
-                return mod
+                return require(module)
             }
 
             if (module === './config') {
@@ -167,24 +174,26 @@ class Plugin {
     }
 
     _get_code(pi_path) {
-        if (this.hasPackageJson) {
-            let packageDir = path.dirname(pi_path)
-            if (/^win(32|64)/.test(process.platform)) {
-                // escape the c:\path\back\slashes else they disappear
-                packageDir = packageDir.replace(/\\/g, '\\\\')
-            }
-            return `const _p = require("${packageDir}"); for (const k in _p) { exports[k] = _p[k] }`
-        }
+        if (this.hasPackageJson) return require_code(path.dirname(pi_path))
 
+        let source
         try {
-            return `"use strict";${fs.readFileSync(pi_path)}`
+            source = fs.readFileSync(pi_path, 'utf8')
         } catch (err) {
-            if (exports.config.get('smtp.ini').main.ignore_bad_plugins) {
+            if (plugins.config.get('smtp.ini').main.ignore_bad_plugins) {
                 plugins.logcrit(`Loading ${this.name} failed: ${err}`)
                 return
             }
             throw `Loading plugin ${this.name} failed: ${err}`
         }
+
+        if (is_module(source, pi_path)) {
+            this.isModule = true
+            return require_code(pi_path)
+        }
+
+        plugins.lognotice(`${this.name} is a script plugin, which is deprecated: convert it to an ES module`)
+        return `"use strict";${source}`
     }
 
     _compile() {
@@ -216,7 +225,7 @@ class Plugin {
             vm.runInNewContext(code, sandbox, pp)
         } catch (err) {
             plugins.logcrit(`compiling '${this.name}' failed`)
-            if (exports.config.get('smtp.ini').main.ignore_bad_plugins) {
+            if (plugins.config.get('smtp.ini').main.ignore_bad_plugins) {
                 plugins.logcrit(`Loading '${this.name}' failed: ${err.message} - skipping`)
                 return
             }
@@ -225,10 +234,25 @@ class Plugin {
     }
 }
 
-exports.shutdown_plugins = () => {
-    for (const i in exports.registered_plugins) {
-        if (exports.registered_plugins[i].shutdown) {
-            exports.registered_plugins[i].shutdown()
+// require(esm) loads an ES module plugin synchronously, as it loads a package plugin
+function require_code(target) {
+    return `const _p = require(${JSON.stringify(target)}); for (const k in _p) { exports[k] = _p[k] }`
+}
+
+// import/export can't compile as a script, which is how Node detects ES module syntax too
+function is_module(code, filename) {
+    try {
+        new vm.Script(code, { filename })
+        return false
+    } catch (err) {
+        return err instanceof SyntaxError && /\b(import|export)\b/.test(err.message)
+    }
+}
+
+plugins.shutdown_plugins = () => {
+    for (const i in plugins.registered_plugins) {
+        if (plugins.registered_plugins[i].shutdown) {
+            plugins.registered_plugins[i].shutdown()
         }
     }
 }
@@ -236,7 +260,7 @@ exports.shutdown_plugins = () => {
 process.on('message', (msg) => {
     if (msg.event && msg.event == 'plugins.shutdown') {
         plugins.loginfo('Shutting down')
-        exports.shutdown_plugins()
+        plugins.shutdown_plugins()
     }
 })
 
@@ -254,10 +278,10 @@ function plugin_search_paths(prefix, name) {
 }
 
 function get_timeout(name) {
-    let timeout = parseFloat(exports.config.get(`${name}.timeout`))
+    let timeout = parseFloat(plugins.config.get(`${name}.timeout`))
     if (isNaN(timeout)) {
         plugins.logdebug(`no timeout in ${name}.timeout`)
-        timeout = parseFloat(exports.config.get('plugin_timeout'))
+        timeout = parseFloat(plugins.config.get('plugin_timeout'))
     }
     if (isNaN(timeout)) {
         plugins.logdebug('no timeout in plugin_timeout')
@@ -270,8 +294,6 @@ function get_timeout(name) {
 
 logger.add_log_methods(Plugin)
 
-const plugins = exports
-
 logger.add_log_methods(plugins, 'plugins')
 
 plugins.Plugin = Plugin
@@ -283,7 +305,7 @@ plugins.load_plugins = (override) => {
         if (!Array.isArray(override)) override = [override]
         plugin_list = override
     } else {
-        plugin_list = exports.config.get('plugins', 'list')
+        plugin_list = plugins.config.get('plugins', 'list')
     }
 
     for (let plugin of plugin_list) {
@@ -369,7 +391,7 @@ plugins._load_and_compile_plugin = (name) => {
     const plugin = new Plugin(name)
     if (!plugin.plugin_path) {
         const err = `Loading plugin ${plugin.name} failed: No plugin with this name found`
-        if (exports.config.get('smtp.ini').main.ignore_bad_plugins) {
+        if (plugins.config.get('smtp.ini').main.ignore_bad_plugins) {
             plugins.logcrit(err)
             return
         }
@@ -618,3 +640,8 @@ function get_denyfn(object, hook, params, retval, msg, respond_method) {
         }
     }
 }
+
+logger.use_plugins(plugins)
+
+export default plugins
+export { plugins as 'module.exports' }

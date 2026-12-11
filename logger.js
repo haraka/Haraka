@@ -1,11 +1,10 @@
-'use strict'
 // Log class
 
-const util = require('node:util')
-const tty = require('node:tty')
+import util from 'node:util'
+import tty from 'node:tty'
 
-const config = require('haraka-config')
-const constants = require('@haraka/constants')
+import config from '@haraka/config'
+import * as constants from '@haraka/constants'
 
 let plugins
 
@@ -41,7 +40,7 @@ function stringify(obj) {
     return str.trim()
 }
 
-const logger = exports
+const logger = {}
 
 logger.levels = {
     DATA: 9,
@@ -121,7 +120,9 @@ logger.colorize = (color, str) => {
 logger.dump_logs = (cb) => {
     while (logger.deferred_logs.length > 0) {
         const log_item = logger.deferred_logs.shift()
-        plugins.run_hooks('log', logger, log_item)
+        // without plugins.js, print what an empty log hook chain would
+        if (plugins) plugins.run_hooks('log', logger, log_item)
+        else logger.log_respond(constants.cont, undefined, log_item)
     }
     // Run callback after flush
     if (cb) process.stdout.write('', cb)
@@ -151,7 +152,7 @@ logger.log = (level, data, logobj) => {
     }
 
     // process buffered logs
-    while (logger.deferred_logs.length > 0) {
+    while (plugins && logger.deferred_logs.length > 0) {
         const log_item = logger.deferred_logs.shift()
         plugins.run_hooks('log', logger, log_item)
     }
@@ -291,7 +292,7 @@ logger.log_if_level = (level, key, origin) =>
             if (data.constructor?.name === 'Connection') {
                 logobj.uuid = data.uuid
                 if (data.tran_count > 0) logobj.uuid += `.${data.tran_count}`
-            } else if (data instanceof plugins.Plugin) {
+            } else if (plugins && data instanceof plugins.Plugin) {
                 logobj.origin = data.name
             } else if (Object.hasOwn(data, 'name')) {
                 // outbound
@@ -353,5 +354,10 @@ logger.add_log_methods = (object, logName) => {
 
 logger.add_log_methods(logger)
 
-// load these down here so it sees all the logger methods compiled above
-plugins = require('./plugins')
+// plugins.js imports this module, so it hands itself over instead of being imported here
+logger.use_plugins = (p) => {
+    plugins = p
+}
+
+export default logger
+export { logger as 'module.exports' }

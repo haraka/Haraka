@@ -1,12 +1,11 @@
-'use strict'
+import * as constants from '@haraka/constants'
+import fs from 'node:fs'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach, after } from 'node:test'
 
-const fs = require('node:fs')
-const path = require('node:path')
-const assert = require('node:assert/strict')
-const { describe, it, beforeEach, after } = require('node:test')
-
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
-require('@haraka/constants').import(global)
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+constants.import(global)
 
 // block_me appends to <config>/mail_from.blocklist when a sender is blocked;
 // remove the artifact the 'sets block_me note' test produces.

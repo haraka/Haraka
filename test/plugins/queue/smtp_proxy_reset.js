@@ -1,13 +1,11 @@
-'use strict'
+import assert from 'node:assert/strict'
+import net from 'node:net'
+import { afterEach, beforeEach, describe, it } from 'node:test'
 
-const assert = require('node:assert/strict')
-const net = require('node:net')
-const { afterEach, beforeEach, describe, it } = require('node:test')
-
-const constants = require('@haraka/constants')
-const connection = require('../../../connection')
-const Server = require('../../../server')
-const plugins = require('../../../plugins')
+import * as constants from '@haraka/constants'
+import connection from '../../../connection.js'
+import Server from '../../../server.js'
+import plugins from '../../../plugins.js'
 
 constants.import(global)
 

@@ -1,28 +1,35 @@
-'use strict'
 // smtp network server
 
-const cluster = require('node:cluster')
-const { spawn } = require('node:child_process')
-const fs = require('node:fs')
-const net = require('node:net')
-const os = require('node:os')
-const path = require('node:path')
-const tls = require('node:tls')
-const constants = require('@haraka/constants')
-const net_utils = require('@haraka/net-utils')
+import cluster from 'node:cluster'
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
+import { createRequire } from 'node:module'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import tls from 'node:tls'
 
-const { endpoint, Endpoint } = require('@haraka/net-utils')
-const tls_socket = require('./tls_socket')
-const conn = require('./connection')
-const outbound = require('./outbound')
+import config from '@haraka/config'
+import * as constants from '@haraka/constants'
+import * as net_utils from '@haraka/net-utils'
+import { endpoint, Endpoint } from '@haraka/net-utils'
 
-const Server = exports
-Server.logger = require('./logger')
-Server.config = require('haraka-config')
-Server.plugins = require('./plugins')
+import conn from './connection.js'
+import logger from './logger.js'
+import outbound from './outbound/index.js'
+import plugins from './plugins.js'
+import tls_socket from './tls_socket.js'
+
+// express and ws are optional: they load only when the http listener is configured
+const require = createRequire(import.meta.url)
+
+const Server = {}
+Server.logger = logger
+Server.config = config
+Server.plugins = plugins
 Server.notes = {}
-
-const { logger } = Server
 
 // Need these here so we can run hooks
 logger.add_log_methods(Server, 'server')
@@ -739,9 +746,9 @@ Server.setup_http_listeners = async () => {
         if (443 == ep.port) {
             const tlsOpts = { ...tls_socket.certsByHost['*'] }
             tlsOpts.requestCert = false // not appropriate for HTTPS
-            server = require('node:https').createServer(tlsOpts, app)
+            server = https.createServer(tlsOpts, app)
         } else {
-            server = require('node:http').createServer(app)
+            server = http.createServer(app)
         }
 
         server.on('listening', function () {
@@ -929,7 +936,7 @@ Server.init_wss_respond = () => {
 Server.get_http_docroot = () => {
     if (Server.http.cfg.docroot) return Server.http.cfg.docroot
 
-    Server.http.cfg.docroot = path.join(process.env.HARAKA || __dirname, 'http', 'html')
+    Server.http.cfg.docroot = path.join(process.env.HARAKA || import.meta.dirname, 'http', 'html')
     Server.loginfo(`using html docroot: ${Server.http.cfg.docroot}`)
     return Server.http.cfg.docroot
 }
@@ -952,3 +959,6 @@ Server.handle404 = (req, res) => {
 
     res.status(404).send('Not found!')
 }
+
+export default Server
+export { Server as 'module.exports' }

@@ -20,7 +20,7 @@ Display the help text for a plugin by running:
 
 ## Anatomy of a Plugin
 
-Plugins in Haraka are JS files in the `plugins` directory (legacy) and npm modules in the node_modules directory. See "Plugins as Modules" below.
+Plugins in Haraka are ES modules: a JS file in the `plugins` directory, or an npm package in the node_modules directory. Each exported function becomes a method of the plugin. See "Plugins as Modules" below.
 
 Plugins can be installed in the Haraka global directory (default: /$os/$specific/lib/node_modules/Haraka) or in the Haraka install directory (whatever you chose when you typed `haraka -i`. Example: `haraka -i /etc/haraka`
 
@@ -37,11 +37,11 @@ There are two ways for plugins to register hooks. Both examples register a funct
 1. The `register_hook` function in register():
 
 ```js
-exports.register = function () {
+export function register() {
   this.register_hook('rcpt', 'my_rcpt_validate')
 }
 
-exports.my_rcpt_validate = function (next, connection, params) {
+export function my_rcpt_validate(next, connection, params) {
   // do processing
   next()
 }
@@ -50,7 +50,7 @@ exports.my_rcpt_validate = function (next, connection, params) {
 2. The hook\_[$name] syntax:
 
 ```js
-exports.hook_rcpt = function (next, connection, params) {
+export function hook_rcpt(next, connection, params) {
   // do processing
   next()
 }
@@ -68,7 +68,7 @@ The register_hook function within `register()` offers a few advantages:
 To register the same hook more than once, call `register_hook()` multiple times with the same hook name:
 
 ```js
-exports.register = function () {
+export function register() {
   this.register_hook('queue', 'try_queue_my_way')
   this.register_hook('queue', 'try_queue_highway')
 }
@@ -82,12 +82,12 @@ When a single function runs on multiple hooks, the function can check the
 _hook_ property of the _connection_ or _hmail_ argument to determine which hook it is running on:
 
 ```js
-exports.register = function () {
+export function register() {
   this.register_hook('rcpt', 'my_rcpt')
   this.register_hook('rcpt_ok', 'my_rcpt')
 }
 
-exports.my_rcpt = function (next, connection, params) {
+export function my_rcpt(next, connection, params) {
   const hook_name = connection.hook // rcpt or rcpt_ok
   // email address is in params[0]
   // do processing
@@ -192,9 +192,9 @@ If a plugin prior to the _rcpt_ hook sets **connection.relaying = true**, then i
 A plugin that expands a recipient, such as an alias or a list, answers `OK` with the targets, an array of `Address`:
 
 ```js
-const { Address } = require('@haraka/email-address')
+import { Address } from '@haraka/email-address'
 
-exports.hook_rcpt = function (next, connection, [rcpt]) {
+export function hook_rcpt(next, connection, [rcpt]) {
   const targets = lookup(rcpt)
   if (!targets) return next()
   next(OK, targets.map((t) => new Address(t)))
@@ -271,7 +271,7 @@ This is important as some plugins might rely on `results` or `notes` that have b
 If you are writing a complex plugin, you may have to split it into multiple plugins to run in a specific order e.g. you want hook_deny to run last after all other plugins and hook_lookup_rdns to run first, then you can explicitly register your hooks and provide a `priority` value which is an integer between -100 (highest priority) to 100 (lowest priority) which defaults to 0 (zero) if not supplied. You can apply a priority to your hook in the following way:
 
 ```js
-exports.register = function () {
+export function register() {
   this.register_hook('connect', 'do_connect_stuff', -100)
 }
 ```
@@ -335,23 +335,28 @@ All of these notes are JS objects - use them as simple key/value store e.g.
 Plugins as NPM modules are named with the `haraka-plugin` prefix. Therefore, a plugin that frobnobricates might be called `haraka-plugin-frobnobricate` and published to NPM with that name. The prefix is not required in the
 `config/plugins` file.
 
-Plugins loaded as NPM modules behave slightly different than plugins loaded as plain JS files.
+A plugin file in the `plugins` directory that isn't an ES module (a script that assigns to `exports`) still loads, in the Haraka plugin sandbox, but script plugins are deprecated: Haraka logs a notice for each. Convert one by exporting its functions:
 
-Plain JS plugins have a custom `require()` which allows loading core Haraka modules via specifying `require('./name')` (note the `./` prefix). Although the core modules aren't in the same folder, the custom `require` intercepts
-this and look for core modules. Note that if there is a module in your plugins folder of the same name that will not take preference, so avoid using names similar to core modules.
+```js
+// script plugin (deprecated)
+exports.hook_rcpt = function (next, connection, params) {}
 
-Plugins loaded as modules do not have the special `require()`. To load a core Haraka module you must use `this.haraka_require('name')`. This should also be preferred for plain JS plugins, as the `./` hack is likely to be removed in the future.
+// ES module plugin
+export function hook_rcpt(next, connection, params) {}
+```
 
-Plugins loaded as modules are not compiled in the Haraka plugin sandbox, which blocks access to certain globals and provides a global `server` object. To access the `server` object, use `connection.server` instead.
+Script plugins have a custom `require()` which allows loading core Haraka modules via specifying `require('./name')` (note the `./` prefix). Although the core modules aren't in the same folder, the custom `require` intercepts this and look for core modules. Note that if there is a module in your plugins folder of the same name that will not take preference, so avoid using names similar to core modules.
 
-Module plugins support default config in their local `config` directory. See the "Default Config and Overrides" section in [haraka-config](https://github.com/haraka/haraka-config#default-config-and-overrides).
+ES module and npm plugins load a core Haraka module with `this.haraka_require('name')`. The return codes (`OK`, `DENY`, ...) and `server` are globals for them, as in the sandbox; `connection.server` is the same object as `server`.
+
+npm plugins support default config in their local `config` directory. See the "Default Config and Overrides" section in [haraka-config](https://github.com/haraka/haraka-config#default-config-and-overrides).
 
 ### Inheriting from another plugin
 
 A plugin can inherit methods from another plugin by calling `plugin.inherits(name)` from its `register()`. The parent's exported methods become available on `this` (without overwriting any methods the child has already defined), and the parent's `register()` runs in the child's context. `rcpt_to.host_list_base` is a typical parent used by multiple `rcpt_to.*` plugins.
 
 ```js
-exports.register = function () {
+export function register() {
     this.inherits('rcpt_to.host_list_base')
     this.register_hook('rcpt', 'my_rcpt')
 }
@@ -370,7 +375,7 @@ This is so you can clear any timers or intervals, or shut down any connections t
 e.g.
 
 ```js
-exports.shutdown = function () {
+export function shutdown() {
   clearInterval(this._interval)
 }
 ```

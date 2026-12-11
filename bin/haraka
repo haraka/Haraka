@@ -3,15 +3,21 @@
 // this script takes inspiration from:
 // https://github.com/tnantoka/LooseLeaf/blob/master/bin/looseleaf
 
-const child = require('node:child_process')
-const fs = require('node:fs')
-const net = require('node:net')
-const path = require('node:path')
-const os = require('node:os')
+import child from 'node:child_process'
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import module, { createRequire } from 'node:module'
+import net from 'node:net'
+import path from 'node:path'
+import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 
-const nopt = require('nopt')
-const utils = require('@haraka/utils')
-const base = path.join(__dirname, '..')
+import nopt from 'nopt'
+import * as utils from '@haraka/utils'
+
+// Haraka's modules load only for the command that needs them, after HARAKA is set
+const require = createRequire(import.meta.url)
+const base = path.join(import.meta.dirname, '..')
 const ver = utils.getVersion(base)
 const knownOpts = {
   version: Boolean,
@@ -153,14 +159,12 @@ function setupBaseConfig(confPath) {
 
 function setupRequire() {
   process.env.HARAKA = parsed.configs
-  try {
-    require.paths.push(path.join(process.env.HARAKA, 'node_modules'))
-  } catch (e) {
-    process.env.NODE_PATH = process.env.NODE_PATH
-      ? `${process.env.NODE_PATH}:${path.join(process.env.HARAKA, 'node_modules')}`
-      : path.join(process.env.HARAKA, 'node_modules')
-    require('node:module')._initPaths() // Horrible hack
-  }
+  const node_modules = path.join(process.env.HARAKA, 'node_modules')
+  process.env.NODE_PATH = process.env.NODE_PATH
+    ? `${process.env.NODE_PATH}${path.delimiter}${node_modules}`
+    : node_modules
+  // require() reads NODE_PATH only at startup
+  module._initPaths()
 }
 
 function noop() {}
@@ -223,6 +227,8 @@ const plugin_src = [
   '// Put your plugin code here',
   '// type: `haraka -h Plugins` for documentation on how to create a plugin',
   '',
+  'export function register() {}',
+  '',
 ].join('\n')
 
 const plugin_doc = [
@@ -264,7 +270,7 @@ if (parsed.version) {
 } else if (parsed.help) {
   if (parsed.help === 'true') {
     console.log(usage)
-    return
+    process.exit()
   }
 
   let md_path
@@ -356,7 +362,7 @@ if (parsed.version) {
   process.env.HARAKA = parsed.configs
   logger = require(path.join(base, 'logger'))
   if (!parsed.verbose) logger.log = noop // disable logging
-  config = require('haraka-config')
+  config = require('@haraka/config')
   if (!config.get('smtp.ini').main.nodes) {
     console.log('Graceful restart not possible without `nodes` value in smtp.ini')
     process.exit()
@@ -435,7 +441,7 @@ if (parsed.version) {
     address() {
       return { port: 25, family: 'ipv4', address: '127.0.0.1' }
     },
-    cfg: require('haraka-config').get('smtp.ini'),
+    cfg: require('@haraka/config').get('smtp.ini'),
     notes: new Notes(),
   }
   const connection = Connection.createConnection(client, server, server.cfg)
@@ -549,7 +555,7 @@ if (parsed.version) {
 
   process.argv[1] = haraka_path
   process.env.HARAKA = parsed.configs
-  require(haraka_path)
+  await import(pathToFileURL(haraka_path))
 } else if (parsed.install) {
   const pa = parsed.install
   utils.mkDir(parsed.install)
@@ -559,17 +565,17 @@ if (parsed.version) {
   utils.copyFile(path.join(base, 'docs', 'Plugins.md'), path.join(pa, 'docs', 'Plugins.md'))
   tryCreateFile(path.join(pa, 'README'), readme, {}, parsed.force)
   tryCreateFile(path.join(pa, 'package.json'), packageJson, {}, parsed.force)
-  const bytes = require('node:crypto').randomBytes(32)
+  const bytes = crypto.randomBytes(32)
   tryCreateFile(path.join(pa, 'config', 'internalcmd_key'), bytes.toString('hex'), {}, parsed.force)
   setupHostname(path.join(pa, 'config'))
   setupBaseConfig(path.join(pa, 'config'))
 } else {
-  console.log('\033[31;40mError\033[0m: Undefined or erroneous arguments\n')
+  console.log('\x1B[31;40mError\x1B[0m: Undefined or erroneous arguments\n')
   console.log(usage)
 }
 
 function send_internal_command(cmd, done) {
-  config = require('haraka-config')
+  config = require('@haraka/config')
   const key = config.get('internalcmd_key')
   const smtp_ini = config.get('smtp.ini')
   const listen_addrs = require(path.join(base, 'server')).get_listen_addrs(smtp_ini.main)

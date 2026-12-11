@@ -1,27 +1,26 @@
 #!/usr/bin/env node
 
-'use strict'
-const path = require('node:path')
-const makePathJoin = () => path.join(process.env.HARAKA, 'node_modules')
+import module from 'node:module'
+import path from 'node:path'
 
 if (!process.env.HARAKA) {
     console.warn('WARNING: Not running installed Haraka - command line arguments ignored')
 }
 
-// this must be set before "server.js" is loaded
+// set before config and server load, so these are imported below
 process.env.HARAKA = process.env.HARAKA || path.resolve('.')
-try {
-    require.paths.push(makePathJoin())
-} catch {
-    process.env.NODE_PATH = process.env.NODE_PATH ? `${process.env.NODE_PATH}:${makePathJoin()}` : makePathJoin()
-    require('node:module')._initPaths() // Horrible hack
-}
+const node_modules = path.join(process.env.HARAKA, 'node_modules')
+process.env.NODE_PATH = process.env.NODE_PATH
+    ? `${process.env.NODE_PATH}${path.delimiter}${node_modules}`
+    : node_modules
+// plugins are loaded with require(), which reads NODE_PATH only at startup
+module._initPaths()
 
-const utils = require('@haraka/utils')
-const logger = require('./logger')
-const server = require('./server')
+const utils = await import('@haraka/utils')
+const { default: logger } = await import('./logger.js')
+const { default: server } = await import('./server.js')
 
-exports.version = utils.getVersion(__dirname)
+const version = utils.getVersion(import.meta.dirname)
 
 process.on('uncaughtException', (err) => {
     logger.crit('Caught exception:', err)
@@ -76,6 +75,6 @@ process.on('exit', () => {
     logger.dump_logs()
 })
 
-logger.log('NOTICE', `Starting up Haraka version ${exports.version}`)
+logger.log('NOTICE', `Starting up Haraka version ${version}`)
 
 server.createServer()

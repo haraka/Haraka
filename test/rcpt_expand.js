@@ -1,15 +1,13 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert/strict')
+import * as constants from '@haraka/constants'
+import DSN from '@haraka/dsn'
+import { Address } from '@haraka/email-address'
 
-const constants = require('@haraka/constants')
-const DSN = require('haraka-dsn')
-const { Address } = require('@haraka/email-address')
-
-const connection = require('../connection')
-const plugins = require('../plugins')
-const Server = require('../server')
+import connection from '../connection.js'
+import plugins from '../plugins.js'
+import Server from '../server.js'
 
 const addr = (a) => new Address(`<${a}>`)
 

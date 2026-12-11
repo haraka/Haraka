@@ -1,10 +1,8 @@
-'use strict'
+import { describe, it } from 'node:test'
+import assert from 'node:assert'
+import os from 'node:os'
 
-const { describe, it } = require('node:test')
-const assert = require('node:assert')
-const os = require('node:os')
-
-const qfile = require('../../outbound/qfile')
+import qfile from '../../outbound/qfile.js'
 
 describe('outbound/qfile', () => {
     describe('name', () => {

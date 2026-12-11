@@ -1,10 +1,9 @@
-'use strict'
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
 
-const { describe, it } = require('node:test')
-const assert = require('node:assert/strict')
-
-process.env.HARAKA_TEST_DIR = __dirname
-const domains = require('../domains.mjs')
+process.env.HARAKA_TEST_DIR = import.meta.dirname
+// imports are hoisted: load it after HARAKA_TEST_DIR is set
+const domains = await import('../domains.mjs')
 
 describe('domains', () => {
     describe('kind', () => {

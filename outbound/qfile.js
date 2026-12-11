@@ -1,11 +1,9 @@
-'use strict'
-
-const os = require('node:os')
+import os from 'node:os'
 const platform_dot = `${['win32', 'win64'].includes(process.platform) ? '' : '__tmp__'}.`
 
 let QFILECOUNTER = 0
 
-const _qfile = (module.exports = {
+const _qfile = {
     // File Name Format: $arrival_$nextattempt_$attempts_$pid_$uniquetag_$counter_$host
     hostname: (hostname) => {
         if (!hostname) hostname = os.hostname()
@@ -90,4 +88,7 @@ const _qfile = (module.exports = {
     },
 
     platformDOT: platform_dot,
-})
+}
+
+export default _qfile
+export { _qfile as 'module.exports' }

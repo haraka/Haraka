@@ -1,10 +1,9 @@
-'use strict'
+import * as constants from '@haraka/constants'
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
 
-const assert = require('node:assert/strict')
-const { describe, it, beforeEach } = require('node:test')
-
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
-require('@haraka/constants').import(global)
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+constants.import(global)
 
 // params layout: [code, msg, pi_name, pi_function, pi_params, pi_hook]
 function makeParams({ code = DENY, msg = 'test deny', name = 'some_plugin', fn = 'hook_fn', hook = 'ehlo' } = {}) {

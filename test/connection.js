@@ -1,18 +1,22 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Duplex } from 'node:stream'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { Duplex } = require('node:stream')
+import * as constants from '@haraka/constants'
+import DSN from '@haraka/dsn'
+import { Address } from '@haraka/email-address'
+import { Header } from 'haraka-email-message'
 
-const constants = require('@haraka/constants')
-const DSN = require('haraka-dsn')
-const { Address } = require('@haraka/email-address')
-const { Header } = require('haraka-email-message')
+import connection from '../connection.js'
+import Server from '../server.js'
+import transaction from '../transaction.js'
+import ResultStore from '@haraka/results'
+import plugins from '../plugins.js'
+import logger from '../logger.js'
 
-const connection = require('../connection')
-const Server = require('../server')
+const t = {}
 
 // Expose SMTP result constants as globals (DENY, DENYSOFT, etc.)
 constants.import(global)
@@ -41,7 +45,7 @@ function makeServer(ip = null) {
 }
 
 const setUp = () => {
-    this.connection = connection.createConnection(makeClient(), makeServer(), Server.cfg)
+    t.connection = connection.createConnection(makeClient(), makeServer(), Server.cfg)
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -51,7 +55,7 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('remote object defaults', () => {
-            assert.deepEqual(this.connection.remote, {
+            assert.deepEqual(t.connection.remote, {
                 ip: null,
                 port: null,
                 host: null,
@@ -64,13 +68,13 @@ describe('connection', () => {
         })
 
         it('local object defaults', () => {
-            assert.equal(this.connection.local.ip, null)
-            assert.equal(this.connection.local.port, null)
-            assert.ok(this.connection.local.host, 'local.host is set')
+            assert.equal(t.connection.local.ip, null)
+            assert.equal(t.connection.local.port, null)
+            assert.ok(t.connection.local.host, 'local.host is set')
         })
 
         it('tls object defaults', () => {
-            assert.deepEqual(this.connection.tls, {
+            assert.deepEqual(t.connection.tls, {
                 enabled: false,
                 advertised: false,
                 verified: false,
@@ -79,40 +83,40 @@ describe('connection', () => {
         })
 
         it('hello object defaults', () => {
-            assert.equal(this.connection.hello.host, null)
-            assert.equal(this.connection.hello.verb, null)
+            assert.equal(t.connection.hello.host, null)
+            assert.equal(t.connection.hello.verb, null)
         })
 
         it('proxy object defaults', () => {
-            assert.equal(this.connection.proxy.allowed, false)
-            assert.equal(this.connection.proxy.applied, false)
-            assert.equal(this.connection.proxy.ip, null)
-            assert.equal(this.connection.proxy.type, null)
-            assert.equal(this.connection.proxy.timer, null)
+            assert.equal(t.connection.proxy.allowed, false)
+            assert.equal(t.connection.proxy.applied, false)
+            assert.equal(t.connection.proxy.ip, null)
+            assert.equal(t.connection.proxy.type, null)
+            assert.equal(t.connection.proxy.timer, null)
         })
 
         it('notes object exists', () => {
-            assert.ok(this.connection.notes, 'notes is set')
-            assert.equal(typeof this.connection.notes, 'object')
+            assert.ok(t.connection.notes, 'notes is set')
+            assert.equal(typeof t.connection.notes, 'object')
         })
 
         it('transaction is null', () => {
-            assert.equal(this.connection.transaction, null)
+            assert.equal(t.connection.transaction, null)
         })
 
         it('capabilities is null', () => {
-            assert.equal(this.connection.capabilities, null)
+            assert.equal(t.connection.capabilities, null)
         })
 
         it('remote.is_private and remote.is_local default to false', () => {
-            assert.equal(this.connection.remote.is_private, false)
-            assert.equal(this.connection.remote.is_local, false)
+            assert.equal(t.connection.remote.is_private, false)
+            assert.equal(t.connection.remote.is_local, false)
         })
     })
 
     describe('private IP connection', () => {
         beforeEach(() => {
-            this.connection = connection.createConnection(
+            t.connection = connection.createConnection(
                 makeClient({
                     remotePort: 2525,
                     remoteAddress: '172.16.15.1',
@@ -125,21 +129,21 @@ describe('connection', () => {
         })
 
         it('remote.is_private is true', () => {
-            assert.equal(this.connection.remote.is_private, true)
+            assert.equal(t.connection.remote.is_private, true)
         })
 
         it('remote.is_local is false', () => {
-            assert.equal(this.connection.remote.is_local, false)
+            assert.equal(t.connection.remote.is_local, false)
         })
 
         it('remote.port is set', () => {
-            assert.equal(this.connection.remote.port, 2525)
+            assert.equal(t.connection.remote.port, 2525)
         })
     })
 
     describe('link-local IPv6 connection with a scoped address', () => {
         beforeEach(() => {
-            this.connection = connection.createConnection(
+            t.connection = connection.createConnection(
                 makeClient({
                     remotePort: 2525,
                     remoteAddress: 'fe80::2%br-14220a73fd79',
@@ -152,17 +156,17 @@ describe('connection', () => {
         })
 
         it('remote.ip drops the zone ID', () => {
-            assert.equal(this.connection.remote.ip, 'fe80::2')
+            assert.equal(t.connection.remote.ip, 'fe80::2')
         })
 
         it('local.ip drops the zone ID', () => {
-            assert.equal(this.connection.local.ip, 'fe80::1')
+            assert.equal(t.connection.local.ip, 'fe80::1')
         })
     })
 
     describe('loopback connection', () => {
         beforeEach(() => {
-            this.connection = connection.createConnection(
+            t.connection = connection.createConnection(
                 makeClient({ remotePort: 2525, remoteAddress: '127.0.0.2', localPort: 25, localAddress: '172.0.0.1' }),
                 makeServer('127.0.0.1'),
                 Server.cfg,
@@ -170,23 +174,23 @@ describe('connection', () => {
         })
 
         it('remote.is_private is true', () => {
-            assert.equal(this.connection.remote.is_private, true)
+            assert.equal(t.connection.remote.is_private, true)
         })
 
         it('remote.is_local is true', () => {
-            assert.equal(this.connection.remote.is_local, true)
+            assert.equal(t.connection.remote.is_local, true)
         })
     })
 
     describe('unix socket connection', () => {
         beforeEach(() => {
-            this.connection = connection.createConnection(makeClient(), makeServer('/run/smtp.sock'), Server.cfg)
+            t.connection = connection.createConnection(makeClient(), makeServer('/run/smtp.sock'), Server.cfg)
         })
 
         it('is kept, as a loopback client', () => {
-            assert.equal(this.connection.remote.ip, '127.0.0.1')
-            assert.equal(this.connection.local.ip, '127.0.0.1')
-            assert.equal(this.connection.remote.is_local, true)
+            assert.equal(t.connection.remote.ip, '127.0.0.1')
+            assert.equal(t.connection.local.ip, '127.0.0.1')
+            assert.equal(t.connection.remote.is_local, true)
         })
     })
 
@@ -240,26 +244,26 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('formats host and IP', () => {
-            this.connection.remote.host = 'a.host.tld'
-            this.connection.remote.ip = '172.16.199.198'
-            assert.equal(this.connection.get_remote('host'), 'a.host.tld [172.16.199.198]')
+            t.connection.remote.host = 'a.host.tld'
+            t.connection.remote.ip = '172.16.199.198'
+            assert.equal(t.connection.get_remote('host'), 'a.host.tld [172.16.199.198]')
         })
 
         it('falls back to bracketed IP when no host', () => {
-            this.connection.remote.ip = '172.16.199.198'
-            assert.equal(this.connection.get_remote('host'), '[172.16.199.198]')
+            t.connection.remote.ip = '172.16.199.198'
+            assert.equal(t.connection.get_remote('host'), '[172.16.199.198]')
         })
 
         it('DNSERROR suppresses hostname', () => {
-            this.connection.remote.host = 'DNSERROR'
-            this.connection.remote.ip = '172.16.199.198'
-            assert.equal(this.connection.get_remote('host'), '[172.16.199.198]')
+            t.connection.remote.host = 'DNSERROR'
+            t.connection.remote.ip = '172.16.199.198'
+            assert.equal(t.connection.get_remote('host'), '[172.16.199.198]')
         })
 
         it('NXDOMAIN suppresses hostname', () => {
-            this.connection.remote.host = 'NXDOMAIN'
-            this.connection.remote.ip = '172.16.199.198'
-            assert.equal(this.connection.get_remote('host'), '[172.16.199.198]')
+            t.connection.remote.host = 'NXDOMAIN'
+            t.connection.remote.ip = '172.16.199.198'
+            assert.equal(t.connection.get_remote('host'), '[172.16.199.198]')
         })
     })
 
@@ -267,12 +271,12 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('contains Haraka/version', () => {
-            assert.match(this.connection.local.info, /Haraka\/\d+\.\d+/)
+            assert.match(t.connection.local.info, /Haraka\/\d+\.\d+/)
         })
 
-        it('does not read the version per connection', (t) => {
-            const pkg = path.resolve(__dirname, '..', 'package.json')
-            const readFileSync = t.mock.method(fs, 'readFileSync')
+        it('does not read the version per connection', (tc) => {
+            const pkg = path.resolve(import.meta.dirname, '..', 'package.json')
+            const readFileSync = tc.mock.method(fs, 'readFileSync')
             connection.createConnection(makeClient(), makeServer(), Server.cfg)
             const reads = readFileSync.mock.calls.filter((c) => path.resolve(String(c.arguments[0])) === pkg)
             assert.equal(reads.length, 0)
@@ -283,7 +287,7 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('returns empty array by default', () => {
-            assert.deepEqual(this.connection.get_capabilities(), [])
+            assert.deepEqual(t.connection.get_capabilities(), [])
         })
     })
 
@@ -291,28 +295,28 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('defaults to false', () => {
-            assert.equal(this.connection.relaying, false)
+            assert.equal(t.connection.relaying, false)
         })
 
         it('set() and get() round-trip on connection', () => {
-            this.connection.set('relaying', 'crocodiles')
-            assert.equal(this.connection.get('relaying'), 'crocodiles')
-            assert.equal(this.connection.relaying, 'crocodiles')
-            assert.equal(this.connection._relaying, 'crocodiles')
+            t.connection.set('relaying', 'crocodiles')
+            assert.equal(t.connection.get('relaying'), 'crocodiles')
+            assert.equal(t.connection.relaying, 'crocodiles')
+            assert.equal(t.connection._relaying, 'crocodiles')
         })
 
         it('direct assignment round-trips', () => {
-            this.connection.relaying = 'alligators'
-            assert.equal(this.connection.get('relaying'), 'alligators')
-            assert.equal(this.connection._relaying, 'alligators')
+            t.connection.relaying = 'alligators'
+            assert.equal(t.connection.get('relaying'), 'alligators')
+            assert.equal(t.connection._relaying, 'alligators')
         })
 
         it('set() with a transaction updates txn, not connection', () => {
-            this.connection.transaction = {}
-            this.connection.set('relaying', 'txn-only')
-            assert.equal(this.connection.get('relaying'), 'txn-only')
-            assert.equal(this.connection._relaying, false)
-            assert.equal(this.connection.transaction._relaying, 'txn-only')
+            t.connection.transaction = {}
+            t.connection.set('relaying', 'txn-only')
+            assert.equal(t.connection.get('relaying'), 'txn-only')
+            assert.equal(t.connection._relaying, false)
+            assert.equal(t.connection.transaction._relaying, 'txn-only')
         })
     })
 
@@ -320,46 +324,46 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('sets and gets a single-level property', () => {
-            this.connection.set('encoding', true)
-            assert.ok(this.connection.encoding)
-            assert.ok(this.connection.get('encoding'))
+            t.connection.set('encoding', true)
+            assert.ok(t.connection.encoding)
+            assert.ok(t.connection.get('encoding'))
         })
 
         it('sets and gets a two-level property', () => {
-            this.connection.set('local.host', 'test')
-            assert.equal(this.connection.local.host, 'test')
-            assert.equal(this.connection.get('local.host'), 'test')
+            t.connection.set('local.host', 'test')
+            assert.equal(t.connection.local.host, 'test')
+            assert.equal(t.connection.get('local.host'), 'test')
         })
 
         it('sets and gets a three-level property', () => {
-            this.connection.set('some.fine.example', true)
-            assert.ok(this.connection.some.fine.example)
-            assert.ok(this.connection.get('some.fine.example'))
+            t.connection.set('some.fine.example', true)
+            assert.ok(t.connection.some.fine.example)
+            assert.ok(t.connection.get('some.fine.example'))
         })
 
         it('sets hello.verb via set()', () => {
-            this.connection.set('hello', 'verb', 'EHLO')
-            assert.equal(this.connection.hello.verb, 'EHLO')
+            t.connection.set('hello', 'verb', 'EHLO')
+            assert.equal(t.connection.hello.verb, 'EHLO')
         })
 
         it('sets proxy fields via set()', () => {
-            this.connection.set('proxy', 'ip', '172.16.15.1')
-            this.connection.set('proxy', 'type', 'haproxy')
-            this.connection.set('proxy', 'allowed', true)
-            assert.equal(this.connection.proxy.ip, '172.16.15.1')
-            assert.equal(this.connection.proxy.type, 'haproxy')
-            assert.equal(this.connection.proxy.allowed, true)
+            t.connection.set('proxy', 'ip', '172.16.15.1')
+            t.connection.set('proxy', 'type', 'haproxy')
+            t.connection.set('proxy', 'allowed', true)
+            assert.equal(t.connection.proxy.ip, '172.16.15.1')
+            assert.equal(t.connection.proxy.type, 'haproxy')
+            assert.equal(t.connection.proxy.allowed, true)
         })
 
         it('has normalised connection properties after set()', () => {
-            this.connection.set('remote', 'ip', '172.16.15.1')
-            this.connection.set('hello', 'verb', 'EHLO')
-            this.connection.set('tls', 'enabled', true)
-            assert.equal(this.connection.remote.ip, '172.16.15.1')
-            assert.equal(this.connection.remote.port, null)
-            assert.equal(this.connection.hello.verb, 'EHLO')
-            assert.equal(this.connection.hello.host, null)
-            assert.equal(this.connection.tls.enabled, true)
+            t.connection.set('remote', 'ip', '172.16.15.1')
+            t.connection.set('hello', 'verb', 'EHLO')
+            t.connection.set('tls', 'enabled', true)
+            assert.equal(t.connection.remote.ip, '172.16.15.1')
+            assert.equal(t.connection.remote.port, null)
+            assert.equal(t.connection.hello.verb, 'EHLO')
+            assert.equal(t.connection.hello.host, null)
+            assert.equal(t.connection.tls.enabled, true)
         })
     })
 
@@ -367,21 +371,21 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('returns supplied message when given', () => {
-            assert.equal(this.connection.queue_msg(1, 'test message'), 'test message')
+            assert.equal(t.connection.queue_msg(1, 'test message'), 'test message')
         })
 
         it('returns default DENY message', () => {
-            assert.equal(this.connection.queue_msg(DENY), 'Message denied')
-            assert.equal(this.connection.queue_msg(DENYDISCONNECT), 'Message denied')
+            assert.equal(t.connection.queue_msg(DENY), 'Message denied')
+            assert.equal(t.connection.queue_msg(DENYDISCONNECT), 'Message denied')
         })
 
         it('returns default DENYSOFT message', () => {
-            assert.equal(this.connection.queue_msg(DENYSOFT), 'Message denied temporarily')
-            assert.equal(this.connection.queue_msg(DENYSOFTDISCONNECT), 'Message denied temporarily')
+            assert.equal(t.connection.queue_msg(DENYSOFT), 'Message denied temporarily')
+            assert.equal(t.connection.queue_msg(DENYSOFTDISCONNECT), 'Message denied temporarily')
         })
 
         it('returns empty string for unrecognised code', () => {
-            assert.equal(this.connection.queue_msg('hello'), '')
+            assert.equal(t.connection.queue_msg('hello'), '')
         })
     })
 
@@ -389,39 +393,36 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('returns undefined when disconnected', () => {
-            this.connection.state = constants.connection.state.DISCONNECTED
-            assert.equal(this.connection.respond(200, 'your lucky day'), undefined)
-            assert.equal(this.connection.respond(550, 'you are jacked'), undefined)
+            t.connection.state = constants.connection.state.DISCONNECTED
+            assert.equal(t.connection.respond(200, 'your lucky day'), undefined)
+            assert.equal(t.connection.respond(550, 'you are jacked'), undefined)
         })
 
         it('formats a simple 200 response', () => {
-            assert.equal(this.connection.respond(200, 'you may pass Go'), '200 you may pass Go\r\n')
+            assert.equal(t.connection.respond(200, 'you may pass Go'), '200 you may pass Go\r\n')
         })
 
         it('formats a DSN 200 response', () => {
-            assert.equal(
-                this.connection.respond(200, DSN.create(200, 'you may pass Go')),
-                '200 2.0.0 you may pass Go\r\n',
-            )
+            assert.equal(t.connection.respond(200, DSN.create(200, 'you may pass Go')), '200 2.0.0 you may pass Go\r\n')
         })
 
         it('DSN overrides response code', () => {
             assert.equal(
-                this.connection.respond(450, DSN.create(550, 'This domain is not in use')),
+                t.connection.respond(450, DSN.create(550, 'This domain is not in use')),
                 '550 5.0.0 This domain is not in use\r\n',
             )
         })
 
         it('DSN addr_bad_dest_system (5.1.2)', () => {
             assert.equal(
-                this.connection.respond(550, DSN.addr_bad_dest_system('Domain not in use', 550)),
+                t.connection.respond(550, DSN.addr_bad_dest_system('Domain not in use', 550)),
                 '550 5.1.2 Domain not in use\r\n',
             )
         })
 
         it('sends the bare code when the message is blank (RFC 5321 §4.2)', () => {
             for (const blank of ['', ' ', '\n', [], ['', ' ']]) {
-                assert.equal(this.connection.respond(250, blank), '250\r\n', JSON.stringify(blank))
+                assert.equal(t.connection.respond(250, blank), '250\r\n', JSON.stringify(blank))
             }
         })
 
@@ -429,7 +430,7 @@ describe('connection', () => {
             const saved = connection.cfg.uuid.deny_chars
             connection.cfg.uuid.deny_chars = 6
             try {
-                assert.match(this.connection.respond(550, ' '), /^550 \[\w{6}@[^\]]+\]\r\n$/)
+                assert.match(t.connection.respond(550, ' '), /^550 \[\w{6}@[^\]]+\]\r\n$/)
             } finally {
                 connection.cfg.uuid.deny_chars = saved
             }
@@ -441,32 +442,32 @@ describe('connection', () => {
             const tag = String.raw`\[\w{6}@[^\]]+\]`
             try {
                 assert.match(
-                    this.connection.respond(530, '5.7.0 Authentication required'),
+                    t.connection.respond(530, '5.7.0 Authentication required'),
                     new RegExp(`^530 5\\.7\\.0 ${tag} Authentication required\r\n$`),
                 )
                 assert.match(
-                    this.connection.respond(550, DSN.addr_bad_dest_system('Domain not in use', 550)),
+                    t.connection.respond(550, DSN.addr_bad_dest_system('Domain not in use', 550)),
                     new RegExp(`^550 5\\.1\\.2 ${tag} Domain not in use\r\n$`),
                 )
                 assert.match(
-                    this.connection.respond(550, ['5.1.1 first', '5.1.1 second']),
+                    t.connection.respond(550, ['5.1.1 first', '5.1.1 second']),
                     new RegExp(`^550-5\\.1\\.1 ${tag} first\r\n550 5\\.1\\.1 ${tag} second\r\n$`),
                 )
-                assert.match(this.connection.respond(550, '5.7.1'), new RegExp(`^550 5\\.7\\.1 ${tag}\r\n$`))
-                assert.match(this.connection.respond(550, 'no way'), new RegExp(`^550 ${tag} no way\r\n$`))
+                assert.match(t.connection.respond(550, '5.7.1'), new RegExp(`^550 5\\.7\\.1 ${tag}\r\n$`))
+                assert.match(t.connection.respond(550, 'no way'), new RegExp(`^550 ${tag} no way\r\n$`))
             } finally {
                 connection.cfg.uuid.deny_chars = saved
             }
         })
 
         it('formats multi-line response from array', () => {
-            const resp = this.connection.respond(250, ['Hello', 'World'])
+            const resp = t.connection.respond(250, ['Hello', 'World'])
             assert.ok(resp.includes('250-Hello\r\n'), 'first line uses dash')
             assert.ok(resp.includes('250 World\r\n'), 'last line uses space')
         })
 
         it('formats multi-line response from newline-separated string', () => {
-            const resp = this.connection.respond(250, 'Hello\nWorld')
+            const resp = t.connection.respond(250, 'Hello\nWorld')
             assert.ok(resp.includes('250-Hello\r\n'), 'first line uses dash')
             assert.ok(resp.includes('250 World\r\n'), 'last line uses space')
         })
@@ -475,12 +476,12 @@ describe('connection', () => {
             // When client.write is defined, respond() writes to the socket and
             // stores the formatted buffer in last_response.
             let written = ''
-            this.connection.client.write = (buf) => {
+            t.connection.client.write = (buf) => {
                 written += buf
             }
-            this.connection.respond(250, 'OK')
+            t.connection.respond(250, 'OK')
             assert.ok(written.includes('250 OK'), 'data written to socket')
-            assert.ok(this.connection.last_response.includes('250 OK'), 'last_response updated')
+            assert.ok(t.connection.last_response.includes('250 OK'), 'last_response updated')
         })
     })
 
@@ -488,20 +489,20 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('restores previous state when still paused at resume', () => {
-            this.connection.state = constants.connection.state.PAUSE_SMTP
-            this.connection.pause()
-            this.connection.resume()
-            assert.equal(this.connection.state, constants.connection.state.PAUSE_SMTP)
-            assert.equal(this.connection.prev_state, null)
+            t.connection.state = constants.connection.state.PAUSE_SMTP
+            t.connection.pause()
+            t.connection.resume()
+            assert.equal(t.connection.state, constants.connection.state.PAUSE_SMTP)
+            assert.equal(t.connection.prev_state, null)
         })
 
         it('does not overwrite state changed while paused', () => {
-            this.connection.state = constants.connection.state.PAUSE_SMTP
-            this.connection.pause()
-            this.connection.state = constants.connection.state.CMD
-            this.connection.resume()
-            assert.equal(this.connection.state, constants.connection.state.CMD)
-            assert.equal(this.connection.prev_state, null)
+            t.connection.state = constants.connection.state.PAUSE_SMTP
+            t.connection.pause()
+            t.connection.state = constants.connection.state.CMD
+            t.connection.resume()
+            assert.equal(t.connection.state, constants.connection.state.CMD)
+            assert.equal(t.connection.prev_state, null)
         })
     })
 
@@ -513,7 +514,7 @@ describe('connection', () => {
             setUp()
             codes = []
             disconnected = 0
-            const conn = this.connection
+            const conn = t.connection
             conn.respond = (code, msg, cb) => {
                 codes.push(Number(code))
                 if (cb) cb()
@@ -522,16 +523,16 @@ describe('connection', () => {
         })
 
         const withTransaction = () => {
-            const conn = this.connection
-            conn.transaction = require('../transaction').createTransaction('txn', connection.cfg)
-            conn.transaction.results = new (require('haraka-results'))(conn)
+            const conn = t.connection
+            conn.transaction = transaction.createTransaction('txn', connection.cfg)
+            conn.transaction.results = new ResultStore(conn)
             conn.transaction.mail_from = new Address('<a@example.com>')
             conn.transaction.rcpt_to = [new Address('<b@example.com>')]
             conn.reset_transaction = (cb) => cb?.()
         }
 
         it('421 to an overlong command line, which closes the session (§3.8)', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.state = constants.connection.state.CMD
             conn.current_data = Buffer.from(`MAIL FROM:<${'a'.repeat(600)}`)
             conn._process_data()
@@ -540,26 +541,25 @@ describe('connection', () => {
         })
 
         it('214 to HELP (§4.1.1.8)', () => {
-            this.connection.cmd_help()
+            t.connection.cmd_help()
             assert.deepEqual(codes, [214])
         })
 
         it('502 to EXPN, 500 to an unknown command (§3.5.2)', () => {
-            this.connection.current_line = 'EXPN staff'
-            this.connection.unrecognized_command_respond(constants.cont)
-            this.connection.current_line = 'BOGUS'
-            this.connection.unrecognized_command_respond(constants.cont)
+            t.connection.current_line = 'EXPN staff'
+            t.connection.unrecognized_command_respond(constants.cont)
+            t.connection.current_line = 'BOGUS'
+            t.connection.unrecognized_command_respond(constants.cont)
             assert.deepEqual(codes, [502, 500])
         })
 
         it('501 to VRFY with no argument; hooks get the argument (§4.1.1.6)', () => {
-            const plugins = require('../plugins')
             const orig = plugins.run_hooks
             const hooked = []
             plugins.run_hooks = (hook, conn, params) => hooked.push([hook, params])
             try {
-                this.connection.cmd_vrfy('')
-                this.connection.cmd_vrfy('user@example.com')
+                t.connection.cmd_vrfy('')
+                t.connection.cmd_vrfy('user@example.com')
             } finally {
                 plugins.run_hooks = orig
             }
@@ -568,7 +568,7 @@ describe('connection', () => {
         })
 
         it('552 to a message over the size limit (RFC 1870 §6.1)', () => {
-            const conn = this.connection
+            const conn = t.connection
             const saved = connection.cfg.max.bytes
             connection.cfg.max.bytes = 1000
             try {
@@ -585,7 +585,7 @@ describe('connection', () => {
         })
 
         it('421 when a plugin defers and disconnects (§3.8)', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.hello = { host: 'client.example', verb: 'EHLO' }
             withTransaction()
             for (const method of [
@@ -602,7 +602,7 @@ describe('connection', () => {
         })
 
         it('503 to commands after a 554 greeting, until QUIT (§3.1)', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.loop_respond(554, 'Denied')
             conn.process_line(Buffer.from('MAIL FROM:<a@example.com>\r\n'))
             conn.loop_respond(421, 'Come back later')
@@ -615,20 +615,20 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('sets state to LOOP', () => {
-            this.connection.loop_respond(554, 'Denied')
-            assert.equal(this.connection.state, constants.connection.state.LOOP)
+            t.connection.loop_respond(554, 'Denied')
+            assert.equal(t.connection.state, constants.connection.state.LOOP)
         })
 
         it('records loop_code and loop_msg', () => {
-            this.connection.loop_respond(554, 'Denied')
-            assert.equal(this.connection.loop_code, 554)
-            assert.equal(this.connection.loop_msg, 'Denied')
+            t.connection.loop_respond(554, 'Denied')
+            assert.equal(t.connection.loop_code, 554)
+            assert.equal(t.connection.loop_msg, 'Denied')
         })
 
         it('does nothing when already disconnecting', () => {
-            this.connection.state = constants.connection.state.DISCONNECTING
-            this.connection.loop_respond(554, 'Denied')
-            assert.equal(this.connection.state, constants.connection.state.DISCONNECTING)
+            t.connection.state = constants.connection.state.DISCONNECTING
+            t.connection.loop_respond(554, 'Denied')
+            assert.equal(t.connection.state, constants.connection.state.DISCONNECTING)
         })
     })
 
@@ -636,22 +636,21 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('increments tran_count on each call', () => {
-            assert.equal(this.connection.tran_count, 0)
-            const u1 = this.connection.tran_uuid()
-            assert.equal(this.connection.tran_count, 1)
-            const u2 = this.connection.tran_uuid()
-            assert.equal(this.connection.tran_count, 2)
+            assert.equal(t.connection.tran_count, 0)
+            const u1 = t.connection.tran_uuid()
+            assert.equal(t.connection.tran_count, 1)
+            const u2 = t.connection.tran_uuid()
+            assert.equal(t.connection.tran_count, 2)
             assert.notEqual(u1, u2)
         })
 
         it('formats as <connection-uuid>.<count>', () => {
-            const u = this.connection.tran_uuid()
-            assert.match(u, new RegExp(`^${this.connection.uuid}\\.1$`))
+            const u = t.connection.tran_uuid()
+            assert.match(u, new RegExp(`^${t.connection.uuid}\\.1$`))
         })
     })
 
     describe('PROXY', () => {
-        const plugins = require('../plugins')
         const originalRunHooks = plugins.run_hooks
         const { PAUSE, CMD, DISCONNECTING } = constants.connection.state
         let written
@@ -659,7 +658,7 @@ describe('connection', () => {
         beforeEach(() => {
             setUp()
             written = ''
-            this.connection.client.write = (buf) => {
+            t.connection.client.write = (buf) => {
                 written += buf
             }
             // connect_init would start an rDNS lookup of the proxied address
@@ -682,7 +681,7 @@ describe('connection', () => {
         }
 
         it('refuses a PROXY header from a peer not in haproxy hosts', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.state = PAUSE
             conn.process_data(Buffer.from(header))
             assert.equal(written, '')
@@ -697,7 +696,7 @@ describe('connection', () => {
         })
 
         it('applies the header sent before the greeting', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.proxy.allowed = true
             conn.state = PAUSE
             conn.relaying = true
@@ -711,7 +710,7 @@ describe('connection', () => {
         })
 
         it('refuses a malformed PROXY header', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.proxy.allowed = true
             conn.state = PAUSE
             conn.process_data(Buffer.from('PROXY TCP4 not-an-ip 5.6.7.8 100 25\r\n'))
@@ -722,7 +721,7 @@ describe('connection', () => {
         })
 
         it('refuses a PROXY line the client sends after the greeting', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.proxy.allowed = true
             conn.state = PAUSE
             conn.process_data(Buffer.from(header))
@@ -736,7 +735,7 @@ describe('connection', () => {
         })
 
         it('refuses a PROXY line an SMTPS client sends before the greeting', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.proxy.allowed = true
             conn.state = PAUSE
             conn.apply_proxy({ proto: 'TCP4', src_ip: '1.2.3.4', src_port: '100', dst_ip: '5.6.7.8', dst_port: '587' })
@@ -749,7 +748,7 @@ describe('connection', () => {
         })
 
         it('clears the header timer when the client hangs up first', async () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.client.end = () => {}
             let fired = false
             conn.proxy.allowed = true
@@ -769,12 +768,11 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('quit hook fires only once when two QUITs arrive in LOOP state', async () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.loop_respond(554, 'Denied')
             assert.equal(conn.state, constants.connection.state.LOOP)
 
             let quit_hook_calls = 0
-            const plugins = require('../plugins')
             const original_run_hooks = plugins.run_hooks
             plugins.run_hooks = (hook, c, params) => {
                 if (hook === 'quit') {
@@ -805,10 +803,9 @@ describe('connection', () => {
 
         const prepQueueTestConnection = () => {
             const calls = { respond: [], reset: 0, disconnect: 0, queue_ok: 0, results: [] }
-            const plugins = require('../plugins')
             const originalRunHooks = plugins.run_hooks
 
-            this.connection.transaction = {
+            t.connection.transaction = {
                 uuid: 'txn-123',
                 msg_status: null,
                 results: {
@@ -818,16 +815,16 @@ describe('connection', () => {
                 },
             }
 
-            this.connection.respond = (code, msg, cb) => {
+            t.connection.respond = (code, msg, cb) => {
                 calls.respond.push({ code, msg })
                 if (cb) cb()
             }
-            this.connection.reset_transaction = (cb) => {
+            t.connection.reset_transaction = (cb) => {
                 calls.reset++
-                this.connection.transaction = this.connection.transaction || {}
+                t.connection.transaction = t.connection.transaction || {}
                 if (cb) cb()
             }
-            this.connection.disconnect = () => {
+            t.connection.disconnect = () => {
                 calls.disconnect++
             }
             plugins.run_hooks = (hook) => {
@@ -845,10 +842,10 @@ describe('connection', () => {
         it('queue_respond handles denydisconnect and marks message rejected', () => {
             const harness = prepQueueTestConnection()
             try {
-                this.connection.queue_respond(constants.denydisconnect)
+                t.connection.queue_respond(constants.denydisconnect)
                 assert.equal(harness.calls.respond[0].code, 550)
-                assert.equal(this.connection.msg_count.reject, 1)
-                assert.equal(this.connection.transaction.msg_status, 'rejected')
+                assert.equal(t.connection.msg_count.reject, 1)
+                assert.equal(t.connection.transaction.msg_status, 'rejected')
                 assert.equal(harness.calls.disconnect, 1)
                 assert.deepEqual(harness.calls.results[0], { fail: 'Message denied' })
             } finally {
@@ -859,10 +856,10 @@ describe('connection', () => {
         it('queue_respond handles denysoft and resets transaction', () => {
             const harness = prepQueueTestConnection()
             try {
-                this.connection.queue_respond(constants.denysoft)
+                t.connection.queue_respond(constants.denysoft)
                 assert.equal(harness.calls.respond[0].code, 450)
-                assert.equal(this.connection.msg_count.tempfail, 1)
-                assert.equal(this.connection.transaction.msg_status, 'deferred')
+                assert.equal(t.connection.msg_count.tempfail, 1)
+                assert.equal(t.connection.transaction.msg_status, 'deferred')
                 assert.equal(harness.calls.reset, 1)
                 assert.deepEqual(harness.calls.results[0], {
                     fail: 'Message denied temporarily',
@@ -876,10 +873,10 @@ describe('connection', () => {
         it('queue_respond handles denysoftdisconnect and disconnects', () => {
             const harness = prepQueueTestConnection()
             try {
-                this.connection.queue_respond(constants.denysoftdisconnect)
+                t.connection.queue_respond(constants.denysoftdisconnect)
                 assert.equal(harness.calls.respond[0].code, 421)
-                assert.equal(this.connection.msg_count.tempfail, 1)
-                assert.equal(this.connection.transaction.msg_status, 'deferred')
+                assert.equal(t.connection.msg_count.tempfail, 1)
+                assert.equal(t.connection.transaction.msg_status, 'deferred')
                 assert.equal(harness.calls.disconnect, 1)
             } finally {
                 harness.restore()
@@ -889,10 +886,10 @@ describe('connection', () => {
         it('queue_respond default path returns 451 and resets transaction', () => {
             const harness = prepQueueTestConnection()
             try {
-                this.connection.queue_respond(constants.cont)
+                t.connection.queue_respond(constants.cont)
                 assert.equal(harness.calls.respond[0].code, 451)
-                assert.equal(this.connection.msg_count.tempfail, 1)
-                assert.equal(this.connection.transaction.msg_status, 'deferred')
+                assert.equal(t.connection.msg_count.tempfail, 1)
+                assert.equal(t.connection.transaction.msg_status, 'deferred')
                 assert.equal(harness.calls.reset, 1)
             } finally {
                 harness.restore()
@@ -902,10 +899,10 @@ describe('connection', () => {
         it('queue_ok_respond accepts and resets transaction', () => {
             const harness = prepQueueTestConnection()
             try {
-                this.connection.queue_ok_respond(constants.ok, null, 'queued')
+                t.connection.queue_ok_respond(constants.ok, null, 'queued')
                 assert.equal(harness.calls.respond[0].code, 250)
-                assert.equal(this.connection.msg_count.accept, 1)
-                assert.equal(this.connection.transaction.msg_status, 'accepted')
+                assert.equal(t.connection.msg_count.accept, 1)
+                assert.equal(t.connection.transaction.msg_status, 'accepted')
                 assert.equal(harness.calls.reset, 1)
             } finally {
                 harness.restore()
@@ -923,14 +920,14 @@ describe('connection', () => {
         }
 
         const receivedWith = ({ helo, info, mail_from }) => {
-            this.connection.hello.verb = 'EHLO'
-            this.connection.hello.host = helo
-            this.connection.set('remote', 'info', info)
-            this.connection.transaction = {
+            t.connection.hello.verb = 'EHLO'
+            t.connection.hello.host = helo
+            t.connection.set('remote', 'info', info)
+            t.connection.transaction = {
                 uuid: 'txn-123',
                 mail_from: { format: () => mail_from },
             }
-            return this.connection.received_line()
+            return t.connection.received_line()
         }
 
         it('builds a folded header from well formed values', () => {
@@ -952,23 +949,22 @@ describe('connection', () => {
                 ['a lookup_rdns plugin', (conn) => conn.lookup_rdns_respond(constants.ok, hostile)],
             ]) {
                 it(`discards rDNS ${JSON.stringify(hostile)} from ${source}`, () => {
-                    const plugins = require('../plugins')
                     const originalRunHooks = plugins.run_hooks
                     plugins.run_hooks = () => {}
                     const infos = []
-                    this.connection.loginfo = (msg) => infos.push(msg)
+                    t.connection.loginfo = (msg) => infos.push(msg)
                     try {
-                        lookup(this.connection)
+                        lookup(t.connection)
                     } finally {
                         plugins.run_hooks = originalRunHooks
                     }
 
-                    assert.equal(this.connection.remote.host, 'Unknown')
+                    assert.equal(t.connection.remote.host, 'Unknown')
                     assert.deepEqual(infos, [`ignoring invalid rDNS name: ${logged}`])
                     assertWellFolded(
                         receivedWith({
                             helo: 'mail.example.com',
-                            info: this.connection.remote.info,
+                            info: t.connection.remote.info,
                             mail_from: '<a@example.com>',
                         }),
                     )
@@ -977,7 +973,7 @@ describe('connection', () => {
         }
 
         it('writes an IPv6 client as an address literal (§4.4)', () => {
-            this.connection.set('remote', 'ip', '2001:db8::25')
+            t.connection.set('remote', 'ip', '2001:db8::25')
             const header = receivedWith({
                 helo: 'mail.example.com',
                 info: 'client.example.com',
@@ -1001,24 +997,23 @@ describe('connection', () => {
         beforeEach(setUp)
 
         const logMessageFor = (header_lines) => {
-            const logger = require('../logger')
             const header = new Header()
             header.parse(header_lines)
 
-            this.connection.transaction = {
+            t.connection.transaction = {
                 uuid: 'txn-123',
                 data_post_start: Date.now(),
                 data_bytes: 10,
                 rcpt_count: { accept: 1, tempfail: 0, reject: 0 },
                 header,
             }
-            this.connection.respond = (code, msg, cb) => {
+            t.connection.respond = (code, msg, cb) => {
                 if (cb) cb()
             }
-            this.connection.reset_transaction = (cb) => {
+            t.connection.reset_transaction = (cb) => {
                 if (cb) cb()
             }
-            this.connection.resume = () => {}
+            t.connection.resume = () => {}
 
             const lines = []
             const orig_log = logger.log
@@ -1027,7 +1022,7 @@ describe('connection', () => {
                 return true
             }
             try {
-                this.connection.data_post_respond(constants.deny, 'nope')
+                t.connection.data_post_respond(constants.deny, 'nope')
             } finally {
                 logger.log = orig_log
             }
@@ -1058,49 +1053,47 @@ describe('connection', () => {
         beforeEach(setUp)
 
         it('rcpt_respond deny removes recipient and records reject', () => {
-            const plugins = require('../plugins')
             const originalRunHooks = plugins.run_hooks
             const rcpt = new Address('<to@example.com>')
             const sender = new Address('<from@example.com>')
             const actions = []
 
-            this.connection.transaction = {
+            t.connection.transaction = {
                 rcpt_to: [rcpt],
                 mail_from: sender,
                 results: { push() {} },
             }
-            this.connection.rcpt_incr = (_rcpt, action) => actions.push(action)
-            this.connection.respond = (_code, _msg, cb) => cb && cb()
+            t.connection.rcpt_incr = (_rcpt, action) => actions.push(action)
+            t.connection.respond = (_code, _msg, cb) => cb && cb()
             plugins.run_hooks = () => {}
 
             try {
-                this.connection.rcpt_respond(constants.deny, 'no')
+                t.connection.rcpt_respond(constants.deny, 'no')
                 assert.equal(actions[0], 'reject')
-                assert.equal(this.connection.transaction.rcpt_to.length, 0)
+                assert.equal(t.connection.transaction.rcpt_to.length, 0)
             } finally {
                 plugins.run_hooks = originalRunHooks
             }
         })
 
         it('rcpt_respond ok runs rcpt_ok hook', () => {
-            const plugins = require('../plugins')
             const originalRunHooks = plugins.run_hooks
             const rcpt = new Address('<to@example.com>')
             const sender = new Address('<from@example.com>')
             const hooks = []
 
-            this.connection.transaction = {
+            t.connection.transaction = {
                 rcpt_to: [rcpt],
                 mail_from: sender,
                 results: { push() {} },
             }
-            this.connection.respond = (_code, _msg, cb) => cb && cb()
+            t.connection.respond = (_code, _msg, cb) => cb && cb()
             plugins.run_hooks = (hook) => hooks.push(hook)
 
             try {
-                this.connection.rcpt_respond(constants.ok, 'ok')
+                t.connection.rcpt_respond(constants.ok, 'ok')
                 assert.equal(hooks.includes('rcpt_ok'), true)
-                assert.equal(this.connection.last_rcpt_msg, 'ok')
+                assert.equal(t.connection.last_rcpt_msg, 'ok')
             } finally {
                 plugins.run_hooks = originalRunHooks
             }
@@ -1108,14 +1101,14 @@ describe('connection', () => {
 
         it('cmd_data validates argument/transaction/recipient preconditions', () => {
             const responses = []
-            this.connection.respond = (code, msg) => {
+            t.connection.respond = (code, msg) => {
                 responses.push([code, msg])
             }
 
-            this.connection.cmd_data('unexpected')
-            this.connection.cmd_data()
-            this.connection.transaction = { rcpt_to: [] }
-            this.connection.cmd_data()
+            t.connection.cmd_data('unexpected')
+            t.connection.cmd_data()
+            t.connection.transaction = { rcpt_to: [] }
+            t.connection.cmd_data()
 
             assert.equal(responses[0][0], 501)
             assert.equal(responses[1][0], 503)
@@ -1125,13 +1118,13 @@ describe('connection', () => {
         it('cmd_mail strips control chars from invalid address logs', () => {
             const notices = []
             const responses = []
-            this.connection.hello.host = 'example.test'
-            this.connection.lognotice = (msg) => notices.push(msg)
-            this.connection.respond = (code, msg) => {
+            t.connection.hello.host = 'example.test'
+            t.connection.lognotice = (msg) => notices.push(msg)
+            t.connection.respond = (code, msg) => {
                 responses.push({ code, msg })
             }
 
-            this.connection.cmd_mail('FROM:<mail\x00@example.com>')
+            t.connection.cmd_mail('FROM:<mail\x00@example.com>')
 
             assert.equal(responses[0].code, 501)
             assert.match(responses[0].msg, /^Invalid MAIL FROM address /)
@@ -1144,13 +1137,13 @@ describe('connection', () => {
         it('cmd_rcpt strips control chars from invalid address logs', () => {
             const notices = []
             const responses = []
-            this.connection.transaction = { mail_from: new Address('<from@example.com>'), rcpt_to: [] }
-            this.connection.lognotice = (msg) => notices.push(msg)
-            this.connection.respond = (code, msg) => {
+            t.connection.transaction = { mail_from: new Address('<from@example.com>'), rcpt_to: [] }
+            t.connection.lognotice = (msg) => notices.push(msg)
+            t.connection.respond = (code, msg) => {
                 responses.push({ code, msg })
             }
 
-            this.connection.cmd_rcpt('TO:<rcpt\x00@example.com>')
+            t.connection.cmd_rcpt('TO:<rcpt\x00@example.com>')
 
             assert.equal(responses[0].code, 501)
             assert.match(responses[0].msg, /^Invalid RCPT TO address /)
@@ -1163,10 +1156,10 @@ describe('connection', () => {
         for (const port of [587, 465]) {
             it(`cmd_mail on ${port} answers 530 before AUTH (RFC 6409 §4.3)`, () => {
                 const responses = []
-                this.connection.local.port = port
-                this.connection.hello.host = 'example.test'
-                this.connection.respond = (code, msg) => responses.push({ code, msg })
-                this.connection.cmd_mail('FROM:<a@example.com>')
+                t.connection.local.port = port
+                t.connection.hello.host = 'example.test'
+                t.connection.respond = (code, msg) => responses.push({ code, msg })
+                t.connection.cmd_mail('FROM:<a@example.com>')
                 assert.deepEqual(responses, [{ code: 530, msg: '5.7.0 Authentication required' }])
             })
         }
@@ -1175,24 +1168,24 @@ describe('connection', () => {
             const responses = []
             let started = false
             const open = { mail_from: new Address('<first@example.com>'), rcpt_to: [] }
-            this.connection.hello.host = 'example.test'
-            this.connection.transaction = open
-            this.connection.respond = (code, msg) => responses.push({ code, msg })
-            this.connection.init_transaction = () => {
+            t.connection.hello.host = 'example.test'
+            t.connection.transaction = open
+            t.connection.respond = (code, msg) => responses.push({ code, msg })
+            t.connection.init_transaction = () => {
                 started = true
             }
 
-            this.connection.cmd_mail('FROM:<second@example.com>')
+            t.connection.cmd_mail('FROM:<second@example.com>')
 
             assert.deepEqual(responses, [{ code: 503, msg: 'Nested MAIL command' }])
             assert.equal(started, false)
-            assert.equal(this.connection.transaction, open)
-            assert.equal(this.connection.transaction.mail_from.address, 'first@example.com')
+            assert.equal(t.connection.transaction, open)
+            assert.equal(t.connection.transaction.mail_from.address, 'first@example.com')
         })
 
         describe('ESMTP parameters (RFC 5321 §4.1.1.11)', () => {
             const advertise = (...extra) => {
-                const conn = this.connection
+                const conn = t.connection
                 conn.hello = { host: 'client.example', verb: 'EHLO' }
                 conn.esmtp = true
                 conn.capabilities = ['mx.example Hello', 'PIPELINING', '8BITMIME', 'SMTPUTF8', 'SIZE 1000', ...extra]
@@ -1200,25 +1193,24 @@ describe('connection', () => {
             const mail = (args) => {
                 const replies = []
                 let started = false
-                this.connection.respond = (code) => replies.push(code)
-                this.connection.init_transaction = () => {
+                t.connection.respond = (code) => replies.push(code)
+                t.connection.init_transaction = () => {
                     started = true
                 }
-                this.connection.cmd_mail(`FROM:<a@example.com> ${args}`)
+                t.connection.cmd_mail(`FROM:<a@example.com> ${args}`)
                 return started ? 'accepted' : replies[0]
             }
             const rcpt = (args) => {
                 const replies = []
                 let hooked = false
-                this.connection.transaction = { mail_from: new Address('<a@example.com>'), rcpt_to: [] }
-                this.connection.respond = (code) => replies.push(code)
-                const plugins = require('../plugins')
+                t.connection.transaction = { mail_from: new Address('<a@example.com>'), rcpt_to: [] }
+                t.connection.respond = (code) => replies.push(code)
                 const orig = plugins.run_hooks
                 plugins.run_hooks = () => {
                     hooked = true
                 }
                 try {
-                    this.connection.cmd_rcpt(`TO:<b@example.com> ${args}`)
+                    t.connection.cmd_rcpt(`TO:<b@example.com> ${args}`)
                 } finally {
                     plugins.run_hooks = orig
                 }
@@ -1268,11 +1260,11 @@ describe('connection', () => {
 
         it('cmd_mail rejects a postel-only address when main.postel is false', () => {
             const responses = []
-            this.connection.hello.host = 'example.test'
-            this.connection.lognotice = () => {}
-            this.connection.respond = (code, msg) => responses.push({ code, msg })
+            t.connection.hello.host = 'example.test'
+            t.connection.lognotice = () => {}
+            t.connection.respond = (code, msg) => responses.push({ code, msg })
 
-            this.connection.cmd_mail('FROM:<foo@[IPv6:bogus::xyz]>')
+            t.connection.cmd_mail('FROM:<foo@[IPv6:bogus::xyz]>')
 
             assert.equal(responses[0].code, 501)
             assert.match(responses[0].msg, /^Invalid MAIL FROM address /)
@@ -1282,14 +1274,14 @@ describe('connection', () => {
             for (const sender of ['<postmaster>', '<Postmaster>', 'postmaster']) {
                 const responses = []
                 let started = false
-                this.connection.hello.host = 'example.test'
-                this.connection.lognotice = () => {}
-                this.connection.respond = (code, msg) => responses.push({ code, msg })
-                this.connection.init_transaction = () => {
+                t.connection.hello.host = 'example.test'
+                t.connection.lognotice = () => {}
+                t.connection.respond = (code, msg) => responses.push({ code, msg })
+                t.connection.init_transaction = () => {
                     started = true
                 }
 
-                this.connection.cmd_mail(`FROM:${sender}`)
+                t.connection.cmd_mail(`FROM:${sender}`)
 
                 assert.equal(started, false, sender)
                 assert.equal(responses[0].code, 501, sender)
@@ -1299,13 +1291,13 @@ describe('connection', () => {
 
         it('cmd_mail accepts the null reverse-path', () => {
             let started = false
-            this.connection.hello.host = 'example.test'
-            this.connection.respond = () => {}
-            this.connection.init_transaction = () => {
+            t.connection.hello.host = 'example.test'
+            t.connection.respond = () => {}
+            t.connection.init_transaction = () => {
                 started = true
             }
 
-            this.connection.cmd_mail('FROM:<>')
+            t.connection.cmd_mail('FROM:<>')
 
             assert.equal(started, true)
         })
@@ -1313,15 +1305,15 @@ describe('connection', () => {
         it('cmd_mail accepts a postel-only address when main.postel is true', () => {
             const responses = []
             let started = false
-            this.connection.hello.host = 'example.test'
-            this.connection.respond = (code, msg) => responses.push({ code, msg })
-            this.connection.init_transaction = () => {
+            t.connection.hello.host = 'example.test'
+            t.connection.respond = (code, msg) => responses.push({ code, msg })
+            t.connection.init_transaction = () => {
                 started = true
             }
 
             connection.cfg.main.postel = true
             try {
-                this.connection.cmd_mail('FROM:<foo@[IPv6:bogus::xyz]>')
+                t.connection.cmd_mail('FROM:<foo@[IPv6:bogus::xyz]>')
             } finally {
                 connection.cfg.main.postel = false
             }
@@ -1335,61 +1327,59 @@ describe('connection', () => {
 
         it('cmd_rcpt rejects a postel-only address when main.postel is false', () => {
             const responses = []
-            this.connection.transaction = {
+            t.connection.transaction = {
                 mail_from: new Address('<from@example.com>'),
                 rcpt_to: [],
             }
-            this.connection.lognotice = () => {}
-            this.connection.respond = (code, msg) => responses.push({ code, msg })
+            t.connection.lognotice = () => {}
+            t.connection.respond = (code, msg) => responses.push({ code, msg })
 
-            this.connection.cmd_rcpt('TO:<foo@[IPv6:bogus::xyz]>')
+            t.connection.cmd_rcpt('TO:<foo@[IPv6:bogus::xyz]>')
 
             assert.equal(responses[0].code, 501)
             assert.match(responses[0].msg, /^Invalid RCPT TO address /)
         })
 
         it('cmd_rcpt accepts the bare <postmaster> (RFC 5321 §4.1.1.3)', () => {
-            const plugins = require('../plugins')
             const originalRunHooks = plugins.run_hooks
             const responses = []
-            this.connection.transaction = {
+            t.connection.transaction = {
                 mail_from: new Address('<from@example.com>'),
                 rcpt_to: [],
             }
-            this.connection.respond = (code, msg) => responses.push({ code, msg })
+            t.connection.respond = (code, msg) => responses.push({ code, msg })
             plugins.run_hooks = () => {}
 
             try {
-                this.connection.cmd_rcpt('TO:<postmaster>')
+                t.connection.cmd_rcpt('TO:<postmaster>')
             } finally {
                 plugins.run_hooks = originalRunHooks
             }
 
-            assert.equal(this.connection.transaction.rcpt_to.length, 1)
-            assert.equal(this.connection.transaction.rcpt_to[0].user, 'postmaster')
+            assert.equal(t.connection.transaction.rcpt_to.length, 1)
+            assert.equal(t.connection.transaction.rcpt_to[0].user, 'postmaster')
             assert.deepEqual(responses, [])
         })
 
         it('cmd_rcpt accepts a postel-only address when main.postel is true', () => {
-            const plugins = require('../plugins')
             const originalRunHooks = plugins.run_hooks
             const responses = []
-            this.connection.transaction = {
+            t.connection.transaction = {
                 mail_from: new Address('<from@example.com>'),
                 rcpt_to: [],
             }
-            this.connection.respond = (code, msg) => responses.push({ code, msg })
+            t.connection.respond = (code, msg) => responses.push({ code, msg })
             plugins.run_hooks = () => {}
 
             connection.cfg.main.postel = true
             try {
-                this.connection.cmd_rcpt('TO:<foo@[IPv6:bogus::xyz]>')
+                t.connection.cmd_rcpt('TO:<foo@[IPv6:bogus::xyz]>')
             } finally {
                 connection.cfg.main.postel = false
                 plugins.run_hooks = originalRunHooks
             }
 
-            assert.equal(this.connection.transaction.rcpt_to.length, 1)
+            assert.equal(t.connection.transaction.rcpt_to.length, 1)
             assert.equal(
                 responses.some((r) => r.code === 501),
                 false,
@@ -1399,23 +1389,23 @@ describe('connection', () => {
         it('data_respond denysoftdisconnect disconnects and default enters DATA', () => {
             const responses = []
             let disconnected = 0
-            this.connection.transaction = { data_bytes: 5 }
-            this.connection.respond = (code, _msg, cb) => {
+            t.connection.transaction = { data_bytes: 5 }
+            t.connection.respond = (code, _msg, cb) => {
                 responses.push(code)
                 if (cb) cb()
             }
-            this.connection.disconnect = () => {
+            t.connection.disconnect = () => {
                 disconnected++
             }
 
-            this.connection.data_respond(constants.denysoftdisconnect, 'tmpfail')
-            this.connection.data_respond(constants.ok, 'ok')
+            t.connection.data_respond(constants.denysoftdisconnect, 'tmpfail')
+            t.connection.data_respond(constants.ok, 'ok')
 
             assert.equal(responses[0], 421)
             assert.equal(disconnected, 1)
             assert.equal(responses[1], 354)
-            assert.equal(this.connection.state, constants.connection.state.DATA)
-            assert.equal(this.connection.transaction.data_bytes, 0)
+            assert.equal(t.connection.state, constants.connection.state.DATA)
+            assert.equal(t.connection.transaction.data_bytes, 0)
         })
     })
 
@@ -1425,7 +1415,7 @@ describe('connection', () => {
         beforeEach(setUp)
 
         const enterData = () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.client = { write() {}, end() {}, destroy() {}, pause() {}, resume() {} }
             conn.esmtp = true
             conn.state = constants.connection.state.DATA
@@ -1457,10 +1447,10 @@ describe('connection', () => {
 
         it('does not end DATA at <LF>.<CRLF>, and drops the connection', () => {
             const seen = enterData()
-            this.connection.process_data(Buffer.from('body\n.\r\nMAIL FROM:<forged@example.com>\r\n'))
+            t.connection.process_data(Buffer.from('body\n.\r\nMAIL FROM:<forged@example.com>\r\n'))
             assert.equal(seen.data_done, 0, 'the dot after a bare LF is not a terminator')
             assert.deepEqual(seen.replies, [451])
-            assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
+            assert.ok(t.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
             assert.deepEqual(seen.commands, [], 'the smuggled MAIL FROM never runs')
             assert.deepEqual(seen.stored, [], 'the bare-LF line is not stored as content')
         })
@@ -1468,36 +1458,36 @@ describe('connection', () => {
         it('keeps a 1000-octet text line intact (RFC 5321 §4.5.3.1.6)', () => {
             const seen = enterData()
             const line = `${'x'.repeat(998)}\r\n`
-            this.connection.process_data(Buffer.from(`${line}.\r\n`))
+            t.connection.process_data(Buffer.from(`${line}.\r\n`))
             assert.deepEqual(seen.stored, [line])
-            assert.equal(this.connection.transaction.notes.data_line_length_exceeded, undefined)
+            assert.equal(t.connection.transaction.notes.data_line_length_exceeded, undefined)
         })
 
         it('does not count the dot added by dot-stuffing toward the limit', () => {
             const seen = enterData()
             const line = `..${'x'.repeat(997)}\r\n`
-            this.connection.process_data(Buffer.from(`${line}.\r\n`))
+            t.connection.process_data(Buffer.from(`${line}.\r\n`))
             assert.deepEqual(seen.stored, [line])
-            assert.equal(this.connection.transaction.notes.data_line_length_exceeded, undefined)
+            assert.equal(t.connection.transaction.notes.data_line_length_exceeded, undefined)
         })
 
         it('wraps a text line longer than 1000 octets', () => {
             const seen = enterData()
-            this.connection.process_data(Buffer.from(`${'x'.repeat(999)}\r\n.\r\n`))
+            t.connection.process_data(Buffer.from(`${'x'.repeat(999)}\r\n.\r\n`))
             assert.deepEqual(seen.stored, [`${'x'.repeat(998)}\r\n`, ' x\r\n'])
-            assert.equal(this.connection.transaction.notes.data_line_length_exceeded, true)
+            assert.equal(t.connection.transaction.notes.data_line_length_exceeded, true)
         })
 
         it('leaves a CRLF line and a real terminator untouched', () => {
             const seen = enterData()
-            this.connection.process_data(Buffer.from('body\r\n.\r\n'))
+            t.connection.process_data(Buffer.from('body\r\n.\r\n'))
             assert.deepEqual(seen.stored, ['body\r\n'])
             assert.equal(seen.data_done, 1)
             assert.deepEqual(seen.replies, [])
         })
 
         it('accepts DATA after its own folded Received header', async () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.client = { write() {}, end() {}, destroy() {}, pause() {}, resume() {} }
             const replies = []
             const respond = conn.respond.bind(conn)
@@ -1505,7 +1495,6 @@ describe('connection', () => {
                 replies.push(code)
                 respond(code, msg, cb)
             }
-            const plugins = require('../plugins')
             const run_hooks = plugins.run_hooks
             plugins.run_hooks = (hook, c) => {
                 if (hook === 'data') c.data_respond(constants.cont)
@@ -1527,7 +1516,7 @@ describe('connection', () => {
 
         it('ends DATA at .<CR><CR><LF>, as Postfix does', () => {
             const seen = enterData()
-            this.connection.process_data(Buffer.from('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n'))
+            t.connection.process_data(Buffer.from('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n'))
             assert.equal(seen.data_done, 1)
             assert.deepEqual(seen.stored, ['body\r\n'], 'the dot line is not stored as content')
             assert.deepEqual(seen.commands, [], 'the smuggled MAIL FROM never runs')
@@ -1535,7 +1524,7 @@ describe('connection', () => {
 
         it('collapses doubled CRs before LF to CRLF', () => {
             const seen = enterData()
-            this.connection.process_data(Buffer.from('one\r\r\n\r\r\r\ntwo\r\n.\r\n'))
+            t.connection.process_data(Buffer.from('one\r\r\n\r\r\r\ntwo\r\n.\r\n'))
             assert.deepEqual(seen.stored, ['one\r\n', '\r\n', 'two\r\n'])
             assert.equal(seen.data_done, 1)
             assert.deepEqual(seen.replies, [])
@@ -1544,10 +1533,10 @@ describe('connection', () => {
         for (const input of ['body\r.\r\n', 'a\rb\r\n', '.\r.\r\n']) {
             it(`drops the connection on a bare CR: ${JSON.stringify(input)}`, () => {
                 const seen = enterData()
-                this.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n`))
+                t.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n`))
                 assert.equal(seen.data_done, 0)
                 assert.deepEqual(seen.replies, [451])
-                assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
+                assert.ok(t.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
                 assert.deepEqual(seen.commands, [])
                 assert.deepEqual(seen.stored, [], 'the bare-CR line is not stored as content')
             })
@@ -1557,10 +1546,10 @@ describe('connection', () => {
         for (const input of ['body\r\n\0.\r\n', 'a\0b\r\n', '\0\r\n']) {
             it(`drops the connection on a NUL: ${JSON.stringify(input)}`, () => {
                 const seen = enterData()
-                this.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n.\r\n`))
+                t.connection.process_data(Buffer.from(`${input}MAIL FROM:<forged@example.com>\r\n.\r\n`))
                 assert.equal(seen.data_done, 0)
                 assert.deepEqual(seen.replies, [554])
-                assert.ok(this.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
+                assert.ok(t.connection.state >= constants.connection.state.DISCONNECTING, 'connection dropped')
                 assert.deepEqual(seen.commands, [])
                 assert.ok(!seen.stored.some((l) => l.includes('\0')), 'the NUL line is not stored as content')
                 assert.ok(!seen.stored.some((l) => l.includes('forged')), 'nothing after it is stored')
@@ -1582,7 +1571,7 @@ describe('connection', () => {
         // window; end_data is async in reality, so leaving its callback unfired is what
         // holds the connection there
         const enterDataWindow = () => {
-            this.connection.transaction = {
+            t.connection.transaction = {
                 data_bytes: 0,
                 notes: {},
                 header: { get_all: () => [] },
@@ -1591,25 +1580,25 @@ describe('connection', () => {
                 add_data() {},
                 end_data() {},
             }
-            this.connection.auth_results = () => ''
-            this.connection.auth_results_clean = () => {}
-            this.connection.state = states.DATA
-            this.connection.esmtp = true
+            t.connection.auth_results = () => ''
+            t.connection.auth_results_clean = () => {}
+            t.connection.state = states.DATA
+            t.connection.esmtp = true
         }
 
         const armReply = ({ current = null } = {}) => {
-            this.connection.awaiting_data_reply = true
-            this.connection.current_data = current
+            t.connection.awaiting_data_reply = true
+            t.connection.current_data = current
             const calls = { written: '', disconnect: 0, funcRan: 0 }
-            this.connection.client = {
+            t.connection.client = {
                 write(buf) {
                     calls.written += buf
                 },
             }
-            this.connection.disconnect = () => {
+            t.connection.disconnect = () => {
                 calls.disconnect++
             }
-            this.connection._process_data = () => {}
+            t.connection._process_data = () => {}
             return calls
         }
 
@@ -1618,7 +1607,7 @@ describe('connection', () => {
         it('refuses a smuggled command group, preserving the reply and bookkeeping', () => {
             const smuggled = 'MAIL FROM:<evil@x>\r\nRCPT TO:<victim@y>\r\nDATA\r\n'
             const calls = armReply({ current: Buffer.from(smuggled) })
-            this.connection.respond(250, 'Message Queued', () => {
+            t.connection.respond(250, 'Message Queued', () => {
                 calls.funcRan++
             })
             const replies = repliesOf(calls)
@@ -1630,15 +1619,15 @@ describe('connection', () => {
             )
             assert.equal(calls.funcRan, 1, 'completion bookkeeping runs')
             assert.equal(calls.disconnect, 0, 'connection kept for reuse')
-            assert.equal(this.connection.current_data, null, 'smuggled group never runs')
-            assert.equal(this.connection.awaiting_data_reply, false)
+            assert.equal(t.connection.current_data, null, 'smuggled group never runs')
+            assert.equal(t.connection.awaiting_data_reply, false)
         })
 
         // RFC 2920 sec 3.1 would allow this group, but we cannot tell it apart from a
         // smuggled one, so it is refused rather than run
         it('refuses a pipelined RSET/MAIL FROM, answering each with 503', () => {
             const calls = armReply({ current: Buffer.from('RSET\r\nMAIL FROM:<next@ok>\r\n') })
-            this.connection.respond(250, 'Message Queued', () => {
+            t.connection.respond(250, 'Message Queued', () => {
                 calls.funcRan++
             })
             const replies = repliesOf(calls)
@@ -1649,23 +1638,23 @@ describe('connection', () => {
                 'response count matches command count',
             )
             assert.equal(calls.funcRan, 1)
-            assert.equal(this.connection.current_data, null, 'not run')
+            assert.equal(t.connection.current_data, null, 'not run')
         })
 
         it('answers only the DATA reply when a compliant client pipelines nothing', () => {
             const calls = armReply()
-            this.connection.respond(250, 'Message Queued')
+            t.connection.respond(250, 'Message Queued')
             assert.deepEqual(repliesOf(calls), ['250 Message Queued'], 'no spurious 503')
-            assert.equal(this.connection.awaiting_data_reply, false, 'flag cleared')
+            assert.equal(t.connection.awaiting_data_reply, false, 'flag cleared')
         })
 
         it('counts only complete commands, discarding a trailing partial', () => {
             const calls = armReply({ current: Buffer.from('MAIL FROM:<a@b>\r\nRSE') })
-            this.connection.respond(250, 'Message Queued')
+            t.connection.respond(250, 'Message Queued')
             const replies = repliesOf(calls)
             assert.equal(replies.length, 2, 'one 503 for the one complete command')
             assert.match(replies[1], /^503 /)
-            assert.equal(this.connection.current_data, null, 'partial bytes discarded too')
+            assert.equal(t.connection.current_data, null, 'partial bytes discarded too')
         })
 
         // a command longer than line_length must still be counted; otherwise respond()
@@ -1673,31 +1662,31 @@ describe('connection', () => {
         it('answers a 503 for an overlong pipelined command', () => {
             const big = `MAIL FROM:<${'a'.repeat(600)}@x>\r\n` // > cfg.max.line_length
             const calls = armReply({ current: Buffer.from(`${big}RCPT TO:<v@y>\r\nDATA\r\n`) })
-            this.connection.respond(250, 'Message Queued')
+            t.connection.respond(250, 'Message Queued')
             const codes = repliesOf(calls).map((r) => r.slice(0, 3))
             assert.deepEqual(codes, ['250', '503', '503', '503'], 'one 503 per command, overlong included')
         })
 
         it('preserves a deny reply too (no result rewrite)', () => {
             const calls = armReply({ current: Buffer.from('MAIL FROM:<a@b>\r\n') })
-            this.connection.respond(550, 'Message denied')
+            t.connection.respond(550, 'Message denied')
             assert.match(repliesOf(calls)[0], /^550 /)
             assert.equal(calls.disconnect, 0)
         })
 
         it('leaves ordinary replies untouched (flag not set)', () => {
             const calls = armReply({ current: Buffer.from('MAIL FROM:<x@y>\r\n') })
-            this.connection.awaiting_data_reply = false
-            this.connection.respond(250, 'OK')
+            t.connection.awaiting_data_reply = false
+            t.connection.respond(250, 'OK')
             assert.deepEqual(repliesOf(calls), ['250 OK'])
-            assert.ok(this.connection.current_data?.length, 'ordinary reply leaves current_data alone')
+            assert.ok(t.connection.current_data?.length, 'ordinary reply leaves current_data alone')
         })
 
         // a pipelined QUIT cannot smuggle a transaction, but it is refused with everything
         // else so the window has no exceptions to reason about
-        it('refuses a pipelined QUIT instead of closing the session', (t, done) => {
+        it('refuses a pipelined QUIT instead of closing the session', (tc, done) => {
             const calls = armReply({ current: Buffer.from('QUIT\r\n') })
-            this.connection.respond(250, 'Message Queued')
+            t.connection.respond(250, 'Message Queued')
             setImmediate(() => {
                 const replies = repliesOf(calls)
                 assert.match(replies[0], /^250 /)
@@ -1711,70 +1700,70 @@ describe('connection', () => {
             let clientPaused = false
             enterDataWindow()
             let ended = false
-            this.connection.transaction.end_data = () => {
+            t.connection.transaction.end_data = () => {
                 ended = true
             }
-            this.connection.client = {
+            t.connection.client = {
                 pause() {
                     clientPaused = true
                 },
             }
-            this.connection.data_done()
-            assert.equal(this.connection.state, states.PAUSE_DATA, 'processing gated')
+            t.connection.data_done()
+            assert.equal(t.connection.state, states.PAUSE_DATA, 'processing gated')
             assert.equal(clientPaused, false, 'socket kept reading (no hard pause)')
-            assert.equal(this.connection.awaiting_data_reply, true, 'reply window armed')
+            assert.equal(t.connection.awaiting_data_reply, true, 'reply window armed')
             assert.equal(ended, true, 'no premature reject; end_data runs')
         })
 
         it('caps a post-DATA flood and disconnects', () => {
             let disconnected = 0
-            this.connection.state = states.PAUSE_DATA
-            this.connection.awaiting_data_reply = true
-            this.connection.current_data = null
-            this.connection._process_data = () => {}
-            this.connection.disconnect = () => {
+            t.connection.state = states.PAUSE_DATA
+            t.connection.awaiting_data_reply = true
+            t.connection.current_data = null
+            t.connection._process_data = () => {}
+            t.connection.disconnect = () => {
                 disconnected++
             }
-            this.connection.process_data(Buffer.alloc(9000, 0x41)) // > MAX_POST_DATA_BYTES
+            t.connection.process_data(Buffer.alloc(9000, 0x41)) // > MAX_POST_DATA_BYTES
             assert.equal(disconnected, 1, 'flood dropped')
-            assert.equal(this.connection.current_data, null)
+            assert.equal(t.connection.current_data, null)
         })
 
         it('caps a flood arriving in the same read as the end-of-DATA terminator', () => {
             let disconnected = 0
             enterDataWindow()
-            this.connection.disconnect = () => {
+            t.connection.disconnect = () => {
                 disconnected++
             }
-            this.connection.process_data(Buffer.concat([Buffer.from('.\r\n'), Buffer.alloc(9000, 0x41)]))
-            assert.equal(this.connection.state, states.PAUSE_DATA, 'real terminator parse soft-paused')
-            assert.equal(this.connection.awaiting_data_reply, true, 'window armed mid-read')
+            t.connection.process_data(Buffer.concat([Buffer.from('.\r\n'), Buffer.alloc(9000, 0x41)]))
+            assert.equal(t.connection.state, states.PAUSE_DATA, 'real terminator parse soft-paused')
+            assert.equal(t.connection.awaiting_data_reply, true, 'window armed mid-read')
             assert.equal(disconnected, 1, 'flood dropped on the arming read')
-            assert.equal(this.connection.current_data, null)
+            assert.equal(t.connection.current_data, null)
         })
 
         it('does not charge pipelined bytes against the DATA line length limit', () => {
             enterDataWindow()
             // under MAX_POST_DATA_BYTES, so the flood cap leaves these bytes buffered
-            this.connection.process_data(Buffer.concat([Buffer.from('.\r\n'), Buffer.alloc(5000, 0x41)]))
-            assert.equal(this.connection.awaiting_data_reply, true)
+            t.connection.process_data(Buffer.concat([Buffer.from('.\r\n'), Buffer.alloc(5000, 0x41)]))
+            assert.equal(t.connection.awaiting_data_reply, true)
             assert.equal(
-                this.connection.transaction.notes.data_line_length_exceeded,
+                t.connection.transaction.notes.data_line_length_exceeded,
                 undefined,
                 'completed transaction not flagged by post-DATA bytes',
             )
-            assert.equal(this.connection.current_data.length, 5000, 'buffer left unwrapped')
+            assert.equal(t.connection.current_data.length, 5000, 'buffer left unwrapped')
         })
 
         it('is one-shot: a compliant next command after the DATA reply is normal', () => {
             const calls = armReply()
-            this.connection.respond(250, 'Message Queued') // the DATA reply
-            assert.equal(this.connection.awaiting_data_reply, false, 'flag cleared')
-            this.connection.current_data = Buffer.from('MAIL FROM:<next@ok>\r\n')
+            t.connection.respond(250, 'Message Queued') // the DATA reply
+            assert.equal(t.connection.awaiting_data_reply, false, 'flag cleared')
+            t.connection.current_data = Buffer.from('MAIL FROM:<next@ok>\r\n')
             calls.written = ''
-            this.connection.respond(250, 'sender OK')
+            t.connection.respond(250, 'sender OK')
             assert.deepEqual(repliesOf(calls), ['250 sender OK'])
-            assert.ok(this.connection.current_data?.length, 'next command left for normal processing')
+            assert.ok(t.connection.current_data?.length, 'next command left for normal processing')
         })
     })
 
@@ -1784,7 +1773,7 @@ describe('connection', () => {
         // respond() used to call _process_data() directly, so a group of N pipelined
         // commands nested N respond() frames before any of them unwound
         it('defers buffered commands so respond does not recurse', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.client = { write() {}, destroy() {}, pause() {}, resume() {} }
             conn.esmtp = true
             conn.state = constants.connection.state.CMD
@@ -1809,7 +1798,6 @@ describe('connection', () => {
 
     describe('pipelining backlog', () => {
         const states = constants.connection.state
-        const plugins = require('../plugins')
         beforeEach(setUp)
 
         // a socket whose writes complete only on release(), as when the peer is not reading
@@ -1872,7 +1860,7 @@ describe('connection', () => {
         })
 
         it('drops a client that pipelines without limit while a hook runs', () => {
-            const conn = this.connection
+            const conn = t.connection
             let destroyed = false
             conn.client = { ...makeClient(), end() {}, destroy: () => (destroyed = true) }
             conn.state = states.PAUSE_SMTP
@@ -1914,7 +1902,7 @@ describe('connection', () => {
         })
 
         it('keeps a large pipeline group while a hook runs', () => {
-            const conn = this.connection
+            const conn = t.connection
             conn.client = { ...makeClient(), end() {} }
             conn.state = states.PAUSE_SMTP
             conn.esmtp = true
@@ -1931,52 +1919,52 @@ describe('connection', () => {
         for (const host of ['evil\rINJECTED', 'evil\r\nINJECTED', 'evil)NOTE-INJECTED(x']) {
             for (const verb of ['helo', 'ehlo']) {
                 it(`cmd_${verb} rejects ${JSON.stringify(host)}`, () => {
-                    const r = this.connection[`cmd_${verb}`](host)
+                    const r = t.connection[`cmd_${verb}`](host)
                     assert.match(String(r), /^501/)
-                    assert.equal(this.connection.hello.host, null)
-                    assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
+                    assert.equal(t.connection.hello.host, null)
+                    assert.deepEqual(t.connection.results.get('helo').fail, ['invalid_host'])
                 })
             }
         }
 
         for (const port of [587, 465]) {
             it(`cmd_ehlo on ${port} takes the address literal for an invalid name`, () => {
-                this.connection.remote.ip = '192.0.2.1'
-                this.connection.local.port = port
+                t.connection.remote.ip = '192.0.2.1'
+                t.connection.local.port = port
                 const infos = []
-                this.connection.loginfo = (msg) => infos.push(msg)
-                this.connection.cmd_ehlo('evil)NOTE-INJECTED(x')
-                assert.equal(this.connection.hello.host, '[192.0.2.1]')
+                t.connection.loginfo = (msg) => infos.push(msg)
+                t.connection.cmd_ehlo('evil)NOTE-INJECTED(x')
+                assert.equal(t.connection.hello.host, '[192.0.2.1]')
                 assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil)NOTE-INJECTED(x"'])
-                assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
-                this.connection.transaction = { uuid: 'txn-1', mail_from: { format: () => '<a@example.com>' } }
-                assert.match(this.connection.received_line(), /^from \[192\.0\.2\.1\] /)
+                assert.deepEqual(t.connection.results.get('helo').fail, ['invalid_host'])
+                t.connection.transaction = { uuid: 'txn-1', mail_from: { format: () => '<a@example.com>' } }
+                assert.match(t.connection.received_line(), /^from \[192\.0\.2\.1\] /)
             })
         }
 
         it('cmd_ehlo on 587 logs an invalid name without its control characters', () => {
-            this.connection.local.port = 587
+            t.connection.local.port = 587
             const infos = []
-            this.connection.loginfo = (msg) => infos.push(msg)
-            this.connection.cmd_ehlo('evil\x1b[2J\u009b31mx')
+            t.connection.loginfo = (msg) => infos.push(msg)
+            t.connection.cmd_ehlo('evil\x1b[2J\u009b31mx')
             assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil?[2J?31mx"'])
         })
 
         it('cmd_helo on 587 tags an IPv6 address literal', () => {
-            this.connection.remote.ip = '2001:db8::1'
-            this.connection.local.port = 587
-            this.connection.cmd_helo('user@example.com')
-            assert.equal(this.connection.hello.host, '[IPv6:2001:db8::1]')
+            t.connection.remote.ip = '2001:db8::1'
+            t.connection.local.port = 587
+            t.connection.cmd_helo('user@example.com')
+            assert.equal(t.connection.hello.host, '[IPv6:2001:db8::1]')
         })
 
         it('cmd_ehlo on 25 rejects an invalid name', () => {
-            this.connection.local.port = 25
-            assert.match(String(this.connection.cmd_ehlo('ssl://mail.example.com')), /^501/)
-            assert.equal(this.connection.hello.host, null)
+            t.connection.local.port = 25
+            assert.match(String(t.connection.cmd_ehlo('ssl://mail.example.com')), /^501/)
+            assert.equal(t.connection.hello.host, null)
         })
 
         it('auth_results strips CR/LF so it cannot inject a header', () => {
-            const out = this.connection.auth_results('auth=fail smtp.auth=evil\r\nInjected-Header: pwned')
+            const out = t.connection.auth_results('auth=fail smtp.auth=evil\r\nInjected-Header: pwned')
             assert.ok(!out.includes('\r\nInjected-Header:'))
             // the only CRLF present is the legitimate folding (;\r\n\t)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\r'), false)

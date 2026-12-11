@@ -1,4 +1,4 @@
-<!-- agents-version: 4 -->
+<!-- agents-version: 5 -->
 
 # AGENTS.md
 
@@ -40,8 +40,8 @@ If a package-level instruction file exists, it is authoritative for that package
 ## Coding standards
 
 - Target current Node LTS; prefer ES2024 over legacy patterns.
-- Existing code is CommonJS (`require`/`exports`) — match it. New modules should use ESM with CJS interop (see `@haraka/email-address`).
-- Add `node:` prefixes to built-in requires in any file you touch (`require('fs')` → `require('node:fs')`).
+- Code is ESM (`import`/`export`). A module that CommonJS code still `require()`s keeps that shape with `export { x as 'module.exports' }` (see `@haraka/email-address`).
+- Import built-ins with the `node:` prefix (`import fs from 'node:fs'`).
 - Prefer: promise APIs (`fs/promises`), `for...of`/`for...in` over `forEach`, `node:readline` for line parsing, template literals over concatenation, `true`/`false` over `1`/`0`, and guard-style early returns.
 - Remove commented-out code (it lives in git history). `npm run qlty` must pass without warnings.
 
@@ -71,8 +71,8 @@ Never write these:
 ## Haraka plugins
 
 - Full hook/API reference: `docs/Plugins.md` in the `Haraka` core repo.
-- A plugin is an npm package: `index.js` (`exports.register` + hook handlers), `config/` (default `.ini`/`.json`/`.yaml`), `test/`, `README.md`.
-- Register hooks in `exports.register` with `this.register_hook('phase', 'method'[, priority])`.
+- A plugin is an npm package: `index.js` (`export function register` + hook handlers), `config/` (default `.ini`/`.json`/`.yaml`), `test/`, `README.md`.
+- Register hooks in `register()` with `this.register_hook('phase', 'method'[, priority])`.
 - Hook handlers take `(next, connection)` (rcpt hooks also take `rcpt`) and must call `next` exactly once. Gate early — return `next()` on missing transaction, disabled config, or skip conditions. Signal a verdict with `next(DENY|DENYSOFT|OK, msg)`; `DENY`/`OK`/etc. are plugin-scope globals (no import).
 - Results: `connection.transaction.results.add(this, { pass|fail|skip|msg|err, emit })`; query with `results.has(plugin, list, search)`. `emit: true` already logs the collated line — don't also `loginfo`/`logerror` the same thing. results.add(this, {err}) always logs.
 - Config loads via `config.get` with a hot-reload callback; declare every boolean or it stays a string and `=== true/false` silently fails:

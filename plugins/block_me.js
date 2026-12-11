@@ -3,17 +3,17 @@
 // in the mail_from.blocklist file. You need to be running the
 // mail_from.blocklist plugin for this to work fully.
 
-const fs = require('node:fs')
-const path = require('node:path')
-const utils = require('@haraka/utils')
+import fs from 'node:fs'
+import path from 'node:path'
+import * as utils from '@haraka/utils'
 
-exports.hook_data = (next, connection) => {
+export const hook_data = (next, connection) => {
     // enable mail body parsing
     connection.transaction.parse_body = true
     next()
 }
 
-exports.hook_data_post = function (next, connection) {
+export function hook_data_post(next, connection) {
     if (!connection?.relaying || !connection?.transaction) return next()
 
     const recip = (this.config.get('block_me.recipient') || '').toLowerCase()
@@ -61,7 +61,7 @@ exports.hook_data_post = function (next, connection) {
     next()
 }
 
-exports.hook_queue = (next, connection) => {
+export const hook_queue = (next, connection) => {
     if (connection.transaction.notes.block_me) {
         // pretend we queued this mail
         return next(OK)

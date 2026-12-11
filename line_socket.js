@@ -1,16 +1,17 @@
-'use strict'
 // Back-compat shim. The Socket class lives in @haraka/net-utils as LineSocket;
 // the line-processing helper is `add_line_processor` there. The connect()
 // helper stays here because it depends on Haraka's tls_socket.
 
-const { LineSocket, add_line_processor } = require('@haraka/net-utils')
+import { LineSocket, add_line_processor } from '@haraka/net-utils'
 
-const tls_socket = require('./tls_socket')
+import tls_socket from './tls_socket.js'
 
-exports.Socket = LineSocket
+const line_socket = {}
+
+line_socket.Socket = LineSocket
 
 // New interface - uses TLS
-exports.connect = (port, host) => {
+line_socket.connect = (port, host) => {
     let options = {}
     if (typeof port === 'object') {
         options = port
@@ -22,3 +23,6 @@ exports.connect = (port, host) => {
     add_line_processor(sock)
     return sock
 }
+
+export default line_socket
+export { line_socket as 'module.exports' }

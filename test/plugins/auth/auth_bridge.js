@@ -1,9 +1,7 @@
-'use strict'
+import assert from 'node:assert'
+import { describe, it, beforeEach } from 'node:test'
 
-const assert = require('node:assert')
-const { describe, it, beforeEach } = require('node:test')
-
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
 describe('auth/auth_bridge', () => {
     let plugin

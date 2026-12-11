@@ -48,7 +48,7 @@ The ordering matters — the disposable plugin must run *before* `rcpt_to.in_hos
 Open `plugins/rcpt_to.disposable.js` and start with:
 
 ```js
-exports.hook_rcpt = (next, connection, params) => {
+export function hook_rcpt(next, connection, params) {
     const rcpt = params[0]
     connection.loginfo(`got recipient: ${rcpt}`)
     next()
@@ -82,7 +82,7 @@ You should see something like this in the Haraka log:
 Detect addresses of the form `user-YYYYMMDD` and parse the date:
 
 ```js
-exports.hook_rcpt = (next, connection, params) => {
+export function hook_rcpt(next, connection, params) {
     const rcpt = params[0]
     connection.loginfo(`got recipient: ${rcpt}`)
 
@@ -116,7 +116,7 @@ Logs:
 Compare the parsed date to today and reject if it has already passed:
 
 ```js
-exports.hook_rcpt = (next, connection, params) => {
+export function hook_rcpt(next, connection, params) {
     const rcpt = params[0]
 
     const match = /^(.*)-(\d{4})(\d{2})(\d{2})$/.exec(rcpt.user)
@@ -149,7 +149,7 @@ The remote end sees:
 When the address is still valid, strip the date tag so the downstream mail store receives plain `user@domain`:
 
 ```js
-exports.hook_rcpt = (next, connection, params) => {
+export function hook_rcpt(next, connection, params) {
     const rcpt = params[0]
 
     const match = /^(.*)-(\d{4})(\d{2})(\d{2})$/.exec(rcpt.user)

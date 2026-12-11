@@ -1,11 +1,9 @@
-'use strict'
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
 
-const assert = require('node:assert/strict')
-const { describe, it, beforeEach } = require('node:test')
-
-const fixtures = require('@haraka/test-fixtures')
+import * as fixtures from '@haraka/test-fixtures'
 const { makeConnection, makePlugin } = fixtures
-const Notes = require('@haraka/notes')
+import Notes from '@haraka/notes'
 
 function makeServer(extra = {}) {
     return {

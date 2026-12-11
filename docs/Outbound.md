@@ -114,12 +114,12 @@ If changes names a `relay`, Haraka delivers only there skipping `get_mx` and DNS
 `route` replaces the transaction notes that plugins used to pick a destination for a whole message: `queue.wants`, `queue.next_hop` and `using_lmtp`. They are now deprecated.
 
 ```js
-exports.register = function () {
+export function register() {
     this.domains = this.haraka_require('domains.mjs')
 }
 
 // remote mail leaving through a smarthost
-exports.hook_route = function (next, hmail, route) {
+export function hook_route(next, hmail, route) {
     if (this.domains.kind(route.domain) === 'local') return next()
     next(OK, { relay: { host: 'smarthost.example.net', port: 25 } })
 }
@@ -201,7 +201,7 @@ For HTML bounces, add `config/outbound.bounce_message_html` (and optionally an i
 To create and queue a new message from inside a plugin, use the `outbound` module:
 
 ```js
-const outbound = require('./outbound')
+const outbound = this.haraka_require('outbound')
 
 const from = 'sender@example.com'
 const to = 'user@example.com'

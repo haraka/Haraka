@@ -1,15 +1,15 @@
 // Auth against vpopmaild
 
-const net = require('node:net')
+import net from 'node:net'
 
-const net_utils = require('@haraka/net-utils')
+import * as net_utils from '@haraka/net-utils'
 
 // vpopmaild is line-based and splits commands on whitespace, so a credential
 // holding either would inject commands into the (possibly sysadmin) session.
 // eslint-disable-next-line no-control-regex
 const is_protocol_safe = (str) => typeof str === 'string' && !/[\s\x00-\x1f\x7f]/.test(str)
 
-exports.register = function () {
+export function register() {
     this.inherits('auth/auth_base')
     this.blankout_password = true
 
@@ -20,7 +20,7 @@ exports.register = function () {
     }
 }
 
-exports.load_vpopmaild_ini = function () {
+export function load_vpopmaild_ini() {
     this.cfg = this.config.get(
         'auth_vpopmaild.ini',
         {
@@ -32,7 +32,7 @@ exports.load_vpopmaild_ini = function () {
     )
 }
 
-exports.hook_capabilities = function (next, connection) {
+export function hook_capabilities(next, connection) {
     if (!connection.tls.enabled) return next()
 
     const methods = ['PLAIN', 'LOGIN']
@@ -44,7 +44,7 @@ exports.hook_capabilities = function (next, connection) {
     next()
 }
 
-exports.check_plain_passwd = function (connection, user, passwd, cb) {
+export function check_plain_passwd(connection, user, passwd, cb) {
     if (!is_protocol_safe(user) || !is_protocol_safe(passwd)) {
         connection.lognotice(this, 'AUTH rejected: whitespace or control chars in credentials')
         return cb(false)
@@ -81,7 +81,7 @@ exports.check_plain_passwd = function (connection, user, passwd, cb) {
     })
 }
 
-exports.get_sock_opts = function (user) {
+export function get_sock_opts(user) {
     const opts = {
         port: 89,
         host: '127.0.0.1',
@@ -99,7 +99,7 @@ exports.get_sock_opts = function (user) {
     return opts
 }
 
-exports.get_vpopmaild_socket = function (user) {
+export function get_vpopmaild_socket(user) {
     const { port, host } = this.get_sock_opts(user)
 
     const socket = new net.Socket()
@@ -121,7 +121,7 @@ exports.get_vpopmaild_socket = function (user) {
     return socket
 }
 
-exports.get_plain_passwd = function (user, connection, cb) {
+export function get_plain_passwd(user, connection, cb) {
     if (!is_protocol_safe(user)) {
         this.lognotice('AUTH rejected: whitespace or control chars in username')
         return cb(null)

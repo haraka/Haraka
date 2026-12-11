@@ -1,36 +1,36 @@
 // quarantine
 
-const fs = require('node:fs')
-const path = require('node:path')
+import fs from 'node:fs'
+import path from 'node:path'
 
-exports.register = function () {
+export function register() {
     this.load_quarantine_ini()
 
     this.register_hook('queue', 'quarantine')
     this.register_hook('queue_outbound', 'quarantine')
 }
 
-exports.hook_init_master = function (next) {
+export function hook_init_master(next) {
     this.init_quarantine_dir(() => {
         this.clean_tmp_directory(next)
     })
 }
 
-exports.load_quarantine_ini = function () {
+export function load_quarantine_ini() {
     this.cfg = this.config.get('quarantine.ini', () => {
         this.load_quarantine_ini()
     })
 }
 
-const zeroPad = (exports.zeroPad = (n, digits) => {
+export const zeroPad = (n, digits) => {
     n = n.toString()
     while (n.length < digits) {
         n = `0${n}`
     }
     return n
-})
+}
 
-exports.clean_tmp_directory = function (next) {
+export function clean_tmp_directory(next) {
     const tmp_dir = path.join(this.get_base_dir(), 'tmp')
 
     if (fs.existsSync(tmp_dir)) {
@@ -53,12 +53,12 @@ function wants_quarantine(connection) {
     return transaction.notes.get('queue.wants') === 'quarantine'
 }
 
-exports.get_base_dir = function () {
+export function get_base_dir() {
     if (this.cfg.main.quarantine_path) return this.cfg.main.quarantine_path
     return '/var/spool/haraka/quarantine'
 }
 
-exports.init_quarantine_dir = function (done) {
+export function init_quarantine_dir(done) {
     const tmp_dir = path.join(this.get_base_dir(), 'tmp')
     fs.promises
         .mkdir(tmp_dir, { recursive: true })
@@ -67,7 +67,7 @@ exports.init_quarantine_dir = function (done) {
         .finally(done)
 }
 
-exports.quarantine = function (next, connection) {
+export function quarantine(next, connection) {
     const quarantine = wants_quarantine(connection)
     this.logdebug(`quarantine: ${quarantine}`)
     if (!quarantine) return next()

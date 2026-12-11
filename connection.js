@@ -1,28 +1,28 @@
-'use strict'
 // a single connection
 
-const dns = require('node:dns')
-const net = require('node:net')
-const os = require('node:os')
+import dns from 'node:dns'
+import net from 'node:net'
+import os from 'node:os'
 
 // npm libs
-const config = require('haraka-config')
-const constants = require('@haraka/constants')
-const net_utils = require('@haraka/net-utils')
-const Notes = require('@haraka/notes')
-const utils = require('@haraka/utils')
-const { Address } = require('@haraka/email-address')
-const ResultStore = require('haraka-results')
+import config from '@haraka/config'
+import * as constants from '@haraka/constants'
+import * as net_utils from '@haraka/net-utils'
+import Notes from '@haraka/notes'
+import * as utils from '@haraka/utils'
+import { Address } from '@haraka/email-address'
+import ResultStore from '@haraka/results'
 
 // Haraka libs
-const logger = require('./logger')
-const trans = require('./transaction')
-const plugins = require('./plugins')
+import logger from './logger.js'
+import trans from './transaction.js'
+import plugins from './plugins.js'
 const rfc1869 = utils.rfc1869
-const outbound = require('./outbound')
+import outbound from './outbound/index.js'
+import Server from './server.js'
 
 const states = constants.connection.state
-const version = utils.getVersion(__dirname)
+const version = utils.getVersion(import.meta.dirname)
 
 const hostname_re = /^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i
 // RFC 3696 §2: a TLD is never all-numeric, so 1.2.3 is a malformed IP
@@ -1498,7 +1498,7 @@ class Connection {
             return this.respond(501, 'No command given')
         }
 
-        require('./server').sendToMaster(command, results)
+        Server.sendToMaster(command, results)
         return this.respond(250, 'Command sent for execution. Check Haraka logs for results.')
     }
     cmd_helo(line) {
@@ -2221,14 +2221,14 @@ function as_targets(msg) {
     })
 }
 
-exports.Connection = Connection
+logger.add_log_methods(Connection)
 
-exports.is_hostname_or_ip = is_hostname_or_ip
-
-exports.cfg = cfg
-
-exports.createConnection = (client, server, cfg) => {
-    return new Connection(client, server, cfg)
+const connection = {
+    Connection,
+    is_hostname_or_ip,
+    cfg,
+    createConnection: (client, server, cfg) => new Connection(client, server, cfg),
 }
 
-logger.add_log_methods(Connection)
+export default connection
+export { connection as 'module.exports' }
