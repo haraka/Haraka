@@ -185,6 +185,24 @@ describe('a v3 auth plugin from npm (inherits auth/auth_base)', () => {
     }
   })
 
+  it('auth.ini plaintext_without_tls: what its capabilities offer logs in before STARTTLS', async () => {
+    fs.writeFileSync(path.join(cfg, 'auth.ini'), '[main]\nplaintext_without_tls=true\n')
+    const { port, server } = await serve('auth-imap')
+    try {
+      const plain = await Client.connect(port)
+      await plain.read()
+      assert.match(await plain.send('EHLO client.test'), /\n250[- ]AUTH PLAIN LOGIN$/m)
+      assert.equal(
+        await plain.send(`AUTH PLAIN ${b64('\0alice@example.com\0Tr0ub4dor')}`),
+        '235 2.7.0 Authentication successful',
+      )
+      plain.close()
+    } finally {
+      fs.rmSync(path.join(cfg, 'auth.ini'))
+      await server.close()
+    }
+  })
+
   it('a CR or LF in the credentials never reaches its backend', async () => {
     const { port, server } = await serve('auth-imap')
     try {

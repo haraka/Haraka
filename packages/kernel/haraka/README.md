@@ -29,7 +29,8 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 - SMTP session over `@haraka/smtp`, `@haraka/wire` and the kernel: connect_init → lookup_rdns (a name that is not a host name is `Unknown`) → connect → banner,
   HELO/EHLO and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, data_post, `queue`/`queue_outbound` (default: enqueue
   local recipients as class `local`, others as `remote`), queue_ok, RSET, NOOP, VRFY, QUIT, `unrecognized_command`,
-  STARTTLS, AUTH through `saslServiceRef` and the `auth` hook, submission `auth=required`, XCLIENT from trusted peers,
+  STARTTLS, AUTH through `saslServiceRef` and the `auth` hook (only after TLS unless auth.ini `[main]
+  plaintext_without_tls`, which the server provides to every auth plugin as `authPolicyRef`), submission `auth=required`, XCLIENT from trusted peers,
   PROXY v1/v2, implicit TLS, SRS bounce reversal, the ban check at connect (421 4.7.0).
 - Alias targets, as v3's haraka/Haraka#3710: a `rcpt` accept with `targets` (v3: `next(OK, [Address, ...])`) accepts
   the recipient as those addresses, each checked by the `rcpt` hooks; at most `connection.ini [max] rcpt_targets` (5)

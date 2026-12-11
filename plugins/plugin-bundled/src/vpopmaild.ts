@@ -1,6 +1,7 @@
 import net from 'node:net'
 import {
   Authenticator,
+  authPolicyRef,
   createSaslService,
   type DirectoryBackend,
   loginMechanism,
@@ -136,7 +137,7 @@ export function vpopmaildDirectory(targetOf: (login: string) => VpopmaildTarget,
 
 /**
  * Native `auth/auth_vpopmaild`: logins checked with vpopmaild (`[main]` or the login's domain section), PLAIN and LOGIN
- * after TLS; `constrain_sender` as v3. CRAM-MD5 through the `sysadmin` account is not ported.
+ * after TLS (unless auth.ini `plaintext_without_tls`); `constrain_sender` as v3. CRAM-MD5 through the `sysadmin` account is not ported.
  */
 export const vpopmaildPlugin = definePlugin<VpopmaildConfig>({
   name: 'auth/auth_vpopmaild',
@@ -146,7 +147,7 @@ export const vpopmaildPlugin = definePlugin<VpopmaildConfig>({
     const cfg = env.config
     const targetOf = (user: string) => cfg.domains.get(user.slice(user.lastIndexOf('@') + 1).toLowerCase()) ?? cfg.main
     const directory = vpopmaildDirectory(targetOf, env.log)
-    const auth = new Authenticator({ directory, log: env.log })
+    const auth = new Authenticator({ directory, log: env.log, policy: env.services.find(authPolicyRef) })
     const mechanisms = [plainMechanism(auth), loginMechanism(auth)]
     env.provideService(saslServiceRef, createSaslService({ authenticator: auth, mechanisms }))
   },

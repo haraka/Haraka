@@ -134,6 +134,33 @@ describe('auth/flat_file', () => {
   })
 })
 
+describe('auth.ini plaintext_without_tls', () => {
+  it('on: the [core] methods are offered and log in before STARTTLS', async () => {
+    const cfg = path.join(root, 'config-plaintext')
+    fs.cpSync(path.join(root, 'config'), cfg, { recursive: true })
+    fs.writeFileSync(path.join(cfg, 'plugins'), 'auth/flat_file\n')
+    fs.writeFileSync(path.join(cfg, 'auth.ini'), '[main]\nplaintext_without_tls=true\n')
+    const s = await createServer({ config: { dir: cfg, watch: false }, log: { sinks: [recordSink()] } })
+    try {
+      const p = (await s.listen())[0]?.info.port ?? 0
+      const c = await Client.connect(p)
+      await c.read()
+      assert.match(await c.send('EHLO client.test'), /\n250[- ]AUTH PLAIN LOGIN CRAM-MD5$/m)
+      assert.equal(await c.send(`AUTH PLAIN ${b64('\0bob\0hunter2')}`), '235 2.7.0 Authentication successful')
+      c.close()
+      const m = await Client.connect(p)
+      await m.read()
+      await m.send('EHLO client.test')
+      const challenge = Buffer.from((await m.send('AUTH CRAM-MD5')).slice(4), 'base64')
+      const digest = createHmac('md5', 'hunter2').update(challenge).digest('hex')
+      assert.equal(await m.send(b64(`bob ${digest}`)), '235 2.7.0 Authentication successful')
+      m.close()
+    } finally {
+      await s.close()
+    }
+  })
+})
+
 describe('auth_flat_file.ini', () => {
   it('reads methods, constrain_sender (default true) and users', () => {
     const v = (x: unknown) =>
