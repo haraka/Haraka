@@ -6,10 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### [3.6.0] - 2026-12-11
 
-- change: core and bundled plugins are ES modules
-- feat: load plugin files that are ES modules
-- deprecate: script plugins; export functions instead
-- dep: @haraka/config 2, dsn 2, results 3
+- change: core and bundled plugins are ES modules #3730
+- feat: load plugin files that are ES modules #3730
+- deprecate: script plugins; export functions instead #3730
+- dep: @haraka/config 2, dsn 2, results 3 #3730
 - BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
 - fix: uuid follows the enhanced status code #3728
 - fix: 530 to MAIL before AUTH on 587/465 #3725
