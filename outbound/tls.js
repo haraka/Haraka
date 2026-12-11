@@ -50,7 +50,7 @@ class OutboundTLS {
     check_tls_nogo(host, cb_ok, cb_nogo) {
         if (!this.cfg.redis.disable_for_failed_hosts) return cb_ok()
 
-        const dbkey = `no_tls|${host}`
+        const dbkey = `no_tls_out|${host}`
         this.db
             .get(dbkey)
             .then((dbr) => {
@@ -63,7 +63,7 @@ class OutboundTLS {
     }
 
     mark_tls_nogo(host, cb) {
-        const dbkey = `no_tls|${host}`
+        const dbkey = `no_tls_out|${host}`
         const expiry = this.cfg.redis.disable_expiry || 604800
 
         if (!this.cfg.redis.disable_for_failed_hosts) return cb()

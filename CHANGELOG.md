@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(outbound): TLS NO-GO marks a host only when the TLS handshake fails #3732
+- change(tls): inbound and outbound TLS NO-GO use separate redis keys #3732
 - change: core and bundled plugins are ES modules #3730
 - feat: load plugin files that are ES modules #3730
 - deprecate: script plugins; export functions instead #3730

@@ -91,7 +91,6 @@ class pluggableStream extends stream.Stream {
         })
         this.targetsocket.once('error', (exception) => {
             this.writable = this.targetsocket.writable
-            exception.source = 'tls'
             if (this.listenerCount('error') > 0) this.emit('error', exception)
         })
         this.targetsocket.on('timeout', () => {
@@ -836,8 +835,12 @@ function connect(conn_options = {}) {
 
         pipe(cleartext, cryptoSocket)
 
+        // source 'tls' marks a failed handshake, which outbound's TLS NO-GO acts on. A TLS 1.3
+        // server rejects a handshake (e.g. a missing client cert) after secureConnect, so the
+        // session is proven only once data arrives over it.
+        let handshake_proven = false
         cleartext.on('error', (err) => {
-            err.source = 'tls'
+            if (!handshake_proven) err.source = 'tls'
             socket.emit('error', err)
         })
 
@@ -858,6 +861,7 @@ function connect(conn_options = {}) {
         cleartext.setKeepAlive(socket._keepalive)
 
         socket.attach(socket.cleartext)
+        cleartext.once('data', () => (handshake_proven = true))
 
         log.debug('client TLS upgrade in progress, awaiting secured.')
     }
