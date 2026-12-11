@@ -1,6 +1,6 @@
 # v3 sync
 
-haraka/Haraka merged PRs checked against v4, through master `d10a6d5` (#3716). The next sync starts at the first PR merged after it.
+haraka/Haraka merged PRs checked against v4, through master `5eb56ab` (#3732). The next sync starts at the first PR merged after it.
 
 Paths are under `packages/<group>/` or `plugins/`.
 
@@ -78,10 +78,15 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Plain ES-module plugin files: #3730 |
 | [#3721](https://github.com/haraka/Haraka/pull/3721) | ported | kernel/haraka/src/legacy/hooks.ts routeAnswer (through v3/hmail.ts mxHost); queue/item.ts `Relay` carries `lmtp`, `auth`, `bindIp`, `tls`; outbound/runner.ts; test/legacy-hooks.test.ts, outbound/runner-hooks.test.ts. smtp_forward and smtp_bridge are not shipped as v3 files |
 | [#3722](https://github.com/haraka/Haraka/pull/3722) | ported | smtp/src/server-engine.ts; test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
+| [#3723](https://github.com/haraka/Haraka/pull/3723) | release |  |
 | [#3724](https://github.com/haraka/Haraka/pull/3724) | ported | smtp/src/server-engine.ts `acceptInvalidHello` (an 8-bit name too); kernel/haraka/src/smtp/handler.ts sets it on local ports 587 and 465, session.ts uses the address literal and adds the `helo` fail result; test/security/advisories.test.ts |
 | [#3725](https://github.com/haraka/Haraka/pull/3725) | ported | 530 5.7.0 to MAIL before AUTH was already so (kernel/haraka/src/smtp/session.ts). Logged names: kernel/haraka/src/core/runtime/logger.ts writes every control character, C1 included, as `?` in text and logfmt lines; smtp/session.ts logs an invalid rDNS name at info; test/core/runtime.test.ts, edges.test.ts |
+| [#3726](https://github.com/haraka/Haraka/pull/3726) | n/a | README mailing list address |
 | [#3727](https://github.com/haraka/Haraka/pull/3727) | ported (GHSA-mvf9-pf53-w377) | plugin-bundled/src/flat-file.ts constrainSender, also for vpopmaild: a login without a domain sends only from a `local` domain of the domain table; a domain without a public suffix matches only itself; the null sender passes. test/plugin-bundled/flat-file.test.ts |
+| [#3728](https://github.com/haraka/Haraka/pull/3728) | n/a | v4 reads no `uuid.deny_chars` (v3-to-v4.md); `banner_chars` puts the id after the banner text, and an enhanced code comes first in every v4 reply (smtp/src/reply.ts formatReply) |
+| [#3729](https://github.com/haraka/Haraka/pull/3729) | fixed | 2d10d5fb: enhanced status codes after HELO (RFC 2034 §4) |
 | [#3730](https://github.com/haraka/Haraka/pull/3730) | ported | kernel/haraka/src/v3/plugin.ts: a plugin file with import/export loads by require(esm), also in the test fixtures; the constants and `server` are globals before a package or ES module plugin loads; test/v3/plugin.test.ts. The rest is v3's own conversion. Script plugins are not deprecated in v4 |
+| [#3731](https://github.com/haraka/Haraka/pull/3731) | in v4 | v4 depends on the `@haraka/*` libraries only; a v3 plugin's unscoped `haraka-*` require gets them (kernel/haraka/src/v3/v3-modules.ts) |
 | [#3732](https://github.com/haraka/Haraka/pull/3732) | n/a: v4 remembers no TLS NO-GO host (GHSA-9v5r-h9fv-hh4j) | kernel/haraka/src/outbound/transport.ts opens a cleartext connection only after STARTTLS is refused, the handshake fails or the TLS session closes before its first reply; service.ts refuses an unusable client certificate at start; the unreachable v3 plugins/tls.js (inbound `no_tls\|`) is removed; test/outbound/transport.test.ts, service.test.ts |
 
 ## Other haraka repositories
@@ -94,9 +99,29 @@ through its v3 layer needs nothing here unless v4 has a native port of it.
 | haraka-plugin-relay | [#10](https://github.com/haraka/haraka-plugin-relay/pull/10) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
 | haraka-plugin-qmail-deliverable | [#33](https://github.com/haraka/haraka-plugin-qmail-deliverable/pull/33) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
 | haraka-plugin-recipient-routes | [#42](https://github.com/haraka/haraka-plugin-recipient-routes/pull/42) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
-| haraka-utils | [#43](https://github.com/haraka/haraka-utils/pull/43) | ported | @haraka/utils 3.0.2 (kernel/haraka, suite); a v3 plugin's `haraka-utils` sanitize strips C1 controls: test/v3/v3-modules.test.ts. v4 itself sanitizes no log text with it (#3725 row) |
-| haraka-tld | [#108](https://github.com/haraka/haraka-tld/pull/108) | ported | @haraka/tld 2.1.0 (kernel/haraka, suite); `HARAKA_TLD_DIR` in kernel/haraka/README.md; test/v3/v3-modules.test.ts. v4 already used the scoped name |
-| haraka-tld | [#107](https://github.com/haraka/haraka-tld/issues/107) | fixed by haraka-tld#108 | `HARAKA_TLD_DIR` |
+| haraka-utils | [#43](https://github.com/haraka/haraka-utils/pull/43) | ported | @haraka/utils 3.0.2 (kernel/haraka, suite): a v3 plugin's `haraka-utils` sanitize strips C1 controls: test/v3/v3-modules.test.ts. v4 itself sanitizes no log text with it (#3725 row) |
+| haraka-tld | [#108](https://github.com/haraka/haraka-tld/pull/108) | not bumped | v4 stays on @haraka/tld 2.0.1, as v3 core (`~2.0.1`): 2.1.0 logs its list load when imported (through @haraka/net-utils too), before a command's own output (kernel/haraka/test/cli.test.ts fails); docs/OPEN-QUESTIONS.md. v4 already used the scoped name |
+| haraka-tld | [#107](https://github.com/haraka/haraka-tld/issues/107) | open | needs @haraka/tld 2.1.0 (`HARAKA_TLD_DIR`); docs/OPEN-QUESTIONS.md |
+| haraka-plugin-attachment | [#49](https://github.com/haraka/haraka-plugin-attachment/pull/49) | in v4 | v4's v3 layer runs the npm ES module releases: test/npm-install.test.ts installs each `@latest` and runs a session through `haraka -c`; package and ES module loading in kernel/haraka/src/v3/plugin.ts (#3730 row) |
+| haraka-plugin-dns-list | [#21](https://github.com/haraka/haraka-plugin-dns-list/pull/21) | in v4 | as attachment#49 |
+| haraka-plugin-fcrdns | [#47](https://github.com/haraka/haraka-plugin-fcrdns/pull/47) | in v4 | as attachment#49 |
+| haraka-plugin-geoip | [#73](https://github.com/haraka/haraka-plugin-geoip/pull/73) | in v4 | as attachment#49; not on npm yet (`@latest` is 1.1.2): 2.0.1 from GitHub loads and registers its hooks |
+| haraka-plugin-greylist | [#11](https://github.com/haraka/haraka-plugin-greylist/pull/11) | in v4 | as attachment#49 |
+| haraka-plugin-helo.checks | [#13](https://github.com/haraka/haraka-plugin-helo.checks/pull/13) | in v4 | as attachment#49 |
+| haraka-plugin-known-senders | [#44](https://github.com/haraka/haraka-plugin-known-senders/pull/44) | in v4 | as attachment#49 |
+| haraka-plugin-uribl | [#21](https://github.com/haraka/haraka-plugin-uribl/pull/21) | in v4 | as attachment#49 |
+| haraka-plugin-attachment | [#50](https://github.com/haraka/haraka-plugin-attachment/pull/50) | n/a | no native port in v4 |
+| haraka-plugin-dns-list | [#22](https://github.com/haraka/haraka-plugin-dns-list/pull/22) | n/a | no native port in v4 |
+| haraka-plugin-fcrdns | [#48](https://github.com/haraka/haraka-plugin-fcrdns/pull/48) | n/a | no native port in v4 |
+| haraka-plugin-geoip | [#74](https://github.com/haraka/haraka-plugin-geoip/pull/74) | n/a | no native port in v4 |
+| haraka-plugin-greylist | [#12](https://github.com/haraka/haraka-plugin-greylist/pull/12) | n/a | no native port in v4 |
+| haraka-plugin-helo.checks | [#14](https://github.com/haraka/haraka-plugin-helo.checks/pull/14) | n/a | no native port in v4 |
+| haraka-plugin-known-senders | [#45](https://github.com/haraka/haraka-plugin-known-senders/pull/45) | n/a | no native port in v4 |
+| haraka-plugin-uribl | [#22](https://github.com/haraka/haraka-plugin-uribl/pull/22) | n/a | no native port in v4 |
+| haraka-plugin-karma | [#78](https://github.com/haraka/haraka-plugin-karma/pull/78) | in v4 | v4 records the `helo` fail `invalid_host` the shipped karma.ini scores (kernel/haraka/src/smtp/session.ts) |
+| test-fixtures | [#93](https://github.com/haraka/test-fixtures/pull/93) | in v4 | kernel/haraka/src/v3/plugin.ts resolves a plain plugin's `./` require of a root file from the root; test/v3/plugin.test.ts |
+| .github | [#9](https://github.com/haraka/.github/pull/9) | n/a | release workflow for npm workspace repos |
+| haraka.github.io | [#74](https://github.com/haraka/haraka.github.io/pull/74), [#75](https://github.com/haraka/haraka.github.io/pull/75), [#76](https://github.com/haraka/haraka.github.io/pull/76) | n/a | v3 website |
 
 ## Security advisories
 

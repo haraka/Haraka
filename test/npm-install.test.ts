@@ -11,6 +11,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
 import { withoutCoverage } from '../conformance/lib/spawn.ts'
+import { lazyValkey } from '../conformance/lib/valkey.ts'
 import { workspaceDirs } from '../tools/lib/workspaces.ts'
 import { tmpDir, writeTree } from './support/tmp.ts'
 
@@ -205,6 +206,7 @@ function converse(port: number, commands: readonly string[]): Promise<string[]> 
 describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => {
   const work = tmpDir('npm-install')
   const stage = tmpDir('npm-install', path.join(ROOT, '.work'))
+  const valkey = lazyValkey('haraka-v4-npm-install-valkey')
   let packed = new Map<string, Packed>()
   let local: { readonly url: string; readonly close: () => void } | undefined
   let haraka = ''
@@ -275,7 +277,10 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     suite = packed.get('haraka-suite')?.tarball as string
   })
 
-  after(() => local?.close())
+  after(async () => {
+    local?.close()
+    await valkey.stop()
+  })
 
   it('every published package packs dist/ and no TypeScript source, its entry points and dependencies as published', () => {
     const problems: string[] = []
@@ -329,6 +334,71 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     } finally {
       await server.stop()
     }
+  })
+
+  // v3's plugins converted to ES modules (2.0.0, uribl 3.0.0); greylist and known-senders need Redis at init
+  it('haraka alone runs the ES module npm plugins from npm through its v3 layer, as v3 does', async () => {
+    const plugins = ['attachment', 'dns-list', 'fcrdns', 'geoip', 'greylist', 'helo.checks', 'known-senders', 'uribl']
+    const root = path.join(work, 'esm-install')
+    assert.equal((await bin('mta', 'haraka', work, '-i', root)).code, 0)
+    const installed = await install(root, ...plugins.map((p) => `haraka-plugin-${p}@latest`))
+    assert.equal(installed.code, 0, installed.out)
+    const redis = await valkey.get()
+    writeTree(root, {
+      'config/plugins': `${plugins.join('\n')}\nrcpt_to.in_host_list\nresults_dump\n`,
+      'config/host_list': 'test.com\n',
+      'config/redis.ini': `[server]\nhost=127.0.0.1\nport=${redis.port}\n[opts]\npassword=${redis.password}\n`,
+      'plugins/results_dump.js': [
+        "const fs = require('node:fs')",
+        "const path = require('node:path')",
+        'exports.hook_queue = function (next, connection) {',
+        `  const names = ${JSON.stringify(plugins)}`,
+        '  const found = names.filter((n) => connection.results.get(n) || connection.transaction.results.get(n))',
+        "  fs.writeFileSync(path.join(process.env.HARAKA, 'results.json'), JSON.stringify(found))",
+        "  next(OK, 'dumped')",
+        '}',
+      ].join('\n'),
+    })
+    const listed = await bin('mta', 'haraka', work, '-o', '-c', root)
+    for (const p of plugins)
+      assert.match(listed.out, new RegExp(`^${p}\\s+legacy\\s+node_modules/haraka-plugin-${p}$`, 'm'))
+    const server = await serve(path.join(work, 'mta', 'bin', 'haraka'), root, /listening: smtp=\S+:(\d+)/, 'smtp.ini')
+    try {
+      const message = [
+        'From: <a@gmail.com>',
+        'Subject: parity',
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/mixed; boundary="b1"',
+        '',
+        '--b1',
+        'Content-Type: text/plain',
+        '',
+        'see http://example.com/',
+        '--b1',
+        'Content-Type: application/octet-stream; name="data.bin"',
+        'Content-Disposition: attachment; filename="data.bin"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        'AAECAwQFBgcICQ==',
+        '--b1--',
+        '.',
+      ].join('\r\n')
+      const replies = await converse(server.port, [
+        'EHLO client.test',
+        'MAIL FROM:<a@gmail.com>',
+        'RCPT TO:<user@test.com>',
+        'DATA',
+        message,
+      ])
+      assert.equal(replies.at(-1), '250 2.0.0 dumped\r\n', replies.join(''))
+    } finally {
+      await server.stop()
+    }
+    // geoip records nothing without a MaxMind database
+    assert.deepEqual(
+      JSON.parse(fs.readFileSync(path.join(root, 'results.json'), 'utf8')),
+      plugins.filter((p) => p !== 'geoip'),
+    )
   })
 
   it('haraka-suite alone: the haraka-suite command runs the suite, and the nested haraka finds it too', async () => {
