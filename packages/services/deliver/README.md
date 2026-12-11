@@ -12,7 +12,7 @@ the server process and, when configured, an LMTP listener for an external MTA.
   4.4.3).
 - One copy per account per item.
 - Mailing lists: with the `lists` option (`MailingLists`, provided as `mailingListsRef` by the `lists` service), a list
-  principal the service knows takes the message whole (`receive`, with the subaddress as `detail`: `team+subscribe@`)
+  principal the service knows takes the message whole (`receive`, with the subaddress as `detail`: `team+subscribe@`, or the command of `team-sub@`)
   instead of expanding to its members; other lists and groups expand as before. A failing `receive` defers (451
   4.3.0), and the SMTP-time check never refuses a mailing list.
 - Sieve: the account's active script through the `SieveRunner` seam (no script = keep; a runner error = implicit

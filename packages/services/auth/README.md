@@ -17,7 +17,7 @@ the directory interface live in `@haraka/sasl`, which this package re-exports.
 - Passwords: scrypt PHC strings (`$scrypt$ln=15,r=8,p=1$…`), OpaqueString normalisation, rehash on new parameters;
   setting a password also stores SCRAM-SHA-256 keys.
 - Directory: principals (individual, group, list, shared, resource), domains (local, relay, alias, catch-all),
-  aliases, RFC 5233 subaddressing, tenants, quotas, roles, app passwords, TOTP secrets (sealed with AES-256-GCM when
+  aliases, RFC 5233 subaddressing, list command addresses (`team-sub@` is list `team@`, see `@haraka/lists`), tenants, quotas, roles, app passwords, TOTP secrets (sealed with AES-256-GCM when
   `secret_key` is set), SCRAM keys. SQLite and Postgres share one SQL schema and implementation.
 - Sharing (docs/reference/sharing.md §2): `directoryPrincipals(directory)` is the `PrincipalResolver` the store's
   `SharingService` reads (ids, accounts, logins, addresses and aliases, `$group`, transitive groups 8 deep, a

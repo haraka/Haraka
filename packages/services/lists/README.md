@@ -21,6 +21,10 @@ before.
   `/lists/confirm` page: double opt-in), `+unsubscribe-<mac>` (the mailto of `List-Unsubscribe`: at once), `+help`,
   `+owner` (forwarded to the owners). Automatic messages are never answered (RFC 3834). One confirmation request per
   address, list and action per hour; tokens live 7 days.
+- The command addresses other list managers use work the same: `team-subscribe@`, `team-sub@`, `team-join@`
+  (`+subscribe`), `team-unsubscribe@`, `team-unsub@`, `team-leave@` (`+unsubscribe`), `team-request@`, `team-help@`
+  (`+help`) and `team-owner@` (`+owner`). The directory resolves them, so RCPT TO takes them; an account or alias at
+  such an address keeps its mail. Headers and notices name the `+` forms.
 - Request limits (`createRequestLimiter`, lists.ini `[limits]`): confirmation requests and `+help` replies mail an
   address a stranger chose, so they are counted per client IP (IPv6 per /64), per address and in all over a window, in
   the lists database for every worker. Over a bound the form answers 429 and a mail command is dropped; the first

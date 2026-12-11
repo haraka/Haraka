@@ -114,10 +114,9 @@ export class Resolver {
         return
       case 'list':
         if (await this.#o.lists?.has(resolution.list.id, this.#signal)) {
-          const own = resolution.list.emails.includes(key)
-          const detail = own ? null : (splitDetail(key, this.#o.detailSeparator)?.detail ?? null)
           const { list, members } = resolution
-          out.lists.set(list.id, { address: toAddress(address), list, detail, members })
+          const command = (detail ?? resolution.detail)?.toLowerCase() ?? null
+          out.lists.set(list.id, { address: toAddress(address), list, detail: command, members })
           return
         }
         for (const t of resolution.members) await this.#address(t, depth + 1, state, out)

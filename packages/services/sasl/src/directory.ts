@@ -43,7 +43,13 @@ export interface DomainInfo {
 export type AddressResolution =
   | { readonly type: 'principal'; readonly principal: Principal; readonly detail: string | null }
   | { readonly type: 'alias'; readonly targets: readonly string[] }
-  | { readonly type: 'list'; readonly list: Principal; readonly members: readonly string[] }
+  | {
+      readonly type: 'list'
+      readonly list: Principal
+      readonly members: readonly string[]
+      /** The subaddress (`team+subscribe@`), or the command a list command address (`team-sub@`) stands for. */
+      readonly detail: string | null
+    }
   | { readonly type: 'forward'; readonly targets: readonly string[]; readonly keepCopy: boolean }
   | { readonly type: 'unknown' }
 
