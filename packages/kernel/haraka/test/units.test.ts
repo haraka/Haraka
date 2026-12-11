@@ -55,9 +55,9 @@ describe('headers', () => {
     assert.equal(h.remove('x-a', /1/), 1)
     assert.equal(h.remove('x-none'), 0)
     assert.deepEqual(changes, ['add:Received:0', 'add:X-End:4', 'remove:X-a:3', 'remove:X-A:2'])
-    assert.match(
+    assert.equal(
       h.render().toString(),
-      /^Received: from x\r\nSubject: =\?UTF-8\?B\?aMOp\?=\r\n {2}folded\r\nX-End: e\r\n\r\n$/,
+      'Received: from x\r\n orphan\r\nSubject: =?UTF-8?B?aMOp?=\r\n  folded\r\nnot a header\r\nX-End: e\r\n\r\n',
     )
     assert.equal(h.size, h.render().length)
     assert.equal(unfold(' a\r\n b '), 'a b')
@@ -110,6 +110,33 @@ describe('message body', () => {
     assert.equal(b.headers.size, expected.length - 'body\r\n'.length)
     assert.equal(b.headers.first('to'), 'jörg@b.test')
     assert.equal(b.headers.first('subject'), 'caf\ufffd f\ufffdr')
+  })
+
+  it('passes lines that are not fields through where they were, also around edits', async () => {
+    const head = 'From a@b.test Thu Dec 11 10:00:00 2026\r\nFrom: a@b\r\nSubject: x\r\nThis line has no colon\r\n'
+    const b = bodyOf(`${head} folded on it\r\nX-After: yes\r\n\r\nbody\r\n`)
+    b.headers.prepend('Received', 'from x')
+    assert.equal(await text(b.stream()), `Received: from x\r\n${head} folded on it\r\nX-After: yes\r\n\r\nbody\r\n`)
+    assert.deepEqual(
+      b.headers.fields().map((f) => f.name),
+      ['Received', 'From', 'Subject', 'X-After'],
+    )
+    b.headers.remove('X-After')
+    b.headers.add('X-End', 'e')
+    b.headers.remove('X-End')
+    b.headers.insert(9, 'X-End', 'e')
+    const expected = `Received: from x\r\n${head} folded on it\r\nX-End: e\r\n\r\n`
+    assert.equal(await text(b.stream()), `${expected}body\r\n`)
+    assert.equal(b.headers.size, expected.length)
+
+    const latin1 = Buffer.from('No colon, caf\xe9\r\nX: 1\r\n\r\nb', 'latin1')
+    const l = new MessageBody()
+    l.push(latin1)
+    l.end()
+    l.headers.add('X-New', 'y')
+    const out = Buffer.concat([latin1.subarray(0, -3), Buffer.from('X-New: y\r\n\r\nb')])
+    assert.deepEqual(Buffer.from(await l.bytes()), out)
+    assert.equal(l.headers.size, out.length - 1)
   })
 
   it('finds the header block across chunks and streams every option', async () => {
