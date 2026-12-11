@@ -21,8 +21,8 @@ before.
   `/lists/confirm` page: double opt-in), `+unsubscribe-<mac>` (the mailto of `List-Unsubscribe`: at once), `+help`,
   `+owner` (forwarded to the owners). Automatic messages are never answered (RFC 3834). One confirmation request per
   address, list and action per hour; tokens live 7 days.
-- The command addresses other list managers use work the same: `team-subscribe@`, `team-sub@`, `team-join@`
-  (`+subscribe`), `team-unsubscribe@`, `team-unsub@`, `team-leave@` (`+unsubscribe`), `team-request@`, `team-help@`
+- The command addresses other list managers use work the same: `team-subscribe@`, `team-join@`
+  (`+subscribe`), `team-unsubscribe@`, `team-leave@` (`+unsubscribe`), `team-request@`, `team-help@`
   (`+help`) and `team-owner@` (`+owner`). The directory resolves them, so RCPT TO takes them; an account or alias at
   such an address keeps its mail. A plain distribution list has none: RCPT TO refuses them (550 5.1.1). Headers and
   notices name the `+` forms.

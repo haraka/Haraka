@@ -122,7 +122,7 @@ export class Resolver {
           return
         }
         if (resolution.commandAddress) {
-          // only a mailing list has team-sub@: a plain list's is a new address its owner never made
+          // only a mailing list has team-subscribe@: a plain list's is a new address its owner never made
           const unknown = UNKNOWN_USER(address)
           out.failures.push(unknown)
           if (depth === 0) out.refused = unknown.reply
