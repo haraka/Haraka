@@ -65,7 +65,7 @@ describe('the core domain table reads config/host_list', () => {
     hooks: {
       connect: (ctx) => void (ctx.session.remote.ip === '192.0.2.77' && ctx.session.setRelaying(true)),
       // an alias plugin's accept of an address it forwards elsewhere
-      rcpt: (ctx, rcpt) => (rcpt.address.host === 'forwarded.test' ? { action: 'accept' } : undefined),
+      rcpt: (_ctx, rcpt) => (rcpt.address.host === 'forwarded.test' ? { action: 'accept' } : undefined),
     },
   })
 

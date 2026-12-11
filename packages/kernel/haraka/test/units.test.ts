@@ -433,7 +433,9 @@ describe('legacy header and message_stream views', () => {
     const timeFor = (value: string) => {
       let best = Infinity
       for (let run = 0; run < 3; run++) {
-        const view = new LegacyHeader(() => new Headers([{ name: 'Content-Disposition', raw: ` attachment; ${value}` }]))
+        const view = new LegacyHeader(
+          () => new Headers([{ name: 'Content-Disposition', raw: ` attachment; ${value}` }]),
+        )
         const started = process.hrtime.bigint()
         view.get_decoded('content-disposition')
         best = Math.min(best, Number(process.hrtime.bigint() - started) / 1e6)
