@@ -147,4 +147,10 @@ describe('v3 modules a plain plugin requires by bare name', () => {
     header.parse(['Subject: hi\n'])
     assert.equal(header.get('subject'), 'hi\n')
   })
+
+  // haraka-utils 3.0.2: U+009B is a terminal's CSI
+  it('haraka-utils sanitize strips C1 controls too', () => {
+    const { utils } = mods()
+    assert.equal(utils.sanitize('a\u0080b\u009b[31mc\u009fd'), 'ab[31mcd')
+  })
 })

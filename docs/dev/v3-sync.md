@@ -94,6 +94,9 @@ through its v3 layer needs nothing here unless v4 has a native port of it.
 | haraka-plugin-relay | [#10](https://github.com/haraka/haraka-plugin-relay/pull/10) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
 | haraka-plugin-qmail-deliverable | [#33](https://github.com/haraka/haraka-plugin-qmail-deliverable/pull/33) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
 | haraka-plugin-recipient-routes | [#42](https://github.com/haraka/haraka-plugin-recipient-routes/pull/42) | works since #3721 is ported | kernel/haraka/test/legacy-hooks.test.ts: their route answers; checked against each repo's master |
+| haraka-utils | [#43](https://github.com/haraka/haraka-utils/pull/43) | ported | @haraka/utils 3.0.2 (kernel/haraka, suite); a v3 plugin's `haraka-utils` sanitize strips C1 controls: test/v3/v3-modules.test.ts. v4 itself sanitizes no log text with it (#3725 row) |
+| haraka-tld | [#108](https://github.com/haraka/haraka-tld/pull/108) | ported | @haraka/tld 2.1.0 (kernel/haraka, suite); `HARAKA_TLD_DIR` in kernel/haraka/README.md; test/v3/v3-modules.test.ts. v4 already used the scoped name |
+| haraka-tld | [#107](https://github.com/haraka/haraka-tld/issues/107) | fixed by haraka-tld#108 | `HARAKA_TLD_DIR` |
 
 ## Security advisories
 
