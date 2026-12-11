@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, AuthIdentity, DomainName, PrincipalId } from '@haraka/core'
+import type { AccountId, AuthIdentity, DomainName, PrincipalId } from '#core'
 import { type DirectoryBackend, directoryServiceRef, type SaslService, saslServiceRef } from '@haraka/auth'
 import { banServiceRef } from '@haraka/ban'
 import { definePlugin, reject } from 'haraka'

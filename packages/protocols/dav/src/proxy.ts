@@ -1,5 +1,5 @@
-import type { AccountId, Grantee, Rights } from '@haraka/core'
-import { hasRights, PRESETS } from '@haraka/core'
+import type { AccountId, Grantee, Rights } from 'haraka/core'
+import { hasRights, PRESETS } from 'haraka/core'
 import type { SharingService } from '@haraka/store'
 import { CS, D } from './http.ts'
 import { davHref, type ProxyAccess } from './paths.ts'

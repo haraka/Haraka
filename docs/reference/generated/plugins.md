@@ -44,9 +44,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | Package | Scope | Description |
 | --- | --- | --- |
 | [`@haraka/bundle`](../../../packages/kernel/bundle/README.md) | suite | haraka quickstart, the Dockerfile and the Compose example |
-| [`@haraka/core`](../../../packages/kernel/core/README.md) | mta | Hook kernel, plugin and check definitions, decisions, policy, scopes, session and transaction context |
 | [`haraka`](../../../packages/kernel/haraka/README.md) | mta | CLI daemon and createServer() library entry |
-| [`@haraka/legacy`](../../../packages/kernel/legacy/README.md) | mta | Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction |
 | [`haraka-suite`](../../../packages/kernel/suite/README.md) | suite | Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI |
 | [`@haraka/testing`](../../../packages/kernel/testing/README.md) | library | Test kit built on the real core |
 | [`@haraka/v3-test-fixtures`](../../../packages/kernel/v3-test-fixtures/README.md) | library | The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites |
@@ -59,7 +57,6 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/pop3`](../../../packages/protocols/pop3/README.md) | suite | POP3 server: sans-IO engine, session and service |
 | [`@haraka/sieve`](../../../packages/protocols/sieve/README.md) | suite | Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage |
 | [`@haraka/smtp`](../../../packages/protocols/smtp/README.md) | mta | Sans-IO SMTP/LMTP engine (server and client) |
-| [`@haraka/wire`](../../../packages/protocols/wire/README.md) | mta | Binds sans-IO protocol engines to sockets: TLS, PROXY, backpressure, timeouts, log context |
 | [`@haraka/admin-ui`](../../../packages/services/admin-ui/README.md) | suite | Operator, tenant admin and self-service web UI over the admin API |
 | [`@haraka/auth`](../../../packages/services/auth/README.md) | suite | SASL service, directory (SQLite, Postgres, LDAP), web sessions and admin routes |
 | [`@haraka/autoconfig`](../../../packages/services/autoconfig/README.md) | suite | Mail client autoconfiguration: Mozilla autoconfig, Autodiscover, Apple mobileconfig, MTA-STS policy |

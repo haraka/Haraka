@@ -12,7 +12,7 @@ import {
   type Tracer,
 } from '@opentelemetry/api'
 import { type Sampler, SamplingDecision, type SamplingResult, TraceIdRatioBasedSampler } from '@opentelemetry/sdk-trace'
-import type { DecidedBy, DiagnosticChannels, Logger, SessionId, TransactionId, TraceId } from '@haraka/core'
+import type { DecidedBy, DiagnosticChannels, Logger, SessionId, TransactionId, TraceId } from 'haraka/core'
 
 /** Sessions, transactions and deliveries kept for their children; past this the oldest is dropped. */
 const LIMIT = 10_000

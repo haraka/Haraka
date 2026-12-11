@@ -3,7 +3,7 @@ import { isIPv6 } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { type ConfigLoader, type Infer, preprocess, schema, v3True } from '@haraka/config/schema'
-import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '@haraka/core'
+import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '#core'
 import type { AuthPolicy } from '@haraka/sasl'
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_IP } from './service.ts'
 

@@ -40,7 +40,6 @@
     "@haraka/bulk-inject": "*",
     "@haraka/bundle": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/dav": "*",
     "@haraka/deliver": "*",
     "@haraka/groupware": "*",

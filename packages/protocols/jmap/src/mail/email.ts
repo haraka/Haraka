@@ -1,4 +1,4 @@
-import type { MailboxId, MessageId } from '@haraka/core'
+import type { MailboxId, MessageId } from 'haraka/core'
 import type { JmapBodyPart, MessageIndex } from '@haraka/message-index'
 import { uidSet } from '@haraka/store'
 import { type Args, optBool, optStrList, optUint } from '../args.ts'

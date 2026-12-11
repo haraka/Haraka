@@ -4,7 +4,7 @@
  * 32-bit big-endian length (command byte included), one command byte, then the data.
  */
 
-import { unmapIpv4 } from '@haraka/core/public-net'
+import { unmapIpv4 } from 'haraka/core/public-net'
 
 export const MILTER_VERSION = 6
 

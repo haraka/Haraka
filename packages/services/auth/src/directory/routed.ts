@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, PrincipalId } from '@haraka/core'
+import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
 import type { DirectoryBackend } from '@haraka/sasl'
 import { splitAddress } from './resolve.ts'
 

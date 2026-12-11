@@ -1,5 +1,5 @@
-import type { Reply } from '@haraka/core'
-import type { Engine } from '@haraka/wire'
+import type { Reply } from 'haraka/core'
+import type { Engine } from 'haraka/wire'
 import type { SmtpCommand } from './commands.ts'
 import type { ExtensionRegistry, SmtpLimits } from './extensions.ts'
 

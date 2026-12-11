@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
-import type { PrincipalId } from '@haraka/core'
+import type { PrincipalId } from 'haraka/core'
 import type { ListSettings } from '../src/settings.ts'
 import { listMac } from '../src/tokens.ts'
 import { LIST, mail, POST, setup } from './support.ts'

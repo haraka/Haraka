@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import {
   type GroupwareOrigin,
   type GroupwareParser,

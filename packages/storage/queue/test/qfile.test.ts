@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { QueueId } from '@haraka/core'
+import type { QueueId } from 'haraka/core'
 import {
   CorruptFileError,
   decodeNative,

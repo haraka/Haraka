@@ -1,4 +1,4 @@
-import type { AccountId, Grantee, PrincipalId } from '@haraka/core'
+import type { AccountId, Grantee, PrincipalId } from 'haraka/core'
 import type { ShareIndexDriver, ShareIndexEntry } from './contract.ts'
 
 /** The share index in a map: the memory driver's, and the reference for the SQL ones. */

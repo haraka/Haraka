@@ -11,7 +11,7 @@ import type {
   TraceId,
   TransactionId,
   AuthIdentity,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { TlsAttempt, TlsPolicy } from './tls-policy.ts'
 
 /**

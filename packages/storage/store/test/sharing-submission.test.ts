@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { type Actor, checkSubmission, ownsAddress, primaryAddress, submissionRight } from '@haraka/store'
 import { CAST } from '../../../../conformance/sharing/principals.ts'
 import { memorySharingHarness, openWorld, type World } from '../../../../conformance/sharing/world.ts'

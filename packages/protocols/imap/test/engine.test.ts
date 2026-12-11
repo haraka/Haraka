@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import zlib from 'node:zlib'
 import { describe, it } from 'node:test'
-import type { SessionId } from '@haraka/core'
-import type { EngineAction } from '@haraka/wire'
+import type { SessionId } from 'haraka/core'
+import type { EngineAction } from 'haraka/wire'
 import { createImapEngine, verbOf } from '../src/engine.ts'
 import type { ImapEngineEvent } from '../src/session.ts'
 

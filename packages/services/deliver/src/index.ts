@@ -14,8 +14,8 @@ import type {
   Reply,
   TransformSpec,
   Uid,
-} from '@haraka/core'
-import { createServiceRef } from '@haraka/core'
+} from 'haraka/core'
+import { createServiceRef } from 'haraka/core'
 import type { AddressResolution, Principal } from '@haraka/auth'
 import type { MessageIndex } from '@haraka/message-index'
 import type { MessageSource, QueueItem, RefusalRequest } from '@haraka/queue'

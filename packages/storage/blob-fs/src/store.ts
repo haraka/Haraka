@@ -3,8 +3,8 @@ import type { Stats } from 'node:fs'
 import fsp, { type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import type { BlobId, Cancellable } from '@haraka/core'
-import { type BlobStore, type BlobWriter, type BlobWriteResult, bytesStream, StoreError } from '@haraka/core/blob'
+import type { BlobId, Cancellable } from 'haraka/core'
+import { type BlobStore, type BlobWriter, type BlobWriteResult, bytesStream, StoreError } from 'haraka/core/blob'
 
 const HASH = /^[0-9a-f]{64}$/
 const SHARD = /^[0-9a-f]{2}$/

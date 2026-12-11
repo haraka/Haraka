@@ -1,4 +1,4 @@
-import { createLogger, textSink, type Clock, type LogContext } from '@haraka/core'
+import { createLogger, textSink, type Clock, type LogContext } from 'haraka/core'
 import { LogCapture, writerSource } from '../../../tools/log-ids/index.ts'
 
 export interface FakeClock extends Clock {

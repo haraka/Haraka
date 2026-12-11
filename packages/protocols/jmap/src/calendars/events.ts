@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { type Cancellable, hasRights } from '@haraka/core'
+import { type Cancellable, hasRights } from 'haraka/core'
 import type { GroupwareView, PerUserEvent } from '@haraka/store'
 import { isView, rightsOn } from '../share.ts'
 import type { JCal } from '@haraka/groupware'

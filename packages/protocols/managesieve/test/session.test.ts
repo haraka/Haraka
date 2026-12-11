@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { ScriptStore } from '@haraka/sieve'
 import { bounded, waitFor } from '@haraka/testing'
 import { assertLogIds } from '../../../../tools/log-ids/index.ts'

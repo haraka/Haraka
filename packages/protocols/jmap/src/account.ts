@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Cancellable, MessageId, SessionId } from '@haraka/core'
+import type { AccountId, Cancellable, MessageId, SessionId } from 'haraka/core'
 import type { GroupwareStore } from '@haraka/groupware'
 import type { AccessibleAccount, AccountStore, Actor, ChangeOrigin } from '@haraka/store'
 import { MethodError } from './errors.ts'

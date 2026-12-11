@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { AuthIdentity, Cancellable, KeyValueStore, Logger } from '@haraka/core'
-import { unmapIpv4 } from '@haraka/core/public-net'
+import type { AuthIdentity, Cancellable, KeyValueStore, Logger } from 'haraka/core'
+import { unmapIpv4 } from 'haraka/core/public-net'
 import { Credentials } from '../credentials.ts'
 import type { DirectoryBackend, Principal } from '@haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'

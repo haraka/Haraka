@@ -83,7 +83,7 @@ A cluster needs `store = s3` (or a directory every node shares).
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/store`, `@haraka/groupware`, `@haraka/blob-s3`, `@haraka/config`.
+- Depends on: `haraka/core`, `@haraka/store`, `@haraka/groupware`, `@haraka/blob-s3`, `@haraka/config`.
 - Used by: `haraka-suite` (the `store` service).
 
 ## Tests

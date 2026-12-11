@@ -7,7 +7,7 @@ import {
   type PrincipalId,
   type Rights,
   type TenantId,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { CollectionKind } from '@haraka/groupware'
 import { type Actor, type SendRight, type SharingService, sharingServiceRef } from '@haraka/store'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'

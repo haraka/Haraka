@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { hasAnyRight, hasRights, publishDiagnostic } from '@haraka/core'
-import type { AccountId, Cancellable, Logger, PrincipalId, SessionId, TenantId } from '@haraka/core'
+import { hasAnyRight, hasRights, publishDiagnostic } from 'haraka/core'
+import type { AccountId, Cancellable, Logger, PrincipalId, SessionId, TenantId } from 'haraka/core'
 import {
   type CollectionKind,
   type CollectionPatch,

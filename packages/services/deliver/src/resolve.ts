@@ -1,4 +1,4 @@
-import type { AccountId, Address, Cancellable, HookKernel, Logger, PrincipalId, Reply } from '@haraka/core'
+import type { AccountId, Address, Cancellable, HookKernel, Logger, PrincipalId, Reply } from 'haraka/core'
 import type { AddressResolution, DirectoryBackend, Principal } from '@haraka/auth'
 import { splitDetail, toAddress } from './address.ts'
 import type { DeliverHooks, LocalDelivery, LocalRecipient, MailingLists, RecipientOutcome } from './index.ts'

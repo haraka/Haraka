@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { Decision, HookKernel } from '@haraka/core'
+import type { Decision, HookKernel } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
 import { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import type { ImapHooks } from '../src/index.ts'

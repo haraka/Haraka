@@ -10,7 +10,7 @@ import {
   type SuppressionList,
   type TenantId,
   textSink,
-} from '@haraka/core'
+} from 'haraka/core'
 import { createFsQueueStore, type FsQueueStore, type QueueItem } from '@haraka/queue'
 import { LogCapture, writerSource } from '../../../tools/log-ids/index.ts'
 import { createInjector, type InjectSettings, type InjectorDeps } from '../src/inject.ts'
@@ -21,7 +21,7 @@ export const TOKEN_B = 'tok-beta-0123456789abcdef0123456789abcdef'
 export const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /**
- * A suppression list in memory: the `SuppressionList` contract of @haraka/core (address entry, else its domain's,
+ * A suppression list in memory: the `SuppressionList` contract of haraka/core (address entry, else its domain's,
  * case-insensitive, expired entries ignored), without a store behind it.
  */
 export function memorySuppression(

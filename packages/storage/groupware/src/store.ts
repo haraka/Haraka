@@ -1,5 +1,5 @@
-import { createServiceRef } from '@haraka/core'
-import type { AccountId, Cancellable, PrincipalId, SessionId } from '@haraka/core'
+import { createServiceRef } from 'haraka/core'
+import type { AccountId, Cancellable, PrincipalId, SessionId } from 'haraka/core'
 import type { CollectionId, Etag, ObjectId, ScheduleTag, SyncToken } from './ids.ts'
 import type { Alert, TimeZoneId } from './jscalendar.ts'
 import type { CalendarComponent, CollectionKind, ParsedObject } from './parsed.ts'

@@ -10,7 +10,7 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   defers; address literals; IPv4/IPv6 order (`address_preference`); unless `local_mx_ok`, an MX on
   this host (a loopback, link-local or interface address) ends the list: MX hosts not preferred over it are skipped
   (RFC 5321 §5.1).
-- SMTP client over `@haraka/smtp` and `@haraka/wire`: EHLO with HELO fallback, LHLO, pipelined MAIL/RCPT/DATA,
+- SMTP client over `@haraka/smtp` and `haraka/wire`: EHLO with HELO fallback, LHLO, pipelined MAIL/RCPT/DATA,
   STARTTLS and re-EHLO, AUTH PLAIN/LOGIN, SIZE/8BITMIME/SMTPUTF8/DSN/REQUIRETLS only where offered, RFC 5321
   §4.5.3.2 timeouts.
 - Transport: tries every MX and address; connection failures move on, transaction replies are final; per-recipient
@@ -79,7 +79,7 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   `forgotten`, `warmupGrant`, `warmupPeriods` (the coordinator's rules, for cluster backends), `parseOverrideRequest`,
   `manualOverride`, `egressAdmin`, `TokenBucket`, `parseRate`.
 - Bounce classification: `classifyReply`, `shippedBounceRules`, `loadBounceRules`, `compileBouncePack`,
-  `validateBouncePack`, `parseReplyText` (the categories: `BounceCategory` and `BOUNCE_CATEGORIES` in `@haraka/core`).
+  `validateBouncePack`, `parseReplyText` (the categories: `BounceCategory` and `BOUNCE_CATEGORIES` in `haraka/core`).
 - `outboundConfigShape`, `toSettings`, `hostPort`.
 
 ## Configuration
@@ -291,8 +291,8 @@ RFC 5321, 1870, 2033, 2034, 2920, 3207, 3461 and 3464 (DSN), 3463, 3834, 4954, 6
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/queue` (sender verdict),
-  `@haraka/smtp`, `@haraka/wire`, `@haraka/sasl`, `haraka` (service types), `re2js` and `yaml` (shaping rules, bounce rule packs), `libqp` (DSN text).
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/queue` (sender verdict),
+  `@haraka/smtp`, `haraka/wire`, `@haraka/sasl`, `haraka` (service types), `re2js` and `yaml` (shaping rules, bounce rule packs), `libqp` (DSN text).
 - Used by: `haraka` (built-in `outbound` service and `dkim_sign` plugin), `onboard` (DKIM keys), `plugin-bundled`.
 
 ## Tests

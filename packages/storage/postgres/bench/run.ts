@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { parseArgs } from 'node:util'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { PostgresSearchIndex } from '#search'
 import { benchIndex, benchQueries, formatResult, openDriver, vocabulary } from '../../../../conformance/search/bench.ts'
 

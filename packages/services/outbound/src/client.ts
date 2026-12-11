@@ -1,4 +1,4 @@
-import type { EnhancedStatus, EsmtpParams, Logger, Reply, TlsInfo } from '@haraka/core'
+import type { EnhancedStatus, EsmtpParams, Logger, Reply, TlsInfo } from 'haraka/core'
 import {
   createClientEngine,
   type PeerCapabilities,
@@ -7,7 +7,7 @@ import {
   type SmtpClientInput,
   type SmtpCommand,
 } from '@haraka/smtp'
-import type { DriverConnection, ProtocolHandler } from '@haraka/wire'
+import type { DriverConnection, ProtocolHandler } from 'haraka/wire'
 import { isUtf8 } from './address.ts'
 import type { DialTarget, Dialer } from './dial.ts'
 

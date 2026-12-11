@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { type AccountId, type Cancellable, createServiceRef } from '@haraka/core'
+import { type AccountId, type Cancellable, createServiceRef } from 'haraka/core'
 import { type AccountStore, StoreError, type StoreService } from '@haraka/store'
 
 /** Account metadata (RFC 5464 server entries) under this prefix hold the scripts and the delivery-side state. */

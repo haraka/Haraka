@@ -4,14 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { parseIni } from '@haraka/config/schema'
-import {
-  type DecidedBy,
-  type PluginBinding,
-  type Reply,
-  type Session,
-  type Transaction,
-  parsePluginsFile,
-} from '@haraka/core'
+import { type DecidedBy, type PluginBinding, type Reply, type Session, type Transaction, parsePluginsFile } from '#core'
 import type { MimeBody, MimePart, MimeTree } from '@haraka/message-index'
 import { date_to_str } from '@haraka/utils'
 import { createServer } from './create-server.ts'

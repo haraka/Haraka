@@ -1,5 +1,5 @@
 import net from 'node:net'
-import type { Reply } from '@haraka/core'
+import type { Reply } from 'haraka/core'
 import type { Zone } from './fake-dns.ts'
 
 /** What one simulated provider site does with a command; undefined: the usual 2xx/354. */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, BlobId, MailboxId } from '@haraka/core'
+import type { AccountId, BlobId, MailboxId } from 'haraka/core'
 import { MemoryTables, StoreEngine, uidSet } from '@haraka/store'
 import { buildFixtureIndex } from '../../../../conformance/store/fixture-index.ts'
 import { message } from '../../../../conformance/store/kit.ts'

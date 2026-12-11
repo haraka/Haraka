@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
-import { createLogger } from '@haraka/core'
+import { createLogger } from 'haraka/core'
 import { type CollectionId, groupwareParser, indexWindow } from '@haraka/groupware'
 import { JmapAccount, METADATA_ROOT } from '../src/account.ts'
 import { Groupware } from '../src/calendars/gw.ts'

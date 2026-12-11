@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { MailboxId } from '@haraka/core'
+import type { MailboxId } from 'haraka/core'
 import { type AccountStore, type StoreService, uidSet } from '@haraka/store'
 import { killHard, spawnServer } from '../lib/spawn.ts'
 import { runCrashLoop } from '../crash/loop.ts'

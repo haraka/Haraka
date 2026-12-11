@@ -91,7 +91,7 @@ after(async () => {
 
 test('DANE records from tls.ini and ACME certificates; ACME routes; responder mounted; lifecycle', async () => {
   const { createConfigLoader } = await import('@haraka/config/schema')
-  const { createLogger } = await import('@haraka/core')
+  const { createLogger } = await import('haraka/core')
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   const config = createConfigLoader({ kind: 'directory', dir: conf, watch: false }, log)
   const ctx = {
@@ -177,7 +177,7 @@ async function startWith(
   if (smtpIni === null) fs.rmSync(path.join(conf, 'smtp.ini'), { force: true })
   else fs.writeFileSync(path.join(conf, 'smtp.ini'), smtpIni)
   const { createConfigLoader } = await import('@haraka/config/schema')
-  const { createLogger } = await import('@haraka/core')
+  const { createLogger } = await import('haraka/core')
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   const config = createConfigLoader({ kind: 'directory', dir: conf, watch: false }, log)
   const fake = fakeAcme(covered, open)
@@ -259,7 +259,7 @@ test('start orders one certificate for the server name and the service names of 
 
 test('records and ACME behind an operator session', async () => {
   const { createConfigLoader } = await import('@haraka/config/schema')
-  const { createLogger } = await import('@haraka/core')
+  const { createLogger } = await import('haraka/core')
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   const config = createConfigLoader({ kind: 'directory', dir: conf, watch: false }, log)
   const operator = {

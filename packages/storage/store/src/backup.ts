@@ -1,4 +1,4 @@
-import type { AccountId, BlobId, Cancellable, MessageId, ThreadId } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, MessageId, ThreadId } from 'haraka/core'
 import type { MessageIndexer } from '@haraka/message-index'
 import type { BlobStore } from './blob.ts'
 import type { MailStoreDriver, NewMessage } from './driver.ts'

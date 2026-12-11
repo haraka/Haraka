@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type AnyPluginDefinition, definePluginFor, discard, quarantine, reject, tempfail, accept } from '@haraka/core'
+import { type AnyPluginDefinition, definePluginFor, discard, quarantine, reject, tempfail, accept } from 'haraka/core'
 import { createTestKernel } from '@haraka/testing'
 import { assertLogIds, LogCapture, marksFromChannels, writerSource } from '../../../../tools/log-ids/index.ts'
 import {

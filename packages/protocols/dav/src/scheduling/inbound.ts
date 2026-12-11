@@ -1,4 +1,4 @@
-import { type Cancellable, clockServiceRef, definePluginFor } from '@haraka/core'
+import { type Cancellable, clockServiceRef, definePluginFor } from 'haraka/core'
 import type { DeliverHooks } from '@haraka/deliver'
 import { groupwareParser, type ImipInbound, imipServiceRef } from '@haraka/groupware'
 import type { MessageIndex, MimePart } from '@haraka/message-index'

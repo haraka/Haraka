@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import * as constants from '@haraka/constants'
-import type { Action, Decision, HookInfo } from '@haraka/core'
-import { legacyDecision, type LegacyResult } from '@haraka/legacy'
+import type { Action, Decision, HookInfo } from 'haraka/core'
+import { legacyDecision, type LegacyResult } from 'haraka/v3'
 import { suite } from 'haraka-suite'
 import { createHookTable } from '../../packages/kernel/haraka/src/hook-table.ts'
 import { type V3Signature, v3FirstArg, v3Hooks, v3NoParams } from '../../packages/kernel/haraka/src/legacy/hooks.ts'
@@ -174,7 +174,7 @@ const returns = (h: HookDoc, info: HookInfo<never>): string => {
 
 /** Kinds as core documents them: the bullets of `HookKind`'s comment. */
 function kinds(): string[] {
-  const text = fs.readFileSync(path.join(ROOT, 'packages/kernel/core/src/hooks.ts'), 'utf8')
+  const text = fs.readFileSync(path.join(ROOT, 'packages/kernel/haraka/src/core/hooks.ts'), 'utf8')
   const block = /\/\*\*([\s\S]*?)\*\/\s*export type HookKind/.exec(text)?.[1] ?? ''
   return block
     .split(/\n\s*\* - /)

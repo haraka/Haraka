@@ -1,4 +1,4 @@
-import type { BounceCategory, TenantId } from '@haraka/core'
+import type { BounceCategory, TenantId } from 'haraka/core'
 import type { Destination, QueueRecipient } from './item.ts'
 import type { QueueGroup, QueueGroupBy, QueueGroupFilter, QueueState } from './store.ts'
 

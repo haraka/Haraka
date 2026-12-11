@@ -1,4 +1,4 @@
-import { HarakaError, type SuppressionList, type SuppressionReason, type TenantId } from '@haraka/core'
+import { HarakaError, type SuppressionList, type SuppressionReason, type TenantId } from 'haraka/core'
 import { csvField, parseCsv } from './csv.ts'
 import { MAX_PAGE, REASONS } from './store.ts'
 import { readUnsubscribeToken } from './token.ts'

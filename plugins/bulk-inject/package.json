@@ -26,9 +26,9 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/email-address": "3.1.7",
-    "@haraka/queue": "*"
+    "@haraka/queue": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/ban": "*",

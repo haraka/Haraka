@@ -73,7 +73,7 @@ One JSON object per recipient and event; `v` changes only when a field is rename
 - **Webhook** (`[webhook] url`): `POST` of the batch as `application/x-ndjson`, with `X-Haraka-Event-Count` and, with
   a `secret`, `X-Haraka-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">` (check the time to refuse
   replays). With `gzip` the body goes gzipped with `Content-Encoding: gzip`; the signature still covers the NDJSON
-  text. Any 2xx acknowledges. The URL must be `https`. The request goes through `@haraka/core/public-net`: it
+  text. Any 2xx acknowledges. The URL must be `https`. The request goes through `haraka/core/public-net`: it
   reaches only public addresses, checked on the address connected to (so DNS rebinding cannot pass), and a redirect
   is a failure; `allow` opens CIDRs for a collector on the LAN. Batches share a kept-alive connection; an answer
   body past 64 KiB is dropped with its connection.
@@ -83,8 +83,8 @@ One JSON object per recipient and event; `v` changes only when a field is rename
 - **File** (`[file] path`): appended and fsynced before the acknowledgement; renamed to `<path>.<epoch ms>` at
   `rotate_bytes`, and with `gzip` compressed to `<path>.<epoch ms>.gz`. For Vector, Fluent Bit or `tail -F`.
 - **Third-party** (`[main] modules`): an npm module exporting `createSink({ config, log, root })` that returns an
-  `EventSink` (`@haraka/core`): `send(batch, signal)` resolves once the receiver holds the batch durably. Kafka or
-  ClickHouse sinks need only `@haraka/core`.
+  `EventSink` (`haraka/core`): `send(batch, signal)` resolves once the receiver holds the batch durably. Kafka or
+  ClickHouse sinks need only `haraka/core`.
 
 ## Public API
 
@@ -113,7 +113,7 @@ One JSON object per recipient and event; `v` changes only when a field is rename
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core` (`EventSink`, public-net), `@haraka/queue`, `@haraka/outbound` and `@haraka/suppression` (channel types),
+- Depends on: `haraka/core` (`EventSink`, public-net), `@haraka/queue`, `@haraka/outbound` and `@haraka/suppression` (channel types),
   `@haraka/blob-s3` (the S3 client), `@haraka/config`.
 - Used by: `haraka-suite` (`bulk-events` service).
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createKernel, createLogger, type HookTable, ServiceRegistry, type TraceId } from '@haraka/core'
+import { createKernel, createLogger, type HookTable, ServiceRegistry, type TraceId } from 'haraka/core'
 import { createFsQueueStore, type OutboundHooks, type OutboundTransport } from '@haraka/queue'
 import {
   compileShaping,
@@ -17,7 +17,7 @@ import {
   TrafficShaper,
 } from '@haraka/outbound'
 import { bulkEventsSchema, exporterSettings, fileSink, startEventExporter, webhookSink } from '@haraka/bulk-events'
-import { addressList } from '@haraka/core/public-net'
+import { addressList } from 'haraka/core/public-net'
 import { createConfigLoader } from '@haraka/config/schema'
 import { parse } from 'yaml'
 import { zoneResolver } from '../../conformance/outbound/fake-dns.ts'

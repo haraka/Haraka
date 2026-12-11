@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from 'haraka/core'
 import { dkimKeyStoreRef, dkimSignConfigShape } from '@haraka/outbound'
 import { schema } from '@haraka/config/schema'
 import { configDirOf, type HarakaService, type ServiceContext, type ServiceFactory } from 'haraka'

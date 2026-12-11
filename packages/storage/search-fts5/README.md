@@ -39,7 +39,7 @@ Serves RFC 9051 §6.4.4 SEARCH text keys and RFC 8621 §4.4 `Email/query` text f
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/store`.
+- Depends on: `haraka/core`, `@haraka/store`.
 - Used by: `haraka` (the `store` service).
 
 ## Tests

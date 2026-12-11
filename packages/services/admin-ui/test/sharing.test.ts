@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { PRESETS } from '@haraka/core/rights'
+import { PRESETS } from 'haraka/core/rights'
 import { ApiError } from '../src/api.ts'
 import { AdminSession } from '../src/session.ts'
 import {

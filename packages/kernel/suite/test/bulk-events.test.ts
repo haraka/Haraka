@@ -11,7 +11,7 @@ import {
   ServiceRegistry,
   type TraceId,
   textSink,
-} from '@haraka/core'
+} from 'haraka/core'
 import { createFsQueueStore } from '@haraka/queue'
 import { waitFor } from '@haraka/testing'
 import type { ServiceContext } from 'haraka'

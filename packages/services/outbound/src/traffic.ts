@@ -1,4 +1,4 @@
-import type { BounceCategory, Cancellable, Counter, DnsResolver, Gauge, Logger, Metrics, Reply } from '@haraka/core'
+import type { BounceCategory, Cancellable, Counter, DnsResolver, Gauge, Logger, Metrics, Reply } from 'haraka/core'
 import type { QueueItem } from '@haraka/queue'
 import { choosePool, WeightedRotation, warmupCaps, warmupStage } from './egress.ts'
 import { formatRate, type Rate, slower, TokenBucket } from './rate.ts'

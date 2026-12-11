@@ -1,4 +1,4 @@
-import type { Address, EsmtpParams, HeaderEditor, HeaderField, Logger, MessageBody, TransactionCtx } from '@haraka/core'
+import type { Address, EsmtpParams, HeaderEditor, HeaderField, Logger, MessageBody, TransactionCtx } from 'haraka/core'
 import { Address as EmailAddress } from '@haraka/email-address'
 import { Action, type Negotiated, type Packet, Protocol, ProtocolError, Response, splitCstrings } from './protocol.ts'
 

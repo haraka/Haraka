@@ -34,7 +34,6 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "asn1js": "^4.1.0",
     "dompurify": "^3.5.0",
     "haraka": "*",

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Modseq, ThreadId, Uid } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Modseq, ThreadId, Uid } from 'haraka/core'
 import type { IndexBuilder, MessageIndex, MessageIndexer, ThreadKeys } from '@haraka/message-index'
 import type {
   AccountEvent,

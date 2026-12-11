@@ -10,8 +10,8 @@ import {
   reject,
   serverContext,
   sessionContext,
-} from '@haraka/core'
-import { createConnection, createTransaction } from '@haraka/legacy'
+} from '#core'
+import { createConnection, createTransaction } from '#v3'
 import { deliveryContext } from '@haraka/outbound'
 import type { DeliveryAttempt, DeliveryReport, MxHost, QueueItem } from '@haraka/queue'
 import { createTestKernel } from '@haraka/testing'

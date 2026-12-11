@@ -1,4 +1,4 @@
-import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Uid } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Uid } from 'haraka/core'
 import type { AccountDriver } from '../driver.ts'
 import type { SearchQuery } from '../model.ts'
 import { uidSet } from '../uidset.ts'

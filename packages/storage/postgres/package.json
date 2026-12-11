@@ -38,7 +38,6 @@
   "dependencies": {
     "@haraka/auth": "*",
     "@haraka/blob-fs": "*",
-    "@haraka/core": "*",
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
     "@haraka/outbound": "*",
@@ -55,5 +54,8 @@
   },
   "files": [
     "dist"
-  ]
+  ],
+  "peerDependencies": {
+    "haraka": "*"
+  }
 }

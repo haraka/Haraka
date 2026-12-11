@@ -1,4 +1,4 @@
-import { type Cancellable, type OwnHost, publicBase } from '@haraka/core'
+import { type Cancellable, type OwnHost, publicBase } from 'haraka/core'
 import {
   ErrorCode,
   errorResponse,

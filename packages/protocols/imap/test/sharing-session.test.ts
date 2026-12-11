@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId } from '@haraka/core'
+import type { AccountId, MailboxId, PrincipalId } from 'haraka/core'
 import type { MailView } from '@haraka/store'
 import type { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import { appendVia, MESSAGE, type SharingServer, startSharingServer, wire } from './support/sharing.ts'

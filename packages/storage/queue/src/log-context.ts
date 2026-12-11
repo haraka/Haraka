@@ -1,4 +1,4 @@
-import type { LogContext, TenantId } from '@haraka/core'
+import type { LogContext, TenantId } from 'haraka/core'
 import type { QueueItem } from './item.ts'
 
 /** The ids every delivery line carries: the queue item, and the SMTP transaction it came from (00 §3.2.14.4). */

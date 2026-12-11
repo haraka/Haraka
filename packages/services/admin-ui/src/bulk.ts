@@ -1,4 +1,4 @@
-import { BOUNCE_CATEGORIES, type BounceCategory } from '@haraka/core/events'
+import { BOUNCE_CATEGORIES, type BounceCategory } from 'haraka/core/events'
 import type { GroupBy, QueueGroup, QueueTarget } from './server-api.ts'
 
 export type BulkAction = 'suspend' | 'resume' | 'retry' | 'rebind' | 'bounce'

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createLogger, type Logger, textSink } from '@haraka/core'
+import { createLogger, type Logger, textSink } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
 import type { HttpMount } from 'haraka'
 import { type FakeAcme, type FakeAcmeOptions, startFakeAcme } from '../../../../../conformance/admin/acme/server.ts'

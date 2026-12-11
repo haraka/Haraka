@@ -1,4 +1,4 @@
-import type { Cancellable, KeyValueStore } from '@haraka/core'
+import type { Cancellable, KeyValueStore } from 'haraka/core'
 import type { SqlDb } from './sql-db.ts'
 
 const SWEEP_EVERY_WRITES = 500

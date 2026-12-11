@@ -1,4 +1,4 @@
-import { createExtensionPoint, createServiceRef } from '@haraka/core'
+import { createExtensionPoint, createServiceRef } from 'haraka/core'
 import type { AuthFailureSink, DirectoryBackend } from './directory.ts'
 import type { SaslMechanism, SaslService } from './sasl.ts'
 import type { AuthPolicy } from './sasl/authenticator.ts'

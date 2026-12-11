@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import { StoreError } from '@haraka/store'
 
 export interface GroupCommitStats {

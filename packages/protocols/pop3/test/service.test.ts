@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, HookKernel, ServiceRef, Services, SessionId } from '@haraka/core'
+import type { AccountId, HookKernel, ServiceRef, Services, SessionId } from 'haraka/core'
 import { saslServiceRef } from '@haraka/auth'
 import { createConfigLoader, schema } from '@haraka/config/schema'
 import { storeServiceRef } from '@haraka/store'
-import type { ConnectionInfo, DriverConnection, EngineAction } from '@haraka/wire'
+import type { ConnectionInfo, DriverConnection, EngineAction } from 'haraka/wire'
 import type { HarakaHooks } from 'haraka'
 import * as pop3 from '../src/index.ts'
 import {

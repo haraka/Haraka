@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { GroupwareError } from '@haraka/groupware'
 import { DEFAULT_GROUPWARE_DEFAULTS } from '@haraka/store'
 import { createPostgresDriver } from '#store'

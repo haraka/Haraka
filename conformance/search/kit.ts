@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { describe, it } from 'node:test'
 import fc from 'fast-check'
-import type { AccountId, MailboxId, MessageId } from '@haraka/core'
+import type { AccountId, MailboxId, MessageId } from 'haraka/core'
 import { type IndexedText, messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,

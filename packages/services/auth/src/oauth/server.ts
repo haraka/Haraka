@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Cancellable, KeyValueStore, Logger, PrincipalId } from '@haraka/core'
-import { publicFetch } from '@haraka/core/public-net'
+import type { Cancellable, KeyValueStore, Logger, PrincipalId } from 'haraka/core'
+import { publicFetch } from 'haraka/core/public-net'
 import type { DirectoryBackend, Principal } from '@haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
 import { type ClientInfo, HttpError, json, noContent, readBody, stringField } from '../web/http.ts'

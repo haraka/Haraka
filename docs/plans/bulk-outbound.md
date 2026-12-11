@@ -59,7 +59,7 @@ File paths and types below are as read from that `main`.
 - **Bulk HTTP injection & safe templating (`plugins/bulk-inject`):** scoped `POST /api/v1/inject` with batch recipient
   fan-out, idempotency keys, and safe non-eval template substitution.
 - **Event streaming, ARF FBLs & suppression (`plugins/bulk-events`):** durable local-WAL webhook/NDJSON/S3 event
-  shipper (through `@haraka/core/public-net` SSRF guard), RFC 5965 ARF feedback-loop parser, and per-tenant suppression
+  shipper (through `haraka/core/public-net` SSRF guard), RFC 5965 ARF feedback-loop parser, and per-tenant suppression
   checks at SMTP RCPT and HTTP inject.
 
 ### Out of scope (v1 of this track)
@@ -81,7 +81,7 @@ Every extension point needed already exists or needs minimal additive fields:
 | `packages/storage/queue/src/item.ts`         | `QueueItem` has `tenant`, `traceId`, `notes`, `destination: { class, domain, transport, relay }`                                                                  | Optional `campaign?: string                                                                                                                                           | null`, `pool?: string | null`, `site?: string | null`on`Destination`/`QueueItem`/`EnqueueRequest` |
 | `packages/storage/queue/src/store.ts`        | `QueueStore` has `lease`, `ready`, `suspend`, `retryNow`, `list(QueueFilter)` with `tenant`/`domain`/`class`/`state`; `Lease` designed for Postgres `SKIP LOCKED` | Add `campaign`, `pool`, `site` to `QueueFilter`; add `rebind(filter, target)` and `bounce(filter, reason)` (or keep bounce in outbound over `lease`)                  |
 | `packages/storage/queue/src/outbound.ts`     | `MxHost` has `bindIp?: string`; `OutboundHooks` has `send_email`, `route`, `get_mx`, `tls_policy`, `deferred`, `bounce`, `delivered`, `delayed`                   | Add `select_egress` hook (or extend `route` result with `pool`, `campaign`); add `site` and `source` to `DeliveryReport` / `DeferInfo`                                |
-| `packages/services/outbound/src/dial.ts`     | `DialTarget` already passes `localAddress` to `@haraka/wire`                                                                                                      | None                                                                                                                                                                  |
+| `packages/services/outbound/src/dial.ts`     | `DialTarget` already passes `localAddress` to `haraka/wire`                                                                                                      | None                                                                                                                                                                  |
 | `packages/services/outbound/src/pool.ts`     | `ConnectionPool` already keys parked connections by `(ip, port, servername, source, mode, user)`                                                                  | Add per-site `maxMessages` override on checkout/park                                                                                                                  |
 | `packages/services/outbound/src/classify.ts` | `ClassRule[]` already "shipped as data so it can be replaced"                                                                                                     | Extend `FailureClass` with structured bounce categories (`hard`, `soft`, `block`, `auth`, `content`, `quota`, `ooto`) and compile external rule packs with `re2js`    |
 | `packages/services/outbound/src/runner.ts`   | Per-destination concurrency + halves limit on `throttle`                                                                                                          | Replace flat destination map with `(source, site)` scheduler + token-bucket rate limiter + fair round-robin across `(tenant, campaign)` queues + live shaping overlay |
@@ -210,7 +210,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
 
 - Mounted at `/api/v1/inject` on the shared HTTP listener, authenticated by scoped API key or OAuth token (`mail:inject`
   scope, tenant-bound).
-- Request shape (JSON, capped body size via `@haraka/core` budgets):
+- Request shape (JSON, capped body size via `haraka/core` budgets):
   - `envelope_from`, `pool?`, `campaign?`, `idempotency_key?` (dedup window in KV/SQL),
   - `recipients: [{ email, name?, substitutions?, metadata? }]` (capped per request, e.g. 1,000),
   - `content`: either raw RFC 5322 `raw` or structured `{ from, reply_to?, subject, headers?, text?, html?, attachments? }`
@@ -227,7 +227,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
   downstream webhook endpoints!).
 - Background flusher batches events (e.g. up to 500 events or 1 s) and delivers to configured sinks:
   - **Webhook sink:** HTTPS POST with HMAC-SHA256 signature header, gzip optional, retries with backoff, **every target
-    URL checked through `@haraka/core/public-net` SSRF guard** (same class fix as `sec-web`);
+    URL checked through `haraka/core/public-net` SSRF guard** (same class fix as `sec-web`);
   - **NDJSON file sink:** size/time-rotated compressed logs (easy to tail into Vector/FluentBit/ClickHouse);
   - **S3 sink:** batched `.ndjson.gz` objects via `@haraka/blob-s3` credentials.
 - **ARF feedback-loop parser (RFC 5965):** inbound `deliver` / SMTP hook recognizes `multipart/report;
@@ -326,7 +326,7 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
   KumoMTA's community file (`smol-toml`, used by that command only). Its licence and attribution must be confirmed
   first; without that, ship only our own baseline.
 - `plugins/bulk-inject` and `plugins/bulk-events` publish as `@haraka/bulk-inject` and `@haraka/bulk-events`, in
-  `haraka-suite`, not `haraka@4`. The `EventSink` interface lives in `@haraka/core`, so third-party sinks (Kafka,
+  `haraka-suite`, not `haraka@4`. The `EventSink` interface lives in `haraka/core`, so third-party sinks (Kafka,
   ClickHouse) need only core. MX-site grouping, IP pools and shaping (BO1) are part of outbound in `haraka@4`.
 - Injection templates use a Handlebars-compatible subset in our own interpreter (no compilation to JavaScript):
   variables and nested paths, `{{{raw}}}`, HTML escaping by default, `{{#if}}`/`{{else}}`/`{{#unless}}`, `{{#each}}`

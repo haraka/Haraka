@@ -26,13 +26,13 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/message-index": "*",
     "@haraka/outbound": "*",
     "@haraka/queue": "*",
     "@haraka/sasl": "*",
     "@haraka/smtp": "*",
-    "@haraka/tld": "2.0.1"
+    "@haraka/tld": "2.0.1",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",

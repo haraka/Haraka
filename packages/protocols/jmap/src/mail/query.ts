@@ -1,4 +1,4 @@
-import type { MailboxId, MessageId, ThreadId } from '@haraka/core'
+import type { MailboxId, MessageId, ThreadId } from 'haraka/core'
 import type { SearchQuery, TextField } from '@haraka/store'
 import { hasFlag, uidsOf } from '@haraka/store'
 import { type Args, isObject, optBool, optInt, optObject, optStr, optUint, str } from '../args.ts'

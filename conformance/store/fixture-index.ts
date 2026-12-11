@@ -1,4 +1,4 @@
-import type { BlobId } from '@haraka/core'
+import type { BlobId } from 'haraka/core'
 import type { EnvelopeAddress, IndexBuilder, MessageIndex, MessageIndexer, MimePart } from '@haraka/message-index'
 
 /**

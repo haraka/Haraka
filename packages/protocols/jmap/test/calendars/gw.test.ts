@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type AccountId, createLogger } from '@haraka/core'
+import { type AccountId, createLogger } from 'haraka/core'
 import { type CollectionId, GroupwareError, groupwareParser, type ObjectId, UidConflictError } from '@haraka/groupware'
 import {
   createGroupwareService,

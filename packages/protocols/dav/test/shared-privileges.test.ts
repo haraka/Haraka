@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { PRESETS } from '@haraka/core'
+import { PRESETS } from 'haraka/core'
 import { type DavPrivilege, sharedPrivileges } from '@haraka/dav'
 
 const short = (list: readonly DavPrivilege[]) => list.map((p) => p.replace(/^\{[^}]*\}/, '')).sort()

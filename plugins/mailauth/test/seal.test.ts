@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, type KeyObject } from 'node:crypto'
 import { describe, it } from 'node:test'
-import type { DnsResolver } from '@haraka/core'
+import type { DnsResolver } from 'haraka/core'
 import type { QueueItem } from '@haraka/queue'
 import { dkimKey, memoryKeyStore, signMessage } from '@haraka/outbound'
 import { authenticate } from 'mailauth'

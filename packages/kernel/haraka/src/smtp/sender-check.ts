@@ -1,5 +1,5 @@
-import type { AccountId, AuthIdentity, Cancellable, Reply, Services } from '@haraka/core'
-import { checkSubmission, type SendAs, submissionRight } from '@haraka/core/submission'
+import type { AccountId, AuthIdentity, Cancellable, Reply, Services } from '#core'
+import { checkSubmission, type SendAs, submissionRight } from '#core/submission'
 import { type Group, parseFrom, parseSender } from '@haraka/email-address'
 import { directoryServiceRef } from '@haraka/sasl'
 import { type SubmissionActor, sendRightsRef } from '../server.ts'

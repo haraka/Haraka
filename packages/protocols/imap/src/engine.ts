@@ -1,5 +1,5 @@
-import type { CommandId, SessionId } from '@haraka/core'
-import type { EngineAction, TransportEvent } from '@haraka/wire'
+import type { CommandId, SessionId } from 'haraka/core'
+import type { EngineAction, TransportEvent } from 'haraka/wire'
 import type { CommandName, LiteralData, Parser, ParserState } from './ast.ts'
 import { createEncoder } from './encoder/index.ts'
 import { createFramer, defaultFramerLimits, type Framer, type FramerEvent, type FramerLimits } from './framer.ts'

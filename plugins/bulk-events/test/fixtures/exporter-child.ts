@@ -1,7 +1,7 @@
 import diagnostics_channel from 'node:diagnostics_channel'
-import type { QueueId } from '@haraka/core'
-import { createLogger } from '@haraka/core'
-import { addressList } from '@haraka/core/public-net'
+import type { QueueId } from 'haraka/core'
+import { createLogger } from 'haraka/core'
+import { addressList } from 'haraka/core/public-net'
 import { startEventExporter, webhookSink } from '../../src/index.ts'
 import { item } from '../support/index.ts'
 

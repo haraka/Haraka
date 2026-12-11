@@ -1,4 +1,4 @@
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import {
   type AccountStore,
   type AppendInput,

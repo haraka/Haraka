@@ -56,7 +56,7 @@ DAV reach it through `storeServiceRef` and `groupwareServiceRef`.
   `backupAccount`, `restoreAccount`, `DEFAULT_MAILBOXES`, `OWNER_RIGHTS`, `purgeOlder`, `PURGE_FIELDS`.
 - Legal hold: `LegalHold`, `HeldMessage`, `HeldObject` (`createStoreService` and `createGroupwareService` option
   `hold`).
-- Errors: `StoreError` with codes mapped to RFC 5530 response codes (from `@haraka/core/blob`).
+- Errors: `StoreError` with codes mapped to RFC 5530 response codes (from `haraka/core/blob`).
 - Types: `AccountStore`, `StoreService`, `MailStoreDriver`, `AccountDriver`, `BlobStore`, `SearchIndex`,
   `Notifier`, `MailboxSet`, `ChangeBeacon`, `Change`, `ChangesResult`, `StoreHooks`.
 - `storeConfigShape`, `StoreConfig`.
@@ -106,7 +106,7 @@ The store side of RFC 9051 and 3501, 7162 (CONDSTORE/QRESYNC), 4315 (UIDPLUS), 6
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/message-index`, `@haraka/groupware`.
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/message-index`, `@haraka/groupware`.
 - Used by: `haraka`, `imap`, `pop3`, `jmap`, `managesieve`, `deliver`, `sieve`, `rspamd`, and the drivers
   `store-sqlite`, `store-postgres`, `blob-pack`, `blob-s3`, `search-fts5`, `search-postgres`, `notify`.
 

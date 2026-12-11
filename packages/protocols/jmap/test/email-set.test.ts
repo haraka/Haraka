@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { JmapAccount } from '../src/account.ts'
 import { dispatch, type MethodSpec } from '../src/dispatch.ts'
 import { MethodError } from '../src/errors.ts'

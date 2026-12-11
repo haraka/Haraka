@@ -15,7 +15,7 @@ import type {
   LogLevel,
   MailboxId,
   SessionId,
-} from '@haraka/core'
+} from 'haraka/core'
 import { schema } from '@haraka/config/schema'
 import {
   type AccountStore,
@@ -26,7 +26,7 @@ import {
   createMemoryDriver,
   createStoreService,
 } from '@haraka/store'
-import { createWireDriver, type DriverOptions, type RunningListener } from '@haraka/wire'
+import { createWireDriver, type DriverOptions, type RunningListener } from 'haraka/wire'
 import { fixtureIndexer } from '../../../../../conformance/store/fixture-index.ts'
 import { LogCapture, writerSource } from '../../../../../tools/log-ids/index.ts'
 import { type Pop3Config, pop3ConfigShape } from '../../src/config.ts'

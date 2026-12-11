@@ -9,4 +9,7 @@ done <<'EOF'
 @haraka/queue-postgres @haraka/postgres
 @haraka/store-postgres @haraka/postgres
 @haraka/search-postgres @haraka/postgres
+@haraka/core haraka
+@haraka/wire haraka
+@haraka/legacy haraka
 EOF

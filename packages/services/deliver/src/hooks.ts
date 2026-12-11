@@ -1,6 +1,6 @@
-import type { ContextSpec, ContextView, HookTable, LogContext } from '@haraka/core'
+import type { ContextSpec, ContextView, HookTable, LogContext } from 'haraka/core'
 import { deliveryLogContext } from '@haraka/queue'
-import { resolveScope } from '@haraka/core'
+import { resolveScope } from 'haraka/core'
 import type { DeliverHooks, LocalDelivery } from './index.ts'
 
 /** Scope chain of one recipient: listener `deliver`, then tenant, recipient domain and account (07 §4.1). */

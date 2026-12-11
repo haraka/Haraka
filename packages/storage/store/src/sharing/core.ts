@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind, TenantId } from '@haraka/core'
+import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind, TenantId } from 'haraka/core'
 import {
   checkGrant,
   effectiveRights,
@@ -7,8 +7,8 @@ import {
   normalizeRights,
   SUPPORTED_RIGHTS,
   unionRights,
-} from '@haraka/core'
-import type { SendRight } from '@haraka/core/submission'
+} from 'haraka/core'
+import type { SendRight } from 'haraka/core/submission'
 import type { CollectionId } from '@haraka/groupware'
 import type { AccountStore } from '../account-store.ts'
 import type { AclEntry } from '../model.ts'

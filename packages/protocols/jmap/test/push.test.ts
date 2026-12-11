@@ -4,7 +4,7 @@ import { waitFor } from '@haraka/testing'
 import { generateVapidKeys } from '../src/push/vapid.ts'
 import { toBase64url } from '../src/push/base64url.ts'
 import { PushService } from './push/push-service.ts'
-import type { MailboxId } from '@haraka/core'
+import type { MailboxId } from 'haraka/core'
 import { principalIdOf } from '../src/index.ts'
 import { ALICE, BOB, type Harness, harness, type Json, message, only, USING } from './support.ts'
 

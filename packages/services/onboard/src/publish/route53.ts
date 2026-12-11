@@ -6,7 +6,7 @@ import {
   type ResourceRecordSet,
   Route53Client,
 } from '@aws-sdk/client-route-53'
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import { zoneTxt } from '../records.ts'
 import type { RecordSet } from './plan.ts'
 import { type DnsProvider, PublishError, type Route53Credentials } from './provider.ts'

@@ -26,10 +26,10 @@
   },
   "dependencies": {
     "@haraka/blob-pack": "*",
-    "@haraka/core": "*",
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*"
+    "@haraka/store": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*"

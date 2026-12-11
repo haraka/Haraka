@@ -11,7 +11,7 @@ import {
   type Transaction,
   type TransactionCtx,
   type SessionCtx,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { SmtpHooks } from '@haraka/smtp'
 import { EXTERNAL_INI, type ExternalConfig, externalConfigSchema } from '../config.ts'
 import { parseSocket } from '../socket.ts'

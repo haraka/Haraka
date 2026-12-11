@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { TlsInfo } from '@haraka/core'
-import type { EngineAction } from '@haraka/wire'
+import type { TlsInfo } from 'haraka/core'
+import type { EngineAction } from 'haraka/wire'
 import { type Pop3EngineOptions, type Pop3Event, type Pop3Input, Pop3Engine } from '../src/engine.ts'
 
 const OPTS: Pop3EngineOptions = { maxLine: 20, maxAuthLine: 40, preAuthMs: 1000, idleMs: 600_000 }

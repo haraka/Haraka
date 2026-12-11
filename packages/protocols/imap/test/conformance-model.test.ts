@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { describe, it } from 'node:test'
-import type { ListenerName } from '@haraka/core'
+import type { ListenerName } from 'haraka/core'
 import { main as serverModelMain, serverModelSpec } from '../../../../conformance/imap/model.ts'
 import { runModel } from '../../../../conformance/model/run.ts'
 import {

@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { AuthFailureReason, AuthResult, SaslExchange, SaslStep } from '../sasl.ts'
 
 export const EMPTY = new Uint8Array(0)

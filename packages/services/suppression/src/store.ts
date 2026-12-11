@@ -9,7 +9,7 @@ import {
   type SuppressionQuery,
   type SuppressionReason,
   type TenantId,
-} from '@haraka/core'
+} from 'haraka/core'
 
 export const REASONS: readonly SuppressionReason[] = ['bounce', 'complaint', 'unsubscribe', 'manual']
 

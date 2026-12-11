@@ -1,5 +1,5 @@
 import { hash } from 'node:crypto'
-import type { DeliveryEvent, DeliveryEventType, Reply } from '@haraka/core'
+import type { DeliveryEvent, DeliveryEventType, Reply } from 'haraka/core'
 import type { DsnChannels, OutboundChannels, RecipientsEnded } from '@haraka/outbound'
 import { campaignOf, type LocalRecipientsEnded, poolOf, type QueueChannels, type QueueItem } from '@haraka/queue'
 import type { FblChannels } from '@haraka/suppression'

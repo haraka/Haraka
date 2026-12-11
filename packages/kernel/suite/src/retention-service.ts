@@ -2,7 +2,7 @@ import path from 'node:path'
 import { createS3Client } from '@haraka/blob-s3'
 import { directoryServiceRef } from '@haraka/auth'
 import { schema } from '@haraka/config/schema'
-import { HarakaError, metricsServiceRef, type PrincipalId } from '@haraka/core'
+import { HarakaError, metricsServiceRef, type PrincipalId } from 'haraka/core'
 import {
   type ArchiveStore,
   createFsArchive,

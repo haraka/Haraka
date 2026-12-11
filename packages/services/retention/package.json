@@ -27,9 +27,9 @@
   "dependencies": {
     "@haraka/blob-s3": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/groupware": "*",
-    "@haraka/store": "*"
+    "@haraka/store": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/message-index": "*",

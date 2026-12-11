@@ -29,12 +29,12 @@
   "dependencies": {
     "@haraka/auth": "*",
     "@haraka/ban": "*",
-    "@haraka/core": "*",
     "@haraka/deliver": "*",
     "@haraka/message-index": "*",
     "@haraka/queue": "*",
     "@haraka/store": "*",
-    "@haraka/webmail": "*"
+    "@haraka/webmail": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@playwright/test": "1.62.0",

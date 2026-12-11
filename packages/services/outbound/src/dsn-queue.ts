@@ -1,6 +1,6 @@
 import diagnostics_channel from 'node:diagnostics_channel'
-import type { Address, EnhancedStatus, JsonValue, Logger, Reply } from '@haraka/core'
-import { createServiceRef } from '@haraka/core'
+import type { Address, EnhancedStatus, JsonValue, Logger, Reply } from 'haraka/core'
+import { createServiceRef } from 'haraka/core'
 import { messageIdOf, senderVerified, type UnverifiedPolicy, unverifiedReason } from '@haraka/queue'
 import type { EnqueueRequest, QueueItem, QueueRecipient, QueueStore } from '@haraka/queue'
 import { recipientDsn } from '@haraka/smtp'

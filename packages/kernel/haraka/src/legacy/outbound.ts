@@ -12,8 +12,8 @@ import {
   type TraceId,
   type Transaction,
   type TransactionId,
-} from '@haraka/core'
-import { logger, type outbound } from '@haraka/legacy'
+} from '#core'
+import { logger, type outbound } from '#v3'
 import type { GeneratedMessage, PrepareGenerated } from '@haraka/outbound'
 import type { QueueStore } from '@haraka/queue'
 import HarakaResults from '@haraka/results'

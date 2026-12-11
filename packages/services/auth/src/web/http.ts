@@ -1,4 +1,4 @@
-import { HarakaError } from '@haraka/core'
+import { HarakaError } from 'haraka/core'
 
 /** Connection facts the HTTP listener knows and a WHATWG Request does not carry. */
 export interface ClientInfo {

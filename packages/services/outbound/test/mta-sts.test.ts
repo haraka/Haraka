@@ -1,8 +1,8 @@
-import { addressList } from '@haraka/core/public-net'
+import { addressList } from 'haraka/core/public-net'
 import assert from 'node:assert/strict'
 import https from 'node:https'
 import { after, before, describe, it } from 'node:test'
-import type { KeyValueStore } from '@haraka/core'
+import type { KeyValueStore } from 'haraka/core'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { testCerts } from '../../../../conformance/outbound/sink.ts'
 import {

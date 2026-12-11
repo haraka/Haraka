@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { createMcpHttp, decodeHeaderValue } from '../src/http.ts'
 import { ErrorCode, McpError, parseMessage, RateLimitError, ScopeError } from '../src/protocol.ts'
 import { validate } from '../src/schema.ts'

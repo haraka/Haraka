@@ -14,19 +14,19 @@ code for a developer who knows Haraka v3.4.2 from the inside.
 | `bin/haraka` | 601 | `packages/kernel/haraka/src/cli.ts`, `v3-cli.ts` | 344, 145 |
 | `server.js` (cluster, signals) | 938 | `packages/kernel/haraka/src/supervisor.ts`; `runDaemon`, `guardProcess` in `cli.ts` | 111 |
 | `server.js` (setup, listeners) | | `packages/kernel/haraka/src/create-server.ts`, `config.ts`, `service.ts` | 756, 180, 99 |
-| `server.js` (sockets), `tls_socket.js`, `line_socket.js` | 844, 24 | `packages/protocols/wire/src/socket-driver.ts`, `proxy.ts`, `driver.ts`, `engine.ts`; `packages/kernel/haraka/src/cert-stores.ts` | 837, 158, 113, 56 |
+| `server.js` (sockets), `tls_socket.js`, `line_socket.js` | 844, 24 | `packages/kernel/haraka/src/wire/socket-driver.ts`, `proxy.ts`, `driver.ts`, `engine.ts`; `packages/kernel/haraka/src/cert-stores.ts` | 837, 158, 113, 56 |
 | `connection.js` (bytes, framing) | 1946 | `packages/protocols/smtp/src/server-engine.ts`, `parser.ts`, `registry.ts`, `reply.ts` | 849, 152, 126, 26 |
 | `connection.js` (`*_respond` reply matrix) | | `packages/protocols/smtp/src/legacy-replies.ts`, `reply-table.ts`; `packages/kernel/haraka/src/smtp/replies.ts` | 190, 79, 107 |
 | `connection.js` (session, hooks, AUTH) | | `packages/kernel/haraka/src/smtp/session.ts` (`SessionDriver`), `state.ts`, `handler.ts`, `sender-check.ts`, `credentials.ts` | 831, 355, 50, 82, 21 |
 | `transaction.js`, haraka-message-stream | 281 | `packages/kernel/haraka/src/smtp/body.ts` (`MessageBody`), `headers.ts`; `SmtpTransaction` in `state.ts` | 201, 120 |
-| `plugins.js` (loader, hook loop) | 606 | `packages/kernel/core/src/kernel/` (`index.ts`, `phase.ts`, `plan.ts`, `policy.ts`, `scope.ts`, `context.ts`), `packages/kernel/core/src/loader/` | 381, 635, 145, 88, 44, 222 |
-| `plugins.js` for v3 plugins | | `packages/kernel/legacy/src/runner.ts` (`HookRunner`), `plugin.ts`; `packages/kernel/haraka/src/legacy/plugins.ts` | 428, 284, 194 |
-| `Connection`/`Transaction` as plugins see them | | `packages/kernel/legacy/src/connection.ts`, `transaction.ts`, `state.ts`, `bridge.ts`; `packages/kernel/haraka/src/legacy/compat.ts` | 367, 204, 129, 94, 235 |
-| `logger.js` | 357 | `packages/kernel/core/src/runtime/logger.ts`; `packages/kernel/legacy/src/logger.ts` | 234, 198 |
+| `plugins.js` (loader, hook loop) | 606 | `packages/kernel/haraka/src/core/kernel/` (`index.ts`, `phase.ts`, `plan.ts`, `policy.ts`, `scope.ts`, `context.ts`), `packages/kernel/haraka/src/core/loader/` | 381, 635, 145, 88, 44, 222 |
+| `plugins.js` for v3 plugins | | `packages/kernel/haraka/src/v3/runner.ts` (`HookRunner`), `plugin.ts`; `packages/kernel/haraka/src/legacy/plugins.ts` | 428, 284, 194 |
+| `Connection`/`Transaction` as plugins see them | | `packages/kernel/haraka/src/v3/connection.ts`, `transaction.ts`, `state.ts`, `bridge.ts`; `packages/kernel/haraka/src/legacy/compat.ts` | 367, 204, 129, 94, 235 |
+| `logger.js` | 357 | `packages/kernel/haraka/src/core/runtime/logger.ts`; `packages/kernel/haraka/src/v3/logger.ts` | 234, 198 |
 | haraka-config | | upstream `@haraka/config/schema` (`lib/schema/loader.js`, `compile.js`, `types.js`) | 390, 340, 221 |
-| haraka-results, haraka-notes | | `packages/kernel/core/src/runtime/results.ts` (`bindResults`), `notes.ts`; `@haraka/results` backs sessions and the test kit | 13, 50 |
+| haraka-results, haraka-notes | | `packages/kernel/haraka/src/core/runtime/results.ts` (`bindResults`), `notes.ts`; `@haraka/results` backs sessions and the test kit | 13, 50 |
 | `http/`, `setup_http_listeners` | | `packages/kernel/haraka/src/http.ts`, `admin.ts`, `metrics.ts` | 202, 181, 176 |
-| `outbound/index.js` | 348 | `packages/kernel/haraka/src/queue-default.ts`; `packages/kernel/legacy/src/outbound.ts`, `packages/kernel/haraka/src/legacy/outbound.ts` | 60; 52, 60 |
+| `outbound/index.js` | 348 | `packages/kernel/haraka/src/queue-default.ts`; `packages/kernel/haraka/src/v3/outbound.ts`, `packages/kernel/haraka/src/legacy/outbound.ts` | 60; 52, 60 |
 | `outbound/queue.js`, `qfile.js`, `todo.js` | 402, 93, 17 | `packages/storage/queue/src/fs-store.ts`, `qfile.ts`, `item.ts`, `store.ts`, `outbound.ts` | 1373, 230, 97, 92, 150 |
 | `outbound/hmail.js` | 1529 | `packages/services/outbound/src/runner.ts`, `transport.ts`, `client.ts`, `mx.ts`, `classify.ts` | 634, 370, 336, 138, 112 |
 | `outbound/hmail.js` (bounces), haraka-dsn | | `packages/services/outbound/src/dsn.ts`, `dsn-queue.ts` | 134, 153 |
@@ -40,14 +40,14 @@ The rest of the suite (store, IMAP, JMAP, DAV, webmail) has no v3 ancestor and i
 
 ## Reading order
 
-1. `packages/kernel/core/src/hooks.ts` and `decision.ts`: the six hook kinds and the decision set that replace `next(retval)`.
+1. `packages/kernel/haraka/src/core/hooks.ts` and `decision.ts`: the six hook kinds and the decision set that replace `next(retval)`.
 2. `packages/kernel/haraka/src/create-server.ts` (`createServer`): one function assembles everything, in boot order.
 3. `packages/kernel/haraka/src/smtp/session.ts` (`SessionDriver`) beside `packages/protocols/smtp/src/server-engine.ts`: v3's
    `connection.js`, split at the byte/session boundary.
-4. `packages/kernel/core/src/kernel/index.ts`, then `phase.ts`: how a hook chain runs, crashes and times out.
-5. `packages/kernel/haraka/src/legacy/plugins.ts` (`legacyPluginDefinition`), then `packages/kernel/legacy/src/runner.ts`: how a v3
+4. `packages/kernel/haraka/src/core/kernel/index.ts`, then `phase.ts`: how a hook chain runs, crashes and times out.
+5. `packages/kernel/haraka/src/legacy/plugins.ts` (`legacyPluginDefinition`), then `packages/kernel/haraka/src/v3/runner.ts`: how a v3
    plugin becomes one kernel plugin.
-6. `packages/protocols/wire/src/socket-driver.ts`: sockets, TLS, PROXY, backpressure.
+6. `packages/kernel/haraka/src/wire/socket-driver.ts`: sockets, TLS, PROXY, backpressure.
 7. `packages/storage/queue/src/store.ts` and `outbound.ts`: the queue contract and `AttemptEnd`.
 8. `packages/services/outbound/src/runner.ts` (`#run`, `#finish`), then `transport.ts` and `client.ts`.
 
@@ -88,8 +88,8 @@ end of DATA → data_post → queue/queue_outbound (provide) → plugin receipt,
 
 | v3 | v4 | What changed and why |
 | --- | --- | --- |
-| `get_smtp_server:575` (`net.createServer`/`tls_socket.createServer`), `onConnect` | `createWireDriver().listen` in `packages/protocols/wire/src/socket-driver.ts` | One driver for every TCP protocol: SMTP, LMTP-in, IMAP, POP3, ManageSieve (their `tcp` mounts all go through `Server.listen`). Outbound and LMTP-out use the same driver's `connect`. HTTP has its own listener in `http.ts` |
-| `line_socket.js` + `process_data:376`/`_process_data:401` (line splitting on the socket) | engines get raw bytes; framing is the engine's | The driver knows no protocol. Engines are sans-IO: `push(bytes)`/`submit(input)`/`transport(event)` return actions (`write`, `starttls`, `close`, timers, pause/resume) (`packages/protocols/wire/src/engine.ts`) |
+| `get_smtp_server:575` (`net.createServer`/`tls_socket.createServer`), `onConnect` | `createWireDriver().listen` in `packages/kernel/haraka/src/wire/socket-driver.ts` | One driver for every TCP protocol: SMTP, LMTP-in, IMAP, POP3, ManageSieve (their `tcp` mounts all go through `Server.listen`). Outbound and LMTP-out use the same driver's `connect`. HTTP has its own listener in `http.ts` |
+| `line_socket.js` + `process_data:376`/`_process_data:401` (line splitting on the socket) | engines get raw bytes; framing is the engine's | The driver knows no protocol. Engines are sans-IO: `push(bytes)`/`submit(input)`/`transport(event)` return actions (`write`, `starttls`, `close`, timers, pause/resume) (`packages/kernel/haraka/src/wire/engine.ts`) |
 | `tls_socket.js` `pluggableStream:34` (socket swap for STARTTLS) | `upgrade()` and `SocketConnection.#starttls` | STARTTLS runs after the 220's write callback; plaintext pipelined behind STARTTLS is discarded |
 | `tls_socket.js` `load_tls_ini:198`, `get_certs_dir:445`, `SNICallback:439` | `tls.ini [main] key, cert, min_version` read in `createServer`; `layeredCertStore` in `cert-stores.ts`; `ContextCache` (SNI) in `socket-driver.ts` | Certificates come from `CertStore`s: services (`HarakaService.certStores`, the ACME store in `@haraka/onboard`), plugins (`certStoresExtensionPoint`), then tls.ini. A store's `watch` drops cached contexts on renewal. `addOCSP`/`ocspStapler` → `ocspStapler` (`packages/kernel/haraka/src/ocsp.ts`) with `tls.ini [main] ocsp_stapling` (v3 `requestOCSP`), on the wire listeners (`TlsOptions.ocsp`) and HTTPS; no `@haraka/ocsp` dependency. No `config/tls/` directory scan, dhparam or per-plugin TLS options |
 | the `tls` plugin advertised STARTTLS when it found a key | built into the `smtp` service; the `tls` plugin line only logs a notice | STARTTLS without a certificate runs plaintext with a warning; implicit TLS without one refuses to boot |
@@ -146,7 +146,7 @@ copy.
 ### Hook model
 
 v3: one hook loop (`run_hooks:394`, `run_next_hook:427`), every hook the same shape, the verdict a number. v4: hook
-kinds with typed decisions (`packages/kernel/core/src/hooks.ts`, `decision.ts`).
+kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decision.ts`).
 
 | Kind | Semantics | v3 hooks that became it |
 | --- | --- | --- |
@@ -178,9 +178,9 @@ kinds with typed decisions (`packages/kernel/core/src/hooks.ts`, `decision.ts`).
   the hook cannot carry (OK on `noop`) continues the chain.
 - **Checks and policy**: a check returns findings (`spf.mfrom=fail`), stored as top-level keys of its
   `results` entry. Policy turns findings into decisions: `[policy] finding=value` ini rules, then the check's own
-  `policy`, then `definePolicy` hooks. `compileRule` in `packages/kernel/core/src/kernel/policy.ts`.
+  `policy`, then `definePolicy` hooks. `compileRule` in `packages/kernel/haraka/src/core/kernel/policy.ts`.
 - **Scopes**: `config/plugins` sections `[listener:]`, `[tenant:]`, `[sender:]`, `[domain:]`, `[account:]`
-  (`packages/kernel/core/src/loader/plugins-file.ts`, `packages/kernel/core/src/kernel/scope.ts`). Chains are flattened per scope
+  (`packages/kernel/haraka/src/core/loader/plugins-file.ts`, `packages/kernel/haraka/src/core/kernel/scope.ts`). Chains are flattened per scope
   once and cached. v3 had one global chain.
 - **Explain**: every decision records `decidedBy` (plugin, hook, kind, scope, reason, rule, findings).
   `haraka explain <txn or queue id>` and `GET /api/v1/explain/:id` show them.
@@ -193,18 +193,18 @@ kinds with typed decisions (`packages/kernel/core/src/hooks.ts`, `decision.ts`).
 
 ### How v3 plugins still run
 
-- Loading: `config/plugins` is parsed by `parsePluginsFile` (`packages/kernel/core/src/loader/plugins-file.ts`); old names are
-  redirected by `renameV3Plugins` with v3's `deprecated:319` table (`packages/kernel/legacy/src/renamed.ts`). Each line
+- Loading: `config/plugins` is parsed by `parsePluginsFile` (`packages/kernel/haraka/src/core/loader/plugins-file.ts`); old names are
+  redirected by `renameV3Plugins` with v3's `deprecated:319` table (`packages/kernel/haraka/src/v3/renamed.ts`). Each line
   resolves to a native definition (built-ins and `@haraka/plugin-bundled` win) or a v3 plugin found in
   `plugins/` (a file or a package directory), `node_modules` (Node's resolution from the root), then v3.4.2's bundled
-  plugins shipped in `packages/kernel/legacy/plugins/`. An install's own `plugins/<name>` file or package
+  plugins shipped in `packages/kernel/haraka/plugins/`. An install's own `plugins/<name>` file or package
   directory wins over a built-in.
 - v3 `Plugin` (`plugins.js:22`: `_get_plugin_path`, `_compile` in a `vm` context, `register_hook`, `inherits`,
-  `<name>.timeout` by `get_timeout:256`) → `packages/kernel/legacy/src/plugin.ts` (`Plugin`, `loadAndCompile`). `this.config`
+  `<name>.timeout` by `get_timeout:256`) → `packages/kernel/haraka/src/v3/plugin.ts` (`Plugin`, `loadAndCompile`). `this.config`
   and `require('haraka-config')` are `@haraka/config` 2, also when the install has its own haraka-config. A plain
-  plugin that requires another v3 core dependency gets `@haraka/legacy`'s 2.x `@haraka/*` module with v3's signatures restored (`packages/kernel/legacy/src/v3-modules.ts`).
+  plugin that requires another v3 core dependency gets `haraka/v3`'s 2.x `@haraka/*` module with v3's signatures restored (`packages/kernel/haraka/src/v3/v3-modules.ts`).
 - Each v3 plugin becomes one kernel plugin (`legacyPluginDefinition` in `packages/kernel/haraka/src/legacy/plugins.ts`), so
-  native and v3 plugins interleave in `config/plugins` order. Inside it, `HookRunner` (`packages/kernel/legacy/src/runner.ts`,
+  native and v3 plugins interleave in `config/plugins` order. Inside it, `HookRunner` (`packages/kernel/haraka/src/v3/runner.ts`,
   a port of `run_hooks`/`run_next_hook`, differential-tested against v3's own `plugins.js`) runs that plugin's methods
   with v3's `next()` semantics on the compat `Connection`. The verdict travels beside the decision, so the reply comes
   from v3's `*_respond` matrix (`legacyReplyTable`, oddities included).
@@ -212,19 +212,19 @@ kinds with typed decisions (`packages/kernel/core/src/hooks.ts`, `decision.ts`).
   passed (`connection`, `server`, or an `HMailItem`), its positional params, and how v3's `<hook>_respond` read the
   verdict where that differs from the generic mapping. A v3 hook outside it is not wrapped. Address objects are
   reshaped per plugin (`modern` or `rfc2821`). `legacy-hooks.test.ts` runs a plugin on every row.
-- The compat `Connection` (`packages/kernel/haraka/src/legacy/compat.ts`, a subclass of `packages/kernel/legacy/src/connection.ts`)
-  and `Transaction` are views: prototype accessors (`stateAccessors` in `packages/kernel/legacy/src/state.ts`) read the v4
+- The compat `Connection` (`packages/kernel/haraka/src/legacy/compat.ts`, a subclass of `packages/kernel/haraka/src/v3/connection.ts`)
+  and `Transaction` are views: prototype accessors (`stateAccessors` in `packages/kernel/haraka/src/v3/state.ts`) read the v4
   session's state. `transaction.header` and `message_stream` are adapters over the one v4 header list and body
   (`LegacyHeader`, `LegacyMessageStream`).
 - `deny` hook: native refusals reach v3 `deny` plugins with v3's params. The cross-plugin `deny` detour inside
   one v3 chain does not run, because each v3 plugin is its own kernel entry.
-- `outbound.send_email` from a v3 plugin: `packages/kernel/legacy/src/outbound.ts` → `queueSender`
+- `outbound.send_email` from a v3 plugin: `packages/kernel/haraka/src/v3/outbound.ts` → `queueSender`
   (`packages/kernel/haraka/src/legacy/outbound.ts`) → `QueueStore.enqueue`; local recipients get class `local`.
 - `server.notes`, `server.cluster` and the v3 logger are provided per process (`legacyRegistry.server`).
 - Not wired for v3 plugins: parsed `transaction.body`, attachment hooks, `add_body_filter`, `set_banner`, the
   `transaction.parse_body` path.
 - Outbound hooks (`send_email`, `get_mx`, `deferred`, `bounce`, `delivered`) run on `HMailItem`
-  (`packages/kernel/legacy/src/hmail.ts`), one per delivery attempt: `todo` (`domain`, `mail_from`, `rcpt_to`, haraka-notes
+  (`packages/kernel/haraka/src/v3/hmail.ts`), one per delivery attempt: `todo` (`domain`, `mail_from`, `rcpt_to`, haraka-notes
   `notes` from the queued item, `queue_time`, `uuid` = queue id), `num_failures`, `filename` = queue id; `path` is
   null. `get_mx` answers go through v3's `HarakaMx`. v3 verdicts: `send_email` DELAY only; `deferred` OK drops,
   DENYSOFT `<s>` reschedules; `bounce` anything but CONT sends no DSN.
@@ -242,16 +242,16 @@ loads as an npm alias.
 | --- | --- | --- |
 | haraka-config `config.get(name, type, cb)` | `@haraka/config/schema` `createConfigLoader`, `schema()` | Field DSL (`'int=100'`, `duration`, `bytes`, `enum:a\|b`, `secret?`), validated frozen snapshots, `${env:}`/`${file:}` refs, env override `HARAKA_<FILE>__<SECTION>__<KEY>`, JSON Schema export. Reload results: `swapped`, `unchanged`, `kept-old` (invalid file keeps the old snapshot), `restart-required`. v3 plugins keep reading through `@haraka/config` 2 (with v3's `getDir` callback), also when the install has its own haraka-config |
 | `config/smtp.ini`, `connection.ini` keys | `smtpSchema` and `readListeners` in `packages/kernel/haraka/src/config.ts` | `haraka config check` validates them. Mapping table: [v3-to-v4.md](v3-to-v4.md#config-mapping) |
-| `logger.js` (levels, `log` hook plugins, `[uuid]` slot) | `createLogger` (`packages/kernel/core/src/runtime/logger.ts`); sinks `textSink`, `jsonSink`, `logfmtSink`; `log.ini [main] level, format, timestamps` | No logger without a context: `conn_id`/`txn_id`/`queue_id`/`account`, or a scope marker (`[boot]`, `[config]`, `[worker:3]`, `[supervisor]`). v3 plugins log through `packages/kernel/legacy/src/logger.ts`, which takes the ids from `logScope` (AsyncLocalStorage). `log` is an `observe` hook |
+| `logger.js` (levels, `log` hook plugins, `[uuid]` slot) | `createLogger` (`packages/kernel/haraka/src/core/runtime/logger.ts`); sinks `textSink`, `jsonSink`, `logfmtSink`; `log.ini [main] level, format, timestamps` | No logger without a context: `conn_id`/`txn_id`/`queue_id`/`account`, or a scope marker (`[boot]`, `[config]`, `[worker:3]`, `[supervisor]`). v3 plugins log through `packages/kernel/haraka/src/v3/logger.ts`, which takes the ids from `logScope` (AsyncLocalStorage). `log` is an `observe` hook |
 | haraka-results `transaction.results` | haraka-results stores shared by `ctx.results` (`bindResults`) and v3 plugins | Native findings and v3 results are the same entries |
-| haraka-notes | `createNotes` (`packages/kernel/core/src/runtime/notes.ts`) over the same object; typed keys via `defineNote` | Notes hold JSON only. Queued items keep notes as JSON (`jsonNotes` in `queue-default.ts`) |
+| haraka-notes | `createNotes` (`packages/kernel/haraka/src/core/runtime/notes.ts`) over the same object; typed keys via `defineNote` | Notes hold JSON only. Queued items keep notes as JSON (`jsonNotes` in `queue-default.ts`) |
 | none | metrics (`packages/kernel/haraka/src/metrics.ts`, Prometheus at `/api/v1/metrics`, fed by diagnostics channels) | Per worker; with SO_REUSEPORT a scrape sees one worker |
 
 ### Message body (DATA, message stream)
 
 | v3 | v4 | Notes |
 | --- | --- | --- |
-| `transaction.add_data:137`, `end_data:171`, haraka-message-stream (optional spool via `connection.ini [main] spool_after`) | `MessageBody` (`packages/kernel/haraka/src/smtp/body.ts`) | Chunks kept as received (dot-unstuffed, CRLF); the header block is parsed once when the blank line arrives; every `stream()` is an independent reader. Past `connection.ini spool_after` (25 MiB, as message-stream 2.x) or a full `max_message_memory`, the bytes move to an encrypted, unlinked spool file (`@haraka/core/spool`); the session pauses reading while the spool is behind; the at-DATA refusal check and `direct_local` read it through `stream()` |
+| `transaction.add_data:137`, `end_data:171`, haraka-message-stream (optional spool via `connection.ini [main] spool_after`) | `MessageBody` (`packages/kernel/haraka/src/smtp/body.ts`) | Chunks kept as received (dot-unstuffed, CRLF); the header block is parsed once when the blank line arrives; every `stream()` is an independent reader. Past `connection.ini spool_after` (25 MiB, as message-stream 2.x) or a full `max_message_memory`, the bytes move to an encrypted, unlinked spool file (`haraka/core/spool`); the session pauses reading while the spool is behind; the at-DATA refusal check and `direct_local` read it through `stream()` |
 | `transaction.header` (haraka-email-message) | `Headers` (`headers.ts`), `txn.headers` / `ctx.headers`; the v3 views are `LegacyHeader` (`legacy/compat.ts`) | One header list; edits before DATA go on top of the received block; `decoded()` for RFC 2047. `LegacyHeader` keeps v3's shapes (`get` folded with a trailing `\n`, `get_decoded` without line breaks, `add` keeping the folds it was given; `units.test.ts` compares against the v3 `Header`), and `render()` keeps the folds a message arrived with |
 | `transaction.body` (parsed MIME, `parse_body`) | `MessageBody.mime()` → lazy `MimeTree` from `@haraka/message-index` | Parsed only when a check asks for it |
 | `connection.ini [max] bytes` (25 MB), checked in `accumulate_data:1601` | `smtp.ini [main] max_message_bytes` (25 MB; v3's key when unset) → SIZE and the engine's limit | Over the limit the engine stops buffering; `max_data_exceeded` runs at the end |
@@ -316,7 +316,7 @@ Every attempt ends in terminal events that cover each recipient once (below). A 
 | `flush_queue:302` (SIGHUP, `--qunstick`) | `QueueStore.retryNow` via `POST /api/v1/queue/retry` | |
 | `list_queue:111`, `stat_queue:119` (`--qlist`, `--qstat` read the directory) | `QueueStore.list`/`stats`/`get` via `GET /api/v1/queue`, `/queue/stats`, `/queue/:id` | Paged list with filters (`class`, `domain`, `from`, `rcpt`, `state`, `older_than`); `DELETE /queue/:id`; `POST /queue/suspend` per destination (new) |
 | `send:182`, `send_email_respond:205` (DELAY) | `send_email` decide in `#run`; `#delay` | DELAY is `tempfail` with `retryAfter`: recipients untouched, one `delayed` event |
-| `get_mx:219`, `get_mx_respond:224`, `get_mx_error:273`, haraka-net-utils `get_mx` | `#route` in `runner.ts`; `resolveMx`, `resolveHost`, `sortMx` in `mx.ts`; v3 answers: `mxHosts` (`packages/kernel/legacy/src/hmail.ts`) | NXDOMAIN and Null MX bounce; every other DNS error defers, even a throwing resolver (v3 #3516). Null MX only when every record is `.`. Implicit MX. DNS goes through `dnsServiceRef` |
+| `get_mx:219`, `get_mx_respond:224`, `get_mx_error:273`, haraka-net-utils `get_mx` | `#route` in `runner.ts`; `resolveMx`, `resolveHost`, `sortMx` in `mx.ts`; v3 answers: `mxHosts` (`packages/kernel/haraka/src/v3/hmail.ts`) | NXDOMAIN and Null MX bounce; every other DNS error defers, even a throwing resolver (v3 #3516). Null MX only when every record is `.`. Implicit MX. DNS goes through `dnsServiceRef` |
 | `found_mx:290` (`resolve_mx_hosts`, `inet_prefer`) | `resolveHost`, `address_preference` | Default `prefer-ipv4`; every address of every MX is tried |
 | `try_deliver:324` (`local_mx_ok`, next MX on connect failure) | `SmtpTransport.deliver` (`transport.ts`) | Loopback/link-local MX skipped. Connection, greeting, EHLO and TLS failures move to the next address; MAIL/RCPT/DATA replies are final for the attempt. After a partly sent body the attempt defers and the next MX waits for the next attempt |
 | `try_deliver_host_on_socket:382` (580 lines: an inline client state machine) | `SmtpClient` (`packages/services/outbound/src/client.ts`) over `SmtpClientEngineImpl` (`packages/protocols/smtp/src/client-engine.ts`) | The engine is sans-IO like the server's. EHLO→HELO fallback, LHLO, STARTTLS + re-EHLO, AUTH PLAIN/LOGIN, PIPELINING groups MAIL+RCPT*+DATA when offered (v3 sent one command at a time), SIZE/8BITMIME/SMTPUTF8/DSN/REQUIRETLS only where offered, RFC 5321 §4.5.3.2 timeouts. DATA, not BDAT. Dot-stuffing turns bare CR/LF into CRLF so no relay forwards a smuggled terminator |

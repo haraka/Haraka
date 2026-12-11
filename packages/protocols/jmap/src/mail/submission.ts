@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Address, Cancellable, DomainName, MessageId, PrincipalId, QueueId, TraceId } from '@haraka/core'
+import type { Address, Cancellable, DomainName, MessageId, PrincipalId, QueueId, TraceId } from 'haraka/core'
 import { Address as EmailAddress } from '@haraka/email-address'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Destination, QueueStore } from '@haraka/queue'

@@ -1,6 +1,6 @@
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
-import type { EventBatch, EventSink } from '@haraka/core'
+import type { EventBatch, EventSink } from 'haraka/core'
 import type { S3Client } from '@haraka/blob-s3'
 
 const gzip = promisify(zlib.gzip)

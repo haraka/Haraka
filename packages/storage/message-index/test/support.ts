@@ -1,4 +1,4 @@
-import type { BlobId } from '@haraka/core'
+import type { BlobId } from 'haraka/core'
 import { indexBuilder } from '../src/builder.ts'
 import type { MessageIndex, MimeLimits } from '../src/index.ts'
 import { type BodySink, MimeParser, type Node } from '../src/parser.ts'

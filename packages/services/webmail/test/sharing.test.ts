@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { PRESETS } from '@haraka/core/rights'
+import { PRESETS } from 'haraka/core/rights'
 import { waitFor } from '@haraka/testing'
 import { JmapClient } from '../src/jmap/client.ts'
 import type { Email, GetResponse, Mailbox, SetResponse } from '../src/jmap/types.ts'

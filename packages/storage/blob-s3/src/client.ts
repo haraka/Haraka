@@ -1,5 +1,5 @@
-import type { Cancellable } from '@haraka/core'
-import { StoreError } from '@haraka/core/blob'
+import type { Cancellable } from 'haraka/core'
+import { StoreError } from 'haraka/core/blob'
 import { sha256Hex, signV4, uriEncode } from './sigv4.ts'
 
 export interface S3ClientOptions {

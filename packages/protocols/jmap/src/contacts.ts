@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { type Cancellable, hasRights } from '@haraka/core'
+import { type Cancellable, hasRights } from 'haraka/core'
 import {
   type Collection,
   type CollectionId,

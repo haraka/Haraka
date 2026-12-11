@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 as Spec } from '@standard-schema/spec'
 import type { ConfigSchema } from '@haraka/config/schema'
-import type { StandardSchemaIssue, StandardSchemaResult, StandardSchemaV1 } from '@haraka/core'
+import type { StandardSchemaIssue, StandardSchemaResult, StandardSchemaV1 } from 'haraka/core'
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 

@@ -1,6 +1,6 @@
-import type { AccountId, MailboxId, PrincipalId, Rights, TenantId } from '@haraka/core'
+import type { AccountId, MailboxId, PrincipalId, Rights, TenantId } from 'haraka/core'
 import { directoryServiceRef, saslServiceRef } from '@haraka/auth'
-import { hasAnyRight, KNOWN_RIGHTS } from '@haraka/core'
+import { hasAnyRight, KNOWN_RIGHTS } from 'haraka/core'
 import {
   type Actor,
   type MailView,

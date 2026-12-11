@@ -1,4 +1,4 @@
-import { HarakaError } from '@haraka/core'
+import { HarakaError } from 'haraka/core'
 import { type Db, SUPPRESSION_SCHEMA } from '@haraka/suppression'
 import pg from 'pg'
 

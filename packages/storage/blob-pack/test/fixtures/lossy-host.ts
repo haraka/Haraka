@@ -1,4 +1,4 @@
-import type { BlobId } from '@haraka/core'
+import type { BlobId } from 'haraka/core'
 import { type BlobStore, bytesStream } from '@haraka/store'
 import { createPackBlobStore } from '../../src/index.ts'
 

@@ -1,4 +1,4 @@
-import { definePolicyFor, type MessageBody } from '@haraka/core'
+import { definePolicyFor, type MessageBody } from 'haraka/core'
 import { type Infer, schema } from '@haraka/config/schema'
 import { junkNote } from '@haraka/queue'
 import type { SmtpHooks } from '@haraka/smtp'

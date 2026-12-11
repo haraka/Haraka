@@ -1,4 +1,4 @@
-import { PRESETS } from '@haraka/core/rights'
+import { PRESETS } from 'haraka/core/rights'
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
 import type { Principal } from '../src/directory.ts'

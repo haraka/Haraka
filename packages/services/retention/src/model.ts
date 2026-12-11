@@ -1,4 +1,4 @@
-import type { AccountId, PrincipalId, TenantId } from '@haraka/core'
+import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
 import type { SpecialUse } from '@haraka/store'
 
 export type PolicyScope =

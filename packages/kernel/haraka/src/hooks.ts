@@ -1,4 +1,4 @@
-import type { CoreHooks } from '@haraka/core'
+import type { CoreHooks } from '#core'
 import type { MimeBody, MimeNeeds } from '@haraka/message-index'
 import type { OutboundHooks } from '@haraka/queue'
 import type { SmtpHooks, SmtpNeeds } from '@haraka/smtp'

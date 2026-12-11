@@ -1,4 +1,4 @@
-import type { Cancellable, TenantId } from '@haraka/core'
+import type { Cancellable, TenantId } from 'haraka/core'
 import { type DirectoryEntry, directoryCard } from '@haraka/dav'
 import {
   type CollectionId,

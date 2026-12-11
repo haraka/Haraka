@@ -1,5 +1,5 @@
-import type { Grantee, PrincipalId, Rights } from '@haraka/core'
-import { hasRights, PRESETS } from '@haraka/core'
+import type { Grantee, PrincipalId, Rights } from 'haraka/core'
+import { hasRights, PRESETS } from 'haraka/core'
 import { GroupwareError } from '@haraka/groupware'
 import type { AclEntry, VisibleCollection } from '@haraka/store'
 import { CS, D, DavError, xmlResponse } from './http.ts'

@@ -1,5 +1,5 @@
 import { directoryServiceRef } from '@haraka/auth'
-import { type Address, clockServiceRef, type Logger, type PrincipalId, type Services } from '@haraka/core'
+import { type Address, clockServiceRef, type Logger, type PrincipalId, type Services } from 'haraka/core'
 import type { DeliverServiceOptions, SieveRunner } from '@haraka/deliver'
 import { type Destination, queueStoreRef } from '@haraka/queue'
 import { storeServiceRef } from '@haraka/store'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { AdminApi, type BanAdmin, SessionStore, SqlKeyValueStore, WebAuth } from '@haraka/auth'
-import type { AccountId, DomainName, PrincipalId, TenantId } from '@haraka/core'
+import type { AccountId, DomainName, PrincipalId, TenantId } from 'haraka/core'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
 import { CAST } from '../../../../conformance/sharing/principals.ts'
 import { memorySharingHarness, openWorld } from '../../../../conformance/sharing/world.ts'

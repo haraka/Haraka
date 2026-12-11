@@ -1,6 +1,6 @@
-import { createKernel, createLogger, type HookTable, jsonSink, ServiceRegistry, type TraceId } from '@haraka/core'
+import { createKernel, createLogger, type HookTable, jsonSink, ServiceRegistry, type TraceId } from 'haraka/core'
 import type { DeliveryReport, OutboundHooks, OutboundTransport } from '@haraka/queue'
-import { definePluginFor } from '@haraka/core'
+import { definePluginFor } from 'haraka/core'
 import {
   ConnectionPool,
   envelopeAddress,

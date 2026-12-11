@@ -1,5 +1,5 @@
-import type { Reply, Session } from '@haraka/core'
-import type { EngineAction } from '@haraka/wire'
+import type { Reply, Session } from 'haraka/core'
+import type { EngineAction } from 'haraka/wire'
 import {
   advertise,
   auth,

@@ -134,7 +134,7 @@ draft-ietf-oauth-v2-1-13, RFC 7636 (PKCE), 8414, 8707, 9207, 7591, 7009, draft-i
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/ban`; `jose`, `ldapts`; `@haraka/postgres` when
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/ban`; `jose`, `ldapts`; `@haraka/postgres` when
   installed (`backend = postgres`).
 - Used by: `haraka`, `imap`, `pop3`, `managesieve`, `jmap`, `dav`, `deliver`, `sieve`, `outbound`, `plugin-bundled`,
   `autoconfig`, `onboard`, `bundle`; `admin-ui` tests run against it.

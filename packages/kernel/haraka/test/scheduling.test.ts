@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { type DirectoryBackend, directoryServiceRef } from '@haraka/auth'
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from '#core'
 import { groupwareServiceRef, type ParsedCalendar } from '@haraka/groupware'
 import { waitFor } from '@haraka/testing'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'

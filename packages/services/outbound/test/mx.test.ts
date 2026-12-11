@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { DnsResolver } from '@haraka/core'
+import type { DnsResolver } from 'haraka/core'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { addressLiteral, isLocalAddress, isSelfAddress, resolveHost, resolveMx, sortMx } from '../src/index.ts'
 

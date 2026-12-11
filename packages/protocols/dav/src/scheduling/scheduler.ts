@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { DirectoryBackend } from '@haraka/auth'
-import { assertLineSafe, createServiceRef } from '@haraka/core'
+import { assertLineSafe, createServiceRef } from 'haraka/core'
 import { date_to_str } from '@haraka/utils'
 import type {
   AccountId,
@@ -11,7 +11,7 @@ import type {
   PrincipalId,
   TenantId,
   TraceId,
-} from '@haraka/core'
+} from 'haraka/core'
 import {
   type Collection,
   type GroupwareOrigin,

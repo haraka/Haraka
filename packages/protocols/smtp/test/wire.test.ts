@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { describe, it } from 'node:test'
-import { createLogger, type ListenerName } from '@haraka/core'
+import { createLogger, type ListenerName } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
-import { createWireDriver } from '@haraka/wire'
+import { createWireDriver } from 'haraka/wire'
 import { createServerEngine, type SmtpServerEngine, type SmtpServerEvent, type SmtpServerInput } from '../src/index.ts'
 import { ehloLines, options, r } from './support.ts'
 

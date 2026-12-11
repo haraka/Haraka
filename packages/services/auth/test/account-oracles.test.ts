@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { migrate, openSqliteDb, scramMechanism, SqlDirectory } from '@haraka/auth'
-import type { DomainName } from '@haraka/core'
+import type { DomainName } from 'haraka/core'
 import { authenticator, ctx, drive, type Fixture, fixture, scramClient, text } from './support.ts'
 
 // An unauthenticated client must not learn whether an account exists or is disabled, from the answer

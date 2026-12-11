@@ -1,5 +1,5 @@
 import net from 'node:net'
-import { addressList, inAddressList } from '@haraka/core/public-net'
+import { addressList, inAddressList } from 'haraka/core/public-net'
 import type { MxHost, TlsPolicy, TlsPolicyMode } from '@haraka/queue'
 import { mxMatches, type StsPolicy } from './mta-sts.ts'
 

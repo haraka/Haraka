@@ -1,4 +1,4 @@
-import { type MailboxId, SUPPORTED_RIGHTS } from '@haraka/core'
+import { type MailboxId, SUPPORTED_RIGHTS } from 'haraka/core'
 import type { MailboxInfo, SpecialUse } from '@haraka/store'
 import { uidSet } from '@haraka/store'
 import { type Args, isObject, optBool, optObject, str } from '../args.ts'

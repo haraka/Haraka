@@ -462,21 +462,9 @@
       "scope": "suite"
     },
     {
-      "name": "@haraka/core",
-      "path": "packages/kernel/core",
-      "description": "Hook kernel, plugin and check definitions, decisions, policy, scopes, session and transaction context",
-      "scope": "mta"
-    },
-    {
       "name": "haraka",
       "path": "packages/kernel/haraka",
       "description": "CLI daemon and createServer() library entry",
-      "scope": "mta"
-    },
-    {
-      "name": "@haraka/legacy",
-      "path": "packages/kernel/legacy",
-      "description": "Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction",
       "scope": "mta"
     },
     {
@@ -549,12 +537,6 @@
       "name": "@haraka/smtp",
       "path": "packages/protocols/smtp",
       "description": "Sans-IO SMTP/LMTP engine (server and client)",
-      "scope": "mta"
-    },
-    {
-      "name": "@haraka/wire",
-      "path": "packages/protocols/wire",
-      "description": "Binds sans-IO protocol engines to sockets: TLS, PROXY, backpressure, timeouts, log context",
       "scope": "mta"
     },
     {

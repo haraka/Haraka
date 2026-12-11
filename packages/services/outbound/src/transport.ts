@@ -1,4 +1,4 @@
-import type { Cancellable, DnsResolver, EsmtpParams, Logger, Reply, TlsaRecord } from '@haraka/core'
+import type { Cancellable, DnsResolver, EsmtpParams, Logger, Reply, TlsaRecord } from 'haraka/core'
 import type {
   DeliveryReport,
   MxHost,
@@ -11,7 +11,7 @@ import type {
   TlsPolicy,
 } from '@haraka/queue'
 import { mailParams, planTls, rcptParams, recipientDsn, type TlsStep, type Unsendable } from '@haraka/smtp'
-import type { TlsOptions } from '@haraka/wire'
+import type { TlsOptions } from 'haraka/wire'
 import { isUtf8 } from './address.ts'
 import { daneLookup, matchTlsa, usable } from './dane.ts'
 import { type ClientTimeouts, localReply, SmtpClient, SmtpFailure } from './client.ts'

@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { AuthResult, MechanismName, SaslContext, SaslExchange, SaslMechanism, SaslService } from '../sasl.ts'
 import type { Authenticator } from './authenticator.ts'
 import { failure } from './exchange.ts'

@@ -1,6 +1,6 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { retryBusy } from '@haraka/core'
+import { retryBusy } from 'haraka/core'
 
 const BUSY_TIMEOUT_MS = 10_000
 const SQLITE_BUSY = 5

@@ -1,4 +1,4 @@
-import type { LogContext, LogFields, Logger, LogLevel } from '@haraka/core'
+import type { LogContext, LogFields, Logger, LogLevel } from 'haraka/core'
 
 const LEVELS: readonly LogLevel[] = [
   'data',

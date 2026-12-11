@@ -9,7 +9,7 @@ POP3, JMAP, DAV, webmail, admin UI) is [haraka-suite](../suite/README.md), which
 
 - `createServer(options)`: loads config (a directory with watching, or plain objects in library mode), `log.ini`, the
   service registry (injected services, metrics, DNS, clock, the queue store), plugins (native by value or by name,
-  v3 plain and npm plugins through `@haraka/legacy`), native `setup()`, the kernel over `HarakaHooks`,
+  v3 plain and npm plugins through `haraka/v3`), native `setup()`, the kernel over `HarakaHooks`,
   `init_master`/`init_child`, then the services listed in `config/services`, in order. A plugin's config is its
   definition's file through its schema plus the ini's `[policy]` rules (`pluginConfig` in `src/plugin-config.ts`);
   `followConfig` keeps a kernel binding on the file's latest snapshot.
@@ -26,7 +26,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   plugins (imported only when `config/plugins` names them), CLI subcommands and a step the supervisor runs before its
   workers. haraka imports no extension; its `haraka` bin (`src/bin.ts`) hands over to haraka-suite's CLI when Node
   resolves `haraka-suite` from it: in a project that has it, and globally when haraka-suite is installed beside it.
-- SMTP session over `@haraka/smtp`, `@haraka/wire` and the kernel: connect_init → lookup_rdns (a name that is not a host name is `Unknown`) → connect → banner,
+- SMTP session over `@haraka/smtp`, `haraka/wire` and the kernel: connect_init → lookup_rdns (a name that is not a host name is `Unknown`) → connect → banner,
   HELO/EHLO (on ports 587 and 465 a name that is not a host name or address becomes the client's address literal,
   as v3 #3724) and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, data_post, `queue`/`queue_outbound` (default: enqueue
   local recipients as class `local`, others as `remote`), queue_ok, RSET, NOOP, VRFY, QUIT, `unrecognized_command`,
@@ -55,7 +55,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   relaying, SPF pass or aligned DKIM pass) goes into the transaction notes; for an unverified sender `NOTIFY=SUCCESS`
   is removed and `RET=FULL` becomes `HDRS`. A bounce to an SRS address made for an unverified sender is refused (550
   5.7.1) unless `outbound.ini [dsn] unverified = send`.
-- Submission sender check (`@haraka/core/submission` `checkSubmission`, the rule JMAP uses): on listeners with
+- Submission sender check (`haraka/core/submission` `checkSubmission`, the rule JMAP uses): on listeners with
   `sender_check`, an authenticated session's MAIL FROM, From and Sender must be its own addresses or those of accounts
   it holds a send right for (550 5.7.1, the send rights through `sendRightsRef`, which haraka-suite's store provides);
   sending on behalf adds `Sender:` naming the user when absent.
@@ -80,7 +80,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   the number of items it matched.
 - Supervisor for `nodes` > 0: SO_REUSEPORT workers on Linux, cluster round-robin elsewhere, restart with backoff,
   SIGTERM drain, SIGHUP reload (held for a starting worker until it reports ready), SIGUSR2 rolling restart. Every TCP
-  listener (the protocol listeners and the shared HTTP listener) binds through `@haraka/wire` `listenTcp`, so each
+  listener (the protocol listeners and the shared HTTP listener) binds through `haraka/wire` `listenTcp`, so each
   worker binds every port. An extension's `beforeWorkers` step runs in the supervisor (haraka-suite: the shared store
   processes). Each worker's FS queue is a partition: it leases and watches
   only the items whose id hashes to it (`@haraka/queue` `partition`). A `QUEUE_HINT` a worker sends (`hintQueue`) goes
@@ -104,7 +104,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   `explain`, `drain`, `close`). Options: `config`, `plugins`, `external`, `services`, `env`, `log`, `queue`,
   `extensions`, `signal` (haraka-suite's `createServer` adds `store`).
 - Plugin authoring: `definePlugin`, `defineCheck`, `definePolicy` bound to `HarakaHooks`/`HarakaNeeds` (config as a
-  bare shape or any Standard Schema), `schema`, and everything from `@haraka/core` re-exported. A plugin file in the install's
+  bare shape or any Standard Schema), `schema`, and everything from `haraka/core` re-exported. A plugin file in the install's
   `plugins/` imports them from `haraka`; without a `haraka` of its own in `node_modules` (a global install) that import
   resolves to the running server's package.
 - Service contract (`service.ts`): `ServiceFactory`, `ServiceContext`, `HarakaService`, `TcpMount`, `ListenSpec`,
@@ -145,7 +145,7 @@ The server (`-c <dir>` alone) keeps `console.log` on stdout, as v3 did.
 | File                         | Keys (defaults)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `config/services`            | service list in start order; default `smtp` and `outbound` (v3's pair; library mode: `smtp`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `config/plugins`             | plugin list with scopes (see `@haraka/core`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `config/plugins`             | plugin list with scopes (see `haraka/core`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `config/me`                  | server name; default the host name                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `smtp.ini [main]`            | `nodes` (`0`; N or `cpus`), `drain_timeout` (30s), `max_message_bytes` (25MB), `max_message_memory` (512MB: in-memory bodies of all SMTP sessions of a process; past it a body moves to its spool file, or with spooling off gets 452 4.3.1), `max_received` (100), `max_recipients` (1000 per transaction, then 452 4.5.3; 0 no limit), `banner`, `host_list`, `plugin_timeout` (30s; the deadline of plugins without their own `timeout_ms=` or v3 `<name>.timeout`; v3's `config/plugin_timeout` when unset), `bare_lf` (`reject`; `normalise`), `max_errors` (10), `early_talker_delay` (0ms), `idle_timeout` (5m), `explain_keep` (10000); each read from its v3 key when unset (v3-to-v4.md, Config mapping); v3's `listen`, `port`, `listen_host`, `smtps_port` when no listener section exists (ports 587 and 465 get `auth = required`, as v3 required it there; no `sender_check`)                                                                                                                                                                                                                                                                                                                                 |
 | `smtp.ini [listener:<name>]` | `host` (`0.0.0.0`; a comma-separated list binds each address on one port), `port`, `tls` (`starttls`; `none`, `implicit`), `auth` (`optional`; `none`, `required`: MAIL needs AUTH, or relaying granted by a plugin, RFC 6409 §4.3), `sender_check` (unset: on when `auth = required`), `proxy` (false), `proxy_trusted`, `max_connections` (2000; 0 no cap), `max_connections_per_ip` (100, IPv6 by /64; 0 no cap; over it: 421); default one `smtp` listener on 25                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -184,8 +184,8 @@ HTTP listener.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config`, `wire`, `smtp`, `queue`, `message-index` (the MIME parser), `sasl`,
-  `outbound`, `ban`, `legacy`, `mailauth`, `rspamd`, `clamav`, `external`, `plugin-bundled`, `queue-sqlite` with
+- Depends on: `@haraka/config`, `smtp`, `queue`, `message-index` (the MIME parser), `sasl`,
+  `outbound`, `ban`, `mailauth`, `rspamd`, `clamav`, `external`, `plugin-bundled`, `queue-sqlite` with
   `blob-s3` (loaded only for `queue.ini store = sqlite`), `shaping-cluster` (loaded only for `outbound.ini [shaping]
   backend = redis`); `@haraka/postgres` when installed (an optional peer, loaded only for a Postgres store or backend);
   the 2.x line of v3's libraries: `@haraka/constants`, `@haraka/net-utils`,
@@ -213,3 +213,273 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 - A plain v3 plugin's `server` global is one object per process.
 
 Details: [v3-to-v4.md](v3-to-v4.md) (upgrading from v3), [internals-v3-to-v4.md](internals-v3-to-v4.md) (v3 code → v4 code).
+
+## Core: kernel, definitions and contexts (`haraka/core`)
+
+The hook kernel and the shared types of Haraka v4. It has no dependencies and runs inside every process that runs
+plugins: the server process (SMTP, IMAP, the other protocols) and any embedder of `createServer()`.
+
+### What it does
+
+- Runs hook chains (`createKernel`) over a composed hook map in six kinds: `decide`, `provide`, `transform`, `check`
+  (parallel inside a decide phase, findings mapped to decisions by policy), `lifecycle` and `observe`.
+- Flattens chains per scope (server → listener → tenant → sender → domain → account): listener chains at boot, other
+  scopes on first use, shared by scope key.
+- Stays synchronous until a handler returns a promise; one deadline timer per phase (default 30 s), re-armed for a
+  plugin with its own `timeout_ms`, which is that plugin's deadline even past the phase's.
+- Applies `on_error` (binding > definition > default `tempfail`): a throw, rejection, timeout or invalid return becomes
+  451 4.3.0 (421 4.3.0 and a disconnect where the hook closes), logged at crit, counted in `plugin_errors_total`, and
+  published on the `haraka:plugin:error` diagnostics channel. `continue` logs and moves on.
+- Records `decidedBy` (plugin, hook, kind, scope, reason, rule, findings) on every decision.
+- Publishes `haraka:hook` timings, `haraka:decision`, `haraka:plugin:error` and, for checks, `haraka:check` (the findings,
+  or why the check was skipped); `DiagnosticChannels` types the messages and `publishDiagnostic(name, message)` is the
+  publisher every package shares (docs/METRICS.md).
+- Resolves check `needs` from the session and transaction (`remote.ip`, `helo`, `tls`, `auth`, `envelope.mailFrom`,
+  `envelope.rcpts`, `headers`, `body`); a missing need skips the check.
+- Runs the deny chain once per refusal (SMTP `deny`); an `accept` from it resumes the chain.
+- Aborts `ctx.signal` on handler timeout, phase end, disconnect (`kernel.abort(session)`) and drain.
+- Parses `config/plugins` (v3 lines plus `[listener:]`, `[tenant:]`, `[sender:]`, `[domain:]`, `[account:]` sections,
+  inline `on_error` and `timeout_ms`) and resolves each entry to a native definition or a v3 plugin.
+- Provides the runtime pieces every process shares: the logger (text, JSON and logfmt sinks; every line carries its
+  connection/transaction ID or a scope marker), typed notes, the haraka-results store and the service registry.
+
+### Public API
+
+- `createKernel(options)`, `Kernel`, `HookTable`, `coreNeeds`, `defaultCrashReply`, `HookContext`,
+  `serverContext`/`sessionContext`/`transactionContext`, `resolveScope`, `compileRule`.
+- Decisions: `accept`, `reject`, `tempfail`, `disconnect`, `discard`, `quarantine`, `cont`, `reply`, `isDecision`;
+  types `Decision`, `DecidedBy`, `RecordedDecision`.
+- Definitions: `definePluginFor<H>()`, `defineCheckFor<H, Needs>()`, `definePolicyFor<H>()`. Plugin authors use the
+  bound `definePlugin`/`defineCheck`/`definePolicy` from `haraka`.
+- Hook map types: `CoreHooks` (`init_*`, `log`), `DecideSpec`, `ProvideSpec`, `TransformSpec`, `LifecycleSpec`,
+  `ObserveSpec`, `ContextKind`.
+- Session model types: `Session`, `Transaction`, `Envelope`, `MessageBody`, `ChangeLogEntry`, and the branded IDs
+  (`SessionId`, `TransactionId`, `AccountId`, `MailboxId`, `BlobId`, ...).
+- Services: `createServiceRef`, `createExtensionPoint`, `provideExtensionPoint`, `ServiceRegistry`, and the refs
+  `dnsServiceRef`, `kvServiceRef`, `pubsubServiceRef`, `metricsServiceRef`, `rateLimiterServiceRef`,
+  `clockServiceRef`, `certStoresExtensionPoint`.
+- Delivery event export: `DeliveryEvent` (the versioned event schema), `EventBatch` and `EventSink`, the contract a
+  sink of `@haraka/bulk-events` implements (a third-party Kafka or ClickHouse sink needs only this package);
+  `BOUNCE_CATEGORIES`. Also exported alone as `haraka/core/events` for browser bundles (the admin UI).
+- Plugin loading: `parsePluginsFile`, `resolvePlugin`, `loadPlugins`.
+- Runtime: `createLogger`, `createScopedLogger`, `logScope`, `textSink`, `jsonSink`, `logfmtSink`, `createNotes`,
+  `defineNote`, `bindResults` (a store with the calling plugin bound; the store is haraka-results, `createResultStore` in
+  `@haraka/testing` for tests).
+- Errors: `HarakaError`, `AbortError`, `PluginError`, `DEFAULT_ON_ERROR`. `instanceof HarakaError` is also true for
+  any Error with a string `code` and a boolean `temporary` (`@haraka/config/schema`'s
+  `ConfigError`).
+- `retryBusy(fn)`: SQLite setup (the WAL switch, the schema) retried on SQLITE_BUSY, which SQLite returns at once
+  when several processes open one new file together.
+- Line safety (`line-safe.ts`): `hasControl`, `assertLineSafe` (untrusted text in a line protocol) and
+  `assertHeaderField` (a header field stays one field: folding only); both throw `UNSAFE_VALUE`.
+- `publicBase(request, publicUrl?, ownHost?)`: the base of a response's absolute URLs, the request's own origin on one
+  of the server's names (`OwnHost`, `ServiceContext.ownHost`), else `publicUrl`.
+- Outbound requests to URLs others chose (`haraka/core/public-net`): `publicFetch` (http(s) to public addresses only,
+  checked on the address the socket connects to, so DNS rebinding cannot pass; redirects returned, never followed),
+  `publicAgent` (keep-alive connections for repeated requests to one origin, each checked as it opens), `publicLookup`, `publicOnly`, `isPublicAddress` (IANA special-purpose blocks, embedded IPv4 included) and
+  `addressList` (CIDRs an operator opens); refusals throw `NON_PUBLIC_ADDRESS`. The one CIDR list and IPv4-mapped
+  helpers of v4: `addressList` → node:net `BlockList`, `inAddressList(list, ip)`, `unmapIpv4`.
+- The encrypted body spool (`haraka/core/spool`): `Spool` (a body on an unlinked file sealed with
+  AES-256-GCM per 64 KiB frame; `write`, `read`/`stream`, `end`, `close`, `backlog`, `drained`, `error`),
+  `SpoolPause` (stops a connection's reader while more than `SPOOL_WINDOW` bytes wait for the disk),
+  `openSpoolBytes` (the `haraka_spool_bytes` gauge) and the `spoolFiles.open` seam. The SMTP session and LMTP-in
+  spill to it; deliver copies a body it cannot re-read to it.
+- The blob store contract (`haraka/core/blob`): `BlobStore`, `BlobWriter`, `BlobWriteResult`, `bytesStream`, and
+  `StoreError`/`StoreErrorCode`, which blob drivers throw. `@haraka/store` re-exports them; here so that
+  `@haraka/blob-fs`, `@haraka/blob-s3` and the queue stores need no suite package.
+- External plugin types: MTA Hooks request, response, registration and discovery objects, `MilterSpec`,
+  `PolicyDelegationSpec`, `HARAKA_EXT` (`com.harakamail`).
+- Sharing rights (`rights.ts`, docs/reference/sharing.md §1): `Right`, `Rights`, `ShareKind`, `Grantee`,
+  `SUPPORTED_RIGHTS`, `KNOWN_RIGHTS`, `PRESETS`, `parseRights`, `changeRights`, `normalizeRights`, `imapRights`,
+  `effectiveRights`, `checkGrant`, `JMAP_RIGHTS`, `toJmapRights`, `fromJmapRights`. Also exported alone as
+  `haraka/core/rights` for browser bundles (the admin UI, the webmail): it imports no Node built-ins.
+
+### Configuration
+
+None of its own. The kernel's input is `config/plugins`, read by `parsePluginsFile`. Config files are
+`@haraka/config/schema`'s.
+
+### Standards
+
+- Enhanced status codes (RFC 3463) on every reject and tempfail decision.
+- draft-degennaro-mta-hooks-02 object model (types only; the client is in `@haraka/external`).
+- Standard Schema v1: `StandardSchemaV1` and its members under flat names (`StandardSchemaIssue`,
+  `StandardSchemaResult`, `StandardSchemaProps`, `InferInput`, `InferOutput`), from `@standard-schema/spec`.
+
+### Depends on / used by
+
+- Depends on: no workspace package; `@standard-schema/spec` (types only).
+- Used by: every other package.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/core/**/*.test.ts'
+node bench/kernel/kernel.bench.ts   # per-hook overhead against the 05 §8.3 budgets
+```
+
+The kernel, hooks, decisions and error policy are on the 100% coverage list.
+
+### Limits and gaps
+
+- Observe hooks run in a microtask; the protocol calls `observe` after it writes the reply.
+- Core defines the service refs only. `haraka` provides DNS, metrics and the clock; KV, pub/sub and the rate limiter
+  have no built-in implementation and must be injected (`createServer({ services })`).
+
+## Wire: protocol engines on sockets (`haraka/wire`)
+
+The socket driver for Haraka v4's sans-IO protocol engines. Every TCP protocol (SMTP, LMTP, IMAP, POP3, ManageSieve)
+and the outbound SMTP client run their engine through it in the server process.
+
+### What it does
+
+- Defines the engine contract: `push(bytes)`, `submit(input)` and `transport(event)` each return `EngineAction`s;
+  an engine never touches a socket, timer or clock.
+- Listens (`listen`) and dials (`connect`), then binds one engine to each socket.
+- TLS modes `none`, `starttls` and `implicit`; STARTTLS upgrades after the queued writes flush. Certificates come from
+  a `CertStore` by SNI; min version, ciphers, client certificates, ALPN and a handshake timeout are options.
+- PROXY protocol v1 and v2, accepted only from trusted CIDRs, with a header timeout.
+- Connection caps (`DriverOptions.connections`): per listener, counting connections still in PROXY or TLS setup, and
+  per client address after PROXY (IPv6 by /64, `addressKey`), checked before the TLS handshake. Over a cap the
+  handler's `refuse()` bytes (SMTP 421, IMAP/ManageSieve BYE, POP3 -ERR) are written in plaintext and the socket
+  closed; implicit TLS listeners close without a reply.
+- COMPRESS=DEFLATE stream swap with a sync flush at the end of each turn, bounded by a sliding-window decompression
+  ratio guard (`BackpressureOptions.maxInflateRatio`, default 100:1 once `inflateMinBytes` = 1 MiB has inflated).
+- Backpressure: pauses reading above the engine's unparsed-byte high-water mark or the write queue's; streams
+  `write-stream` sources (IMAP `BODY[]` from the blob store) behind earlier writes.
+- Corks the writes of one turn into one write; sets TCP_NODELAY only then.
+- Timers the engine arms by name (`idle`, `pre-auth`, `data`, `literal`, ...), and a write-stall timeout that closes a
+  peer that stops reading.
+- Gives each connection a session ID (v3's upper-case UUID), a logger bound to `conn_id`, and an `AbortSignal` that
+  fires on disconnect, drain or shutdown.
+- Optional protocol byte logging at level `protocol`.
+- Exposes TLS details to sessions, including the RFC 9266 `tls-exporter` channel binding for SCRAM-PLUS.
+- Diagnostics for the metrics (docs/METRICS.md): `haraka:tls:handshake` (version and key-exchange group) and
+  `haraka:tls:handshake:failed`, `haraka:listener:refused` (a listener cap), `haraka:connection:pause` (backpressure).
+
+### Public API
+
+- `createWireDriver(options?)` → `WireDriver` (`listen(spec, log)`, `connect(target, handler, log, signal?)`).
+- Types: `Engine`, `EngineAction`, `TransportEvent`, `TimerName`, `ConnectionInfo`, `DriverOptions` (`TlsOptions`,
+  `ProxyOptions`, `TimeoutOptions`, `BackpressureOptions`), `DriverConnection`, `ProtocolHandler`, `ListenerSpec`,
+  `RunningListener` (`drain(deadlineMs)`), `ConnectTarget`.
+- `parseProxy(bytes, versions)`, `readProxyHeader`, `PROXY_V1_MAX`.
+- Helpers: `upgrade` (TLS on an open socket), `tlsInfo`, `peerChain`, `offersPqKeyExchange` (OpenSSL has ML-KEM), `ocspListener` (a tls.Server `OCSPRequest` listener over `TlsOptions.ocsp`), `cidrMatcher`, `normaliseIp`, `addressKey`, `listenOptions`,
+  `ContextCache`, `SocketConnection`.
+- `listenTcp(server, { host, port }, { reusePort?, backlog? })`: binds any `net.Server` (also `http`/`https`) and
+  resolves with its port. Every TCP listener of the server binds here: `reusePort` defaults to `workerReusePort()`
+  (`HARAKA_REUSEPORT=1`, which the supervisor sets in Linux workers), so each worker binds every port with
+  SO_REUSEPORT; macOS has none, and there node:cluster shares the sockets.
+
+### Configuration
+
+None of its own. Callers fill `DriverOptions` from their listener config (`smtp.ini`, `imap.ini`, ... and `tls.ini`).
+
+### Standards
+
+- RFC 8314 implicit TLS; STARTTLS as the protocols define it.
+- RFC 4978 COMPRESS=DEFLATE (the stream half).
+- RFC 9266 `tls-exporter` channel binding.
+- RFC 6125 / RFC 6066 §3: certificate name checks and SNI on outbound connections.
+- PROXY protocol v1 and v2 (HAProxy specification).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`.
+- Used by: `haraka`, `smtp`, `imap`, `pop3`, `managesieve`, `outbound`, `deliver`.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/wire/**/*.test.ts'
+```
+
+### Limits and gaps
+
+- A `write-stream` to a peer that stops reading has no write-stall timer; only the idle timeout bounds it.
+- `connect()` uses fixed settings: idle 300 s, write stall 60 s, 1 MiB read and write high-water marks, no client
+  certificate.
+- `readHighWaterMark` must exceed the longest line an engine may hold (12288 octets for SMTP AUTH), or a partial line
+  stalls.
+- The driver logs outgoing protocol lines (`S:`) only; sessions log incoming commands from engine events.
+
+## v3 plugins: legacy runner and compat API (`haraka/v3`)
+
+Runs Haraka v3 plugins unchanged on v4: the v3 hook runner, the compat `Connection`/`Transaction`/`Plugin` objects,
+the v3 logger and the bridge that makes a v3 plugin a kernel plugin. The server process loads v3 plugins through it
+whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plugins as files.
+
+### What it does
+
+- `HookRunner`: a port of v3's `plugins.js` hook loop: v3 return codes and `next()` arguments (including extra args),
+  HOOK_NEXT, the `deny` detour, per-plugin `on_error` (default tempfail; `log` crashes stay CONT) and `<name>.timeout`.
+- Bridge: `legacyDefinition` turns a v3 plugin into a kernel definition, interleaved with native plugins in
+  `config/plugins` order; `legacyDecision` maps `{retval, msg}` to a decision with v3's default codes (DENY 550, 554 at
+  connect and data; DENYSOFT 450, 451 from DATA on).
+- Compat surfaces: `Connection` and `Transaction` with v3's fields, `notes`, `results`, `message_stream` (including
+  `unpipe`), v3 address shapes (`LegacyAddress`), and an `outbound` shim whose `send_email` reaches the v4 queue
+  (`send_trans_email` keeps the transaction notes). `haraka-email-message` loads with the first transaction, so a
+  process that handles no message (the CLI's help, version and queue flags) prints nothing of its own.
+- `HMailItem`: v3's hmail for outbound hooks over one delivery attempt (`todo.domain`, `mail_from`, `rcpt_to`,
+  haraka-notes `notes`, `queue_time`, `uuid`; `num_failures`, `filename`; `path` is null), with the v3 params of
+  `deferred`, `bounce` and `delivered`, and `mxHosts` for `get_mx` answers (through haraka-net-utils `HarakaMx`).
+- Plugin loader: plain v3 files and npm packages (`require`), subdirectory and scoped names, `this.config` and a plain
+  plugin's `require('haraka-config')` from this package's `@haraka/config` 2, also when the install has its own
+  `haraka-config` 1.x. A plain plugin that requires another v3 core library by its v3 name (`haraka-net-utils`,
+  `haraka-utils`, …) and finds none of its own gets the 2.x `@haraka/*` module with v3's signatures (`v3Module`,
+  `src/v3-modules.ts`): config `getDir(name, opts, cb)`, net-utils `get_mx`/`get_ips_by_host`/`get_public_ip` callbacks
+  and an assignable `config`, message-stream `add_line_end(cb)`/`get_data(cb)`, utils `FsyncWriteStream.close(cb)`.
+- Search order for a `config/plugins` name (v3's): `plugins/<name>.js`, the package `haraka-plugin-<name>`, a package
+  directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3.4.2's
+  bundled plugins, unmodified, without `auth/auth_vpopmaild`: plugins/README.md). Packages, and the bases `inherits()`
+  names, resolve as Node does from the install root (its `node_modules`, those above it, `NODE_PATH`). A native plugin
+  of the same name in `@haraka/plugin-bundled` or the server's built-ins takes precedence; an install's own file or
+  package directory wins over both.
+- Renamed v3 names (`renameV3Plugins`): old `config/plugins` entries load under their current plugin (`dnsbl` →
+  `dns-list`, `rcpt_to.access` → `access`, ...); `dkim_sign` keeps its name as a native v4 plugin.
+- v3 logger with `[conn_id]`/`[txn_id]` from the current scope (`[boot]` outside a session), in text, JSON and logfmt.
+
+### Public API
+
+- `HookRunner`, `LegacyResult` and the runner types.
+- `legacyDefinition`, `bindCompat`, `legacyDecision`, `connectionContext`, `runPhase`.
+- `Connection`, `createConnection`, `projectConfig`, `Transaction`, `createTransaction`.
+- `Plugin`, `loadAndCompile`, `registry`, `newGlobals`, `bundledPluginsDir`.
+- `logger`, `pluginConsole`, `LegacyAddress`, `detectShape`, `toShape`, `outbound`.
+- `HMailItem`, `hmailFor`, `mxHosts`, `deferredParams`, `bounceParams`, `deliveredParams`.
+- `renameV3Plugins`, `v3Renamed`.
+
+### Configuration
+
+None of its own. v3 plugins read their own files (`config/<plugin>.ini`, ...) through `this.config`, as in v3.
+
+### Standards
+
+Haraka v3.4.2 plugin API and hook semantics ([Plugins.md](https://github.com/haraka/Haraka/blob/v3.4.2/docs/Plugins.md)).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/smtp`, `@haraka/queue`, `@haraka/email-address`, and the 2.x line of the v3
+  libraries: `@haraka/config`, `@haraka/constants`, `@haraka/dsn`, `@haraka/email-message`, `@haraka/message-stream`,
+  `@haraka/net-utils`, `@haraka/notes`, `@haraka/results`, `@haraka/tld`, `@haraka/utils`.
+- Used by: `haraka` (v3 plugin loading, the v3 CLI), `testing` (the `haraka-test-fixtures` drop-in).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/v3/**/*.test.ts'
+```
+
+`runner.diff.test.ts` runs differential scenarios against v3's own `plugins.js` (`test/v3/`); `parity.test.ts` loads
+the bundled v3 plugins through `createServer`. The v3.4.2-vs-v4 run of npm plugins is `test/parity/npm-plugins.ts`. The runner is
+on the 100% coverage list.
+
+### Limits and gaps
+
+- Not ported by design: `queue/smtp_bridge` (needs the client's password), vpopmaild's `sysadmin` CRAM-MD5,
+  INTERNALCMD.
+- Not built: LMTP to a unix socket (`lmtp.ini path=`), `haraka -t` and `-p`, `server.http.app` (express) for v3
+  plugins, `hmail.path`, hooks registered after `register()` returns.
+- v4 behaviour changes for v3 operators: [packages/kernel/haraka/v3-to-v4.md](v3-to-v4.md).
+
+Details: [docs/reference/v3-plugin-parity.md](../../../docs/reference/v3-plugin-parity.md).

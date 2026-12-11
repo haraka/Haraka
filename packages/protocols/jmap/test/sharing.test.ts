@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { PrincipalId } from '@haraka/core'
+import type { PrincipalId } from 'haraka/core'
 import { ANYONE_PRINCIPAL_ID, granteeOfJmapId, jmapPrincipalId, principalType } from '../src/sharing.ts'
 
 describe('JMAP principal ids', () => {

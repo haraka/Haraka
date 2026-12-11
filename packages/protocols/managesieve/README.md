@@ -52,7 +52,7 @@ RFC 5804 (ManageSieve), RFC 4422 (SASL), RFC 5228 for script checks through `@ha
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/wire`, `@haraka/sieve`, `@haraka/store`, `@haraka/auth`,
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/wire`, `@haraka/sieve`, `@haraka/store`, `@haraka/auth`,
   `haraka` (service types).
 - Used by: loaded by `haraka` through `config/services`.
 

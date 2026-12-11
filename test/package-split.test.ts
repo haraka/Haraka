@@ -94,11 +94,17 @@ function closure(pkgs: Map<string, Pkg>, from: string): Set<string> {
 const STATIC = /^\s*(?:import|export)\s+(?:type\s+)?(?:[\w*{}\s,]+?\s+from\s+)?['"]([^'"]+)['"]/gm
 const DYNAMIC = /\bimport\(\s*['"]([^'"]+)['"]\s*\)/g
 
-/** The package each import specifier of `file` names; relative paths and Node built-ins are left out. */
+/** The package each import specifier of `file` names; relative paths, `#` imports and Node built-ins are left out. */
 export function importedPackages(source: string): string[] {
   const specs = [...source.matchAll(STATIC), ...source.matchAll(DYNAMIC)].map((m) => m[1] as string)
   return specs
-    .filter((s) => !s.startsWith('.') && !s.startsWith('node:') && !builtinModules.includes(s.split('/')[0] as string))
+    .filter(
+      (s) =>
+        !s.startsWith('.') &&
+        !s.startsWith('#') &&
+        !s.startsWith('node:') &&
+        !builtinModules.includes(s.split('/')[0] as string),
+    )
     .map((s) => (s.startsWith('@') ? s.split('/').slice(0, 2).join('/') : (s.split('/')[0] as string)))
 }
 
@@ -195,7 +201,7 @@ describe('the haraka / haraka-suite split', () => {
     assert.deepEqual([...new Set(undeclared)], [])
   })
 
-  it('reads static, re-exported, type-only and dynamic imports', () => {
+  it('reads static, re-exported, type-only and dynamic imports, not package-internal ones', () => {
     const source = [
       "import { a } from '@haraka/store'",
       'import type {',
@@ -207,6 +213,7 @@ describe('the haraka / haraka-suite split', () => {
       "import fs from 'node:fs'",
       "import path from 'path'",
       "import { x } from './local.ts'",
+      "import { k } from '#core'",
     ].join('\n')
     assert.deepEqual(importedPackages(source).sort(), [
       '@haraka/auth',

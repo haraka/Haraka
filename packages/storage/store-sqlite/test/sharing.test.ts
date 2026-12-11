@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { GroupwareError } from '@haraka/groupware'
 import { StoreError } from '@haraka/store'
 import fs from 'node:fs'

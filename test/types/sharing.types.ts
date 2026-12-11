@@ -1,6 +1,6 @@
 // Sharing: the contract fits the RFC shapes and the existing services, and refuses bad shapes.
 import type { Principal } from '@haraka/auth'
-import type { AccountId, JmapRights, PrincipalId, Right } from '@haraka/core'
+import type { AccountId, JmapRights, PrincipalId, Right } from 'haraka/core'
 import type { CalendarRights, GroupwareStore } from '@haraka/groupware'
 import type { AddressBookRights, MailboxRights, PrincipalObject, ShareNotificationObject } from '@haraka/jmap'
 import type {

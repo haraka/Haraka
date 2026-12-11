@@ -25,9 +25,9 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/core": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*"
+    "@haraka/store": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*"

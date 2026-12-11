@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Gauge } from '@haraka/core'
+import type { Gauge } from 'haraka/core'
 import { type CheckStatus, DnsMonitor, type DoctorReport } from '../src/index.ts'
 
 const HOUR = 3_600_000

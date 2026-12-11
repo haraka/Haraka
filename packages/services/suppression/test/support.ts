@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { clockServiceRef, type LogRecord, type SuppressionList, suppressionListRef } from '@haraka/core'
+import { clockServiceRef, type LogRecord, type SuppressionList, suppressionListRef } from 'haraka/core'
 import { createServer, type Server } from 'haraka'
 
 export const fixture = (name: string) =>

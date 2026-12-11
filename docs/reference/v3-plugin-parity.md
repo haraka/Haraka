@@ -6,11 +6,11 @@ What a v3.4.2 operator gets in v4, feature by feature. Each row says one of:
 - **native**: v4 has its own implementation (named), under the v3 name where config/plugins lists one.
 - **missing**: not in v4 yet.
 
-v4 ships the v3.4.2 bundled plugins unmodified (`packages/kernel/legacy/plugins`), so an unchanged config/plugins finds them.
+v4 ships the v3.4.2 bundled plugins unmodified (`packages/kernel/haraka/plugins`), so an unchanged config/plugins finds them.
 Native ports under the same names take precedence over the shipped files; a file in the install's own `plugins/` takes
 precedence over both. Upgrade notes: [the guide](../../packages/kernel/haraka/v3-to-v4.md).
 
-Tests: `packages/kernel/legacy/test/parity.test.ts` (bundled plugins, TCP sessions against `createServer` with an install root
+Tests: `packages/kernel/haraka/test/v3/parity.test.ts` (bundled plugins, TCP sessions against `createServer` with an install root
 in the OS temp dir), `plugins/plugin-bundled/test/*.test.ts` (native ports, also through `createServer`), `test/parity/npm-plugins.ts`
 (npm plugins, v3 against v4).
 

@@ -48,19 +48,19 @@
     "why": "ListObjectsV2 responses from the configured S3 endpoint (a trusted backend, at most 1000 keys per page)."
   },
   {
-    "file": "packages/kernel/core/src/loader/native.ts",
+    "file": "packages/kernel/haraka/src/core/loader/native.ts",
     "source": "^\\s*export\\s+default\\b",
     "flags": "m",
     "why": "Source of an installed plugin (trusted code)."
   },
   {
-    "file": "packages/kernel/core/src/loader/plugins-file.ts",
+    "file": "packages/kernel/haraka/src/core/loader/plugins-file.ts",
     "source": "[#;].*$",
     "flags": "",
     "why": "Lines of the operator-written config/plugins file."
   },
   {
-    "file": "packages/kernel/core/src/public-net.ts",
+    "file": "packages/kernel/haraka/src/core/public-net.ts",
     "source": "(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$",
     "flags": "",
     "why": "Only an address net.isIPv6 accepted reaches it (at most 45 characters)."

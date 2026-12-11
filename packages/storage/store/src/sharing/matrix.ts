@@ -1,5 +1,5 @@
-import { hasAnyRight, KNOWN_RIGHTS, minusRights, normalizeRights, type Rights, type ShareKind } from '@haraka/core'
-import type { SendRight } from '@haraka/core/submission'
+import { hasAnyRight, KNOWN_RIGHTS, minusRights, normalizeRights, type Rights, type ShareKind } from 'haraka/core'
+import type { SendRight } from 'haraka/core/submission'
 
 /**
  * # The sharing enforcement matrix (docs/reference/sharing.md §6)

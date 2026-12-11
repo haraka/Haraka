@@ -1,5 +1,5 @@
-import type { Cancellable, Logger, PrincipalId } from '@haraka/core'
-import { createServiceRef } from '@haraka/core'
+import type { Cancellable, Logger, PrincipalId } from 'haraka/core'
+import { createServiceRef } from 'haraka/core'
 import type { DirectoryBackend } from '@haraka/sasl'
 import type { SessionStore } from './web/sessions.ts'
 

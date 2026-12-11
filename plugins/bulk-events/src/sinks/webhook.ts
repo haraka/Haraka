@@ -2,8 +2,8 @@ import { createHmac } from 'node:crypto'
 import type net from 'node:net'
 import { promisify } from 'node:util'
 import zlib from 'node:zlib'
-import { type EventBatch, type EventSink, HarakaError } from '@haraka/core'
-import { publicAgent, publicFetch } from '@haraka/core/public-net'
+import { type EventBatch, type EventSink, HarakaError } from 'haraka/core'
+import { publicAgent, publicFetch } from 'haraka/core/public-net'
 
 export interface WebhookSinkOptions {
   readonly name: string

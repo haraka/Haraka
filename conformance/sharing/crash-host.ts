@@ -1,4 +1,4 @@
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
 import type { MailView } from '@haraka/store'
 import { sqliteDirHarness, openWorld } from './world.ts'
 

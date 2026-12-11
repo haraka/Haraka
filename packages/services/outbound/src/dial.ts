@@ -1,5 +1,5 @@
-import type { Logger } from '@haraka/core'
-import { createWireDriver, type DriverConnection, type ProtocolHandler, type TlsOptions } from '@haraka/wire'
+import type { Logger } from 'haraka/core'
+import { createWireDriver, type DriverConnection, type ProtocolHandler, type TlsOptions } from 'haraka/wire'
 
 export interface DialTarget {
   /** The address dialled. */

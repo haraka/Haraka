@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { StoreError } from '@haraka/store'
 import {
   createSqliteDriver,

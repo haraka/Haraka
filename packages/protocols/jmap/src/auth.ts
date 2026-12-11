@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
-import type { AccountId, Cancellable, Logger } from '@haraka/core'
+import type { AccountId, Cancellable, Logger } from 'haraka/core'
 import { type DirectoryBackend, directoryBasic, type Principal } from '@haraka/auth'
 import type { JmapPrincipal } from './protocol.ts'
 

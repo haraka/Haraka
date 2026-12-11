@@ -1,4 +1,4 @@
-import type { AccountId, MailboxId, MessageId, Modseq, PrincipalId, Uid } from '@haraka/core'
+import type { AccountId, MailboxId, MessageId, Modseq, PrincipalId, Uid } from 'haraka/core'
 import type { AclEntry, Flag, SpecialUse, UidSet } from './model.ts'
 
 /**

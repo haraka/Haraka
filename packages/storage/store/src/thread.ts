@@ -1,4 +1,4 @@
-import type { Uid } from '@haraka/core'
+import type { Uid } from 'haraka/core'
 import type { ThreadKeys } from '@haraka/message-index'
 import type { ThreadNode, ThreadTree } from './model.ts'
 

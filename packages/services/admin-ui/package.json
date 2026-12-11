@@ -30,7 +30,6 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "haraka": "*",
     "preact": "^11.2.0",
     "uqr": "^0.1.3"

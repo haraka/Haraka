@@ -1,5 +1,5 @@
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '@haraka/auth'
-import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } from '@haraka/core'
+import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } from 'haraka/core'
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan } from '@haraka/dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'

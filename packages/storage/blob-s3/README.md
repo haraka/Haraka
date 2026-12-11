@@ -1,6 +1,6 @@
 # @haraka/blob-s3
 
-A `BlobStore` driver (the contract is in `@haraka/core/blob`) on S3-compatible object storage. No AWS SDK: a SigV4 signer (`signV4`, checked
+A `BlobStore` driver (the contract is in `haraka/core/blob`) on S3-compatible object storage. No AWS SDK: a SigV4 signer (`signV4`, checked
 against the AWS test suite and the S3 documentation examples) and a fetch-based client. The server's `store` service
 selects it with `store.ini [main] blob = s3`.
 
@@ -54,7 +54,7 @@ None read by the package. The server's `store` service passes `store.ini [s3]`: 
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`.
+- Depends on: `haraka/core`.
 - Used by: `haraka` (the `store` service; the bodies of `queue.ini store = postgres` with `[bodies] store = s3`).
 
 ## Tests

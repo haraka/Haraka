@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { dnsServiceRef } from '@haraka/core'
+import { dnsServiceRef } from 'haraka/core'
 import { schema } from '@haraka/config/schema'
 import type { ArcSealer } from '@haraka/mailauth'
 import { type DkimKeyStore, dkimKeyStoreRef, dkimSignConfigShape, fileKeyStore } from '@haraka/outbound'

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, describe, it } from 'node:test'
-import { textSink, textTraceIds, type LogSink } from '@haraka/core'
+import { textSink, textTraceIds, type LogSink } from '#core'
 import { Client, type Started, start } from './support.ts'
 
 const OTLP = 'OTEL_EXPORTER_OTLP_ENDPOINT'

@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import { compile, EXTENSIONS } from './compile.ts'
 import { DEFAULT_RUN_LIMITS } from './interpreter.ts'
 import { ScriptError, type ScriptStore, type StoredScript } from './storage.ts'

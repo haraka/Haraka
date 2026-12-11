@@ -8,7 +8,7 @@ import {
   type Recipient,
   type Transaction,
   type TransactionCtx,
-} from '@haraka/core'
+} from 'haraka/core'
 import { Address as EmailAddress } from '@haraka/email-address'
 import type { SmtpHooks } from '@haraka/smtp'
 import { EXTERNAL_INI, type ExternalConfig, externalConfigSchema } from '../config.ts'

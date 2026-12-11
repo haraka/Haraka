@@ -63,7 +63,7 @@ and RFC 5758 §3.2 for the signature algorithms), RFC 6764 (DAV context path), R
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/auth`, `haraka` (service types; the certificate store).
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/auth`, `haraka` (service types; the certificate store).
   Tests: `@haraka/onboard` (a certificate chain) and `openssl` (`cms -verify`).
 - Used by: `onboard` (client settings for DNS records), `bundle` (quickstart).
 

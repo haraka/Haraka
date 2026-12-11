@@ -1,6 +1,6 @@
 import fsp from 'node:fs/promises'
 import net from 'node:net'
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import type { ChangeBeacon, MailboxSet, Notifier } from '@haraka/store'
 import { createOutbox, ignore, keepConnected, type Link, lineSplitter, type RetryOptions } from './link.ts'
 import { createSubscriptions, fromWire, toWire, type WireBeacon } from './subscriptions.ts'

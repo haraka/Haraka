@@ -8,7 +8,7 @@ import {
   HarakaError,
   type Logger,
   type Metrics,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { DsnChannels, RecipientsEnded } from '@haraka/outbound'
 import type { LocalRecipientsEnded, QueueChannels } from '@haraka/queue'
 import type { FblChannels } from '@haraka/suppression'

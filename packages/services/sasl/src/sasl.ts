@@ -1,4 +1,4 @@
-import type { AuthIdentity, Cancellable, HarakaError, Protocol, TlsInfo } from '@haraka/core'
+import type { AuthIdentity, Cancellable, HarakaError, Protocol, TlsInfo } from 'haraka/core'
 
 export type MechanismName =
   | 'PLAIN'

@@ -99,13 +99,13 @@ Enable it with a line in `config/services` (after `@haraka/auth` and `@haraka/on
 
 ## Standards
 
-RFC 9457 (problem details from the APIs), RFC 4314 rights (through `@haraka/core/rights` presets), RFC 6238 (TOTP enrolment), RFC 1035 §5.1 (zone file output), W3C WebAuthn,
+RFC 9457 (problem details from the APIs), RFC 4314 rights (through `haraka/core/rights` presets), RFC 6238 (TOTP enrolment), RFC 1035 §5.1 (zone file output), W3C WebAuthn,
 the Prometheus text format.
 
 ## Depends on / used by
 
 - Depends on: `@haraka/config/schema`, `haraka` (service types); `preact`, `uqr` (bundled into the app). Its tests run
-  the real server with `@haraka/auth`, `@haraka/autoconfig`, `@haraka/onboard` and `@haraka/core`. The sharing routes
+  the real server with `@haraka/auth`, `@haraka/autoconfig`, `@haraka/onboard` and `haraka/core`. The sharing routes
   are `@haraka/auth`'s (`/api/v1/accounts/:account/shares`, `/sharing-settings`).
 - Used by: loaded by `haraka` through `config/services`.
 

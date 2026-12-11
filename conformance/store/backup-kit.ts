@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { backupAccount, restoreAccount } from '@haraka/store'
 import { fixtureIndexer } from './fixture-index.ts'
 import { ALICE, boxId, input, message, ORIGIN, readAll, type StoreHarness, service } from './kit.ts'

@@ -56,7 +56,7 @@ types), RFC 4791 §4.1 and RFC 6352 §5.1 object rules, draft-ietf-jmap-calendar
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/email-address`.
+- Depends on: `haraka/core`, `@haraka/email-address`.
 - Used by: `store`, `store-sqlite`, `store-postgres`, `dav`, `jmap`, `haraka`.
 
 ## Tests

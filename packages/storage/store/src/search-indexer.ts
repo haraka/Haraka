@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, MailboxId, MessageId, Modseq, Uid } from '@haraka/core'
+import type { AccountId, Cancellable, MailboxId, MessageId, Modseq, Uid } from 'haraka/core'
 import type { IndexedText } from '@haraka/message-index'
 import type { Change } from './changes.ts'
 import type { AccountDriver, MailStoreDriver } from './driver.ts'

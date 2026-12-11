@@ -1,4 +1,4 @@
-import { fromJmapRights, PRESETS, type Rights, type ShareKind, toJmapRights } from '@haraka/core/rights'
+import { fromJmapRights, PRESETS, type Rights, type ShareKind, toJmapRights } from 'haraka/core/rights'
 import type { Id } from './jmap/types.ts'
 
 export type { ShareKind }

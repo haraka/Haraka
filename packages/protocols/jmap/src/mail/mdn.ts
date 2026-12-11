@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { BlobId, MessageId } from '@haraka/core'
+import type { BlobId, MessageId } from 'haraka/core'
 import { type JmapBodyPart, messageIndexer } from '@haraka/message-index'
 import { submissionRight, uidsOf } from '@haraka/store'
 import { type Args, isObject, optStrList, str } from '../args.ts'

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Address, Cancellable, DomainName, PrincipalId, QueueId, TraceId } from '@haraka/core'
+import type { AccountId, Address, Cancellable, DomainName, PrincipalId, QueueId, TraceId } from 'haraka/core'
 import type { ForwardRequest } from '@haraka/deliver'
 import { senderVerified } from '@haraka/queue'
 import type { Destination, QueueItem, QueueStore } from '@haraka/queue'

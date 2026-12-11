@@ -26,13 +26,12 @@
   },
   "dependencies": {
     "@haraka/auth": "*",
-    "@haraka/core": "*",
     "@haraka/imap": "*",
     "@haraka/message-index": "*",
     "@haraka/queue": "*",
     "@haraka/smtp": "*",
     "@haraka/store": "*",
-    "@haraka/wire": "*"
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*"

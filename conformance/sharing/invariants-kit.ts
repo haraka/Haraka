@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { type AccountId, type MailboxId, type PrincipalId, SUPPORTED_RIGHTS } from '@haraka/core'
+import { type AccountId, type MailboxId, type PrincipalId, SUPPORTED_RIGHTS } from 'haraka/core'
 import { GroupwareError, type GroupwareOrigin } from '@haraka/groupware'
 import { type Actor, type ChangeBeacon, type ChangeOrigin, type MailView, StoreError, uidSet } from '@haraka/store'
 import { bounded, waitFor } from '@haraka/testing'

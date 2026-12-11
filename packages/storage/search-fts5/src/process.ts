@@ -1,7 +1,7 @@
 import { type ChildProcess, fork } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import { type Located, type SearchIndex, StoreError, type TextQuery } from '@haraka/store'
 import { narrows } from './account-index.ts'
 import type { Fts5Options } from './index.ts'

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { BlobId, Cancellable } from '@haraka/core'
+import type { BlobId, Cancellable } from 'haraka/core'
 import { type BlobStore, type BlobWriter, bytesStream } from '../blob.ts'
 import { StoreError } from '../errors.ts'
 

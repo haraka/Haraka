@@ -1,5 +1,5 @@
-import type { TlsInfo } from '@haraka/core'
-import type { Engine, EngineAction, TimerName, TransportEvent } from '@haraka/wire'
+import type { TlsInfo } from 'haraka/core'
+import type { Engine, EngineAction, TimerName, TransportEvent } from 'haraka/wire'
 import { encodeResponse, encodeString, type Response } from './encode.ts'
 
 export type Arg =

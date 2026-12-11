@@ -35,7 +35,7 @@ clamd(8) INSTREAM protocol.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/smtp`.
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`.
 - Used by: `haraka` (built-in plugin).
 
 ## Tests

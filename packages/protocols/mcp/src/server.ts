@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { Cancellable, Logger, SessionId } from '@haraka/core'
+import type { Cancellable, Logger, SessionId } from 'haraka/core'
 import {
   ErrorCode,
   isObject,

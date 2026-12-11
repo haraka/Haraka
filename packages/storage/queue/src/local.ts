@@ -1,6 +1,6 @@
-import type { Address, Cancellable, Logger, Reply } from '@haraka/core'
-import { createServiceRef } from '@haraka/core'
-import type { QueueId } from '@haraka/core'
+import type { Address, Cancellable, Logger, Reply } from 'haraka/core'
+import { createServiceRef } from 'haraka/core'
+import type { QueueId } from 'haraka/core'
 import type { QueueItem } from './item.ts'
 
 /**

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import type { ChangeBeacon, MailboxSet, Notifier } from '@haraka/store'
 import { bounded } from '@haraka/testing'
 

@@ -1,5 +1,5 @@
 import type { Attributes, SpanStatusCode, Tracer } from '@opentelemetry/api'
-import { createLogger, type LogRecord, type Logger } from '@haraka/core'
+import { createLogger, type LogRecord, type Logger } from 'haraka/core'
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { subscribeTraces, tracesSampler } from '../src/tracing.ts'

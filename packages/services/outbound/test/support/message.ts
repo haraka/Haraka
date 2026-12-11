@@ -1,4 +1,4 @@
-import type { BodyStreamOptions, HeaderEditor, HeaderField, MessageBody } from '@haraka/core'
+import type { BodyStreamOptions, HeaderEditor, HeaderField, MessageBody } from 'haraka/core'
 import { parseHeaderBlock } from '../../src/index.ts'
 
 /** A received message as the core body/header shapes, for plugin tests: headers editable, body streamed in chunks. */

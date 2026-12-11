@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { directoryServiceRef, saslServiceRef } from '@haraka/auth'
-import { dnsServiceRef } from '@haraka/core'
+import { dnsServiceRef } from '#core'
 import { fixtureSasl } from '../../../protocols/imap/test/support/fixtures.ts'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'

@@ -1,4 +1,4 @@
-import type { MessageBody } from '@haraka/core'
+import type { MessageBody } from 'haraka/core'
 import type { MimeBody, MimePart, MimeTree } from '@haraka/message-index'
 
 async function decode(tree: MimeTree, part: MimePart): Promise<string> {

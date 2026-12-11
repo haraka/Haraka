@@ -1,4 +1,4 @@
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import { createPostgresDriver } from '#store'
 import { workload } from './workload.ts'
 

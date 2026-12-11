@@ -1,4 +1,4 @@
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { EngineOptions } from '../core/engine.ts'
 import { StoreEngine, userScope } from '../core/engine.ts'
 import { type EngineRunner, engineDriver } from '../core/driver.ts'

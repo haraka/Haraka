@@ -1,4 +1,4 @@
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { createDeliverService } from '@haraka/deliver'
 import { messageIndexer } from '@haraka/message-index'
 import { createSieveRunner, metadataScriptStore } from '@haraka/sieve'

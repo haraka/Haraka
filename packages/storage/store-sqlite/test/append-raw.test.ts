@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   createInProcessNotifier,

@@ -61,7 +61,7 @@ Globs cannot, so a new group directory must also be added to: the `test` script 
 ### Type stripping through workspace symlinks (verified)
 
 `node_modules/@haraka/core` is a symlink to `packages/kernel/core`. Node resolves the realpath, so the importer gets
-`packages/kernel/core/src/index.ts`, outside `node_modules`, and strips its types.
+`packages/kernel/haraka/src/core/index.ts`, outside `node_modules`, and strips its types.
 `test/workspace-resolution.test.ts` checks this for every package. With `--preserve-symlinks` the path stays under
 `node_modules` and Node refuses with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`; the same test asserts that, so
 nobody turns that flag on.

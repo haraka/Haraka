@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, BlobId, MailboxId } from '@haraka/core'
+import type { AccountId, BlobId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type BlobStore,

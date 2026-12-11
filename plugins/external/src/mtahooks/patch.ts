@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { JsonPatchOperation } from '@haraka/core'
+import type { JsonPatchOperation } from 'haraka/core'
 
 export class PatchError extends Error {}
 

@@ -3,10 +3,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import type { BodyStreamOptions } from '@haraka/core'
-import { FRAME, type Spool } from '@haraka/core/spool'
+import type { BodyStreamOptions } from '#core'
+import { FRAME, type Spool } from '#core/spool'
 import { BodyBudget, MessageBody } from '../src/smtp/body.ts'
-import { dir, gated, text, withOpen } from '../../core/test/support.ts'
+import { dir, gated, text, withOpen } from './core/support.ts'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-body-spool-test-'))
 after(() => fs.rmSync(tmp, { recursive: true, force: true }))

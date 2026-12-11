@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { authPolicyRef, directoryServiceRef, saslServiceRef } from '@haraka/sasl'
 import { type ConfigLoader, createConfigLoader } from '@haraka/config/schema'
-import type { BlobStore } from '@haraka/core/blob'
+import type { BlobStore } from '#core/blob'
 import {
   type AnyPluginDefinition,
   type CertStore,
@@ -37,8 +37,8 @@ import {
   textSink,
   type TlsCredentials,
   type TransactionId,
-} from '@haraka/core'
-import { addressList } from '@haraka/core/public-net'
+} from '#core'
+import { addressList } from '#core/public-net'
 import {
   bundledPluginsDir,
   domains as legacyDomains,
@@ -46,7 +46,7 @@ import {
   outbound as legacyOutbound,
   registry as legacyRegistry,
   renameV3Plugins,
-} from '@haraka/legacy'
+} from '#v3'
 import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '@haraka/queue'
 import {
   auth as authExtension,
@@ -60,7 +60,7 @@ import {
   smtpUtf8,
   starttls,
 } from '@haraka/smtp'
-import { createWireDriver, offersPqKeyExchange, type RunningListener, workerReusePort } from '@haraka/wire'
+import { createWireDriver, offersPqKeyExchange, type RunningListener, workerReusePort } from '#wire'
 import { type AdminCore, adminCoreRoutes, adminMount, PROBES } from './admin.ts'
 import { ensureAdminToken } from './admin-token.ts'
 import { describeUnknown, readFiles, unknownKeys, v3Summary } from './config-check.ts'

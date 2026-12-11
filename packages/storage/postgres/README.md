@@ -151,7 +151,7 @@ None of its own; the delivery semantics are `@haraka/queue`'s.
 
 ### Depends on / used by
 
-- Depends on: `@haraka/core` (the `BlobStore` type), `@haraka/queue`, `@haraka/blob-fs`, `pg`.
+- Depends on: `haraka/core` (the `BlobStore` type), `@haraka/queue`, `@haraka/blob-fs`, `pg`.
 - Used by: `haraka` (`queue.ini [main] store = postgres`, with `@haraka/blob-s3` for `[bodies] store = s3`).
 
 ### Tests
@@ -225,7 +225,7 @@ The mail semantics are `@haraka/store`'s.
 
 ### Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/store`, `@haraka/groupware`; `pg` (MIT).
+- Depends on: `haraka/core`, `@haraka/store`, `@haraka/groupware`; `pg` (MIT).
 - Used by: `haraka` (the `store` service); the conformance kit tests it.
 
 ### Tests
@@ -287,7 +287,7 @@ Serves RFC 9051 §6.4.4 SEARCH text keys and RFC 8621 §4.4 `Email/query` text f
 
 ### Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/store`; `pg` (MIT). pg_textsearch (PostgreSQL licence) runs inside the
+- Depends on: `haraka/core`, `@haraka/store`; `pg` (MIT). pg_textsearch (PostgreSQL licence) runs inside the
   database server and is optional.
 - Used by: `haraka` (the `store` service).
 

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { S3Client } from '@haraka/blob-s3'
 
 /**

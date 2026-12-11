@@ -1,5 +1,5 @@
-import type { CertStore, Logger, Reply } from '@haraka/core'
-import { inAddressList } from '@haraka/core/public-net'
+import type { CertStore, Logger, Reply } from 'haraka/core'
+import { inAddressList } from 'haraka/core/public-net'
 import { type HostList, SmtpClient, SmtpFailure, socketDialer } from '@haraka/outbound'
 import type { ForwardConfig, ForwardRoute } from './smtp-forward.ts'
 

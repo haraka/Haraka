@@ -1,4 +1,4 @@
-import type { AccountId, Grantee, PrincipalId } from '@haraka/core'
+import type { AccountId, Grantee, PrincipalId } from 'haraka/core'
 import type { AccountShare, SendRight, SharingService } from '@haraka/store'
 import { HttpError, json, noContent, readBody } from './http.ts'
 import type { DirectoryRoute } from './admin.ts'

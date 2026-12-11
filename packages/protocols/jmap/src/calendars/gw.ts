@@ -1,4 +1,4 @@
-import type { Cancellable, Logger } from '@haraka/core'
+import type { Cancellable, Logger } from 'haraka/core'
 import {
   type Collection,
   type CollectionId,

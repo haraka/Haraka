@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { DirectoryBackend, Principal } from '@haraka/auth'
-import { type AccountId, createLogger, type PrincipalId } from '@haraka/core'
+import { type AccountId, createLogger, type PrincipalId } from 'haraka/core'
 import { GroupwareError, type GroupwareErrorCode, type GroupwareService } from '@haraka/groupware'
 import {
   DavError,

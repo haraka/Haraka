@@ -21,7 +21,7 @@ ports under the same names. This page lists what changes. The per-feature table,
    Config mapping); any other key v4 does not define is an error there and a warning at start. A v3 plugin's own ini
    has no schema: the check lists it as not checked. A directory that does not exist, or has no config file, is an error (exit 1). `haraka -c` on a directory that does not exist stops with that message and makes nothing.
 2. Read the boot log. Each line of config/plugins logs where it was found: your `plugins/` dir, `node_modules`, the v3
-   plugins v4 ships (`packages/kernel/legacy/plugins`), or a native built-in. Built-ins that replace a v3 plugin with built-in
+   plugins v4 ships (`packages/kernel/haraka/plugins`), or a native built-in. Built-ins that replace a v3 plugin with built-in
    behaviour (`tls`, `xclient`, `reseed_rng`, `profile`) log a notice saying where the feature lives now.
 3. Check the behaviour changes below against your plugins, then move traffic.
 

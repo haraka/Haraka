@@ -8,7 +8,7 @@ import type {
   Registration,
   RegistrationRequest,
   Subscription,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { MtaHooksSpec } from '../config.ts'
 import { matches } from './filter.ts'
 import { spawnScanner } from './runner.ts'

@@ -1,5 +1,5 @@
 import { createHash, type JsonWebKey, randomBytes, timingSafeEqual } from 'node:crypto'
-import type { AccountId, Cancellable, DomainName, PrincipalId, TenantId } from '@haraka/core'
+import type { AccountId, Cancellable, DomainName, PrincipalId, TenantId } from 'haraka/core'
 import type {
   AddressResolution,
   AliasInfo,

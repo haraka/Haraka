@@ -1,4 +1,4 @@
-import type { Modseq, UidValidity } from '@haraka/core'
+import type { Modseq, UidValidity } from 'haraka/core'
 import type { ResponseCode } from './responses.ts'
 
 /**

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AccountId, BlobId, Cancellable, Logger, MailboxId, Uid } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, Logger, MailboxId, Uid } from 'haraka/core'
 import {
   type AccountStore,
   type ChangeOrigin,

@@ -109,7 +109,7 @@ A grant line is `path [values=a|b*] [max=N] [relax]`. Without `relax` a scanner 
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `@haraka/email-address`.
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `@haraka/email-address`.
 - Used by: `haraka` (built-in plugins).
 
 ## Tests

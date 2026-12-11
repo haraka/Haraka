@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { hasRights, normalizeRights, SUPPORTED_RIGHTS } from '@haraka/core'
+import { hasRights, normalizeRights, SUPPORTED_RIGHTS } from 'haraka/core'
 import {
   ENFORCEMENT_MATRIX,
   expandMatrix,

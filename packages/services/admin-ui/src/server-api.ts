@@ -68,7 +68,7 @@ export interface QueueGroup {
   readonly nextAttempt: number | null
   /** By site: how many domains. */
   readonly domains?: number
-  /** The deferred recipients by the category of their last failure (`@haraka/core` BOUNCE_CATEGORIES). */
+  /** The deferred recipients by the category of their last failure (`haraka/core` BOUNCE_CATEGORIES). */
   readonly categories?: Readonly<Record<string, number>>
 }
 

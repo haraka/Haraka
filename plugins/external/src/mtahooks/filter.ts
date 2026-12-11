@@ -1,5 +1,5 @@
-import type { HookRequest, MtaHooksFilterCondition, MtaHooksFilterOperator } from '@haraka/core'
-import { addressList, inAddressList } from '@haraka/core/public-net'
+import type { HookRequest, MtaHooksFilterCondition, MtaHooksFilterOperator } from 'haraka/core'
+import { addressList, inAddressList } from 'haraka/core/public-net'
 import { wildcard } from './validate.ts'
 
 type Filter = MtaHooksFilterOperator | MtaHooksFilterCondition

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 import { createConfigLoader, envName } from '@haraka/config/schema'
 import { jsonNotes } from '../../packages/kernel/haraka/src/queue-default.ts'
-import { projectConfig } from '../../packages/kernel/legacy/src/connection.ts'
+import { projectConfig } from '../../packages/kernel/haraka/src/v3/connection.ts'
 import { applyPatch as jmapApplyPatch } from '../../packages/protocols/jmap/src/standard.ts'
 import {
   applyPatch as groupwareApplyPatch,

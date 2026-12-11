@@ -1,5 +1,5 @@
 import type { BlockList } from 'node:net'
-import { publicFetch } from '@haraka/core/public-net'
+import { publicFetch } from 'haraka/core/public-net'
 import { fromBase64url } from './base64url.ts'
 import { encryptWebPush } from './ece.ts'
 import { type VapidKeys, vapidHeader } from './vapid.ts'

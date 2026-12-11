@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
-import { createLogger } from '@haraka/core'
+import { createLogger } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
 import pg from 'pg'
 import { shapingEvent, shapingStoreConformance } from '../../../../conformance/outbound/shaping-kit.ts'

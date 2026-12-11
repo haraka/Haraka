@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { MailboxId, Modseq } from '@haraka/core'
-import { createLogger, textSink } from '@haraka/core'
+import type { MailboxId, Modseq } from 'haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,

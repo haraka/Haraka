@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { StoreError } from '@haraka/store'
 import { only as onlyArgs, optBool, optInt, optObject, optStr, optStrList, optUint, str } from '../src/args.ts'
 import { dispatch, evaluatePointer, type MethodContext, type MethodSpec, resolveReferences } from '../src/dispatch.ts'

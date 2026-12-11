@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Cancellable, PrincipalId } from '@haraka/core'
+import type { Cancellable, PrincipalId } from 'haraka/core'
 import type { SqlDb, SqlRow } from '@haraka/auth'
 import { type ListSettings, listSettingsDefaults } from './settings.ts'
 

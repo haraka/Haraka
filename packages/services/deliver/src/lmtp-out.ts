@@ -1,4 +1,4 @@
-import type { Address, Logger, Reply } from '@haraka/core'
+import type { Address, Logger, Reply } from 'haraka/core'
 import type {
   DeliveryReport,
   OutboundTransport,
@@ -7,7 +7,7 @@ import type {
   RecipientOutcome as TransportOutcome,
 } from '@haraka/queue'
 import { createClientEngine, type SmtpClientEvent, type SmtpClientInput, type SmtpCommand } from '@haraka/smtp'
-import { createWireDriver, type DriverConnection, type WireDriver } from '@haraka/wire'
+import { createWireDriver, type DriverConnection, type WireDriver } from 'haraka/wire'
 import type { LmtpStoreTarget } from './index.ts'
 import { reply } from './replies.ts'
 

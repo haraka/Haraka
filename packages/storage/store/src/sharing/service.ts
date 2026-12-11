@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind } from '@haraka/core'
-import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, unionRights } from '@haraka/core'
+import type { AccountId, Cancellable, Grantee, PrincipalId, Rights, ShareKind } from 'haraka/core'
+import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, unionRights } from 'haraka/core'
 import { GroupwareError, type GroupwareService, recurrenceExpander, type RecurrenceExpander } from '@haraka/groupware'
 import type { StoreService } from '../account-store.ts'
 import { StoreError } from '../errors.ts'

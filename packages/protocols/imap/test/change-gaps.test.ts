@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import type { AccountStore, StoreService } from '@haraka/store'
 import { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import { memoryStore, startImap, type TestServer } from './support/fixtures.ts'

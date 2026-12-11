@@ -16,7 +16,7 @@ import {
   suppressionListRef,
   type TenantId,
   type TraceId,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { ADMIN_PREFIX, suppressionAdminHandler, UNSUBSCRIBE_PREFIX, unsubscribeHandler } from './http.ts'
 import { type Db, parseTarget, sqliteDb, SuppressionStore } from './store.ts'

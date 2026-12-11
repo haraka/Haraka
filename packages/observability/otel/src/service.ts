@@ -2,7 +2,7 @@ import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { BatchSpanProcessor, type SpanExporter, TracerProvider } from '@opentelemetry/sdk-trace'
 import { type Infer, schema } from '@haraka/config/schema'
-import { textTraceIds } from '@haraka/core'
+import { textTraceIds } from 'haraka/core'
 import type { HarakaService, ServiceFactory } from 'haraka'
 import { subscribeTraces, tracesSampler } from './tracing.ts'
 

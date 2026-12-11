@@ -3,8 +3,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 compat objects and plugin APIs are untyped; plugins add expando properties
 import { Address } from '@haraka/email-address'
 
-import { createConnection } from '@haraka/legacy'
-import { Transaction } from '@haraka/legacy'
+import { createConnection } from 'haraka/v3'
+import { Transaction } from 'haraka/v3'
 
 type Cb = (err: unknown, hmail?: any) => void
 

@@ -1,4 +1,4 @@
-import type { Cancellable, Logger } from '@haraka/core'
+import type { Cancellable, Logger } from 'haraka/core'
 import type { Principal } from '@haraka/auth'
 import type { JsonSchema } from './schema.ts'
 

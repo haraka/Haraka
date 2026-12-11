@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { createConfigLoader } from '@haraka/config/schema'
-import { BOUNCE_CATEGORIES, createLogger } from '@haraka/core'
+import { BOUNCE_CATEGORIES, createLogger } from '#core'
 import { classifyReply, loadBounceRules, parseReplyText } from '@haraka/outbound'
 import type { CliIo } from './cli.ts'
 import { configDirOf } from './config.ts'

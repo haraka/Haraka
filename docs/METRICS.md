@@ -5,7 +5,7 @@ a counter ends in `_total`, a histogram in `_seconds` or `_bytes`. Names, labels
 `packages/kernel/haraka/test/metrics.test.ts` holds each exported line.
 
 Labels stay low-cardinality: no address, domain or user ever becomes a label (a destination is its provider group, a
-certificate its name). The registry subscribes to `node:diagnostics_channel` (`DiagnosticChannels` in `@haraka/core`
+certificate its name). The registry subscribes to `node:diagnostics_channel` (`DiagnosticChannels` in `haraka/core`
 and each package's own channel map); a channel nobody subscribes to costs nothing.
 
 With worker processes (`smtp.ini nodes`), each worker keeps its own registry; the supervisor sums counters, gauges and

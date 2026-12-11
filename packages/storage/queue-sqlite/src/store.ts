@@ -14,7 +14,7 @@ import {
   type Logger,
   type QueueId,
   retryBusy,
-} from '@haraka/core'
+} from 'haraka/core'
 import {
   type AttemptEnd,
   afterGroup,
@@ -45,7 +45,7 @@ import {
   withPool,
   writeBodies,
 } from '@haraka/queue'
-import type { BlobStore } from '@haraka/core/blob'
+import type { BlobStore } from 'haraka/core/blob'
 import { LEASED, MIGRATIONS, QUARANTINED, READY, SCHEMA_VERSION, WAITING } from './schema.ts'
 
 export interface SqliteQueueStoreOptions {

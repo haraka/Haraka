@@ -1,4 +1,4 @@
-import type { JsonValue } from '@haraka/core'
+import type { JsonValue } from 'haraka/core'
 import type { QueueItem } from './item.ts'
 
 /**

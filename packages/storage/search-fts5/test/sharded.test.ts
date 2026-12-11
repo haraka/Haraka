@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import type { AccountId, MailboxId, MessageId, Uid } from '@haraka/core'
+import type { AccountId, MailboxId, MessageId, Uid } from 'haraka/core'
 import { searchShardOf, startFts5Process } from '../src/index.ts'
 
 function pickDistinctShards(count: number): [AccountId, AccountId] {

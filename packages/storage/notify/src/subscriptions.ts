@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import { beaconMatches, type ChangeBeacon, type MailboxSet, resyncBeacon } from '@haraka/store'
 
 interface Subscriber {

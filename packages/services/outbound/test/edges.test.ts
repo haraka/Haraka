@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { after, describe, it } from 'node:test'
-import { createLogger, jsonSink, type ListenerName } from '@haraka/core'
+import { createLogger, jsonSink, type ListenerName } from 'haraka/core'
 import { bounded, closedPort } from '@haraka/testing'
 import type { MxHost, QueueItem } from '@haraka/queue'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'

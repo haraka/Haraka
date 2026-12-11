@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { Clock, QueueId } from '@haraka/core'
+import type { Clock, QueueId } from 'haraka/core'
 import type { AttemptEnd, Lease, QueueItem, QueueStore } from '@haraka/queue'
 import { delivered, deferred, remote, request, testClock } from './kit.ts'
 

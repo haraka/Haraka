@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createLogger, jsonSink } from '@haraka/core'
+import { createLogger, jsonSink } from 'haraka/core'
 import { SmtpClient, socketDialer } from '@haraka/outbound'
 
 /**

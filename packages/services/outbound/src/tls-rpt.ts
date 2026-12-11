@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from 'haraka/core'
 import type { TlsAttempt, TlsFailureType, TlsPolicy } from '@haraka/queue'
 import { tlsaStrings } from './dane.ts'
 

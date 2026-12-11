@@ -1,5 +1,5 @@
-import type { Cancellable, Logger, MailboxId, PrincipalId, Rights } from '@haraka/core'
-import { PRESETS } from '@haraka/core'
+import type { Cancellable, Logger, MailboxId, PrincipalId, Rights } from 'haraka/core'
+import { PRESETS } from 'haraka/core'
 import type { DirectoryBackend, Principal } from '@haraka/auth'
 import type { AccountStore, MailView, SharingService, StoreService } from '@haraka/store'
 import { invalid, type ListSettings } from './settings.ts'

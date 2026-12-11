@@ -1,4 +1,4 @@
-import type { Address, JsonValue, QueueId, TraceId } from '@haraka/core'
+import type { Address, JsonValue, QueueId, TraceId } from 'haraka/core'
 import type { QueueItem, QueueRecipient } from './item.ts'
 import type { V3QueueFileName } from './store.ts'
 

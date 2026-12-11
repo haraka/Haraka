@@ -12,7 +12,7 @@ import {
   type SessionCtx,
   type SmtpResponse,
   type Transaction,
-} from '@haraka/core'
+} from 'haraka/core'
 import { ptrName } from '../milter/macros.ts'
 import { parsePointer } from './patch.ts'
 

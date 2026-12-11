@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AccountId, Cancellable, MailboxId } from '@haraka/core'
+import type { AccountId, Cancellable, MailboxId } from 'haraka/core'
 import {
   type CollectionId,
   type CollectionKind,

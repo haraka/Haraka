@@ -3,8 +3,8 @@ import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
 
-import { createConnection } from '@haraka/legacy'
-import { Plugin } from '@haraka/legacy'
+import { createConnection } from 'haraka/v3'
+import { Plugin } from 'haraka/v3'
 import { invoke } from './invoke.ts'
 import { stub } from './stub.ts'
 

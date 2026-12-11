@@ -1,5 +1,5 @@
-import type { Cancellable, PrincipalId } from '@haraka/core'
-import { HarakaError } from '@haraka/core'
+import type { Cancellable, PrincipalId } from 'haraka/core'
+import { HarakaError } from 'haraka/core'
 import type { DirectoryBackend } from '@haraka/auth'
 import { obscure, page as renderPage } from './archive-render.ts'
 import { archiveUrl, homepageUrl } from './archive-url.ts'

@@ -12,7 +12,7 @@ import {
   JMAP_CALENDARS_METHODS,
   UidConflictError,
 } from '@haraka/groupware'
-import { HarakaError } from '@haraka/core'
+import { HarakaError } from 'haraka/core'
 import { mailtoAddress } from '../src/codec/jscal-in.ts'
 
 const bytes = (s: string) => new TextEncoder().encode(s)

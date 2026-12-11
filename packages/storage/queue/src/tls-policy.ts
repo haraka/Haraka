@@ -1,4 +1,4 @@
-import type { TlsaRecord } from '@haraka/core'
+import type { TlsaRecord } from 'haraka/core'
 
 /**
  * The per-message outbound TLS policy (06 M9), strictest wins: opportunistic → required → verify → MTA-STS → DANE →

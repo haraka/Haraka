@@ -33,7 +33,7 @@ test('--preserve-symlinks breaks it: the path stays under node_modules and Node 
   const run = () =>
     execFileSync(
       process.execPath,
-      ['--preserve-symlinks', '--input-type=module', '-e', "await import('@haraka/core')"],
+      ['--preserve-symlinks', '--input-type=module', '-e', "await import('haraka/core')"],
       {
         stdio: 'pipe',
       },

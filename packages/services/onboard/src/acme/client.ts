@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { readLimitedText } from '@haraka/core/public-net'
+import { readLimitedText } from 'haraka/core/public-net'
 import { type AccountKey, b64u, keyAuthorization, signJws } from './jws.ts'
 
 /** RFC 8555 §8.3: HTTP-01 challenge token must be base64url characters only. */

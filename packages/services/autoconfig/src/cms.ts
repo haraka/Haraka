@@ -1,5 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, sign, type KeyObject, X509Certificate } from 'node:crypto'
-import type { TlsCredentials } from '@haraka/core'
+import type { TlsCredentials } from 'haraka/core'
 
 /**
  * A CMS SignedData (RFC 5652) over an Apple configuration profile, signed with the server's TLS certificate and key:

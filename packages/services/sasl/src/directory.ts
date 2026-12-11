@@ -1,5 +1,5 @@
 import type { JsonWebKey } from 'node:crypto'
-import type { AccountId, Cancellable, DomainName, PrincipalId, TenantId } from '@haraka/core'
+import type { AccountId, Cancellable, DomainName, PrincipalId, TenantId } from 'haraka/core'
 
 export type PrincipalKind = 'individual' | 'group' | 'list' | 'shared' | 'resource' | 'domain' | 'tenant'
 

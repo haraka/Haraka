@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import { type AccountStore, type MailboxInfo, StoreError } from '@haraka/store'
 
 const dec = new TextDecoder()

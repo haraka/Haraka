@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { type AccountId, retryBusy } from '@haraka/core'
+import { type AccountId, retryBusy } from 'haraka/core'
 import { GroupwareError } from '@haraka/groupware'
 import {
   type AccountDriver,

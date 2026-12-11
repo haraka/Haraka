@@ -11,7 +11,7 @@ import {
   sessionContext,
   type Transaction,
   transactionContext,
-} from '@haraka/core'
+} from '#core'
 import { outboundHookTable } from '@haraka/outbound'
 import type { OutboundHooks } from '@haraka/queue'
 import type { HarakaHooks } from './hooks.ts'

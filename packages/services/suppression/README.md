@@ -7,7 +7,7 @@ as before.
 
 ## What it does
 
-- **The list** (`suppressionListRef` in `@haraka/core`): entries `{ tenant, target, reason, source, created, expires }`.
+- **The list** (`suppressionListRef` in `haraka/core`): entries `{ tenant, target, reason, source, created, expires }`.
   `target` is a lower-cased address or a domain (covering every address in it); `reason` is `bounce`, `complaint`,
   `unsubscribe` or `manual`. Each tenant has its own list; `null` is the install's own. Matching ignores case. An entry
   past `expires` no longer applies and is deleted within the hour.
@@ -79,7 +79,7 @@ addresses = fbl@example.com
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config`, `@haraka/smtp` (hook types), `haraka` (service types); `@haraka/postgres` when installed (`store = postgres`).
+- Depends on: `haraka/core`, `@haraka/config`, `@haraka/smtp` (hook types), `haraka` (service types); `@haraka/postgres` when installed (`store = postgres`).
 - Used by: `haraka` (the `suppression` service, the `fbl` plugin, the RCPT check), `@haraka/bulk-events` (`fbl`
   events), the admin UI.
 

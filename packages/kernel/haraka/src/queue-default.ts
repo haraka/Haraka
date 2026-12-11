@@ -1,4 +1,4 @@
-import type { JsonValue, QueueId, Recipient, Reply, TraceId } from '@haraka/core'
+import type { JsonValue, QueueId, Recipient, Reply, TraceId } from '#core'
 import type {
   Destination,
   DirectDeliverHandle,

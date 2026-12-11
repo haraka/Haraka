@@ -1,4 +1,4 @@
-import { HarakaError, type HarakaErrorOptions } from '@haraka/core'
+import { HarakaError, type HarakaErrorOptions } from 'haraka/core'
 import type { CollectionId, ObjectId } from './ids.ts'
 
 /**

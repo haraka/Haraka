@@ -3,7 +3,7 @@ import diagnostics_channel from 'node:diagnostics_channel'
 import fs from 'node:fs'
 import net from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { AccountId, BlobId, Cancellable, MailboxId, PrincipalId, ThreadId } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, MailboxId, PrincipalId, ThreadId } from 'haraka/core'
 import { type MessageIndex, messageIndexer } from '@haraka/message-index'
 import {
   type AccountDriver,

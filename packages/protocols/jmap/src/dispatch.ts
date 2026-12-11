@@ -1,4 +1,4 @@
-import { type Cancellable, HarakaError, type Logger, publishDiagnostic, type SessionId } from '@haraka/core'
+import { type Cancellable, HarakaError, type Logger, publishDiagnostic, type SessionId } from 'haraka/core'
 import { type Args, isObject } from './args.ts'
 import { MethodError, RequestError } from './errors.ts'
 import type { CoreLimits, Invocation, JmapPrincipal, JmapRequest, JmapResponse } from './protocol.ts'

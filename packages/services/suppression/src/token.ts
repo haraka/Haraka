@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type { TenantId } from '@haraka/core'
+import type { TenantId } from 'haraka/core'
 import { parseTarget } from './store.ts'
 
 /** Longer tokens are refused before any work: the URL path is the client's. */

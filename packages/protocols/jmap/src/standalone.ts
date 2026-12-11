@@ -1,4 +1,4 @@
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
 import {
   createGroupwareService,
   createInProcessNotifier,

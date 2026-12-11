@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
-import { type AccountId, type MailboxId, type MessageId, type Modseq, retryBusy, type Uid } from '@haraka/core'
+import { type AccountId, type MailboxId, type MessageId, type Modseq, retryBusy, type Uid } from 'haraka/core'
 import {
   foldText,
   type IndexBatch,

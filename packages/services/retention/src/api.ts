@@ -1,4 +1,4 @@
-import type { Cancellable, PrincipalId, TenantId } from '@haraka/core'
+import type { Cancellable, PrincipalId, TenantId } from 'haraka/core'
 import {
   type ExportRecord,
   type Hold,

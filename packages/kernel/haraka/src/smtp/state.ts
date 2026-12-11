@@ -23,8 +23,8 @@ import type {
   TraceId,
   Transaction,
   TransactionId,
-} from '@haraka/core'
-import { createNotes } from '@haraka/core'
+} from '#core'
+import { createNotes } from '#core'
 import type { MimeBody } from '@haraka/message-index'
 import { is_local_ip, is_private_ip } from '@haraka/net-utils'
 import * as constants from '@haraka/constants'

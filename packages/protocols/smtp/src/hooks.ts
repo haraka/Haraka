@@ -18,7 +18,7 @@ import type {
   TransactionContext,
   TransformSpec,
   Verdict,
-} from '@haraka/core'
+} from 'haraka/core'
 
 /** Returned by the `queue` and `queue_outbound` providers; becomes `250 <text>` and the queue_ok argument. */
 export interface QueueReceipt {

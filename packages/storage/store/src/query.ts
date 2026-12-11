@@ -1,4 +1,4 @@
-import type { Uid } from '@haraka/core'
+import type { Uid } from 'haraka/core'
 import { dateZone, type Envelope, type IndexedText, type SortKeys } from '@haraka/message-index'
 import type { MessageRow } from './core/tables.ts'
 import { StoreError } from './errors.ts'

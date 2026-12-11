@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { AdminApi, SessionStore, SqlKeyValueStore, WebAuth } from '@haraka/auth'
-import type { DomainName, TenantId } from '@haraka/core'
+import type { DomainName, TenantId } from 'haraka/core'
 import { authenticator, type Fixture, fixture } from './support.ts'
 
 // A tenant admin's input must stay inside its tenant (addresses, login names, members), and no login

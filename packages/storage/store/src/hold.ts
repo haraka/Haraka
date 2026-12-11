@@ -1,4 +1,4 @@
-import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Uid, UidValidity } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Uid, UidValidity } from 'haraka/core'
 import type { CollectionKind } from '@haraka/groupware'
 import type { AccountStore, ChangeOrigin } from './account-store.ts'
 import type { Flag, MessageMeta, SpecialUse } from './model.ts'

@@ -1,4 +1,4 @@
-import type { Modseq, Uid, UidValidity } from '@haraka/core'
+import type { Modseq, Uid, UidValidity } from 'haraka/core'
 import type { BodyStructure, Envelope } from '@haraka/message-index'
 import type { ListReturnOption, Section, StatusItem } from './ast.ts'
 

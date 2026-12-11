@@ -1,4 +1,4 @@
-import type { BlobId, Cancellable, MessageBody } from '@haraka/core'
+import type { BlobId, Cancellable, MessageBody } from 'haraka/core'
 import type { BodyStructure, Envelope, JmapBodyPart } from './imap-shapes.ts'
 import type { ByteRange, MimeLimits, MimePart, MimeTree } from './mime.ts'
 

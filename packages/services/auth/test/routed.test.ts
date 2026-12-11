@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { migrate, openSqliteDb, routedDirectory, SqlDirectory } from '@haraka/auth'
-import type { AccountId, DomainName, PrincipalId } from '@haraka/core'
+import type { AccountId, DomainName, PrincipalId } from 'haraka/core'
 
 async function directory(domain: string, user: string, password: string) {
   const db = openSqliteDb(':memory:')

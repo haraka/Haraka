@@ -2,7 +2,7 @@
 
 The IMAP server: a sans-IO engine (framer, parser, encoder), the session over `@haraka/store`, and the `imap` service.
 The service (`config/services` line `@haraka/imap`) runs in the server process with two listeners: `imap` (143,
-STARTTLS) and `imaps` (993, implicit TLS); sockets come from `@haraka/wire`.
+STARTTLS) and `imaps` (993, implicit TLS); sockets come from `haraka/wire`.
 
 ## What it does
 
@@ -89,7 +89,7 @@ hook crash is a tagged `NO [UNAVAILABLE]`), 5092 (IMAP URLs).
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/wire`, `@haraka/store`, `@haraka/message-index`,
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/wire`, `@haraka/store`, `@haraka/message-index`,
   `@haraka/auth`, `@haraka/ban`, `haraka` (service types).
 - Used by: `haraka` (the `ImapHooks` in `HarakaHooks`; loaded through `config/services`).
 

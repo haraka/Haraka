@@ -1,4 +1,4 @@
-import type { Recipient, SessionCtx, Transaction } from '@haraka/core'
+import type { Recipient, SessionCtx, Transaction } from 'haraka/core'
 
 type Ctx = SessionCtx<unknown>
 type Source = (ctx: Ctx, txn: Transaction | null, rcpt: Recipient | undefined) => string | number | null | undefined

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import type { Cancellable } from '@haraka/core'
-import type { BlobStore } from '@haraka/core/blob'
+import type { Cancellable } from 'haraka/core'
+import type { BlobStore } from 'haraka/core/blob'
 
 /**
  * Each body blob of the SQL stores starts with this many random bytes. Blob ids are content hashes, so two enqueues of

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { QueueId, SessionId, TenantId, TransactionId } from '@haraka/core'
+import type { QueueId, SessionId, TenantId, TransactionId } from 'haraka/core'
 import { dsnEvents, endedEvents, eventId, fblEvents, localEvents, queuedEvents } from '../src/index.ts'
 import { item } from './support/index.ts'
 

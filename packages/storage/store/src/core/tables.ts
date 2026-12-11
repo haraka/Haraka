@@ -1,4 +1,4 @@
-import type { BlobId, MailboxId, MessageId, Modseq, PrincipalId, ThreadId, Uid, UidValidity } from '@haraka/core'
+import type { BlobId, MailboxId, MessageId, Modseq, PrincipalId, ThreadId, Uid, UidValidity } from 'haraka/core'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Change } from '../changes.ts'
 import type { AclEntry, Flag, SearchQuery, SpecialUse } from '../model.ts'

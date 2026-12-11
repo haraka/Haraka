@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Cancellable, Gauge, Logger } from '@haraka/core'
+import type { Cancellable, Gauge, Logger } from 'haraka/core'
 import type { CheckStatus, DoctorReport } from './doctor.ts'
 
 export interface DnsMonitorOptions {

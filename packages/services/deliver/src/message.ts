@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { BlobId, Cancellable } from '@haraka/core'
-import { SPOOL_WINDOW, Spool } from '@haraka/core/spool'
+import type { BlobId, Cancellable } from 'haraka/core'
+import { SPOOL_WINDOW, Spool } from 'haraka/core/spool'
 import { type MessageIndex, messageIndexer } from '@haraka/message-index'
 import type { MessageSource, PendingMessage } from '@haraka/queue'
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { SieveAction, SieveInput } from '@haraka/deliver'
 import { messageIndexer } from '@haraka/message-index'
 import { logger, memoryStore } from '../../../services/deliver/test/support/harness.ts'

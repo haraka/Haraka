@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, MessageId } from '@haraka/core'
+import type { AccountId, MailboxId, MessageId } from 'haraka/core'
 import { createPostgresSearchIndex, type PostgresSearchIndex, SCHEMA_VERSION } from '#search'
 import { type Located, type TextQuery, type TextTerm, uidSet } from '@haraka/store'
 import pg from 'pg'

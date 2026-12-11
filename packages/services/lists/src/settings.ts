@@ -1,5 +1,5 @@
-import type { PrincipalId } from '@haraka/core'
-import { HarakaError } from '@haraka/core'
+import type { PrincipalId } from 'haraka/core'
+import { HarakaError } from 'haraka/core'
 
 /** Who may post without moderation: the members (and owners), anyone, or nobody (every post is held). */
 export type PostPolicy = 'members' | 'anyone' | 'moderated'

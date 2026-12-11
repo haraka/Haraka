@@ -1,5 +1,5 @@
 import { DirectoryError, type SqlDb, type SqlRow, type SqlValue } from '@haraka/auth'
-import { type Cancellable, HarakaError } from '@haraka/core'
+import { type Cancellable, HarakaError } from 'haraka/core'
 import pg from 'pg'
 
 export interface PostgresDbOptions {

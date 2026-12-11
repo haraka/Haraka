@@ -1,6 +1,6 @@
 import diagnostics_channel from 'node:diagnostics_channel'
-import type { AccountId, JsonValue, Logger, QueueId, SessionId, TraceId, TransactionId } from '@haraka/core'
-import { createLogger, jsonSink } from '@haraka/core'
+import type { AccountId, JsonValue, Logger, QueueId, SessionId, TraceId, TransactionId } from 'haraka/core'
+import { createLogger, jsonSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import type { LocalRecipientsEnded, QueueItem, QueueRecipient } from '@haraka/queue'
 import {

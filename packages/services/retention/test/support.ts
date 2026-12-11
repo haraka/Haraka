@@ -1,5 +1,5 @@
-import type { AccountId, MailboxId, Metrics, PrincipalId, TenantId } from '@haraka/core'
-import { createLogger } from '@haraka/core'
+import type { AccountId, MailboxId, Metrics, PrincipalId, TenantId } from 'haraka/core'
+import { createLogger } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,

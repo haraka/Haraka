@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { hasControl } from '@haraka/core'
+import { hasControl } from 'haraka/core'
 import { dateZone, htmlToText, parseDate } from '@haraka/message-index'
 import type { MimePart } from '@haraka/message-index'
 import type { AddressPart, Command, CompiledScript, IndexSpec, MatchSpec, SetModifier, Str, Test } from './compile.ts'

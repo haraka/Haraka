@@ -10,7 +10,7 @@ import {
   type HookKernel,
   kvServiceRef,
   metricsServiceRef,
-} from '@haraka/core'
+} from 'haraka/core'
 import { type OutboundHooks, type OutboundTransport, queueStoreRef } from '@haraka/queue'
 import { directoryServiceRef } from '@haraka/sasl'
 import type { HarakaService, ServiceContext, ServiceFactory } from 'haraka'

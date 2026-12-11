@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Cancellable, TenantId } from '@haraka/core'
+import type { Cancellable, TenantId } from 'haraka/core'
 
 /** An injection token from a `[token:<name>]` section of bulk-inject.ini. */
 export interface InjectToken {

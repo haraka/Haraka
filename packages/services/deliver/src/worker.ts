@@ -1,4 +1,4 @@
-import { AbortError, type Logger, type Metrics, type Reply } from '@haraka/core'
+import { AbortError, type Logger, type Metrics, type Reply } from 'haraka/core'
 import type { AttemptEnd, Destination, Lease, QueueItem, QueueRecipient, QueueStore, TrafficClass } from '@haraka/queue'
 import { deliveryLogContext } from '@haraka/queue'
 import type { DeliverService, RecipientOutcome } from './index.ts'

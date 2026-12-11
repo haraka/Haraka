@@ -1,5 +1,5 @@
 import type { ConfigLoader } from '@haraka/config/schema'
-import { HarakaError, importOptional, type Logger } from '@haraka/core'
+import { HarakaError, importOptional, type Logger } from '#core'
 import { outboundConfigSchema, type ShapingBackend } from '@haraka/outbound'
 
 /** A cluster backend that can be awaited once closed, so the process exits with no connection left open. */

@@ -8,7 +8,7 @@ import {
   type MessageBody,
   type StandardSchemaV1,
   tempfail,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { SmtpHooks } from '@haraka/smtp'
 import { hostList, type HostList, SmtpClient } from '@haraka/outbound'
 import { failed, type Outcome, openDownstream, TLS_MODES, type TlsMode } from './downstream.ts'

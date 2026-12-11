@@ -1,4 +1,4 @@
-import { reject } from '@haraka/core'
+import { reject } from 'haraka/core'
 import { bodyTexts } from './body-text.ts'
 import { definePlugin } from './define.ts'
 

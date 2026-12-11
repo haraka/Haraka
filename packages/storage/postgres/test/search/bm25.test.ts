@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { MailboxId, MessageId } from '@haraka/core'
+import type { MailboxId, MessageId } from 'haraka/core'
 import { createPostgresSearchIndex, type PostgresSearchIndex } from '#search'
 import type { TextTerm } from '@haraka/store'
 import { account, indexedText, searchIndexTests } from '../../../../../conformance/search/kit.ts'

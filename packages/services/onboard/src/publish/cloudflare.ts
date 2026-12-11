@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import { zoneTxt } from '../records.ts'
 import type { RecordSet } from './plan.ts'
 import { type CloudflareCredentials, type DnsProvider, PublishError } from './provider.ts'

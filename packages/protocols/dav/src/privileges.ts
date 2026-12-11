@@ -1,4 +1,4 @@
-import { hasAnyRight, hasRights, KNOWN_RIGHTS, type Rights } from '@haraka/core'
+import { hasAnyRight, hasRights, KNOWN_RIGHTS, type Rights } from 'haraka/core'
 import { type DavPath, SCHEDULE_INBOX, SCHEDULE_OUTBOX } from './paths.ts'
 
 export const NS = {

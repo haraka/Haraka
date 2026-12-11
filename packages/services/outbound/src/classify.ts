@@ -1,4 +1,4 @@
-import type { BounceCategory, EnhancedStatus, Reply } from '@haraka/core'
+import type { BounceCategory, EnhancedStatus, Reply } from 'haraka/core'
 
 /**
  * How a deferred recipient is retried. Only the reply code makes a failure permanent (5xx bounces, 4xx is retried,

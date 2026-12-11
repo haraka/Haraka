@@ -1,5 +1,5 @@
-import type { AccountId, PrincipalId } from '@haraka/core'
-import { createLogger, textSink } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import type { Principal } from '@haraka/auth'
 import { recurrenceExpander } from '@haraka/groupware'
 import {
@@ -24,7 +24,7 @@ import {
   type StoreService,
 } from '@haraka/store'
 import { testSharing } from '../../jmap/test/support.ts'
-import type { QueueId } from '@haraka/core'
+import type { QueueId } from 'haraka/core'
 import { createMcpServer, type McpServer, type McpServerOptions } from '../src/server.ts'
 import { type Caller, expandScopes, type Scope, SCOPES, type Tool } from '../src/tools.ts'
 

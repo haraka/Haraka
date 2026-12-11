@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { DirectoryError, type SqlDb, SqlDirectory, SqlKeyValueStore } from '@haraka/auth'
-import type { DomainName, PrincipalId, TenantId } from '@haraka/core'
+import type { DomainName, PrincipalId, TenantId } from 'haraka/core'
 
 export interface KitTarget {
   /** A fresh, migrated, empty database per call. */

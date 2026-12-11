@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Cancellable, KeyValueStore } from '@haraka/core'
+import type { Cancellable, KeyValueStore } from 'haraka/core'
 
 export interface StoredResponse {
   /** SHA-256 of the request body the key was first used with. */

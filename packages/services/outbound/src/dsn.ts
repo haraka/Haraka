@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { EnhancedStatus, Reply } from '@haraka/core'
+import type { EnhancedStatus, Reply } from 'haraka/core'
 import { date_to_str } from '@haraka/utils'
 import { encode, wrap } from 'libqp'
 import { isUtf8 } from './address.ts'

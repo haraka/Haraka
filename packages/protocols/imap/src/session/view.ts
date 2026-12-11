@@ -1,4 +1,4 @@
-import type { Modseq, Uid } from '@haraka/core'
+import type { Modseq, Uid } from 'haraka/core'
 import type { MailboxInfo, UidSet } from '@haraka/store'
 import type { MailboxView } from '../session.ts'
 

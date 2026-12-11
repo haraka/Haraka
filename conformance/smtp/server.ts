@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
-import type { ListenerName, Logger, Reply, TlsCredentials } from '@haraka/core'
+import type { ListenerName, Logger, Reply, TlsCredentials } from 'haraka/core'
 import {
   advertise,
   chunking,
@@ -16,7 +16,7 @@ import {
   type SmtpServerEvent,
   type SmtpServerInput,
 } from '@haraka/smtp'
-import { createWireDriver, type DriverConnection, type ProxyOptions, type RunningListener } from '@haraka/wire'
+import { createWireDriver, type DriverConnection, type ProxyOptions, type RunningListener } from 'haraka/wire'
 import { textLogger } from './log.ts'
 
 export interface MiniServerOptions {

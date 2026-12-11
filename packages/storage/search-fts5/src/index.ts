@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { SearchIndex } from '@haraka/store'
 import { AccountIndex, accountFile, narrows } from './account-index.ts'
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { Counter, Gauge, Metrics } from '@haraka/core'
+import type { Counter, Gauge, Metrics } from 'haraka/core'
 import type { QueueItem } from '@haraka/queue'
 import { createTestKernel } from '@haraka/testing'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'

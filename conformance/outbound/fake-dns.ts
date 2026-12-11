@@ -1,4 +1,4 @@
-import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from '@haraka/core'
+import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from 'haraka/core'
 
 export type ZoneRecords = { readonly [K in DnsRecordType]?: readonly DnsRecordMap[K][] }
 

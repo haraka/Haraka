@@ -3,7 +3,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
-import type { EventBatch, EventSink } from '@haraka/core'
+import type { EventBatch, EventSink } from 'haraka/core'
 
 export interface FileSinkOptions {
   readonly name: string

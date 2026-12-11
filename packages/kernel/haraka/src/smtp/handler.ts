@@ -1,4 +1,4 @@
-import type { TlsInfo } from '@haraka/core'
+import type { TlsInfo } from '#core'
 import {
   createServerEngine,
   type SmtpServerEvent,
@@ -6,7 +6,7 @@ import {
   type SmtpServerOptions,
   TOO_MANY_CONNECTIONS,
 } from '@haraka/smtp'
-import type { DriverConnection, Engine, EngineAction, ProtocolHandler, TransportEvent } from '@haraka/wire'
+import type { DriverConnection, Engine, EngineAction, ProtocolHandler, TransportEvent } from '#wire'
 import { SessionDriver, type SessionEvent, type SmtpRuntime } from './session.ts'
 
 /**

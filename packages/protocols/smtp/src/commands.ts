@@ -1,4 +1,4 @@
-import type { EsmtpParams } from '@haraka/core'
+import type { EsmtpParams } from 'haraka/core'
 
 /**
  * A reverse- or forward-path as parsed, before address-object construction. `raw` excludes the angle brackets.

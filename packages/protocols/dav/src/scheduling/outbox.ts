@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import { icalendarCodec, type JCal, type JCalProperty } from '@haraka/groupware'
 import { busyPeriods, freeBusyCalendar, viewBusy } from '../caldav.ts'
 import { CAL, D, DavError, readBody, xmlResponse } from '../http.ts'

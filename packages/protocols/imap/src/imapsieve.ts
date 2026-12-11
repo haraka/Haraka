@@ -1,4 +1,4 @@
-import { type AccountId, type Cancellable, createServiceRef, type Uid } from '@haraka/core'
+import { type AccountId, type Cancellable, createServiceRef, type Uid } from 'haraka/core'
 import type { AccountStore, MailboxInfo } from '@haraka/store'
 
 export type ImapSieveCause = 'APPEND' | 'COPY' | 'FLAG'

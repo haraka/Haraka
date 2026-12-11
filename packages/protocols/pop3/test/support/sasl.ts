@@ -1,4 +1,4 @@
-import type { AuthIdentity, AccountId, DomainName, PrincipalId } from '@haraka/core'
+import type { AuthIdentity, AccountId, DomainName, PrincipalId } from 'haraka/core'
 import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '@haraka/auth'
 
 export interface FixtureUser {

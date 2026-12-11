@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import {
   type Collection,
   type CollectionId,

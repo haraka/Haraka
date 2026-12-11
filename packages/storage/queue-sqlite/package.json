@@ -26,8 +26,8 @@
   },
   "dependencies": {
     "@haraka/blob-fs": "*",
-    "@haraka/core": "*",
-    "@haraka/queue": "*"
+    "@haraka/queue": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*"

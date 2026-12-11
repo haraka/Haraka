@@ -1,4 +1,4 @@
-import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from '@haraka/core'
+import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from 'haraka/core'
 
 /**
  * A DNS zone in memory, injected as the server's `dnsServiceRef` (the test kit's seam): the onboard doctor reads the

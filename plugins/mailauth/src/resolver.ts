@@ -1,4 +1,4 @@
-import type { Cancellable, DnsRecordType, DnsResolver } from '@haraka/core'
+import type { Cancellable, DnsRecordType, DnsResolver } from 'haraka/core'
 
 import type { DNSResolver } from 'mailauth'
 

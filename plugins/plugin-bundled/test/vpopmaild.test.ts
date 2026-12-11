@@ -4,7 +4,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
-import { createLogger } from '@haraka/core'
+import { createLogger } from 'haraka/core'
 import { createServer, type Server } from 'haraka'
 import { bounded } from '@haraka/testing'
 import { Client, recordSink } from '../../../packages/kernel/haraka/test/support.ts'
@@ -142,7 +142,7 @@ describe('auth/auth_vpopmaild', () => {
 
   it('no spelling of the name loads the v3 copy: the native port is the only auth_vpopmaild', async () => {
     // a v3 auth plugin is never asked for AUTH (the session answers it), but it loaded and advertised AUTH in EHLO;
-    // these spellings missed the native port's name and found v3.4.2's file in @haraka/legacy, which v4 no longer ships
+    // these spellings missed the native port's name and found v3.4.2's file in haraka/v3, which v4 no longer ships
     for (const [i, name] of [
       'auth/./auth_vpopmaild',
       './auth/auth_vpopmaild',

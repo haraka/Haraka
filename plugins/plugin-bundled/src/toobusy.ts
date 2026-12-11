@@ -1,4 +1,4 @@
-import { tempfail } from '@haraka/core'
+import { tempfail } from 'haraka/core'
 import { definePlugin, valueFile } from './define.ts'
 
 /** How far behind its schedule the event loop runs, smoothed; toobusy-js's measure (a timer's lateness). */

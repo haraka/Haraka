@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { PrincipalId, TenantId } from '@haraka/core'
+import type { PrincipalId, TenantId } from 'haraka/core'
 import { type Collection, groupwareParser, indexWindow } from '@haraka/groupware'
 import {
   createHoldGuard,

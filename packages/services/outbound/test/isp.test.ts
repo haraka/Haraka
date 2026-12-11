@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { definePluginFor } from '@haraka/core'
+import { definePluginFor } from 'haraka/core'
 import type { OutboundHooks } from '@haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { type IspSink, startIspSink } from '../../../../conformance/outbound/isp-sink.ts'

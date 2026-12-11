@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import v8 from 'node:v8'
 import vm from 'node:vm'
 import assert from 'node:assert/strict'
-import type { BlobId } from '@haraka/core'
+import type { BlobId } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
 import { type BlobStore, StoreError } from '@haraka/store'
 

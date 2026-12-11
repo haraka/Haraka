@@ -1,4 +1,4 @@
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { Collection, CollectionKind, ObjectFields, StoredObject } from '@haraka/groupware'
 import type { VisibleCollection } from '@haraka/store'
 import { checkCalendarData } from './calendar-data.ts'

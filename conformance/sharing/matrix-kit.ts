@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId, Rights } from '@haraka/core'
-import { hasAnyRight, hasRights, KNOWN_RIGHTS } from '@haraka/core'
+import type { AccountId, MailboxId, PrincipalId, Rights } from 'haraka/core'
+import { hasAnyRight, hasRights, KNOWN_RIGHTS } from 'haraka/core'
 import { bounded } from '@haraka/testing'
 import {
   type CollectionId,

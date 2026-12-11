@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { describe, it } from 'node:test'
 import { eventMessageId } from '../src/events.ts'
-import type { AccountId, QueueId } from '@haraka/core'
+import type { AccountId, QueueId } from 'haraka/core'
 import { StoreError, type StoreService } from '@haraka/store'
 import {
   createDeliverService,

@@ -28,7 +28,6 @@
   "dependencies": {
     "@haraka/auth": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/deliver": "*",
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",

@@ -7,7 +7,7 @@ import {
   type MtaHooksAction,
   type MtaHooksInboundStage,
   type Subscription,
-} from '@haraka/core'
+} from 'haraka/core'
 import { Address } from '@haraka/email-address'
 import { parsePointer } from './patch.ts'
 

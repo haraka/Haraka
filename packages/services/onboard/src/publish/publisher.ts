@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { DnsHost } from '../dns-host.ts'
 import type { DnsRecord } from '../records.ts'
 import { cloudflareProvider } from './cloudflare.ts'

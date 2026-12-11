@@ -9,7 +9,7 @@ import {
   type Metrics,
   type QueueId,
   type TraceId,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { QueueItem } from '@haraka/queue'
 
 export const address = (a: string): Address => {

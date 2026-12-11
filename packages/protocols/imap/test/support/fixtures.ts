@@ -1,4 +1,4 @@
-import type { AccountId, AuthIdentity, ListenerName, Logger, PrincipalId } from '@haraka/core'
+import type { AccountId, AuthIdentity, ListenerName, Logger, PrincipalId } from 'haraka/core'
 import type { SaslExchange, SaslMechanism, SaslService } from '@haraka/auth'
 import { messageIndexer } from '@haraka/message-index'
 import {
@@ -8,7 +8,7 @@ import {
   createStoreService,
   type StoreService,
 } from '@haraka/store'
-import { createWireDriver, type DriverOptions } from '@haraka/wire'
+import { createWireDriver, type DriverOptions } from 'haraka/wire'
 import { createImapHandler, type ImapHandler, type ImapHandlerOptions } from '../../src/index.ts'
 
 /** An in-memory SASL service (PLAIN, LOGIN, password check) until the auth package's merges. */

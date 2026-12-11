@@ -1,4 +1,4 @@
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
 import type { SessionAccount } from './sharing.ts'
 
 /** RFC 8620 §3.2 Invocation: `[name, arguments, methodCallId]`. */

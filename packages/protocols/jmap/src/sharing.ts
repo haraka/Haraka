@@ -1,8 +1,8 @@
-import type { Grantee, JmapRights, PrincipalId } from '@haraka/core'
+import type { Grantee, JmapRights, PrincipalId } from 'haraka/core'
 
 /**
  * JMAP Sharing (RFC 9670) and Mailbox sharing (draft-ietf-jmap-mail-sharing-03): capabilities, methods and objects
- * (docs/reference/sharing.md §5.2). Rights objects come from `@haraka/core`'s `JMAP_RIGHTS`.
+ * (docs/reference/sharing.md §5.2). Rights objects come from `haraka/core`'s `JMAP_RIGHTS`.
  */
 export const JMAP_SHARING_CAPABILITIES = {
   principals: 'urn:ietf:params:jmap:principals',

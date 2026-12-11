@@ -1,4 +1,4 @@
-import { BOUNCE_CATEGORIES, type BounceCategory } from '@haraka/core'
+import { BOUNCE_CATEGORIES, type BounceCategory } from 'haraka/core'
 import type { RE2JS } from 're2js'
 import { parseRate, parseSpan, type Rate } from './rate.ts'
 import { compileRegex, int, known, list, type Obj, obj, ShapingError, str, wrap } from './rules-doc.ts'

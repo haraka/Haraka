@@ -2,7 +2,7 @@
 // line on stdout. `fds` is the number of the process's open file descriptors: a segment's read handle shows in it.
 import { readdirSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import type { BlobId } from '@haraka/core'
+import type { BlobId } from 'haraka/core'
 import { createPackBlobStore, type PackBlobStore } from '../../src/index.ts'
 
 const fds = () => readdirSync('/dev/fd').length

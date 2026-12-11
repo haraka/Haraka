@@ -1,4 +1,4 @@
-import type { Cancellable, Uid } from '@haraka/core'
+import type { Cancellable, Uid } from 'haraka/core'
 import type { MimePart } from '@haraka/message-index'
 import { type AccountStore, type MessageMeta, type MetaField, StoreError } from '@haraka/store'
 import type { FetchItem, Section } from '../ast.ts'

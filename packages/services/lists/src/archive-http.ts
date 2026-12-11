@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { DirectoryBackend } from '@haraka/auth'
 import type { StoreService } from '@haraka/store'
 import { type ArchivedMessage, ArchiveMailbox, type ArchiveThread, monthOf } from './archive.ts'

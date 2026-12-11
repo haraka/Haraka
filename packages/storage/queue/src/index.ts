@@ -1,4 +1,4 @@
-import { createExtensionPoint, createServiceRef } from '@haraka/core'
+import { createExtensionPoint, createServiceRef } from 'haraka/core'
 import type { OutboundTransport } from './outbound.ts'
 import type { QueueStore } from './store.ts'
 

@@ -58,7 +58,7 @@ The KV store is chosen in `auth.ini [kv]` (see `@haraka/auth`).
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/redis`.
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/redis`.
 - Used by: `auth` (creates and provides it), `haraka` (SMTP connect check), `imap`, `pop3`.
 
 ## Tests

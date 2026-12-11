@@ -17,5 +17,5 @@ describes the behaviour in full.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`.
+- Depends on: `haraka/core`.
 - Used by: `haraka`, `@haraka/auth`, `@haraka/outbound`, `@haraka/plugin-bundled`.

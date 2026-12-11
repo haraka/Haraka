@@ -1,4 +1,4 @@
-import type { Address } from '@haraka/core'
+import type { Address } from 'haraka/core'
 
 /** An `Address` from a bare `user@host` (no angle brackets); the host is lower-cased, the local part kept as sent. */
 export function toAddress(raw: string): Address {

@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 
 /** Half-open `[start, end)` byte offsets into the message bytes exactly as stored. */
 export interface ByteRange {

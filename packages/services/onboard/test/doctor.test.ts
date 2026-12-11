@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import fs from 'node:fs'
 import { describe, test } from 'node:test'
 import { mtaStsPolicy } from '@haraka/autoconfig'
-import type { DnsResolver } from '@haraka/core'
+import type { DnsResolver } from 'haraka/core'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import {
   type DkimKeyFile,
@@ -16,7 +16,7 @@ import {
   runDoctor,
   tags,
 } from '../src/index.ts'
-import { addressList } from '@haraka/core/public-net'
+import { addressList } from 'haraka/core/public-net'
 import { defaultFetchPolicy, policyFetcher } from '../src/doctor.ts'
 import { client, onboardConfig, zoneOf } from './support.ts'
 

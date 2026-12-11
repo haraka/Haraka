@@ -2,7 +2,7 @@
 
 The sans-IO SMTP and LMTP engines (server and client), the ESMTP extension registry and the SMTP hook map. The server
 process runs the server engine for every SMTP/LMTP listener; `@haraka/outbound` and the deliver step run the client
-engine. Sockets come from `@haraka/wire`.
+engine. Sockets come from `haraka/wire`.
 
 ## What it does
 
@@ -60,7 +60,7 @@ RFC 5321, 1870 (SIZE), 2034 (enhanced codes), 2920 (PIPELINING), 3030 (CHUNKING,
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/wire`.
+- Depends on: `haraka/core`, `haraka/wire`.
 - Used by: `haraka`, `outbound`, `deliver`, `legacy`, `external`, `mailauth`, `clamav`, `rspamd`, `plugin-bundled`.
 
 ## Tests

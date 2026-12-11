@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import { runDetached } from '../../../../conformance/lib/docker.ts'
 import { waitForGreeting } from '../../../../tools/lib/net.ts'

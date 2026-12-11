@@ -1,6 +1,6 @@
 import { clientSettings, autoconfigConfigShape } from '@haraka/autoconfig'
 import { schema } from '@haraka/config/schema'
-import type { DnsRecordMap } from '@haraka/core'
+import type { DnsRecordMap } from 'haraka/core'
 import type { Zone, ZoneEntry } from '../../../../conformance/outbound/fake-dns.ts'
 import { type DnsRecord, type OnboardConfig, onboardConfigShape } from '../src/index.ts'
 

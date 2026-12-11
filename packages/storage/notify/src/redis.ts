@@ -1,5 +1,5 @@
 import net from 'node:net'
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import type { ChangeBeacon, MailboxSet, Notifier } from '@haraka/store'
 import {
   createRespParser,

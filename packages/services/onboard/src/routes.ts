@@ -1,6 +1,6 @@
 import type { ClientInfo, DirectoryBackend, VerifiedRequest } from '@haraka/auth'
 import { HttpError, json, noContent, problem, readBody } from '@haraka/auth'
-import { type Cancellable, HarakaError, type Logger } from '@haraka/core'
+import { type Cancellable, HarakaError, type Logger } from 'haraka/core'
 import type { HttpMount } from 'haraka'
 import type { AcmeManagerLike } from './certificates.ts'
 import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile } from './dkim.ts'

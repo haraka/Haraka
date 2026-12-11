@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { BlockList } from 'node:net'
-import type { AccountId, Logger } from '@haraka/core'
+import type { AccountId, Logger } from 'haraka/core'
 import { type Args, isObject, optStrList } from '../args.ts'
 import { JmapAccount, newObjectId, type StoredObject } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'

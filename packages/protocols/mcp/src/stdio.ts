@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { type AdminFetch, operatorTools } from './operator.ts'
 import { ErrorCode, errorResponse, type JsonRpcRequest, LEGACY_VERSIONS, McpError, parseMessage } from './protocol.ts'
 import { createMcpServer } from './server.ts'

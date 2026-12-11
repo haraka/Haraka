@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Address } from '@haraka/core'
+import type { Address } from 'haraka/core'
 import { defaultRoute, directoryRoute } from '../src/index.ts'
 import { harness, type Json, only, track } from './support.ts'
 

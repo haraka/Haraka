@@ -1,4 +1,4 @@
-import type { Reply } from '@haraka/core'
+import type { Reply } from 'haraka/core'
 import type { ReplyDecorations } from './reply-table.ts'
 
 const BREAK = /\r\n|\r|\n/

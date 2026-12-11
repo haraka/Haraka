@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { X509Certificate } from 'node:crypto'
 import { after, describe, it } from 'node:test'
-import { definePluginFor } from '@haraka/core'
+import { definePluginFor } from 'haraka/core'
 import type { MxHost, OutboundHooks, QueueItem, QueueStore } from '@haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { type Sink, startSink, testCerts } from '../../../../conformance/outbound/sink.ts'

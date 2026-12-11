@@ -1,5 +1,5 @@
 import { X509Certificate } from 'node:crypto'
-import type { CertStore, OwnHost, TlsCredentials } from '@haraka/core'
+import type { CertStore, OwnHost, TlsCredentials } from '#core'
 
 /**
  * This server's own host names: config/me, the hosts a mount is limited to (the static site's), and every name on the

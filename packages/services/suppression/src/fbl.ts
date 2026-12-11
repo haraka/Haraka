@@ -7,7 +7,7 @@ import {
   suppressionListRef,
   type TenantId,
   type TransactionId,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { SmtpHooks } from '@haraka/smtp'
 import { type ArfReport, parseArf } from './arf.ts'
 import { type SuppressionConfig, suppressionSchema } from './service.ts'

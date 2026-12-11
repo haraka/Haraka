@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import type { ConnectionOptions } from 'node:tls'
-import type { AccountId, Cancellable, DomainName, PrincipalId } from '@haraka/core'
+import type { AccountId, Cancellable, DomainName, PrincipalId } from 'haraka/core'
 import type { Client, Entry } from 'ldapts'
 import type {
   AddressResolution,

@@ -1,4 +1,4 @@
-import type { Uid } from '@haraka/core'
+import type { Uid } from 'haraka/core'
 import type { UidRange, UidSet } from './model.ts'
 
 export const EMPTY_UID_SET: UidSet = { ranges: [] }

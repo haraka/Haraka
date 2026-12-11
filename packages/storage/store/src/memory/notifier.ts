@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import { beaconMatches } from '../beacon.ts'
 import type { ChangeBeacon } from '../changes.ts'
 import type { MailboxSet, Notifier } from '../notifier.ts'

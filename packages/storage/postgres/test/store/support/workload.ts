@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { BlobId, MailboxId } from '@haraka/core'
+import type { BlobId, MailboxId } from 'haraka/core'
 import type { AccountDriver, NewMessage } from '@haraka/store'
 import { uidSet } from '@haraka/store'
 import { buildFixtureIndex } from '../../../../../../conformance/store/fixture-index.ts'

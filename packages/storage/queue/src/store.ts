@@ -1,4 +1,4 @@
-import type { BounceCategory, Cancellable, HarakaError, QueueId, TenantId } from '@haraka/core'
+import type { BounceCategory, Cancellable, HarakaError, QueueId, TenantId } from 'haraka/core'
 import type { Destination, EnqueueRequest, QueueItem, QueueRecipient, TrafficClass } from './item.ts'
 
 export type QueueErrorCode = 'QUEUE_FULL' | 'QUEUE_IO' | 'QUEUE_NOT_FOUND' | 'QUEUE_LEASE_LOST' | 'QUEUE_CORRUPT'

@@ -107,8 +107,8 @@ fields), 6154 (`\Junk`).
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core` (and `@haraka/core/spool`, the encrypted body spool), `@haraka/auth`, `@haraka/store`,
-  `@haraka/queue`, `@haraka/smtp`, `@haraka/wire`, `@haraka/message-index`, `@haraka/imap/namespace` (mailbox names
+- Depends on: `haraka/core` (and `haraka/core/spool`, the encrypted body spool), `@haraka/auth`, `@haraka/store`,
+  `@haraka/queue`, `@haraka/smtp`, `haraka/wire`, `@haraka/message-index`, `@haraka/imap/namespace` (mailbox names
   of other accounts).
 - Used by: `haraka` (the `deliver` service and `DeliverHooks`), `sieve` (implements its seams), `mailauth` (Junk
   classification).

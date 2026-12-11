@@ -1,4 +1,4 @@
-import type { Cancellable, DnsResolver } from '@haraka/core'
+import type { Cancellable, DnsResolver } from 'haraka/core'
 import { is_public_suffix, ready as tldReady } from '@haraka/tld'
 
 /** A DNS host the name servers identify; `publish`: onboard can write its records through the host's API. */

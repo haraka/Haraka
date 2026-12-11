@@ -1,4 +1,4 @@
-import { type BlobId, hasRights, type MailboxId, type MessageId } from '@haraka/core'
+import { type BlobId, hasRights, type MailboxId, type MessageId } from 'haraka/core'
 import { type MimePart, messageIndexer } from '@haraka/message-index'
 import type { BlobWriteResult, Flag, FlagChange } from '@haraka/store'
 import { StoreError, uidSet } from '@haraka/store'

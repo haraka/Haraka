@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { AbortError, type LogContext, type Logger, type SessionId } from '@haraka/core'
-import type { ConnectionInfo, DriverConnection, EngineAction, ProtocolHandler } from '@haraka/wire'
+import { AbortError, type LogContext, type Logger, type SessionId } from '#core'
+import type { ConnectionInfo, DriverConnection, EngineAction, ProtocolHandler } from '#wire'
 import type { InjectedConnection } from './server.ts'
 
 /**

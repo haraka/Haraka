@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util'
-import type { DnsResolver } from '@haraka/core'
+import type { DnsResolver } from 'haraka/core'
 import { selfSignedCertificate } from '@haraka/onboard'
 import { systemResolver } from 'haraka'
 import { usageFor } from 'haraka/extension'

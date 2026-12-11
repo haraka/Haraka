@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, MailboxId } from '@haraka/core'
-import { createLogger } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
+import { createLogger } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,

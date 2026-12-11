@@ -25,7 +25,7 @@ import {
   verifyProof,
   xoauth2Mechanism,
 } from '@haraka/auth'
-import type { PrincipalId } from '@haraka/core'
+import type { PrincipalId } from 'haraka/core'
 import { authenticator, ctx, drive, type Fixture, fixture, scramClient, text, tlsInfo, view } from './support.ts'
 
 let f: Fixture

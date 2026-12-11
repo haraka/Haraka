@@ -1,4 +1,4 @@
-import type { Uid } from '@haraka/core'
+import type { Uid } from 'haraka/core'
 import type { SequenceSet } from '../ast.ts'
 import type { View } from './view.ts'
 

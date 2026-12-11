@@ -21,7 +21,7 @@ import {
   type TraceId,
   type Transaction,
   type TransactionId,
-} from '@haraka/core'
+} from 'haraka/core'
 
 import { createResultStore } from './results.ts'
 

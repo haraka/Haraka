@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { directoryServiceRef } from '@haraka/auth'
-import type { AccountId, Uid } from '@haraka/core'
+import type { AccountId, Uid } from '#core'
 import type { QueueItem } from '@haraka/queue'
 import { type AccountStore, storeServiceRef, uidRange } from '@haraka/store'
 import { waitFor } from '@haraka/testing'

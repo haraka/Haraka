@@ -15,7 +15,7 @@ import {
   transactionContext,
   type TransactionContext,
   type Verdict,
-} from '@haraka/core'
+} from 'haraka/core'
 import { createTestKernel } from '@haraka/testing'
 import { assertLogIds, LogCapture, writerSource } from '../../../../tools/log-ids/index.ts'
 

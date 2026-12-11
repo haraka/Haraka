@@ -1,4 +1,4 @@
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import type { CollectionKind } from '@haraka/groupware'
 
 /**

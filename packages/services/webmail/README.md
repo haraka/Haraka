@@ -131,7 +131,7 @@ Policy Level 3.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/config/schema`, `haraka` (service types); `@haraka/core/rights` (share levels), `preact`,
+- Depends on: `@haraka/config/schema`, `haraka` (service types); `haraka/core/rights` (share levels), `preact`,
   `dompurify`, `pkijs` and `asn1js` (bundled into the app).
 - Used by: loaded by `haraka` through `config/services`.
 

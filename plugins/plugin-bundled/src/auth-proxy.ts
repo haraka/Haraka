@@ -8,7 +8,7 @@ import {
   plainMechanism,
   saslServiceRef,
 } from '@haraka/sasl'
-import type { Logger, PrincipalId, SetupEnv, StandardSchemaV1 } from '@haraka/core'
+import type { Logger, PrincipalId, SetupEnv, StandardSchemaV1 } from 'haraka/core'
 import { hostList, SmtpClient } from '@haraka/outbound'
 import { definePlugin } from './define.ts'
 import { openDownstream, TLS_MODES, type TlsMode } from './downstream.ts'

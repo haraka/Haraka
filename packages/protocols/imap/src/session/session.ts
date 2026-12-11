@@ -10,9 +10,9 @@ import type {
   Modseq,
   Rights,
   Uid,
-} from '@haraka/core'
-import { changeRights, hasAnyRight, imapRights, SUPPORTED_RIGHTS } from '@haraka/core'
-import { publishDiagnostic } from '@haraka/core'
+} from 'haraka/core'
+import { changeRights, hasAnyRight, imapRights, SUPPORTED_RIGHTS } from 'haraka/core'
+import { publishDiagnostic } from 'haraka/core'
 import type { DirectoryBackend, SaslContext, SaslExchange, SaslService } from '@haraka/auth'
 import type { BanService } from '@haraka/ban'
 import {
@@ -32,7 +32,7 @@ import {
   StoreError,
   uidsOf,
 } from '@haraka/store'
-import type { DriverConnection } from '@haraka/wire'
+import type { DriverConnection } from 'haraka/wire'
 import type {
   AppendMessage,
   CatenatePart,

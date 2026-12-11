@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Brand } from '@haraka/core'
+import type { Brand } from 'haraka/core'
 
 /** An address book or calendar. Stable across display-name changes; the JMAP AddressBook/Calendar id. */
 export type CollectionId = Brand<string, 'CollectionId'>

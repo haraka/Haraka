@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { BlobId, MailboxId, Modseq } from '@haraka/core'
+import type { BlobId, MailboxId, Modseq } from 'haraka/core'
 import type { Change } from '@haraka/store'
 import { StoreLedger } from '../../conformance/store/crash-kit.ts'
 import { buildFixtureIndex } from '../../conformance/store/fixture-index.ts'

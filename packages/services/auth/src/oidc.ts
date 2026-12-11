@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { JWTVerifyGetKey } from 'jose'
 import type { TokenVerifier } from '@haraka/sasl'
 import { DirectoryError } from './directory/errors.ts'

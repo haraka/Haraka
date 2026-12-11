@@ -13,10 +13,10 @@ import {
   type SessionContext,
   sessionContext,
   type Verdict,
-} from '@haraka/core'
+} from 'haraka/core'
 import { createResultStore } from '@haraka/testing'
 import { createConfigLoader, schema } from '@haraka/config/schema'
-import { HookRunner } from '@haraka/legacy'
+import { HookRunner } from 'haraka/v3'
 import type { MicroRow } from '../micro/harness.ts'
 
 interface BenchHooks {

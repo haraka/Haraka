@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
-import { type Cancellable, retryBusy } from '@haraka/core'
+import { type Cancellable, retryBusy } from 'haraka/core'
 import { DirectoryError } from './errors.ts'
 import type { SqlDb, SqlRow, SqlValue } from './sql-db.ts'
 

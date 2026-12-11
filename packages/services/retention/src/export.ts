@@ -1,4 +1,4 @@
-import type { AccountId, BlobId, Cancellable } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable } from 'haraka/core'
 import type { CollectionKind } from '@haraka/groupware'
 import type { GroupwareDriver, StoreService } from '@haraka/store'
 import { type ArchiveStore, listAll, segment, writeJson } from './archive.ts'

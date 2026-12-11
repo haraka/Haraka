@@ -82,7 +82,7 @@ Sieve), 4790 and 5051 (comparators), 3894 (copy), 3834 (vacation responses), dra
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/store`, `@haraka/queue`, `@haraka/deliver`, `@haraka/message-index`,
+- Depends on: `haraka/core`, `@haraka/store`, `@haraka/queue`, `@haraka/deliver`, `@haraka/message-index`,
   `@haraka/auth`; `re2js` (MIT).
 - Used by: haraka-suite (deliver service), `managesieve`, `jmap`.
 

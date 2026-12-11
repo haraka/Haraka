@@ -1,10 +1,10 @@
 import { type ChildProcess, fork } from 'node:child_process'
 import cluster from 'node:cluster'
 import { randomBytes } from 'node:crypto'
-import type { Logger } from '@haraka/core'
+import type { Logger } from '#core'
 import { MemoryShapingCoordinator, type ShapingBackend, shapingHub } from '@haraka/outbound'
 import { isQueueHint, type QueueHintTarget } from '@haraka/queue'
-import { REUSEPORT_ENV } from '@haraka/wire'
+import { REUSEPORT_ENV } from '#wire'
 import { mergeSnapshots, type MetricsSnapshot, type Registry, renderSnapshot } from './metrics.ts'
 
 export interface SupervisorOptions {

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { type Cancellable, type Clock, createLogger, HarakaError, type Logger, type QueueId } from '@haraka/core'
+import { type Cancellable, type Clock, createLogger, HarakaError, type Logger, type QueueId } from 'haraka/core'
 import {
   bounceDestination,
   checkBounceReason,

@@ -12,8 +12,8 @@ import {
   HarakaError,
   type Logger,
   type QueueId,
-} from '@haraka/core'
-import type { BlobStore } from '@haraka/core/blob'
+} from 'haraka/core'
+import type { BlobStore } from 'haraka/core/blob'
 import {
   type AttemptEnd,
   afterGroup,

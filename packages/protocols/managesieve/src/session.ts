@@ -1,7 +1,7 @@
-import { type AccountId, type AuthIdentity, type Logger, publishDiagnostic, type TlsInfo } from '@haraka/core'
+import { type AccountId, type AuthIdentity, type Logger, publishDiagnostic, type TlsInfo } from 'haraka/core'
 import type { AuthFailureReason, MechanismName, SaslContext, SaslExchange, SaslService } from '@haraka/auth'
 import { checkName, compile, ScriptError, type ScriptStore } from '@haraka/sieve'
-import type { DriverConnection, ProtocolHandler } from '@haraka/wire'
+import type { DriverConnection, ProtocolHandler } from 'haraka/wire'
 import type { Item, Response, ResponseCode } from './encode.ts'
 import {
   type Arg,

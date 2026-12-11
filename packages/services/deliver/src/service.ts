@@ -1,6 +1,6 @@
 import diagnostics_channel from 'node:diagnostics_channel'
 import os from 'node:os'
-import type { AccountId, Cancellable, Decision, HookKernel, Logger, PrincipalId, QueueId, Reply } from '@haraka/core'
+import type { AccountId, Cancellable, Decision, HookKernel, Logger, PrincipalId, QueueId, Reply } from 'haraka/core'
 import type { DirectoryBackend } from '@haraka/auth'
 import type { MessageIndex } from '@haraka/message-index'
 import type { LocalRecipientEnd, QueueItem } from '@haraka/queue'

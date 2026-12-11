@@ -1,4 +1,4 @@
-import type { AccountId, MailboxId, PrincipalId, TenantId, Uid } from '@haraka/core'
+import type { AccountId, MailboxId, PrincipalId, TenantId, Uid } from '#core'
 import { directoryServiceRef, saslServiceRef } from '@haraka/auth'
 import { metadataScriptStore } from '@haraka/sieve'
 import {

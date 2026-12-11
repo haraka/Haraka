@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { PrincipalId, TenantId } from '@haraka/core'
+import type { PrincipalId, TenantId } from 'haraka/core'
 import type { DirectoryAdmin, Principal } from '@haraka/sasl'
 import { inWritableDirectory } from '../src/directory/writable.ts'
 

@@ -8,7 +8,7 @@ import {
   type DnsRecordType,
   type DnsResolver,
   HarakaError,
-} from '@haraka/core'
+} from 'haraka/core'
 import {
   decodeMessage,
   encodeQuery,

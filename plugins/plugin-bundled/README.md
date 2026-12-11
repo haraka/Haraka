@@ -53,7 +53,7 @@ Haraka v3.4.2 behaviour of each plugin; RFC 5321 and RFC 2033 for the downstream
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/smtp`, `@haraka/queue`, `@haraka/outbound`, `@haraka/sasl`,
+- Depends on: `haraka/core`, `@haraka/smtp`, `@haraka/queue`, `@haraka/outbound`, `@haraka/sasl`,
   `@haraka/message-index`; `@haraka/tld`.
 - Used by: `haraka` (built-in plugins).
 
@@ -71,6 +71,6 @@ The tests run each port through `createServer` over TCP against real downstream 
   vpopmaild's `sysadmin` CRAM-MD5.
 - `queue/lmtp` speaks LMTP over TCP only (no `path=` unix socket).
 - STATUS `POOL LIST` answers `{}`; pool gauges are on `/api/v1/metrics`.
-- The other v3 bundled plugins run unchanged through `@haraka/legacy`.
+- The other v3 bundled plugins run unchanged through `haraka/v3`.
 
 Details: [docs/reference/v3-plugin-parity.md](../../docs/reference/v3-plugin-parity.md).

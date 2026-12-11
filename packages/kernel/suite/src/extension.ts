@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { storeDriversExtensionPoint } from '@haraka/store'
-import type { AnyPluginDefinition } from '@haraka/core'
+import type { AnyPluginDefinition } from 'haraka/core'
 import type { HarakaExtension, SuitePlugin } from 'haraka/extension'
 import { SUITE_USAGE, suiteCommands } from './commands.ts'
 import { suiteHookTable } from './hooks.ts'

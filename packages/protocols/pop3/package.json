@@ -28,9 +28,8 @@
     "@haraka/auth": "*",
     "@haraka/ban": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/store": "*",
-    "@haraka/wire": "*"
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",

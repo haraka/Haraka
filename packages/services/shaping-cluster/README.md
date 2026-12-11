@@ -46,7 +46,7 @@ uses it when `outbound.ini [shaping] backend = redis`, or `postgres` with `@hara
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/outbound` (the `ShapingBackend` types and the coordinator's rules),
+- Depends on: `haraka/core`, `@haraka/outbound` (the `ShapingBackend` types and the coordinator's rules),
   `@haraka/redis`.
 - Used by: `haraka` (`outbound.ini [shaping] backend = redis`), `@haraka/postgres` (`backend = postgres`).
 

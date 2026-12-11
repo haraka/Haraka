@@ -1,4 +1,4 @@
-import { HarakaError, type Cancellable, type Clock, type KeyValueStore } from '@haraka/core'
+import { HarakaError, type Cancellable, type Clock, type KeyValueStore } from 'haraka/core'
 import { systemClock } from './clock.ts'
 
 export interface MemoryKv extends KeyValueStore {

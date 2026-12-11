@@ -1,6 +1,6 @@
 import { credentialEventsRef, directoryServiceRef, saslServiceRef } from '@haraka/auth'
 import { banServiceRef } from '@haraka/ban'
-import { clockServiceRef, type HookKernel } from '@haraka/core'
+import { clockServiceRef, type HookKernel } from 'haraka/core'
 import { schema } from '@haraka/config/schema'
 import { sharingServiceRef, storeServiceRef } from '@haraka/store'
 import type { HarakaService, ListenSpec, ServiceFactory } from 'haraka'

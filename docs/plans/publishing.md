@@ -37,9 +37,9 @@ the link both packages declared.
 
 ## Libraries
 
-The parts are published as `@haraka/*` packages (`@haraka/core`, `@haraka/smtp`, `@haraka/sasl`, `@haraka/sieve`,
+The parts are published as `@haraka/*` packages (`haraka/core`, `@haraka/smtp`, `@haraka/sasl`, `@haraka/sieve`,
 `@haraka/imap`, `@haraka/store`, `@haraka/testing`, `@haraka/v3-test-fixtures`, …), so a project can depend on one piece
-without the server. `haraka` depends on `@haraka/core`, `smtp`, `wire`, `queue`, `outbound`, `legacy`, `message-index`
+without the server. `haraka` depends on `haraka/core`, `smtp`, `wire`, `queue`, `outbound`, `legacy`, `message-index`
 (the MIME parser), `sasl` (the SASL engine the v3 `auth/*` plugins use, split from `@haraka/auth`), `plugin-bundled`,
 `mailauth`, `rspamd`, `clamav`, `ban`, `external`, `queue-sqlite` with `blob-fs` (`queue.ini store = sqlite`), and
 `queue-postgres` with `blob-s3` and `shaping-cluster` with `redis` (`store = postgres`, `[shaping] backend = postgres` or
@@ -67,7 +67,7 @@ Overlaps with org repos:
   their built apps in `ui-dist/`.
 - Every workspace is published. Private, never published: the root workspace (the tools, benchmarks and conformance
   tests), `bench/v3` (the pinned v3 for benchmarks), `examples/*`, and the test fixture
-  `packages/kernel/legacy/test/v3`.
+  `packages/kernel/haraka/test/v3/v3`.
 
 ## Releasing
 

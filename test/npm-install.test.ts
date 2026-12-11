@@ -91,7 +91,9 @@ const readManifest = (file: string): Manifest => JSON.parse(fs.readFileSync(file
 /**
  * Packs every workspace package not marked private with `npm pack` into `tarballs`, from a copy of the workspace in
  * `stage`. The stage is inside the repository so the copy resolves the repository's node_modules: through a symlink to
- * it, tsc cannot name its types in the emitted declarations (TS2883).
+ * it, tsc cannot name its types in the emitted declarations (TS2883). The stage's own node_modules links each workspace
+ * package to its copy, so a package and one that imports it back (`haraka` and `@haraka/smtp`) build against one copy
+ * of each: branded types of two copies do not match.
  */
 async function packWorkspace(stage: string, tarballs: string): Promise<Map<string, Packed>> {
   fs.mkdirSync(tarballs)
@@ -101,6 +103,9 @@ async function packWorkspace(stage: string, tarballs: string): Promise<Map<strin
   for (const dir of dirs) {
     const built = ['dist', 'ui-dist'].map((d) => path.join(ROOT, dir, d))
     fs.cpSync(path.join(ROOT, dir), path.join(stage, dir), { recursive: true, filter: (src) => !built.includes(src) })
+    const link = path.join(stage, 'node_modules', readManifest(path.join(ROOT, dir, 'package.json')).name)
+    fs.mkdirSync(path.dirname(link), { recursive: true })
+    fs.symlinkSync(path.join(stage, dir), link)
   }
   const packed = new Map<string, Packed>()
   const published = dirs.filter((dir) => !readManifest(path.join(ROOT, dir, 'package.json')).private)

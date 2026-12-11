@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from '#core'
 import { StoreError } from '@haraka/store'
 import { type MailServer, startMailServer } from './sharing-mail.ts'
 

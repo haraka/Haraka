@@ -1,5 +1,5 @@
 import { createHash, X509Certificate } from 'node:crypto'
-import type { Cancellable, DnsResolver, TlsaRecord } from '@haraka/core'
+import type { Cancellable, DnsResolver, TlsaRecord } from 'haraka/core'
 
 /** RFC 7672 §2.2: what a TLSA lookup for one MX host says about its TLS. */
 export type DaneState =

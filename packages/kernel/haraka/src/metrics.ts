@@ -13,11 +13,11 @@ import type {
   MetricLabels,
   Metrics,
   Reply,
-} from '@haraka/core'
-import type { WireChannels } from '@haraka/wire'
+} from '#core'
+import type { WireChannels } from '#wire'
 import type { CertificateExpiry } from './cert-stores.ts'
 import type { DnsChannels } from './dns.ts'
-import { openSpoolBytes } from '@haraka/core/spool'
+import { openSpoolBytes } from '#core/spool'
 import { collectProcessMetrics } from './process-metrics.ts'
 
 const DEFAULT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60]

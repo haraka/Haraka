@@ -6,7 +6,7 @@ import {
   type KeyValueStore,
   type Logger,
   createServiceRef,
-} from '@haraka/core'
+} from 'haraka/core'
 import { type Address, banKey, type Cidr, cidrText, contains, isSingleKey, parseAddress, parseCidr } from './address.ts'
 import { systemClock } from './clock.ts'
 import { type BanConfig, banConfigDefaults } from './config.ts'

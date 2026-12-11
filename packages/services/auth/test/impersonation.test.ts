@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { after, before, describe, test } from 'node:test'
 import { type AuthenticatorOptions, type Principal, plainMechanism } from '@haraka/auth'
-import type { DomainName, Protocol, TenantId } from '@haraka/core'
+import type { DomainName, Protocol, TenantId } from 'haraka/core'
 import { authenticator, ctx, drive, type Fixture, fixture } from './support.ts'
 
 // RFC 4616 §2: a PLAIN authzid naming another principal; allowed only by `[main] impersonation` (for imapsync).

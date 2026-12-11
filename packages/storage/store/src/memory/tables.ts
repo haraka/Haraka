@@ -1,4 +1,4 @@
-import type { BlobId, MailboxId, Modseq, PrincipalId, Uid } from '@haraka/core'
+import type { BlobId, MailboxId, Modseq, PrincipalId, Uid } from 'haraka/core'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Change } from '../changes.ts'
 import type { AccountRow, MailboxCounts, MailboxRow, MessageRow, Tables, UserSeenRow } from '../core/tables.ts'

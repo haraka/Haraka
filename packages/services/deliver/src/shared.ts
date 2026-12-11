@@ -1,5 +1,5 @@
 import type { DirectoryBackend, Principal } from '@haraka/auth'
-import type { Cancellable, MailboxId, PrincipalId } from '@haraka/core'
+import type { Cancellable, MailboxId, PrincipalId } from 'haraka/core'
 import { DEFAULT_NAMESPACES, placeOf, type SharedNamespaces } from '@haraka/imap/namespace'
 import { type MailView, type SharingService, StoreError } from '@haraka/store'
 

@@ -1,4 +1,4 @@
-import type { PrincipalId, TenantId } from '@haraka/core'
+import type { PrincipalId, TenantId } from 'haraka/core'
 import type { MailboxInfo } from '@haraka/store'
 import type { MailboxSelector, Policy, PolicyScope } from './model.ts'
 

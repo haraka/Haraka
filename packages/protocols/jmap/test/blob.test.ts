@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
 import { type CoreLimits, createJmapServer, serveJmap, tokenAuthenticator } from '../src/index.ts'

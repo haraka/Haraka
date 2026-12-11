@@ -10,8 +10,8 @@ import type {
   MtaHooksProblem,
   Registration,
   RegistrationRequest,
-} from '@haraka/core'
-import { MTA_HOOKS_HEADERS } from '@haraka/core'
+} from 'haraka/core'
+import { MTA_HOOKS_HEADERS } from 'haraka/core'
 
 /** What the scanner answered to a hook request. Any status other than 200/204 is a failure (§7.3). */
 export type HookOutcome =

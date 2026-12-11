@@ -80,7 +80,7 @@ JSON-RPC 2.0, RFC 9728, 6750, 8707; JMAP RFC 8620, 8621, 9404, 9610, 9661, draft
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/auth`, `@haraka/jmap`, `@haraka/sieve` (the send check),
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/auth`, `@haraka/jmap`, `@haraka/sieve` (the send check),
   `haraka` (service types), `@haraka/email-address`.
   Dev: `@modelcontextprotocol/sdk` (MIT), the reference client in the protocol tests.
 - Used by: `haraka` (composed from `config/services`).

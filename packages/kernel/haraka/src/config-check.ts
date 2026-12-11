@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type ConfigError, type ConfigLoader, parseIni, schema, type Shape } from '@haraka/config/schema'
-import type { AnyPluginDefinition } from '@haraka/core'
+import type { AnyPluginDefinition } from '#core'
 import { parse as parseYaml } from 'yaml'
 import { CONFIG_FILES, type KeyPattern, type V3Setting } from './config-files.ts'
 import { importInstalled } from './installed.ts'

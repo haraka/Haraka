@@ -1,4 +1,4 @@
-import { BOUNCE_CATEGORIES, type BounceCategory, type TenantId } from '@haraka/core'
+import { BOUNCE_CATEGORIES, type BounceCategory, type TenantId } from '#core'
 import { type EgressAdmin, ShapingError } from '@haraka/outbound'
 import {
   checkBounceReason,

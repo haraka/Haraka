@@ -1,7 +1,7 @@
 import net from 'node:net'
 import os from 'node:os'
-import type { Cancellable, DnsAnswer, DnsResolver, EnhancedStatus, MxRecord, Reply } from '@haraka/core'
-import { unmapIpv4 } from '@haraka/core/public-net'
+import type { Cancellable, DnsAnswer, DnsResolver, EnhancedStatus, MxRecord, Reply } from 'haraka/core'
+import { unmapIpv4 } from 'haraka/core/public-net'
 import type { MxHost } from '@haraka/queue'
 
 /** A routing failure before any connection: a permanent one bounces, a temporary one defers. */

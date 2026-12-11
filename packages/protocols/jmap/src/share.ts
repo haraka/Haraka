@@ -8,7 +8,7 @@ import {
   type ShareKind,
   SUPPORTED_RIGHTS,
   toJmapRights,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { Collection, CollectionId, GroupwareOrigin, GroupwareStore } from '@haraka/groupware'
 import type {
   AccessibleAccount,

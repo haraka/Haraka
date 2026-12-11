@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, PrincipalId } from '@haraka/core'
+import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
 import type { CollectionId, ObjectId } from '@haraka/groupware'
 import type { GroupwareAccountDriver, GroupwareDriver } from '../groupware/driver.ts'
 import type { GroupwareDefaults } from '../groupware/engine.ts'

@@ -1,4 +1,4 @@
-import type { DsnFields, EnhancedStatus, Reject, Reply, ReplyText, Tempfail } from '@haraka/core'
+import type { DsnFields, EnhancedStatus, Reject, Reply, ReplyText, Tempfail } from 'haraka/core'
 import type { RecipientOutcome } from './index.ts'
 
 export const reply = (code: number, enhanced: EnhancedStatus, text: ReplyText): Reply => ({

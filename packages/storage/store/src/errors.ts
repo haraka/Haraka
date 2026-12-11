@@ -1,1 +1,1 @@
-export { StoreError, type StoreErrorCode } from '@haraka/core/blob'
+export { StoreError, type StoreErrorCode } from 'haraka/core/blob'

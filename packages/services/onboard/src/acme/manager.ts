@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { CertStore, Logger, TlsCredentials } from '@haraka/core'
+import type { CertStore, Logger, TlsCredentials } from 'haraka/core'
 import { get_organizational_domain, ready as tldReady } from '@haraka/tld'
 import type { HttpMount } from 'haraka'
 import { AcmeClient, type AcmeClientOptions } from './client.ts'

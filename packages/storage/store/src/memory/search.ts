@@ -1,4 +1,4 @@
-import type { AccountId, MailboxId, MessageId, Modseq, Uid } from '@haraka/core'
+import type { AccountId, MailboxId, MessageId, Modseq, Uid } from 'haraka/core'
 import type { IndexBatch, Located, SearchIndex, TextQuery } from '../search.ts'
 import { documentMatches, type SearchDocument, searchDocument } from '../search-text.ts'
 import { uidsOf } from '../uidset.ts'

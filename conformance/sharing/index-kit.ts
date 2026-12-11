@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, PrincipalId, TenantId } from '@haraka/core'
+import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
 import type { ShareIndexDriver } from '@haraka/store'
 
 const A = 'alice' as AccountId

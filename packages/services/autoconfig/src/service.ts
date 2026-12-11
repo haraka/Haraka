@@ -1,6 +1,6 @@
 import { schema } from '@haraka/config/schema'
 import { type DirectoryBackend, directoryServiceRef } from '@haraka/auth'
-import type { Cancellable, Logger, TlsCredentials } from '@haraka/core'
+import type { Cancellable, Logger, TlsCredentials } from 'haraka/core'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
 import { autodiscoverError, autodiscoverXml, OUTLOOK_SCHEMA, parsePoxRequest } from './autodiscover.ts'
 import {

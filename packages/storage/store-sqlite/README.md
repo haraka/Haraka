@@ -66,7 +66,7 @@ The mail semantics are `@haraka/store`'s; this package adds none of its own.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/blob-pack`, `@haraka/core`, `@haraka/store`, `@haraka/message-index`, `@haraka/groupware`.
+- Depends on: `@haraka/blob-pack`, `haraka/core`, `@haraka/store`, `@haraka/message-index`, `@haraka/groupware`.
 - Used by: `haraka` (the `store` service).
 
 ## Tests

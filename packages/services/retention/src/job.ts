@@ -1,4 +1,4 @@
-import type { AccountId, BlobId, Cancellable, Modseq } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, Modseq } from 'haraka/core'
 import type { SyncToken } from '@haraka/groupware'
 import {
   type AccountStore,

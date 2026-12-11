@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { QueueLedger, runQueueCrashLoop } from '../../../../conformance/server/queue/crash-kit.ts'
 import { request } from '../../../../conformance/server/queue/kit.ts'
-import type { QueueId } from '@haraka/core'
+import type { QueueId } from 'haraka/core'
 import { createFsQueueStore } from '../src/index.ts'
 import { parseName, TMP_PREFIX } from '../src/qfile.ts'
 

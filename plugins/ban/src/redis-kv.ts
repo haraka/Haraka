@@ -1,4 +1,4 @@
-import { HarakaError, type Cancellable, type KeyValueStore, type Logger } from '@haraka/core'
+import { HarakaError, type Cancellable, type KeyValueStore, type Logger } from 'haraka/core'
 import { createRedisClient, type RedisEndpointOptions, RespError, type RespValue } from '@haraka/redis'
 
 export interface RedisKvOptions extends RedisEndpointOptions {

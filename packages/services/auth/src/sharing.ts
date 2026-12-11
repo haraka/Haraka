@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, PrincipalId } from '@haraka/core'
+import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
 import type { PrincipalResolver, SharingPrincipal } from '@haraka/store'
 import type { DirectoryBackend } from '@haraka/sasl'
 

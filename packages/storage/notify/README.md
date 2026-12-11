@@ -55,7 +55,7 @@ through `storeDriversExtensionPoint`.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/redis`, `@haraka/store`.
+- Depends on: `haraka/core`, `@haraka/redis`, `@haraka/store`.
 - Used by: no workspace package.
 
 ## Tests

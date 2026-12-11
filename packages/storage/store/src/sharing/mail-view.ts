@@ -1,5 +1,5 @@
-import type { BlobId, Cancellable, MailboxId, Rights, Uid } from '@haraka/core'
-import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, SUPPORTED_RIGHTS } from '@haraka/core'
+import type { BlobId, Cancellable, MailboxId, Rights, Uid } from 'haraka/core'
+import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, SUPPORTED_RIGHTS } from 'haraka/core'
 import type { AccountStore, AppendInput } from '../account-store.ts'
 import type { Change, ChangeBeacon } from '../changes.ts'
 import { StoreError } from '../errors.ts'

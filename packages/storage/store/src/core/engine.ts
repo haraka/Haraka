@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, BlobId, MailboxId, MessageId, Modseq, PrincipalId, ThreadId, Uid } from '@haraka/core'
+import type { AccountId, BlobId, MailboxId, MessageId, Modseq, PrincipalId, ThreadId, Uid } from 'haraka/core'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Change, ChangesResult } from '../changes.ts'
 import type { AccountOpenOptions, CopyResult, MailboxPatch, NewMessage, VerifyReport } from '../driver.ts'

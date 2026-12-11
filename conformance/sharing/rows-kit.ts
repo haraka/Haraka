@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { type CollectionId, GroupwareError, type ObjectId } from '@haraka/groupware'
 import {
   createMemoryShareIndex,

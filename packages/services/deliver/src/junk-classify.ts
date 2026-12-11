@@ -1,4 +1,4 @@
-import { definePluginFor, quarantine } from '@haraka/core'
+import { definePluginFor, quarantine } from 'haraka/core'
 import { junkNote } from '@haraka/queue'
 import type { DeliverHooks } from './index.ts'
 

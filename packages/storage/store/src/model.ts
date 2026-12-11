@@ -1,4 +1,4 @@
-import type { BlobId, MailboxId, MessageId, Modseq, Rights, ThreadId, Uid, UidValidity } from '@haraka/core'
+import type { BlobId, MailboxId, MessageId, Modseq, Rights, ThreadId, Uid, UidValidity } from 'haraka/core'
 import type { BodyStructure, Envelope, MessageIndex, SortKeys, ThreadKeys } from '@haraka/message-index'
 
 /** Inclusive UID range; `[n, n]` is one UID. */
@@ -165,7 +165,7 @@ export interface ThreadNode {
 export type ThreadTree = readonly ThreadNode[]
 export type ThreadAlgorithm = 'ORDEREDSUBJECT' | 'REFERENCES'
 
-/** RFC 4314 rights letters in canonical order, e.g. `lrswipkxtea` (`@haraka/core` rights.ts). */
+/** RFC 4314 rights letters in canonical order, e.g. `lrswipkxtea` (`haraka/core` rights.ts). */
 export type { Rights }
 
 export interface AclEntry {

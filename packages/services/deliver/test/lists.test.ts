@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { DirectoryBackend } from '@haraka/auth'
-import type { QueueId } from '@haraka/core'
+import type { QueueId } from 'haraka/core'
 import { createDeliverService, type ListDelivery, type MailingLists, type RecipientOutcome } from '../src/index.ts'
 import { memoryDirectory } from './support/directory.ts'
 import { bodyOf, counts, logger, makeItem, memoryStore } from './support/harness.ts'

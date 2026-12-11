@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from '#core'
 import {
   createInProcessNotifier,
   createMemoryBlobStore,

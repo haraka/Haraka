@@ -9,7 +9,7 @@ import type {
   MtaHooksErrorCode,
   Registration,
   RegistrationRequest,
-} from '@haraka/core'
+} from 'haraka/core'
 
 /** GTUBE, built at run time so this file is no test signature itself. */
 const GTUBE = `XJS*C4JDBQADN1.NSBN3*2IDNEN*GTUBE-${'STANDARD-ANTI-UBE-TEST-EMAIL'}*C.34X`

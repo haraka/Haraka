@@ -1,4 +1,4 @@
-import { createLogger, type Logger } from '@haraka/core'
+import { createLogger, type Logger } from 'haraka/core'
 import {
   type ShapingBackend,
   type ShapingEvent,

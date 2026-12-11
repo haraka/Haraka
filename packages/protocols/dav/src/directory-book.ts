@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { PrincipalId } from '@haraka/core'
+import type { PrincipalId } from 'haraka/core'
 import {
   type CollectionId,
   type Etag,

@@ -1,4 +1,4 @@
-import type { EsmtpParams, RecipientDsn, TlsInfo } from '@haraka/core'
+import type { EsmtpParams, RecipientDsn, TlsInfo } from 'haraka/core'
 import { encodeXtext } from './dsn.ts'
 import type { PeerCapabilities } from './extensions.ts'
 

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { BOUNCE_CATEGORIES, type BounceCategory, type EnhancedStatus, type Reply } from '@haraka/core'
+import { BOUNCE_CATEGORIES, type BounceCategory, type EnhancedStatus, type Reply } from 'haraka/core'
 import type { RE2JS } from 're2js'
 import { parse as parseYaml } from 'yaml'
 import { compileRegex, known, list, obj, ShapingError, str } from './rules-doc.ts'

@@ -1,4 +1,4 @@
-import { type QueueId, reject, reply } from '@haraka/core'
+import { type QueueId, reject, reply } from 'haraka/core'
 import { type QueueStore, queueStoreRef } from '@haraka/queue'
 import { definePlugin } from './define.ts'
 

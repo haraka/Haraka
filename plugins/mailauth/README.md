@@ -68,7 +68,7 @@ Sieve `redirect`) are not known yet.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `@haraka/queue`; `mailauth` (MIT).
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `@haraka/queue`; `mailauth` (MIT).
 - Used by: `haraka` (built-in plugins).
 
 ## Tests

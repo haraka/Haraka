@@ -13,7 +13,7 @@ import {
   type SqlDb,
   SqlDirectory,
 } from '@haraka/auth'
-import { type AccountId, createLogger, type DomainName, type LogRecord, type TlsInfo } from '@haraka/core'
+import { type AccountId, createLogger, type DomainName, type LogRecord, type TlsInfo } from 'haraka/core'
 
 export function testLog() {
   const records: LogRecord[] = []

@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 compat objects and plugin APIs are untyped; plugins add expando properties
-import type { OnError } from '@haraka/core'
-import { HookRunner } from '@haraka/legacy'
+import type { OnError } from 'haraka/core'
+import { HookRunner } from 'haraka/v3'
 
 export interface HookResult {
   rc: unknown

@@ -1,5 +1,5 @@
 import type { AddressResolution, DirectoryBackend, DomainInfo, Principal, Quota } from '@haraka/auth'
-import { type AccountId, type DomainName, HarakaError, type PrincipalId } from '@haraka/core'
+import { type AccountId, type DomainName, HarakaError, type PrincipalId } from 'haraka/core'
 
 export interface DirectoryFixture {
   readonly principals?: readonly (Omit<Partial<Principal>, 'id' | 'members'> & {

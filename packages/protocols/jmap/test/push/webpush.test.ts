@@ -4,7 +4,7 @@ import { after, before, describe, it } from 'node:test'
 import { generateVapidKeys } from '../../src/push/vapid.ts'
 import { sendPush } from '../../src/push/webpush.ts'
 import { PushService } from './push-service.ts'
-import { addressList } from '@haraka/core/public-net'
+import { addressList } from 'haraka/core/public-net'
 
 const vapid = { ...generateVapidKeys(), subject: 'mailto:postmaster@example.com' }
 /** The local push service is on loopback, which only an allow list opens. */

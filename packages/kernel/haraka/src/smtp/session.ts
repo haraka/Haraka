@@ -17,10 +17,10 @@ import type {
   Services,
   SuppressionEntry,
   TlsInfo,
-} from '@haraka/core'
-import { type Kernel, reject, suppressionListRef, tempfail } from '@haraka/core'
-import { inAddressList } from '@haraka/core/public-net'
-import { SpoolPause } from '@haraka/core/spool'
+} from '#core'
+import { type Kernel, reject, suppressionListRef, tempfail } from '#core'
+import { inAddressList } from '#core/public-net'
+import { SpoolPause } from '#core/spool'
 import { authPolicyRef, type SaslExchange, type SaslService } from '@haraka/sasl'
 import { banServiceRef } from '@haraka/ban'
 import { Address as EmailAddress } from '@haraka/email-address'
@@ -35,7 +35,7 @@ import {
   type SmtpServerEvent,
   type SmtpServerInput,
 } from '@haraka/smtp'
-import type { DriverConnection } from '@haraka/wire'
+import type { DriverConnection } from '#wire'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '@haraka/queue'
 import { dsnReporterRef } from '@haraka/outbound'
 import { srsLookup } from '@haraka/queue'

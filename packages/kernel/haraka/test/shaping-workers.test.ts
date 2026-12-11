@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from '#core'
 import { waitFor } from '@haraka/testing'
 import { supervise } from '../src/supervisor.ts'
 
@@ -82,7 +82,7 @@ describe('shaping backoff across supervised workers', () => {
       worker,
       `
       import fs from 'node:fs'
-      import { createLogger } from ${src('../../core/src/index.ts')}
+      import { createLogger } from ${src('../src/core/index.ts')}
       import { compileShaping, ipcShapingBackend, TrafficShaper } from ${src('../../../services/outbound/src/index.ts')}
       import { zoneResolver } from ${src('../../../../conformance/outbound/fake-dns.ts')}
       import { WORKER_READY } from ${src('../src/supervisor.ts')}

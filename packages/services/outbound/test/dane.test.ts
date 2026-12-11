@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash, X509Certificate } from 'node:crypto'
 import dgram from 'node:dgram'
 import { after, describe, it } from 'node:test'
-import type { TlsaRecord } from '@haraka/core'
+import type { TlsaRecord } from 'haraka/core'
 import type { MxHost, QueueItem } from '@haraka/queue'
 import { startDnsServer } from '../../../../conformance/outbound/dns-server.ts'
 import { memoryQueue } from '../../../../conformance/outbound/memory-queue.ts'
@@ -21,7 +21,7 @@ import {
   TlsReportCollector,
   tlsaStrings,
 } from '../src/index.ts'
-import { createLogger, jsonSink } from '@haraka/core'
+import { createLogger, jsonSink } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
 import { enqueue, harness } from './support/harness.ts'
 

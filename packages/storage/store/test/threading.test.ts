@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { createMemoryBlobStore, createMemoryDriver, ThreadAssigner, threadIdFor, uidSet } from '@haraka/store'
 import { ALICE, boxId, collect, input, message, ORIGIN, service } from '../../../../conformance/store/kit.ts'

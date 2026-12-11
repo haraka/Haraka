@@ -113,7 +113,7 @@ The store takes options; `haraka` fills them from `queue.ini`:
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`.
+- Depends on: `haraka/core`.
 - Used by: `haraka`, `outbound`, `deliver`, `legacy`, `jmap` (EmailSubmission), `sieve`, `plugin-bundled`, `mailauth`.
 
 ## Tests

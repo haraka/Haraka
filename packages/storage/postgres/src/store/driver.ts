@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, BlobId, MailboxId, MessageId, Modseq, ThreadId, Uid, UidValidity } from '@haraka/core'
+import type { AccountId, BlobId, MailboxId, MessageId, Modseq, ThreadId, Uid, UidValidity } from 'haraka/core'
 import {
   type AccountDriver,
   type AclEntry,

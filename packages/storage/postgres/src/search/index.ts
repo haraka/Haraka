@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, MailboxId, MessageId, Modseq, Uid } from '@haraka/core'
+import type { AccountId, Cancellable, MailboxId, MessageId, Modseq, Uid } from 'haraka/core'
 import {
   FIELD_SEPARATOR,
   foldText,

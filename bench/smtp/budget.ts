@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import type { Reply } from '@haraka/core'
+import type { Reply } from 'haraka/core'
 import {
   chunking,
   createExtensionRegistry,
@@ -13,7 +13,7 @@ import {
   type SmtpServerEvent,
   type SmtpServerInput,
 } from '@haraka/smtp'
-import type { EngineAction } from '@haraka/wire'
+import type { EngineAction } from 'haraka/wire'
 import type { Writer } from '../../tools/lib/process.ts'
 
 /** 05 §8.3 budgets for the parts the engine owns (no kernel, no plugins, no sockets). */

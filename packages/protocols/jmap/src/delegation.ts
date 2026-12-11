@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type Grantee, parseRights, type ShareKind } from '@haraka/core'
+import { type Grantee, parseRights, type ShareKind } from 'haraka/core'
 import { type AccountShare, type SendRight, StoreError } from '@haraka/store'
 import { type Args, isObject } from './args.ts'
 import type { JmapAccount } from './account.ts'
@@ -18,7 +18,7 @@ const KINDS: readonly ShareKind[] = ['mailbox', 'calendar', 'addressbook']
 
 /**
  * A Delegation is one `AccountShare` of the account: `rights` are the per-kind templates as RFC 4314 letters (the
- * stored form; `PRESETS` in `@haraka/core` names the usual ones), `send` the send right. The id is the
+ * stored form; `PRESETS` in `haraka/core` names the usual ones), `send` the send right. The id is the
  * grantee's JMAP principal id.
  */
 const delegationOf = (s: AccountShare) => ({

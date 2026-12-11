@@ -1,5 +1,5 @@
 import { banKey, formatDuration, parseAddress } from '@haraka/ban'
-import type { Cancellable, KeyValueStore, Logger } from '@haraka/core'
+import type { Cancellable, KeyValueStore, Logger } from 'haraka/core'
 
 /**
  * Bounds on the mail a list sends because a stranger asked: confirmation requests (the `/lists/subscribe` form,

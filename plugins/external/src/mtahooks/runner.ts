@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import type { ExternalTransport, Logger } from '@haraka/core'
+import type { ExternalTransport, Logger } from 'haraka/core'
 
 type SpawnSpec = Extract<ExternalTransport, { type: 'spawn' }>
 

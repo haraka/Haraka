@@ -1,4 +1,4 @@
-import type { MessageId, ThreadId } from '@haraka/core'
+import type { MessageId, ThreadId } from 'haraka/core'
 import type { MessageIndex } from '@haraka/message-index'
 import { type Args, optObject, optStrList, str } from '../args.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'

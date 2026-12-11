@@ -1,4 +1,4 @@
-import type { Address } from '@haraka/core'
+import type { Address } from 'haraka/core'
 import { Address as Parsed } from '@haraka/email-address'
 
 /** An envelope address in core's structural shape; `''` or `<>` is the null sender. */

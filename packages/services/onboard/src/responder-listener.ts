@@ -1,5 +1,5 @@
 import http from 'node:http'
-import { listenTcp } from '@haraka/wire'
+import { listenTcp } from 'haraka/wire'
 import { type HttpMount, parseRequestUrl } from 'haraka'
 
 export interface ResponderListener {

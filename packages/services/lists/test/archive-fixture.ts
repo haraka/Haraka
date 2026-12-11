@@ -1,5 +1,5 @@
 import type { AddressResolution, Principal } from '@haraka/auth'
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   createInProcessNotifier,

@@ -1,6 +1,6 @@
 import type { JmapPrincipal, JmapResponse } from '@haraka/jmap'
 import { principalFromDirectory } from '@haraka/jmap'
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import { isObject } from '../protocol.ts'
 import { type Tool, type ToolContext, ToolError } from '../tools.ts'
 

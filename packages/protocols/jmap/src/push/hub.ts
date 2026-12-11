@@ -1,4 +1,4 @@
-import type { AccountId, Logger } from '@haraka/core'
+import type { AccountId, Logger } from 'haraka/core'
 import { JmapAccount } from '../account.ts'
 import { groupwareOf } from '../calendars/gw.ts'
 import type { JmapPrincipal } from '../protocol.ts'

@@ -14,12 +14,12 @@ import type {
   PrincipalId,
   QueueId,
   Services,
-} from '@haraka/core'
-import { createExtensionPoint, createServiceRef } from '@haraka/core'
+} from '#core'
+import { createExtensionPoint, createServiceRef } from '#core'
 import type { LibraryConfig, ReloadResult } from '@haraka/config/schema'
-import type { SendAs } from '@haraka/core/submission'
+import type { SendAs } from '#core/submission'
 import type { QueueStore } from '@haraka/queue'
-import type { RunningListener } from '@haraka/wire'
+import type { RunningListener } from '#wire'
 import type { HarakaExtension } from './extension.ts'
 import type { HttpClient } from './service.ts'
 

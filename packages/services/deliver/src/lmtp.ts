@@ -1,6 +1,6 @@
 import os from 'node:os'
-import type { Address, EsmtpParams, QueueId, Reply, Session, TraceId, TransactionId } from '@haraka/core'
-import { Spool, SpoolPause } from '@haraka/core/spool'
+import type { Address, EsmtpParams, QueueId, Reply, Session, TraceId, TransactionId } from 'haraka/core'
+import { Spool, SpoolPause } from 'haraka/core/spool'
 import type { QueueItem } from '@haraka/queue'
 import {
   advertise,
@@ -16,7 +16,7 @@ import {
   type SmtpServerInput,
   TOO_MANY_CONNECTIONS,
 } from '@haraka/smtp'
-import type { DriverConnection, ProtocolHandler } from '@haraka/wire'
+import type { DriverConnection, ProtocolHandler } from 'haraka/wire'
 import { toAddress } from './address.ts'
 import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
 import type { DeliverService, RecipientOutcome } from './index.ts'

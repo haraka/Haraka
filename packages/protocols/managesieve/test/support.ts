@@ -2,12 +2,12 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import tls from 'node:tls'
-import type { AccountId, AuthIdentity, CertStore, ListenerName, PrincipalId, SessionId } from '@haraka/core'
+import type { AccountId, AuthIdentity, CertStore, ListenerName, PrincipalId, SessionId } from 'haraka/core'
 import type { SaslExchange, SaslService, SaslStep } from '@haraka/auth'
 import { messageIndexer } from '@haraka/message-index'
 import { metadataScriptStore, type ScriptStore } from '@haraka/sieve'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
-import { createWireDriver, type DriverOptions, type RunningListener } from '@haraka/wire'
+import { createWireDriver, type DriverOptions, type RunningListener } from 'haraka/wire'
 import { textLogger } from '../../../../conformance/smtp/log.ts'
 import { LogCapture, writerSource } from '../../../../tools/log-ids/index.ts'
 import { createManageSieveHandler, type ManageSieveHandler, type SessionOptions } from '../src/index.ts'
@@ -116,7 +116,7 @@ export interface Server {
   close(): Promise<void>
 }
 
-/** A real listener on port 0 through @haraka/wire, logging v3-format lines into a LogCapture. */
+/** A real listener on port 0 through haraka/wire, logging v3-format lines into a LogCapture. */
 export async function startServer(
   extra: Partial<SessionOptions> = {},
   opts: { mode?: 'none' | 'starttls'; idleMs?: number } = {},

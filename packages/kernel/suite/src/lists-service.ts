@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore, webAuthServiceRef } from '@haraka/auth'
 import { schema } from '@haraka/config/schema'
-import { clockServiceRef, dnsServiceRef, importOptional, type TraceId } from '@haraka/core'
+import { clockServiceRef, dnsServiceRef, importOptional, type TraceId } from 'haraka/core'
 import { mailingListsRef } from '@haraka/deliver'
 import {
   createListEngine,

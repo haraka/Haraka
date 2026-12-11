@@ -26,13 +26,11 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/email-address": "^3.1.7",
     "@haraka/queue": "*",
     "@haraka/sasl": "*",
     "@haraka/smtp": "*",
     "@haraka/utils": "3.0.1",
-    "@haraka/wire": "*",
     "haraka": "*",
     "libqp": "3.0.2",
     "re2js": "^2.10.0",

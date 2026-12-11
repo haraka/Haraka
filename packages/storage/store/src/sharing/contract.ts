@@ -8,9 +8,9 @@ import type {
   Rights,
   ShareKind,
   TenantId,
-} from '@haraka/core'
-import type { SendPermission, SendRight } from '@haraka/core/submission'
-import { createServiceRef } from '@haraka/core'
+} from 'haraka/core'
+import type { SendPermission, SendRight } from 'haraka/core/submission'
+import { createServiceRef } from 'haraka/core'
 import type {
   Collection,
   CollectionId,

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { Cancellable, Rights } from '@haraka/core'
-import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, SUPPORTED_RIGHTS } from '@haraka/core'
+import type { Cancellable, Rights } from 'haraka/core'
+import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, SUPPORTED_RIGHTS } from 'haraka/core'
 import {
   busyInstances,
   type Collection,

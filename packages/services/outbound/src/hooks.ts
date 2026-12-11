@@ -1,4 +1,4 @@
-import { type ContextSpec, type ContextView, type HookTable, SERVER_SCOPE } from '@haraka/core'
+import { type ContextSpec, type ContextView, type HookTable, SERVER_SCOPE } from 'haraka/core'
 import type { DeliveryAttempt, OutboundHooks } from '@haraka/queue'
 
 class DeliveryView implements ContextView {

@@ -2,7 +2,7 @@ import net from 'node:net'
 import { type RedisEndpointOptions, redisEndpoint } from './endpoint.ts'
 import { createRespParser, encodeCommand, RespError, type RespValue } from './resp.ts'
 
-/** What the client logs; a `@haraka/core` Logger fits. */
+/** What the client logs; a `haraka/core` Logger fits. */
 export interface RedisLog {
   info(message: string): void
   warn(message: string): void

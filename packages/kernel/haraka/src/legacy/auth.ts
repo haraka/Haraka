@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Logger, PrincipalId } from '@haraka/core'
+import type { Logger, PrincipalId } from '#core'
 import {
   type AuthPolicy,
   type AuthResult,

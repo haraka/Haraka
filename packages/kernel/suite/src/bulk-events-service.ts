@@ -7,7 +7,7 @@ import {
   sinksFromConfig,
   startEventExporter,
 } from '@haraka/bulk-events'
-import { metricsServiceRef } from '@haraka/core'
+import { metricsServiceRef } from 'haraka/core'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { firstProcess } from 'haraka/extension'
 

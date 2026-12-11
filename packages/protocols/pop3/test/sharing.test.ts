@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId } from '@haraka/core'
+import type { AccountId, MailboxId, PrincipalId } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
 import { appendVia, MESSAGE, type SharingServer, startSharingServer } from '../../imap/test/support/sharing.ts'
 

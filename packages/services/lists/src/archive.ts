@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, MailboxId, Uid } from '@haraka/core'
+import type { AccountId, Cancellable, MailboxId, Uid } from 'haraka/core'
 import { decodeText, decodeWords, type JmapBodyPart, type MessageIndex, type MimePart } from '@haraka/message-index'
 import {
   type AccountStore,

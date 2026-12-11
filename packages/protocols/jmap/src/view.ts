@@ -1,4 +1,4 @@
-import type { BlobId, Cancellable, MailboxId, MessageId, Modseq, ThreadId, Uid } from '@haraka/core'
+import type { BlobId, Cancellable, MailboxId, MessageId, Modseq, ThreadId, Uid } from 'haraka/core'
 import type { SortKeys } from '@haraka/message-index'
 import type { AccountStore, Change, Flag, MailboxInfo, MessageMeta, MetaField } from '@haraka/store'
 import { hasFlag, uidSet, uidsOf } from '@haraka/store'

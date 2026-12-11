@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AccountId, Cancellable, Logger } from '@haraka/core'
+import type { AccountId, Cancellable, Logger } from 'haraka/core'
 import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from '@haraka/deliver'
 import { type AccountStore, isResyncBeacon, StoreError, type StoreService } from '@haraka/store'
 import { type CompiledScript, compile, type CompileResult } from './compile.ts'

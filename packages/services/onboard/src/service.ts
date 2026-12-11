@@ -11,7 +11,7 @@ import {
 } from '@haraka/auth'
 import { loadClientSettings, mtaStsPolicy } from '@haraka/autoconfig'
 import { schema } from '@haraka/config/schema'
-import { type Cancellable, type DnsResolver, dnsServiceRef, metricsServiceRef, type PrincipalId } from '@haraka/core'
+import { type Cancellable, type DnsResolver, dnsServiceRef, metricsServiceRef, type PrincipalId } from 'haraka/core'
 import { adminTokenRef, configDirOf, plainHttpRef, readSmtpConfig } from 'haraka'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
 import { createAcmeManager } from './acme/index.ts'

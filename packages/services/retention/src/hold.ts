@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import type { HeldMessage, HeldObject, LegalHold } from '@haraka/store'
 import { type ArchiveStore, segment, writeJson } from './archive.ts'
 import type { Hold } from './model.ts'

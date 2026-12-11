@@ -1,5 +1,5 @@
 import type { ConfigLoader, ConfigSchema } from '@haraka/config/schema'
-import type { AnyPluginDefinition, BindingConfig, KernelPlugin, PluginBinding } from '@haraka/core'
+import type { AnyPluginDefinition, BindingConfig, KernelPlugin, PluginBinding } from '#core'
 
 /**
  * The loader's `config` callback for `loadPlugins`: the definition's config file through its schema, plus the

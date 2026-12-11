@@ -1,4 +1,4 @@
-import type { AnyPluginDefinition } from '@haraka/core'
+import type { AnyPluginDefinition } from 'haraka/core'
 import { authBridgePlugin, authProxyPlugin } from './auth-proxy.ts'
 import { flatFilePlugin } from './flat-file.ts'
 import { lmtpPlugin } from './lmtp.ts'

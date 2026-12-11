@@ -11,7 +11,7 @@ import type {
   Metrics,
   Reply,
   TlsaRecord,
-} from '@haraka/core'
+} from 'haraka/core'
 import type {
   DeferInfo,
   DeliveryAttempt,

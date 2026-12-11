@@ -1,4 +1,4 @@
-import { type Cancellable, createServiceRef } from '@haraka/core'
+import { type Cancellable, createServiceRef } from 'haraka/core'
 import type { Destination } from '@haraka/queue'
 import { ShapingError } from './shaping.ts'
 import type { TrafficShaper } from './traffic.ts'

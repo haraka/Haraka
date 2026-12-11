@@ -10,7 +10,7 @@ import {
   type PrincipalId,
   type Protocol,
   type SessionId,
-} from '@haraka/core'
+} from 'haraka/core'
 import type {
   AuthFailureSink,
   AuthThrottle,

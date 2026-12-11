@@ -9,7 +9,7 @@ import type {
   ThreadId,
   Uid,
   UidValidity,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { MessageIndex } from '@haraka/message-index'
 import type { ChangesResult } from './changes.ts'
 import type {

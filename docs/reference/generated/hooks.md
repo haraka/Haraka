@@ -19,7 +19,7 @@ The maps of `@haraka/imap`, `@haraka/store`, `@haraka/deliver` and `@haraka/grou
 
 ## `CoreHooks`
 
-From `@haraka/core`.
+From `haraka`.
 
 ### init_master
 

@@ -8,9 +8,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import tls from 'node:tls'
-import { createLogger, type ListenerName, textSink } from '@haraka/core'
+import { createLogger, type ListenerName, textSink } from '#core'
 import { waitFor } from '@haraka/testing'
-import { createWireDriver, type RunningListener } from '@haraka/wire'
+import { createWireDriver, type RunningListener } from '#wire'
 import { tlsSchema } from '../src/config.ts'
 import { startHttp } from '../src/http.ts'
 import { ocspRequest, ocspStapler, ocspUrl, ocspValidity } from '../src/ocsp.ts'
@@ -295,7 +295,7 @@ describe('OCSP stapling (RFC 6960, v3 tls.ini requestOCSP)', () => {
   })
 
   it('goes on without a staple when the stapler fails', async () => {
-    const { ocspListener } = await import('@haraka/wire')
+    const { ocspListener } = await import('#wire')
     const got = await new Promise<unknown[]>((resolve) =>
       ocspListener(() => Promise.reject(new Error('x')))(Buffer.alloc(0), null, (...a) => resolve(a)),
     )

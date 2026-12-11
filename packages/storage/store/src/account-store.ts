@@ -11,7 +11,7 @@ import type {
   SessionId,
   Uid,
   UidValidity,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { BlobWriter, BlobWriteResult } from './blob.ts'
 import type { ChangesResult } from './changes.ts'
 import type { AccountOpenOptions, CopyResult, MailboxPatch, VerifyReport } from './driver.ts'

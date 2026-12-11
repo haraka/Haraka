@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { DirectoryError, migrate, SCHEMA_VERSION, type SqlDb, SqlDirectory } from '@haraka/auth'
+import { waitFor } from '@haraka/testing'
 import pg from 'pg'
 import { directoryKit } from '../../../../conformance/auth/directory-kit.ts'
 import { type PostgresContainer, startPostgres } from '../../../../conformance/auth/postgres.ts'
+import { terminateClients } from '../../../../conformance/store/postgres.ts'
 import { principalByAccountChecks } from '../../../services/auth/test/support.ts'
 import { mapPgError, openPostgresDb } from '../src/directory.ts'
 
@@ -110,5 +112,23 @@ test('postgres: a transaction on a pool that cannot connect fails temporary', as
   await assert.rejects(
     db.transaction(async () => 1),
     Error,
+  )
+})
+
+test('postgres: a transaction leaves the pool open, and idle connections the server ends are replaced', async () => {
+  const db = await fresh()
+  const rows = await db.transaction(async (tx) => {
+    await tx.close()
+    return tx.all('SELECT 1 AS n')
+  })
+  assert.deepEqual(rows, [{ n: 1 }])
+  await terminateClients(server.url)
+  await waitFor(
+    () =>
+      db.all('SELECT 1 AS n').then(
+        () => true,
+        () => undefined,
+      ),
+    'the pool reconnects',
   )
 })

@@ -20,7 +20,24 @@
     ".": "./src/index.ts",
     "./cli-console": "./src/cli-console.ts",
     "./config": "./src/config.ts",
-    "./extension": "./src/extension.ts"
+    "./extension": "./src/extension.ts",
+    "./core": "./src/core/index.ts",
+    "./core/blob": "./src/core/blob.ts",
+    "./core/events": "./src/core/events.ts",
+    "./core/public-net": "./src/core/public-net.ts",
+    "./core/rights": "./src/core/rights.ts",
+    "./core/spool": "./src/core/spool.ts",
+    "./core/submission": "./src/core/submission.ts",
+    "./v3": "./src/v3/index.ts",
+    "./wire": "./src/wire/index.ts"
+  },
+  "imports": {
+    "#core": "./src/core/index.ts",
+    "#core/*": "./src/core/*.ts",
+    "#wire": "./src/wire/index.ts",
+    "#wire/*": "./src/wire/*.ts",
+    "#v3": "./src/v3/index.ts",
+    "#v3/*": "./src/v3/*.ts"
   },
   "bin": {
     "haraka": "./src/bin.ts"
@@ -36,12 +53,13 @@
     "@haraka/clamav": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/constants": "2.0.0",
-    "@haraka/core": "*",
+    "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
+    "@haraka/email-message": "2.0.1",
     "@haraka/external": "*",
-    "@haraka/legacy": "*",
     "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
+    "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
     "@haraka/notes": "2.0.1",
     "@haraka/outbound": "*",
@@ -54,8 +72,10 @@
     "@haraka/shaping-cluster": "*",
     "@haraka/smtp": "*",
     "@haraka/suppression": "*",
+    "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.1",
-    "@haraka/wire": "*",
+    "@standard-schema/spec": "1.1.0",
+    "ipaddr.js": "^2.5.0",
     "libmime": "5.6.5",
     "re2js": "^2.10.0",
     "smol-toml": "^1.9.1",
@@ -76,6 +96,7 @@
     "haraka-suite": "*"
   },
   "files": [
-    "dist"
+    "dist",
+    "plugins"
   ]
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import type { AccountId, MailboxId } from '@haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
 import {

@@ -13,7 +13,7 @@ import {
   type Session,
   type Transaction,
   transactionContext,
-} from '@haraka/core'
+} from 'haraka/core'
 import { createResultStore } from '@haraka/testing'
 import { clamavCheck } from '@haraka/clamav'
 import { learn, rspamdCheck } from '@haraka/rspamd'

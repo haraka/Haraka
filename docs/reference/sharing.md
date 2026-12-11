@@ -11,7 +11,7 @@ The types:
 
 | File | What |
 | --- | --- |
-| `packages/kernel/core/src/rights.ts` | the rights model: letters, kinds, presets, parse/normalise/grant rules, JMAP mapping |
+| `packages/kernel/haraka/src/core/rights.ts` | the rights model: letters, kinds, presets, parse/normalise/grant rules, JMAP mapping |
 | `packages/storage/store/src/sharing/contract.ts` | `SharingService` (the access layer), `MailView`, `GroupwareView`, `Actor`, `AccountShare`, `ShareEvent`, the driver interfaces, `sharingServiceRef` |
 | `packages/storage/store/src/sharing/matrix.ts` | `ENFORCEMENT_MATRIX`, `expandMatrix`, `matrixMarkdown` |
 | `packages/storage/store/src/driver.ts` | `MailStoreDriver.open(account, signal, { perUser })` |

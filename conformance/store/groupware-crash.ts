@@ -1,7 +1,7 @@
 import { fork } from 'node:child_process'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { type Collection, etagOf, GroupwareError, type GroupwareStore } from '@haraka/groupware'
 import {
   createGroupwareService,

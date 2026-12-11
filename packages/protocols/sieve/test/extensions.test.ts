@@ -1,7 +1,7 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: Sieve scripts write variables as ${name}
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, JsonValue } from '@haraka/core'
+import type { AccountId, JsonValue } from 'haraka/core'
 import { createDeliverService, type RecipientOutcome } from '@haraka/deliver'
 import { SENDER_AUTH_NOTE } from '@haraka/queue'
 import type { QueueItem } from '@haraka/queue'

@@ -1,4 +1,4 @@
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from 'haraka/core'
 import type {
   AccountId,
   BaseCtx,
@@ -11,7 +11,7 @@ import type {
   QueueId,
   TransformSpec,
   Uid,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { CollectionId, ObjectId } from './ids.ts'
 import type { ItipMethodName, LocalDateTime } from './jscalendar.ts'
 import type { ParsedItip } from './parsed.ts'

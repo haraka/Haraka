@@ -26,8 +26,8 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
-    "@haraka/smtp": "*"
+    "@haraka/smtp": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*"

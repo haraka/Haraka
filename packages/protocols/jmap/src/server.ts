@@ -1,9 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { AccountId, Cancellable, Logger, OwnHost, SessionId } from '@haraka/core'
-import { publicBase, publishDiagnostic } from '@haraka/core'
-import { addressList } from '@haraka/core/public-net'
+import type { AccountId, Cancellable, Logger, OwnHost, SessionId } from 'haraka/core'
+import { publicBase, publishDiagnostic } from 'haraka/core'
+import { addressList } from 'haraka/core/public-net'
 import type { QueueStore } from '@haraka/queue'
 import {
   type AccessibleAccount,

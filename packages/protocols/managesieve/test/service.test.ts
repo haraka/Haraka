@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { saslServiceRef } from '@haraka/auth'
-import { createLogger, jsonSink, ServiceRegistry } from '@haraka/core'
+import { createLogger, jsonSink, ServiceRegistry } from 'haraka/core'
 import { createConfigLoader } from '@haraka/config/schema'
 import { sieveScriptStoreRef } from '@haraka/sieve'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, storeServiceRef } from '@haraka/store'

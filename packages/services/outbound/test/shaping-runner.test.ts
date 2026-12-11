@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { type Cancellable, createLogger, definePluginFor, type Logger } from '@haraka/core'
+import { type Cancellable, createLogger, definePluginFor, type Logger } from 'haraka/core'
 import {
   createFsQueueStore,
   type MxHost,

@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 
 export type SqlValue = string | number | null
 export type SqlRow = Readonly<Record<string, unknown>>

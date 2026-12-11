@@ -11,7 +11,7 @@ import {
   totpStep,
   WebAuth,
 } from '@haraka/auth'
-import type { AuthIdentity, PrincipalId } from '@haraka/core'
+import type { AuthIdentity, PrincipalId } from 'haraka/core'
 import { authenticator, ctx, fixture } from './support.ts'
 
 // Every credential change goes through `Credentials.changed`, which ends what the old credentials opened

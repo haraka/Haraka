@@ -13,7 +13,7 @@ import type {
   Transaction,
   TransactionCtx,
   TransformSpec,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { Destination, QueueItem, QueueRecipient } from './item.ts'
 import type { TlsAttempt, TlsPolicy } from './tls-policy.ts'
 

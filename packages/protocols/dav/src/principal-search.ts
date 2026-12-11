@@ -1,4 +1,4 @@
-import type { AccountId, Cancellable, TenantId } from '@haraka/core'
+import type { AccountId, Cancellable, TenantId } from 'haraka/core'
 import { CAL, CS, D, DavError, multistatus, propstatResponse, xmlResponse } from './http.ts'
 import { propRequestOf, propstats } from './props.ts'
 import { type DavPath, parseDavPath } from './paths.ts'

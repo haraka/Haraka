@@ -28,7 +28,6 @@
     "@haraka/auth": "*",
     "@haraka/autoconfig": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/dav": "*",
     "@haraka/mailauth": "*",
     "@haraka/mcp": "*",

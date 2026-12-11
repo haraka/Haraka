@@ -1,5 +1,5 @@
-import type { AccountId, Cancellable, Logger, PrincipalId, Rights, TenantId } from '@haraka/core'
-import { hasAnyRight, KNOWN_RIGHTS, unionRights } from '@haraka/core'
+import type { AccountId, Cancellable, Logger, PrincipalId, Rights, TenantId } from 'haraka/core'
+import { hasAnyRight, KNOWN_RIGHTS, unionRights } from 'haraka/core'
 import {
   type CollectionKind,
   GroupwareError,

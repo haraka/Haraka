@@ -1,5 +1,5 @@
 import { Readable } from 'node:stream'
-import type { Cancellable, DnsResolver, MessageBody } from '@haraka/core'
+import type { Cancellable, DnsResolver, MessageBody } from 'haraka/core'
 import { arc, type ARCResult, type DKIMVerifyResult, type DMARCResult, dkimVerify, type SPFResult, spf } from 'mailauth'
 import { evaluateDmarc } from 'mailauth/lib/dmarc'
 import { mailauthResolver } from './resolver.ts'

@@ -1,6 +1,6 @@
 # @haraka/blob-fs
 
-A `BlobStore` driver (`@haraka/core/blob`): content-addressed files at `<dir>/<ab>/<sha256>`, stored byte for byte.
+A `BlobStore` driver (`haraka/core/blob`): content-addressed files at `<dir>/<ab>/<sha256>`, stored byte for byte.
 The server's `store` service uses it when `store.ini [main] blob = fs` (the default); it runs in the server process.
 
 ```ts
@@ -49,7 +49,7 @@ None; blob ids are SHA-256 hex.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`.
+- Depends on: `haraka/core`.
 - Used by: haraka-suite (the `store` service), `@haraka/queue-sqlite` (the queue bodies).
 
 ## Tests

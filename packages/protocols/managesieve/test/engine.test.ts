@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import fc from 'fast-check'
-import type { TlsInfo } from '@haraka/core'
-import type { EngineAction } from '@haraka/wire'
+import type { TlsInfo } from 'haraka/core'
+import type { EngineAction } from 'haraka/wire'
 import {
   AUTH_IDLE_TIMER,
   encodeResponse,

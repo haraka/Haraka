@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
-import { createLogger, textSink } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   createInProcessNotifier,

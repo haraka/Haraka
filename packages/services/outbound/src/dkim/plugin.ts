@@ -8,7 +8,7 @@ import {
   type MessageBody,
   type SessionId,
   type TransactionId,
-} from '@haraka/core'
+} from 'haraka/core'
 import { type Infer, schema } from '@haraka/config/schema'
 import type { SmtpHooks } from '@haraka/smtp'
 import { BodyHasher, DEFAULT_OVERSIGNED, DEFAULT_SIGNED_HEADERS, type DkimKey, dkimKey, signHeaders } from './sign.ts'

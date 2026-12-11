@@ -1,5 +1,5 @@
 import { TextDecoder } from 'node:util'
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import type { JmapBodyPart, MessageIndex, MimePart } from '@haraka/message-index'
 import type { AccountStore } from '@haraka/store'
 

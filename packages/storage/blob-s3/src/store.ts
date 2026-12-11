@@ -3,8 +3,8 @@ import { openAsBlob } from 'node:fs'
 import fsp, { type FileHandle } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import type { BlobId, Cancellable } from '@haraka/core'
-import { type BlobStore, type BlobWriter, bytesStream, StoreError } from '@haraka/core/blob'
+import type { BlobId, Cancellable } from 'haraka/core'
+import { type BlobStore, type BlobWriter, bytesStream, StoreError } from 'haraka/core/blob'
 import { createS3Client, type S3Client, type S3ClientOptions } from './client.ts'
 
 const HASH = /^[0-9a-f]{64}$/

@@ -1,4 +1,4 @@
-import { definePluginFor, type MessageBody, type StandardSchemaV1 } from '@haraka/core'
+import { definePluginFor, type MessageBody, type StandardSchemaV1 } from 'haraka/core'
 import type { SmtpHooks } from '@haraka/smtp'
 
 export const definePlugin = definePluginFor<SmtpHooks<MessageBody>>()

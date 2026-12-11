@@ -1,5 +1,5 @@
 import type { DatabaseSync, SQLInputValue, StatementSync } from 'node:sqlite'
-import type { BlobId, MailboxId, MessageId, Modseq, PrincipalId, ThreadId, Uid } from '@haraka/core'
+import type { BlobId, MailboxId, MessageId, Modseq, PrincipalId, ThreadId, Uid } from 'haraka/core'
 import type { MessageIndex } from '@haraka/message-index'
 import {
   type AccountRow,

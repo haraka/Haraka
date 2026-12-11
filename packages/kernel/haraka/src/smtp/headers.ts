@@ -1,5 +1,5 @@
 import { isUtf8 } from 'node:buffer'
-import { assertHeaderField, type HeaderEditor, type HeaderField } from '@haraka/core'
+import { assertHeaderField, type HeaderEditor, type HeaderField } from '#core'
 import { decodeWords } from '@haraka/message-index'
 
 const FOLD = /\r?\n(?=[ \t])/g

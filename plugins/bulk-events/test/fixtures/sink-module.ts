@@ -1,4 +1,4 @@
-import type { EventSink } from '@haraka/core'
+import type { EventSink } from 'haraka/core'
 import type { SinkModuleContext } from '../../src/index.ts'
 
 /** A third-party sink module: `createSink(ctx)`. */

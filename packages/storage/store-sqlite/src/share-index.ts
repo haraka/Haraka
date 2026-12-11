@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { type AccountId, type Grantee, type PrincipalId, retryBusy, type TenantId } from '@haraka/core'
+import { type AccountId, type Grantee, type PrincipalId, retryBusy, type TenantId } from 'haraka/core'
 import type { ShareIndexDriver, ShareIndexEntry } from '@haraka/store'
 
 const SCHEMA = `

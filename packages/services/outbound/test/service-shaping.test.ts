@@ -12,7 +12,7 @@ import {
   type HookTable,
   jsonSink,
   ServiceRegistry,
-} from '@haraka/core'
+} from 'haraka/core'
 import { createConfigLoader } from '@haraka/config/schema'
 import { type OutboundHooks, queueStoreRef } from '@haraka/queue'
 import { waitFor } from '@haraka/testing'

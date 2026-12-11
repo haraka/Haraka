@@ -7,7 +7,7 @@ import path from 'node:path'
 import https from 'node:https'
 import { pathToFileURL } from 'node:url'
 import { after, before, describe, it } from 'node:test'
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from '#core'
 import { waitFor } from '@haraka/testing'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, storeServiceRef } from '@haraka/store'
 import { startSink } from '../../../../conformance/outbound/sink.ts'
@@ -21,7 +21,7 @@ import { Client, recordSink } from './support.ts'
 const work = path.join(import.meta.dirname, '..', '..', '..', '..', '.work')
 
 const ECHO = `
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from 'haraka/core'
 export const echoRef = createServiceRef('test.echo')
 let healthy = true
 export const service = (ctx) => ({

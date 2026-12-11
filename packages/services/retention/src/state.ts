@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Cancellable } from '@haraka/core'
+import type { AccountId, Cancellable } from 'haraka/core'
 import { type ArchiveStore, listAll, readJson, segment, writeJson } from './archive.ts'
 import type { AuditEvent, ExportRecord, Hold, Policy, RunReport } from './model.ts'
 

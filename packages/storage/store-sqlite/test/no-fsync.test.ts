@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { it } from 'node:test'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from 'haraka/core'
 import { accountFile, createSqliteDriver, openAccountDb, startStoreProcesses } from '@haraka/store-sqlite'
 
 const ALICE = 'alice' as AccountId

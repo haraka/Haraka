@@ -7,9 +7,9 @@ import type {
   PrincipalId,
   SuppressionList,
   TraceId,
-} from '@haraka/core'
+} from 'haraka/core'
 import { Address, parseAddress, parseFrom } from '@haraka/email-address'
-import { bytesStream } from '@haraka/core/blob'
+import { bytesStream } from 'haraka/core/blob'
 import { type Destination, type EnqueueRequest, makeAddress, type QueueStore } from '@haraka/queue'
 import { fingerprint, Idempotency } from './idempotency.ts'
 import {

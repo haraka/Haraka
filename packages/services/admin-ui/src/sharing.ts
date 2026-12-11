@@ -1,4 +1,4 @@
-import { normalizeRights, PRESETS, type Rights, type ShareKind } from '@haraka/core/rights'
+import { normalizeRights, PRESETS, type Rights, type ShareKind } from 'haraka/core/rights'
 import { ApiError, type ApiClient, seg } from './api.ts'
 import type { Principal } from './directory.ts'
 import { describeError } from './format.ts'

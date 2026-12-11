@@ -6,11 +6,11 @@ import {
   type DnsRecordType,
   type DnsResolver,
   HarakaError,
-} from '@haraka/core'
+} from 'haraka/core'
 import type { AuthorityFinder } from './authority.ts'
 import { mergeSpf } from './publish/plan.ts'
 import type { DnsRecord } from './records.ts'
-import { type PublicFetchOptions, publicFetch, readLimitedText } from '@haraka/core/public-net'
+import { type PublicFetchOptions, publicFetch, readLimitedText } from 'haraka/core/public-net'
 
 /** `pending`: the zone's name servers have the record, but resolvers still answer from a cached copy without it. */
 export type CheckStatus = 'ok' | 'pending' | 'missing' | 'wrong' | 'warn' | 'error'

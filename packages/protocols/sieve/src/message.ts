@@ -1,4 +1,4 @@
-import { hasControl } from '@haraka/core'
+import { hasControl } from 'haraka/core'
 import { decodeWords, type MessageIndex, type MimePart, messageIndexer, parseAddresses } from '@haraka/message-index'
 
 /** One header field as it appears in the message; `raw` is the whole field (name, colon, value, folds), no CRLF. */

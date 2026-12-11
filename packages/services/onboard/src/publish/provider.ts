@@ -1,4 +1,4 @@
-import { type Cancellable, createServiceRef } from '@haraka/core'
+import { type Cancellable, createServiceRef } from 'haraka/core'
 import type { RecordSet } from './plan.ts'
 
 /** Writes a zone at a DNS host's API. Names are absolute without the trailing dot; values in presentation form. */

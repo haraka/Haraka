@@ -27,14 +27,14 @@
   "dependencies": {
     "@haraka/auth": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@haraka/dav": "*",
     "@haraka/email-address": "3.1.7",
     "@haraka/groupware": "*",
     "@haraka/message-index": "*",
     "@haraka/queue": "*",
     "@haraka/sieve": "*",
-    "@haraka/store": "*"
+    "@haraka/store": "*",
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",

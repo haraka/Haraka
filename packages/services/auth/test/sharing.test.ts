@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { type DirectoryBackend, directoryPrincipals, type Principal, plainMechanism } from '@haraka/auth'
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
 import {
   createGroupwareService,
   createInProcessNotifier,

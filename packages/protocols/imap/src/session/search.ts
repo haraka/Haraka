@@ -1,5 +1,5 @@
 import type { Flag, SearchQuery } from '@haraka/store'
-import type { MessageId, ThreadId, Uid } from '@haraka/core'
+import type { MessageId, ThreadId, Uid } from 'haraka/core'
 import type { SearchKey, SequenceSet } from '../ast.ts'
 import { resolveSet } from './resolve.ts'
 import { sortedUidSet, type View } from './view.ts'

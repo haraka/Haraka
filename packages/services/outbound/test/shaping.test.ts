@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
-import type { BounceCategory } from '@haraka/core'
+import type { BounceCategory } from 'haraka/core'
 import { parse } from 'yaml'
 import {
   classifyReply,

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AnyPluginDefinition } from '@haraka/core'
+import type { AnyPluginDefinition } from 'haraka/core'
 import { suite } from 'haraka-suite'
 import { builtinPlugins } from '../../packages/kernel/haraka/src/create-server.ts'
 import { packageOf, sourceFiles } from './config.ts'

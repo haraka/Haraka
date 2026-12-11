@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { after, before, describe, it } from 'node:test'
 import { directoryServiceRef } from '@haraka/auth'
-import type { AccountId } from '@haraka/core'
+import type { AccountId } from '#core'
 import { storeServiceRef } from '@haraka/store'
 import { waitFor } from '@haraka/testing'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
@@ -107,7 +107,7 @@ describe('deliver.ini [main] max_expansion', () => {
 describe('a bounce to a local sender is delivered to its mailbox', () => {
   it('relayed mail to a Null MX domain bounces; the DSN goes to the local class and into INBOX', async () => {
     const { definePlugin } = await import('haraka')
-    const { dnsServiceRef } = await import('@haraka/core')
+    const { dnsServiceRef } = await import('#core')
     const { zoneResolver } = await import('../../../../conformance/outbound/fake-dns.ts')
     const queue = memoryQueue()
     const directory = memoryDirectory({

@@ -1,5 +1,5 @@
-import type { TlsInfo } from '@haraka/core'
-import type { Engine, EngineAction, TimerName, TransportEvent } from '@haraka/wire'
+import type { TlsInfo } from 'haraka/core'
+import type { Engine, EngineAction, TimerName, TransportEvent } from 'haraka/wire'
 import type { Pop3Command, Pop3ParseError, Pop3Reply } from './ast.ts'
 import { dotStuff, encodeChallenge, encodeMultiline, encodeReply, topLines } from './encoder.ts'
 import { parseCommand } from './parser.ts'

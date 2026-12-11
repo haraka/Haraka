@@ -1,5 +1,5 @@
 import net from 'node:net'
-import type { AccountId, Logger } from '@haraka/core'
+import type { AccountId, Logger } from 'haraka/core'
 import type { StoreService } from '@haraka/store'
 
 /**

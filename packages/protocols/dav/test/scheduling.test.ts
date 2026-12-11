@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { groupwareParser, type JCal, type ParsedCalendar } from '@haraka/groupware'
-import type { AccountId, PrincipalId } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
 import { memoryKeyStore, dkimKey } from '@haraka/outbound'
 import { generateKeyPairSync } from 'node:crypto'
 import { find, props, schedulingFixture, text } from './support.ts'
