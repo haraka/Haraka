@@ -1,17 +1,16 @@
-'use strict'
 // Forward to an SMTP server
 // Opens the connection to the ongoing SMTP server at queue time
 // and passes back any errors seen on the ongoing server to the
 // originating server.
 
-const url = require('node:url')
+import url from 'node:url'
 
-const net_utils = require('@haraka/net-utils')
+import * as net_utils from '@haraka/net-utils'
 
-const smtp_client_mod = require('../../smtp_client')
-const tls_socket = require('../../tls_socket')
+import smtp_client_mod from '../../smtp_client.js'
+import tls_socket from '../../tls_socket.js'
 
-exports.register = function () {
+export function register() {
     this.load_errs = []
 
     this.load_smtp_forward_ini()
@@ -37,7 +36,7 @@ exports.register = function () {
     this.register_hook('route', 'route')
 }
 
-exports.load_smtp_forward_ini = function () {
+export function load_smtp_forward_ini() {
     this.cfg = this.config.get(
         'smtp_forward.ini',
         {
@@ -64,13 +63,13 @@ exports.load_smtp_forward_ini = function () {
     this.tls_options = tls_socket.load_plugin_tls_options(this.cfg.tls || {})
 }
 
-exports.route_for = function (key) {
+export function route_for(key) {
     if (!key) return undefined
 
     return Object.hasOwn(this.cfg, key) ? this.cfg[key] : undefined
 }
 
-exports.get_config = function (conn) {
+export function get_config(conn) {
     if (!conn.transaction) return this.cfg.main
 
     let dom, address
@@ -89,13 +88,13 @@ exports.get_config = function (conn) {
     return this.route_for(dom) || this.cfg.main // no specific route
 }
 
-exports.is_outbound_enabled = function (dom_cfg) {
+export function is_outbound_enabled(dom_cfg) {
     if ('enable_outbound' in dom_cfg) return dom_cfg.enable_outbound // per-domain flag
 
     return this.cfg.main.enable_outbound // follow the global configuration
 }
 
-exports.check_sender = function (next, connection, params) {
+export function check_sender(next, connection, params) {
     const txn = connection?.transaction
     if (!txn) return
 
@@ -122,14 +121,14 @@ exports.check_sender = function (next, connection, params) {
 
 // Returns an smtp:// URL, or undefined when no host is configured. Throws on
 // an invalid host or port.
-exports.get_next_hop = function (dom_cfg) {
+export function get_next_hop(dom_cfg) {
     const host = dom_cfg.host || this.cfg.main.host
     if (!host) return undefined
 
     return `smtp://${net_utils.Endpoint.parse(host, dom_cfg.port || this.cfg.main.port || 25)}`
 }
 
-exports.set_queue = function (connection, queue_wanted, domain) {
+export function set_queue(connection, queue_wanted, domain) {
     const dom_cfg = this.route_for(domain) ?? {}
 
     if (!queue_wanted) queue_wanted = dom_cfg.queue || this.cfg.main.queue
@@ -163,7 +162,7 @@ exports.set_queue = function (connection, queue_wanted, domain) {
     return false
 }
 
-exports.check_recipient = function (next, connection, params) {
+export function check_recipient(next, connection, params) {
     const txn = connection?.transaction
     if (!txn) return
 
@@ -203,7 +202,7 @@ exports.check_recipient = function (next, connection, params) {
     next()
 }
 
-exports.auth = function (cfg, connection, smtp_client) {
+export function auth(cfg, connection, smtp_client) {
     connection.loginfo(
         this,
         `Configuring authentication for SMTP server ${new net_utils.Endpoint({ host: cfg.host, port: cfg.port })}`,
@@ -259,7 +258,7 @@ exports.auth = function (cfg, connection, smtp_client) {
     })
 }
 
-exports.forward_enabled = function (conn, dom_cfg) {
+export function forward_enabled(conn, dom_cfg) {
     const q_wants = conn.transaction.notes.get('queue.wants')
     if (q_wants && q_wants !== 'smtp_forward') {
         conn.logdebug(this, `skipping, unwanted (${q_wants})`)
@@ -274,7 +273,7 @@ exports.forward_enabled = function (conn, dom_cfg) {
     return true
 }
 
-exports.queue_forward = function (next, connection) {
+export function queue_forward(next, connection) {
     const plugin = this
     if (connection.remote.closed) return
     const txn = connection?.transaction
@@ -356,7 +355,7 @@ exports.queue_forward = function (next, connection) {
     })
 }
 
-exports.get_mx_next_hop = (next_hop) => {
+export const get_mx_next_hop = (next_hop) => {
     // queue.wants && queue.next_hop are mechanisms for fine-grained MX routing.
     // Plugins can specify a queue to perform the delivery as well as a route. A
     // plugin that uses this is qmail-deliverable, which can direct email delivery
@@ -379,7 +378,7 @@ exports.get_mx_next_hop = (next_hop) => {
     return mx
 }
 
-exports.route = function (next, hmail, route) {
+export function route(next, hmail, route) {
     this.find_mx(
         (rc, mx) => {
             if (rc !== OK) return next()
@@ -390,7 +389,7 @@ exports.route = function (next, hmail, route) {
     )
 }
 
-exports.find_mx = function (next, hmail, domain) {
+export function find_mx(next, hmail, domain) {
     const qw = hmail.todo.notes.get('queue.wants')
     if (qw && !['smtp_forward', 'outbound'].includes(qw)) return next()
 

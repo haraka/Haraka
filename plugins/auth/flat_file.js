@@ -1,6 +1,6 @@
 // Auth against a flat file
 
-exports.register = function () {
+export function register() {
     this.inherits('auth/auth_base')
     this.load_flat_ini()
 
@@ -9,7 +9,7 @@ exports.register = function () {
     }
 }
 
-exports.load_flat_ini = function () {
+export function load_flat_ini() {
     this.cfg = this.config.get(
         'auth_flat_file.ini',
         {
@@ -23,7 +23,7 @@ exports.load_flat_ini = function () {
     if (this.cfg.users === undefined) this.cfg.users = {}
 }
 
-exports.hook_capabilities = function (next, connection) {
+export function hook_capabilities(next, connection) {
     if (!connection.tls.enabled) return next()
 
     const methods = this.cfg.core?.methods ? this.cfg.core.methods.split(',') : null
@@ -34,7 +34,7 @@ exports.hook_capabilities = function (next, connection) {
     next()
 }
 
-exports.get_plain_passwd = function (user, connection, cb) {
+export function get_plain_passwd(user, connection, cb) {
     if (Object.hasOwn(this.cfg.users, user) && this.cfg.users[user]) {
         return cb(this.cfg.users[user].toString())
     }

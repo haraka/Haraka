@@ -1,42 +1,44 @@
-'use strict'
-const assert = require('node:assert/strict')
-const { describe, it, beforeEach } = require('node:test')
+import * as constants from '@haraka/constants'
+import assert from 'node:assert/strict'
+import { describe, it, beforeEach } from 'node:test'
 
-const { Address } = require('@haraka/email-address')
-const fixtures = require('@haraka/test-fixtures')
+import { Address } from '@haraka/email-address'
+import * as fixtures from '@haraka/test-fixtures'
+
+const t = {}
 const { assertResult, makeConnection, makePlugin } = fixtures
-require('@haraka/constants').import(global)
+constants.import(global)
 
 const _set_up = () => {
-    this.plugin = makePlugin('rcpt_to.in_host_list', { register: false })
-    this.plugin.inherits('rcpt_to.host_list_base')
-    this.plugin.cfg = {}
-    this.plugin.host_list = {}
+    t.plugin = makePlugin('rcpt_to.in_host_list', { register: false })
+    t.plugin.inherits('rcpt_to.host_list_base')
+    t.plugin.cfg = {}
+    t.plugin.host_list = {}
 
-    this.connection = makeConnection({ withTxn: true })
+    t.connection = makeConnection({ withTxn: true })
 }
 
 describe('in_host_list', () => {
     beforeEach(_set_up)
 
     it('miss', () => {
-        assert.equal(this.plugin.in_host_list('test.com'), false)
+        assert.equal(t.plugin.in_host_list('test.com'), false)
     })
 
     it('hit', () => {
-        this.plugin.host_list['test.com'] = true
-        assert.equal(this.plugin.in_host_list('test.com'), true)
+        t.plugin.host_list['test.com'] = true
+        assert.equal(t.plugin.in_host_list('test.com'), true)
     })
 
     describe('in_host_regex', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
+            t.plugin.hl_re = t.plugin.compile_host_regex(patterns)
         }
 
         it('returns false when hl_re is not set', () => {
-            assert.equal(this.plugin.in_host_regex('test.com'), false)
+            assert.equal(t.plugin.in_host_regex('test.com'), false)
         })
 
         const cases = [
@@ -47,7 +49,7 @@ describe('in_host_list', () => {
         for (const { desc, patterns, domain, expected } of cases) {
             it(desc, () => {
                 setRegex(patterns)
-                assert.equal(this.plugin.in_host_regex(domain), expected)
+                assert.equal(t.plugin.in_host_regex(domain), expected)
             })
         }
     })
@@ -56,34 +58,34 @@ describe('in_host_list', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
+            t.plugin.hl_re = t.plugin.compile_host_regex(patterns)
         }
 
         const callMailHook = (addr) =>
             new Promise((resolve) => {
-                this.plugin.hook_mail((rc, msg) => resolve({ rc, msg }), this.connection, [new Address(addr)])
+                t.plugin.hook_mail((rc, msg) => resolve({ rc, msg }), t.connection, [new Address(addr)])
             })
 
         it('null sender always passes when relaying', async () => {
-            this.connection.relaying = true
+            t.connection.relaying = true
             const { rc, msg } = await callMailHook('<>')
             assert.equal(rc, undefined)
             assert.equal(msg, undefined)
         })
 
         it('miss: records mail_from!local in results', async () => {
-            this.plugin.host_list = { 'miss.com': true }
+            t.plugin.host_list = { 'miss.com': true }
             const { rc, msg } = await callMailHook('<user@example.com>')
             assert.equal(rc, undefined)
             assert.equal(msg, undefined)
-            assertResult(this.connection.transaction, 'rcpt_to.in_host_list', 'msg', /^mail_from!local$/)
+            assertResult(t.connection.transaction, 'rcpt_to.in_host_list', 'msg', /^mail_from!local$/)
         })
 
         for (const [desc, setup] of [
             [
                 'hit',
                 () => {
-                    this.plugin.host_list = { 'example.com': true }
+                    t.plugin.host_list = { 'example.com': true }
                 },
             ],
             ['hit, regex, exact', () => setRegex(['example.com'])],
@@ -94,7 +96,7 @@ describe('in_host_list', () => {
                 const { rc, msg } = await callMailHook('<user@example.com>')
                 assert.equal(rc, undefined)
                 assert.equal(msg, undefined)
-                assertResult(this.connection.transaction, 'rcpt_to.in_host_list', 'pass', /^mail_from$/)
+                assertResult(t.connection.transaction, 'rcpt_to.in_host_list', 'pass', /^mail_from$/)
             })
         }
     })
@@ -103,23 +105,23 @@ describe('in_host_list', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
+            t.plugin.hl_re = t.plugin.compile_host_regex(patterns)
         }
 
         const callRcptHook = (addr) =>
             new Promise((resolve) => {
-                this.plugin.hook_rcpt((rc, msg) => resolve({ rc, msg }), this.connection, [new Address(addr)])
+                t.plugin.hook_rcpt((rc, msg) => resolve({ rc, msg }), t.connection, [new Address(addr)])
             })
 
         it('missing txn: does not call next (returns early)', () => {
             // When transaction is missing the plugin returns without calling next()
-            delete this.connection.transaction
+            delete t.connection.transaction
             let nextCalled = false
-            this.plugin.hook_rcpt(
+            t.plugin.hook_rcpt(
                 () => {
                     nextCalled = true
                 },
-                this.connection,
+                t.connection,
                 [new Address('test@test.com')],
             )
             assert.equal(nextCalled, false)
@@ -129,7 +131,7 @@ describe('in_host_list', () => {
             {
                 desc: 'hit list',
                 setup: () => {
-                    this.plugin.host_list = { 'test.com': true }
+                    t.plugin.host_list = { 'test.com': true }
                 },
                 addr: 'test@test.com',
                 expectedRC: OK,
@@ -137,7 +139,7 @@ describe('in_host_list', () => {
             {
                 desc: 'miss list',
                 setup: () => {
-                    this.plugin.host_list = { 'miss.com': true }
+                    t.plugin.host_list = { 'miss.com': true }
                 },
                 addr: 'test@test.com',
                 expectedRC: undefined,
@@ -163,8 +165,8 @@ describe('in_host_list', () => {
             {
                 desc: 'rcpt miss, relaying to local sender',
                 setup: () => {
-                    this.connection.relaying = true
-                    this.connection.transaction.notes = { local_sender: true }
+                    t.connection.relaying = true
+                    t.connection.transaction.notes = { local_sender: true }
                 },
                 addr: 'test@test.com',
                 expectedRC: OK,

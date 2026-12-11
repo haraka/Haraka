@@ -1,12 +1,10 @@
-'use strict'
+import net from 'node:net'
 
-const net = require('node:net')
+import config from '@haraka/config'
+import * as hkredis from 'haraka-plugin-redis'
 
-const config = require('haraka-config')
-const hkredis = require('haraka-plugin-redis')
-
-const logger = require('../logger')
-const tls_socket = require('../tls_socket')
+import logger from '../logger.js'
+import tls_socket from '../tls_socket.js'
 
 class OutboundTLS {
     constructor() {
@@ -82,5 +80,7 @@ class OutboundTLS {
     }
 }
 
-// this is a singleton
-module.exports = new OutboundTLS()
+const obtls = new OutboundTLS()
+
+export default obtls
+export { obtls as 'module.exports' }

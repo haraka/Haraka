@@ -1,21 +1,21 @@
-'use strict'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import net from 'node:net'
+import tls from 'node:tls'
+import fs from 'node:fs'
+import os from 'node:os'
+import crypto from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { EventEmitter, once } from 'node:events'
+import { setTimeout as sleep } from 'node:timers/promises'
 
-const test = require('node:test')
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const net = require('node:net')
-const tls = require('node:tls')
-const fs = require('node:fs')
-const os = require('node:os')
-const crypto = require('node:crypto')
-const { execFileSync } = require('node:child_process')
-const { EventEmitter, once } = require('node:events')
-const { setTimeout: sleep } = require('node:timers/promises')
+import tls_socket from '../tls_socket.js'
+import config from '@haraka/config'
+import * as ocsp from '@haraka/ocsp'
 
-const tls_socket = require('../tls_socket')
-
-const TEST_CERT = fs.readFileSync(path.join(__dirname, 'config/tls_cert.pem'))
-const TEST_KEY = fs.readFileSync(path.join(__dirname, 'config/tls_key.pem'))
+const TEST_CERT = fs.readFileSync(path.join(import.meta.dirname, 'config/tls_cert.pem'))
+const TEST_KEY = fs.readFileSync(path.join(import.meta.dirname, 'config/tls_key.pem'))
 
 const listen = async (server) => {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -443,7 +443,7 @@ test('tls_socket', async (t) => {
         // are indexed by hostname, so an inherited Object.prototype member such as
         // 'constructor' must not read as a configured host (GHSA-xf4w-8v5p-24pc class).
         await t.test('host maps fall back to null-prototype objects', () => {
-            tls_socket.config = require('haraka-config').module_config(path.join(__dirname, 'no_such_dir'))
+            tls_socket.config = config.module_config(path.join(import.meta.dirname, 'no_such_dir'))
             tls_socket.cfg = undefined
             const cfg = tls_socket.load_tls_ini({ role: 'client' })
 
@@ -460,7 +460,7 @@ test('tls_socket', async (t) => {
         // Point haraka-config at test/config so tls.ini fixtures load.
         const origConfig = tls_socket.config
         const origCfg = tls_socket.cfg
-        const test_config = require('haraka-config').module_config(path.resolve(__dirname))
+        const test_config = config.module_config(path.resolve(import.meta.dirname))
 
         t.beforeEach(() => {
             tls_socket.config = test_config
@@ -544,7 +544,7 @@ test('tls_socket', async (t) => {
         const servers = []
 
         t.before(() => {
-            tls_socket.config = require('haraka-config').module_config(path.resolve(__dirname))
+            tls_socket.config = config.module_config(path.resolve(import.meta.dirname))
             tls_socket.cfg = undefined
             tls_socket.load_tls_ini()
         })
@@ -743,7 +743,6 @@ test('tls_socket', async (t) => {
     })
 
     await t.test('addOCSP', async (t) => {
-        const ocsp = require('@haraka/ocsp')
         const origConfig = tls_socket.config
         const origCfg = tls_socket.cfg
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-ocsp-'))

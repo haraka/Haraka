@@ -1,16 +1,17 @@
-'use strict'
-
 process.env.WITHOUT_CONFIG_CACHE = true
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 
-const constants = require('@haraka/constants')
+import * as constants from '@haraka/constants'
 
-const logger = require('../logger')
-const plugin = require('../plugins')
+// imports are hoisted: load these after WITHOUT_CONFIG_CACHE is set
+const { default: logger } = await import('../logger.js')
+const { default: plugin } = await import('../plugins.js')
+
+const t = {}
 
 const piName = 'testPlugin'
 
@@ -53,34 +54,34 @@ describe('plugin', () => {
 
     describe('get_timeout', () => {
         const toPath = path.resolve('config', `${piName}.timeout`)
-        it('0s', (t, done) => {
+        it('0s', (tc, done) => {
             fs.writeFile(toPath, '0', () => {
-                this.plugin = new plugin.Plugin(piName)
-                assert.equal(this.plugin.timeout, 0)
+                t.plugin = new plugin.Plugin(piName)
+                assert.equal(t.plugin.timeout, 0)
                 fs.unlink(toPath, done)
             })
         })
 
-        it('3s', (t, done) => {
+        it('3s', (tc, done) => {
             fs.writeFile(toPath, '3', () => {
-                this.plugin = new plugin.Plugin(piName)
-                assert.equal(this.plugin.timeout, 3)
+                t.plugin = new plugin.Plugin(piName)
+                assert.equal(t.plugin.timeout, 3)
                 fs.unlink(toPath, done)
             })
         })
 
-        it('60s', (t, done) => {
+        it('60s', (tc, done) => {
             fs.writeFile(toPath, '60', () => {
-                this.plugin = new plugin.Plugin(piName)
-                assert.equal(this.plugin.timeout, 60)
+                t.plugin = new plugin.Plugin(piName)
+                assert.equal(t.plugin.timeout, 60)
                 fs.unlink(toPath, done)
             })
         })
 
-        it('30s default (overrides NaN)', (t, done) => {
+        it('30s default (overrides NaN)', (tc, done) => {
             fs.writeFile(toPath, 'apple', () => {
-                this.plugin = new plugin.Plugin(piName)
-                assert.equal(this.plugin.timeout, 30)
+                t.plugin = new plugin.Plugin(piName)
+                assert.equal(t.plugin.timeout, 30)
                 fs.unlink(toPath, done)
             })
         })
@@ -98,25 +99,25 @@ describe('plugin', () => {
         it('CORE plugin: (tls)', () => {
             const p = new plugin.Plugin('tls')
 
-            assert.equal(p.plugin_path, path.resolve(__dirname, '..', 'plugins', 'tls.js'))
+            assert.equal(p.plugin_path, path.resolve(import.meta.dirname, '..', 'plugins', 'tls.js'))
         })
 
         it('INSTALLED override: (tls)', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('tls')
 
-            assert.equal(p.plugin_path, path.resolve(__dirname, 'installation', 'plugins', 'tls.js'))
+            assert.equal(p.plugin_path, path.resolve(import.meta.dirname, 'installation', 'plugins', 'tls.js'))
         })
 
         it('INSTALLED node_modules package plugin: (test-plugin)', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('test-plugin')
 
             assert.equal(
                 p.plugin_path,
-                path.resolve(__dirname, 'installation', 'node_modules', 'test-plugin', 'package.json'),
+                path.resolve(import.meta.dirname, 'installation', 'node_modules', 'test-plugin', 'package.json'),
             )
             assert.ok(p.hasPackageJson)
             try {
@@ -133,17 +134,17 @@ describe('plugin', () => {
 
             assert.equal(
                 p.plugin_path,
-                path.resolve(__dirname, '..', 'node_modules', 'haraka-plugin-redis', 'package.json'),
+                path.resolve(import.meta.dirname, '..', 'node_modules', 'haraka-plugin-redis', 'package.json'),
             )
             assert.ok(p.hasPackageJson)
         })
 
         it('plugins overrides node_modules', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('load_first')
 
-            assert.equal(p.plugin_path, path.resolve(__dirname, 'installation', 'plugins', 'load_first.js'))
+            assert.equal(p.plugin_path, path.resolve(import.meta.dirname, 'installation', 'plugins', 'load_first.js'))
             try {
                 p._compile()
                 assert.ok(true, 'compiles OK')
@@ -155,13 +156,13 @@ describe('plugin', () => {
         })
 
         it('INSTALLED plugins folder plugin: (folder_plugin)', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('folder_plugin')
 
             assert.equal(
                 p.plugin_path,
-                path.resolve(__dirname, 'installation', 'plugins', 'folder_plugin', 'package.json'),
+                path.resolve(import.meta.dirname, 'installation', 'plugins', 'folder_plugin', 'package.json'),
             )
             assert.ok(p.hasPackageJson)
             try {
@@ -174,11 +175,11 @@ describe('plugin', () => {
         })
 
         it('Inheritance: (inherits)', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('inherits')
 
-            assert.equal(p.plugin_path, path.resolve(__dirname, 'installation', 'plugins', 'inherits.js'))
+            assert.equal(p.plugin_path, path.resolve(import.meta.dirname, 'installation', 'plugins', 'inherits.js'))
             try {
                 p._compile()
                 assert.ok(true, 'compiles OK')
@@ -188,6 +189,37 @@ describe('plugin', () => {
             }
             p.register()
             assert.ok(p.base.base_plugin)
+        })
+
+        it('CORE plugin file is an ES module: (tarpit)', () => {
+            const p = new plugin.Plugin('tarpit')
+            p._compile()
+            assert.equal(p.isModule, true)
+            assert.equal(typeof p.tarpit, 'function')
+        })
+
+        it('INSTALLED plugin file is an ES module: (esm_plugin)', () => {
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
+
+            const p = new plugin.Plugin('esm_plugin')
+            p._compile()
+            assert.equal(p.isModule, true)
+            p.register()
+            assert.ok(p.registered_as_module)
+        })
+
+        it('INSTALLED script plugin loads, deprecated: (load_first)', (tc) => {
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
+            const notices = []
+            tc.mock.method(plugin, 'lognotice', (msg) => notices.push(msg))
+
+            const p = new plugin.Plugin('load_first')
+            p._compile()
+            assert.equal(p.isModule, undefined)
+            assert.ok(p.loaded_first)
+            assert.deepEqual(notices, [
+                'load_first is a script plugin, which is deprecated: convert it to an ES module',
+            ])
         })
     })
 
@@ -203,31 +235,31 @@ describe('plugin', () => {
         it('CORE plugin: (tls)', () => {
             const p = new plugin.Plugin('tls')
 
-            assert.equal(p.config.root_path, path.resolve(__dirname, '..', 'config'))
+            assert.equal(p.config.root_path, path.resolve(import.meta.dirname, '..', 'config'))
             assert.equal(p.config.overrides_path, undefined)
         })
 
         it('INSTALLED override: (tls)', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('tls')
 
-            assert.equal(p.config.root_path, path.resolve(__dirname, '..', 'config'))
-            assert.equal(p.config.overrides_path, path.resolve(__dirname, 'installation', 'config'))
+            assert.equal(p.config.root_path, path.resolve(import.meta.dirname, '..', 'config'))
+            assert.equal(p.config.overrides_path, path.resolve(import.meta.dirname, 'installation', 'config'))
             const tls_ini = p.config.get('tls.ini')
             assert.equal(tls_ini.main.ciphers, 'test')
         })
 
         it('INSTALLED node_modules package plugin: (test-plugin)', () => {
-            process.env.HARAKA = path.resolve(__dirname, '..', 'test', 'installation')
+            process.env.HARAKA = path.resolve(import.meta.dirname, '..', 'test', 'installation')
 
             const p = new plugin.Plugin('test-plugin')
 
             assert.equal(
                 p.config.root_path,
-                path.resolve(__dirname, 'installation', 'node_modules', 'test-plugin', 'config'),
+                path.resolve(import.meta.dirname, 'installation', 'node_modules', 'test-plugin', 'config'),
             )
-            assert.equal(p.config.overrides_path, path.resolve(__dirname, 'installation', 'config'))
+            assert.equal(p.config.overrides_path, path.resolve(import.meta.dirname, 'installation', 'config'))
         })
     })
 })

@@ -1,12 +1,11 @@
-'use strict'
+import * as constants from '@haraka/constants'
+import assert from 'node:assert'
+import { describe, it, beforeEach, before } from 'node:test'
 
-const assert = require('node:assert')
-const { describe, it, beforeEach, before } = require('node:test')
-
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
 before(() => {
-    require('@haraka/constants').import(global)
+    constants.import(global)
 })
 
 describe('queue/discard', () => {

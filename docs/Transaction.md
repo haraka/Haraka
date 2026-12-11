@@ -104,7 +104,7 @@ Append a raw line to the message. The input must already be in SMTP wire format 
 Register a callback fired for each attachment. `start` is called with `(content_type, filename, body, stream)`; `stream` is a Node.js `Readable`. Setting `stream.connection = connection` applies backpressure to the SMTP connection so attachments can be processed before the message ends.
 
 ```js
-exports.hook_data = (next, connection) => {
+export function hook_data(next, connection) {
     connection.transaction.attachment_hooks((ct, fn, body, stream) => {
         start_att(connection, ct, fn, body, stream)
     })

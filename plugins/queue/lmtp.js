@@ -1,23 +1,21 @@
 //queue/lmtp
 
-'use strict'
-
 let outbound
 let domains
 
-exports.register = function () {
+export function register() {
     this.load_lmtp_ini()
     outbound = this.haraka_require('outbound')
     domains = this.haraka_require('domains.mjs')
 }
 
-exports.load_lmtp_ini = function () {
+export function load_lmtp_ini() {
     this.cfg = this.config.get('lmtp.ini', () => {
         this.load_lmtp_ini()
     })
 }
 
-exports.hook_route = function (next, hmail, route) {
+export function hook_route(next, hmail, route) {
     const { notes } = hmail.todo
     const wants = notes.get('queue.wants')
     // another plugin (qmail-deliverable, smtp_forward) chose where this mail goes, and its get_mx delivers it
@@ -33,7 +31,7 @@ exports.hook_route = function (next, hmail, route) {
     })
 }
 
-exports.hook_queue = (next, connection) => {
+export const hook_queue = (next, connection) => {
     const txn = connection?.transaction
     if (!txn) return next()
 

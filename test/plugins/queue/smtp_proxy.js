@@ -1,17 +1,17 @@
-'use strict'
+import * as constants from '@haraka/constants'
+import assert from 'node:assert'
+import net from 'node:net'
+import path from 'node:path'
+import { describe, it, beforeEach, afterEach, before } from 'node:test'
 
-const assert = require('node:assert')
-const net = require('node:net')
-const path = require('node:path')
-const { describe, it, beforeEach, afterEach, before } = require('node:test')
+import { Address } from '@haraka/email-address'
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
-const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
-
-const tls_socket = require('../../../tls_socket')
+import tls_socket from '../../../tls_socket.js'
+import config from '@haraka/config'
 
 before(() => {
-    require('@haraka/constants').import(global)
+    constants.import(global)
 })
 
 describe('queue/smtp_proxy', () => {
@@ -153,7 +153,7 @@ describe('queue/smtp_proxy', () => {
         beforeEach(() => {
             origTlsConfig = tls_socket.config
             origTlsCfg = tls_socket.cfg
-            tls_socket.config = require('haraka-config').module_config(path.resolve('test'))
+            tls_socket.config = config.module_config(path.resolve('test'))
             tls_socket.cfg = undefined
             // re-derive with test/config in scope
             plugin.load_smtp_proxy_ini()

@@ -1,21 +1,25 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import net from 'node:net'
+import { PassThrough } from 'node:stream'
+import path from 'node:path'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert/strict')
-const net = require('node:net')
-const { PassThrough } = require('node:stream')
-const path = require('node:path')
+import { Address } from '@haraka/email-address'
+import * as fixtures from '@haraka/test-fixtures'
+import * as net_utils from '@haraka/net-utils'
+import message from 'haraka-email-message'
 
-const { Address } = require('@haraka/email-address')
-const fixtures = require('@haraka/test-fixtures')
-const net_utils = require('@haraka/net-utils')
-const message = require('haraka-email-message')
-
-const smtp_client_module = require('../smtp_client')
-const logger = require('../logger')
+import smtp_client_module from '../smtp_client.js'
+import logger from '../logger.js'
 const { smtp_client: SMTPClient } = smtp_client_module
-const tls_socket = require('../tls_socket')
-const { Socket } = require('./fixtures/line_socket')
+import tls_socket from '../tls_socket.js'
+import line_socket from './fixtures/line_socket.js'
+import { HostPool } from '@haraka/net-utils'
+import { StringDecoder } from 'node:string_decoder'
+
+const t = {}
+
+const { Socket } = line_socket
 
 // State enum values mirror the module-internal STATE object
 const STATE = { IDLE: 1, DESTROYED: 4 }
@@ -345,10 +349,10 @@ describe('SMTPClient line handler', () => {
         })
     }
 
-    it('does not log the AUTH LOGIN password at info', (t) => {
+    it('does not log the AUTH LOGIN password at info', (tc) => {
         const password = Buffer.from('s3cret-pass').toString('base64')
         const logged = []
-        t.mock.method(logger, 'info', (msg) => logged.push(msg))
+        tc.mock.method(logger, 'info', (msg) => logged.push(msg))
         client.authenticating = true
         client.send_command(password)
         client.socket.emit('line', '235 2.7.0 Authentication successful\r\n')
@@ -760,7 +764,7 @@ describe('smtp_client.get_client', () => {
     beforeEach(() => mockTlsConnect())
     afterEach(restoreTlsConnect)
 
-    it('calls callback with a new SMTPClient', (t, done) => {
+    it('calls callback with a new SMTPClient', (tc, done) => {
         smtp_client_module.get_client(
             { notes: {} },
             (client) => {
@@ -1270,7 +1274,6 @@ describe('smtp_client.get_client_plugin', () => {
     })
 
     it('reuses existing host_pool from server.notes', async () => {
-        const { HostPool } = require('@haraka/net-utils')
         const pool = new HostPool('10.0.0.3:25')
         conn.server.notes.host_pool = pool
         await getClientPlugin({ forwarding_host_pool: '10.0.0.3:25' })
@@ -1306,7 +1309,7 @@ describe('smtp_client.get_client_plugin', () => {
         assert.equal(greetingCount, 1)
     })
 
-    it('connected + xclient: sends XCLIENT immediately', (t, done) => {
+    it('connected + xclient: sends XCLIENT immediately', (tc, done) => {
         // Make the mock socket emit a 220 greeting synchronously during SMTPClient construction
         // so smtp_client.connected is true before get_client_plugin's check runs
         const origConnect = tls_socket.connect
@@ -1387,60 +1390,60 @@ describe('smtp_client.get_client_plugin backend failures', () => {
 })
 
 describe('smtp_client full session (basic)', () => {
-    beforeEach((t, done) => {
+    beforeEach((tc, done) => {
         smtp_client_module.get_client(
             { notes: {} },
             (client) => {
-                this.client = client
+                t.client = client
                 done()
             },
-            { socket: require('./fixtures/line_socket').connect() },
+            { socket: line_socket.connect() },
         )
     })
 
-    it('conducts a SMTP session', (t, done) => {
+    it('conducts a SMTP session', (tc, done) => {
         const message_stream = new message.stream({ main: { spool_after: 1024 } }, '123456789')
 
         const data = []
         let reading_body = false
         data.push('220 hi')
 
-        this.client.on('greeting', (command) => {
-            assert.equal(this.client.response[0], 'hi')
+        t.client.on('greeting', (command) => {
+            assert.equal(t.client.response[0], 'hi')
             assert.equal('EHLO', command)
-            this.client.send_command(command, 'example.com')
+            t.client.send_command(command, 'example.com')
         })
 
         data.push('EHLO example.com')
         data.push('250 hello')
 
-        this.client.on('helo', () => {
-            assert.equal(this.client.response[0], 'hello')
-            this.client.send_command('MAIL', 'FROM: me@example.com')
+        t.client.on('helo', () => {
+            assert.equal(t.client.response[0], 'hello')
+            t.client.send_command('MAIL', 'FROM: me@example.com')
         })
 
         data.push('MAIL FROM: me@example.com')
         data.push('250 sender ok')
 
-        this.client.on('mail', () => {
-            assert.equal(this.client.response[0], 'sender ok')
-            this.client.send_command('RCPT', 'TO: you@example.com')
+        t.client.on('mail', () => {
+            assert.equal(t.client.response[0], 'sender ok')
+            t.client.send_command('RCPT', 'TO: you@example.com')
         })
 
         data.push('RCPT TO: you@example.com')
         data.push('250 recipient ok')
 
-        this.client.on('rcpt', () => {
-            assert.equal(this.client.response[0], 'recipient ok')
-            this.client.send_command('DATA')
+        t.client.on('rcpt', () => {
+            assert.equal(t.client.response[0], 'recipient ok')
+            t.client.send_command('DATA')
         })
 
         data.push('DATA')
         data.push('354 go ahead')
 
-        this.client.on('data', () => {
-            assert.equal(this.client.response[0], 'go ahead')
-            this.client.start_data(message_stream)
+        t.client.on('data', () => {
+            assert.equal(t.client.response[0], 'go ahead')
+            t.client.start_data(message_stream)
             message_stream.add_line('Header: test\r\n')
             message_stream.add_line('\r\n')
             message_stream.add_line('hi\r\n')
@@ -1453,20 +1456,20 @@ describe('smtp_client full session (basic)', () => {
         data.push('.')
         data.push('250 message queued')
 
-        this.client.on('dot', () => {
-            assert.equal(this.client.response[0], 'message queued')
-            this.client.send_command('QUIT')
+        t.client.on('dot', () => {
+            assert.equal(t.client.response[0], 'message queued')
+            t.client.send_command('QUIT')
         })
 
         data.push('QUIT')
         data.push('221 goodbye')
 
-        this.client.on('quit', () => {
-            assert.equal(this.client.response[0], 'goodbye')
+        t.client.on('quit', () => {
+            assert.equal(t.client.response[0], 'goodbye')
             done()
         })
 
-        this.client.socket.write = function (line) {
+        t.client.socket.write = function (line) {
             if (data.length === 0) {
                 assert.ok(false)
                 return
@@ -1484,44 +1487,44 @@ describe('smtp_client full session (basic)', () => {
             return true
         }
 
-        this.client.socket.emit('line', data.shift())
+        t.client.socket.emit('line', data.shift())
     })
 })
 
 // ─── Full SMTP session with AUTH (integration) ───────────────────────────────
 
 describe('smtp_client full session (auth)', () => {
-    beforeEach((t, done) => {
+    beforeEach((tc, done) => {
         smtp_client_module.get_client(
             { notes: {} },
             (client) => {
-                this.client = client
+                t.client = client
                 done()
             },
-            { socket: require('./fixtures/line_socket').connect() },
+            { socket: line_socket.connect() },
         )
     })
 
-    it('authenticates during SMTP conversation', (t, done) => {
+    it('authenticates during SMTP conversation', (tc, done) => {
         const message_stream = new message.stream({ main: { spool_after: 1024 } }, '123456789')
 
         const data = []
         let reading_body = false
         data.push('220 hi')
 
-        this.client.on('greeting', (command) => {
-            assert.equal(this.client.response[0], 'hi')
+        t.client.on('greeting', (command) => {
+            assert.equal(t.client.response[0], 'hi')
             assert.equal('EHLO', command)
-            this.client.send_command(command, 'example.com')
+            t.client.send_command(command, 'example.com')
         })
 
         data.push('EHLO example.com')
         data.push('250 hello')
 
-        this.client.on('helo', () => {
-            assert.equal(this.client.response[0], 'hello')
-            this.client.send_command('AUTH', 'PLAIN AHRlc3QAdGVzdHBhc3M=')
-            this.client.send_command('MAIL', 'FROM: me@example.com')
+        t.client.on('helo', () => {
+            assert.equal(t.client.response[0], 'hello')
+            t.client.send_command('AUTH', 'PLAIN AHRlc3QAdGVzdHBhc3M=')
+            t.client.send_command('MAIL', 'FROM: me@example.com')
         })
 
         data.push('AUTH PLAIN AHRlc3QAdGVzdHBhc3M=')
@@ -1530,25 +1533,25 @@ describe('smtp_client full session (auth)', () => {
         data.push('MAIL FROM: me@example.com')
         data.push('250 sender ok')
 
-        this.client.on('mail', () => {
-            assert.equal(this.client.response[0], 'sender ok')
-            this.client.send_command('RCPT', 'TO: you@example.com')
+        t.client.on('mail', () => {
+            assert.equal(t.client.response[0], 'sender ok')
+            t.client.send_command('RCPT', 'TO: you@example.com')
         })
 
         data.push('RCPT TO: you@example.com')
         data.push('250 recipient ok')
 
-        this.client.on('rcpt', () => {
-            assert.equal(this.client.response[0], 'recipient ok')
-            this.client.send_command('DATA')
+        t.client.on('rcpt', () => {
+            assert.equal(t.client.response[0], 'recipient ok')
+            t.client.send_command('DATA')
         })
 
         data.push('DATA')
         data.push('354 go ahead')
 
-        this.client.on('data', () => {
-            assert.equal(this.client.response[0], 'go ahead')
-            this.client.start_data(message_stream)
+        t.client.on('data', () => {
+            assert.equal(t.client.response[0], 'go ahead')
+            t.client.start_data(message_stream)
             message_stream.add_line('Header: test\r\n')
             message_stream.add_line('\r\n')
             message_stream.add_line('hi\r\n')
@@ -1561,20 +1564,20 @@ describe('smtp_client full session (auth)', () => {
         data.push('.')
         data.push('250 message queued')
 
-        this.client.on('dot', () => {
-            assert.equal(this.client.response[0], 'message queued')
-            this.client.send_command('QUIT')
+        t.client.on('dot', () => {
+            assert.equal(t.client.response[0], 'message queued')
+            t.client.send_command('QUIT')
         })
 
         data.push('QUIT')
         data.push('221 goodbye')
 
-        this.client.on('quit', () => {
-            assert.equal(this.client.response[0], 'goodbye')
+        t.client.on('quit', () => {
+            assert.equal(t.client.response[0], 'goodbye')
             done()
         })
 
-        this.client.socket.write = function (line) {
+        t.client.socket.write = function (line) {
             if (data.length === 0) {
                 assert.ok(false)
                 return
@@ -1593,7 +1596,7 @@ describe('smtp_client full session (auth)', () => {
             return true
         }
 
-        this.client.socket.emit('line', data.shift())
+        t.client.socket.emit('line', data.shift())
     })
 })
 
@@ -1621,7 +1624,6 @@ describe('smtp_client', () => {
         client.command = 'starttls'
         cmds.line('250 Hello client.example.com\r\n')
 
-        const { StringDecoder } = require('node:string_decoder')
         const decoder = new StringDecoder('utf8')
         const cent = Buffer.from(upgradeArgs.key)
         assert.equal(decoder.write(cent), 'OutboundTlsKeyLoaded')

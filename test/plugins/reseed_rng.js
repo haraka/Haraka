@@ -1,9 +1,7 @@
-'use strict'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 
-const assert = require('node:assert/strict')
-const { describe, it } = require('node:test')
-
-const { makePlugin } = require('@haraka/test-fixtures')
+import { makePlugin } from '@haraka/test-fixtures'
 
 describe('reseed_rng', () => {
     describe('hook_init_child', () => {

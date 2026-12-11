@@ -1,17 +1,23 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert'
+import fs from 'node:fs'
+import path from 'node:path'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert')
-const fs = require('node:fs')
-const path = require('node:path')
-
-const constants = require('@haraka/constants')
+import * as constants from '@haraka/constants'
+import outbound from '../../outbound/index.js'
+import config from '../../outbound/config.js'
+import obtls from '../../outbound/tls.js'
+import tls_socket from '../../tls_socket.js'
+import Transaction from '../../transaction.js'
+import plugins from '../../plugins.js'
+import { Address } from '@haraka/email-address'
+import stream, { PassThrough, Readable } from 'node:stream'
+import { TimerQueue } from '@haraka/utils'
 
 describe('outbound', () => {
     it('log_methods added to HMailItem prototype', () => {
         const levels = ['DATA', 'PROTOCOL', 'DEBUG', 'INFO', 'NOTICE', 'WARN', 'ERROR', 'CRIT', 'ALERT', 'EMERG']
-        // Load via outbound/index to avoid circular-dep boot-order issue
-        const HMailItem = require('../../outbound').HMailItem
+        const HMailItem = outbound.HMailItem
         for (const level of levels) {
             assert.ok(HMailItem.prototype[`log${level.toLowerCase()}`], `log method for ${level}`)
         }
@@ -30,14 +36,12 @@ describe('outbound', () => {
     ]
 
     it('retries for about 5 days by default (RFC 5321 §4.5.4.1)', () => {
-        const config = require('../../outbound/config')
         assert.deepEqual(config.cfg.temp_fail_intervals, default_intervals)
         const days = config.cfg.temp_fail_intervals.reduce((a, b) => a + b) / 86400
         assert.ok(days >= 4.9 && days <= 5, `${days} days`)
     })
 
     it('maxTempFailures keeps the legacy doubling schedule', () => {
-        const config = require('../../outbound/config')
         const saved = { ...config.cfg }
         try {
             config.cfg.temp_fail_intervals = undefined
@@ -50,8 +54,6 @@ describe('outbound', () => {
     })
 
     it('set_temp_fail_intervals coverage', () => {
-        const config = require('../../outbound/config')
-
         config.cfg.temp_fail_intervals = '10s, 1m*2'
         config.set_temp_fail_intervals()
         assert.deepEqual(config.cfg.temp_fail_intervals, [10, 60, 60])
@@ -73,13 +75,8 @@ describe('outbound', () => {
     })
 
     describe('get_tls_options', () => {
-        let outbound, obtls
-
         beforeEach(async () => {
             process.env.HARAKA_TEST_DIR = path.resolve('test')
-            outbound = require('../../outbound')
-            obtls = require('../../outbound/tls')
-            const tls_socket = require('../../tls_socket')
 
             const testDir = path.resolve('test')
             outbound.config = outbound.config.module_config(testDir)
@@ -111,10 +108,7 @@ describe('outbound', () => {
     })
 
     describe('build_todo', () => {
-        let outbound
-
         beforeEach(() => {
-            outbound = require('../../outbound')
             try {
                 fs.unlinkSync('test/queue/multibyte')
                 fs.unlinkSync('test/queue/plain')
@@ -205,12 +199,6 @@ describe('outbound', () => {
         // first pipe is still in flight. pre_send_trans_email_respond must yield
         // (via setImmediate) before opening a new pipe.
         it('yields to setImmediate before opening process_delivery pipes', async () => {
-            const stream = require('node:stream')
-            const Transaction = require('../../transaction')
-            const Address = require('@haraka/email-address').Address
-            const outbound = require('../../outbound')
-            const plugins = require('../../plugins')
-
             const txn = Transaction.createTransaction()
             const origRunHooks = plugins.run_hooks
             try {
@@ -271,11 +259,6 @@ describe('outbound', () => {
         // 'constructor' is reachable from the wire: Address lowercases hostnames
         // (valueOf -> valueof) and rejects __proto__ as an RFC 5321 sub-domain.
         it("groups a recipient whose domain is the inherited member 'constructor'", async () => {
-            const Transaction = require('../../transaction')
-            const Address = require('@haraka/email-address').Address
-            const outbound = require('../../outbound')
-            const plugins = require('../../plugins')
-
             const txn = Transaction.createTransaction()
             const origRunHooks = plugins.run_hooks
             const origProcessDelivery = outbound.process_delivery
@@ -317,9 +300,6 @@ describe('outbound', () => {
 
         it('adds missing Message-Id/Date and prepends Received before queueing', async () => {
             process.env.HARAKA_TEST_DIR = path.resolve('test')
-            const Address = require('@haraka/email-address').Address
-            const outbound = require('../../outbound')
-            const plugins = require('../../plugins')
 
             const added = []
             const leading = []
@@ -392,8 +372,6 @@ describe('outbound', () => {
     // hmail sends the queue file to the MX unchanged, so an unstuffed '.' line would
     // end DATA there and smuggle what follows as commands.
     describe('send_email line framing', () => {
-        const { PassThrough, Readable } = require('node:stream')
-        const outbound = require('../../outbound')
         const body =
             'Subject: x\r\n\r\none\r\n.\r\nMAIL FROM:<forged@example.com>\r\n.\r\r\nlf only\n..two\r\nthree\r\r\n'
 
@@ -540,8 +518,6 @@ describe('outbound', () => {
 
         beforeEach(() => {
             process.env.HARAKA_TEST_DIR = path.resolve('test')
-            require('../../outbound')
-            const { TimerQueue } = require('@haraka/utils')
             ob_timer_queue = new TimerQueue(500)
         })
 

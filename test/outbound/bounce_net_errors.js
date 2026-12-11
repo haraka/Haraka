@@ -1,28 +1,26 @@
-'use strict'
-
 // Testing bounce email contents related to errors occurring during SMTP dialog.
 // Strategy: create an HMailItem via fixtures, invoke an outbound method, then
 // verify that the correct bounce/temp_fail handler is called.
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert')
-const dns = require('node:dns')
-const fs = require('node:fs')
-const path = require('node:path')
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert'
+import dns from 'node:dns'
+import fs from 'node:fs'
+import path from 'node:path'
 
-const constants = require('@haraka/constants')
+import * as constants from '@haraka/constants'
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue:
 // hmail.js → require('./index') while index.js is still loading causes queue.js
 // to capture a stale (empty) module.exports for hmail.js.
-const outbound = require('../../outbound')
+import outbound from '../../outbound/index.js'
 const HMailItem = outbound.HMailItem
-const TODOItem = require('../../outbound/todo')
+import TODOItem from '../../outbound/todo.js'
 
-const util_hmailitem = require('../fixtures/util_hmailitem')
+import util_hmailitem from '../fixtures/util_hmailitem.js'
 
 const outbound_context = { TODOItem, exports: outbound }
-const queue_dir = path.resolve(__dirname, '../test-queue')
+const queue_dir = path.resolve(import.meta.dirname, '../test-queue')
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

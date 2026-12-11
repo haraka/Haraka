@@ -1,12 +1,12 @@
-const assert = require('node:assert/strict')
-const { spawn } = require('node:child_process')
-const { once } = require('node:events')
-const fs = require('node:fs')
-const net = require('node:net')
-const os = require('node:os')
-const path = require('node:path')
-const { describe, it, afterEach } = require('node:test')
-const { setTimeout: sleep } = require('node:timers/promises')
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import fs from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { describe, it, afterEach } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 const free_port = () =>
     new Promise((resolve, reject) => {
@@ -33,7 +33,10 @@ async function start_haraka(smtp_ini) {
         fs.writeFileSync(path.join(dir, 'config', name), content)
     }
     // connections need its [message] section
-    fs.copyFileSync(path.join(__dirname, '..', 'config', 'connection.ini'), path.join(dir, 'config', 'connection.ini'))
+    fs.copyFileSync(
+        path.join(import.meta.dirname, '..', 'config', 'connection.ini'),
+        path.join(dir, 'config', 'connection.ini'),
+    )
     // _graceful kills a worker still running after exit_timeout: this plugin kills it as soon as it's disconnected
     fs.writeFileSync(
         path.join(dir, 'plugins', 'kill_on_disconnect.js'),
@@ -66,7 +69,7 @@ exports.hook_helo = (next, connection, helo) => (helo === 'crash' ? process.exit
 `,
     )
 
-    const proc = spawn(process.execPath, [path.join(__dirname, '..', 'haraka.js')], {
+    const proc = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'haraka.js')], {
         env: { ...process.env, HARAKA: dir },
     })
     // exitCode stays null when a signal kills the process

@@ -1,24 +1,31 @@
-'use strict'
+import { describe, it, beforeEach, afterEach, mock } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import fs from 'node:fs'
+import net from 'node:net'
+import { EventEmitter, once } from 'node:events'
+import path from 'node:path'
+import tls from 'node:tls'
+import * as constants from '@haraka/constants'
+import * as net_utils from '@haraka/net-utils'
 
-const { describe, it, beforeEach, afterEach, mock } = require('node:test')
-const assert = require('node:assert/strict')
-const { createHmac } = require('node:crypto')
-const fs = require('node:fs')
-const net = require('node:net')
-const { EventEmitter, once } = require('node:events')
-const path = require('node:path')
-const tls = require('node:tls')
-const constants = require('@haraka/constants')
-const net_utils = require('@haraka/net-utils')
+import { endpoint } from '@haraka/net-utils'
+import message from 'haraka-email-message'
 
-const { endpoint } = require('@haraka/net-utils')
-const message = require('haraka-email-message')
-const { get_client } = require('../smtp_client')
-const tls_socket = require('../tls_socket')
+import smtp_client from '../smtp_client.js'
+import tls_socket from '../tls_socket.js'
+import config_lib from '@haraka/config'
+import Server from '../server.js'
+import Module from 'node:module'
+import cluster from 'node:cluster'
+
+const { get_client } = smtp_client
+
+const t = {}
 
 function fixtureConfig(name) {
     const testRoot = path.resolve('test')
-    return require('haraka-config').module_config(testRoot, path.resolve('test/fixtures', name))
+    return config_lib.module_config(testRoot, path.resolve('test/fixtures', name))
 }
 
 function useHaproxyFixture(server, name) {
@@ -49,26 +56,26 @@ const setupServer = async (ip_port) => {
     process.env.HARAKA_TEST_DIR = path.resolve('test')
     const test_cfg_path = path.resolve('test')
 
-    this.server = require('../server')
-    this.config = require('haraka-config').module_config(test_cfg_path)
-    this.server.logger.loglevel = 6
-    this.server.config = this.config.module_config(test_cfg_path)
-    this.server.plugins.config = this.config.module_config(test_cfg_path)
+    t.server = Server
+    t.config = config_lib.module_config(test_cfg_path)
+    t.server.logger.loglevel = 6
+    t.server.config = t.config.module_config(test_cfg_path)
+    t.server.plugins.config = t.config.module_config(test_cfg_path)
 
-    this.server.load_smtp_ini()
-    this.server.cfg.main.listen = ip_port
-    this.server.cfg.main.smtps_port = 2465
+    t.server.load_smtp_ini()
+    t.server.cfg.main.listen = ip_port
+    t.server.cfg.main.smtps_port = 2465
 
-    await new Promise((resolve) => this.server.load_default_tls_config(resolve))
-    await this.server.createServer({})
+    await new Promise((resolve) => t.server.load_default_tls_config(resolve))
+    await t.server.createServer({})
 }
 
 const tearDownServer = () =>
     new Promise((resolve) => {
         delete process.env.YES_REALLY_DO_DISCARD
         delete process.env.HARAKA_TEST_DIR
-        this.server.stopListeners()
-        this.server.plugins.registered_hooks = {}
+        t.server.stopListeners()
+        t.server.plugins.registered_hooks = {}
         setTimeout(resolve, 200)
     })
 
@@ -186,8 +193,8 @@ describe('server', () => {
     // ── get_listen_addrs ──────────────────────────────────────────────────────
     describe('get_listen_addrs', () => {
         beforeEach(() => {
-            this.config = require('haraka-config')
-            this.server = require('../server')
+            t.config = config_lib
+            t.server = Server
         })
 
         const cases = [
@@ -275,7 +282,7 @@ describe('server', () => {
 
         for (const { desc, args, expected } of cases) {
             it(desc, () => {
-                assert.deepEqual(this.server.get_listen_addrs(...args), expected)
+                assert.deepEqual(t.server.get_listen_addrs(...args), expected)
             })
         }
     })
@@ -283,13 +290,13 @@ describe('server', () => {
     // ── load_smtp_ini ─────────────────────────────────────────────────────────
     describe('load_smtp_ini', () => {
         beforeEach(() => {
-            this.config = require('haraka-config')
-            this.server = require('../server')
+            t.config = config_lib
+            t.server = Server
         })
 
         it('saves settings to Server.cfg', () => {
-            this.server.load_smtp_ini()
-            const c = this.server.cfg.main
+            t.server.load_smtp_ini()
+            const c = t.server.cfg.main
             assert.notEqual(c.daemonize, undefined)
             assert.notEqual(c.daemon_log_file, undefined)
             assert.notEqual(c.daemon_pid_file, undefined)
@@ -299,17 +306,17 @@ describe('server', () => {
     // ── get_smtp_server ───────────────────────────────────────────────────────
     describe('get_smtp_server', () => {
         beforeEach(async () => {
-            this.config = require('haraka-config').module_config(path.resolve('test'))
-            this.server = require('../server')
-            this.server.config = this.config
-            this.server.plugins.config = this.config
+            t.config = config_lib.module_config(path.resolve('test'))
+            t.server = Server
+            t.server.config = t.config
+            t.server.plugins.config = t.config
             await new Promise((resolve) => {
-                this.server.load_default_tls_config(() => setTimeout(resolve, 200))
+                t.server.load_default_tls_config(() => setTimeout(resolve, 200))
             })
         })
 
         it('gets a net server object', async () => {
-            const server = await this.server.get_smtp_server(endpoint('0.0.0.0:2501'), 10)
+            const server = await t.server.get_smtp_server(endpoint('0.0.0.0:2501'), 10)
             if (!server) {
                 if (process.env.CI) return
                 assert.fail('unable to bind to 0.0.0.0:2501')
@@ -321,8 +328,8 @@ describe('server', () => {
         })
 
         it('gets a TLS net server object', async () => {
-            this.server.cfg.main.smtps_port = 2502
-            const server = await this.server.get_smtp_server(endpoint('0.0.0.0:2502'), 10)
+            t.server.cfg.main.smtps_port = 2502
+            const server = await t.server.get_smtp_server(endpoint('0.0.0.0:2502'), 10)
             if (!server) {
                 if (process.env.CI) return
                 assert.fail('unable to bind to 0.0.0.0:2502')
@@ -334,8 +341,8 @@ describe('server', () => {
         })
 
         it('survives an SMTPS client that is gone before onConnect', async () => {
-            this.server.cfg.main.smtps_port = 0
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
+            t.server.cfg.main.smtps_port = 0
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
             // a peer that leaves mid-handshake has no remoteAddress, so setupClient destroys it
             const tlsServer = server.tlsServer || server
             tlsServer.prependListener('secureConnection', (socket) => socket.destroy())
@@ -357,12 +364,12 @@ describe('server', () => {
         })
 
         it('accepts PROXY v1 before the SMTPS TLS handshake', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_allowed')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_allowed')
+            t.server.cfg.main.smtps_port = 0
 
             // PROXY-before-TLS takes slightly longer than the default 10 ms timeout on Windows,
             // use 50 ms timeout to avoid flaky tests (default is 300000 ms).
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 50)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 50)
             const tlsErrors = []
             let raw
             let client
@@ -415,10 +422,10 @@ describe('server', () => {
         })
 
         it('accepts direct SMTPS from a PROXY-allowed peer', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_allowed')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_allowed')
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
             const tlsErrors = []
             let client
 
@@ -457,9 +464,9 @@ describe('server', () => {
         })
 
         it('preserves TLS server events for SMTPS connections', async () => {
-            this.server.cfg.main.smtps_port = 0
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
             let ocspRequests = 0
             let first
             let second
@@ -526,14 +533,14 @@ describe('server', () => {
         })
 
         it('uses direct TLS for SMTPS when HAProxy support is disabled', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_disabled')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_disabled')
+            t.server.cfg.main.smtps_port = 0
 
             let server
             let client
 
             try {
-                server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
+                server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
                 assert.equal(server.tlsServer, undefined)
 
                 await listen(server)
@@ -563,10 +570,10 @@ describe('server', () => {
         })
 
         it('accepts direct SMTPS from an untrusted PROXY peer', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_untrusted')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_untrusted')
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
             let client
 
             try {
@@ -597,10 +604,10 @@ describe('server', () => {
         })
 
         it('rejects malformed SMTPS PROXY lines before TLS', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_allowed')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_allowed')
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
             let raw
 
             try {
@@ -620,10 +627,10 @@ describe('server', () => {
         })
 
         it('rejects oversized SMTPS PROXY lines before TLS', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_allowed')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_allowed')
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
             let raw
 
             try {
@@ -643,12 +650,12 @@ describe('server', () => {
         })
 
         it('times out waiting for SMTPS PROXY from an allowed peer', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_allowed')
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_allowed')
             const originalSetTimeout = global.setTimeout
             global.setTimeout = (fn, ms, ...args) => originalSetTimeout(fn, ms === 30 * 1000 ? 20 : ms, ...args)
-            this.server.cfg.main.smtps_port = 0
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 10)
             let raw
 
             try {
@@ -668,10 +675,10 @@ describe('server', () => {
         })
 
         it('accepts byte-by-byte direct SMTPS from a PROXY-allowed peer', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_allowed')
-            this.server.cfg.main.smtps_port = 0
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_allowed')
+            t.server.cfg.main.smtps_port = 0
 
-            const server = await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
+            const server = await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
             let raw
             let client
 
@@ -733,7 +740,7 @@ describe('server', () => {
         })
 
         it('keeps an SMTPS requireAuthorized port out of STARTTLS listeners', async () => {
-            const restoreHaproxyConfig = useHaproxyFixture(this.server, 'haproxy_disabled')
+            const restoreHaproxyConfig = useHaproxyFixture(t.server, 'haproxy_disabled')
             const { main } = tls_socket.cfg
             const origRequireAuthorized = main.requireAuthorized
             const origRejectUnauthorized = tls_socket.certsByHost['*'].rejectUnauthorized
@@ -743,9 +750,9 @@ describe('server', () => {
             })
 
             try {
-                this.server.cfg.main.smtps_port = 0
+                t.server.cfg.main.smtps_port = 0
                 main.requireAuthorized = [0] // the port of the ephemeral SMTPS endpoint
-                await this.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
+                await t.server.get_smtp_server(endpoint('127.0.0.1:0'), 1000)
                 main.requireAuthorized = origRequireAuthorized
 
                 await listen(starttls)
@@ -792,67 +799,67 @@ describe('server', () => {
 
         let originals
         beforeEach(() => {
-            this.server = require('../server')
+            t.server = Server
             originals = {
-                default_listen_addr: this.server.default_listen_addr,
-                logerror: this.server.logerror,
-                logwarn: this.server.logwarn,
-                get_listen_addrs: this.server.get_listen_addrs,
-                get_smtp_server: this.server.get_smtp_server,
-                dump_and_exit: this.server.logger.dump_and_exit,
+                default_listen_addr: t.server.default_listen_addr,
+                logerror: t.server.logerror,
+                logwarn: t.server.logwarn,
+                get_listen_addrs: t.server.get_listen_addrs,
+                get_smtp_server: t.server.get_smtp_server,
+                dump_and_exit: t.server.logger.dump_and_exit,
             }
-            this.server.logerror = () => {}
-            this.server.logwarn = () => {}
+            t.server.logerror = () => {}
+            t.server.logwarn = () => {}
         })
 
         afterEach(() => {
-            this.server.default_listen_addr = originals.default_listen_addr
-            this.server.logerror = originals.logerror
-            this.server.logwarn = originals.logwarn
-            this.server.get_listen_addrs = originals.get_listen_addrs
-            this.server.get_smtp_server = originals.get_smtp_server
-            this.server.logger.dump_and_exit = originals.dump_and_exit
+            t.server.default_listen_addr = originals.default_listen_addr
+            t.server.logerror = originals.logerror
+            t.server.logwarn = originals.logwarn
+            t.server.get_listen_addrs = originals.get_listen_addrs
+            t.server.get_smtp_server = originals.get_smtp_server
+            t.server.logger.dump_and_exit = originals.dump_and_exit
         })
 
         it('falls back to IPv4 when the default [::0] is unsupported', async () => {
-            this.server.default_listen_addr = '[::0]:2525'
+            t.server.default_listen_addr = '[::0]:2525'
             const server = fakeServer({ '::0': 'EAFNOSUPPORT' })
-            await this.server.bind_smtp_listener(endpoint('[::0]:2525'), server)
+            await t.server.bind_smtp_listener(endpoint('[::0]:2525'), server)
             assert.deepEqual(server.bound, ['0.0.0.0:2525'])
         })
 
         it('does not fall back for an explicitly configured IPv6 listener', async () => {
-            this.server.default_listen_addr = undefined
+            t.server.default_listen_addr = undefined
             const server = fakeServer({ '::0': 'EAFNOSUPPORT' })
-            await assert.rejects(this.server.bind_smtp_listener(endpoint('[::0]:2525'), server), {
+            await assert.rejects(t.server.bind_smtp_listener(endpoint('[::0]:2525'), server), {
                 code: 'EAFNOSUPPORT',
             })
             assert.deepEqual(server.bound, [])
         })
 
         it('does not fall back for an explicit [::0] listener alongside the default', async () => {
-            this.server.get_listen_addrs({ port: 2525, listen: '[::0]:25' })
+            t.server.get_listen_addrs({ port: 2525, listen: '[::0]:25' })
             const server = fakeServer({ '::0': 'EAFNOSUPPORT' })
-            await assert.rejects(this.server.bind_smtp_listener(endpoint('[::0]:25'), server), {
+            await assert.rejects(t.server.bind_smtp_listener(endpoint('[::0]:25'), server), {
                 code: 'EAFNOSUPPORT',
             })
             assert.deepEqual(server.bound, [])
         })
 
         it('does not fall back on other bind errors', async () => {
-            this.server.default_listen_addr = '[::0]:2525'
+            t.server.default_listen_addr = '[::0]:2525'
             const server = fakeServer({ '::0': 'EADDRINUSE' })
-            await assert.rejects(this.server.bind_smtp_listener(endpoint('[::0]:2525'), server), { code: 'EADDRINUSE' })
+            await assert.rejects(t.server.bind_smtp_listener(endpoint('[::0]:2525'), server), { code: 'EADDRINUSE' })
         })
 
         it('setup_smtp_listeners exits rather than rejecting when a bind fails', async () => {
             let exitCode
-            this.server.get_listen_addrs = () => ['127.0.0.1:2525']
-            this.server.get_smtp_server = async () => fakeServer({ '127.0.0.1': 'EADDRINUSE' })
-            this.server.logger.dump_and_exit = (code) => {
+            t.server.get_listen_addrs = () => ['127.0.0.1:2525']
+            t.server.get_smtp_server = async () => fakeServer({ '127.0.0.1': 'EADDRINUSE' })
+            t.server.logger.dump_and_exit = (code) => {
                 exitCode = code
             }
-            await this.server.setup_smtp_listeners({ run_hooks: () => assert.fail('hooks ran') }, 'master', 1000)
+            await t.server.setup_smtp_listeners({ run_hooks: () => assert.fail('hooks ran') }, 'master', 1000)
             assert.equal(exitCode, -1)
         })
     })
@@ -860,55 +867,55 @@ describe('server', () => {
     // ── get_http_docroot ──────────────────────────────────────────────────────
     describe('get_http_docroot', () => {
         beforeEach(() => {
-            this.config = require('haraka-config')
-            this.server = require('../server')
+            t.config = config_lib
+            t.server = Server
         })
 
         it('gets a fs path', () => {
-            assert.ok(this.server.get_http_docroot())
+            assert.ok(t.server.get_http_docroot())
         })
     })
 
     describe('lifecycle helpers', () => {
         beforeEach(() => {
-            this.server = require('../server')
-            this.server.cfg = this.server.cfg || { main: {} }
-            this.server.cfg.main = this.server.cfg.main || {}
+            t.server = Server
+            t.server.cfg = t.server.cfg || { main: {} }
+            t.server.cfg.main = t.server.cfg.main || {}
         })
 
         it('init_child_respond OK path starts HTTP listeners', () => {
             let called = 0
-            const original = this.server.setup_http_listeners
-            this.server.setup_http_listeners = () => {
+            const original = t.server.setup_http_listeners
+            t.server.setup_http_listeners = () => {
                 called++
             }
             try {
-                this.server.init_child_respond(constants.ok)
+                t.server.init_child_respond(constants.ok)
                 assert.equal(called, 1)
             } finally {
-                this.server.setup_http_listeners = original
+                t.server.setup_http_listeners = original
             }
         })
 
         it('init_child_respond error path kills master and exits', () => {
             process.env.CLUSTER_MASTER_PID = '12345'
             const originalKill = process.kill
-            const originalDump = this.server.logger.dump_and_exit
+            const originalDump = t.server.logger.dump_and_exit
             let killed = null
             let exitCode = null
             process.kill = (pid) => {
                 killed = pid
             }
-            this.server.logger.dump_and_exit = (code) => {
+            t.server.logger.dump_and_exit = (code) => {
                 exitCode = code
             }
             try {
-                this.server.init_child_respond(constants.deny, 'nope')
+                t.server.init_child_respond(constants.deny, 'nope')
                 assert.equal(killed, '12345')
                 assert.equal(exitCode, 1)
             } finally {
                 process.kill = originalKill
-                this.server.logger.dump_and_exit = originalDump
+                t.server.logger.dump_and_exit = originalDump
                 delete process.env.CLUSTER_MASTER_PID
             }
         })
@@ -919,9 +926,9 @@ describe('server', () => {
             let creds
 
             beforeEach(() => {
-                this.server.cfg.main.group = 'staff'
-                this.server.cfg.main.user = 'nobody'
-                this.server.ready = 0
+                t.server.cfg.main.group = 'staff'
+                t.server.cfg.main.user = 'nobody'
+                t.server.ready = 0
                 for (const fn of ['getgid', 'setgid', 'setgroups', 'getuid', 'setuid']) original[fn] = process[fn]
                 // the kernel's rules: only root changes its uid/gid, and only root calls setgroups
                 const set = (key, name) => {
@@ -941,23 +948,23 @@ describe('server', () => {
             afterEach(() => {
                 Object.assign(process, original)
                 mock.restoreAll()
-                this.server.listeners = []
-                delete this.server.cfg.main.group
-                delete this.server.cfg.main.user
+                t.server.listeners = []
+                delete t.server.cfg.main.group
+                delete t.server.cfg.main.user
             })
 
             it('drops root to the configured uid/gid, without its groups, and marks ready', () => {
                 creds = { uid: 0, gid: 0, groups: [0] }
-                this.server.listening()
+                t.server.listening()
                 assert.deepEqual(creds, { uid: 65534, gid: 20, groups: [] })
-                assert.equal(this.server.ready, 1)
+                assert.equal(t.server.ready, 1)
             })
 
             it('gives unix sockets to the configured group', () => {
                 const chown = mock.method(fs, 'chownSync', () => {})
-                this.server.listeners = [{ address: () => '/run/haraka.sock' }, { address: () => ({ port: 25 }) }]
+                t.server.listeners = [{ address: () => '/run/haraka.sock' }, { address: () => ({ port: 25 }) }]
                 creds = { uid: 0, gid: 0, groups: [0] }
-                this.server.listening()
+                t.server.listening()
                 assert.deepEqual(
                     chown.mock.calls.map((c) => c.arguments),
                     [['/run/haraka.sock', -1, 20]],
@@ -966,64 +973,64 @@ describe('server', () => {
 
             it('marks ready when already running as the configured uid/gid', () => {
                 creds = { uid: 65534, gid: 20, groups: [20] }
-                this.server.listening()
+                t.server.listening()
                 assert.deepEqual(creds, { uid: 65534, gid: 20, groups: [20] })
-                assert.equal(this.server.ready, 1)
+                assert.equal(t.server.ready, 1)
             })
         })
 
         it('sendToMaster calls receiveAsMaster when not clustered', () => {
-            const originalCluster = this.server.cluster
-            const originalReceive = this.server.receiveAsMaster
+            const originalCluster = t.server.cluster
+            const originalReceive = t.server.receiveAsMaster
             const seen = []
-            this.server.cluster = null
-            this.server.receiveAsMaster = (cmd, params) => {
+            t.server.cluster = null
+            t.server.receiveAsMaster = (cmd, params) => {
                 seen.push([cmd, params])
             }
             try {
-                this.server.sendToMaster('flushQueue', ['example.com'])
+                t.server.sendToMaster('flushQueue', ['example.com'])
                 assert.deepEqual(seen[0], ['flushQueue', ['example.com']])
             } finally {
-                this.server.cluster = originalCluster
-                this.server.receiveAsMaster = originalReceive
+                t.server.cluster = originalCluster
+                t.server.receiveAsMaster = originalReceive
             }
         })
 
         it('receiveAsMaster runs an allowlisted command', () => {
-            const originalFlush = this.server.flushQueue
+            const originalFlush = t.server.flushQueue
             const seen = []
-            this.server.flushQueue = (domain) => seen.push(domain)
+            t.server.flushQueue = (domain) => seen.push(domain)
             try {
-                this.server.receiveAsMaster('flushQueue', ['example.com'])
+                t.server.receiveAsMaster('flushQueue', ['example.com'])
                 assert.deepEqual(seen, ['example.com'])
             } finally {
-                this.server.flushQueue = originalFlush
+                t.server.flushQueue = originalFlush
             }
         })
 
         it('receiveAsMaster refuses everything else on Server without throwing', () => {
             const errors = []
-            const originalLogError = this.server.logerror
-            const originalDaemonize = this.server.daemonize
+            const originalLogError = t.server.logerror
+            const originalDaemonize = t.server.daemonize
             let daemonized = false
-            this.server.logerror = (msg) => errors.push(msg)
-            this.server.daemonize = () => (daemonized = true)
+            t.server.logerror = (msg) => errors.push(msg)
+            t.server.daemonize = () => (daemonized = true)
             try {
                 for (const cmd of ['notACommand', 'daemonize', 'cfg', 'listeners', '__proto__', 'constructor']) {
-                    assert.doesNotThrow(() => this.server.receiveAsMaster(cmd, []), cmd)
+                    assert.doesNotThrow(() => t.server.receiveAsMaster(cmd, []), cmd)
                 }
                 assert.equal(daemonized, false)
                 assert.equal(errors.length, 6)
             } finally {
-                this.server.logerror = originalLogError
-                this.server.daemonize = originalDaemonize
+                t.server.logerror = originalLogError
+                t.server.daemonize = originalDaemonize
             }
         })
     })
 
     describe('HTTP helpers', () => {
         beforeEach(() => {
-            this.server = require('../server')
+            t.server = Server
         })
 
         it('handle404 serves html/json/text based on request accepts', () => {
@@ -1046,9 +1053,9 @@ describe('server', () => {
                 },
             })
 
-            this.server.handle404(makeReq('html'), makeRes())
-            this.server.handle404(makeReq('json'), makeRes())
-            this.server.handle404(makeReq('none'), makeRes())
+            t.server.handle404(makeReq('html'), makeRes())
+            t.server.handle404(makeReq('json'), makeRes())
+            t.server.handle404(makeReq('none'), makeRes())
 
             assert.equal(responses[0].code, 404)
             assert.equal(responses[1].type, 'html')
@@ -1058,24 +1065,23 @@ describe('server', () => {
         })
 
         it('init_http_respond logs and returns when ws is unavailable', () => {
-            const Module = require('node:module')
             const originalRequire = Module.prototype.require
-            const originalLogError = this.server.logerror
+            const originalLogError = t.server.logerror
             const errors = []
-            this.server.logerror = (msg) => {
+            t.server.logerror = (msg) => {
                 errors.push(msg)
             }
-            this.server.http = { server: {} }
+            t.server.http = { server: {} }
             Module.prototype.require = function (id) {
                 if (id === 'ws') throw new Error('ws missing')
                 return originalRequire.apply(this, arguments)
             }
             try {
-                this.server.init_http_respond()
+                t.server.init_http_respond()
                 assert.equal(errors.length > 0, true)
             } finally {
                 Module.prototype.require = originalRequire
-                this.server.logerror = originalLogError
+                t.server.logerror = originalLogError
             }
         })
     })
@@ -1222,8 +1228,6 @@ const mkWorker = (events = ['disconnect', 'exit']) => ({
 })
 
 describe('_graceful (cluster restart)', () => {
-    const cluster = require('node:cluster')
-    const Server = require('../server')
     let saved
 
     beforeEach(() => {
@@ -1281,8 +1285,6 @@ describe('_graceful (cluster restart)', () => {
         ['that exited before its channel closed', { isConnected: () => true, isDead: () => true }],
     ]) {
         it(`skips a worker ${state}`, async () => {
-            const cluster = require('node:cluster')
-            const Server = require('../server')
             const saved = { cluster: Server.cluster, workers: cluster.workers, fork: cluster.fork }
             let forked = 0
             cluster.workers = { 1: worker }
@@ -1301,8 +1303,6 @@ describe('_graceful (cluster restart)', () => {
     }
 
     describe('queue hand-off', () => {
-        const cluster = require('node:cluster')
-        const Server = require('../server')
         let saved
 
         const mkWorker = (pid) => ({
@@ -1402,8 +1402,6 @@ describe('_graceful (cluster restart)', () => {
     })
 
     describe('replacement readiness', () => {
-        const cluster = require('node:cluster')
-        const Server = require('../server')
         let saved
 
         const mkWorker = (pid) => ({
@@ -1530,8 +1528,6 @@ describe('_graceful (cluster restart)', () => {
 // keep last: a shutdown leaves the restart in progress, later _graceful calls would be ignored
 describe('_graceful (cluster shutdown)', () => {
     it('completes a shutdown when a worker is seen exiting before disconnecting', { timeout: 2000 }, async () => {
-        const cluster = require('node:cluster')
-        const Server = require('../server')
         const saved = { cluster: Server.cluster, workers: cluster.workers, rmAll: cluster.removeAllListeners }
         const worker = mkWorker(['exit', 'disconnect'])
         cluster.workers = { 1: worker }

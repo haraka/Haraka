@@ -1,44 +1,49 @@
-'use strict'
-const assert = require('node:assert')
-const { describe, it, beforeEach } = require('node:test')
+import { createRequire } from 'node:module'
+import assert from 'node:assert'
+import { describe, it, beforeEach } from 'node:test'
 
-const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
-const utils = require('@haraka/utils')
+import { Address } from '@haraka/email-address'
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import * as utils from '@haraka/utils'
+import connection from '../../../connection.js'
 
-const { Connection } = require('../../../connection')
+const t = {}
+
+const require = createRequire(import.meta.url)
+
+const { Connection } = connection
 
 const _set_up = () => {
-    this.plugin = makePlugin('auth/auth_base', { register: false })
+    t.plugin = makePlugin('auth/auth_base', { register: false })
 
-    this.plugin.get_plain_passwd = (user, cb) => {
+    t.plugin.get_plain_passwd = (user, cb) => {
         if (user === 'test') return cb('testpass')
         return cb(null)
     }
 
-    this.connection = makeConnection()
-    this.connection.capabilities = null
-    this.connection.tls.enabled = true
+    t.connection = makeConnection()
+    t.connection.capabilities = null
+    t.connection.tls.enabled = true
 }
 
 const _set_up_2 = () => {
-    this.plugin = makePlugin('auth/auth_base', { register: false })
+    t.plugin = makePlugin('auth/auth_base', { register: false })
 
-    this.plugin.get_plain_passwd = (user, connection, cb) => {
+    t.plugin.get_plain_passwd = (user, connection, cb) => {
         connection.notes.auth_custom_note = 'custom_note'
         if (user === 'test') return cb('testpass')
         return cb(null)
     }
 
-    this.connection = makeConnection()
-    this.connection.capabilities = null
-    this.connection.tls.enabled = true
+    t.connection = makeConnection()
+    t.connection.capabilities = null
+    t.connection.tls.enabled = true
 }
 
 const _set_up_custom_pwcb_opts = () => {
-    this.plugin = makePlugin('auth/auth_base', { register: false })
+    t.plugin = makePlugin('auth/auth_base', { register: false })
 
-    this.plugin.check_plain_passwd = (connection, user, passwd, pwok_cb) => {
+    t.plugin.check_plain_passwd = (connection, user, passwd, pwok_cb) => {
         switch (user) {
             case 'legacyok_nomessage':
                 return pwok_cb(true)
@@ -57,12 +62,12 @@ const _set_up_custom_pwcb_opts = () => {
         }
     }
 
-    this.connection = makeConnection()
-    this.connection.capabilities = null
-    this.connection.tls.enabled = true
-    this.connection.notes.resp_strings = []
-    this.connection.respond = (code, msg, cb) => {
-        this.connection.notes.resp_strings.push([code, msg])
+    t.connection = makeConnection()
+    t.connection.capabilities = null
+    t.connection.tls.enabled = true
+    t.connection.notes.resp_strings = []
+    t.connection.respond = (code, msg, cb) => {
+        t.connection.notes.resp_strings.push([code, msg])
         return cb()
     }
 }
@@ -71,41 +76,41 @@ describe('auth_base', () => {
     describe('hook_capabilities', () => {
         beforeEach(_set_up)
 
-        it('no TLS, no auth', (t, done) => {
-            this.connection.tls.enabled = false
-            this.plugin.hook_capabilities((rc, msg) => {
+        it('no TLS, no auth', (tc, done) => {
+            t.connection.tls.enabled = false
+            t.plugin.hook_capabilities((rc, msg) => {
                 assert.equal(undefined, rc)
                 assert.equal(undefined, msg)
-                assert.equal(null, this.connection.capabilities)
+                assert.equal(null, t.connection.capabilities)
                 done()
-            }, this.connection)
+            }, t.connection)
         })
 
-        it('with TLS, auth is offered', (t, done) => {
-            this.connection.tls.enabled = true
-            this.connection.capabilities = []
-            this.plugin.hook_capabilities((rc, msg) => {
+        it('with TLS, auth is offered', (tc, done) => {
+            t.connection.tls.enabled = true
+            t.connection.capabilities = []
+            t.plugin.hook_capabilities((rc, msg) => {
                 assert.equal(undefined, rc)
                 assert.equal(undefined, msg)
-                assert.ok(this.connection.capabilities.length)
-                assert.ok(this.connection.capabilities[0] === 'AUTH PLAIN LOGIN CRAM-MD5')
-                // console.log(this.connection.capabilities);
+                assert.ok(t.connection.capabilities.length)
+                assert.ok(t.connection.capabilities[0] === 'AUTH PLAIN LOGIN CRAM-MD5')
+                // console.log(t.connection.capabilities);
                 done()
-            }, this.connection)
+            }, t.connection)
         })
     })
 
     describe('get_plain_passwd', () => {
         beforeEach(_set_up)
 
-        it('get_plain_passwd, no result', (t, done) => {
-            this.plugin.get_plain_passwd('user', (pass) => {
+        it('get_plain_passwd, no result', (tc, done) => {
+            t.plugin.get_plain_passwd('user', (pass) => {
                 assert.equal(pass, null)
                 done()
             })
         })
-        it('get_plain_passwd, test user', (t, done) => {
-            this.plugin.get_plain_passwd('test', (pass) => {
+        it('get_plain_passwd, test user', (tc, done) => {
+            t.plugin.get_plain_passwd('test', (pass) => {
                 assert.equal(pass, 'testpass')
                 done()
             })
@@ -115,22 +120,22 @@ describe('auth_base', () => {
     describe('check_plain_passwd', () => {
         beforeEach(_set_up)
 
-        it('valid password', (t, done) => {
-            this.plugin.check_plain_passwd(this.connection, 'test', 'testpass', (pass) => {
+        it('valid password', (tc, done) => {
+            t.plugin.check_plain_passwd(t.connection, 'test', 'testpass', (pass) => {
                 assert.equal(pass, true)
                 done()
             })
         })
 
-        it('wrong password', (t, done) => {
-            this.plugin.check_plain_passwd(this.connection, 'test', 'test1pass', (pass) => {
+        it('wrong password', (tc, done) => {
+            t.plugin.check_plain_passwd(t.connection, 'test', 'test1pass', (pass) => {
                 assert.equal(pass, false)
                 done()
             })
         })
 
-        it('null password', (t, done) => {
-            this.plugin.check_plain_passwd(this.connection, 'test', null, (pass) => {
+        it('null password', (tc, done) => {
+            t.plugin.check_plain_passwd(t.connection, 'test', null, (pass) => {
                 assert.equal(pass, false)
                 done()
             })
@@ -140,41 +145,41 @@ describe('auth_base', () => {
     describe('select_auth_method', () => {
         beforeEach(_set_up)
 
-        it('no auth methods yield no result', (t, done) => {
-            this.plugin.select_auth_method(
+        it('no auth methods yield no result', (tc, done) => {
+            t.plugin.select_auth_method(
                 (code) => {
                     assert.equal(code, null)
-                    assert.equal(false, this.connection.relaying)
+                    assert.equal(false, t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 'AUTH PLAIN',
             )
         })
 
-        it('invalid AUTH method, no result', (t, done) => {
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN', 'CRAM-MD5']
-            this.plugin.select_auth_method(
+        it('invalid AUTH method, no result', (tc, done) => {
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN', 'CRAM-MD5']
+            t.plugin.select_auth_method(
                 (code) => {
                     assert.equal(code, null)
-                    assert.equal(false, this.connection.relaying)
+                    assert.equal(false, t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 'AUTH FOO',
             )
         })
 
-        it('valid AUTH method, valid attempt', (t, done) => {
+        it('valid AUTH method, valid attempt', (tc, done) => {
             const method = `PLAIN ${utils.base64('discard\0test\0testpass')}`
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.select_auth_method(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.select_auth_method(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.ok(this.connection.relaying)
+                    assert.ok(t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 method,
             )
         })
@@ -183,39 +188,39 @@ describe('auth_base', () => {
     describe('auth_plain', () => {
         beforeEach(_set_up)
 
-        it('params type=string returns OK', (t, done) => {
-            this.plugin.auth_plain(
+        it('params type=string returns OK', (tc, done) => {
+            t.plugin.auth_plain(
                 (rc) => {
                     assert.equal(rc, OK)
-                    assert.equal(false, this.connection.relaying)
+                    assert.equal(false, t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 'AUTH FOO',
             )
         })
 
-        it('params type=empty array, returns OK', (t, done) => {
-            this.plugin.auth_plain(
+        it('params type=empty array, returns OK', (tc, done) => {
+            t.plugin.auth_plain(
                 (rc) => {
                     assert.equal(rc, OK)
-                    assert.equal(false, this.connection.relaying)
+                    assert.equal(false, t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 [],
             )
         })
 
-        it('params type=array, successful auth', (t, done) => {
+        it('params type=array, successful auth', (tc, done) => {
             const method = utils.base64('discard\0test\0testpass')
-            this.plugin.auth_plain(
+            t.plugin.auth_plain(
                 (rc) => {
                     assert.equal(rc, OK)
-                    assert.ok(this.connection.relaying)
+                    assert.ok(t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 [method],
             )
         })
@@ -225,33 +230,33 @@ describe('auth_base', () => {
             ['trailing NUL', 'discard\0test\0testpass\0'],
             ['missing authzid field', 'test\0testpass'],
         ]) {
-            it(`rejects ${label}`, (t, done) => {
+            it(`rejects ${label}`, (tc, done) => {
                 const responses = []
-                this.connection.respond = (code, msg, cb) => {
+                t.connection.respond = (code, msg, cb) => {
                     responses.push(code)
                     cb()
                 }
-                this.plugin.auth_plain(
+                t.plugin.auth_plain(
                     (rc) => {
                         assert.equal(rc, OK)
                         assert.deepEqual(responses, [504])
-                        assert.equal(this.connection.relaying, false)
+                        assert.equal(t.connection.relaying, false)
                         done()
                     },
-                    this.connection,
+                    t.connection,
                     [utils.base64(plain)],
                 )
             })
         }
 
-        it('params type=with two line login', (t, done) => {
-            this.plugin.auth_plain(
+        it('params type=with two line login', (tc, done) => {
+            t.plugin.auth_plain(
                 (rc) => {
-                    assert.equal(this.connection.notes.auth_plain_asked_login, true)
+                    assert.equal(t.connection.notes.auth_plain_asked_login, true)
                     assert.equal(rc, OK)
                     done()
                 },
-                this.connection,
+                t.connection,
                 '',
             )
         })
@@ -260,31 +265,31 @@ describe('auth_base', () => {
     describe('check_user', () => {
         beforeEach(_set_up_2)
 
-        it('bad auth', (t, done) => {
+        it('bad auth', (tc, done) => {
             const credentials = ['matt', 'ttam']
-            this.plugin.check_user(
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.equal(this.connection.notes.auth_custom_note, 'custom_note')
+                    assert.equal(t.connection.relaying, false)
+                    assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
                     done()
                 },
-                this.connection,
+                t.connection,
                 credentials,
                 'PLAIN',
             )
         })
 
-        it('good auth', (t, done) => {
+        it('good auth', (tc, done) => {
             const credentials = ['test', 'testpass']
-            this.plugin.check_user(
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.ok(this.connection.relaying)
-                    assert.equal(this.connection.notes.auth_custom_note, 'custom_note')
+                    assert.ok(t.connection.relaying)
+                    assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
                     done()
                 },
-                this.connection,
+                t.connection,
                 credentials,
                 'PLAIN',
             )
@@ -300,20 +305,20 @@ describe('auth_base', () => {
             ['LF in password', ['user', 'pw\nslogin a b']],
             ['NUL in password', ['user', 'pw\0x']],
         ]) {
-            it(label, (t, done) => {
+            it(label, (tc, done) => {
                 let checked = false
-                this.plugin.check_plain_passwd = () => {
+                t.plugin.check_plain_passwd = () => {
                     checked = true
                 }
-                this.plugin.check_user(
+                t.plugin.check_user(
                     (code) => {
                         assert.equal(code, OK)
                         assert.equal(checked, false)
-                        assert.deepEqual(this.connection.notes.resp_strings, [[504, 'Invalid AUTH string']])
-                        assert.ok(!this.connection.relaying)
+                        assert.deepEqual(t.connection.notes.resp_strings, [[504, 'Invalid AUTH string']])
+                        assert.ok(!t.connection.relaying)
                         done()
                     },
-                    this.connection,
+                    t.connection,
                     credentials,
                     'PLAIN',
                 )
@@ -324,18 +329,13 @@ describe('auth_base', () => {
     describe('check_user Authentication-Results', () => {
         beforeEach(() => {
             _set_up_2()
-            this.connection.local.host = 'mx.test'
-            this.connection.auth_results = Connection.prototype.auth_results
+            t.connection.local.host = 'mx.test'
+            t.connection.auth_results = Connection.prototype.auth_results
         })
 
         const failed_auth_header = (user) =>
             new Promise((resolve) => {
-                this.plugin.check_user(
-                    () => resolve(this.connection.auth_results()),
-                    this.connection,
-                    [user, 'wrong'],
-                    'PLAIN',
-                )
+                t.plugin.check_user(() => resolve(t.connection.auth_results()), t.connection, [user, 'wrong'], 'PLAIN')
             })
 
         it('leaves a plain username bare', async () => {
@@ -366,85 +366,85 @@ describe('auth_base', () => {
     describe('check_user_custom_opts', () => {
         beforeEach(_set_up_custom_pwcb_opts)
 
-        it('legacyok_nomessage', (t, done) => {
-            this.plugin.check_user(
+        it('legacyok_nomessage', (tc, done) => {
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, true)
-                    assert.deepEqual(this.connection.notes.resp_strings, [[235, '2.7.0 Authentication successful']])
+                    assert.equal(t.connection.relaying, true)
+                    assert.deepEqual(t.connection.notes.resp_strings, [[235, '2.7.0 Authentication successful']])
                     done()
                 },
-                this.connection,
+                t.connection,
                 ['legacyok_nomessage', 'any'],
                 'PLAIN',
             )
         })
 
-        it('legacyfail_nomessage', (t, done) => {
-            this.plugin.check_user(
+        it('legacyfail_nomessage', (tc, done) => {
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.deepEqual(this.connection.notes.resp_strings, [[535, '5.7.8 Authentication failed']])
+                    assert.equal(t.connection.relaying, false)
+                    assert.deepEqual(t.connection.notes.resp_strings, [[535, '5.7.8 Authentication failed']])
                     done()
                 },
-                this.connection,
+                t.connection,
                 ['legacyfail_nomessage', 'any'],
                 'PLAIN',
             )
         })
 
-        it('legacyok_message', (t, done) => {
-            this.plugin.check_user(
+        it('legacyok_message', (tc, done) => {
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, true)
-                    assert.deepEqual(this.connection.notes.resp_strings, [[235, 'GREAT SUCCESS']])
+                    assert.equal(t.connection.relaying, true)
+                    assert.deepEqual(t.connection.notes.resp_strings, [[235, 'GREAT SUCCESS']])
                     done()
                 },
-                this.connection,
+                t.connection,
                 ['legacyok_message', 'any'],
                 'PLAIN',
             )
         })
 
-        it('legacyfail_message', (t, done) => {
-            this.plugin.check_user(
+        it('legacyfail_message', (tc, done) => {
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.deepEqual(this.connection.notes.resp_strings, [[535, 'FAIL 123']])
+                    assert.equal(t.connection.relaying, false)
+                    assert.deepEqual(t.connection.notes.resp_strings, [[535, 'FAIL 123']])
                     done()
                 },
-                this.connection,
+                t.connection,
                 ['legacyfail_message', 'any'],
                 'PLAIN',
             )
         })
 
-        it('newok', (t, done) => {
-            this.plugin.check_user(
+        it('newok', (tc, done) => {
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, true)
-                    assert.deepEqual(this.connection.notes.resp_strings, [[215, 'KOKOKO']])
+                    assert.equal(t.connection.relaying, true)
+                    assert.deepEqual(t.connection.notes.resp_strings, [[215, 'KOKOKO']])
                     done()
                 },
-                this.connection,
+                t.connection,
                 ['newok', 'any'],
                 'PLAIN',
             )
         })
 
-        it('newfail', (t, done) => {
-            this.plugin.check_user(
+        it('newfail', (tc, done) => {
+            t.plugin.check_user(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.deepEqual(this.connection.notes.resp_strings, [[555, 'OHOHOH']])
+                    assert.equal(t.connection.relaying, false)
+                    assert.deepEqual(t.connection.notes.resp_strings, [[555, 'OHOHOH']])
                     done()
                 },
-                this.connection,
+                t.connection,
                 ['newfail', 'any'],
                 'PLAIN',
             )
@@ -454,44 +454,44 @@ describe('auth_base', () => {
     describe('auth_notes_are_set', () => {
         beforeEach(_set_up_2)
 
-        it('bad auth: no notes should be set', (t, done) => {
+        it('bad auth: no notes should be set', (tc, done) => {
             const credentials = ['matt', 'ttam']
-            this.plugin.check_user(
+            t.plugin.check_user(
                 () => {
-                    assert.equal(this.connection.notes.auth_user, undefined)
-                    assert.equal(this.connection.notes.auth_passwd, undefined)
+                    assert.equal(t.connection.notes.auth_user, undefined)
+                    assert.equal(t.connection.notes.auth_passwd, undefined)
                     done()
                 },
-                this.connection,
+                t.connection,
                 credentials,
                 'PLAIN',
             )
         })
 
-        it('good auth: dont store password', (t, done) => {
+        it('good auth: dont store password', (tc, done) => {
             const creds = ['test', 'testpass']
-            this.plugin.blankout_password = true
-            this.plugin.check_user(
+            t.plugin.blankout_password = true
+            t.plugin.check_user(
                 () => {
-                    assert.equal(this.connection.notes.auth_user, creds[0])
-                    assert.equal(this.connection.notes.auth_passwd, undefined)
+                    assert.equal(t.connection.notes.auth_user, creds[0])
+                    assert.equal(t.connection.notes.auth_passwd, undefined)
                     done()
                 },
-                this.connection,
+                t.connection,
                 creds,
                 'PLAIN',
             )
         })
 
-        it('good auth: store password (default)', (t, done) => {
+        it('good auth: store password (default)', (tc, done) => {
             const creds = ['test', 'testpass']
-            this.plugin.check_user(
+            t.plugin.check_user(
                 () => {
-                    assert.equal(this.connection.notes.auth_user, creds[0])
-                    assert.equal(this.connection.notes.auth_passwd, creds[1])
+                    assert.equal(t.connection.notes.auth_user, creds[0])
+                    assert.equal(t.connection.notes.auth_passwd, creds[1])
                     done()
                 },
-                this.connection,
+                t.connection,
                 creds,
                 'PLAIN',
             )
@@ -501,45 +501,45 @@ describe('auth_base', () => {
     describe('hook_unrecognized_command', () => {
         beforeEach(_set_up)
 
-        it('AUTH type FOO', (t, done) => {
+        it('AUTH type FOO', (tc, done) => {
             const params = ['AUTH', 'FOO']
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.hook_unrecognized_command(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, null)
-                    assert.equal(this.connection.relaying, false)
+                    assert.equal(t.connection.relaying, false)
                     done()
                 },
-                this.connection,
+                t.connection,
                 params,
             )
         })
 
-        it('AUTH PLAIN', (t, done) => {
+        it('AUTH PLAIN', (tc, done) => {
             const params = ['AUTH', 'PLAIN', utils.base64('discard\0test\0testpass')]
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.hook_unrecognized_command(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.ok(this.connection.relaying)
+                    assert.ok(t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 params,
             )
         })
 
-        it('AUTH PLAIN, authenticating', (t, done) => {
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.connection.notes.authenticating = true
-            this.connection.notes.auth_method = 'PLAIN'
-            this.plugin.hook_unrecognized_command(
+        it('AUTH PLAIN, authenticating', (tc, done) => {
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.connection.notes.authenticating = true
+            t.connection.notes.auth_method = 'PLAIN'
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.ok(this.connection.relaying)
+                    assert.ok(t.connection.relaying)
                     done()
                 },
-                this.connection,
+                t.connection,
                 [utils.base64('discard\0test\0testpass')],
             )
         })
@@ -548,121 +548,121 @@ describe('auth_base', () => {
     describe('auth_login', () => {
         beforeEach(_set_up)
 
-        it('AUTH LOGIN', (t, done) => {
+        it('AUTH LOGIN', (tc, done) => {
             const params = ['AUTH', 'LOGIN']
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.hook_unrecognized_command(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.equal(this.connection.notes.auth_login_asked_login, true)
+                    assert.equal(t.connection.relaying, false)
+                    assert.equal(t.connection.notes.auth_login_asked_login, true)
 
-                    this.plugin.hook_unrecognized_command(
+                    t.plugin.hook_unrecognized_command(
                         (code) => {
                             assert.equal(code, OK)
-                            assert.equal(this.connection.notes.auth_login_userlogin, 'test')
-                            assert.equal(this.connection.relaying, false)
-                            this.plugin.hook_unrecognized_command(
+                            assert.equal(t.connection.notes.auth_login_userlogin, 'test')
+                            assert.equal(t.connection.relaying, false)
+                            t.plugin.hook_unrecognized_command(
                                 (code) => {
                                     assert.equal(code, OK)
-                                    assert.equal(this.connection.relaying, true)
+                                    assert.equal(t.connection.relaying, true)
                                     done()
                                 },
-                                this.connection,
+                                t.connection,
                                 [utils.base64('testpass')],
                             )
                         },
-                        this.connection,
+                        t.connection,
                         [utils.base64('test')],
                     )
                 },
-                this.connection,
+                t.connection,
                 params,
             )
         })
 
-        it('AUTH LOGIN <username>', (t, done) => {
+        it('AUTH LOGIN <username>', (tc, done) => {
             const params = ['AUTH', 'LOGIN', utils.base64('test')]
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.hook_unrecognized_command(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.equal(this.connection.notes.auth_login_userlogin, 'test')
-                    assert.equal(this.connection.notes.auth_login_asked_login, true)
+                    assert.equal(t.connection.relaying, false)
+                    assert.equal(t.connection.notes.auth_login_userlogin, 'test')
+                    assert.equal(t.connection.notes.auth_login_asked_login, true)
 
-                    this.plugin.hook_unrecognized_command(
+                    t.plugin.hook_unrecognized_command(
                         (code2) => {
                             assert.equal(code2, OK)
-                            assert.equal(this.connection.relaying, true)
+                            assert.equal(t.connection.relaying, true)
                             done()
                         },
-                        this.connection,
+                        t.connection,
                         [utils.base64('testpass')],
                     )
                 },
-                this.connection,
+                t.connection,
                 params,
             )
         })
 
-        it('AUTH LOGIN <username>, bad protocol', (t, done) => {
+        it('AUTH LOGIN <username>, bad protocol', (tc, done) => {
             const params = ['AUTH', 'LOGIN', utils.base64('test')]
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.hook_unrecognized_command(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.equal(this.connection.notes.auth_login_userlogin, 'test')
-                    assert.equal(this.connection.notes.auth_login_asked_login, true)
+                    assert.equal(t.connection.relaying, false)
+                    assert.equal(t.connection.notes.auth_login_userlogin, 'test')
+                    assert.equal(t.connection.notes.auth_login_asked_login, true)
 
-                    this.plugin.hook_unrecognized_command(
+                    t.plugin.hook_unrecognized_command(
                         (code, msg) => {
                             assert.equal(code, DENYDISCONNECT)
                             assert.equal(msg, 'bad protocol')
-                            assert.equal(this.connection.relaying, false)
+                            assert.equal(t.connection.relaying, false)
                             done()
                         },
-                        this.connection,
+                        t.connection,
                         ['AUTH', 'LOGIN'],
                     )
                 },
-                this.connection,
+                t.connection,
                 params,
             )
         })
 
-        it('AUTH LOGIN, reauthentication', (t, done) => {
+        it('AUTH LOGIN, reauthentication', (tc, done) => {
             const params = ['AUTH', 'LOGIN', utils.base64('test')]
-            this.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
-            this.plugin.hook_unrecognized_command(
+            t.connection.notes.allowed_auth_methods = ['PLAIN', 'LOGIN']
+            t.plugin.hook_unrecognized_command(
                 (code) => {
                     assert.equal(code, OK)
-                    assert.equal(this.connection.relaying, false)
-                    assert.equal(this.connection.notes.auth_login_userlogin, 'test')
-                    assert.equal(this.connection.notes.auth_login_asked_login, true)
+                    assert.equal(t.connection.relaying, false)
+                    assert.equal(t.connection.notes.auth_login_userlogin, 'test')
+                    assert.equal(t.connection.notes.auth_login_asked_login, true)
 
-                    this.plugin.hook_unrecognized_command(
+                    t.plugin.hook_unrecognized_command(
                         (code) => {
                             assert.equal(code, OK)
-                            assert.equal(this.connection.relaying, true)
-                            assert.equal(this.connection.notes.auth_login_userlogin, null)
-                            assert.equal(this.connection.notes.auth_login_asked_login, false)
+                            assert.equal(t.connection.relaying, true)
+                            assert.equal(t.connection.notes.auth_login_userlogin, null)
+                            assert.equal(t.connection.notes.auth_login_asked_login, false)
 
-                            this.plugin.hook_unrecognized_command(
+                            t.plugin.hook_unrecognized_command(
                                 (code) => {
                                     assert.equal(code, OK)
                                     done()
                                 },
-                                this.connection,
+                                t.connection,
                                 ['AUTH', 'LOGIN'],
                             )
                         },
-                        this.connection,
+                        t.connection,
                         [utils.base64('testpass')],
                     )
                 },
-                this.connection,
+                t.connection,
                 params,
             )
         })
@@ -680,70 +680,70 @@ describe('auth_base', () => {
                     replies.push(code)
                     cb()
                 }
-                this.plugin.hook_unrecognized_command((rc) => resolve({ rc, replies }), connection, ['AUTH', args])
+                t.plugin.hook_unrecognized_command((rc) => resolve({ rc, replies }), connection, ['AUTH', args])
             })
 
         for (const args of [`PLAIN ${plain}`, 'LOGIN', '']) {
             it(`rejects AUTH ${args.split(' ')[0] || '(bare)'} without TLS`, async () => {
-                this.connection.tls.enabled = false
-                assert.deepEqual(await auth_plain(this.connection, args), { rc: OK, replies: [530] })
-                assert.notEqual(this.connection.relaying, true)
-                assert.equal(this.connection.notes.authenticating, undefined)
+                t.connection.tls.enabled = false
+                assert.deepEqual(await auth_plain(t.connection, args), { rc: OK, replies: [530] })
+                assert.notEqual(t.connection.relaying, true)
+                assert.equal(t.connection.notes.authenticating, undefined)
             })
         }
 
         it('rejects a second AUTH after success', async () => {
-            this.connection.notes.auth_user = 'test'
-            assert.deepEqual(await auth_plain(this.connection), { rc: OK, replies: [503] })
-            assert.notEqual(this.connection.relaying, true)
+            t.connection.notes.auth_user = 'test'
+            assert.deepEqual(await auth_plain(t.connection), { rc: OK, replies: [503] })
+            assert.notEqual(t.connection.relaying, true)
         })
 
         it('rejects a second AUTH with an unsupported mechanism', async () => {
-            this.connection.notes.auth_user = 'test'
-            assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: OK, replies: [503] })
+            t.connection.notes.auth_user = 'test'
+            assert.deepEqual(await auth_plain(t.connection, 'FOO'), { rc: OK, replies: [503] })
         })
 
         it('rejects AUTH with an unsupported mechanism during a mail transaction', async () => {
-            this.connection.init_transaction()
-            assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: OK, replies: [503] })
+            t.connection.init_transaction()
+            assert.deepEqual(await auth_plain(t.connection, 'FOO'), { rc: OK, replies: [503] })
         })
 
         it('rejects a bare AUTH after success', async () => {
-            this.connection.notes.auth_user = 'test'
-            assert.deepEqual(await auth_plain(this.connection, ''), { rc: OK, replies: [503] })
+            t.connection.notes.auth_user = 'test'
+            assert.deepEqual(await auth_plain(t.connection, ''), { rc: OK, replies: [503] })
         })
 
         it('rejects a bare AUTH during a mail transaction', async () => {
-            this.connection.init_transaction()
-            assert.deepEqual(await auth_plain(this.connection, ''), { rc: OK, replies: [503] })
+            t.connection.init_transaction()
+            assert.deepEqual(await auth_plain(t.connection, ''), { rc: OK, replies: [503] })
         })
 
         it('leaves a bare AUTH to the core otherwise', async () => {
-            assert.deepEqual(await auth_plain(this.connection, ''), { rc: undefined, replies: [] })
+            assert.deepEqual(await auth_plain(t.connection, ''), { rc: undefined, replies: [] })
         })
 
         it('passes a bare AUTH line mid-exchange to AUTH LOGIN', async () => {
             const steps = []
-            this.plugin.auth_login = (next, connection, params) => (steps.push(params), next())
-            this.connection.notes.authenticating = true
-            this.connection.notes.auth_method = 'LOGIN'
-            await auth_plain(this.connection, '')
+            t.plugin.auth_login = (next, connection, params) => (steps.push(params), next())
+            t.connection.notes.authenticating = true
+            t.connection.notes.auth_method = 'LOGIN'
+            await auth_plain(t.connection, '')
             assert.deepEqual(steps, [['AUTH', '']])
         })
 
         it('leaves an unsupported mechanism to the core otherwise', async () => {
-            assert.deepEqual(await auth_plain(this.connection, 'FOO'), { rc: undefined, replies: [] })
+            assert.deepEqual(await auth_plain(t.connection, 'FOO'), { rc: undefined, replies: [] })
         })
 
         it('rejects AUTH during a mail transaction', async () => {
-            this.connection.init_transaction()
-            assert.deepEqual(await auth_plain(this.connection), { rc: OK, replies: [503] })
-            assert.notEqual(this.connection.relaying, true)
+            t.connection.init_transaction()
+            assert.deepEqual(await auth_plain(t.connection), { rc: OK, replies: [503] })
+            assert.notEqual(t.connection.relaying, true)
         })
 
         it('accepts the first AUTH outside a transaction', async () => {
-            assert.deepEqual(await auth_plain(this.connection), { rc: OK, replies: [235] })
-            assert.equal(this.connection.relaying, true)
+            assert.deepEqual(await auth_plain(t.connection), { rc: OK, replies: [235] })
+            assert.equal(t.connection.relaying, true)
         })
     })
 
@@ -752,12 +752,12 @@ describe('auth_base', () => {
 
         it('is unpredictable and unique per attempt', async () => {
             const tickets = []
-            this.connection.respond = (code, msg, cb) => {
+            t.connection.respond = (code, msg, cb) => {
                 tickets.push(Buffer.from(msg, 'base64').toString())
                 cb()
             }
             for (let i = 0; i < 2; i++) {
-                await new Promise((resolve) => this.plugin.auth_cram_md5(resolve, this.connection))
+                await new Promise((resolve) => t.plugin.auth_cram_md5(resolve, t.connection))
             }
             for (const ticket of tickets) assert.match(ticket, /^<[0-9a-f]{32}\.[0-9a-f]+@[^>]+>$/)
             assert.notEqual(tickets[0], tickets[1])
@@ -768,59 +768,59 @@ describe('auth_base', () => {
         beforeEach(_set_up)
 
         it('hexi', () => {
-            assert.equal(this.plugin.hexi(512), 200)
-            assert.equal(this.plugin.hexi(8), 8)
+            assert.equal(t.plugin.hexi(512), 200)
+            assert.equal(t.plugin.hexi(8), 8)
         })
     })
 
     describe('constrain_sender', () => {
         beforeEach(_set_up)
 
-        it('constrain_sender, domain match', (t, done) => {
-            this.mfrom = new Address('user@example.com')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
-            this.plugin.constrain_sender(
+        it('constrain_sender, domain match', (tc, done) => {
+            t.mfrom = new Address('user@example.com')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, undefined)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
 
-        it('constrain_sender, domain mismatch', (t, done) => {
-            this.mfrom = new Address('user@example.net')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
-            this.plugin.constrain_sender(
+        it('constrain_sender, domain mismatch', (tc, done) => {
+            t.mfrom = new Address('user@example.net')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.constrain_sender(
                 (resCode, denyMsg) => {
                     assert.equal(resCode, DENY)
                     assert.ok(denyMsg)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
-        it('denies two different domains without a public suffix', (t, done) => {
-            this.mfrom = new Address('user@evil.invalid')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
-            this.plugin.constrain_sender(
+        it('denies two different domains without a public suffix', (tc, done) => {
+            t.mfrom = new Address('user@evil.invalid')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, DENY)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
 
         it('gives no verdict until the TLD lists load, then denies a mismatch', async () => {
             let loaded
-            this.plugin.tlds_ready = () => new Promise((resolve) => (loaded = resolve))
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.tlds_ready = () => new Promise((resolve) => (loaded = resolve))
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
             const verdicts = []
-            this.plugin.constrain_sender((resCode) => verdicts.push(resCode), this.connection, [
+            t.plugin.constrain_sender((resCode) => verdicts.push(resCode), t.connection, [
                 new Address('user@example.net'),
             ])
             await new Promise((r) => setImmediate(r))
@@ -831,67 +831,67 @@ describe('auth_base', () => {
         })
 
         it('DENYSOFTs when the TLD lists failed to load', async () => {
-            this.plugin.tlds_ready = () => Promise.reject(new Error('empty list'))
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.tlds_ready = () => Promise.reject(new Error('empty list'))
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
             const verdict = await new Promise((resolve) =>
-                this.plugin.constrain_sender(resolve, this.connection, [new Address('user@example.com')]),
+                t.plugin.constrain_sender(resolve, t.connection, [new Address('user@example.com')]),
             )
             assert.equal(verdict, DENYSOFT)
         })
 
-        it('accepts the same domain without a public suffix', (t, done) => {
-            this.mfrom = new Address('user@Corp.invalid')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
-            this.plugin.constrain_sender(
+        it('accepts the same domain without a public suffix', (tc, done) => {
+            t.mfrom = new Address('user@Corp.invalid')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@corp.invalid' })
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, undefined)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
 
         // flat_file declares +core.constrain_sender; auth_vpopmaild declares
         // +main.constrain_sender. The shared hook must honour either.
-        it('is disabled via the core section (flat_file)', (t, done) => {
-            this.mfrom = new Address('user@example.net')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
-            this.plugin.cfg = { main: {}, core: { constrain_sender: false } }
-            this.plugin.constrain_sender(
+        it('is disabled via the core section (flat_file)', (tc, done) => {
+            t.mfrom = new Address('user@example.net')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.cfg = { main: {}, core: { constrain_sender: false } }
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, undefined)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
 
-        it('still denies a mismatch when enabled in the core section', (t, done) => {
-            this.mfrom = new Address('user@example.net')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
-            this.plugin.cfg = { main: {}, core: { constrain_sender: true } }
-            this.plugin.constrain_sender(
+        it('still denies a mismatch when enabled in the core section', (tc, done) => {
+            t.mfrom = new Address('user@example.net')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.cfg = { main: {}, core: { constrain_sender: true } }
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, DENY)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
 
         describe('AUTH user without a domain', () => {
             // The fixture's haraka_require resolves inside @haraka/test-fixtures, which has no domains.mjs
             beforeEach(() => {
-                this.plugin.haraka_require = (name) => require(`../../../${name}`)
+                t.plugin.haraka_require = (name) => require(`../../../${name}`)
             })
 
             const verdict = (user, mfrom) => {
-                this.connection.results.add({ name: 'auth' }, { user })
+                t.connection.results.add({ name: 'auth' }, { user })
                 return new Promise((resolve) =>
-                    this.plugin.constrain_sender((code, msg) => resolve({ code, msg }), this.connection, [
+                    t.plugin.constrain_sender((code, msg) => resolve({ code, msg }), t.connection, [
                         new Address(mfrom),
                     ]),
                 )
@@ -902,7 +902,7 @@ describe('auth_base', () => {
             })
 
             it('accepts a sender whose organizational domain is local', async () => {
-                this.plugin.haraka_require = () => ({ kind: (d) => (d === 'example.com' ? 'local' : null) })
+                t.plugin.haraka_require = () => ({ kind: (d) => (d === 'example.com' ? 'local' : null) })
                 assert.equal((await verdict('user', 'user@mail.example.com')).code, undefined)
             })
 
@@ -921,36 +921,36 @@ describe('auth_base', () => {
             })
 
             it('is disabled by constrain_sender=false', async () => {
-                this.plugin.cfg = { main: {}, core: { constrain_sender: false } }
+                t.plugin.cfg = { main: {}, core: { constrain_sender: false } }
                 assert.equal((await verdict('user', 'ceo@external.test')).code, undefined)
             })
         })
 
-        it('is disabled by main.constrain_sender=false', (t, done) => {
-            this.mfrom = new Address('user@example.net')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
-            this.plugin.cfg = { main: { constrain_sender: false } }
-            this.plugin.constrain_sender(
+        it('is disabled by main.constrain_sender=false', (tc, done) => {
+            t.mfrom = new Address('user@example.net')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.cfg = { main: { constrain_sender: false } }
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, undefined)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
 
-        it('still denies a mismatch when main.constrain_sender is true', (t, done) => {
-            this.mfrom = new Address('user@example.net')
-            this.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
-            this.plugin.cfg = { main: { constrain_sender: true } }
-            this.plugin.constrain_sender(
+        it('still denies a mismatch when main.constrain_sender is true', (tc, done) => {
+            t.mfrom = new Address('user@example.net')
+            t.connection.results.add({ name: 'auth' }, { user: 'user@example.com' })
+            t.plugin.cfg = { main: { constrain_sender: true } }
+            t.plugin.constrain_sender(
                 (resCode) => {
                     assert.equal(resCode, DENY)
                     done()
                 },
-                this.connection,
-                [this.mfrom],
+                t.connection,
+                [t.mfrom],
             )
         })
     })

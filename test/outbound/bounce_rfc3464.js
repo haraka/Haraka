@@ -1,27 +1,25 @@
-'use strict'
-
 // Testing bounce email contents related to errors occurring during SMTP dialog.
 // These tests simulate a remote SMTP server responding with various error codes
 // and verify that Haraka generates correctly formatted RFC 3464 DSN bounce messages.
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert')
-const fs = require('node:fs')
-const path = require('node:path')
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert'
+import fs from 'node:fs'
+import path from 'node:path'
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
-const outbound = require('../../outbound')
+import outbound from '../../outbound/index.js'
 const HMailItem = outbound.HMailItem
-const TODOItem = require('../../outbound/todo')
-const obc = require('../../outbound/config')
+import TODOItem from '../../outbound/todo.js'
+import obc from '../../outbound/config.js'
 
-const util_hmailitem = require('../fixtures/util_hmailitem')
-const mock_sock = require('../fixtures/line_socket')
+import util_hmailitem from '../fixtures/util_hmailitem.js'
+import mock_sock from '../fixtures/line_socket.js'
 
 obc.cfg.pool_concurrency_max = 0
 
 const outbound_context = { TODOItem, exports: outbound }
-const queue_dir = path.resolve(__dirname, '../test-queue')
+const queue_dir = path.resolve(import.meta.dirname, '../test-queue')
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

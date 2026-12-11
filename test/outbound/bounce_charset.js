@@ -1,29 +1,27 @@
-'use strict'
+import { describe, it, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Readable } from 'node:stream'
 
-const { describe, it, beforeEach, afterEach } = require('node:test')
-const assert = require('node:assert/strict')
-const fs = require('node:fs')
-const path = require('node:path')
-const { Readable } = require('node:stream')
-
-const { Address } = require('@haraka/email-address')
-const config = require('haraka-config')
-const { Header } = require('haraka-email-message')
-const libqp = require('libqp')
+import { Address } from '@haraka/email-address'
+import config from '@haraka/config'
+import { Header } from 'haraka-email-message'
+import libqp from 'libqp'
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
-const outbound = require('../../outbound')
-const TODOItem = require('../../outbound/todo')
-const obc = require('../../outbound/config')
+import outbound from '../../outbound/index.js'
+import TODOItem from '../../outbound/todo.js'
+import obc from '../../outbound/config.js'
 
-const util_hmailitem = require('../fixtures/util_hmailitem')
+import util_hmailitem from '../fixtures/util_hmailitem.js'
 
 obc.cfg.pool_concurrency_max = 0
 
 const outbound_context = { TODOItem, exports: outbound }
 
 // gitignored, so it does not exist on a clean checkout
-const queue_dir = path.resolve(__dirname, '../test-queue')
+const queue_dir = path.resolve(import.meta.dirname, '../test-queue')
 
 const ensureQueueDir = () => fs.promises.mkdir(queue_dir, { recursive: true })
 

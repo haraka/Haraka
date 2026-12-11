@@ -1,22 +1,24 @@
 // Implementation of XCLIENT protocol
 // See http://www.postfix.org/XCLIENT_README.html
 
-const net = require('node:net')
+import net from 'node:net'
 
-const utils = require('@haraka/utils')
-const DSN = require('haraka-dsn')
+import * as utils from '@haraka/utils'
+import DSN from '@haraka/dsn'
 
-const { is_hostname_or_ip } = require('../connection')
+import connection_lib from '../connection.js'
+
+const { is_hostname_or_ip } = connection_lib
 
 const printable = (str) => `"${utils.sanitize(str, { replacement: '?' })}"`
 
 let allowed_hosts = new Set()
 
-exports.register = function () {
+export function register() {
     this.load_xclient_hosts()
 }
 
-exports.load_xclient_hosts = function () {
+export function load_xclient_hosts() {
     const cfg = this.config.get('xclient.hosts', 'list', () => {
         this.load_xclient_hosts()
     })
@@ -27,14 +29,14 @@ function xclient_allowed(ip) {
     return ip === '127.0.0.1' || ip === '::1' || allowed_hosts.has(ip)
 }
 
-exports.hook_capabilities = (next, connection) => {
+export const hook_capabilities = (next, connection) => {
     if (xclient_allowed(connection.remote.ip)) {
         connection.capabilities.push('XCLIENT NAME ADDR PROTO HELO LOGIN')
     }
     next()
 }
 
-exports.hook_unrecognized_command = function (next, connection, params) {
+export function hook_unrecognized_command(next, connection, params) {
     if (params[0] !== 'XCLIENT') return next()
 
     // XCLIENT is not allowed after transaction start

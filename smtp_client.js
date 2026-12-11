@@ -1,4 +1,3 @@
-'use strict'
 // SMTP client object and class. This allows every part of the client
 // protocol to be hooked for different levels of control, such as
 // smtp_forward and smtp_proxy queue plugins.
@@ -7,13 +6,15 @@
 // than a bunch of connections to a single host from the configuration values
 // in "host" and "port" (see host_pool.js).
 
-const events = require('node:events')
+import events from 'node:events'
 
-const net_utils = require('@haraka/net-utils')
-const utils = require('@haraka/utils')
+import * as net_utils from '@haraka/net-utils'
+import * as utils from '@haraka/utils'
 
-const tls_socket = require('./tls_socket')
-const logger = require('./logger')
+import tls_socket from './tls_socket.js'
+import logger from './logger.js'
+
+const client_lib = {}
 const HostPool = net_utils.HostPool
 
 // RFC 5321 §4.2: the text after the code is optional
@@ -322,18 +323,18 @@ class SMTPClient extends events.EventEmitter {
     }
 }
 
-exports.smtp_client = SMTPClient
-exports.is_oversized_reply = is_oversized_reply
+client_lib.smtp_client = SMTPClient
+client_lib.is_oversized_reply = is_oversized_reply
 
 // Get a smtp_client for the given attributes.
 // used only in testing
-exports.get_client = (server, callback, opts = {}) => {
+client_lib.get_client = (server, callback, opts = {}) => {
     const smtp_client = new SMTPClient(opts)
     logger.debug(`[smtp_client] uuid=${smtp_client.uuid} host=${opts.host} port=${opts.port} created`)
     callback(smtp_client)
 }
 
-exports.get_tls_mode = (smtp_client, config) => {
+client_lib.get_tls_mode = (smtp_client, config) => {
     const { no_tls_hosts = [], force_tls_hosts = [] } = smtp_client.tls_options ?? {}
     // smtp_client.host, not config.host: forwarding_host_pool picks the backend
     const names = [smtp_client.host, smtp_client.remote_ip].filter(Boolean)
@@ -345,8 +346,8 @@ exports.get_tls_mode = (smtp_client, config) => {
     return mode
 }
 
-exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_secured) => {
-    const tls_mode = exports.get_tls_mode(smtp_client, config)
+client_lib.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_secured) => {
+    const tls_mode = client_lib.get_tls_mode(smtp_client, config)
 
     // RFC 5321 §2.4: EHLO keywords are case-insensitive. A missed `starttls`
     // would leave AUTH to go out in cleartext.
@@ -386,13 +387,13 @@ exports.onCapabilitiesOutbound = (smtp_client, secured, connection, config, on_s
     }
 }
 
-exports.may_send_auth = (smtp_client, config) =>
-    smtp_client.secured === true || exports.get_tls_mode(smtp_client, config) === 'none'
+client_lib.may_send_auth = (smtp_client, config) =>
+    smtp_client.secured === true || client_lib.get_tls_mode(smtp_client, config) === 'none'
 
 // Get a smtp_client for the given attributes and set up the common
 // config and listeners for plugins. This is what smtp_proxy and
 // smtp_forward have in common.
-exports.get_client_plugin = (plugin, connection, c, callback) => {
+client_lib.get_client_plugin = (plugin, connection, c, callback) => {
     // c = config
     // Merge in authentication settings from smtp_forward/proxy.ini if present
     // FIXME: config.auth could be changed when API isn't frozen
@@ -454,12 +455,12 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
     }
 
     smtp_client.on('capabilities', () => {
-        exports.onCapabilitiesOutbound(smtp_client, secured, connection, c, on_secured)
+        client_lib.onCapabilitiesOutbound(smtp_client, secured, connection, c, on_secured)
     })
 
     smtp_client.on('helo', () => {
         // the EHLO-rejected HELO fallback skips 'capabilities' and its STARTTLS check
-        const tls_mode = exports.get_tls_mode(smtp_client, c)
+        const tls_mode = client_lib.get_tls_mode(smtp_client, c)
         if (!smtp_client.secured && tls_socket.is_tls_mandatory(tls_mode)) {
             return smtp_client.defer(`backend session is unencrypted, but tls=${tls_mode}`)
         }
@@ -472,7 +473,7 @@ exports.get_client_plugin = (plugin, connection, c, callback) => {
         }
 
         if (c.auth.type === null || typeof c.auth.type === 'undefined') return // Ignore blank
-        if (!exports.may_send_auth(smtp_client, c)) {
+        if (!client_lib.may_send_auth(smtp_client, c)) {
             return smtp_client.defer('backend AUTH requires TLS, which this session lacks')
         }
         const auth_type = c.auth.type.toLowerCase()
@@ -570,3 +571,6 @@ function get_hostport(connection, cfg) {
     logger.warn('[smtp_client] forwarding_host_pool or host and port were not found in config file')
     throw new Error('You must specify either forwarding_host_pool or host and port')
 }
+
+export default client_lib
+export { client_lib as 'module.exports' }

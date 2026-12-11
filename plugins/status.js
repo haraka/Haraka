@@ -1,15 +1,17 @@
-'use strict'
 /* global server */
 
-const fs = require('node:fs')
-const path = require('node:path')
+import fs from 'node:fs'
+import path from 'node:path'
 
-exports.register = function () {
-    this.outbound = require('../outbound')
-    this.queue_dir = require('../outbound/queue').queue_dir
+import outbound from '../outbound/index.js'
+import queuelib from '../outbound/queue.js'
+
+export function register() {
+    this.outbound = outbound
+    this.queue_dir = queuelib.queue_dir
 }
 
-exports.hook_capabilities = (next, connection) => {
+export const hook_capabilities = (next, connection) => {
     if (connection.remote.every_hop_local) {
         connection.capabilities.push('STATUS')
     }
@@ -17,7 +19,7 @@ exports.hook_capabilities = (next, connection) => {
     next()
 }
 
-exports.hook_unrecognized_command = function (next, connection, params) {
+export function hook_unrecognized_command(next, connection, params) {
     if (params[0] !== 'STATUS') return next()
     if (!connection.remote.every_hop_local) return next(DENY, 'STATUS not allowed remotely')
 
@@ -30,7 +32,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
 
 const is_queue_file = (file) => !!file && file !== '.' && file !== '..' && path.basename(file) === file
 
-exports.run = function (cmd, cb) {
+export function run(cmd, cb) {
     // validate here: cluster IPC drops errors, so a worker-side rejection would reply success
     const [noun, verb, file] = cmd.split(' ')
     if (noun === 'QUEUE' && verb === 'DISCARD' && !is_queue_file(file)) {
@@ -44,7 +46,7 @@ exports.run = function (cmd, cb) {
     }
 }
 
-exports.command_action = function (cmd, cb) {
+export function command_action(cmd, cb) {
     const params = cmd.split(' ')
 
     switch (params.shift()) {
@@ -57,7 +59,7 @@ exports.command_action = function (cmd, cb) {
     }
 }
 
-exports.pool_action = function (params, cb) {
+export function pool_action(params, cb) {
     switch (params.shift()) {
         case 'LIST':
             return this.pool_list(cb)
@@ -66,7 +68,7 @@ exports.pool_action = function (params, cb) {
     }
 }
 
-exports.queue_action = function (params, cb) {
+export function queue_action(params, cb) {
     switch (params.shift()) {
         case 'LIST':
             return this.queue_list(cb)
@@ -83,7 +85,7 @@ exports.queue_action = function (params, cb) {
     }
 }
 
-exports.pool_list = (cb) => {
+export const pool_list = (cb) => {
     const result = {}
 
     if (server.notes.pool) {
@@ -100,7 +102,7 @@ exports.pool_list = (cb) => {
     cb(null, result)
 }
 
-exports.queue_list = async function (cb) {
+export async function queue_list(cb) {
     try {
         const qlist = await this.outbound.list_queue()
         const result = []
@@ -122,11 +124,11 @@ exports.queue_list = async function (cb) {
     }
 }
 
-exports.queue_stats = function (cb) {
+export function queue_stats(cb) {
     cb(null, this.outbound.get_stats())
 }
 
-exports.queue_inspect = function (cb) {
+export function queue_inspect(cb) {
     const delivery_queue_items = this.outbound.delivery_queue.tasks
     const fail_queue_items = this.outbound.temp_fail_queue.queue
 
@@ -141,7 +143,7 @@ exports.queue_inspect = function (cb) {
     })
 }
 
-exports.queue_discard = function (file, cb) {
+export function queue_discard(file, cb) {
     if (!is_queue_file(file)) return cb(new Error('invalid queue file'))
 
     try {
@@ -155,7 +157,7 @@ exports.queue_discard = function (file, cb) {
     })
 }
 
-exports.queue_push = function (file, cb) {
+export function queue_push(file, cb) {
     const { queue } = this.outbound.temp_fail_queue
 
     for (let i = 0; i < queue.length; i++) {
@@ -172,7 +174,7 @@ exports.queue_push = function (file, cb) {
 
 // cluster IPC
 
-exports.hook_init_master = function (next) {
+export function hook_init_master(next) {
     const plugin = this
 
     if (!server.cluster) return next()
@@ -192,7 +194,7 @@ exports.hook_init_master = function (next) {
     next()
 }
 
-exports.hook_init_child = function (next) {
+export function hook_init_child(next) {
     const self = this
 
     function message_handler(msg) {
@@ -209,7 +211,7 @@ exports.hook_init_child = function (next) {
     next()
 }
 
-exports.call_master = (cmd, cb) => {
+export const call_master = (cmd, cb) => {
     function message_handler(msg) {
         if (msg.event !== 'status.result') return
 
@@ -221,14 +223,14 @@ exports.call_master = (cmd, cb) => {
     process.send({ event: 'status.request', params: cmd })
 }
 
-exports.call_workers = function (cmd, cb) {
+export function call_workers(cmd, cb) {
     Promise.allSettled(Object.values(server.cluster.workers).map((w) => this.call_worker(w, cmd))).then((r) => {
         cb(r.filter((s) => s.status === 'fulfilled').map((s) => s.value))
     })
 }
 
 // Merge per-worker responses into a single result matching non-cluster output shape.
-exports.merge_worker_responses = (params, results) => {
+export const merge_worker_responses = (params, results) => {
     const cmd = params.trim().split(/\s+/).slice(0, 2).join(' ').toUpperCase()
 
     switch (cmd) {
@@ -259,7 +261,7 @@ exports.merge_worker_responses = (params, results) => {
 }
 
 // sends command to worker and then wait for response or timeout
-exports.call_worker = (worker, cmd) => {
+export const call_worker = (worker, cmd) => {
     return new Promise((resolve) => {
         let timeout
 

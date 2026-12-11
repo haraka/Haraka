@@ -1,46 +1,34 @@
-'use strict'
+import events from 'node:events'
+import fs from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import dns from 'node:dns'
+import net from 'node:net'
+import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 
-const events = require('node:events')
-const fs = require('node:fs/promises')
-const { createReadStream } = require('node:fs')
-const dns = require('node:dns')
-const net = require('node:net')
-const path = require('node:path')
-const { StringDecoder } = require('node:string_decoder')
+import { Address } from '@haraka/email-address'
+import config from '@haraka/config'
+import * as constants from '@haraka/constants'
+import DSN from '@haraka/dsn'
+import message from 'haraka-email-message'
+import libqp from 'libqp'
+import * as net_utils from '@haraka/net-utils'
+import Notes from '@haraka/notes'
+import * as utils from '@haraka/utils'
 
-const { Address } = require('@haraka/email-address')
-const config = require('haraka-config')
-const constants = require('@haraka/constants')
-const DSN = require('haraka-dsn')
-const message = require('haraka-email-message')
-const libqp = require('libqp')
-const net_utils = require('@haraka/net-utils')
-const Notes = require('@haraka/notes')
-const utils = require('@haraka/utils')
+import logger from '../logger.js'
+import plugins from '../plugins.js'
+import smtp_client from '../smtp_client.js'
 
-const logger = require('../logger')
-const plugins = require('../plugins')
-const { is_oversized_reply } = require('../smtp_client')
-
-const client_pool = require('./client_pool')
-const _qfile = require('./qfile')
-const outbound = require('./index')
-const tls_socket = require('../tls_socket')
-const obtls = require('./tls')
+import client_pool from './client_pool.js'
+import _qfile from './qfile.js'
+import outbound from './index.js'
+import queuelib from './queue.js'
+import tls_socket from '../tls_socket.js'
+import obc from './config.js'
+import obtls from './tls.js'
 
 const FsyncWriteStream = utils.FsyncWriteStream
-
-let queue_dir
-let temp_fail_queue
-let delivery_queue
-setImmediate(() => {
-    const queuelib = require('./queue')
-    queue_dir = queuelib.queue_dir
-    temp_fail_queue = queuelib.temp_fail_queue
-    delivery_queue = queuelib.delivery_queue
-})
-
-const obc = require('./config')
 
 /////////////////////////////////////////////////////////////////////////////
 // HMailItem - encapsulates an individual outbound mail item
@@ -157,7 +145,7 @@ class HMailItem extends events.EventEmitter {
                 const wrongLength = `Didn't find right amount of data in todo: ${this.path}`
                 this.logcrit(wrongLength)
                 try {
-                    await fs.rename(this.path, path.join(queue_dir, `error.${this.filename}`))
+                    await fs.rename(this.path, path.join(queuelib.queue_dir, `error.${this.filename}`))
                 } catch (renameErr) {
                     this.logerror(`Failed to move corrupt todo file ${this.path} to error queue: ${renameErr}`)
                 }
@@ -235,8 +223,8 @@ class HMailItem extends events.EventEmitter {
             // Try again in 'delay' seconds.
             this.logdebug(`Delivery of this email delayed for ${delay_seconds} seconds`)
             this.next_cb()
-            temp_fail_queue.add(this.filename, delay_seconds * 1000, () => {
-                delivery_queue.push(this)
+            queuelib.temp_fail_queue.add(this.filename, delay_seconds * 1000, () => {
+                queuelib.delivery_queue.push(this)
             })
         } else {
             this.logdebug(`Sending mail: ${this.filename}`)
@@ -462,7 +450,7 @@ class HMailItem extends events.EventEmitter {
         const endpoint = new net_utils.Endpoint(mx.path ? { path: mx.path } : { host: mx.exchange, port: mx.port })
 
         this.logdebug(
-            `deliver: ${mx.bind_helo} -> ${host}${lmtp}${from_dns} (${delivery_queue.length()}) (${temp_fail_queue.length()})`,
+            `deliver: ${mx.bind_helo} -> ${host}${lmtp}${from_dns} (${queuelib.delivery_queue.length()}) (${queuelib.temp_fail_queue.length()})`,
         )
         client_pool.get_client(mx, (err, socket) => {
             if (err) {
@@ -867,7 +855,7 @@ class HMailItem extends events.EventEmitter {
             const extc = matches[3]
             const rest = matches[4] ?? ''
             response.push(rest)
-            if (is_oversized_reply(response)) {
+            if (smtp_client.is_oversized_reply(response)) {
                 self.logerror(`Oversized reply from ${endpoint} to ${command}`)
                 if (settle_lmtp('oversized reply')) return
                 self.mx_errors.push(`${endpoint} oversized reply`)
@@ -1545,14 +1533,14 @@ class HMailItem extends events.EventEmitter {
         const new_filename = _qfile.name(parts)
 
         try {
-            await fs.rename(this.path, path.join(queue_dir, new_filename))
-            this.path = path.join(queue_dir, new_filename)
+            await fs.rename(this.path, path.join(queuelib.queue_dir, new_filename))
+            this.path = path.join(queuelib.queue_dir, new_filename)
             this.filename = new_filename
 
             this.next_cb()
 
-            temp_fail_queue.add(this.filename, delay, () => {
-                delivery_queue.push(this)
+            queuelib.temp_fail_queue.add(this.filename, delay, () => {
+                queuelib.delivery_queue.push(this)
             })
         } catch (err) {
             return this.bounce(`Error re-queueing email: ${err}`)
@@ -1610,7 +1598,7 @@ class HMailItem extends events.EventEmitter {
             return cb(hmail)
         }
         const fname = _qfile.name()
-        const tmp_path = path.join(queue_dir, `${_qfile.platformDOT}${fname}`)
+        const tmp_path = path.join(queuelib.queue_dir, `${_qfile.platformDOT}${fname}`)
         const ws = new FsyncWriteStream(tmp_path, {
             flags: constants.WRITE_EXCL,
         })
@@ -1639,7 +1627,7 @@ class HMailItem extends events.EventEmitter {
             rs.on('end', async () => {
                 try {
                     await ws.close()
-                    const dest_path = path.join(queue_dir, fname)
+                    const dest_path = path.join(queuelib.queue_dir, fname)
                     await fs.rename(tmp_path, dest_path)
                     const split_mail = new HMailItem(fname, dest_path, hmail.notes)
                     split_mail.once('ready', () => {
@@ -1666,8 +1654,10 @@ class HMailItem extends events.EventEmitter {
     }
 }
 
-module.exports = HMailItem
-module.exports.obtls = obtls
+HMailItem.obtls = obtls
+
+export default HMailItem
+export { HMailItem as 'module.exports' }
 
 logger.add_log_methods(HMailItem)
 

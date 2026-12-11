@@ -1,13 +1,13 @@
-'use strict'
+import config from '@haraka/config'
+import logger from '../logger.js'
+import tls_socket from '../tls_socket.js'
 
-const config = require('haraka-config')
-const logger = require('../logger')
-const tls_socket = require('../tls_socket')
+const obc = {}
 
-exports.name = 'outbound/config'
+obc.name = 'outbound/config'
 
 function load_config() {
-    const cfg = (exports.cfg = config.get(
+    const cfg = (obc.cfg = config.get(
         'outbound.ini',
         {
             booleans: ['-disabled', '-always_split', '+enable_tls', '-local_mx_ok'],
@@ -19,7 +19,7 @@ function load_config() {
 
     if (!cfg.inet_prefer) cfg.inet_prefer = 'default'
     if (!cfg.inet_prefer.match(/^(v4|v6|default)$/)) {
-        logger.warn(exports, `inet_prefer is set to an invalid value: ${cfg.inet_prefer}`)
+        logger.warn(obc, `inet_prefer is set to an invalid value: ${cfg.inet_prefer}`)
         cfg.inet_prefer = 'default'
     }
 
@@ -47,12 +47,12 @@ function load_config() {
         cfg.received_header = config.get('outbound.received_header') || 'Haraka outbound'
     }
 
-    exports.set_temp_fail_intervals()
+    obc.set_temp_fail_intervals()
 }
 
 // RFC 5321 §4.5.4.1: give up after 4-5 days. The early retries clear greylisting,
 // which commonly wants a second attempt after 5 minutes.
-exports.default_temp_fail_intervals = '5m, 10m, 20m, 40m, 1h*2, 2h*2, 4h*4, 6h*16'
+obc.default_temp_fail_intervals = '5m, 10m, 20m, 40m, 1h*2, 2h*2, 4h*4, 6h*16'
 
 // Turn "1m, 5m*2, 1h*3" into [60, 300, 300, 3600, 3600, 3600] seconds; "none" into [].
 function parse_intervals(text) {
@@ -77,7 +77,7 @@ function parse_intervals(text) {
     return times
 }
 
-exports.set_temp_fail_intervals = function () {
+obc.set_temp_fail_intervals = function () {
     const { cfg } = this
 
     if (cfg.temp_fail_intervals) {
@@ -85,8 +85,8 @@ exports.set_temp_fail_intervals = function () {
             cfg.temp_fail_intervals = parse_intervals(cfg.temp_fail_intervals)
             return
         } catch (err) {
-            logger.error(exports, `temp_fail_intervals syntax error: ${err.message}`)
-            logger.warn(exports, `Setting outbound temp_fail_intervals to ${exports.default_temp_fail_intervals}`)
+            logger.error(obc, `temp_fail_intervals syntax error: ${err.message}`)
+            logger.warn(obc, `Setting outbound temp_fail_intervals to ${obc.default_temp_fail_intervals}`)
         }
     } else if (cfg.maxTempFailures) {
         // legacy: double the delay from 64 seconds
@@ -97,7 +97,10 @@ exports.set_temp_fail_intervals = function () {
         return
     }
 
-    cfg.temp_fail_intervals = parse_intervals(exports.default_temp_fail_intervals)
+    cfg.temp_fail_intervals = parse_intervals(obc.default_temp_fail_intervals)
 }
 
 load_config()
+
+export default obc
+export { obc as 'module.exports' }

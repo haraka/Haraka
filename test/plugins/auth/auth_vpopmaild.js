@@ -1,57 +1,58 @@
-'use strict'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { describe, it, beforeEach } from 'node:test'
 
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { describe, it, beforeEach } = require('node:test')
+import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import { EventEmitter } from 'node:events'
 
-const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
+const t = {}
 
 const _set_up = () => {
-    this.backup = {}
+    t.backup = {}
 
-    this.plugin = makePlugin('auth/auth_vpopmaild', { register: false })
-    this.plugin.inherits('auth/auth_base')
+    t.plugin = makePlugin('auth/auth_vpopmaild', { register: false })
+    t.plugin.inherits('auth/auth_base')
 
     // reset the config/root_path
-    this.plugin.config.root_path = path.resolve(__dirname, '../../../config')
-    this.plugin.cfg = this.plugin.config.get('auth_vpopmaild.ini')
+    t.plugin.config.root_path = path.resolve(import.meta.dirname, '../../../config')
+    t.plugin.cfg = t.plugin.config.get('auth_vpopmaild.ini')
 
-    this.connection = makeConnection()
-    this.connection.capabilities = null
+    t.connection = makeConnection()
+    t.connection.capabilities = null
 }
 
 describe('hook_capabilities', () => {
     beforeEach(_set_up)
 
-    it('no TLS', (t, done) => {
-        this.plugin.hook_capabilities((rc, msg) => {
+    it('no TLS', (tc, done) => {
+        t.plugin.hook_capabilities((rc, msg) => {
             assert.equal(undefined, rc)
             assert.equal(undefined, msg)
-            assert.equal(null, this.connection.capabilities)
+            assert.equal(null, t.connection.capabilities)
             done()
-        }, this.connection)
+        }, t.connection)
     })
 
-    it('with TLS', (t, done) => {
-        this.connection.tls.enabled = true
-        this.connection.capabilities = []
-        this.plugin.hook_capabilities((rc, msg) => {
+    it('with TLS', (tc, done) => {
+        t.connection.tls.enabled = true
+        t.connection.capabilities = []
+        t.plugin.hook_capabilities((rc, msg) => {
             assert.equal(undefined, rc)
             assert.equal(undefined, msg)
-            assert.ok(this.connection.capabilities.length)
+            assert.ok(t.connection.capabilities.length)
             done()
-        }, this.connection)
+        }, t.connection)
     })
 
-    it('with TLS, sysadmin', (t, done) => {
-        this.connection.tls.enabled = true
-        this.connection.capabilities = []
-        this.plugin.hook_capabilities((rc, msg) => {
+    it('with TLS, sysadmin', (tc, done) => {
+        t.connection.tls.enabled = true
+        t.connection.capabilities = []
+        t.plugin.hook_capabilities((rc, msg) => {
             assert.equal(undefined, rc)
             assert.equal(undefined, msg)
-            assert.ok(this.connection.capabilities.length)
+            assert.ok(t.connection.capabilities.length)
             done()
-        }, this.connection)
+        }, t.connection)
     })
 })
 
@@ -59,7 +60,7 @@ describe('get_vpopmaild_socket', () => {
     beforeEach(_set_up)
 
     it('any', () => {
-        const socket = this.plugin.get_vpopmaild_socket('foo@localhost.com')
+        const socket = t.plugin.get_vpopmaild_socket('foo@localhost.com')
         assert.ok(socket)
         socket.destroy()
     })
@@ -68,9 +69,9 @@ describe('get_vpopmaild_socket', () => {
 describe('get_plain_passwd', () => {
     beforeEach(_set_up)
 
-    it('matt@example.com', (t, done) => {
-        if (this.plugin.cfg['example.com'].sysadmin) {
-            this.plugin.get_plain_passwd('matt@example.com', (pass) => {
+    it('matt@example.com', (tc, done) => {
+        if (t.plugin.cfg['example.com'].sysadmin) {
+            t.plugin.get_plain_passwd('matt@example.com', (pass) => {
                 assert.ok(pass)
                 done()
             })
@@ -85,8 +86,8 @@ describe('get_sock_opts prototype members', () => {
 
     for (const name of ['__proto__', 'constructor', 'valueOf', 'toString', 'hasOwnProperty']) {
         it(`user '@${name}' does not select an inherited section`, () => {
-            this.plugin.cfg = { main: { host: '10.9.8.7', port: 8900, sysadmin: 'a:b' } }
-            const opts = this.plugin.get_sock_opts(`matt@${name}`)
+            t.plugin.cfg = { main: { host: '10.9.8.7', port: 8900, sysadmin: 'a:b' } }
+            const opts = t.plugin.get_sock_opts(`matt@${name}`)
             assert.equal(opts.host, '10.9.8.7')
             assert.equal(opts.port, 8900)
             assert.equal(opts.sysadmin, 'a:b')
@@ -94,18 +95,18 @@ describe('get_sock_opts prototype members', () => {
     }
 
     it('still selects a configured domain section', () => {
-        this.plugin.cfg = { main: { host: '10.9.8.7' }, 'test.com': { host: '1.2.3.4' } }
-        assert.equal(this.plugin.get_sock_opts('matt@test.com').host, '1.2.3.4')
+        t.plugin.cfg = { main: { host: '10.9.8.7' }, 'test.com': { host: '1.2.3.4' } }
+        assert.equal(t.plugin.get_sock_opts('matt@test.com').host, '1.2.3.4')
     })
 
-    it('does not open a socket when sysadmin is missing', (t, done) => {
-        this.plugin.cfg = { main: { host: '127.0.0.1', port: 89 } }
+    it('does not open a socket when sysadmin is missing', (tc, done) => {
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: 89 } }
         let opened = false
-        this.plugin.get_vpopmaild_socket = () => {
+        t.plugin.get_vpopmaild_socket = () => {
             opened = true
             return null
         }
-        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+        t.plugin.get_plain_passwd('matt@example.com', t.connection, (pw) => {
             assert.equal(pw, null)
             assert.equal(opened, false, 'socket must not be opened before the sysadmin check')
             done()
@@ -119,36 +120,36 @@ describe('vpopmaild command injection', () => {
     const unsafe = ['x\nadd_user evil@example.com pw', 'x\r\nmod_user', 'x\tadd_user', 'a b', 'x\0y']
 
     for (const user of unsafe) {
-        it(`check_plain_passwd rejects user ${JSON.stringify(user)} without connecting`, (t, done) => {
-            this.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
-            this.plugin.check_plain_passwd(this.connection, user, 'pass', (ok) => {
+        it(`check_plain_passwd rejects user ${JSON.stringify(user)} without connecting`, (tc, done) => {
+            t.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
+            t.plugin.check_plain_passwd(t.connection, user, 'pass', (ok) => {
                 assert.equal(ok, false)
                 done()
             })
         })
 
-        it(`check_plain_passwd rejects password ${JSON.stringify(user)} without connecting`, (t, done) => {
-            this.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
-            this.plugin.check_plain_passwd(this.connection, 'matt@example.com', user, (ok) => {
+        it(`check_plain_passwd rejects password ${JSON.stringify(user)} without connecting`, (tc, done) => {
+            t.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
+            t.plugin.check_plain_passwd(t.connection, 'matt@example.com', user, (ok) => {
                 assert.equal(ok, false)
                 done()
             })
         })
 
-        it(`get_plain_passwd rejects user ${JSON.stringify(user)} without connecting`, (t, done) => {
-            this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
-            this.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
-            this.plugin.get_plain_passwd(user, this.connection, (pw) => {
+        it(`get_plain_passwd rejects user ${JSON.stringify(user)} without connecting`, (tc, done) => {
+            t.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+            t.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
+            t.plugin.get_plain_passwd(user, t.connection, (pw) => {
                 assert.equal(pw, null)
                 done()
             })
         })
     }
 
-    it('CRAM-MD5 with an injected username fails', (t, done) => {
-        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
-        this.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
-        this.plugin.check_cram_md5_passwd(this.connection, 'x\nuser_info\tvictim@example.com', 'digest', (ok) => {
+    it('CRAM-MD5 with an injected username fails', (tc, done) => {
+        t.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+        t.plugin.get_vpopmaild_socket = () => assert.fail('socket opened')
+        t.plugin.check_cram_md5_passwd(t.connection, 'x\nuser_info\tvictim@example.com', 'digest', (ok) => {
             assert.equal(ok, false)
             done()
         })
@@ -159,7 +160,6 @@ describe('get_plain_passwd reply parsing', () => {
     beforeEach(_set_up)
 
     const fake_vpopmaild = (replies) => {
-        const { EventEmitter } = require('node:events')
         const sock = new EventEmitter()
         sock.writes = []
         // each reply is one TCP data event, or an array of them
@@ -176,47 +176,47 @@ describe('get_plain_passwd reply parsing', () => {
         return sock
     }
 
-    it('fails cleanly when user_info lacks a clear_text_password', (t, done) => {
-        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+    it('fails cleanly when user_info lacks a clear_text_password', (tc, done) => {
+        t.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
         const sock = fake_vpopmaild(['+OK\r\n', '+OK\r\n', '+OK\r\nclear_text_password\r\n.\r\n'])
-        this.plugin.get_vpopmaild_socket = () => sock
-        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+        t.plugin.get_vpopmaild_socket = () => sock
+        t.plugin.get_plain_passwd('matt@example.com', t.connection, (pw) => {
             assert.equal(pw, null)
             assert.deepEqual(sock.writes, ['slogin admin secret\n\r', 'user_info matt@example.com\n\r'])
             done()
         })
     })
 
-    it('returns the parsed password', (t, done) => {
-        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+    it('returns the parsed password', (tc, done) => {
+        t.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
         const sock = fake_vpopmaild(['+OK\r\n', '+OK\r\n', 'clear_text_password s3cret\r\n.\r\n'])
-        this.plugin.get_vpopmaild_socket = () => sock
-        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+        t.plugin.get_vpopmaild_socket = () => sock
+        t.plugin.get_plain_passwd('matt@example.com', t.connection, (pw) => {
             assert.equal(pw, 's3cret')
             done()
         })
     })
 
-    it('waits for a password line split across data events', (t, done) => {
-        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+    it('waits for a password line split across data events', (tc, done) => {
+        t.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
         const sock = fake_vpopmaild([
             '+OK\r\n',
             '+OK\r\n',
             ['+OK\r\nname matt\r\nclear_text_password s3', 'cret\r\nquota NOQUOTA\r\n', '.\r\n'],
         ])
-        this.plugin.get_vpopmaild_socket = () => sock
-        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+        t.plugin.get_vpopmaild_socket = () => sock
+        t.plugin.get_plain_passwd('matt@example.com', t.connection, (pw) => {
             assert.equal(pw, 's3cret')
             assert.equal(sock.writes.at(-1), 'quit\n\r')
             done()
         })
     })
 
-    it('fails on a user_info -ERR reply', (t, done) => {
-        this.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
+    it('fails on a user_info -ERR reply', (tc, done) => {
+        t.plugin.cfg = { main: { sysadmin: 'admin:secret' } }
         const sock = fake_vpopmaild(['+OK\r\n', '+OK\r\n', '-ERR 2108 user does not exist\r\n'])
-        this.plugin.get_vpopmaild_socket = () => sock
-        this.plugin.get_plain_passwd('matt@example.com', this.connection, (pw) => {
+        t.plugin.get_vpopmaild_socket = () => sock
+        t.plugin.get_plain_passwd('matt@example.com', t.connection, (pw) => {
             assert.equal(pw, null)
             done()
         })

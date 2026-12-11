@@ -1,19 +1,19 @@
 // Bridge AUTH requests to SMTP server
 
-const net_utils = require('@haraka/net-utils')
+import * as net_utils from '@haraka/net-utils'
 
-exports.register = function () {
+export function register() {
     this.inherits('auth/auth_proxy')
     this.load_flat_ini()
 }
 
-exports.load_flat_ini = function () {
+export function load_flat_ini() {
     this.cfg = this.config.get('smtp_bridge.ini', () => {
         this.load_flat_ini()
     })
 }
 
-exports.check_plain_passwd = function (connection, user, passwd, cb) {
+export function check_plain_passwd(connection, user, passwd, cb) {
     const { host, port } = this.cfg.main
     let ep
     try {

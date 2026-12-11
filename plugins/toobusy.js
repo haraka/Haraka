@@ -1,9 +1,14 @@
 // Stop accepting new connections when we are too busy
 
+import { createRequire } from 'node:module'
+
+// toobusy-js is optional
+const require = createRequire(import.meta.url)
+
 let toobusy
 let was_busy = false
 
-exports.register = function () {
+export function register() {
     try {
         toobusy = require('toobusy-js')
     } catch (e) {
@@ -17,7 +22,7 @@ exports.register = function () {
     this.register_hook('connect', 'check_busy', -100)
 }
 
-exports.loadConfig = function () {
+export function loadConfig() {
     let maxLag = this.config.get('toobusy.maxlag', 'value', () => {
         this.loadConfig()
     })
@@ -29,7 +34,7 @@ exports.loadConfig = function () {
     }
 }
 
-exports.check_busy = function (next) {
+export function check_busy(next) {
     if (!toobusy()) {
         was_busy = false
         return next()

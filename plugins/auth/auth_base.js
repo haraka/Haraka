@@ -4,10 +4,10 @@
 
 // Note: You can disable setting `connection.notes.auth_passwd` by `plugin.blankout_password = true`
 
-const crypto = require('node:crypto')
+import crypto from 'node:crypto'
 
-const tlds = require('@haraka/tld')
-const utils = require('@haraka/utils')
+import * as tlds from '@haraka/tld'
+import * as utils from '@haraka/utils'
 
 const AUTH_COMMAND = 'AUTH'
 const AUTH_METHOD_CRAM_MD5 = 'CRAM-MD5'
@@ -16,7 +16,7 @@ const AUTH_METHOD_LOGIN = 'LOGIN'
 const LOGIN_STRING1 = 'VXNlcm5hbWU6' //Username: base64 coded
 const LOGIN_STRING2 = 'UGFzc3dvcmQ6' //Password: base64 coded
 
-exports.hook_capabilities = (next, connection) => {
+export const hook_capabilities = (next, connection) => {
     // Don't offer AUTH capabilities unless session is encrypted
     if (!connection.tls.enabled) return next()
 
@@ -27,9 +27,9 @@ exports.hook_capabilities = (next, connection) => {
 }
 
 // Override this at a minimum. Run cb(passwd) to provide a password.
-exports.get_plain_passwd = (user, connection, cb) => cb()
+export const get_plain_passwd = (user, connection, cb) => cb()
 
-exports.hook_unrecognized_command = function (next, connection, params) {
+export function hook_unrecognized_command(next, connection, params) {
     const is_auth = params[0].toUpperCase() === AUTH_COMMAND
     if (is_auth && params[1]) {
         return this.select_auth_method(next, connection, params.slice(1).join(' '))
@@ -53,7 +53,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
     next()
 }
 
-exports.check_plain_passwd = function (connection, user, passwd, cb) {
+export function check_plain_passwd(connection, user, passwd, cb) {
     function callback(plain_pw) {
         cb(plain_pw === null ? false : plain_pw === passwd)
     }
@@ -66,7 +66,7 @@ exports.check_plain_passwd = function (connection, user, passwd, cb) {
     }
 }
 
-exports.check_cram_md5_passwd = function (connection, user, passwd, cb) {
+export function check_cram_md5_passwd(connection, user, passwd, cb) {
     function callback(plain_pw) {
         if (plain_pw == null) return cb(false)
 
@@ -86,7 +86,7 @@ exports.check_cram_md5_passwd = function (connection, user, passwd, cb) {
     }
 }
 
-exports.check_user = function (next, connection, credentials, method) {
+export function check_user(next, connection, credentials, method) {
     const plugin = this
     connection.notes.authenticating = false
     const [user, passwd] = credentials
@@ -162,7 +162,7 @@ exports.check_user = function (next, connection, credentials, method) {
     }
 }
 
-exports.select_auth_method = function (next, connection, method) {
+export function select_auth_method(next, connection, method) {
     const split = method.split(/\s+/)
     method = split.shift().toUpperCase()
     // RFC 3207 §4.2 discards all pre-TLS state, so AUTH must happen inside TLS
@@ -191,7 +191,7 @@ exports.select_auth_method = function (next, connection, method) {
     if (method === AUTH_METHOD_CRAM_MD5) return this.auth_cram_md5(next, connection)
 }
 
-exports.auth_plain = function (next, connection, params) {
+export function auth_plain(next, connection, params) {
     // one parameter given on line, either:
     //    AUTH PLAIN <param> or
     //    AUTH PLAIN\n
@@ -214,7 +214,7 @@ exports.auth_plain = function (next, connection, params) {
     })
 }
 
-exports.auth_login = function (next, connection, params) {
+export function auth_login(next, connection, params) {
     if (
         (!connection.notes.auth_login_asked_login && params[0]) ||
         (connection.notes.auth_login_asked_login && !connection.notes.auth_login_userlogin)
@@ -245,7 +245,7 @@ exports.auth_login = function (next, connection, params) {
     })
 }
 
-exports.auth_cram_md5 = function (next, connection, params) {
+export function auth_cram_md5(next, connection, params) {
     if (params) {
         const credentials = utils.unbase64(params[0]).split(' ')
         return this.check_user(next, connection, credentials, AUTH_METHOD_CRAM_MD5)
@@ -260,16 +260,16 @@ exports.auth_cram_md5 = function (next, connection, params) {
     })
 }
 
-exports.hexi = (number) => String(Math.abs(parseInt(number)).toString(16))
+export const hexi = (number) => String(Math.abs(parseInt(number)).toString(16))
 
 // a seam, so tests can hold or fail the TLD list load
-exports.tlds_ready = () => tlds.ready
+export const tlds_ready = () => tlds.ready
 
 // a failed load would otherwise be an unhandled rejection that stops Haraka;
 // constrain_sender answers DENYSOFT for it instead
 tlds.ready.catch(() => {})
 
-exports.constrain_sender = function (next, connection, params) {
+export function constrain_sender(next, connection, params) {
     // Inheriting plugins declare this in different sections: flat_file uses
     // `+core.constrain_sender`, auth_vpopmaild uses `+main.constrain_sender`.
     // Only the declared section is populated, so consult both.

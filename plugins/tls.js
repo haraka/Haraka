@@ -1,15 +1,16 @@
-'use strict'
 // TLS is built into Haraka. This plugin conditionally advertises STARTTLS.
 // see 'haraka -h tls' for help
 
 /* global server */
 
-const tls_socket = require('../tls_socket')
+import * as net_utils from '@haraka/net-utils'
+
+import tls_socket from '../tls_socket.js'
 
 // exported so tests can override config dir
-exports.net_utils = require('@haraka/net-utils')
+export { net_utils }
 
-exports.register = function () {
+export function register() {
     tls_socket.load_tls_ini()
 
     if (tls_socket.cfg.redis.disable_for_failed_hosts) this.logdebug('Will disable STARTTLS for failing TLS hosts')
@@ -18,7 +19,7 @@ exports.register = function () {
     this.register_hook('unrecognized_command', 'upgrade_connection')
 }
 
-exports.advertise_starttls = function (next, connection) {
+export function advertise_starttls(next, connection) {
     // if no TLS setup incomplete/invalid, don't advertise
     if (!tls_socket.tls_valid) {
         this.logerror('no valid TLS config')
@@ -64,7 +65,7 @@ exports.advertise_starttls = function (next, connection) {
         })
 }
 
-exports.set_notls = function (connection) {
+export function set_notls(connection) {
     if (!tls_socket.cfg.redis.disable_for_failed_hosts) return
     if (!server.notes.redis) return
 
@@ -75,7 +76,7 @@ exports.set_notls = function (connection) {
     server.notes.redis.setEx(`no_tls|${connection.remote.ip}`, expiry, new Date().toISOString())
 }
 
-exports.upgrade_connection = function (next, connection, params) {
+export function upgrade_connection(next, connection, params) {
     if (!connection.tls.advertised) return next()
 
     /* Watch for STARTTLS directive from client. */
@@ -137,14 +138,14 @@ exports.upgrade_connection = function (next, connection, params) {
     })
 }
 
-exports.hook_disconnect = (next, connection) => {
+export const hook_disconnect = (next, connection) => {
     if (connection.notes.cleanUpDisconnect) {
         connection.notes.cleanUpDisconnect(true)
     }
     next()
 }
 
-exports.emit_upgrade_msg = function (conn, verified, verifyError, cert, cipher) {
+export function emit_upgrade_msg(conn, verified, verifyError, cert, cipher) {
     let msg = 'secured:'
     if (cipher) {
         msg += ` cipher=${cipher.name} version=${cipher.version}`
