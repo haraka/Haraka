@@ -25,8 +25,8 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/message-index": "*",
-    "@haraka/smtp": "*",
+    "@haraka/message-index": "4.0.0-alpha.3",
+    "@haraka/smtp": "4.0.0-alpha.3",
     "re2js": "^2.10.0"
   },
   "files": [

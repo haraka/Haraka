@@ -16,10 +16,8 @@ const BACKUP = 'package.json.prepack'
 type Manifest = Record<string, JsonValue>
 
 /**
- * The published manifest: entry points and package-internal `#` imports in `dist/`, and each `*` dependency and peer
- * dependency pinned to the lockstep version. Only workspace packages are `*` dependencies (test/package-split.test.ts),
- * so the spec finds them also where a name is changed for the pack (the GitHub Packages copy renames `haraka` to
- * `@haraka/haraka`).
+ * The published manifest: entry points and package-internal `#` imports in `dist/`. Dependency ranges stay as written;
+ * changesets keeps the workspace ones at each package's version.
  */
 export function packedManifest(pkg: Manifest): Manifest {
   const out: Manifest = { ...pkg }
@@ -29,13 +27,6 @@ export function packedManifest(pkg: Manifest): Manifest {
   if (typeof main === 'string') {
     out.main = main
     out.types = main.replace(/\.js$/, '.d.ts')
-  }
-  for (const key of ['dependencies', 'peerDependencies'] as const) {
-    const deps = pkg[key] as Record<string, string> | undefined
-    if (deps)
-      out[key] = Object.fromEntries(
-        Object.entries(deps).map(([name, spec]) => [name, spec === '*' ? (pkg.version as string) : spec]),
-      )
   }
   return out
 }
