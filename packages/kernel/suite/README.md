@@ -45,8 +45,8 @@ image (`bundle`).
   `haraka-suite/auth`, `haraka-suite/deliver`, `haraka-suite/groupware`; `haraka-suite/config`, the shapes of the
   suite's config files. In this README `haraka-suite/<module>` names the module in `src/<module>/`; a module not listed
   here is internal.
-- `config/services` names the protocol and web services as before (`@haraka/imap`, `@haraka/auth`, `@haraka/webmail`,
-  …): the suite registers those names.
+- The `config/services` names of its services: `store`, `deliver`, `lists`, `bulk-events`, `bulk-inject`, `auth`,
+  `dkim-keys`, `onboard`, `autoconfig`, `imap`, `pop3`, `jmap`, `managesieve`, `mcp`, `dav`, `webmail`, `admin-ui`.
 - `haraka-suite/cli`: `run()`, the CLI with the suite.
 - Bin `haraka-suite`, this CLI: `haraka`'s CLI with the suite (and `haraka`'s `haraka` bin runs it when haraka-suite is installed):
 
@@ -77,7 +77,7 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 | `store.ini [main]` | see `haraka-suite/store`. `driver`: `sqlite`, `postgres`, `memory`; `blob`: `fs`, `pack`, `s3`, `memory`; `search`: `fts5`, `fts5-inline`, `postgres`, `none`; `notifier`: `in-process`, `postgres`; any other name: a driver a plugin registered through `storeDriversExtensionPoint`, given its own `[<name>]` section |
 | `store.ini` driver sections | `[sqlite] dir` (`store/accounts`), `fullfsync`; `[fs] dir` (`store/blobs`); `[pack]`; `[search] dir` (`store/search`), `url` (default `[postgres] url`), `schema` (`haraka_search`), `ranking` (`tsvector`; `bm25`); `[postgres] url`, `schema` (`haraka_store`), `pool_max` (10), `channel` (`haraka_store`); `[s3] endpoint`, `bucket`, `region` (`us-east-1`), `access_key_id`, `secret_access_key`, `session_token`, `prefix`, `force_path_style` (false), `spool_dir` |
 | `deliver.ini` | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]` |
-| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`@haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's) |
+| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's) |
 | `dav.ini` | groupware limits and default collection names (see `haraka-suite/dav`) |
 | `bulk-events.ini` | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set |
 | `bulk-inject.ini` | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services |
@@ -85,7 +85,7 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 
 ## Depends on / used by
 
-- Depends on: `haraka` (at its own version), `@haraka/sieve`, `@haraka/otel`, `@haraka/mailauth`, `@haraka/smtp`,
+- Depends on: `haraka` (at its own version), `@haraka/sieve`, `@haraka/otel`, `haraka/mailauth`, `@haraka/smtp`,
   `@haraka/message-index`; `@haraka/postgres` when installed (an optional peer, loaded only when a config selects
   Postgres).
 - Used by: installs of the full server; `@haraka/sieve` and `@haraka/postgres` import its store, auth and deliver
@@ -2320,7 +2320,7 @@ None of its own; the records and settings it writes follow `haraka-suite/onboard
 ### Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/config/schema`, `haraka-suite/auth`, `haraka-suite/autoconfig`, `haraka-suite/onboard`,
-  `haraka`; the install it writes also uses `haraka-suite/dav`, `@haraka/mailauth` and `haraka-suite/pop3`.
+  `haraka`; the install it writes also uses `haraka-suite/dav`, `haraka/mailauth` and `haraka-suite/pop3`.
 - Used by: `haraka` (`haraka quickstart`).
 
 ### Tests
@@ -2344,3 +2344,48 @@ is `.github/workflows/docker.yml`, on changes to `docker/`, the smoke runner or 
 - The DNS records must be published by hand.
 
 Details: [docs/guide/README.md](../../../docs/guide/README.md).
+
+## Sieve delivery (`src/sieve`)
+
+Runs `@haraka/sieve` scripts in the local delivery step, in the server process. ManageSieve and JMAP edit scripts
+through the same script store.
+
+### What it does
+
+- Delivery (`createSieveRunner`): the account's active script (cached per worker when backed by `metadataScriptStore`,
+  invalidated on `metadata` `ChangeBeacon`s; released by `close()`), vacation (RFC 5230 checks, `<>` sender,
+  NOTIFY=NEVER, per handle and sender tracking), mailto and pluggable custom notifications (`notifyMethods`), duplicate
+  tracking, the JMAP VacationResponse, a redirect loop guard, `redirect :list` (`listValues`), `redirect :notify`/`:ret`
+  (downgraded on unverified senders by the backscatter rule), mailbox/server metadata (`getMetadata`, hiding
+  `/private/vendor/haraka/*` internal secrets); spam and virus scores from the check findings. With `shared`,
+  `mailboxexists` and `metadata` on another account's mailbox respect the script owner's ACLs (RFC 5490).
+- Forwarding: redirects and vacation replies go to the outbound queue (`local` class for our own domains, `remote`
+  otherwise), with SRS0/SRS1 rewriting of the sender (`haraka/queue`'s SRS) when an SRS secret is set. The
+  sender of a message whose envelope sender was not verified gets an SRS address under a derived key (same format);
+  `srsLookup` tells it apart, so the SMTP session can refuse bounces to it. A `seal` option
+  (`ForwardSeal`, the server's ARC sealer from `haraka/mailauth`) reads each forwarded body as it goes out and puts its
+  header block on top; a sealer that fails leaves the forward as it was.
+- Before acceptance: the runner's `refusal(script, input)` reports the script's `reject`/`ereject` without side
+  effects (no vacation, notify or duplicate tracking); `SieveInput.autoReply: false` sends no vacation response (an
+  unverified sender).
+- Script storage in account METADATA under `/private/vendor/haraka/sieve`, with RFC 5804 response codes as error
+  codes and quotas (scripts, bytes, name length).
+- JMAP Sieve: `SieveScript/get`, `/set` (activate/deactivate on success), `/query`, `/validate`.
+
+### Public API
+
+- Storage: `sieveScriptStoreRef` (provided by `haraka-suite/managesieve`), `metadataScriptStore`, `ScriptStore`,
+  `ScriptError`, `checkName`, `DEFAULT_SCRIPT_LIMITS` (256 KiB, 64 scripts, 512-byte names), `SIEVE_METADATA_ROOT`.
+- Delivery: `createSieveRunner`, `sieveDeliverySeams({ services, me, log, srs?, runner? })` (the deliver step's
+  `sieve` and `forward` seams from `storeServiceRef`, `queueStoreRef`, `directoryServiceRef`, the `seal` option and
+  `sieveScriptStoreRef`), `defaultSpam`, `defaultVirus`, `JMAP_VACATION_ENTRY`, `metadataTrackingStore`.
+- Forwarding: `createQueueForward`, `createQueueSender`, `REDIRECT_HEADER`, `ForwardSeal`.
+- IMAP Sieve (`createImapSieveRunner`, `DEFAULT_IMAPSIEVE_LIMITS`): RFC 6785 scripts resolved via
+  `/shared/imapsieve/script` (admin/global only) and `/private/imapsieve/script` METADATA on IMAP `APPEND`, `COPY`,
+  `MOVE`, `REPLACE`, and `STORE` events, exposing `imap.user`, `imap.email`, `imap.mailbox`, `imap.cause`, and
+  `imap.changedflags`, capped at 10 MiB per message and 100 messages per event by default.
+- JMAP: `sieveMethods`, `sieveCapabilities`, `JMAP_SIEVE_CAPABILITY`.
+
+### Configuration
+
+None of its own. The `deliver` service passes `deliver.ini [srs] secret` (SRS for redirects and forwards).

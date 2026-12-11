@@ -9,7 +9,7 @@ import {
   type StandardSchemaV1,
   tempfail,
 } from '#core'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from '../smtp/hooks.ts'
 import { hostList, type HostList, SmtpClient } from '#outbound'
 import { failed, type Outcome, openDownstream, TLS_MODES, type TlsMode } from './downstream.ts'
 import type { MxHost, OutboundHooks } from '#queue'

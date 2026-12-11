@@ -52,7 +52,7 @@ ports under the same names. This page lists what changes. The per-feature table,
 ## Behaviour changes
 
 **Observability is built in.** v3 had no metrics or tracing. v4 serves Prometheus text at `/api/v1/metrics` (every
-metric is listed in docs/METRICS.md) and, when `config/services` lists `@haraka/otel`, exports OpenTelemetry traces
+metric is listed in docs/METRICS.md) and, when `config/services` lists `otel` (with `@haraka/otel` installed), exports OpenTelemetry traces
 of each session, transaction, hook and delivery over OTLP (`OTEL_EXPORTER_OTLP_ENDPOINT`). With that service on,
 text log lines end in `trace_id=<32 hex>`, the session's trace id; v3 log parsers keep working as it is off by default.
 

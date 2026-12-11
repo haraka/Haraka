@@ -399,6 +399,18 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.match((await sh(project, 'npx', '--no-install', 'haraka-suite', '--help')).out, /^ {2}haraka-suite -c /m)
   })
 
+  it('a library haraka or haraka-suite depends on installs neither, and loads without them', async () => {
+    const project = path.join(work, 'libraries')
+    fs.mkdirSync(project)
+    fs.writeFileSync(path.join(project, 'package.json'), '{"name":"libraries","private":true,"type":"module"}\n')
+    const libraries = ['@haraka/smtp', '@haraka/message-index', '@haraka/sieve']
+    assert.equal((await install(project, ...libraries.map((n) => packed.get(n)?.tarball as string))).code, 0)
+    for (const server of ['haraka', 'haraka-suite'])
+      assert.equal(fs.existsSync(path.join(project, 'node_modules', server)), false, server)
+    const load = libraries.map((n) => `await import('${n}')`).join('\n')
+    assert.equal((await sh(project, process.execPath, '--input-type=module', '-e', load)).code, 0)
+  })
+
   it("v3-test-fixtures under its v3 name: a v3 plugin's suite runs on it", async () => {
     const plugin = path.join(work, 'v3-plugin')
     writeTree(plugin, {
@@ -409,6 +421,8 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.ok(fixtures, '@haraka/v3-test-fixtures is published')
     const alias = `haraka-test-fixtures@npm:@haraka/v3-test-fixtures@${fixtures.version}`
     assert.equal((await install(plugin, '-D', alias)).code, 0)
+    // the kit's haraka is a peer: npm installs it beside the plugin
+    assert.ok(fs.existsSync(path.join(plugin, 'node_modules', 'haraka', 'package.json')))
     const suite = [
       "const fixtures = require('haraka-test-fixtures')",
       "const plugin = new fixtures.plugin('x')",

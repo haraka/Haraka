@@ -17,7 +17,7 @@ import {
 import { createResultStore } from '@haraka/testing'
 import { clamavCheck } from '#haraka/clamav/index'
 import { learn, rspamdCheck } from 'haraka/rspamd'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from 'haraka'
 import { type Container, docker, runDetached } from '../lib/docker.ts'
 
 /** EICAR and GTUBE, built at run time so this file is no test signature itself. */

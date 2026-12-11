@@ -1,6 +1,8 @@
-import type { BlobId, Cancellable, MessageBody } from 'haraka/core'
+import type { BlobId } from './ids.ts'
 import type { BodyStructure, Envelope, JmapBodyPart } from './imap-shapes.ts'
 import type { ByteRange, MimeLimits, MimePart, MimeTree } from './mime.ts'
+
+export type { BlobId } from './ids.ts'
 
 /** RFC 4790 collations IMAP uses; sort and thread keys are precomputed with `i;unicode-casemap` (RFC 5051). */
 export type Collation = 'i;unicode-casemap' | 'i;ascii-casemap' | 'i;octet'
@@ -99,19 +101,8 @@ export interface MessageIndexer {
   builder(limits?: Partial<MimeLimits>): IndexBuilder
   /** The MTA's lazy MIME over a body already in RAM/spool. */
   tree(
-    read: (range: ByteRange, signal?: Cancellable) => ReadableStream<Uint8Array>,
+    read: (range: ByteRange, signal?: AbortSignal) => ReadableStream<Uint8Array>,
     size: number,
-    signal?: Cancellable,
+    signal?: AbortSignal,
   ): Promise<MimeTree>
-}
-
-/** The MTA's message body with lazy MIME (00 §3.2.3); `haraka` passes it as the SMTP transaction's body type. */
-export interface MimeBody extends MessageBody {
-  /** Parses MIME on first call; later calls return the same tree. */
-  mime(signal?: Cancellable): Promise<MimeTree>
-}
-
-/** What a check can declare in `needs` once MIME is available. */
-export interface MimeNeeds {
-  mime: MimeTree
 }

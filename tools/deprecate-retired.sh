@@ -51,5 +51,5 @@ done <<'EOF'
 @haraka/webmail haraka-suite
 @haraka/admin-ui haraka-suite
 @haraka/bundle haraka-suite
+@haraka/mailauth haraka
 EOF
-exit $status

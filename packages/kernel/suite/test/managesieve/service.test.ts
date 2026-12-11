@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import { saslServiceRef } from '#auth'
 import { createLogger, jsonSink, ServiceRegistry } from 'haraka/core'
 import { createConfigLoader } from '@haraka/config/schema'
-import { sieveScriptStoreRef } from '@haraka/sieve'
+import { sieveScriptStoreRef } from '#sieve'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, storeServiceRef } from '#store'
 import type { ServiceContext } from 'haraka'
 import { createServer } from 'haraka-suite'
@@ -49,7 +49,7 @@ describe('managesieveService', () => {
   it('serves through createServer with [listener:managesieve] from managesieve.ini', async () => {
     const server = await createServer({
       config: {
-        services: ['@haraka/managesieve'],
+        services: ['managesieve'],
         managesieve: {
           main: { implementation: 'Suite', extensions: 'fileinto,vacation', max_redirects: 2 },
           'listener:managesieve': { host: '127.0.0.1', port: 0, tls: 'none', max_connections_per_ip: 1 },

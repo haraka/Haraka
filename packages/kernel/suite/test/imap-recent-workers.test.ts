@@ -48,7 +48,7 @@ describe('IMAP \\Recent with workers (smtp.ini nodes > 0)', () => {
           workers.push(
             await start(
               {
-                services: ['store', '@haraka/imap'],
+                services: ['store', 'imap'],
                 store,
                 imap: { main: { login_requires_tls: false }, listener: { imap: '127.0.0.1:0', imaps: '127.0.0.1:0' } },
                 tls: { main: { key: tlsKey.toString(), cert: tlsCert.toString() } },

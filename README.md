@@ -13,7 +13,7 @@ Two packages install it:
 - `haraka-suite`: `haraka` plus the mailbox suite. Store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV,
   ManageSieve, webmail, an admin UI, onboarding (DNS, ACME, DKIM keys) and MCP.
 
-Reusable parts are also published: `@haraka/smtp`, `@haraka/sieve`, `@haraka/mailauth`, `@haraka/message-index`,
+Reusable parts are also published: `@haraka/smtp`, `@haraka/sieve`, `haraka/mailauth`, `@haraka/message-index`,
 `@haraka/otel`, the test kits `@haraka/testing` and `@haraka/v3-test-fixtures`, and `@haraka/postgres` with every
 PostgreSQL and YugabyteDB driver (install it beside `haraka` or `haraka-suite` to use Postgres).
 

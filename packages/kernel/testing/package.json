@@ -29,8 +29,10 @@
     "@haraka/constants": "2.0.0",
     "@haraka/email-address": "^3.1.7",
     "@haraka/results": "3.0.1",
-    "haraka": "*",
     "ipaddr.js": "^2.5.0"
+  },
+  "peerDependencies": {
+    "haraka": "*"
   },
   "devDependencies": {
     "@haraka/v3-test-fixtures": "*"

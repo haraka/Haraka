@@ -73,25 +73,25 @@ export interface QuickstartResult {
 }
 
 const SERVICES = [
-  '@haraka/auth',
+  'auth',
   // the DKIM keys deliver (ARC), outbound (DSNs) and dkim_sign sign with
-  '@haraka/onboard/dkim',
+  'dkim-keys',
   'store',
   'smtp',
-  '@haraka/managesieve',
+  'managesieve',
   'deliver',
   // mailing lists: a list principal is one only once it has list settings (admin UI, Lists)
   'lists',
   'outbound',
-  '@haraka/imap',
-  '@haraka/pop3',
-  '@haraka/jmap',
-  '@haraka/mcp',
-  '@haraka/dav',
-  '@haraka/webmail',
-  '@haraka/autoconfig',
-  '@haraka/onboard',
-  '@haraka/admin-ui',
+  'imap',
+  'pop3',
+  'jmap',
+  'mcp',
+  'dav',
+  'webmail',
+  'autoconfig',
+  'onboard',
+  'admin-ui',
 ]
 
 export type Ini = Readonly<Record<string, Readonly<Record<string, string | number | boolean>>>>
@@ -225,7 +225,7 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
     'config/me': `${o.host}\n`,
     'config/services': `# Services in start order. Written by haraka quickstart.\n${SERVICES.join('\n')}\n`,
     'config/plugins': [
-      '# Mail authentication (@haraka/mailauth): SPF at MAIL, DKIM/ARC/DMARC after DATA, Authentication-Results, Junk.',
+      '# Mail authentication: SPF at MAIL, DKIM/ARC/DMARC after DATA, Authentication-Results, Junk.',
       'spf',
       'dkim',
       'arc',

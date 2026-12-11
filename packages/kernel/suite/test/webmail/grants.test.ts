@@ -23,7 +23,7 @@ test('scopes in plain words; last used as a relative time', () => {
   assert.equal(lastUsed('never', now, 'en'), 'unknown')
 })
 
-describe('GrantsClient against the real server (@haraka/auth OAuth grants, @haraka/mcp resource)', () => {
+describe('GrantsClient against the real server (auth OAuth grants, mcp resource)', () => {
   let server: GroupwareServer
   before(async () => {
     server = await startGroupware()

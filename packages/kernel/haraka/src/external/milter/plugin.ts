@@ -12,7 +12,7 @@ import {
   type TransactionCtx,
   type SessionCtx,
 } from '#core'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from '../../smtp/hooks.ts'
 import { EXTERNAL_INI, type ExternalConfig, externalConfigSchema } from '../config.ts'
 import { parseSocket } from '../socket.ts'
 import { MilterConnection } from './client.ts'

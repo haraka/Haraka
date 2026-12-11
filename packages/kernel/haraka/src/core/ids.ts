@@ -30,8 +30,7 @@ export type MailboxId = Brand<string, 'MailboxId'>
 export type MessageId = Brand<string, 'MessageId'>
 /** RFC 8474 THREADID and the JMAP Thread id. */
 export type ThreadId = Brand<string, 'ThreadId'>
-/** Content address of stored bytes: lower-case hex sha256 of the bytes exactly as received. */
-export type BlobId = Brand<string, 'BlobId'>
+export type { BlobId } from '@haraka/message-index/ids'
 
 /** IMAP UID: 32-bit unsigned, > 0, strictly increasing within one UIDVALIDITY. */
 export type Uid = number

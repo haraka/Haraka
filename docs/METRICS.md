@@ -39,7 +39,7 @@ histogram buckets per label set at scrape, except a gauge declared `merge: max` 
 ## Mail authentication
 
 Read from the kernel's `haraka:check` channel, so a check skipped by its `when` (a relaying or authenticated session,
-`[skip]` in `plugins/mailauth`) counts as `skipped` rather than vanishing.
+`[skip]` in haraka's `src/mailauth`) counts as `skipped` rather than vanishing.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |

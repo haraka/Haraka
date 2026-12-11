@@ -4,7 +4,7 @@ import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan 
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
 import { queueStoreRef } from 'haraka/queue'
-import { sieveScriptStoreRef } from '@haraka/sieve'
+import { sieveScriptStoreRef } from '#sieve'
 import { sharingServiceRef, storeConfigShape, storeServiceRef } from '#store'
 import {
   groupwareParser,

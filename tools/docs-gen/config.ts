@@ -17,12 +17,10 @@ const READ =
 const REGISTRY = 'packages/kernel/haraka/src/config-files.ts'
 
 export const sourceFiles = (dir = ROOT): string[] =>
-  ['packages', 'plugins'].flatMap((top) =>
-    fs
-      .globSync(top === 'packages' ? 'packages/*/*/src/**/*.ts' : 'plugins/*/src/**/*.ts', { cwd: dir })
-      .filter((f) => f !== REGISTRY)
-      .map((f) => path.join(dir, f)),
-  )
+  fs
+    .globSync('packages/*/*/src/**/*.ts', { cwd: dir })
+    .filter((f) => f !== REGISTRY)
+    .map((f) => path.join(dir, f))
 
 /** The config file names each source file reads, as `source → names`. */
 export function configReads(files: readonly string[]): Map<string, Set<string>> {

@@ -100,7 +100,7 @@ export interface SharingServer {
 export async function sharingServer(store: Record<string, unknown> = {}): Promise<SharingServer> {
   const s = await start(
     {
-      services: ['store', '@haraka/dav'],
+      services: ['store', 'dav'],
       store: {
         main: { driver: 'memory', blob: 'memory', search: 'none' },
         sharing: { freebusy: 'none', users_may_share_with_anyone: true },

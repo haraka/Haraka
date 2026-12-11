@@ -1,5 +1,3 @@
-import type { Reply, Session } from 'haraka/core'
-import type { EngineAction } from 'haraka/wire'
 import {
   advertise,
   auth,
@@ -19,7 +17,16 @@ import {
   smtpUtf8,
   starttls,
 } from '../src/index.ts'
-import type { SmtpServerEngine, SmtpServerEvent, SmtpServerInput, SmtpServerOptions } from '../src/index.ts'
+import type {
+  AdvertiseSession,
+  EngineAction,
+  Reply,
+  SmtpServerEngine,
+  SmtpServerEvent,
+  SmtpServerInput,
+  SmtpServerOptions,
+  TlsInfo,
+} from '../src/index.ts'
 
 export const registry = createExtensionRegistry([
   pipelining,
@@ -38,9 +45,9 @@ export const registry = createExtensionRegistry([
   mtPriority,
 ])
 
-export const plainSession = { tls: null } as unknown as Session
-export const tlsSession = { tls: {} } as unknown as Session
-export const ehloLines = (session: Session = plainSession) => advertise(registry, session)
+export const plainSession: AdvertiseSession = { tls: null, remote: { ip: '192.0.2.1' } }
+export const tlsSession: AdvertiseSession = { tls: {} as TlsInfo, remote: { ip: '192.0.2.1' } }
+export const ehloLines = (session: AdvertiseSession = plainSession) => advertise(registry, session)
 
 export function options(over: Partial<SmtpServerOptions> = {}): SmtpServerOptions {
   return {

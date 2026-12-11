@@ -35,20 +35,19 @@ export const suite: HarakaExtension = {
       lists: async (c) => (await import('./lists-service.ts')).listsService(c),
       'bulk-events': async (c) => (await import('./bulk-events-service.ts')).bulkEventsService(c),
       'bulk-inject': async (c) => (await import('./bulk-inject-service.ts')).bulkInjectService(c),
-      // config/services names these services by the packages they were published as, as quickstart writes them
-      '@haraka/auth': async (c) => (await import('#auth')).service(c),
-      '@haraka/onboard/dkim': async (c) => (await import('#onboard/dkim-service')).service(c),
-      '@haraka/onboard': async (c) => (await import('#onboard')).service(c),
-      '@haraka/autoconfig': async (c) => (await import('#autoconfig')).service(c),
-      '@haraka/webmail': async (c) => (await import('#webmail')).service(c),
-      '@haraka/admin-ui': async (c) => (await import('#admin-ui')).service(c),
-      '@haraka/imap': async (c) => (await import('#imap')).service(c),
-      '@haraka/pop3': async (c) => (await import('#pop3')).service(c),
-      '@haraka/jmap': async (c) => (await import('#jmap')).service(c),
-      '@haraka/managesieve': async (c) => (await import('#managesieve')).service(c),
-      '@haraka/mcp': async (c) => (await import('#mcp')).service(c),
+      auth: async (c) => (await import('#auth')).service(c),
+      'dkim-keys': async (c) => (await import('#onboard/dkim-service')).service(c),
+      onboard: async (c) => (await import('#onboard')).service(c),
+      autoconfig: async (c) => (await import('#autoconfig')).service(c),
+      webmail: async (c) => (await import('#webmail')).service(c),
+      'admin-ui': async (c) => (await import('#admin-ui')).service(c),
+      imap: async (c) => (await import('#imap')).service(c),
+      pop3: async (c) => (await import('#pop3')).service(c),
+      jmap: async (c) => (await import('#jmap')).service(c),
+      managesieve: async (c) => (await import('#managesieve')).service(c),
+      mcp: async (c) => (await import('#mcp')).service(c),
       // CalDAV with the recurrence expander (expand, free-busy, time ranges beyond the index window); JMAP defaults to it
-      '@haraka/dav': async (c) => {
+      dav: async (c) => {
         const [{ davService }, { recurrenceExpander }] = await Promise.all([import('#dav'), import('#groupware')])
         return davService({ expander: recurrenceExpander })(c)
       },

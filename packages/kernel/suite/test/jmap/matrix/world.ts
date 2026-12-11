@@ -148,7 +148,7 @@ export async function matrixWorld(): Promise<MatrixWorld> {
   const now = () => Date.UTC(2026, 0, 1) + (performance.now() - started) + offset
   const server = await createServer({
     config: {
-      services: ['store', '@haraka/jmap'],
+      services: ['store', 'jmap'],
       store: {
         main: { driver: 'memory', blob: 'memory', search: 'none' },
         sharing: { users_may_share_with_anyone: 'true', freebusy: 'none' },

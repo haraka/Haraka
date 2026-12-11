@@ -30,7 +30,7 @@ before(async () => {
   )
   server = await createServer({
     config: {
-      services: ['@haraka/auth', 'store', '@haraka/jmap'],
+      services: ['auth', 'store', 'jmap'],
       me: 'mail.suite.test',
       ban: { main: { allowlist: ['192.0.2.0/24'], ip_threshold: THRESHOLD } },
       tls: {

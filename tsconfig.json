@@ -20,8 +20,6 @@
   "include": [
     "packages/*/*/src/**/*.ts",
     "packages/*/*/test/**/*.ts",
-    "plugins/*/src/**/*.ts",
-    "plugins/*/test/**/*.ts",
     "test/**/*.ts",
     "tools/**/*.ts",
     "bench/**/*.ts",

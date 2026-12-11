@@ -31,14 +31,14 @@ const directory: DirectoryBackend = {
 
 const VCARD = 'BEGIN:VCARD\r\nVERSION:4.0\r\nUID:c1\r\nFN:Carol\r\nEMAIL:carol@x.test\r\nEND:VCARD\r\n'
 
-describe('dav composition: store-sqlite groupware in store processes, dav.ini, the @haraka/dav service', () => {
+describe('dav composition: store-sqlite groupware in store processes, dav.ini, the dav service', () => {
   let s: Started
   let dir: string
   before(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-dav-compose-'))
     s = await start(
       {
-        services: ['store', '@haraka/dav', '@haraka/jmap'],
+        services: ['store', 'dav', 'jmap'],
         store: {
           main: { driver: 'sqlite', blob: 'memory', search: 'none' },
           sqlite: { dir: path.join(dir, 'accounts') },
@@ -233,7 +233,7 @@ describe('dav composition: s-auth web verifier', () => {
   }
   before(async () => {
     s = await start(
-      { services: ['store', '@haraka/dav'], store: { main: { driver: 'memory', blob: 'memory', search: 'none' } } },
+      { services: ['store', 'dav'], store: { main: { driver: 'memory', blob: 'memory', search: 'none' } } },
       { services: [{ ref: webAuthServiceRef, impl: web as never }] },
     )
   })

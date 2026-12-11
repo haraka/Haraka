@@ -10,7 +10,7 @@ import {
   type SessionCtx,
   type Session,
 } from 'haraka'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from 'haraka'
 
 // A third-party protocol package (say POP3) brings its own context and hooks, and composes them with HarakaHooks.
 interface Pop3Ctx<C> extends SessionCtx<C> {

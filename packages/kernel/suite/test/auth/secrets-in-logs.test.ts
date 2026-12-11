@@ -24,7 +24,7 @@ before(async () => {
   fs.writeFileSync(accounts, JSON.stringify({ accounts: [{ login: LOGIN, password: PASSWORD }] }))
   server = await createServer({
     config: {
-      services: ['@haraka/auth', 'store', 'smtp', '@haraka/imap', '@haraka/pop3', '@haraka/managesieve'],
+      services: ['auth', 'store', 'smtp', 'imap', 'pop3', 'managesieve'],
       me: 'mail.suite.test',
       ban: { main: { enabled: false } },
       tls: {

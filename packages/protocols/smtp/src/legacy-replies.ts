@@ -1,5 +1,5 @@
-import type { EnhancedStatus, Reply } from 'haraka/core'
 import type { LegacyVerdict, PhaseDefaults, ReplyEffect, ReplyRule, ReplyTable, RespondHook } from './reply-table.ts'
+import type { EnhancedStatus, Reply } from './protocol.ts'
 
 const rule = (
   code: number | null,

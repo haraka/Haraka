@@ -38,7 +38,7 @@ describe('the otel service, listed in config/services', () => {
     await new Promise<void>((r) => collector.listen(0, '127.0.0.1', r))
     process.env[OTLP] = `http://127.0.0.1:${(collector.address() as AddressInfo).port}`
     lines = []
-    s = await start({ services: ['smtp', '@haraka/otel'], plugins: [] }, { log: { sinks: [sink()], level: 'info' } })
+    s = await start({ services: ['smtp', 'otel'], plugins: [] }, { log: { sinks: [sink()], level: 'info' } })
     try {
       assert.equal(textTraceIds.enabled, true)
       const c = await Client.connect(s.port)
@@ -70,7 +70,7 @@ describe('the otel service, listed in config/services', () => {
   it('without an endpoint the service is off and text lines stay in the v3 format', async () => {
     delete process.env[OTLP]
     lines = []
-    s = await start({ services: ['smtp', '@haraka/otel'], plugins: [] }, { log: { sinks: [sink()], level: 'info' } })
+    s = await start({ services: ['smtp', 'otel'], plugins: [] }, { log: { sinks: [sink()], level: 'info' } })
     try {
       const c = await Client.connect(s.port)
       await c.read()

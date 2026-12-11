@@ -1,3 +1,4 @@
+import type { EsmtpParams, RecipientDsn } from '@haraka/smtp/protocol'
 import type { DomainName } from './ids.ts'
 
 /**
@@ -16,14 +17,7 @@ export interface Address {
   format(): string
 }
 
-/** ESMTP MAIL/RCPT parameters. Keys upper-case; a keyword with no `=value` maps to `true`. */
-export type EsmtpParams = Readonly<Record<string, string | true>>
-
-/** RFC 3461 DSN parameters on one recipient. */
-export interface RecipientDsn {
-  readonly notify?: readonly ('NEVER' | 'SUCCESS' | 'FAILURE' | 'DELAY')[]
-  readonly orcpt?: { readonly type: string; readonly address: string }
-}
+export type { EsmtpParams, RecipientDsn } from '@haraka/smtp/protocol'
 
 export type RecipientStatus = 'pending' | 'accepted' | 'rejected' | 'tempfailed'
 

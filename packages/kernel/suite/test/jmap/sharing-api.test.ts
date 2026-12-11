@@ -1016,7 +1016,7 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
     const directory = matrixDirectory([own, grp, member])
     const server = await createServer({
       config: {
-        services: ['store', '@haraka/jmap'],
+        services: ['store', 'jmap'],
         store: {
           main: { driver: 'memory', blob: 'memory', search: 'none' },
           sharing: { membership_ttl: '10ms', users_may_share_with_anyone: 'true', freebusy: 'none' },

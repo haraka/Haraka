@@ -8,8 +8,8 @@ POP3, JMAP, DAV, webmail, admin UI) is [haraka-suite](../suite/README.md), which
 The MTA's parts are modules of this package, each in `src/<module>/` with a section below: the kernel (`core`), the
 socket layer (`wire`), the v3 plugin runner (`v3`), the queue stores (`queue`, `queue-sqlite`) and blob stores
 (`blob-fs`, `blob-s3`), the Redis client (`redis`), outbound delivery (`outbound`), SASL (`sasl`), suppression lists
-(`suppression`), cluster shaping (`shaping-cluster`) and the built-in plugins (`plugin-bundled`, `rspamd`, `clamav`,
-`ban`, `external`, `bulk-inject`, `bulk-events`).
+(`suppression`), cluster shaping (`shaping-cluster`), mail authentication (`mailauth`) and the built-in plugins
+(`plugin-bundled`, `rspamd`, `clamav`, `ban`, `external`, `bulk-inject`, `bulk-events`).
 
 ## What it does
 
@@ -19,10 +19,11 @@ socket layer (`wire`), the v3 plugin runner (`v3`), the queue stores (`queue`, `
   `init_master`/`init_child`, then the services listed in `config/services`, in order. A plugin's config is its
   definition's file through its schema plus the ini's `[policy]` rules (`pluginConfig` in `src/plugin-config.ts`);
   `followConfig` keeps a kernel binding on the file's latest snapshot.
-- Built-in services: `smtp` (the SMTP listeners), `outbound` (`haraka/outbound`) and `suppression`
-  (`haraka/suppression`: per-tenant suppression lists, checked at RCPT of relayed mail); an extension adds its own
-  (haraka-suite: `store`, `deliver`). Any other `config/services` line names a package whose `service` (or default)
-  export is a `ServiceFactory`. A line naming `store` or `deliver` without haraka-suite, or a package that is not
+- Built-in services: `smtp` (the SMTP listeners), `outbound` (`haraka/outbound`), `suppression`
+  (`haraka/suppression`: per-tenant suppression lists, checked at RCPT of relayed mail) and `otel` (`@haraka/otel`,
+  when installed); an extension adds its own (haraka-suite: `store`, `deliver`, `imap`, `webmail`, …). Any other
+  `config/services` line names a package whose `service` (or default) export is a `ServiceFactory`; a name from before
+  4.0 (`@haraka/imap`) fails the boot with `did you mean imap?`. A line naming `store` or `deliver` without haraka-suite, or a package that is not
   installed, fails the boot: `config/services names store, a haraka-suite service: install haraka-suite and run the
 haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/plugins` (`junk_classify`, `imip`,
   `rspamd_learn`) that the install does not provide itself, and a suite command (`haraka auth`, `blob`, `store`, `mcp`, `quickstart`): `src/cli.ts` is the MTA
@@ -100,17 +101,17 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   (`haraka_unhandled_rejections_total`); an uncaught exception exits for the supervisor to restart.
 - Drain order: protocol services drain beside their listeners (SMTP 421, IMAP/ManageSieve BYE), the rest in reverse
   start order.
-- Built-in native plugins, loaded when `config/plugins` names them: `dkim_sign`, the `@haraka/mailauth` checks,
+- Built-in native plugins, loaded when `config/plugins` names them: `dkim_sign`, the `haraka/mailauth` checks,
   `rspamd`, `clamav`, `milter`, `policy`, `mtahooks`, and `haraka/plugin-bundled`; haraka-suite adds `junk_classify`,
-  `imip` and `rspamd_learn`. `@haraka/mailauth` is imported only when one of its plugins is named.
+  `imip` and `rspamd_learn`. `haraka/mailauth` is imported only when one of its plugins is named.
 
 ## Public API
 
-- Subpaths for the packages built on this one (haraka-suite, `@haraka/smtp`, `@haraka/mailauth`, `@haraka/postgres`,
+- Subpaths for the packages built on this one (haraka-suite, `@haraka/smtp`, `haraka/mailauth`, `@haraka/postgres`,
   …): `haraka/core` (with `/blob`, `/events`, `/public-net`, `/rights`, `/spool`, `/submission`), `haraka/wire`,
   `haraka/v3`, `haraka/queue`, `haraka/outbound`, `haraka/sasl`, `haraka/ban`, `haraka/redis`, `haraka/rspamd`,
-  `haraka/blob-fs`, `haraka/blob-s3`, `haraka/bulk-events`, `haraka/bulk-inject`, `haraka/shaping-cluster`,
-  `haraka/suppression`. In this README `haraka/<module>` names the module in `src/<module>/`; a module not listed here
+  `haraka/blob-fs`, `haraka/blob-s3`, `haraka/bulk-events`, `haraka/bulk-inject`, `haraka/mailauth`,
+  `haraka/shaping-cluster`, `haraka/suppression`. In this README `haraka/<module>` names the module in `src/<module>/`; a module not listed here
   is internal.
 - `createServer(options)` → `Server` (`listen`, `listeners`, `http`, `services`, `inject`, `reload`, `health`,
   `explain`, `drain`, `close`). Options: `config`, `plugins`, `external`, `services`, `env`, `log`, `queue`,
@@ -173,7 +174,7 @@ The server (`-c <dir>` alone) keeps `console.log` on stdout, as v3 did.
 | `queue.ini [sqlite]`         | `dir` (`queue-sqlite`: `queue.sqlite` and the bodies)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `queue.ini [postgres]`       | `url` (required for `store = postgres`), `schema` (`haraka_queue`), `pool` (10 connections per process), `shared` (false; true: several hosts lease from the queue, and `[bodies]` must be S3 or a shared mount, else it refuses to start)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `queue.ini [bodies]`         | The bodies of `store = postgres`: `store` (`fs`; `s3`: `haraka/blob-s3`), `dir` (`queue-postgres`), `shared` (false; true: `dir` is a filesystem every host mounts), `endpoint`, `bucket`, `region`, `prefix`, `access_key_id`, `secret_access_key`, `path_style`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `otel.ini`                   | Only read by the opt-in `@haraka/otel` service (`config/services`; docs/METRICS.md lists the native metrics): `[main] sample_ratio` (1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `otel.ini`                   | Only read by the opt-in `otel` service (`@haraka/otel`, `config/services`; docs/METRICS.md lists the native metrics): `[main] sample_ratio` (1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `log.ini [main]`             | `level` (`info`), `format` (`text`; `json`, `logfmt`; v3's `default` is `text`; v3 values in any case), `timestamps` (false; text lines start with the ISO time)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 Keys loaded through a schema can be overridden by `HARAKA_<FILE>__<SECTION>__<KEY>` (daemon; library mode with
@@ -196,8 +197,8 @@ HTTP listener.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/config`, `@haraka/smtp`, `@haraka/message-index` (the MIME parser), `@haraka/mailauth`;
-  `@haraka/postgres` when installed (an optional peer, loaded only for a Postgres store or backend);
+- Depends on: `@haraka/config`, `@haraka/smtp`, `@haraka/message-index` (the MIME parser), `mailauth` (npm);
+  `@haraka/postgres` and `@haraka/otel` when installed (optional peers, loaded only when a config selects them);
   the 2.x line of v3's libraries: `@haraka/constants`, `@haraka/net-utils`,
   `@haraka/notes`, `@haraka/results`, `@haraka/utils`. No package of the suite (`test/package-split.test.ts`).
 - Used by: haraka-suite and every other published package, through the subpaths above.
@@ -1538,7 +1539,7 @@ runs on the store's `message_moved` observe hook, through `learn` here.
   strict).
 - Applies the headers Rspamd asks to add or remove (`milter.add_headers`/`remove_headers`).
 - Skips messages above `max_size`.
-- `add_header` and `rewrite_subject` file the message in Junk through `@haraka/mailauth`'s `junk` policy.
+- `add_header` and `rewrite_subject` file the message in Junk through `haraka/mailauth`'s `junk` policy.
 - `rspamd_learn` (haraka-suite): a move into `\Junk` learns spam; a move out of `\Junk` (not to `\Trash`) learns ham;
   reads the moved messages from the store and POSTs them to `/learnspam` or `/learnham` on the controller.
 
@@ -2139,3 +2140,93 @@ repeats keeping their ids.
 ### Limits and gaps
 
 - A crash while a rotated file is compressed leaves it uncompressed (and possibly a `.gz.tmp`); it is not retried.
+
+## Mail authentication: SPF, DKIM, ARC, DMARC (`src/mailauth`)
+
+Inbound mail authentication as native checks: SPF, DKIM, ARC and DMARC (RFC 9989), the Authentication-Results header,
+and Junk filing from the findings. The plugins ship with the server (`builtinPlugins` in `haraka`) and run in the SMTP
+session when `config/plugins` names them; verification uses the `mailauth` library (MIT) over the server's DNS
+service.
+
+### What it does
+
+- `spf` check (phase `mail`): SPF on MAIL FROM, or on HELO for the null sender. Findings `mfrom`, `domain`. No verdict
+  by default; an operator can add `mfrom=fail = reject 550 5.7.23` under `spf.ini [policy]`.
+- `dkim` check (`data_post`): verifies every signature (RSA, Ed25519). Findings `result` (pass when any passes),
+  `pass`, `fail` (signing domains), `signatures`.
+- `arc` check (`data_post`): ARC chain verification of arriving mail. Findings `result`, `instance`.
+- ARC sealing of what the server forwards (`createArcSealer`, `arc.ini [seal]`, the port of `haraka-plugin-arc`): the
+  delivery step seals every alias, list and Sieve `redirect` copy before it is queued, as `d=<domain>` with that
+  domain's first DKIM key (`dkim_sign.ini keys_dir`, else a `dkimKeyStoreRef` service). mailauth verifies the message
+  as it goes out (SPF for the arrival IP and the envelope sender before SRS, DKIM, DMARC, the existing chain) and
+  builds the set; the next receiver can still see the sender's results when SPF or DKIM fails at its end. A message
+  that cannot be sealed (no key, DNS timeout, a chain whose newest seal says `cv=fail`) goes on unsealed and is logged.
+- `dmarc` check (`data_post`): RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through
+  Organizational Domains). Findings `result`, `policy`, `domain`, `from`, `disposition`. Defaults:
+  `disposition=reject` → 550 5.7.1, `result=temperror` → 451 4.7.5.
+- `auth_results` policy (`data_post`): writes one Authentication-Results field (and Received-SPF) and removes fields
+  that already carry our authserv-id.
+- Relaying and authenticated sessions (submission, a relay ACL) get none of the checks and neither header: `[skip]` in
+  each ini file, `relaying` and `auth` true by default. SPF, DKIM and DMARC on a user's submission only report the
+  user's home IP and their unsigned MUA, and a `dmarc=fail` would file their outgoing mail in Junk.
+- A private client IP (RFC 1918, loopback, link-local) gets no SPF check, as in v3: an internal host is in no SPF
+  record. DMARC judges its mail on DKIM alone.
+- `junk` policy: rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the
+  transaction (`junkNote` of `haraka/queue`); haraka-suite's `junk_classify` (`haraka-suite/deliver`) files each local copy
+  in the Junk mailbox.
+
+### Public API
+
+- Checks and policies: `spfCheck`, `dkimCheck`, `arcCheck`, `dmarcCheck`, `authResultsPolicy`, `junkPolicy`.
+- `verifySpf`, `verifyDkim`, `verifyArc`, `verifyDmarc`, `verificationsOf` (results shared per transaction so DMARC
+  reuses SPF and DKIM), `mailauthResolver(dns, signal)`.
+- Sealing: `createArcSealer({ domain, keys, dns, me, log, timeoutMs? })` → `ArcSealer`, a function of the forwarded
+  queue item and its outgoing body that returns the ARC header block or null. `sealer.changed({ item, received })`
+  runs the checks once on the message as it arrived and returns a sealer of each changed copy (mailing lists).
+- `dmarcPolicy(domain, dns)` → `none` | `quarantine` | `reject` | null: the DMARC policy for a From domain
+  (`sp` for a subdomain under its Organizational Domain's record); a DNS failure throws.
+- Config shapes: `authConfigShape`, `authResultsConfigShape`, `junkConfigShape`, `arcSealShape` (`arcSealConfig`).
+
+### Configuration
+
+| File | Keys (defaults) |
+| --- | --- |
+| `spf.ini`, `dkim.ini`, `arc.ini`, `dmarc.ini` | `[main] strict` (false), `min_bits` (1024), `me` (host name); `[skip] relaying`, `auth` (true: skip the check for a relaying or authenticated session); `[policy]` `finding=value` rules |
+| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`). Read by the server's `deliver` service, which seals its forwards |
+| `auth_results.ini` | `[main] authserv_id` (host name), `received_spf` (true); `[skip] relaying`, `auth` (true: neither field is added) |
+| `junk.ini` | `[main] rules` (`dmarc.disposition=quarantine,rspamd.action=add_header,rspamd.action=rewrite_subject`), `mailbox` (`Junk`) |
+
+Enable with `config/plugins` lines `spf`, `dkim`, `arc`, `dmarc`, `auth_results`, `junk` (and `junk_classify` with
+haraka-suite).
+
+### Standards
+
+RFC 7208 (SPF), 6376 (DKIM), 8463 (Ed25519), 8301 (key sizes), 8617 (ARC: the check verifies, the sealer seals
+what the server forwards), 9989 (DMARC), 8601 (Authentication-Results).
+
+The sealer is a native port of [haraka-plugin-arc](https://github.com/baudehlo/haraka-plugin-arc) (MIT, Matt
+Sergeant), whose logic it keeps: mailauth's `authenticate` with `seal`, a header block on top of the message, no
+verdict ever. The plugin itself runs at a v3 session's `data_post`, where v4's delivery-time forwards (alias, list,
+Sieve `redirect`) are not known yet.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `haraka/queue`; `mailauth` (MIT).
+- Used by: `haraka` (built-in plugins).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/mailauth/**/*.test.ts'
+node conformance/mailauth/blackbox.ts   # Rspamd, Redis and ClamAV containers (Docker)
+```
+
+Test messages are signed with `haraka/outbound`'s DKIM signer; DNS comes from fixtures, including SERVFAIL.
+`seal.test.ts` seals with the sealer and verifies each set with mailauth's `authenticate` (second hop, `cv=fail`,
+timeout, no key, Ed25519); `packages/kernel/haraka/test/arc-seal.test.ts` sends through the real server.
+
+### Limits and gaps
+
+- ARC seals only what delivery forwards (aliases, lists, Sieve `redirect`); a relaying session (submission,
+  `queue/smtp_forward`) is not sealed, and a name's domain is not checked against the sealing domain.
+- No DMARC aggregate or failure reports.

@@ -27,6 +27,9 @@
   "dependencies": {
     "@haraka/testing": "*"
   },
+  "peerDependencies": {
+    "haraka": "*"
+  },
   "files": [
     "dist"
   ]

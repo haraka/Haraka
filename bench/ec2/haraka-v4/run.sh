@@ -103,7 +103,7 @@ imap_instance() {
     accounts+="${accounts:+,}{\"login\":\"user$i@example.com\",\"password\":\"$PASSWORD\"}"
   done
   printf '{"domains":["example.com"],"accounts":[%s]}\n' "$accounts" >"$cfg/accounts.json"
-  printf '@haraka/auth\nstore\n@haraka/imap\n' >"$cfg/services"
+  printf 'auth\nstore\nimap\n' >"$cfg/services"
   : >"$cfg/plugins"
   echo haraka-v4.bench.test >"$cfg/me"
   printf '[main]\nlevel=warn\nformat=text\n' >"$cfg/log.ini"

@@ -4,25 +4,40 @@ const suitePlugins = ['junk_classify', 'imip', 'rspamd_learn'] as const
 const suiteCommands = ['auth', 'quickstart', 'mcp', 'blob', 'store'] as const
 export type SuitePlugin = (typeof suitePlugins)[number]
 export type SuiteCommand = (typeof suiteCommands)[number]
-// with the names of the packages the suite's protocol and web services were published as, which config/services keeps
 export const SUITE_SERVICES: ReadonlySet<string> = new Set([
   'store',
   'deliver',
   'lists',
   'bulk-events',
   'bulk-inject',
-  '@haraka/imap',
-  '@haraka/pop3',
-  '@haraka/jmap',
-  '@haraka/managesieve',
-  '@haraka/mcp',
-  '@haraka/dav',
-  '@haraka/auth',
-  '@haraka/onboard',
-  '@haraka/onboard/dkim',
-  '@haraka/autoconfig',
-  '@haraka/webmail',
-  '@haraka/admin-ui',
+  'imap',
+  'pop3',
+  'jmap',
+  'managesieve',
+  'mcp',
+  'dav',
+  'auth',
+  'onboard',
+  'dkim-keys',
+  'autoconfig',
+  'webmail',
+  'admin-ui',
+])
+/** The names of services whose packages were published on their own before 4.0, and each one's name now. */
+export const RENAMED_SERVICES: ReadonlyMap<string, string> = new Map([
+  ['@haraka/imap', 'imap'],
+  ['@haraka/pop3', 'pop3'],
+  ['@haraka/jmap', 'jmap'],
+  ['@haraka/managesieve', 'managesieve'],
+  ['@haraka/mcp', 'mcp'],
+  ['@haraka/dav', 'dav'],
+  ['@haraka/auth', 'auth'],
+  ['@haraka/onboard', 'onboard'],
+  ['@haraka/onboard/dkim', 'dkim-keys'],
+  ['@haraka/autoconfig', 'autoconfig'],
+  ['@haraka/webmail', 'webmail'],
+  ['@haraka/admin-ui', 'admin-ui'],
+  ['@haraka/otel', 'otel'],
 ])
 export const SUITE_PLUGINS: ReadonlySet<string> = new Set(suitePlugins)
 export const SUITE_COMMANDS: ReadonlySet<string> = new Set(suiteCommands)

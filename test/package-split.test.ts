@@ -13,14 +13,16 @@ import { workspaceDirs } from '../tools/lib/workspaces.ts'
 
 const ROOT = path.join(import.meta.dirname, '..')
 
-/** The suite's packages: what `npm i haraka` must not install. */
-const SUITE = new Set(['haraka-suite', '@haraka/otel', '@haraka/sieve'])
+const SERVERS = ['haraka', 'haraka-suite']
 
-/** Packages for tests of plugins: neither `haraka` nor the suite depends on them. */
-const TEST_KITS = new Set(['@haraka/testing', '@haraka/v3-test-fixtures'])
+/** The suite and the library only it uses: what `npm i haraka` must not install. */
+const SUITE = new Set(['haraka-suite', '@haraka/sieve'])
 
-/** Optional drivers: haraka and haraka-suite load one only when a config selects it and it is installed. */
-const DRIVERS = new Set(['@haraka/postgres'])
+/**
+ * Add-ons build on haraka: the test kits for plugins, and the drivers haraka and haraka-suite load when a config selects
+ * one and it is installed. They reach haraka and haraka-suite only through peerDependencies.
+ */
+const ADD_ONS = new Set(['@haraka/testing', '@haraka/v3-test-fixtures', '@haraka/postgres', '@haraka/otel'])
 
 /** The names tools/deprecate-retired.sh deprecates, each with the package it moved into. */
 function retired(): Map<string, string> {
@@ -100,11 +102,32 @@ describe('the haraka / haraka-suite split', () => {
     )
   })
 
-  it('every workspace package is in haraka or in the suite', () => {
-    const unplaced = [...pkgs.keys()].filter(
-      (n) => !mta.has(n) && !SUITE.has(n) && !TEST_KITS.has(n) && !DRIVERS.has(n),
-    )
+  // the libraries haraka and haraka-suite depend on
+  const libraries = new Set(
+    SERVERS.flatMap((s) => Object.keys(pkgs.get(s)?.dependencies ?? {})).filter(
+      (n) => pkgs.has(n) && !SERVERS.includes(n),
+    ),
+  )
+
+  it('every workspace package is haraka, haraka-suite, a library of either, or an add-on', () => {
+    const unplaced = [...pkgs.keys()].filter((n) => !SERVERS.includes(n) && !libraries.has(n) && !ADD_ONS.has(n))
     assert.deepEqual(unplaced, [])
+  })
+
+  it('a library haraka or haraka-suite depends on has no dependency or peer on either', () => {
+    assert.ok(libraries.size > 0)
+    const back = [...libraries].flatMap((n) => {
+      const pkg = pkgs.get(n) as Pkg
+      return SERVERS.filter((s) => s in pkg.dependencies || s in pkg.peerDependencies).map((s) => `${n}: ${s}`)
+    })
+    assert.deepEqual(back, [])
+  })
+
+  it('an add-on reaches haraka and haraka-suite only through peerDependencies', () => {
+    const direct = [...ADD_ONS].flatMap((n) =>
+      SERVERS.filter((s) => s in (pkgs.get(n)?.dependencies ?? {})).map((s) => `${n}: ${s}`),
+    )
+    assert.deepEqual(direct, [])
   })
 
   it('neither haraka nor haraka-suite installs pg', () => {
@@ -116,10 +139,10 @@ describe('the haraka / haraka-suite split', () => {
   })
 
   it('a retired name is neither a workspace package nor imported; the package it moved into is published', () => {
-    const files = fs.globSync(
-      ['packages/**/*.{ts,tsx}', 'plugins/**/*.{ts,tsx}', '{test,tools,bench,conformance,examples}/**/*.{ts,tsx}'],
-      { cwd: ROOT, exclude: (f) => f.endsWith('node_modules') || f === 'v3' || f === 'work' },
-    )
+    const files = fs.globSync(['packages/**/*.{ts,tsx}', '{test,tools,bench,conformance,examples}/**/*.{ts,tsx}'], {
+      cwd: ROOT,
+      exclude: (f) => f.endsWith('node_modules') || f === 'v3' || f === 'work',
+    })
     const names = retired()
     assert.ok(names.size > 0)
     const imported = files.flatMap((file) =>

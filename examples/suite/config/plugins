@@ -1,5 +1,5 @@
 # config/plugins: relay rules and local delivery are built in.
-# Native mail authentication (@haraka/mailauth): SPF at MAIL, DKIM/ARC/DMARC after DATA, the Authentication-Results
+# Native mail authentication: SPF at MAIL, DKIM/ARC/DMARC after DATA, the Authentication-Results
 # field and the Junk policy (no network beyond DNS).
 spf
 dkim

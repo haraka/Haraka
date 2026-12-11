@@ -122,7 +122,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
       async start() {
         const oauth = ctx.services.find(oauthServiceRef)
         if (!oauth) {
-          log.warn('no OAuth server (@haraka/auth with [oauth] enabled): /mcp refuses every token')
+          log.warn('no OAuth server (the auth service with [oauth] enabled): /mcp refuses every token')
           return
         }
         oauth.registerResource({

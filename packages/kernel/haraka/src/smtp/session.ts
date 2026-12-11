@@ -29,13 +29,13 @@ import {
   type ExtensionRegistry,
   isHostOrAddress,
   parseXclient,
-  type QueueReceipt,
   type RespondHook,
   type SmtpCommand,
   type SmtpServerEvent,
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
+import type { QueueReceipt } from './hooks.ts'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
 import { dsnReporterRef } from '#outbound'
 import { srsLookup } from '#queue'

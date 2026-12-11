@@ -4,7 +4,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { deliver, kit } from '../../../../../plugins/mailauth/test/support/kit.ts'
+import { deliver, kit } from '../mailauth/support/kit.ts'
 import { clamavCheck, instream } from '../../src/clamav/index.ts'
 
 /** EICAR, split so this file is not itself flagged. */

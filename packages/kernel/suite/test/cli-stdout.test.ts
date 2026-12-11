@@ -40,7 +40,7 @@ before(async () => {
   )
   const files: Record<string, string> = {
     me: 'mx.test\n',
-    services: '@haraka/auth\nstore\nsmtp\n',
+    services: 'auth\nstore\nsmtp\n',
     plugins: 'relay_me\n',
     'http.ini': '[main]\nport=0\n[admin]\ntoken=t0k3n\n',
     'smtp.ini': '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',

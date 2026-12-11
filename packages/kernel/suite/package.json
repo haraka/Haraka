@@ -67,7 +67,9 @@
     "#admin-ui": "./src/admin-ui/index.ts",
     "#admin-ui/*": "./src/admin-ui/*.ts",
     "#bundle": "./src/bundle/index.ts",
-    "#bundle/*": "./src/bundle/*.ts"
+    "#bundle/*": "./src/bundle/*.ts",
+    "#sieve": "./src/sieve/index.ts",
+    "#sieve/*": "./src/sieve/*.ts"
   },
   "bin": {
     "haraka-suite": "./src/cli.ts"
@@ -95,9 +97,7 @@
     "@aws-sdk/client-route-53": "^3.1185.0",
     "@haraka/config": "^2.2.0",
     "@haraka/email-address": "3.1.7",
-    "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
-    "@haraka/otel": "*",
     "@haraka/sieve": "*",
     "@haraka/smtp": "*",
     "@haraka/tld": "2.0.1",
@@ -113,9 +113,13 @@
     "uqr": "^0.1.3"
   },
   "peerDependencies": {
+    "@haraka/otel": "*",
     "@haraka/postgres": "*"
   },
   "peerDependenciesMeta": {
+    "@haraka/otel": {
+      "optional": true
+    },
     "@haraka/postgres": {
       "optional": true
     }

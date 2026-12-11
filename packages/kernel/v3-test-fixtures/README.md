@@ -11,6 +11,8 @@ npm i -D @haraka/test-fixtures@npm:@haraka/v3-test-fixtures@next   # suites on @
 npm i -D haraka-test-fixtures@npm:@haraka/v3-test-fixtures@next    # suites on haraka-test-fixtures 1.x
 ```
 
+`haraka` is its peer: npm installs it beside the fixtures.
+
 From a v4 checkout instead: `npm i -D @haraka/test-fixtures@file:<v4>/packages/kernel/v3-test-fixtures` (or
 `haraka-test-fixtures@file:…`).
 

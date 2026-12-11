@@ -1,7 +1,7 @@
 import { assertHeaderField, type Cancellable, defineCheckFor, type MessageBody } from '#core'
 import { readLimitedText } from '#core/public-net'
 import { type Infer, schema } from '@haraka/config/schema'
-import type { SmtpHooks, SmtpNeeds } from '@haraka/smtp'
+import type { SmtpHooks, SmtpNeeds } from '../smtp/hooks.ts'
 
 /** Cap on Rspamd JSON responses so a misconfigured or compromised worker cannot exhaust memory. */
 export const MAX_RSPAMD_RESPONSE_BYTES = 1 << 20

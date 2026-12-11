@@ -10,7 +10,7 @@ import {
   type TransactionId,
 } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
-import type { SmtpHooks } from '@haraka/smtp'
+import type { SmtpHooks } from '../../smtp/hooks.ts'
 import { BodyHasher, DEFAULT_OVERSIGNED, DEFAULT_SIGNED_HEADERS, type DkimKey, dkimKey, signHeaders } from './sign.ts'
 import type { Canon } from './canon.ts'
 

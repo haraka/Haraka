@@ -1,5 +1,5 @@
 import os from 'node:os'
-import type { Address, EsmtpParams, QueueId, Reply, Session, TraceId, TransactionId } from 'haraka/core'
+import type { Address, EsmtpParams, QueueId, Reply, TraceId, TransactionId } from 'haraka/core'
 import { Spool, SpoolPause } from 'haraka/core/spool'
 import type { QueueItem } from 'haraka/queue'
 import {
@@ -223,10 +223,7 @@ export function createLmtpHandler(opts: LmtpHandlerOptions): ProtocolHandler<Smt
       switch (c.verb) {
         case 'LHLO':
           discard(s)
-          return send(
-            conn,
-            reply(250, '2.0.0', [opts.me, ...advertise(extensions, { tls: conn.info.tls } as unknown as Session)]),
-          )
+          return send(conn, reply(250, '2.0.0', [opts.me, ...advertise(extensions, conn.info)]))
         case 'MAIL': {
           const id = `${conn.id}.${++s.count}` as TransactionId
           conn.rebind({ txn_id: id })

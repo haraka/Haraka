@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import { type AccountId, createLogger } from 'haraka/core'
-import {
-  createImapSieveRunner,
-  IMAPSIEVE_PRIVATE_ENTRY,
-  metadataScriptStore,
-  type OutgoingMessage,
-} from '../../../../protocols/sieve/src/index.ts'
+import type { OutgoingMessage } from '@haraka/sieve'
+import { createImapSieveRunner, IMAPSIEVE_PRIVATE_ENTRY, metadataScriptStore } from '#sieve'
 import { RawImap } from '../../../../../conformance/clients/imap-raw.ts'
 import { imapSieveRef, type ImapSieveEvent, type ImapSieveRunner } from '../../src/imap/index.ts'
 import { startImap, type TestServer } from './support/fixtures.ts'

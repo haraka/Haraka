@@ -86,7 +86,7 @@ import {
 } from './config.ts'
 import { systemResolver } from './dns.ts'
 import type { HarakaExtension } from './extension.ts'
-import { SUITE_HINT, SUITE_SERVICES, suitePluginMissing } from './suite-names.ts'
+import { RENAMED_SERVICES, SUITE_HINT, SUITE_SERVICES, suitePluginMissing } from './suite-names.ts'
 import { createHookTable } from './hook-table.ts'
 import type { HarakaHooks } from './hooks.ts'
 import { proxyTrust } from './client-address.ts'
@@ -555,6 +555,8 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       })(c)
     },
     suppression: async (c) => (await import('#suppression')).suppressionService(c),
+    otel: async (c) =>
+      (await importOptional(import('@haraka/otel'), '@haraka/otel', 'config/services otel')).service(c),
   } satisfies Record<BuiltinService, ServiceFactory>
   const builtin: Record<string, ServiceFactory> = { ...own, ...extensionServices }
   try {
@@ -992,17 +994,17 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
 }
 
 /**
- * Built-ins whose package is imported only when config/plugins names them: @haraka/mailauth adds ~25 MB to every
+ * Built-ins whose package is imported only when config/plugins names them: haraka/mailauth adds ~25 MB to every
  * process that loads it.
  */
 const lazyPlugins: Readonly<Record<string, () => Promise<AnyPluginDefinition>>> = {
-  spf: async () => (await import('@haraka/mailauth')).spfCheck,
-  dkim: async () => (await import('@haraka/mailauth')).dkimCheck,
-  arc: async () => (await import('@haraka/mailauth')).arcCheck,
-  dmarc: async () => (await import('@haraka/mailauth')).dmarcCheck,
+  spf: async () => (await import('#mailauth')).spfCheck,
+  dkim: async () => (await import('#mailauth')).dkimCheck,
+  arc: async () => (await import('#mailauth')).arcCheck,
+  dmarc: async () => (await import('#mailauth')).dmarcCheck,
   fbl: async () => (await import('#suppression')).fblPlugin,
-  auth_results: async () => (await import('@haraka/mailauth')).authResultsPolicy,
-  junk: async () => (await import('@haraka/mailauth')).junkPolicy,
+  auth_results: async () => (await import('#mailauth')).authResultsPolicy,
+  junk: async () => (await import('#mailauth')).junkPolicy,
 }
 
 /**
@@ -1028,7 +1030,7 @@ export const builtinPlugins = async (
 ]
 
 /** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
-export const BUILTIN_SERVICES = ['smtp', 'outbound', 'suppression'] as const
+export const BUILTIN_SERVICES = ['smtp', 'outbound', 'suppression', 'otel'] as const
 type BuiltinService = (typeof BUILTIN_SERVICES)[number]
 
 /**
@@ -1040,6 +1042,8 @@ export async function resolveFactory(
   root: string | null,
   known: readonly string[],
 ): Promise<ServiceFactory> {
+  const renamed = RENAMED_SERVICES.get(name)
+  if (renamed) throw new HarakaError('CONFIG_INVALID', `config/services names ${name}; did you mean ${renamed}?`)
   if (SUITE_SERVICES.has(name))
     throw new HarakaError('CONFIG_INVALID', `config/services names ${name}, a haraka-suite service: ${SUITE_HINT}`)
   let mod: { service?: unknown; default?: unknown }

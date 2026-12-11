@@ -88,7 +88,7 @@ before(async () => {
   )
   server = await createServer({
     config: {
-      services: ['@haraka/auth', '@haraka/autoconfig'],
+      services: ['auth', 'autoconfig'],
       me: 'mail.example.test',
       http: { main: { host: '127.0.0.1', port: 0 } },
       tls: { main: { key: chain.keyPem, cert: chain.chainPem } },

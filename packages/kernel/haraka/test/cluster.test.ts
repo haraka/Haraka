@@ -48,7 +48,7 @@ describe('two nodes on Postgres + S3', () => {
     )
     b = await start(
       {
-        services: ['store', '@haraka/imap'],
+        services: ['store', 'imap'],
         store,
         imap: {
           main: { login_requires_tls: false },

@@ -27,7 +27,7 @@ async function start(root: string): Promise<() => Promise<void>> {
   await symlink(path.join(repo, 'node_modules'), path.join(root, 'node_modules'))
   const conf = (f: string, text: string) => writeFile(path.join(root, 'config', f), text)
   await rm(path.join(root, 'config', 'jmap.ini'), { force: true })
-  await conf('services', 'store\n@haraka/auth\nsmtp\ndeliver\n@haraka/jmap\n@haraka/webmail\n')
+  await conf('services', 'store\nauth\nsmtp\ndeliver\njmap\nwebmail\n')
   await conf(
     'auth.ini',
     `[main]\nscrypt_cost=10\nplaintext_without_tls=true\n\n[directory]\npath=${root}/data/directory.sqlite\n\n[bootstrap]\naccounts=${root}/config/accounts.json\n`,

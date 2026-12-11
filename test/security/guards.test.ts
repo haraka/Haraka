@@ -28,12 +28,12 @@ function collectSourceFiles(dir: string, out: string[] = []): string[] {
 }
 
 function allSrcFiles(): string[] {
-  const roots = [path.join(REPO_ROOT, 'packages'), path.join(REPO_ROOT, 'plugins')]
+  const roots = [path.join(REPO_ROOT, 'packages')]
   const files: string[] = []
   for (const r of roots) {
     for (const f of collectSourceFiles(r)) {
       const rel = path.relative(REPO_ROOT, f)
-      if (/^(?:packages\/[^/]+\/[^/]+|plugins\/[^/]+)\/src\//.test(rel)) files.push(f)
+      if (/^packages\/[^/]+\/[^/]+\/src\//.test(rel)) files.push(f)
     }
   }
   return files.sort()

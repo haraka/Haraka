@@ -10,12 +10,12 @@ const packages = workspaceDirs().map((dir) => JSON.parse(fs.readFileSync(path.jo
 
 /**
  * Node refuses to strip types under node_modules. Workspace packages are symlinked there, and Node resolves the
- * realpath (packages/<group>/<name>/src/..., plugins/<name>/src/...), so their .ts sources load without a build step.
+ * realpath (packages/<group>/<name>/src/...), so their .ts sources load without a build step.
  */
 for (const pkg of packages) {
   test(`${pkg.name} resolves through its node_modules symlink to a .ts source outside node_modules`, async () => {
     const resolved = fileURLToPath(import.meta.resolve(pkg.name))
-    assert.match(resolved, /\/(packages\/[^/]+|plugins)\/[^/]+\/src\/index\.ts$/)
+    assert.match(resolved, /\/packages\/[^/]+\/[^/]+\/src\/index\.ts$/)
     assert.doesNotMatch(resolved, /node_modules/)
     assert.equal(typeof (await import(pkg.name)), 'object')
   })

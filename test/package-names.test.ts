@@ -12,8 +12,8 @@ const ROOT = path.join(import.meta.dirname, '..')
  * package here under one of them shadows the org's package in any install that resolves both. v4 owns `haraka`,
  * `haraka-suite` and new `@haraka/*` names only.
  */
-test('every package under packages/ and plugins/ has a v4-owned npm name', () => {
-  const manifests = execFileSync('git', ['ls-files', 'packages/**/package.json', 'plugins/**/package.json'], {
+test('every package under packages/ has a v4-owned npm name', () => {
+  const manifests = execFileSync('git', ['ls-files', 'packages/**/package.json'], {
     cwd: ROOT,
     encoding: 'utf8',
   })

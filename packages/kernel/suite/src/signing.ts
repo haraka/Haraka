@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { dnsServiceRef } from 'haraka/core'
 import { schema } from '@haraka/config/schema'
-import type { ArcSealer } from '@haraka/mailauth'
+import type { ArcSealer } from 'haraka/mailauth'
 import { type DkimKeyStore, dkimKeyStoreRef, dkimSignConfigShape, fileKeyStore } from 'haraka/outbound'
 import { configDirOf, type ServiceContext } from 'haraka'
 
@@ -14,13 +14,13 @@ export async function dkimKeys(ctx: ServiceContext): Promise<DkimKeyStore> {
 /**
  * The sealer of what delivery forwards, from `arc.ini [seal]` (RFC 8617): `d=` is `domain`, signed with that domain's
  * first DKIM key (a `dkimKeyStoreRef` service, else dkim_sign.ini `keys_dir`), recording SPF for the arrival IP and
- * the envelope sender, DKIM, DMARC and the ARC chain. @haraka/mailauth is imported only by an install with a `[seal]`
+ * the envelope sender, DKIM, DMARC and the ARC chain. haraka/mailauth is imported only by an install with a `[seal]`
  * section, as `lazyPlugins` imports the checks only when config/plugins names them.
  */
 export async function arcForwardSeal(ctx: ServiceContext): Promise<ArcSealer | undefined> {
   const raw = (await ctx.config.raw('arc.ini', 'ini').catch(() => null)) as { seal?: unknown } | null
   if (!raw?.seal || typeof raw.seal !== 'object') return undefined
-  const { arcSealConfig, createArcSealer } = await import('@haraka/mailauth')
+  const { arcSealConfig, createArcSealer } = await import('haraka/mailauth')
   const boot = ctx.log.child({ scope: 'boot', origin: 'arc' })
   const seal = (await ctx.config.load('arc.ini', arcSealConfig)).current().value.seal
   if (!seal.enabled) return undefined

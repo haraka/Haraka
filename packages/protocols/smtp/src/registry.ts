@@ -1,6 +1,5 @@
-import type { Session } from 'haraka/core'
 import { parseEnvid, parseNotify, parseOrcpt, parseRet, decodeXtext } from './dsn.ts'
-import type { ExtensionRegistry, ParamRule, SmtpExtension, SmtpLimits } from './extensions.ts'
+import type { AdvertiseSession, ExtensionRegistry, ParamRule, SmtpExtension, SmtpLimits } from './extensions.ts'
 
 export function createExtensionRegistry(extensions: readonly SmtpExtension[] = []): ExtensionRegistry {
   const byName = new Map<string, SmtpExtension>()
@@ -53,12 +52,12 @@ export function size(max: number): SmtpExtension {
 /** Offered only before TLS. */
 export const starttls: SmtpExtension = {
   name: 'STARTTLS',
-  advertise: (session: Session) => (session.tls ? null : ''),
+  advertise: (session: AdvertiseSession) => (session.tls ? null : ''),
   commands: ['STARTTLS'],
 }
 
 /** `mechanisms(session)` lists what to offer now (e.g. none before TLS); an empty list hides AUTH. */
-export function auth(mechanisms: (session: Session) => readonly string[]): SmtpExtension {
+export function auth(mechanisms: (session: AdvertiseSession) => readonly string[]): SmtpExtension {
   return {
     name: 'AUTH',
     advertise: (session) => {
@@ -116,7 +115,7 @@ export const mtPriority: SmtpExtension = {
 }
 
 /** The EHLO keywords for a session, in registry order (the `capabilities` hook's starting value). */
-export function advertise(registry: ExtensionRegistry, session: Session): string[] {
+export function advertise(registry: ExtensionRegistry, session: AdvertiseSession): string[] {
   const lines: string[] = []
   for (const ext of registry.list()) {
     const value = ext.advertise(session)

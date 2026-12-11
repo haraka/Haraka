@@ -71,7 +71,7 @@ export default definePlugin({
 - `envelope.removeRecipient(i)` takes one recipient out of the delivery and leaves the others; the change log records
   it.
 
-Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/protocols/smtp/src/hooks.ts).
+Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/kernel/haraka/src/smtp/hooks.ts).
 
 `config/subject_filter.ini`:
 

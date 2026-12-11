@@ -1,8 +1,14 @@
-import { assertLineSafe, type EnhancedStatus, type EsmtpParams, type Reply } from 'haraka/core'
-import type { EngineAction, TransportEvent } from 'haraka/wire'
 import type { SmtpClientEngine, SmtpClientEvent, SmtpClientInput, SmtpClientOptions } from './client.ts'
 import type { SmtpCommand } from './commands.ts'
 import type { PeerCapabilities } from './extensions.ts'
+import {
+  assertLineSafe,
+  type EngineAction,
+  type EnhancedStatus,
+  type EsmtpParams,
+  type Reply,
+  type TransportEvent,
+} from './protocol.ts'
 
 type Action = EngineAction<SmtpClientEvent>
 type Expect = SmtpCommand['verb'] | 'GREETING' | 'DATA-END' | 'AUTH-STEP'

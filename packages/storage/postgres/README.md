@@ -4,7 +4,7 @@ The PostgreSQL and YugabyteDB drivers of haraka and haraka-suite, in one package
 config selects Postgres. haraka and haraka-suite load it when `queue.ini store = postgres`, `store.ini` selects Postgres,
 `outbound.ini [shaping] backend = postgres`, `suppression.ini store = postgres` or `auth.ini [directory] backend =
 postgres`; without it installed, such a config fails at start with `install @haraka/postgres`. Install it next to haraka
-or haraka-suite (`npm install -g haraka @haraka/postgres`): it uses their installed copy (a peer dependency).
+or haraka-suite (`npm install -g haraka @haraka/postgres`): it uses their installed copy (optional peers: it installs neither).
 
 ## Queue store (`src/queue`)
 

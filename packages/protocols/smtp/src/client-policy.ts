@@ -1,6 +1,6 @@
-import type { EsmtpParams, RecipientDsn, TlsInfo } from 'haraka/core'
 import { encodeXtext } from './dsn.ts'
 import type { PeerCapabilities } from './extensions.ts'
+import type { EsmtpParams, RecipientDsn, TlsInfo } from './protocol.ts'
 
 /** The fields of `haraka/queue`'s `TlsPolicy` the client acts on (structural, so smtp does not depend on queue). */
 export interface ClientTlsPolicy {

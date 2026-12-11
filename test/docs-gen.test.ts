@@ -231,7 +231,7 @@ test("reads a plugin's line in its module's README section, else in the whole RE
 test('the plugin directory: every built-in plugin with its package, and the scope of each package', async () => {
   const { plugins, packages } = await directory()
   const byName = new Map(plugins.map((p) => [p.name, p]))
-  assert.equal(byName.get('spf')?.package, '@haraka/mailauth')
+  assert.equal(byName.get('spf')?.package, 'haraka')
   assert.equal(byName.get('tls')?.package, 'haraka')
   assert.equal(byName.get('imip')?.scope, 'suite')
   const scopes = new Map(packages.map((p) => [p.name, p.scope]))

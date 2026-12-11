@@ -12,7 +12,7 @@ describe('POP3 and sharing', () => {
     s = await startSharingServer(
       {},
       {
-        services: ['@haraka/pop3'],
+        services: ['pop3'],
         config: {
           pop3: { main: { login_requires_tls: false }, listener: { pop3: '127.0.0.1:0', pop3s: '127.0.0.1:0' } },
         },

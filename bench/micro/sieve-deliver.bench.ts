@@ -1,7 +1,7 @@
 import type { AccountId } from 'haraka/core'
 import { createDeliverService } from 'haraka-suite/deliver'
 import { messageIndexer } from '@haraka/message-index'
-import { createSieveRunner, metadataScriptStore } from '@haraka/sieve'
+import { createSieveRunner, metadataScriptStore } from '#suite/sieve/index'
 import {
   createInProcessNotifier,
   createMemoryBlobStore,

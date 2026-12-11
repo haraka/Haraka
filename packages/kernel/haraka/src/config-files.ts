@@ -51,8 +51,8 @@ const SUITE = 'packages/kernel/suite/src'
 const main = (...keys: string[]): KeyPattern[] => keys.map((key) => ['main', key])
 const anyKey = (...sections: string[]): KeyPattern[] => sections.map((section) => [section, '<key>'])
 const MAILAUTH_SHAPES: readonly ShapeRef[] = [
-  { module: '@haraka/mailauth', name: 'authConfigShape' },
-  { module: '@haraka/mailauth', name: 'skipShape', at: 'skip' },
+  { module: 'haraka/mailauth', name: 'authConfigShape' },
+  { module: 'haraka/mailauth', name: 'skipShape', at: 'skip' },
 ]
 /** A v3 npm plugin's own keys in the file of the native check that runs when that plugin is not installed. */
 const v3Plugin = (name: string, keys: readonly KeyPattern[], instead: string): V3Setting => ({
@@ -325,7 +325,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   },
   {
     file: 'dkim_sign.ini',
-    services: ['outbound', '@haraka/onboard/dkim', 'deliver'],
+    services: ['outbound', 'dkim-keys', 'deliver'],
     shapes: [{ module: 'haraka/outbound', name: 'dkimSignConfigShape' }],
   },
   {
@@ -342,7 +342,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   },
   {
     file: 'store.ini',
-    services: ['store', '@haraka/dav', '@haraka/jmap'],
+    services: ['store', 'dav', 'jmap'],
     shapes: [
       { module: 'haraka-suite/config', name: 'storeShape' },
       { module: 'haraka-suite/store', name: 'storeConfigShape' },
@@ -382,65 +382,65 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   },
   {
     file: 'imap.ini',
-    services: ['@haraka/imap', 'deliver'],
+    services: ['imap', 'deliver'],
     shapes: [{ module: 'haraka-suite/config', name: 'imapConfigShape' }],
   },
   {
     file: 'pop3.ini',
-    services: ['@haraka/pop3'],
+    services: ['pop3'],
     shapes: [{ module: 'haraka-suite/config', name: 'pop3ConfigShape' }],
   },
   {
     file: 'jmap.ini',
-    services: ['@haraka/jmap'],
+    services: ['jmap'],
     shapes: [{ module: 'haraka-suite/config', name: 'jmapConfigShape' }],
   },
   {
     file: 'managesieve.ini',
-    services: ['@haraka/managesieve'],
+    services: ['managesieve'],
     shapes: [{ module: 'haraka-suite/config', name: 'managesieveConfigShape' }],
   },
-  { file: 'mcp.ini', services: ['@haraka/mcp'], shapes: [{ module: 'haraka-suite/config', name: 'mcpConfigShape' }] },
+  { file: 'mcp.ini', services: ['mcp'], shapes: [{ module: 'haraka-suite/config', name: 'mcpConfigShape' }] },
   {
     file: 'dav.ini',
-    services: ['@haraka/dav', 'store'],
+    services: ['dav', 'store'],
     shapes: [{ module: 'haraka-suite/config', name: 'davConfigShape' }],
   },
   {
     file: 'auth.ini',
-    services: ['@haraka/auth', '@haraka/onboard'],
+    services: ['auth', 'onboard'],
     shapes: [{ module: 'haraka-suite/auth', name: 'authConfigShape' }],
     other: [
       {
         source: HARAKA,
         about:
-          '`[main] plaintext_without_tls`, also without `@haraka/auth`: every SMTP auth plugin (native and v3) offers and accepts AUTH before STARTTLS.',
+          '`[main] plaintext_without_tls`, also without the `auth` service: every SMTP auth plugin (native and v3) offers and accepts AUTH before STARTTLS.',
         keys: main('plaintext_without_tls'),
       },
     ],
   },
-  { file: 'ban.ini', services: ['@haraka/auth'], shapes: [{ module: 'haraka/ban', name: 'banConfigShape' }] },
+  { file: 'ban.ini', services: ['auth'], shapes: [{ module: 'haraka/ban', name: 'banConfigShape' }] },
   {
     file: 'admin.ini',
-    services: ['@haraka/admin-ui'],
+    services: ['admin-ui'],
     shapes: [{ module: 'haraka-suite/config', name: 'adminConfigShape' }],
   },
   {
     file: 'webmail.ini',
-    services: ['@haraka/webmail'],
+    services: ['webmail'],
     shapes: [{ module: 'haraka-suite/config', name: 'webmailConfigShape' }],
   },
   {
     file: 'autoconfig.ini',
-    services: ['@haraka/autoconfig'],
+    services: ['autoconfig'],
     shapes: [{ module: 'haraka-suite/config', name: 'autoconfigConfigShape' }],
   },
   {
     file: 'onboard.ini',
-    services: ['@haraka/onboard', '@haraka/onboard/dkim'],
+    services: ['onboard', 'dkim-keys'],
     shapes: [{ module: 'haraka-suite/config', name: 'onboardConfigShape' }],
   },
-  { file: 'otel.ini', services: ['@haraka/otel'], shapes: [{ module: '@haraka/otel', name: 'otelConfigShape' }] },
+  { file: 'otel.ini', services: ['otel'], shapes: [{ module: '@haraka/otel', name: 'otelConfigShape' }] },
   {
     file: 'suppression.ini',
     services: ['suppression'],
@@ -466,7 +466,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'arc.ini',
     services: ['deliver'],
-    shapes: [...MAILAUTH_SHAPES, { module: '@haraka/mailauth', name: 'arcSealShape', at: 'seal' }],
+    shapes: [...MAILAUTH_SHAPES, { module: 'haraka/mailauth', name: 'arcSealShape', at: 'seal' }],
     v3: [
       v3Plugin(
         'arc',
@@ -499,11 +499,11 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'auth_results.ini',
     shapes: [
-      { module: '@haraka/mailauth', name: 'authResultsConfigShape' },
-      { module: '@haraka/mailauth', name: 'skipShape', at: 'skip' },
+      { module: 'haraka/mailauth', name: 'authResultsConfigShape' },
+      { module: 'haraka/mailauth', name: 'skipShape', at: 'skip' },
     ],
   },
-  { file: 'junk.ini', shapes: [{ module: '@haraka/mailauth', name: 'junkConfigShape' }] },
+  { file: 'junk.ini', shapes: [{ module: 'haraka/mailauth', name: 'junkConfigShape' }] },
   {
     file: 'rspamd.ini',
     shapes: [{ module: 'haraka/rspamd', name: 'rspamdConfigShape' }],

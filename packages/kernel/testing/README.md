@@ -38,8 +38,8 @@ The `@haraka/test-fixtures` 2 API (its responders and `Connection.fail()`), and 
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `haraka/v3`, `haraka/wire`, `@haraka/email-address`, `@haraka/constants`, `@haraka/results`,
-  `ipaddr.js`.
+- Depends on: `@haraka/email-address`, `@haraka/constants`, `@haraka/results`, `ipaddr.js`; `haraka` as a peer (its
+  `haraka/core`, `haraka/v3`, `haraka/wire`), which npm installs beside it.
 - Used by (tests only): `deliver`, `legacy`, `mailauth`, `outbound`, `rspamd`; `v3-test-fixtures` re-exports the
   fixtures.
 

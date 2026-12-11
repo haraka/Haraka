@@ -1,7 +1,9 @@
 import type { CoreHooks } from '#core'
-import type { MimeBody, MimeNeeds } from '@haraka/message-index'
+import type { MimeBody, MimeNeeds } from './smtp/hooks.ts'
 import type { OutboundHooks } from '#queue'
-import type { SmtpHooks, SmtpNeeds } from '@haraka/smtp'
+import type { SmtpHooks, SmtpNeeds } from './smtp/hooks.ts'
+
+export type * from './smtp/hooks.ts'
 
 /**
  * Every hook the MTA fires, composed explicitly (decisions-needed #2). A name two maps define differently is a

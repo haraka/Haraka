@@ -17,18 +17,17 @@
     "node": ">=24.22"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./protocol": "./src/protocol.ts"
   },
   "scripts": {
     "prepack": "node ../../../tools/prepack.ts",
     "postpack": "node ../../../tools/prepack.ts",
     "postpublish": "node ../../../tools/prepack.ts"
   },
-  "dependencies": {
-    "haraka": "*"
-  },
   "devDependencies": {
-    "@haraka/testing": "*"
+    "@haraka/testing": "*",
+    "haraka": "*"
   },
   "files": [
     "dist"

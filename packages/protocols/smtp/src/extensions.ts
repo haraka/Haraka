@@ -1,5 +1,5 @@
-import type { Session } from 'haraka/core'
 import type { SmtpCommand } from './commands.ts'
+import type { TlsInfo } from './protocol.ts'
 
 export type ExtensionName =
   | 'STARTTLS'
@@ -24,6 +24,12 @@ export interface SmtpLimits {
   readonly RCPTDOMAINMAX?: number
 }
 
+/** What an extension sees of the session when it decides its EHLO line. */
+export interface AdvertiseSession {
+  readonly tls: TlsInfo | null
+  readonly remote: { readonly ip: string }
+}
+
 export interface ParamRule {
   /** Upper-case ESMTP keyword, e.g. `SIZE`, `BODY`, `RET`, `ENVID`, `NOTIFY`, `ORCPT`, `REQUIRETLS`, `SMTPUTF8`. */
   readonly name: string
@@ -39,7 +45,7 @@ export interface ParamRule {
 export interface SmtpExtension {
   readonly name: ExtensionName | (string & {})
   /** The EHLO line after the keyword (`SIZE 26214400` → `'26214400'`), `''` for none, null to not advertise now. */
-  advertise(session: Session): string | null
+  advertise(session: AdvertiseSession): string | null
   readonly params?: readonly ParamRule[]
   readonly commands?: readonly SmtpCommand['verb'][]
   /** Server engines also learn modes from extensions: CHUNKING enables BDAT framing, PIPELINING relaxes sync checks. */

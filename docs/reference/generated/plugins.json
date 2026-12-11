@@ -18,8 +18,9 @@
     },
     {
       "name": "spf",
-      "package": "@haraka/mailauth",
-      "path": "plugins/mailauth",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
+      "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
       "description": "SPF on MAIL FROM, or on HELO for the null sender",
       "kind": "native",
       "type": "check",
@@ -33,8 +34,9 @@
     },
     {
       "name": "dkim",
-      "package": "@haraka/mailauth",
-      "path": "plugins/mailauth",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
+      "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
       "description": "verifies every signature (RSA, Ed25519)",
       "kind": "native",
       "type": "check",
@@ -48,8 +50,9 @@
     },
     {
       "name": "arc",
-      "package": "@haraka/mailauth",
-      "path": "plugins/mailauth",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
+      "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
       "description": "ARC chain verification of arriving mail",
       "kind": "native",
       "type": "check",
@@ -63,8 +66,9 @@
     },
     {
       "name": "dmarc",
-      "package": "@haraka/mailauth",
-      "path": "plugins/mailauth",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
+      "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
       "description": "RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains)",
       "kind": "native",
       "type": "check",
@@ -95,8 +99,9 @@
     },
     {
       "name": "auth_results",
-      "package": "@haraka/mailauth",
-      "path": "plugins/mailauth",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
+      "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
       "description": "writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id",
       "kind": "native",
       "type": "policy",
@@ -110,8 +115,9 @@
     },
     {
       "name": "junk",
-      "package": "@haraka/mailauth",
-      "path": "plugins/mailauth",
+      "package": "haraka",
+      "path": "packages/kernel/haraka",
+      "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
       "description": "rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`)",
       "kind": "native",
       "type": "policy",
@@ -506,7 +512,7 @@
       "name": "@haraka/otel",
       "path": "packages/observability/otel",
       "description": "OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP",
-      "scope": "suite"
+      "scope": "library"
     },
     {
       "name": "@haraka/sieve",
@@ -531,12 +537,6 @@
       "path": "packages/storage/postgres",
       "description": "PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory",
       "scope": "library"
-    },
-    {
-      "name": "@haraka/mailauth",
-      "path": "plugins/mailauth",
-      "description": "Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing",
-      "scope": "mta"
     }
   ]
 }
