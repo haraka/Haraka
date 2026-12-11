@@ -229,7 +229,7 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(await c.send('NOOP'), '250 2.0.0 OK')
     assert.equal(await c.send('VRFY x'), '451 4.3.0 Temporary failure, try again later')
     assert.match(await c.send('HELO odd.verdict'), /^250 /)
-    assert.equal(await c.send('XSILENT'), '500 Unrecognized command')
+    assert.equal(await c.send('XSILENT'), '500 5.5.1 Unrecognized command')
     assert.equal(await c.send('XCB'), '250-multi\n250 line')
     const ehlo2 = await c.send('EHLO client.test')
     assert.match(ehlo2, /^250-/)

@@ -98,7 +98,7 @@ describe('conformance/smtp: mini server', () => {
     let text = ''
     idle.on('data', (d: Buffer) => (text += d))
     await new Promise((r) => idle.once('close', r))
-    assert.match(text, /^220 .*\r\n421 Timeout/)
+    assert.match(text, /^220 .*\r\n421 4.4.2 Timeout/)
     await lmtp.drain(100)
   })
 

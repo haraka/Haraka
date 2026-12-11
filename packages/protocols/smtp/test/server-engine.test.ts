@@ -36,9 +36,38 @@ describe('server engine: session', () => {
     assert.deepEqual(h.actions, [{ type: 'resume-reading' }])
   })
 
-  it('drops enhanced codes after HELO', () => {
-    const h = new Harness().push('HELO c\r\n', 'MAIL FROM:<a@b>\r\n')
-    assert.deepEqual(lines(h), ['250 test.local Hello', '250 Sender OK'])
+  // RFC 2034 §4: a server supporting the extension codes its replies whether or not the client used EHLO
+  it('keeps enhanced codes after HELO, except on the HELO reply and 3xx', () => {
+    const h = new Harness().push('HELO c\r\n', 'MAIL FROM:<a@b>\r\n', 'RCPT TO:<x@y>\r\n', 'DATA\r\n', '.\r\n')
+    assert.deepEqual(lines(h), [
+      '250 test.local Hello',
+      '250 2.1.0 Sender OK',
+      '250 2.1.5 Recipient OK',
+      '354 go ahead',
+      '250 2.0.0 Message queued',
+    ])
+  })
+
+  it('codes replies before any HELO, but not a refused HELO/EHLO', () => {
+    const h = new Harness().push('NOOP\r\n', 'MAIL FROM:<a@b>\r\n', 'EHLO\r\n', 'HELO .local\r\n')
+    assert.deepEqual(lines(h).slice(0, 2), ['250 2.0.0 OK', '503 5.5.1 Use EHLO/HELO before MAIL'])
+    assert.doesNotMatch(lines(h).slice(2).join('\n'), / \d\.\d+\.\d+ /)
+    assert.deepEqual(h.codes.slice(2), [501, 501])
+  })
+
+  it('never codes a 3xx reply', () => {
+    const h = new Harness({}, (ev, x) =>
+      ev.type === 'command' && ev.command.verb === 'DATA'
+        ? { type: 'reply', reply: r(354, 'go ahead', '2.0.0') }
+        : acceptAll(ev, x),
+    )
+    h.push('EHLO c\r\n', 'MAIL FROM:<a@b>\r\n', 'RCPT TO:<x@y>\r\n', 'DATA\r\n')
+    assert.equal(lines(h).at(-1), '354 go ahead')
+  })
+
+  it('keeps enhanced codes before and after LHLO, except on the LHLO reply', () => {
+    const h = new Harness({ mode: 'lmtp' }).push('NOOP\r\n', 'LHLO c\r\n')
+    assert.deepEqual(lines(h).slice(0, 2), ['250 2.0.0 OK', '250-test.local Hello'])
   })
 
   it('runs a whole transaction and hands over the body dot-unstuffed', () => {
@@ -323,7 +352,7 @@ describe('server engine: line rules', () => {
 
   it('answers a TLS ClientHello on a plaintext port and closes', () => {
     const h = new Harness().push(Buffer.from([0x16, 0x03, 0x01, 0x02, 0x00, 0x01]))
-    assert.equal(h.out, '501 SSL attempted over a non-SSL socket\r\n')
+    assert.equal(h.out, '501 5.5.2 SSL attempted over a non-SSL socket\r\n')
     assert.equal(h.closed, true)
     const notTls = new Harness().push(Buffer.from([0x16, 0x03, 0x09, 0x0d, 0x0a]))
     assert.equal(notTls.closed, false)
@@ -746,6 +775,12 @@ describe('server engine: options', () => {
     h.push('MAIL FROM:<a@b> FOO=1\r\n')
     assert.deepEqual(h.codes, [250, 555])
     assert.match(h.out, /555 Unsupported/, 'no enhanced code when not advertised')
+  })
+
+  it('sends no enhanced codes after HELO or before any HELO when the server lacks the extension', () => {
+    const h = new Harness({ extensions: createExtensionRegistry([pipelining]) })
+    h.push('NOOP\r\n', 'HELO c\r\n', 'MAIL FROM:<a@b>\r\n')
+    assert.deepEqual(lines(h), ['250 OK', '250 test.local Hello', '250 Sender OK'])
   })
 
   it('reindexes param rules on extensions-changed and skips duplicate param names', () => {

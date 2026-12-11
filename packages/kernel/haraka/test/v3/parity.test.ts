@@ -391,7 +391,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     try {
       const c = await Client.connect(s.port)
       await c.read()
-      assert.equal(await c.send('XFROB'), '521 limit stand-in')
+      assert.equal(await c.send('XFROB'), '521 5.5.1 limit stand-in')
       c.close()
     } finally {
       await s.stop()
