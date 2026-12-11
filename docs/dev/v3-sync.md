@@ -42,7 +42,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3678](https://github.com/haraka/Haraka/pull/3678) | in v4 | plugin-bundled/src/smtp-forward.ts; v3-to-v4.md |
 | [#3679](https://github.com/haraka/Haraka/pull/3679) | in v4 | plugin-bundled/src/auth-proxy.ts; test/auth-proxy.test.ts |
 | [#3680](https://github.com/haraka/Haraka/pull/3680) | release |  |
-| [#3682](https://github.com/haraka/Haraka/pull/3682) | in v4 | smtp/test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
+| [#3682](https://github.com/haraka/Haraka/pull/3682) | ported | smtp/src/server-engine.ts #scan; test/v3-ported.test.ts |
 | [#3683](https://github.com/haraka/Haraka/pull/3683) | in v4 | kernel/haraka/test/legacy-outbound.test.ts |
 | [#3684](https://github.com/haraka/Haraka/pull/3684) | in v4 | kernel/haraka/src/legacy/outbound.ts |
 | [#3685](https://github.com/haraka/Haraka/pull/3685) | in v4 | kernel/haraka/test/legacy-outbound.test.ts |
@@ -93,7 +93,7 @@ test runs the advisory's attack and its name starts with the GHSA id; test paths
 | GHSA-9vp7-mw5c-4g2q | tested | kernel/haraka/test/smtp.test.ts: MAIL FROM needs a domain; `RCPT TO:<postmaster>` does not |
 | GHSA-h88r-r3rg-mvvr | tested | plugin-bundled/test/smtp-proxy.test.ts: releases the downstream connection when the transaction resets without RSET |
 | GHSA-pp46-jj2r-3rqf | tested | outbound/test/transport.test.ts: delivers to recipients accepted with 251 or 252 |
-| GHSA-g5rr-3jv6-cjvv | tested | test/security/advisories.test.ts: a DATA line `.<CR><CR><LF>` neither ends DATA nor reaches the next hop |
+| GHSA-g5rr-3jv6-cjvv | tested | test/security/advisories.test.ts: a DATA line `.<CR><CR><LF>` ends DATA, as at the next hop, and what follows is refused |
 | GHSA-jf33-q6fh-xr2g | tested (native port; the v3 copy is not shipped) | plugin-bundled/test/vpopmaild.test.ts: never writes a credential with a control character or a space in the login to vpopmaild |
 | GHSA-5qcg-jg6h-833g | tested | test/security/advisories.test.ts: a client that pipelines RSET and never reads stops being read; smtp/test/wire.test.ts: stops reading pipelined commands at the read high-water mark … |
 | GHSA-gv98-v566-q8jf | tested | outbound/test/transport.test.ts: an MX whose only AAAA maps a loopback IPv4 is this host |

@@ -762,14 +762,17 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
       if (this.#lineStart) {
         if (pos >= len) break
         if (b[pos] === DOT && !this.#noDot) {
-          if (pos + 1 >= len || (b[pos + 1] === CR && pos + 2 >= len)) {
+          // a CR run before LF is one line end, so .<CR><CR><LF> ends DATA too; the line limit bounds the carry
+          let end = pos + 1
+          while (end < len && b[end] === CR && end - pos <= maxContent) end++
+          if (end >= len) {
             this.#emit(b.subarray(seg, pos))
             this.#carry = Buffer.from(b.subarray(pos))
             return -1
           }
-          if (b[pos + 1] === CR && b[pos + 2] === LF) {
+          if (b[end] === LF && end > pos + 1) {
             this.#emit(b.subarray(seg, pos))
-            return pos + 3
+            return end + 1
           }
           // RFC 5321 §4.5.2: a line-start dot followed by more text loses the dot; one followed by a bare CR or LF
           // is a line of its own. §4.5.3.1.6: the line limit does not count the removed dot.
@@ -811,14 +814,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         continue
       }
       if (bare >= 0) {
-        if (!normalise) {
-          this.#write(reply(451, '4.5.0', 'Bare line-feed; see https://haraka.github.io/barelf/'))
-          this.#protocolError('bare-line-ending')
-          this.#close()
-          return -1
-        }
-        // a run of CRs before LF is one line end (sSMTP with PHP 8 doubles the CR); the run counts against the line
-        // limit, which also bounds the carry
+        // a run of CRs before LF is one line end, as in v3 (sSMTP with PHP 8 doubles the CR); the run counts against
+        // the line limit, which also bounds the carry
         if (b[bare] === CR) {
           let run = bare + 1
           while (run < len && b[run] === CR) run++
@@ -836,6 +833,12 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
             this.#lineLen = 0
             continue
           }
+        }
+        if (!normalise) {
+          this.#write(reply(451, '4.5.0', 'Bare line-feed; see https://haraka.github.io/barelf/'))
+          this.#protocolError('bare-line-ending')
+          this.#close()
+          return -1
         }
         this.#emit(b.subarray(seg, bare))
         this.#emit(CRLF)

@@ -135,16 +135,18 @@ describe('SMTP smuggling into the next hop', () => {
     }
   })
 
-  it('GHSA-g5rr-3jv6-cjvv: a DATA line .<CR><CR><LF> neither ends DATA nor reaches the next hop', async () => {
+  it('GHSA-g5rr-3jv6-cjvv: a DATA line .<CR><CR><LF> ends DATA, as at the next hop, and what follows is refused', async () => {
     const { server, backend, port } = await forwarding()
     try {
       const c = await openData(port)
       assert.match(await c.send('DATA'), /^354 /)
       c.write(`From: <x@attacker.test>\r\nSubject: outer\r\n\r\nouter body\r\n.\r\r\n${smuggled}.\r\n`)
-      assert.match(await c.read(), /^451 /)
-      await c.closed
-      assert.deepEqual(mails(backend.commands), [])
-      assert.deepEqual(backend.messages, [])
+      assert.match(await c.read(), /^250 /)
+      assert.match(await c.read(), /^503 /)
+      c.close()
+      assert.deepEqual(mails(backend.commands), ['MAIL FROM:<x@attacker.test>'])
+      assert.equal(backend.messages.length, 1)
+      assert.doesNotMatch(backend.messages[0] as string, /smuggled|evil/)
     } finally {
       await server.close()
     }

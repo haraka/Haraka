@@ -38,22 +38,36 @@ describe('v3 test/connection.js: bare line-feed inside DATA (#3616)', () => {
   })
 })
 
-// v3 #3682 ends DATA at .<CR><CR><LF> (as Postfix does) and repairs doubled CRs. v4 ends DATA only at CRLF.CRLF: as a
-// receiver it must not end DATA where a CRLF-only relay before it saw content, and its relays dot-stuff on the wire.
+// v3 #3682: a CR run before LF is one line end (sSMTP with PHP 8 mail() writes CR CR LF), so .<CR><CR><LF> ends DATA,
+// as at Postfix, which strips every CR before LF. A relay before this one sees that dot at a line start and stuffs it.
 describe('v3 test/connection.js: bare CR or LF inside DATA (#3682)', () => {
-  it('refuses .<CR><CR><LF>: no end of DATA, the smuggled MAIL FROM never runs', () => {
-    const h = inData().push('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n')
-    assert.equal(h.ended, 0)
-    assert.deepEqual(h.codes, [451])
-    assert.equal(h.closed, true)
-    assert.deepEqual(h.commands, [])
-  })
+  for (const bareLineEndings of ['reject', 'normalise'] as const) {
+    it(`ends DATA at .<CR><CR><LF>, as Postfix does (${bareLineEndings})`, () => {
+      const h = inData({ bareLineEndings }).push('body\r\n.\r\r\nMAIL FROM:<forged@example.com>\r\n')
+      assert.equal(h.ended, 1)
+      assert.equal(h.body, 'body\r\n', 'the dot line is not stored as content')
+      assert.deepEqual(h.codes, [250, 503])
+      assert.deepEqual(h.commands, [], 'the smuggled MAIL FROM never runs')
+    })
 
-  it('refuses doubled CRs before LF (v3 collapses them)', () => {
-    assert.deepEqual(inData().push('one\r\r\n\r\r\r\ntwo\r\n.\r\n').codes, [451])
-  })
+    it(`collapses doubled CRs before LF to CRLF (${bareLineEndings})`, () => {
+      const h = inData({ bareLineEndings }).push('one\r\r\n\r\r\r\ntwo\r\r\n.\r\n')
+      assert.equal(h.ended, 1)
+      assert.equal(h.body, 'one\r\n\r\ntwo\r\n')
+      assert.deepEqual(h.codes, [250])
+    })
 
-  for (const input of ['body\r.\r\n', 'a\rb\r\n', '.\r.\r\n']) {
+    it(`collapses a CR run split across reads (${bareLineEndings})`, () => {
+      const h = inData({ bareLineEndings })
+      for (const chunk of ['one\r\r', '\r', '\r\ntwo\r', '\r', '\nthree\r\n.\r', '\r', '\nMAIL FROM:<f@x>\r\n'])
+        h.push(chunk)
+      assert.equal(h.ended, 1)
+      assert.equal(h.body, 'one\r\ntwo\r\nthree\r\n')
+      assert.deepEqual(h.commands, [])
+    })
+  }
+
+  for (const input of ['body\r.\r\n', 'a\rb\r\n', '.\r.\r\n', 'a\r\r\rb\r\n']) {
     it(`drops the connection on a bare CR: ${JSON.stringify(input)}`, () => {
       const h = inData().push(`${input}MAIL FROM:<forged@example.com>\r\n`)
       assert.equal(h.ended, 0)
@@ -63,25 +77,19 @@ describe('v3 test/connection.js: bare CR or LF inside DATA (#3682)', () => {
     })
   }
 
+  it('refuses a CR run past the line limit, which bounds what is held for the LF', () => {
+    const h = inData({ maxDataLine: 8 })
+    for (const chunk of [`ab${'\r'.repeat(3)}`, '\r'.repeat(3), '\nc\r\n.\r\n']) h.push(chunk)
+    assert.deepEqual(h.codes, [451])
+    assert.equal(h.ended, 0)
+    assert.equal(h.closed, true)
+  })
+
   it('normalise keeps the dot of .<CR> as content, like .<LF>', () => {
-    const h = inData({ bareLineEndings: 'normalise' }).push('a\r\n.\r\r\nMAIL FROM:<f@x>\r\n.\rx\r\n.\r\n')
+    const h = inData({ bareLineEndings: 'normalise' }).push('a\r\n.\rMAIL FROM:<f@x>\r\n.\r\n')
     assert.equal(h.ended, 1)
-    assert.equal(h.body, 'a\r\n.\r\nMAIL FROM:<f@x>\r\n.\r\nx\r\n')
+    assert.equal(h.body, 'a\r\n.\r\nMAIL FROM:<f@x>\r\n')
     assert.deepEqual(h.commands, [])
-  })
-
-  // sSMTP with PHP 8 mail() writes CR CR LF
-  it('normalise collapses a run of CRs before LF into one line end', () => {
-    const h = inData({ bareLineEndings: 'normalise' }).push('one\r\r\n\r\r\r\ntwo\r\r\n.\r\n')
-    assert.equal(h.ended, 1)
-    assert.equal(h.body, 'one\r\n\r\ntwo\r\n')
-  })
-
-  it('normalise collapses a CR run split across reads', () => {
-    const h = inData({ bareLineEndings: 'normalise' })
-    for (const chunk of ['one\r\r', '\r', '\r\ntwo\r', '\r', '\nthree\r\r', 'x\r\n.\r\n']) h.push(chunk)
-    assert.equal(h.ended, 1)
-    assert.equal(h.body, 'one\r\ntwo\r\nthree\r\n\r\nx\r\n')
   })
 
   it('normalise counts a CR run against the line limit: bare CRs end lines until the rest fits', () => {
@@ -126,7 +134,11 @@ describe('v3 test/connection.js: an invalid HELO/EHLO name (#3717, #3724)', () =
       }
     }
     const latin1 = helloEvent(new Harness({ acceptInvalidHello: true }).push('EHLO drucker-büro\r\n'))
-    assert.deepEqual(latin1?.type === 'command' && latin1.command, { verb: 'EHLO', host: 'drucker-büro', invalid: true })
+    assert.deepEqual(latin1?.type === 'command' && latin1.command, {
+      verb: 'EHLO',
+      host: 'drucker-büro',
+      invalid: true,
+    })
     const ev = helloEvent(new Harness({ acceptInvalidHello: true }).push('EHLO client.test\r\n'))
     assert.deepEqual(ev?.type === 'command' && ev.command, { verb: 'EHLO', host: 'client.test' })
   })
