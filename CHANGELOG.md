@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(smtp): enhanced status codes after HELO
 - refactor!: config/services drops @haraka/ prefix
 - refactor!: @haraka/onboard/dkim is now dkim-keys
 - refactor!: @haraka/smtp needs nothing from haraka
