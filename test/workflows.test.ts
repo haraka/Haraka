@@ -29,7 +29,7 @@ test('every action is pinned by major version', () => {
   for (const name of fs.readdirSync(workflowsDir)) {
     for (const [jobName, job] of Object.entries<{ steps?: Step[] }>(workflow(name).jobs)) {
       for (const { uses } of job.steps ?? []) {
-        if (uses) assert.match(uses, /^[\w.-]+\/[\w.-]+@v\d+$/, `${name} ${jobName}: ${uses}`)
+        if (uses) assert.match(uses, /^[\w.-]+\/[\w.-]+(\/[\w.-]+)*@v\d+$/, `${name} ${jobName}: ${uses}`)
       }
     }
   }
