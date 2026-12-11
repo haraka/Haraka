@@ -429,11 +429,16 @@ describe('legacy header and message_stream views', () => {
 
   // GHSA-6f4j-gpc2-6p2g: v3's regex parse of RFC 2231 parameters was quadratic; the scan must stay linear
   it('decodes RFC 2231 parameters in linear time', () => {
+    // the fastest of three runs: a GC pause or a busy CI machine slows one run, a quadratic scan slows them all
     const timeFor = (value: string) => {
-      const view = new LegacyHeader(() => new Headers([{ name: 'Content-Disposition', raw: ` attachment; ${value}` }]))
-      const started = process.hrtime.bigint()
-      view.get_decoded('content-disposition')
-      return Number(process.hrtime.bigint() - started) / 1e6
+      let best = Infinity
+      for (let run = 0; run < 3; run++) {
+        const view = new LegacyHeader(() => new Headers([{ name: 'Content-Disposition', raw: ` attachment; ${value}` }]))
+        const started = process.hrtime.bigint()
+        view.get_decoded('content-disposition')
+        best = Math.min(best, Number(process.hrtime.bigint() - started) / 1e6)
+      }
+      return best
     }
     const builds = [
       (n: number) => `x*=y; ${'a'.repeat(n)}*`,
