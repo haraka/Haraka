@@ -4,6 +4,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(config): refuse a unix socket listen
+- feat(outbound): route relay is any get_mx answer
+- fix(log): write control characters as ?
+- fix(auth): constrain domain-less logins
+- feat(v3): load ES module plugin files
+- dep: @haraka/utils 3.0.2
+- test(crash): report why a crash child died
 - fix(outbound): retry cleartext only on STARTTLS fail
 - fix(outbound): refuse unusable client cert at start
 - chore: remove unreachable v3 tls plugin copy
