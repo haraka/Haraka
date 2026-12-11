@@ -30,6 +30,8 @@ Documentation is at [harakamail.com](https://harakamail.com): the [install guide
 from Haraka v3: [upgrading](https://harakamail.com/start/from-v3) and
 [every change from v3 to v4](https://harakamail.com/start/v3-to-v4).
 
+Questions and announcements: the [Haraka mailing list](https://harakamail.com/lists/haraka@harakamail.com/).
+
 ## Development
 
 One npm workspace: packages under `packages/<group>/`, plugins under `plugins/`
