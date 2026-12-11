@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(http): static site may frame its own pages
+- docs(deck): alpha.2, packages, v3 sync
 - feat(smtp): smtp.ini invalid_helo=accept on every port
 - fix(smtp): name bare CR or LF in the 451 reply
 - fix(config): name the v3 plugin that reads a file
