@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(smtp): keep header lines that are not fields
+- fix(legacy): append RFC 2231 params to decoded headers
+- fix(auth): plaintext_without_tls for every SMTP AUTH
 - fix(smtp): use the IP for invalid HELO on 587/465
 - fix(smtp): collapse CR runs before LF in DATA
 - fix(smtp): 451 a lone dot beside a bare CR/LF
