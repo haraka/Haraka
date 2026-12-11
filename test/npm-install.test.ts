@@ -359,6 +359,23 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.match((await sh(cwd, path.join(nested, 'dist', 'bin.js'), '--help')).out, /haraka quickstart/)
   })
 
+  it('pg comes only with @haraka/postgres, which haraka finds beside it and which uses that haraka', async () => {
+    const lib = (prefix: string) => path.join(work, prefix, 'lib', 'node_modules')
+    const pg = (prefix: string) => fs.globSync('**/node_modules/pg/package.json', { cwd: lib(prefix) })
+    assert.deepEqual(pg('mta'), [])
+    assert.deepEqual(pg('suite'), [])
+    const driver = packed.get('@haraka/postgres')?.tarball as string
+    assert.equal((await global('pg', haraka, driver)).code, 0)
+    assert.notDeepEqual(pg('pg'), [])
+    const resolves = [
+      "import { createRequire } from 'node:module'",
+      `const haraka = createRequire(${JSON.stringify(path.join(lib('pg'), 'haraka', 'dist', 'index.js'))})`,
+      "const driver = createRequire(haraka.resolve('@haraka/postgres'))",
+      "console.log(driver.resolve('haraka/core') === haraka.resolve('haraka/core'))",
+    ].join('\n')
+    assert.equal((await sh(work, process.execPath, '--input-type=module', '-e', resolves)).out, 'true\n')
+  })
+
   it('haraka and haraka-suite side by side, in either order: haraka runs the suite', async () => {
     for (const [prefix, order] of [
       ['both', [haraka, suite]],
