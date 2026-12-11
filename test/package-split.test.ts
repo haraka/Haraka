@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { builtinModules } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { workspaceDirs } from '../tools/lib/workspaces.ts'
+import { tmpDir, writeTree } from './support/tmp.ts'
 
 /**
  * The npm split (docs/plans/publishing.md): `haraka` is the MTA and reaches no package of the mailbox
@@ -83,6 +85,16 @@ export function importedPackages(source: string): string[] {
     .map((s) => (s.startsWith('@') ? s.split('/').slice(0, 2).join('/') : (s.split('/')[0] as string)))
 }
 
+/**
+ * The TypeScript files git tracks in the repo's packages, tests and tools, relative to `root`: a local build (dist/,
+ * ui-dist/) or an install (node_modules/) is no source.
+ */
+export function repoSources(root: string): string[] {
+  const dirs = ['packages', 'test', 'tools', 'bench', 'conformance', 'examples']
+  const tracked = execFileSync('git', ['ls-files', '-z', '--', ...dirs], { cwd: root, encoding: 'utf8' })
+  return tracked.split('\0').filter((f) => f.endsWith('.ts') || f.endsWith('.tsx'))
+}
+
 const sources = (dir: string): string[] =>
   fs.existsSync(dir)
     ? fs
@@ -138,11 +150,21 @@ describe('the haraka / haraka-suite split', () => {
     )
   })
 
-  it('a retired name is neither a workspace package nor imported; the package it moved into is published', () => {
-    const files = fs.globSync(['packages/**/*.{ts,tsx}', '{test,tools,bench,conformance,examples}/**/*.{ts,tsx}'], {
-      cwd: ROOT,
-      exclude: (f) => f.endsWith('node_modules') || f === 'v3' || f === 'work',
+  it('reads only the sources git tracks: a stale local build cannot fail the retired-name check', () => {
+    const root = tmpDir('package-split')
+    writeTree(root, {
+      'packages/kernel/a/src/index.ts': "import 'kept'\n",
+      'packages/kernel/a/dist/index.d.ts': "import 'stale'\n",
+      'packages/kernel/a/ui-dist/app.ts': "import 'stale'\n",
+      'tools/x.ts': '',
     })
+    execFileSync('git', ['init', '-q'], { cwd: root })
+    execFileSync('git', ['add', 'packages/kernel/a/src', 'tools'], { cwd: root })
+    assert.deepEqual(repoSources(root).sort(), ['packages/kernel/a/src/index.ts', 'tools/x.ts'])
+  })
+
+  it('a retired name is neither a workspace package nor imported; the package it moved into is published', () => {
+    const files = repoSources(ROOT)
     const names = retired()
     assert.ok(names.size > 0)
     const imported = files.flatMap((file) =>

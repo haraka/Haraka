@@ -466,14 +466,24 @@ describe('server engine: DATA', () => {
     assert.ok(h.errors.includes('bare-line-ending'))
   })
 
-  it('refuses .<LF>, a bare CR, and a bare LF at the very start', () => {
-    for (const input of ['a\r\n.\nQUIT\r\n', 'a\rb\r\n.\r\n', '\n.\r\n', 'a\r\n.\rx\r\n.\r\n']) {
-      const h = inData().push(input)
-      assert.deepEqual(h.codes, [451], JSON.stringify(input))
+  it('refuses .<LF>, a bare CR, and a bare LF at the very start, naming the character found', () => {
+    const lf = '451 4.5.0 Bare line-feed; see https://haraka.github.io/barelf/\r\n'
+    const cr = '451 4.5.0 Bare carriage-return; see https://haraka.github.io/barelf/\r\n'
+    for (const [input, out] of [
+      ['a\r\n.\nQUIT\r\n', lf],
+      ['a\rb\r\n.\r\n', cr],
+      ['\n.\r\n', lf],
+      ['a\r\n.\rx\r\n.\r\n', cr],
+    ]) {
+      const h = inData().push(input as string)
+      assert.equal(h.out, out, JSON.stringify(input))
       assert.equal(h.ended, 0)
+      assert.equal(h.closed, true)
     }
-    const split = inData().push('a\r', 'b\r\n.\r\n')
-    assert.deepEqual(split.codes, [451])
+    assert.equal(inData().push('a\r', 'b\r\n.\r\n').out, cr)
+    // normalised, the bare ending before a lone dot is still refused: it is the one that would end DATA downstream
+    assert.equal(inData({ bareLineEndings: 'normalise' }).push('a\n.\r\n').out, lf)
+    assert.equal(inData({ bareLineEndings: 'normalise' }).push('a\r.\r\n').out, cr)
   })
 
   it('normalises bare line endings to CRLF when asked, and still needs CRLF.CRLF to end', () => {

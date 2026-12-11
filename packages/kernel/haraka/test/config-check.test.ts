@@ -64,6 +64,26 @@ describe('unknown config keys', () => {
     )
   })
 
+  it('names the v3 plugin that reads a file a native plugin would check', async () => {
+    const v3Package = (name: string) => ({
+      [`node_modules/haraka-plugin-${name}/package.json`]: `{"name":"haraka-plugin-${name}","main":"index.js"}`,
+      [`node_modules/haraka-plugin-${name}/index.js`]: 'exports.hook_data_post = (next) => next()\n',
+    })
+    const dir = install({
+      'config/plugins': 'arc\nharaka-plugin-dkim\nlegacy_one\n',
+      ...v3Package('arc'),
+      ...v3Package('dkim'),
+      'config/arc.ini': '[main]\ndomain=example.com\n',
+      'config/dkim.ini': '[sign]\nenabled=true\n',
+    })
+    assert.deepEqual((await checkConfig(dir)).notes, [
+      'keys not checked (no schema): legacy_one.ini',
+      'keys not checked (read by v3 plugin arc): arc.ini',
+      'keys not checked (read by v3 plugin haraka-plugin-dkim): dkim.ini',
+      'not checked (no configured service or plugin reads them): pop3.ini',
+    ])
+  })
+
   it("leaves a v3 plugin's ini alone, and names unknown sections", async () => {
     const dir = install({ 'config/outbound.ini': '[retyr]\nmax_age=3\n' })
     assert.deepEqual((await checkConfig(dir)).problems, [

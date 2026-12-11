@@ -667,6 +667,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
           maxErrors: smtpCfg.main.max_errors,
           limits: smtpCfg.main.max_recipients > 0 ? { RCPTMAX: smtpCfg.main.max_recipients } : {},
           bareLineEndings: smtpCfg.main.bare_lf,
+          acceptInvalidHello: smtpCfg.main.invalid_helo === 'accept',
           earlyTalkerDelayMs: smtpCfg.main.early_talker_delay,
         },
         { open: () => void smtpDrivers++, close: () => void smtpDrivers-- },

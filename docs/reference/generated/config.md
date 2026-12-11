@@ -90,6 +90,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] host_list` | `list` | empty | v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. |
 | `[main] plugin_timeout` | `duration` | `30s` | Plugin phase deadline (v3 `plugin_timeout`). |
 | `[main] bare_lf` | `reject` \| `normalise` | `reject` | The protocol bare-LF rule (2026 smuggling defence): reject, or normalise to CRLF. |
+| `[main] invalid_helo` | `reject` \| `accept` | `reject` | A HELO/EHLO name that is no host name or address literal (copiers send `printer.123`): 501, or with `accept` the client's address literal stands in, as on ports 587 and 465 (v3 #3724). |
 | `[main] max_errors` | `int` | `10` | 5xx replies to the client before 421 and a close; 0 no limit. |
 | `[main] early_talker_delay` | `duration` | `0ms` | The greeting waits this long; a client that sends before it is logged as an early talker (`early=Y`). |
 | `[main] idle_timeout` | `duration` | `5m` | A session with no client input for this long is closed (421). |

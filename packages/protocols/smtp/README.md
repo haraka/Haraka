@@ -16,7 +16,7 @@ engine. Sockets come from `haraka/wire`.
   a MAIL parameter named for an offered keyword without a rule (a v3 plugin's own capability) is accepted.
 - DATA path: per-chunk dot-unstuffing, size limit (`message-too-large`), body passed on as subarrays of the input.
 - Smuggling defences: a bare CR in a command → 500, a command ending in a bare LF too unless `normalise`; in DATA a CR
-  run before LF is one line end (so `.<CR><CR><LF>` ends DATA, as in v3), other bare CR/LF `reject` (451 and close) or
+  run before LF is one line end (so `.<CR><CR><LF>` ends DATA, as in v3), other bare CR/LF `reject` (451 naming the character, and close) or
   `normalise` (to CRLF; the end marker must be a real CRLF.CRLF, and a line of only a dot beside a bare CR/LF gets 451
   and close); a NUL in DATA → 554 and close (BDAT may carry NUL); lines pipelined after end-of-DATA get 503 each (8192
   bytes closes); plaintext pipelined after STARTTLS is discarded; a TLS ClientHello on a plaintext port gets 501 and a

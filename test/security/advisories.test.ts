@@ -459,4 +459,52 @@ describe('Received field', () => {
       await server.close()
     }
   })
+
+  it('GHSA-7f3g-8c85-p3cr: smtp.ini invalid_helo=accept takes an invalid HELO name on port 25 too, as on 587', async () => {
+    // names copiers and printers send
+    const names = ['192.168.001.020', 'printer.123', '10.1.1', '.local', 'printer@office', 'drucker-büro']
+    for (const setting of ['', 'invalid_helo=reject\n', 'invalid_helo=accept\n']) {
+      const { server, port, log } = await serve(
+        {
+          'smtp.ini': `[main]\nnodes=0\n${setting}[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\nproxy=true\nproxy_trusted=127.0.0.1\n`,
+          plugins: 'fixed_rdns\nrcpt_to.in_host_list\nkeep_received\n',
+        },
+        {
+          'fixed_rdns.js': "exports.hook_lookup_rdns = function (next) { next(OK, 'rdns.test') }\n",
+          'keep_received.js':
+            'exports.hook_queue = function (next, connection) { globalThis.ghsaReceived = connection.transaction.header.get("Received"); globalThis.ghsaHelo = connection.results.get("helo"); next(OK) }\n',
+        },
+      )
+      try {
+        for (const name of [...names, 'evil)NOTE-INJECTED(x']) {
+          const c = await Client.connect(port)
+          c.write('PROXY TCP4 192.0.2.79 127.0.0.1 5555 25\r\n')
+          assert.match(await c.read(), /^220 /)
+          if (setting !== 'invalid_helo=accept\n') {
+            assert.match(await c.send(`HELO ${name}`), /^501 /, `${setting} ${name}`)
+            c.close()
+            continue
+          }
+          assert.match(await c.send(`HELO ${name}`), /^250 /, name)
+          assert.match(await c.send('MAIL FROM:<x@client.test>'), /^250 /)
+          assert.match(await c.send('RCPT TO:<bob@example.com>'), /^250 /)
+          assert.match(await c.send('DATA'), /^354 /)
+          c.write('Subject: scan\r\n\r\nbody\r\n.\r\n')
+          assert.match(await c.read(), /^250 /)
+          c.close()
+          const received = (globalThis as { ghsaReceived?: string }).ghsaReceived ?? ''
+          assert.ok(received.startsWith('from [192.0.2.79] (rdns.test '), received)
+          assert.doesNotMatch(received, /NOTE-INJECTED|drucker|printer/)
+          assert.deepEqual((globalThis as { ghsaHelo?: { fail: string[] } }).ghsaHelo?.fail, ['invalid_host'])
+          assert.ok(
+            (log as ReturnType<typeof recordSink>)
+              .text()
+              .includes(`ignoring invalid HELO name: ${JSON.stringify(name)}`),
+          )
+        }
+      } finally {
+        await server.close()
+      }
+    }
+  })
 })

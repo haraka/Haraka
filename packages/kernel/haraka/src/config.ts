@@ -37,6 +37,11 @@ export const smtpShape = {
     plugin_timeout: 'duration=30s',
     /** The protocol bare-LF rule (2026 smuggling defence): reject, or normalise to CRLF. */
     bare_lf: 'enum:reject|normalise=reject',
+    /**
+     * A HELO/EHLO name that is no host name or address literal (copiers send `printer.123`): 501, or with `accept` the
+     * client's address literal stands in, as on ports 587 and 465 (v3 #3724).
+     */
+    invalid_helo: 'enum:reject|accept=reject',
     /** 5xx replies to the client before 421 and a close; 0 no limit. */
     max_errors: 'int=10',
     /** The greeting waits this long; a client that sends before it is logged as an early talker (`early=Y`). */

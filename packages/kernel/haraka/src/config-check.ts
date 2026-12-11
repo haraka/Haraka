@@ -300,18 +300,33 @@ export async function invalidValues(
 
 const CONFIG_FILE = /\.(?:ini|json|ya?ml)$/
 
-/** The config files in `dir` no schema checks: their own, or because no configured service or plugin reads them. */
-export function unchecked(dir: string, read: ReadonlyMap<string, ReadFile>): string[] {
+/** The name a v3 plugin reads its config under: `haraka-plugin-dkim` and `queue/dkim` read `dkim.ini`. */
+function v3ConfigName(plugin: string): string {
+  const base = path.posix.basename(plugin)
+  return base.startsWith('haraka-plugin-') ? base.slice('haraka-plugin-'.length) : base
+}
+
+/**
+ * The config files in `dir` no schema checks: their own, because a v3 plugin (`v3Plugins`, config/plugins names)
+ * reads them in place of the native one, or because no configured service or plugin reads them.
+ */
+export function unchecked(dir: string, read: ReadonlyMap<string, ReadFile>, v3Plugins: readonly string[]): string[] {
   const shaped = new Set(CONFIG_FILES.filter((e) => e.shapes).map((e) => e.file))
   const present = fs
     .readdirSync(dir, { withFileTypes: true })
     .filter((f) => f.isFile() && CONFIG_FILE.test(f.name))
     .map((f) => f.name)
     .sort()
-  const unread = present.filter((f) => !read.has(f) && shaped.has(f))
+  const v3Reader = (file: string) => v3Plugins.find((p) => v3ConfigName(p) === file.slice(0, file.lastIndexOf('.')))
+  const notRead = present.filter((f) => !read.has(f) && shaped.has(f))
+  const unread = notRead.filter((f) => v3Reader(f) === undefined)
   const noSchema = present.filter((f) => (read.has(f) ? read.get(f)?.keys === null : !shaped.has(f)))
   return [
     ...(noSchema.length ? [`keys not checked (no schema): ${noSchema.join(', ')}`] : []),
+    ...notRead.flatMap((f) => {
+      const plugin = v3Reader(f)
+      return plugin === undefined ? [] : [`keys not checked (read by v3 plugin ${plugin}): ${f}`]
+    }),
     ...(unread.length ? [`not checked (no configured service or plugin reads them): ${unread.join(', ')}`] : []),
   ]
 }
