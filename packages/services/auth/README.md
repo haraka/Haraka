@@ -61,7 +61,7 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   (fetched with core's `publicFetch`: public addresses only; 64 KiB), RFC 9207 `iss`. Resources must be on this server's origin. Grants (connected applications) at
   `/api/v1/me/oauth/grants` (the user's) and `/api/v1/oauth/grants?principal=` (operators); `DELETE …/<id>` revokes.
 - `directoryBasic(directory, log)`: HTTP Basic through the `Authenticator` for services without `WebAuth`.
-- Creates the ban service (`@haraka/ban`) over the chosen KV store.
+- Creates the ban service (`haraka/ban`) over the chosen KV store.
 - Bootstrap: on first start with an empty directory, creates the `[bootstrap]` operator and imports an accounts file.
   Workers (`smtp.ini nodes > 0`) and cluster nodes starting together: the first to create a principal seeds it.
 - Directory CLI. `user del` asks the running server to delete the principal's store data first (the suite's
@@ -111,7 +111,7 @@ node packages/services/auth/src/cli.ts -c <config-dir> user role bob@example.com
 
 ## Configuration
 
-`auth.ini` (restart to apply changes), plus `ban.ini` (see `@haraka/ban`):
+`auth.ini` (restart to apply changes), plus `ban.ini` (see `haraka/ban`):
 
 | Section       | Keys (defaults)                                                                                                                                                                                                                                                                                    |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -134,7 +134,7 @@ draft-ietf-oauth-v2-1-13, RFC 7636 (PKCE), 8414, 8707, 9207, 7591, 7009, draft-i
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/ban`; `jose`, `ldapts`; `@haraka/postgres` when
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/ban`; `jose`, `ldapts`; `@haraka/postgres` when
   installed (`backend = postgres`).
 - Used by: `haraka`, `imap`, `pop3`, `managesieve`, `jmap`, `dav`, `deliver`, `sieve`, `outbound`, `plugin-bundled`,
   `autoconfig`, `onboard`, `bundle`; `admin-ui` tests run against it.

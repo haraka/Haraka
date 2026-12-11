@@ -31,7 +31,7 @@ interface QfileModule {
 
 /** v3's qfile.js when a checkout is at hand; else the same format, re-implemented. */
 export function loadQfile(
-  checkout = process.env.HARAKA_V3 ?? path.resolve(import.meta.dirname, '../../../../../../Haraka'),
+  checkout = process.env.HARAKA_V3 ?? path.resolve(import.meta.dirname, '../../../../../../../Haraka'),
 ): QfileModule {
   try {
     return createRequire(import.meta.url)(path.join(checkout, 'outbound', 'qfile.js')) as QfileModule

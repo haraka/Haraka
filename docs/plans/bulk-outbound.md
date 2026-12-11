@@ -56,9 +56,9 @@ File paths and types below are as read from that `main`.
 - **Million-message queue backend:** `@haraka/postgres` (`SKIP LOCKED` leases, bodies in `haraka/blob-fs` or
   `haraka/blob-s3`, zero in-RAM item map) and an optional single-node SQLite-indexed queue (`haraka/queue-sqlite`) so
   holding 1M+ deferred messages stays in tens of MB of RAM.
-- **Bulk HTTP injection & safe templating (`plugins/bulk-inject`):** scoped `POST /api/v1/inject` with batch recipient
+- **Bulk HTTP injection & safe templating (`packages/kernel/haraka/src/bulk-inject`):** scoped `POST /api/v1/inject` with batch recipient
   fan-out, idempotency keys, and safe non-eval template substitution.
-- **Event streaming, ARF FBLs & suppression (`plugins/bulk-events`):** durable local-WAL webhook/NDJSON/S3 event
+- **Event streaming, ARF FBLs & suppression (`packages/kernel/haraka/src/bulk-events`):** durable local-WAL webhook/NDJSON/S3 event
   shipper (through `haraka/core/public-net` SSRF guard), RFC 5965 ARF feedback-loop parser, and per-tenant suppression
   checks at SMTP RCPT and HTTP inject.
 
@@ -206,7 +206,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
 
 ## 6. Bulk HTTP injection, event streaming & FBLs
 
-### 6.1 `plugins/bulk-inject` — HTTP injection & safe templating
+### 6.1 `packages/kernel/haraka/src/bulk-inject` — HTTP injection & safe templating
 
 - Mounted at `/api/v1/inject` on the shared HTTP listener, authenticated by scoped API key or OAuth token (`mail:inject`
   scope, tenant-bound).
@@ -220,7 +220,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
   before enqueueing, runs `dkim_sign`, and enqueues one `QueueItem` per recipient (or grouped by domain when no
   per-recipient substitution).
 
-### 6.2 `plugins/bulk-events` — buffered webhooks, ARF FBLs & suppression
+### 6.2 `packages/kernel/haraka/src/bulk-events` — buffered webhooks, ARF FBLs & suppression
 
 - Subscribes to outbound terminal events (`delivered`, `deferred`, `bounce`, `delayed`) and injection/FBL events.
 - Writes structured JSON event records to a bounded local disk WAL (never blocks SMTP/outbound workers on slow
@@ -288,8 +288,8 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 | **O2** | `packages/kernel/haraka/src/outbound/{shaping,tsa,classify}.ts`, `data/`          | Provider shaping data files, `re2js` bounce classifier, in-supervisor / cluster `tsa` shaping coordinator, admin override routes                        | O0, O1     |
 | **O3** | `packages/storage/queue-postgres/**`                                         | Postgres `SKIP LOCKED` queue store with `haraka/blob-fs`/`blob-s3` bodies, `LISTEN/NOTIFY` wakeups, conformance + crash + 1M-item bench                | O0         |
 | **O4** | `packages/storage/queue-sqlite/**`                                           | Single-node SQLite-indexed queue store (bounded RAM at 1M+ deferred items, optional dedicated queue process)                                            | O0         |
-| **O5** | `plugins/bulk-inject/**`                                                     | `POST /api/v1/inject` API, safe `{{var}}` templating, idempotency, batch fan-out, RFC 8058 headers                                                      | O0         |
-| **O6** | `plugins/bulk-events/**`                                                     | Disk-WAL event buffer, webhook (SSRF-guarded) / NDJSON / S3 sinks, RFC 5965 ARF FBL parser, per-tenant suppression store                                | O0         |
+| **O5** | `packages/kernel/haraka/src/bulk-inject/**`                                                     | `POST /api/v1/inject` API, safe `{{var}}` templating, idempotency, batch fan-out, RFC 8058 headers                                                      | O0         |
+| **O6** | `packages/kernel/haraka/src/bulk-events/**`                                                     | Disk-WAL event buffer, webhook (SSRF-guarded) / NDJSON / S3 sinks, RFC 5965 ARF FBL parser, per-tenant suppression store                                | O0         |
 | **O7** | `packages/kernel/haraka/src/admin.ts`, `packages/services/admin-ui/**`       | Admin API + UI screens for queue summary by site/campaign, suspend/rebind/bounce, egress pools/warmup, live shaping overrides, suppression list         | O1, O2, O6 |
 | **O8** | `conformance/outbound/isp-sink.ts`, `bench/queue/million.ts`, `bench/ec2/`   | Simulated ISP oracle suite, 1M-item memory/latency bench, EC2 bulk comparison vs KumoMTA                                                                | O1–O6      |
 
@@ -325,7 +325,7 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
 - Shaping files are YAML/JSON with `re2js` regexes, plus `haraka shaping import kumo shaping.toml` to convert
   KumoMTA's community file (`smol-toml`, used by that command only). Its licence and attribution must be confirmed
   first; without that, ship only our own baseline.
-- `plugins/bulk-inject` and `plugins/bulk-events` publish as `@haraka/bulk-inject` and `@haraka/bulk-events`, in
+- `packages/kernel/haraka/src/bulk-inject` and `packages/kernel/haraka/src/bulk-events` publish as `haraka/bulk-inject` and `haraka/bulk-events`, in
   `haraka-suite`, not `haraka@4`. The `EventSink` interface lives in `haraka/core`, so third-party sinks (Kafka,
   ClickHouse) need only core. MX-site grouping, IP pools and shaping (BO1) are part of outbound in `haraka@4`.
 - Injection templates use a Handlebars-compatible subset in our own interpreter (no compilation to JavaScript):
@@ -335,6 +335,6 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
   Handlebars, and KumoMTA accepts a Handlebars dialect, so SES templates work unchanged. Tested against SES's
   documented examples and the matching Handlebars spec tests (MIT).
 
-Event export takes its events from `node:diagnostics_channel`, which core publishes to; `@haraka/bulk-events` is a
+Event export takes its events from `node:diagnostics_channel`, which core publishes to; `haraka/bulk-events` is a
 channel subscriber that writes a local WAL and ships batches to sinks with retries and backpressure, marking events sent
 only on acknowledgement (at-least-once).

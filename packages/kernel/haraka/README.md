@@ -95,7 +95,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 - Drain order: protocol services drain beside their listeners (SMTP 421, IMAP/ManageSieve BYE), the rest in reverse
   start order.
 - Built-in native plugins, loaded when `config/plugins` names them: `dkim_sign`, the `@haraka/mailauth` checks,
-  `rspamd`, `clamav`, `milter`, `policy`, `mtahooks`, and `@haraka/plugin-bundled`; haraka-suite adds `junk_classify`,
+  `rspamd`, `clamav`, `milter`, `policy`, `mtahooks`, and `haraka/plugin-bundled`; haraka-suite adds `junk_classify`,
   `imip` and `rspamd_learn`. `@haraka/mailauth` is imported only when one of its plugins is named.
 
 ## Public API
@@ -184,9 +184,8 @@ HTTP listener.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/config`, `smtp`, `message-index` (the MIME parser), `sasl`,
-  `outbound`, `ban`, `mailauth`, `rspamd`, `clamav`, `external`, `plugin-bundled`, `shaping-cluster` (loaded only for `outbound.ini [shaping]
-  backend = redis`); `@haraka/postgres` when installed (an optional peer, loaded only for a Postgres store or backend);
+- Depends on: `@haraka/config`, `@haraka/smtp`, `@haraka/message-index` (the MIME parser), `@haraka/mailauth`;
+  `@haraka/postgres` when installed (an optional peer, loaded only for a Postgres store or backend);
   the 2.x line of v3's libraries: `@haraka/constants`, `@haraka/net-utils`,
   `@haraka/notes`, `@haraka/results`, `@haraka/utils`. No package of the suite (`test/package-split.test.ts`).
 - Used by: haraka-suite; every service package imports its service types (`imap`, `pop3`, `managesieve`, `jmap`,
@@ -213,7 +212,7 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 
 Details: [v3-to-v4.md](v3-to-v4.md) (upgrading from v3), [internals-v3-to-v4.md](internals-v3-to-v4.md) (v3 code → v4 code).
 
-## Core: kernel, definitions and contexts (`haraka/core`)
+## Core: kernel, definitions and contexts (`src/core`)
 
 The hook kernel and the shared types of Haraka v4. It has no dependencies and runs inside every process that runs
 plugins: the server process (SMTP, IMAP, the other protocols) and any embedder of `createServer()`.
@@ -258,7 +257,7 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   `dnsServiceRef`, `kvServiceRef`, `pubsubServiceRef`, `metricsServiceRef`, `rateLimiterServiceRef`,
   `clockServiceRef`, `certStoresExtensionPoint`.
 - Delivery event export: `DeliveryEvent` (the versioned event schema), `EventBatch` and `EventSink`, the contract a
-  sink of `@haraka/bulk-events` implements (a third-party Kafka or ClickHouse sink needs only this package);
+  sink of `haraka/bulk-events` implements (a third-party Kafka or ClickHouse sink needs only this package);
   `BOUNCE_CATEGORIES`. Also exported alone as `haraka/core/events` for browser bundles (the admin UI).
 - Plugin loading: `parsePluginsFile`, `resolvePlugin`, `loadPlugins`.
 - Runtime: `createLogger`, `createScopedLogger`, `logScope`, `textSink`, `jsonSink`, `logfmtSink`, `createNotes`,
@@ -301,7 +300,7 @@ None of its own. The kernel's input is `config/plugins`, read by `parsePluginsFi
 ### Standards
 
 - Enhanced status codes (RFC 3463) on every reject and tempfail decision.
-- draft-degennaro-mta-hooks-02 object model (types only; the client is in `@haraka/external`).
+- draft-degennaro-mta-hooks-02 object model (types only; the client is in `haraka/external`).
 - Standard Schema v1: `StandardSchemaV1` and its members under flat names (`StandardSchemaIssue`,
   `StandardSchemaResult`, `StandardSchemaProps`, `InferInput`, `InferOutput`), from `@standard-schema/spec`.
 
@@ -325,7 +324,7 @@ The kernel, hooks, decisions and error policy are on the 100% coverage list.
 - Core defines the service refs only. `haraka` provides DNS, metrics and the clock; KV, pub/sub and the rate limiter
   have no built-in implementation and must be injected (`createServer({ services })`).
 
-## Wire: protocol engines on sockets (`haraka/wire`)
+## Wire: protocol engines on sockets (`src/wire`)
 
 The socket driver for Haraka v4's sans-IO protocol engines. Every TCP protocol (SMTP, LMTP, IMAP, POP3, ManageSieve)
 and the outbound SMTP client run their engine through it in the server process.
@@ -402,7 +401,7 @@ node --test 'packages/kernel/haraka/test/wire/**/*.test.ts'
   stalls.
 - The driver logs outgoing protocol lines (`S:`) only; sessions log incoming commands from engine events.
 
-## v3 plugins: legacy runner and compat API (`haraka/v3`)
+## v3 plugins: legacy runner and compat API (`src/v3`)
 
 Runs Haraka v3 plugins unchanged on v4: the v3 hook runner, the compat `Connection`/`Transaction`/`Plugin` objects,
 the v3 logger and the bridge that makes a v3 plugin a kernel plugin. The server process loads v3 plugins through it
@@ -432,7 +431,7 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3.4.2's
   bundled plugins, unmodified, without `auth/auth_vpopmaild`: plugins/README.md). Packages, and the bases `inherits()`
   names, resolve as Node does from the install root (its `node_modules`, those above it, `NODE_PATH`). A native plugin
-  of the same name in `@haraka/plugin-bundled` or the server's built-ins takes precedence; an install's own file or
+  of the same name in `haraka/plugin-bundled` or the server's built-ins takes precedence; an install's own file or
   package directory wins over both.
 - Renamed v3 names (`renameV3Plugins`): old `config/plugins` entries load under their current plugin (`dnsbl` →
   `dns-list`, `rcpt_to.access` → `access`, ...); `dkim_sign` keeps its name as a native v4 plugin.
@@ -483,7 +482,7 @@ on the 100% coverage list.
 
 Details: [docs/reference/v3-plugin-parity.md](../../../docs/reference/v3-plugin-parity.md).
 
-## Queue: the QueueStore contract and the file queue (`haraka/queue`)
+## Queue: the QueueStore contract and the file queue (`src/queue`)
 
 The `QueueStore` contract, the outbound hook types and the filesystem queue store. The server process (and each
 worker when `nodes` > 0) opens the store; SMTP acceptance enqueues into it, and `haraka/outbound` and the local
@@ -621,7 +620,7 @@ cross-process cases.
 - On macOS, a watch started anywhere in the process restarts libuv's FSEvents stream, and changes made meanwhile reach
   the other watches only at the next rescan.
 
-## SQLite queue store (`queue.ini store = sqlite`)
+## SQLite queue store (`src/queue-sqlite`)
 
 A `QueueStore` for `haraka/queue` on `node:sqlite`: the queue entries in one WAL file, the message bodies in a blob
 store. Nothing per item stays in worker memory, so a queue of a million deferred messages costs disk, not RAM. The
@@ -739,7 +738,7 @@ trigger-kept counters and the body references.
   wait) skips the sweep and logs why.
 - Postgres/YugabyteDB, for a queue shared between hosts, is a separate store (`@haraka/postgres`, not built).
 
-## Blob store on files (`haraka/blob-fs`)
+## Blob store on files (`src/blob-fs`)
 
 A `BlobStore` driver (`haraka/core/blob`): content-addressed files at `<dir>/<ab>/<sha256>`, stored byte for byte.
 The server's `store` service uses it when `store.ini [main] blob = fs` (the default); it runs in the server process.
@@ -808,7 +807,7 @@ node packages/kernel/haraka/test/blob-fs/fixtures/throughput.ts /tmp 3
   batched alternative.
 - Power loss is not tested (kill -9 only). On macOS, libuv's fsync is `F_FULLFSYNC`.
 
-## Blob store on S3 (`haraka/blob-s3`)
+## Blob store on S3 (`src/blob-s3`)
 
 A `BlobStore` driver (the contract is in `haraka/core/blob`) on S3-compatible object storage. No AWS SDK: a SigV4 signer (`signV4`, checked
 against the AWS test suite and the S3 documentation examples) and a fetch-based client. The server's `store` service
@@ -882,10 +881,10 @@ node --test 'packages/kernel/haraka/test/blob-s3/**/*.test.ts'   # starts and re
 - s3mock checks no signatures: SigV4 is proven by the AWS vectors only, not against a real AWS endpoint.
 - One sweeper per bucket at a time.
 
-## Redis and Valkey client (`haraka/redis`)
+## Redis and Valkey client (`src/redis`)
 
 A small Redis and Valkey client over `node:net`: RESP2 encoding and parsing, and commands with replies. Used by
-`@haraka/notify` (pub/sub), `haraka/shaping-cluster` (shaping state) and `@haraka/ban` (its key-value store).
+`@haraka/notify` (pub/sub), `haraka/shaping-cluster` (shaping state) and `haraka/ban` (its key-value store).
 
 ### What it does
 
@@ -920,7 +919,7 @@ None read by the package.
 ### Depends on / used by
 
 - Depends on: nothing.
-- Used by: `@haraka/notify`, `haraka/shaping-cluster`, `@haraka/ban`.
+- Used by: `@haraka/notify`, `haraka/shaping-cluster`, `haraka/ban`.
 
 ### Tests
 
@@ -932,7 +931,7 @@ node --test 'packages/kernel/haraka/test/redis/*.test.ts'   # starts and removes
 
 - One endpoint: no TLS, Redis Cluster or Sentinel. RESP3 is not negotiated.
 
-## Outbound delivery (`haraka/outbound`)
+## Outbound delivery (`src/outbound`)
 
 Outbound mail delivery: MX routing, connection pools, retries, DSNs, TLS policy (MTA-STS, DANE, REQUIRETLS, TLS-RPT)
 and DKIM signing. The built-in `outbound` service (`config/services` line `outbound`) runs in the server process and
@@ -1212,7 +1211,7 @@ rate_limit (gmail/4): too much mail or too many connections, too fast
 
 The category goes with the recipient everywhere its outcome goes: `QueueRecipient.category` next to `lastReply` (the
 admin API's queue listing), `category` on each recipient of the `haraka:delivery:deferred`, `bounced` and `expired`
-channels and so on exported events (`@haraka/bulk-events`), `failures` by category on `haraka:delivery:end` (metric
+channels and so on exported events (`haraka/bulk-events`), `failures` by category on `haraka:delivery:end` (metric
 `haraka_delivery_failures_total{result,category,provider}`), shaping automation rules (`category:`), and
 `haraka/suppression`, which counts a 5xx reply of `[bounce] categories` (default `invalid_recipient`) as a hard
 bounce. A recipient past `max_age` keeps the category of its last deferral.
@@ -1249,7 +1248,7 @@ The tests deliver to a v4-engine SMTP sink over TCP (`conformance/outbound`), wi
   several pools a leased item can find its own pool full and is put off; limits are per host (shared by workers), not
   per cluster; the `route` and `get_mx` hooks do not change the site an attempt was counted against.
 
-## SASL (`haraka/sasl`)
+## SASL (`src/sasl`)
 
 The SASL engine every protocol authenticates through, split from `@haraka/auth` so `haraka` (the MTA) carries it
 without the directory, web sessions or their dependencies. `@haraka/auth` re-exports all of it.
@@ -1263,15 +1262,15 @@ without the directory, web sessions or their dependencies. `@haraka/auth` re-exp
 - The directory interface (`DirectoryBackend`, `Principal`, …) and the refs `saslServiceRef`, `directoryServiceRef`,
   `authFailureSinkRef`, `authPolicyRef` (the server's auth.ini policy, which every auth plugin's `Authenticator` takes), with the extension points for mechanisms and directory backends.
 
-The v3 `auth/*` plugins in `@haraka/plugin-bundled` build their `Authenticator` from it. `@haraka/auth`'s README
+The v3 `auth/*` plugins in `haraka/plugin-bundled` build their `Authenticator` from it. `@haraka/auth`'s README
 describes the behaviour in full.
 
 ### Depends on / used by
 
 - Depends on: `haraka/core`.
-- Used by: `haraka`, `@haraka/auth`, `haraka/outbound`, `@haraka/plugin-bundled`.
+- Used by: `haraka`, `@haraka/auth`, `haraka/outbound`, `haraka/plugin-bundled`.
 
-## Suppression lists (`haraka/suppression`)
+## Suppression lists (`src/suppression`)
 
 Per-tenant suppression lists for senders: addresses and domains mail is no longer sent to, added by hard bounces,
 feedback-loop complaints (RFC 5965 ARF), one-click unsubscribes (RFC 8058) and operators. Part of `haraka` (the MTA),
@@ -1298,7 +1297,7 @@ as before.
   each complaining recipient when the feedback type is in `[fbl] types`. The recipient is `Original-Rcpt-To` or
   `Removal-Recipient`, else the reported message's `To` when it names one address; reporters that redact it add
   nothing. Every report is published on `haraka:fbl:report` with the reported message's `Message-ID` and the
-  transaction id from this server's `Received` field; `@haraka/bulk-events` exports it as an `fbl` event. A message
+  transaction id from this server's `Received` field; `haraka/bulk-events` exports it as an `fbl` event. A message
   that is no report is accepted, logged and dropped. The report is read up to 1 MiB.
 - **One-click unsubscribe** (RFC 8058): `unsubscribeUrl(tenant, address)` gives
   `<[unsubscribe] url>/unsubscribe/<token>` for `List-Unsubscribe` (with `List-Unsubscribe-Post:
@@ -1353,7 +1352,7 @@ addresses = fbl@example.com
 ### Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/config`, `@haraka/smtp` (hook types), `haraka` (service types); `@haraka/postgres` when installed (`store = postgres`).
-- Used by: `haraka` (the `suppression` service, the `fbl` plugin, the RCPT check), `@haraka/bulk-events` (`fbl`
+- Used by: `haraka` (the `suppression` service, the `fbl` plugin, the RCPT check), `haraka/bulk-events` (`fbl`
   events), the admin UI.
 
 ### Sources
@@ -1372,7 +1371,7 @@ timeout 120 npm run test:file -- packages/kernel/haraka/test/suppression/*.test.
 - A complaint goes to the list of the tenant that received the report (the FBL transaction's); a report is not traced
   back to the tenant that sent the reported message.
 
-## Shaping shared across hosts (`haraka/shaping-cluster`)
+## Shaping shared across hosts (`src/shaping-cluster`)
 
 Outbound traffic shaping state shared by several Haraka hosts. It implements `haraka/outbound`'s `ShapingBackend` on
 Redis or Valkey, and holds the `ClusterShapingBackend` that `@haraka/postgres` runs on PostgreSQL or YugabyteDB, so an
@@ -1434,3 +1433,698 @@ node --test packages/kernel/haraka/test/shaping-cluster/*.test.ts     # valkey/v
 escalation and expiry, one firing per burst over every host, the window, quarantine, shared warm-up caps, a host clock
 ahead, a second OS process, separate clusters, dropped connections and an unreachable server. Redis adds key expiry and
 compare-and-swaps that keep losing.
+
+## Bundled v3 plugins, ported (`src/plugin-bundled`)
+
+Native v4 ports of plugins bundled with Haraka v3, under their v3 names and config files, so an unchanged
+`config/plugins` keeps working. The plugins ship with the server (`bundledPlugins()` in `builtinPlugins`) and run in
+the SMTP session when `config/plugins` names them; an install's own plugin file of the same name wins.
+
+### What it does
+
+| Plugin (`config/plugins` name) | Config file | Does |
+| --- | --- | --- |
+| `toobusy` | `toobusy.maxlag` (70 ms) | refuses connections while event-loop lag is over the limit |
+| `status` | none | the v3 STATUS verb (QUEUE LIST/INSPECT/STATS/DISCARD/PUSH, POOL LIST) over the v4 queue, only when every PROXY/XCLIENT hop is local, rejecting traversal queue ids |
+| `queue/smtp_forward` | `smtp_forward.ini` | queues accepted mail for a downstream SMTP host, per-domain routes, also as `get_mx` routes |
+| `queue/smtp_proxy` | `smtp_proxy.ini` | relays the transaction to a downstream host |
+| `queue/lmtp` | `lmtp.ini` (default `127.0.0.1:24`) | queues mail for LMTP delivery over TCP (also with a v3 `queue.wants=lmtp`), including cross-domain aliases whose target domains have `lmtp.ini` sections; its `route` hook reads the target on each attempt, and also sends mail to a local domain and to a domain with its own section by LMTP (haraka/Haraka#3716) |
+| `auth/flat_file` | `auth_flat_file.ini` | AUTH against a user/password list, with optional sender constraint |
+| `auth/auth_proxy` | `auth_proxy.ini` | AUTH by trying the credentials on a downstream SMTP server; `[main] tls` = `none`, `opportunistic`, `required`, `verified` (default) |
+| `auth/auth_bridge` | `smtp_bridge.ini` | AUTH through the downstream host of `smtp_bridge`; `[main] tls` as auth_proxy (v3 read it from auth_proxy.ini) |
+| `auth/auth_vpopmaild` | `auth_vpopmaild.ini` (default `127.0.0.1:89`) | AUTH against vpopmaild; a login or password with a control character or a space fails without contacting vpopmaild |
+| `prevent_credential_leaks` | none | rejects mail that contains the session's own AUTH credentials |
+| `tls`, `xclient`, `reseed_rng`, `profile` | none | log where the feature lives now in v4 and do nothing else |
+
+### Public API
+
+- `bundledPlugins()`: every port, for the server's built-in list.
+- Plugins and helpers: `toobusyPlugin`, `lagMeter`, `statusPlugin`, `statusCommand`, `smtpForwardPlugin`,
+  `forwardSchema`, `routeFor`, `smtpProxyPlugin`, `lmtpPlugin`, `lmtpSchema`, `flatFilePlugin`, `flatFileSchema`,
+  `flatFileDirectory`, `constrainSender`, `authProxyPlugin`, `authProxySchema`, `authBridgePlugin`,
+  `authBridgeSchema`, `proxyAuth`, `proxyDirectory`, `parseHost`, `vpopmaildPlugin`, `vpopmaildSchema`,
+  `vpopmaildDirectory`, `vpopmaildLogin`, `preventCredentialLeaksPlugin`, `builtInNotices`, `bodyTexts`,
+  `valueFile`.
+
+### Configuration
+
+The v3 files in the table above, with v3's keys and defaults. The `auth/*` plugins offer and accept SMTP AUTH only after
+STARTTLS, unless auth.ini `[main] plaintext_without_tls=true` (off by default).
+
+The downstream clients (smtp_forward, smtp_proxy, auth_proxy, auth_bridge) send AUTH credentials only over TLS, unless
+TLS is off for that host (`tls=none`, `enable_tls=false`, `no_tls_hosts`). A peer that refuses STARTTLS gets the mail in
+cleartext without AUTH, unless TLS is required.
+
+smtp_forward and smtp_proxy read v3's `tls=none|opportunistic|required|verified` (default `none`) in `[main]` and in
+each smtp_forward route section. `tls` wins over the deprecated `enable_tls` (`true` is `opportunistic`, `false` is
+`none`). A route section without either takes `[main]`'s mode. An unknown `tls` value refuses the config. `required`
+and `verified` defer with 451 4.7.4 when the backend does not offer STARTTLS or refuses it; `verified`, or
+`[tls] rejectUnauthorized=true`, defers with 451 4.7.5 on an unverified certificate. `[tls] force_tls_hosts` raises a
+backend to `verified` and `no_tls_hosts` lowers it to `none`; both match the route's host by name, address or CIDR.
+A route section's own `tls` also sets the outbound mode of the MX smtp_forward's `get_mx` gives for it.
+
+### Standards
+
+Haraka v3.4.2 behaviour of each plugin; RFC 5321 and RFC 2033 for the downstream clients.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/smtp`, `haraka/queue`, `haraka/outbound`, `haraka/sasl`,
+  `@haraka/message-index`; `@haraka/tld`.
+- Used by: `haraka` (built-in plugins).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/plugin-bundled/**/*.test.ts'
+```
+
+The tests run each port through `createServer` over TCP against real downstream peers.
+
+### Limits and gaps
+
+- Not ported by design: `queue/smtp_bridge` (it relays with the client's password, which v4 does not keep), and
+  vpopmaild's `sysadmin` CRAM-MD5.
+- `queue/lmtp` speaks LMTP over TCP only (no `path=` unix socket).
+- STATUS `POOL LIST` answers `{}`; pool gauges are on `/api/v1/metrics`.
+- The other v3 bundled plugins run unchanged through `haraka/v3`.
+
+Details: [docs/reference/v3-plugin-parity.md](../../../docs/reference/v3-plugin-parity.md).
+
+## Rspamd (`src/rspamd`)
+
+Rspamd as a check over its HTTP API, and spam training from the user's Junk moves. `rspamd` ships with the server
+(`builtinPlugins` in `haraka`) and runs in the SMTP session at `data_post`; `rspamd_learn` ships with haraka-suite and
+runs on the store's `message_moved` observe hook, through `learn` here.
+
+### What it does
+
+- `rspamd` check: POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender,
+  recipients, queue ID, authenticated user). Findings `action` (`no_action`, `greylist`, `add_header`,
+  `rewrite_subject`, `soft_reject`, `reject`, `skipped`, `error`), `score`, `required`, `symbols` (by score).
+- Defaults: `action=reject` → 550 5.7.1, `action=soft_reject` and `action=greylist` → 451 4.7.1. When Rspamd is
+  unreachable the finding is `action=error` with no verdict (`action=error = tempfail` under `[policy]` makes it
+  strict).
+- Applies the headers Rspamd asks to add or remove (`milter.add_headers`/`remove_headers`).
+- Skips messages above `max_size`.
+- `add_header` and `rewrite_subject` file the message in Junk through `@haraka/mailauth`'s `junk` policy.
+- `rspamd_learn` (haraka-suite): a move into `\Junk` learns spam; a move out of `\Junk` (not to `\Trash`) learns ham;
+  reads the moved messages from the store and POSTs them to `/learnspam` or `/learnham` on the controller.
+
+### Public API
+
+- `rspamdCheck`, `scan(cfg, envelope, body, signal)`, `learn(cfg, kind, body, signal)`.
+- `rspamdConfigShape`, `RspamdConfig`, `RspamdAction`, `ScanEnvelope`.
+
+### Configuration
+
+`rspamd.ini`:
+
+| Key | Default |
+| --- | --- |
+| `[main] url` | `http://127.0.0.1:11333` (normal worker) |
+| `[main] controller_url` | `http://127.0.0.1:11334` |
+| `[main] password` | unset (controller `Password` header) |
+| `[main] timeout` | `30s` |
+| `[main] max_size` | `20MB` |
+| `[main] headers` | `true` |
+| `[main] learn` | `true` |
+| `[policy]` | `finding=value` rules over the defaults |
+
+Enable with `config/plugins` lines `rspamd` and (with haraka-suite) `rspamd_learn`.
+
+### Standards
+
+The Rspamd HTTP protocol (`/checkv2`, `/learnspam`, `/learnham`).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`.
+- Used by: `haraka` (built-in plugins), haraka-suite (`rspamd_learn`).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/rspamd/**/*.test.ts'
+node conformance/mailauth/blackbox.ts   # real Rspamd, Redis and ClamAV containers (Docker)
+```
+
+### Limits and gaps
+
+- Learning runs per moved message with no batching or retry; a failure is logged at warn.
+
+## ClamAV (`src/clamav`)
+
+ClamAV virus scanning as a check, over clamd's INSTREAM command. The plugin ships with the server (`builtinPlugins` in
+`haraka`) and runs in the SMTP session at `data_post` when `config/plugins` names `clamav`.
+
+### What it does
+
+- `clamav` check (`data_post`): streams the received message (unedited) to clamd over TCP or a unix socket as INSTREAM chunks.
+- Findings: `result` (`clean`, `virus`, `error`, `skipped`) and `virus` (the signature name).
+- Defaults: `result=virus` → 554 5.7.1; `result=error` → 451 4.3.0, so mail is never accepted unscanned (set
+  `result=error = ignore` under `[policy]` to let it through).
+- Skips messages above `max_size` (`result=skipped`); logs clamd errors at warn.
+
+### Public API
+
+- `clamavCheck`, `instream(target, body, timeoutMs, signal)`.
+- `clamavConfigShape`, `ClamavConfig`, `ScanResult`.
+
+### Configuration
+
+`clamav.ini`:
+
+| Key | Default |
+| --- | --- |
+| `[main] host` | `127.0.0.1` |
+| `[main] port` | `3310` |
+| `[main] socket` | unset (a unix socket path; wins over host/port) |
+| `[main] timeout` | `30s` |
+| `[main] max_size` | `25MB` (clamd's `StreamMaxLength`) |
+| `[policy]` | `finding=value` rules over the defaults |
+
+### Standards
+
+clamd(8) INSTREAM protocol.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`.
+- Used by: `haraka` (built-in plugin).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/clamav/**/*.test.ts'
+node conformance/mailauth/blackbox.ts   # real ClamAV (EICAR), Rspamd and Redis containers (Docker)
+```
+
+### Limits and gaps
+
+- One connection per message; no clamd connection reuse.
+
+## Auto-ban (`src/ban`)
+
+Auto-ban on authentication failures: per IP (IPv6 per /64) and per account, counted in a shared key-value store so
+every process using one Redis/Valkey sees the same counts and bans. `@haraka/auth`'s service creates it in the server
+process and provides it as `banServiceRef`; SMTP, IMAP and POP3 consult it at connect and SASL consults it on every
+attempt.
+
+### What it does
+
+- Counts failures per IP (IPv4 address or IPv6 /64; IPv4-mapped IPv6 counts as IPv4) over `ip_window` and bans at
+  `ip_threshold`. The first ban lasts `ban_duration`; each repeat offence within `repeat_window` doubles it, up to
+  `max_ban`.
+- Counts failures per account (username lower-cased) over `account_window` and locks the account for `account_lock`
+  at `account_threshold`.
+- A success clears the account's counter (the IP's stays).
+- The allowlist is never counted or banned.
+- Admin bans of an address or a CIDR range, `unban` (also forgets the address's failures and offences), `unlock`, and
+  `list` of active bans.
+- Reads fail open: when the KV store is unreachable nothing is banned or locked, and a warning is logged.
+- Key-value stores: an in-memory store with TTLs (one process) and Redis/Valkey over `haraka/redis`, which reconnects
+  with backoff (atomic increment with TTL in one `EVAL`).
+
+### Public API
+
+- `banServiceRef` (`ban.service`), `createBanService({ kv, log, clock?, config? })` → `BanService`: `isBanned(ip)`,
+  `check(ip, username)`, `record(failure)`, `success(attempt)`, `ban(ipOrCidr, ms, reason)`, `unban`, `unlock`,
+  `list`. It satisfies `@haraka/auth`'s `AuthThrottle` structurally.
+- `createMemoryKv(clock?, sweepMs?, maxEntries?)` (FIFO-evicted cap, default 100,000), `createRedisKv({ url | host, port, username?, password?, db?, log })`
+  (`redis://` only).
+- `banConfigShape`, `banConfigSchema`, `banConfigDefaults`.
+- Address helpers: `parseAddress`, `parseCidr`, `contains`, `banKey`, `cidrText`, `isSingleKey`; `formatDuration`,
+  `systemClock`.
+
+### Configuration
+
+`ban.ini` (loaded by `@haraka/auth`'s service):
+
+| Key | Default |
+| --- | --- |
+| `[main] enabled` | `true` |
+| `[main] ip_window` | `10m` |
+| `[main] ip_threshold` | `10` |
+| `[main] ban_duration` | `15m` |
+| `[main] max_ban` | `24h` |
+| `[main] repeat_window` | `24h` |
+| `[main] account_window` | `1h` |
+| `[main] account_threshold` | `30` |
+| `[main] account_lock` | `15m` |
+| `[main] allowlist` | `127.0.0.0/8,::1` (replaced when set) |
+| `[main] key_prefix` | `ban:` |
+
+The KV store is chosen in `auth.ini [kv]` (see `@haraka/auth`).
+
+### Standards
+
+- RFC 6177 (a /64 is the smallest end-site assignment), RFC 4291 §2.5.5.2, RFC 5952.
+- Redis RESP2.
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/redis`.
+- Used by: `auth` (creates and provides it), `haraka` (SMTP connect check), `imap`, `pop3`.
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/ban/**/*.test.ts'   # redis-kv.test.ts starts and removes a valkey/valkey container (Docker)
+```
+
+### Limits and gaps
+
+- `list()` is best-effort: two processes banning at once can drop an entry from the index (the ban still holds); the
+  index keeps at most 10,000 entries. The `ranges` key has the same race, and there it decides the ban.
+- A failure recorded while the IP is already banned still counts toward the next, doubled ban.
+- `haraka:ban` diagnostics: each ban, lock, lift and refusal by scope (`ip`, `range`, `account`) and origin (`auto`, `manual`), for the metrics (docs/METRICS.md); a KV outage logs one warning per lookup.
+- One Redis endpoint: no Cluster, Sentinel or TLS (`rediss://` is refused).
+
+## Out-of-process plugins: milter, policy, MTA Hooks (`src/external`)
+
+Out-of-process plugins: a milter client, a Postfix policy-delegation client and an MTA Hooks client.
+The plugins ship with the server (`externalPlugins` in `builtinPlugins`) and run in the SMTP session when
+`config/plugins` names them:
+
+```
+milter
+policy
+mtahooks
+```
+
+### What it does
+
+- `milter`: the Sendmail milter protocol v6, as Postfix speaks it. Option negotiation (v2–v6 milters, NO*/NR_* skips,
+  SKIP), Postfix default macros or the milter's own lists, every stage from connect to end of message, ABORT on
+  reset, QUIT on disconnect. Replies accept, continue, reject, tempfail, discard, replycode (multi-line, 421),
+  connfail, progress, skip. Modifications: add/insert/change/delete header, add/delete recipient, change sender,
+  quarantine, replace body. Milters run in file order; the first refusal wins.
+- `policy`: the Postfix policy delegation attribute protocol at MAIL, RCPT or DATA, over pooled connections, with the
+  access(5) actions.
+- `mtahooks`: draft-degennaro-mta-hooks-02 at the inbound stages (connect, ehlo, mail, rcpt, data): discovery,
+  registration and renewal, filters, property projection, JSON Patch responses validated against the granted paths,
+  actions mapped to decisions, header, recipient and sender edits. Transports: HTTP(S) with a bearer token or client
+  certificate, NDJSON over a unix socket, or a scanner Haraka runs itself under Node `--permission`.
+- Sockets: `inet:host:port`, `inet:port@host`, `inet6:`, `unix:`/`local:`.
+
+### Public API
+
+- Plugins: `milterPlugin`, `policyPlugin`, `mtaHooksPlugin`, and `externalPlugins` (all three).
+- `MilterConnection`, `milterProtocol` (packet codec, option negotiation, macros), `PolicyClient`,
+  `closePolicyClients`, `applyPatch`, `PatchError`, `invalidPatch`, `unsentRead`.
+- `parseSocket`, `connectSocket`, and the `external.ini` shape from `config.ts`.
+
+### Configuration
+
+All three read `config/external.ini`.
+
+#### Milter (`[milter.<name>]`)
+
+```ini
+[milter.rspamd]
+; or inet:11332@127.0.0.1, inet6:…, unix:/run/rspamd/milter.sock
+socket = inet:127.0.0.1:11332
+stages = connect,ehlo,mail,rcpt,data
+; connect, each command, and end of message (re-armed by progress)
+timeout_ms = 10000
+; or continue
+on_error = tempfail
+```
+
+A failed milter (refused, timed out, broken) gets `on_error` for the rest of the session: `tempfail` answers 451 4.7.1
+(421 at connect), `continue` skips it.
+
+#### Policy delegation (`[policy.<name>]`)
+
+```ini
+[policy.postgrey]
+socket = unix:/run/postgrey.sock
+; mail, rcpt or data
+stage = rcpt
+timeout_ms = 10000
+; 451 4.3.5 Server configuration problem, or continue
+on_error = tempfail
+```
+
+OK and DUNNO have no opinion; REJECT, DEFER, DEFER_IF_PERMIT, `NNN text`, HOLD, DISCARD, PREPEND, REDIRECT, BCC, WARN
+and INFO are honoured.
+
+#### MTA Hooks (`[mtahooks.<label>]`)
+
+draft-degennaro-mta-hooks-02 at the inbound stages. The label is the registration label scanners see in `decidedBy`.
+
+```ini
+[mtahooks.spam]
+; or registration = https://…/v1/registrations
+discovery = https://scanner.example/.well-known/mta-hooks
+; or cert = / key = (client certificate); ca = private CA files
+token = ${env:SCANNER_TOKEN}
+stages = data
+properties = /session,/envelope,/message,/rawMessage
+grant[] = /action
+grant[] = /response
+grant[] = /message/headers
+grant[] = /ext/org.example.spam max=4096
+filter = {"authenticated": false}
+; or tempfail
+on_failure = continue
+timeout_ms = 5000
+
+[mtahooks.local]
+; NDJSON lines carrying the draft's objects
+socket = unix:/run/scanner.sock
+
+[mtahooks.child]
+; Haraka runs it under --permission, socket in HARAKA_MTAHOOKS_SOCKET (from Node 27 its only environment variable)
+command = node /opt/scanner/index.js
+allow_fs_read = /opt/scanner
+restart = on-failure
+```
+
+A grant line is `path [values=a|b*] [max=N] [relax]`. Without `relax` a scanner can only make processing stricter.
+
+### Standards
+
+- Sendmail milter protocol v6 (Postfix MILTER_README behaviour).
+- Postfix SMTPD_POLICY_README attribute protocol and access(5) actions.
+- draft-degennaro-mta-hooks-02; RFC 6902 (JSON Patch), RFC 6901 (JSON Pointer).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `@haraka/email-address`.
+- Used by: `haraka` (built-in plugins).
+
+### Tests
+
+```sh
+node --test 'packages/kernel/haraka/test/external/**/*.test.ts'
+node --test --test-name-pattern='external plugins' conformance/e2e/suite.test.ts
+npm run conformance:milter                    # Rspamd's milter proxy in a container (Docker)
+node conformance/external/policy-server.ts [port]   # a greylisting policy server
+node conformance/external/reference-scanner.ts      # an MTA Hooks scanner (HTTP; NDJSON when run by Haraka)
+```
+
+### Limits and gaps
+
+- MTA Hooks: no outbound stages (route, transmit, delivery, dsn), no CBOR, no network permission for spawned scanners,
+  no body changes through `bodyValues`/`bodyStructure` (`rawMessage` works), no EHLO `capabilities`, one subscription
+  per label. No third-party scanner was available to test against.
+- The policy client does not support FILTER.
+- OpenDKIM was not run (no maintained container image).
+
+## Bulk HTTP injection (`src/bulk-inject`)
+
+Bulk HTTP injection for Haraka v4 (`haraka-suite`): `POST /api/v1/inject` renders one template for many recipients and
+queues each recipient's copy for outbound delivery. The copies go through the normal queue: DKIM-signed with the From
+domain's key (the keys `dkim_sign` uses), tenant set from the token, outbound shaping and pools as for any mail.
+
+Enable it with `bulk-inject` in `config/services` and at least one token in `bulk-inject.ini`. Without it, nothing
+changes.
+
+### Configuration: `bulk-inject.ini`
+
+```ini
+[main]
+max_recipients = 1000        ; recipients per request
+max_body = 10MiB             ; request body (413 past it)
+max_message_size = 10MiB     ; one recipient's rendered message
+rate = 10000                 ; recipients per minute per token
+idempotency_window = 24h
+; pool_header = X-Haraka-Pool  ; shaping.yaml pool_selection.header, refused in messages like X-Haraka-Pool
+template_iterations = 10000  ; #each turns per render
+template_depth = 32          ; block nesting
+
+[store]                      ; idempotency keys and rate counters (unused when the server has a shared KV service)
+backend = sqlite             ; or postgres, with @haraka/postgres installed
+path = data/bulk-inject.sqlite
+; url = postgres://…
+; schema = haraka_bulk_inject
+
+[token:acme-newsletter]
+secret_sha256 = 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8
+tenant = acme
+domains = acme.example, news.acme.example
+pools = bulk
+; rate = 600
+```
+
+- A token is `Authorization: Bearer <secret>`; the file holds only the SHA-256 of the secret
+  (`printf %s "$SECRET" | sha256sum`). Use a long random secret (`openssl rand -base64 32`).
+- Tokens are read per request: an edit (a revoked token) applies to the next request. A broken token section fails the
+  boot; after a reload it is logged and the previous tokens stay.
+- A token sends as its tenant's domains. The nearest of the sender domain and its parents that the directory knows
+  decides: it must belong to the token's `tenant`. A domain the directory does not know must be in `domains` (a
+  subdomain of a listed domain counts). This applies to `envelope_from` and to every From address.
+- `pools` lists the egress pools a request may name. The pool is the queue item's (`Destination.pool`), which outbound
+  takes before its own pool selection. Outbound also picks a pool by shaping's `pool_selection.header` for
+  authenticated senders, so a message that carries the pool header itself (`X-Haraka-Pool` or `pool_header`, in
+  `content.headers` or a raw message) is refused: set `pool_header` whenever shaping names another header, so no
+  message can pick a pool its token may not use.
+- The rate is a fixed one-minute window per token, shared by every worker through the store. A refused request (429,
+  `Retry-After`) still counts.
+
+### `POST /api/v1/inject`
+
+```json
+{
+  "envelope_from": "bounces@acme.example",
+  "content": {
+    "from": { "email": "news@acme.example", "name": "Acme News" },
+    "reply_to": "help@acme.example",
+    "subject": "Hello {{first}}",
+    "text": "Dear {{first}}, your code is {{code}}.",
+    "html": "<p>Dear {{first}}</p>",
+    "headers": { "X-Campaign-Id": "{{campaign}}" },
+    "attachments": [{ "filename": "a.pdf", "content_type": "application/pdf", "content": "<base64>" }]
+  },
+  "recipients": [
+    { "email": "ann@example.com", "name": "Ann", "substitutions": { "first": "Ann", "code": "A1" } },
+    "bob@example.com"
+  ],
+  "substitutions": { "campaign": "dec" },
+  "campaign": "dec-promo",
+  "pool": "bulk",
+  "template_dialect": "handlebars",
+  "idempotency_key": "order-1234",
+  "unsubscribe": { "url": "https://acme.example/u?id={{code}}" }
+}
+```
+
+| Field | |
+| --- | --- |
+| `envelope_from` | required; the bounce address (MAIL FROM) |
+| `content` | structured (above: `text` or `html` or both) or `{ "raw": "<RFC 5322 message>" }` |
+| `recipients` | required; an address, or `{ email, name?, substitutions? }` |
+| `substitutions` | shared template data; a recipient's own win key by key |
+| `campaign`, `pool` | 1–64 of `A-Z a-z 0-9 . _ -`; the queue item's campaign and egress pool |
+| `template_dialect` | `handlebars` (default) or `static` |
+| `idempotency_key` | or the `Idempotency-Key` header; 1–255 printable ASCII |
+| `unsubscribe` | `{ "url": "https://…" }` (a template) or `{ "builtin": true }` (the suppression list's one-click URL) |
+
+- Each recipient's copy is its own message: `To` is the recipient, `Subject`, text, HTML and custom headers are rendered
+  with its data. Only the HTML part is HTML-escaped. A rendered header value with a line break or another control
+  character makes that recipient `invalid`: a substitution can never add a header.
+- `content.raw` is rendered as one template (not escaped), with line endings made CRLF. It needs exactly one From
+  field; its addresses must be the token's domains. `Date` and `Message-ID` are added when missing.
+- The headers the injector writes (`From`, `To`, `Subject`, `Date`, `Message-ID`, `MIME-Version`, `Content-*`,
+  `DKIM-Signature`, `List-Unsubscribe*`, …) cannot be set in `content.headers`.
+- With `unsubscribe`, each copy gets RFC 8058 `List-Unsubscribe: <url>` and
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, both covered by the DKIM signature. The URL must be `https`.
+- Recipients on the tenant's suppression list (`suppressionListRef`, from the `suppression` service) are reported
+  `suppressed` and not queued, whatever the list's SMTP `action`.
+
+#### Response
+
+`200` with one entry per recipient, in request order:
+
+```json
+{
+  "trace_id": "9f2c…",
+  "campaign": "dec-promo",
+  "queued": 1, "suppressed": 1, "invalid": 0, "failed": 0,
+  "recipients": [
+    { "email": "ann@example.com", "status": "queued", "queue_id": "…" },
+    { "email": "bob@example.com", "status": "suppressed", "reason": "bounce" }
+  ]
+}
+```
+
+`invalid` (a bad or duplicate address, a render past a limit, a bad unsubscribe URL or raw message) comes with `error`.
+`failed` means signing or queueing failed: retry that recipient (with a new idempotency key). The copies are queued
+in batches of up to 1 MiB, each with one commit and one fsync (`QueueStore.enqueueMany`); a batch the queue refuses
+fails all its recipients and queues none of them. `trace_id` is the queue items' trace id
+(`haraka explain`, delivery events).
+
+| Status | |
+| --- | --- |
+| 400 | not a valid request (`{ "error": … }`), or a template that does not parse |
+| 401 | no valid token |
+| 403 | a sender domain or pool the token may not use |
+| 409 | a request with the same idempotency key is still running |
+| 413 | body past `max_body` |
+| 422 | the idempotency key was used with a different body |
+| 429 | over the token's rate (`Retry-After`) |
+| 503 | no queue |
+
+#### Idempotency
+
+The first request with a key runs; a repeat within `idempotency_window` gets the stored response (header
+`Idempotent-Replayed: true`) and queues nothing. Keys are per token. A request refused before anything was queued
+(429, an error) gives its key up. If the process dies while a request runs, its key answers 409 until the window ends.
+
+### Templates
+
+`template_dialect: handlebars` takes the Handlebars subset Amazon SES and KumoMTA templates use, so SES templates work
+unchanged. Our own interpreter walks the template; it never compiles it to JavaScript.
+
+| Construct | Notes |
+| --- | --- |
+| `{{name}}`, `{{a.b.c}}`, `{{a.[b c]}}`, `{{../x}}`, `{{this}}`, `{{.}}` | HTML-escaped in the HTML part |
+| `{{{raw}}}`, `{{&raw}}` | never escaped |
+| `{{#if x}}`, `{{else if y}}`, `{{else}}`, `{{#unless x}}` | Handlebars truthiness: `0`, `''`, `[]` are false |
+| `{{#each list}}` with `{{this}}`, `@index`, `@key`, `@first`, `@last`, `{{else}}` | arrays and objects |
+| `{{#with x}}`, `{{#list}}`/`{{^list}}` sections, `@root` | |
+| `{{! comment }}`, `{{!-- comment --}}`, `\{{literal}}`, `~` whitespace control | standalone lines as Handlebars |
+
+Helpers, partials, literals and block parameters (`as |x|`) are refused. Lookups read own properties only, so
+`{{constructor}}` and `{{__proto__}}` find nothing. A render stops past `max_message_size` characters of output or
+`template_iterations` loop turns; a template nesting blocks deeper than `template_depth` is refused.
+`template_dialect: static` sends the text as it is.
+
+### Licence
+
+MIT. The conformance tests hold cases of the Handlebars spec (MIT) with the output Handlebars renders.
+
+## Delivery event export (`src/bulk-events`)
+
+Delivery event export for bulk and transactional senders: every queued, delivered, deferred, bounced and expired
+recipient and every DSN becomes one versioned JSON event, written to a local durable log and shipped in batches to a
+webhook, S3 or an NDJSON file. Part of `haraka-suite` (the `bulk-events` service). Off unless `bulk-events` is in
+config/services and bulk-events.ini sets a sink; an install without it runs exactly as before.
+
+### What it does
+
+- Subscribes to the `node:diagnostics_channel` channels core publishes: `haraka:queue:queued` (every queue store, once
+  the items are durable), `haraka:delivery:delivered`, `:deferred`, `:bounced`, `:expired` (the outbound runner, once
+  the queue recorded the outcome), `haraka:delivery:local` (the delivery step of `@haraka/deliver`: queue, `direct_local`
+  and LMTP-in), `haraka:dsn:queued` (every DSN) and `haraka:fbl:report` (every feedback-loop report
+  the `fbl` plugin of `haraka/suppression` takes). Without this service nobody subscribes, and
+  publishing builds nothing.
+- Appends each channel message's events to a write-ahead log in `<[main] dir>/<worker>` (one per process; the first
+  process also ships the logs of worker indexes no longer running, after a change of `smtp.ini nodes`). Appending only queues the
+  lines; one write every 100 ms at most takes everything queued, so delivery never waits on the disk and an event is in
+  the file within about 100 ms. A process that exits (an uncaught exception) writes what is queued on the way out; a
+  SIGKILL loses it, not the delivery. Fsyncs are batched every `fsync_interval`, so a power loss loses at most that
+  much more. The log is cut into `segment_bytes` files; a file
+  goes once every sink has passed it.
+- Ships each sink its events in order, one batch at a time (up to `batch_max` events or `batch_bytes`; a batch
+  that is not full waits `batch_wait` for company, so a steady flow ships one batch per `batch_wait`). A batch counts as sent only when the sink acknowledges it; a failure
+  retries the same batch with exponential backoff (`retry_min` doubling to `retry_max`, jittered). Each sink keeps its
+  own position, so a slow or down sink delays only itself.
+- Never makes delivery wait: a sink that is down builds a backlog in the log; past `max_bytes` new events are dropped
+  and counted. A failed write (disk full) drops its events, counted and logged at most once a minute.
+- **At least once.** A batch whose acknowledgement was lost (a crash between the sink's answer and the saved position,
+  a timeout after the receiver stored it) is sent again. Each event's `id` is a hash of what makes it that event, so a
+  repeat has the same `id`: consumers drop duplicates by `id`.
+- Local delivery (`destination.class` `local`) has the same events with `local` set: a stored, forwarded or
+  discarded copy is `delivered` (on every path), a refusal `bounced`, a temporary failure `deferred` and, from the
+  queue, `expired` past the retry schedule. A `direct_local` delivery that falls back to the queue, or is refused before
+  the SMTP session accepts it, has no failure event: the queue's attempts, or the SMTP reply, take over. LMTP-in's
+  `deferred` has no `nextAttempt` (the LMTP client retries).
+- A `send_email` DELAY or a traffic-shaping delay makes no attempt and no event.
+
+### Event schema (version 1)
+
+One JSON object per recipient and event; `v` changes only when a field is renamed or removed (fields may be added).
+
+| Field                | Type           | Meaning                                                                                                                                                                                                                                                     |
+| -------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v`                  | `1`            | Schema version                                                                                                                                                                                                                                              |
+| `id`                 | string         | 32 hex characters; the same for every copy of one event (dedupe key)                                                                                                                                                                                        |
+| `time`               | string         | When the event was recorded, ISO 8601 UTC                                                                                                                                                                                                                   |
+| `type`               | string         | `queued`, `delivered`, `deferred`, `bounced` (refused, or dropped by a `deferred` hook), `expired` (out of queue lifetime, bounced with 5.4.7), `dsn`, `fbl` (a recipient complained through a feedback loop)                                               |
+| `queueId`            | string         | The queue item; one message to several domains has one item per domain. `fbl`: the transaction that sent the reported message (from this server's `Received` field), `""` when the report does not show it                                                  |
+| `messageId`          | string \| null | The `Message-ID` field, unfolded, at most 998 characters                                                                                                                                                                                                    |
+| `traceId`            | string         | The trace id the SMTP session started (logs, OpenTelemetry)                                                                                                                                                                                                 |
+| `tenant`             | string \| null | The item's tenant                                                                                                                                                                                                                                           |
+| `sender`             | string         | Envelope sender; `""` for `<>`                                                                                                                                                                                                                              |
+| `recipient`          | string         | Envelope recipient                                                                                                                                                                                                                                          |
+| `attempt`            | number         | The attempt that ended in this event, from 1; `0` for `queued`                                                                                                                                                                                              |
+| `destination.domain` | string         | Recipient domain                                                                                                                                                                                                                                            |
+| `destination.class`  | string         | Traffic class: `remote`, `local`, `dsn`, `report`, an operator's                                                                                                                                                                                            |
+| `destination.mx`     | string \| null | The host that gave the reply; null when none was reached                                                                                                                                                                                                    |
+| `destination.ip`     | string \| null | Its address, when the attempt delivered to it                                                                                                                                                                                                               |
+| `destination.site`   | string \| null | The MX site traffic shaping grouped the domain into (`mx:…`, `site:google`); null without shaping                                                                                                                                                           |
+| `source`             | string \| null | The egress source (a traffic-shaping `sources` entry); null without shaping                                                                                                                                                                                 |
+| `campaign`           | string \| null | The sending campaign (bulk-inject's `campaign`); null without one, and for `fbl`                                                                                                                                                                            |
+| `pool`               | string \| null | The egress pool: the one the attempt sent from (traffic shaping), else the pool the item is bound to; null without either, and for `fbl`                                                                                                                    |
+| `reply`              | object \| null | `{ code, enhanced, text }`: the reply that decided the outcome (text at most 4096 characters); null for `queued` and `dsn`                                                                                                                                  |
+| `nextAttempt`        | string         | `deferred` only: when the next attempt is due                                                                                                                                                                                                               |
+| `category`           | string         | `deferred`, `bounced`, `expired`: why, read from `reply` by `haraka/outbound`'s bounce rule packs (`invalid_recipient`, `mailbox_full`, `spam`, `reputation`, `policy`, `rate_limit`, `dns`, `auth`, `greylist`, `transient`, `content`, `virus`, `other`) |
+| `local`              | object         | Local delivery only: `{ account, mailbox }`, where a `delivered` copy was stored; both null for a forwarded or discarded copy and for failures                                                                                                              |
+| `dsn`                | object         | `dsn` only: `{ action, queueId }`, the notification's action (`failed`, `delayed`, `delivered`, `relayed`) and its own queue item                                                                                                                           |
+| `fbl`                | object         | `fbl` only: `{ feedbackType, userAgent, arrivalDate, reportingMta, sourceIp }` from the RFC 5965 report. `recipient` is `""` when the reporter redacted it, `sender` is the report's `Original-Mail-From`                                                   |
+
+### Sinks
+
+- **Webhook** (`[webhook] url`): `POST` of the batch as `application/x-ndjson`, with `X-Haraka-Event-Count` and, with
+  a `secret`, `X-Haraka-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">` (check the time to refuse
+  replays). With `gzip` the body goes gzipped with `Content-Encoding: gzip`; the signature still covers the NDJSON
+  text. Any 2xx acknowledges. The URL must be `https`. The request goes through `haraka/core/public-net`: it
+  reaches only public addresses, checked on the address connected to (so DNS rebinding cannot pass), and a redirect
+  is a failure; `allow` opens CIDRs for a collector on the LAN. Batches share a kept-alive connection; an answer
+  body past 64 KiB is dropped with its connection.
+- **S3** (`[s3] bucket`): one object per batch, `<prefix><yyyy>/<mm>/<dd>/<first event id>-<count>.ndjson.gz`,
+  gzipped with `Content-Encoding: gzip` (`gzip = false`: `.ndjson`, plain). The key is made from the batch, so a batch
+  sent again overwrites its own object.
+- **File** (`[file] path`): appended and fsynced before the acknowledgement; renamed to `<path>.<epoch ms>` at
+  `rotate_bytes`, and with `gzip` compressed to `<path>.<epoch ms>.gz`. For Vector, Fluent Bit or `tail -F`.
+- **Third-party** (`[main] modules`): an npm module exporting `createSink({ config, log, root })` that returns an
+  `EventSink` (`haraka/core`): `send(batch, signal)` resolves once the receiver holds the batch durably. Kafka or
+  ClickHouse sinks need only `haraka/core`.
+
+### Public API
+
+- `startEventExporter(options)` → `EventExporter` (`backlog(sink)`, `close(deadlineMs)`, `wal`).
+- `EventWal` (the log: `append`, `read`, `ack`, `backlog`, `wait`, `close`).
+- Sinks: `webhookSink`, `webhookSignature`, `s3Sink`, `fileSink`.
+- Events: `queuedEvents`, `endedEvents`, `dsnEvents`, `fblEvents`, `eventId`.
+- Config: `bulkEventsShape`, `bulkEventsSchema`, `sinksFromConfig`, `exporterSettings`, `EVENT_TYPES`.
+
+### Configuration
+
+`bulk-events.ini`; the `bulk-events` service of haraka-suite reads it.
+
+| Section     | Keys (defaults)                                                                                                                                                                                                                                                                           |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`    | `types` (all seven), `dir` (`queue/events`, relative to the install root), `max_bytes` (`1GiB`), `segment_bytes` (`16MiB`), `fsync` (true), `fsync_interval` (`1s`), `batch_max` (500), `batch_bytes` (`1MiB`), `batch_wait` (`1s`), `retry_min` (`1s`), `retry_max` (`5m`), `modules` |
+| `[webhook]` | `url` (unset: no webhook), `secret`, `timeout` (`30s`), `allow` (CIDRs), `gzip` (false)                                                                                                                                                                                                   |
+| `[s3]`      | `bucket` (unset: no S3), `endpoint`, `region` (`us-east-1`), `access_key_id`, `secret_access_key`, `session_token`, `prefix` (`events/`), `force_path_style` (false), `gzip` (true)                                                                                                       |
+| `[file]`    | `path` (unset: no file), `rotate_bytes` (`100MiB`), `gzip` (false)                                                                                                                                                                                                                        |
+
+### Metrics
+
+`haraka_events_written_total{type}`, `haraka_events_dropped_total{reason}`, `haraka_events_sent_total{sink}`,
+`haraka_event_batches_failed_total{sink}`, `haraka_events_backlog_bytes{sink}`, `haraka_events_log_bytes`
+(docs/METRICS.md).
+
+### Depends on / used by
+
+- Depends on: `haraka/core` (`EventSink`, public-net), `haraka/queue`, `haraka/outbound` and `haraka/suppression` (channel types),
+  `haraka/blob-s3` (the S3 client), `@haraka/config`.
+- Used by: `haraka-suite` (`bulk-events` service).
+
+### Tests
+
+```sh
+timeout 120 npm run test:file -- packages/kernel/haraka/test/bulk-events/*.test.ts packages/kernel/suite/test/bulk-events.test.ts
+node bench/outbound/run.ts --only v4 --events   # the drain with export on; without --events: off
+```
+
+`crash.test.ts` kills an exporting process while a batch is in flight and checks that a restart ships every event,
+repeats keeping their ids.
+
+### Limits and gaps
+
+- A crash while a rotated file is compressed leaves it uncompressed (and possibly a `.gz.tmp`); it is not retried.

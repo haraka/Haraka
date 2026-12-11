@@ -1,5 +1,5 @@
 import { saslServiceRef } from '@haraka/auth'
-import { banServiceRef } from '@haraka/ban'
+import { banServiceRef } from 'haraka/ban'
 import { schema } from '@haraka/config/schema'
 import { storeServiceRef } from '@haraka/store'
 import type { HarakaService, ListenSpec, ServiceFactory } from 'haraka'

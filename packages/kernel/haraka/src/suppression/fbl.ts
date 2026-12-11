@@ -12,7 +12,7 @@ import type { SmtpHooks } from '@haraka/smtp'
 import { type ArfReport, parseArf } from './arf.ts'
 import { type SuppressionConfig, suppressionSchema } from './service.ts'
 
-/** `node:diagnostics_channel` message of a feedback report taken by the `fbl` plugin (`@haraka/bulk-events` exports it). */
+/** `node:diagnostics_channel` message of a feedback report taken by the `fbl` plugin (`haraka/bulk-events` exports it). */
 export interface FblChannels {
   'haraka:fbl:report': {
     readonly report: ArfReport

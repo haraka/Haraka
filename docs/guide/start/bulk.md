@@ -65,7 +65,7 @@ rendered, DKIM-signed with the From domain's key and queued. Sending the same `i
 returns the first answer and queues nothing. `unsubscribe` adds a signed one-click `List-Unsubscribe` (RFC 8058).
 
 Templates use the Handlebars subset Amazon SES and KumoMTA use, so their templates work unchanged. Fields, limits,
-status codes and template syntax: [bulk-inject README](../../../plugins/bulk-inject/README.md).
+status codes and template syntax: [bulk-inject README](../../../packages/kernel/haraka/README.md).
 
 ## Pools and warm-up
 
@@ -158,7 +158,7 @@ secret = a-long-random-string
 
 Events arrive in batches as NDJSON, signed in `X-Haraka-Signature` (HMAC-SHA256 of `<t>.<body>`). Delivery is at least
 once: drop repeats by `id`. A down webhook builds a backlog on disk and never slows delivery. S3 and a local file are
-the other sinks. Fields and sinks: [bulk-events README](../../../plugins/bulk-events/README.md).
+the other sinks. Fields and sinks: [bulk-events README](../../../packages/kernel/haraka/README.md).
 
 ## The admin pages
 

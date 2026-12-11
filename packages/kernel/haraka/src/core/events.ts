@@ -26,7 +26,7 @@ export const BOUNCE_CATEGORIES = {
 export type BounceCategory = keyof typeof BOUNCE_CATEGORIES
 
 /**
- * One delivery event as exported (version 1; `@haraka/bulk-events` README documents each field). Fields are only ever
+ * One delivery event as exported (version 1; `haraka/bulk-events` README documents each field). Fields are only ever
  * added within a version; a renamed or removed field bumps `v`.
  */
 export interface DeliveryEvent {

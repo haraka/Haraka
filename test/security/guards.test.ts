@@ -11,7 +11,7 @@ import {
   applyPatch as groupwareApplyPatch,
   setIfAbsent as groupwareSetIfAbsent,
 } from '../../packages/storage/groupware/src/codec/patch.ts'
-import { applyPatch as mtaHooksApplyPatch } from '../../plugins/external/src/mtahooks/patch.ts'
+import { applyPatch as mtaHooksApplyPatch } from '../../packages/kernel/haraka/src/external/mtahooks/patch.ts'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..')
 

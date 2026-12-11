@@ -1,4 +1,4 @@
-import { banKey, formatDuration, parseAddress } from '@haraka/ban'
+import { banKey, formatDuration, parseAddress } from 'haraka/ban'
 import type { Cancellable, KeyValueStore, Logger } from 'haraka/core'
 
 /**

@@ -21,11 +21,11 @@ It extends `haraka` through its extension seam; `haraka` imports nothing from he
   folders, ARC sealing of forwards (`arc.ini [seal]`), optional LMTP-in; it provides `haraka/queue`'s
   `recipientCheckRef` and `directDeliverRef` to the SMTP session.
 - `createServer(options)`: `haraka`'s with the suite, plus the library-mode `store` option (injected drivers).
-- `rspamd_learn`: a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`@haraka/rspamd` `learn`).
-- The `bulk-events` service (`bulk-events.ini`, `@haraka/bulk-events`): delivery event export to a webhook, S3 or an
+- `rspamd_learn`: a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`haraka/rspamd` `learn`).
+- The `bulk-events` service (`bulk-events.ini`, `haraka/bulk-events`): delivery event export to a webhook, S3 or an
   NDJSON file. Each process records its events in `<[main] dir>/<worker>` and ships them, the first process also
   the logs of worker indexes no longer running; without a sink it records nothing.
-- The `bulk-inject` service (`bulk-inject.ini`, `@haraka/bulk-inject`): `POST /api/v1/inject` with tenant-scoped
+- The `bulk-inject` service (`bulk-inject.ini`, `haraka/bulk-inject`): `POST /api/v1/inject` with tenant-scoped
   tokens. Each recipient's copy is rendered, signed with the From domain's DKIM key and queued; the suppression list and
   the directory are used when the install has them.
 - Retention (`retention.ini [main] enabled`, `@haraka/retention`): the `store` service passes the legal hold to the
@@ -66,8 +66,8 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 | `deliver.ini` | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]` |
 | `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`@haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's) |
 | `dav.ini` | groupware limits and default collection names (see `@haraka/dav`) |
-| `bulk-events.ini` | delivery event export (see `@haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set |
-| `bulk-inject.ini` | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `@haraka/bulk-inject`); off unless `bulk-inject` is in config/services |
+| `bulk-events.ini` | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set |
+| `bulk-inject.ini` | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services |
 | `retention.ini` | retention policies, legal holds, archiving, exports, tombstone trimming (see `@haraka/retention`); off by default |
 
 ## Depends on / used by

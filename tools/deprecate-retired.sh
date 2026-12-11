@@ -21,4 +21,11 @@ done <<'EOF'
 @haraka/sasl haraka
 @haraka/suppression haraka
 @haraka/shaping-cluster haraka
+@haraka/plugin-bundled haraka
+@haraka/rspamd haraka
+@haraka/clamav haraka
+@haraka/ban haraka
+@haraka/external haraka
+@haraka/bulk-inject haraka
+@haraka/bulk-events haraka
 EOF

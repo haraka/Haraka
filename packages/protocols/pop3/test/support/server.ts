@@ -1,4 +1,4 @@
-import type { BanService } from '@haraka/ban'
+import type { BanService } from 'haraka/ban'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'

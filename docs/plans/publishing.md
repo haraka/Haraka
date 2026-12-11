@@ -53,7 +53,7 @@ Overlaps with org repos:
 
 - `@haraka/mailauth` (native SPF, DKIM, DMARC, ARC, DKIM signing and ARC sealing) becomes the next major of
   `haraka-plugin-mailauth`. `haraka-plugin-spf` and `haraka-plugin-dkim` stay for v3.
-- `@haraka/rspamd` and `@haraka/clamav` stay v4 built-ins; `haraka-plugin-rspamd` and `haraka-plugin-clamd` serve v3.
+- `haraka/rspamd` and `haraka/clamav` stay v4 built-ins; `haraka-plugin-rspamd` and `haraka-plugin-clamd` serve v3.
 - TLS and OCSP stapling stay in `haraka`'s core; `ocsp` stays a v3 library. `haraka-tls` is abandoned.
 
 ## Packaging

@@ -37,7 +37,11 @@
     "./outbound": "./src/outbound/index.ts",
     "./sasl": "./src/sasl/index.ts",
     "./shaping-cluster": "./src/shaping-cluster/index.ts",
-    "./suppression": "./src/suppression/index.ts"
+    "./suppression": "./src/suppression/index.ts",
+    "./ban": "./src/ban/index.ts",
+    "./bulk-events": "./src/bulk-events/index.ts",
+    "./bulk-inject": "./src/bulk-inject/index.ts",
+    "./rspamd": "./src/rspamd/index.ts"
   },
   "imports": {
     "#core": "./src/core/index.ts",
@@ -63,7 +67,21 @@
     "#suppression": "./src/suppression/index.ts",
     "#suppression/*": "./src/suppression/*.ts",
     "#shaping-cluster": "./src/shaping-cluster/index.ts",
-    "#shaping-cluster/*": "./src/shaping-cluster/*.ts"
+    "#shaping-cluster/*": "./src/shaping-cluster/*.ts",
+    "#plugin-bundled": "./src/plugin-bundled/index.ts",
+    "#plugin-bundled/*": "./src/plugin-bundled/*.ts",
+    "#rspamd": "./src/rspamd/index.ts",
+    "#rspamd/*": "./src/rspamd/*.ts",
+    "#clamav": "./src/clamav/index.ts",
+    "#clamav/*": "./src/clamav/*.ts",
+    "#ban": "./src/ban/index.ts",
+    "#ban/*": "./src/ban/*.ts",
+    "#external": "./src/external/index.ts",
+    "#external/*": "./src/external/*.ts",
+    "#bulk-inject": "./src/bulk-inject/index.ts",
+    "#bulk-inject/*": "./src/bulk-inject/*.ts",
+    "#bulk-events": "./src/bulk-events/index.ts",
+    "#bulk-events/*": "./src/bulk-events/*.ts"
   },
   "bin": {
     "haraka": "./src/bin.ts"
@@ -74,22 +92,17 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/ban": "*",
-    "@haraka/clamav": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/constants": "2.0.0",
     "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
     "@haraka/email-message": "2.0.1",
-    "@haraka/external": "*",
     "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
     "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
     "@haraka/notes": "2.0.1",
-    "@haraka/plugin-bundled": "*",
     "@haraka/results": "3.0.1",
-    "@haraka/rspamd": "*",
     "@haraka/smtp": "*",
     "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.1",

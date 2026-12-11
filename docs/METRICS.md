@@ -122,7 +122,7 @@ scheduling process, held copies where the removal happened).
 
 ## Event export
 
-`@haraka/bulk-events`, with the `bulk-events` service and a sink in bulk-events.ini. Each process counts its own log.
+`haraka/bulk-events`, with the `bulk-events` service and a sink in bulk-events.ini. Each process counts its own log.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |

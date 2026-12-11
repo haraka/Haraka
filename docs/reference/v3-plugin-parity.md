@@ -11,7 +11,7 @@ Native ports under the same names take precedence over the shipped files; a file
 precedence over both. Upgrade notes: [the guide](../../packages/kernel/haraka/v3-to-v4.md).
 
 Tests: `packages/kernel/haraka/test/v3/parity.test.ts` (bundled plugins, TCP sessions against `createServer` with an install root
-in the OS temp dir), `plugins/plugin-bundled/test/*.test.ts` (native ports, also through `createServer`), `test/parity/npm-plugins.ts`
+in the OS temp dir), `packages/kernel/haraka/test/plugin-bundled/*.test.ts` (native ports, also through `createServer`), `test/parity/npm-plugins.ts`
 (npm plugins, v3 against v4).
 
 ## Plugins bundled in Haraka v3 (`plugins/**`)

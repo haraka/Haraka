@@ -129,7 +129,7 @@ export function v4Files(
     readonly nodes: string
     readonly token: string
     readonly postgres?: string
-    /** Delivery event export (`@haraka/bulk-events`) to an NDJSON file, or to a webhook at `url` (`allow`: its CIDR). */
+    /** Delivery event export (`haraka/bulk-events`) to an NDJSON file, or to a webhook at `url` (`allow`: its CIDR). */
     readonly events?:
       | { readonly sink: 'file' }
       | { readonly sink: 'webhook'; readonly url: string; readonly allow: string }

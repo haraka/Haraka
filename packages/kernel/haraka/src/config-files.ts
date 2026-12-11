@@ -365,12 +365,12 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'bulk-events.ini',
     services: ['bulk-events'],
-    shapes: [{ module: '@haraka/bulk-events', name: 'bulkEventsShape' }],
+    shapes: [{ module: 'haraka/bulk-events', name: 'bulkEventsShape' }],
   },
   {
     file: 'bulk-inject.ini',
     services: ['bulk-inject'],
-    shapes: [{ module: '@haraka/bulk-inject', name: 'bulkInjectSchema' }],
+    shapes: [{ module: 'haraka/bulk-inject', name: 'bulkInjectSchema' }],
     other: [
       {
         source: `${SUITE}/bulk-inject-service.ts`,
@@ -407,7 +407,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       },
     ],
   },
-  { file: 'ban.ini', services: ['@haraka/auth'], shapes: [{ module: '@haraka/ban', name: 'banConfigShape' }] },
+  { file: 'ban.ini', services: ['@haraka/auth'], shapes: [{ module: 'haraka/ban', name: 'banConfigShape' }] },
   {
     file: 'admin.ini',
     services: ['@haraka/admin-ui'],
@@ -494,7 +494,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   { file: 'junk.ini', shapes: [{ module: '@haraka/mailauth', name: 'junkConfigShape' }] },
   {
     file: 'rspamd.ini',
-    shapes: [{ module: '@haraka/rspamd', name: 'rspamdConfigShape' }],
+    shapes: [{ module: 'haraka/rspamd', name: 'rspamdConfigShape' }],
     v3: [
       v3Plugin('rspamd', main('host', 'port', 'scheme', 'path', 'unix_socket'), 'check takes `[main] url`'),
       v3Plugin(
@@ -522,29 +522,29 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       ),
     ],
   },
-  { file: 'clamav.ini', shapes: [{ module: '@haraka/clamav', name: 'clamavConfigShape' }] },
+  { file: 'clamav.ini', shapes: [{ module: 'haraka/config', name: 'clamavConfigShape' }] },
   {
     file: 'external.ini',
     shapes: [
-      { module: '@haraka/external', name: 'milterSection', at: 'milter.<name>' },
-      { module: '@haraka/external', name: 'policySection', at: 'policy.<name>' },
-      { module: '@haraka/external', name: 'mtaHooksShape', at: 'mtahooks.<label>' },
+      { module: 'haraka/config', name: 'milterSection', at: 'milter.<name>' },
+      { module: 'haraka/config', name: 'policySection', at: 'policy.<name>' },
+      { module: 'haraka/config', name: 'mtaHooksShape', at: 'mtahooks.<label>' },
     ],
     other: [
       {
-        source: 'plugins/external/src/config.ts',
+        source: 'packages/kernel/haraka/src/external/config.ts',
         about:
           '`grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.',
         keys: [['mtahooks.<label>', 'grant']],
       },
     ],
   },
-  bundled('toobusy.maxlag', 'plugins/plugin-bundled/src/toobusy.ts'),
-  bundled('smtp_forward.ini', 'plugins/plugin-bundled/src/smtp-forward.ts'),
-  bundled('smtp_proxy.ini', 'plugins/plugin-bundled/src/smtp-proxy.ts'),
-  bundled('lmtp.ini', 'plugins/plugin-bundled/src/lmtp.ts'),
-  bundled('auth_flat_file.ini', 'plugins/plugin-bundled/src/flat-file.ts'),
-  bundled('auth_proxy.ini', 'plugins/plugin-bundled/src/auth-proxy.ts'),
-  bundled('smtp_bridge.ini', 'plugins/plugin-bundled/src/auth-proxy.ts'),
-  bundled('auth_vpopmaild.ini', 'plugins/plugin-bundled/src/vpopmaild.ts'),
+  bundled('toobusy.maxlag', 'packages/kernel/haraka/src/plugin-bundled/toobusy.ts'),
+  bundled('smtp_forward.ini', 'packages/kernel/haraka/src/plugin-bundled/smtp-forward.ts'),
+  bundled('smtp_proxy.ini', 'packages/kernel/haraka/src/plugin-bundled/smtp-proxy.ts'),
+  bundled('lmtp.ini', 'packages/kernel/haraka/src/plugin-bundled/lmtp.ts'),
+  bundled('auth_flat_file.ini', 'packages/kernel/haraka/src/plugin-bundled/flat-file.ts'),
+  bundled('auth_proxy.ini', 'packages/kernel/haraka/src/plugin-bundled/auth-proxy.ts'),
+  bundled('smtp_bridge.ini', 'packages/kernel/haraka/src/plugin-bundled/auth-proxy.ts'),
+  bundled('auth_vpopmaild.ini', 'packages/kernel/haraka/src/plugin-bundled/vpopmaild.ts'),
 ]

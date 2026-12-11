@@ -7,7 +7,7 @@ import { waitFor } from '@haraka/testing'
 import pg from 'pg'
 import { startSink } from '../../../../conformance/outbound/sink.ts'
 import { dropSchema, freshSchema, lazyPostgres } from '../../../../conformance/store/postgres.ts'
-import { sha, TOKEN_A } from '../../../../plugins/bulk-inject/test/support.ts'
+import { sha, TOKEN_A } from '../../haraka/test/bulk-inject/support.ts'
 import { recordSink } from '../../haraka/test/support.ts'
 import { createServer } from '../src/index.ts'
 

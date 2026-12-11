@@ -6,7 +6,7 @@ import {
   exporterSettings,
   sinksFromConfig,
   startEventExporter,
-} from '@haraka/bulk-events'
+} from 'haraka/bulk-events'
 import { metricsServiceRef } from 'haraka/core'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { firstProcess } from 'haraka/extension'
@@ -18,7 +18,7 @@ const running = (n: number, env: NodeJS.ProcessEnv): boolean => {
 }
 
 /**
- * The `bulk-events` service: delivery event export (`@haraka/bulk-events`) with bulk-events.ini. Each process records
+ * The `bulk-events` service: delivery event export (`haraka/bulk-events`) with bulk-events.ini. Each process records
  * the events it publishes in its own log, `<dir>/<worker>`, and ships them; the first process also ships the logs of
  * worker indexes no longer running (after a change of `smtp.ini nodes`). Without a sink it records nothing.
  */

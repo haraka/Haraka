@@ -1,6 +1,6 @@
 import { type HookKernel, publishDiagnostic } from 'haraka/core'
 import type { DirectoryBackend, SaslService } from '@haraka/auth'
-import type { BanService } from '@haraka/ban'
+import type { BanService } from 'haraka/ban'
 import type { SharingService, StoreService } from '@haraka/store'
 import type { ConnectionInfo, DriverConnection, ProtocolHandler } from 'haraka/wire'
 import { createImapEngine, type BindableImapEngine, type ImapEngineOptions } from './engine.ts'

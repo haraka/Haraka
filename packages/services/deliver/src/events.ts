@@ -4,7 +4,7 @@ import { readMessageId } from 'haraka/queue'
 
 const channel = diagnostics_channel.channel('haraka:delivery:local')
 
-/** True while event export (`@haraka/bulk-events`) listens; without it nothing is read or built. */
+/** True while event export (`haraka/bulk-events`) listens; without it nothing is read or built. */
 export const localSubscribed = (): boolean => channel.hasSubscribers
 
 /** The Message-ID the events carry; an unreadable body costs the events their Message-ID, never the delivery. */

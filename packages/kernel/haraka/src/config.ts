@@ -494,3 +494,7 @@ export function workerCount(nodes: string): number {
     throw new HarakaError('CONFIG_INVALID', `smtp.ini nodes must be 0, N or cpus, not ${nodes}`)
   return n
 }
+
+// `config check` and the config reference import the shapes of config-files.ts by module name
+export { clamavConfigShape } from '#clamav'
+export { milterSection, mtaHooksShape, policySection } from '#external'

@@ -34,7 +34,7 @@ code for a developer who knows Haraka v3.4.2 from the inside.
 | `outbound/tls.js` | 85 | `packages/kernel/haraka/src/outbound/tls-policy.ts`, `mta-sts.ts`, `dane.ts`, `tls-rpt.ts`, `tls-rpt-send.ts`; `packages/protocols/smtp/src/client-policy.ts` | 72, 236, 77, 150, 164, 110 |
 | `outbound/config.js` | 134 | `packages/kernel/haraka/src/outbound/config.ts` | 155 |
 | `smtp_client.js` | 489 | `packages/protocols/smtp/src/client-engine.ts`; `packages/kernel/haraka/src/outbound/client.ts` (`SmtpClient`) | 429 |
-| `plugins/queue/lmtp.js`, `smtp_forward.js`, … | | local delivery: `packages/services/deliver/src/`; native ports: `plugins/plugin-bundled/src/` | |
+| `plugins/queue/lmtp.js`, `smtp_forward.js`, … | | local delivery: `packages/services/deliver/src/`; native ports: `packages/kernel/haraka/src/plugin-bundled/` | |
 
 The rest of the suite (store, IMAP, JMAP, DAV, webmail) has no v3 ancestor and is out of scope here.
 
@@ -195,7 +195,7 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
 
 - Loading: `config/plugins` is parsed by `parsePluginsFile` (`packages/kernel/haraka/src/core/loader/plugins-file.ts`); old names are
   redirected by `renameV3Plugins` with v3's `deprecated:319` table (`packages/kernel/haraka/src/v3/renamed.ts`). Each line
-  resolves to a native definition (built-ins and `@haraka/plugin-bundled` win) or a v3 plugin found in
+  resolves to a native definition (built-ins and `haraka/plugin-bundled` win) or a v3 plugin found in
   `plugins/` (a file or a package directory), `node_modules` (Node's resolution from the root), then v3.4.2's bundled
   plugins shipped in `packages/kernel/haraka/plugins/`. An install's own `plugins/<name>` file or package
   directory wins over a built-in.

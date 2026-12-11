@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore } from '@haraka/auth'
-import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from '@haraka/bulk-inject'
+import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from 'haraka/bulk-inject'
 import { clockServiceRef, importOptional, kvServiceRef, suppressionListRef } from 'haraka/core'
 import { signMessage } from 'haraka/outbound'
 import { type Destination, queueStoreRef } from 'haraka/queue'
@@ -27,7 +27,7 @@ async function openStore(
 }
 
 /**
- * The `bulk-inject` service: `POST /api/v1/inject` (`@haraka/bulk-inject`) with bulk-inject.ini. Each copy is signed
+ * The `bulk-inject` service: `POST /api/v1/inject` (`haraka/bulk-inject`) with bulk-inject.ini. Each copy is signed
  * with its From domain's DKIM key (as dkim_sign signs relayed mail) and queued for outbound; the suppression list
  * (`suppressionListRef`) and the directory (tenants' domains, local delivery) are used when the install has them.
  */

@@ -6,7 +6,7 @@ config selects Postgres. haraka and haraka-suite load it when `queue.ini store =
 postgres`; without it installed, such a config fails at start with `install @haraka/postgres`. Install it next to haraka
 or haraka-suite (`npm install -g haraka @haraka/postgres`): it uses their installed copy (a peer dependency).
 
-## Queue store
+## Queue store (`src/queue`)
 
 A `QueueStore` for `haraka/queue` on PostgreSQL or YugabyteDB: the queue entries in tables, the message bodies in a
 blob store. Nothing per item stays in worker memory. Several Haraka hosts can share one queue, so a dead node's mail
@@ -185,7 +185,7 @@ the blobs.
 - A v3 queue directory is not read. To switch, put the new install on the listening address and leave the old one
   running outbound-only until its queue is empty.
 
-## Mail store and notifier
+## Mail store and notifier (`src/store`)
 
 A PostgreSQL `MailStoreDriver` and a LISTEN/NOTIFY `Notifier` for `@haraka/store`, for clusters where several nodes
 share one store. The server's `store` service selects it with `store.ini [main] driver = postgres` and
@@ -250,7 +250,7 @@ MODEL_RUNS=200 node --test packages/storage/postgres/test/store/contract.test.ts
 - Sharing: the account's sharing rows (`gw_sharing`), a sharee's per-user state (`open(…, { perUser })`) and the
   share index (`share_index`) live in the same schema.
 
-## Search index
+## Search index (`src/search`)
 
 A `SearchIndex` driver for `@haraka/store` that lives in PostgreSQL: pg_trgm substring candidates plus ranked JMAP
 search through `tsvector` or pg_textsearch BM25. It is the cluster default; the server's `store` service

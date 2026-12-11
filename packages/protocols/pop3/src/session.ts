@@ -1,4 +1,4 @@
-import type { BanService } from '@haraka/ban'
+import type { BanService } from 'haraka/ban'
 import os from 'node:os'
 import {
   type AuthIdentity,

@@ -19,7 +19,7 @@ import type { CredentialChange, Credentials } from '../credentials.ts'
 import type { VerifiedRequest, WebAuth } from './web-auth.ts'
 import { sharingRoutes } from './sharing-admin.ts'
 
-/** What the admin API needs from `@haraka/ban`, structurally. */
+/** What the admin API needs from `haraka/ban`, structurally. */
 export interface BanAdmin {
   ban(target: string, durationMs: number, reason: string): Promise<unknown>
   unban(target: string): Promise<boolean>

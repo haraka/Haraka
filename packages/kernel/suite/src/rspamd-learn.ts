@@ -1,6 +1,6 @@
 import { type BlobId, definePluginFor } from 'haraka/core'
 import { schema } from '@haraka/config/schema'
-import { learn, type RspamdConfig, rspamdConfigShape } from '@haraka/rspamd'
+import { learn, type RspamdConfig, rspamdConfigShape } from 'haraka/rspamd'
 import { type StoreHooks, storeServiceRef, uidSet } from '@haraka/store'
 
 const isJunk = (m: { readonly specialUse: readonly string[] }) => m.specialUse.includes('\\Junk')

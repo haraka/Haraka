@@ -15,7 +15,7 @@ import {
   SqlDirectory,
   webAuthServiceRef,
 } from '@haraka/auth'
-import { banServiceRef, createMemoryKv } from '@haraka/ban'
+import { banServiceRef, createMemoryKv } from 'haraka/ban'
 import { createConfigLoader } from '@haraka/config/schema'
 import { clockServiceRef, kvServiceRef, ServiceRegistry } from 'haraka/core'
 import type { ServiceFactory } from 'haraka'

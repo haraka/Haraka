@@ -19,7 +19,7 @@ KumoMTA ran black box (its official image and docs.kumomta.com).
   and enforces its own limits: a token bucket of `rate` recipients per second (more get `421 4.7.28`), `connections`
   open connections (more get `421 4.7.0`), and a deferral share (`451 4.3.0` on a recipient's first attempt).
 - **Injection** ([bench/bulk/inject.ts](../bench/bulk/inject.ts)): each server's HTTP API, 1,000 recipients per
-  request, 8 requests at once: Haraka v4 `POST /api/v1/inject` (`@haraka/bulk-inject`, bearer token), KumoMTA
+  request, 8 requests at once: Haraka v4 `POST /api/v1/inject` (`haraka/bulk-inject`, bearer token), KumoMTA
   `POST /api/inject/v1` (trusted host). The same message for both: a Handlebars subject and a ~2 KB text body with the
   recipient's name; one message per recipient.
 - **Exactly once**: every campaign run checks that every recipient was queued and arrived exactly once (distinct
@@ -228,7 +228,7 @@ v4's headline rows are the final run's compiled build with 2 workers, its best w
   more workers spend more CPU waiting for its write lock. The default stays `smtp.ini nodes = 0`; the
   [sizing note](../packages/kernel/haraka/README.md) recommends 2 to 4 for bulk sending on SQLite. The Postgres queue
   (re-run, 16 workers) is the fastest row, 2,266 msg/s open, at 5–6 ms CPU per message with Postgres on the same box.
-- **Event export** (`@haraka/bulk-events`, every event type, 120,000 events per 60,000-recipient run): +5.4 % CPU per
+- **Event export** (`haraka/bulk-events`, every event type, 120,000 events per 60,000-recipient run): +5.4 % CPU per
   message to an NDJSON file and +5.8 % to an HTTPS webhook at 4 workers, with the same delivered rate; +9.7 % to the
   webhook at 16 workers. The re-run's +12–16 % predates the export CPU changes on main.
 

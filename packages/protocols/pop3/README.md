@@ -50,7 +50,7 @@ RFC 1939 (POP3), 2449 (CAPA, RESP-CODES, PIPELINING), 2595 (STLS), 3206 (`SYS`, 
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/wire`, `@haraka/store`, `@haraka/auth`, `@haraka/ban`,
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/wire`, `@haraka/store`, `@haraka/auth`, `haraka/ban`,
   `haraka` (service types).
 - Used by: `bundle` (quickstart config); loaded by `haraka` through `config/services`.
 

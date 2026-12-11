@@ -59,7 +59,7 @@ the server process and, when configured, an LMTP listener for an external MTA.
 - LMTP-out (`createLmtpStoreTransport`): an `OutboundTransport` handing mail to an external store over LMTP.
 - Log lines carry `queue_id`, `trace_id`, `txn_id`, `tenant` and `account`; `haraka:delivery:start`/`end` diagnostics
   channels mark each delivery, the end one with every recipient's outcome and the timings (docs/METRICS.md).
-- Event export: `haraka:delivery:local` (`LocalRecipientsEnded` of `haraka/queue`, for `@haraka/bulk-events`)
+- Event export: `haraka:delivery:local` (`LocalRecipientsEnded` of `haraka/queue`, for `haraka/bulk-events`)
   carries the recipients of one outcome once it is final, with the item, attempt and Message-ID: `delivered` (with
   the account and mailbox of a stored copy) from every delivery, `bounced`, `deferred` and `expired` from the queue
   worker once it recorded the attempt, `bounced` and `deferred` from LMTP-in once it answered. Nothing is read or

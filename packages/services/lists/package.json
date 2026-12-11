@@ -28,7 +28,6 @@
   },
   "dependencies": {
     "@haraka/auth": "*",
-    "@haraka/ban": "*",
     "@haraka/deliver": "*",
     "@haraka/message-index": "*",
     "@haraka/store": "*",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { createBanService, createMemoryKv } from '@haraka/ban'
+import { createBanService, createMemoryKv } from 'haraka/ban'
 import { jsonLogger, Pop3Client, startServer } from './support/server.ts'
 
 it('refuses a banned address at connect with -ERR [SYS/TEMP]', async (t) => {

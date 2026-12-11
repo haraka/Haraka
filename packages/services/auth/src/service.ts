@@ -23,7 +23,7 @@ import {
   createMemoryKv,
   createRedisKv,
   type BanService,
-} from '@haraka/ban'
+} from 'haraka/ban'
 import { type AuthConfig, authConfigSchema } from './config.ts'
 import { credentialEventsRef, Credentials } from './credentials.ts'
 import type { DirectoryBackend, PrincipalRole, TokenVerifier } from 'haraka/sasl'

@@ -22,7 +22,7 @@ import { type Kernel, reject, suppressionListRef, tempfail } from '#core'
 import { inAddressList } from '#core/public-net'
 import { SpoolPause } from '#core/spool'
 import { authPolicyRef, type SaslExchange, type SaslService } from '#sasl'
-import { banServiceRef } from '@haraka/ban'
+import { banServiceRef } from '#ban'
 import { Address as EmailAddress } from '@haraka/email-address'
 import {
   advertise,

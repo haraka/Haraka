@@ -34,8 +34,6 @@
     "@haraka/auth": "*",
     "@haraka/autoconfig": "*",
     "@haraka/blob-pack": "*",
-    "@haraka/bulk-events": "*",
-    "@haraka/bulk-inject": "*",
     "@haraka/bundle": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/dav": "*",
@@ -53,7 +51,6 @@
     "@haraka/otel": "*",
     "@haraka/pop3": "*",
     "@haraka/retention": "*",
-    "@haraka/rspamd": "*",
     "@haraka/search-fts5": "*",
     "@haraka/sieve": "*",
     "@haraka/store": "*",
@@ -70,7 +67,6 @@
     }
   },
   "devDependencies": {
-    "@haraka/ban": "*",
     "@haraka/postgres": "*",
     "@haraka/testing": "*",
     "mailauth": "^8.2.1",

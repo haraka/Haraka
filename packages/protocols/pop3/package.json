@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "@haraka/auth": "*",
-    "@haraka/ban": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/store": "*",
     "haraka": "*"

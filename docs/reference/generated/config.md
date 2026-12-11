@@ -575,9 +575,9 @@ Keys from [`retentionConfigShape`](../../../packages/services/retention/src/conf
 
 ### `bulk-events.ini`
 
-Read by `@haraka/bulk-events`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`bulkEventsShape`](../../../plugins/bulk-events/src/config.ts).
+Keys from [`bulkEventsShape`](../../../packages/kernel/haraka/src/bulk-events/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -613,9 +613,9 @@ Keys from [`bulkEventsShape`](../../../plugins/bulk-events/src/config.ts).
 
 ### `bulk-inject.ini`
 
-Read by `@haraka/bulk-inject`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`bulkInjectSchema`](../../../plugins/bulk-inject/src/config.ts).
+Keys from [`bulkInjectSchema`](../../../packages/kernel/haraka/src/bulk-inject/config.ts).
 
 `[store]`: Idempotency keys and rate counters, shared by every worker; the server's `kvServiceRef` wins when it has one.
 
@@ -879,9 +879,9 @@ Also read without a schema (`haraka`): `[main] plaintext_without_tls`, also with
 
 ### `ban.ini`
 
-Read by `@haraka/auth`, `@haraka/ban`.
+Read by `@haraka/auth`, `haraka`.
 
-Keys from [`banConfigShape`](../../../plugins/ban/src/config.ts).
+Keys from [`banConfigShape`](../../../packages/kernel/haraka/src/ban/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1130,9 +1130,9 @@ Keys from [`junkConfigShape`](../../../plugins/mailauth/src/junk.ts).
 
 ### `rspamd.ini`
 
-Read by `@haraka/rspamd`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`rspamdConfigShape`](../../../plugins/rspamd/src/rspamd.ts).
+Keys from [`rspamdConfigShape`](../../../packages/kernel/haraka/src/rspamd/rspamd.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1150,9 +1150,9 @@ v3, not used by v4: `[main] add_headers`, `[main] always_add_headers`, `[main] s
 
 ### `clamav.ini`
 
-Read by `@haraka/clamav`.
+Read by `haraka`.
 
-Keys from [`clamavConfigShape`](../../../plugins/clamav/src/clamav.ts).
+Keys from [`clamavConfigShape`](../../../packages/kernel/haraka/src/clamav/clamav.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1164,9 +1164,9 @@ Keys from [`clamavConfigShape`](../../../plugins/clamav/src/clamav.ts).
 
 ### `external.ini`
 
-Read by `@haraka/external`.
+Read by `haraka`.
 
-Keys from [`milterSection`](../../../plugins/external/src/config.ts), [`policySection`](../../../plugins/external/src/config.ts), [`mtaHooksShape`](../../../plugins/external/src/config.ts).
+Keys from [`milterSection`](../../../packages/kernel/haraka/src/external/config.ts), [`policySection`](../../../packages/kernel/haraka/src/external/config.ts), [`mtaHooksShape`](../../../packages/kernel/haraka/src/external/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1197,52 +1197,52 @@ Keys from [`milterSection`](../../../plugins/external/src/config.ts), [`policySe
 | `[mtahooks.<label>] timeout_ms` | `int` (≥ 1) | `5000` | One request may take this long. |
 | `[mtahooks.<label>] name` | `string` | unset | The MTA instance name sent at registration; unset: config/me. |
 
-Also read without a schema (`@haraka/external`): `grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.
+Also read without a schema (`haraka`): `grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.
 
 ### `toobusy.maxlag`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `smtp_forward.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `smtp_proxy.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `lmtp.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `auth_flat_file.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `auth_proxy.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `smtp_bridge.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `auth_vpopmaild.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.

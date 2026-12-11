@@ -752,7 +752,7 @@ const rspamdSkip = ((): string | false => {
   return r.status === 0 ? false : 'the rspamd/rspamd:latest image is not available (docker pull rspamd/rspamd)'
 })()
 
-describe('external plugins (@haraka/external): milter, policy delegation, MTA Hooks', () => {
+describe('external plugins: milter, policy delegation, MTA Hooks', () => {
   const GREY = `postmaster@${DOMAIN}`
   let policy: Awaited<ReturnType<typeof startPolicyServer>>
   let milter: MilterBox | null = null
