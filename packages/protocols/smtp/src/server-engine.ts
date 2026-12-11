@@ -104,7 +104,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
 
   // DATA scanner state
   #lineStart = true
-  #noDot = false
+  /** The bare CR or LF that ended the previous line, normalised to CRLF: a dot opening this line is content. */
+  #normalised: number | null = null
   #lineLen = 0
   #dataBytes = 0
   #tooLarge = false
@@ -700,7 +701,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
   #startData(): void {
     this.#reading = 'data'
     this.#lineStart = true
-    this.#noDot = false
+    this.#normalised = null
     this.#lineLen = 0
     this.#dataBytes = 0
     this.#tooLarge = false
@@ -743,8 +744,9 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     }
   }
 
-  #refuseBareLineEnding(): void {
-    this.#write(reply(451, '4.5.0', 'Bare line-feed; see https://haraka.github.io/barelf/'))
+  #refuseBareLineEnding(found: number): void {
+    const what = found === CR ? 'carriage-return' : 'line-feed'
+    this.#write(reply(451, '4.5.0', `Bare ${what}; see https://haraka.github.io/barelf/`))
     this.#protocolError('bare-line-ending')
     this.#close()
   }
@@ -777,26 +779,26 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
             return -1
           }
           if (b[end] === LF || end > pos + 1) {
-            if (b[end] === LF && end > pos + 1 && !this.#noDot) {
+            if (b[end] === LF && end > pos + 1 && this.#normalised === null) {
               this.#emit(b.subarray(seg, pos))
               return end + 1
             }
             // A lone dot beside a bare CR or LF ends DATA for a peer that ends lines there, and is content for a
             // CRLF-only one. Ending DATA would let a CRLF-only relay before this one smuggle a message; as content,
             // a client that meant the end would wait for a reply until it times out.
-            this.#refuseBareLineEnding()
+            this.#refuseBareLineEnding(b[end] !== LF ? CR : end === pos + 1 ? LF : (this.#normalised as number))
             return -1
           }
           // RFC 5321 §4.5.2: a line-start dot followed by more text loses the dot. §4.5.3.1.6: the line limit does
           // not count the removed dot.
-          if (!this.#noDot) {
+          if (this.#normalised === null) {
             this.#emit(b.subarray(seg, pos))
             pos++
             seg = pos
           }
         }
         this.#lineStart = false
-        this.#noDot = false
+        this.#normalised = null
       }
       const nl = text.indexOf('\n', pos)
       if (nextCr !== -1 && nextCr < pos) nextCr = text.indexOf('\r', pos)
@@ -848,7 +850,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
           }
         }
         if (!normalise) {
-          this.#refuseBareLineEnding()
+          this.#refuseBareLineEnding(b[bare] as number)
           return -1
         }
         this.#emit(b.subarray(seg, bare))
@@ -856,7 +858,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         seg = bare + 1
         pos = bare + 1
         this.#lineStart = true
-        this.#noDot = true
+        this.#normalised = b[bare] as number
         this.#lineLen = 0
         continue
       }
