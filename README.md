@@ -108,7 +108,7 @@ Haraka is released under the MIT License. See [LICENSE][license] for details.
 [contributors]: https://github.com/haraka/Haraka/blob/master/CONTRIBUTORS.md
 [license]: https://github.com/haraka/Haraka/blob/master/LICENSE
 [issues]: https://github.com/haraka/Haraka/issues
-[mailing-list]: mailto:haraka-sub@harakamail.com
+[mailing-list]: mailto:haraka+subscribe@harakamail.com
 [screencast]: https://youtu.be/6twKXMAsPsw
 [matt-sergeant]: https://github.com/baudehlo
 [msimerson]: https://github.com/msimerson

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - dep: @haraka/utils 3.0.2 #3725
 - fix: use the IP for an invalid HELO on 587/465 #3724
 - fix: unix socket listener drops every connection
+- doc(README): update list subscription address
 
 ### [3.5.4] - 2026-12-10
 
