@@ -4,7 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
-- BREAKING(auth): constrain_sender limits users without a domain to host_list
+- BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
 - fix: use the IP for an invalid HELO on 587/465 #3724
 - fix: unix socket listener drops every connection
 - feat(outbound): relay takes any get_mx answer #3721
