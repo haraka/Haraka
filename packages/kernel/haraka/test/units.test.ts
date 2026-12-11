@@ -881,6 +881,11 @@ describe('metrics, dns, notes, routes, config helpers', () => {
     assert.deepEqual(await v3({ port: '2528', listen_host: '::0' }), [['smtp', '::', 2528, 'starttls']])
     assert.deepEqual(await v3({ listen: '' }), [['smtp', '0.0.0.0', 25, 'starttls']])
     await assert.rejects(v3({ listen: 'a:b:c' }), /cannot parse 'a:b:c'/)
+    // v3 #3713: v3 listens on a unix socket path; v4 listens on TCP only
+    await assert.rejects(
+      v3({ listen: '127.0.0.1:25,/run/haraka.sock:660' }),
+      /\/run\/haraka\.sock:660: a unix socket listener is not supported; listen on 127\.0\.0\.1 or ::1$/,
+    )
   })
 
   it('admin routes without a queue answer 503; method mismatch 405', async () => {

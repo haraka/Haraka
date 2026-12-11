@@ -69,6 +69,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3710](https://github.com/haraka/Haraka/pull/3710) | in v4 | kernel/haraka/src/smtp/expansion.ts; test/rcpt-expand.test.ts |
 | [#3711](https://github.com/haraka/Haraka/pull/3711) | in v4 | kernel/haraka/test/smtp.test.ts |
 | [#3712](https://github.com/haraka/Haraka/pull/3712) | release |  |
+| [#3713](https://github.com/haraka/Haraka/pull/3713) | n/a: v4 listens on TCP only | kernel/haraka/src/config.ts refuses a unix socket path in `listen` at start, naming 127.0.0.1 or ::1 instead; test/units.test.ts; v3-to-v4.md |
 | [#3715](https://github.com/haraka/Haraka/pull/3715) | in v4 | outbound/src/client.ts auth() takes only 235; guard test plugin-bundled/test/auth-proxy.test.ts |
 | [#3716](https://github.com/haraka/Haraka/pull/3716) | other sync | domain table, outbound route hook |
 | [#3717](https://github.com/haraka/Haraka/pull/3717) | ported | smtp/src/parser.ts isHostOrAddress, xclient.ts; kernel/haraka/src/smtp/session.ts (rDNS). The engine answers the 501, so it adds no `helo` fail result; v4 records none of v3 core's other helo results |
