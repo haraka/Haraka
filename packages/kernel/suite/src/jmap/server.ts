@@ -68,7 +68,7 @@ import {
   type SieveMethodContext,
   sieveCapabilities,
   sieveMethods,
-} from '@haraka/sieve'
+} from '#sieve'
 import type { AccountResolver } from './standard.ts'
 
 export interface JmapServerOptions {

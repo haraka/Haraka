@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Cancellable, Logger } from 'haraka/core'
 import type { SieveEnvelope, SieveResultAction } from './interpreter.ts'
 import { mailtoRecipients } from './interpreter.ts'
 import { addressesOf, fieldValue, type SieveMessage } from './message.ts'
@@ -8,12 +7,20 @@ import { type OutgoingMessage, ownFrom, type ReplyOptions, rfcDate, textEntity }
 
 export type NotifyAction = Extract<SieveResultAction, { action: 'notify' }>
 
+/** The logging a handler gets; haraka's `Logger` is one. */
+export interface NotifyLog {
+  info(message: string): void
+  warn(message: string): void
+  error(message: string): void
+}
+
 export interface NotifyContext {
-  readonly account: AccountId
+  /** The account the message is delivered to. */
+  readonly account: string
   readonly me: string
   readonly now: number
-  readonly log: Logger
-  readonly signal?: Cancellable
+  readonly log: NotifyLog
+  readonly signal?: AbortSignal
 }
 
 /** RFC 5435: pluggable handler for a notification URI scheme (such as `xmpp` or `webhook`). */

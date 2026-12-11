@@ -8,12 +8,12 @@ import { after, describe, it } from 'node:test'
 import v8 from 'node:v8'
 import vm from 'node:vm'
 import type { AccountId, JsonValue, QueueId } from 'haraka/core'
-import { createDeliverService, type RecipientOutcome } from 'haraka-suite/deliver'
+import { createDeliverService, type RecipientOutcome } from '#deliver'
 import type { QueueItem } from 'haraka/queue'
-import { createMemoryBlobStore, uidRange } from 'haraka-suite/store'
-import { memoryDirectory } from '../../../kernel/suite/test/deliver/support/directory.ts'
-import { counts, logger, makeItem, memoryStore, stored } from '../../../kernel/suite/test/deliver/support/harness.ts'
-import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
+import { createMemoryBlobStore, uidRange } from '#store'
+import { memoryDirectory } from '../deliver/support/directory.ts'
+import { counts, logger, makeItem, memoryStore, stored } from '../deliver/support/harness.ts'
+import { memoryQueue } from '../deliver/support/memory-queue.ts'
 import {
   createQueueForward,
   createQueueSender,
@@ -21,7 +21,7 @@ import {
   type ForwardSeal,
   JMAP_VACATION_ENTRY,
   metadataScriptStore,
-} from '../src/index.ts'
+} from '#sieve'
 import { srsLookup, srsReverse } from 'haraka/queue'
 
 const SRS = { secret: 'sekrit', domain: 'example.com' }

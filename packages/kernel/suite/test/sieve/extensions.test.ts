@@ -2,28 +2,24 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId, JsonValue } from 'haraka/core'
-import { createDeliverService, type RecipientOutcome } from 'haraka-suite/deliver'
+import { createDeliverService, type RecipientOutcome } from '#deliver'
 import { SENDER_AUTH_NOTE } from 'haraka/queue'
 import type { QueueItem } from 'haraka/queue'
-import { type MailboxInfo, uidSet } from 'haraka-suite/store'
-import { memoryDirectory } from '../../../kernel/suite/test/deliver/support/directory.ts'
-import { logger, makeItem, memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
-import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
+import { type MailboxInfo, uidSet } from '#store'
+import { memoryDirectory } from '../deliver/support/directory.ts'
+import { logger, makeItem, memoryStore } from '../deliver/support/harness.ts'
+import { memoryQueue } from '../deliver/support/memory-queue.ts'
+import { compile, EXTENSIONS, IMAPSIEVE_EXTENSIONS, type NotifyMethodHandler, sendingCommands } from '@haraka/sieve'
 import {
-  compile,
   createImapSieveRunner,
   createQueueForward,
   createQueueSender,
   createSieveRunner,
-  EXTENSIONS,
-  IMAPSIEVE_EXTENSIONS,
   IMAPSIEVE_PRIVATE_ENTRY,
   IMAPSIEVE_SHARED_ENTRY,
   metadataScriptStore,
-  type NotifyMethodHandler,
-  sendingCommands,
-} from '../src/index.ts'
-import { ACME, actions, compiled, compileError, sieve } from './support.ts'
+} from '#sieve'
+import { ACME, actions, compiled, compileError, sieve } from '../../../../protocols/sieve/test/support.ts'
 
 const ACCOUNT = 'alice' as AccountId
 const enc = new TextEncoder()

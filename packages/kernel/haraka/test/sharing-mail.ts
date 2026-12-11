@@ -1,6 +1,6 @@
 import type { AccountId, MailboxId, PrincipalId, TenantId, Uid } from '#core'
 import { directoryServiceRef, saslServiceRef } from 'haraka-suite/auth'
-import { metadataScriptStore } from '@haraka/sieve'
+import { metadataScriptStore } from '../../suite/src/sieve/index.ts'
 import {
   type Actor,
   type MailView,

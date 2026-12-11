@@ -2344,3 +2344,48 @@ is `.github/workflows/docker.yml`, on changes to `docker/`, the smoke runner or 
 - The DNS records must be published by hand.
 
 Details: [docs/guide/README.md](../../../docs/guide/README.md).
+
+## Sieve delivery (`src/sieve`)
+
+Runs `@haraka/sieve` scripts in the local delivery step, in the server process. ManageSieve and JMAP edit scripts
+through the same script store.
+
+### What it does
+
+- Delivery (`createSieveRunner`): the account's active script (cached per worker when backed by `metadataScriptStore`,
+  invalidated on `metadata` `ChangeBeacon`s; released by `close()`), vacation (RFC 5230 checks, `<>` sender,
+  NOTIFY=NEVER, per handle and sender tracking), mailto and pluggable custom notifications (`notifyMethods`), duplicate
+  tracking, the JMAP VacationResponse, a redirect loop guard, `redirect :list` (`listValues`), `redirect :notify`/`:ret`
+  (downgraded on unverified senders by the backscatter rule), mailbox/server metadata (`getMetadata`, hiding
+  `/private/vendor/haraka/*` internal secrets); spam and virus scores from the check findings. With `shared`,
+  `mailboxexists` and `metadata` on another account's mailbox respect the script owner's ACLs (RFC 5490).
+- Forwarding: redirects and vacation replies go to the outbound queue (`local` class for our own domains, `remote`
+  otherwise), with SRS0/SRS1 rewriting of the sender (`haraka/queue`'s SRS) when an SRS secret is set. The
+  sender of a message whose envelope sender was not verified gets an SRS address under a derived key (same format);
+  `srsLookup` tells it apart, so the SMTP session can refuse bounces to it. A `seal` option
+  (`ForwardSeal`, the server's ARC sealer from `@haraka/mailauth`) reads each forwarded body as it goes out and puts its
+  header block on top; a sealer that fails leaves the forward as it was.
+- Before acceptance: the runner's `refusal(script, input)` reports the script's `reject`/`ereject` without side
+  effects (no vacation, notify or duplicate tracking); `SieveInput.autoReply: false` sends no vacation response (an
+  unverified sender).
+- Script storage in account METADATA under `/private/vendor/haraka/sieve`, with RFC 5804 response codes as error
+  codes and quotas (scripts, bytes, name length).
+- JMAP Sieve: `SieveScript/get`, `/set` (activate/deactivate on success), `/query`, `/validate`.
+
+### Public API
+
+- Storage: `sieveScriptStoreRef` (provided by `haraka-suite/managesieve`), `metadataScriptStore`, `ScriptStore`,
+  `ScriptError`, `checkName`, `DEFAULT_SCRIPT_LIMITS` (256 KiB, 64 scripts, 512-byte names), `SIEVE_METADATA_ROOT`.
+- Delivery: `createSieveRunner`, `sieveDeliverySeams({ services, me, log, srs?, runner? })` (the deliver step's
+  `sieve` and `forward` seams from `storeServiceRef`, `queueStoreRef`, `directoryServiceRef`, the `seal` option and
+  `sieveScriptStoreRef`), `defaultSpam`, `defaultVirus`, `JMAP_VACATION_ENTRY`, `metadataTrackingStore`.
+- Forwarding: `createQueueForward`, `createQueueSender`, `REDIRECT_HEADER`, `ForwardSeal`.
+- IMAP Sieve (`createImapSieveRunner`, `DEFAULT_IMAPSIEVE_LIMITS`): RFC 6785 scripts resolved via
+  `/shared/imapsieve/script` (admin/global only) and `/private/imapsieve/script` METADATA on IMAP `APPEND`, `COPY`,
+  `MOVE`, `REPLACE`, and `STORE` events, exposing `imap.user`, `imap.email`, `imap.mailbox`, `imap.cause`, and
+  `imap.changedflags`, capped at 10 MiB per message and 100 messages per event by default.
+- JMAP: `sieveMethods`, `sieveCapabilities`, `JMAP_SIEVE_CAPABILITY`.
+
+### Configuration
+
+None of its own. The `deliver` service passes `deliver.ini [srs] secret` (SRS for redirects and forwards).

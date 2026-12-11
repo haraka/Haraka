@@ -8,16 +8,16 @@ import {
   StoreError,
   type StoreService,
   uidSet,
-} from 'haraka-suite/store'
-import { type CompiledScript, compile, type CompileResult, IMAPSIEVE_EXTENSIONS } from './compile.ts'
+} from '#store'
+import { type CompiledScript, compile, type CompileResult, IMAPSIEVE_EXTENSIONS } from '@haraka/sieve'
 import { REDIRECT_HEADER } from './forward.ts'
-import { DEFAULT_RUN_LIMITS, lookupNotifyMethod, notifyScheme, type RunLimits, run } from './interpreter.ts'
-import { fieldValue, SieveMessage } from './message.ts'
+import { DEFAULT_RUN_LIMITS, lookupNotifyMethod, notifyScheme, type RunLimits, run } from '@haraka/sieve'
+import { fieldValue, SieveMessage } from '@haraka/sieve'
 import { readSieveMetadata } from './metadata.ts'
-import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from './notify.ts'
+import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
 import type { ScriptStore } from './storage.ts'
 import { metadataTrackingStore, type TrackingStore } from './tracking.ts'
-import type { OutgoingMessage } from './vacation.ts'
+import type { OutgoingMessage } from '@haraka/sieve'
 
 /** RFC 6785 §3.2: IMAP METADATA entries naming the script to run on IMAP events. */
 export const IMAPSIEVE_PRIVATE_ENTRY = '/private/imapsieve/script'

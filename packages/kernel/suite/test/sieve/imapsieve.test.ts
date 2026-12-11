@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { type AccountId, createLogger } from 'haraka/core'
-import { type Flag, type MailboxInfo, uidSet } from 'haraka-suite/store'
+import { type Flag, type MailboxInfo, uidSet } from '#store'
+import type { OutgoingMessage } from '@haraka/sieve'
 import {
   createImapSieveRunner,
   DEFAULT_IMAPSIEVE_LIMITS,
   IMAPSIEVE_PRIVATE_ENTRY,
   IMAPSIEVE_SHARED_ENTRY,
   metadataScriptStore,
-  type OutgoingMessage,
-} from '../src/index.ts'
-import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
+} from '#sieve'
+import { memoryStore } from '../deliver/support/harness.ts'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()

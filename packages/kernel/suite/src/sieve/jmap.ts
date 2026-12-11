@@ -1,6 +1,6 @@
 import type { AccountId, Cancellable } from 'haraka/core'
-import { compile, EXTENSIONS } from './compile.ts'
-import { DEFAULT_RUN_LIMITS } from './interpreter.ts'
+import { compile, EXTENSIONS } from '@haraka/sieve'
+import { DEFAULT_RUN_LIMITS } from '@haraka/sieve'
 import { ScriptError, type ScriptStore, type StoredScript } from './storage.ts'
 
 /** RFC 9661 §1.2.1. */

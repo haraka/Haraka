@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
-import { checkName, DEFAULT_SCRIPT_LIMITS, metadataScriptStore, ScriptError } from '../src/index.ts'
+import { memoryStore } from '../deliver/support/harness.ts'
+import { checkName, DEFAULT_SCRIPT_LIMITS, metadataScriptStore, ScriptError } from '#sieve'
 
 const A = 'alice' as AccountId
 const code = (c: string) => (e: unknown) => e instanceof ScriptError && e.code === c

@@ -9,8 +9,8 @@ import {
   createMemoryDriver,
   createStoreService,
   type StoreService,
-} from 'haraka-suite/store'
-import { createSieveRunner, JMAP_VACATION_ENTRY, metadataScriptStore } from '../src/index.ts'
+} from '#store'
+import { createSieveRunner, JMAP_VACATION_ENTRY, metadataScriptStore } from '#sieve'
 
 const ALICE = 'alice@example.com' as AccountId
 

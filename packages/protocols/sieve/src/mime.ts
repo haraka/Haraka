@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { hasControl } from 'haraka/core'
+import { hasControl } from '@haraka/smtp/protocol'
 import { decodeWords, type MimePart } from '@haraka/message-index'
 import { decodeBytes, type HeaderField, indexIn, type SieveMessage } from './message.ts'
 import { encodeHeaderValue } from './mime-encode.ts'

@@ -67,7 +67,9 @@
     "#admin-ui": "./src/admin-ui/index.ts",
     "#admin-ui/*": "./src/admin-ui/*.ts",
     "#bundle": "./src/bundle/index.ts",
-    "#bundle/*": "./src/bundle/*.ts"
+    "#bundle/*": "./src/bundle/*.ts",
+    "#sieve": "./src/sieve/index.ts",
+    "#sieve/*": "./src/sieve/*.ts"
   },
   "bin": {
     "haraka-suite": "./src/cli.ts"

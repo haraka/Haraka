@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import type { SieveAction, SieveInput } from 'haraka-suite/deliver'
+import type { SieveAction, SieveInput } from '#deliver'
 import { messageIndexer } from '@haraka/message-index'
-import { logger, memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
-import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
+import { logger, memoryStore } from '../deliver/support/harness.ts'
+import { memoryQueue } from '../deliver/support/memory-queue.ts'
+import { notifyMessage, type OutgoingMessage, SieveMessage, vacationReply } from '@haraka/sieve'
 import {
   createQueueSender,
   createSieveRunner,
@@ -12,14 +13,10 @@ import {
   defaultVirus,
   metadataScriptStore,
   metadataTrackingStore,
-  notifyMessage,
-  type OutgoingMessage,
-  SieveMessage,
-  vacationReply,
-} from '../src/index.ts'
+} from '#sieve'
 import { srsForward, srsLookup, srsReverse } from 'haraka/queue'
-import { toAddress } from '../src/forward.ts'
-import { quotedPrintable, textEntity, vacationRefusal } from '../src/vacation.ts'
+import { toAddress } from '#sieve/forward'
+import { quotedPrintable, textEntity, vacationRefusal } from '../../../../protocols/sieve/src/vacation.ts'
 
 const ALICE = 'alice' as AccountId
 

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { AccountId, Cancellable, Logger } from 'haraka/core'
-import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from 'haraka-suite/deliver'
-import { type AccountStore, isResyncBeacon, StoreError, type StoreService } from 'haraka-suite/store'
-import { type CompiledScript, compile, type CompileResult } from './compile.ts'
+import type { SharedFolders, SieveAction, SieveInput, SieveRunner } from '#deliver'
+import { type AccountStore, isResyncBeacon, StoreError, type StoreService } from '#store'
+import { type CompiledScript, compile, type CompileResult } from '@haraka/sieve'
 import {
   DEFAULT_RUN_LIMITS,
   lookupNotifyMethod,
@@ -12,11 +12,11 @@ import {
   type SieveEnvelope,
   type SieveResult,
   type SieveResultAction,
-} from './interpreter.ts'
+} from '@haraka/sieve'
 import { REDIRECT_HEADER } from './forward.ts'
-import { fieldValue, SieveMessage } from './message.ts'
+import { fieldValue, SieveMessage } from '@haraka/sieve'
 import { readSieveMetadata } from './metadata.ts'
-import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from './notify.ts'
+import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
 import { METADATA_SCRIPT_STORE, type ScriptStore } from './storage.ts'
 import { metadataTrackingStore, type TrackingStore } from './tracking.ts'
 import {
@@ -25,7 +25,7 @@ import {
   vacationRefusal,
   vacationReply,
   vacationTrackingId,
-} from './vacation.ts'
+} from '@haraka/sieve'
 
 export interface PeriodLimits {
   readonly defaultSeconds: number

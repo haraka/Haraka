@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
+import { memoryStore } from '../deliver/support/harness.ts'
 import {
   JMAP_SIEVE_CAPABILITY,
   metadataScriptStore,
   type SieveMethodContext,
   sieveCapabilities,
   sieveMethods,
-} from '../src/index.ts'
+} from '#sieve'
 
 class MethodError extends Error {
   readonly type: string
@@ -110,6 +110,8 @@ describe('JMAP SieveScript methods (RFC 9661)', () => {
       position: 1,
     })
     assert.deepEqual(all.ids, [created.a?.id])
+    const activeFirst = await s.call('SieveScript/query', { sort: [{ property: 'isActive', isAscending: false }] })
+    assert.deepEqual(activeFirst.ids, [created.a?.id, created.b?.id])
     const named = await s.call('SieveScript/query', { filter: { name: 'scr' } })
     assert.deepEqual(named.ids, [created.b?.id])
 

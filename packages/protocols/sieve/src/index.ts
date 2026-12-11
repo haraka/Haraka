@@ -23,10 +23,12 @@ export {
   validScriptName,
 } from './compile.ts'
 export { type ComparatorName, compare, type MatchType, matchOne, type Relation } from './match.ts'
-export { type HeaderField, SieveMessage } from './message.ts'
+export { fieldValue, type HeaderField, SieveMessage } from './message.ts'
 export {
   DEFAULT_RUN_LIMITS,
   type DuplicateMark,
+  lookupNotifyMethod,
+  notifyScheme,
   run,
   type RunLimits,
   type SieveEnvelope,
@@ -36,44 +38,20 @@ export {
   SieveRuntimeError,
 } from './interpreter.ts'
 export {
-  checkName,
-  DEFAULT_SCRIPT_LIMITS,
-  metadataScriptStore,
-  ScriptError,
-  type ScriptErrorCode,
-  type ScriptLimits,
-  type ScriptStore,
-  SIEVE_METADATA_ROOT,
-  sieveScriptStoreRef,
-  type StoredScript,
-} from './storage.ts'
+  type OutgoingMessage,
+  type VacationAction,
+  vacationRefusal,
+  vacationReply,
+  vacationTrackingId,
+} from './vacation.ts'
 export {
-  createSieveRunner,
-  defaultSpam,
-  defaultVirus,
-  JMAP_VACATION_ENTRY,
-  type PeriodLimits,
-  type SieveRunnerOptions,
-} from './runner.ts'
-export { metadataTrackingStore, type TrackingOptions, type TrackingStore } from './tracking.ts'
-export { type OutgoingMessage, vacationRefusal, vacationReply } from './vacation.ts'
-export { type NotifyAction, type NotifyContext, type NotifyMethodHandler, notifyMessage } from './notify.ts'
-export {
-  createQueueForward,
-  createQueueSender,
-  type ForwardSeal,
-  type QueueSendOptions,
-  REDIRECT_HEADER,
-} from './forward.ts'
-export {
-  JMAP_SIEVE_CAPABILITY,
-  type SieveJmapOptions,
-  type SieveMethodContext,
-  type SieveMethodHandler,
-  sieveCapabilities,
-  sieveMethods,
-} from './jmap.ts'
-export { type SieveDeliverySeams, sieveDeliverySeams } from './services.ts'
+  type NotifyAction,
+  type NotifyContext,
+  type NotifyLog,
+  type NotifyMethodHandler,
+  notifyMessage,
+  notifyRefusal,
+} from './notify.ts'
 export {
   type IncludeUse,
   includedScripts,
@@ -82,15 +60,3 @@ export {
   type SendingUse,
   sendingCommands,
 } from './sending.ts'
-export {
-  createImapSieveRunner,
-  DEFAULT_IMAPSIEVE_LIMITS,
-  IMAPSIEVE_PRIVATE_ENTRY,
-  IMAPSIEVE_SHARED_ENTRY,
-  type ImapSieveCause,
-  type ImapSieveEvent,
-  type ImapSieveLimits,
-  type ImapSieveOptions,
-  type ImapSieveOutcome,
-  type ImapSieveRunner,
-} from './imapsieve.ts'
