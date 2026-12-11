@@ -197,9 +197,9 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     assert.ok(!(await remote('new@remote.test')).some((c) => c.text.includes('Third')))
   })
 
-  it('conventional command addresses: RCPT TO takes team-sub@, which asks for confirmation; an account there keeps its mail; a plain list has none', async () => {
+  it('conventional command addresses: RCPT TO takes team-subscribe@, which asks for confirmation; an account there keeps its mail; a plain list has none', async () => {
     // `send` asserts the RCPT TO reply is 250
-    await send('joiner@remote.test', 'team-sub@local.test', 'From: joiner@remote.test\nSubject: join\n\n')
+    await send('joiner@remote.test', 'team-subscribe@local.test', 'From: joiner@remote.test\nSubject: join\n\n')
     const confirm = await waitFor(async () => (await remote('joiner@remote.test'))[0], 'confirmation')
     assert.match(confirm?.text as string, /\r\nSubject: "Confirm: subscribe team@local\.test"\r\n/)
     assert.match(confirm?.text as string, /\r\nReply-To: <team\+confirm-[0-9a-f]{32}@local\.test>\r\n/)
@@ -211,8 +211,9 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
       await c.read()
       await c.send('EHLO client.test')
       await c.send('MAIL FROM:<joiner@remote.test>')
+      assert.match(await c.send('RCPT TO:<team-sub@local.test>'), /^550 5\.1\.1 /)
       // a plain distribution list (no list settings) has no command addresses
-      assert.match(await c.send('RCPT TO:<plain-sub@local.test>'), /^550 5\.1\.1 /)
+      assert.match(await c.send('RCPT TO:<plain-subscribe@local.test>'), /^550 5\.1\.1 /)
       assert.match(await c.send('RCPT TO:<plain+sub@local.test>'), /^250 /)
     } finally {
       c.close()

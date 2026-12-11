@@ -35,10 +35,8 @@ const command = (detail: string) => ({ ...list(detail), commandAddress: true })
 test('the command addresses of other list managers resolve to the list with the command they stand for', async () => {
   const commands = {
     subscribe: 'subscribe',
-    sub: 'subscribe',
     join: 'subscribe',
     unsubscribe: 'unsubscribe',
-    unsub: 'unsubscribe',
     leave: 'unsubscribe',
     request: 'help',
     help: 'help',
@@ -50,9 +48,11 @@ test('the command addresses of other list managers resolve to the list with the 
   assert.deepEqual(await f.dir.resolveAddress('team@example.com'), list(null))
   for (const address of [
     'team-bounces@example.com',
-    'alice-sub@example.com',
-    'staff-sub@example.com',
-    'gone-sub@example.com',
+    'team-sub@example.com',
+    'team-unsub@example.com',
+    'alice-subscribe@example.com',
+    'staff-subscribe@example.com',
+    'gone-subscribe@example.com',
   ])
     assert.deepEqual(await f.dir.resolveAddress(address), { type: 'unknown' }, address)
 })
@@ -78,9 +78,9 @@ test('an account or alias at a command address keeps its mail', async () => {
   })
 })
 
-test('with - as a subaddress separator, team-sub@ is still the subscribe command', async () => {
+test('with - as a subaddress separator, team-subscribe@ is still the subscribe command', async () => {
   const dir = new SqlDirectory({ db: f.db, separators: '+-' })
-  assert.deepEqual(await dir.resolveAddress('team-sub@example.com'), command('subscribe'))
-  const alice = await dir.resolveAddress('alice-sub@example.com')
-  assert.equal(alice.type === 'principal' && alice.detail, 'sub')
+  assert.deepEqual(await dir.resolveAddress('team-subscribe@example.com'), command('subscribe'))
+  const alice = await dir.resolveAddress('alice-subscribe@example.com')
+  assert.equal(alice.type === 'principal' && alice.detail, 'subscribe')
 })

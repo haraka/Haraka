@@ -8,12 +8,12 @@ import { bodyOf, counts, logger, makeItem, memoryStore } from './support/harness
 
 const DOMAINS = [{ name: 'example.com' }]
 
-/** `<list>-sub@` as the SQL and LDAP directories resolve it: the list, marked as a command address. */
+/** `<list>-subscribe@` as the SQL and LDAP directories resolve it: the list, marked as a command address. */
 function withCommandAddresses(dir: DirectoryBackend): DirectoryBackend {
   return {
     ...dir,
     async resolveAddress(address) {
-      const m = /^(.+)-sub(@.+)$/.exec(address.toLowerCase())
+      const m = /^(.+)-subscribe(@.+)$/.exec(address.toLowerCase())
       const r = m ? await dir.resolveAddress(`${m[1]}${m[2]}`) : null
       if (r?.type === 'list') return { ...r, detail: 'subscribe', commandAddress: true }
       return dir.resolveAddress(address)
@@ -31,7 +31,7 @@ function setup(lists: MailingLists | undefined) {
       'team@example.com': ['alice@example.com', 'bob@example.com'],
       'plain@example.com': ['alice@example.com'],
     },
-    aliases: { 'both@example.com': ['plain-sub@example.com', 'bob@example.com'] },
+    aliases: { 'both@example.com': ['plain-subscribe@example.com', 'bob@example.com'] },
     domains: DOMAINS,
   })
   const store = memoryStore()
@@ -95,19 +95,22 @@ describe('createDeliverService: mailing lists', () => {
     assert.equal(out.get('TEAM+subscribe@example.com')?.outcome, 'discarded')
   })
 
-  it('takes a command address (team-sub@) for a mailing list; a plain list has none and refuses it at RCPT TO', async () => {
+  it('takes a command address (team-subscribe@) for a mailing list; a plain list has none and refuses it at RCPT TO', async () => {
     const lists = recorder({ outcome: 'discarded', reason: 'command' })
     const s = setup(lists)
     const { log } = logger()
-    const out = await s.service.deliver(makeItem(['team-sub@example.com', 'plain-sub@example.com']), bodyOf())
+    const out = await s.service.deliver(
+      makeItem(['team-subscribe@example.com', 'plain-subscribe@example.com']),
+      bodyOf(),
+    )
     assert.deepEqual(
       lists.got.map((d) => d.detail),
       ['subscribe'],
     )
-    const plain = out.get('plain-sub@example.com') as Extract<RecipientOutcome, { outcome: 'rejected' }>
+    const plain = out.get('plain-subscribe@example.com') as Extract<RecipientOutcome, { outcome: 'rejected' }>
     assert.equal(`${plain.reply.code} ${plain.reply.enhanced}`, '550 5.1.1')
     const rcpt = (address: string) => makeItem([address]).rcpts[0]?.address as never
-    const refused = await s.service.refusal({ rcpt: rcpt('plain-sub@example.com'), message: null, log })
+    const refused = await s.service.refusal({ rcpt: rcpt('plain-subscribe@example.com'), message: null, log })
     assert.equal(`${refused?.code} ${refused?.enhanced}`, '550 5.1.1')
     // as an alias target it is one failed branch of several
     assert.equal(await s.service.refusal({ rcpt: rcpt('both@example.com'), message: null, log }), null)
