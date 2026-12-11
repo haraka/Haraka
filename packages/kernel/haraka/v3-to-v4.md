@@ -140,8 +140,8 @@ print nothing of the sort.
 
 **Header folds stay as v3 kept them.** A message keeps the header folds it arrived with, unless a plugin replaces that
 field. `transaction.header.get()` and `headers` give a v3 plugin the value as v3 did: folds as `\n` + WSP, ending in
-`\n`; `get_decoded()` and `headers_decoded` have the line breaks removed, as in v3, but v3's decoded RFC 2231 parameters
-(`; name="…"` appended to the value) are not added. A header a
+`\n`; `get_decoded()` and `headers_decoded` have the line breaks removed and the decoded RFC 2231 parameters appended
+(` name="…";`), as in v3. A header a
 plugin adds with `add_header`/`add_leading_header` keeps the folds it was given (a line break that is not a fold
 becomes one, trailing line breaks go, as v3's `Header.add`). A non-ASCII value is written as RFC 2047 Q-encoded words,
 byte for byte as v3 (`libmime.encodeWords(value, 'Q')`); `get()` gives the encoded value and `get_decoded()` the text.
