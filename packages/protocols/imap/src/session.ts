@@ -16,7 +16,7 @@ import type {
   Modseq,
   MailboxId,
 } from 'haraka/core'
-import type { AccountStore, MailboxInfo } from '@haraka/store'
+import type { AccountStore, MailboxInfo } from 'haraka-suite/store'
 import type { Engine } from 'haraka/wire'
 import type { Command, CommandName, ParseError } from './ast.ts'
 import type { FramerError } from './framer.ts'

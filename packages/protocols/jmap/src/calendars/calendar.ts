@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { Collection, CollectionId, CollectionPatch } from '@haraka/groupware'
-import type { VisibleCollection } from '@haraka/store'
+import type { Collection, CollectionId, CollectionPatch } from 'haraka-suite/groupware'
+import type { VisibleCollection } from 'haraka-suite/store'
 import { type Args, isObject, optBool, optStr, str } from '../args.ts'
 import { setDefault } from '../contacts.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'

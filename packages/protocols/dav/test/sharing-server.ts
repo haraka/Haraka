@@ -8,8 +8,8 @@ import {
   type Rights,
   type TenantId,
 } from 'haraka/core'
-import type { CollectionKind } from '@haraka/groupware'
-import { type Actor, type SendRight, type SharingService, sharingServiceRef } from '@haraka/store'
+import type { CollectionKind } from 'haraka-suite/groupware'
+import { type Actor, type SendRight, type SharingService, sharingServiceRef } from 'haraka-suite/store'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { type Started, start } from '../../../kernel/haraka/test/support.ts'
 import { parseXml, type XmlElement } from '@haraka/dav'

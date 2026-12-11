@@ -13,7 +13,7 @@ import {
   type StoreService,
   type StoreServiceOptions,
   uidRange,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { toAddress } from '../../src/address.ts'
 import { SENDER_AUTH_NOTE } from 'haraka/queue'
 

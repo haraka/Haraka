@@ -6,7 +6,7 @@ import {
   type JCalComponent,
   type ObjectFields,
   vtimezone,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import { CAL, CARD, CS, D, DavError, type PropStat } from './http.ts'
 import { davHref, SCHEDULE_INBOX, SCHEDULE_OUTBOX, syncTokenUri } from './paths.ts'
 import { type DavResourceType, NS, type PrivilegeNode, supportedPrivileges } from './privileges.ts'

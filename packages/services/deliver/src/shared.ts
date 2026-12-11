@@ -1,7 +1,7 @@
 import type { DirectoryBackend, Principal } from '@haraka/auth'
 import type { Cancellable, MailboxId, PrincipalId } from 'haraka/core'
 import { DEFAULT_NAMESPACES, placeOf, type SharedNamespaces } from '@haraka/imap/namespace'
-import { type MailView, type SharingService, StoreError } from '@haraka/store'
+import { type MailView, type SharingService, StoreError } from 'haraka-suite/store'
 
 /** Sieve names other accounts' mailboxes as IMAP shows them (RFC 5228 §2.7.2), with IMAP's delimiter. */
 const DELIMITER = '/'

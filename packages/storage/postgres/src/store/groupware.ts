@@ -10,7 +10,7 @@ import {
   type ParsedObject,
   type ScheduleTag,
   type SyncToken,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import {
   type AsyncGroupwareTables,
   type CollectionRow,
@@ -23,7 +23,7 @@ import {
   groupwareError,
   type ObjectRow,
   runAsync,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import type pg from 'pg'
 import { type Db, query, row, rows, transaction } from './sql.ts'
 

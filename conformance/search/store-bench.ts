@@ -4,7 +4,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { AccountId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
+import { createFts5SearchIndex, startFts5Process } from '#suite/search-fts5/index'
 import {
   type AccountStore,
   createInProcessNotifier,
@@ -14,8 +14,8 @@ import {
   type SearchIndex,
   type SearchQuery,
   uidCount,
-} from '@haraka/store'
-import { createSqliteDriver } from '@haraka/store-sqlite'
+} from 'haraka-suite/store'
+import { createSqliteDriver } from '#suite/store-sqlite/index'
 import { corpus, vocabulary } from './bench.ts'
 
 export type StoreBenchMode = 'none' | 'fts5' | 'fts5-process'

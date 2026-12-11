@@ -1,7 +1,7 @@
 import { saslServiceRef } from '@haraka/auth'
 import { banServiceRef } from 'haraka/ban'
 import { schema } from '@haraka/config/schema'
-import { storeServiceRef } from '@haraka/store'
+import { storeServiceRef } from 'haraka-suite/store'
 import type { HarakaService, ListenSpec, ServiceFactory } from 'haraka'
 import { pop3ConfigShape } from './config.ts'
 import { createPop3Handler } from './handler.ts'

@@ -1,4 +1,4 @@
-import type { SearchKeyName, SearchQuery, UidSet } from '@haraka/store'
+import type { SearchKeyName, SearchQuery, UidSet } from 'haraka-suite/store'
 
 const DAY_MS = 86_400_000
 

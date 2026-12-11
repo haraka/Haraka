@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { StoreError, type StoreService } from '@haraka/store'
+import { StoreError, type StoreService } from 'haraka-suite/store'
 import {
   createDeliverService,
   type DeliverServiceOptions,

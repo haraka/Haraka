@@ -8,7 +8,7 @@ import {
   createMemoryDriver,
   createStoreService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { ArchiveMailbox } from '../src/archive.ts'
 import { mboxEntry } from '../src/archive-http.ts'
 import { obscure } from '../src/archive-render.ts'

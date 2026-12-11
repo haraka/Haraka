@@ -1,4 +1,4 @@
-import { createMemoryBlobStore } from '@haraka/store'
+import { createMemoryBlobStore } from 'haraka-suite/store'
 import { createPostgresDriver } from '@haraka/postgres/store'
 import { dropSchema, freshSchema } from '../store/postgres.ts'
 import type { SharingHarness } from './world.ts'

@@ -1,5 +1,5 @@
-import type { CollectionKind } from '@haraka/groupware'
-import type { Actor, SharingService } from '@haraka/store'
+import type { CollectionKind } from 'haraka-suite/groupware'
+import type { Actor, SharingService } from 'haraka-suite/store'
 import type { DavRequest, Mount } from './resource.ts'
 
 /** The URL segment of a mount: `shared-<owner login>-<collection name>` (docs/reference/sharing.md §5.3). */

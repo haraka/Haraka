@@ -17,7 +17,7 @@ import {
   uidOf,
   withScheduleStatus,
 } from '@haraka/dav'
-import { groupwareParser, type JCal, type JCalComponent, type JCalProperty } from '@haraka/groupware'
+import { groupwareParser, type JCal, type JCalComponent, type JCalProperty } from 'haraka-suite/groupware'
 import { schedulingFixture } from './support.ts'
 
 const NOW = '2026-01-01T00:00:00Z'

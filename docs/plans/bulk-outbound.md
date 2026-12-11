@@ -156,13 +156,13 @@ export interface EgressPool {
 ### 4.4 Automated shaping coordinator (the `tsa-daemon` equivalent)
 
 - Runs as a lightweight coordinator inside the supervisor (single-host `nodes > 0`) or backed by Postgres/Redis
-  (`@haraka/notify`, multi-host cluster).
+  (`haraka-suite/notify`, multi-host cluster).
 - Every `deferred` and `bounce` reply carries `{ source, site, code, enhanced, text, ts }`.
 - When a rule's sliding-window threshold fires (e.g., `>= 5` matches of `421 4.7.28` within 60 s on `(source, site)`),
   the coordinator publishes a `ShapingOverride`:
   - `action: 'throttle' | 'suspend_site' | 'suspend_source'`,
   - `maxConnections`, `maxMessageRate`, `durationMs` (TTL, e.g. 15 min, escalating on repeat triggers, auto-expiring).
-- Workers apply overrides immediately in memory via `@haraka/notify` without restarting or touching disk. Operators
+- Workers apply overrides immediately in memory via `haraka-suite/notify` without restarting or touching disk. Operators
   inspect and clear overrides via `GET/DELETE /api/v1/outbound/shaping/overrides`.
 
 ---
@@ -198,7 +198,7 @@ deferred items × 16 workers = 16 GB). Two backends solve this behind the existi
    - Worker RAM stays O(in-flight items), independent of whether the queue holds 1,000 or 10,000,000 deferred messages.
 2. **`packages/storage/queue-sqlite` (`haraka/queue-sqlite`) — single-node million-message spool:**
    - One WAL SQLite index per queue shard (or owned by a dedicated queue process, matching `store-sqlite` processes) +
-     bodies in `haraka/blob-fs` / `@haraka/blob-pack`.
+     bodies in `haraka/blob-fs` / `haraka-suite/blob-pack`.
    - Zero full-directory `readdir` on startup, bounded RAM at 1M+ deferred messages, no Postgres dependency.
    - `FsQueueStore` stays the default for small/v3-interop installs.
 
@@ -320,7 +320,7 @@ Designed for parallel execution (≤ 4 agents at once, disjoint directory owners
   destination, NOTIFY only as a hint, no Postgres-only extensions. The conformance and crash kits run against
   YugabyteDB in a manual workflow before each release.
 - The shaping coordinator runs in the supervisor: in memory over IPC on one host; in a cluster each supervisor shares
-  state through a pluggable backend (Postgres via `@haraka/notify`, or Redis/Valkey; throttles tolerate approximate
+  state through a pluggable backend (Postgres via `haraka-suite/notify`, or Redis/Valkey; throttles tolerate approximate
   counts).
 - Shaping files are YAML/JSON with `re2js` regexes, plus `haraka shaping import kumo shaping.toml` to convert
   KumoMTA's community file (`smol-toml`, used by that command only). Its licence and attribution must be confirmed

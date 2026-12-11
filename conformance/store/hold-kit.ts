@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, MailboxId } from 'haraka/core'
-import { type Collection, GroupwareError } from '@haraka/groupware'
+import { type Collection, GroupwareError } from 'haraka-suite/groupware'
 import {
   type AccountStore,
   type HeldMessage,
@@ -11,7 +11,7 @@ import {
   StoreError,
   type StoreService,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { card, event } from './groupware-fixture.ts'
 import { GW_ORIGIN, type GroupwareHarness, groupwareService } from './groupware-kit.ts'
 import {

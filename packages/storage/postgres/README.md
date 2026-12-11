@@ -187,13 +187,13 @@ the blobs.
 
 ## Mail store and notifier (`src/store`)
 
-A PostgreSQL `MailStoreDriver` and a LISTEN/NOTIFY `Notifier` for `@haraka/store`, for clusters where several nodes
+A PostgreSQL `MailStoreDriver` and a LISTEN/NOTIFY `Notifier` for `haraka-suite/store`, for clusters where several nodes
 share one store. The server's `store` service selects it with `store.ini [main] driver = postgres` and
 `notifier = postgres`.
 
 ### What it does
 
-- Implements `@haraka/store`'s engine semantics in SQL over `pg`: per-mailbox `SELECT … FOR UPDATE` (ascending ids for
+- Implements `haraka-suite/store`'s engine semantics in SQL over `pg`: per-mailbox `SELECT … FOR UPDATE` (ascending ids for
   COPY/MOVE), then the account row's `UPDATE … RETURNING modseq` held to COMMIT, so MODSEQ order is commit order.
 - Retries serialization failures and deadlocks (40001/40P01).
 - Pages statements (`pageSize`) to keep each step under the 5 ms budget.
@@ -221,11 +221,11 @@ None read by the package. The server's `store` service passes `store.ini [postgr
 
 ### Standards
 
-The mail semantics are `@haraka/store`'s.
+The mail semantics are `haraka-suite/store`'s.
 
 ### Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/store`, `@haraka/groupware`; `pg` (MIT).
+- Depends on: `haraka/core`, `haraka-suite/store`, `haraka-suite/groupware`; `pg` (MIT).
 - Used by: `haraka` (the `store` service); the conformance kit tests it.
 
 ### Tests
@@ -252,7 +252,7 @@ MODEL_RUNS=200 node --test packages/storage/postgres/test/store/contract.test.ts
 
 ## Search index (`src/search`)
 
-A `SearchIndex` driver for `@haraka/store` that lives in PostgreSQL: pg_trgm substring candidates plus ranked JMAP
+A `SearchIndex` driver for `haraka-suite/store` that lives in PostgreSQL: pg_trgm substring candidates plus ranked JMAP
 search through `tsvector` or pg_textsearch BM25. It is the cluster default; the server's `store` service
 selects it with `store.ini [main] search = postgres`.
 
@@ -283,11 +283,11 @@ url`), `schema` (`haraka_search`) and `ranking` (`tsvector`; `bm25`).
 
 ### Standards
 
-Serves RFC 9051 §6.4.4 SEARCH text keys and RFC 8621 §4.4 `Email/query` text filters through `@haraka/store`.
+Serves RFC 9051 §6.4.4 SEARCH text keys and RFC 8621 §4.4 `Email/query` text filters through `haraka-suite/store`.
 
 ### Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/store`; `pg` (MIT). pg_textsearch (PostgreSQL licence) runs inside the
+- Depends on: `haraka/core`, `haraka-suite/store`; `pg` (MIT). pg_textsearch (PostgreSQL licence) runs inside the
   database server and is optional.
 - Used by: `haraka` (the `store` service).
 

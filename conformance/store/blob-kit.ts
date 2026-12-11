@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import assert from 'node:assert/strict'
 import type { BlobId } from 'haraka/core'
 import { waitFor } from '@haraka/testing'
-import { type BlobStore, StoreError } from '@haraka/store'
+import { type BlobStore, StoreError } from 'haraka-suite/store'
 
 export interface BlobStoreUnderTest {
   readonly store: BlobStore

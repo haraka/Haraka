@@ -1,5 +1,5 @@
-import type { JCalValue, JCardProperty, StoredObject, VCardDocument, VCardVersion } from '@haraka/groupware'
-import type { ParsedCard } from '@haraka/groupware'
+import type { JCalValue, JCardProperty, StoredObject, VCardDocument, VCardVersion } from 'haraka-suite/groupware'
+import type { ParsedCard } from 'haraka-suite/groupware'
 import { CARD, DavError } from './http.ts'
 import type { LiveProperty } from './props.ts'
 import type { DavRequest } from './resource.ts'

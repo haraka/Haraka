@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { createPackBlobStore } from '@haraka/blob-pack'
-import { createSqliteDriver } from '@haraka/store-sqlite'
+import { createPackBlobStore } from '#suite/blob-pack/index'
+import { createSqliteDriver } from '#suite/store-sqlite/index'
 import type { HostModule } from '../store/crash-kit.ts'
 
 /** store-sqlite in-process with fullfsync (the WAL fsynced off the loop) and blob-pack: `<dataRef>/meta`, `/blobs`. */

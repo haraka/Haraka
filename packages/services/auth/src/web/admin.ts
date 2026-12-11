@@ -1,5 +1,5 @@
 import type { Cancellable, DomainName, Logger, PrincipalId, TenantId } from 'haraka/core'
-import type { SharingService, StoreService } from '@haraka/store'
+import type { SharingService, StoreService } from 'haraka-suite/store'
 import type {
   AliasInfo,
   DirectoryAdmin,

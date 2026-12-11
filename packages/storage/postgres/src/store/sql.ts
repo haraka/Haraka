@@ -1,4 +1,4 @@
-import { StoreError } from '@haraka/store'
+import { StoreError } from 'haraka-suite/store'
 import pg from 'pg'
 
 /** Postgres SQLSTATEs the driver retries: the transaction did nothing and may succeed when run again. */

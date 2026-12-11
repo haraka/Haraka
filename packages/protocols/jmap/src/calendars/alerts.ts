@@ -5,8 +5,8 @@ import type {
   JSCalendarEvent,
   ObjectId,
   StoredObject,
-} from '@haraka/groupware'
-import type { GroupwareView } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { GroupwareView } from 'haraka-suite/store'
 import type { JmapAccount } from '../account.ts'
 import { isObject } from '../args.ts'
 import { isView } from '../share.ts'

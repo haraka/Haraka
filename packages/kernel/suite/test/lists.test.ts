@@ -7,7 +7,7 @@ import { directoryServiceRef, migrate, openSqliteDb, SqlDirectory } from '@harak
 import { type AccountId, dnsServiceRef, type PrincipalId } from 'haraka/core'
 import { ListStore, listSettings, listSettingsDefaults, migrateLists } from '@haraka/lists'
 import type { QueueItem } from 'haraka/queue'
-import { sharingServiceRef, storeServiceRef } from '@haraka/store'
+import { sharingServiceRef, storeServiceRef } from '#store'
 import { waitFor } from '@haraka/testing'
 import { generateKeyPairSync } from 'node:crypto'
 import { dkimKey, dkimKeyStoreRef, memoryKeyStore } from 'haraka/outbound'

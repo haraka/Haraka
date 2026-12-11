@@ -30,9 +30,9 @@
     "@haraka/auth": "*",
     "@haraka/deliver": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*",
     "@haraka/webmail": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@playwright/test": "1.62.0",

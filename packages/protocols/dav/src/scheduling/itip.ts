@@ -1,4 +1,4 @@
-import type { JCal, JCalComponent, JCalParameters, JCalProperty, JCalValue } from '@haraka/groupware'
+import type { JCal, JCalComponent, JCalParameters, JCalProperty, JCalValue } from 'haraka-suite/groupware'
 
 /**
  * iTIP (RFC 5546) for implicit scheduling (RFC 6638 §3.2): what a change to a calendar object sends, and how a received

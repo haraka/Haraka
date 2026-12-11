@@ -5,7 +5,7 @@ import {
   icalendarCodec,
   type ImipRecipientResult,
   type JCal,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import type { DavPrincipal } from '../resource.ts'
 import { calAddress, organizerOf, type SchedulingPlan, withSentBy } from './itip.ts'
 import type { Scheduler } from './scheduler.ts'

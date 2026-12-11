@@ -7,7 +7,7 @@ import {
   createMemoryDriver,
   createStoreService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { createWireDriver, type DriverOptions } from 'haraka/wire'
 import { createImapHandler, type ImapHandler, type ImapHandlerOptions } from '../../src/index.ts'
 

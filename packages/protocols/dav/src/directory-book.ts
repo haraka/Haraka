@@ -8,8 +8,8 @@ import {
   type ObjectId,
   type StoredObject,
   type SyncToken,
-} from '@haraka/groupware'
-import type { GroupwareView, SharingPrincipal, VisibleCollection } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { GroupwareView, SharingPrincipal, VisibleCollection } from 'haraka-suite/store'
 
 /**
  * The company directory as a read-only address book `directory` in every user's address book home

@@ -1,5 +1,5 @@
 import { RE2JS } from 're2js'
-import type { MailboxInfo } from '@haraka/store'
+import type { MailboxInfo } from 'haraka-suite/store'
 
 export const DELIMITER = '/'
 

@@ -1,5 +1,5 @@
 import type { AccountId, Cancellable } from 'haraka/core'
-import { type AccessibleAccount, type Actor, type MailView, type SharingService, StoreError } from '@haraka/store'
+import { type AccessibleAccount, type Actor, type MailView, type SharingService, StoreError } from 'haraka-suite/store'
 import { placeOf, type SharedNamespaces } from '../namespace.ts'
 import { DELIMITER } from './list.ts'
 

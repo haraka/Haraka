@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AccountId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import { AccountView } from '../src/view.ts'
 import { harness, only, track, USING } from './support.ts'
 

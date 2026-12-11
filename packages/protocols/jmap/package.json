@@ -29,11 +29,10 @@
     "@haraka/config": "^2.2.0",
     "@haraka/dav": "*",
     "@haraka/email-address": "3.1.7",
-    "@haraka/groupware": "*",
     "@haraka/message-index": "*",
     "@haraka/sieve": "*",
-    "@haraka/store": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",

@@ -9,7 +9,7 @@ import {
   type StoreService,
   storeServiceRef,
   uidRange,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
 import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
 import { fixtureSasl } from '../../../protocols/imap/test/support/fixtures.ts'

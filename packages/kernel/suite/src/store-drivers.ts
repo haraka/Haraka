@@ -1,4 +1,4 @@
-import type { BlobStore, MailStoreDriver, Notifier, SearchIndex } from '@haraka/store'
+import type { BlobStore, MailStoreDriver, Notifier, SearchIndex } from '#store'
 
 export type Factory<T> = (options: Readonly<Record<string, unknown>>) => T | Promise<T>
 

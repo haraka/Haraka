@@ -11,7 +11,7 @@ import {
   createStoreService,
   StoreError,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { bounded } from '@haraka/testing'
 import { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import { fixtureSasl, startImap } from './support/fixtures.ts'

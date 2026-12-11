@@ -12,7 +12,7 @@ import {
   type Uid,
 } from 'haraka/core'
 import type { AuthFailureReason, AuthResult, SaslContext, SaslExchange, SaslService, SaslStep } from '@haraka/auth'
-import { type AccountStore, type ChangeOrigin, type StoreService, StoreError, uidSet } from '@haraka/store'
+import { type AccountStore, type ChangeOrigin, type StoreService, StoreError, uidSet } from 'haraka-suite/store'
 import type { DriverConnection } from 'haraka/wire'
 import type { Pop3Command, Pop3Reply } from './ast.ts'
 import type { Pop3Config } from './config.ts'

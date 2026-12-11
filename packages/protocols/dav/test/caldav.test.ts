@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { recurrenceExpander } from '@haraka/groupware'
+import { recurrenceExpander } from 'haraka-suite/groupware'
 import { davFixture, find, props, statuses, text } from './support.ts'
 
 const CALS = '/dav/calendars/acct-alice'

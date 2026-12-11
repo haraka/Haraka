@@ -5,7 +5,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { type DirectoryBackend, directoryServiceRef } from '@haraka/auth'
 import type { AccountId, PrincipalId } from '#core'
-import { type MailView, sharingServiceRef, storeServiceRef, uidSet } from '@haraka/store'
+import { type MailView, sharingServiceRef, storeServiceRef, uidSet } from 'haraka-suite/store'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { type Started, start } from './support.ts'
 

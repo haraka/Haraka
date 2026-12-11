@@ -1,7 +1,7 @@
 import { saslServiceRef } from '@haraka/auth'
 import { schema } from '@haraka/config/schema'
 import { EXTENSIONS, metadataScriptStore, sieveScriptStoreRef } from '@haraka/sieve'
-import { storeServiceRef } from '@haraka/store'
+import { storeServiceRef } from 'haraka-suite/store'
 import type { HarakaService, ListenSpec, ServiceFactory } from 'haraka'
 import { managesieveConfigShape } from './config.ts'
 import { createManageSieveHandler } from './session.ts'

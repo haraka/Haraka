@@ -31,7 +31,7 @@ import {
   type StoreService,
   StoreError,
   uidsOf,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import type { DriverConnection } from 'haraka/wire'
 import type {
   AppendMessage,

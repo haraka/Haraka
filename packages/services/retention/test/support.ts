@@ -9,7 +9,7 @@ import {
   createMemoryDriver,
   createMemoryGroupwareDriver,
   createStoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import {
   createMemoryArchive,
   createRetention,

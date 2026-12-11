@@ -13,13 +13,13 @@ import {
   type SharingService,
   StoreError,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import {
   createGroupwareParser,
   type GroupwareService,
   type GroupwareStore,
   type RecurrenceExpander,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import { JmapAccount } from './account.ts'
 import { DELEGATION_CAPABILITY, delegationMethods } from './delegation.ts'
 import { type DirectoryBookSource, directoryBook } from './directory-book.ts'
@@ -54,7 +54,7 @@ import { WebPush } from './push/subscription.ts'
 import type { VapidKeys } from './push/vapid.ts'
 import { CloseCode, upgradeWebSocket } from './push/websocket.ts'
 import { CalendarAlerts } from './calendars/alerts.ts'
-import type { CalendarAlert } from '@haraka/groupware'
+import type { CalendarAlert } from 'haraka-suite/groupware'
 import { Groupware, type SchedulingSender } from './calendars/gw.ts'
 import { type NotificationInput, recordCalendarEventNotification } from './calendars/notification.ts'
 import {

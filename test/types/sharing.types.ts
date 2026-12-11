@@ -1,7 +1,7 @@
 // Sharing: the contract fits the RFC shapes and the existing services, and refuses bad shapes.
 import type { Principal } from '@haraka/auth'
 import type { AccountId, JmapRights, PrincipalId, Right } from 'haraka/core'
-import type { CalendarRights, GroupwareStore } from '@haraka/groupware'
+import type { CalendarRights, GroupwareStore } from 'haraka-suite/groupware'
 import type { AddressBookRights, MailboxRights, PrincipalObject, ShareNotificationObject } from '@haraka/jmap'
 import type {
   AccountShare,
@@ -11,7 +11,7 @@ import type {
   MatrixRow,
   PrincipalResolver,
   SharingPrincipal,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const yes = <T extends true>(t: T) => t

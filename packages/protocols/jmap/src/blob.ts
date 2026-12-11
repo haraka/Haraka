@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { BlobId, Cancellable } from 'haraka/core'
-import type { BlobWriteResult } from '@haraka/store'
+import type { BlobWriteResult } from 'haraka-suite/store'
 import { type Args, isObject, optStrList, optUint, str } from './args.ts'
 import type { JmapAccount } from './account.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'

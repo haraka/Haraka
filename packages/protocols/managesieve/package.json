@@ -28,8 +28,8 @@
     "@haraka/auth": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/sieve": "*",
-    "@haraka/store": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@haraka/message-index": "*",

@@ -7,7 +7,7 @@ import {
   createMemoryDriver,
   createStoreService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { listsArchiveHandler } from '../src/archive-http.ts'
 import { listSettings, listSettingsDefaults, type ListSettings } from '../src/settings.ts'
 import { listsPublicHandler } from '../src/web.ts'

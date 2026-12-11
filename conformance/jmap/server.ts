@@ -6,7 +6,12 @@ import type { AccountId, LogLevel, QueueId } from 'haraka/core'
 import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import type { QueueItem, QueueStore } from 'haraka/queue'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import {
   anyOf,
   type Authenticator,

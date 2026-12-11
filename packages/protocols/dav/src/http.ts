@@ -1,4 +1,4 @@
-import { type CollectionKind, type Etag, GroupwareError } from '@haraka/groupware'
+import { type CollectionKind, type Etag, GroupwareError } from 'haraka-suite/groupware'
 import { NS } from './privileges.ts'
 import { clark, serializeXml, type XmlElement, type XmlNode, x } from './xml.ts'
 

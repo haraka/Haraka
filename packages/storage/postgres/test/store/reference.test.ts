@@ -10,7 +10,7 @@ import {
   StoreError,
   uidRange,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { createPostgresDriver } from '#store'
 import { collect } from '../../../../../conformance/store/kit.ts'
 import { freshSchema, lazyPostgres } from '../../../../../conformance/store/postgres.ts'

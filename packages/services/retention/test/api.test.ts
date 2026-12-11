@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type Collection, groupwareParser, indexWindow } from '@haraka/groupware'
+import { type Collection, groupwareParser, indexWindow } from 'haraka-suite/groupware'
 import { type ExportRecord, listAll, readJson } from '@haraka/retention'
 import { waitFor } from '@haraka/testing'
 import { ALICE, raw, setup } from './support.ts'

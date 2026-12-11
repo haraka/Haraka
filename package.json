@@ -40,7 +40,7 @@
     "bench:smtp": "node bench/smtp/budget.ts",
     "conformance:smtp-diff": "node conformance/smtp/diff.ts",
     "bench:kernel": "node bench/kernel/kernel.bench.ts",
-    "conformance:store-crash": "CRASH_ITERATIONS=300 node --test packages/storage/store-sqlite/test/crash.test.ts",
+    "conformance:store-crash": "CRASH_ITERATIONS=300 node --test packages/kernel/suite/test/store-sqlite/crash.test.ts",
     "bench:store": "node conformance/store/sqlite-bench.ts",
     "bench:queue": "node bench/queue/million.ts",
     "conformance:imap-fuzz": "node conformance/imap/fuzz.ts",

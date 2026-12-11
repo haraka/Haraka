@@ -15,7 +15,7 @@ import {
   type StoredObject,
   vtimezone,
   zoneOffset,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import { CAL, DavError } from './http.ts'
 import type { LiveProperty } from './props.ts'
 import type { DavRequest } from './resource.ts'

@@ -14,8 +14,8 @@ import {
   type ParsedCalendar,
   type StoredObject,
   toJSCalendar,
-} from '@haraka/groupware'
-import type { GroupwareView, PerUserEvent } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { GroupwareView, PerUserEvent } from 'haraka-suite/store'
 
 /**
  * Per-user calendar data over CalDAV (docs/reference/sharing.md §4). A sharee reads the owner's stored iCalendar

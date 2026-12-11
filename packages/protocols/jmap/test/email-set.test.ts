@@ -9,7 +9,7 @@ import { emailMethods } from '../src/mail/email.ts'
 import { emailSetMethods } from '../src/mail/email-set.ts'
 import { CAP, DEFAULT_LIMITS, type JmapPrincipal } from '../src/protocol.ts'
 import type { AccountResolver } from '../src/standard.ts'
-import type { AccountStore } from '@haraka/store'
+import type { AccountStore } from 'haraka-suite/store'
 import { ALICE, BOB, type Harness, harness, type Json, message, only } from './support.ts'
 
 const A = ALICE.accountId

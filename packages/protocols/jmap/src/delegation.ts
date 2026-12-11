@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { type Grantee, parseRights, type ShareKind } from 'haraka/core'
-import { type AccountShare, type SendRight, StoreError } from '@haraka/store'
+import { type AccountShare, type SendRight, StoreError } from 'haraka-suite/store'
 import { type Args, isObject } from './args.ts'
 import type { JmapAccount } from './account.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'

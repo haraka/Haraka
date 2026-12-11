@@ -345,8 +345,8 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     services: ['store', '@haraka/dav', '@haraka/jmap'],
     shapes: [
       { module: 'haraka-suite/config', name: 'storeShape' },
-      { module: '@haraka/store', name: 'storeConfigShape' },
-      { module: '@haraka/blob-pack', name: 'packConfigShape', at: 'pack' },
+      { module: 'haraka-suite/store', name: 'storeConfigShape' },
+      { module: 'haraka-suite/config', name: 'packConfigShape', at: 'pack' },
     ],
     other: [
       {

@@ -45,7 +45,7 @@ import {
   userScope,
   type VerifyReport,
   withoutSeen,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import pg from 'pg'
 import { postgresGroupwareDriver } from './groupware.ts'
 import { postgresShareIndex } from './share-index.ts'

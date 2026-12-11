@@ -6,7 +6,7 @@ import {
   type Notifier,
   type SearchIndex,
   storeServiceRef,
-} from '@haraka/store'
+} from '#store'
 import { type CreateServerOptions, createServer as createMta, type Server } from 'haraka'
 import { suite } from './extension.ts'
 

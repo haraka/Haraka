@@ -10,7 +10,7 @@ import {
   createMemoryDriver,
   createStoreService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { createDeliverService } from '../src/index.ts'
 import { memoryDirectory } from './support/directory.ts'
 import { bodyOf, makeItem } from './support/harness.ts'

@@ -1,5 +1,5 @@
 import type { Modseq, Uid } from 'haraka/core'
-import type { MailboxInfo, UidSet } from '@haraka/store'
+import type { MailboxInfo, UidSet } from 'haraka-suite/store'
 import type { MailboxView } from '../session.ts'
 
 /** `1:3,5,7:9` from ascending UIDs or sequence numbers; empty input is the empty string. */

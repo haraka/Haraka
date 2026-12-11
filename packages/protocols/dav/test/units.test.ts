@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { DirectoryBackend, Principal } from '@haraka/auth'
 import { type AccountId, createLogger, type PrincipalId } from 'haraka/core'
-import { GroupwareError, type GroupwareErrorCode, type GroupwareService } from '@haraka/groupware'
+import { GroupwareError, type GroupwareErrorCode, type GroupwareService } from 'haraka-suite/groupware'
 import {
   DavError,
   davPrincipal,
@@ -11,7 +11,7 @@ import {
   parseDepth,
   readBody,
 } from '@haraka/dav'
-import type { SharingService } from '@haraka/store'
+import type { SharingService } from 'haraka-suite/store'
 import { davFixture } from './support.ts'
 
 describe('fromGroupwareError', () => {

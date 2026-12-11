@@ -1,6 +1,6 @@
 # @haraka/pop3
 
-The POP3 server: a sans-IO engine, the session over `@haraka/store` and the `pop3` service. The service
+The POP3 server: a sans-IO engine, the session over `haraka-suite/store` and the `pop3` service. The service
 (`config/services` line `@haraka/pop3`) runs in the server process with two listeners: `pop3` (110, STLS) and `pop3s`
 (995, implicit TLS).
 
@@ -50,7 +50,7 @@ RFC 1939 (POP3), 2449 (CAPA, RESP-CODES, PIPELINING), 2595 (STLS), 3206 (`SYS`, 
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/wire`, `@haraka/store`, `@haraka/auth`, `haraka/ban`,
+- Depends on: `haraka/core`, `@haraka/config/schema`, `haraka/wire`, `haraka-suite/store`, `@haraka/auth`, `haraka/ban`,
   `haraka` (service types).
 - Used by: `bundle` (quickstart config); loaded by `haraka` through `config/services`.
 

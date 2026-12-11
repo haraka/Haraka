@@ -10,7 +10,7 @@ import {
   type StoreService,
   storeServiceRef,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { RawImap } from '../../../../../conformance/clients/imap-raw.ts'
 import { memoryDirectory } from '../../../../services/deliver/test/support/directory.ts'
 import { type Started, start, tlsCert, tlsKey } from '../../../../kernel/haraka/test/support.ts'

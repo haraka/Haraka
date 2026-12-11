@@ -66,7 +66,7 @@
     "why": "Only an address net.isIPv6 accepted reaches it (at most 45 characters)."
   },
   {
-    "file": "packages/storage/groupware/src/codec/values.ts",
+    "file": "packages/kernel/suite/src/groupware/codec/values.ts",
     "source": "\\.?0+$",
     "flags": "",
     "why": "n.toFixed(20) of a finite number below 1e21: at most 42 characters."

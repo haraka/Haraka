@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, MailboxId } from 'haraka/core'
-import { type MailStoreDriver, StoreError, uidSet } from '@haraka/store'
+import { type MailStoreDriver, StoreError, uidSet } from 'haraka-suite/store'
 import { createPostgresDriver, type PostgresDriverOptions, SCHEMA_VERSION } from '#store'
 import { closedPort, waitFor } from '@haraka/testing'
 import pg from 'pg'

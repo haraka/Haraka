@@ -1,4 +1,4 @@
-import { createPackBlobStore } from '@haraka/blob-pack'
+import { createPackBlobStore } from '#suite/blob-pack/index'
 import type { BlobHostModule } from './crash-child.ts'
 
 /** blob-pack with small segments, so a short run rotates, compacts and retires segments. */

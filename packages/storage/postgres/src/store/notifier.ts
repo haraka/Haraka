@@ -6,7 +6,7 @@ import {
   type MailboxSet,
   type Notifier,
   resyncBeacon,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import pg from 'pg'
 import { ignore } from './sql.ts'
 

@@ -1,7 +1,7 @@
 import { TextDecoder } from 'node:util'
 import type { Cancellable } from 'haraka/core'
 import type { JmapBodyPart, MessageIndex, MimePart } from '@haraka/message-index'
-import type { AccountStore } from '@haraka/store'
+import type { AccountStore } from 'haraka-suite/store'
 
 /** The MIME part a JMAP partId (the IMAP section; `1` for a single-part message) names. */
 export function mimePart(root: MimePart, partId: string): MimePart | null {

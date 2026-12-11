@@ -1,4 +1,4 @@
-import { StoreError } from '@haraka/store'
+import { StoreError } from 'haraka-suite/store'
 import { type Db, row, transaction } from './sql.ts'
 
 /**

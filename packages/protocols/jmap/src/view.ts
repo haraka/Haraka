@@ -1,7 +1,7 @@
 import type { BlobId, Cancellable, MailboxId, MessageId, Modseq, ThreadId, Uid } from 'haraka/core'
 import type { SortKeys } from '@haraka/message-index'
-import type { AccountStore, Change, Flag, MailboxInfo, MessageMeta, MetaField } from '@haraka/store'
-import { hasFlag, uidSet, uidsOf } from '@haraka/store'
+import type { AccountStore, Change, Flag, MailboxInfo, MessageMeta, MetaField } from 'haraka-suite/store'
+import { hasFlag, uidSet, uidsOf } from 'haraka-suite/store'
 import { MethodError } from './errors.ts'
 
 /** One stored copy of an email: IMAP's (mailbox, UID). Copies keep the EMAILID (RFC 8474), so one email has many. */

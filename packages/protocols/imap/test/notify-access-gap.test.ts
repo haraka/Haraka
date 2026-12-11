@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import type { SharingService } from '@haraka/store'
+import type { SharingService } from 'haraka-suite/store'
 import type { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import { type SharingServer, startSharingServer } from './support/sharing.ts'
 

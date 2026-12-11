@@ -14,14 +14,14 @@ import {
   type PutOptions,
   type ScheduleTag,
   UidConflictError,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import {
   createGroupwareService,
   createInProcessNotifier,
   type GroupwareDriver,
   type GroupwareServiceOptions,
   type StoreGroupwareService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { card, event, parseFixture, WINDOW } from './groupware-fixture.ts'
 import { ALICE, collect } from './kit.ts'
 

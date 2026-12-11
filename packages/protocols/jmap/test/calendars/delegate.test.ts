@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { JCal } from '@haraka/groupware'
+import type { JCal } from 'haraka-suite/groupware'
 import type { JmapPrincipal } from '../../src/index.ts'
 import { principalIdOf } from '../../src/index.ts'
 import { ALICE, BOB, type Harness, harness, type Json, only } from '../support.ts'

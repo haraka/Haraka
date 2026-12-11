@@ -19,7 +19,23 @@
   "exports": {
     ".": "./src/index.ts",
     "./cli": "./src/cli.ts",
-    "./config": "./src/config.ts"
+    "./config": "./src/config.ts",
+    "./groupware": "./src/groupware/index.ts",
+    "./store": "./src/store/index.ts"
+  },
+  "imports": {
+    "#store": "./src/store/index.ts",
+    "#store/*": "./src/store/*.ts",
+    "#store-sqlite": "./src/store-sqlite/index.ts",
+    "#store-sqlite/*": "./src/store-sqlite/*.ts",
+    "#blob-pack": "./src/blob-pack/index.ts",
+    "#blob-pack/*": "./src/blob-pack/*.ts",
+    "#search-fts5": "./src/search-fts5/index.ts",
+    "#search-fts5/*": "./src/search-fts5/*.ts",
+    "#notify": "./src/notify/index.ts",
+    "#notify/*": "./src/notify/*.ts",
+    "#groupware": "./src/groupware/index.ts",
+    "#groupware/*": "./src/groupware/*.ts"
   },
   "bin": {
     "haraka-suite": "./src/cli.ts"
@@ -33,12 +49,11 @@
     "@haraka/admin-ui": "*",
     "@haraka/auth": "*",
     "@haraka/autoconfig": "*",
-    "@haraka/blob-pack": "*",
     "@haraka/bundle": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/dav": "*",
     "@haraka/deliver": "*",
-    "@haraka/groupware": "*",
+    "@haraka/email-address": "3.1.7",
     "@haraka/imap": "*",
     "@haraka/jmap": "*",
     "@haraka/lists": "*",
@@ -46,15 +61,11 @@
     "@haraka/managesieve": "*",
     "@haraka/mcp": "*",
     "@haraka/message-index": "*",
-    "@haraka/notify": "*",
     "@haraka/onboard": "*",
     "@haraka/otel": "*",
     "@haraka/pop3": "*",
     "@haraka/retention": "*",
-    "@haraka/search-fts5": "*",
     "@haraka/sieve": "*",
-    "@haraka/store": "*",
-    "@haraka/store-sqlite": "*",
     "@haraka/webmail": "*",
     "haraka": "4.0.0-alpha.2"
   },
@@ -69,8 +80,11 @@
   "devDependencies": {
     "@haraka/postgres": "*",
     "@haraka/testing": "*",
+    "ical-generator": "^11.1.4",
     "mailauth": "^8.2.1",
-    "pg": "^8.23.1"
+    "node-ical": "^0.27.7",
+    "pg": "^8.23.1",
+    "rrule": "^2.8.1"
   },
   "files": [
     "dist"

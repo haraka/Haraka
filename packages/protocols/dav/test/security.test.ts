@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { groupwareServiceRef } from '@haraka/groupware'
+import { groupwareServiceRef } from 'haraka-suite/groupware'
 import type { AccountId } from 'haraka/core'
 import { email, sharingServer, type SharingServer } from './sharing-server.ts'
 

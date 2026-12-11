@@ -1,6 +1,6 @@
 import { type MailboxId, SUPPORTED_RIGHTS } from 'haraka/core'
-import type { MailboxInfo, SpecialUse } from '@haraka/store'
-import { uidSet } from '@haraka/store'
+import type { MailboxInfo, SpecialUse } from 'haraka-suite/store'
+import { uidSet } from 'haraka-suite/store'
 import { type Args, isObject, optBool, optObject, str } from '../args.ts'
 import type { JmapAccount } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'

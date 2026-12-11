@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, PrincipalId } from '#core'
-import { StoreError } from '@haraka/store'
+import { StoreError } from 'haraka-suite/store'
 import { type MailServer, startMailServer } from './sharing-mail.ts'
 
 const ORIGIN = { protocol: 'imap', session: null } as const

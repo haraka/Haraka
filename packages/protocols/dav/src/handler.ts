@@ -19,7 +19,7 @@ import {
   type StoredObject,
   UidConflictError,
   type VCardCodec,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import {
   type Actor,
   type GroupwareView,
@@ -27,7 +27,7 @@ import {
   type PerUserEvent,
   type SharingPrincipal,
   type SharingService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import type { HttpClient } from 'haraka'
 import { calendarQuery, freeBusyQuery } from './caldav.ts'
 import { addressbookQuery } from './carddav.ts'

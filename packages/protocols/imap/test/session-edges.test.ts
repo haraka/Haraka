@@ -11,7 +11,7 @@ import {
   createStoreService,
   StoreError,
   storeServiceRef,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
 import type { HarakaHooks } from 'haraka'
 import { createWireDriver } from 'haraka/wire'

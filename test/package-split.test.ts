@@ -19,25 +19,19 @@ const SUITE = new Set([
   '@haraka/admin-ui',
   '@haraka/auth',
   '@haraka/autoconfig',
-  '@haraka/blob-pack',
   '@haraka/bundle',
   '@haraka/dav',
   '@haraka/deliver',
-  '@haraka/groupware',
   '@haraka/imap',
   '@haraka/jmap',
   '@haraka/lists',
   '@haraka/managesieve',
   '@haraka/mcp',
-  '@haraka/notify',
   '@haraka/onboard',
   '@haraka/otel',
   '@haraka/pop3',
   '@haraka/retention',
-  '@haraka/search-fts5',
   '@haraka/sieve',
-  '@haraka/store',
-  '@haraka/store-sqlite',
   '@haraka/webmail',
 ])
 
@@ -201,24 +195,18 @@ describe('the haraka / haraka-suite split', () => {
 
   it('reads static, re-exported, type-only and dynamic imports, not package-internal ones', () => {
     const source = [
-      "import { a } from '@haraka/store'",
+      "import { a } from '@scope/a'",
       'import type {',
       '  B,',
-      "} from '@haraka/auth/web'",
+      "} from '@scope/b/web'",
       "export * from 'pkg/sub'",
       "import 'side-effect'",
-      "const m = await import('@haraka/dav')",
+      "const m = await import('@scope/c')",
       "import fs from 'node:fs'",
       "import path from 'path'",
       "import { x } from './local.ts'",
       "import { k } from '#core'",
     ].join('\n')
-    assert.deepEqual(importedPackages(source).sort(), [
-      '@haraka/auth',
-      '@haraka/dav',
-      '@haraka/store',
-      'pkg',
-      'side-effect',
-    ])
+    assert.deepEqual(importedPackages(source).sort(), ['@scope/a', '@scope/b', '@scope/c', 'pkg', 'side-effect'])
   })
 })

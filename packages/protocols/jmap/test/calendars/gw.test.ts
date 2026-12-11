@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { type AccountId, createLogger } from 'haraka/core'
-import { type CollectionId, GroupwareError, groupwareParser, type ObjectId, UidConflictError } from '@haraka/groupware'
+import {
+  type CollectionId,
+  GroupwareError,
+  groupwareParser,
+  type ObjectId,
+  UidConflictError,
+} from 'haraka-suite/groupware'
 import {
   createGroupwareService,
   createInProcessNotifier,
@@ -11,7 +17,7 @@ import {
   createStoreService,
   groupwareBeaconAccount,
   resyncBeacon,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { messageIndexer } from '@haraka/message-index'
 import { bounded, waitFor } from '@haraka/testing'
 import { JmapAccount } from '../../src/account.ts'

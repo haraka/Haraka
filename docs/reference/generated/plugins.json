@@ -609,52 +609,16 @@
       "scope": "suite"
     },
     {
-      "name": "@haraka/blob-pack",
-      "path": "packages/storage/blob-pack",
-      "description": "BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/groupware",
-      "path": "packages/storage/groupware",
-      "description": "Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types",
-      "scope": "suite"
-    },
-    {
       "name": "@haraka/message-index",
       "path": "packages/storage/message-index",
       "description": "Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys",
       "scope": "mta"
     },
     {
-      "name": "@haraka/notify",
-      "path": "packages/storage/notify",
-      "description": "Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub",
-      "scope": "suite"
-    },
-    {
       "name": "@haraka/postgres",
       "path": "packages/storage/postgres",
       "description": "PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory",
       "scope": "library"
-    },
-    {
-      "name": "@haraka/search-fts5",
-      "path": "packages/storage/search-fts5",
-      "description": "SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/store-sqlite",
-      "path": "packages/storage/store-sqlite",
-      "description": "MailStoreDriver on node:sqlite: one file per account, store processes, group commit",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/store",
-      "path": "packages/storage/store",
-      "description": "AccountStore and the four driver interfaces: mail store, blob store, search index, notifier",
-      "scope": "suite"
     },
     {
       "name": "@haraka/mailauth",

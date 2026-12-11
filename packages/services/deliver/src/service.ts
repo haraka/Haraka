@@ -15,7 +15,7 @@ import {
   type SpecialUse,
   StoreError,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { junkReason } from './classify.ts'
 import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
 import { deliveryLogContext } from 'haraka/queue'

@@ -1,5 +1,5 @@
 import { type Cancellable, type ShareKind, toJmapRights } from 'haraka/core'
-import type { ShareEvent, SharingService } from '@haraka/store'
+import type { ShareEvent, SharingService } from 'haraka-suite/store'
 import { type Args, optObject, str } from './args.ts'
 import { JmapAccount, type StoredObject } from './account.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'

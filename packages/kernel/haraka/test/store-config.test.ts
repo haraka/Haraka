@@ -11,7 +11,7 @@ import {
   createMemorySearchIndex,
   storeDriversExtensionPoint,
   storeServiceRef,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { definePlugin } from 'haraka'
 import { createServer } from 'haraka-suite'
 import { firstProcess } from '../src/supervisor.ts'

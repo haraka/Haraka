@@ -25,7 +25,7 @@ import {
   createMemoryBlobStore,
   createMemoryDriver,
   createStoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { createWireDriver, type DriverOptions, type RunningListener } from 'haraka/wire'
 import { fixtureIndexer } from '../../../../../conformance/store/fixture-index.ts'
 import { LogCapture, writerSource } from '../../../../../tools/log-ids/index.ts'

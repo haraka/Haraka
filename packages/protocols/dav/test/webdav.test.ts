@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { GroupwareError } from '@haraka/groupware'
+import { GroupwareError } from 'haraka-suite/groupware'
 import { card, davFixture, event, find, PROPFIND, props, statuses, text, USERS } from './support.ts'
 
 const AB = '/dav/addressbooks/acct-alice'

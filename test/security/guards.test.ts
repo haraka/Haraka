@@ -10,7 +10,7 @@ import { applyPatch as jmapApplyPatch } from '../../packages/protocols/jmap/src/
 import {
   applyPatch as groupwareApplyPatch,
   setIfAbsent as groupwareSetIfAbsent,
-} from '../../packages/storage/groupware/src/codec/patch.ts'
+} from '../../packages/kernel/suite/src/groupware/codec/patch.ts'
 import { applyPatch as mtaHooksApplyPatch } from '../../packages/kernel/haraka/src/external/mtahooks/patch.ts'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..')

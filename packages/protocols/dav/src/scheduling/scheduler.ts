@@ -30,7 +30,7 @@ import {
   type ParsedItip,
   type ScheduleTag,
   type StoredObject,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import { type DkimKeyStore, envelopeAddress, signMessage } from 'haraka/outbound'
 import type { QueueStore } from 'haraka/queue'
 import type { DavConfig } from '../config.ts'

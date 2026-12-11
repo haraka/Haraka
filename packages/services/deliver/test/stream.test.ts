@@ -18,7 +18,7 @@ import {
   type BlobStore,
   type StoreService,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import {
   createDeliverService,
   type DeliverHooks,

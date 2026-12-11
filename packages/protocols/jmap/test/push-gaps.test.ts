@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
-import type { SharingService } from '@haraka/store'
+import type { SharingService } from 'haraka-suite/store'
 import { ALICE, type Harness, harness, type Json, message, USING } from './support.ts'
 
 const A = ALICE.accountId

@@ -1,5 +1,5 @@
 import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
-import type { PrincipalResolver, SharingPrincipal } from '@haraka/store'
+import type { PrincipalResolver, SharingPrincipal } from 'haraka-suite/store'
 
 /** A principal of the fixture directory, with the group memberships `groupsOf` walks. */
 export interface FixturePrincipal extends SharingPrincipal {

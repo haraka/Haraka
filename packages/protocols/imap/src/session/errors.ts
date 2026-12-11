@@ -1,4 +1,4 @@
-import { StoreError, type StoreErrorCode } from '@haraka/store'
+import { StoreError, type StoreErrorCode } from 'haraka-suite/store'
 import type { ResponseCode } from '../responses.ts'
 
 const CODES: Readonly<Record<StoreErrorCode, ResponseCode['code'] | null>> = {

@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import type { MailboxId, Modseq, Uid } from 'haraka/core'
-import { type AccountStore, type Change, type Flag, type StoreService, StoreError, uidSet } from '@haraka/store'
+import { type AccountStore, type Change, type Flag, type StoreService, StoreError, uidSet } from 'haraka-suite/store'
 import { type ModelSpec, runModel } from '../model/run.ts'
 import { ALICE, collect, input, message, ORIGIN, type StoreHarness, type StoreInstance, service } from './kit.ts'
 

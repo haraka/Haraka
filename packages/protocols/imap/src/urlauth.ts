@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Cancellable, MailboxId } from 'haraka/core'
-import type { AccountStore, MailboxInfo } from '@haraka/store'
+import type { AccountStore, MailboxInfo } from 'haraka-suite/store'
 import type { Section } from './ast.ts'
 import { readAll, resolveSection } from './session/fetch.ts'
 

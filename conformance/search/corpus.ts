@@ -1,4 +1,4 @@
-import type { SearchQuery } from '@haraka/store'
+import type { SearchQuery } from 'haraka-suite/store'
 
 /**
  * The substring corpus (08 §6.3): charsets, transfer encodings, encoded words (RFC 2047) split across words, folded

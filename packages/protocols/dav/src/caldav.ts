@@ -14,7 +14,7 @@ import {
   type JCalProperty,
   type ParsedCalendar,
   type RecurrenceExpander,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import {
   expandedOverlaps,
   icalText,

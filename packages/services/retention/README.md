@@ -54,7 +54,7 @@ CLI: `haraka store retention [--dry-run]`, `haraka store export <login>` (haraka
 - Archive stores: `ArchiveStore`, `createFsArchive`, `createS3Archive` (over `haraka/blob-s3`'s client),
   `createMemoryArchive`; `segment`, `checkKey`, `readJson`, `writeJson`, `listAll`.
 - Parts: `createHoldGuard`, `runRetention`, `exportAccount`, `createScheduler`, `createRetentionState`,
-  `retentionHandler`, `policyFor`, `purgeOlder` comes from `@haraka/store`.
+  `retentionHandler`, `policyFor`, `purgeOlder` comes from `haraka-suite/store`.
 - `retentionConfigShape`, `RetentionConfig`; types `Policy`, `Hold`, `AuditEvent`, `ExportRecord`, `RunReport`.
 
 ## Configuration
@@ -83,7 +83,7 @@ A cluster needs `store = s3` (or a directory every node shares).
 
 ## Depends on / used by
 
-- Depends on: `haraka/core`, `@haraka/store`, `@haraka/groupware`, `haraka/blob-s3`, `@haraka/config`.
+- Depends on: `haraka/core`, `haraka-suite/store`, `haraka-suite/groupware`, `haraka/blob-s3`, `@haraka/config`.
 - Used by: `haraka-suite` (the `store` service).
 
 ## Tests

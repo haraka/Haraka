@@ -1,6 +1,6 @@
 import type { AccountId } from 'haraka/core'
-import type { Collection, CollectionKind, ObjectFields, StoredObject } from '@haraka/groupware'
-import type { VisibleCollection } from '@haraka/store'
+import type { Collection, CollectionKind, ObjectFields, StoredObject } from 'haraka-suite/groupware'
+import type { VisibleCollection } from 'haraka-suite/store'
 import { checkCalendarData } from './calendar-data.ts'
 import { CAL, CARD, D, DavError, multistatus, propstatResponse, statusResponse } from './http.ts'
 import { type DavPath, parseDavPath } from './paths.ts'

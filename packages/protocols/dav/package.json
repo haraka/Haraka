@@ -29,11 +29,10 @@
     "@haraka/auth": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/deliver": "*",
-    "@haraka/groupware": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*",
     "@haraka/utils": "3.0.1",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "tsdav": "^2.5.2"

@@ -10,8 +10,8 @@ import {
   type QueryHit,
   type StoredObject,
   type SyncToken,
-} from '@haraka/groupware'
-import type { VisibleCollection } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { VisibleCollection } from 'haraka-suite/store'
 import { createHash } from 'node:crypto'
 
 /** Where the company directory comes from: `store.ini [sharing] directory_book` and the tenant's principals. */

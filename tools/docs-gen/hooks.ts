@@ -194,7 +194,7 @@ export async function hooksPage(): Promise<string> {
       'command hooks (`vrfy`, `noop`, `rset`, `quit`) run when the client sends the command.',
       'A native handler is `(ctx, ...arguments)`; returning nothing continues. A v3 plugin registers',
       '`hook_<name>(next, <object>, params)` and answers with `next(<code>, msg)`; `CONT` continues.',
-      'The maps of `@haraka/imap`, `@haraka/store`, `@haraka/deliver` and `@haraka/groupware` fire only in haraka-suite.',
+      'The maps of IMAP, the store, local delivery and groupware fire only in haraka-suite.',
     ].join('\n'),
     '## Hook kinds',
     kinds().join('\n'),

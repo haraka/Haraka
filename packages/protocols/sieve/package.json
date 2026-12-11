@@ -28,8 +28,8 @@
     "@haraka/auth": "*",
     "@haraka/deliver": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*",
     "haraka": "*",
+    "haraka-suite": "*",
     "re2js": "^2.10.0"
   },
   "files": [

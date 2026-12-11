@@ -65,12 +65,6 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/onboard`](../../../packages/services/onboard/README.md) | suite | DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain |
 | [`@haraka/retention`](../../../packages/services/retention/README.md) | suite | Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store |
 | [`@haraka/webmail`](../../../packages/services/webmail/README.md) | suite | JMAP webmail single-page app and the service that serves it |
-| [`@haraka/blob-pack`](../../../packages/storage/blob-pack/README.md) | suite | BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite |
-| [`@haraka/groupware`](../../../packages/storage/groupware/README.md) | suite | Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |
-| [`@haraka/notify`](../../../packages/storage/notify/README.md) | suite | Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub |
 | [`@haraka/postgres`](../../../packages/storage/postgres/README.md) | library | PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory |
-| [`@haraka/search-fts5`](../../../packages/storage/search-fts5/README.md) | suite | SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process |
-| [`@haraka/store-sqlite`](../../../packages/storage/store-sqlite/README.md) | suite | MailStoreDriver on node:sqlite: one file per account, store processes, group commit |
-| [`@haraka/store`](../../../packages/storage/store/README.md) | suite | AccountStore and the four driver interfaces: mail store, blob store, search index, notifier |
 | [`@haraka/mailauth`](../../../plugins/mailauth/README.md) | mta | Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing |

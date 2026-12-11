@@ -1,5 +1,5 @@
 import type { AccountId, BlobId, Cancellable, Modseq } from 'haraka/core'
-import type { SyncToken } from '@haraka/groupware'
+import type { SyncToken } from 'haraka-suite/groupware'
 import {
   type AccountStore,
   type ChangeOrigin,
@@ -9,7 +9,7 @@ import {
   type MessageMeta,
   purgeOlder,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { type ArchiveStore, listAll, segment, writeJson } from './archive.ts'
 import { heldPrefix, type HoldGuard, readAll } from './hold.ts'
 import { RUN_ITEMS, type Policy, type RunItem, type RunReport } from './model.ts'

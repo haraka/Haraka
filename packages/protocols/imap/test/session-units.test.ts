@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { MailboxInfo } from '@haraka/store'
+import type { MailboxInfo } from 'haraka-suite/store'
 import { listEntries } from '../src/session/list.ts'
 import { compileSearch, UnsupportedKey, usesModseq } from '../src/session/search.ts'
 import { View } from '../src/session/view.ts'

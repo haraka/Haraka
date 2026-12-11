@@ -1,6 +1,6 @@
 import type { AccountId, BlobId, Cancellable } from 'haraka/core'
-import type { CollectionKind } from '@haraka/groupware'
-import type { GroupwareDriver, StoreService } from '@haraka/store'
+import type { CollectionKind } from 'haraka-suite/groupware'
+import type { GroupwareDriver, StoreService } from 'haraka-suite/store'
 import { type ArchiveStore, listAll, segment, writeJson } from './archive.ts'
 import { heldPrefix, readAll } from './hold.ts'
 import type { ExportRecord } from './model.ts'

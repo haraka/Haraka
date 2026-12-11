@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId, PrincipalId } from 'haraka/core'
-import { groupwareParser, icalendarCodec, type JCal } from '@haraka/groupware'
+import { groupwareParser, icalendarCodec, type JCal } from 'haraka-suite/groupware'
 import { alarmsOf, alertsOf, ownerPart, perUserOnly, perUserOverlay, perUserRow, withPerUser } from '../src/per-user.ts'
 import { davWorld } from './support.ts'
 

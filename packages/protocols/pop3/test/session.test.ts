@@ -9,7 +9,7 @@ import {
   createMemoryBlobStore,
   createMemoryDriver,
   createStoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
 import { fixtureIndexer } from '../../../../conformance/store/fixture-index.ts'
 import { assertLogIds } from '../../../../tools/log-ids/index.ts'

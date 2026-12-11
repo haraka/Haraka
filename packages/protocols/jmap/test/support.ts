@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net'
 import { after } from 'node:test'
 import type { Server } from 'node:http'
 import type { AccountId, QueueId } from 'haraka/core'
-import { recurrenceExpander } from '@haraka/groupware'
+import { recurrenceExpander } from 'haraka-suite/groupware'
 import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import type { EnqueueRequest, QueueItem, QueueStore } from 'haraka/queue'
@@ -23,7 +23,7 @@ import {
   type SharingService,
   type StoreGroupwareService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import {
   type Authenticator,
   createJmapServer,

@@ -1,4 +1,4 @@
-import type { ChangeBeacon } from '@haraka/store'
+import type { ChangeBeacon } from 'haraka-suite/store'
 import { createPostgresNotifier } from '#store'
 
 /** `node publisher.ts <url> <channel> <beacons JSON>`: publishes from a second OS process, modseq as a string. */

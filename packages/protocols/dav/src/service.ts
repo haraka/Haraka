@@ -26,8 +26,8 @@ import {
   type RecurrenceExpander,
   recurrenceExpander,
   vcardCodec,
-} from '@haraka/groupware'
-import { sharingServiceRef, storeConfigShape } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import { sharingServiceRef, storeConfigShape } from 'haraka-suite/store'
 import type { HttpClient, HttpMount, ServiceFactory } from 'haraka'
 import { davConfigShape } from './config.ts'
 import type { DirectoryEntry } from './directory-book.ts'

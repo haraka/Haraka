@@ -10,7 +10,7 @@ import {
   createMemoryDriver,
   createStoreService,
   type MailboxInfo,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { createJmapServer, tokenAuthenticator } from '../src/index.ts'
 import { ALICE, type Harness, harness, type Json, only, track, USING } from './support.ts'
 

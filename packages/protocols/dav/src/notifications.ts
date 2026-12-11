@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { ShareEvent } from '@haraka/store'
+import type { ShareEvent } from 'haraka-suite/store'
 import { CAL, CS, D, DavError, multistatus, propstatResponse } from './http.ts'
 import { type DavPath, davHref, parseSyncToken, syncTokenUri } from './paths.ts'
 import { propRequestIn, type PropRequest } from './props.ts'

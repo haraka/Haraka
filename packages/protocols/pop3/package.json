@@ -27,8 +27,8 @@
   "dependencies": {
     "@haraka/auth": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/store": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",

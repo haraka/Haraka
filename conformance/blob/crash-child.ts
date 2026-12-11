@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from 'node:crypto'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BlobId } from 'haraka/core'
-import type { BlobStore } from '@haraka/store'
+import type { BlobStore } from 'haraka-suite/store'
 
 /** A module the crash child imports: `openBlobs(dir)` opens the store under test. */
 export interface BlobHostModule {

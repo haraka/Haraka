@@ -10,7 +10,7 @@ import {
   type StoreServiceOptions,
   createInProcessNotifier,
   createStoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { fixtureIndexer } from './fixture-index.ts'
 
 /** What a driver under test hands the kit: one fresh, empty store per call. */

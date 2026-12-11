@@ -6,7 +6,12 @@ import path from 'node:path'
 import { after, describe, test } from 'node:test'
 import type { AccountId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import { RawImap } from '../../../../conformance/clients/imap-raw.ts'
 import { lmtpSend } from '../../../../conformance/clients/lmtp.ts'
 import { startLmtp } from '../../../../conformance/imap/lmtp.ts'

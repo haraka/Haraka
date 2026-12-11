@@ -1,6 +1,6 @@
 import type { MailboxId, MessageId } from 'haraka/core'
 import type { JmapBodyPart, MessageIndex } from '@haraka/message-index'
-import { uidSet } from '@haraka/store'
+import { uidSet } from 'haraka-suite/store'
 import { type Args, optBool, optStrList, optUint } from '../args.ts'
 import type { JmapAccount } from '../account.ts'
 import type { MethodContext } from '../dispatch.ts'

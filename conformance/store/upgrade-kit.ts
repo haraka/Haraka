@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId, BlobId, MailboxId } from 'haraka/core'
-import { type SpecialUse, uidRange, uidSet } from '@haraka/store'
+import { type SpecialUse, uidRange, uidSet } from 'haraka-suite/store'
 import { buildFixtureIndex } from './fixture-index.ts'
 import { collect, input, message, ORIGIN, readAll, type StoreHarness, service } from './kit.ts'
 

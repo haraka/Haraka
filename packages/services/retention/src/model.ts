@@ -1,5 +1,5 @@
 import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
-import type { SpecialUse } from '@haraka/store'
+import type { SpecialUse } from 'haraka-suite/store'
 
 export type PolicyScope =
   | { readonly type: 'install' }

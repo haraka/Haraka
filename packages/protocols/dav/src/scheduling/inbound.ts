@@ -1,8 +1,8 @@
 import { type Cancellable, clockServiceRef, definePluginFor } from 'haraka/core'
 import type { DeliverHooks } from '@haraka/deliver'
-import { groupwareParser, type ImipInbound, imipServiceRef } from '@haraka/groupware'
+import { groupwareParser, type ImipInbound, imipServiceRef } from 'haraka-suite/groupware'
 import type { MessageIndex, MimePart } from '@haraka/message-index'
-import { type StoreService, storeServiceRef } from '@haraka/store'
+import { type StoreService, storeServiceRef } from 'haraka-suite/store'
 import { calAddress } from './itip.ts'
 import { itipMessage } from './scheduler.ts'
 

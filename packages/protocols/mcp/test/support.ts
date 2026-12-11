@@ -1,7 +1,7 @@
 import type { AccountId, PrincipalId } from 'haraka/core'
 import { createLogger, textSink } from 'haraka/core'
 import type { Principal } from '@haraka/auth'
-import { recurrenceExpander } from '@haraka/groupware'
+import { recurrenceExpander } from 'haraka-suite/groupware'
 import {
   createJmapServer,
   type JmapServer,
@@ -22,7 +22,7 @@ import {
   createStoreService,
   type SharingService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { testSharing } from '../../jmap/test/support.ts'
 import type { QueueId } from 'haraka/core'
 import { createMcpServer, type McpServer, type McpServerOptions } from '../src/server.ts'

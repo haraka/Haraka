@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { expandMatrix } from '@haraka/store'
+import { expandMatrix } from 'haraka-suite/store'
 import { acceptable, runCase } from './matrix/cases.ts'
 import { JMAP_OPS } from './matrix/ops.ts'
 import { type MatrixWorld, matrixWorld } from './matrix/world.ts'

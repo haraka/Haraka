@@ -17,7 +17,7 @@ import {
   createMemoryDriver,
   createStoreService,
   storeServiceRef,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import {
   anyOf,
   directoryAuthenticator,

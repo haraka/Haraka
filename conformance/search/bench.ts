@@ -4,9 +4,9 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import type { AccountId, MailboxId, MessageId } from 'haraka/core'
 import type { IndexedText } from '@haraka/message-index'
-import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
+import { createFts5SearchIndex, startFts5Process } from '#suite/search-fts5/index'
 import { BM25_IMAGE, createPostgresSearchIndex } from '@haraka/postgres/search'
-import { createMemorySearchIndex, type Placement, type SearchIndex, type TextTerm } from '@haraka/store'
+import { createMemorySearchIndex, type Placement, type SearchIndex, type TextTerm } from 'haraka-suite/store'
 import { startPostgres } from '../store/postgres.ts'
 
 /** mulberry32: a small seeded PRNG, so every driver indexes the same corpus. */

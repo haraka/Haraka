@@ -26,9 +26,8 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/groupware": "*",
-    "@haraka/store": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@haraka/message-index": "*",

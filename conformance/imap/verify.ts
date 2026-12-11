@@ -2,8 +2,8 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { createFsBlobStore } from 'haraka/blob-fs'
 import { messageIndexer } from '@haraka/message-index'
-import { createInProcessNotifier, createStoreService } from '@haraka/store'
-import { createSqliteDriver } from '@haraka/store-sqlite'
+import { createInProcessNotifier, createStoreService } from 'haraka-suite/store'
+import { createSqliteDriver } from '#suite/store-sqlite/index'
 import type { Writer } from '../../tools/lib/process.ts'
 
 /**

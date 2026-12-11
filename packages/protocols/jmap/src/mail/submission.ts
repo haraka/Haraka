@@ -3,7 +3,7 @@ import type { Address, Cancellable, DomainName, MessageId, PrincipalId, QueueId,
 import { Address as EmailAddress } from '@haraka/email-address'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Destination, QueueStore } from 'haraka/queue'
-import { checkSubmission, submissionRight } from '@haraka/store'
+import { checkSubmission, submissionRight } from 'haraka-suite/store'
 import { type Args, isObject, optObject, optStrList, str } from '../args.ts'
 import { JmapAccount, newObjectId, type StoredObject } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'

@@ -5,7 +5,12 @@ import { MethodError, SetError } from '../src/errors.ts'
 import { applyPatch } from '../src/standard.ts'
 import type { AccountId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
 import { ALICE, type Harness, harness, type Json, USING } from './support.ts'
 

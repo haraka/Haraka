@@ -9,8 +9,8 @@ import {
   type RecurrenceExpander,
   type StoredObject,
   type VCardCodec,
-} from '@haraka/groupware'
-import type { Actor, GroupwareView, SharingPrincipal, SharingService, VisibleCollection } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { Actor, GroupwareView, SharingPrincipal, SharingService, VisibleCollection } from 'haraka-suite/store'
 import type { DavConfig } from './config.ts'
 import { isDirectoryBook } from './directory-book.ts'
 import { D, DavError } from './http.ts'

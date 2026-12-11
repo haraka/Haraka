@@ -10,7 +10,7 @@ import {
   createMemoryDriver,
   createStoreService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
 import { createJmapServer, type JmapPrincipal, serveJmap, tokenAuthenticator } from '../src/index.ts'
 import { PushService } from './push/push-service.ts'

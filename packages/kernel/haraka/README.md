@@ -283,7 +283,7 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   `openSpoolBytes` (the `haraka_spool_bytes` gauge) and the `spoolFiles.open` seam. The SMTP session and LMTP-in
   spill to it; deliver copies a body it cannot re-read to it.
 - The blob store contract (`haraka/core/blob`): `BlobStore`, `BlobWriter`, `BlobWriteResult`, `bytesStream`, and
-  `StoreError`/`StoreErrorCode`, which blob drivers throw. `@haraka/store` re-exports them; here so that
+  `StoreError`/`StoreErrorCode`, which blob drivers throw. `haraka-suite/store` re-exports them; here so that
   `haraka/blob-fs`, `haraka/blob-s3` and the queue stores need no suite package.
 - External plugin types: MTA Hooks request, response, registration and discovery objects, `MilterSpec`,
   `PolicyDelegationSpec`, `HARAKA_EXT` (`com.harakamail`).
@@ -803,7 +803,7 @@ node packages/kernel/haraka/test/blob-fs/fixtures/throughput.ts /tmp 3
 
 ### Limits and gaps
 
-- One file fsync per new blob caps throughput at a few hundred new blobs per second; `@haraka/blob-pack` is the
+- One file fsync per new blob caps throughput at a few hundred new blobs per second; `haraka-suite/blob-pack` is the
   batched alternative.
 - Power loss is not tested (kill -9 only). On macOS, libuv's fsync is `F_FULLFSYNC`.
 
@@ -884,7 +884,7 @@ node --test 'packages/kernel/haraka/test/blob-s3/**/*.test.ts'   # starts and re
 ## Redis and Valkey client (`src/redis`)
 
 A small Redis and Valkey client over `node:net`: RESP2 encoding and parsing, and commands with replies. Used by
-`@haraka/notify` (pub/sub), `haraka/shaping-cluster` (shaping state) and `haraka/ban` (its key-value store).
+`haraka-suite/notify` (pub/sub), `haraka/shaping-cluster` (shaping state) and `haraka/ban` (its key-value store).
 
 ### What it does
 
@@ -919,7 +919,7 @@ None read by the package.
 ### Depends on / used by
 
 - Depends on: nothing.
-- Used by: `@haraka/notify`, `haraka/shaping-cluster`, `haraka/ban`.
+- Used by: `haraka-suite/notify`, `haraka/shaping-cluster`, `haraka/ban`.
 
 ### Tests
 

@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
 import type { Principal } from '@haraka/auth'
 import type { AccountId, MailboxId } from 'haraka/core'
-import type { SharingService } from '@haraka/store'
+import type { SharingService } from 'haraka-suite/store'
 import { jmapPrincipalId } from '../src/index.ts'
 import { CAST, type Json, type MatrixWorld, matrixWorld, person, T1 } from './matrix/world.ts'
 
@@ -996,7 +996,7 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
     const { createServer } = await import('haraka-suite')
     const { directoryServiceRef } = await import('@haraka/auth')
     const { queueStoreRef } = await import('haraka/queue')
-    const { sharingServiceRef } = await import('@haraka/store')
+    const { sharingServiceRef } = await import('haraka-suite/store')
     const { matrixDirectory, passwordOf, USING } = await import('./matrix/world.ts')
     const { memoryQueue } = await import('./support.ts')
 

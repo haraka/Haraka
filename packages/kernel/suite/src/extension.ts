@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { storeDriversExtensionPoint } from '@haraka/store'
+import { storeDriversExtensionPoint } from '#store'
 import type { AnyPluginDefinition } from 'haraka/core'
 import type { HarakaExtension, SuitePlugin } from 'haraka/extension'
 import { SUITE_USAGE, suiteCommands } from './commands.ts'
@@ -39,7 +39,7 @@ export const suite: HarakaExtension = {
       '@haraka/dav': async (c) => {
         const [{ davService }, { recurrenceExpander }] = await Promise.all([
           import('@haraka/dav'),
-          import('@haraka/groupware'),
+          import('#groupware'),
         ])
         return davService({ expander: recurrenceExpander })(c)
       },

@@ -33,10 +33,9 @@
     "haraka": "*"
   },
   "devDependencies": {
-    "@haraka/groupware": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*",
-    "@modelcontextprotocol/sdk": "^1.32.2"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "haraka-suite": "*"
   },
   "files": [
     "dist"

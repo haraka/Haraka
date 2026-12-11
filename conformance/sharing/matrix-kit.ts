@@ -9,7 +9,7 @@ import {
   type GroupwareOrigin,
   groupwareParser,
   type ObjectId,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import {
   type Actor,
   type ChangeOrigin,
@@ -20,7 +20,7 @@ import {
   type MatrixCase,
   StoreError,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { card, event } from '../store/groupware-fixture.ts'
 import { collect, input, message } from '../store/kit.ts'
 import { CAST } from './principals.ts'

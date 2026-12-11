@@ -37,13 +37,17 @@
   },
   "dependencies": {
     "@haraka/auth": "*",
-    "@haraka/groupware": "*",
     "@haraka/message-index": "*",
-    "@haraka/store": "*",
     "pg": "^8.23.1"
   },
   "peerDependencies": {
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
+  },
+  "peerDependenciesMeta": {
+    "haraka-suite": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@haraka/testing": "*",

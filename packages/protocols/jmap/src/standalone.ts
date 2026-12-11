@@ -11,7 +11,7 @@ import {
   type SharingPrincipal,
   type SharingService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import type { JmapPrincipal } from './protocol.ts'
 
 /** The sharing principal id of a JMAP user: the directory's, else one made from its account. */

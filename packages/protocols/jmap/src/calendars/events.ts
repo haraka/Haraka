@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { type Cancellable, hasRights } from 'haraka/core'
-import type { GroupwareView, PerUserEvent } from '@haraka/store'
+import type { GroupwareView, PerUserEvent } from 'haraka-suite/store'
 import { isView, rightsOn } from '../share.ts'
-import type { JCal } from '@haraka/groupware'
+import type { JCal } from 'haraka-suite/groupware'
 import {
   type Collection,
   type CollectionId,
@@ -13,7 +13,7 @@ import {
   type ParsedCalendar,
   type RecurrenceExpander,
   type StoredObject,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import { type Args, isObject, optBool, optInt, optObject, optStr, optStrList, optUint, str } from '../args.ts'
 import type { JmapAccount } from '../account.ts'
 import { blobBytes } from '../blob.ts'

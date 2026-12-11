@@ -229,7 +229,7 @@ export const suiteCommands: Readonly<Record<SuiteCommand, CliCommand>> = {
   quickstart: async (args, io) => (await import('@haraka/bundle')).runQuickstartCli(args, io),
   mcp: (args, io) => mcpCommand(args, { ...io, input: process.stdin, output: process.stdout, env: process.env }),
   blob: async (args, io) => {
-    const r = await (await import('@haraka/blob-pack')).packCli(args)
+    const r = await (await import('#blob-pack')).packCli(args)
     ;(r.code === 0 ? io.out : io.err)(`${r.output}\n`)
     return r.code
   },

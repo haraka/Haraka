@@ -1,4 +1,4 @@
-import { GroupwareError, intlTimeZones, type RecurrenceExpander, type StoredObject } from '@haraka/groupware'
+import { GroupwareError, intlTimeZones, type RecurrenceExpander, type StoredObject } from 'haraka-suite/groupware'
 import { isObject } from '../args.ts'
 import { terms } from '../contacts.ts'
 import { MethodError } from '../errors.ts'

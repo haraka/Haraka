@@ -8,7 +8,7 @@ import {
   recurrenceExpander,
   type VCardCodec,
   vcardCodec,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import type { DkimKeyStore } from 'haraka/outbound'
 import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
 import { messageIndexer } from '@haraka/message-index'
@@ -26,7 +26,7 @@ import {
   type PrincipalResolver,
   type SharingPrincipal,
   type SharingService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import {
   createDavHandler,
   type DavConfig,

@@ -10,8 +10,8 @@ import {
   createMemoryBlobStore,
   type MailStoreDriver,
   type NewMessage,
-} from '@haraka/store'
-import { createSqliteDriver, type StoreProcesses, startStoreProcesses } from '@haraka/store-sqlite'
+} from 'haraka-suite/store'
+import { createSqliteDriver, type StoreProcesses, startStoreProcesses } from '#suite/store-sqlite/index'
 import { buildFixtureIndex } from './fixture-index.ts'
 import { message, service } from './kit.ts'
 

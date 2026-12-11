@@ -29,8 +29,8 @@
     "@haraka/imap": "*",
     "@haraka/message-index": "*",
     "@haraka/smtp": "*",
-    "@haraka/store": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*"

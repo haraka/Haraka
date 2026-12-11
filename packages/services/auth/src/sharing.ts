@@ -1,5 +1,5 @@
 import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
-import type { PrincipalResolver, SharingPrincipal } from '@haraka/store'
+import type { PrincipalResolver, SharingPrincipal } from 'haraka-suite/store'
 import type { DirectoryBackend } from 'haraka/sasl'
 
 /** Groups nest at most this deep. */

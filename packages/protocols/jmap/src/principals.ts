@@ -1,5 +1,5 @@
 import type { PrincipalId } from 'haraka/core'
-import type { SharingPrincipal } from '@haraka/store'
+import type { SharingPrincipal } from 'haraka-suite/store'
 import { type Args, isObject, optStrList, str } from './args.ts'
 import type { Groupware } from './calendars/gw.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'

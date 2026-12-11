@@ -20,7 +20,7 @@ import {
   type TextTerm,
   uidSet,
   uidsOf,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { boxId, input, ORIGIN, service } from '../store/kit.ts'
 import { CORPUS, CORPUS_QUERIES, corpusMessage } from './corpus.ts'
 

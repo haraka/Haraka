@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { JCal } from '@haraka/groupware'
+import type { JCal } from 'haraka-suite/groupware'
 import { ALICE, type Harness, harness, type Json, only } from '../support.ts'
 
 const A = ALICE.accountId

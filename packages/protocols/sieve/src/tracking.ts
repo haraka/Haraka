@@ -1,5 +1,5 @@
 import type { AccountId, Cancellable } from 'haraka/core'
-import { type AccountStore, StoreError, type StoreService } from '@haraka/store'
+import { type AccountStore, StoreError, type StoreService } from 'haraka-suite/store'
 import { SIEVE_METADATA_ROOT } from './storage.ts'
 
 /** RFC 7352 duplicate tracking and RFC 5230 vacation response tracking, per account. */

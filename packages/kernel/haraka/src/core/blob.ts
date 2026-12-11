@@ -3,7 +3,7 @@ import type { Cancellable } from './signal.ts'
 
 /*
  * The blob store contract lives in core so that haraka/blob-fs, and the SQLite queue that keeps bodies in it, need no
- * suite package: `haraka` alone runs `queue.ini store = sqlite`. @haraka/store re-exports all of it.
+ * suite package: `haraka` alone runs `queue.ini store = sqlite`. haraka-suite/store re-exports all of it.
  */
 export { StoreError, type StoreErrorCode } from './store-error.ts'
 

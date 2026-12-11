@@ -1,12 +1,12 @@
 import path from 'node:path'
 import { createFsBlobStore } from 'haraka/blob-fs'
-import { createPackBlobStore, packConfigShape, packOptions } from '@haraka/blob-pack'
+import { createPackBlobStore, packConfigShape, packOptions } from '#blob-pack'
 import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
 import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Logger } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { directoryPrincipals, directoryServiceRef } from '@haraka/auth'
 import { davConfigShape } from '@haraka/dav/config'
-import { groupwareParser, groupwareServiceRef, indexWindow } from '@haraka/groupware'
+import { groupwareParser, groupwareServiceRef, indexWindow } from '#groupware'
 import {
   type BlobStore,
   type ChangeBeacon,
@@ -32,7 +32,7 @@ import {
   type StoreEvent,
   storeConfigShape,
   storeServiceRef,
-} from '@haraka/store'
+} from '#store'
 import {
   createSqliteDriver,
   createSqliteShareIndex,
@@ -42,9 +42,9 @@ import {
   type StoreProcessesOptions,
   startStoreProcesses,
   storeSockets,
-} from '@haraka/store-sqlite'
-import { createIpcNotifier, createIpcNotifierHub } from '@haraka/notify'
-import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
+} from '#store-sqlite'
+import { createIpcNotifier, createIpcNotifierHub } from '#notify'
+import { createFts5SearchIndex, startFts5Process } from '#search-fts5'
 import { type HarakaService, type ServiceContext, sendRightsRef } from 'haraka'
 import { firstProcess, supervisedWorker } from 'haraka/extension'
 import type { SuiteHooks } from './hooks.ts'

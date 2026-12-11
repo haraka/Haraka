@@ -10,7 +10,7 @@ import {
   type SharingPrincipal,
   type SharingService,
   type StoreService,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 
 /**
  * The sharing service of a setup without a directory (library mode, the conformance servers, tests): every principal

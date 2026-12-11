@@ -1,4 +1,4 @@
-import { intlTimeZones, isIanaZone } from '@haraka/groupware'
+import { intlTimeZones, isIanaZone } from 'haraka-suite/groupware'
 
 /** RFC 8984 §1.4.4 LocalDateTime (no zone, no fractions kept). */
 export const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/

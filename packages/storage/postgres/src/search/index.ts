@@ -12,7 +12,7 @@ import {
   type TextQuery,
   type TextTerm,
   termColumns,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import pg from 'pg'
 import { DOC_COLUMNS, type Extensions, migrate, type Ranking, rankText } from './schema.ts'
 

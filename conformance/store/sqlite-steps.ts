@@ -1,8 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { parseArgs } from 'node:util'
 import type { AccountId, MailboxId, Uid } from 'haraka/core'
-import { type SearchQuery, StoreEngine } from '@haraka/store'
-import { accountFile, migrateDb, SqliteTables } from '@haraka/store-sqlite'
+import { type SearchQuery, StoreEngine } from 'haraka-suite/store'
+import { accountFile, migrateDb, SqliteTables } from '#suite/store-sqlite/index'
 
 /**
  * The store's share of the 08 §10 M4 IMAP budgets, step by step: each engine call engineDriver would make, timed on

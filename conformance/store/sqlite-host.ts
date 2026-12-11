@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { createFsBlobStore } from 'haraka/blob-fs'
-import { createSqliteDriver } from '@haraka/store-sqlite'
+import { createSqliteDriver } from '#suite/store-sqlite/index'
 import type { HostModule } from './crash-kit.ts'
 
 /** store-sqlite in-process with blob-fs: `<dataRef>/meta`, `<dataRef>/blobs`. */

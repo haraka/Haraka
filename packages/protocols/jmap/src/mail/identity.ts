@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ownsAddress, type SubmissionRight, submissionRight } from '@haraka/store'
+import { ownsAddress, type SubmissionRight, submissionRight } from 'haraka-suite/store'
 import { JmapAccount, newObjectId } from '../account.ts'
 import type { Args } from '../args.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'

@@ -9,7 +9,7 @@ import {
   SUPPORTED_RIGHTS,
   toJmapRights,
 } from 'haraka/core'
-import type { Collection, CollectionId, GroupwareOrigin, GroupwareStore } from '@haraka/groupware'
+import type { Collection, CollectionId, GroupwareOrigin, GroupwareStore } from 'haraka-suite/groupware'
 import type {
   AccessibleAccount,
   AclEntry,
@@ -18,7 +18,7 @@ import type {
   PrincipalResolver,
   SharingService,
   VisibleCollection,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import type { JmapAccount } from './account.ts'
 import type { MethodContext } from './dispatch.ts'
 import type { JmapPrincipal } from './protocol.ts'

@@ -479,57 +479,57 @@ Also read without a schema (`haraka`): `[srs] secret`: SRS rewrites the senders 
 
 ### `store.ini`
 
-Read by `@haraka/blob-pack`, `@haraka/dav`, `@haraka/jmap`, `@haraka/store`, `haraka-suite`.
+Read by `@haraka/dav`, `@haraka/jmap`, `haraka-suite`.
 
-Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [`storeConfigShape`](../../../packages/storage/store/src/config.ts), [`packConfigShape`](../../../packages/storage/blob-pack/src/config.ts).
+Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [`storeConfigShape`](../../../packages/kernel/suite/src/store/config.ts), [`packConfigShape`](../../../packages/kernel/suite/src/blob-pack/config.ts).
 
 `[sharing]`: docs/reference/sharing.md "Config".
 
-| Key | Type | Default | Description | Package |
-| --- | --- | --- | --- | --- |
-| `[sqlite] dir` | `string` | `store/accounts` | The account databases (`driver = sqlite`), relative to the install root. | `haraka-suite` |
-| `[sqlite] fullfsync` | `bool` | `false` | macOS: F_FULLFSYNC on commit, which survives a power loss on drives that cache writes. | `haraka-suite` |
-| `[fs] dir` | `string` | `store/blobs` | The blob files (`blob = fs`), relative to the install root. | `haraka-suite` |
-| `[search] dir` | `string` | `store/search` | The FTS5 index files (`search = fts5`), relative to the install root. | `haraka-suite` |
-| `[search] processes` | `int` | `0` | FTS5 indexer process shards in the supervisor; 0 matches `[processes] count`. | `haraka-suite` |
-| `[search] url` | `secret` | unset | search = postgres: the database, when it is not `[postgres] url`. | `haraka-suite` |
-| `[search] schema` | `string` | `haraka_search` | Postgres schema of the search tables (`search = postgres`). | `haraka-suite` |
-| `[search] ranking` | `tsvector` \| `bm25` | `tsvector` | `search = postgres` ranking: `tsvector` (`ts_rank`) or `bm25` (needs the pg_textsearch extension). | `haraka-suite` |
-| `[postgres] url` | `secret` | unset | `postgres://user:password@host:5432/db`: driver, notifier and search = postgres. | `haraka-suite` |
-| `[postgres] schema` | `string` | `haraka_store` | Postgres schema of the mail store tables. | `haraka-suite` |
-| `[postgres] pool_max` | `int` | `10` | Mail store connections per process. | `haraka-suite` |
-| `[postgres] channel` | `string` | `haraka_store` | The LISTEN/NOTIFY channel of notifier = postgres. | `haraka-suite` |
-| `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). | `haraka-suite` |
-| `[s3] bucket` | `string` | unset | S3 bucket. | `haraka-suite` |
-| `[s3] region` | `string` | `us-east-1` | S3 region. | `haraka-suite` |
-| `[s3] access_key_id` | `string` | unset | S3 access key; unset: the AWS default credential chain. | `haraka-suite` |
-| `[s3] secret_access_key` | `secret` | unset | S3 secret key. | `haraka-suite` |
-| `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. | `haraka-suite` |
-| `[s3] prefix` | `string` | empty | Key prefix in the bucket. | `haraka-suite` |
-| `[s3] force_path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. | `haraka-suite` |
-| `[s3] spool_dir` | `path` | unset | Writers spool messages above 1 MiB here (default: the OS temp dir). | `haraka-suite` |
-| `[main] driver` | `string` | `sqlite` | Mail store: `sqlite`, `postgres`, `memory`, or a driver a plugin registered. | `@haraka/store` |
-| `[main] blob` | `string` | `fs` | Message bodies: `fs`, `pack`, `s3`, `memory`, or a registered driver. | `@haraka/store` |
-| `[main] search` | `string` | `fts5` | Full-text search: `fts5`, `fts5-inline`, `postgres`, `none`, or a registered driver. | `@haraka/store` |
-| `[main] notifier` | `string` | `in-process` | Change notification between processes: `in-process` or `postgres`. | `@haraka/store` |
-| `[main] max_message_size` | `bytes` | `50MB` | Largest message the store accepts (IMAP APPEND, JMAP upload, delivery). | `@haraka/store` |
-| `[main] fsync` | `bool` | `true` | False: the mail store syncs nothing (store-sqlite `synchronous = OFF`, blob-fs and blob-pack without fsync). A process crash loses nothing; a power loss or kernel crash can lose recently stored mail. | `@haraka/store` |
-| `[processes] count` | `int` | `2` | store-sqlite only. One process measured ≥4,000 msg/s; the second spreads accounts. | `@haraka/store` |
-| `[processes] socket_dir` | `path` | unset | The store processes' unix sockets; default `sockets` beside `[sqlite] dir`. | `@haraka/store` |
-| `[limits] page_size` | `int` | `500` | Rows per driver statement and per STORE page. | `@haraka/store` |
-| `[limits] group_commit_window` | `duration` | `2ms` | store-sqlite: the longest a commit group waits for more calls. | `@haraka/store` |
-| `[sharing] enabled` | `bool` | `true` | False: every protocol sees only the actor's own account, as before sharing. | `@haraka/store` |
-| `[sharing] membership_ttl` | `duration` | `60s` | How long a session trusts the group memberships it read. | `@haraka/store` |
-| `[sharing] max_grants` | `int` | `100` | Entries per object ACL (jmap-mail-sharing §3.5). | `@haraka/store` |
-| `[sharing] users_may_share_with_anyone` | `bool` | `false` | Users may grant `anyone` (admins always may). | `@haraka/store` |
-| `[sharing] freebusy` | `tenant` \| `none` | `tenant` | `tenant`: a new account's calendar template gives `anyone` free/busy. | `@haraka/store` |
-| `[sharing] directory_book` | `bool` | `true` | The read-only company address book. | `@haraka/store` |
-| `[defaults] mailboxes` | `list` | `INBOX,Sent,Drafts,Trash,Junk,Archive` | Created with each new account; Sent, Drafts, Trash, Junk and Archive get their RFC 6154 special use. | `@haraka/store` |
-| `[pack] dir` | `path` | `blobs-pack` | The segment files and index, relative to the install root. | `@haraka/blob-pack` |
-| `[pack] segment_size` | `bytes` | `64MB` | A segment file is sealed at this size. | `@haraka/blob-pack` |
-| `[pack] spool_size` | `bytes` | `1MB` | A writer holds a blob this large in memory, then spools it to `<dir>/tmp`. | `@haraka/blob-pack` |
-| `[pack] batch_size` | `bytes` | `16MB` | Bytes written per fsync batch (group commit). | `@haraka/blob-pack` |
-| `[pack] compact_below` | `number` (≥ 0, ≤ 1) | `0.5` | A sealed segment whose live share falls below this is compacted. | `@haraka/blob-pack` |
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[sqlite] dir` | `string` | `store/accounts` | The account databases (`driver = sqlite`), relative to the install root. |
+| `[sqlite] fullfsync` | `bool` | `false` | macOS: F_FULLFSYNC on commit, which survives a power loss on drives that cache writes. |
+| `[fs] dir` | `string` | `store/blobs` | The blob files (`blob = fs`), relative to the install root. |
+| `[search] dir` | `string` | `store/search` | The FTS5 index files (`search = fts5`), relative to the install root. |
+| `[search] processes` | `int` | `0` | FTS5 indexer process shards in the supervisor; 0 matches `[processes] count`. |
+| `[search] url` | `secret` | unset | search = postgres: the database, when it is not `[postgres] url`. |
+| `[search] schema` | `string` | `haraka_search` | Postgres schema of the search tables (`search = postgres`). |
+| `[search] ranking` | `tsvector` \| `bm25` | `tsvector` | `search = postgres` ranking: `tsvector` (`ts_rank`) or `bm25` (needs the pg_textsearch extension). |
+| `[postgres] url` | `secret` | unset | `postgres://user:password@host:5432/db`: driver, notifier and search = postgres. |
+| `[postgres] schema` | `string` | `haraka_store` | Postgres schema of the mail store tables. |
+| `[postgres] pool_max` | `int` | `10` | Mail store connections per process. |
+| `[postgres] channel` | `string` | `haraka_store` | The LISTEN/NOTIFY channel of notifier = postgres. |
+| `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). |
+| `[s3] bucket` | `string` | unset | S3 bucket. |
+| `[s3] region` | `string` | `us-east-1` | S3 region. |
+| `[s3] access_key_id` | `string` | unset | S3 access key; unset: the AWS default credential chain. |
+| `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
+| `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
+| `[s3] prefix` | `string` | empty | Key prefix in the bucket. |
+| `[s3] force_path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
+| `[s3] spool_dir` | `path` | unset | Writers spool messages above 1 MiB here (default: the OS temp dir). |
+| `[main] driver` | `string` | `sqlite` | Mail store: `sqlite`, `postgres`, `memory`, or a driver a plugin registered. |
+| `[main] blob` | `string` | `fs` | Message bodies: `fs`, `pack`, `s3`, `memory`, or a registered driver. |
+| `[main] search` | `string` | `fts5` | Full-text search: `fts5`, `fts5-inline`, `postgres`, `none`, or a registered driver. |
+| `[main] notifier` | `string` | `in-process` | Change notification between processes: `in-process` or `postgres`. |
+| `[main] max_message_size` | `bytes` | `50MB` | Largest message the store accepts (IMAP APPEND, JMAP upload, delivery). |
+| `[main] fsync` | `bool` | `true` | False: the mail store syncs nothing (store-sqlite `synchronous = OFF`, blob-fs and blob-pack without fsync). A process crash loses nothing; a power loss or kernel crash can lose recently stored mail. |
+| `[processes] count` | `int` | `2` | store-sqlite only. One process measured ≥4,000 msg/s; the second spreads accounts. |
+| `[processes] socket_dir` | `path` | unset | The store processes' unix sockets; default `sockets` beside `[sqlite] dir`. |
+| `[limits] page_size` | `int` | `500` | Rows per driver statement and per STORE page. |
+| `[limits] group_commit_window` | `duration` | `2ms` | store-sqlite: the longest a commit group waits for more calls. |
+| `[sharing] enabled` | `bool` | `true` | False: every protocol sees only the actor's own account, as before sharing. |
+| `[sharing] membership_ttl` | `duration` | `60s` | How long a session trusts the group memberships it read. |
+| `[sharing] max_grants` | `int` | `100` | Entries per object ACL (jmap-mail-sharing §3.5). |
+| `[sharing] users_may_share_with_anyone` | `bool` | `false` | Users may grant `anyone` (admins always may). |
+| `[sharing] freebusy` | `tenant` \| `none` | `tenant` | `tenant`: a new account's calendar template gives `anyone` free/busy. |
+| `[sharing] directory_book` | `bool` | `true` | The read-only company address book. |
+| `[defaults] mailboxes` | `list` | `INBOX,Sent,Drafts,Trash,Junk,Archive` | Created with each new account; Sent, Drafts, Trash, Junk and Archive get their RFC 6154 special use. |
+| `[pack] dir` | `path` | `blobs-pack` | The segment files and index, relative to the install root. |
+| `[pack] segment_size` | `bytes` | `64MB` | A segment file is sealed at this size. |
+| `[pack] spool_size` | `bytes` | `1MB` | A writer holds a blob this large in memory, then spools it to `<dir>/tmp`. |
+| `[pack] batch_size` | `bytes` | `16MB` | Bytes written per fsync batch (group commit). |
+| `[pack] compact_below` | `number` (≥ 0, ≤ 1) | `0.5` | A sealed segment whose live share falls below this is compacted. |
 
 Also read without a schema (`haraka-suite`): `[<driver>]`: the options of a store driver a plugin registers, by its name.
 

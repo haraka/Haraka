@@ -6,7 +6,12 @@ import type { AccountId, AuthIdentity, CertStore, ListenerName, PrincipalId, Ses
 import type { SaslExchange, SaslService, SaslStep } from '@haraka/auth'
 import { messageIndexer } from '@haraka/message-index'
 import { metadataScriptStore, type ScriptStore } from '@haraka/sieve'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import { createWireDriver, type DriverOptions, type RunningListener } from 'haraka/wire'
 import { textLogger } from '../../../../conformance/smtp/log.ts'
 import { LogCapture, writerSource } from '../../../../tools/log-ids/index.ts'

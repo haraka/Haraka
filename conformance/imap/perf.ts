@@ -21,9 +21,9 @@ import {
   type MailStoreDriver,
   type SearchIndex,
   type StoreService,
-} from '@haraka/store'
-import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
-import { createSqliteDriver } from '@haraka/store-sqlite'
+} from 'haraka-suite/store'
+import { createFts5SearchIndex, startFts5Process } from '#suite/search-fts5/index'
+import { createSqliteDriver } from '#suite/store-sqlite/index'
 import { createWireDriver, type RunningListener } from 'haraka/wire'
 import { driverOptions, fixtureSasl } from '../../packages/protocols/imap/test/support/fixtures.ts'
 import { textLogger } from '../smtp/log.ts'

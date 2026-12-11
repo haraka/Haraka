@@ -1,12 +1,22 @@
 import { fork } from 'node:child_process'
 import path from 'node:path'
 import { createFsBlobStore } from 'haraka/blob-fs'
-import { createSqliteDriver, createStoreClient, SQLITE_CAPABILITIES } from '@haraka/store-sqlite'
+import { createSqliteDriver, createStoreClient, SQLITE_CAPABILITIES } from '#suite/store-sqlite/index'
 import { withoutCoverage } from '../lib/spawn.ts'
 import { type CrashTarget, storeOps } from './crash-kit.ts'
 import { ALICE, service } from './kit.ts'
 
-const PROCESS = path.join(import.meta.dirname, '..', '..', 'packages', 'storage', 'store-sqlite', 'src', 'process.ts')
+const PROCESS = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'packages',
+  'kernel',
+  'suite',
+  'src',
+  'store-sqlite',
+  'process.ts',
+)
 
 /**
  * The store-process kill: this process is the protocol process (AccountStore, blob-fs, the RPC client) and the

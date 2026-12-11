@@ -12,8 +12,8 @@ import {
   type JSCalendarEvent,
   type ParsedObject,
   UidConflictError,
-} from '@haraka/groupware'
-import type { GroupwareTables } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { GroupwareTables } from 'haraka-suite/store'
 import { definePluginFor, type HarakaHooks, type HttpMount } from 'haraka'
 
 // jscalendarbis-24 §5.7: a recurring event with overrides and an exclusion.

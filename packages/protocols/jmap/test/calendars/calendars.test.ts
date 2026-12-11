@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { type CollectionId, groupwareParser, indexWindow } from '@haraka/groupware'
+import { type CollectionId, groupwareParser, indexWindow } from 'haraka-suite/groupware'
 import { JmapAccount } from '../../src/account.ts'
 import { recordCalendarEventNotification } from '../../src/calendars/index.ts'
 import { instanceId } from '../../src/calendars/event.ts'

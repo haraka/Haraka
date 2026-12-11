@@ -1,7 +1,7 @@
 import { publishDiagnostic } from 'haraka/core'
 import type { SaslService } from '@haraka/auth'
 import type { BanService } from 'haraka/ban'
-import type { StoreService } from '@haraka/store'
+import type { StoreService } from 'haraka-suite/store'
 import type { DriverConnection, ProtocolHandler } from 'haraka/wire'
 import { MIN_AUTOLOGOUT_MS, type Pop3Config } from './config.ts'
 import { type Pop3Event, type Pop3Input, Pop3Engine } from './engine.ts'

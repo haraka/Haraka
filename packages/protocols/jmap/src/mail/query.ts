@@ -1,6 +1,6 @@
 import type { MailboxId, MessageId, ThreadId } from 'haraka/core'
-import type { SearchQuery, TextField } from '@haraka/store'
-import { hasFlag, uidsOf } from '@haraka/store'
+import type { SearchQuery, TextField } from 'haraka-suite/store'
+import { hasFlag, uidsOf } from 'haraka-suite/store'
 import { type Args, isObject, optBool, optInt, optObject, optStr, optUint, str } from '../args.ts'
 import type { JmapAccount } from '../account.ts'
 import type { MethodContext } from '../dispatch.ts'

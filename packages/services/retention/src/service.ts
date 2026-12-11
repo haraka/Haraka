@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { AccountId, Cancellable, Logger, Metrics } from 'haraka/core'
-import type { GroupwareDriver, MailStoreDriver, StoreService } from '@haraka/store'
+import type { GroupwareDriver, MailStoreDriver, StoreService } from 'haraka-suite/store'
 import { type PrincipalRef, type RetentionApi, retentionHandler } from './api.ts'
 import type { ArchiveStore } from './archive.ts'
 import { exportAccount, exportBase } from './export.ts'

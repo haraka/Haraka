@@ -5,7 +5,7 @@ import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
 import { queueStoreRef } from 'haraka/queue'
 import { sieveScriptStoreRef } from '@haraka/sieve'
-import { sharingServiceRef, storeConfigShape, storeServiceRef } from '@haraka/store'
+import { sharingServiceRef, storeConfigShape, storeServiceRef } from 'haraka-suite/store'
 import {
   groupwareParser,
   groupwareServiceRef,
@@ -13,7 +13,7 @@ import {
   type ParsedCalendar,
   type RecurrenceExpander,
   recurrenceExpander,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import { anyOf, type Authenticator, directoryAuthenticator, type JmapClient, principalFromDirectory } from './auth.ts'
 import { jmapConfigShape } from './config.ts'
 import type { JmapPrincipal } from './protocol.ts'

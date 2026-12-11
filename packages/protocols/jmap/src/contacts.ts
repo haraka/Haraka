@@ -9,9 +9,9 @@ import {
   type ParsedCard,
   type StoredObject,
   vcardCodec,
-} from '@haraka/groupware'
-import type { Card } from '@haraka/groupware'
-import type { VisibleCollection } from '@haraka/store'
+} from 'haraka-suite/groupware'
+import type { Card } from 'haraka-suite/groupware'
+import type { VisibleCollection } from 'haraka-suite/store'
 import { type Args, isObject, optBool, optInt, optObject, optStr, optStrList, optUint, str } from './args.ts'
 import { type JmapAccount, METADATA_ROOT } from './account.ts'
 import { blobBytes, resolveBlob } from './blob.ts'

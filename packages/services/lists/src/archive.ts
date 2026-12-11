@@ -11,7 +11,7 @@ import {
   type UidSet,
   uidSet,
   uidsOf,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 
 export interface ArchivedMessage {
   readonly uid: Uid

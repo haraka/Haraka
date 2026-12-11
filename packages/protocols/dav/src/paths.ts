@@ -1,5 +1,5 @@
 import type { AccountId } from 'haraka/core'
-import type { CollectionKind } from '@haraka/groupware'
+import type { CollectionKind } from 'haraka-suite/groupware'
 
 /**
  * The URL layout under `/dav/`:

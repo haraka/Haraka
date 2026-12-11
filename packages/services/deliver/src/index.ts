@@ -19,7 +19,7 @@ import { createServiceRef } from 'haraka/core'
 import type { AddressResolution, Principal } from '@haraka/auth'
 import type { MessageIndex } from '@haraka/message-index'
 import type { MessageSource, QueueItem, RefusalRequest } from 'haraka/queue'
-import type { Flag, MailboxInfo } from '@haraka/store'
+import type { Flag, MailboxInfo } from 'haraka-suite/store'
 
 /**
  * The local delivery step (07 §4.2), run per recipient for queue items of class `local`:

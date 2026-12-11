@@ -30,8 +30,8 @@
     "@haraka/auth": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/message-index": "*",
-    "@haraka/store": "*",
     "haraka": "*",
+    "haraka-suite": "*",
     "re2js": "^2.10.0"
   },
   "devDependencies": {

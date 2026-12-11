@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, Grantee } from 'haraka/core'
 import { parseXml, textOf } from '@haraka/dav'
-import type { VisibleCollection } from '@haraka/store'
+import type { VisibleCollection } from 'haraka-suite/store'
 import { email, ics, sharingServer, type SharingServer } from './sharing-server.ts'
 import { find, props, statuses, text } from './support.ts'
 

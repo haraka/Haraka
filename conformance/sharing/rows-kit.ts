@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import { type CollectionId, GroupwareError, type ObjectId } from '@haraka/groupware'
+import { type CollectionId, GroupwareError, type ObjectId } from 'haraka-suite/groupware'
 import {
   createMemoryShareIndex,
   DEFAULT_GROUPWARE_DEFAULTS,
   type GroupwareDriver,
   groupwareSharingDriver,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { CAST } from './principals.ts'
 
 const ALICE = 'alice' as AccountId

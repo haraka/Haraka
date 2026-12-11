@@ -19,7 +19,7 @@ import {
   type RecurrenceExpander,
   type SyncToken,
   UidConflictError,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import type { JmapAccount } from '../account.ts'
 import type { MethodContext } from '../dispatch.ts'
 import type { JmapPrincipal } from '../protocol.ts'

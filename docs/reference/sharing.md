@@ -12,10 +12,10 @@ The types:
 | File | What |
 | --- | --- |
 | `packages/kernel/haraka/src/core/rights.ts` | the rights model: letters, kinds, presets, parse/normalise/grant rules, JMAP mapping |
-| `packages/storage/store/src/sharing/contract.ts` | `SharingService` (the access layer), `MailView`, `GroupwareView`, `Actor`, `AccountShare`, `ShareEvent`, the driver interfaces, `sharingServiceRef` |
-| `packages/storage/store/src/sharing/matrix.ts` | `ENFORCEMENT_MATRIX`, `expandMatrix`, `matrixMarkdown` |
-| `packages/storage/store/src/driver.ts` | `MailStoreDriver.open(account, signal, { perUser })` |
-| `packages/storage/groupware/src/errors.ts` | `GW_NO_PERMISSION` |
+| `packages/kernel/suite/src/store/sharing/contract.ts` | `SharingService` (the access layer), `MailView`, `GroupwareView`, `Actor`, `AccountShare`, `ShareEvent`, the driver interfaces, `sharingServiceRef` |
+| `packages/kernel/suite/src/store/sharing/matrix.ts` | `ENFORCEMENT_MATRIX`, `expandMatrix`, `matrixMarkdown` |
+| `packages/kernel/suite/src/store/driver.ts` | `MailStoreDriver.open(account, signal, { perUser })` |
+| `packages/kernel/suite/src/groupware/errors.ts` | `GW_NO_PERMISSION` |
 | `packages/protocols/jmap/src/sharing.ts` | RFC 9670 / mail-sharing capabilities, methods and objects; principal id encoding |
 | `packages/protocols/imap/src/namespace.ts` | RFC 2342 namespaces: `placeOf`, `nameOf`, `namespaceResponse` |
 | `packages/protocols/dav/src/privileges.ts` | `sharedPrivileges` (rights → DAV privileges), `DAV:read-acl`/`write-acl`/`share` |
@@ -179,7 +179,7 @@ SharingService ── openMail(actor, account) → MailView       (AccountStore 
 - DAV for a sharee: the stored bytes with the owner's VALARMs replaced by the sharee's, TRANSP from its
   freeBusyStatus; the ETag is derived from the stored ETag and the per-user row's token. A PUT that changes only
   per-user parts needs `s` and goes to `setPerUser`; anything else needs `w`. The split/merge helpers live in
-  `@haraka/groupware` so DAV and JMAP share them.
+  `haraka-suite/groupware` so DAV and JMAP share them.
 
 ## 5. Protocol surfaces
 
@@ -279,10 +279,10 @@ SharingService ── openMail(actor, account) → MailView       (AccountStore 
 
 ## 6. Enforcement matrix (the security test)
 
-`ENFORCEMENT_MATRIX` (`packages/storage/store/src/sharing/matrix.ts`) is the source; `expandMatrix()` turns each row into
+`ENFORCEMENT_MATRIX` (`packages/kernel/suite/src/store/sharing/matrix.ts`) is the source; `expandMatrix()` turns each row into
 cases (owner, grantee, each missing letter, none, group, anyone, other tenant, revoked; see the file header). `conformance/sharing/` and each protocol's `sharing-matrix.test.ts` run every case against a
 real server. The table below is rendered by
-`node -e "import('@haraka/store').then(m=>process.stdout.write(m.matrixMarkdown()))"`.
+`node -e "import('haraka-suite/store').then(m=>process.stdout.write(m.matrixMarkdown()))"`.
 
 | id | object | operation | needs | setup | refused | hidden |
 | --- | --- | --- | --- | --- | --- | --- |

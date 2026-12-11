@@ -3,7 +3,12 @@ import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import { type CoreLimits, createJmapServer, serveJmap, tokenAuthenticator } from '../src/index.ts'
 import { ALICE, BOB, type Harness, harness, type Json, message, only, track, USING } from './support.ts'
 

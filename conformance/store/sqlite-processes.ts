@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createMemoryBlobStore, type MailStoreDriver } from '@haraka/store'
-import { SCHEMA_VERSION, type StoreProcesses, startStoreProcesses } from '@haraka/store-sqlite'
+import { createMemoryBlobStore, type MailStoreDriver } from 'haraka-suite/store'
+import { SCHEMA_VERSION, type StoreProcesses, startStoreProcesses } from '#suite/store-sqlite/index'
 import type { StoreHarness } from './kit.ts'
 
 /** store-sqlite behind two store processes and the unix-socket RPC: what protocol processes see. */

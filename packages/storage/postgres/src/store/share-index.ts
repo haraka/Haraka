@@ -1,5 +1,5 @@
 import type { AccountId, Grantee, TenantId } from 'haraka/core'
-import type { ShareIndexDriver, ShareIndexEntry } from '@haraka/store'
+import type { ShareIndexDriver, ShareIndexEntry } from 'haraka-suite/store'
 import { type Db, query, transaction } from './sql.ts'
 
 type Row = Record<string, unknown>

@@ -14,7 +14,7 @@ import {
   DEFAULT_GROUPWARE_DEFAULTS,
   groupwareSharingDriver,
   StoreError,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { fixtureIndexer } from '../../../../conformance/store/fixture-index.ts'
 import { authenticator, ctx, drive, type Fixture, fixture } from './support.ts'
 

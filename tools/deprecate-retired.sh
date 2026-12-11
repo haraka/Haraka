@@ -28,4 +28,10 @@ done <<'EOF'
 @haraka/external haraka
 @haraka/bulk-inject haraka
 @haraka/bulk-events haraka
+@haraka/store haraka-suite
+@haraka/store-sqlite haraka-suite
+@haraka/blob-pack haraka-suite
+@haraka/search-fts5 haraka-suite
+@haraka/notify haraka-suite
+@haraka/groupware haraka-suite
 EOF
