@@ -1504,11 +1504,11 @@ class Connection {
         }
         if (!is_hostname_or_ip(host)) {
             this.results.add({ name: 'helo' }, { fail: 'invalid_host' })
-            // RFC 6409 §3.2: submission may have its own rules, and cmd_mail refuses MAIL there until relaying
+            // broken MUA settings send URLs or addresses here; MAIL needs AUTH on submission ports (RFC 6409 §4.3)
             if (![587, 465].includes(this.local.port)) {
                 return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
             }
-            this.logwarn(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
+            this.loginfo(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
             host = address_literal(this.remote.ip)
         }
 

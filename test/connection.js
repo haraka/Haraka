@@ -1905,11 +1905,11 @@ describe('connection', () => {
             it(`cmd_ehlo on ${port} takes the address literal for an invalid name`, () => {
                 this.connection.remote.ip = '192.0.2.1'
                 this.connection.local.port = port
-                const warnings = []
-                this.connection.logwarn = (msg) => warnings.push(msg)
+                const infos = []
+                this.connection.loginfo = (msg) => infos.push(msg)
                 this.connection.cmd_ehlo('evil)NOTE-INJECTED(x')
                 assert.equal(this.connection.hello.host, '[192.0.2.1]')
-                assert.deepEqual(warnings, ['ignoring invalid EHLO name: "evil)NOTE-INJECTED(x"'])
+                assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil)NOTE-INJECTED(x"'])
                 assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
                 this.connection.transaction = { uuid: 'txn-1', mail_from: { format: () => '<a@example.com>' } }
                 assert.match(this.connection.received_line(), /^from \[192\.0\.2\.1\] /)
