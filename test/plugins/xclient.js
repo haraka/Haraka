@@ -160,6 +160,20 @@ describe('xclient', () => {
             })
         }
 
+        it('logs an invalid HELO without its control characters', async () => {
+            const warnings = []
+            this.connection.logwarn = (plugin, msg) => warnings.push(msg)
+            await applyXclient('ADDR=1.2.3.4 NAME=example.com HELO=evil\x1b[2j\u009bx')
+            assert.deepEqual(warnings, ['ignoring invalid helo: "evil?[2j?x"'])
+        })
+
+        it('logs an unknown argument without its control characters', async () => {
+            const warnings = []
+            this.connection.logwarn = (plugin, msg) => warnings.push(msg)
+            await applyXclient('ADDR=1.2.3.4 NAME=example.com FOO=\x1b[2j')
+            assert.deepEqual(warnings, ['unknown argument: "foo=?[2j"'])
+        })
+
         it('strips them from LOGIN before it becomes remote.login', async () => {
             await applyXclient('ADDR=1.2.3.4 NAME=example.com LOGIN=evil\rinjected')
             assert.equal(this.connection.remote.login, 'evilinjected')

@@ -50,7 +50,7 @@
     "@haraka/net-utils": "~2.1.1",
     "@haraka/notes": "~2.0.1",
     "@haraka/tld": "~2.0.1",
-    "@haraka/utils": "~3.0.1",
+    "@haraka/utils": "~3.0.2",
     "haraka-config": "~1.8.0",
     "haraka-constants": "~1.0.8",
     "haraka-dsn": "~1.2.1",
