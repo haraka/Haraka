@@ -18,6 +18,19 @@ export interface ResolveOptions {
 const MAX_DOMAIN_HOPS = 5
 const MAX_LIST_DEPTH = 8
 
+/** The command addresses other list managers use (`team-sub@`), and the `+` command (`team+subscribe@`) of each. */
+const LIST_COMMANDS: ReadonlyMap<string, string> = new Map([
+  ['subscribe', 'subscribe'],
+  ['sub', 'subscribe'],
+  ['join', 'subscribe'],
+  ['unsubscribe', 'unsubscribe'],
+  ['unsub', 'unsubscribe'],
+  ['leave', 'unsubscribe'],
+  ['request', 'help'],
+  ['help', 'help'],
+  ['owner', 'owner'],
+])
+
 export function splitAddress(address: string): { local: string; domain: string } | null {
   const at = address.lastIndexOf('@')
   if (at < 1 || at === address.length - 1) return null
@@ -31,9 +44,10 @@ export function splitAddress(address: string): { local: string; domain: string }
 }
 
 /**
- * RCPT-time resolution (07 §4.2): domain alias → exact address (principal or alias) → the address without its
- * subaddress → the domain's catch-all. Relay and unknown domains are `unknown`: relaying is the SMTP layer's call.
- * Groups and lists expand to their members' primary addresses, nested ones included.
+ * RCPT-time resolution (07 §4.2): domain alias → exact address (principal or alias) → a list's command address
+ * (`team-sub@`) → the address without its subaddress → the domain's catch-all. Relay and unknown domains are
+ * `unknown`: relaying is the SMTP layer's call. Groups and lists expand to their members' primary addresses, nested
+ * ones included.
  */
 export async function resolveAddress(
   source: ResolveSource,
@@ -54,6 +68,13 @@ export async function resolveAddress(
 
   const exact = await lookupLocal(source, `${parts.local}@${domain}`, null, signal)
   if (exact) return exact
+  // before the subaddress: with `-` among the separators, team-sub@ would otherwise be a post with detail `sub`
+  const dash = parts.local.lastIndexOf('-')
+  const command = dash > 0 ? LIST_COMMANDS.get(parts.local.slice(dash + 1)) : undefined
+  if (command) {
+    const list = await source.byEmail(`${parts.local.slice(0, dash)}@${domain}`, signal)
+    if (list?.kind === 'list') return { ...(await listOf(source, list, command, signal)), commandAddress: true }
+  }
   const cut = [...parts.local].findIndex((c) => options.separators.includes(c))
   if (cut > 0) {
     const base = await lookupLocal(source, `${parts.local.slice(0, cut)}@${domain}`, parts.local.slice(cut + 1), signal)
@@ -82,6 +103,15 @@ async function classify(
   signal?: Cancellable,
 ): Promise<AddressResolution> {
   if (principal.kind !== 'list' && principal.kind !== 'group') return { type: 'principal', principal, detail }
+  return listOf(source, principal, detail, signal)
+}
+
+async function listOf(
+  source: ResolveSource,
+  principal: Principal,
+  detail: string | null,
+  signal?: Cancellable,
+): Promise<Extract<AddressResolution, { type: 'list' }>> {
   const members = new Set<string>()
   const seen = new Set<PrincipalId>([principal.id])
   const walk = async (p: Principal, depth: number): Promise<void> => {
@@ -95,5 +125,5 @@ async function classify(
     }
   }
   await walk(principal, 1)
-  return { type: 'list', list: principal, members: [...members] }
+  return { type: 'list', list: principal, members: [...members], detail }
 }

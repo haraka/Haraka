@@ -39,7 +39,7 @@ export async function archiveFixture(settings: Partial<Record<keyof ListSettings
       return id === LIST.id ? list : null
     },
     async resolveAddress(address: string): Promise<AddressResolution> {
-      if (address === 'team@example.com') return { type: 'list', list, members: ['alice@example.com'] }
+      if (address === 'team@example.com') return { type: 'list', list, members: ['alice@example.com'], detail: null }
       return { type: 'unknown' }
     },
   }

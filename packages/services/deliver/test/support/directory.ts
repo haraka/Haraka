@@ -88,7 +88,7 @@ export function memoryDirectory(f: DirectoryFixture): MemoryDirectory {
           emails: [key],
           disabled: false,
         }
-        return { type: 'list', list: principal, members: list }
+        return { type: 'list', list: principal, members: list, detail: null }
       }
       const fwd = forwards.get(key)
       if (fwd) return { type: 'forward', ...fwd }

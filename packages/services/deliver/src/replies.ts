@@ -13,7 +13,11 @@ export const failedDsn = (r: Reply): DsnFields => ({
   diagnostic: { type: 'smtp', code: r.code, text: r.lines.join(' ') },
 })
 
-export const rejected = (code: number, enhanced: EnhancedStatus, text: ReplyText): RecipientOutcome => {
+export const rejected = (
+  code: number,
+  enhanced: EnhancedStatus,
+  text: ReplyText,
+): Extract<RecipientOutcome, { outcome: 'rejected' }> => {
   const r = reply(code, enhanced, text)
   return { outcome: 'rejected', reply: r, dsn: failedDsn(r) }
 }

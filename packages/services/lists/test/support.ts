@@ -99,7 +99,7 @@ export async function setup(
       return id === LIST.id ? LIST : null
     },
     async resolveAddress(address: string): Promise<AddressResolution> {
-      return address === 'team@example.com' ? { type: 'list', list: LIST, members } : { type: 'unknown' }
+      return address === 'team@example.com' ? { type: 'list', list: LIST, members, detail: null } : { type: 'unknown' }
     },
   }
   const engine = createListEngine({

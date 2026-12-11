@@ -821,6 +821,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
         null,
         signal ?? new AbortController().signal,
       ).expand(rcpt)
+      if (x.refused) return x.refused
       // a mailing list decides at delivery: it may hold or refuse a post, and a refusal then is a bounce to the sender
       if (x.forwards.size || x.lists.size) return null
       const refusals: Reply[] = []

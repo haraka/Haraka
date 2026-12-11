@@ -1,4 +1,4 @@
-import type { AccountId, Address, Cancellable, HookKernel, Logger, PrincipalId } from '@haraka/core'
+import type { AccountId, Address, Cancellable, HookKernel, Logger, PrincipalId, Reply } from '@haraka/core'
 import type { AddressResolution, DirectoryBackend, Principal } from '@haraka/auth'
 import { splitDetail, toAddress } from './address.ts'
 import type { DeliverHooks, LocalDelivery, LocalRecipient, MailingLists, RecipientOutcome } from './index.ts'
@@ -38,6 +38,8 @@ export interface Expansion {
   readonly lists: Map<PrincipalId, ListRecipient>
   /** Branches that failed; the recipient fails only when nothing else was reached. */
   readonly failures: RecipientOutcome[]
+  /** Set when the recipient itself is an address no `deliver_resolve` plugin may take: refused at RCPT TO. */
+  refused: Reply | null
 }
 
 const UNKNOWN: AddressResolution = { type: 'unknown' }
@@ -63,7 +65,7 @@ export class Resolver {
   }
 
   async expand(rcpt: Address): Promise<Expansion> {
-    const out: Expansion = { locals: new Map(), forwards: new Set(), lists: new Map(), failures: [] }
+    const out: Expansion = { locals: new Map(), forwards: new Set(), lists: new Map(), failures: [], refused: null }
     const limit = this.#o.maxExpanded ?? DEFAULT_MAX_EXPANDED
     const state = { visited: new Set<string>(), exceeded: false, limit }
     await this.#address(rcpt.address, 0, state, out)
@@ -114,10 +116,16 @@ export class Resolver {
         return
       case 'list':
         if (await this.#o.lists?.has(resolution.list.id, this.#signal)) {
-          const own = resolution.list.emails.includes(key)
-          const detail = own ? null : (splitDetail(key, this.#o.detailSeparator)?.detail ?? null)
           const { list, members } = resolution
-          out.lists.set(list.id, { address: toAddress(address), list, detail, members })
+          const command = (detail ?? resolution.detail)?.toLowerCase() ?? null
+          out.lists.set(list.id, { address: toAddress(address), list, detail: command, members })
+          return
+        }
+        if (resolution.commandAddress) {
+          // only a mailing list has team-sub@: a plain list's is a new address its owner never made
+          const unknown = UNKNOWN_USER(address)
+          out.failures.push(unknown)
+          if (depth === 0) out.refused = unknown.reply
           return
         }
         for (const t of resolution.members) await this.#address(t, depth + 1, state, out)
