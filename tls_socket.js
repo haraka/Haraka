@@ -838,18 +838,21 @@ function connect(conn_options = {}) {
         pipe(cleartext, cryptoSocket)
 
         // source 'tls' marks a failed handshake, which outbound's TLS NO-GO acts on. A TLS 1.3
-        // server rejects a handshake (e.g. a missing client cert) with an alert after
-        // secureConnect, so until data arrives a TLS-layer error still counts.
+        // server rejects a handshake (e.g. a missing client cert) after secureConnect, and it
+        // closes with our EHLO unread, so its RST can discard the alert: until data arrives,
+        // any TLS 1.3 error counts. TLS 1.2 is done at secureConnect; only a TLS-layer error does.
         let phase = 'handshake'
+        const failed_handshake = (err) => {
+            if (phase === 'handshake' || phase === 'TLSv1.3') return true
+            return phase === 'secured' && err.code?.startsWith('ERR_SSL_')
+        }
         cleartext.on('error', (err) => {
-            if (phase === 'handshake' || (phase === 'secured' && err.code?.startsWith('ERR_SSL_'))) {
-                err.source = 'tls'
-            }
+            if (failed_handshake(err)) err.source = 'tls'
             socket.emit('error', err)
         })
 
         cleartext.once('secureConnect', () => {
-            phase = 'secured'
+            phase = cleartext.getProtocol() === 'TLSv1.3' ? 'TLSv1.3' : 'secured'
             log.debug('client TLS secured.')
             const cipher = cleartext.getCipher()
             if (!cipher) return cleartext.destroy()

@@ -242,11 +242,13 @@ test('tls_socket', async (t) => {
             }
         })
 
-        // Between secureConnect and the first data, only a TLS-layer error is a failed handshake.
-        // Errors are injected at secureConnect: how a real reset there surfaces varies by OS.
+        // Between secureConnect and the first data, a TLS 1.3 server can still reject the
+        // handshake, and its RST may arrive in place of the alert. Errors are injected at
+        // secureConnect: how a real reset there surfaces varies by OS.
         const afterSecureConnect = [
             ['TLSv1.2', 'ECONNRESET', undefined],
-            ['TLSv1.3', 'ECONNRESET', undefined],
+            ['TLSv1.2', 'ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC', 'tls'],
+            ['TLSv1.3', 'ECONNRESET', 'tls'],
             ['TLSv1.3', 'ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED', 'tls'],
         ]
         for (const [version, code, source] of afterSecureConnect) {
