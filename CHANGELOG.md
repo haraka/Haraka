@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(docker): publish image with each release
+- ci(docker): build and smoke-test the image
+- docs(guide): add docker run and compose install
 - ci: upload coverage to Qlty
 - fix(smtp): refuse NUL in DATA (SMTP smuggling)
 
