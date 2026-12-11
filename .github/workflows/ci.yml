@@ -48,3 +48,20 @@ jobs:
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage/lcov.info
+
+  changeset:
+    name: a changeset for each changed package
+    # the push that creates the branch has no commit before it
+    if: github.event_name == 'pull_request' || github.event.before != '0000000000000000000000000000000000000000'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: node tools/changeset-check.ts "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
