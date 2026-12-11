@@ -79,7 +79,7 @@ before(async () => {
   cf = await startFakeCloudflare({ token: CF_TOKEN, zones: [{ id: 'cfop', name: 'op.test', records: [] }] })
   server = await createServer({
     config: {
-      services: ['@haraka/auth', '@haraka/onboard'],
+      services: ['auth', 'onboard'],
       me: 'mail.op.test',
       http: { main: { host: '127.0.0.1', port: 0 } },
       auth: {

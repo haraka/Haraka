@@ -26,7 +26,7 @@ describe('JMAP session URLs on each of the server’s own host names', () => {
     const tls = selfSignedCertificate(['mx.test', 'mail.cert.test', '*.wild.test'])
     s = await start(
       {
-        services: ['store', '@haraka/jmap'],
+        services: ['store', 'jmap'],
         store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
         jmap: { main: { allow_insecure: true, public_url: PUBLIC } },
         tls: { main: { key: tls.key, cert: tls.cert } },

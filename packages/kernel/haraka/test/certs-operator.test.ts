@@ -61,7 +61,7 @@ before(async () => {
   process.env.CERT_A_KEY = pem('mx.key')
   const files: Record<string, string | Buffer> = {
     me: 'mx.test\n',
-    services: `@haraka/auth\nsmtp\n${path.join(tmp, 'certs.ts')}\n`,
+    services: `auth\nsmtp\n${path.join(tmp, 'certs.ts')}\n`,
     plugins: 'relay_all\ndkim_sign\n',
     'smtp.ini':
       '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n\n[listener:submissions]\nhost=127.0.0.1\nport=0\ntls=implicit\n',

@@ -74,7 +74,7 @@ export async function startSharingServer(
   const users = Object.fromEntries(PEOPLE.map((p) => [p, 'pw']))
   const started = await start(
     {
-      services: ['store', '@haraka/imap', ...(more.services ?? [])],
+      services: ['store', 'imap', ...(more.services ?? [])],
       store: {
         main: { driver: 'memory', blob: 'memory', search: 'none' },
         sharing: { users_may_share_with_anyone: true },

@@ -18,7 +18,7 @@ export interface GroupwareServer {
 }
 
 const FILES: Readonly<Record<string, string>> = {
-  services: 'store\n@haraka/auth\n@haraka/jmap\n@haraka/dav\n@haraka/mcp\n',
+  services: 'store\nauth\njmap\ndav\nmcp\n',
   'dav.ini': '[main]\nallow_insecure=true\n',
   'mcp.ini': '[main]\nenabled=true\n',
   'store.ini': '[main]\ndriver=memory\nblob=memory\nsearch=none\n[sharing]\ndirectory_book=false\n',

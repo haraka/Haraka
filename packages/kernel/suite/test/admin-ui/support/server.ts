@@ -86,17 +86,17 @@ export async function startSuite(opts: SuiteOptions = {}): Promise<Suite> {
       config: {
         services: [
           'store',
-          '@haraka/auth',
-          '@haraka/autoconfig',
-          '@haraka/onboard',
+          'auth',
+          'autoconfig',
+          'onboard',
           'smtp',
           'deliver',
           'lists',
           'outbound',
           'suppression',
           ...(opts.testHooks ? [here('./test-hooks.ts')] : []),
-          ...(opts.webmail ? ['@haraka/webmail'] : []),
-          '@haraka/admin-ui',
+          ...(opts.webmail ? ['webmail'] : []),
+          'admin-ui',
         ],
         me: ME,
         smtp: {

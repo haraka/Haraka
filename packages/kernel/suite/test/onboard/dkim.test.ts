@@ -125,10 +125,10 @@ describe('DKIM key directory', () => {
   })
 })
 
-test('the @haraka/onboard/dkim service: one key directory for the signers and onboard; a switch applies at once', async () => {
+test('the dkim-keys service: one key directory for the signers and onboard; a switch applies at once', async () => {
   const dir = path.join(tmp, 'service-keys')
   const server = await createServer({
-    config: { services: ['@haraka/onboard/dkim'], me: 'mail.example.test', dkim_sign: { main: { keys_dir: dir } } },
+    config: { services: ['dkim-keys'], me: 'mail.example.test', dkim_sign: { main: { keys_dir: dir } } },
     log: { sinks: [{ format: 'json', write: () => {} }] },
   })
   try {

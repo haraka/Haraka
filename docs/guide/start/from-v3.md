@@ -31,7 +31,7 @@ not checked. Run it beside v3 before you move traffic.
 - Every config file is checked against a schema at start, and any key can come from the environment
   (`HARAKA_SMTP__MAIN__NODES`).
 - With `http.ini [main] enabled=true`: Prometheus metrics at `/api/v1/metrics` and the admin API. OpenTelemetry
-  traces with `@haraka/otel` in `config/services`.
+  traces with `otel` in `config/services` (install `@haraka/otel`).
 - `spf`, `dkim`, `arc`, `dmarc`, `dkim_sign` and `rspamd` are built in. An installed `haraka-plugin-<name>` still
   wins over the built-in of that name.
 

@@ -261,7 +261,10 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
         if (token !== undefined && given !== undefined && sameSecret(given, token)) return tokenOperator
         const web = ctx.services.find(webAuthServiceRef)
         if (!web)
-          return { ok: false, response: problem(503, 'no-web-auth', 'list @haraka/auth before @haraka/onboard') }
+          return {
+            ok: false,
+            response: problem(503, 'no-web-auth', 'list the auth service before onboard in config/services'),
+          }
         return web.verifyRequest(request, client, signal)
       },
       log,

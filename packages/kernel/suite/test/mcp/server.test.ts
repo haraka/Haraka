@@ -60,7 +60,7 @@ before(async () => {
   )
   server = await createServer({
     config: {
-      services: ['store', '@haraka/auth', '@haraka/jmap', '@haraka/mcp'],
+      services: ['store', 'auth', 'jmap', 'mcp'],
       me: 'mail.example.test',
       http: { main: { host: '127.0.0.1', port: 0 } },
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },

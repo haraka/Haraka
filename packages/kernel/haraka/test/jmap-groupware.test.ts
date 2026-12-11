@@ -25,7 +25,7 @@ describe('jmap composition: JMAP Contacts over the groupware store the dav servi
   before(async () => {
     s = await start(
       {
-        services: ['store', '@haraka/dav', '@haraka/jmap'],
+        services: ['store', 'dav', 'jmap'],
         store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
         dav: { main: { allow_insecure: true } },
         jmap: { main: { allow_insecure: true } },

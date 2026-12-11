@@ -51,7 +51,7 @@ before(async () => {
   fs.mkdirSync(cfg())
   const files: Record<string, string> = {
     me: 'mx.test\n',
-    services: '@haraka/auth\nstore\n',
+    services: 'auth\nstore\n',
     'http.ini': '[main]\nport=0\n[admin]\ntoken=t0k3n\n',
     'smtp.ini': '[main]\nnodes=0\n',
     'auth.ini': `[main]\nscrypt_cost=10\nscram_iterations=4096\n[directory]\npath=${path.join(root, 'directory.sqlite')}\n[bootstrap]\noperator=root@example.test\npassword=root-password-1\n`,

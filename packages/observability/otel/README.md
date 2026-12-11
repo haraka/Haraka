@@ -2,7 +2,7 @@
 
 OpenTelemetry traces for Haraka v4: one trace per session, following a message from the connection through its
 transaction, the hooks and the checks, into the queue and out to every delivery attempt. Opt-in: the service runs only
-when `config/services` lists `@haraka/otel`, and nothing is built otherwise (the diagnostics channels it subscribes to
+when `config/services` lists `otel`, and nothing is built otherwise (the diagnostics channels it subscribes to
 are free without a subscriber).
 
 ## What it does
@@ -27,7 +27,7 @@ are free without a subscriber).
 
 ## Public API
 
-- `service`: the `ServiceFactory` for `config/services` line `@haraka/otel`.
+- `service`: the `ServiceFactory` of the `otel` service (`config/services`).
 - `otelService({ endpoint?, exporter?, serviceName? })`: the factory with an exporter injected (tests) or an
   explicit endpoint.
 - `subscribeTraces({ tracer, log, me? })`: the diagnostics-channel subscribers over any `Tracer`; returns the

@@ -45,8 +45,8 @@ image (`bundle`).
   `haraka-suite/auth`, `haraka-suite/deliver`, `haraka-suite/groupware`; `haraka-suite/config`, the shapes of the
   suite's config files. In this README `haraka-suite/<module>` names the module in `src/<module>/`; a module not listed
   here is internal.
-- `config/services` names the protocol and web services as before (`@haraka/imap`, `@haraka/auth`, `@haraka/webmail`,
-  …): the suite registers those names.
+- The `config/services` names of its services: `store`, `deliver`, `lists`, `bulk-events`, `bulk-inject`, `auth`,
+  `dkim-keys`, `onboard`, `autoconfig`, `imap`, `pop3`, `jmap`, `managesieve`, `mcp`, `dav`, `webmail`, `admin-ui`.
 - `haraka-suite/cli`: `run()`, the CLI with the suite.
 - Bin `haraka-suite`, this CLI: `haraka`'s CLI with the suite (and `haraka`'s `haraka` bin runs it when haraka-suite is installed):
 

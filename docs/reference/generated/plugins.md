@@ -47,7 +47,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`haraka-suite`](../../../packages/kernel/suite/README.md) | suite | Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI |
 | [`@haraka/testing`](../../../packages/kernel/testing/README.md) | library | Test kit built on the real core |
 | [`@haraka/v3-test-fixtures`](../../../packages/kernel/v3-test-fixtures/README.md) | library | The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites |
-| [`@haraka/otel`](../../../packages/observability/otel/README.md) | suite | OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP |
+| [`@haraka/otel`](../../../packages/observability/otel/README.md) | library | OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP |
 | [`@haraka/sieve`](../../../packages/protocols/sieve/README.md) | suite | Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage |
 | [`@haraka/smtp`](../../../packages/protocols/smtp/README.md) | mta | Sans-IO SMTP/LMTP engine (server and client) |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |

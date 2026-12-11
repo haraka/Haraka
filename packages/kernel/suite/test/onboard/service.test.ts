@@ -61,7 +61,7 @@ let op: ReturnType<typeof client>
 before(async () => {
   server = await createServer({
     config: {
-      services: ['@haraka/auth', '@haraka/onboard'],
+      services: ['auth', 'onboard'],
       me: 'mail.example.test',
       http: { main: { host: '127.0.0.1', port: 0 } },
       auth: {

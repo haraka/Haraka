@@ -27,7 +27,7 @@ before(async () => {
   await queue.opened
   server = await createServer({
     config: {
-      services: ['store', '@haraka/auth', '@haraka/jmap', '@haraka/onboard', '@haraka/mcp'],
+      services: ['store', 'auth', 'jmap', 'onboard', 'mcp'],
       me: 'mail.example.test',
       http: { main: { host: '127.0.0.1', port: 0 } },
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },

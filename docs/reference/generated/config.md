@@ -875,7 +875,7 @@ Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts)
 | `[bootstrap] password` | `secret` | unset | The operator's password. |
 | `[bootstrap] accounts` | `path` | unset | JSON `{ domains: [...], accounts: [{ login, password, aliases?, roles? }] }`, imported into an empty directory. |
 
-Also read without a schema (`haraka`): `[main] plaintext_without_tls`, also without `@haraka/auth`: every SMTP auth plugin (native and v3) offers and accepts AUTH before STARTTLS.
+Also read without a schema (`haraka`): `[main] plaintext_without_tls`, also without the `auth` service: every SMTP auth plugin (native and v3) offers and accepts AUTH before STARTTLS.
 
 ### `ban.ini`
 

@@ -506,7 +506,7 @@
       "name": "@haraka/otel",
       "path": "packages/observability/otel",
       "description": "OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP",
-      "scope": "suite"
+      "scope": "library"
     },
     {
       "name": "@haraka/sieve",

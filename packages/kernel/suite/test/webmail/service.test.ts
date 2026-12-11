@@ -314,9 +314,9 @@ describe('webmail service', () => {
         req.on('error', reject)
         req.end()
       })
-    const base = ['@haraka/auth', '@haraka/autoconfig']
+    const base = ['auth', 'autoconfig']
     const without = await start(base)
-    const withWebmail = await start([...base, '@haraka/webmail'])
+    const withWebmail = await start([...base, 'webmail'])
     try {
       assert.equal((await ask(without, '/')).status, 404)
       for (const p of ['/', '/?next=https://evil.example/']) {

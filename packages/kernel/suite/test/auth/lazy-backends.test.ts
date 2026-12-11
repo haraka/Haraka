@@ -21,7 +21,7 @@ process.stdout.write('\\nloaded=' + JSON.stringify([...loaded].sort()) + '\\n')`
     )?.[1] as string,
   )
 
-describe('@haraka/auth backends', () => {
+describe('auth backends', () => {
   it('loads no pg, and ldapts and jose only for the backend that uses them', () => {
     assert.deepEqual(loaded(), [])
     assert.deepEqual(

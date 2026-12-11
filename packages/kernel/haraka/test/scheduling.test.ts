@@ -70,7 +70,7 @@ describe('scheduling end to end: CalDAV invitation, local delivery, iMIP out and
   before(async () => {
     s = await start(
       {
-        services: ['store', 'smtp', 'deliver', '@haraka/dav', '@haraka/jmap'],
+        services: ['store', 'smtp', 'deliver', 'dav', 'jmap'],
         store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
         dav: { main: { allow_insecure: true }, scheduling: { require_aligned: false } },
         plugins: 'imip',

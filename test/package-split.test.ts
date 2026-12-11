@@ -14,13 +14,13 @@ import { workspaceDirs } from '../tools/lib/workspaces.ts'
 const ROOT = path.join(import.meta.dirname, '..')
 
 /** The suite's packages: what `npm i haraka` must not install. */
-const SUITE = new Set(['haraka-suite', '@haraka/otel', '@haraka/sieve'])
+const SUITE = new Set(['haraka-suite', '@haraka/sieve'])
 
 /** Packages for tests of plugins: neither `haraka` nor the suite depends on them. */
 const TEST_KITS = new Set(['@haraka/testing', '@haraka/v3-test-fixtures'])
 
 /** Optional drivers: haraka and haraka-suite load one only when a config selects it and it is installed. */
-const DRIVERS = new Set(['@haraka/postgres'])
+const DRIVERS = new Set(['@haraka/postgres', '@haraka/otel'])
 
 /** The names tools/deprecate-retired.sh deprecates, each with the package it moved into. */
 function retired(): Map<string, string> {

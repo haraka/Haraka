@@ -102,6 +102,11 @@ describe('unknown config keys', () => {
     fs.writeFileSync(path.join(dir, 'services'), 'smtp\nlists\n')
     assert.deepEqual((await checkConfig(dir, [suite])).problems, [])
     assert.match((await checkConfig(dir)).problems.join('\n'), /names lists, a haraka-suite service/)
+    // the names the services had while their packages were published
+    fs.writeFileSync(path.join(dir, 'services'), 'smtp\n@haraka/webmail\n')
+    assert.deepEqual((await checkConfig(dir, [suite])).problems, [
+      'services: config/services names @haraka/webmail; did you mean webmail?',
+    ])
   })
 
   it('config check finds a bad value in store.ini', async () => {
@@ -205,7 +210,7 @@ describe('the schema registry behind config check', () => {
     const custom = { '~standard': { version: 1, vendor: 'x', validate: (value: unknown) => ({ value }) } }
     const read = await readFiles(
       {
-        services: ['@haraka/imap'],
+        services: ['imap'],
         plugins: [
           milterPlugin,
           arcCheck,

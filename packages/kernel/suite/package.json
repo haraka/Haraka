@@ -97,7 +97,6 @@
     "@haraka/email-address": "3.1.7",
     "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
-    "@haraka/otel": "*",
     "@haraka/sieve": "*",
     "@haraka/smtp": "*",
     "@haraka/tld": "2.0.1",

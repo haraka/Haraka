@@ -18,14 +18,6 @@ cycle once, but `npm i @haraka/smtp` installs the whole MTA and `npm i @haraka/s
   `sieve` into haraka-suite.
 - Decides: Matt.
 
-### Service names in config/services
-
-`config/services` still names the suite's protocol and web services by their former package names (`@haraka/imap`,
-`@haraka/auth`, `@haraka/webmail`, …), which quickstart writes and installs keep; haraka-suite registers those names.
-
-- Options: keep them; add short names (`imap`, `auth`, `webmail`) that quickstart writes, with the old ones as aliases.
-- Decides: Matt.
-
 ## Deferred
 
 Parked by Matt; not needed for 4.0.

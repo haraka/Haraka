@@ -79,7 +79,7 @@ export function writeMailboxInstance(
     password: 'bench-password-1234',
   }))
   const files: Record<string, string> = {
-    services: '@haraka/auth\nstore\nsmtp\ndeliver\n',
+    services: 'auth\nstore\nsmtp\ndeliver\n',
     plugins: '',
     me: 'bench.local\n',
     'log.ini': '[main]\nlevel=warn\nformat=text\n',
