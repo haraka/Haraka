@@ -120,6 +120,7 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
       if (!known.includes(name)) await step('services', () => resolveFactory(name, root, known))
   })
   const plugins: AnyPluginDefinition[] = []
+  const v3Plugins: string[] = []
   await step('plugins', async () => {
     const raw = (await loader.raw('plugins', 'binary')) as Buffer | null | undefined
     const file = renameV3Plugins(parsePluginsFile(raw ? raw.toString('utf8') : ''), () => undefined)
@@ -133,6 +134,7 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
           notFound: suitePluginMissing,
         })
         if (source.kind === 'native') plugins.push(source.definition)
+        else v3Plugins.push(binding.plugin)
       })
   })
   const read = await readFiles({ services, plugins }, root)
@@ -141,7 +143,7 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   const found = unknownKeys(dir, read)
   problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))
   await loader.close()
-  return { problems, notes: [...v3Notes(found), ...unchecked(dir, read)] }
+  return { problems, notes: [...v3Notes(found), ...unchecked(dir, read, v3Plugins)] }
 }
 
 /** Asks the running server's admin API (http.ini) for one id. */

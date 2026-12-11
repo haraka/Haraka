@@ -19,7 +19,8 @@ ports under the same names. This page lists what changes. The per-feature table,
 1. Install v4 beside v3 and run `haraka config check -c /path/to/haraka`. It resolves every config/plugins and
    config/services line as boot does, and validates the files the configured services and native plugins read. A v3 setting v4 does not use is a note (see
    Config mapping); any other key v4 does not define is an error there and a warning at start. A v3 plugin's own ini
-   has no schema: the check lists it as not checked. A directory that does not exist, or has no config file, is an error (exit 1). `haraka -c` on a directory that does not exist stops with that message and makes nothing.
+   has no schema: the check lists it as not checked, as read by that v3 plugin when a native one has a schema for it
+   (`arc.ini` with haraka-plugin-arc installed). A directory that does not exist, or has no config file, is an error (exit 1). `haraka -c` on a directory that does not exist stops with that message and makes nothing.
 2. Read the boot log. Each line of config/plugins logs where it was found: your `plugins/` dir, `node_modules`, the v3
    plugins v4 ships (`packages/kernel/haraka/plugins`), or a native built-in. Built-ins that replace a v3 plugin with built-in
    behaviour (`tls`, `xclient`, `reseed_rng`, `profile`) log a notice saying where the feature lives now.
