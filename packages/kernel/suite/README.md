@@ -5,6 +5,13 @@ POP3, JMAP, CalDAV/CardDAV, ManageSieve, the webmail, the admin UI, onboarding (
 OpenTelemetry. It is the equivalent of a git checkout and is released in lockstep with `haraka` (docs/plans/publishing.md).
 It extends `haraka` through its extension seam; `haraka` imports nothing from here.
 
+Its parts are modules of this package, each in `src/<module>/` with a section below: the store and its drivers
+(`store`, `store-sqlite`, `blob-pack`, `search-fts5`, `notify`, `groupware`), the protocols (`imap`, `pop3`, `jmap`,
+`dav`, `managesieve`, `mcp`), local delivery (`deliver`), the directory and web sign-in (`auth`), onboarding
+(`onboard`), client autoconfiguration (`autoconfig`), mailing lists (`lists`), retention (`retention`), the browser
+apps (`webmail`, `admin-ui`, their sources in `ui/<app>/`, built into `ui-dist/<app>/`) and quickstart with the Docker
+image (`bundle`).
+
 ## What it does
 
 - `suite` (`HarakaExtension`): the services `store`, `deliver`, `lists`, `bulk-events` and `bulk-inject` and the `haraka-suite/dav` factory (with the recurrence
@@ -34,6 +41,12 @@ It extends `haraka` through its extension seam; `haraka` imports nothing from he
 ## Public API
 
 - `createServer`, `SuiteServerOptions`, `suite`, `SuiteHooks`, `suiteHookTable`, `rspamdLearn`.
+- Subpaths for the packages built on this one (`@haraka/sieve`, `@haraka/postgres`): `haraka-suite/store`,
+  `haraka-suite/auth`, `haraka-suite/deliver`, `haraka-suite/groupware`; `haraka-suite/config`, the shapes of the
+  suite's config files. In this README `haraka-suite/<module>` names the module in `src/<module>/`; a module not listed
+  here is internal.
+- `config/services` names the protocol and web services as before (`@haraka/imap`, `@haraka/auth`, `@haraka/webmail`,
+  …): the suite registers those names.
 - `haraka-suite/cli`: `run()`, the CLI with the suite.
 - Bin `haraka-suite`, this CLI: `haraka`'s CLI with the suite (and `haraka`'s `haraka` bin runs it when haraka-suite is installed):
 
@@ -72,16 +85,16 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 
 ## Depends on / used by
 
-- Depends on: `haraka` and every suite package (`auth`, `bulk-events`, `bulk-inject`, `store`, `store-sqlite`, `blob-pack`,
-  `blob-s3`, `search-fts5`, `notify`, `groupware`, `retention`, `deliver`, `sieve`, `imap`, `pop3`,
-  `jmap`, `dav`, `managesieve`, `webmail`, `admin-ui`, `autoconfig`, `onboard`, `mcp`, `otel`, `bundle`);
-  `@haraka/postgres` when installed (an optional peer, loaded only when `store.ini` selects Postgres).
-- Used by: installs of the full server, the tests of the suite packages.
+- Depends on: `haraka` (at its own version), `@haraka/sieve`, `@haraka/otel`, `@haraka/mailauth`, `@haraka/smtp`,
+  `@haraka/message-index`; `@haraka/postgres` when installed (an optional peer, loaded only when a config selects
+  Postgres).
+- Used by: installs of the full server; `@haraka/sieve` and `@haraka/postgres` import its store, auth and deliver
+  modules.
 
 ## Tests
 
 ```sh
-timeout 120 npm run test:file -- packages/kernel/suite/test/*.test.ts
+timeout 600 npm run test:file -- 'packages/kernel/suite/test/**/*.test.ts'
 npm run dev:suite                  # run examples/suite
 ```
 
@@ -1799,8 +1812,8 @@ before.
 - `listSettings(input, base)`, `listsPublicHandler`, `listsAdminHandler`, `ListMessage`, `hardBounce`, `listMac`.
 - `listsArchiveHandler({ engine, store, directory, mail, viewer, script })` → the `archive` option of
   `listsPublicHandler`; `viewer` returns the signed-in reader's addresses, `script` the bytes of `archive.js`
-  (by default a checkout bundles `ui/archive.ts` with esbuild on first use; `npm run build:ui` writes
-  `ui-dist/archive.js`, which an installed package ships). `ArchiveMailbox` reads an archive from a `StoreService`.
+  (by default a checkout bundles `ui/lists/archive.ts` with esbuild on first use; `npm run lists:build` writes
+  `ui-dist/lists/archive.js`, which an installed package ships). `ArchiveMailbox` reads an archive from a `StoreService`.
 - `listArchive({ mail, sharing, directory, store, log })` → the `archive` option of `createListEngine` and the
   `listArchive` option of the HTTP handlers: sets up a list's archive account and shares, stores posts, counts them.
   A list principal saved before lists had accounts gets one through `directory.admin`. Its `subscriber` method is the
@@ -2024,7 +2037,7 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   server's bare address opens the webmail; every other path keeps its own mount. Health: `webmail` (fails when the
   app is not built).
 - `webmailConfigShape`, `WebmailConfig`, `RuntimeConfig`, `DEFAULT_ASSETS`.
-- Scripts: `npm run build:ui|typecheck:ui|dev|e2e|e2e:suite|e2e:filters|shots -w haraka-suite/webmail`.
+- Scripts: `npm run webmail:build|webmail:typecheck|webmail:dev|webmail:e2e|webmail:e2e:suite|webmail:e2e:filters|webmail:shots -w haraka-suite`.
 
 ### Configuration
 
@@ -2084,13 +2097,13 @@ Policy Level 3.
 
 ```sh
 node --test 'packages/kernel/suite/test/webmail/**/*.test.ts'
-npm run e2e -w haraka-suite/webmail          # Playwright against an in-memory JMAP server: desktop Chromium, an iPhone
+npm run webmail:e2e -w haraka-suite          # Playwright against an in-memory JMAP server: desktop Chromium, an iPhone
                                         # (WebKit, 393x852) and an Android phone (Chromium, 360x780)
-npm run e2e:suite -w haraka-suite/webmail    # the app against the real server (npm run e2e:webmail at the root), calendar included;
+npm run webmail:e2e:suite -w haraka-suite    # the app against the real server (npm run e2e:webmail at the root), calendar included;
                                         # the calendar views on both phones; S/MIME between two accounts
-npm run e2e:filters -w haraka-suite/webmail  # the filter editor against the suite (desktop and both phones)
-npm run shots -w haraka-suite/webmail        # screenshots against the suite into test-results/shots/
-npm run dev -w haraka-suite/webmail          # http://127.0.0.1:26080/webmail/  alice@example.com / alice-password
+npm run webmail:e2e:filters -w haraka-suite  # the filter editor against the suite (desktop and both phones)
+npm run webmail:shots -w haraka-suite        # screenshots against the suite into test-results/shots/
+npm run webmail:dev -w haraka-suite          # http://127.0.0.1:26080/webmail/  alice@example.com / alice-password
 ```
 
 The UI components in `ui/` are outside the node coverage gate; Playwright tests them. `PHONE_SHOTS=1` makes the
@@ -2191,7 +2204,7 @@ haraka-suite/admin-ui
 - Service: `service` (`adminUiService()`), `adminUiService(options?)`. Needs no service refs. HTTP mount: `/admin`
   (`auth: none`; the APIs it calls check the session).
 - `adminConfigShape`, `AdminConfig`, `RuntimeConfig`, `DEFAULT_ASSETS`.
-- Scripts: `npm run build:ui|typecheck:ui|dev|e2e -w haraka-suite/admin-ui`.
+- Scripts: `npm run admin-ui:build|admin-ui:typecheck|admin-ui:dev|admin-ui:e2e -w haraka-suite`.
 
 ### Configuration
 
@@ -2222,8 +2235,8 @@ the Prometheus text format.
 
 ```sh
 node --test 'packages/kernel/suite/test/admin-ui/**/*.test.ts'
-npm run e2e -w haraka-suite/admin-ui    # Playwright against the real server (npm run e2e:admin at the root)
-npm run dev -w haraka-suite/admin-ui    # the real server with the UI on http://127.0.0.1:31500/admin/ (credentials printed)
+npm run admin-ui:e2e -w haraka-suite    # Playwright against the real server (npm run e2e:admin at the root)
+npm run admin-ui:dev -w haraka-suite    # the real server with the UI on http://127.0.0.1:31500/admin/ (credentials printed)
 ```
 
 The UI components in `ui/` are outside the node coverage gate; Playwright tests them.
@@ -2261,8 +2274,8 @@ dispatches `haraka quickstart` to it.
   - A DKIM key, a self-signed certificate for the host, the DNS records as a zone file, and a DNS check run
     on the zone's name servers only (no PTR or MTA-STS fetch), so the server's resolver caches no "no record" answer
     before the records are published; skipped when no name server of the zone answers.
-  - The webmail and admin UI apps of the checkout it runs from (`npm run build:ui` in `haraka-suite/webmail` and
-    `haraka-suite/admin-ui`): a server started later from a tree it cannot write to (a service user, a read-only tree)
+  - The webmail and admin UI apps of the checkout it runs from (`npm run webmail:build` and `npm run admin-ui:build` in
+    haraka-suite): a server started later from a tree it cannot write to (a service user, a read-only tree)
     finds them built. An installed package ships them built, so there is nothing to run; a directory the user cannot
     write to, or a failing build, prints the command to run as the owner, and the two apps answer 503 until then.
   - Calendars and contacts: `haraka-suite/dav` at `/dav/`, `autoconfig.ini [dav] url` when the HTTPS port is not 443; the
@@ -2318,7 +2331,7 @@ npm run quickstart -- example.com --dir /tmp/hq --port-offset 30000   # then: np
 docker build -f packages/kernel/suite/docker/Dockerfile -t haraka:4 . && node conformance/admin/docker/smoke.ts haraka:4
 ```
 
-`quickstart.test.ts` builds this checkout's browser apps through the real `npm run build:ui`, boots the real server
+`quickstart.test.ts` builds this checkout's browser apps through the real `npm run <app>:build`, boots the real server
 from a written install and checks SMTP submission, local delivery, IMAPS SEARCH, HTTPS webmail and admin, the JMAP
 session, autoconfig, the onboard API and DAV discovery (well-known redirect, principal, default calendar and address
 book, the Apple profile), `--password-file`, and the UI build notices. `docker-smoke.test.ts` checks the smoke

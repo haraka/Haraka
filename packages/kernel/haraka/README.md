@@ -5,6 +5,12 @@ entry point (`import { definePlugin, reject } from 'haraka'`). It composes the s
 supervisor plus `nodes` workers) and runs the SMTP session itself. The mailbox suite (store, local delivery, IMAP,
 POP3, JMAP, DAV, webmail, admin UI) is [haraka-suite](../suite/README.md), which extends this package.
 
+The MTA's parts are modules of this package, each in `src/<module>/` with a section below: the kernel (`core`), the
+socket layer (`wire`), the v3 plugin runner (`v3`), the queue stores (`queue`, `queue-sqlite`) and blob stores
+(`blob-fs`, `blob-s3`), the Redis client (`redis`), outbound delivery (`outbound`), SASL (`sasl`), suppression lists
+(`suppression`), cluster shaping (`shaping-cluster`) and the built-in plugins (`plugin-bundled`, `rspamd`, `clamav`,
+`ban`, `external`, `bulk-inject`, `bulk-events`).
+
 ## What it does
 
 - `createServer(options)`: loads config (a directory with watching, or plain objects in library mode), `log.ini`, the
@@ -100,6 +106,12 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
 
 ## Public API
 
+- Subpaths for the packages built on this one (haraka-suite, `@haraka/smtp`, `@haraka/mailauth`, `@haraka/postgres`,
+  …): `haraka/core` (with `/blob`, `/events`, `/public-net`, `/rights`, `/spool`, `/submission`), `haraka/wire`,
+  `haraka/v3`, `haraka/queue`, `haraka/outbound`, `haraka/sasl`, `haraka/ban`, `haraka/redis`, `haraka/rspamd`,
+  `haraka/blob-fs`, `haraka/blob-s3`, `haraka/bulk-events`, `haraka/bulk-inject`, `haraka/shaping-cluster`,
+  `haraka/suppression`. In this README `haraka/<module>` names the module in `src/<module>/`; a module not listed here
+  is internal.
 - `createServer(options)` → `Server` (`listen`, `listeners`, `http`, `services`, `inject`, `reload`, `health`,
   `explain`, `drain`, `close`). Options: `config`, `plugins`, `external`, `services`, `env`, `log`, `queue`,
   `extensions`, `signal` (haraka-suite's `createServer` adds `store`).
@@ -188,8 +200,7 @@ HTTP listener.
   `@haraka/postgres` when installed (an optional peer, loaded only for a Postgres store or backend);
   the 2.x line of v3's libraries: `@haraka/constants`, `@haraka/net-utils`,
   `@haraka/notes`, `@haraka/results`, `@haraka/utils`. No package of the suite (`test/package-split.test.ts`).
-- Used by: haraka-suite; every service package imports its service types (`imap`, `pop3`, `managesieve`, `jmap`,
-  `dav`, `webmail`, `outbound`, `autoconfig`, `onboard`, `admin-ui`, `bundle`).
+- Used by: haraka-suite and every other published package, through the subpaths above.
 
 ## Tests
 
