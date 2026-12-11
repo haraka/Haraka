@@ -402,4 +402,54 @@ describe('Received field', () => {
       await server.close()
     }
   })
+
+  it('GHSA-7f3g-8c85-p3cr: on ports 587 and 465 an invalid HELO name becomes the client address literal (v3 #3724)', async () => {
+    const { server, port, log } = await serve(
+      {
+        'smtp.ini':
+          '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\nproxy=true\nproxy_trusted=127.0.0.1\n',
+        plugins: 'fixed_rdns\nrcpt_to.in_host_list\nkeep_received\n',
+      },
+      {
+        'fixed_rdns.js': "exports.hook_lookup_rdns = function (next) { next(OK, 'rdns.test') }\n",
+        'keep_received.js':
+          'exports.hook_queue = function (next, connection) { globalThis.ghsaReceived = connection.transaction.header.get("Received"); globalThis.ghsaHelo = connection.results.get("helo"); next(OK) }\n',
+      },
+    )
+    const viaProxy = async (header: string) => {
+      const c = await Client.connect(port)
+      c.write(`PROXY ${header}\r\n`)
+      assert.match(await c.read(), /^220 /)
+      return c
+    }
+    try {
+      const cases = [
+        ['TCP4 192.0.2.77 127.0.0.1 5555 587', 'evil)NOTE-INJECTED(x', '[192.0.2.77]'],
+        ['TCP6 2001:db8::1 ::1 5555 465', 'drucker-büro', '[IPv6:2001:db8::1]'],
+      ]
+      for (const [header, name, literal] of cases as [string, string, string][]) {
+        const c = await viaProxy(header)
+        assert.match(await c.send(`EHLO ${name}`), /^250-/)
+        assert.match(await c.send('MAIL FROM:<x@attacker.test>'), /^250 /)
+        assert.match(await c.send('RCPT TO:<bob@example.com>'), /^250 /)
+        assert.match(await c.send('DATA'), /^354 /)
+        c.write('Subject: hi\r\n\r\nbody\r\n.\r\n')
+        assert.match(await c.read(), /^250 /)
+        c.close()
+        const received = (globalThis as { ghsaReceived?: string }).ghsaReceived ?? ''
+        assert.ok(received.startsWith(`from ${literal} (rdns.test `), received)
+        assert.doesNotMatch(received, /NOTE-INJECTED|drucker/)
+        assert.deepEqual((globalThis as { ghsaHelo?: { fail: string[] } }).ghsaHelo?.fail, ['invalid_host'])
+        assert.ok(
+          (log as ReturnType<typeof recordSink>).text().includes(`ignoring invalid EHLO name: ${JSON.stringify(name)}`),
+        )
+      }
+      const c = await viaProxy('TCP4 192.0.2.78 127.0.0.1 5555 25')
+      assert.match(await c.send('EHLO drucker-büro'), /^501 /)
+      assert.match(await c.send('EHLO evil)NOTE-INJECTED(x'), /^501 /)
+      c.close()
+    } finally {
+      await server.close()
+    }
+  })
 })

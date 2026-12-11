@@ -128,8 +128,7 @@ export function parseCommand(line: string): ParsedCommand {
     case 'LHLO': {
       const host = rest.split(' ')[0] as string
       if (host === '') return syntax(`${verb} requires domain/address - see RFC 5321 4.1.1.1`)
-      if (!isHostOrAddress(host)) return syntax(`${verb} syntax error - see RFC 5321 4.1.1.1`)
-      return { verb, host }
+      return isHostOrAddress(host) ? { verb, host } : { verb, host, invalid: true }
     }
     case 'MAIL':
       return parsePathCommand(rest, /^FROM: */i, 'MAIL')

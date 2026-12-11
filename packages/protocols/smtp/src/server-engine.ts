@@ -22,6 +22,7 @@ const DOT = 0x2e
 const EMPTY = Buffer.alloc(0)
 const CRLF = Buffer.from('\r\n')
 const WRAP = Buffer.from('\r\n ')
+const HELLO = /^(?:HELO|EHLO|LHLO) /i
 
 /** RFC 4954 §4: a SASL line may be up to 12288 octets. */
 export const AUTH_LINE_MAX = 12288
@@ -349,11 +350,11 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     const body = line.subarray(0, end - 1)
     for (let i = 0; i < body.length; i++) {
       if ((body[i] as number) < 0x80) continue
-      if (!this.#ext.has('SMTPUTF8') || !isUtf8(body)) {
-        this.#refuse(reply(501, '5.5.2', 'Syntax error (8-bit characters not allowed)'), 'non-ascii', line)
-        return null
-      }
-      return body.toString('utf8')
+      if (this.#ext.has('SMTPUTF8') && isUtf8(body)) return body.toString('utf8')
+      // as in v3, an 8-bit HELO/EHLO name is an invalid name: 501, or the address literal on submission ports
+      if (HELLO.test(body.toString('latin1', 0, 5))) return body.toString(isUtf8(body) ? 'utf8' : 'latin1')
+      this.#refuse(reply(501, '5.5.2', 'Syntax error (8-bit characters not allowed)'), 'non-ascii', line)
+      return null
     }
     return body.toString('latin1')
   }
@@ -437,6 +438,12 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
   #check(c: SmtpCommand): CommandError | null {
     const txn = this.#txn
     switch (c.verb) {
+      case 'HELO':
+      case 'EHLO':
+      case 'LHLO':
+        return c.invalid && !this.#opts.acceptInvalidHello
+          ? err(501, '5.5.4', `${c.verb} syntax error - see RFC 5321 4.1.1.1`)
+          : null
       case 'STARTTLS':
         // RFC 3207 §4.2 would discard the login: TLS must not inherit one from the plaintext leg (v3 #3718)
         return this.#authenticated ? err(503, '5.5.1', 'STARTTLS not permitted after AUTH') : null

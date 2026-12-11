@@ -148,6 +148,9 @@ const toAddress = (raw: string): Address => new EmailAddress(`<${raw}>`) as unkn
 
 const b64 = (data: Uint8Array) => Buffer.from(data).toString('base64')
 
+// RFC 5321 §4.1.3: an IPv6 address literal is tagged
+const addressLiteral = (ip: string): string => `[${net.isIPv6(ip) ? 'IPv6:' : ''}${ip}]`
+
 let cachedDateSec = -1
 let cachedDateStr = ''
 function rfc5322Now(): string {
@@ -400,7 +403,7 @@ export class SessionDriver implements CompatHost {
       case 'EHLO':
       case 'HELO':
       case 'LHLO':
-        return this.#hello(c.verb, c.host)
+        return this.#hello(c.verb, c.invalid ? this.#invalidHello(c.verb, c.host) : c.host)
       case 'MAIL':
         return this.#mail(c.from.raw, c.params)
       case 'RCPT':
@@ -470,6 +473,13 @@ export class SessionDriver implements CompatHost {
     }
     const m = this.#answer('unrecognized_command', out.decision, out.decidedBy)
     if (m.reply === null && this.#pending) this.#submit(r(500, '5.5.1', 'Unrecognized command'))
+  }
+
+  /** v3 #3724: the engine passes an invalid name on only on submission ports; the client's address stands in. */
+  #invalidHello(verb: string, host: string): string {
+    this.#log.info(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
+    this.session.results.add('helo', { fail: 'invalid_host' })
+    return addressLiteral(this.session.remote.ip)
   }
 
   async #hello(verb: 'EHLO' | 'HELO' | 'LHLO', host: string): Promise<void> {
@@ -1019,8 +1029,7 @@ export class SessionDriver implements CompatHost {
     if (s.tls) proto += 'S'
     if (s.auth) proto += 'A'
     const tls = s.tls ? `\r\n\ttls ${s.tls.cipher}` : ''
-    // RFC 5321 §4.1.3: an IPv6 address literal is tagged
-    const remote = `${s.remote.host ?? 'Unknown'} [${net.isIPv6(s.remote.ip) ? 'IPv6:' : ''}${s.remote.ip}]`
+    const remote = `${s.remote.host ?? 'Unknown'} ${addressLiteral(s.remote.ip)}`
     // RFC 5321 §4.4 has no envelope-from clause: the sender goes in a comment, its parentheses and backslashes quoted
     const from = (txn.mailFrom as Address).format().replace(/[()\\]/g, '\\$&')
     return `from ${s.state.hello.host} (${remote})\r\n\tby ${s.local.host} (Haraka) with ${proto} id ${txn.id}\r\n\t(envelope-from ${from})${tls};\r\n\t${rfc5322Now()}`

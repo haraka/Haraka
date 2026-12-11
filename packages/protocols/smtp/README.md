@@ -25,7 +25,8 @@ engine. Sockets come from `@haraka/wire`.
   SIZE, 8BITMIME, SMTPUTF8, DSN and REQUIRETLS only where the peer offers them.
 - The v3.4.2 reply matrix as data (`legacyReplyTable`, `legacyReply`), including its oddities (DENYSOFT 421/450/451,
   LOOP, pop-recipient, HOOK_NEXT), and the native `phaseDefaults`.
-- HELO/EHLO/LHLO take a host name or address (`isHostOrAddress`), else 501.
+- HELO/EHLO/LHLO take a host name or address (`isHostOrAddress`), else 501; with `acceptInvalidHello` such a name
+  (8-bit too) reaches the session marked `invalid`.
 - XCLIENT attribute parsing (`parseXclient`, Postfix attributes, xtext); a NAME or HELO that is not a host name or
   address is dropped.
 

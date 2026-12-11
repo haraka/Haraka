@@ -55,6 +55,11 @@ export interface SmtpServerOptions {
   readonly limits: SmtpLimits
   /** 2026 smuggling rules: `reject` refuses bare CR/LF in DATA; `normalise` turns them into CRLF; never `accept`. */
   readonly bareLineEndings: 'reject' | 'normalise'
+  /**
+   * A HELO/EHLO name that is not a host name or address literal goes to the session as `invalid` (v3 #3724: the
+   * session uses the client's address literal). Otherwise it gets 501.
+   */
+  readonly acceptInvalidHello?: boolean
   /** Delay before the banner; input arriving earlier is an `early-talker` error. */
   readonly earlyTalkerDelayMs: number
 }

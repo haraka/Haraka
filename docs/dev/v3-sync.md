@@ -71,11 +71,12 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3712](https://github.com/haraka/Haraka/pull/3712) | release |  |
 | [#3715](https://github.com/haraka/Haraka/pull/3715) | in v4 | outbound/src/client.ts auth() takes only 235; guard test plugin-bundled/test/auth-proxy.test.ts |
 | [#3716](https://github.com/haraka/Haraka/pull/3716) | other sync | domain table, outbound route hook |
-| [#3717](https://github.com/haraka/Haraka/pull/3717) | ported | smtp/src/parser.ts isHostOrAddress, xclient.ts; kernel/haraka/src/smtp/session.ts (rDNS). No `helo` fail result: v4 records none of v3 core's helo results |
+| [#3717](https://github.com/haraka/Haraka/pull/3717) | ported | smtp/src/parser.ts isHostOrAddress, xclient.ts; kernel/haraka/src/smtp/session.ts (rDNS). The engine answers the 501, so it adds no `helo` fail result; v4 records none of v3 core's other helo results |
 | [#3718](https://github.com/haraka/Haraka/pull/3718) | ported | sasl/src/sasl/service.ts (no mechanism before TLS for SMTP, IMAP, POP3, ManageSieve unless auth.ini plaintext_without_tls), smtp/src/server-engine.ts (530 to AUTH before STARTTLS, 503 to STARTTLS after AUTH); v3-to-v4.md |
 | [#3719](https://github.com/haraka/Haraka/pull/3719) | other sync | in_host_list regexes |
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Not ported: plain ES-module plugin files (no server loads one) |
 | [#3722](https://github.com/haraka/Haraka/pull/3722) | ported | smtp/src/server-engine.ts; test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
+| [#3724](https://github.com/haraka/Haraka/pull/3724) | ported | smtp/src/server-engine.ts `acceptInvalidHello` (an 8-bit name too); kernel/haraka/src/smtp/handler.ts sets it on local ports 587 and 465, session.ts uses the address literal and adds the `helo` fail result; test/security/advisories.test.ts |
 
 ## Security advisories
 

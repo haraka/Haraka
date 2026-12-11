@@ -92,6 +92,52 @@ describe('v3 test/connection.js: bare CR or LF inside DATA (#3682)', () => {
   })
 })
 
+// v3 #3717 refuses a HELO/EHLO name that is not a host or address literal; #3724 takes it on submission ports
+describe('v3 test/connection.js: an invalid HELO/EHLO name (#3717, #3724)', () => {
+  const invalid = [
+    'evil)NOTE-INJECTED(x',
+    'ssl://mail.example.com',
+    '192.168.001.020',
+    'printer.123',
+    '10.1.1',
+    '.local',
+    'printer@office',
+    'drucker-büro',
+  ]
+  const hello = (verb: string, host: string) => Buffer.from(`${verb} ${host}\r\n`)
+  const helloEvent = (h: Harness) => h.events.find((e) => e.type === 'command')
+
+  it('answers 501, an 8-bit name too', () => {
+    for (const host of invalid) {
+      const h = new Harness().push(hello('EHLO', host))
+      assert.equal(h.out, '501 EHLO syntax error - see RFC 5321 4.1.1.1\r\n', host)
+      assert.deepEqual(h.commands, [])
+      assert.deepEqual(h.errors, ['syntax'])
+    }
+  })
+
+  it('with acceptInvalidHello hands the name on, marked invalid', () => {
+    for (const verb of ['HELO', 'EHLO'] as const) {
+      for (const host of invalid) {
+        const h = new Harness({ acceptInvalidHello: true }).push(hello(verb, host))
+        assert.deepEqual(h.codes, [250], host)
+        const ev = helloEvent(h)
+        assert.deepEqual(ev?.type === 'command' && ev.command, { verb, host, invalid: true })
+      }
+    }
+    const latin1 = helloEvent(new Harness({ acceptInvalidHello: true }).push('EHLO drucker-büro\r\n'))
+    assert.deepEqual(latin1?.type === 'command' && latin1.command, { verb: 'EHLO', host: 'drucker-büro', invalid: true })
+    const ev = helloEvent(new Harness({ acceptInvalidHello: true }).push('EHLO client.test\r\n'))
+    assert.deepEqual(ev?.type === 'command' && ev.command, { verb: 'EHLO', host: 'client.test' })
+  })
+
+  it('still refuses 8-bit bytes in other commands', () => {
+    const h = new Harness({ acceptInvalidHello: true }).push('HELO client.test\r\n', Buffer.from('NOOP ü\r\n'))
+    assert.deepEqual(h.codes, [250, 501])
+    assert.deepEqual(h.errors, ['non-ascii'])
+  })
+})
+
 // A peer that drops NULs reads <NUL>.<CRLF> as end of DATA (SMTP smuggling)
 describe('v3 test/connection.js: NUL inside DATA (#3722)', () => {
   for (const input of ['body\r\n\0.\r\n', 'a\0b\r\n', '\0\r\n']) {
