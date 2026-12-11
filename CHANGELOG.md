@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(smtp): use the IP for invalid HELO on 587/465
+- fix(smtp): collapse CR runs before LF in DATA
+- fix(smtp): 451 a lone dot beside a bare CR/LF
+- fix(smtp): bare_lf=normalise takes bare-LF commands
 - feat(lists): accept list-subscribe@ addresses
 - feat(docker): publish image with each release
 - ci(docker): build and smoke-test the image
