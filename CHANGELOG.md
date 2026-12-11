@@ -4,6 +4,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- build: map # imports to dist in prepack
+- build: one coverage group per module
+- feat: add @haraka/postgres for every pg driver
+- refactor!: merge core, wire, legacy into haraka
+- refactor!: merge queue, blob stores into haraka
+- refactor!: merge outbound, sasl into haraka
+- refactor!: merge plugin packages into haraka
+- refactor!: merge store packages into haraka-suite
+- refactor!: merge protocols into haraka-suite
+- refactor!: merge services, UIs into haraka-suite
+- chore: add tools/deprecate-retired.sh
 ### [4.0.0-alpha.2] - 2026-12-11
 
 - fix(smtp): keep header lines that are not fields
