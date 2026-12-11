@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix: a hook registered late runs in priority order #3734
+- dep: plugins converted to ESM, @haraka/tld 2.1 #3733
 - fix(outbound): TLS NO-GO marks a host only when the TLS handshake fails #3732
 - change(tls): inbound and outbound TLS NO-GO use separate redis keys #3732
 - change: core and bundled plugins are ES modules #3730
