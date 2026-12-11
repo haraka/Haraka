@@ -452,7 +452,8 @@ describe('legacy header and message_stream views', () => {
       timeFor(build(10_000))
       const small = timeFor(build(100_000))
       const large = timeFor(build(800_000))
-      assert.ok(large < Math.max(small * 20, 100), `1x=${small.toFixed(1)}ms 8x=${large.toFixed(1)}ms`)
+      // 8x the input: linear code measures 8-20x here (Map growth and GC on ~100k parameters), a quadratic scan 64x
+      assert.ok(large < Math.max(small * 40, 100), `1x=${small.toFixed(1)}ms 8x=${large.toFixed(1)}ms`)
     }
   })
 
