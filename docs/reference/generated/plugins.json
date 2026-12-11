@@ -365,7 +365,7 @@
       "package": "haraka",
       "path": "packages/kernel/haraka",
       "section": "bundled-v3-plugins-ported-srcplugin-bundled",
-      "description": "AUTH against a user/password list, with optional sender constraint",
+      "description": "AUTH against a user/password list, with optional sender constraint (a login without a domain sends from a local domain)",
       "kind": "native",
       "type": "plugin",
       "scope": "mta",

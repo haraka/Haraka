@@ -80,6 +80,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3722](https://github.com/haraka/Haraka/pull/3722) | ported | smtp/src/server-engine.ts; test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
 | [#3724](https://github.com/haraka/Haraka/pull/3724) | ported | smtp/src/server-engine.ts `acceptInvalidHello` (an 8-bit name too); kernel/haraka/src/smtp/handler.ts sets it on local ports 587 and 465, session.ts uses the address literal and adds the `helo` fail result; test/security/advisories.test.ts |
 | [#3725](https://github.com/haraka/Haraka/pull/3725) | ported | 530 5.7.0 to MAIL before AUTH was already so (kernel/haraka/src/smtp/session.ts). Logged names: kernel/haraka/src/core/runtime/logger.ts writes every control character, C1 included, as `?` in text and logfmt lines; smtp/session.ts logs an invalid rDNS name at info; test/core/runtime.test.ts, edges.test.ts |
+| [#3727](https://github.com/haraka/Haraka/pull/3727) | ported (GHSA-mvf9-pf53-w377) | plugin-bundled/src/flat-file.ts constrainSender, also for vpopmaild: a login without a domain sends only from a `local` domain of the domain table; a domain without a public suffix matches only itself; the null sender passes. test/plugin-bundled/flat-file.test.ts |
 | [#3732](https://github.com/haraka/Haraka/pull/3732) | n/a: v4 remembers no TLS NO-GO host (GHSA-9v5r-h9fv-hh4j) | kernel/haraka/src/outbound/transport.ts opens a cleartext connection only after STARTTLS is refused, the handshake fails or the TLS session closes before its first reply; service.ts refuses an unusable client certificate at start; the unreachable v3 plugins/tls.js (inbound `no_tls\|`) is removed; test/outbound/transport.test.ts, service.test.ts |
 
 ## Other haraka repositories
@@ -129,3 +130,4 @@ test runs the advisory's attack and its name starts with the GHSA id; test paths
 | GHSA-xph3-r2jf-4vp3 | tested | test/security/advisories.test.ts: a `__proto__` header field is a header like any other |
 | GHSA-55c8-h7h9-mw83 | fixed in dd3a4830: a line starting with NUL is dot-stuffed | test/security/advisories.test.ts: no bare CR/LF dot sequence ends DATA here or at the next hop |
 | GHSA-cj9m-j47q-fvm4 | fixed (v3 #3722): a NUL in DATA gets 554 and closes | test/security/advisories.test.ts: a DATA line <NUL>. neither ends DATA nor reaches the next hop |
+| GHSA-mvf9-pf53-w377 | fixed (v3 #3727) | plugin-bundled/test/flat-file.test.ts: a login without a domain sends only from a local domain |

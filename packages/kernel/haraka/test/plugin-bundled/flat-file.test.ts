@@ -31,7 +31,7 @@ before(async () => {
     'smtp.ini': '[main]\nnodes=0\nhost_list=example.com\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=starttls\n',
     plugins: 'auth/flat_file\nprevent_credential_leaks\ncapture\n',
     'auth_flat_file.ini':
-      '[core]\nmethods=PLAIN,LOGIN,CRAM-MD5,DIGEST-MD5\n\n[users]\nalice@example.com=Tr0ub4dor\nbob=hunter2\n',
+      '[core]\nmethods=PLAIN,LOGIN,CRAM-MD5,DIGEST-MD5\n\n[users]\nalice@example.com=Tr0ub4dor\nbob=hunter2\ncarol@corp.local=s3cret\n',
   }
   for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(cfg, f), t)
   server = await createServer({
@@ -100,10 +100,33 @@ describe('auth/flat_file', () => {
     )
     assert.match(await c.send('MAIL FROM:<alice@mail.example.com>'), /^250 /)
     c.close()
+  })
+
+  // GHSA-mvf9-pf53-w377 (v3 #3727): a login without a domain was not constrained at all
+  it('GHSA-mvf9-pf53-w377: a login without a domain sends only from a local domain', async () => {
     const b = await secured()
     await b.send(`AUTH PLAIN ${b64('\0bob\0hunter2')}`)
-    assert.match(await b.send('MAIL FROM:<any@where.test>'), /^250 /)
+    assert.equal(
+      await b.send('MAIL FROM:<ceo@where.test>'),
+      "550 5.7.1 Envelope domain 'where.test' isn't a local domain",
+    )
+    assert.match(await b.send('MAIL FROM:<bob@example.com>'), /^250 /)
+    await b.send('RSET')
+    assert.match(await b.send('MAIL FROM:<bob@mail.example.com>'), /^250 /)
+    await b.send('RSET')
+    assert.match(await b.send('MAIL FROM:<>'), /^250 /)
     b.close()
+  })
+
+  it('constrain_sender: a domain without a public suffix matches only itself', async () => {
+    const c = await secured()
+    await c.send(`AUTH PLAIN ${b64('\0carol@corp.local\0s3cret')}`)
+    assert.equal(
+      await c.send('MAIL FROM:<ceo@other.local>'),
+      "550 5.7.1 Envelope domain 'other.local' doesn't match AUTH domain 'corp.local'",
+    )
+    assert.match(await c.send('MAIL FROM:<carol@corp.local>'), /^250 /)
+    c.close()
   })
 
   it('GHSA-xf4w-8v5p-24pc: an Object.prototype member is no account, whatever its known password', async () => {
