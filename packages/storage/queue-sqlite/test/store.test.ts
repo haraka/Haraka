@@ -6,7 +6,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { promisify } from 'node:util'
-import { createLogger, type QueueId, textSink } from '@haraka/core'
+import { type Cancellable, createLogger, type QueueId, textSink } from '@haraka/core'
 import type { Destination, Lease, QueueItem } from '@haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { delivered, EventLog, readBody, remote, request, testClock } from '../../../../conformance/server/queue/kit.ts'
@@ -611,7 +611,16 @@ test("a write waits for another process's write lock with the event loop running
 
 test('a write rolled back whole takes the writes of its round with it; a failed commit fails its round', async () =>
   withDir(async (dir) => {
-    const store = await open({ dir })
+    const fsBlobs = await failingBlobs()
+    let stored = 0
+    const blobs = {
+      ...fsBlobs,
+      writer: (signal?: Cancellable) => {
+        const w = fsBlobs.writer(signal)
+        return { ...w, commit: async (s?: Cancellable) => w.commit(s).finally(() => stored++) }
+      },
+    }
+    const store = await open({ dir, blobs: blobs as never })
     try {
       sql(
         dir,
@@ -622,7 +631,8 @@ test('a write rolled back whole takes the writes of its round with it; a failed 
         store.enqueue(request({ rcpts: ['a@x.example'] })),
         store.enqueue(request({ rcpts: ['b@x.example'], tenant: 'doomed' })),
       ])
-      await new Promise((r) => setTimeout(r, 50))
+      // an enqueue joins the waiting round once its body is stored, which takes each its own time
+      await waitFor(() => stored === 2, 'both bodies stored')
       release()
       for (const r of await round) assert.match((r as PromiseRejectedResult).reason.message, /disk full/)
       sql(dir, 'DROP TRIGGER doomed')
