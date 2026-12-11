@@ -61,6 +61,8 @@ export interface HarnessOptions {
   /** Traffic shaping on, with this rules document over nothing (no baseline). */
   readonly shaping?: object
   readonly shapingBackend?: ShapingBackend
+  /** The shaper's clock. */
+  readonly shapingNow?: () => number
   /** A queue other runners share (`nodes > 1`), or this worker's part of one; its owner closes it. */
   readonly store?: QueueStore
   /** This runner as worker `worker` of `of` (`smtp.ini nodes`), sharing the host's shaping limits. */
@@ -83,6 +85,7 @@ export function harness(opts: HarnessOptions) {
         shaping: compileShaping([{ version: 1, ...opts.shaping }]),
         backend,
         log: kit.log,
+        ...(opts.shapingNow && { now: opts.shapingNow }),
         ...(opts.workers && { worker: opts.workers.worker, workers: opts.workers.of }),
       })
     : null

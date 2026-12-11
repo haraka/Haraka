@@ -8,6 +8,24 @@ import { memoryQueue } from '../../../../conformance/outbound/memory-queue.ts'
 import { MemoryShapingCoordinator } from '../src/index.ts'
 import { enqueue, harness } from './support/harness.ts'
 
+const STALL_MS = 2
+
+/**
+ * The shaper's time without the stalls of this process: real time, but a stall (a busy machine, a long turn of the
+ * event loop) counts as at most STALL_MS. A worker's one-token burst loses every ms its timer fires late, so in real
+ * time a busy machine lowers the rate; in this time it does not, and a rate below the limit is the shaper's own.
+ */
+function stallFreeClock() {
+  let real = Date.now()
+  let now = real
+  const tick = setInterval(() => {
+    const t = Date.now()
+    now += Math.min(t - real, STALL_MS)
+    real = t
+  }, 1)
+  return { now: () => now, stop: () => clearInterval(tick) }
+}
+
 /**
  * The shaping oracle (bulk-outbound plan §8): a simulated ISP with three provider sites serving 50 domains, and the
  * real runner, SMTP transport and shaper delivering to it.
@@ -209,10 +227,12 @@ describe('simulated ISP: traffic shaping', () => {
     assert.equal(h.runner.counts.delivered, 18)
   })
 
-  it("keeps a site's whole message rate over several workers while their leases wait on the store", async () => {
+  it("keeps a site's whole message rate over several workers while their leases wait on the store", async (ctx) => {
     const m = site('msim')
+    const clock = stallFreeClock()
+    ctx.after(clock.stop)
     const at: number[] = []
-    m.behaviour = (cmd) => void (cmd === 'DATA-END' && at.push(Date.now()))
+    m.behaviour = (cmd) => void (cmd === 'DATA-END' && at.push(clock.now()))
     const store = memoryQueue()
     // a write transaction several processes contend for (the SQLite queue): the lease of each fill takes a while
     const lease = store.lease.bind(store)
@@ -226,6 +246,7 @@ describe('simulated ISP: traffic shaping', () => {
         zone: isp.zone,
         ports: isp.ports,
         store,
+        shapingNow: clock.now,
         settings: { maxPerDestination: 100, maxConnections: 100 },
         shaping: { sites: { msim: { mx_suffix: ['.msim.test'], max_message_rate: '120/s' } } },
         workers: { worker: i + 1, of: 8 },
@@ -242,8 +263,8 @@ describe('simulated ISP: traffic shaping', () => {
     for (const t of at)
       perSecond.set(Math.floor((t - first) / 1000), (perSecond.get(Math.floor((t - first) / 1000)) ?? 0) + 1)
     const rate = (at.length - 1) / (((at.at(-1) as number) - first) / 1000)
-    // a token lost to every lease gives 80/s; a loaded machine's late timers lose some too
-    assert.ok(rate >= 0.85 * 120, `${rate.toFixed(1)}/s of 120/s: ${[...perSecond.values()]}`)
+    // a token lost to every lease gives 80/s
+    assert.ok(rate >= 0.9 * 120, `${rate.toFixed(1)}/s of 120/s: ${[...perSecond.values()]}`)
     assert.ok(
       Math.max(...perSecond.values()) <= 120 + 8,
       `at most one token per worker over: ${[...perSecond.values()]}`,
