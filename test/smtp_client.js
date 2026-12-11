@@ -7,7 +7,7 @@ const { PassThrough } = require('node:stream')
 const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
-const fixtures = require('haraka-test-fixtures')
+const fixtures = require('@haraka/test-fixtures')
 const net_utils = require('@haraka/net-utils')
 const message = require('haraka-email-message')
 

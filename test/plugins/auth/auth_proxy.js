@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict')
 const { describe, it, beforeEach } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 describe('auth/auth_proxy', () => {
     let plugin, connection, proxied

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { describe, it, beforeEach } = require('node:test')
 
 const { Address } = require('@haraka/email-address')
-const { assertResult, makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { assertResult, makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 const _set_up = () => {
     this.plugin = makePlugin('rcpt_to.host_list_base', { register: false })
@@ -30,8 +30,8 @@ describe('rcpt_to.host_list_base', () => {
     describe('load_host_list', () => {
         beforeEach(_set_up)
 
-        const load = (hosts) => {
-            this.plugin.config = { get: () => hosts }
+        const load = (host_list, host_list_regex = []) => {
+            this.plugin.config = { get: (name) => ({ host_list, host_list_regex })[name] }
             this.plugin.load_host_list()
         }
 
@@ -39,6 +39,41 @@ describe('rcpt_to.host_list_base', () => {
             load(['Example.COM'])
             assert.equal(this.plugin.in_host_list('example.com'), true)
             assert.equal(this.plugin.in_host_list('nothere.com'), false)
+        })
+
+        it('reads entries without ^…$ literally', () => {
+            load(['mail.example.com', '[192.0.2.1]', '.*\\.example\\.net', '[abc]'])
+            assert.equal(this.plugin.in_host_list('mail.example.com'), true)
+            assert.equal(this.plugin.in_host_list('[192.0.2.1]'), true)
+            assert.equal(this.plugin.hl_re, null)
+        })
+
+        it('reads ^…$ entries as regexes', () => {
+            load(['example.com', '^.*\\.example\\.net$', '^[abc]\\.example\\.org$'])
+            assert.equal(this.plugin.in_host_list('example.com'), true)
+            assert.equal(this.plugin.in_host_regex('mx.example.net'), true)
+            assert.equal(this.plugin.in_host_regex('example.net.evil.com'), false)
+            assert.equal(this.plugin.in_host_regex('b.example.org'), true)
+            assert.equal(this.plugin.in_host_regex('d.example.org'), false)
+        })
+
+        it('anchors an alternation as a whole', () => {
+            load(['^a\\.example\\.com|b\\.example\\.com$'])
+            assert.equal(this.plugin.in_host_regex('a.example.com'), true)
+            assert.equal(this.plugin.in_host_regex('a.example.com.evil.net'), false)
+            assert.equal(this.plugin.in_host_regex('evil.b.example.com'), false)
+        })
+
+        it('skips an invalid regex, keeps the rest', () => {
+            load(['^*.example.com$', '^mx[0-9]\\.example\\.com$'])
+            assert.equal(this.plugin.in_host_regex('mx1.example.com'), true)
+            assert.equal(this.plugin.in_host_regex('www.example.com'), false)
+        })
+
+        it('still reads the deprecated host_list_regex', () => {
+            load(['example.com'], ['example.net'])
+            assert.equal(this.plugin.in_host_list('example.com'), true)
+            assert.equal(this.plugin.in_host_regex('example.net'), true)
         })
 
         // GHSA-xf4w-8v5p-24pc class: a RCPT TO domain named after an inherited
@@ -55,8 +90,7 @@ describe('rcpt_to.host_list_base', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.host_list_regex = patterns
-            this.plugin.hl_re = new RegExp(`^(?:${patterns.join('|')})$`, 'i')
+            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
         }
 
         it('returns false when hl_re is not set', () => {
@@ -80,8 +114,7 @@ describe('rcpt_to.host_list_base', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.host_list_regex = patterns
-            this.plugin.hl_re = new RegExp(`^(?:${patterns.join('|')})$`, 'i')
+            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
         }
 
         const callMailHook = (addr) =>

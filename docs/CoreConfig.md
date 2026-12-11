@@ -50,6 +50,14 @@ Send these to the master process.
 A single-line file containing the server name used in `Received:` headers
 and elsewhere. Defaults to `hostname(1)`.
 
+## host_list
+
+The domains this host accepts mail for, one per line. Entries that start with `^` and end with `$` are case-insensitive regexes. The `rcpt_to.in_host_list` plugin accepts recipients in these domains.
+
+Plugins look a domain up with `kind(domain)` from `domains.mjs`, which returns `local` or `null`.
+
+Haraka v4 reads the same list when no directory service is installed.
+
 ## connection.ini
 
 Per-connection limits and behaviours. See inline comments in the shipped

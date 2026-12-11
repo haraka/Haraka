@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { describe, it, beforeEach } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 const _set_up = () => {
     this.plugin = makePlugin('tls', { register: false, configDir: 'test' })
@@ -81,6 +81,33 @@ describe('tls', () => {
 
             assert.equal(dataAtUpgrade, null, 'buffer cleared before upgrade()')
             assert.equal(c.current_data, null)
+        })
+    })
+
+    describe('upgrade_connection after AUTH', () => {
+        it('refuses STARTTLS once the client has authenticated', () => {
+            const c = this.connection
+            c.tls = { advertised: true }
+            c.notes = { auth_user: 'test' }
+            c.current_data = Buffer.from('MAIL FROM:<a@example.com>\r\n')
+            let upgraded = false
+            c.client = {
+                upgrade() {
+                    upgraded = true
+                },
+            }
+            const replies = []
+            c.respond = (code, msg, cb) => {
+                replies.push(code)
+                cb()
+            }
+            let rc
+            this.plugin.upgrade_connection((code) => (rc = code), c, ['STARTTLS'])
+
+            assert.deepEqual(replies, [503])
+            assert.equal(rc, OK)
+            assert.equal(upgraded, false)
+            assert.notEqual(c.current_data, null, 'plaintext session continues')
         })
     })
 })

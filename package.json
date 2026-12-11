@@ -9,7 +9,7 @@
     "server",
     "email"
   ],
-  "version": "3.5.3",
+  "version": "3.5.4",
   "homepage": "http://haraka.github.io",
   "repository": {
     "type": "git",
@@ -29,6 +29,7 @@
     "outbound/",
     "plugins/",
     "connection.js",
+    "domains.mjs",
     "haraka.js",
     "line_socket.js",
     "logger.js",
@@ -47,9 +48,9 @@
     "@haraka/constants": "~2.0.0",
     "@haraka/email-address": "~3.1.7",
     "@haraka/net-utils": "~2.1.1",
-    "@haraka/notes": "~2.0.0",
-    "@haraka/tld": "~2.0.0",
-    "@haraka/utils": "~3.0.0",
+    "@haraka/notes": "~2.0.1",
+    "@haraka/tld": "~2.0.1",
+    "@haraka/utils": "~3.0.1",
     "haraka-config": "~1.8.0",
     "haraka-constants": "~1.0.8",
     "haraka-dsn": "~1.2.1",
@@ -60,7 +61,7 @@
     "haraka-tld": "~1.3.7",
     "haraka-utils": "~2.3.0",
     "libqp": "~3.0.2",
-    "node-gyp": "~13.1.0",
+    "node-gyp": "~13.2.0",
     "nopt": "~10.0.1",
     "redis": "~6.4.0",
     "semver": "~7.8.6"
@@ -97,7 +98,7 @@
   },
   "devDependencies": {
     "@haraka/eslint-config": "^3.0.1",
-    "haraka-test-fixtures": "^1.7.2",
+    "@haraka/test-fixtures": "^2.0.1",
     "mock-require": "~3.0.3",
     "toobusy-js": "^0.5.1"
   },

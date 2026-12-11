@@ -4,7 +4,7 @@ const assert = require('node:assert/strict')
 const path = require('node:path')
 const { describe, it, beforeEach } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 const _set_up = () => {
     this.backup = {}

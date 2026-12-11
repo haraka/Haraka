@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events')
 const path = require('node:path')
 
 const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 const Notes = require('@haraka/notes')
 
 // Haraka result codes (@haraka/constants)
@@ -87,9 +87,10 @@ describe('smtp_forward register', () => {
         assert.ok(plugin.hooks.queue)
     })
 
-    it('registers the get_mx hook', () => {
+    it('registers the route hook', () => {
         const plugin = makePlugin('queue/smtp_forward', { configDir: TEST_DIR })
-        assert.ok(plugin.hooks.get_mx)
+        assert.ok(plugin.hooks.route)
+        assert.equal(plugin.hooks.get_mx, undefined)
     })
 
     it('registers check_sender hook when check_sender=true', () => {
@@ -1043,9 +1044,9 @@ describe('smtp_forward get_mx_next_hop', () => {
     })
 })
 
-// ─── get_mx ───────────────────────────────────────────────────────────────────
+// ─── find_mx ──────────────────────────────────────────────────────────────────
 
-describe('smtp_forward get_mx', () => {
+describe('smtp_forward find_mx', () => {
     let plugin, hmail
 
     beforeEach(() => {
@@ -1055,7 +1056,7 @@ describe('smtp_forward get_mx', () => {
     })
 
     it('returns no route for undefined domains', (t, done) => {
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, undefined)
                 assert.equal(mx, undefined)
@@ -1068,7 +1069,7 @@ describe('smtp_forward get_mx', () => {
 
     it('returns no route when queue.wants is not smtp_forward or outbound', (t, done) => {
         hmail.todo.notes.set('queue.wants', 'some_other_queue')
-        plugin.get_mx(
+        plugin.find_mx(
             (code) => {
                 assert.equal(code, undefined)
                 done()
@@ -1081,7 +1082,7 @@ describe('smtp_forward get_mx', () => {
     it('returns route from next_hop URL when queue.wants=smtp_forward', (t, done) => {
         hmail.todo.notes.set('queue.wants', 'smtp_forward')
         hmail.todo.notes.set('queue.next_hop', 'smtp://4.3.2.1:465')
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.exchange, '4.3.2.1')
@@ -1094,7 +1095,7 @@ describe('smtp_forward get_mx', () => {
     })
 
     it('returns route for configured domain', (t, done) => {
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.exchange, '1.2.3.4')
@@ -1109,7 +1110,7 @@ describe('smtp_forward get_mx', () => {
     })
 
     it('passes the domain tls mode to outbound', (t, done) => {
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.tls, 'none')
@@ -1122,7 +1123,7 @@ describe('smtp_forward get_mx', () => {
 
     it('the domain tls mode survives HarakaMx and reaches outbound', (t, done) => {
         plugin.cfg['test1.com'].tls = 'required'
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 const harakaMx = new (require('@haraka/net-utils').HarakaMx)(mx)
                 const HMailItem = require('../../../outbound/hmail')
@@ -1139,7 +1140,7 @@ describe('smtp_forward get_mx', () => {
         plugin.cfg['test.com'].tls = 'verified'
         hmail.todo.notes.set('queue.wants', 'smtp_forward')
         hmail.todo.notes.set('queue.next_hop', 'smtp://1.2.3.4:2555')
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.exchange, '1.2.3.4')
@@ -1153,7 +1154,7 @@ describe('smtp_forward get_mx', () => {
 
     it('omits tls when the domain sets no tls mode', (t, done) => {
         delete plugin.cfg['test.com'].enable_tls
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.tls, undefined)
@@ -1166,7 +1167,7 @@ describe('smtp_forward get_mx', () => {
 
     it('returns no route (DNS MX) for unconfigured domain when queue.wants=outbound', (t, done) => {
         hmail.todo.notes.set('queue.wants', 'outbound')
-        plugin.get_mx(
+        plugin.find_mx(
             (code) => {
                 assert.equal(code, undefined)
                 done()
@@ -1179,7 +1180,7 @@ describe('smtp_forward get_mx', () => {
     it('uses lmtp URL and sets using_lmtp when next_hop is lmtp', (t, done) => {
         hmail.todo.notes.set('queue.wants', 'smtp_forward')
         hmail.todo.notes.set('queue.next_hop', 'lmtp://4.3.2.1')
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.using_lmtp, true)
@@ -1194,7 +1195,7 @@ describe('smtp_forward get_mx', () => {
     it('uses mail_from host when domain_selector=mail_from', (t, done) => {
         plugin.cfg.main.domain_selector = 'mail_from'
         hmail.todo.mail_from = new Address('<sender@test.com>')
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.exchange, '1.2.3.4')
@@ -1208,7 +1209,7 @@ describe('smtp_forward get_mx', () => {
     it('applies mx_opts from domain config', (t, done) => {
         plugin.cfg['test.com'].bind = '192.168.1.1'
         plugin.cfg['test.com'].bind_helo = 'relay.example.com'
-        plugin.get_mx(
+        plugin.find_mx(
             (code, mx) => {
                 assert.equal(code, OK)
                 assert.equal(mx.bind, '192.168.1.1')
@@ -1218,6 +1219,49 @@ describe('smtp_forward get_mx', () => {
             hmail,
             'test.com',
         )
+    })
+})
+
+// ─── route ────────────────────────────────────────────────────────────────────
+
+describe('smtp_forward route', () => {
+    let plugin, hmail
+
+    const route = (domain) =>
+        new Promise((resolve) => {
+            plugin.route((code, changes) => resolve({ code, changes }), hmail, {
+                domain,
+                transport: 'smtp',
+                relay: null,
+            })
+        })
+
+    beforeEach(() => {
+        plugin = makePlugin('queue/smtp_forward', { configDir: TEST_DIR })
+        plugin.cfg = JSON.parse(JSON.stringify(plugin.cfg))
+        hmail = makeHmail()
+    })
+
+    it('leaves an unconfigured domain to get_mx and DNS', async () => {
+        assert.deepEqual(await route('undefined.com'), { code: undefined, changes: undefined })
+    })
+
+    it('relays a configured domain with its MX options', async () => {
+        const { code, changes } = await route('test.com')
+        assert.equal(code, OK)
+        assert.equal(changes.relay.exchange, '1.2.3.4')
+        assert.equal(changes.relay.port, 2555)
+        assert.equal(changes.relay.auth_user, 'postmaster@test.com')
+        assert.equal(changes.relay.auth_pass, 'superDuperSecret')
+    })
+
+    it('relays a queue.next_hop by LMTP', async () => {
+        hmail.todo.notes.set('queue.wants', 'smtp_forward')
+        hmail.todo.notes.set('queue.next_hop', 'lmtp://10.0.0.2')
+        const { changes } = await route('anything.com')
+        assert.equal(changes.relay.exchange, '10.0.0.2')
+        assert.equal(changes.relay.port, 24)
+        assert.equal(changes.relay.using_lmtp, true)
     })
 })
 

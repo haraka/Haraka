@@ -6,7 +6,7 @@ const path = require('node:path')
 const { describe, it, beforeEach, afterEach, before } = require('node:test')
 
 const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 const tls_socket = require('../../../tls_socket')
 

@@ -79,7 +79,7 @@ const tearDownServer = () =>
  * acceptance (dot event) or rejects on any SMTP error (bad_code event).
  *
  * When `user`/`pass` are provided, CRAM-MD5 authentication is performed
- * before sending the message.
+ * before sending the message, inside STARTTLS unless `starttls` is false.
  */
 const sendMessage = ({
     host = '127.0.0.1',
@@ -89,17 +89,26 @@ const sendMessage = ({
     user,
     pass,
     body = 'Hello from smtp_client test',
+    starttls = true,
 } = {}) =>
     new Promise((resolve, reject) => {
         get_client(
             { notes: {} },
             (client) => {
                 let credsSent = false
+                let secured = false
 
                 client
                     .on('greeting', (cmd) => client.send_command(cmd, host))
                     .on('helo', () => {
-                        if (user && !credsSent) {
+                        if (user && starttls && !secured) {
+                            client.load_tls_options({ servername: undefined, rejectUnauthorized: false })
+                            client.socket.once('secure', () => {
+                                secured = true
+                                client.emit('greeting', 'EHLO')
+                            })
+                            client.send_command('STARTTLS')
+                        } else if (user && !credsSent) {
                             client.authenticating = true
                             client.send_command('AUTH', 'CRAM-MD5')
                         } else {
@@ -1085,7 +1094,14 @@ describe('server', () => {
         })
 
         it('rejects invalid CRAM-MD5 credentials', async () => {
-            await assert.rejects(() => sendMessage({ port: 2503, user: 'matt', pass: 'badPass' }), /5\d\d/)
+            await assert.rejects(() => sendMessage({ port: 2503, user: 'matt', pass: 'badPass' }), /535 5\.7\.8/)
+        })
+
+        it('refuses AUTH without TLS, even from localhost', async () => {
+            await assert.rejects(
+                () => sendMessage({ port: 2503, user: 'matt', pass: 'goodPass', starttls: false }),
+                /530 5\.7\.0/,
+            )
         })
 
         it('accepts message with custom headers', async () => {

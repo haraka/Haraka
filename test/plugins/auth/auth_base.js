@@ -3,7 +3,7 @@ const assert = require('node:assert')
 const { describe, it, beforeEach } = require('node:test')
 
 const { Address } = require('@haraka/email-address')
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 const utils = require('@haraka/utils')
 
 const { Connection } = require('../../../connection')
@@ -18,6 +18,7 @@ const _set_up = () => {
 
     this.connection = makeConnection()
     this.connection.capabilities = null
+    this.connection.tls.enabled = true
 }
 
 const _set_up_2 = () => {
@@ -31,6 +32,7 @@ const _set_up_2 = () => {
 
     this.connection = makeConnection()
     this.connection.capabilities = null
+    this.connection.tls.enabled = true
 }
 
 const _set_up_custom_pwcb_opts = () => {
@@ -57,6 +59,7 @@ const _set_up_custom_pwcb_opts = () => {
 
     this.connection = makeConnection()
     this.connection.capabilities = null
+    this.connection.tls.enabled = true
     this.connection.notes.resp_strings = []
     this.connection.respond = (code, msg, cb) => {
         this.connection.notes.resp_strings.push([code, msg])
@@ -69,6 +72,7 @@ describe('auth_base', () => {
         beforeEach(_set_up)
 
         it('no TLS, no auth', (t, done) => {
+            this.connection.tls.enabled = false
             this.plugin.hook_capabilities((rc, msg) => {
                 assert.equal(undefined, rc)
                 assert.equal(undefined, msg)
@@ -678,6 +682,15 @@ describe('auth_base', () => {
                 }
                 this.plugin.hook_unrecognized_command((rc) => resolve({ rc, replies }), connection, ['AUTH', args])
             })
+
+        for (const args of [`PLAIN ${plain}`, 'LOGIN', '']) {
+            it(`rejects AUTH ${args.split(' ')[0] || '(bare)'} without TLS`, async () => {
+                this.connection.tls.enabled = false
+                assert.deepEqual(await auth_plain(this.connection, args), { rc: OK, replies: [530] })
+                assert.notEqual(this.connection.relaying, true)
+                assert.equal(this.connection.notes.authenticating, undefined)
+            })
+        }
 
         it('rejects a second AUTH after success', async () => {
             this.connection.notes.auth_user = 'test'

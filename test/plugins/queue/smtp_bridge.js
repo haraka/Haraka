@@ -3,7 +3,7 @@
 const assert = require('node:assert')
 const { describe, it, beforeEach, before } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 before(() => {
     require('@haraka/constants').import(global)
@@ -55,98 +55,37 @@ describe('queue/smtp_bridge', () => {
         })
     })
 
-    describe('hook_get_mx', () => {
+    describe('hook_route', () => {
         let plugin
+
+        const route = (notes = {}) =>
+            new Promise((resolve) => {
+                plugin.hook_route((rc, changes) => resolve({ rc, changes }), { todo: { notes } })
+            })
 
         beforeEach(() => {
             plugin = makePlugin('queue/smtp_bridge')
         })
 
-        it('returns OK with default priority 10 and configured host', (t, done) => {
+        it('relays everything to the configured host', async () => {
             plugin.cfg.main = { host: 'relay.example.com' }
-            const hmail = { todo: { notes: {} } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.priority, 10)
-                    assert.equal(mx.exchange, 'relay.example.com')
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
+            const { rc, changes } = await route()
+            assert.equal(rc, OK)
+            assert.equal(changes.relay.host, 'relay.example.com')
         })
 
-        it('uses configured priority when set', (t, done) => {
-            plugin.cfg.main = { host: 'relay.example.com', priority: 20 }
-            const hmail = { todo: { notes: {} } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.priority, 20)
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
+        it('passes port and auth_type from config', async () => {
+            plugin.cfg.main = { host: 'relay.example.com', port: '587', auth_type: 'PLAIN' }
+            const { changes } = await route()
+            assert.equal(changes.relay.port, '587')
+            assert.equal(changes.relay.auth_type, 'PLAIN')
         })
 
-        it('passes auth_type from config', (t, done) => {
-            plugin.cfg.main = { host: 'relay.example.com', auth_type: 'PLAIN' }
-            const hmail = { todo: { notes: {} } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.auth_type, 'PLAIN')
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
-        })
-
-        it('passes port from config', (t, done) => {
-            plugin.cfg.main = { host: 'relay.example.com', port: '587' }
-            const hmail = { todo: { notes: {} } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.port, '587')
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
-        })
-
-        it('passes auth_user and auth_pass from hmail notes', (t, done) => {
+        it('passes the session credentials from the notes', async () => {
             plugin.cfg.main = { host: 'relay.example.com' }
-            const hmail = { todo: { notes: { auth_user: 'alice', auth_passwd: 'secret' } } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.auth_user, 'alice')
-                    assert.equal(mx.auth_pass, 'secret')
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
-        })
-
-        it('sets port null and auth_type null when not configured', (t, done) => {
-            plugin.cfg.main = { host: 'relay.example.com' }
-            const hmail = { todo: { notes: {} } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.port, null)
-                    assert.equal(mx.auth_type, null)
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
+            const { changes } = await route({ auth_user: 'alice', auth_passwd: 'secret' })
+            assert.equal(changes.relay.auth_user, 'alice')
+            assert.equal(changes.relay.auth_pass, 'secret')
         })
     })
 })

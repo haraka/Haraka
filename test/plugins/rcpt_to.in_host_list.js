@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { describe, it, beforeEach } = require('node:test')
 
 const { Address } = require('@haraka/email-address')
-const fixtures = require('haraka-test-fixtures')
+const fixtures = require('@haraka/test-fixtures')
 const { assertResult, makeConnection, makePlugin } = fixtures
 require('@haraka/constants').import(global)
 
@@ -32,8 +32,7 @@ describe('in_host_list', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.host_list_regex = patterns
-            this.plugin.hl_re = new RegExp(`^(?:${patterns.join('|')})$`, 'i')
+            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
         }
 
         it('returns false when hl_re is not set', () => {
@@ -57,8 +56,7 @@ describe('in_host_list', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.host_list_regex = patterns
-            this.plugin.hl_re = new RegExp(`^(?:${patterns.join('|')})$`, 'i')
+            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
         }
 
         const callMailHook = (addr) =>
@@ -105,8 +103,7 @@ describe('in_host_list', () => {
         beforeEach(_set_up)
 
         const setRegex = (patterns) => {
-            this.plugin.host_list_regex = patterns
-            this.plugin.hl_re = new RegExp(`^(?:${patterns.join('|')})$`, 'i')
+            this.plugin.hl_re = this.plugin.compile_host_regex(patterns)
         }
 
         const callRcptHook = (addr) =>

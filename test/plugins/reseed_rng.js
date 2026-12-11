@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict')
 const { describe, it } = require('node:test')
 
-const { makePlugin } = require('haraka-test-fixtures')
+const { makePlugin } = require('@haraka/test-fixtures')
 
 describe('reseed_rng', () => {
     describe('hook_init_child', () => {

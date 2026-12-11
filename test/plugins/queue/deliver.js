@@ -5,7 +5,7 @@ const path = require('node:path')
 const Module = require('node:module')
 const { describe, it, beforeEach, before, after } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const { makeConnection, makePlugin } = require('@haraka/test-fixtures')
 
 // deliver.js does `require('./outbound')` at the top level. In a running
 // Haraka that resolves to the core outbound module (Haraka/outbound/index.js),

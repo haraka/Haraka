@@ -9,14 +9,22 @@ hook accepts the connection, it will be rejected.
 
 - host_list
 
-  Specifies the list of hosts that are local to this server.
+  The domains that are local to this server, one per line, each matched
+  exactly. An entry that starts with `^` and ends with `$` is a
+  case-insensitive regex instead, anchored as a whole:
+
+  ```
+  example.com
+  ^.*\.example\.net$
+  ^mx[0-9]+\.example\.org$
+  ```
+
+  An invalid regex is logged and skipped.
 
 - host_list_regex
 
-  Specifies the list of regexes that are local to this server. Note
-  all these regexes are anchored with ^regex$. One can choose not to
-  anchor with .\*. There is the potential for bad regexes to be
-  too permissive if we don't anchor.
+  Deprecated: move its entries into `host_list`. It is still read, and each
+  of its entries is a regex.
 
 - host_list.anti_spoof
 

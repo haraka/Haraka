@@ -3,109 +3,91 @@
 const assert = require('node:assert')
 const { describe, it, beforeEach, before } = require('node:test')
 
-const { makeConnection, makePlugin } = require('haraka-test-fixtures')
+const fixtures = require('@haraka/test-fixtures')
+const Notes = require('@haraka/notes')
+
+const { makeConnection } = fixtures
+
+// The fixture's haraka_require resolves inside @haraka/test-fixtures, which has no domains.mjs
+const makePlugin = () => {
+    const plugin = fixtures.makePlugin('queue/lmtp', { register: false })
+    plugin.haraka_require = (name) => require(`../../../${name}`)
+    plugin.register()
+    return plugin
+}
 
 before(() => {
     require('@haraka/constants').import(global)
 })
 
 describe('queue/lmtp', () => {
-    describe('hook_get_mx', () => {
+    describe('hook_route', () => {
         let plugin
 
+        const route = (domain, notes = {}) =>
+            new Promise((resolve) => {
+                plugin.hook_route(
+                    (rc, changes) => resolve({ rc, changes }),
+                    { todo: { notes: new Notes(notes) } },
+                    Object.freeze({ domain, transport: 'smtp', relay: null }),
+                )
+            })
+
         beforeEach(() => {
-            plugin = makePlugin('queue/lmtp', { register: false })
-            plugin.load_lmtp_ini()
+            plugin = makePlugin()
         })
 
-        it('calls next() when hmail does not have using_lmtp note', (t, done) => {
-            const hmail = { todo: { notes: {} } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, undefined)
-                    assert.equal(mx, undefined)
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
-        })
-
-        it('returns OK with default host and port when using_lmtp is set', (t, done) => {
-            const hmail = { todo: { notes: { using_lmtp: true } } }
+        it('leaves a remote domain to get_mx and DNS', async () => {
             plugin.cfg = { main: {} }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.using_lmtp, true)
-                    assert.equal(mx.exchange, '127.0.0.1')
-                    assert.equal(mx.port, 24)
-                    assert.equal(mx.priority, 0)
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
+            assert.deepEqual(await route('example.com'), { rc: undefined, changes: undefined })
         })
 
-        it('uses domain-specific section when available', (t, done) => {
-            const hmail = { todo: { notes: { using_lmtp: true } } }
+        it('relays a local domain to the default host and port', async () => {
+            plugin.cfg = { main: {} }
+            assert.deepEqual(await route('haraka.local'), {
+                rc: OK,
+                changes: { relay: { host: '127.0.0.1', port: 24 }, transport: 'lmtp' },
+            })
+        })
+
+        it('uses the [main] section', async () => {
+            plugin.cfg = { main: { host: 'lmtp.default.com', port: 2400 } }
+            const { changes } = await route('haraka.local')
+            assert.deepEqual(changes.relay, { host: 'lmtp.default.com', port: 2400 })
+        })
+
+        it('uses a domain section, even for a remote domain', async () => {
             plugin.cfg = {
                 main: { host: '127.0.0.1' },
                 'example.com': { host: 'lmtp.example.com', port: 2400 },
             }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.exchange, 'lmtp.example.com')
-                    assert.equal(mx.port, 2400)
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
+            assert.deepEqual(await route('example.com'), {
+                rc: OK,
+                changes: { relay: { host: 'lmtp.example.com', port: 2400 }, transport: 'lmtp' },
+            })
         })
 
-        it('falls back to main section when no domain-specific section', (t, done) => {
-            const hmail = { todo: { notes: { using_lmtp: true } } }
-            plugin.cfg = { main: { host: 'lmtp.default.com', port: 24 } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.exchange, 'lmtp.default.com')
-                    done()
-                },
-                hmail,
-                'other.com',
-            )
-        })
-
-        it('includes path in mx when configured', (t, done) => {
-            const hmail = { todo: { notes: { using_lmtp: true } } }
-            plugin.cfg = { main: { host: '127.0.0.1', path: '/var/run/lmtp.sock' } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.path, '/var/run/lmtp.sock')
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
-        })
-
-        it('does not include path in mx when not configured', (t, done) => {
-            const hmail = { todo: { notes: { using_lmtp: true } } }
+        it('relays mail it queued, whatever the domain', async () => {
             plugin.cfg = { main: {} }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.path, undefined)
-                    done()
-                },
-                hmail,
-                'example.com',
-            )
+            const { changes } = await route('example.com', { using_lmtp: true })
+            assert.deepEqual(changes.relay, { host: '127.0.0.1', port: 24 })
+        })
+
+        it('leaves mail another queue plugin wants to that plugin', async () => {
+            plugin.cfg = { main: {} }
+            assert.equal((await route('haraka.local', { queue: { wants: 'smtp_forward' } })).rc, undefined)
+        })
+
+        it('leaves mail with a queue.next_hop to get_mx', async () => {
+            plugin.cfg = { main: {} }
+            const notes = { using_lmtp: true, queue: { wants: 'lmtp', next_hop: 'lmtp://10.0.0.5:24' } }
+            assert.equal((await route('haraka.local', notes)).rc, undefined)
+        })
+
+        it('relays to a socket path', async () => {
+            plugin.cfg = { main: { host: '127.0.0.1', path: '/var/run/lmtp.sock' } }
+            const { changes } = await route('haraka.local')
+            assert.deepEqual(changes.relay, { path: '/var/run/lmtp.sock' })
         })
     })
 
@@ -113,8 +95,7 @@ describe('queue/lmtp', () => {
         let plugin, conn
 
         beforeEach(() => {
-            plugin = makePlugin('queue/lmtp', { register: false })
-            plugin.load_lmtp_ini()
+            plugin = makePlugin()
             conn = makeConnection({ withTxn: true })
         })
 
@@ -124,6 +105,14 @@ describe('queue/lmtp', () => {
                 assert.equal(rc, undefined)
                 done()
             }, connNoTxn)
+        })
+
+        it('marks the mail it queues for LMTP', async (t) => {
+            const outbound = require('../../../outbound')
+            t.mock.method(outbound, 'send_trans_email', (txn, next) => next(OK))
+            const rc = await new Promise((resolve) => plugin.hook_queue(resolve, conn))
+            assert.equal(rc, OK)
+            assert.equal(conn.transaction.notes.using_lmtp, true)
         })
 
         it('calls next() when queue.wants is set to another plugin', (t, done) => {
@@ -139,39 +128,28 @@ describe('queue/lmtp', () => {
         let plugin
 
         beforeEach(() => {
-            plugin = makePlugin('queue/lmtp', { register: false })
-            plugin.load_lmtp_ini()
+            plugin = makePlugin()
             plugin.cfg = { main: { host: '10.0.0.1', port: 2400 } }
         })
 
-        for (const name of ['__proto__', 'constructor', 'valueOf', 'toString', 'hasOwnProperty']) {
-            it(`domain '${name}' falls back to [main]`, (t, done) => {
-                const hmail = { todo: { notes: { using_lmtp: true } } }
-                plugin.hook_get_mx(
-                    (rc, mx) => {
-                        assert.equal(rc, OK)
-                        assert.equal(mx.exchange, '10.0.0.1')
-                        assert.equal(mx.port, 2400)
-                        done()
-                    },
-                    hmail,
-                    name,
+        const route = (domain) =>
+            new Promise((resolve) => {
+                plugin.hook_route(
+                    (rc, changes) => resolve(changes),
+                    { todo: { notes: new Notes() } },
+                    Object.freeze({ domain, transport: 'smtp', relay: null }),
                 )
+            })
+
+        for (const name of ['__proto__', 'constructor', 'valueOf', 'toString', 'hasOwnProperty']) {
+            it(`domain '${name}' isn't a section`, async () => {
+                assert.equal(await route(name), undefined)
             })
         }
 
-        it('still resolves a configured domain section', (t, done) => {
+        it('still resolves a configured domain section', async () => {
             plugin.cfg['test.com'] = { host: '1.2.3.4', port: 24 }
-            const hmail = { todo: { notes: { using_lmtp: true } } }
-            plugin.hook_get_mx(
-                (rc, mx) => {
-                    assert.equal(rc, OK)
-                    assert.equal(mx.exchange, '1.2.3.4')
-                    done()
-                },
-                hmail,
-                'test.com',
-            )
+            assert.deepEqual((await route('test.com')).relay, { host: '1.2.3.4', port: 24 })
         })
     })
 })

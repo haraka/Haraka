@@ -5,7 +5,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix: unix socket listener drops every connection
+
+### [3.5.4] - 2026-12-10
+
+- BREAKING: 501 to a HELO that isn't a host or IP #3717
+- BREAKING: AUTH requires TLS from private IPs #3718
+- fix: refuse NUL in DATA (SMTP smuggling) #3722
 - fix(auth_proxy): only a 235 reply authenticates #3715
+- fix: XCLIENT, rDNS names must be a host or IP #3717
+- fix(tls): 503 to STARTTLS after AUTH #3718
+- feat: invalid HELO adds a helo fail result #3717
+- feat(in_host_list): regexes go in host_list too #3719
+- feat: core reads config/host_list as 'local' domains #3716
+  - feat(outbound): route hook, on every delivery attempt
+  - feat(queue/lmtp): LMTP for host_list domains too
+  - deprecate: queue.wants, queue.next_hop and using_lmtp
+- change(smtp_forward, smtp_bridge): use route #3721
+- dep(dev): haraka-test-fixtures → @haraka/test-fixtures 2 #3720
 
 ### [3.5.3] - 2026-12-08
 
@@ -2112,3 +2128,6 @@ config files.
 [3.5.1]: https://github.com/haraka/Haraka/releases/tag/v3.5.1
 [3.5.2]: https://github.com/haraka/Haraka/releases/tag/v3.5.2
 [3.5.3]: https://github.com/haraka/Haraka/releases/tag/v3.5.3
+[3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
+[4.0.0-alpha.0]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.0
+[4.0.0-alpha.1]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.1
