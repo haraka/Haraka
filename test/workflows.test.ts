@@ -43,7 +43,8 @@ async function imageTags(ref: string, env: Record<string, string>) {
   const git = (...args: string[]) => promisify(execFile)('git', args, { cwd: repo })
   await git('init', '-q', '-b', 'v4')
   await git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '--allow-empty', '-m', 'release')
-  for (const tag of ['v4.0.0-alpha.1', 'v4.1.0']) await git('tag', tag)
+  for (const tag of ['v4.0.0-alpha.1', 'v4.1.0', 'haraka@4.0.0-alpha.4', '@haraka/smtp@4.0.0-alpha.4'])
+    await git('tag', tag)
   const output = path.join(repo, 'output')
   const step: Step = imageJob().steps.find((s: Step) => s.id === 'tags')
   await promisify(execFile)('bash', ['-e', '-c', step.run ?? ''], {
@@ -69,9 +70,16 @@ test('image tags: <version> and next for a prerelease, <version>, the major and 
   ])
 })
 
-test('image tags: a dispatch for a branch or an unknown tag pushes nothing', async () => {
+test("image tags: haraka's changesets tag, haraka@<version>", async () => {
+  assert.deepEqual(await imageTags('haraka@4.0.0-alpha.4', {}), [
+    'ghcr.io/haraka/haraka:4.0.0-alpha.4',
+    'ghcr.io/haraka/haraka:next',
+  ])
+})
+
+test("image tags: a dispatch for a branch, an unknown tag or another package's tag pushes nothing", async () => {
   // the v4 branch would otherwise be pushed as :4 and :latest
-  for (const ref of ['v4', 'v9.9.9']) {
+  for (const ref of ['v4', 'v9.9.9', '@haraka/smtp@4.0.0-alpha.4']) {
     await assert.rejects(imageTags(ref, {}), (err: { stdout: string }) =>
       err.stdout.includes(`::error::${ref} is not a release tag`),
     )

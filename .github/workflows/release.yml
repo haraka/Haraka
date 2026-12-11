@@ -2,26 +2,30 @@ name: release
 
 on:
   push:
-    # v4 only: the workspaces and tag inputs need haraka/.github#9, and a push here would fail at startup without it
+    # v4 only. The independent input and the released output need haraka/.github (docs/OPEN-QUESTIONS.md, Releasing
+    # only changed packages); a push here fails at startup without them.
     branches: [v4]
+    # `npm run changeset:version` writes the versions
     paths:
-      - package.json
+      - packages/*/*/package.json
   workflow_dispatch:
     inputs:
       tag:
-        description: Build and push the Docker image again for this existing release tag (v4.0.0)
+        description: Build and push the Docker image again for this existing haraka release tag (haraka@4.0.0)
         required: true
 
 permissions:
   contents: read
 
 jobs:
+  # releases the workspaces whose version is not on npm yet
   release:
     # npm trusted publishing and the GitHub Packages @haraka scope are tied to the haraka org's repo
     if: github.repository == 'haraka/Haraka' && github.event_name == 'push'
     uses: haraka/.github/.github/workflows/release.yml@master
     with:
       workspaces: true
+      independent: true
       test-command: npm run ci
     secrets: inherit
     permissions:
@@ -33,6 +37,7 @@ jobs:
     uses: haraka/.github/.github/workflows/publish.yml@master
     with:
       workspaces: true
+      independent: true
     secrets: inherit
     permissions:
       contents: read
@@ -42,16 +47,18 @@ jobs:
   docker:
     needs: [release, publish]
     # a dispatch skips release and publish; without !cancelled() a skipped need skips this job too
+    # the image is haraka-suite, whose version is haraka's (one changesets fixed group)
     if: >-
       !cancelled() && github.repository == 'haraka/Haraka'
-      && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch')
+      && ((needs.publish.result == 'success' && fromJSON(needs.release.outputs.released || '{}').haraka)
+      || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
       packages: write
     env:
-      TAG: ${{ inputs.tag || format('v{0}', needs.release.outputs.version) }}
+      TAG: ${{ inputs.tag || format('haraka@{0}', fromJSON(needs.release.outputs.released || '{}').haraka) }}
       DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
     steps:
       # The release tag's checkout, built with its package-lock.json: the npm tarballs would resolve every
@@ -61,11 +68,13 @@ jobs:
           ref: ${{ env.TAG }}
       - id: tags
         run: |
-          if ! git show-ref --verify --quiet "refs/tags/$TAG" || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+          # haraka@<version>, as changesets names the tag; v<version> up to 4.0.0-alpha.3
+          if ! git show-ref --verify --quiet "refs/tags/$TAG" || [[ ! "$TAG" =~ ^(v|haraka@)[0-9]+\.[0-9]+\.[0-9]+ ]]; then
             echo "::error::$TAG is not a release tag"
             exit 1
           fi
           version=${TAG#v}
+          version=${version#haraka@}
           # SemVer build metadata (+...) may contain hyphens; only a hyphen before it marks a prerelease
           case "${version%%+*}" in
             *-*) aliases=next ;;

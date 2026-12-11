@@ -2,7 +2,7 @@
 
 Haraka with the mailbox suite: `haraka` (the MTA) plus the store, local delivery, Sieve, the account directory, IMAP,
 POP3, JMAP, CalDAV/CardDAV, ManageSieve, the webmail, the admin UI, onboarding (DNS, ACME, DKIM keys), MCP and
-OpenTelemetry. It is the equivalent of a git checkout and is released in lockstep with `haraka` (docs/plans/publishing.md).
+OpenTelemetry. It is the equivalent of a git checkout and is always released with `haraka`, at its version (docs/dev/publishing.md).
 It extends `haraka` through its extension seam; `haraka` imports nothing from here.
 
 Its parts are modules of this package, each in `src/<module>/` with a section below: the store and its drivers

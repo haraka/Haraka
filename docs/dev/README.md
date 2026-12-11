@@ -11,6 +11,7 @@ test:coverage, build.
 | `typecheck`                                                     | `tsc --noEmit`                                                       |
 | `build`                                                         | `.js` + `.d.ts` into each package's `dist/`, a package's `build:ui` app into `ui-dist/`, then imports each entry |
 | `licences`, `licences:update`                                   | the licence gate (below)                                             |
+| `changeset:version`                                             | a release's versions, CHANGELOGs and lockfile ([publishing.md](publishing.md)) |
 | `bench:setup`, `bench`, `bench:micro`                           | benchmarks (below)                                                   |
 | `conformance:crash`, `conformance:imaptest`, `conformance:diff` | conformance runners (below)                                          |
 
