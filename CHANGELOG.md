@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - feat: load plugin files that are ES modules #3730
 - deprecate: script plugins; export functions instead #3730
 - dep: @haraka/config 2, dsn 2, results 3 #3730
+- BREAKING(dep): drop the unscoped haraka-* libs #3731
 - fix: uuid follows the enhanced status code #3728
 - BREAKING(auth): constrain_sender limits users without a domain to host_list #3727
 - fix: use the IP for an invalid HELO on 587/465 #3724

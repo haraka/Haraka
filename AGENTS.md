@@ -12,9 +12,9 @@ If a package-level instruction file exists, it is authoritative for that package
 - The family:
   - `Haraka` — core SMTP server (has `./run_tests`).
   - `haraka-plugin-<name>` — optional plugins; may depend on each other (e.g. bounce → spf).
-  - `haraka-config` — config loader with hot-reload.
-  - `haraka-results`, `haraka-notes` — per-connection result / note tracking.
-  - `haraka-net-utils`, `haraka-utils`, `haraka-constants`, `haraka-dsn`, `haraka-tld`, `haraka-message-stream` — shared libraries.
+  - `@haraka/config` — config loader with hot-reload.
+  - `@haraka/results`, `@haraka/notes` — per-connection result / note tracking.
+  - `@haraka/net-utils`, `@haraka/utils`, `@haraka/constants`, `@haraka/dsn`, `@haraka/tld`, `@haraka/message-stream` — shared libraries.
   - `@haraka/email-address` — the RFC 5321/5322 parser (supersedes the deprecated `address-rfc282x`).
   - `@haraka/eslint-config`, `haraka-test-fixtures`.
 
