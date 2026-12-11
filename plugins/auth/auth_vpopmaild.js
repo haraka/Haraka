@@ -24,7 +24,7 @@ exports.load_vpopmaild_ini = function () {
     this.cfg = this.config.get(
         'auth_vpopmaild.ini',
         {
-            booleans: ['+main.constrain_sender', '+main.constrain_domain'],
+            booleans: ['+main.constrain_sender'],
         },
         () => {
             this.load_vpopmaild_ini()

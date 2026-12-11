@@ -269,14 +269,12 @@ exports.tlds_ready = () => tlds.ready
 // constrain_sender answers DENYSOFT for it instead
 tlds.ready.catch(() => {})
 
-// Inheriting plugins declare their settings in different sections: flat_file uses
-// [core], auth_vpopmaild uses [main]. Only the declared section is populated.
-function setting(plugin, name) {
-    return plugin?.cfg?.main?.[name] ?? plugin?.cfg?.core?.[name]
-}
-
 exports.constrain_sender = function (next, connection, params) {
-    if (setting(this, 'constrain_sender') === false) return next()
+    // Inheriting plugins declare this in different sections: flat_file uses
+    // `+core.constrain_sender`, auth_vpopmaild uses `+main.constrain_sender`.
+    // Only the declared section is populated, so consult both.
+    const constrain = this?.cfg?.main?.constrain_sender ?? this?.cfg?.core?.constrain_sender
+    if (constrain === false) return next()
 
     const au = connection.results.get('auth')?.user
     if (!au) return next()
@@ -285,7 +283,6 @@ exports.constrain_sender = function (next, connection, params) {
     const ed = params[0].host
 
     if (!ed) return next()
-    if (!ad && setting(this, 'constrain_domain') === false) return next()
 
     // the TLD lists load asynchronously; before then every domain reduces to null
     this.tlds_ready().then(

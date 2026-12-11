@@ -920,19 +920,9 @@ describe('auth_base', () => {
                 assert.equal((await verdict('user', '<>')).code, undefined)
             })
 
-            it('is disabled by core.constrain_domain=false (flat_file)', async () => {
-                this.plugin.cfg = { main: {}, core: { constrain_sender: true, constrain_domain: false } }
+            it('is disabled by constrain_sender=false', async () => {
+                this.plugin.cfg = { main: {}, core: { constrain_sender: false } }
                 assert.equal((await verdict('user', 'ceo@external.test')).code, undefined)
-            })
-
-            it('is disabled by main.constrain_domain=false (vpopmaild)', async () => {
-                this.plugin.cfg = { main: { constrain_sender: true, constrain_domain: false } }
-                assert.equal((await verdict('user', 'ceo@external.test')).code, undefined)
-            })
-
-            it('constrain_domain=false leaves users with a domain constrained', async () => {
-                this.plugin.cfg = { main: { constrain_sender: true, constrain_domain: false } }
-                assert.equal((await verdict('user@example.com', 'user@example.net')).code, DENY)
             })
         })
 

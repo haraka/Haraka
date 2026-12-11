@@ -13,7 +13,7 @@ exports.load_flat_ini = function () {
     this.cfg = this.config.get(
         'auth_flat_file.ini',
         {
-            booleans: ['+core.constrain_sender', '+core.constrain_domain'],
+            booleans: ['+core.constrain_sender'],
         },
         () => {
             this.load_flat_ini()
