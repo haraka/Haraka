@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { describe, it, beforeEach } from 'node:test'
+import { describe, it, beforeEach, afterEach } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+
+import tls_socket from '../../tls_socket.js'
 
 const t = {}
 
@@ -108,6 +110,44 @@ describe('tls', () => {
             assert.equal(rc, OK)
             assert.equal(upgraded, false)
             assert.notEqual(c.current_data, null, 'plaintext session continues')
+        })
+    })
+
+    // GHSA-9v5r-h9fv-hh4j: outbound uses no_tls_out|, so one direction can't disable TLS in the other
+    describe('TLS NO-GO', () => {
+        let saved
+        beforeEach(() => {
+            tls_socket.load_tls_ini()
+            saved = {
+                redis_cfg: tls_socket.cfg.redis,
+                redis: globalThis.server.notes.redis,
+                valid: tls_socket.tls_valid,
+            }
+            tls_socket.cfg.redis = { disable_for_failed_hosts: true }
+            t.connection.remote.ip = '192.0.2.5'
+        })
+        afterEach(() => {
+            tls_socket.cfg.redis = saved.redis_cfg
+            globalThis.server.notes.redis = saved.redis
+            tls_socket.tls_valid = saved.valid
+        })
+
+        it('set_notls marks the client under no_tls_in|', () => {
+            const keys = []
+            globalThis.server.notes.redis = { setEx: (key) => (keys.push(key), Promise.resolve()) }
+            t.plugin.set_notls(t.connection)
+            assert.deepEqual(keys, ['no_tls_in|192.0.2.5'])
+        })
+
+        it('advertise_starttls reads no_tls_in|', async () => {
+            const keys = []
+            globalThis.server.notes.redis = { get: (key) => (keys.push(key), Promise.resolve(null)) }
+            tls_socket.tls_valid = true
+            t.connection.local.port = 25
+            t.connection.capabilities = []
+            await new Promise((resolve) => t.plugin.advertise_starttls(resolve, t.connection))
+            assert.deepEqual(keys, ['no_tls_in|192.0.2.5'])
+            assert.equal(t.connection.tls.advertised, true)
         })
     })
 })

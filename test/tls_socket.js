@@ -135,7 +135,7 @@ test('tls_socket', async (t) => {
             }
         })
 
-        await t.test('closes the socket with a tls error when the context cannot be built', async () => {
+        await t.test('closes the socket with a tls_config error when the context cannot be built', async () => {
             const peers = []
             const server = net.createServer((peer) => peers.push(peer))
             const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
@@ -148,12 +148,131 @@ test('tls_socket', async (t) => {
 
                 assert.doesNotThrow(() => socket.upgrade({ key: 'not a key', cert: 'not a cert' }, () => {}))
                 assert.equal(await Promise.race([closed, sleep(1000, 'left open')]), 'closed')
-                assert.equal(errors[0]?.source, 'tls')
+                assert.ok(errors[0], 'an error is emitted')
+                assert.equal(errors[0].source, 'tls_config', 'a local error is not a handshake failure')
             } finally {
                 for (const peer of peers) peer.destroy()
                 await new Promise((resolve) => server.close(resolve))
             }
         })
+
+        // GHSA-9v5r-h9fv-hh4j: outbound TLS NO-GO marks a host on source 'tls'
+        const firstError = (socket) =>
+            Promise.race([once(socket, 'error').then(([err]) => err), sleep(3000).then(() => assert.fail('no error'))])
+
+        await t.test('does not tag a TCP error before STARTTLS', async () => {
+            const server = net.createServer((peer) => peer.resetAndDestroy())
+            const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
+            try {
+                const err = await firstError(socket)
+                assert.equal(err.code, 'ECONNRESET')
+                assert.equal(err.source, undefined)
+            } finally {
+                socket.destroy()
+                await new Promise((resolve) => server.close(resolve))
+            }
+        })
+
+        await t.test('tags a failed handshake', async () => {
+            const server = net.createServer((peer) => peer.once('data', () => peer.end('500 not TLS\r\n')))
+            const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
+            try {
+                await once(socket, 'connect')
+                socket.upgrade({}, () => {})
+                assert.equal((await firstError(socket)).source, 'tls')
+            } finally {
+                socket.destroy()
+                await new Promise((resolve) => server.close(resolve))
+            }
+        })
+
+        // tls_socket.connect() verifies the server, so it needs a current cert it can trust
+        let localhost
+        const localhostCert = () => {
+            if (localhost) return localhost
+            const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
+            const keyFile = path.join(tmp, 'key.pem')
+            const certFile = path.join(tmp, 'cert.pem')
+            try {
+                execFileSync(
+                    'openssl',
+                    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile].concat([
+                        '-days',
+                        '1',
+                        '-subj',
+                        '/CN=localhost',
+                        '-addext',
+                        'subjectAltName=DNS:localhost',
+                    ]),
+                    { stdio: 'pipe' },
+                )
+                localhost = { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }
+            } finally {
+                fs.rmSync(tmp, { recursive: true, force: true })
+            }
+            return localhost
+        }
+
+        const tlsPeer = async (serverOpts, onSecure = () => {}) => {
+            const { cert, key } = localhostCert()
+            const peer = {}
+            peer.server = net.createServer((raw) => {
+                peer.raw = raw
+                const secure = new tls.TLSSocket(raw, { isServer: true, cert, key, ...serverOpts })
+                secure.on('error', () => {})
+                secure.once('secure', () => onSecure(secure))
+            })
+            peer.socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(peer.server) })
+            await once(peer.socket, 'connect')
+            return peer
+        }
+
+        await t.test('does not tag an error after data arrives over TLS', async () => {
+            const peer = await tlsPeer({}, (secure) => secure.write('250 ready\r\n'))
+            try {
+                peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, () => {})
+                await once(peer.socket, 'data')
+                peer.raw.resetAndDestroy()
+                const err = await firstError(peer.socket)
+                assert.equal(err.code, 'ECONNRESET')
+                assert.equal(err.source, undefined)
+            } finally {
+                peer.socket.destroy()
+                await new Promise((resolve) => peer.server.close(resolve))
+            }
+        })
+
+        // Between secureConnect and the first data, a TLS 1.3 server can still reject the
+        // handshake, and its RST may arrive in place of the alert. Errors are injected at
+        // secureConnect: how a real reset there surfaces varies by OS.
+        const afterSecureConnect = [
+            ['TLSv1.2', 'ECONNRESET', undefined],
+            ['TLSv1.2', 'ERR_SSL_DECRYPTION_FAILED_OR_BAD_RECORD_MAC', 'tls'],
+            ['TLSv1.3', 'ECONNRESET', 'tls'],
+            ['TLSv1.3', 'ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED', 'tls'],
+        ]
+        for (const [version, code, source] of afterSecureConnect) {
+            await t.test(
+                `${version}: ${source ? 'tags' : 'does not tag'} ${code} after secureConnect, before data`,
+                async () => {
+                    const peer = await tlsPeer({ minVersion: version, maxVersion: version })
+                    try {
+                        let negotiated
+                        peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, (...args) => {
+                            negotiated = args[3].version
+                            peer.socket.cleartext.destroy(Object.assign(new Error(code), { code }))
+                        })
+                        const err = await firstError(peer.socket)
+                        assert.equal(negotiated, version)
+                        assert.equal(err.code, code)
+                        assert.equal(err.source, source)
+                    } finally {
+                        peer.socket.destroy()
+                        await new Promise((resolve) => peer.server.close(resolve))
+                    }
+                },
+            )
+        }
 
         await t.test('second error handler does not crash when first handler removes all listeners', () => {
             // Regression test for issue #3553
@@ -635,7 +754,8 @@ test('tls_socket', async (t) => {
                 client.destroy()
                 assert.equal(upgradeThrew, false)
                 assert.equal(outcome, 'closed')
-                assert.equal(serverErrors[0]?.source, 'tls')
+                assert.ok(serverErrors[0], 'the server socket relays the error')
+                assert.equal(serverErrors[0].source, undefined, 'a local error is not a handshake failure')
             } finally {
                 for (const socket of rawSockets) socket.destroy()
                 tls_socket.cfg = undefined
