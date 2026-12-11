@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- feat(lists): accept list-sub@ command addresses
 - feat(docker): publish image with each release
 - ci(docker): build and smoke-test the image
 - docs(guide): add docker run and compose install
