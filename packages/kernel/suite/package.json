@@ -18,12 +18,12 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./auth": "./src/auth/index.ts",
     "./cli": "./src/cli.ts",
     "./config": "./src/config.ts",
+    "./deliver": "./src/deliver/index.ts",
     "./groupware": "./src/groupware/index.ts",
-    "./store": "./src/store/index.ts",
-    "./auth": "./src/auth/index.ts",
-    "./deliver": "./src/deliver/index.ts"
+    "./store": "./src/store/index.ts"
   },
   "imports": {
     "#store": "./src/store/index.ts",
