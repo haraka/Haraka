@@ -87,7 +87,7 @@ Per-connection limits and behaviours. See inline comments in the shipped
 | `message.helo` | `Haraka is at your service.` | Reply text for `HELO` / `EHLO`. |
 | `message.close` | `closing connection. …` | Reply text on `QUIT`. |
 | `uuid.banner_chars` | `6` | Number of UUID chars included in the SMTP banner (`0` to disable, `40` for the full UUID). |
-| `uuid.deny_chars` | `0` | Number of UUID chars prepended (in brackets) to deny messages. |
+| `uuid.deny_chars` | `0` | Number of UUID chars added (in brackets) to deny messages, after any enhanced status code. |
 
 ## plugin_timeout
 
