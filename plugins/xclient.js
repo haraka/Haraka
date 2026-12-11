@@ -6,7 +6,7 @@ const net = require('node:net')
 const utils = require('@haraka/utils')
 const DSN = require('haraka-dsn')
 
-const { is_hostname_or_ip } = require('../connection')
+const { is_hostname_or_ip, log_quote } = require('../connection')
 
 let allowed_hosts = new Set()
 
@@ -82,7 +82,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
                     if (is_hostname_or_ip(match[2])) {
                         xclient[match[1]] = match[2]
                     } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${JSON.stringify(match[2])}`)
+                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${log_quote(match[2])}`)
                     }
                     break
                 case 'port':

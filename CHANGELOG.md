@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: 530 to MAIL before AUTH on 587/465
+- fix: escape DEL and C1 in logged names
+- change: log an invalid rDNS name at info
 - fix: use the IP for an invalid HELO on 587/465 #3724
 - fix: unix socket listener drops every connection
 

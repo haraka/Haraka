@@ -40,6 +40,11 @@ function is_hostname_or_ip(host) {
     return hostname_re.test(host) && !numeric_tld_re.test(host)
 }
 
+// JSON.stringify escapes C0 but not DEL or C1, and U+009B starts a terminal escape sequence
+function log_quote(str) {
+    return JSON.stringify(str).replace(/[\x7f-\x9f]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
+}
+
 // RFC 5321 §4.1.3: an IPv6 address literal is tagged
 function address_literal(ip) {
     return `[${net.isIPv6(ip ?? '') ? 'IPv6:' : ''}${ip}]`
@@ -870,7 +875,7 @@ class Connection {
     }
     _rdns_host(name) {
         if (is_hostname_or_ip(name)) return name
-        if (name) this.logwarn(`ignoring invalid rDNS name: ${JSON.stringify(name)}`)
+        if (name) this.loginfo(`ignoring invalid rDNS name: ${log_quote(name)}`)
         return 'Unknown'
     }
     rdns_response(err, domains) {
@@ -1508,7 +1513,7 @@ class Connection {
             if (![587, 465].includes(this.local.port)) {
                 return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
             }
-            this.loginfo(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
+            this.loginfo(`ignoring invalid ${verb} name: ${log_quote(host)}`)
             host = address_literal(this.remote.ip)
         }
 
@@ -1560,10 +1565,10 @@ class Connection {
             this.errors++
             return this.respond(503, 'Nested MAIL command')
         }
-        // Require authentication on ports 587 & 465
+        // RFC 6409 §4.3, RFC 4954 §6
         if (!this.relaying && [587, 465].includes(this.local.port)) {
             this.errors++
-            return this.respond(550, 'Authentication required')
+            return this.respond(530, '5.7.0 Authentication required')
         }
 
         let results
@@ -2214,6 +2219,7 @@ function as_targets(msg) {
 exports.Connection = Connection
 
 exports.is_hostname_or_ip = is_hostname_or_ip
+exports.log_quote = log_quote
 
 exports.cfg = cfg
 

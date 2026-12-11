@@ -928,8 +928,8 @@ describe('connection', () => {
                     const plugins = require('../plugins')
                     const originalRunHooks = plugins.run_hooks
                     plugins.run_hooks = () => {}
-                    const warnings = []
-                    this.connection.logwarn = (msg) => warnings.push(msg)
+                    const infos = []
+                    this.connection.loginfo = (msg) => infos.push(msg)
                     try {
                         lookup(this.connection)
                     } finally {
@@ -937,7 +937,7 @@ describe('connection', () => {
                     }
 
                     assert.equal(this.connection.remote.host, 'Unknown')
-                    assert.deepEqual(warnings, [`ignoring invalid rDNS name: ${JSON.stringify(hostile)}`])
+                    assert.deepEqual(infos, [`ignoring invalid rDNS name: ${connection.log_quote(hostile)}`])
                     assertWellFolded(
                         receivedWith({
                             helo: 'mail.example.com',
@@ -1132,6 +1132,17 @@ describe('connection', () => {
             assert.equal(responses[0].msg.includes('\\u0000'), false)
             assert.equal(notices[0], responses[0].msg)
         })
+
+        for (const port of [587, 465]) {
+            it(`cmd_mail on ${port} answers 530 before AUTH (RFC 6409 §4.3)`, () => {
+                const responses = []
+                this.connection.local.port = port
+                this.connection.hello.host = 'example.test'
+                this.connection.respond = (code, msg) => responses.push({ code, msg })
+                this.connection.cmd_mail('FROM:<a@example.com>')
+                assert.deepEqual(responses, [{ code: 530, msg: '5.7.0 Authentication required' }])
+            })
+        }
 
         it('cmd_mail answers 503 and keeps the open transaction (RFC 5321 §4.1.4)', () => {
             const responses = []
@@ -1935,6 +1946,16 @@ describe('connection', () => {
             // the only CRLF present is the legitimate folding (;\r\n\t)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\r'), false)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\n'), false)
+        })
+    })
+
+    describe('log_quote', () => {
+        it('escapes C0, DEL and C1', () => {
+            assert.equal(connection.log_quote('a\r\x00b\x7fc\u009b[31m'), '"a\\r\\u0000b\\u007fc\\u009b[31m"')
+        })
+
+        it('leaves other non-ASCII alone', () => {
+            assert.equal(connection.log_quote('mail.bücher.example'), '"mail.bücher.example"')
         })
     })
 
