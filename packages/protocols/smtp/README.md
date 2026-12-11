@@ -11,7 +11,7 @@ engine. Sockets come from `haraka/wire`.
   per-recipient replies, and `pause-reading`/`resume-reading` (the session's spool is behind: the driver stops
   reading the socket).
 - Extensions: PIPELINING (RFC 2920 group check, early-talker detection), SIZE, 8BITMIME, BINARYMIME, SMTPUTF8,
-  ENHANCEDSTATUSCODES, STARTTLS, AUTH (334 continuations, 12288-octet lines, initial response redacted),
+  ENHANCEDSTATUSCODES (codes on every 2xx/4xx/5xx reply but the HELO/EHLO one, with or without EHLO), STARTTLS, AUTH (334 continuations, 12288-octet lines, initial response redacted),
   DSN, CHUNKING/BDAT, REQUIRETLS, LIMITS, DELIVERBY, MT-PRIORITY. Parameters of extensions not offered get 555;
   a MAIL parameter named for an offered keyword without a rule (a v3 plugin's own capability) is accepted.
 - DATA path: per-chunk dot-unstuffing, size limit (`message-too-large`), body passed on as subarrays of the input.

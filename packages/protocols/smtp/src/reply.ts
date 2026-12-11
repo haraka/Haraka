@@ -8,7 +8,7 @@ export const TOO_MANY_CONNECTIONS = '421 4.7.0 Too many connections, try again l
 
 /**
  * The wire form of a reply. Line breaks inside a line become extra lines, so reply text from a plugin cannot inject a
- * reply of its own. `enhanced` adds the RFC 2034 code to every line; it is off before EHLO and for HELO/EHLO replies.
+ * reply of its own. `enhanced` adds the RFC 2034 code to every line.
  */
 export function formatReply(reply: Reply, enhanced: boolean): string {
   const prefix = enhanced && reply.enhanced ? `${reply.enhanced} ` : ''

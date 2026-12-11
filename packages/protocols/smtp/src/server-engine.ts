@@ -21,7 +21,7 @@ const DOT = 0x2e
 const EMPTY = Buffer.alloc(0)
 const CRLF = Buffer.from('\r\n')
 const WRAP = Buffer.from('\r\n ')
-const HELLO = /^(?:HELO|EHLO|LHLO) /i
+const HELLO = /^(?:HELO|EHLO|LHLO)(?: |$)/i
 
 /** RFC 4954 §4: a SASL line may be up to 12288 octets. */
 export const AUTH_LINE_MAX = 12288
@@ -207,7 +207,13 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     this.#event(raw === undefined ? { type: 'protocol-error', error } : { type: 'protocol-error', error, raw })
   }
 
-  #write(r: Reply, enhanced = this.#ext.has('ENHANCEDSTATUSCODES')): void {
+  /**
+   * RFC 2034 §4: a server supporting the extension codes every 2xx, 4xx and 5xx reply, whether or not the client sent
+   * EHLO. `coded` false exempts the greeting and the HELO/EHLO/LHLO reply.
+   */
+  #write(r: Reply, coded = true): void {
+    const enhanced =
+      coded && (r.code < 300 || r.code >= 400) && this.#opts.extensions.get('ENHANCEDSTATUSCODES') !== undefined
     this.#actions.push({ type: 'write', bytes: Buffer.from(formatReply(r, enhanced)) })
   }
 
@@ -360,8 +366,10 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
   }
 
   #refuse(r: Reply, error: SmtpProtocolError, raw: Buffer | string): void {
-    this.#write(r)
-    this.#protocolError(error, typeof raw === 'string' ? raw : raw.toString('latin1').replace(/\r?\n$/, ''))
+    const line = typeof raw === 'string' ? raw : raw.toString('latin1').replace(/\r?\n$/, '')
+    // RFC 2034 §4: no reply to HELO/EHLO/LHLO carries an enhanced code, a refusal included
+    this.#write(r, !HELLO.test(line))
+    this.#protocolError(error, line)
     this.#countError(r.code)
   }
 
@@ -555,7 +563,6 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
       return
     }
     this.#pending = null
-    const enhanced = this.#ext.has('ENHANCEDSTATUSCODES')
     if (p.kind === 'auth') {
       this.#write(r)
       this.#authResult(r.code)
@@ -616,7 +623,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         if (ok && /^XCLIENT$/i.test(c.name)) this.#txn = null
         break
     }
-    this.#write(r, enhanced)
+    this.#write(r)
     if (c.verb === 'UNKNOWN' || c.verb === 'NOOP' || c.verb === 'HELP' || c.verb === 'VRFY' || c.verb === 'EXPN') {
       this.#countError(r.code)
     }

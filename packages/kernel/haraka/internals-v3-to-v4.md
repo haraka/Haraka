@@ -114,7 +114,8 @@ end of DATA → data_post → queue/queue_outbound (provide) → plugin receipt,
   beside a bare CR or LF gets 451 in both modes). Commands sent after end-of-DATA, before its reply, get one 503 each;
   a TLS ClientHello on a plaintext port gets 501 and a close.
 - A second MAIL in a transaction is 503; v3 reset silently.
-- Reply formatting (`reply.ts`), enhanced status codes only when advertised, AUTH framing (334 rounds, 12288-octet
+- Reply formatting (`reply.ts`), enhanced status codes whenever the registry offers them (RFC 2034 §4: after HELO
+  too; never on the greeting, the HELO/EHLO/LHLO reply or a 3xx), AUTH framing (334 rounds, 12288-octet
   lines), LMTP per-recipient replies.
 - `smtp.ini [main] max_errors` (10) closes a session after that many error replies.
 
