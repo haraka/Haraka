@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [4.0.0-alpha.3] - 2026-12-11
+
 - fix(config): refuse a unix socket listen
 - feat(outbound): route relay is any get_mx answer
 - fix(log): write control characters as ?

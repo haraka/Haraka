@@ -1,6 +1,6 @@
 {
   "name": "@haraka/smtp",
-  "version": "4.0.0-alpha.2",
+  "version": "4.0.0-alpha.3",
   "description": "Sans-IO SMTP/LMTP engine (server and client)",
   "type": "module",
   "license": "MIT",

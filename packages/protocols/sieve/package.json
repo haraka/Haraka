@@ -1,6 +1,6 @@
 {
   "name": "@haraka/sieve",
-  "version": "4.0.0-alpha.2",
+  "version": "4.0.0-alpha.3",
   "description": "Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage",
   "type": "module",
   "license": "MIT",

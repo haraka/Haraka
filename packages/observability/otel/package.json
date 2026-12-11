@@ -1,6 +1,6 @@
 {
   "name": "@haraka/otel",
-  "version": "4.0.0-alpha.2",
+  "version": "4.0.0-alpha.3",
   "description": "OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP",
   "type": "module",
   "license": "MIT",
