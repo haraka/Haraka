@@ -297,6 +297,20 @@ describe('server engine: line rules', () => {
     assert.deepEqual(h.commands, [])
   })
 
+  it('normalise takes a command ending in a bare LF, still refuses a bare CR', () => {
+    const h = new Harness({ bareLineEndings: 'normalise' }).push(
+      'EHLO client.test\n',
+      'NOOP\n',
+      'NO\rOP\r\n',
+      'NO\rOP\n',
+    )
+    assert.deepEqual(h.codes, [250, 250, 500, 500])
+    assert.deepEqual(h.commands, ['EHLO', 'NOOP'])
+    assert.deepEqual(h.errors, ['bare-line-ending', 'bare-line-ending'])
+    const auth = ready({ bareLineEndings: 'normalise' }).push('AUTH PLAIN\n', 'AGFAYg==\n')
+    assert.deepEqual(auth.codes, [334, 235])
+  })
+
   it('closes on an over-long command line, terminated or not', () => {
     const h = ready().push(`NOOP ${'x'.repeat(600)}`)
     assert.equal(h.out, '421 4.5.2 Command line too long\r\n')

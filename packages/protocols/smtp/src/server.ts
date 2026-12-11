@@ -5,7 +5,10 @@ import type { ExtensionRegistry, SmtpLimits } from './extensions.ts'
 
 export type SmtpProtocolError =
   | 'line-too-long'
-  /** A bare LF or bare CR outside DATA, or inside DATA when `bareLineEndings: 'reject'` (SMTP smuggling defence). */
+  /**
+   * A bare CR in a command, a bare CR or LF where `bareLineEndings: 'reject'`, or a line of only a dot beside one in
+   * DATA (SMTP smuggling defence).
+   */
   | 'bare-line-ending'
   /** A NUL in a DATA line (SMTP smuggling defence; BDAT may carry NUL). */
   | 'nul-in-data'
@@ -53,7 +56,10 @@ export interface SmtpServerOptions {
   readonly maxMessageBytes: number
   readonly maxErrors: number
   readonly limits: SmtpLimits
-  /** 2026 smuggling rules: `reject` refuses bare CR/LF in DATA; `normalise` turns them into CRLF; never `accept`. */
+  /**
+   * 2026 smuggling rules: `reject` refuses a bare CR or LF in DATA and a command ending in a bare LF; `normalise` turns
+   * them into CRLF; never `accept`.
+   */
   readonly bareLineEndings: 'reject' | 'normalise'
   /**
    * A HELO/EHLO name that is not a host name or address literal goes to the session as `invalid` (v3 #3724: the

@@ -339,15 +339,16 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     }
   }
 
-  /** The line without its ending, or null after answering a bare CR/LF (RFC 5321 §2.3.8). */
+  /** The line without its ending, or null after answering a bare CR, or a bare LF unless normalised (RFC 5321 §2.3.8). */
   #lineText(line: Buffer): string | null {
-    const end = line.length - 1
+    const lf = line.length - 1
+    const end = lf > 0 && line[lf - 1] === CR ? lf - 1 : lf
     const cr = line.indexOf(CR)
-    if (end === 0 || line[end - 1] !== CR || (cr >= 0 && cr < end - 1)) {
+    if ((end === lf && this.#opts.bareLineEndings !== 'normalise') || (cr >= 0 && cr < end)) {
       this.#refuse(reply(500, '5.5.2', 'Line must end with CRLF'), 'bare-line-ending', line)
       return null
     }
-    const body = line.subarray(0, end - 1)
+    const body = line.subarray(0, end)
     for (let i = 0; i < body.length; i++) {
       if ((body[i] as number) < 0x80) continue
       if (this.#ext.has('SMTPUTF8') && isUtf8(body)) return body.toString('utf8')
