@@ -870,7 +870,7 @@ class Connection {
     }
     _rdns_host(name) {
         if (is_hostname_or_ip(name)) return name
-        if (name) this.loginfo(`ignoring invalid rDNS name: ${utils.sanitize(name, { replacement: '?' })}`)
+        if (name) this.loginfo(`ignoring invalid rDNS name: "${utils.sanitize(name, { replacement: '?' })}"`)
         return 'Unknown'
     }
     rdns_response(err, domains) {
@@ -1508,7 +1508,7 @@ class Connection {
             if (![587, 465].includes(this.local.port)) {
                 return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
             }
-            this.loginfo(`ignoring invalid ${verb} name: ${utils.sanitize(host, { replacement: '?' })}`)
+            this.loginfo(`ignoring invalid ${verb} name: "${utils.sanitize(host, { replacement: '?' })}"`)
             host = address_literal(this.remote.ip)
         }
 

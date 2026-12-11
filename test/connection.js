@@ -10,7 +10,6 @@ const constants = require('@haraka/constants')
 const DSN = require('haraka-dsn')
 const { Address } = require('@haraka/email-address')
 const { Header } = require('haraka-email-message')
-const utils = require('@haraka/utils')
 
 const connection = require('../connection')
 const Server = require('../server')
@@ -920,7 +919,10 @@ describe('connection', () => {
             assert.match(header, /^from mail\.example\.com \(client\.example\.com/)
         })
 
-        for (const hostile of ['evil\r\nX-Injected: yes', 'evil)NOTE-INJECTED(x']) {
+        for (const [hostile, logged] of [
+            ['evil\r\nX-Injected: yes', '"evil??X-Injected: yes"'],
+            ['evil)NOTE-INJECTED(x', '"evil)NOTE-INJECTED(x"'],
+        ]) {
             for (const [source, lookup] of [
                 ['dns.reverse', (conn) => conn.rdns_response(null, [hostile])],
                 ['a lookup_rdns plugin', (conn) => conn.lookup_rdns_respond(constants.ok, hostile)],
@@ -938,9 +940,7 @@ describe('connection', () => {
                     }
 
                     assert.equal(this.connection.remote.host, 'Unknown')
-                    assert.deepEqual(infos, [
-                        `ignoring invalid rDNS name: ${utils.sanitize(hostile, { replacement: '?' })}`,
-                    ])
+                    assert.deepEqual(infos, [`ignoring invalid rDNS name: ${logged}`])
                     assertWellFolded(
                         receivedWith({
                             helo: 'mail.example.com',
@@ -1923,12 +1923,20 @@ describe('connection', () => {
                 this.connection.loginfo = (msg) => infos.push(msg)
                 this.connection.cmd_ehlo('evil)NOTE-INJECTED(x')
                 assert.equal(this.connection.hello.host, '[192.0.2.1]')
-                assert.deepEqual(infos, ['ignoring invalid EHLO name: evil)NOTE-INJECTED(x'])
+                assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil)NOTE-INJECTED(x"'])
                 assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
                 this.connection.transaction = { uuid: 'txn-1', mail_from: { format: () => '<a@example.com>' } }
                 assert.match(this.connection.received_line(), /^from \[192\.0\.2\.1\] /)
             })
         }
+
+        it('cmd_ehlo on 587 logs an invalid name without its control characters', () => {
+            this.connection.local.port = 587
+            const infos = []
+            this.connection.loginfo = (msg) => infos.push(msg)
+            this.connection.cmd_ehlo('evil\x1b[2J\u009b31mx')
+            assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil?[2J?31mx"'])
+        })
 
         it('cmd_helo on 587 tags an IPv6 address literal', () => {
             this.connection.remote.ip = '2001:db8::1'
