@@ -77,6 +77,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3720](https://github.com/haraka/Haraka/pull/3720) | ported | testing/src/fixtures (named ES exports, v2 responders, Connection.fail), legacy/src/connection.ts; v3-test-fixtures/README.md. Not ported: plain ES-module plugin files (no server loads one) |
 | [#3722](https://github.com/haraka/Haraka/pull/3722) | ported | smtp/src/server-engine.ts; test/v3-ported.test.ts; v3-to-v4.md Stricter SMTP |
 | [#3724](https://github.com/haraka/Haraka/pull/3724) | ported | smtp/src/server-engine.ts `acceptInvalidHello` (an 8-bit name too); kernel/haraka/src/smtp/handler.ts sets it on local ports 587 and 465, session.ts uses the address literal and adds the `helo` fail result; test/security/advisories.test.ts |
+| [#3732](https://github.com/haraka/Haraka/pull/3732) | n/a: v4 remembers no TLS NO-GO host (GHSA-9v5r-h9fv-hh4j) | kernel/haraka/src/outbound/transport.ts opens a cleartext connection only after STARTTLS is refused, the handshake fails or the TLS session closes before its first reply; service.ts refuses an unusable client certificate at start; the unreachable v3 plugins/tls.js (inbound `no_tls\|`) is removed; test/outbound/transport.test.ts, service.test.ts |
 
 ## Security advisories
 
