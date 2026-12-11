@@ -83,6 +83,12 @@
       }
     },
     {
+      // haraka-suite's devDependency on @playwright/test turns Biome's Playwright rules on for the whole package; only
+      // its e2e/ directories hold Playwright tests
+      "includes": ["packages/kernel/suite/**", "!packages/kernel/suite/e2e/**"],
+      "linter": { "domains": { "playwright": "none" } }
+    },
+    {
       // Biome's Markdown formatter rewrites list items with link definitions; docs keep their authored layout.
       "includes": ["**/*.md"],
       "formatter": { "enabled": false }

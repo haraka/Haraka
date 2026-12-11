@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AnyPluginDefinition } from '@haraka/core'
+import type { AnyPluginDefinition } from 'haraka/core'
 import { suite } from 'haraka-suite'
 import { builtinPlugins } from '../../packages/kernel/haraka/src/create-server.ts'
 import { packageOf, sourceFiles } from './config.ts'
-import { code, GENERATED, table } from './markdown.ts'
+import { code, GENERATED, slug, table } from './markdown.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 
@@ -16,6 +16,8 @@ export interface PluginEntry {
   readonly package: string
   /** The package directory, repo-relative; its README.md documents the plugin. */
   readonly path: string
+  /** The anchor of the README section that documents it, in a package with a section per module. */
+  readonly section?: string
   readonly description: string
   readonly kind: 'native'
   readonly type: AnyPluginDefinition['kind']
@@ -72,20 +74,38 @@ export function readmeLine(readme: string, plugin: string): string | undefined {
 const hooksOf = (d: AnyPluginDefinition): string[] =>
   d.kind === 'plugin' ? Object.keys(d.hooks ?? {}) : d.kind === 'check' ? [d.phase] : [...d.phases]
 
-/** The package whose plugin source names it: `name: '<name>'`, or `notice('<name>'` for plugin-bundled's notices. */
-function definingPackage(name: string, files: readonly string[]): string {
+/**
+ * The package whose plugin source names it (`name: '<name>'`, or `notice('<name>'` for the ported v3 plugins' notices),
+ * and those source files.
+ */
+function definedIn(name: string, files: readonly string[]): { readonly pkg: string; readonly files: string[] } {
   const literal = new RegExp(`(?:\\bname: |\\bnotice\\()'${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}'`)
   const defines = /\bdefine(?:Plugin|Check|Policy)(?:For)?\b/
-  const pkgs = new Set(
-    files
-      .filter((f) => {
-        const text = fs.readFileSync(f, 'utf8')
-        return defines.test(text) && literal.test(text)
-      })
-      .map(packageOf),
-  )
+  const sources = files.filter((f) => {
+    const text = fs.readFileSync(f, 'utf8')
+    return defines.test(text) && literal.test(text)
+  })
+  const pkgs = new Set(sources.map(packageOf))
   if (pkgs.size !== 1) throw new Error(`plugin ${name} is defined in ${pkgs.size} packages: ${[...pkgs].join(', ')}`)
-  return [...pkgs][0] as string
+  return { pkg: [...pkgs][0] as string, files: sources }
+}
+
+/**
+ * The README section of the module the `files` (in package directory `dir`) are in, and its anchor: a package that
+ * absorbed others has a section per module, headed `` ## <title> (`src/<module>`) ``. Else the whole README.
+ */
+export function readmeSection(
+  readme: string,
+  dir: string,
+  files: readonly string[],
+): { readonly text: string; readonly anchor?: string } {
+  const modules = new Set(files.map((f) => path.relative(path.join(ROOT, dir, 'src'), f).split(path.sep)[0]))
+  const [module] = modules
+  const heading = new RegExp(`^## (.*\\(\`src/${module}\`\\))$`, 'm').exec(readme)
+  if (modules.size !== 1 || !heading) return { text: readme }
+  const rest = readme.slice(heading.index + heading[0].length)
+  const end = /^## /m.exec(rest)
+  return { text: rest.slice(0, end?.index), anchor: slug(heading[1] as string) }
 }
 
 export async function directory(): Promise<{ plugins: PluginEntry[]; packages: PackageEntry[] }> {
@@ -96,14 +116,16 @@ export async function directory(): Promise<{ plugins: PluginEntry[]; packages: P
   const files = sourceFiles()
   const suitePlugins = new Set(Object.keys(suite.plugins ?? {}))
   const plugins = (await builtinPlugins(null, undefined, [suite])).map((d): PluginEntry => {
-    const pkg = definingPackage(d.name, files)
+    const { pkg, files: sources } = definedIn(d.name, files)
     const dir = pkgs.get(pkg)?.path as string
-    const description = readmeLine(fs.readFileSync(path.join(ROOT, dir, 'README.md'), 'utf8'), d.name)
+    const section = readmeSection(fs.readFileSync(path.join(ROOT, dir, 'README.md'), 'utf8'), dir, sources)
+    const description = readmeLine(section.text, d.name)
     if (description === undefined) throw new Error(`${dir}/README.md has no line for plugin ${d.name}`)
     return {
       name: d.name,
       package: pkg,
       path: dir,
+      ...(section.anchor && { section: section.anchor }),
       description,
       kind: 'native',
       type: d.kind,
@@ -127,7 +149,8 @@ export async function pluginsJson(): Promise<string> {
 
 export async function pluginsPage(): Promise<string> {
   const { plugins, packages } = await directory()
-  const link = (p: { path: string }, text: string) => `[${text}](../../../${p.path}/README.md)`
+  const link = (p: { path: string; section?: string }, text: string) =>
+    `[${text}](../../../${p.path}/README.md${p.section ? `#${p.section}` : ''})`
   return `${[
     '# Plugin and package directory',
     GENERATED('the built-in plugin list, package.json files and READMEs'),

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from '#core'
 import { waitFor } from '@haraka/testing'
 import { supervise } from '../src/supervisor.ts'
 
@@ -16,7 +16,7 @@ describe('queue hints across supervised workers', () => {
   it("one worker's hintQueue reaches every worker's store, its own included", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'haraka-v4-queue-hint-sup-'))
     const worker = path.join(dir, 'worker.mjs')
-    const queue = new URL('../../../storage/queue/src/index.ts', import.meta.url).href
+    const queue = new URL('../src/queue/index.ts', import.meta.url).href
     const sup = new URL('../src/supervisor.ts', import.meta.url).href
     // worker 1 sends a hint on SIGHUP; each worker's store appends the targets it is hinted
     await fs.writeFile(
@@ -56,7 +56,7 @@ describe('queue hints across supervised workers', () => {
   it('a failing hint goes to the error callback', async () => {
     const { EventEmitter } = await import('node:events')
     const { listenForQueueHints } = await import('../src/supervisor.ts')
-    const { QUEUE_HINT } = await import('@haraka/queue')
+    const { QUEUE_HINT } = await import('#queue')
     const channel = new EventEmitter()
     const errors: string[] = []
     const off = listenForQueueHints(

@@ -5,13 +5,13 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 import { createConfigLoader, envName } from '@haraka/config/schema'
 import { jsonNotes } from '../../packages/kernel/haraka/src/queue-default.ts'
-import { projectConfig } from '../../packages/kernel/legacy/src/connection.ts'
-import { applyPatch as jmapApplyPatch } from '../../packages/protocols/jmap/src/standard.ts'
+import { projectConfig } from '../../packages/kernel/haraka/src/v3/connection.ts'
+import { applyPatch as jmapApplyPatch } from '../../packages/kernel/suite/src/jmap/standard.ts'
 import {
   applyPatch as groupwareApplyPatch,
   setIfAbsent as groupwareSetIfAbsent,
-} from '../../packages/storage/groupware/src/codec/patch.ts'
-import { applyPatch as mtaHooksApplyPatch } from '../../plugins/external/src/mtahooks/patch.ts'
+} from '../../packages/kernel/suite/src/groupware/codec/patch.ts'
+import { applyPatch as mtaHooksApplyPatch } from '../../packages/kernel/haraka/src/external/mtahooks/patch.ts'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..')
 

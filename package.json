@@ -11,6 +11,10 @@
     "packages/*/*",
     "plugins/*"
   ],
+  "imports": {
+    "#haraka/*": "./packages/kernel/haraka/src/*.ts",
+    "#suite/*": "./packages/kernel/suite/src/*.ts"
+  },
   "scripts": {
     "test": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=300000 'packages/*/*/test/**/*.test.ts' 'plugins/*/test/**/*.test.ts' 'test/**/*.test.ts'",
     "test:file": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=60000 --test-force-exit",
@@ -36,7 +40,7 @@
     "bench:smtp": "node bench/smtp/budget.ts",
     "conformance:smtp-diff": "node conformance/smtp/diff.ts",
     "bench:kernel": "node bench/kernel/kernel.bench.ts",
-    "conformance:store-crash": "CRASH_ITERATIONS=300 node --test packages/storage/store-sqlite/test/crash.test.ts",
+    "conformance:store-crash": "CRASH_ITERATIONS=300 node --test packages/kernel/suite/test/store-sqlite/crash.test.ts",
     "bench:store": "node conformance/store/sqlite-bench.ts",
     "bench:queue": "node bench/queue/million.ts",
     "conformance:imap-fuzz": "node conformance/imap/fuzz.ts",
@@ -45,9 +49,9 @@
     "dev:suite": "node packages/kernel/suite/src/cli.ts -c examples/suite",
     "conformance:server-crash": "node conformance/server/crash.ts",
     "bench:v4": "node bench/v4-setup.ts && node bench/v4-run.ts",
-    "e2e:webmail": "npm run e2e -w @haraka/webmail",
-    "quickstart": "node packages/kernel/bundle/src/cli.ts quickstart",
-    "e2e:admin": "npm run e2e -w @haraka/admin-ui",
+    "e2e:webmail": "npm run webmail:e2e -w haraka-suite",
+    "quickstart": "node packages/kernel/suite/src/bundle/cli.ts quickstart",
+    "e2e:admin": "npm run admin-ui:e2e -w haraka-suite",
     "conformance:milter": "node conformance/external/milter-blackbox.ts",
     "conformance:caldavtester": "node conformance/dav/caldavtester.ts",
     "conformance:radicale": "node conformance/dav/radicale.ts",

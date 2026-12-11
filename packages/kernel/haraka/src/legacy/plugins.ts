@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 plugin objects are untyped
-import type { Action, Decision, PluginDefinition, PluginBinding, Session, Transaction } from '@haraka/core'
-import { PluginError } from '@haraka/core'
+import type { Action, Decision, PluginDefinition, PluginBinding, Session, Transaction } from '#core'
+import { PluginError } from '#core'
 import {
   type AddressShape,
   HookRunner,
@@ -9,8 +9,8 @@ import {
   type LegacyResult,
   legacyDecision,
   Plugin,
-} from '@haraka/legacy'
-import type { DeliveryAttempt } from '@haraka/queue'
+} from '#v3'
+import type { DeliveryAttempt } from '#queue'
 import * as constants from '@haraka/constants'
 import { type V3Target, v3Hooks } from './hooks.ts'
 

@@ -1,6 +1,6 @@
-import { createKernel, createLogger, type HookTable, jsonSink, ServiceRegistry, type TraceId } from '@haraka/core'
-import type { DeliveryReport, OutboundHooks, OutboundTransport } from '@haraka/queue'
-import { definePluginFor } from '@haraka/core'
+import { createKernel, createLogger, type HookTable, jsonSink, ServiceRegistry, type TraceId } from 'haraka/core'
+import type { DeliveryReport, OutboundHooks, OutboundTransport } from 'haraka/queue'
+import { definePluginFor } from 'haraka/core'
 import {
   ConnectionPool,
   envelopeAddress,
@@ -10,7 +10,7 @@ import {
   socketDialer,
   StsResolver,
   TlsReportCollector,
-} from '@haraka/outbound'
+} from 'haraka/outbound'
 import { zoneResolver } from './fake-dns.ts'
 import { memoryQueue } from './memory-queue.ts'
 import { testCerts } from './sink.ts'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { createLogger } from '@haraka/core'
+import { createLogger } from '#core'
 import { sinkFor } from '../src/create-server.ts'
 import { Client, type Started, start } from './support.ts'
 

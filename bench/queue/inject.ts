@@ -4,11 +4,11 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { parseArgs, promisify } from 'node:util'
-import { createSqliteQueueStore } from '@haraka/queue-sqlite'
+import { createSqliteQueueStore } from '#haraka/queue-sqlite/index'
 import { request } from './million.ts'
 
 /**
- * Injection into one `@haraka/queue-sqlite` file from `processes` processes at once, as `smtp.ini nodes` workers
+ * Injection into one `haraka/queue-sqlite` file from `processes` processes at once, as `smtp.ini nodes` workers
  * enqueue it: each process enqueues its part of `messages` (one recipient each, over 1000 domains) with `concurrency`
  * enqueues in flight, as bulk-inject does. Reports messages per second over the whole run, CPU ms per message over
  * every process, and the peak size of the shared WAL.

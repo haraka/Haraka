@@ -1,4 +1,4 @@
-import type { Session } from '@haraka/core'
+import type { Session } from 'haraka/core'
 import { parseEnvid, parseNotify, parseOrcpt, parseRet, decodeXtext } from './dsn.ts'
 import type { ExtensionRegistry, ParamRule, SmtpExtension, SmtpLimits } from './extensions.ts'
 

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, Modseq } from '@haraka/core'
-import { type AccountStore, type ChangeBeacon, type StoreService, StoreError, uidRange, uidSet } from '@haraka/store'
+import type { AccountId, MailboxId, Modseq } from 'haraka/core'
+import {
+  type AccountStore,
+  type ChangeBeacon,
+  type StoreService,
+  StoreError,
+  uidRange,
+  uidSet,
+} from 'haraka-suite/store'
 import {
   ALICE,
   boxId,

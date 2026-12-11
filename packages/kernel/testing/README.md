@@ -10,7 +10,7 @@ The test kit, built on the real core and compat layer: `createTestKernel` for na
   log line captured as JSON for `tools/log-ids`. Their results stores are haraka-results, as in production.
 - `@haraka/testing/fixtures`: a drop-in for `@haraka/test-fixtures` 2 and `haraka-test-fixtures` 1.7.2 (every export: `connection`, `transaction`,
   `plugin`, `logger`, `dns`, `helpers`, `hooks`, `assertions`, `line_socket`, `stub`, `util_hmailitem`, `results`) on
-  `@haraka/legacy`'s `Connection`, `Transaction`, `Plugin` and logger. A plugin's own suite runs on v4 with the
+  `haraka/v3`'s `Connection`, `Transaction`, `Plugin` and logger. A plugin's own suite runs on v4 with the
   package [`@haraka/v3-test-fixtures`](../v3-test-fixtures/README.md) installed under the name the suite loads
   (`@haraka/test-fixtures` or `haraka-test-fixtures`).
 - `HARAKA_TEST_KIT=runner` routes each 3.x hook through the production `HookRunner`, so a throw or rejection follows
@@ -38,7 +38,7 @@ The `@haraka/test-fixtures` 2 API (its responders and `Connection.fail()`), and 
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/legacy`, `@haraka/wire`, `@haraka/email-address`, `@haraka/constants`, `@haraka/results`,
+- Depends on: `haraka/core`, `haraka/v3`, `haraka/wire`, `@haraka/email-address`, `@haraka/constants`, `@haraka/results`,
   `ipaddr.js`.
 - Used by (tests only): `deliver`, `legacy`, `mailauth`, `outbound`, `rspamd`; `v3-test-fixtures` re-exports the
   fixtures.

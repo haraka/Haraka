@@ -1,5 +1,5 @@
 import { type BlockList, isIP } from 'node:net'
-import { addressList, inAddressList, unmapIpv4 } from '@haraka/core/public-net'
+import { addressList, inAddressList, unmapIpv4 } from '#core/public-net'
 import type { HttpClient } from './service.ts'
 
 /** http.ini `[main] trusted_proxies` and `proxy_header`. */

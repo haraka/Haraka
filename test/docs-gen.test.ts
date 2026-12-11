@@ -12,7 +12,7 @@ import { bound, configReads, fieldInfo, packageOf, rowsOf, sourceFiles, sourceOf
 import { hookDoc, hookMaps, interfaceOf, typeArgs, v3Codes } from '../tools/docs-gen/hooks.ts'
 import { main, OUT, PAGES } from '../tools/docs-gen/index.ts'
 import { cell, code, jsdoc, slug } from '../tools/docs-gen/markdown.ts'
-import { closure, directory, readmeLine } from '../tools/docs-gen/plugins.ts'
+import { closure, directory, readmeLine, readmeSection } from '../tools/docs-gen/plugins.ts'
 import { literalComments } from '../tools/docs-gen/shape-source.ts'
 import { tmpDir } from './support/tmp.ts'
 
@@ -209,15 +209,34 @@ test('finds the README line of a plugin: a list item or a table row', () => {
   assert.equal(readmeLine(readme, 'dmarc'), undefined)
 })
 
+test("reads a plugin's line in its module's README section, else in the whole README", () => {
+  const readme = [
+    '# haraka',
+    '- `policy` the top-level line',
+    '## Outbound delivery (`src/outbound`)',
+    '| `policy` | the bounce category |',
+    '## Out-of-process plugins (`src/external`)',
+    '- `policy` plugin: the Postfix policy protocol',
+  ].join('\n')
+  const dir = 'packages/kernel/haraka'
+  const file = (module: string) => path.join(import.meta.dirname, '..', dir, 'src', module, 'index.ts')
+  const external = readmeSection(readme, dir, [file('external')])
+  assert.equal(external.anchor, 'out-of-process-plugins-srcexternal')
+  assert.equal(readmeLine(external.text, 'policy'), 'the Postfix policy protocol')
+  assert.equal(readmeLine(readmeSection(readme, dir, [file('outbound')]).text, 'policy'), 'the bounce category')
+  assert.deepEqual(readmeSection(readme, dir, [file('cli.ts')]), { text: readme })
+  assert.deepEqual(readmeSection(readme, dir, [file('external'), file('outbound')]), { text: readme })
+})
+
 test('the plugin directory: every built-in plugin with its package, and the scope of each package', async () => {
   const { plugins, packages } = await directory()
   const byName = new Map(plugins.map((p) => [p.name, p]))
   assert.equal(byName.get('spf')?.package, '@haraka/mailauth')
-  assert.equal(byName.get('tls')?.package, '@haraka/plugin-bundled')
+  assert.equal(byName.get('tls')?.package, 'haraka')
   assert.equal(byName.get('imip')?.scope, 'suite')
   const scopes = new Map(packages.map((p) => [p.name, p.scope]))
   assert.equal(scopes.get('@haraka/smtp'), 'mta')
-  assert.equal(scopes.get('@haraka/imap'), 'suite')
+  assert.equal(scopes.get('haraka-suite'), 'suite')
   assert.deepEqual(closure('nope', new Map()), new Set())
 })
 

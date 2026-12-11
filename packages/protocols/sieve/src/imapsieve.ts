@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AccountId, BlobId, Cancellable, Logger, MailboxId, Uid } from '@haraka/core'
+import type { AccountId, BlobId, Cancellable, Logger, MailboxId, Uid } from 'haraka/core'
 import {
   type AccountStore,
   type ChangeOrigin,
@@ -8,7 +8,7 @@ import {
   StoreError,
   type StoreService,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { type CompiledScript, compile, type CompileResult, IMAPSIEVE_EXTENSIONS } from './compile.ts'
 import { REDIRECT_HEADER } from './forward.ts'
 import { DEFAULT_RUN_LIMITS, lookupNotifyMethod, notifyScheme, type RunLimits, run } from './interpreter.ts'

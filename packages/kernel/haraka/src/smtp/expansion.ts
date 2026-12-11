@@ -1,4 +1,4 @@
-import type { Address, KernelPlugin } from '@haraka/core'
+import type { Address, KernelPlugin } from '#core'
 import { Address as EmailAddress } from '@haraka/email-address'
 
 /** A target the `rcpt` hooks check, without the plugins that expanded it to itself. */

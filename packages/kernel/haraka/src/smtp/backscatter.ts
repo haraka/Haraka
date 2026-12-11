@@ -1,5 +1,5 @@
-import type { Address, Reply } from '@haraka/core'
-import { SENDER_AUTH_NOTE, type SenderAuth, senderAuth } from '@haraka/queue'
+import type { Address, Reply } from '#core'
+import { SENDER_AUTH_NOTE, type SenderAuth, senderAuth } from '#queue'
 import { parseNotify } from '@haraka/smtp'
 import type { RecipientMeta, SmtpSession, SmtpTransaction } from './state.ts'
 

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Cancellable, Logger } from '@haraka/core'
+import type { AccountId, Cancellable, Logger } from 'haraka/core'
 import type { SieveEnvelope, SieveResultAction } from './interpreter.ts'
 import { mailtoRecipients } from './interpreter.ts'
 import { addressesOf, fieldValue, type SieveMessage } from './message.ts'

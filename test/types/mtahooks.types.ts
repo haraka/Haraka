@@ -1,4 +1,4 @@
-import type { HookRequest, HookResponse, RegistrationRequest } from '@haraka/core'
+import type { HookRequest, HookResponse, RegistrationRequest } from 'haraka/core'
 export const req: HookRequest = {
   stage: 'data',
   action: 'accept',

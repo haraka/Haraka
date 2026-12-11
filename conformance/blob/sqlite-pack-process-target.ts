@@ -1,12 +1,22 @@
 import { fork } from 'node:child_process'
 import path from 'node:path'
-import { createPackBlobStore } from '@haraka/blob-pack'
-import { createSqliteDriver, createStoreClient, SQLITE_CAPABILITIES } from '@haraka/store-sqlite'
+import { createPackBlobStore } from '#suite/blob-pack/index'
+import { createSqliteDriver, createStoreClient, SQLITE_CAPABILITIES } from '#suite/store-sqlite/index'
 import { withoutCoverage } from '../lib/spawn.ts'
 import { type CrashTarget, storeOps } from '../store/crash-kit.ts'
 import { ALICE, service } from '../store/kit.ts'
 
-const PROCESS = path.join(import.meta.dirname, '..', '..', 'packages', 'storage', 'store-sqlite', 'src', 'process.ts')
+const PROCESS = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'packages',
+  'kernel',
+  'suite',
+  'src',
+  'store-sqlite',
+  'process.ts',
+)
 
 /**
  * The production shape for new mail: a store process with fullfsync (what gets kill -9'd) under this protocol

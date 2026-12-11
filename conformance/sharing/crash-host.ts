@@ -1,5 +1,5 @@
-import type { AccountId, PrincipalId } from '@haraka/core'
-import type { MailView } from '@haraka/store'
+import type { AccountId, PrincipalId } from 'haraka/core'
+import type { MailView } from 'haraka-suite/store'
 import { sqliteDirHarness, openWorld } from './world.ts'
 
 /** The process the sharing crash loop kills: `node crash-host.ts <dir>`, grants over IPC, each acked after commit. */

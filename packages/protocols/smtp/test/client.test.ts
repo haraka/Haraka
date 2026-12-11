@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { EngineAction } from '@haraka/wire'
+import type { EngineAction } from 'haraka/wire'
 import {
   bdatFramer,
   createClientEngine,

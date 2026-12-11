@@ -1,9 +1,9 @@
 # @haraka/sieve
 
 The Sieve language (RFC 5228 and extensions) and everything that runs it: a sans-IO parser, compiler and interpreter,
-the delivery runner for `@haraka/deliver`, script storage, vacation, SRS forwarding and the JMAP Sieve methods. The
-runner executes in the server process inside the local delivery step; ManageSieve (`@haraka/managesieve`) and JMAP
-(`@haraka/jmap`) edit scripts through the same script store.
+the delivery runner for `haraka-suite/deliver`, script storage, vacation, SRS forwarding and the JMAP Sieve methods. The
+runner executes in the server process inside the local delivery step; ManageSieve (`haraka-suite/managesieve`) and JMAP
+(`haraka-suite/jmap`) edit scripts through the same script store.
 
 ## What it does
 
@@ -33,7 +33,7 @@ runner executes in the server process inside the local delivery step; ManageSiev
   `/private/vendor/haraka/*` internal secrets); spam and virus scores from the check findings. With `shared`,
   `mailboxexists` and `metadata` on another account's mailbox respect the script owner's ACLs (RFC 5490).
 - Forwarding: redirects and vacation replies go to the outbound queue (`local` class for our own domains, `remote`
-  otherwise), with SRS0/SRS1 rewriting of the sender (`@haraka/queue`'s SRS) when an SRS secret is set. The
+  otherwise), with SRS0/SRS1 rewriting of the sender (`haraka/queue`'s SRS) when an SRS secret is set. The
   sender of a message whose envelope sender was not verified gets an SRS address under a derived key (same format);
   `srsLookup` tells it apart, so the SMTP session can refuse bounces to it. A `seal` option
   (`ForwardSeal`, the server's ARC sealer from `@haraka/mailauth`) reads each forwarded body as it goes out and puts its
@@ -52,9 +52,9 @@ runner executes in the server process inside the local delivery step; ManageSiev
   `SieveRuntimeError`; types `SieveEnvironment` (the seams: duplicate, mailbox checks, metadata, include, spam/virus,
   lists, `listValues`, `notifyMethods`, environment), `SieveResult`, `NotifyMethodHandler`, `NotifyContext`.
 - Static checks: `sendingCommands(script)` (every `redirect`, `vacation`, mailto `notify`, `reject` and `ereject`, in
-  every branch, with its position) and `includedScripts(script)`; `@haraka/mcp` refuses such scripts without
+  every branch, with its position) and `includedScripts(script)`; `haraka-suite/mcp` refuses such scripts without
   `mail:send`.
-- Storage: `sieveScriptStoreRef` (provided by `@haraka/managesieve`), `metadataScriptStore`, `ScriptStore`,
+- Storage: `sieveScriptStoreRef` (provided by `haraka-suite/managesieve`), `metadataScriptStore`, `ScriptStore`,
   `ScriptError`, `checkName`, `DEFAULT_SCRIPT_LIMITS` (256 KiB, 64 scripts, 512-byte names), `SIEVE_METADATA_ROOT`.
 - Delivery: `createSieveRunner`, `sieveDeliverySeams({ services, me, log, srs?, runner? })` (the deliver step's
   `sieve` and `forward` seams from `storeServiceRef`, `queueStoreRef`, `directoryServiceRef`, the `seal` option and
@@ -82,8 +82,8 @@ Sieve), 4790 and 5051 (comparators), 3894 (copy), 3834 (vacation responses), dra
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/store`, `@haraka/queue`, `@haraka/deliver`, `@haraka/message-index`,
-  `@haraka/auth`; `re2js` (MIT).
+- Depends on: `haraka/core`, `haraka-suite/store`, `haraka/queue`, `haraka-suite/deliver`, `@haraka/message-index`,
+  `haraka-suite/auth`; `re2js` (MIT).
 - Used by: haraka-suite (deliver service), `managesieve`, `jmap`.
 
 ## Tests

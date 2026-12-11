@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import type { BlobId } from '@haraka/core'
+import type { BlobId } from 'haraka/core'
 import { messageIndexer, sectionRange, TEXT_LIMITS } from '../src/index.ts'
 import type { ByteRange, MimePart } from '../src/index.ts'
 import { dateZone, parseDate } from '../src/date.ts'

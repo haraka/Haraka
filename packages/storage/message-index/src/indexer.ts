@@ -1,4 +1,4 @@
-import type { Cancellable } from '@haraka/core'
+import type { Cancellable } from 'haraka/core'
 import { indexBuilder } from './builder.ts'
 import type { MessageIndexer } from './index-schema.ts'
 import type { ByteRange, MimePart, MimeTree } from './mime.ts'

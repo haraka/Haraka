@@ -3,8 +3,8 @@ import { isIPv6 } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { type ConfigLoader, type Infer, preprocess, schema, v3True } from '@haraka/config/schema'
-import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '@haraka/core'
-import type { AuthPolicy } from '@haraka/sasl'
+import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '#core'
+import type { AuthPolicy } from '#sasl'
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_IP } from './service.ts'
 
 /** The directory the server reads config from: `<root>/config`, or the root itself; library mode: `./config`. */
@@ -314,8 +314,8 @@ export const httpSchema = preprocess(schema(httpShape), (input) => {
 export const queueShape = {
   main: {
     /**
-     * `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`:
-     * `@haraka/queue-postgres` at `[postgres] url`, which several hosts can share.
+     * `fs`: one file per item in `dir`. `sqlite`: `haraka/queue-sqlite` in `[sqlite] dir`. `postgres`:
+     * `@haraka/postgres` at `[postgres] url`, which several hosts can share.
      */
     store: 'enum:fs|sqlite|postgres=fs',
     /** The file queue's directory, relative to the install root. Daemon default `queue` (v3's place); library mode: no queue unless set. */
@@ -339,7 +339,7 @@ export const queueShape = {
   },
   /** Where `store = postgres` keeps the message bodies. */
   bodies: {
-    /** `fs`: `@haraka/blob-fs` in `dir`. `s3`: `@haraka/blob-s3`, any S3-compatible endpoint. */
+    /** `fs`: `haraka/blob-fs` in `dir`. `s3`: `haraka/blob-s3`, any S3-compatible endpoint. */
     store: 'enum:fs|s3=fs',
     /** `bodies/` goes here, relative to the install root. */
     dir: 'string=queue-postgres',
@@ -450,7 +450,7 @@ export async function readListeners(loader: ConfigLoader): Promise<readonly List
 
 /**
  * auth.ini `[main] plaintext_without_tls`, for every SMTP AUTH path of the MTA (native auth plugins, v3 auth plugins);
- * `@haraka/auth` reads the same key with the rest of the file.
+ * `haraka-suite/auth` reads the same key with the rest of the file.
  */
 export async function readAuthPolicy(loader: ConfigLoader): Promise<Partial<AuthPolicy>> {
   const main = (await loader.load('auth.ini', authPolicySchema)).current().value.main
@@ -494,3 +494,7 @@ export function workerCount(nodes: string): number {
     throw new HarakaError('CONFIG_INVALID', `smtp.ini nodes must be 0, N or cpus, not ${nodes}`)
   return n
 }
+
+// `config check` and the config reference import the shapes of config-files.ts by module name
+export { clamavConfigShape } from '#clamav'
+export { milterSection, mtaHooksShape, policySection } from '#external'

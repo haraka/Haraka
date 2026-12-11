@@ -6,10 +6,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 
-import { signedProfile } from '@haraka/autoconfig'
-import { extension, generateCertKey, OID, oid, sequence } from '@haraka/onboard'
+import { signedProfile } from '#suite/autoconfig/index'
+import { extension, generateCertKey, OID, oid, sequence } from '#suite/onboard/index'
 import { localCert, repo, target, tailnet, verifyProfile, writeConfig } from '../examples/clients/lib.ts'
-import { testChain } from '../packages/services/autoconfig/test/support/chain.ts'
+import { testChain } from '../packages/kernel/suite/test/autoconfig/support/chain.ts'
 
 const run = promisify(execFile)
 const NET = { host: 'mac.example.ts.net', addrs: '100.64.7.8,fd7a:115c:a1e0::7:8' }

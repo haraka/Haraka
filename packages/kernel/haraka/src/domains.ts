@@ -1,5 +1,5 @@
 import type { ConfigLoader } from '@haraka/config/schema'
-import type { Logger, StandardSchemaV1 } from '@haraka/core'
+import type { Logger, StandardSchemaV1 } from '#core'
 
 /** config/host_list compiled: its names, and its `^…$` entries with host_list_regex's as one regex. */
 export interface HostList {

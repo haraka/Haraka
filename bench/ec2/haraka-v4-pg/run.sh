@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Haraka v4 bulk (MODE=bulk) with the Postgres queue (@haraka/queue-postgres): a postgres:17 container on this host,
+# Haraka v4 bulk (MODE=bulk) with the Postgres queue (@haraka/postgres): a postgres:17 container on this host,
 # data in <datadir>/pg, its default durability (synchronous_commit on). Its CPU and memory count as v4's (bulk.sh).
 # PG_MAX_CONNECTIONS (200): the default 100 is below 16 workers × queue.ini [postgres] pool (10).
 source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"

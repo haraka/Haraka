@@ -109,9 +109,9 @@ test('the image smoke test runs when the Dockerfile, compose.yaml or an image wo
   for (const event of ['push', 'pull_request']) {
     assert.deepEqual(docker.on[event].branches, releaseBranches)
     for (const file of [
-      'packages/kernel/bundle/docker/Dockerfile',
-      'packages/kernel/bundle/docker/compose.yaml',
-      'packages/kernel/bundle/docker/entrypoint.sh',
+      'packages/kernel/suite/docker/Dockerfile',
+      'packages/kernel/suite/docker/compose.yaml',
+      'packages/kernel/suite/docker/entrypoint.sh',
       'conformance/admin/docker/smoke.ts',
       '.dockerignore',
       '.github/workflows/docker.yml',

@@ -6,7 +6,7 @@ Every hook a server fires, by hook map, in the order the map declares them, whic
 command hooks (`vrfy`, `noop`, `rset`, `quit`) run when the client sends the command.
 A native handler is `(ctx, ...arguments)`; returning nothing continues. A v3 plugin registers
 `hook_<name>(next, <object>, params)` and answers with `next(<code>, msg)`; `CONT` continues.
-The maps of `@haraka/imap`, `@haraka/store`, `@haraka/deliver` and `@haraka/groupware` fire only in haraka-suite.
+The maps of IMAP, the store, local delivery and groupware fire only in haraka-suite.
 
 ## Hook kinds
 
@@ -19,7 +19,7 @@ The maps of `@haraka/imap`, `@haraka/store`, `@haraka/deliver` and `@haraka/grou
 
 ## `CoreHooks`
 
-From `@haraka/core`.
+From `haraka`.
 
 ### init_master
 
@@ -281,7 +281,7 @@ Runs on every reject/tempfail before it is sent. `accept` overrides it and resum
 
 ## `OutboundHooks`
 
-From `@haraka/queue`.
+From `haraka`.
 
 ### pre_send_trans_email
 
@@ -368,7 +368,7 @@ NEW: the attempt ended in a `send_email` DELAY.
 
 ## `ImapHooks`
 
-From `@haraka/imap`.
+From `haraka-suite`.
 
 ### imap_connect
 
@@ -416,7 +416,7 @@ Before any literal byte is accepted: quota, size, policy (`reject` = tagged NO b
 
 ## `StoreHooks`
 
-From `@haraka/store`.
+From `haraka-suite`.
 
 ### message_appended
 
@@ -452,7 +452,7 @@ Into or out of a `\Junk` mailbox is the spam-training signal.
 
 ## `DeliverHooks`
 
-From `@haraka/deliver`.
+From `haraka-suite`.
 
 ### deliver_resolve
 
@@ -494,7 +494,7 @@ Optional encryption at rest: transforms the bytes before the blob write.
 
 ## `ImipHooks`
 
-From `@haraka/groupware`.
+From `haraka-suite`.
 
 ### imip_send
 

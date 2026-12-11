@@ -67,7 +67,7 @@ Outbound looks up each recipient domain's MX and delivers over STARTTLS where of
 is retried (after 1, 5, 10, 20 and 40 minutes, then hours apart), a `5xx` bounces at once, and a message still
 undelivered after 5 days bounces; the sender gets a delay notice after 4 hours. `outbound.ini [retry]` sets the
 schedule, `[relay]` sends everything through a smarthost instead
-([outbound README](../../../packages/services/outbound/README.md#configuration)).
+([outbound README](../../../packages/kernel/haraka/README.md#configuration)).
 
 The **Queue** page of the admin UI lists what waits, why, and when it is tried next; `haraka-suite --qlist -c
 /srv/haraka` lists it in the shell. `haraka-suite explain <id> -c /srv/haraka`, with the queue id from the `250` reply

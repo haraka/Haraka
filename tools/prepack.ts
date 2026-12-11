@@ -16,24 +16,26 @@ const BACKUP = 'package.json.prepack'
 type Manifest = Record<string, JsonValue>
 
 /**
- * The published manifest: entry points in `dist/`, and each `*` dependency pinned to the lockstep version. Only
- * workspace packages are `*` dependencies (test/package-split.test.ts), so the spec finds them also where a name is
- * changed for the pack (the GitHub Packages copy renames `haraka` to `@haraka/haraka`).
+ * The published manifest: entry points and package-internal `#` imports in `dist/`, and each `*` dependency and peer
+ * dependency pinned to the lockstep version. Only workspace packages are `*` dependencies (test/package-split.test.ts),
+ * so the spec finds them also where a name is changed for the pack (the GitHub Packages copy renames `haraka` to
+ * `@haraka/haraka`).
  */
 export function packedManifest(pkg: Manifest): Manifest {
   const out: Manifest = { ...pkg }
-  for (const key of ['exports', 'bin'] as const) if (pkg[key] !== undefined) out[key] = rewriteTree(pkg[key])
+  for (const key of ['exports', 'imports', 'bin'] as const) if (pkg[key] !== undefined) out[key] = rewriteTree(pkg[key])
   const exports = out.exports as Manifest | string | undefined
   const main = typeof exports === 'string' ? exports : exports?.['.']
   if (typeof main === 'string') {
     out.main = main
     out.types = main.replace(/\.js$/, '.d.ts')
   }
-  const deps = pkg.dependencies as Record<string, string> | undefined
-  if (deps) {
-    out.dependencies = Object.fromEntries(
-      Object.entries(deps).map(([name, spec]) => [name, spec === '*' ? (pkg.version as string) : spec]),
-    )
+  for (const key of ['dependencies', 'peerDependencies'] as const) {
+    const deps = pkg[key] as Record<string, string> | undefined
+    if (deps)
+      out[key] = Object.fromEntries(
+        Object.entries(deps).map(([name, spec]) => [name, spec === '*' ? (pkg.version as string) : spec]),
+      )
   }
   return out
 }

@@ -4,8 +4,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { it } from 'node:test'
-import * as adminUi from '../../packages/services/admin-ui/src/build.ts'
-import * as webmail from '../../packages/services/webmail/src/build.ts'
+import * as adminUi from '../../packages/kernel/suite/src/admin-ui/build.ts'
+import * as webmail from '../../packages/kernel/suite/src/webmail/build.ts'
 import { buildUis, globalSetup, globalTeardown } from '../../tools/test-setup.ts'
 
 it('the browser apps are built before any test file runs', async () => {

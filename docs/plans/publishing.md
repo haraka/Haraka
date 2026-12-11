@@ -37,23 +37,36 @@ the link both packages declared.
 
 ## Libraries
 
-The parts are published as `@haraka/*` packages (`@haraka/core`, `@haraka/smtp`, `@haraka/sasl`, `@haraka/sieve`,
-`@haraka/imap`, `@haraka/store`, `@haraka/testing`, `@haraka/v3-test-fixtures`, …), so a project can depend on one piece
-without the server. `haraka` depends on `@haraka/core`, `smtp`, `wire`, `queue`, `outbound`, `legacy`, `message-index`
-(the MIME parser), `sasl` (the SASL engine the v3 `auth/*` plugins use, split from `@haraka/auth`), `plugin-bundled`,
-`mailauth`, `rspamd`, `clamav`, `ban`, `external`, `queue-sqlite` with `blob-fs` (`queue.ini store = sqlite`), and
-`queue-postgres` with `blob-s3` and `shaping-cluster` with `redis` (`store = postgres`, `[shaping] backend = postgres` or
-`redis`); every other
-package is the suite's. `@haraka/v3-test-fixtures` is the `@haraka/test-fixtures` 2 API on the v4 compat layer; a v3
-plugin's suite installs it under that name (or `haraka-test-fixtures`) as an npm alias. All share one version number with `haraka`. v4 uses the
-existing `@haraka/*` 2.x libraries (`@haraka/results`, `@haraka/notes`, `@haraka/net-utils`, …) and publishes none of
-their names. None of the new names is taken on npm.
+Besides `haraka` and `haraka-suite`, these are published, all with the version of `haraka`:
+
+| Package                    | What                                                                                                   | Depends on                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| `@haraka/smtp`             | Sans-IO SMTP/LMTP engine                                                                               | `haraka`                            |
+| `@haraka/mailauth`         | Native SPF, DKIM, ARC and DMARC checks, DKIM signing, ARC sealing                                      | `haraka`                            |
+| `@haraka/message-index`    | The MIME parser and message index                                                                      | `haraka`                            |
+| `@haraka/sieve`            | Sieve parser and interpreter, delivery runner, script storage                                          | `haraka`, `haraka-suite`            |
+| `@haraka/otel`             | OpenTelemetry traces                                                                                   | `haraka`                            |
+| `@haraka/postgres`         | Every PostgreSQL and YugabyteDB driver: queue, mail store and notifier, search, shaping, suppression, directory | peers `haraka`, `haraka-suite` (optional) |
+| `@haraka/testing`          | Test kit built on the real core                                                                        | `haraka`                            |
+| `@haraka/v3-test-fixtures` | The `@haraka/test-fixtures` 2 API on the v4 compat layer                                               | `@haraka/testing`                   |
+
+`haraka` depends on `@haraka/smtp`, `@haraka/mailauth` and `@haraka/message-index`, which import `haraka/core` back:
+npm installs such a cycle once. The rest of the MTA (core, wire, the v3 runner, queue, outbound, SASL, the built-in
+plugins, …) and of the suite (store, IMAP, POP3, JMAP, DAV, webmail, admin UI, …) are directories of `haraka` and
+`haraka-suite`; each package exports a subpath of one (`haraka/core`, `haraka/queue`, `haraka-suite/store`, …) only
+where another published package imports it. `@haraka/postgres` is an optional peer of `haraka` and `haraka-suite`: they
+load it when a config selects Postgres, so `pg` is installed only with it (`npm i -g haraka @haraka/postgres`).
+`tools/deprecate-retired.sh` deprecates on npm each absorbed `@haraka/*` name, pointing at the package that has it now.
+
+`@haraka/v3-test-fixtures`: a v3 plugin's suite installs it under the v3 name (or `haraka-test-fixtures`) as an npm
+alias. v4 uses the existing `@haraka/*` 2.x libraries (`@haraka/results`, `@haraka/notes`, `@haraka/net-utils`, …) and
+publishes none of their names. None of the new names is taken on npm.
 
 Overlaps with org repos:
 
 - `@haraka/mailauth` (native SPF, DKIM, DMARC, ARC, DKIM signing and ARC sealing) becomes the next major of
   `haraka-plugin-mailauth`. `haraka-plugin-spf` and `haraka-plugin-dkim` stay for v3.
-- `@haraka/rspamd` and `@haraka/clamav` stay v4 built-ins; `haraka-plugin-rspamd` and `haraka-plugin-clamd` serve v3.
+- The `rspamd` and `clamav` checks stay v4 built-ins; `haraka-plugin-rspamd` and `haraka-plugin-clamd` serve v3.
 - TLS and OCSP stapling stay in `haraka`'s core; `ocsp` stays a v3 library. `haraka-tls` is abandoned.
 
 ## Packaging
@@ -61,13 +74,13 @@ Overlaps with org repos:
 - Published as compiled JavaScript with `.d.ts` types; Node does not strip types inside `node_modules`.
 - ESM, Node ≥ 24.22, MIT, with dependencies limited to MIT-compatible licences (checked in CI).
 - Each workspace's `prepack`, `postpack` and `postpublish` run `tools/prepack.ts`. prepack builds `dist/` and writes the
-  published package.json: `exports`, `main`, `types` and `bin` in `dist/`, each `*` workspace dependency pinned to the
-  release version. The workspace package.json comes back after the pack (`npm publish`: after the publish), so the
-  workspace runs from `src/`. A package ships `dist/` and its runtime files (`files`); webmail and the admin UI also ship
-  their built apps in `ui-dist/`.
+  published package.json: `exports`, `imports`, `main`, `types` and `bin` in `dist/`, each `*` workspace dependency
+  and peer dependency pinned to the release version. The workspace package.json comes back after the pack (`npm publish`: after the publish), so the
+  workspace runs from `src/`. A package ships `dist/` and its runtime files (`files`); haraka-suite also ships its
+  built browser apps in `ui-dist/`.
 - Every workspace is published. Private, never published: the root workspace (the tools, benchmarks and conformance
   tests), `bench/v3` (the pinned v3 for benchmarks), `examples/*`, and the test fixture
-  `packages/kernel/legacy/test/v3`.
+  `packages/kernel/haraka/test/v3/v3`.
 
 ## Releasing
 

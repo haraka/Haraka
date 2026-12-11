@@ -2,11 +2,16 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { parseArgs } from 'node:util'
-import type { AccountId, LogLevel, QueueId } from '@haraka/core'
-import { createLogger, textSink } from '@haraka/core'
+import type { AccountId, LogLevel, QueueId } from 'haraka/core'
+import { createLogger, textSink } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import type { QueueItem, QueueStore } from '@haraka/queue'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
+import type { QueueItem, QueueStore } from 'haraka/queue'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
 import {
   anyOf,
   type Authenticator,
@@ -14,7 +19,7 @@ import {
   type JmapPrincipal,
   serveJmap,
   tokenAuthenticator,
-} from '@haraka/jmap'
+} from '#suite/jmap/index'
 import type { Writer } from '../../tools/lib/process.ts'
 
 export interface TestAccount {

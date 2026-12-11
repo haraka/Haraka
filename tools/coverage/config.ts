@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { workspaceDirs } from '../lib/workspaces.ts'
 
 export interface Thresholds {
   lines: number
@@ -52,4 +53,20 @@ export function sourceFiles(config: CoverageConfig, cwd = process.cwd()): string
     .globSync(config.include, { cwd })
     .filter((f) => !matchesAny(f, config.exclude))
     .sort()
+}
+
+/**
+ * The module directories of the workspace packages, relative to `root`: each `#name` a package.json `imports` maps to
+ * `./src/<dir>/index.ts`. A package that absorbed others keeps each one's coverage group this way.
+ */
+export function moduleDirs(root = '.'): string[] {
+  return workspaceDirs(root).flatMap((dir) => {
+    const { imports = {} } = JSON.parse(fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8')) as {
+      imports?: Record<string, unknown>
+    }
+    return Object.values(imports).flatMap((target) => {
+      const m = typeof target === 'string' ? /^\.\/(src\/[^*]+)\/index\.ts$/.exec(target) : null
+      return m ? [path.join(dir, m[1] as string)] : []
+    })
+  })
 }

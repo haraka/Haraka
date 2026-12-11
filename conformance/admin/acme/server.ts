@@ -1,7 +1,7 @@
 import { createHash, createPublicKey, type JsonWebKey, type KeyObject, randomBytes, verify } from 'node:crypto'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { OID } from '../../../packages/services/onboard/src/acme/index.ts'
+import { OID } from '../../../packages/kernel/suite/src/onboard/acme/index.ts'
 import { type TestCa, createTestCa } from './ca.ts'
 import { at, children, oidString, read } from './der-read.ts'
 

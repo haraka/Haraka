@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MilterConnection, milterPlugin, parseSocket } from '@haraka/external'
+import { MilterConnection, milterPlugin, parseSocket } from '#haraka/external/index'
 import { Client, memoryQueue, start } from '../../packages/kernel/haraka/test/support.ts'
 import { docker, runDetached } from '../lib/docker.ts'
 

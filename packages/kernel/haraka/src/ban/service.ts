@@ -1,0 +1,325 @@
+import diagnostics_channel from 'node:diagnostics_channel'
+import { HarakaError, type Cancellable, type Clock, type KeyValueStore, type Logger, createServiceRef } from '#core'
+import { type Address, banKey, type Cidr, cidrText, contains, isSingleKey, parseAddress, parseCidr } from './address.ts'
+import { systemClock } from './clock.ts'
+import { type BanConfig, banConfigDefaults } from './config.ts'
+
+export interface BanVerdict {
+  readonly banned: boolean
+  readonly until?: number
+  readonly reason?: string
+}
+
+/** `target` is an IPv4 address, an IPv6 /64, or a range banned with `ban()`. */
+export interface BanEntry {
+  readonly target: string
+  readonly until: number
+  readonly reason: string
+}
+
+export interface AuthAttempt {
+  readonly ip: string
+  readonly username: string
+  readonly protocol: string
+  readonly at: number
+}
+
+export interface AuthFailure extends AuthAttempt {
+  readonly reason: string
+}
+
+/**
+ * Satisfies `AuthThrottle` from haraka-suite/auth structurally (auth depends on ban, not the reverse). An empty or
+ * unparsable ip is never banned and is not counted; its account still is. Reads fail open: when the KV store is
+ * unreachable nothing is banned or locked, and a warning is logged.
+ */
+export interface BanService {
+  /** Listeners call this when a connection arrives. */
+  isBanned(ip: string, signal?: Cancellable): Promise<BanVerdict>
+  /** Blocked when the IP is banned or the account is locked; `retryAfterMs` is until the later one ends. */
+  check(
+    ip: string,
+    username: string,
+    signal?: Cancellable,
+  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number }>
+  /** Fire-and-forget: the promise never rejects (KV errors are logged), so callers need not await it. */
+  record(event: AuthFailure): Promise<void>
+  /** Clears the account's failure counter; the IP's stays. Never rejects. */
+  success(event: AuthAttempt): Promise<void>
+  /** A single address bans its ban unit (IPv6: its /64). Throws `BAN_TARGET` for a bad or allowlisted target. */
+  ban(ipOrCidr: string, durationMs: number, reason: string): Promise<BanEntry>
+  /** Lifts a ban and forgets the address's failures and offences. False when nothing was banned. */
+  unban(ipOrCidr: string): Promise<boolean>
+  /** Lifts an account lock and forgets its failures. False when the account was not locked. */
+  unlock(username: string): Promise<boolean>
+  /** Active bans, from a best-effort index. */
+  list(): Promise<BanEntry[]>
+}
+
+export const banServiceRef = createServiceRef<BanService>('ban.service')
+
+/** `node:diagnostics_channel` names and messages of the ban service (core `DiagnosticChannels` style). */
+export interface BanChannels {
+  /**
+   * `banned` (an address, its IPv6 /64, a range, or an account lock; `origin` says whether the failure count or an
+   * operator did it), `lifted` (unban, unlock), or `hit`: a connection or a login refused by an active ban.
+   */
+  'haraka:ban':
+    | { readonly event: 'banned'; readonly scope: 'ip' | 'range' | 'account'; readonly origin: 'auto' | 'manual' }
+    | { readonly event: 'lifted' | 'hit'; readonly scope: 'ip' | 'range' | 'account' }
+}
+
+const banChannel = diagnostics_channel.channel('haraka:ban')
+
+const publish = (message: BanChannels['haraka:ban']) => {
+  if (banChannel.hasSubscribers) banChannel.publish(message)
+}
+
+export interface BanServiceOptions {
+  readonly kv: KeyValueStore
+  readonly log: Logger
+  readonly clock?: Clock
+  /** Missing settings take `banConfigDefaults`. */
+  readonly config?: { readonly main?: Partial<BanConfig['main']> }
+}
+
+/** The index of single-key bans stops growing here; the bans themselves are unaffected. */
+const INDEX_LIMIT = 10_000
+
+const NOT_BANNED: BanVerdict = { banned: false }
+
+export function formatDuration(ms: number): string {
+  for (const [unit, size] of [
+    ['d', 86_400_000],
+    ['h', 3_600_000],
+    ['m', 60_000],
+    ['s', 1000],
+  ] as const) {
+    if (ms >= size && ms % size === 0) return `${ms / size}${unit}`
+  }
+  return `${ms}ms`
+}
+
+const readEntry = (raw: string | null): BanEntry | undefined =>
+  raw === null ? undefined : (JSON.parse(raw) as BanEntry)
+const readList = (raw: string | null): BanEntry[] => (raw === null ? [] : (JSON.parse(raw) as BanEntry[]))
+
+function parseAllowlist(list: readonly string[]): Cidr[] {
+  return list.map((text) => {
+    const cidr = parseCidr(text)
+    if (cidr === null) throw new HarakaError('BAN_CONFIG', `ban: allowlist entry ${JSON.stringify(text)} is not a CIDR`)
+    return cidr
+  })
+}
+
+/**
+ * Counts auth failures per IP (IPv6 per /64) and per account in a KeyValueStore, so every process sharing the store
+ * (Redis) sees one count. Reaching a threshold is detected by the INCR that returns exactly the threshold, so one
+ * process bans, once, even when several record failures at the same moment.
+ */
+export function createBanService(options: BanServiceOptions): BanService {
+  const { kv, log } = options
+  const clock = options.clock ?? systemClock
+  const cfg = { ...banConfigDefaults.main, ...options.config?.main }
+  const allowlist = parseAllowlist(cfg.allowlist)
+  const p = cfg.key_prefix
+  const keys = {
+    ipFailures: (key: string) => `${p}fail:ip:${key}`,
+    userFailures: (user: string) => `${p}fail:user:${user}`,
+    ban: (key: string) => `${p}ip:${key}`,
+    offences: (key: string) => `${p}offences:${key}`,
+    lock: (user: string) => `${p}lock:${user}`,
+    ranges: `${p}ranges`,
+    index: `${p}index`,
+  }
+  const allowed = (address: Address) => allowlist.some((cidr) => contains(cidr, address))
+  const ttl = (ms: number) => ms / 1000
+
+  /** Rewrites a JSON list key, dropping expired entries; the key lives as long as its longest entry. */
+  async function updateList(key: string, change: (entries: BanEntry[]) => BanEntry[]): Promise<void> {
+    const now = clock.now()
+    const entries = change(readList(await kv.get(key)).filter((e) => e.until > now))
+    if (entries.length === 0) {
+      await kv.delete(key)
+      return
+    }
+    await kv.set(key, JSON.stringify(entries), ttl(Math.max(...entries.map((e) => e.until)) - now))
+  }
+
+  async function banKeyUntil(key: string, until: number, reason: string): Promise<BanEntry> {
+    const entry = { target: key, until, reason }
+    await kv.set(keys.ban(key), JSON.stringify(entry), ttl(until - clock.now()))
+    await updateList(keys.index, (entries) => [...entries.filter((e) => e.target !== key), entry].slice(-INDEX_LIMIT))
+    return entry
+  }
+
+  async function autoBan(key: string, count: number, event: AuthFailure): Promise<void> {
+    const offence = Number((await kv.get(keys.offences(key))) ?? 0) + 1
+    await kv.set(keys.offences(key), String(offence), ttl(cfg.repeat_window))
+    const duration = Math.min(cfg.max_ban, cfg.ban_duration * 2 ** (offence - 1))
+    const reason = `${count} auth failures in ${formatDuration(cfg.ip_window)}, last ${event.protocol}: ${event.reason}`
+    const entry = await banKeyUntil(key, clock.now() + duration, reason)
+    await kv.delete(keys.ipFailures(key))
+    log.notice(`ban: banned ${key} for ${formatDuration(duration)} (offence ${offence}): ${reason}`, {
+      ip: key,
+      until: new Date(entry.until).toISOString(),
+    })
+    publish({ event: 'banned', scope: 'ip', origin: 'auto' })
+  }
+
+  async function lockAccount(user: string, count: number, event: AuthFailure): Promise<void> {
+    const until = clock.now() + cfg.account_lock
+    const reason = `${count} auth failures in ${formatDuration(cfg.account_window)}, last from ${event.ip || 'unknown'}`
+    await kv.set(keys.lock(user), JSON.stringify({ target: user, until, reason }), ttl(cfg.account_lock))
+    await kv.delete(keys.userFailures(user))
+    log.notice(`ban: locked account ${user} for ${formatDuration(cfg.account_lock)}: ${reason}`, {
+      account: user,
+      until: new Date(until).toISOString(),
+    })
+    publish({ event: 'banned', scope: 'account', origin: 'auto' })
+  }
+
+  /** Reads fail open; an abort is the caller's, so it propagates. */
+  async function failOpen<T>(what: string, signal: Cancellable, read: () => Promise<T>, fallback: T): Promise<T> {
+    try {
+      return await read()
+    } catch (err) {
+      if (signal?.aborted) throw err
+      log.warn(`ban: ${what} failed, allowing: ${(err as Error).message}`)
+      return fallback
+    }
+  }
+
+  async function settle(what: string, work: Promise<unknown>[]): Promise<void> {
+    for (const result of await Promise.allSettled(work)) {
+      if (result.status === 'rejected') log.warn(`ban: ${what} failed: ${(result.reason as Error).message}`)
+    }
+  }
+
+  async function isBanned(ip: string, signal?: Cancellable): Promise<BanVerdict> {
+    const address = parseAddress(ip)
+    if (!cfg.enabled || address === null || allowed(address)) return NOT_BANNED
+    const [single, ranges] = await failOpen(
+      `ban lookup for ${ip}`,
+      signal,
+      () => Promise.all([kv.get(keys.ban(banKey(address)), signal), kv.get(keys.ranges, signal)]),
+      [null, null],
+    )
+    const now = clock.now()
+    const hits = [readEntry(single), ...readList(ranges).filter((e) => contains(parseCidr(e.target) as Cidr, address))]
+    const active = hits.filter((e): e is BanEntry => e !== undefined && e.until > now)
+    if (active.length === 0) return NOT_BANNED
+    publish({ event: 'hit', scope: 'ip' })
+    const longest = active.reduce((a, b) => (b.until > a.until ? b : a))
+    return { banned: true, until: longest.until, reason: longest.reason }
+  }
+
+  async function lockedUntil(username: string, signal: Cancellable): Promise<number | undefined> {
+    const user = username.toLowerCase()
+    if (!cfg.enabled || user === '') return undefined
+    const raw = await failOpen(`lock lookup for ${user}`, signal, () => kv.get(keys.lock(user), signal), null)
+    const until = readEntry(raw)?.until
+    return until !== undefined && until > clock.now() ? until : undefined
+  }
+
+  return {
+    isBanned,
+
+    async check(ip, username, signal) {
+      const [verdict, locked] = await Promise.all([isBanned(ip, signal), lockedUntil(username, signal)])
+      const until = Math.max(verdict.until ?? 0, locked ?? 0)
+      if (until === 0) return { blocked: false }
+      if (verdict.banned === false) publish({ event: 'hit', scope: 'account' })
+      return { blocked: true, retryAfterMs: until - clock.now() }
+    },
+
+    async record(event) {
+      if (!cfg.enabled) return
+      const work: Promise<unknown>[] = []
+      const address = parseAddress(event.ip)
+      if (address !== null && !allowed(address)) {
+        const key = banKey(address)
+        work.push(
+          kv.incr(keys.ipFailures(key), 1, ttl(cfg.ip_window)).then((n) => {
+            if (n === cfg.ip_threshold) return autoBan(key, n, event)
+          }),
+        )
+      }
+      const user = event.username.toLowerCase()
+      if (user !== '') {
+        work.push(
+          kv.incr(keys.userFailures(user), 1, ttl(cfg.account_window)).then((n) => {
+            if (n === cfg.account_threshold) return lockAccount(user, n, event)
+          }),
+        )
+      }
+      await settle(`recording an auth failure from ${event.ip || 'unknown'} for ${user || 'no user'}`, work)
+    },
+
+    async success(event) {
+      const user = event.username.toLowerCase()
+      if (!cfg.enabled || user === '') return
+      await settle(`clearing failures of ${user}`, [kv.delete(keys.userFailures(user))])
+    },
+
+    async ban(ipOrCidr, durationMs, reason) {
+      const cidr = parseCidr(ipOrCidr)
+      if (cidr === null)
+        throw new HarakaError('BAN_TARGET', `ban: ${JSON.stringify(ipOrCidr)} is not an address or CIDR`)
+      if (isSingleKey(cidr) && allowed(cidr)) throw new HarakaError('BAN_TARGET', `ban: ${ipOrCidr} is allowlisted`)
+      const until = clock.now() + durationMs
+      if (isSingleKey(cidr)) {
+        const entry = await banKeyUntil(banKey(cidr), until, reason)
+        log.notice(`ban: banned ${entry.target} for ${formatDuration(durationMs)}: ${reason}`)
+        publish({ event: 'banned', scope: 'ip', origin: 'manual' })
+        return entry
+      }
+      const entry = { target: cidrText(cidr), until, reason }
+      await updateList(keys.ranges, (entries) => [...entries.filter((e) => e.target !== entry.target), entry])
+      log.notice(`ban: banned range ${entry.target} for ${formatDuration(durationMs)}: ${reason}`)
+      publish({ event: 'banned', scope: 'range', origin: 'manual' })
+      return entry
+    },
+
+    async unban(ipOrCidr) {
+      const cidr = parseCidr(ipOrCidr)
+      if (cidr === null) return false
+      let removed = false
+      const without = (target: string) => (entries: BanEntry[]) => {
+        const kept = entries.filter((e) => e.target !== target)
+        removed ||= kept.length < entries.length
+        return kept
+      }
+      if (isSingleKey(cidr)) {
+        const key = banKey(cidr)
+        removed = await kv.delete(keys.ban(key))
+        await Promise.all([kv.delete(keys.offences(key)), kv.delete(keys.ipFailures(key))])
+        await updateList(keys.index, without(key))
+      } else {
+        await updateList(keys.ranges, without(cidrText(cidr)))
+      }
+      if (removed) {
+        log.notice(`ban: unbanned ${ipOrCidr}`)
+        publish({ event: 'lifted', scope: isSingleKey(cidr) ? 'ip' : 'range' })
+      }
+      return removed
+    },
+
+    async unlock(username) {
+      const user = username.toLowerCase()
+      const removed = await kv.delete(keys.lock(user))
+      await kv.delete(keys.userFailures(user))
+      if (removed) {
+        log.notice(`ban: unlocked account ${JSON.stringify(user)}`)
+        publish({ event: 'lifted', scope: 'account' })
+      }
+      return removed
+    },
+
+    async list() {
+      const now = clock.now()
+      const [index, ranges] = await Promise.all([kv.get(keys.index), kv.get(keys.ranges)])
+      return [...readList(index), ...readList(ranges)].filter((e) => e.until > now)
+    },
+  }
+}

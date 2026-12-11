@@ -19,7 +19,7 @@ KumoMTA ran black box (its official image and docs.kumomta.com).
   and enforces its own limits: a token bucket of `rate` recipients per second (more get `421 4.7.28`), `connections`
   open connections (more get `421 4.7.0`), and a deferral share (`451 4.3.0` on a recipient's first attempt).
 - **Injection** ([bench/bulk/inject.ts](../bench/bulk/inject.ts)): each server's HTTP API, 1,000 recipients per
-  request, 8 requests at once: Haraka v4 `POST /api/v1/inject` (`@haraka/bulk-inject`, bearer token), KumoMTA
+  request, 8 requests at once: Haraka v4 `POST /api/v1/inject` (`haraka/bulk-inject`, bearer token), KumoMTA
   `POST /api/inject/v1` (trusted host). The same message for both: a Handlebars subject and a ~2 KB text body with the
   recipient's name; one message per recipient.
 - **Exactly once**: every campaign run checks that every recipient was queued and arrived exactly once (distinct
@@ -37,7 +37,7 @@ KumoMTA ran black box (its official image and docs.kumomta.com).
 
 | | Haraka v4 | KumoMTA 2026.09.29-b90d8bc1 |
 | --- | --- | --- |
-| durable spool | `queue.ini store = sqlite` (`@haraka/queue-sqlite`) or `postgres` (postgres:17 on the same box, `max_connections = 200`, `synchronous_commit` on), `fsync = true` | LocalDisk spool, `flush = true` (syncs before the inject response) |
+| durable spool | `queue.ini store = sqlite` (`haraka/queue-sqlite`) or `postgres` (postgres:17 on the same box, `max_connections = 200`, `synchronous_commit` on), `fsync = true` | LocalDisk spool, `flush = true` (syncs before the inject response) |
 | processes | `smtp.ini nodes = 2`, `4` or `16` (one per CPU) | default threads (one per core) + tsa-daemon |
 | per-site limits | `shaping.json`: `max_connections 20`, `max_message_rate 300/s` (shaped scenarios), `max_deliveries_per_connection 100`, a site per MX suffix | `shaping.toml` via `policy-extras.shaping`: `connection_limit 20`, `max_message_rate "300/s"`, `max_deliveries_per_connection 100`, one domain block per site, rolled up to its MX |
 | automation | `421 4.7.28` 3× in 1 min → `throttle` to 120/s, or `suspend`, for 30 s | the same rule: `SetConfig max_message_rate 120/s` or `Suspend`, `Threshold "3/min"`, 30 s (tsa-daemon) |
@@ -228,7 +228,7 @@ v4's headline rows are the final run's compiled build with 2 workers, its best w
   more workers spend more CPU waiting for its write lock. The default stays `smtp.ini nodes = 0`; the
   [sizing note](../packages/kernel/haraka/README.md) recommends 2 to 4 for bulk sending on SQLite. The Postgres queue
   (re-run, 16 workers) is the fastest row, 2,266 msg/s open, at 5–6 ms CPU per message with Postgres on the same box.
-- **Event export** (`@haraka/bulk-events`, every event type, 120,000 events per 60,000-recipient run): +5.4 % CPU per
+- **Event export** (`haraka/bulk-events`, every event type, 120,000 events per 60,000-recipient run): +5.4 % CPU per
   message to an NDJSON file and +5.8 % to an HTTPS webhook at 4 workers, with the same delivered rate; +9.7 % to the
   webhook at 16 workers. The re-run's +12–16 % predates the export CPU changes on main.
 

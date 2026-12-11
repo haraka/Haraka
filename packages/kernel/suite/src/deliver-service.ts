@@ -1,21 +1,15 @@
 import os from 'node:os'
 import path from 'node:path'
-import { directoryServiceRef } from '@haraka/auth'
+import { directoryServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
-import {
-  createDeliverService,
-  createLmtpHandler,
-  mailingListsRef,
-  sharedFolders,
-  startLocalDelivery,
-} from '@haraka/deliver'
-import { directDeliverRef, recipientCheckRef } from '@haraka/queue'
-import { imapSieveRef } from '@haraka/imap/imapsieve'
-import { DEFAULT_NAMESPACES } from '@haraka/imap/namespace'
-import { dsnReporterRef } from '@haraka/outbound'
+import { createDeliverService, createLmtpHandler, mailingListsRef, sharedFolders, startLocalDelivery } from '#deliver'
+import { directDeliverRef, recipientCheckRef } from 'haraka/queue'
+import { imapSieveRef } from '#imap/imapsieve'
+import { DEFAULT_NAMESPACES } from '#imap/namespace'
+import { dsnReporterRef } from 'haraka/outbound'
 import { sieveDeliverySeams } from '@haraka/sieve'
-import { queueStoreRef } from '@haraka/queue'
-import { sharingServiceRef, storeServiceRef } from '@haraka/store'
+import { queueStoreRef } from 'haraka/queue'
+import { sharingServiceRef, storeServiceRef } from '#store'
 import type { HarakaService, ServiceContext, TcpMount } from 'haraka'
 import { connectionSchema } from 'haraka/extension'
 import { arcForwardSeal } from './signing.ts'

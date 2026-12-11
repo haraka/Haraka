@@ -2,14 +2,24 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { BlobId } from '@haraka/core'
-import { type BlobStore, createMemoryBlobStore } from '@haraka/store'
-import { accountFile, createSqliteDriver, SCHEMA_VERSION } from '@haraka/store-sqlite'
+import type { BlobId } from 'haraka/core'
+import { type BlobStore, createMemoryBlobStore } from 'haraka-suite/store'
+import { accountFile, createSqliteDriver, SCHEMA_VERSION } from '#suite/store-sqlite/index'
 import { buildFixtureIndex } from './fixture-index.ts'
 import type { StoreHarness, StoreInstance } from './kit.ts'
 import { UPGRADE_DATASET } from './upgrade-kit.ts'
 
-const FROZEN = path.join(import.meta.dirname, '..', '..', 'packages', 'storage', 'store-sqlite', 'test', 'fixtures')
+const FROZEN = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'packages',
+  'kernel',
+  'suite',
+  'test',
+  'store-sqlite',
+  'fixtures',
+)
 
 function instance(dir: string, blobs: BlobStore, pageSize?: number): StoreInstance {
   const make = () => createSqliteDriver({ dir, ...(pageSize ? { pageSize } : {}) })

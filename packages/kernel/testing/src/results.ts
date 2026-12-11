@@ -1,4 +1,4 @@
-import type { Logger, ResultStore } from '@haraka/core'
+import type { Logger, ResultStore } from 'haraka/core'
 import HarakaResults, { type Plugin } from '@haraka/results'
 
 const nameOf = (p: Plugin) => (typeof p === 'string' ? p : p.name)

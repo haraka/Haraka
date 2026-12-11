@@ -1,9 +1,9 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
-import { createLogger, textSink, type AccountId, type LogLevel, type PrincipalId } from '@haraka/core'
+import { createLogger, textSink, type AccountId, type LogLevel, type PrincipalId } from 'haraka/core'
 import { schema } from '@haraka/config/schema'
-import { groupwareParser, recurrenceExpander, vcardCodec } from '@haraka/groupware'
+import { groupwareParser, recurrenceExpander, vcardCodec } from 'haraka-suite/groupware'
 import { messageIndexer } from '@haraka/message-index'
 import {
   createGroupwareService,
@@ -18,8 +18,8 @@ import {
   groupwareSharingDriver,
   type PrincipalResolver,
   type SharingPrincipal,
-} from '@haraka/store'
-import type { DirectoryBackend } from '@haraka/auth'
+} from 'haraka-suite/store'
+import type { DirectoryBackend } from 'haraka-suite/auth'
 import {
   createDavHandler,
   createScheduler,
@@ -27,7 +27,7 @@ import {
   type DavConfig,
   type DavPrincipal,
   wellKnownMounts,
-} from '@haraka/dav'
+} from '#suite/dav/index'
 
 export interface DavTestUser extends DavPrincipal {
   readonly password: string

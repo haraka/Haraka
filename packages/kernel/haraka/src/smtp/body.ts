@@ -1,5 +1,5 @@
-import type { BodyStreamOptions, Cancellable } from '@haraka/core'
-import { Spool } from '@haraka/core/spool'
+import type { BodyStreamOptions, Cancellable } from '#core'
+import { Spool } from '#core/spool'
 import { type MimeBody, type MimeTree, messageIndexer } from '@haraka/message-index'
 import { type HeaderChange, Headers } from './headers.ts'
 

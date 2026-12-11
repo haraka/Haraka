@@ -11,7 +11,7 @@ import {
   type PluginDefinition,
   type PolicyDefinition,
   type StandardSchemaV1,
-} from '@haraka/core'
+} from '#core'
 import type { HarakaHooks, HarakaNeeds } from './hooks.ts'
 
 /** A plugin's config schema: a bare config DSL shape, or any Standard Schema (zod, valibot, arktype). */

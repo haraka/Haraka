@@ -1,4 +1,4 @@
-import type { CredentialProbe } from '@haraka/core'
+import type { CredentialProbe } from '#core'
 
 /**
  * The password of a PLAIN (RFC 4616: `authzid NUL authcid NUL passwd`) or LOGIN (username, then password) exchange,

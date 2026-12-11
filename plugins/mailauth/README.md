@@ -29,7 +29,7 @@ service.
 - A private client IP (RFC 1918, loopback, link-local) gets no SPF check, as in v3: an internal host is in no SPF
   record. DMARC judges its mail on DKIM alone.
 - `junk` policy: rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the
-  transaction (`junkNote` of `@haraka/queue`); haraka-suite's `junk_classify` (`@haraka/deliver`) files each local copy
+  transaction (`junkNote` of `haraka/queue`); haraka-suite's `junk_classify` (`haraka-suite/deliver`) files each local copy
   in the Junk mailbox.
 
 ## Public API
@@ -68,7 +68,7 @@ Sieve `redirect`) are not known yet.
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `@haraka/queue`; `mailauth` (MIT).
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/smtp`, `haraka/queue`; `mailauth` (MIT).
 - Used by: `haraka` (built-in plugins).
 
 ## Tests
@@ -78,7 +78,7 @@ node --test 'plugins/mailauth/test/**/*.test.ts'
 node conformance/mailauth/blackbox.ts   # Rspamd, Redis and ClamAV containers (Docker)
 ```
 
-Test messages are signed with `@haraka/outbound`'s DKIM signer; DNS comes from fixtures, including SERVFAIL.
+Test messages are signed with `haraka/outbound`'s DKIM signer; DNS comes from fixtures, including SERVFAIL.
 `seal.test.ts` seals with the sealer and verifies each set with mailauth's `authenticate` (second hop, `cv=fail`,
 timeout, no key, Ed25519); `packages/kernel/haraka/test/arc-seal.test.ts` sends through the real server.
 

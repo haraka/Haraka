@@ -1,5 +1,5 @@
 import net from 'node:net'
-import { listenTcp } from '@haraka/wire'
+import { listenTcp } from 'haraka/wire'
 
 /**
  * A loopback port nothing listens on: bound by the OS, then released. Use it for "connection refused" cases; a fixed

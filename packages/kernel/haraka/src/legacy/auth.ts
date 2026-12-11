@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Logger, PrincipalId } from '@haraka/core'
+import type { Logger, PrincipalId } from '#core'
 import {
   type AuthPolicy,
   type AuthResult,
@@ -16,7 +16,7 @@ import {
   type SaslService,
   text,
   utf8,
-} from '@haraka/sasl'
+} from '#sasl'
 
 type Check = (connection: unknown, user: string, secret: string, cb: (valid: unknown) => void) => void
 

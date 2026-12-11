@@ -7,13 +7,13 @@ import { Readable } from 'node:stream'
 import { after, describe, it } from 'node:test'
 import v8 from 'node:v8'
 import vm from 'node:vm'
-import type { AccountId, JsonValue, QueueId } from '@haraka/core'
-import { createDeliverService, type RecipientOutcome } from '@haraka/deliver'
-import type { QueueItem } from '@haraka/queue'
-import { createMemoryBlobStore, uidRange } from '@haraka/store'
-import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
-import { counts, logger, makeItem, memoryStore, stored } from '../../../services/deliver/test/support/harness.ts'
-import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
+import type { AccountId, JsonValue, QueueId } from 'haraka/core'
+import { createDeliverService, type RecipientOutcome } from 'haraka-suite/deliver'
+import type { QueueItem } from 'haraka/queue'
+import { createMemoryBlobStore, uidRange } from 'haraka-suite/store'
+import { memoryDirectory } from '../../../kernel/suite/test/deliver/support/directory.ts'
+import { counts, logger, makeItem, memoryStore, stored } from '../../../kernel/suite/test/deliver/support/harness.ts'
+import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
 import {
   createQueueForward,
   createQueueSender,
@@ -22,7 +22,7 @@ import {
   JMAP_VACATION_ENTRY,
   metadataScriptStore,
 } from '../src/index.ts'
-import { srsLookup, srsReverse } from '@haraka/queue'
+import { srsLookup, srsReverse } from 'haraka/queue'
 
 const SRS = { secret: 'sekrit', domain: 'example.com' }
 

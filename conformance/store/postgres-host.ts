@@ -1,5 +1,5 @@
-import { createFsBlobStore } from '@haraka/blob-fs'
-import { createPostgresDriver } from '@haraka/store-postgres'
+import { createFsBlobStore } from 'haraka/blob-fs'
+import { createPostgresDriver } from '@haraka/postgres/store'
 import type { HostModule } from './crash-kit.ts'
 
 /** The crash kit's store-postgres host: `dataRef` is JSON `{ url, schema, blobDir }`. */

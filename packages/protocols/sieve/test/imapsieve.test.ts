@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type AccountId, createLogger } from '@haraka/core'
-import { type Flag, type MailboxInfo, uidSet } from '@haraka/store'
+import { type AccountId, createLogger } from 'haraka/core'
+import { type Flag, type MailboxInfo, uidSet } from 'haraka-suite/store'
 import {
   createImapSieveRunner,
   DEFAULT_IMAPSIEVE_LIMITS,
@@ -10,7 +10,7 @@ import {
   metadataScriptStore,
   type OutgoingMessage,
 } from '../src/index.ts'
-import { memoryStore } from '../../../services/deliver/test/support/harness.ts'
+import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -446,7 +446,7 @@ describe('RFC 6785 IMAP Sieve runner', () => {
     // A scoped store that denies expunge (simulating a sharee without `e` right)
     const noExpungeStore = Object.assign(Object.create(ownerStore), {
       expunge: async () => {
-        const { StoreError } = await import('@haraka/store')
+        const { StoreError } = await import('haraka-suite/store')
         throw new StoreError('STORE_NO_PERMISSION', 'needs e')
       },
     })

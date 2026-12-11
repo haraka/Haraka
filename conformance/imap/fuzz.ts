@@ -9,9 +9,9 @@ import type {
   ParseError,
   Parser,
   ParserState,
-} from '../../packages/protocols/imap/src/ast.ts'
-import { createFramer, defaultFramerLimits, type FramerEvent } from '../../packages/protocols/imap/src/framer.ts'
-import { createParser } from '../../packages/protocols/imap/src/parser/index.ts'
+} from '../../packages/kernel/suite/src/imap/ast.ts'
+import { createFramer, defaultFramerLimits, type FramerEvent } from '../../packages/kernel/suite/src/imap/framer.ts'
+import { createParser } from '../../packages/kernel/suite/src/imap/parser/index.ts'
 import { loadRfc } from '../../tools/imap-corpus/harvest.ts'
 import { prng } from '../../tools/imap-corpus/abnf.ts'
 import { commandGenerator, EXTENSION_RFCS, imapGrammar, mutate } from './generate.ts'

@@ -17,16 +17,23 @@ test:coverage, build.
 ## Repo layout
 
 One npm workspace. The root `package.json` `workspaces` (`packages/*/*`, `plugins/*`) is the list of package
-directories; the directories group packages and do not change their names.
+directories; the directories group packages and do not change their names. Every workspace is published.
 
-| Directory                 | Packages                                                                                                                                |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/kernel/`        | core, legacy, testing, haraka, suite (`haraka-suite`), bundle                                                                           |
-| `packages/protocols/`     | wire, smtp, imap, pop3, managesieve, sieve, jmap, dav, mcp                                                                              |
-| `packages/storage/`       | store, store-sqlite, store-postgres, blob-fs, blob-pack, blob-s3, search-fts5, search-postgres, notify, redis, groupware, message-index, queue, queue-sqlite, queue-postgres |
-| `packages/services/`      | sasl, auth, deliver, lists, outbound, shaping-cluster, autoconfig, onboard, webmail, admin-ui, retention, suppression                                    |
-| `packages/observability/` | otel (OpenTelemetry traces, opt-in through `config/services`)                                                                           |
-| `plugins/`                | mailauth, rspamd, clamav, ban, external, plugin-bundled                                                                                 |
+| Directory                 | Packages                                                                                                                         |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/kernel/`        | haraka, suite (`haraka-suite`), testing, v3-test-fixtures                                                                        |
+| `packages/protocols/`     | smtp, sieve                                                                                                                      |
+| `packages/storage/`       | message-index, postgres (every PostgreSQL and YugabyteDB driver)                                                                 |
+| `packages/observability/` | otel (OpenTelemetry traces, opt-in through `config/services`)                                                                    |
+| `plugins/`                | mailauth                                                                                                                         |
+
+`haraka` and `haraka-suite` hold their modules in directories: `src/<module>/` and `test/<module>/` (`core`, `queue`,
+`outbound`, … in haraka; `store`, `imap`, `webmail`, … in haraka-suite; each package README has a section per
+module), and the suite's browser apps in `ui/<app>/`, `e2e/<app>/` and the built `ui-dist/<app>/`. A package imports
+its own modules as `#<module>` (its package.json `imports`); another package imports a public subpath
+(`haraka/queue`, `haraka-suite/store`), which exists only where a published package needs it. The root tooling
+(`bench/`, `conformance/`, `test/`, `tools/`) reaches the other modules through the root package.json `imports`
+`#haraka/*` and `#suite/*`. Each module is its own coverage group.
 
 Root tooling: `tools/` (gates), `bench/`, `conformance/`, `test/`, `examples/`, `docs/`.
 
@@ -61,7 +68,7 @@ Globs cannot, so a new group directory must also be added to: the `test` script 
 ### Type stripping through workspace symlinks (verified)
 
 `node_modules/@haraka/core` is a symlink to `packages/kernel/core`. Node resolves the realpath, so the importer gets
-`packages/kernel/core/src/index.ts`, outside `node_modules`, and strips its types.
+`packages/kernel/haraka/src/core/index.ts`, outside `node_modules`, and strips its types.
 `test/workspace-resolution.test.ts` checks this for every package. With `--preserve-symlinks` the path stays under
 `node_modules` and Node refuses with `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`; the same test asserts that, so
 nobody turns that flag on.

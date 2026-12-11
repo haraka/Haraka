@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { test } from 'node:test'
-import type { Address, BounceCategory, Clock, QueueId, TraceId } from '@haraka/core'
+import type { Address, BounceCategory, Clock, QueueId, TraceId } from 'haraka/core'
 import type {
   AttemptEnd,
   Destination,
@@ -13,7 +13,7 @@ import type {
   QueueItem,
   QueueRecipient,
   QueueStore,
-} from '@haraka/queue'
+} from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import { spawnQueueHosts } from './processes.ts'
 

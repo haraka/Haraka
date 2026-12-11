@@ -246,7 +246,7 @@ describe('dkim_sign', () => {
 })
 
 describe('haraka quickstart', () => {
-  it("dispatches to @haraka/bundle through haraka-suite's commands", async () => {
+  it("dispatches to the quickstart bundle through haraka-suite's commands", async () => {
     let out = ''
     const code = await main(
       ['quickstart', '--help'],

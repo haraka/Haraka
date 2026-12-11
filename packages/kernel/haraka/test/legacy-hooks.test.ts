@@ -10,10 +10,10 @@ import {
   reject,
   serverContext,
   sessionContext,
-} from '@haraka/core'
-import { createConnection, createTransaction } from '@haraka/legacy'
-import { deliveryContext } from '@haraka/outbound'
-import type { DeliveryAttempt, DeliveryReport, MxHost, QueueItem } from '@haraka/queue'
+} from '#core'
+import { createConnection, createTransaction } from '#v3'
+import { deliveryContext } from '#outbound'
+import type { DeliveryAttempt, DeliveryReport, MxHost, QueueItem } from '#queue'
 import { createTestKernel } from '@haraka/testing'
 import * as constants from '@haraka/constants'
 import { createHookTable } from '../src/hook-table.ts'

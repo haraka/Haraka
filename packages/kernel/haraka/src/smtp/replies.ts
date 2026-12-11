@@ -1,4 +1,4 @@
-import type { Decision, Reply, ReplyText } from '@haraka/core'
+import type { Decision, Reply, ReplyText } from '#core'
 import { type LegacyVerdict, legacyReply, type ReplyEffect, type RespondHook } from '@haraka/smtp'
 import * as constants from '@haraka/constants'
 import { legacyVerdicts } from '../legacy/plugins.ts'

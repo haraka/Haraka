@@ -1,6 +1,6 @@
 import path from 'node:path'
-import type { AccountId, PrincipalId } from '@haraka/core'
-import { normalizeRights } from '@haraka/core'
+import type { AccountId, PrincipalId } from 'haraka/core'
+import { normalizeRights } from 'haraka/core'
 import { spawnServer } from '../lib/spawn.ts'
 import { ipcCaller } from '../store/crash-kit.ts'
 import { CAST } from './principals.ts'

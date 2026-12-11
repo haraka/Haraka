@@ -91,7 +91,9 @@ const readManifest = (file: string): Manifest => JSON.parse(fs.readFileSync(file
 /**
  * Packs every workspace package not marked private with `npm pack` into `tarballs`, from a copy of the workspace in
  * `stage`. The stage is inside the repository so the copy resolves the repository's node_modules: through a symlink to
- * it, tsc cannot name its types in the emitted declarations (TS2883).
+ * it, tsc cannot name its types in the emitted declarations (TS2883). The stage's own node_modules links each workspace
+ * package to its copy, so a package and one that imports it back (`haraka` and `@haraka/smtp`) build against one copy
+ * of each: branded types of two copies do not match.
  */
 async function packWorkspace(stage: string, tarballs: string): Promise<Map<string, Packed>> {
   fs.mkdirSync(tarballs)
@@ -101,6 +103,9 @@ async function packWorkspace(stage: string, tarballs: string): Promise<Map<strin
   for (const dir of dirs) {
     const built = ['dist', 'ui-dist'].map((d) => path.join(ROOT, dir, d))
     fs.cpSync(path.join(ROOT, dir), path.join(stage, dir), { recursive: true, filter: (src) => !built.includes(src) })
+    const link = path.join(stage, 'node_modules', readManifest(path.join(ROOT, dir, 'package.json')).name)
+    fs.mkdirSync(path.dirname(link), { recursive: true })
+    fs.symlinkSync(path.join(stage, dir), link)
   }
   const packed = new Map<string, Packed>()
   const published = dirs.filter((dir) => !readManifest(path.join(ROOT, dir, 'package.json')).private)
@@ -286,8 +291,11 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
         if (packed.has(dep) && spec !== manifest.version) problems.push(`${name}: ${dep}@${spec}`)
     }
     assert.deepEqual(problems, [])
-    for (const ui of ['@haraka/webmail', '@haraka/admin-ui'])
-      assert.ok(packed.get(ui)?.files.includes('ui-dist/index.html'), `${ui} ships its built app`)
+    for (const app of ['webmail', 'admin-ui'])
+      assert.ok(
+        packed.get('haraka-suite')?.files.includes(`ui-dist/${app}/index.html`),
+        `haraka-suite ships ${app} built`,
+      )
   })
 
   it('haraka alone: haraka -i writes an install that runs an npm v3 plugin from dist/; a suite command names haraka-suite', async () => {
@@ -349,6 +357,23 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     // npm links no bin of a dependency in a global install; haraka's own bin still finds the suite from inside it
     const nested = path.join(work, 'suite', 'lib', 'node_modules', 'haraka-suite', 'node_modules', 'haraka')
     assert.match((await sh(cwd, path.join(nested, 'dist', 'bin.js'), '--help')).out, /haraka quickstart/)
+  })
+
+  it('pg comes only with @haraka/postgres, which haraka finds beside it and which uses that haraka', async () => {
+    const lib = (prefix: string) => path.join(work, prefix, 'lib', 'node_modules')
+    const pg = (prefix: string) => fs.globSync('**/node_modules/pg/package.json', { cwd: lib(prefix) })
+    assert.deepEqual(pg('mta'), [])
+    assert.deepEqual(pg('suite'), [])
+    const driver = packed.get('@haraka/postgres')?.tarball as string
+    assert.equal((await global('pg', haraka, driver)).code, 0)
+    assert.notDeepEqual(pg('pg'), [])
+    const resolves = [
+      "import { createRequire } from 'node:module'",
+      `const haraka = createRequire(${JSON.stringify(path.join(lib('pg'), 'haraka', 'dist', 'index.js'))})`,
+      "const driver = createRequire(haraka.resolve('@haraka/postgres'))",
+      "console.log(driver.resolve('haraka/core') === haraka.resolve('haraka/core'))",
+    ].join('\n')
+    assert.equal((await sh(work, process.execPath, '--input-type=module', '-e', resolves)).out, 'true\n')
   })
 
   it('haraka and haraka-suite side by side, in either order: haraka runs the suite', async () => {

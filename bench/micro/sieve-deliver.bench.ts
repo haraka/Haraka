@@ -1,10 +1,15 @@
-import type { AccountId } from '@haraka/core'
-import { createDeliverService } from '@haraka/deliver'
+import type { AccountId } from 'haraka/core'
+import { createDeliverService } from 'haraka-suite/deliver'
 import { messageIndexer } from '@haraka/message-index'
 import { createSieveRunner, metadataScriptStore } from '@haraka/sieve'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '@haraka/store'
-import { memoryDirectory } from '../../packages/services/deliver/test/support/directory.ts'
-import { logger, makeItem } from '../../packages/services/deliver/test/support/harness.ts'
+import {
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from 'haraka-suite/store'
+import { memoryDirectory } from '../../packages/kernel/suite/test/deliver/support/directory.ts'
+import { logger, makeItem } from '../../packages/kernel/suite/test/deliver/support/harness.ts'
 import { bench, group, report } from './harness.ts'
 
 // A delivery through a Sieve script below and above deliver.ini max_in_memory (1 MiB); the store keeps

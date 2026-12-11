@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import type { AccountId, Address, Cancellable, DomainName, PrincipalId, QueueId, TraceId } from '@haraka/core'
-import type { ForwardRequest } from '@haraka/deliver'
-import { senderVerified } from '@haraka/queue'
-import type { Destination, QueueItem, QueueStore } from '@haraka/queue'
-import { type SrsOptions, srsForward } from '@haraka/queue'
+import type { AccountId, Address, Cancellable, DomainName, PrincipalId, QueueId, TraceId } from 'haraka/core'
+import type { ForwardRequest } from 'haraka-suite/deliver'
+import { senderVerified } from 'haraka/queue'
+import type { Destination, QueueItem, QueueStore } from 'haraka/queue'
+import { type SrsOptions, srsForward } from 'haraka/queue'
 import type { OutgoingMessage } from './vacation.ts'
 
 /** Marks a message a Sieve redirect sent on; the runner drops a redirect of a message already marked by the account. */

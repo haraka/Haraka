@@ -5,7 +5,7 @@ a counter ends in `_total`, a histogram in `_seconds` or `_bytes`. Names, labels
 `packages/kernel/haraka/test/metrics.test.ts` holds each exported line.
 
 Labels stay low-cardinality: no address, domain or user ever becomes a label (a destination is its provider group, a
-certificate its name). The registry subscribes to `node:diagnostics_channel` (`DiagnosticChannels` in `@haraka/core`
+certificate its name). The registry subscribes to `node:diagnostics_channel` (`DiagnosticChannels` in `haraka/core`
 and each package's own channel map); a channel nobody subscribes to costs nothing.
 
 With worker processes (`smtp.ini nodes`), each worker keeps its own registry; the supervisor sums counters, gauges and
@@ -59,7 +59,7 @@ consumer domain; `other`; `local` for the store): never a domain.
 | --- | --- | --- | --- |
 | `haraka_delivery_attempts_total` | counter | `step`, `result`, `provider` | Attempts by final outcome: `delivered`, `deferred`, `bounced`, `delayed` (outbound); `stored`, `forwarded`, `rejected`, `deferred`, `discarded` (local). |
 | `haraka_delivery_recipients_total` | counter | `step`, `result`, `provider` | Recipients by that outcome. |
-| `haraka_delivery_failures_total` | counter | `result` (`deferred`, `bounced`), `category`, `provider` | Outbound recipients not delivered, by bounce category (`@haraka/outbound` README). |
+| `haraka_delivery_failures_total` | counter | `result` (`deferred`, `bounced`), `category`, `provider` | Outbound recipients not delivered, by bounce category (`haraka/outbound` README). |
 | `haraka_delivery_active` | gauge | `step` | Attempts and deliveries in flight. |
 | `haraka_delivery_attempt_duration_seconds` | histogram | `step` | Time of one attempt (connection, TLS, the SMTP session). |
 | `haraka_delivery_latency_seconds` | histogram | `provider` | Queued to delivered: the item's age when a recipient was delivered, retries included. |
@@ -107,7 +107,7 @@ request per page.
 
 ## Retention
 
-`@haraka/retention`, with `retention.ini [main] enabled`. Counters only: each process counts what it did (runs in the
+`haraka-suite/retention`, with `retention.ini [main] enabled`. Counters only: each process counts what it did (runs in the
 scheduling process, held copies where the removal happened).
 
 | Metric | Type | Labels | Meaning |
@@ -122,7 +122,7 @@ scheduling process, held copies where the removal happened).
 
 ## Event export
 
-`@haraka/bulk-events`, with the `bulk-events` service and a sink in bulk-events.ini. Each process counts its own log.
+`haraka/bulk-events`, with the `bulk-events` service and a sink in bulk-events.ini. Each process counts its own log.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ scheduling process, held copies where the removal happened).
 
 ## Suppression
 
-`@haraka/suppression`: the `suppression` service and the `fbl` plugin.
+`haraka/suppression`: the `suppression` service and the `fbl` plugin.
 
 | Metric | Type | Labels | Meaning |
 | --- | --- | --- | --- |

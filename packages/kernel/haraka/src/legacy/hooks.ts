@@ -1,5 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 compat objects are untyped
-import { type Address, type Decision, discard, type RecordedDecision, reject, tempfail } from '@haraka/core'
+import { type Address, type Decision, discard, type RecordedDecision, reject, tempfail } from '#core'
 import {
   type AddressShape,
   bounceParams,
@@ -10,8 +10,8 @@ import {
   legacyDecision,
   mxHosts,
   toShape,
-} from '@haraka/legacy'
-import type { Destination, MxHost } from '@haraka/queue'
+} from '#v3'
+import type { Destination, MxHost } from '#queue'
 import * as constants from '@haraka/constants'
 
 const { cont, ok, deny, denysoft, delay, denydisconnect, denysoftdisconnect } = constants

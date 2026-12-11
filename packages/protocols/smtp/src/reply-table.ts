@@ -1,4 +1,4 @@
-import type { EnhancedStatus, Reply } from '@haraka/core'
+import type { EnhancedStatus, Reply } from 'haraka/core'
 
 /** v3 return-code names (haraka-constants). `STOP` is unused by v3; it is not a verdict. */
 export type LegacyVerdict =

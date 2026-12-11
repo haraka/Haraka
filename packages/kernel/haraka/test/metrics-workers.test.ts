@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from '#core'
 import { waitFor } from '@haraka/testing'
 import { mergeSnapshots, Registry, renderSnapshot } from '../src/metrics.ts'
 import {

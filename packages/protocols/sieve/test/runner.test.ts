@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
-import type { SieveAction, SieveInput } from '@haraka/deliver'
+import type { AccountId } from 'haraka/core'
+import type { SieveAction, SieveInput } from 'haraka-suite/deliver'
 import { messageIndexer } from '@haraka/message-index'
-import { logger, memoryStore } from '../../../services/deliver/test/support/harness.ts'
-import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
+import { logger, memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
+import { memoryQueue } from '../../../kernel/suite/test/deliver/support/memory-queue.ts'
 import {
   createQueueSender,
   createSieveRunner,
@@ -17,7 +17,7 @@ import {
   SieveMessage,
   vacationReply,
 } from '../src/index.ts'
-import { srsForward, srsLookup, srsReverse } from '@haraka/queue'
+import { srsForward, srsLookup, srsReverse } from 'haraka/queue'
 import { toAddress } from '../src/forward.ts'
 import { quotedPrintable, textEntity, vacationRefusal } from '../src/vacation.ts'
 

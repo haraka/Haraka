@@ -1,6 +1,6 @@
 import { Resolver } from 'node:dns/promises'
 import diagnostics_channel from 'node:diagnostics_channel'
-import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from '@haraka/core'
+import { type DnsAnswer, type DnsRecordMap, type DnsRecordType, type DnsResolver, HarakaError } from '#core'
 
 const TEMPORARY = new Set(['ETIMEOUT', 'ESERVFAIL', 'ECONNREFUSED', 'EREFUSED', 'ECANCELLED'])
 const NXDOMAIN = new Set(['ENOTFOUND'])

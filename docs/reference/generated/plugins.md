@@ -8,90 +8,48 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 
 | Plugin | Type | Scope | Hooks | Config | Description |
 | --- | --- | --- | --- | --- | --- |
-| [`dkim_sign`](../../../packages/services/outbound/README.md) | plugin | mta | `queue_outbound` | `dkim_sign.ini` | DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=` |
+| [`dkim_sign`](../../../packages/kernel/haraka/README.md#outbound-delivery-srcoutbound) | plugin | mta | `queue_outbound` | `dkim_sign.ini` | DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=` |
 | [`spf`](../../../plugins/mailauth/README.md) | check | mta | `mail` | `spf.ini` | SPF on MAIL FROM, or on HELO for the null sender |
 | [`dkim`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dkim.ini` | verifies every signature (RSA, Ed25519) |
 | [`arc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `arc.ini` | ARC chain verification of arriving mail |
 | [`dmarc`](../../../plugins/mailauth/README.md) | check | mta | `data_post` | `dmarc.ini` | RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through Organizational Domains) |
-| [`fbl`](../../../packages/services/suppression/README.md) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
+| [`fbl`](../../../packages/kernel/haraka/README.md#suppression-lists-srcsuppression) | plugin | mta | `rcpt`, `queue` | `suppression.ini` | takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types` |
 | [`auth_results`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
-| [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `@haraka/queue`) |
-| [`junk_classify`](../../../packages/services/deliver/README.md) | plugin | suite | `deliver_classify` |  | files a message `@haraka/queue`'s `junkNote` marks in the note's mailbox |
-| [`imip`](../../../packages/protocols/dav/README.md) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
-| [`rspamd_learn`](../../../packages/kernel/suite/README.md) | plugin | suite | `message_moved` | `rspamd.ini` | a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`@haraka/rspamd` `learn`) |
-| [`rspamd`](../../../plugins/rspamd/README.md) | check | mta | `data_post` | `rspamd.ini` | POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender, recipients, queue ID, authenticated user) |
-| [`clamav`](../../../plugins/clamav/README.md) | check | mta | `data_post` | `clamav.ini` | streams the received message (unedited) to clamd over TCP or a unix socket as INSTREAM chunks |
-| [`milter`](../../../plugins/external/README.md) | plugin | mta | `connect`, `helo`, `ehlo`, `mail`, `rcpt`, `data`, `data_post`, `reset_transaction`, `disconnect` | `external.ini` | the Sendmail milter protocol v6, as Postfix speaks it |
-| [`policy`](../../../plugins/external/README.md) | plugin | mta | `mail`, `rcpt`, `data`, `data_post` | `external.ini` | the Postfix policy delegation attribute protocol at MAIL, RCPT or DATA, over pooled connections, with the access(5) actions |
-| [`mtahooks`](../../../plugins/external/README.md) | plugin | mta | `connect`, `helo`, `ehlo`, `mail`, `rcpt`, `data_post` | `external.ini` | draft-degennaro-mta-hooks-02 at the inbound stages (connect, ehlo, mail, rcpt, data): discovery, registration and renewal, filters, property projection, JSON Patch responses validated against the granted paths, actions mapped to decisions, header, recipient and sender edits |
-| [`toobusy`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `connect` | `toobusy.maxlag` | refuses connections while event-loop lag is over the limit |
-| [`status`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `capabilities`, `unrecognized_command` |  | the v3 STATUS verb (QUEUE LIST/INSPECT/STATS/DISCARD/PUSH, POOL LIST) over the v4 queue, only when every PROXY/XCLIENT hop is local, rejecting traversal queue ids |
-| [`queue/smtp_forward`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `mail`, `rcpt`, `queue`, `queue_outbound`, `get_mx` | `smtp_forward.ini` | queues accepted mail for a downstream SMTP host, per-domain routes, also as `get_mx` routes |
-| [`queue/smtp_proxy`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `mail`, `rcpt_ok`, `data`, `queue`, `queue_outbound`, `rset`, `reset_transaction`, `quit`, `disconnect` | `smtp_proxy.ini` | relays the transaction to a downstream host |
-| [`queue/lmtp`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `queue`, `route` | `lmtp.ini` | queues mail for LMTP delivery over TCP (also with a v3 `queue.wants=lmtp`), including cross-domain aliases whose target domains have `lmtp.ini` sections |
-| [`auth/flat_file`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `mail` | `auth_flat_file.ini` | AUTH against a user/password list, with optional sender constraint |
-| [`auth/auth_proxy`](../../../plugins/plugin-bundled/README.md) | plugin | mta |  | `auth_proxy.ini` | AUTH by trying the credentials on a downstream SMTP server |
-| [`auth/auth_bridge`](../../../plugins/plugin-bundled/README.md) | plugin | mta |  | `smtp_bridge.ini` | AUTH through the downstream host of `smtp_bridge` |
-| [`auth/auth_vpopmaild`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `mail` | `auth_vpopmaild.ini` | AUTH against vpopmaild |
-| [`prevent_credential_leaks`](../../../plugins/plugin-bundled/README.md) | plugin | mta | `data_post` |  | rejects mail that contains the session's own AUTH credentials |
-| [`tls`](../../../plugins/plugin-bundled/README.md) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
-| [`xclient`](../../../plugins/plugin-bundled/README.md) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
-| [`reseed_rng`](../../../plugins/plugin-bundled/README.md) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
-| [`profile`](../../../plugins/plugin-bundled/README.md) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
+| [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
+| [`junk_classify`](../../../packages/kernel/suite/README.md#local-delivery-srcdeliver) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
+| [`imip`](../../../packages/kernel/suite/README.md#caldav-and-carddav-srcdav) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
+| [`rspamd_learn`](../../../packages/kernel/suite/README.md) | plugin | suite | `message_moved` | `rspamd.ini` | a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`haraka/rspamd` `learn`) |
+| [`rspamd`](../../../packages/kernel/haraka/README.md#rspamd-srcrspamd) | check | mta | `data_post` | `rspamd.ini` | POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender, recipients, queue ID, authenticated user) |
+| [`clamav`](../../../packages/kernel/haraka/README.md#clamav-srcclamav) | check | mta | `data_post` | `clamav.ini` | streams the received message (unedited) to clamd over TCP or a unix socket as INSTREAM chunks |
+| [`milter`](../../../packages/kernel/haraka/README.md#out-of-process-plugins-milter-policy-mta-hooks-srcexternal) | plugin | mta | `connect`, `helo`, `ehlo`, `mail`, `rcpt`, `data`, `data_post`, `reset_transaction`, `disconnect` | `external.ini` | the Sendmail milter protocol v6, as Postfix speaks it |
+| [`policy`](../../../packages/kernel/haraka/README.md#out-of-process-plugins-milter-policy-mta-hooks-srcexternal) | plugin | mta | `mail`, `rcpt`, `data`, `data_post` | `external.ini` | the Postfix policy delegation attribute protocol at MAIL, RCPT or DATA, over pooled connections, with the access(5) actions |
+| [`mtahooks`](../../../packages/kernel/haraka/README.md#out-of-process-plugins-milter-policy-mta-hooks-srcexternal) | plugin | mta | `connect`, `helo`, `ehlo`, `mail`, `rcpt`, `data_post` | `external.ini` | draft-degennaro-mta-hooks-02 at the inbound stages (connect, ehlo, mail, rcpt, data): discovery, registration and renewal, filters, property projection, JSON Patch responses validated against the granted paths, actions mapped to decisions, header, recipient and sender edits |
+| [`toobusy`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `connect` | `toobusy.maxlag` | refuses connections while event-loop lag is over the limit |
+| [`status`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `capabilities`, `unrecognized_command` |  | the v3 STATUS verb (QUEUE LIST/INSPECT/STATS/DISCARD/PUSH, POOL LIST) over the v4 queue, only when every PROXY/XCLIENT hop is local, rejecting traversal queue ids |
+| [`queue/smtp_forward`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `mail`, `rcpt`, `queue`, `queue_outbound`, `get_mx` | `smtp_forward.ini` | queues accepted mail for a downstream SMTP host, per-domain routes, also as `get_mx` routes |
+| [`queue/smtp_proxy`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `mail`, `rcpt_ok`, `data`, `queue`, `queue_outbound`, `rset`, `reset_transaction`, `quit`, `disconnect` | `smtp_proxy.ini` | relays the transaction to a downstream host |
+| [`queue/lmtp`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `queue`, `route` | `lmtp.ini` | queues mail for LMTP delivery over TCP (also with a v3 `queue.wants=lmtp`), including cross-domain aliases whose target domains have `lmtp.ini` sections |
+| [`auth/flat_file`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `mail` | `auth_flat_file.ini` | AUTH against a user/password list, with optional sender constraint |
+| [`auth/auth_proxy`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta |  | `auth_proxy.ini` | AUTH by trying the credentials on a downstream SMTP server |
+| [`auth/auth_bridge`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta |  | `smtp_bridge.ini` | AUTH through the downstream host of `smtp_bridge` |
+| [`auth/auth_vpopmaild`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `mail` | `auth_vpopmaild.ini` | AUTH against vpopmaild |
+| [`prevent_credential_leaks`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta | `data_post` |  | rejects mail that contains the session's own AUTH credentials |
+| [`tls`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
+| [`xclient`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
+| [`reseed_rng`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
+| [`profile`](../../../packages/kernel/haraka/README.md#bundled-v3-plugins-ported-srcplugin-bundled) | plugin | mta |  |  | log where the feature lives now in v4 and do nothing else |
 
 ## Packages
 
 | Package | Scope | Description |
 | --- | --- | --- |
-| [`@haraka/bundle`](../../../packages/kernel/bundle/README.md) | suite | haraka quickstart, the Dockerfile and the Compose example |
-| [`@haraka/core`](../../../packages/kernel/core/README.md) | mta | Hook kernel, plugin and check definitions, decisions, policy, scopes, session and transaction context |
 | [`haraka`](../../../packages/kernel/haraka/README.md) | mta | CLI daemon and createServer() library entry |
-| [`@haraka/legacy`](../../../packages/kernel/legacy/README.md) | mta | Runs Haraka v3 plugins: legacy hook runner and compat Connection/Transaction |
 | [`haraka-suite`](../../../packages/kernel/suite/README.md) | suite | Haraka with the mailbox suite: store, local delivery, Sieve, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail, admin UI |
 | [`@haraka/testing`](../../../packages/kernel/testing/README.md) | library | Test kit built on the real core |
 | [`@haraka/v3-test-fixtures`](../../../packages/kernel/v3-test-fixtures/README.md) | library | The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites |
 | [`@haraka/otel`](../../../packages/observability/otel/README.md) | suite | OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP |
-| [`@haraka/dav`](../../../packages/protocols/dav/README.md) | suite | CalDAV and CardDAV: WebDAV over the groupware store, mounted at /dav/ on the shared HTTP listener |
-| [`@haraka/imap`](../../../packages/protocols/imap/README.md) | suite | Sans-IO IMAP engine: framer, parser, encoder, session |
-| [`@haraka/jmap`](../../../packages/protocols/jmap/README.md) | suite | JMAP server: core, mail, submission, push, blobs, quotas (RFC 8620, 8621, 8887, 9404, 9425) |
-| [`@haraka/managesieve`](../../../packages/protocols/managesieve/README.md) | suite | ManageSieve server (RFC 5804): sans-IO engine, session and service |
-| [`@haraka/mcp`](../../../packages/protocols/mcp/README.md) | suite | Model Context Protocol server: mail, calendar, contacts and filter tools over JMAP; operator tools over the admin API |
-| [`@haraka/pop3`](../../../packages/protocols/pop3/README.md) | suite | POP3 server: sans-IO engine, session and service |
 | [`@haraka/sieve`](../../../packages/protocols/sieve/README.md) | suite | Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage |
 | [`@haraka/smtp`](../../../packages/protocols/smtp/README.md) | mta | Sans-IO SMTP/LMTP engine (server and client) |
-| [`@haraka/wire`](../../../packages/protocols/wire/README.md) | mta | Binds sans-IO protocol engines to sockets: TLS, PROXY, backpressure, timeouts, log context |
-| [`@haraka/admin-ui`](../../../packages/services/admin-ui/README.md) | suite | Operator, tenant admin and self-service web UI over the admin API |
-| [`@haraka/auth`](../../../packages/services/auth/README.md) | suite | SASL service, directory (SQLite, Postgres, LDAP), web sessions and admin routes |
-| [`@haraka/autoconfig`](../../../packages/services/autoconfig/README.md) | suite | Mail client autoconfiguration: Mozilla autoconfig, Autodiscover, Apple mobileconfig, MTA-STS policy |
-| [`@haraka/deliver`](../../../packages/services/deliver/README.md) | suite | Local delivery step: resolve, sieve, classify, store |
-| [`@haraka/lists`](../../../packages/services/lists/README.md) | suite | Mailing lists: posts, moderation, subscriptions, bounces, RFC 2369/2919/8058 headers, DMARC-safe From |
-| [`@haraka/onboard`](../../../packages/services/onboard/README.md) | suite | DNS records, the DNS doctor, DKIM keys and ACME certificates for a mail domain |
-| [`@haraka/outbound`](../../../packages/services/outbound/README.md) | mta | Outbound delivery: MX, pools, retries, DSNs, TLS policy with MTA-STS, DKIM signing |
-| [`@haraka/retention`](../../../packages/services/retention/README.md) | suite | Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store |
-| [`@haraka/sasl`](../../../packages/services/sasl/README.md) | mta | SASL mechanisms, the Authenticator, password hashing and the directory interface |
-| [`@haraka/shaping-cluster`](../../../packages/services/shaping-cluster/README.md) | mta | Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey |
-| [`@haraka/suppression`](../../../packages/services/suppression/README.md) | mta | Per-tenant suppression lists: hard bounces, ARF feedback-loop complaints, RFC 8058 one-click unsubscribes |
-| [`@haraka/webmail`](../../../packages/services/webmail/README.md) | suite | JMAP webmail single-page app and the service that serves it |
-| [`@haraka/blob-fs`](../../../packages/storage/blob-fs/README.md) | mta | BlobStore driver: content-addressed files in sharded directories |
-| [`@haraka/blob-pack`](../../../packages/storage/blob-pack/README.md) | suite | BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite |
-| [`@haraka/blob-s3`](../../../packages/storage/blob-s3/README.md) | mta | BlobStore driver: S3-compatible object storage over fetch with a built-in SigV4 signer |
-| [`@haraka/groupware`](../../../packages/storage/groupware/README.md) | suite | Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |
-| [`@haraka/notify`](../../../packages/storage/notify/README.md) | suite | Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub |
-| [`@haraka/queue-postgres`](../../../packages/storage/queue-postgres/README.md) | mta | QueueStore on PostgreSQL or YugabyteDB: queue entries in tables, bodies in a blob store |
-| [`@haraka/queue-sqlite`](../../../packages/storage/queue-sqlite/README.md) | mta | QueueStore on node:sqlite: queue entries in one WAL file, bodies in a blob store |
-| [`@haraka/queue`](../../../packages/storage/queue/README.md) | mta | Queue store interface and the filesystem store |
-| [`@haraka/redis`](../../../packages/storage/redis/README.md) | mta | A small Redis and Valkey client: RESP2, commands with replies |
-| [`@haraka/search-fts5`](../../../packages/storage/search-fts5/README.md) | suite | SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process |
-| [`@haraka/search-postgres`](../../../packages/storage/search-postgres/README.md) | suite | SearchIndex on PostgreSQL: pg_trgm substring candidates, tsvector or pg_textsearch BM25 ranking |
-| [`@haraka/store-postgres`](../../../packages/storage/store-postgres/README.md) | suite | PostgreSQL mail store driver and LISTEN/NOTIFY notifier for @haraka/store |
-| [`@haraka/store-sqlite`](../../../packages/storage/store-sqlite/README.md) | suite | MailStoreDriver on node:sqlite: one file per account, store processes, group commit |
-| [`@haraka/store`](../../../packages/storage/store/README.md) | suite | AccountStore and the four driver interfaces: mail store, blob store, search index, notifier |
-| [`@haraka/ban`](../../../plugins/ban/README.md) | mta | Auto-ban on auth failures per IP (/64 for IPv6) and per account, shared through a key-value store |
-| [`@haraka/bulk-events`](../../../plugins/bulk-events/README.md) | suite | Delivery event export: a local durable WAL shipped to webhook, S3 and NDJSON file sinks |
-| [`@haraka/bulk-inject`](../../../plugins/bulk-inject/README.md) | suite | Bulk HTTP injection: POST /api/v1/inject with Handlebars-compatible templates, per-recipient fan-out, idempotency and RFC 8058 unsubscribe headers |
-| [`@haraka/clamav`](../../../plugins/clamav/README.md) | mta | ClamAV over clamd INSTREAM as a check |
-| [`@haraka/external`](../../../plugins/external/README.md) | mta | Out-of-process plugins: milter client, MTA Hooks client, Postfix policy delegation client |
+| [`@haraka/postgres`](../../../packages/storage/postgres/README.md) | library | PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory |
 | [`@haraka/mailauth`](../../../plugins/mailauth/README.md) | mta | Native SPF, DKIM, ARC and DMARC (RFC 9989) checks, Authentication-Results and Junk filing |
-| [`@haraka/plugin-bundled`](../../../plugins/plugin-bundled/README.md) | mta | Native ports of the plugins bundled with Haraka v3, under their v3 names and config files |
-| [`@haraka/rspamd`](../../../plugins/rspamd/README.md) | mta | Rspamd over its HTTP API as a check, and spam training from Junk moves |

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { EsmtpParams, ListenerName, Logger, Reply, TlsCredentials } from '@haraka/core'
+import type { EsmtpParams, ListenerName, Logger, Reply, TlsCredentials } from 'haraka/core'
 import {
   advertise,
   auth,
@@ -19,7 +19,7 @@ import {
   smtpUtf8,
   starttls,
 } from '@haraka/smtp'
-import { createWireDriver, type DriverConnection } from '@haraka/wire'
+import { createWireDriver, type DriverConnection } from 'haraka/wire'
 import { textLogger } from '../smtp/log.ts'
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures')

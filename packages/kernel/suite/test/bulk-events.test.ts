@@ -11,11 +11,11 @@ import {
   ServiceRegistry,
   type TraceId,
   textSink,
-} from '@haraka/core'
-import { createFsQueueStore } from '@haraka/queue'
+} from 'haraka/core'
+import { createFsQueueStore } from 'haraka/queue'
 import { waitFor } from '@haraka/testing'
 import type { ServiceContext } from 'haraka'
-import { EventWal } from '@haraka/bulk-events'
+import { EventWal } from 'haraka/bulk-events'
 import { suite } from '../src/index.ts'
 import { bulkEventsService } from '../src/bulk-events-service.ts'
 import { Registry } from '../../haraka/src/metrics.ts'

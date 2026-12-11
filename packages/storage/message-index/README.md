@@ -43,9 +43,9 @@ RFC leaves it open, output matches Dovecot 2.4 (black-box).
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`.
+- Depends on: `haraka/core`.
 - Used by: `haraka`, `store`, `store-sqlite`, `imap`, `jmap`, `deliver`, `sieve`, `plugin-bundled`; the search
-  drivers take its `IndexedText` through `@haraka/store`.
+  drivers take its `IndexedText` through `haraka-suite/store`.
 
 ## Tests
 

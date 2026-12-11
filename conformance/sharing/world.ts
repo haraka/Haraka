@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AccountId } from '@haraka/core'
-import type { GroupwareDriver } from '@haraka/store'
+import type { AccountId } from 'haraka/core'
+import type { GroupwareDriver } from 'haraka-suite/store'
 import {
   type Actor,
   type BlobStore,
@@ -24,8 +24,8 @@ import {
   type SharingService,
   type StoreGroupwareService,
   type StoreService,
-} from '@haraka/store'
-import { createSqliteDriver, createSqliteShareIndex } from '@haraka/store-sqlite'
+} from 'haraka-suite/store'
+import { createSqliteDriver, createSqliteShareIndex } from '#suite/store-sqlite/index'
 import { fixtureIndexer } from '../store/fixture-index.ts'
 import { CAST, fixtureResolver } from './principals.ts'
 

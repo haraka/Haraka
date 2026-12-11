@@ -1,4 +1,4 @@
-import type { Cancellable, CertStore, TlsCredentials } from '@haraka/core'
+import type { Cancellable, CertStore, TlsCredentials } from '#core'
 
 /**
  * The certificate source every TLS listener uses: stores registered through `certStoresExtensionPoint` (plugins) or

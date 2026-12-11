@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
 import { createConfigLoader, schema } from '@haraka/config/schema'
-import { createLogger, definePluginFor, type KernelPlugin, type PluginName } from '@haraka/core'
+import { createLogger, definePluginFor, type KernelPlugin, type PluginName } from '#core'
 import { tmpDir, writeTree } from '../../../../test/support/tmp.ts'
 import { followConfig, pluginConfig } from '../src/plugin-config.ts'
 

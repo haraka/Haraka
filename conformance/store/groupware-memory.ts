@@ -1,4 +1,4 @@
-import { createMemoryGroupwareDriver } from '@haraka/store'
+import { createMemoryGroupwareDriver } from 'haraka-suite/store'
 import type { GroupwareHarness } from './groupware-kit.ts'
 
 /** The reference harness: the in-memory groupware driver. */

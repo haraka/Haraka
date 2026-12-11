@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
-import { type SuppressionList, suppressionListRef } from '@haraka/core'
+import { type SuppressionList, suppressionListRef } from '#core'
 import { definePlugin } from 'haraka'
 import { memoryQueue, noPtr, type Started, start } from './support.ts'
 

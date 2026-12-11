@@ -1,16 +1,26 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { BlobId } from '@haraka/core'
-import { type BlobStore, createMemoryBlobStore } from '@haraka/store'
-import { createPostgresDriver, SCHEMA_VERSION } from '@haraka/store-postgres'
+import type { BlobId } from 'haraka/core'
+import { type BlobStore, createMemoryBlobStore } from 'haraka-suite/store'
+import { createPostgresDriver, SCHEMA_VERSION } from '@haraka/postgres/store'
 import pg from 'pg'
 import { docker, runDetached } from '../lib/docker.ts'
 import { buildFixtureIndex } from './fixture-index.ts'
 import type { StoreHarness, StoreInstance } from './kit.ts'
 import { UPGRADE_DATASET } from './upgrade-kit.ts'
 
-const FROZEN = path.join(import.meta.dirname, '..', '..', 'packages', 'storage', 'store-postgres', 'test', 'fixtures')
+const FROZEN = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'packages',
+  'storage',
+  'postgres',
+  'test',
+  'store',
+  'fixtures',
+)
 
 export interface PostgresServer {
   readonly url: string
@@ -77,6 +87,19 @@ export function lazyPostgres(): { url(): Promise<string>; stop(): Promise<void> 
 }
 
 export const freshSchema = () => `t_${randomBytes(6).toString('hex')}`
+
+/** Ends every other client connection to the server at `url`, as a restart or an administrator would. */
+export async function terminateClients(url: string): Promise<void> {
+  const client = new pg.Client({ connectionString: url })
+  await client.connect()
+  try {
+    await client.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE backend_type = 'client backend' AND pid <> pg_backend_pid()`,
+    )
+  } finally {
+    await client.end()
+  }
+}
 
 export async function dropSchema(url: string, schema: string): Promise<void> {
   const client = new pg.Client({ connectionString: url })

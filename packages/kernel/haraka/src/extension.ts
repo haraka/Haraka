@@ -1,5 +1,5 @@
 import type { ConfigLoader } from '@haraka/config/schema'
-import type { AnyPluginDefinition, HookInfo, Logger, ServiceRegistry } from '@haraka/core'
+import type { AnyPluginDefinition, HookInfo, Logger, ServiceRegistry } from '#core'
 import type { CliIo } from './cli.ts'
 import type { ServiceFactory } from './service.ts'
 

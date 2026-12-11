@@ -2,16 +2,16 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import type { AccountId, MailboxId } from '@haraka/core'
-import { createFsBlobStore } from '@haraka/blob-fs'
+import type { AccountId, MailboxId } from 'haraka/core'
+import { createFsBlobStore } from 'haraka/blob-fs'
 import {
   type AccountDriver,
   type BlobStore,
   createMemoryBlobStore,
   type MailStoreDriver,
   type NewMessage,
-} from '@haraka/store'
-import { createSqliteDriver, type StoreProcesses, startStoreProcesses } from '@haraka/store-sqlite'
+} from 'haraka-suite/store'
+import { createSqliteDriver, type StoreProcesses, startStoreProcesses } from '#suite/store-sqlite/index'
 import { buildFixtureIndex } from './fixture-index.ts'
 import { message, service } from './kit.ts'
 

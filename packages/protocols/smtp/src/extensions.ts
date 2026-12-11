@@ -1,4 +1,4 @@
-import type { Session } from '@haraka/core'
+import type { Session } from 'haraka/core'
 import type { SmtpCommand } from './commands.ts'
 
 export type ExtensionName =

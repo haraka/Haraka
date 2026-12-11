@@ -1,0 +1,110 @@
+import { createContext } from 'preact'
+import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { describeError } from '../../src/admin-ui/format.ts'
+import type { DomainStatus } from '../../src/admin-ui/dns-status.ts'
+import type { Access } from '../../src/admin-ui/nav.ts'
+import type { AdminSession } from '../../src/admin-ui/session.ts'
+import type { Store } from '../../src/admin-ui/store.ts'
+
+/** Re-renders when the selected slice changes (by `Object.is`). */
+export function useStore<S extends object, T>(store: Store<S>, select: (s: S) => T): T {
+  const [, force] = useState(0)
+  const selectRef = useRef(select)
+  selectRef.current = select
+  const value = select(store.get())
+  const valueRef = useRef(value)
+  valueRef.current = value
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        if (!Object.is(selectRef.current(store.get()), valueRef.current)) force((n) => n + 1)
+      }),
+    [store],
+  )
+  return value
+}
+
+export interface AppContext {
+  readonly session: AdminSession
+  readonly access: Access
+  readonly now: () => number
+  navigate(hash: string): void
+  /** A short confirmation in the status region. */
+  notify(message: string): void
+  /** The latest DNS check of every domain the user may see; null until loaded, or for plain users. */
+  readonly dns: readonly DomainStatus[] | null
+  /** Reads the DNS status again (after a check or a publish). */
+  reloadDns(): void
+}
+
+export const Ctx = createContext<AppContext | null>(null)
+
+export function useApp(): AppContext {
+  const ctx = useContext(Ctx)
+  if (ctx === null) throw new Error('no app context')
+  return ctx
+}
+
+export interface Loaded<T> {
+  readonly data: T | undefined
+  readonly error: string | null
+  readonly loading: boolean
+  reload(): void
+}
+
+/** Runs `load` on mount and whenever `deps` change; `reload()` runs it again. Late answers of older runs are dropped. */
+export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]): Loaded<T> {
+  const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>({
+    data: undefined,
+    error: null,
+    loading: true,
+  })
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    let live = true
+    setState((s) => ({ ...s, loading: true }))
+    load().then(
+      (data) => live && setState({ data, error: null, loading: false }),
+      (err: unknown) => live && setState((s) => ({ data: s.data, error: describeError(err), loading: false })),
+    )
+    return () => {
+      live = false
+    }
+  }, [...deps, tick])
+  const reload = useCallback(() => setTick((n) => n + 1), [])
+  return { ...state, reload }
+}
+
+/** An action with a busy flag and an error message; `run` resolves true when it succeeded. */
+export function useAction(): {
+  busy: boolean
+  error: string | null
+  run: (work: () => Promise<unknown>) => Promise<boolean>
+  clear: () => void
+} {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = useCallback(async (work: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await work()
+      return true
+    } catch (err) {
+      setError(describeError(err))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [])
+  return { busy, error, run, clear: () => setError(null) }
+}
+
+/** A form's named fields as strings. */
+export function formValues(e: Event): Record<string, string> {
+  e.preventDefault()
+  const form = e.currentTarget as HTMLFormElement
+  const out: Record<string, string> = {}
+  for (const [k, v] of new FormData(form)) out[k] = typeof v === 'string' ? v : ''
+  return out
+}

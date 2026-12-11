@@ -1,17 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import {
-  directoryServiceRef,
-  openPostgresDb,
-  openSqliteDb,
-  type SqlDb,
-  SqlKeyValueStore,
-  webAuthServiceRef,
-} from '@haraka/auth'
+import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore, webAuthServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
-import { clockServiceRef, dnsServiceRef, type TraceId } from '@haraka/core'
-import { mailingListsRef } from '@haraka/deliver'
+import { clockServiceRef, dnsServiceRef, importOptional, type TraceId } from 'haraka/core'
+import { mailingListsRef } from '#deliver'
 import {
   createListEngine,
   createRequestLimiter,
@@ -22,11 +15,11 @@ import {
   listsAdminHandler,
   listsPublicHandler,
   migrateLists,
-} from '@haraka/lists'
+} from '#lists'
 import { dmarcPolicy } from '@haraka/mailauth'
-import { signMessage } from '@haraka/outbound'
-import { type Destination, type QueueItem, queueStoreRef } from '@haraka/queue'
-import { sharingServiceRef, storeServiceRef } from '@haraka/store'
+import { signMessage } from 'haraka/outbound'
+import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
+import { sharingServiceRef, storeServiceRef } from '#store'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { arcForwardSeal, dkimKeys } from './signing.ts'
 
@@ -74,7 +67,7 @@ const toAddress = (raw: string) => {
 }
 
 /**
- * The `lists` service: mailing lists on list principals of the directory (`@haraka/lists`). It gives the delivery step
+ * The `lists` service: mailing lists on list principals of the directory (`haraka-suite/lists`). It gives the delivery step
  * `mailingListsRef`, queues each member's copy (local members through delivery, others outbound), signs it with the
  * list domain's DKIM key and seals it with `arc.ini [seal]`, and serves `/lists` and the operator API `/api/v1/lists`.
  */
@@ -83,6 +76,11 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
   let db: SqlDb
   if (cfg.store.backend === 'postgres') {
     if (!cfg.store.url) throw new Error('lists.ini [store] url is required for postgres')
+    const { openPostgresDb } = await importOptional(
+      import('@haraka/postgres/directory'),
+      '@haraka/postgres',
+      'lists.ini [store] backend = postgres',
+    )
     db = await openPostgresDb({ connectionString: cfg.store.url, schema: cfg.store.schema })
   } else {
     const file = path.resolve(ctx.root ?? process.cwd(), cfg.store.path)

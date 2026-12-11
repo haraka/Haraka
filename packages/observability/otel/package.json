@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "@haraka/config": "^2.2.0",
-    "@haraka/core": "*",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/core": "^3.1.2",
     "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",

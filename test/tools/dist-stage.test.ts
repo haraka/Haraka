@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { rewriteTarget, stageDist } from '../../tools/dist-stage.ts'
+import { rewriteTarget, rewriteTree, stageDist } from '../../tools/dist-stage.ts'
 import { tmpDir, writeTree } from '../support/tmp.ts'
 
 describe('rewriteTarget', () => {
@@ -30,6 +30,7 @@ describe('stageDist', () => {
           './sub': { import: './src/sub.ts', types: './dist/sub.d.ts' },
           './list': ['./src/a.ts', null, 1, true],
         },
+        imports: { '#mod': './src/mod/index.ts', '#mod/*': './src/mod/*.ts' },
         bin: { app: './src/cli.ts', missing: './src/missing.ts' },
       }),
       'packages/g/app/src/index.ts': 'export const x = 1\n',
@@ -74,6 +75,7 @@ describe('stageDist', () => {
     assert.deepEqual(summary, {
       packages: 4,
       rewrittenExports: 2,
+      rewrittenImports: 1,
       rewrittenBins: 3,
       updatedBinLinks: 2,
     })
@@ -84,6 +86,7 @@ describe('stageDist', () => {
       './sub': { import: './dist/sub.js', types: './dist/sub.d.ts' },
       './list': ['./dist/a.js', null, 1, true],
     })
+    assert.deepEqual(appPkg.imports, { '#mod': './dist/mod/index.js', '#mod/*': './dist/mod/*.js' })
     assert.deepEqual(appPkg.bin, { app: './dist/cli.js', missing: './dist/missing.js' })
     assert.equal(fs.readlinkSync(path.join(binDir, 'app')), '../@haraka/app/dist/cli.js')
     assert.equal(fs.readlinkSync(path.join(binDir, 'strbin')), '../strbin/dist/bin.js')
@@ -130,12 +133,15 @@ describe('stageDist', () => {
   it('compiled store-sqlite and search-fts5 fork their sibling .js children without src/', async () => {
     const dir = tmpDir('dist-children')
     fs.symlinkSync(path.resolve('node_modules'), path.join(dir, 'node_modules'))
-    fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
+    const suite = 'packages/kernel/suite'
+    const { imports } = JSON.parse(fs.readFileSync(path.join(suite, 'package.json'), 'utf8'))
+    // the compiled modules reach each other through the suite's # imports, mapped to dist/ as in the published manifest
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ type: 'module', imports: rewriteTree(imports) }))
     const tsc = path.resolve('node_modules/typescript/bin/tsc')
+    const out = path.join(dir, 'dist')
+    execFileSync(process.execPath, [tsc, '-p', `${suite}/tsconfig.build.json`, '--outDir', out])
 
-    const ftsOut = path.join(dir, 'fts5')
-    execFileSync(process.execPath, [tsc, '-p', 'packages/storage/search-fts5/tsconfig.build.json', '--outDir', ftsOut])
-    const ftsMod = (await import(pathToFileURL(path.join(ftsOut, 'process.js')).href)) as {
+    const ftsMod = (await import(pathToFileURL(path.join(out, 'search-fts5', 'process.js')).href)) as {
       startFts5Process: (o: { dir: string }) => {
         watermark(a: string): Promise<bigint>
         pid(): number | null
@@ -150,15 +156,7 @@ describe('stageDist', () => {
       await idx.close()
     }
 
-    const storeOut = path.join(dir, 'store-sqlite')
-    execFileSync(process.execPath, [
-      tsc,
-      '-p',
-      'packages/storage/store-sqlite/tsconfig.build.json',
-      '--outDir',
-      storeOut,
-    ])
-    const storeMod = (await import(pathToFileURL(path.join(storeOut, 'supervisor.js')).href)) as {
+    const storeMod = (await import(pathToFileURL(path.join(out, 'store-sqlite', 'supervisor.js')).href)) as {
       startStoreProcesses: (o: { dir: string; socketDir: string; count: number; fsync: boolean }) => Promise<{
         sockets: readonly string[]
         children(): readonly { pid?: number }[]

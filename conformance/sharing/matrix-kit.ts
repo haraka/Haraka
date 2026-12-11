@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId, Rights } from '@haraka/core'
-import { hasAnyRight, hasRights, KNOWN_RIGHTS } from '@haraka/core'
+import type { AccountId, MailboxId, PrincipalId, Rights } from 'haraka/core'
+import { hasAnyRight, hasRights, KNOWN_RIGHTS } from 'haraka/core'
 import { bounded } from '@haraka/testing'
 import {
   type CollectionId,
@@ -9,7 +9,7 @@ import {
   type GroupwareOrigin,
   groupwareParser,
   type ObjectId,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 import {
   type Actor,
   type ChangeOrigin,
@@ -20,7 +20,7 @@ import {
   type MatrixCase,
   StoreError,
   uidSet,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { card, event } from '../store/groupware-fixture.ts'
 import { collect, input, message } from '../store/kit.ts'
 import { CAST } from './principals.ts'

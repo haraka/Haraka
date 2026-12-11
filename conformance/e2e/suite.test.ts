@@ -8,10 +8,10 @@ import os from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
 import { after, before, describe, test } from 'node:test'
-import { quickstart, type QuickstartResult } from '@haraka/bundle'
-import { dnsServiceRef } from '@haraka/core'
-import { selfSignedCertificate } from '@haraka/onboard'
-import { dkimKey, signMessage } from '@haraka/outbound'
+import { quickstart, type QuickstartResult } from '#suite/bundle/index'
+import { dnsServiceRef } from 'haraka/core'
+import { selfSignedCertificate } from '#suite/onboard/index'
+import { dkimKey, signMessage } from 'haraka/outbound'
 import type { Server } from 'haraka'
 import { createServer } from 'haraka-suite'
 import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
@@ -752,7 +752,7 @@ const rspamdSkip = ((): string | false => {
   return r.status === 0 ? false : 'the rspamd/rspamd:latest image is not available (docker pull rspamd/rspamd)'
 })()
 
-describe('external plugins (@haraka/external): milter, policy delegation, MTA Hooks', () => {
+describe('external plugins: milter, policy delegation, MTA Hooks', () => {
   const GREY = `postmaster@${DOMAIN}`
   let policy: Awaited<ReturnType<typeof startPolicyServer>>
   let milter: MilterBox | null = null

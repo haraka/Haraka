@@ -1,12 +1,5 @@
-import type { JsonValue, QueueId, Recipient, Reply, TraceId } from '@haraka/core'
-import type {
-  Destination,
-  DirectDeliverHandle,
-  EnqueueRequest,
-  LocalOutcome,
-  QueueItem,
-  QueueStore,
-} from '@haraka/queue'
+import type { JsonValue, QueueId, Recipient, Reply, TraceId } from '#core'
+import type { Destination, DirectDeliverHandle, EnqueueRequest, LocalOutcome, QueueItem, QueueStore } from '#queue'
 import type { QueueReceipt } from '@haraka/smtp'
 import type { DeliveryRules } from './smtp/session.ts'
 import type { SmtpSession, SmtpTransaction } from './smtp/state.ts'

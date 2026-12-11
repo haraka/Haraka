@@ -3,7 +3,7 @@ import diagnostics_channel from 'node:diagnostics_channel'
 import http from 'node:http'
 import net from 'node:net'
 import { after, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from '#core'
 import { type RunningHttp, startHttp } from '../src/http.ts'
 import type { HttpMount } from '../src/service.ts'
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { createLogger } from '@haraka/core'
-import type { ShapingEvent, ShapingOverride } from '@haraka/outbound'
-import type { ClusterShapingBackend, ClusterShapingOptions } from '@haraka/shaping-cluster'
+import { createLogger } from 'haraka/core'
+import type { ShapingEvent, ShapingOverride } from 'haraka/outbound'
+import type { ClusterShapingBackend, ClusterShapingOptions } from 'haraka/shaping-cluster'
 import { waitFor } from '@haraka/testing'
 
 /** One cluster's shared state (a schema, a key prefix), fresh for each test. */

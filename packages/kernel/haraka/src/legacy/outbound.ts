@@ -12,10 +12,10 @@ import {
   type TraceId,
   type Transaction,
   type TransactionId,
-} from '@haraka/core'
-import { logger, type outbound } from '@haraka/legacy'
-import type { GeneratedMessage, PrepareGenerated } from '@haraka/outbound'
-import type { QueueStore } from '@haraka/queue'
+} from '#core'
+import { logger, type outbound } from '#v3'
+import type { GeneratedMessage, PrepareGenerated } from '#outbound'
+import type { QueueStore } from '#queue'
 import HarakaResults from '@haraka/results'
 import type { HarakaHooks } from '../hooks.ts'
 import { jsonNotes } from '../queue-default.ts'

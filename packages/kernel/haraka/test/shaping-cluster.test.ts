@@ -3,12 +3,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { createPostgresShapingBackend, createRedisShapingBackend } from '@haraka/shaping-cluster'
+import { createPostgresShapingBackend } from '@haraka/postgres'
+import { createRedisShapingBackend } from '#shaping-cluster'
 import { waitFor } from '@haraka/testing'
 import { createServer as createMta, metricsServiceRef } from 'haraka'
 import { lazyValkey } from '../../../../conformance/lib/valkey.ts'
 import { dropSchema, freshSchema, lazyPostgres } from '../../../../conformance/store/postgres.ts'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from '#core'
 import type { Registry } from '../src/metrics.ts'
 import { supervise } from '../src/supervisor.ts'
 import { recordSink } from './support.ts'
@@ -82,7 +83,7 @@ describe('outbound.ini [shaping] backend = postgres', () => {
     const mine = createPostgresShapingBackend({ url, schema, pollMs: 30 })
     const other = createPostgresShapingBackend({ url, schema })
     const worker = path.join(dir, 'worker.mjs')
-    const outbound = new URL('../../../services/outbound/src/tsa.ts', import.meta.url).href
+    const outbound = new URL('../src/outbound/tsa.ts', import.meta.url).href
     const sup = new URL('../src/supervisor.ts', import.meta.url).href
     fs.writeFileSync(
       worker,

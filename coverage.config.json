@@ -15,23 +15,23 @@
     "functions": 95
   },
   "full": [
-    "packages/protocols/imap/src/{framer,parser,encoder}{.ts,/**}",
+    "packages/kernel/suite/src/imap/{framer,parser,encoder}{.ts,/**}",
     "packages/protocols/smtp/src/**",
-    "packages/kernel/core/src/{kernel,hooks,decision,error-policy}{.ts,/**}",
-    "packages/kernel/legacy/src/runner{.ts,/**}",
+    "packages/kernel/haraka/src/core/{kernel,hooks,decision,error-policy}{.ts,/**}",
+    "packages/kernel/haraka/src/v3/runner{.ts,/**}",
     "packages/storage/message-index/src/**",
-    "packages/storage/store/src/**",
-    "packages/protocols/wire/src/proxy.ts",
-    "packages/storage/store-sqlite/src/{driver,tables,group-commit,schema,codec,groupware-tables}.ts",
-    "packages/storage/blob-fs/src/**",
-    "packages/storage/store-postgres/src/**",
-    "packages/storage/notify/src/**",
-    "packages/storage/redis/src/**",
-    "packages/storage/blob-s3/src/**",
-    "packages/storage/groupware/src/**",
-    "packages/protocols/dav/src/{paths,privileges}.ts",
-    "packages/kernel/core/src/rights.ts",
-    "packages/protocols/imap/src/namespace.ts"
+    "packages/kernel/suite/src/store/**",
+    "packages/kernel/haraka/src/wire/proxy.ts",
+    "packages/kernel/suite/src/store-sqlite/{driver,tables,group-commit,schema,codec,groupware-tables}.ts",
+    "packages/kernel/haraka/src/blob-fs/**",
+    "packages/storage/postgres/src/store/**",
+    "packages/kernel/suite/src/notify/**",
+    "packages/kernel/haraka/src/redis/**",
+    "packages/kernel/haraka/src/blob-s3/**",
+    "packages/kernel/suite/src/groupware/**",
+    "packages/kernel/suite/src/dav/{paths,privileges}.ts",
+    "packages/kernel/haraka/src/core/rights.ts",
+    "packages/kernel/suite/src/imap/namespace.ts"
   ],
   "testTimeoutMs": 300000
 }

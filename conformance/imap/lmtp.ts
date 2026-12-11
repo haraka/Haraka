@@ -1,6 +1,6 @@
 import net from 'node:net'
-import type { AccountId, Logger } from '@haraka/core'
-import type { StoreService } from '@haraka/store'
+import type { AccountId, Logger } from 'haraka/core'
+import type { StoreService } from 'haraka-suite/store'
 
 /**
  * A minimal LMTP listener (RFC 2033) that delivers into INBOX through the store, for the conformance runners: the

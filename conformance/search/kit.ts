@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { describe, it } from 'node:test'
 import fc from 'fast-check'
-import type { AccountId, MailboxId, MessageId } from '@haraka/core'
+import type { AccountId, MailboxId, MessageId } from 'haraka/core'
 import { type IndexedText, messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,
@@ -20,7 +20,7 @@ import {
   type TextTerm,
   uidSet,
   uidsOf,
-} from '@haraka/store'
+} from 'haraka-suite/store'
 import { boxId, input, ORIGIN, service } from '../store/kit.ts'
 import { CORPUS, CORPUS_QUERIES, corpusMessage } from './corpus.ts'
 

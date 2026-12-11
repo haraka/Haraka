@@ -1,12 +1,12 @@
 import path from 'node:path'
-import { createFsBlobStore } from '@haraka/blob-fs'
-import { createPackBlobStore, packConfigShape, packOptions } from '@haraka/blob-pack'
+import { createFsBlobStore } from 'haraka/blob-fs'
+import { createPackBlobStore, packConfigShape, packOptions } from '#blob-pack'
 import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
-import { clockServiceRef, HarakaError, type HookKernel, type Logger } from '@haraka/core'
+import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Logger } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
-import { directoryPrincipals, directoryServiceRef } from '@haraka/auth'
-import { davConfigShape } from '@haraka/dav/config'
-import { groupwareParser, groupwareServiceRef, indexWindow } from '@haraka/groupware'
+import { directoryPrincipals, directoryServiceRef } from '#auth'
+import { davConfigShape } from '#dav/config'
+import { groupwareParser, groupwareServiceRef, indexWindow } from '#groupware'
 import {
   type BlobStore,
   type ChangeBeacon,
@@ -32,7 +32,7 @@ import {
   type StoreEvent,
   storeConfigShape,
   storeServiceRef,
-} from '@haraka/store'
+} from '#store'
 import {
   createSqliteDriver,
   createSqliteShareIndex,
@@ -42,9 +42,9 @@ import {
   type StoreProcessesOptions,
   startStoreProcesses,
   storeSockets,
-} from '@haraka/store-sqlite'
-import { createIpcNotifier, createIpcNotifierHub } from '@haraka/notify'
-import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
+} from '#store-sqlite'
+import { createIpcNotifier, createIpcNotifierHub } from '#notify'
+import { createFts5SearchIndex, startFts5Process } from '#search-fts5'
 import { type HarakaService, type ServiceContext, sendRightsRef } from 'haraka'
 import { firstProcess, supervisedWorker } from 'haraka/extension'
 import type { SuiteHooks } from './hooks.ts'
@@ -257,7 +257,9 @@ async function searchIndex(
     case 'fts5-inline':
       return createFts5SearchIndex({ dir: dir(cfg.search.dir) })
     case 'postgres':
-      return (await import('@haraka/search-postgres')).createPostgresSearchIndex({
+      return (
+        await importOptional(import('@haraka/postgres/search'), '@haraka/postgres', 'store.ini search = postgres')
+      ).createPostgresSearchIndex({
         connectionString: cfg.search.url ?? postgresUrl(cfg, 'search'),
         schema: cfg.search.schema,
         ranking: cfg.search.ranking,
@@ -273,7 +275,7 @@ async function s3Blobs(cfg: StoreSettings): Promise<BlobStore> {
   const s3 = cfg.s3
   if (!s3.endpoint || !s3.bucket || !s3.access_key_id || !s3.secret_access_key)
     throw invalid('blob = s3 needs [s3] endpoint, bucket, access_key_id and secret_access_key')
-  const { createS3BlobStore } = await import('@haraka/blob-s3')
+  const { createS3BlobStore } = await import('haraka/blob-s3')
   return createS3BlobStore({
     endpoint: s3.endpoint,
     bucket: s3.bucket,
@@ -388,7 +390,11 @@ export async function storeService(
         }
         break
       case 'postgres': {
-        const { createPostgresDriver } = await import('@haraka/store-postgres')
+        const { createPostgresDriver } = await importOptional(
+          import('@haraka/postgres/store'),
+          '@haraka/postgres',
+          'store.ini driver = postgres',
+        )
         const pg = createPostgresDriver({
           connectionString: postgresUrl(cfg, 'driver'),
           schema: cfg.postgres.schema,
@@ -439,7 +445,13 @@ export async function storeService(
           ? createIpcNotifier({ socketPath: sharedPaths(cfg, base).notifier() })
           : createInProcessNotifier()
         : cfg.main.notifier === 'postgres'
-          ? (await import('@haraka/store-postgres')).createPostgresNotifier({
+          ? (
+              await importOptional(
+                import('@haraka/postgres/store'),
+                '@haraka/postgres',
+                'store.ini notifier = postgres',
+              )
+            ).createPostgresNotifier({
               connectionString: postgresUrl(cfg, 'notifier'),
               channel: cfg.postgres.channel,
             })

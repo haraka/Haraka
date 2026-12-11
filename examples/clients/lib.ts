@@ -16,7 +16,7 @@ import {
   sequence,
   subjectAltNameExtension,
   toPem,
-} from '@haraka/onboard'
+} from '../../packages/kernel/suite/src/onboard/index.ts'
 
 /** Settings of the clients example, read from its config so the scripts and the server never disagree. */
 export const repo = path.resolve(import.meta.dirname, '../..')

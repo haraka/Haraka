@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer'
-import type { EsmtpParams, Reply } from '@haraka/core'
-import type { EngineAction, TransportEvent } from '@haraka/wire'
+import type { EsmtpParams, Reply } from 'haraka/core'
+import type { EngineAction, TransportEvent } from 'haraka/wire'
 import type { SmtpCommand } from './commands.ts'
 import type { ExtensionName, ParamRule } from './extensions.ts'
 import { type CommandError, parseCommand, redact } from './parser.ts'

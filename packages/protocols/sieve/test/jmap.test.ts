@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { describe, it } from 'node:test'
-import type { AccountId } from '@haraka/core'
-import { memoryStore } from '../../../services/deliver/test/support/harness.ts'
+import type { AccountId } from 'haraka/core'
+import { memoryStore } from '../../../kernel/suite/test/deliver/support/harness.ts'
 import {
   JMAP_SIEVE_CAPABILITY,
   metadataScriptStore,

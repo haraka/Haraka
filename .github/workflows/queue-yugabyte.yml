@@ -1,5 +1,5 @@
 name: Postgres queue on YugabyteDB
-# Manual, before each release: the queue conformance and crash kits against YugabyteDB (packages/storage/queue-postgres).
+# Manual, before each release: the queue conformance and crash kits against YugabyteDB (packages/storage/postgres).
 on:
   workflow_dispatch:
     inputs:
@@ -37,13 +37,13 @@ jobs:
           HARAKA_QUEUE_PG_URL: postgres://yugabyte@127.0.0.1:5433/yugabyte
         run: >
           node --test --test-concurrency=1 --test-timeout=600000
-          packages/storage/queue-postgres/test/conformance.test.ts
-          packages/storage/queue-postgres/test/store.test.ts
+          packages/storage/postgres/test/queue/conformance.test.ts
+          packages/storage/postgres/test/queue/store.test.ts
       - name: Crash kit
         env:
           HARAKA_QUEUE_PG_URL: postgres://yugabyte@127.0.0.1:5433/yugabyte
           QUEUE_CRASH_ITERATIONS: ${{ inputs.crash-iterations }}
-        run: node --test --test-timeout=1800000 packages/storage/queue-postgres/test/crash.test.ts
+        run: node --test --test-timeout=1800000 packages/storage/postgres/test/queue/crash.test.ts
       - if: always()
         run: docker logs yb > yugabyte.log 2>&1 || true
       - uses: actions/upload-artifact@v4

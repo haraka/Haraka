@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { MailboxId, PrincipalId } from '@haraka/core'
-import { type AccountStore, type Change, type StoreService, uidSet } from '@haraka/store'
+import type { MailboxId, PrincipalId } from 'haraka/core'
+import { type AccountStore, type Change, type StoreService, uidSet } from 'haraka-suite/store'
 import { ALICE, boxId, collect, input, message, ORIGIN, type StoreHarness, type StoreInstance, service } from './kit.ts'
 
 const BOB = 'p-bob' as PrincipalId

@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  moduleDirs,
   parseCoverageConfig,
   sourceFiles,
   loadCoverageConfig,
@@ -102,6 +103,28 @@ describe('gate', () => {
     assert.equal(groupOf('packages'), 'packages')
   })
 
+  it('groups a module a package names in its # imports on its own, else by the package', () => {
+    const modules = [path.join('packages', 'kernel', 'haraka', 'src', 'core')]
+    assert.equal(groupOf(path.join(modules[0] as string, 'kernel.ts'), modules), modules[0])
+    assert.equal(groupOf(path.join('packages', 'kernel', 'haraka', 'src', 'cli.ts'), modules), 'packages/kernel/haraka')
+    assert.equal(
+      groupOf(path.join('packages', 'kernel', 'haraka', 'src', 'core-x.ts'), modules),
+      'packages/kernel/haraka',
+    )
+  })
+
+  it('reads the module directories from the workspace package.json imports', () => {
+    const dir = tmpDir('modules')
+    writeTree(dir, {
+      'package.json': JSON.stringify({ workspaces: ['packages/*/*'] }),
+      'packages/kernel/haraka/package.json': JSON.stringify({
+        imports: { '#core': './src/core/index.ts', '#core/*': './src/core/*.ts', '#x': './src/x.ts', '#n': 1 },
+      }),
+      'packages/kernel/smtp/package.json': '{}',
+    })
+    assert.deepEqual(moduleDirs(dir), [path.join('packages', 'kernel', 'haraka', 'src', 'core')])
+  })
+
   it('fails a group below the threshold even when the total passes', () => {
     const groups = checkGroups(files, config)
     assert.deepEqual(
@@ -184,7 +207,11 @@ describe('run', () => {
 
   it('gates on the lcov report and the ignore scan', () => {
     const dir = tmpDir('gate')
-    writeTree(dir, { 'packages/protocols/smtp/src/engine.ts': '/* node:coverage disable */\n', 'tools/x.ts': '' })
+    writeTree(dir, {
+      'package.json': '{"workspaces":[]}',
+      'packages/protocols/smtp/src/engine.ts': '/* node:coverage disable */\n',
+      'tools/x.ts': '',
+    })
     const lcov = record(path.join(dir, 'packages/protocols/smtp/src/engine.ts'), [10, 10], [2, 2], [1, 1])
     const report = gate(config, lcov, dir)
     assert.equal(report.ok, false)
@@ -195,7 +222,11 @@ describe('run', () => {
 
   it('on a full run, fails when a source file is missing from the report', () => {
     const dir = tmpDir('gate')
-    writeTree(dir, { 'packages/protocols/smtp/src/engine.ts': '', 'tools/x.ts': '' })
+    writeTree(dir, {
+      'package.json': '{"workspaces":[]}',
+      'packages/protocols/smtp/src/engine.ts': '',
+      'tools/x.ts': '',
+    })
     const lcov = record(path.join(dir, 'packages/protocols/smtp/src/engine.ts'), [10, 10], [2, 2], [1, 1])
     const report = gate(config, lcov, dir, true)
     assert.equal(report.ok, false)

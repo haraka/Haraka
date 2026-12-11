@@ -1,4 +1,4 @@
-import { createPostgresDriver, type PostgresDriver } from '@haraka/store-postgres'
+import { createPostgresDriver, type PostgresDriver } from '@haraka/postgres/store'
 import type { GroupwareHarness } from './groupware-kit.ts'
 import { dropSchema, freshSchema } from './postgres.ts'
 

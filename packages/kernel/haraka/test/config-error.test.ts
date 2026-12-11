@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { createLogger, HarakaError } from '@haraka/core'
+import { createLogger, HarakaError } from '#core'
 import { tmpDir, writeTree } from '../../../../test/support/tmp.ts'
 import { checkConfig, runDaemon } from '../src/cli.ts'
 import { createServer } from '../src/create-server.ts'

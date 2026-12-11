@@ -7,22 +7,26 @@ import type { Runner } from '../../tools/lib/process.ts'
 import { tmpDir, writeTree } from '../support/tmp.ts'
 
 describe('packedManifest', () => {
-  it('points exports, main, types and bin at dist/ and pins * dependencies to the version', () => {
+  it('points exports, imports, main, types and bin at dist/ and pins * dependencies and peers to the version', () => {
     const pkg = {
       name: 'haraka',
       version: '4.0.0-alpha.1',
       exports: { '.': './src/index.ts', './config': './src/config.ts' },
+      imports: { '#core': './src/core/index.ts', '#core/*': './src/core/*.ts' },
       bin: { haraka: './src/bin.ts' },
       dependencies: { '@haraka/core': '*', yaml: '^2.9.1' },
+      peerDependencies: { '@haraka/postgres': '*' },
       devDependencies: { haraka: '*' },
     }
     assert.deepEqual(packedManifest(pkg), {
       ...pkg,
       exports: { '.': './dist/index.js', './config': './dist/config.js' },
+      imports: { '#core': './dist/core/index.js', '#core/*': './dist/core/*.js' },
       bin: { haraka: './dist/bin.js' },
       main: './dist/index.js',
       types: './dist/index.d.ts',
       dependencies: { '@haraka/core': '4.0.0-alpha.1', yaml: '^2.9.1' },
+      peerDependencies: { '@haraka/postgres': '4.0.0-alpha.1' },
     })
   })
 

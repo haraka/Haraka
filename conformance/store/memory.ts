@@ -1,4 +1,4 @@
-import { createMemoryBlobStore, createMemoryDriver } from '@haraka/store'
+import { createMemoryBlobStore, createMemoryDriver } from 'haraka-suite/store'
 import type { StoreHarness } from './kit.ts'
 
 /** The reference harness: the in-memory driver and blob store. */

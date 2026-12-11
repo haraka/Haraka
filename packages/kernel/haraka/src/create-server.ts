@@ -3,9 +3,9 @@ import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { authPolicyRef, directoryServiceRef, saslServiceRef } from '@haraka/sasl'
+import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
 import { type ConfigLoader, createConfigLoader } from '@haraka/config/schema'
-import type { BlobStore } from '@haraka/core/blob'
+import type { BlobStore } from '#core/blob'
 import {
   type AnyPluginDefinition,
   type CertStore,
@@ -17,6 +17,7 @@ import {
   type DomainTable,
   domainTableRef,
   HarakaError,
+  importOptional,
   jsonSink,
   type Kernel,
   type KernelPlugin,
@@ -36,8 +37,8 @@ import {
   textSink,
   type TlsCredentials,
   type TransactionId,
-} from '@haraka/core'
-import { addressList } from '@haraka/core/public-net'
+} from '#core'
+import { addressList } from '#core/public-net'
 import {
   bundledPluginsDir,
   domains as legacyDomains,
@@ -45,8 +46,8 @@ import {
   outbound as legacyOutbound,
   registry as legacyRegistry,
   renameV3Plugins,
-} from '@haraka/legacy'
-import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '@haraka/queue'
+} from '#v3'
+import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '#queue'
 import {
   auth as authExtension,
   chunking,
@@ -59,7 +60,7 @@ import {
   smtpUtf8,
   starttls,
 } from '@haraka/smtp'
-import { createWireDriver, offersPqKeyExchange, type RunningListener, workerReusePort } from '@haraka/wire'
+import { createWireDriver, offersPqKeyExchange, type RunningListener, workerReusePort } from '#wire'
 import { type AdminCore, adminCoreRoutes, adminMount, PROBES } from './admin.ts'
 import { ensureAdminToken } from './admin-token.ts'
 import { describeUnknown, readFiles, unknownKeys, v3Summary } from './config-check.ts'
@@ -93,7 +94,7 @@ import { matchMount, type RunningHttp, startHttp } from './http.ts'
 import { staticSiteMounts } from './static-site.ts'
 import { ownHosts } from './own-hosts.ts'
 import { injectConnection } from './inject.ts'
-import { bundledPlugins } from '@haraka/plugin-bundled'
+import { bundledPlugins } from '#plugin-bundled'
 import { hostListLookup } from './domains.ts'
 import { queueSender, sendTransEmail } from './legacy/outbound.ts'
 import { isLegacyAuth, type LegacyAuthPlugin } from './legacy/auth.ts'
@@ -130,10 +131,10 @@ import { BodyBudget } from './smtp/body.ts'
 import { createSmtpHandler } from './smtp/handler.ts'
 import { clusterShaping } from './shaping-backend.ts'
 import { createWorkerMetricsBridge, firstProcess, listenForQueueHints, supervisedWorker } from './supervisor.ts'
-import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '@haraka/outbound'
-import { rspamdCheck } from '@haraka/rspamd'
-import { clamavCheck } from '@haraka/clamav'
-import { externalPlugins } from '@haraka/external'
+import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
+import { rspamdCheck } from '#rspamd'
+import { clamavCheck } from '#clamav'
+import { externalPlugins } from '#external'
 import type { DeliveryRules, ExplainRecord, SmtpRuntime } from './smtp/session.ts'
 import type { SmtpSession } from './smtp/state.ts'
 
@@ -180,7 +181,7 @@ async function s3Bodies(c: QueueConfig['bodies']): Promise<BlobStore> {
       'CONFIG_INVALID',
       'queue.ini [bodies] store = s3 needs endpoint, bucket, access_key_id and secret_access_key',
     )
-  const { createS3BlobStore } = await import('@haraka/blob-s3')
+  const { createS3BlobStore } = await import('#blob-s3')
   return createS3BlobStore({
     endpoint: c.endpoint,
     bucket: c.bucket,
@@ -294,7 +295,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     if (queue === undefined && main.store !== 'fs' && dir !== null && firstProcess())
       await warnLeftInFileQueue(main.store, path.resolve(base, dir), boot)
     if (queue === undefined && main.store === 'sqlite') {
-      const { createSqliteQueueStore } = await import('@haraka/queue-sqlite')
+      const { createSqliteQueueStore } = await import('#queue-sqlite')
       const store: QueueStore = createSqliteQueueStore({
         dir: path.resolve(base, queueCfg.sqlite.dir),
         log,
@@ -311,7 +312,11 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     } else if (queue === undefined && main.store === 'postgres') {
       const pgCfg = queueCfg.postgres
       if (!pgCfg.url) throw new HarakaError('CONFIG_INVALID', 'queue.ini store = postgres needs [postgres] url')
-      const { createPostgresQueueStore } = await import('@haraka/queue-postgres')
+      const { createPostgresQueueStore } = await importOptional(
+        import('@haraka/postgres'),
+        '@haraka/postgres',
+        'queue.ini store = postgres',
+      )
       const bodies = queueCfg.bodies
       queue = createPostgresQueueStore({
         url: pgCfg.url,
@@ -549,7 +554,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
         ...(cluster && { shaping: { backend: cluster, workers: 1 } }),
       })(c)
     },
-    suppression: async (c) => (await import('@haraka/suppression')).suppressionService(c),
+    suppression: async (c) => (await import('#suppression')).suppressionService(c),
   } satisfies Record<BuiltinService, ServiceFactory>
   const builtin: Record<string, ServiceFactory> = { ...own, ...extensionServices }
   try {
@@ -995,7 +1000,7 @@ const lazyPlugins: Readonly<Record<string, () => Promise<AnyPluginDefinition>>> 
   dkim: async () => (await import('@haraka/mailauth')).dkimCheck,
   arc: async () => (await import('@haraka/mailauth')).arcCheck,
   dmarc: async () => (await import('@haraka/mailauth')).dmarcCheck,
-  fbl: async () => (await import('@haraka/suppression')).fblPlugin,
+  fbl: async () => (await import('#suppression')).fblPlugin,
   auth_results: async () => (await import('@haraka/mailauth')).authResultsPolicy,
   junk: async () => (await import('@haraka/mailauth')).junkPolicy,
 }
@@ -1049,7 +1054,7 @@ export async function resolveFactory(
   }
   const factory = mod.service ?? mod.default
   if (typeof factory !== 'function') {
-    // a package that holds a service's code is often named for it (`@haraka/lists` for `lists`)
+    // a package that holds a service's code is often named for it (`haraka-suite/lists` for `lists`)
     const bare = name.split('/').at(-1) as string
     const hint = known.includes(bare) || SUITE_SERVICES.has(bare) ? `; did you mean ${bare}?` : ''
     throw new HarakaError('SERVICE_INVALID', `config/services names ${name}, which exports no service factory${hint}`)

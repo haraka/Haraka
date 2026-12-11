@@ -1,5 +1,5 @@
-import type { QueueId } from '@haraka/core'
-import type { QueueStore } from '@haraka/queue'
+import type { QueueId } from 'haraka/core'
+import type { QueueStore } from 'haraka/queue'
 import { type CrashLoopResult, runCrashLoop } from '../../crash/loop.ts'
 import { killHard } from '../../lib/spawn.ts'
 import { readBody } from './kit.ts'

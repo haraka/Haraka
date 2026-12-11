@@ -5,7 +5,7 @@ on:
   push:
     branches: [v4]
     paths:
-      - packages/kernel/bundle/docker/**
+      - packages/kernel/suite/docker/**
       - conformance/admin/docker/**
       - .dockerignore
       - .github/workflows/docker.yml
@@ -13,7 +13,7 @@ on:
   pull_request:
     branches: [v4]
     paths:
-      - packages/kernel/bundle/docker/**
+      - packages/kernel/suite/docker/**
       - conformance/admin/docker/**
       - .dockerignore
       - .github/workflows/docker.yml
@@ -34,5 +34,5 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
-      - run: docker build --platform linux/amd64 -f packages/kernel/bundle/docker/Dockerfile -t haraka:smoke .
+      - run: docker build --platform linux/amd64 -f packages/kernel/suite/docker/Dockerfile -t haraka:smoke .
       - run: node conformance/admin/docker/smoke.ts haraka:smoke

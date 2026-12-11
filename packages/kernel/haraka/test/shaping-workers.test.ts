@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
-import { createLogger, textSink } from '@haraka/core'
+import { createLogger, textSink } from '#core'
 import { waitFor } from '@haraka/testing'
 import { supervise } from '../src/supervisor.ts'
 
@@ -16,7 +16,7 @@ describe('shaping backoff across supervised workers', () => {
   it("applies one worker's trigger and operator change in every worker, including one that starts later", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'haraka-v4-shaping-sup-'))
     const worker = path.join(dir, 'worker.mjs')
-    const outbound = new URL('../../../services/outbound/src/tsa.ts', import.meta.url).href
+    const outbound = new URL('../src/outbound/tsa.ts', import.meta.url).href
     const sup = new URL('../src/supervisor.ts', import.meta.url).href
     // worker 1 reports a match on SIGHUP; each worker writes the overrides it holds, and how many workers it shares with
     await fs.writeFile(
@@ -82,8 +82,8 @@ describe('shaping backoff across supervised workers', () => {
       worker,
       `
       import fs from 'node:fs'
-      import { createLogger } from ${src('../../core/src/index.ts')}
-      import { compileShaping, ipcShapingBackend, TrafficShaper } from ${src('../../../services/outbound/src/index.ts')}
+      import { createLogger } from ${src('../src/core/index.ts')}
+      import { compileShaping, ipcShapingBackend, TrafficShaper } from ${src('../src/outbound/index.ts')}
       import { zoneResolver } from ${src('../../../../conformance/outbound/fake-dns.ts')}
       import { WORKER_READY } from ${src('../src/supervisor.ts')}
       const backend = ipcShapingBackend()

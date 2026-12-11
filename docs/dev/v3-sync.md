@@ -6,7 +6,7 @@ Paths are under `packages/<group>/` or `plugins/`.
 
 | PR | Status | Where |
 | --- | --- | --- |
-| [#3640](https://github.com/haraka/Haraka/pull/3640) | in v4 | plugins/plugin-bundled/src/status.ts, test/bundled.test.ts |
+| [#3640](https://github.com/haraka/Haraka/pull/3640) | in v4 | packages/kernel/haraka/src/plugin-bundled/status.ts, test/bundled.test.ts |
 | [#3641](https://github.com/haraka/Haraka/pull/3641) | in v4 | legacy/plugins/tarpit.js (3.4.2 copy); legacy/test/parity.test.ts |
 | [#3642](https://github.com/haraka/Haraka/pull/3642) | release |  |
 | [#3646](https://github.com/haraka/Haraka/pull/3646) | in v4 | outbound/src/dsn-queue.ts logs the DSN with the bounced item's queue_id |

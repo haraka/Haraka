@@ -44,7 +44,7 @@ node bench/suite.ts [--reps 5] [--areas smtp,outbound,mailbox,imap,imaptest] [--
   with the 05 §8.4 verdict (fails on a v4/v3 ratio below 1.0).
 - `node bench/outbound/run.ts [--messages 2000] [--size 4096] [--concurrency 10] [--queue fs|memory] [--only v3|v4]
   [--shaping] [--events [--event-sink file|webhook]]`; `--shaping` runs v4 with traffic shaping on (shipped rules, no
-  lower limit), `--events` with delivery event export on (`@haraka/bulk-events`, every type, to an NDJSON file or a
+  lower limit), `--events` with delivery event export on (`haraka/bulk-events`, every type, to an NDJSON file or a
   webhook in the sink's process; CPU counts until the sink has every event), each for an A/B of its cost. The machine's
   load moves CPU per message by tens of percent: compare interleaved runs.
 - `node bench/mailbox/run.ts [--accounts 1] [--duration 10] [--conns 50] [--size 4096] [--store-processes 2]
@@ -53,11 +53,11 @@ node bench/suite.ts [--reps 5] [--areas smtp,outbound,mailbox,imap,imaptest] [--
 - `node bench/smtpgen/cli.ts port=24525 conns=50 msgs=100 size=2048 duration=10 procs=4 [pipe=1] [rcpts=8]` — the
   load generator on its own.
 - `node bench/queue/million.ts [--items 1000000] [--domains 1000] [--per-message 100] [--leases 1000]` — fills
-  `@haraka/queue-sqlite` with deferred items, then a fresh process reports its RSS and the latency of `ready`, `lease`,
+  `haraka/queue-sqlite` with deferred items, then a fresh process reports its RSS and the latency of `ready`, `lease`,
   `complete`, `enqueue`, `list`, `retryNow` and `stats`, against the budgets of plans/bulk-outbound.md §8.2 (RSS
   beyond the loaded modules < 150 MB, `lease` p99 < 10 ms, `ready` p99 < 20 ms).
 - `node bench/queue/inject.ts [--processes 1] [--messages 20000] [--concurrency 64] [--fsync true]` — injection into
-  one `@haraka/queue-sqlite` file from several processes, as the workers of `smtp.ini nodes` do: messages per second
+  one `haraka/queue-sqlite` file from several processes, as the workers of `smtp.ini nodes` do: messages per second
   and CPU ms per message over every process, enqueues that failed, and the peak size of the shared WAL.
 - `npm run bench:micro`, `npm run bench:kernel`, `npm run bench:smtp`, `npm run bench:store` — micro and component
   benchmarks.

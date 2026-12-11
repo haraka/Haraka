@@ -1,16 +1,16 @@
 import { fork } from 'node:child_process'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { AccountId } from '@haraka/core'
-import { type Collection, etagOf, GroupwareError, type GroupwareStore } from '@haraka/groupware'
+import type { AccountId } from 'haraka/core'
+import { type Collection, etagOf, GroupwareError, type GroupwareStore } from 'haraka-suite/groupware'
 import {
   createGroupwareService,
   createInProcessNotifier,
   type GroupwareDriver,
   type MailStoreDriver,
   type StoreService,
-} from '@haraka/store'
-import { createStoreClient, SQLITE_CAPABILITIES } from '@haraka/store-sqlite'
+} from 'haraka-suite/store'
+import { createStoreClient, SQLITE_CAPABILITIES } from '#suite/store-sqlite/index'
 import { runCrashLoop } from '../crash/loop.ts'
 import { killHard, spawnServer, withoutCoverage } from '../lib/spawn.ts'
 import type { HostModule } from './crash-kit.ts'
@@ -99,7 +99,17 @@ export function groupwareHostTarget(module: string, dataRef: string): GroupwareC
   }
 }
 
-const PROCESS = path.join(import.meta.dirname, '..', '..', 'packages', 'storage', 'store-sqlite', 'src', 'process.ts')
+const PROCESS = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'packages',
+  'kernel',
+  'suite',
+  'src',
+  'store-sqlite',
+  'process.ts',
+)
 
 /** The store process is what gets killed; this process holds the RPC client. */
 export function groupwareProcessTarget(root: string, inspect: GroupwareCrashTarget['inspect']): GroupwareCrashTarget {

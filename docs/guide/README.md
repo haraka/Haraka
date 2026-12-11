@@ -64,8 +64,8 @@ the volume and ignore these variables. POP3 (110, 995) and ManageSieve (4190) li
 With Compose, from a checkout (it builds the image when the registry has no `4` yet):
 
 ```sh
-HARAKA_DOMAIN=example.com docker compose -f packages/kernel/bundle/docker/compose.yaml up -d
-docker compose -f packages/kernel/bundle/docker/compose.yaml exec haraka cat /data/admin.password
+HARAKA_DOMAIN=example.com docker compose -f packages/kernel/suite/docker/compose.yaml up -d
+docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /data/admin.password
 ```
 
 `--profile filter` adds Rspamd and Valkey for spam scoring; `compose.yaml` says how to enable the check.
@@ -293,8 +293,8 @@ client, permissions and how to disconnect: [ai-assistants.md](ai-assistants.md).
 
 ## Milters, policy servers and scanners
 
-`@haraka/external` connects Haraka to filters that run outside it. Add the plugin name to `config/plugins` and a
-section to `config/external.ini`; [plugins/external/README.md](../../plugins/external/README.md) lists every key.
+`haraka/external` connects Haraka to filters that run outside it. Add the plugin name to `config/plugins` and a
+section to `config/external.ini`; [packages/kernel/haraka/README.md](../../packages/kernel/haraka/README.md) lists every key.
 
 - **Milter** (Rspamd, OpenDKIM, clamav-milter, …): `milter` in `config/plugins`, then
   `[milter.rspamd]` with `socket = inet:127.0.0.1:11332`. A dead milter tempfails mail unless `on_error = continue`.

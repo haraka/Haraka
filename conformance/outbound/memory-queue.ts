@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { HarakaError, type QueueId } from '@haraka/core'
+import { HarakaError, type QueueId } from 'haraka/core'
 import {
   bounceDestination,
   checkBounceReason,
@@ -21,7 +21,7 @@ import {
   summarize,
   type TrafficClass,
   withPool,
-} from '@haraka/queue'
+} from 'haraka/queue'
 
 interface Entry {
   item: QueueItem

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { type AccountId, type Cancellable, createServiceRef } from '@haraka/core'
-import { type AccountStore, StoreError, type StoreService } from '@haraka/store'
+import { type AccountId, type Cancellable, createServiceRef } from 'haraka/core'
+import { type AccountStore, StoreError, type StoreService } from 'haraka-suite/store'
 
 /** Account metadata (RFC 5464 server entries) under this prefix hold the scripts and the delivery-side state. */
 export const SIEVE_METADATA_ROOT = '/private/vendor/haraka/sieve'

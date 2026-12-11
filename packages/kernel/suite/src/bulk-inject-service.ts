@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { directoryServiceRef, openPostgresDb, openSqliteDb, type SqlDb, SqlKeyValueStore } from '@haraka/auth'
-import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from '@haraka/bulk-inject'
-import { clockServiceRef, kvServiceRef, suppressionListRef } from '@haraka/core'
-import { signMessage } from '@haraka/outbound'
-import { type Destination, queueStoreRef } from '@haraka/queue'
+import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore } from '#auth'
+import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from 'haraka/bulk-inject'
+import { clockServiceRef, importOptional, kvServiceRef, suppressionListRef } from 'haraka/core'
+import { signMessage } from 'haraka/outbound'
+import { type Destination, queueStoreRef } from 'haraka/queue'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { dkimKeys } from './signing.ts'
 
@@ -14,6 +14,11 @@ async function openStore(
 ) {
   if (store.backend === 'postgres') {
     if (!store.url) throw new Error('bulk-inject.ini [store] url is required for postgres')
+    const { openPostgresDb } = await importOptional(
+      import('@haraka/postgres/directory'),
+      '@haraka/postgres',
+      'bulk-inject.ini [store] backend = postgres',
+    )
     return openPostgresDb({ connectionString: store.url, schema: store.schema })
   }
   const file = path.resolve(ctx.root ?? process.cwd(), store.path)
@@ -22,7 +27,7 @@ async function openStore(
 }
 
 /**
- * The `bulk-inject` service: `POST /api/v1/inject` (`@haraka/bulk-inject`) with bulk-inject.ini. Each copy is signed
+ * The `bulk-inject` service: `POST /api/v1/inject` (`haraka/bulk-inject`) with bulk-inject.ini. Each copy is signed
  * with its From domain's DKIM key (as dkim_sign signs relayed mail) and queued for outbound; the suppression list
  * (`suppressionListRef`) and the directory (tenants' domains, local delivery) are used when the install has them.
  */

@@ -8,7 +8,7 @@ import type {
   ParsedCard,
   ParsedObject,
   Span,
-} from '@haraka/groupware'
+} from 'haraka-suite/groupware'
 
 /**
  * A tiny iCalendar/vCard writer and reader for the store kit, standing in for the groupware codecs and the recurrence expander: one

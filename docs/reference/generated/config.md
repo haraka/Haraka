@@ -162,23 +162,23 @@ v3, not used by v4: `[uuid] deny_chars`: deny replies carry no session id; `bann
 
 ### `tls.ini`
 
-Read by `@haraka/onboard`, `@haraka/outbound`, `haraka`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`tlsShape`](../../../packages/kernel/haraka/src/config.ts), [`v3TlsIniShape`](../../../packages/services/outbound/src/config.ts).
+Keys from [`tlsShape`](../../../packages/kernel/haraka/src/config.ts), [`v3TlsIniShape`](../../../packages/kernel/haraka/src/outbound/config.ts).
 
-| Key | Type | Default | Description | Package |
-| --- | --- | --- | --- | --- |
-| `[main] key` | `string` | `tls_key.pem` | PEM files, relative to the config dir. | `haraka` |
-| `[main] cert` | `string` | `tls_cert.pem` | PEM certificate chain, relative to the config dir. | `haraka` |
-| `[main] min_version` | `TLSv1.2` \| `TLSv1.3` | `TLSv1.2` | Oldest TLS version offered. | `haraka` |
-| `[main] ocsp_stapling` | `bool` | `false` | Staple the OCSP response of a certificate that names a responder (v3 `requestOCSP`). | `haraka` |
-| `[main] force_tls_hosts` | `list` | unset | v3; outbound `verify` for these hosts and domains when `[outbound] force_tls_hosts` is unset. | `@haraka/outbound` |
-| `[outbound] no_tls_hosts` | `list` | empty | v3; read as outbound.ini `[tls] no_tls_domains` and `no_tls_hosts` when those are unset. | `@haraka/outbound` |
-| `[outbound] force_tls_hosts` | `list` | unset | v3; read as outbound.ini `[tls] verify_domains` and `verify_hosts` when those are unset. | `@haraka/outbound` |
-| `[outbound] key` | `string` | unset | v3; read as outbound.ini `[tls] key` when that is unset. | `@haraka/outbound` |
-| `[outbound] cert` | `string` | unset | v3; read as outbound.ini `[tls] cert` when that is unset. | `@haraka/outbound` |
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[main] key` | `string` | `tls_key.pem` | PEM files, relative to the config dir. |
+| `[main] cert` | `string` | `tls_cert.pem` | PEM certificate chain, relative to the config dir. |
+| `[main] min_version` | `TLSv1.2` \| `TLSv1.3` | `TLSv1.2` | Oldest TLS version offered. |
+| `[main] ocsp_stapling` | `bool` | `false` | Staple the OCSP response of a certificate that names a responder (v3 `requestOCSP`). |
+| `[main] force_tls_hosts` | `list` | unset | v3; outbound `verify` for these hosts and domains when `[outbound] force_tls_hosts` is unset. |
+| `[outbound] no_tls_hosts` | `list` | empty | v3; read as outbound.ini `[tls] no_tls_domains` and `no_tls_hosts` when those are unset. |
+| `[outbound] force_tls_hosts` | `list` | unset | v3; read as outbound.ini `[tls] verify_domains` and `verify_hosts` when those are unset. |
+| `[outbound] key` | `string` | unset | v3; read as outbound.ini `[tls] key` when that is unset. |
+| `[outbound] cert` | `string` | unset | v3; read as outbound.ini `[tls] cert` when that is unset. |
 
-Also read without a schema (`@haraka/onboard`): `[main] cert`, the certificate an MX host presents when ACME has none for it.
+Also read without a schema (`haraka-suite`): `[main] cert`, the certificate an MX host presents when ACME has none for it.
 
 Also read without a schema (`haraka`): v3's `[main] requestOCSP` and `enableOCSPStapling`, read as `ocsp_stapling` when that is unset.
 
@@ -241,7 +241,7 @@ v3, not used by v4: `[main] docroot`: v4 serves no directory; the admin UI and w
 
 ### `queue.ini`
 
-Read by `@haraka/suppression`, `haraka`.
+Read by `haraka`.
 
 Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 
@@ -249,7 +249,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] store` | `fs` \| `sqlite` \| `postgres` | `fs` | `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`: `@haraka/queue-postgres` at `[postgres] url`, which several hosts can share. |
+| `[main] store` | `fs` \| `sqlite` \| `postgres` | `fs` | `fs`: one file per item in `dir`. `sqlite`: `haraka/queue-sqlite` in `[sqlite] dir`. `postgres`: `@haraka/postgres` at `[postgres] url`, which several hosts can share. |
 | `[main] dir` | `string` | unset | The file queue's directory, relative to the install root. Daemon default `queue` (v3's place); library mode: no queue unless set. |
 | `[main] fsync` | `bool` | `true` | Off only for benchmarks and tests: an acknowledged message may be lost on power failure. |
 | `[sqlite] dir` | `string` | `queue-sqlite` | `queue.sqlite` and the bodies, relative to the install root (the working directory in library mode). |
@@ -257,7 +257,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[postgres] schema` | `string` | `haraka_queue` | Postgres schema of the queue tables. |
 | `[postgres] pool` | `int` | `10` | Connections per process. |
 | `[postgres] shared` | `bool` | `false` | Several hosts lease from this queue; its `[bodies]` must then be S3 or a directory every host mounts. |
-| `[bodies] store` | `fs` \| `s3` | `fs` | `fs`: `@haraka/blob-fs` in `dir`. `s3`: `@haraka/blob-s3`, any S3-compatible endpoint. |
+| `[bodies] store` | `fs` \| `s3` | `fs` | `fs`: `haraka/blob-fs` in `dir`. `s3`: `haraka/blob-s3`, any S3-compatible endpoint. |
 | `[bodies] dir` | `string` | `queue-postgres` | `bodies/` goes here, relative to the install root. |
 | `[bodies] shared` | `bool` | `false` | `dir` is a filesystem every host mounts (NFS, EFS), so a shared queue may keep its bodies there. |
 | `[bodies] endpoint` | `string` | unset | S3 endpoint URL (`store = s3`). |
@@ -268,7 +268,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[bodies] secret_access_key` | `secret` | unset | S3 secret key. |
 | `[bodies] path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
 
-Also read without a schema (`@haraka/suppression`): `[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.
+Also read without a schema (`haraka`): `[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.
 
 ### `log.ini`
 
@@ -342,9 +342,9 @@ Keys from [`serviceListenerShape`](../../../packages/kernel/haraka/src/config.ts
 
 ### `outbound.ini`
 
-Read by `@haraka/outbound`, `haraka`.
+Read by `haraka`.
 
-Keys from [`outboundConfigShape`](../../../packages/services/outbound/src/config.ts).
+Keys from [`outboundConfigShape`](../../../packages/kernel/haraka/src/outbound/config.ts).
 
 `[classes]`: Concurrent attempts per destination of a traffic class, below `max_per_destination`.
 
@@ -401,7 +401,7 @@ Keys from [`outboundConfigShape`](../../../packages/services/outbound/src/config
 | `[tls_rpt] contact` | `string` | unset | contact-info; `postmaster@<me>` when unset. |
 | `[tls_rpt] from` | `string` | unset | From address of report mail; `noreply-tlsrpt@<me>` when unset. |
 | `[shaping] enabled` | `bool` | `false` | Traffic shaping per MX site and egress source (config/shaping.yaml). |
-| `[shaping] backend` | `memory` \| `postgres` \| `redis` | `memory` | Where automated backoff state lives. `memory`: this host (the supervisor, or the process itself). `postgres`, `redis`: shared by every host that names the same database (`@haraka/shaping-cluster`). |
+| `[shaping] backend` | `memory` \| `postgres` \| `redis` | `memory` | Where automated backoff state lives. `memory`: this host (the supervisor, or the process itself). `postgres`, `redis`: shared by every host that names the same database (`haraka/shaping-cluster`). |
 | `[shaping] url` | `secret` | unset | `postgres://user:pass@host:port/db` or `redis://user:pass@host:port`; required with a shared backend. |
 | `[shaping] schema` | `string` | `haraka_shaping` | Postgres: the schema of its tables. |
 | `[shaping] prefix` | `string` | `haraka:shaping:` | Redis: the prefix of its keys. |
@@ -414,7 +414,7 @@ Keys from [`outboundConfigShape`](../../../packages/services/outbound/src/config
 | `[relay] lmtp` | `bool` | `false` | Speak LMTP to the smarthost. |
 | `[relay] implicit_tls` | `bool` | `false` | TLS from the first byte (RFC 8314 submissions port 465) instead of STARTTLS. |
 
-Also read without a schema (`@haraka/outbound`): v3's `[main]` keys, read for the v4 keys they map to when those are unset (v3-to-v4.md, Config mapping).
+Also read without a schema (`haraka`): v3's `[main]` keys, read for the v4 keys they map to when those are unset (v3-to-v4.md, Config mapping).
 
 v3, not used by v4: `[main] received_header`: v4 outbound adds no Received field.
 
@@ -424,33 +424,33 @@ v3, not used by v4: `[main] pool_concurrency_max`: `[main] max_connections` and 
 
 ### `shaping.yaml`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): Traffic shaping per destination: see the `@haraka/outbound` README (`haraka shaping import kumo` writes one).
+Read without a schema (`haraka`): Traffic shaping per destination: see the `haraka/outbound` README section (`haraka shaping import kumo` writes one).
 
 ### `shaping.json`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): shaping.yaml as JSON; both load, in this order.
+Read without a schema (`haraka`): shaping.yaml as JSON; both load, in this order.
 
 ### `bounce_rules.yaml`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): Operator bounce rules, tried before the shipped packs: see the `@haraka/outbound` README.
+Read without a schema (`haraka`): Operator bounce rules, tried before the shipped packs: see the `haraka/outbound` README section.
 
 ### `bounce_rules.json`
 
-Read by `@haraka/outbound`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/outbound`): bounce_rules.yaml as JSON.
+Read without a schema (`haraka`): bounce_rules.yaml as JSON.
 
 ### `dkim_sign.ini`
 
-Read by `@haraka/onboard`, `@haraka/outbound`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`dkimSignConfigShape`](../../../packages/services/outbound/src/dkim/plugin.ts).
+Keys from [`dkimSignConfigShape`](../../../packages/kernel/haraka/src/outbound/dkim/plugin.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -479,57 +479,57 @@ Also read without a schema (`haraka`): `[srs] secret`: SRS rewrites the senders 
 
 ### `store.ini`
 
-Read by `@haraka/blob-pack`, `@haraka/dav`, `@haraka/jmap`, `@haraka/store`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [`storeConfigShape`](../../../packages/storage/store/src/config.ts), [`packConfigShape`](../../../packages/storage/blob-pack/src/config.ts).
+Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [`storeConfigShape`](../../../packages/kernel/suite/src/store/config.ts), [`packConfigShape`](../../../packages/kernel/suite/src/blob-pack/config.ts).
 
 `[sharing]`: docs/reference/sharing.md "Config".
 
-| Key | Type | Default | Description | Package |
-| --- | --- | --- | --- | --- |
-| `[sqlite] dir` | `string` | `store/accounts` | The account databases (`driver = sqlite`), relative to the install root. | `haraka-suite` |
-| `[sqlite] fullfsync` | `bool` | `false` | macOS: F_FULLFSYNC on commit, which survives a power loss on drives that cache writes. | `haraka-suite` |
-| `[fs] dir` | `string` | `store/blobs` | The blob files (`blob = fs`), relative to the install root. | `haraka-suite` |
-| `[search] dir` | `string` | `store/search` | The FTS5 index files (`search = fts5`), relative to the install root. | `haraka-suite` |
-| `[search] processes` | `int` | `0` | FTS5 indexer process shards in the supervisor; 0 matches `[processes] count`. | `haraka-suite` |
-| `[search] url` | `secret` | unset | search = postgres: the database, when it is not `[postgres] url`. | `haraka-suite` |
-| `[search] schema` | `string` | `haraka_search` | Postgres schema of the search tables (`search = postgres`). | `haraka-suite` |
-| `[search] ranking` | `tsvector` \| `bm25` | `tsvector` | `search = postgres` ranking: `tsvector` (`ts_rank`) or `bm25` (needs the pg_textsearch extension). | `haraka-suite` |
-| `[postgres] url` | `secret` | unset | `postgres://user:password@host:5432/db`: driver, notifier and search = postgres. | `haraka-suite` |
-| `[postgres] schema` | `string` | `haraka_store` | Postgres schema of the mail store tables. | `haraka-suite` |
-| `[postgres] pool_max` | `int` | `10` | Mail store connections per process. | `haraka-suite` |
-| `[postgres] channel` | `string` | `haraka_store` | The LISTEN/NOTIFY channel of notifier = postgres. | `haraka-suite` |
-| `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). | `haraka-suite` |
-| `[s3] bucket` | `string` | unset | S3 bucket. | `haraka-suite` |
-| `[s3] region` | `string` | `us-east-1` | S3 region. | `haraka-suite` |
-| `[s3] access_key_id` | `string` | unset | S3 access key; unset: the AWS default credential chain. | `haraka-suite` |
-| `[s3] secret_access_key` | `secret` | unset | S3 secret key. | `haraka-suite` |
-| `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. | `haraka-suite` |
-| `[s3] prefix` | `string` | empty | Key prefix in the bucket. | `haraka-suite` |
-| `[s3] force_path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. | `haraka-suite` |
-| `[s3] spool_dir` | `path` | unset | Writers spool messages above 1 MiB here (default: the OS temp dir). | `haraka-suite` |
-| `[main] driver` | `string` | `sqlite` | Mail store: `sqlite`, `postgres`, `memory`, or a driver a plugin registered. | `@haraka/store` |
-| `[main] blob` | `string` | `fs` | Message bodies: `fs`, `pack`, `s3`, `memory`, or a registered driver. | `@haraka/store` |
-| `[main] search` | `string` | `fts5` | Full-text search: `fts5`, `fts5-inline`, `postgres`, `none`, or a registered driver. | `@haraka/store` |
-| `[main] notifier` | `string` | `in-process` | Change notification between processes: `in-process` or `postgres`. | `@haraka/store` |
-| `[main] max_message_size` | `bytes` | `50MB` | Largest message the store accepts (IMAP APPEND, JMAP upload, delivery). | `@haraka/store` |
-| `[main] fsync` | `bool` | `true` | False: the mail store syncs nothing (store-sqlite `synchronous = OFF`, blob-fs and blob-pack without fsync). A process crash loses nothing; a power loss or kernel crash can lose recently stored mail. | `@haraka/store` |
-| `[processes] count` | `int` | `2` | store-sqlite only. One process measured ≥4,000 msg/s; the second spreads accounts. | `@haraka/store` |
-| `[processes] socket_dir` | `path` | unset | The store processes' unix sockets; default `sockets` beside `[sqlite] dir`. | `@haraka/store` |
-| `[limits] page_size` | `int` | `500` | Rows per driver statement and per STORE page. | `@haraka/store` |
-| `[limits] group_commit_window` | `duration` | `2ms` | store-sqlite: the longest a commit group waits for more calls. | `@haraka/store` |
-| `[sharing] enabled` | `bool` | `true` | False: every protocol sees only the actor's own account, as before sharing. | `@haraka/store` |
-| `[sharing] membership_ttl` | `duration` | `60s` | How long a session trusts the group memberships it read. | `@haraka/store` |
-| `[sharing] max_grants` | `int` | `100` | Entries per object ACL (jmap-mail-sharing §3.5). | `@haraka/store` |
-| `[sharing] users_may_share_with_anyone` | `bool` | `false` | Users may grant `anyone` (admins always may). | `@haraka/store` |
-| `[sharing] freebusy` | `tenant` \| `none` | `tenant` | `tenant`: a new account's calendar template gives `anyone` free/busy. | `@haraka/store` |
-| `[sharing] directory_book` | `bool` | `true` | The read-only company address book. | `@haraka/store` |
-| `[defaults] mailboxes` | `list` | `INBOX,Sent,Drafts,Trash,Junk,Archive` | Created with each new account; Sent, Drafts, Trash, Junk and Archive get their RFC 6154 special use. | `@haraka/store` |
-| `[pack] dir` | `path` | `blobs-pack` | The segment files and index, relative to the install root. | `@haraka/blob-pack` |
-| `[pack] segment_size` | `bytes` | `64MB` | A segment file is sealed at this size. | `@haraka/blob-pack` |
-| `[pack] spool_size` | `bytes` | `1MB` | A writer holds a blob this large in memory, then spools it to `<dir>/tmp`. | `@haraka/blob-pack` |
-| `[pack] batch_size` | `bytes` | `16MB` | Bytes written per fsync batch (group commit). | `@haraka/blob-pack` |
-| `[pack] compact_below` | `number` (≥ 0, ≤ 1) | `0.5` | A sealed segment whose live share falls below this is compacted. | `@haraka/blob-pack` |
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[sqlite] dir` | `string` | `store/accounts` | The account databases (`driver = sqlite`), relative to the install root. |
+| `[sqlite] fullfsync` | `bool` | `false` | macOS: F_FULLFSYNC on commit, which survives a power loss on drives that cache writes. |
+| `[fs] dir` | `string` | `store/blobs` | The blob files (`blob = fs`), relative to the install root. |
+| `[search] dir` | `string` | `store/search` | The FTS5 index files (`search = fts5`), relative to the install root. |
+| `[search] processes` | `int` | `0` | FTS5 indexer process shards in the supervisor; 0 matches `[processes] count`. |
+| `[search] url` | `secret` | unset | search = postgres: the database, when it is not `[postgres] url`. |
+| `[search] schema` | `string` | `haraka_search` | Postgres schema of the search tables (`search = postgres`). |
+| `[search] ranking` | `tsvector` \| `bm25` | `tsvector` | `search = postgres` ranking: `tsvector` (`ts_rank`) or `bm25` (needs the pg_textsearch extension). |
+| `[postgres] url` | `secret` | unset | `postgres://user:password@host:5432/db`: driver, notifier and search = postgres. |
+| `[postgres] schema` | `string` | `haraka_store` | Postgres schema of the mail store tables. |
+| `[postgres] pool_max` | `int` | `10` | Mail store connections per process. |
+| `[postgres] channel` | `string` | `haraka_store` | The LISTEN/NOTIFY channel of notifier = postgres. |
+| `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). |
+| `[s3] bucket` | `string` | unset | S3 bucket. |
+| `[s3] region` | `string` | `us-east-1` | S3 region. |
+| `[s3] access_key_id` | `string` | unset | S3 access key; unset: the AWS default credential chain. |
+| `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
+| `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
+| `[s3] prefix` | `string` | empty | Key prefix in the bucket. |
+| `[s3] force_path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
+| `[s3] spool_dir` | `path` | unset | Writers spool messages above 1 MiB here (default: the OS temp dir). |
+| `[main] driver` | `string` | `sqlite` | Mail store: `sqlite`, `postgres`, `memory`, or a driver a plugin registered. |
+| `[main] blob` | `string` | `fs` | Message bodies: `fs`, `pack`, `s3`, `memory`, or a registered driver. |
+| `[main] search` | `string` | `fts5` | Full-text search: `fts5`, `fts5-inline`, `postgres`, `none`, or a registered driver. |
+| `[main] notifier` | `string` | `in-process` | Change notification between processes: `in-process` or `postgres`. |
+| `[main] max_message_size` | `bytes` | `50MB` | Largest message the store accepts (IMAP APPEND, JMAP upload, delivery). |
+| `[main] fsync` | `bool` | `true` | False: the mail store syncs nothing (store-sqlite `synchronous = OFF`, blob-fs and blob-pack without fsync). A process crash loses nothing; a power loss or kernel crash can lose recently stored mail. |
+| `[processes] count` | `int` | `2` | store-sqlite only. One process measured ≥4,000 msg/s; the second spreads accounts. |
+| `[processes] socket_dir` | `path` | unset | The store processes' unix sockets; default `sockets` beside `[sqlite] dir`. |
+| `[limits] page_size` | `int` | `500` | Rows per driver statement and per STORE page. |
+| `[limits] group_commit_window` | `duration` | `2ms` | store-sqlite: the longest a commit group waits for more calls. |
+| `[sharing] enabled` | `bool` | `true` | False: every protocol sees only the actor's own account, as before sharing. |
+| `[sharing] membership_ttl` | `duration` | `60s` | How long a session trusts the group memberships it read. |
+| `[sharing] max_grants` | `int` | `100` | Entries per object ACL (jmap-mail-sharing §3.5). |
+| `[sharing] users_may_share_with_anyone` | `bool` | `false` | Users may grant `anyone` (admins always may). |
+| `[sharing] freebusy` | `tenant` \| `none` | `tenant` | `tenant`: a new account's calendar template gives `anyone` free/busy. |
+| `[sharing] directory_book` | `bool` | `true` | The read-only company address book. |
+| `[defaults] mailboxes` | `list` | `INBOX,Sent,Drafts,Trash,Junk,Archive` | Created with each new account; Sent, Drafts, Trash, Junk and Archive get their RFC 6154 special use. |
+| `[pack] dir` | `path` | `blobs-pack` | The segment files and index, relative to the install root. |
+| `[pack] segment_size` | `bytes` | `64MB` | A segment file is sealed at this size. |
+| `[pack] spool_size` | `bytes` | `1MB` | A writer holds a blob this large in memory, then spools it to `<dir>/tmp`. |
+| `[pack] batch_size` | `bytes` | `16MB` | Bytes written per fsync batch (group commit). |
+| `[pack] compact_below` | `number` (≥ 0, ≤ 1) | `0.5` | A sealed segment whose live share falls below this is compacted. |
 
 Also read without a schema (`haraka-suite`): `[<driver>]`: the options of a store driver a plugin registers, by its name.
 
@@ -558,9 +558,9 @@ Keys from [`listsSchema`](../../../packages/kernel/suite/src/lists-service.ts).
 
 ### `retention.ini`
 
-Read by `@haraka/retention`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`retentionConfigShape`](../../../packages/services/retention/src/config.ts).
+Keys from [`retentionConfigShape`](../../../packages/kernel/suite/src/retention/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -575,9 +575,9 @@ Keys from [`retentionConfigShape`](../../../packages/services/retention/src/conf
 
 ### `bulk-events.ini`
 
-Read by `@haraka/bulk-events`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`bulkEventsShape`](../../../plugins/bulk-events/src/config.ts).
+Keys from [`bulkEventsShape`](../../../packages/kernel/haraka/src/bulk-events/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -613,9 +613,9 @@ Keys from [`bulkEventsShape`](../../../plugins/bulk-events/src/config.ts).
 
 ### `bulk-inject.ini`
 
-Read by `@haraka/bulk-inject`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`bulkInjectSchema`](../../../plugins/bulk-inject/src/config.ts).
+Keys from [`bulkInjectSchema`](../../../packages/kernel/haraka/src/bulk-inject/config.ts).
 
 `[store]`: Idempotency keys and rate counters, shared by every worker; the server's `kvServiceRef` wins when it has one.
 
@@ -638,9 +638,9 @@ Also read without a schema (`haraka-suite`): `[token:<name>]`: one API token eac
 
 ### `imap.ini`
 
-Read by `@haraka/imap`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`imapConfigShape`](../../../packages/protocols/imap/src/config.ts).
+Keys from [`imapConfigShape`](../../../packages/kernel/suite/src/imap/config.ts).
 
 `[namespace]`: RFC 2342 prefixes of other users' and shared accounts (docs/reference/sharing.md).
 
@@ -688,9 +688,9 @@ Keys from [`imapConfigShape`](../../../packages/protocols/imap/src/config.ts).
 
 ### `pop3.ini`
 
-Read by `@haraka/pop3`.
+Read by `haraka-suite`.
 
-Keys from [`pop3ConfigShape`](../../../packages/protocols/pop3/src/config.ts).
+Keys from [`pop3ConfigShape`](../../../packages/kernel/suite/src/pop3/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -713,9 +713,9 @@ Keys from [`pop3ConfigShape`](../../../packages/protocols/pop3/src/config.ts).
 
 ### `jmap.ini`
 
-Read by `@haraka/jmap`.
+Read by `haraka-suite`.
 
-Keys from [`jmapConfigShape`](../../../packages/protocols/jmap/src/config.ts).
+Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts).
 
 `[calendars]`: draft-ietf-jmap-calendars-35; needs the groupware service.
 
@@ -743,9 +743,9 @@ Keys from [`jmapConfigShape`](../../../packages/protocols/jmap/src/config.ts).
 
 ### `managesieve.ini`
 
-Read by `@haraka/managesieve`.
+Read by `haraka-suite`.
 
-Keys from [`managesieveConfigShape`](../../../packages/protocols/managesieve/src/config.ts).
+Keys from [`managesieveConfigShape`](../../../packages/kernel/suite/src/managesieve/config.ts).
 
 `[scripts]`: Used only when this service creates the script store (no other service provides `sieveScriptStoreRef`).
 
@@ -764,9 +764,9 @@ Keys from [`managesieveConfigShape`](../../../packages/protocols/managesieve/src
 
 ### `mcp.ini`
 
-Read by `@haraka/mcp`.
+Read by `haraka-suite`.
 
-Keys from [`mcpConfigShape`](../../../packages/protocols/mcp/src/config.ts).
+Keys from [`mcpConfigShape`](../../../packages/kernel/suite/src/mcp/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -784,9 +784,9 @@ Keys from [`mcpConfigShape`](../../../packages/protocols/mcp/src/config.ts).
 
 ### `dav.ini`
 
-Read by `@haraka/dav`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`davConfigShape`](../../../packages/protocols/dav/src/config.ts).
+Keys from [`davConfigShape`](../../../packages/kernel/suite/src/dav/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -807,9 +807,9 @@ Keys from [`davConfigShape`](../../../packages/protocols/dav/src/config.ts).
 
 ### `auth.ini`
 
-Read by `@haraka/auth`, `@haraka/onboard`, `haraka`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`authConfigShape`](../../../packages/services/auth/src/config.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts).
 
 `[ldap]`: `backend = ldap`: read-only, users and groups from LDAP; mail domains listed here.
 
@@ -879,9 +879,9 @@ Also read without a schema (`haraka`): `[main] plaintext_without_tls`, also with
 
 ### `ban.ini`
 
-Read by `@haraka/auth`, `@haraka/ban`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`banConfigShape`](../../../plugins/ban/src/config.ts).
+Keys from [`banConfigShape`](../../../packages/kernel/haraka/src/ban/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -899,9 +899,9 @@ Keys from [`banConfigShape`](../../../plugins/ban/src/config.ts).
 
 ### `admin.ini`
 
-Read by `@haraka/admin-ui`.
+Read by `haraka-suite`.
 
-Keys from [`adminConfigShape`](../../../packages/services/admin-ui/src/config.ts).
+Keys from [`adminConfigShape`](../../../packages/kernel/suite/src/admin-ui/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -914,9 +914,9 @@ Keys from [`adminConfigShape`](../../../packages/services/admin-ui/src/config.ts
 
 ### `webmail.ini`
 
-Read by `@haraka/webmail`.
+Read by `haraka-suite`.
 
-Keys from [`webmailConfigShape`](../../../packages/services/webmail/src/config.ts).
+Keys from [`webmailConfigShape`](../../../packages/kernel/suite/src/webmail/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -932,9 +932,9 @@ Keys from [`webmailConfigShape`](../../../packages/services/webmail/src/config.t
 
 ### `autoconfig.ini`
 
-Read by `@haraka/autoconfig`.
+Read by `haraka-suite`.
 
-Keys from [`autoconfigConfigShape`](../../../packages/services/autoconfig/src/config.ts).
+Keys from [`autoconfigConfigShape`](../../../packages/kernel/suite/src/autoconfig/config.ts).
 
 `[submission_starttls]`: STARTTLS submission (RFC 6409) beside implicit TLS (RFC 8314), for clients that only speak 587.
 
@@ -966,9 +966,9 @@ Keys from [`autoconfigConfigShape`](../../../packages/services/autoconfig/src/co
 
 ### `onboard.ini`
 
-Read by `@haraka/onboard`.
+Read by `haraka-suite`.
 
-Keys from [`onboardConfigShape`](../../../packages/services/onboard/src/config.ts).
+Keys from [`onboardConfigShape`](../../../packages/kernel/suite/src/onboard/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1011,9 +1011,9 @@ Keys from [`otelConfigShape`](../../../packages/observability/otel/src/service.t
 
 ### `suppression.ini`
 
-Read by `@haraka/suppression`.
+Read by `haraka`.
 
-Keys from [`suppressionShape`](../../../packages/services/suppression/src/service.ts).
+Keys from [`suppressionShape`](../../../packages/kernel/haraka/src/suppression/service.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1024,7 +1024,7 @@ Keys from [`suppressionShape`](../../../packages/services/suppression/src/servic
 | `[postgres] schema` | `string` | `haraka_suppression` | Postgres schema of the suppression tables. |
 | `[bounce] threshold` | `int` (≥ 0) | `1` | Hard bounces of one address within `window` that suppress it; 0 turns bounce suppression off. |
 | `[bounce] window` | `duration` | `30d` | The window `threshold` counts hard bounces in. |
-| `[bounce] categories` | `list` | `invalid_recipient` | Bounce categories (`@haraka/outbound` README) of a 5xx reply that count. |
+| `[bounce] categories` | `list` | `invalid_recipient` | Bounce categories (`haraka/outbound` README) of a 5xx reply that count. |
 | `[bounce] expire` | `duration` | `0` | How long a bounce entry lasts; 0: until removed. |
 | `[fbl] addresses` | `list` | empty | The feedback-loop addresses: the `fbl` plugin takes mail to them as ARF reports. |
 | `[fbl] types` | `list` | `abuse,fraud,virus` | RFC 5965 feedback types that add a complaint entry. |
@@ -1130,9 +1130,9 @@ Keys from [`junkConfigShape`](../../../plugins/mailauth/src/junk.ts).
 
 ### `rspamd.ini`
 
-Read by `@haraka/rspamd`, `haraka-suite`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`rspamdConfigShape`](../../../plugins/rspamd/src/rspamd.ts).
+Keys from [`rspamdConfigShape`](../../../packages/kernel/haraka/src/rspamd/rspamd.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1150,9 +1150,9 @@ v3, not used by v4: `[main] add_headers`, `[main] always_add_headers`, `[main] s
 
 ### `clamav.ini`
 
-Read by `@haraka/clamav`.
+Read by `haraka`.
 
-Keys from [`clamavConfigShape`](../../../plugins/clamav/src/clamav.ts).
+Keys from [`clamavConfigShape`](../../../packages/kernel/haraka/src/clamav/clamav.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1164,9 +1164,9 @@ Keys from [`clamavConfigShape`](../../../plugins/clamav/src/clamav.ts).
 
 ### `external.ini`
 
-Read by `@haraka/external`.
+Read by `haraka`.
 
-Keys from [`milterSection`](../../../plugins/external/src/config.ts), [`policySection`](../../../plugins/external/src/config.ts), [`mtaHooksShape`](../../../plugins/external/src/config.ts).
+Keys from [`milterSection`](../../../packages/kernel/haraka/src/external/config.ts), [`policySection`](../../../packages/kernel/haraka/src/external/config.ts), [`mtaHooksShape`](../../../packages/kernel/haraka/src/external/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1197,52 +1197,52 @@ Keys from [`milterSection`](../../../plugins/external/src/config.ts), [`policySe
 | `[mtahooks.<label>] timeout_ms` | `int` (≥ 1) | `5000` | One request may take this long. |
 | `[mtahooks.<label>] name` | `string` | unset | The MTA instance name sent at registration; unset: config/me. |
 
-Also read without a schema (`@haraka/external`): `grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.
+Also read without a schema (`haraka`): `grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.
 
 ### `toobusy.maxlag`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `smtp_forward.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `smtp_proxy.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `lmtp.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `auth_flat_file.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `auth_proxy.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `smtp_bridge.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.
 
 ### `auth_vpopmaild.ini`
 
-Read by `@haraka/plugin-bundled`.
+Read by `haraka`.
 
-Read without a schema (`@haraka/plugin-bundled`): v3's keys and defaults, through the plugin's own schema: see the package README.
+Read without a schema (`haraka`): v3's keys and defaults, through the plugin's own schema: see the package README.

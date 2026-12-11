@@ -1,5 +1,5 @@
 import { createHash, X509Certificate } from 'node:crypto'
-import type { Logger } from '@haraka/core'
+import type { Logger } from '#core'
 
 /**
  * OCSP stapling (RFC 6960, RFC 6066 §8) for the TLS listeners: one request per certificate to the responder its

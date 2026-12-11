@@ -7,9 +7,9 @@ import path from 'node:path'
 import https from 'node:https'
 import { pathToFileURL } from 'node:url'
 import { after, before, describe, it } from 'node:test'
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from '#core'
 import { waitFor } from '@haraka/testing'
-import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, storeServiceRef } from '@haraka/store'
+import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, storeServiceRef } from 'haraka-suite/store'
 import { startSink } from '../../../../conformance/outbound/sink.ts'
 import { definePlugin } from '../src/define.ts'
 import { createServer } from 'haraka-suite'
@@ -21,7 +21,7 @@ import { Client, recordSink } from './support.ts'
 const work = path.join(import.meta.dirname, '..', '..', '..', '..', '.work')
 
 const ECHO = `
-import { createServiceRef } from '@haraka/core'
+import { createServiceRef } from ${JSON.stringify('haraka/core')}
 export const echoRef = createServiceRef('test.echo')
 let healthy = true
 export const service = (ctx) => ({
@@ -453,6 +453,7 @@ describe('a v3 install without config/services', () => {
         /config\/services names store, a haraka-suite service: install haraka-suite and run the haraka command/,
       ],
       ['deliver', /config\/services names deliver, a haraka-suite service: install haraka-suite/],
+      ['@haraka/imap', /config\/services names @haraka\/imap, a haraka-suite service: install haraka-suite/],
       [
         '@haraka/not-installed',
         /names @haraka\/not-installed, which is not installed: install haraka-suite \(or @haraka\/not-installed\)/,

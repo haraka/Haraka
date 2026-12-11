@@ -1,8 +1,8 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 compat objects are untyped; plugins add expando properties
 import type { Writable } from 'node:stream'
-import type { Reply } from '@haraka/core'
+import type { Reply } from '#core'
 import { decodeWords } from '@haraka/message-index'
-import { Connection as LegacyConnection, Transaction } from '@haraka/legacy'
+import { Connection as LegacyConnection, Transaction } from '#v3'
 import { legacyLines } from '@haraka/smtp'
 import libmime from 'libmime'
 import type { MessageBody } from '../smtp/body.ts'

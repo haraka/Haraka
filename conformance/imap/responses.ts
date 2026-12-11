@@ -1,18 +1,18 @@
 import type { BodyExtension, BodyStructure, Envelope, EnvelopeAddress } from '@haraka/message-index'
-import { decodeMutf7 } from '../../packages/protocols/imap/src/parser/mutf7.ts'
-import type { Section, StatusItem } from '../../packages/protocols/imap/src/ast.ts'
+import { decodeMutf7 } from '../../packages/kernel/suite/src/imap/parser/mutf7.ts'
+import type { Section, StatusItem } from '../../packages/kernel/suite/src/imap/ast.ts'
 import type {
   FetchResponseItem,
   ListResponseData,
   Response,
   ResponseCode,
   ThreadResponseNode,
-} from '../../packages/protocols/imap/src/responses.ts'
+} from '../../packages/kernel/suite/src/imap/responses.ts'
 import { list, num, str, type Token, Tokenizer } from './tokens.ts'
 
 /**
  * Parses one server response line (with its literals) back into the typed `Response` the encoder takes: the inverse
- * of `@haraka/imap`'s encoder, for the RFC example corpus and the round-trip property (08 §8).
+ * of `haraka-suite/imap`'s encoder, for the RFC example corpus and the round-trip property (08 §8).
  */
 export function parseResponse(input: Uint8Array | string, utf8 = false): Response {
   const bytes = typeof input === 'string' ? Buffer.from(input) : input

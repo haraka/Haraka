@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import * as adminUi from '../packages/services/admin-ui/src/build.ts'
-import * as webmail from '../packages/services/webmail/src/build.ts'
+import * as adminUi from '../packages/kernel/suite/src/admin-ui/build.ts'
+import * as webmail from '../packages/kernel/suite/src/webmail/build.ts'
 
 interface UiDirs {
   readonly webmail: string

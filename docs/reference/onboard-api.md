@@ -1,12 +1,12 @@
 # Onboard admin API
 
-Mounted by `@haraka/onboard`'s service at `/api/v1/onboard` (an `auth: 'none'` HttpMount that checks every request
-itself, like `@haraka/auth`'s `/api/v1/directory`). JSON in and out; errors are RFC 9457 problem details
+Mounted by `haraka-suite/onboard`'s service at `/api/v1/onboard` (an `auth: 'none'` HttpMount that checks every request
+itself, like `haraka-suite/auth`'s `/api/v1/directory`). JSON in and out; errors are RFC 9457 problem details
 (`{ type, title, status, detail? }`, `content-type: application/problem+json`), as in the [auth API](auth-api.md).
 
 ## Who may call
 
-- A request verified by `@haraka/auth`'s `webAuthServiceRef.verifyRequest` (cookie + `X-CSRF-Token` on unsafe methods, or
+- A request verified by `haraka-suite/auth`'s `webAuthServiceRef.verifyRequest` (cookie + `X-CSRF-Token` on unsafe methods, or
   Bearer) whose principal has the `operator` role: every route.
 - A `tenant-admin`: the `GET` routes and the `publish` routes for domains of its own tenant (directory
   `domain(name).tenant`; the credentials used are that tenant's); others 404. `dns-status` lists only its tenant's
@@ -97,4 +97,4 @@ interface AcmeOrder { id: string; names: string[]; status: 'pending' | 'ready' |
 | POST | `/api/v1/onboard/certificates` | `{ names: string[] }` | 202 `AcmeOrder` (ACME HTTP-01) |
 | GET | `/api/v1/onboard/certificates/orders/:id` | | `AcmeOrder` |
 
-The UI creates and lists domains through `@haraka/auth`'s `/api/v1/directory/domains`, then calls the routes above.
+The UI creates and lists domains through `haraka-suite/auth`'s `/api/v1/directory/domains`, then calls the routes above.

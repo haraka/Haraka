@@ -18,9 +18,73 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./ban": "./src/ban/index.ts",
+    "./blob-fs": "./src/blob-fs/index.ts",
+    "./blob-s3": "./src/blob-s3/index.ts",
+    "./bulk-events": "./src/bulk-events/index.ts",
+    "./bulk-inject": "./src/bulk-inject/index.ts",
     "./cli-console": "./src/cli-console.ts",
     "./config": "./src/config.ts",
-    "./extension": "./src/extension.ts"
+    "./core": "./src/core/index.ts",
+    "./core/blob": "./src/core/blob.ts",
+    "./core/events": "./src/core/events.ts",
+    "./core/public-net": "./src/core/public-net.ts",
+    "./core/rights": "./src/core/rights.ts",
+    "./core/spool": "./src/core/spool.ts",
+    "./core/submission": "./src/core/submission.ts",
+    "./extension": "./src/extension.ts",
+    "./outbound": "./src/outbound/index.ts",
+    "./queue": "./src/queue/index.ts",
+    "./redis": "./src/redis/index.ts",
+    "./rspamd": "./src/rspamd/index.ts",
+    "./sasl": "./src/sasl/index.ts",
+    "./shaping-cluster": "./src/shaping-cluster/index.ts",
+    "./suppression": "./src/suppression/index.ts",
+    "./v3": "./src/v3/index.ts",
+    "./wire": "./src/wire/index.ts"
+  },
+  "imports": {
+    "#core": "./src/core/index.ts",
+    "#core/*": "./src/core/*.ts",
+    "#wire": "./src/wire/index.ts",
+    "#wire/*": "./src/wire/*.ts",
+    "#v3": "./src/v3/index.ts",
+    "#v3/*": "./src/v3/*.ts",
+    "#queue": "./src/queue/index.ts",
+    "#queue/*": "./src/queue/*.ts",
+    "#queue-sqlite": "./src/queue-sqlite/index.ts",
+    "#queue-sqlite/*": "./src/queue-sqlite/*.ts",
+    "#blob-fs": "./src/blob-fs/index.ts",
+    "#blob-fs/*": "./src/blob-fs/*.ts",
+    "#blob-s3": "./src/blob-s3/index.ts",
+    "#blob-s3/*": "./src/blob-s3/*.ts",
+    "#redis": "./src/redis/index.ts",
+    "#redis/*": "./src/redis/*.ts",
+    "#outbound": "./src/outbound/index.ts",
+    "#outbound/*": "./src/outbound/*.ts",
+    "#sasl": "./src/sasl/index.ts",
+    "#sasl/*": "./src/sasl/*.ts",
+    "#suppression": "./src/suppression/index.ts",
+    "#suppression/*": "./src/suppression/*.ts",
+    "#shaping-cluster": "./src/shaping-cluster/index.ts",
+    "#shaping-cluster/*": "./src/shaping-cluster/*.ts",
+    "#plugin-bundled": "./src/plugin-bundled/index.ts",
+    "#plugin-bundled/*": "./src/plugin-bundled/*.ts",
+    "#rspamd": "./src/rspamd/index.ts",
+    "#rspamd/*": "./src/rspamd/*.ts",
+    "#clamav": "./src/clamav/index.ts",
+    "#clamav/*": "./src/clamav/*.ts",
+    "#ban": "./src/ban/index.ts",
+    "#ban/*": "./src/ban/*.ts",
+    "#external": "./src/external/index.ts",
+    "#external/*": "./src/external/*.ts",
+    "#bulk-inject": "./src/bulk-inject/index.ts",
+    "#bulk-inject/*": "./src/bulk-inject/*.ts",
+    "#bulk-events": "./src/bulk-events/index.ts",
+    "#bulk-events/*": "./src/bulk-events/*.ts"
+  },
+  "bin": {
+    "haraka": "./src/bin.ts"
   },
   "scripts": {
     "prepack": "node ../../../tools/prepack.ts",
@@ -28,46 +92,46 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/ban": "*",
-    "@haraka/blob-s3": "*",
-    "@haraka/clamav": "*",
     "@haraka/config": "^2.2.0",
     "@haraka/constants": "2.0.0",
-    "@haraka/core": "*",
+    "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
-    "@haraka/external": "*",
-    "@haraka/legacy": "*",
+    "@haraka/email-message": "2.0.1",
     "@haraka/mailauth": "*",
     "@haraka/message-index": "*",
+    "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
     "@haraka/notes": "2.0.1",
-    "@haraka/outbound": "*",
-    "@haraka/plugin-bundled": "*",
-    "@haraka/queue": "*",
-    "@haraka/queue-postgres": "*",
-    "@haraka/queue-sqlite": "*",
     "@haraka/results": "3.0.1",
-    "@haraka/rspamd": "*",
-    "@haraka/sasl": "*",
-    "@haraka/shaping-cluster": "*",
     "@haraka/smtp": "*",
-    "@haraka/suppression": "*",
+    "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.1",
-    "@haraka/wire": "*",
+    "@standard-schema/spec": "1.1.0",
+    "ipaddr.js": "^2.5.0",
     "libmime": "5.6.5",
+    "libqp": "3.0.2",
     "re2js": "^2.10.0",
     "smol-toml": "^1.9.1",
     "undici": "^7.30.2",
     "yaml": "^2.9.1"
   },
-  "bin": {
-    "haraka": "./src/bin.ts"
+  "peerDependencies": {
+    "@haraka/postgres": "*"
+  },
+  "peerDependenciesMeta": {
+    "@haraka/postgres": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@haraka/postgres": "*",
     "@haraka/testing": "*",
-    "haraka-suite": "*"
+    "haraka-suite": "*",
+    "mailauth": "^8.2.1"
   },
   "files": [
-    "dist"
+    "dist",
+    "plugins",
+    "data"
   ]
 }

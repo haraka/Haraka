@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { bundledPluginsDir, renameV3Plugins } from '@haraka/legacy'
+import { bundledPluginsDir, renameV3Plugins } from '#v3'
 import { createConfigLoader, type ConfigLoader } from '@haraka/config/schema'
 import {
   type AnyPluginDefinition,
@@ -15,7 +15,7 @@ import {
   resolvePlugin,
   ServiceRegistry,
   textSink,
-} from '@haraka/core'
+} from '#core'
 import { adminClient } from './admin-client.ts'
 import { readListeners, readServices, readSmtpConfig, workerCount } from './config.ts'
 import { describeUnknown, invalidValues, readFiles, unchecked, unknownKeys, v3Notes } from './config-check.ts'

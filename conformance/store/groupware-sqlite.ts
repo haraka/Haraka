@@ -1,15 +1,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { AccountId } from '@haraka/core'
-import { StoreError } from '@haraka/store'
+import type { AccountId } from 'haraka/core'
+import { StoreError } from 'haraka-suite/store'
 import {
   createSqliteDriver,
   type SqliteDriver,
   type StoreClient,
   type StoreProcesses,
   startStoreProcesses,
-} from '@haraka/store-sqlite'
+} from '#suite/store-sqlite/index'
 import type { GroupwareHarness } from './groupware-kit.ts'
 
 /** The mail account file the groupware tables live in; `StoreService.ensureAccount` in production. */

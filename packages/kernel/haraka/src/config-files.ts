@@ -125,11 +125,11 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     always: true,
     shapes: [
       { module: 'haraka/config', name: 'tlsShape', schema: 'tlsSchema' },
-      { module: '@haraka/outbound', name: 'v3TlsIniShape' },
+      { module: 'haraka/outbound', name: 'v3TlsIniShape' },
     ],
     other: [
       {
-        source: 'packages/services/onboard/src/service.ts',
+        source: 'packages/kernel/suite/src/onboard/service.ts',
         about: '`[main] cert`, the certificate an MX host presents when ACME has none for it.',
       },
       {
@@ -185,7 +185,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     shapes: [{ module: 'haraka/config', name: 'queueShape' }],
     other: [
       {
-        source: 'packages/services/suppression/src/service.ts',
+        source: 'packages/kernel/haraka/src/suppression/service.ts',
         about: '`[main] store` and `[postgres] url`, the defaults of suppression.ini `store = auto`.',
       },
     ],
@@ -263,10 +263,10 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'outbound.ini',
     services: ['outbound'],
-    shapes: [{ module: '@haraka/outbound', name: 'outboundConfigShape', schema: 'outboundConfigSchema' }],
+    shapes: [{ module: 'haraka/outbound', name: 'outboundConfigShape', schema: 'outboundConfigSchema' }],
     other: [
       {
-        source: 'packages/services/outbound/src/config.ts',
+        source: 'packages/kernel/haraka/src/outbound/config.ts',
         about:
           "v3's `[main]` keys, read for the v4 keys they map to when those are unset (v3-to-v4.md, Config mapping).",
         keys: main(
@@ -295,35 +295,38 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     file: 'shaping.yaml',
     other: [
       {
-        source: 'packages/services/outbound/src/service.ts',
+        source: 'packages/kernel/haraka/src/outbound/service.ts',
         about:
-          'Traffic shaping per destination: see the `@haraka/outbound` README (`haraka shaping import kumo` writes one).',
+          'Traffic shaping per destination: see the `haraka/outbound` README section (`haraka shaping import kumo` writes one).',
       },
     ],
   },
   {
     file: 'shaping.json',
     other: [
-      { source: 'packages/services/outbound/src/service.ts', about: 'shaping.yaml as JSON; both load, in this order.' },
+      {
+        source: 'packages/kernel/haraka/src/outbound/service.ts',
+        about: 'shaping.yaml as JSON; both load, in this order.',
+      },
     ],
   },
   {
     file: 'bounce_rules.yaml',
     other: [
       {
-        source: 'packages/services/outbound/src/service.ts',
-        about: 'Operator bounce rules, tried before the shipped packs: see the `@haraka/outbound` README.',
+        source: 'packages/kernel/haraka/src/outbound/service.ts',
+        about: 'Operator bounce rules, tried before the shipped packs: see the `haraka/outbound` README section.',
       },
     ],
   },
   {
     file: 'bounce_rules.json',
-    other: [{ source: 'packages/services/outbound/src/service.ts', about: 'bounce_rules.yaml as JSON.' }],
+    other: [{ source: 'packages/kernel/haraka/src/outbound/service.ts', about: 'bounce_rules.yaml as JSON.' }],
   },
   {
     file: 'dkim_sign.ini',
     services: ['outbound', '@haraka/onboard/dkim', 'deliver'],
-    shapes: [{ module: '@haraka/outbound', name: 'dkimSignConfigShape' }],
+    shapes: [{ module: 'haraka/outbound', name: 'dkimSignConfigShape' }],
   },
   {
     file: 'deliver.ini',
@@ -342,8 +345,8 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     services: ['store', '@haraka/dav', '@haraka/jmap'],
     shapes: [
       { module: 'haraka-suite/config', name: 'storeShape' },
-      { module: '@haraka/store', name: 'storeConfigShape' },
-      { module: '@haraka/blob-pack', name: 'packConfigShape', at: 'pack' },
+      { module: 'haraka-suite/store', name: 'storeConfigShape' },
+      { module: 'haraka-suite/config', name: 'packConfigShape', at: 'pack' },
     ],
     other: [
       {
@@ -357,17 +360,17 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'retention.ini',
     services: ['store'],
-    shapes: [{ module: '@haraka/retention', name: 'retentionConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'retentionConfigShape' }],
   },
   {
     file: 'bulk-events.ini',
     services: ['bulk-events'],
-    shapes: [{ module: '@haraka/bulk-events', name: 'bulkEventsShape' }],
+    shapes: [{ module: 'haraka/bulk-events', name: 'bulkEventsShape' }],
   },
   {
     file: 'bulk-inject.ini',
     services: ['bulk-inject'],
-    shapes: [{ module: '@haraka/bulk-inject', name: 'bulkInjectSchema' }],
+    shapes: [{ module: 'haraka/bulk-inject', name: 'bulkInjectSchema' }],
     other: [
       {
         source: `${SUITE}/bulk-inject-service.ts`,
@@ -380,21 +383,33 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'imap.ini',
     services: ['@haraka/imap', 'deliver'],
-    shapes: [{ module: '@haraka/imap', name: 'imapConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'imapConfigShape' }],
   },
-  { file: 'pop3.ini', services: ['@haraka/pop3'], shapes: [{ module: '@haraka/pop3', name: 'pop3ConfigShape' }] },
-  { file: 'jmap.ini', services: ['@haraka/jmap'], shapes: [{ module: '@haraka/jmap', name: 'jmapConfigShape' }] },
+  {
+    file: 'pop3.ini',
+    services: ['@haraka/pop3'],
+    shapes: [{ module: 'haraka-suite/config', name: 'pop3ConfigShape' }],
+  },
+  {
+    file: 'jmap.ini',
+    services: ['@haraka/jmap'],
+    shapes: [{ module: 'haraka-suite/config', name: 'jmapConfigShape' }],
+  },
   {
     file: 'managesieve.ini',
     services: ['@haraka/managesieve'],
-    shapes: [{ module: '@haraka/managesieve', name: 'managesieveConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'managesieveConfigShape' }],
   },
-  { file: 'mcp.ini', services: ['@haraka/mcp'], shapes: [{ module: '@haraka/mcp', name: 'mcpConfigShape' }] },
-  { file: 'dav.ini', services: ['@haraka/dav', 'store'], shapes: [{ module: '@haraka/dav', name: 'davConfigShape' }] },
+  { file: 'mcp.ini', services: ['@haraka/mcp'], shapes: [{ module: 'haraka-suite/config', name: 'mcpConfigShape' }] },
+  {
+    file: 'dav.ini',
+    services: ['@haraka/dav', 'store'],
+    shapes: [{ module: 'haraka-suite/config', name: 'davConfigShape' }],
+  },
   {
     file: 'auth.ini',
     services: ['@haraka/auth', '@haraka/onboard'],
-    shapes: [{ module: '@haraka/auth', name: 'authConfigShape' }],
+    shapes: [{ module: 'haraka-suite/auth', name: 'authConfigShape' }],
     other: [
       {
         source: HARAKA,
@@ -404,32 +419,32 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       },
     ],
   },
-  { file: 'ban.ini', services: ['@haraka/auth'], shapes: [{ module: '@haraka/ban', name: 'banConfigShape' }] },
+  { file: 'ban.ini', services: ['@haraka/auth'], shapes: [{ module: 'haraka/ban', name: 'banConfigShape' }] },
   {
     file: 'admin.ini',
     services: ['@haraka/admin-ui'],
-    shapes: [{ module: '@haraka/admin-ui', name: 'adminConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'adminConfigShape' }],
   },
   {
     file: 'webmail.ini',
     services: ['@haraka/webmail'],
-    shapes: [{ module: '@haraka/webmail', name: 'webmailConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'webmailConfigShape' }],
   },
   {
     file: 'autoconfig.ini',
     services: ['@haraka/autoconfig'],
-    shapes: [{ module: '@haraka/autoconfig', name: 'autoconfigConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'autoconfigConfigShape' }],
   },
   {
     file: 'onboard.ini',
     services: ['@haraka/onboard', '@haraka/onboard/dkim'],
-    shapes: [{ module: '@haraka/onboard', name: 'onboardConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'onboardConfigShape' }],
   },
   { file: 'otel.ini', services: ['@haraka/otel'], shapes: [{ module: '@haraka/otel', name: 'otelConfigShape' }] },
   {
     file: 'suppression.ini',
     services: ['suppression'],
-    shapes: [{ module: '@haraka/suppression', name: 'suppressionShape' }],
+    shapes: [{ module: 'haraka/suppression', name: 'suppressionShape' }],
   },
   mailauthCheck(
     'spf.ini',
@@ -491,7 +506,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   { file: 'junk.ini', shapes: [{ module: '@haraka/mailauth', name: 'junkConfigShape' }] },
   {
     file: 'rspamd.ini',
-    shapes: [{ module: '@haraka/rspamd', name: 'rspamdConfigShape' }],
+    shapes: [{ module: 'haraka/rspamd', name: 'rspamdConfigShape' }],
     v3: [
       v3Plugin('rspamd', main('host', 'port', 'scheme', 'path', 'unix_socket'), 'check takes `[main] url`'),
       v3Plugin(
@@ -519,29 +534,29 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       ),
     ],
   },
-  { file: 'clamav.ini', shapes: [{ module: '@haraka/clamav', name: 'clamavConfigShape' }] },
+  { file: 'clamav.ini', shapes: [{ module: 'haraka/config', name: 'clamavConfigShape' }] },
   {
     file: 'external.ini',
     shapes: [
-      { module: '@haraka/external', name: 'milterSection', at: 'milter.<name>' },
-      { module: '@haraka/external', name: 'policySection', at: 'policy.<name>' },
-      { module: '@haraka/external', name: 'mtaHooksShape', at: 'mtahooks.<label>' },
+      { module: 'haraka/config', name: 'milterSection', at: 'milter.<name>' },
+      { module: 'haraka/config', name: 'policySection', at: 'policy.<name>' },
+      { module: 'haraka/config', name: 'mtaHooksShape', at: 'mtahooks.<label>' },
     ],
     other: [
       {
-        source: 'plugins/external/src/config.ts',
+        source: 'packages/kernel/haraka/src/external/config.ts',
         about:
           '`grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.',
         keys: [['mtahooks.<label>', 'grant']],
       },
     ],
   },
-  bundled('toobusy.maxlag', 'plugins/plugin-bundled/src/toobusy.ts'),
-  bundled('smtp_forward.ini', 'plugins/plugin-bundled/src/smtp-forward.ts'),
-  bundled('smtp_proxy.ini', 'plugins/plugin-bundled/src/smtp-proxy.ts'),
-  bundled('lmtp.ini', 'plugins/plugin-bundled/src/lmtp.ts'),
-  bundled('auth_flat_file.ini', 'plugins/plugin-bundled/src/flat-file.ts'),
-  bundled('auth_proxy.ini', 'plugins/plugin-bundled/src/auth-proxy.ts'),
-  bundled('smtp_bridge.ini', 'plugins/plugin-bundled/src/auth-proxy.ts'),
-  bundled('auth_vpopmaild.ini', 'plugins/plugin-bundled/src/vpopmaild.ts'),
+  bundled('toobusy.maxlag', 'packages/kernel/haraka/src/plugin-bundled/toobusy.ts'),
+  bundled('smtp_forward.ini', 'packages/kernel/haraka/src/plugin-bundled/smtp-forward.ts'),
+  bundled('smtp_proxy.ini', 'packages/kernel/haraka/src/plugin-bundled/smtp-proxy.ts'),
+  bundled('lmtp.ini', 'packages/kernel/haraka/src/plugin-bundled/lmtp.ts'),
+  bundled('auth_flat_file.ini', 'packages/kernel/haraka/src/plugin-bundled/flat-file.ts'),
+  bundled('auth_proxy.ini', 'packages/kernel/haraka/src/plugin-bundled/auth-proxy.ts'),
+  bundled('smtp_bridge.ini', 'packages/kernel/haraka/src/plugin-bundled/auth-proxy.ts'),
+  bundled('auth_vpopmaild.ini', 'packages/kernel/haraka/src/plugin-bundled/vpopmaild.ts'),
 ]
