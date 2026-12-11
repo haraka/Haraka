@@ -6,6 +6,11 @@ on:
     branches: [v4]
     paths:
       - package.json
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Build and push the Docker image again for this existing release tag (v4.0.0)
+        required: true
 
 permissions:
   contents: read
@@ -13,7 +18,7 @@ permissions:
 jobs:
   release:
     # npm trusted publishing and the GitHub Packages @haraka scope are tied to the haraka org's repo
-    if: github.repository == 'haraka/Haraka'
+    if: github.repository == 'haraka/Haraka' && github.event_name == 'push'
     uses: haraka/.github/.github/workflows/release.yml@master
     with:
       workspaces: true
@@ -33,3 +38,69 @@ jobs:
       contents: read
       packages: write
       id-token: write
+
+  docker:
+    needs: [release, publish]
+    # a dispatch skips release and publish; without !cancelled() a skipped need skips this job too
+    if: >-
+      !cancelled() && github.repository == 'haraka/Haraka'
+      && (needs.publish.result == 'success' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ inputs.tag || format('v{0}', needs.release.outputs.version) }}
+      DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+    steps:
+      # The release tag's checkout, built with its package-lock.json: the npm tarballs would resolve every
+      # dependency anew, and this is the build the docker workflow smoke-tests.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - id: tags
+        run: |
+          if ! git show-ref --verify --quiet "refs/tags/$TAG" || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            echo "::error::$TAG is not a release tag"
+            exit 1
+          fi
+          version=${TAG#v}
+          # SemVer build metadata (+...) may contain hyphens; only a hyphen before it marks a prerelease
+          case "${version%%+*}" in
+            *-*) aliases=next ;;
+            *) aliases="${version%%.*} latest" ;;
+          esac
+          {
+            echo 'tags<<EOF'
+            for image in ghcr.io/haraka/haraka $DOCKERHUB_IMAGE; do
+              for tag in "$version" $aliases; do echo "$image:$tag"; done
+            done
+            echo EOF
+            echo "version=$version"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: env.DOCKERHUB_IMAGE != ''
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: packages/kernel/bundle/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.tags.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.tags.outputs.revision }}
+          provenance: mode=max
+          sbom: true
