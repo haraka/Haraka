@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(outbound): retry cleartext only on STARTTLS fail
+- fix(outbound): refuse unusable client cert at start
+- chore: remove unreachable v3 tls plugin copy
 - feat(http): static site may frame its own pages
 - docs(deck): alpha.2, packages, v3 sync
 - feat(smtp): smtp.ini invalid_helo=accept on every port
