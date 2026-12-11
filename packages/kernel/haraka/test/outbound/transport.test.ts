@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import net from 'node:net'
+import tls from 'node:tls'
 import { after, describe, it } from 'node:test'
 import { createLogger, jsonSink, type Reply } from '#core'
 import type { MxHost, QueueItem, TlsPolicy } from '#queue'
@@ -116,6 +117,59 @@ async function rawPeer(onLine: (line: string, n: number) => string | null, greet
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
   return (server.address() as net.AddressInfo).port
 }
+
+/**
+ * A raw peer that speaks STARTTLS with the test certificate: `onLine` answers each line and is told whether it came
+ * over TLS; `null` resets the TCP connection. `cleartextEhlos` counts the connections that got as far as EHLO.
+ */
+async function tlsPeer(onLine: (line: string, secure: boolean) => string | null, options: tls.TlsOptions = {}) {
+  const peer = { port: 0, cleartextEhlos: 0 }
+  const server = net.createServer((raw) => {
+    raw.on('error', () => undefined)
+    let out: net.Socket = raw
+    let buf = ''
+    const onData = (d: Buffer) => {
+      buf += d.toString()
+      for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
+        const line = buf.slice(0, i).replace(/\r$/, '')
+        buf = buf.slice(i + 1)
+        const secure = out !== raw
+        if (!secure && /^EHLO/.test(line)) peer.cleartextEhlos++
+        const reply = onLine(line, secure)
+        if (reply === null) return raw.resetAndDestroy()
+        out.write(reply)
+        if (line === 'STARTTLS' && !secure) {
+          raw.off('data', onData)
+          const s = new tls.TLSSocket(raw, { isServer: true, key: testCerts.key, cert: testCerts.cert, ...options })
+          s.on('error', () => undefined)
+          s.on('data', onData)
+          out = s
+          return
+        }
+      }
+    }
+    raw.on('data', onData)
+    raw.write('220 peer ready\r\n')
+  })
+  servers.push(server)
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+  peer.port = (server.address() as net.AddressInfo).port
+  return peer
+}
+
+/** A peer that takes mail, in cleartext or after STARTTLS. */
+const smtpScript = (line: string) =>
+  /^EHLO/.test(line)
+    ? '250-peer\r\n250 STARTTLS\r\n'
+    : line === 'STARTTLS'
+      ? '220 go ahead\r\n'
+      : line === 'DATA'
+        ? '354 go\r\n'
+        : /^(MAIL|RCPT|\.$)/.test(line)
+          ? '250 ok\r\n'
+          : line === 'QUIT'
+            ? '221 bye\r\n'
+            : ''
 
 describe('SmtpTransport against a v4-engine peer', () => {
   it('delivers with PIPELINING, MAIL/RCPT/DATA in one group', async () => {
@@ -856,6 +910,53 @@ describe('SmtpTransport: TLS policy per connection (06 M9)', () => {
     })
     assert.deepEqual(outcomes(r2), ['b@example.test:bounced:550'])
     assert.equal(r2.results[0]?.reply.enhanced, '5.7.30')
+  })
+})
+
+describe('SmtpTransport: cleartext retry only when STARTTLS itself fails (GHSA-9v5r-h9fv-hh4j)', () => {
+  const attempts = (r: SmtpDeliveryResult) => r.tlsAttempts.map((a) => `${a.result}:${a.failure ?? ''}`)
+
+  it('retries in cleartext when TLS 1.3 rejects the session after the handshake (no client certificate)', async () => {
+    const peer = await tlsPeer(smtpScript, { requestCert: true, rejectUnauthorized: true, minVersion: 'TLSv1.3' })
+    const seen = lines.length
+    const r = await send({ 'mx.example.test': peer.port }, [mx('mx.example.test')], OPPORTUNISTIC)
+    assert.deepEqual(outcomes(r), ['b@example.test:delivered:250'])
+    assert.deepEqual(attempts(r), ['failure:validation-failure', 'cleartext:'])
+    assert.equal(peer.cleartextEhlos, 2)
+    assert.ok(
+      lines.slice(seen).some((l) => l.includes('TLS TLSv1.3')),
+      'the first session got past secureConnect',
+    )
+  })
+
+  it('does not retry in cleartext after a reset before STARTTLS', async () => {
+    const atEhlo = await tlsPeer((line) => (/^EHLO/.test(line) ? null : smtpScript(line)))
+    const lostAtEhlo = await send({ 'mx.example.test': atEhlo.port }, [mx('mx.example.test')], OPPORTUNISTIC)
+    assert.deepEqual(outcomes(lostAtEhlo), ['b@example.test:deferred:451'])
+    assert.deepEqual([attempts(lostAtEhlo), atEhlo.cleartextEhlos], [[], 1])
+
+    // a peer that resets right after its EHLO reply: the reset reaches the client while it waits for the 220
+    const atStarttls = await tlsPeer((line) => (line === 'STARTTLS' ? null : smtpScript(line)))
+    const r = await send({ 'mx.example.test': atStarttls.port }, [mx('mx.example.test')], OPPORTUNISTIC)
+    assert.deepEqual(outcomes(r), ['b@example.test:deferred:451'])
+    assert.deepEqual([attempts(r), atStarttls.cleartextEhlos], [[], 1])
+  })
+
+  it('does not retry in cleartext after a reset on an established TLS session', async () => {
+    let inData = false
+    const peer = await tlsPeer((line, secure) => {
+      if (inData) return null
+      if (secure && line === 'DATA') inData = true
+      return smtpScript(line)
+    })
+    const r = await send({ 'mx.example.test': peer.port }, [mx('mx.example.test')], OPPORTUNISTIC)
+    assert.deepEqual(outcomes(r), ['b@example.test:deferred:451'])
+    assert.deepEqual([attempts(r), peer.cleartextEhlos], [['success:'], 1])
+
+    const atMail = await tlsPeer((line, secure) => (secure && /^MAIL/.test(line) ? null : smtpScript(line)))
+    const lost = await send({ 'mx.example.test': atMail.port }, [mx('mx.example.test')], OPPORTUNISTIC)
+    assert.deepEqual(outcomes(lost), ['b@example.test:deferred:451'])
+    assert.deepEqual([attempts(lost), atMail.cleartextEhlos], [['success:'], 1])
   })
 })
 

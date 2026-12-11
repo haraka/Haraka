@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { createSecureContext } from 'node:tls'
 import { parse as parseYaml } from 'yaml'
 import { schema } from '@haraka/config/schema'
 import { clockServiceRef, dnsServiceRef, HarakaError, type HookKernel, kvServiceRef, metricsServiceRef } from '#core'
@@ -168,6 +169,14 @@ export function outboundService(opts: OutboundServiceOptions = {}): ServiceFacto
     const clientCert = settings.clientCert && {
       key: await configPem(ctx, settings.clientCert.key),
       cert: await configPem(ctx, settings.clientCert.cert),
+    }
+    // checked at start: a pair TLS cannot use fails every STARTTLS here, and opportunistic TLS retries those in cleartext
+    if (clientCert) {
+      try {
+        createSecureContext({ key: clientCert.key as Buffer, cert: clientCert.cert as Buffer })
+      } catch (err) {
+        throw new HarakaError('CONFIG_INVALID', `outbound client certificate: ${(err as Error).message}`)
+      }
     }
     const ca = opts.ca || caFile.length ? [...(opts.ca ?? []), ...caFile] : undefined
     const pool = new ConnectionPool({

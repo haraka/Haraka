@@ -376,6 +376,8 @@ export class SmtpTransport implements OutboundTransport {
       } catch (err) {
         if (!(err instanceof SmtpFailure)) throw err
         client.close('STARTTLS failed')
+        // a connection lost before the 220 or after the TLS session answered is no TLS failure: no cleartext retry
+        if (!(err.stage === 'tls' || (err.stage === 'starttls' && err.remote))) throw err
         const failure: TlsFailureType = err.remote ? 'starttls-not-supported' : 'validation-failure'
         record('failure', null, failure)
         if (!policy.fallbackToCleartext) throw new SmtpFailure('starttls', tlsFailureReply(failure, policy), false)
