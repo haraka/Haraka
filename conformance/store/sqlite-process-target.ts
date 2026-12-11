@@ -29,12 +29,15 @@ export function storeProcessTarget(root: string): CrashTarget {
   return {
     async start() {
       const child = fork(PROCESS, ['--dir', meta, '--socket', socket], {
-        stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
+        stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         env: withoutCoverage(process.env),
       })
+      let output = ''
+      child.stdout?.on('data', (d: Buffer) => (output += d))
+      child.stderr?.on('data', (d: Buffer) => (output += d))
       await new Promise<void>((resolve, reject) => {
         child.once('message', () => resolve())
-        child.once('exit', (code) => reject(new Error(`store process exited ${code}`)))
+        child.once('exit', (code) => reject(new Error(`store process exited ${code}: ${output}`)))
       })
       const driver = createStoreClient({ sockets: [socket], capabilities: SQLITE_CAPABILITIES, connectTimeoutMs: 100 })
       const blobs = await createFsBlobStore({ dir: blobDir })
@@ -43,6 +46,7 @@ export function storeProcessTarget(root: string): CrashTarget {
       const store = await svc.open(ALICE)
       return {
         child,
+        output: () => output,
         ops: storeOps(store),
         async stop() {
           await svc.close()
