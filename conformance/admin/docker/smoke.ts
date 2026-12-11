@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import net from 'node:net'
 import tls from 'node:tls'
 import { promisify } from 'node:util'
 import { docker, runDetached } from '../../lib/docker.ts'
@@ -6,10 +7,11 @@ import { parsePublishedPort } from '../acme/pebble.ts'
 
 /**
  * Smoke test of the official image (packages/kernel/bundle/docker): first start runs `haraka quickstart`, then the suite
- * answers SMTP submission (implicit TLS, AUTH), IMAPS and HTTPS /admin from a read-only root file system as `node`.
+ * answers EHLO on 25 and 587, SMTP submission (implicit TLS, AUTH), IMAPS and HTTPS /admin and /webmail from a
+ * read-only root file system as `node`. The docker workflow runs it.
  *   docker build -f packages/kernel/bundle/docker/Dockerfile -t haraka:4 . && node conformance/admin/docker/smoke.ts haraka:4
  */
-export const SMOKE_PORTS = [465, 993, 443] as const
+export const SMOKE_PORTS = [25, 587, 465, 993, 443] as const
 
 export function smokeRunArgs(image: string, volume: string): string[] {
   return [
@@ -38,10 +40,17 @@ export interface SmokeStep {
 export const smokeSummary = (steps: readonly SmokeStep[]): string =>
   steps.map((s) => `${s.ok ? 'ok  ' : 'FAIL'} ${s.step}${s.detail ? `: ${s.detail}` : ''}`).join('\n')
 
-// Needs Docker and a built image; run by hand.
+// Needs Docker and a built image: the docker workflow, or by hand.
 /* node:coverage disable */
-async function dialog(port: number, lines: readonly [string, RegExp][], greeting: RegExp): Promise<string> {
-  const socket = tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false, servername: 'mail.example.test' })
+async function dialog(
+  port: number,
+  lines: readonly [string, RegExp][],
+  greeting: RegExp,
+  secure = true,
+): Promise<string> {
+  const socket = secure
+    ? tls.connect({ host: '127.0.0.1', port, rejectUnauthorized: false, servername: 'mail.example.test' })
+    : net.connect({ host: '127.0.0.1', port })
   let buf = ''
   socket.setEncoding('utf8')
   socket.on('data', (d: string) => {
@@ -97,6 +106,13 @@ export async function runSmoke(image: string): Promise<SmokeStep[]> {
       if (mode !== '600' || !/^[a-km-z2-9]{20}$/.test(password)) throw new Error(`mode ${mode}`)
       return mode
     })
+    for (const p of [25, 587]) {
+      await step(`SMTP ${p}: EHLO offers STARTTLS`, async () => {
+        const out = await dialog(await port(p), [['EHLO smoke.test', /^250 /m]], /^220 /m, false)
+        if (!/^250[- ]STARTTLS/m.test(out)) throw new Error(out)
+        return 'STARTTLS'
+      })
+    }
     const auth = Buffer.from(`\0admin@example.test\0${password}`).toString('base64')
     await step('SMTP submission 465: AUTH PLAIN, message to postmaster', async () => {
       await dialog(

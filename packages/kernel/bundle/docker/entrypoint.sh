@@ -2,7 +2,7 @@
 # First start: write an install for $HARAKA_DOMAIN into /data (haraka quickstart), then run the server from it.
 set -eu
 if [ ! -f /data/config/services ]; then
-  : "${HARAKA_DOMAIN:?set HARAKA_DOMAIN (the mail domain) for the first start}"
+  : "${HARAKA_DOMAIN:?/data holds no install: set HARAKA_DOMAIN (the mail domain) and haraka quickstart writes one}"
   # The admin password is generated and written to /data/admin.password (mode 0600): a password on a command
   # line is readable by every process of the host while quickstart runs.
   set -- --dir /data --password-file /data/admin.password

@@ -41,22 +41,34 @@ cache holds no "no record" answer once you publish them. Run it again only with 
 The certificate is self-signed. Set `[acme] enabled=true` in `config/onboard.ini` for Let's Encrypt (HTTP-01 on port
 80), or put your own certificate in `config/tls_key.pem` and `config/tls_cert.pem`.
 
-### Docker / Compose
+### Docker
 
-`packages/kernel/bundle/docker/` has a Dockerfile (non-root, read-only root filesystem) and `compose.yaml`. Mount one
-volume on the install dir. The optional Rspamd + Valkey profile adds spam scoring:
+Each release publishes the whole server as `ghcr.io/haraka/haraka` for amd64 and arm64. Tags: the version
+(`4.0.0`), `4` and `latest` for the newest release, `next` for the newest prerelease. The image runs as a non-root user
+and keeps the install (config, mail, queue) in one volume at `/data`.
 
 ```sh
-docker compose -f packages/kernel/bundle/docker/compose.yaml up -d
+docker run -d --name haraka --restart unless-stopped --read-only --tmpfs /tmp \
+  -e HARAKA_DOMAIN=example.com -v haraka-data:/data \
+  -p 25:25 -p 587:587 -p 465:465 -p 143:143 -p 993:993 -p 80:80 -p 443:443 \
+  ghcr.io/haraka/haraka:4
+docker logs haraka                          # the DNS records to publish
+docker exec haraka cat /data/admin.password
 ```
 
-The first start writes the install into the volume (`HARAKA_DOMAIN` is required; `HARAKA_HOST`, `HARAKA_ADMIN` and
-`HARAKA_PUBLIC_IPS` are optional) and the admin password into `/data/admin.password` (mode 0600), never into the
-container log or a command line:
+The first start on an empty volume runs quickstart for `HARAKA_DOMAIN`. `HARAKA_HOST` (the mail host name, default
+`mail.<domain>`), `HARAKA_ADMIN` and `HARAKA_PUBLIC_IPS` (space-separated) are optional. The admin password goes into
+`/data/admin.password` (mode 0600), never into the container log or a command line. Later starts run the install in
+the volume and ignore these variables. POP3 (110, 995) and ManageSieve (4190) listen too; publish them to use them.
+
+With Compose, from a checkout (it builds the image when the registry has no `4` yet):
 
 ```sh
+HARAKA_DOMAIN=example.com docker compose -f packages/kernel/bundle/docker/compose.yaml up -d
 docker compose -f packages/kernel/bundle/docker/compose.yaml exec haraka cat /data/admin.password
 ```
+
+`--profile filter` adds Rspamd and Valkey for spam scoring; `compose.yaml` says how to enable the check.
 
 ## Ports
 

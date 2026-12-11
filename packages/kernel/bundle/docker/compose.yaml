@@ -8,7 +8,8 @@ name: haraka
 
 services:
   haraka:
-    image: haraka:4
+    # pulled from the registry, or built from this checkout when the registry lacks the tag
+    image: ghcr.io/haraka/haraka:4
     build:
       context: ../../..
       dockerfile: packages/kernel/bundle/docker/Dockerfile

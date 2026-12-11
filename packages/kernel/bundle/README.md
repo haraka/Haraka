@@ -34,9 +34,11 @@ dispatches `haraka quickstart` to it.
 - `docker/Dockerfile`: `node:26-slim`, non-root, read-only root filesystem; the build stage compiles all workspace
   packages to `dist/*.js`, builds the webmail and admin-ui bundles, rewrites workspace `exports`/`bin` to `dist/*.js`,
   and strips `src/` (`tools/dist-stage.ts`) so the runtime image executes compiled JS with no runtime TypeScript
-  stripping. `entrypoint.sh` runs `packages/kernel/bundle/dist/cli.js quickstart` into `/data` on first start
-  (`HARAKA_DOMAIN`, `HARAKA_HOST`, `HARAKA_ADMIN`, `HARAKA_PUBLIC_IPS`), then `packages/kernel/haraka/dist/cli.js
-  -c /data`. The admin password is generated and written to `/data/admin.password` in the volume (mode 0600,
+  stripping. It keeps the production dependencies without type declarations and source maps, and runs on the build
+  machine's platform for every target, so a native addon fails the build. Each release pushes it to
+  `ghcr.io/haraka/haraka` for amd64 and arm64 (`.github/workflows/release.yml`, job `docker`). `entrypoint.sh` runs
+  `packages/kernel/bundle/dist/cli.js quickstart` into `/data` on first start (`HARAKA_DOMAIN`, `HARAKA_HOST`,
+  `HARAKA_ADMIN`, `HARAKA_PUBLIC_IPS`), then `packages/kernel/suite/dist/cli.js -c /data`. The admin password is generated and written to `/data/admin.password` in the volume (mode 0600,
   `--password-file`): a password on a command line is readable by every process of the host while quickstart runs.
   Read it with `docker compose -f packages/kernel/bundle/docker/compose.yaml exec haraka cat /data/admin.password`,
   then change it in the admin UI.
@@ -83,8 +85,8 @@ docker build -f packages/kernel/bundle/docker/Dockerfile -t haraka:4 . && node c
 from a written install and checks SMTP submission, local delivery, IMAPS SEARCH, HTTPS webmail and admin, the JMAP
 session, autoconfig, the onboard API and DAV discovery (well-known redirect, principal, default calendar and address
 book, the Apple profile), `--password-file`, and the UI build notices. `docker-smoke.test.ts` checks the smoke
-runner's hardened run arguments and the entrypoint's command lines (a stub `node` records them); the container run
-itself is manual.
+runner's hardened run arguments and the entrypoint's command lines (a stub `node` records them). The container run
+is `.github/workflows/docker.yml`, on changes to `docker/`, the smoke runner or the image workflows.
 
 ## Limits and gaps
 
