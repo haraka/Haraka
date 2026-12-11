@@ -435,6 +435,30 @@ describe('connection', () => {
             }
         })
 
+        it('puts the uuid after an enhanced status code (RFC 2034 §4)', () => {
+            const saved = connection.cfg.uuid.deny_chars
+            connection.cfg.uuid.deny_chars = 6
+            const tag = String.raw`\[\w{6}@[^\]]+\]`
+            try {
+                assert.match(
+                    this.connection.respond(530, '5.7.0 Authentication required'),
+                    new RegExp(`^530 5\\.7\\.0 ${tag} Authentication required\r\n$`),
+                )
+                assert.match(
+                    this.connection.respond(550, DSN.addr_bad_dest_system('Domain not in use', 550)),
+                    new RegExp(`^550 5\\.1\\.2 ${tag} Domain not in use\r\n$`),
+                )
+                assert.match(
+                    this.connection.respond(550, ['5.1.1 first', '5.1.1 second']),
+                    new RegExp(`^550-5\\.1\\.1 ${tag} first\r\n550 5\\.1\\.1 ${tag} second\r\n$`),
+                )
+                assert.match(this.connection.respond(550, '5.7.1'), new RegExp(`^550 5\\.7\\.1 ${tag}\r\n$`))
+                assert.match(this.connection.respond(550, 'no way'), new RegExp(`^550 ${tag} no way\r\n$`))
+            } finally {
+                connection.cfg.uuid.deny_chars = saved
+            }
+        })
+
         it('formats multi-line response from array', () => {
             const resp = this.connection.respond(250, ['Hello', 'World'])
             assert.ok(resp.includes('250-Hello\r\n'), 'first line uses dash')

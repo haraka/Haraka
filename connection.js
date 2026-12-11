@@ -40,6 +40,16 @@ function is_hostname_or_ip(host) {
     return hostname_re.test(host) && !numeric_tld_re.test(host)
 }
 
+// RFC 2034 §4: an enhanced status code starts the reply text
+const enhanced_code_re = /^([245]\.\d{1,3}\.\d{1,3})(?: |$)/
+
+function with_uuid(text, tag) {
+    if (!tag) return text
+    const status = enhanced_code_re.exec(text)?.[1]
+    if (!status) return `${tag} ${text}`.trimEnd()
+    return `${status} ${tag} ${text.slice(status.length).trimStart()}`.trimEnd()
+}
+
 // RFC 5321 §4.1.3: an IPv6 address literal is tagged
 function address_literal(ip) {
     return `[${net.isIPv6(ip ?? '') ? 'IPv6:' : ''}${ip}]`
@@ -657,10 +667,10 @@ class Connection {
 
         let buf = ''
         const hostname = os.hostname().split('.').shift()
-        const _uuid = uuid ? `[${uuid}@${hostname}] ` : ''
+        const tag = uuid ? `[${uuid}@${hostname}]` : ''
 
         for (const [i, mess] of messages.entries()) {
-            const text = mess ? `${_uuid}${mess}` : _uuid.trimEnd()
+            const text = with_uuid(mess, tag)
             const line = text ? `${code}${i < messages.length - 1 ? '-' : ' '}${text}` : `${code}`
             this.logprotocol(`S: ${line}`)
             buf = `${buf}${line}\r\n`
