@@ -35,7 +35,7 @@ Information about the Haraka server endpoint handling this connection.
 The greeting given by the client.
 
 - `verb` — `EHLO` or `HELO`, whichever the client used
-- `host` — the hostname argument
+- `host` — the hostname argument; on ports 587 and 465, the client's address literal (`[192.0.2.1]`) when the argument isn't a host or IP
 
 ### connection.tls
 

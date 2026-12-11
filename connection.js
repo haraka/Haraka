@@ -40,6 +40,11 @@ function is_hostname_or_ip(host) {
     return hostname_re.test(host) && !numeric_tld_re.test(host)
 }
 
+// RFC 5321 §4.1.3: an IPv6 address literal is tagged
+function address_literal(ip) {
+    return `[${net.isIPv6(ip ?? '') ? 'IPv6:' : ''}${ip}]`
+}
+
 const MAX_POST_DATA_BYTES = 8192
 // far above any legitimate pipeline group
 const MAX_PENDING_COMMAND_BYTES = 1024 * 1024
@@ -953,8 +958,7 @@ class Connection {
         }
     }
     get_remote(prop) {
-        // RFC 5321 §4.1.3: an IPv6 address literal is tagged
-        const literal = `[${net.isIPv6(this.remote.ip ?? '') ? 'IPv6:' : ''}${this.remote.ip}]`
+        const literal = address_literal(this.remote.ip)
         switch (this.remote[prop]) {
             case 'NXDOMAIN':
             case 'DNSERROR':
@@ -1491,13 +1495,18 @@ class Connection {
         return this._hello('EHLO', line)
     }
     _hello(verb, line) {
-        const host = String(line).split(/ +/)[0]
+        let host = String(line).split(/ +/)[0]
         if (!host) {
             return this.respond(501, `${verb} requires domain/address - see RFC-2821 4.1.1.1`)
         }
         if (!is_hostname_or_ip(host)) {
             this.results.add({ name: 'helo' }, { fail: 'invalid_host' })
-            return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
+            // RFC 6409 §3.2: submission may have its own rules, and cmd_mail refuses MAIL there until relaying
+            if (![587, 465].includes(this.local.port)) {
+                return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
+            }
+            this.logwarn(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
+            host = address_literal(this.remote.ip)
         }
 
         this.reset_transaction(() => {

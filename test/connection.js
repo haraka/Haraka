@@ -1889,6 +1889,34 @@ describe('connection', () => {
             }
         }
 
+        for (const port of [587, 465]) {
+            it(`cmd_ehlo on ${port} takes the address literal for an invalid name`, () => {
+                this.connection.remote.ip = '192.0.2.1'
+                this.connection.local.port = port
+                const warnings = []
+                this.connection.logwarn = (msg) => warnings.push(msg)
+                this.connection.cmd_ehlo('evil)NOTE-INJECTED(x')
+                assert.equal(this.connection.hello.host, '[192.0.2.1]')
+                assert.deepEqual(warnings, ['ignoring invalid EHLO name: "evil)NOTE-INJECTED(x"'])
+                assert.deepEqual(this.connection.results.get('helo').fail, ['invalid_host'])
+                this.connection.transaction = { uuid: 'txn-1', mail_from: { format: () => '<a@example.com>' } }
+                assert.match(this.connection.received_line(), /^from \[192\.0\.2\.1\] /)
+            })
+        }
+
+        it('cmd_helo on 587 tags an IPv6 address literal', () => {
+            this.connection.remote.ip = '2001:db8::1'
+            this.connection.local.port = 587
+            this.connection.cmd_helo('user@example.com')
+            assert.equal(this.connection.hello.host, '[IPv6:2001:db8::1]')
+        })
+
+        it('cmd_ehlo on 25 rejects an invalid name', () => {
+            this.connection.local.port = 25
+            assert.match(String(this.connection.cmd_ehlo('ssl://mail.example.com')), /^501/)
+            assert.equal(this.connection.hello.host, null)
+        })
+
         it('auth_results strips CR/LF so it cannot inject a header', () => {
             const out = this.connection.auth_results('auth=fail smtp.auth=evil\r\nInjected-Header: pwned')
             assert.ok(!out.includes('\r\nInjected-Header:'))

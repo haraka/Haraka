@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: use the IP for an invalid HELO on 587/465
+
 ### [3.5.4] - 2026-12-10
 
 - BREAKING: 501 to a HELO that isn't a host or IP #3717
