@@ -242,24 +242,34 @@ test('tls_socket', async (t) => {
             }
         })
 
-        for (const version of ['TLSv1.2', 'TLSv1.3']) {
-            await t.test(`does not tag a reset after a ${version} handshake, before data`, async () => {
-                const peer = await tlsPeer({ minVersion: version, maxVersion: version })
-                try {
-                    let negotiated
-                    peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, (...args) => {
-                        negotiated = args[3].version
-                        peer.raw.resetAndDestroy()
-                    })
-                    const err = await firstError(peer.socket)
-                    assert.equal(negotiated, version)
-                    assert.equal(err.code, 'ECONNRESET')
-                    assert.equal(err.source, undefined)
-                } finally {
-                    peer.socket.destroy()
-                    await new Promise((resolve) => peer.server.close(resolve))
-                }
-            })
+        // Between secureConnect and the first data, only a TLS-layer error is a failed handshake.
+        // Errors are injected at secureConnect: how a real reset there surfaces varies by OS.
+        const afterSecureConnect = [
+            ['TLSv1.2', 'ECONNRESET', undefined],
+            ['TLSv1.3', 'ECONNRESET', undefined],
+            ['TLSv1.3', 'ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED', 'tls'],
+        ]
+        for (const [version, code, source] of afterSecureConnect) {
+            await t.test(
+                `${version}: ${source ? 'tags' : 'does not tag'} ${code} after secureConnect, before data`,
+                async () => {
+                    const peer = await tlsPeer({ minVersion: version, maxVersion: version })
+                    try {
+                        let negotiated
+                        peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, (...args) => {
+                            negotiated = args[3].version
+                            peer.socket.cleartext.destroy(Object.assign(new Error(code), { code }))
+                        })
+                        const err = await firstError(peer.socket)
+                        assert.equal(negotiated, version)
+                        assert.equal(err.code, code)
+                        assert.equal(err.source, source)
+                    } finally {
+                        peer.socket.destroy()
+                        await new Promise((resolve) => peer.server.close(resolve))
+                    }
+                },
+            )
         }
 
         await t.test('second error handler does not crash when first handler removes all listeners', () => {
