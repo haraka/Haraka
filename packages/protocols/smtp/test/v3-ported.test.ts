@@ -85,11 +85,34 @@ describe('v3 test/connection.js: bare CR or LF inside DATA (#3682)', () => {
     assert.equal(h.closed, true)
   })
 
-  it('normalise keeps the dot of .<CR> as content, like .<LF>', () => {
-    const h = inData({ bareLineEndings: 'normalise' }).push('a\r\n.\rMAIL FROM:<f@x>\r\n.\r\n')
+  // A peer that ends lines on a bare CR or LF reads these as the end of DATA, a CRLF-only one as content
+  for (const input of ['two\n.\r\n', 'two\r\n.\n', 'two\n.\n', '\n.\r\n', 'two\r\n.\rx\r\n', 'two\n.\r\r\n']) {
+    it(`normalise answers a lone dot beside a bare line ending with 451: ${JSON.stringify(input)}`, () => {
+      const h = inData({ bareLineEndings: 'normalise' }).push(`${input}MAIL FROM:<forged@example.com>\r\n.\r\n`)
+      assert.equal(h.ended, 0)
+      assert.deepEqual(h.codes, [451])
+      assert.equal(h.closed, true)
+      assert.deepEqual(h.commands, [])
+      assert.ok(!h.body.includes('forged'))
+    })
+  }
+
+  it('normalise answers a client that ends the message with a bare LF, instead of waiting', () => {
+    for (const input of ['two\n.\r\n', 'two\r\n.\n']) {
+      assert.deepEqual(inData({ bareLineEndings: 'normalise' }).push(input).codes, [451], JSON.stringify(input))
+    }
+  })
+
+  it('normalise answers a lone dot split from its bare line ending across reads', () => {
+    const h = inData({ bareLineEndings: 'normalise' }).push('two\n', '.', '\r', '\n')
+    assert.deepEqual(h.codes, [451])
+    assert.equal(h.ended, 0)
+  })
+
+  it('normalise keeps a dot line with text after a bare line ending, its dot unremoved', () => {
+    const h = inData({ bareLineEndings: 'normalise' }).push('a\n.b\r\n.\r\n')
     assert.equal(h.ended, 1)
-    assert.equal(h.body, 'a\r\n.\r\nMAIL FROM:<f@x>\r\n')
-    assert.deepEqual(h.commands, [])
+    assert.equal(h.body, 'a\r\n.b\r\n')
   })
 
   it('normalise counts a CR run against the line limit: bare CRs end lines until the rest fits', () => {

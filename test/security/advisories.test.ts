@@ -97,11 +97,12 @@ async function lenientBackend(): Promise<{ port: number; commands: string[]; mes
   return { port: (server.address() as net.AddressInfo).port, commands, messages }
 }
 
-async function forwarding() {
+async function forwarding(files: Record<string, string> = {}) {
   const backend = await lenientBackend()
   const s = await serve({
     plugins: 'rcpt_to.in_host_list\nqueue/smtp_forward\n',
     'smtp_forward.ini': `[main]\nhost=127.0.0.1\nport=${backend.port}\ntls=none\n`,
+    ...files,
   })
   return { ...s, backend }
 }
@@ -164,30 +165,34 @@ describe('SMTP smuggling into the next hop', () => {
     '\n\x00.\n',
     '\r\x00.\r\n',
   ]
-  it('GHSA-55c8-h7h9-mw83: no bare CR/LF dot sequence ends DATA here or at the next hop', async () => {
-    const { server, backend, port } = await forwarding()
-    try {
-      for (const p of payloads) {
-        const c = await openData(port)
-        assert.match(await c.send('DATA'), /^354 /)
-        c.write(`Subject: outer\r\n\r\nouter${p}${smuggled}.\r\n`)
-        const reply = await c.read()
-        assert.doesNotMatch(reply, /^354 |^250 .*\n/, JSON.stringify(p))
-        c.close()
-        // BDAT carries the bytes as they are: the forward must still not end the message early
-        const b = await openData(port)
-        const body = `Subject: outer\r\n\r\nouter${p}${smuggled}`
-        b.write(`BDAT ${Buffer.byteLength(body, 'latin1')} LAST\r\n`)
-        b.write(Buffer.from(body, 'latin1'))
-        assert.match(await b.read(), /^250 /, JSON.stringify(p))
-        b.close()
+  for (const bareLf of ['reject', 'normalise']) {
+    it(`GHSA-55c8-h7h9-mw83: no bare CR/LF dot sequence ends DATA here or at the next hop (bare_lf=${bareLf})`, async () => {
+      const { server, backend, port } = await forwarding({
+        'smtp.ini': `[main]\nnodes=0\nbare_lf=${bareLf}\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=starttls\n`,
+      })
+      try {
+        for (const p of payloads) {
+          const c = await openData(port)
+          assert.match(await c.send('DATA'), /^354 /)
+          c.write(`Subject: outer\r\n\r\nouter${p}${smuggled}.\r\n`)
+          const reply = await c.read()
+          assert.doesNotMatch(reply, /^354 |^250 .*\n/, JSON.stringify(p))
+          c.close()
+          // BDAT carries the bytes as they are: the forward must still not end the message early
+          const b = await openData(port)
+          const body = `Subject: outer\r\n\r\nouter${p}${smuggled}`
+          b.write(`BDAT ${Buffer.byteLength(body, 'latin1')} LAST\r\n`)
+          b.write(Buffer.from(body, 'latin1'))
+          assert.match(await b.read(), /^250 /, JSON.stringify(p))
+          b.close()
+        }
+        assert.deepEqual(new Set(mails(backend.commands)), new Set(['MAIL FROM:<x@attacker.test>']))
+        assert.equal(backend.messages.length, mails(backend.commands).length)
+      } finally {
+        await server.close()
       }
-      assert.deepEqual(new Set(mails(backend.commands)), new Set(['MAIL FROM:<x@attacker.test>']))
-      assert.equal(backend.messages.length, mails(backend.commands).length)
-    } finally {
-      await server.close()
-    }
-  })
+    })
+  }
   it('GHSA-cj9m-j47q-fvm4: a DATA line <NUL>. neither ends DATA nor reaches the next hop', async () => {
     const { server, backend, port } = await forwarding()
     try {

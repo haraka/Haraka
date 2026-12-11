@@ -110,7 +110,8 @@ end of DATA → data_post → queue/queue_outbound (provide) → plugin receipt,
   `accumulate_data:1601` once per line. BDAT/CHUNKING is new.
 - Smuggling defences (v3 had some of them): bare LF/CR in a command → 500 5.5.2 (`bare_lf = normalise` relaxes
   it); in DATA a CR run before LF is one line end, as in v3; another bare CR or LF gets 451 and a close (`reject`) or
-  becomes CRLF (`normalise`), and only a real `CRLF.CRLF` ends DATA. Commands sent after end-of-DATA, before its reply, get one 503 each; a TLS ClientHello on a plaintext
+  becomes CRLF (`normalise`), and only a real `CRLF.CRLF` ends DATA (a line of only a dot beside a bare CR or LF
+  gets 451 in both modes). Commands sent after end-of-DATA, before its reply, get one 503 each; a TLS ClientHello on a plaintext
   port gets 501 and a close.
 - A second MAIL in a transaction is 503; v3 reset silently.
 - Reply formatting (`reply.ts`), enhanced status codes only when advertised, AUTH framing (334 rounds, 12288-octet

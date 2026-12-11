@@ -434,9 +434,9 @@ describe('server engine: DATA', () => {
   })
 
   it('normalises bare line endings to CRLF when asked, and still needs CRLF.CRLF to end', () => {
-    const h = inData({ bareLineEndings: 'normalise' }).push('a\nb\rc\r\n\n.\r\n.\nd\r\n.\r\n')
+    const h = inData({ bareLineEndings: 'normalise' }).push('a\nb\rc\r\n\nd\r\n.\r\n')
     assert.equal(h.ended, 1)
-    assert.equal(h.body, 'a\r\nb\r\nc\r\n\r\n.\r\n.\r\nd\r\n')
+    assert.equal(h.body, 'a\r\nb\r\nc\r\n\r\nd\r\n')
     assert.deepEqual(h.codes, [250])
     const tail = inData({ bareLineEndings: 'normalise' }).push('a\r', 'b\r\n.\r\n')
     assert.equal(tail.body, 'a\r\nb\r\n')
