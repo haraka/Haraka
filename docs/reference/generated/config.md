@@ -807,7 +807,7 @@ Keys from [`davConfigShape`](../../../packages/protocols/dav/src/config.ts).
 
 ### `auth.ini`
 
-Read by `@haraka/auth`, `@haraka/onboard`.
+Read by `@haraka/auth`, `@haraka/onboard`, `haraka`.
 
 Keys from [`authConfigShape`](../../../packages/services/auth/src/config.ts).
 
@@ -874,6 +874,8 @@ Keys from [`authConfigShape`](../../../packages/services/auth/src/config.ts).
 | `[bootstrap] operator` | `email` | unset | Login of the operator created on first start. |
 | `[bootstrap] password` | `secret` | unset | The operator's password. |
 | `[bootstrap] accounts` | `path` | unset | JSON `{ domains: [...], accounts: [{ login, password, aliases?, roles? }] }`, imported into an empty directory. |
+
+Also read without a schema (`haraka`): `[main] plaintext_without_tls`, also without `@haraka/auth`: every SMTP auth plugin (native and v3) offers and accepts AUTH before STARTTLS.
 
 ### `ban.ini`
 

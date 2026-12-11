@@ -10,7 +10,7 @@ without the directory, web sessions or their dependencies. `@haraka/auth` re-exp
   `createSaslService`.
 - Passwords: scrypt PHC strings and OpaqueString normalisation; SCRAM keys; CRAM-MD5 contexts.
 - The directory interface (`DirectoryBackend`, `Principal`, …) and the refs `saslServiceRef`, `directoryServiceRef`,
-  `authFailureSinkRef`, with the extension points for mechanisms and directory backends.
+  `authFailureSinkRef`, `authPolicyRef` (the server's auth.ini policy, which every auth plugin's `Authenticator` takes), with the extension points for mechanisms and directory backends.
 
 The v3 `auth/*` plugins in `@haraka/plugin-bundled` build their `Authenticator` from it. `@haraka/auth`'s README
 describes the behaviour in full.

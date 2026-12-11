@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual, X509Certificate } from 'node:
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { directoryServiceRef, saslServiceRef } from '@haraka/sasl'
+import { authPolicyRef, directoryServiceRef, saslServiceRef } from '@haraka/sasl'
 import { type ConfigLoader, createConfigLoader } from '@haraka/config/schema'
 import type { BlobStore } from '@haraka/core/blob'
 import {
@@ -73,6 +73,7 @@ import {
   logSchema,
   type QueueConfig,
   queueSchema,
+  readAuthPolicy,
   readListeners,
   workerCount,
   readMe,
@@ -270,6 +271,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   if (!injected.has(dnsServiceRef.id)) registry.provide(dnsServiceRef, systemResolver())
   if (!injected.has(clockServiceRef.id))
     registry.provide(clockServiceRef, { now: Date.now, monotonic: () => performance.now() })
+  if (!injected.has(authPolicyRef.id)) registry.provide(authPolicyRef, await readAuthPolicy(loader))
   const redirectOn = httpOn && (httpCfg.redirect.enabled ?? (httpCfg.static.root !== '' && httpCfg.main.tls))
   if (redirectOn) registry.provide(plainHttpRef, { port: httpCfg.redirect.port })
   // every worker may lease every item of the SQLite queue and is told of new ready mail: a site's limits can go to a

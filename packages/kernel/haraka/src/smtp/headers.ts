@@ -26,6 +26,11 @@ export class Headers implements HeaderEditor {
   readonly #onChange: ((change: HeaderChange) => void) | undefined
   /** Parsed fields of a block that is not UTF-8: the field as received, one latin1 char per byte. */
   #received: Map<HeaderField, HeaderField> | null = null
+  /**
+   * Lines of the block that are not fields (an mbox `From ` line, a line without a colon), as received with their
+   * CRLFs, keyed by the field they came before; `null` is after the last field. Output keeps them as v3 did.
+   */
+  #unparsed: Map<HeaderField | null, string> | null = null
 
   constructor(fields: HeaderField[] = [], onChange?: (change: HeaderChange) => void) {
     this.#fields = fields
@@ -33,20 +38,26 @@ export class Headers implements HeaderEditor {
   }
 
   /**
-   * Parses a header block (without the blank separator line); lines that are not fields are dropped. A block that is
-   * not UTF-8 (8-bit legacy charsets, outside RFC 6532) reads with U+FFFD in place of bad bytes, and its fields keep
-   * their bytes as received for output: rewriting them would break a DKIM signature over them.
+   * Parses a header block (without the blank separator line). A block that is not UTF-8 (8-bit legacy charsets,
+   * outside RFC 6532) reads with U+FFFD in place of bad bytes, and its fields keep their bytes as received for output:
+   * rewriting them would break a DKIM signature over them.
    */
   static parse(block: string | Uint8Array, onChange?: (change: HeaderChange) => void): Headers {
-    if (typeof block === 'string') return new Headers(splitFields(block), onChange)
+    if (typeof block === 'string') return Headers.#of(splitFields(block), onChange)
     const bytes = Buffer.from(block.buffer, block.byteOffset, block.byteLength)
-    if (isUtf8(bytes)) return new Headers(splitFields(bytes.toString('utf8')), onChange)
-    const received = splitFields(bytes.toString('latin1'))
-    const h = new Headers(
-      received.map((f) => ({ name: fromLatin1(f.name), raw: fromLatin1(f.raw) })),
+    if (isUtf8(bytes)) return Headers.#of(splitFields(bytes.toString('utf8')), onChange)
+    const split = splitFields(bytes.toString('latin1'))
+    const h = Headers.#of(
+      { ...split, fields: split.fields.map((f) => ({ name: fromLatin1(f.name), raw: fromLatin1(f.raw) })) },
       onChange,
     )
-    h.#received = new Map(received.map((f, i) => [h.#fields[i] as HeaderField, f]))
+    h.#received = new Map(split.fields.map((f, i) => [h.#fields[i] as HeaderField, f]))
+    return h
+  }
+
+  static #of({ fields, unparsed }: SplitBlock, onChange?: (change: HeaderChange) => void): Headers {
+    const h = new Headers(fields, onChange)
+    if (unparsed.size > 0) h.#unparsed = new Map([...unparsed].map(([i, lines]) => [fields[i] ?? null, lines]))
     return h
   }
 
@@ -77,6 +88,7 @@ export class Headers implements HeaderEditor {
 
   get size(): number {
     let n = 2
+    for (const lines of this.#unparsed?.values() ?? []) n += Buffer.byteLength(lines, this.#encoding)
     for (const f of this.#fields) {
       const received = this.#received?.get(f)
       n += received
@@ -90,6 +102,7 @@ export class Headers implements HeaderEditor {
     assertHeaderField(name, value)
     const field = { name, raw: ` ${value}` }
     this.#fields.push(field)
+    this.#moveUnparsed(null, field)
     this.#onChange?.({ op: 'add', index: this.#fields.length - 1, field })
   }
 
@@ -104,6 +117,7 @@ export class Headers implements HeaderEditor {
     assertHeaderField(name, value)
     const field = { name, raw: ` ${value}` }
     const at = Math.max(0, Math.min(index, this.#fields.length))
+    if (at === this.#fields.length) this.#moveUnparsed(null, field)
     this.#fields.splice(at, 0, field)
     this.#onChange?.({ op: 'add', index: at, field })
   }
@@ -116,6 +130,7 @@ export class Headers implements HeaderEditor {
       if (f.name.toLowerCase() !== lower) continue
       if (match !== undefined && !(typeof match === 'string' ? unfold(f.raw) === match : match.test(f.raw))) continue
       this.#fields.splice(i, 1)
+      this.#moveUnparsed(f, this.#fields[i] ?? null)
       this.#onChange?.({ op: 'remove', index: i, field: f })
       removed++
     }
@@ -125,12 +140,32 @@ export class Headers implements HeaderEditor {
   /** The block as it goes on the wire, with the blank separator line. */
   render(): Buffer {
     const received = this.#received
-    if (received === null) return Buffer.from(`${this.#fields.map(fieldLine).join('')}\r\n`)
-    const out = this.#fields.map((f) => {
-      const r = received.get(f)
-      return r ? Buffer.from(fieldLine(r), 'latin1') : Buffer.from(fieldLine(f))
-    })
-    return Buffer.concat([...out, CRLF])
+    const unparsed = this.#unparsed
+    if (received === null && unparsed === null) return Buffer.from(`${this.#fields.map(fieldLine).join('')}\r\n`)
+    const out: Buffer[] = []
+    for (const f of this.#fields) {
+      const before = unparsed?.get(f)
+      if (before !== undefined) out.push(Buffer.from(before, this.#encoding))
+      const r = received?.get(f)
+      out.push(r ? Buffer.from(fieldLine(r), 'latin1') : Buffer.from(fieldLine(f)))
+    }
+    const after = unparsed?.get(null)
+    if (after !== undefined) out.push(Buffer.from(after, this.#encoding))
+    out.push(CRLF)
+    return Buffer.concat(out)
+  }
+
+  /** The encoding of the unparsed lines: latin1 keeps the bytes of a block that is not UTF-8. */
+  get #encoding(): BufferEncoding {
+    return this.#received === null ? 'utf8' : 'latin1'
+  }
+
+  #moveUnparsed(from: HeaderField | null, to: HeaderField | null): void {
+    const unparsed = this.#unparsed
+    const lines = unparsed?.get(from)
+    if (unparsed === null || lines === undefined) return
+    unparsed.delete(from)
+    unparsed.set(to, lines + (unparsed.get(to) ?? ''))
   }
 }
 
@@ -141,8 +176,15 @@ const fieldLine = (f: HeaderField): string =>
 
 const fromLatin1 = (s: string): string => Buffer.from(s, 'latin1').toString('utf8')
 
-function splitFields(block: string): HeaderField[] {
+interface SplitBlock {
+  readonly fields: HeaderField[]
+  /** Lines that are not fields, keyed by the index of the field they came before (`fields.length`: after the last). */
+  readonly unparsed: Map<number, string>
+}
+
+function splitFields(block: string): SplitBlock {
   const fields: HeaderField[] = []
+  const unparsed = new Map<number, string>()
   const len = block.length
   let start = 0
   while (start <= len) {
@@ -161,15 +203,19 @@ function splitFields(block: string): HeaderField[] {
     let nameEnd = colon
     while (nameEnd > 0 && (line.charCodeAt(nameEnd - 1) === 0x20 || line.charCodeAt(nameEnd - 1) === 0x09)) nameEnd--
     if (colon <= 0 || nameEnd === 0 || hasWhitespace(line, nameEnd)) {
+      if (end < 0 && line === '') continue
       const last = fields[fields.length - 1]
       const c0 = line.charCodeAt(0)
-      if (last !== undefined && (c0 === 0x20 || c0 === 0x09))
+      const pending = unparsed.get(fields.length)
+      // A fold continues what it follows: the field, or the unparsed line before it
+      if (pending === undefined && last !== undefined && (c0 === 0x20 || c0 === 0x09))
         fields[fields.length - 1] = { ...last, raw: `${last.raw}\r\n${line}` }
+      else unparsed.set(fields.length, `${pending ?? ''}${line}\r\n`)
       continue
     }
     fields.push({ name: line.slice(0, nameEnd), raw: line.slice(colon + 1) })
   }
-  return fields
+  return { fields, unparsed }
 }
 
 /** RFC 5322 §2.2.3 unfolding; the leading space after the colon is dropped. */

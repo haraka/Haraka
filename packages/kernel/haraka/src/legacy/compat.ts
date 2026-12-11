@@ -7,6 +7,7 @@ import { legacyLines } from '@haraka/smtp'
 import libmime from 'libmime'
 import type { MessageBody } from '../smtp/body.ts'
 import type { Headers } from '../smtp/headers.ts'
+import { appendRfc2231 } from './rfc2231.ts'
 
 /**
  * A value a v3 plugin adds, as v3 `Header.add`/`add_end` left it (`trimNewlines`, `encodeWords`, `foldContinuations`):
@@ -28,8 +29,8 @@ function v3Added(value: string): string {
  */
 const v3Value = (raw: string) => `${raw.replace(/^\s+/, '').replace(/\r\n/g, '\n')}\n`
 
-/** v3 `decode_header`: the line breaks of a v3 value go, the WSP after each fold stays. */
-const v3Decoded = (value: string) => decodeWords(value.replace(/\r?\n/g, ''))
+/** v3 `decode_header`: the line breaks of a v3 value go, the WSP after each fold stays, RFC 2231 parameters are appended. */
+const v3Decoded = (value: string) => decodeWords(appendRfc2231(value.replace(/\r?\n/g, '')))
 
 /**
  * haraka-email-message's `Header` API over the v4 header list, so legacy and native edits land in one list (00 §5.3).

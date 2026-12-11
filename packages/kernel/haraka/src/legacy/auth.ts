@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Logger, PrincipalId } from '@haraka/core'
 import {
+  type AuthPolicy,
   type AuthResult,
   Authenticator,
   conversation,
@@ -118,16 +119,17 @@ function cramMd5(
 }
 
 /**
- * SMTP AUTH for one session through a v3 auth plugin. v4 runs the exchange (and its rules: TLS first, no control
- * characters); the plugin's check_plain_passwd and check_cram_md5_passwd decide, for the methods its capabilities
- * hook put in `notes.allowed_auth_methods`.
+ * SMTP AUTH for one session through a v3 auth plugin. v4 runs the exchange (and its rules: TLS first unless `policy`
+ * allows plaintext, no control characters); the plugin's check_plain_passwd and check_cram_md5_passwd decide, for the
+ * methods its capabilities hook put in `notes.allowed_auth_methods`.
  */
 export function legacyAuthSasl(
   plugin: LegacyAuthPlugin,
   connection: { notes: Record<string, unknown> },
   log: Logger,
+  policy?: Partial<AuthPolicy>,
 ): SaslService {
-  const auth = new Authenticator({ directory: legacyDirectory(plugin, connection), log })
+  const auth = new Authenticator({ directory: legacyDirectory(plugin, connection), log, policy })
   const service = createSaslService({
     authenticator: auth,
     mechanisms: [plainMechanism(auth), loginMechanism(auth), cramMd5(auth, plugin, connection)],

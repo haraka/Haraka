@@ -95,7 +95,7 @@ later (v3: on the next `get()`).
 | A HELO/EHLO name that is not a host name or address   | accepted unless it holds control characters; `501` since #3717, except on ports 587 and 465 (#3724) | `501`, an 8-bit name too; on ports 587 and 465 the client's address literal stands in, as since #3724. An rDNS or XCLIENT name of that kind is dropped                                                       |
 | Unknown MAIL/RCPT parameters                          | ignored; `555` since 3.5.1                                                                          | `555`; `connection.ini strict_esmtp_params=false` is not read. A plugin that adds a parameter registers an SMTP extension; a MAIL parameter named for a keyword a v3 plugin advertised is accepted, as in v3 |
 | Replies                                               | no enhanced status codes                                                                            | RFC 3463 codes (`250 2.1.0 …`); the 250 after DATA no longer carries the queue id in parentheses                                                                                                             |
-| AUTH                                                  | offered on private networks without TLS (flat_file); 3.6 requires TLS too (#3718)                   | every mechanism only after TLS, everywhere; before it `530 5.7.0`. auth.ini `plaintext_without_tls` allows it without                                                                                        |
+| AUTH                                                  | offered on private networks without TLS (flat_file); 3.6 requires TLS too (#3718)                   | every mechanism only after TLS, everywhere; before it `530 5.7.0`. auth.ini `[main] plaintext_without_tls=true` offers and accepts it without, for every auth plugin (native, v3 npm, `@haraka/auth`)        |
 
 **Bounces are RFC 3464 reports.** `config/outbound.bounce_message` is not read. The report gives each recipient
 with the reason, as v3's `Reason:` line did (`<rcpt>: 550 No MX for example.com`), and the same reply in
@@ -141,8 +141,8 @@ print nothing of the sort.
 
 **Header folds stay as v3 kept them.** A message keeps the header folds it arrived with, unless a plugin replaces that
 field. `transaction.header.get()` and `headers` give a v3 plugin the value as v3 did: folds as `\n` + WSP, ending in
-`\n`; `get_decoded()` and `headers_decoded` have the line breaks removed, as in v3, but v3's decoded RFC 2231 parameters
-(`; name="…"` appended to the value) are not added. A header a
+`\n`; `get_decoded()` and `headers_decoded` have the line breaks removed and the decoded RFC 2231 parameters appended
+(` name="…";`), as in v3. A header a
 plugin adds with `add_header`/`add_leading_header` keeps the folds it was given (a line break that is not a fold
 becomes one, trailing line breaks go, as v3's `Header.add`). A non-ASCII value is written as RFC 2047 Q-encoded words,
 byte for byte as v3 (`libmime.encodeWords(value, 'Q')`); `get()` gives the encoded value and `get_decoded()` the text.

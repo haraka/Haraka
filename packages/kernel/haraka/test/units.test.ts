@@ -55,9 +55,9 @@ describe('headers', () => {
     assert.equal(h.remove('x-a', /1/), 1)
     assert.equal(h.remove('x-none'), 0)
     assert.deepEqual(changes, ['add:Received:0', 'add:X-End:4', 'remove:X-a:3', 'remove:X-A:2'])
-    assert.match(
+    assert.equal(
       h.render().toString(),
-      /^Received: from x\r\nSubject: =\?UTF-8\?B\?aMOp\?=\r\n {2}folded\r\nX-End: e\r\n\r\n$/,
+      'Received: from x\r\n orphan\r\nSubject: =?UTF-8?B?aMOp?=\r\n  folded\r\nnot a header\r\nX-End: e\r\n\r\n',
     )
     assert.equal(h.size, h.render().length)
     assert.equal(unfold(' a\r\n b '), 'a b')
@@ -110,6 +110,33 @@ describe('message body', () => {
     assert.equal(b.headers.size, expected.length - 'body\r\n'.length)
     assert.equal(b.headers.first('to'), 'jörg@b.test')
     assert.equal(b.headers.first('subject'), 'caf\ufffd f\ufffdr')
+  })
+
+  it('passes lines that are not fields through where they were, also around edits', async () => {
+    const head = 'From a@b.test Thu Dec 11 10:00:00 2026\r\nFrom: a@b\r\nSubject: x\r\nThis line has no colon\r\n'
+    const b = bodyOf(`${head} folded on it\r\nX-After: yes\r\n\r\nbody\r\n`)
+    b.headers.prepend('Received', 'from x')
+    assert.equal(await text(b.stream()), `Received: from x\r\n${head} folded on it\r\nX-After: yes\r\n\r\nbody\r\n`)
+    assert.deepEqual(
+      b.headers.fields().map((f) => f.name),
+      ['Received', 'From', 'Subject', 'X-After'],
+    )
+    b.headers.remove('X-After')
+    b.headers.add('X-End', 'e')
+    b.headers.remove('X-End')
+    b.headers.insert(9, 'X-End', 'e')
+    const expected = `Received: from x\r\n${head} folded on it\r\nX-End: e\r\n\r\n`
+    assert.equal(await text(b.stream()), `${expected}body\r\n`)
+    assert.equal(b.headers.size, expected.length)
+
+    const latin1 = Buffer.from('No colon, caf\xe9\r\nX: 1\r\n\r\nb', 'latin1')
+    const l = new MessageBody()
+    l.push(latin1)
+    l.end()
+    l.headers.add('X-New', 'y')
+    const out = Buffer.concat([latin1.subarray(0, -3), Buffer.from('X-New: y\r\n\r\nb')])
+    assert.deepEqual(Buffer.from(await l.bytes()), out)
+    assert.equal(l.headers.size, out.length - 1)
   })
 
   it('finds the header block across chunks and streams every option', async () => {
@@ -321,7 +348,7 @@ describe('legacy header and message_stream views', () => {
   })
 
   // v3 Header: `get`/`headers` keep the fold as `\n` + WSP (a plugin `.trim()`s it), `get_decoded`/`headers_decoded`
-  // have the line breaks removed and nothing appended; a fold may start right after the colon (`\s*` in parse)
+  // have the line breaks removed; a fold may start right after the colon (`\s*` in parse)
   it('reads folded fields as v3 Header did', () => {
     const v3 = new LegacyHeader(() =>
       Headers.parse('Subject: folded one\r\n two\r\n\tthree\r\nX-Empty-Fold:\r\n foo\r\nX-Trail: v  \r\n'),
@@ -346,6 +373,80 @@ describe('legacy header and message_stream views', () => {
         'x-trail': ['v  '],
       },
     )
+  })
+
+  // v3 Header.decode_header appends each RFC 2231 parameter, decoded (haraka-email-message test/lib/header.js, body.js)
+  it('appends decoded RFC 2231 parameters to decoded values, as v3 Header did', () => {
+    const cases: readonly (readonly [string, string])[] = [
+      [
+        "Content-Disposition: inline; filename*0*=UTF-8''%C3%A9t%C3%A9; filename*1*=.txt",
+        `inline; filename*0*=UTF-8''%C3%A9t%C3%A9; filename*1*=.txt filename="été.txt";`,
+      ],
+      [
+        "Content-Disposition: attachment;\n filename*0*=utf-8''%E8%AC%9B%E6%BC%94%E4%BC%9A%E6;\n filename*1*=%A1%88%E5%86%85%E6%9B%B8%EF%BC%86%E7%94%B3%E8%BE%BC%E6%9B%B8;\n filename*2*=%E6%94%B9%2Etxt",
+        'attachment; filename*0*=utf-8\'\'%E8%AC%9B%E6%BC%94%E4%BC%9A%E6; filename*1*=%A1%88%E5%86%85%E6%9B%B8%EF%BC%86%E7%94%B3%E8%BE%BC%E6%9B%B8; filename*2*=%E6%94%B9%2Etxt filename="講演会案内書＆申込書改.txt";',
+      ],
+      [
+        "Content-Type: application/x-stuff; title*=us-ascii'en-us'This%20is%20it",
+        `application/x-stuff; title*=us-ascii'en-us'This%20is%20it title="This is it";`,
+      ],
+      [
+        'Content-Disposition: attachment; filename*=%E8%AC%9B%E6%BC',
+        'attachment; filename*=%E8%AC%9B%E6%BC filename="%E8%AC%9B%E6%BC";',
+      ],
+      [
+        'Content-Type: text/plain; charset=UTF-8; format=flowed;\n URL*0="ftp://"\n URL*1="cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar"\n title*=us-ascii\'en-us\'This%20is%20%2A%2A%2Afun%2A%2A%2A',
+        'text/plain; charset=UTF-8; format=flowed; URL*0="ftp://" URL*1="cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar" title*=us-ascii\'en-us\'This%20is%20%2A%2A%2Afun%2A%2A%2A URL="ftp://cs.utk.edu/pub/moore/bulk-mailer/bulk-mailer.tar"; title="This is ***fun***";',
+      ],
+      [
+        "Content-Type: text/html; charset=UTF-8;\n title*0*=us-ascii'en'This%20is%20even%20more%20\n title*1*=%2A%2A%2Afun%2A%2A%2A%20\n title*2=\"isn't it!\"",
+        `text/html; charset=UTF-8; title*0*=us-ascii'en'This%20is%20even%20more%20 title*1*=%2A%2A%2Afun%2A%2A%2A%20 title*2="isn't it!" title="This is even more ***fun*** isn't it!";`,
+      ],
+      [
+        'Content-Disposition: inline; \n  filename*0="marketron_lbasubmission_FTA Cricket Brentwood 3006445\n Jackso"; filename*1="n TN_08282017.xlsx"',
+        'inline;   filename*0="marketron_lbasubmission_FTA Cricket Brentwood 3006445 Jackso"; filename*1="n TN_08282017.xlsx" filename="marketron_lbasubmission_FTA Cricket Brentwood 3006445 Jackson TN_08282017.xlsx";',
+      ],
+      [
+        "X-Lang: a; t*0*=utf-8'en'one; t*1*=utf-8'de'two; t*2*=three",
+        `a; t*0*=utf-8'en'one; t*1*=utf-8'de'two; t*2*=three t="one";`,
+      ],
+      [
+        'X-Grammar: x*="a\\"b"; y*=a;b; z*="open; lone*; w*0*',
+        'x*="a\\"b"; y*=a;b; z*="open; lone*; w*0* x="a\\"b"; y="a;b"; z=""open";',
+      ],
+      ['Content-Type: multipart/mixed; boundary=abc; charset=utf-8', 'multipart/mixed; boundary=abc; charset=utf-8'],
+      ["X-Charset: a; t*=x-unknown''abc", `a; t*=x-unknown''abc t="abc";`],
+    ]
+    for (const [line, expected] of cases) {
+      const name = line.slice(0, line.indexOf(':')).toLowerCase()
+      const view = new LegacyHeader(() => Headers.parse(line.replace(/\n/g, '\r\n')))
+      const v3Header = new Transaction().header as V3Header
+      v3Header.parse([`${line}\n`])
+      assert.equal(view.get_decoded(name), expected, name)
+      assert.equal(view.get_decoded(name), v3Header.get_decoded(name), `v3 ${name}`)
+    }
+  })
+
+  // GHSA-6f4j-gpc2-6p2g: v3's regex parse of RFC 2231 parameters was quadratic; the scan must stay linear
+  it('decodes RFC 2231 parameters in linear time', () => {
+    const timeFor = (value: string) => {
+      const view = new LegacyHeader(() => new Headers([{ name: 'Content-Disposition', raw: ` attachment; ${value}` }]))
+      const started = process.hrtime.bigint()
+      view.get_decoded('content-disposition')
+      return Number(process.hrtime.bigint() - started) / 1e6
+    }
+    const builds = [
+      (n: number) => `x*=y; ${'a'.repeat(n)}*`,
+      (n: number) => 'x*=y; '.repeat(Math.floor(n / 6)),
+      (n: number) => `x*=${'a'.repeat(n)}`,
+      (n: number) => Array.from({ length: Math.floor(n / 8) }, (_, i) => `f*${i}=a`).join('; '),
+    ]
+    for (const build of builds) {
+      timeFor(build(10_000))
+      const small = timeFor(build(100_000))
+      const large = timeFor(build(800_000))
+      assert.ok(large < Math.max(small * 20, 100), `1x=${small.toFixed(1)}ms 8x=${large.toFixed(1)}ms`)
+    }
   })
 
   // v3 Header.add (trimNewlines, foldContinuations): the folds a plugin gives stay folds in the message as written,

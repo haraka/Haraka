@@ -32,7 +32,8 @@ the SMTP session when `config/plugins` names them; an install's own plugin file 
 
 ## Configuration
 
-The v3 files in the table above, with v3's keys and defaults.
+The v3 files in the table above, with v3's keys and defaults. The `auth/*` plugins offer and accept SMTP AUTH only after
+STARTTLS, unless auth.ini `[main] plaintext_without_tls=true` (off by default).
 
 The downstream clients (smtp_forward, smtp_proxy, auth_proxy, auth_bridge) send AUTH credentials only over TLS, unless
 TLS is off for that host (`tls=none`, `enable_tls=false`, `no_tls_hosts`). A peer that refuses STARTTLS gets the mail in

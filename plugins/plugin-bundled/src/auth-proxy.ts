@@ -1,5 +1,6 @@
 import {
   Authenticator,
+  authPolicyRef,
   createSaslService,
   type DirectoryBackend,
   loginMechanism,
@@ -107,8 +108,8 @@ export function proxyDirectory(
   }
 }
 
-function provide(env: Pick<SetupEnv<unknown>, 'log' | 'provideService'>, d: DirectoryBackend) {
-  const auth = new Authenticator({ directory: d, log: env.log })
+function provide(env: Pick<SetupEnv<unknown>, 'log' | 'provideService' | 'services'>, d: DirectoryBackend) {
+  const auth = new Authenticator({ directory: d, log: env.log, policy: env.services.find(authPolicyRef) })
   const mechanisms = [plainMechanism(auth), loginMechanism(auth)]
   env.provideService(saslServiceRef, createSaslService({ authenticator: auth, mechanisms }))
 }
@@ -133,7 +134,7 @@ export const authProxySchema: StandardSchemaV1<unknown, ProxyConfig> = {
 
 /**
  * Native `auth/auth_proxy`: a login `user@domain` is checked by AUTH PLAIN/LOGIN against the hosts auth_proxy.ini lists
- * for its domain. Provides the SASL service; PLAIN and LOGIN after TLS.
+ * for its domain. Provides the SASL service; PLAIN and LOGIN after TLS, unless auth.ini `plaintext_without_tls`.
  */
 export const authProxyPlugin = definePlugin<ProxyConfig>({
   name: 'auth/auth_proxy',

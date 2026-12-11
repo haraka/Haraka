@@ -21,7 +21,7 @@ import type {
 import { type Kernel, reject, suppressionListRef, tempfail } from '@haraka/core'
 import { inAddressList } from '@haraka/core/public-net'
 import { SpoolPause } from '@haraka/core/spool'
-import type { SaslExchange, SaslService } from '@haraka/sasl'
+import { authPolicyRef, type SaslExchange, type SaslService } from '@haraka/sasl'
 import { banServiceRef } from '@haraka/ban'
 import { Address as EmailAddress } from '@haraka/email-address'
 import {
@@ -500,9 +500,11 @@ export class SessionDriver implements CompatHost {
     const greeting = `${s.local.host} Hello ${s.remote.host ?? 'Unknown'} [${s.remote.ip}], ${this.#rt.settings.heloText}`
     if (verb === 'HELO') return this.#submit(r(250, undefined, greeting))
     const caps = await this.#rt.kernel.transform('capabilities', s, advertise(this.#rt.extensions, s))
-    // RFC 3207 §4.2 (v3 #3718): AUTH waits for TLS, also when a v3 auth plugin's capabilities hook offers it sooner
+    // RFC 3207 §4.2 (v3 #3718): AUTH waits for TLS, also when a v3 auth plugin's capabilities hook offers it sooner;
+    // the SASL service applies auth.ini plaintext_without_tls
+    const legacy = this.#rt.sasl === null ? this.#legacyAuth() : null
     const value =
-      this.#rt.legacyAuth !== null && this.#rt.sasl === null && s.tls === null
+      legacy !== null && legacy.mechanisms(this.#saslContext()).length === 0
         ? caps.value.filter((c) => !/^AUTH(?: |$)/i.test(c))
         : caps.value
     s.state.capabilities = value
@@ -1094,7 +1096,12 @@ export class SessionDriver implements CompatHost {
   #legacyAuth(): SaslService | null {
     const plugin = this.#rt.legacyAuth
     if (plugin === null) return null
-    this.#legacySasl ??= legacyAuthSasl(plugin, this.session.connection, this.#log)
+    this.#legacySasl ??= legacyAuthSasl(
+      plugin,
+      this.session.connection,
+      this.#log,
+      this.#rt.services.find(authPolicyRef),
+    )
     return this.#legacySasl
   }
 

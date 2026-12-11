@@ -395,6 +395,14 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
     file: 'auth.ini',
     services: ['@haraka/auth', '@haraka/onboard'],
     shapes: [{ module: '@haraka/auth', name: 'authConfigShape' }],
+    other: [
+      {
+        source: HARAKA,
+        about:
+          '`[main] plaintext_without_tls`, also without `@haraka/auth`: every SMTP auth plugin (native and v3) offers and accepts AUTH before STARTTLS.',
+        keys: main('plaintext_without_tls'),
+      },
+    ],
   },
   { file: 'ban.ini', services: ['@haraka/auth'], shapes: [{ module: '@haraka/ban', name: 'banConfigShape' }] },
   {

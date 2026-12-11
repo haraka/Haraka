@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { type ConfigLoader, type Infer, preprocess, schema, v3True } from '@haraka/config/schema'
 import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '@haraka/core'
+import type { AuthPolicy } from '@haraka/sasl'
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_IP } from './service.ts'
 
 /** The directory the server reads config from: `<root>/config`, or the root itself; library mode: `./config`. */
@@ -446,6 +447,16 @@ export async function readListeners(loader: ConfigLoader): Promise<readonly List
   }
   return out
 }
+
+/**
+ * auth.ini `[main] plaintext_without_tls`, for every SMTP AUTH path of the MTA (native auth plugins, v3 auth plugins);
+ * `@haraka/auth` reads the same key with the rest of the file.
+ */
+export async function readAuthPolicy(loader: ConfigLoader): Promise<Partial<AuthPolicy>> {
+  const main = (await loader.load('auth.ini', authPolicySchema)).current().value.main
+  return { plaintextWithoutTls: main.plaintext_without_tls }
+}
+const authPolicySchema = schema({ main: { plaintext_without_tls: 'bool=false' } } as const)
 
 /** `config/me`, else the host name (v3). */
 export async function readMe(loader: ConfigLoader): Promise<string> {
