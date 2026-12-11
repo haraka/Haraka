@@ -8,6 +8,8 @@ const DSN = require('haraka-dsn')
 
 const { is_hostname_or_ip } = require('../connection')
 
+const printable = (str) => `"${utils.sanitize(str, { replacement: '?' })}"`
+
 let allowed_hosts = new Set()
 
 exports.register = function () {
@@ -51,7 +53,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
     for (const arg of args) {
         const match = /^([^=]+)=([^ ]+)/.exec(arg)
         if (match) {
-            connection.logdebug(this, `found key=${match[1]} value=${match[2]}`)
+            connection.logdebug(this, `found key=${printable(match[1])} value=${printable(match[2])}`)
             switch (match[1]) {
                 case 'destaddr':
                 case 'addr': {
@@ -82,7 +84,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
                     if (is_hostname_or_ip(match[2])) {
                         xclient[match[1]] = match[2]
                     } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${JSON.stringify(match[2])}`)
+                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${printable(match[2])}`)
                     }
                     break
                 case 'port':
@@ -93,10 +95,10 @@ exports.hook_unrecognized_command = function (next, connection, params) {
                     }
                     break
                 default:
-                    connection.logwarn(this, `unknown argument: ${arg}`)
+                    connection.logwarn(this, `unknown argument: ${printable(arg)}`)
             }
         } else {
-            connection.logwarn(this, `unknown argument: ${arg}`)
+            connection.logwarn(this, `unknown argument: ${printable(arg)}`)
         }
     }
 

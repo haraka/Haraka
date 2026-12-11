@@ -870,7 +870,7 @@ class Connection {
     }
     _rdns_host(name) {
         if (is_hostname_or_ip(name)) return name
-        if (name) this.logwarn(`ignoring invalid rDNS name: ${JSON.stringify(name)}`)
+        if (name) this.loginfo(`ignoring invalid rDNS name: "${utils.sanitize(name, { replacement: '?' })}"`)
         return 'Unknown'
     }
     rdns_response(err, domains) {
@@ -1508,7 +1508,7 @@ class Connection {
             if (![587, 465].includes(this.local.port)) {
                 return this.respond(501, `${verb} syntax error - see RFC-2821 4.1.1.1`)
             }
-            this.loginfo(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
+            this.loginfo(`ignoring invalid ${verb} name: "${utils.sanitize(host, { replacement: '?' })}"`)
             host = address_literal(this.remote.ip)
         }
 
@@ -1560,10 +1560,10 @@ class Connection {
             this.errors++
             return this.respond(503, 'Nested MAIL command')
         }
-        // Require authentication on ports 587 & 465
+        // RFC 6409 §4.3, RFC 4954 §6
         if (!this.relaying && [587, 465].includes(this.local.port)) {
             this.errors++
-            return this.respond(550, 'Authentication required')
+            return this.respond(530, '5.7.0 Authentication required')
         }
 
         let results

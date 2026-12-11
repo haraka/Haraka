@@ -919,7 +919,10 @@ describe('connection', () => {
             assert.match(header, /^from mail\.example\.com \(client\.example\.com/)
         })
 
-        for (const hostile of ['evil\r\nX-Injected: yes', 'evil)NOTE-INJECTED(x']) {
+        for (const [hostile, logged] of [
+            ['evil\r\nX-Injected: yes', '"evil??X-Injected: yes"'],
+            ['evil)NOTE-INJECTED(x', '"evil)NOTE-INJECTED(x"'],
+        ]) {
             for (const [source, lookup] of [
                 ['dns.reverse', (conn) => conn.rdns_response(null, [hostile])],
                 ['a lookup_rdns plugin', (conn) => conn.lookup_rdns_respond(constants.ok, hostile)],
@@ -928,8 +931,8 @@ describe('connection', () => {
                     const plugins = require('../plugins')
                     const originalRunHooks = plugins.run_hooks
                     plugins.run_hooks = () => {}
-                    const warnings = []
-                    this.connection.logwarn = (msg) => warnings.push(msg)
+                    const infos = []
+                    this.connection.loginfo = (msg) => infos.push(msg)
                     try {
                         lookup(this.connection)
                     } finally {
@@ -937,7 +940,7 @@ describe('connection', () => {
                     }
 
                     assert.equal(this.connection.remote.host, 'Unknown')
-                    assert.deepEqual(warnings, [`ignoring invalid rDNS name: ${JSON.stringify(hostile)}`])
+                    assert.deepEqual(infos, [`ignoring invalid rDNS name: ${logged}`])
                     assertWellFolded(
                         receivedWith({
                             helo: 'mail.example.com',
@@ -1132,6 +1135,17 @@ describe('connection', () => {
             assert.equal(responses[0].msg.includes('\\u0000'), false)
             assert.equal(notices[0], responses[0].msg)
         })
+
+        for (const port of [587, 465]) {
+            it(`cmd_mail on ${port} answers 530 before AUTH (RFC 6409 §4.3)`, () => {
+                const responses = []
+                this.connection.local.port = port
+                this.connection.hello.host = 'example.test'
+                this.connection.respond = (code, msg) => responses.push({ code, msg })
+                this.connection.cmd_mail('FROM:<a@example.com>')
+                assert.deepEqual(responses, [{ code: 530, msg: '5.7.0 Authentication required' }])
+            })
+        }
 
         it('cmd_mail answers 503 and keeps the open transaction (RFC 5321 §4.1.4)', () => {
             const responses = []
@@ -1915,6 +1929,14 @@ describe('connection', () => {
                 assert.match(this.connection.received_line(), /^from \[192\.0\.2\.1\] /)
             })
         }
+
+        it('cmd_ehlo on 587 logs an invalid name without its control characters', () => {
+            this.connection.local.port = 587
+            const infos = []
+            this.connection.loginfo = (msg) => infos.push(msg)
+            this.connection.cmd_ehlo('evil\x1b[2J\u009b31mx')
+            assert.deepEqual(infos, ['ignoring invalid EHLO name: "evil?[2J?31mx"'])
+        })
 
         it('cmd_helo on 587 tags an IPv6 address literal', () => {
             this.connection.remote.ip = '2001:db8::1'
