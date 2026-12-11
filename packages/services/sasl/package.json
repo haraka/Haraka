@@ -1,6 +1,6 @@
 {
   "name": "@haraka/sasl",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "SASL mechanisms, the Authenticator, password hashing and the directory interface",
   "type": "module",
   "license": "MIT",

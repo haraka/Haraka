@@ -1,6 +1,6 @@
 {
   "name": "@haraka/mcp",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Model Context Protocol server: mail, calendar, contacts and filter tools over JMAP; operator tools over the admin API",
   "type": "module",
   "license": "MIT",

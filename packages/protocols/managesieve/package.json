@@ -1,6 +1,6 @@
 {
   "name": "@haraka/managesieve",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "ManageSieve server (RFC 5804): sans-IO engine, session and service",
   "type": "module",
   "license": "MIT",

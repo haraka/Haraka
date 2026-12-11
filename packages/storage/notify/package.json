@@ -1,6 +1,6 @@
 {
   "name": "@haraka/notify",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub",
   "type": "module",
   "license": "MIT",

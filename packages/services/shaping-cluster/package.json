@@ -1,6 +1,6 @@
 {
   "name": "@haraka/shaping-cluster",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Outbound shaping state shared by several Haraka hosts, in PostgreSQL, YugabyteDB, Redis or Valkey",
   "type": "module",
   "license": "MIT",

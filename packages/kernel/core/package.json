@@ -1,6 +1,6 @@
 {
   "name": "@haraka/core",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Hook kernel, plugin and check definitions, decisions, policy, scopes, session and transaction context",
   "type": "module",
   "license": "MIT",

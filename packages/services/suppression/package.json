@@ -1,6 +1,6 @@
 {
   "name": "@haraka/suppression",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Per-tenant suppression lists: hard bounces, ARF feedback-loop complaints, RFC 8058 one-click unsubscribes",
   "type": "module",
   "license": "MIT",

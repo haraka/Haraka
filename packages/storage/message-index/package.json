@@ -1,6 +1,6 @@
 {
   "name": "@haraka/message-index",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys",
   "type": "module",
   "license": "MIT",

@@ -1,6 +1,6 @@
 {
   "name": "@haraka/search-fts5",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process",
   "type": "module",
   "license": "MIT",

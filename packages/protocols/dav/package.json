@@ -1,6 +1,6 @@
 {
   "name": "@haraka/dav",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "CalDAV and CardDAV: WebDAV over the groupware store, mounted at /dav/ on the shared HTTP listener",
   "type": "module",
   "license": "MIT",

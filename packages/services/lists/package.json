@@ -1,6 +1,6 @@
 {
   "name": "@haraka/lists",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Mailing lists: posts, moderation, subscriptions, bounces, RFC 2369/2919/8058 headers, DMARC-safe From",
   "type": "module",
   "license": "MIT",

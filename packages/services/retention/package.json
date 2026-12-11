@@ -1,6 +1,6 @@
 {
   "name": "@haraka/retention",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Retention policies, legal holds, archiving and mailbox exports for the Haraka mail store",
   "type": "module",
   "license": "MIT",

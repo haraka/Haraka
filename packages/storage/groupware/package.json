@@ -1,6 +1,6 @@
 {
   "name": "@haraka/groupware",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types",
   "type": "module",
   "license": "MIT",

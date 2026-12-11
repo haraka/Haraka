@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+### [4.0.0-alpha.2] - 2026-12-11
+
 - fix(smtp): keep header lines that are not fields
 - fix(legacy): append RFC 2231 params to decoded headers
 - fix(auth): plaintext_without_tls for every SMTP AUTH

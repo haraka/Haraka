@@ -1,6 +1,6 @@
 {
   "name": "@haraka/imap",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Sans-IO IMAP engine: framer, parser, encoder, session",
   "type": "module",
   "license": "MIT",

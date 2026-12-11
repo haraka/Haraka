@@ -1,6 +1,6 @@
 {
   "name": "@haraka/clamav",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "ClamAV over clamd INSTREAM as a check",
   "type": "module",
   "license": "MIT",

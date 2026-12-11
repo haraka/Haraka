@@ -1,6 +1,6 @@
 {
   "name": "@haraka/blob-s3",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "BlobStore driver: S3-compatible object storage over fetch with a built-in SigV4 signer",
   "type": "module",
   "license": "MIT",

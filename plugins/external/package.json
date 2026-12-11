@@ -1,6 +1,6 @@
 {
   "name": "@haraka/external",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "Out-of-process plugins: milter client, MTA Hooks client, Postfix policy delegation client",
   "type": "module",
   "license": "MIT",

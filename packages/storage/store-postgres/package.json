@@ -1,6 +1,6 @@
 {
   "name": "@haraka/store-postgres",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "PostgreSQL mail store driver and LISTEN/NOTIFY notifier for @haraka/store",
   "type": "module",
   "license": "MIT",

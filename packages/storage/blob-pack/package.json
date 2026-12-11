@@ -1,6 +1,6 @@
 {
   "name": "@haraka/blob-pack",
-  "version": "4.0.0-alpha.1",
+  "version": "4.0.0-alpha.2",
   "description": "BlobStore driver: content-addressed blobs in shared append-only segment files, indexed in SQLite",
   "type": "module",
   "license": "MIT",
