@@ -10,7 +10,7 @@ import {
   type ScanResult,
   startReferenceScanner,
 } from '../../../../../conformance/external/reference-scanner.ts'
-import { selfSigned } from '../../../../protocols/pop3/test/support/server.ts'
+import { selfSigned } from '../../../suite/test/pop3/support/server.ts'
 import { Client, memoryQueue, start } from '../support.ts'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-milter-hooks-'))

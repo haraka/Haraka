@@ -36,8 +36,8 @@ const FILES: Readonly<Record<string, string>> = {
 }
 
 /**
- * The real server with the store, @haraka/auth, @haraka/jmap (JMAP Calendars and Contacts on the in-memory
- * groupware store), @haraka/dav (the scheduler: iTIP between local accounts) and @haraka/mcp (an OAuth resource, so apps can be connected), on an OS-chosen port. Its temp directory goes on close.
+ * The real server with the store, @haraka/auth, haraka-suite/jmap (JMAP Calendars and Contacts on the in-memory
+ * groupware store), haraka-suite/dav (the scheduler: iTIP between local accounts) and haraka-suite/mcp (an OAuth resource, so apps can be connected), on an OS-chosen port. Its temp directory goes on close.
  */
 export async function startGroupware(): Promise<GroupwareServer> {
   let frozen: number | null = null

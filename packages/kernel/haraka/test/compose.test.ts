@@ -453,6 +453,7 @@ describe('a v3 install without config/services', () => {
         /config\/services names store, a haraka-suite service: install haraka-suite and run the haraka command/,
       ],
       ['deliver', /config\/services names deliver, a haraka-suite service: install haraka-suite/],
+      ['@haraka/imap', /config\/services names @haraka\/imap, a haraka-suite service: install haraka-suite/],
       [
         '@haraka/not-installed',
         /names @haraka\/not-installed, which is not installed: install haraka-suite \(or @haraka\/not-installed\)/,

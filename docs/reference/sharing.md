@@ -16,9 +16,9 @@ The types:
 | `packages/kernel/suite/src/store/sharing/matrix.ts` | `ENFORCEMENT_MATRIX`, `expandMatrix`, `matrixMarkdown` |
 | `packages/kernel/suite/src/store/driver.ts` | `MailStoreDriver.open(account, signal, { perUser })` |
 | `packages/kernel/suite/src/groupware/errors.ts` | `GW_NO_PERMISSION` |
-| `packages/protocols/jmap/src/sharing.ts` | RFC 9670 / mail-sharing capabilities, methods and objects; principal id encoding |
-| `packages/protocols/imap/src/namespace.ts` | RFC 2342 namespaces: `placeOf`, `nameOf`, `namespaceResponse` |
-| `packages/protocols/dav/src/privileges.ts` | `sharedPrivileges` (rights → DAV privileges), `DAV:read-acl`/`write-acl`/`share` |
+| `packages/kernel/suite/src/jmap/sharing.ts` | RFC 9670 / mail-sharing capabilities, methods and objects; principal id encoding |
+| `packages/kernel/suite/src/imap/namespace.ts` | RFC 2342 namespaces: `placeOf`, `nameOf`, `namespaceResponse` |
+| `packages/kernel/suite/src/dav/privileges.ts` | `sharedPrivileges` (rights → DAV privileges), `DAV:read-acl`/`write-acl`/`share` |
 | `test/types/sharing.types.ts` | type tests |
 
 ## 1. One rights model

@@ -34,4 +34,10 @@ done <<'EOF'
 @haraka/search-fts5 haraka-suite
 @haraka/notify haraka-suite
 @haraka/groupware haraka-suite
+@haraka/imap haraka-suite
+@haraka/pop3 haraka-suite
+@haraka/jmap haraka-suite
+@haraka/dav haraka-suite
+@haraka/managesieve haraka-suite
+@haraka/mcp haraka-suite
 EOF

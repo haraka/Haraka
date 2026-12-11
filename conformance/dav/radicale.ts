@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { parseXml, textOf, type XmlElement } from '@haraka/dav'
+import { parseXml, textOf, type XmlElement } from '#suite/dav/index'
 import type { Writer } from '../../tools/lib/process.ts'
 import { type Container, runDetached } from '../lib/docker.ts'
 import { startDavServer } from './server.ts'

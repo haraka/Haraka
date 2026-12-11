@@ -736,7 +736,7 @@ h2,h3,h4{break-after:avoid}tr,figure,pre{break-inside:avoid}pre{white-space:pre-
 <p><code>n16-sp8</code> (16 workers, 8 store processes) with <code>direct_local</code> delivers less than <code>n8-sp8</code> in every row: 1,185 and 1,477 msg/s durable (1 and 8 accounts, 2.59 and 3.81 ms CPU), 2,954 and 3,902 msg/s with <code>fsync = false</code>.</p>
 </section>
 <section class="scen" id="imap-imaptest-stress-10-clients-300-s"><h3>IMAP: imaptest stress, 10 clients, 300 s</h3>
-<p>v4: the <code>haraka</code> daemon (<code>@haraka/auth</code>, <code>store</code>, <code>@haraka/imap</code>; store-sqlite, sharded <code>blob-pack</code>, sharded FTS5), 16 workers, 4 store processes, compiled <code>dist/*.js</code>, accounts hashed with v4&#39;s default scrypt.</p>
+<p>v4: the <code>haraka</code> daemon (<code>@haraka/auth</code>, <code>store</code>, <code>haraka-suite/imap</code>; store-sqlite, sharded <code>blob-pack</code>, sharded FTS5), 16 workers, 4 store processes, compiled <code>dist/*.js</code>, accounts hashed with v4&#39;s default scrypt.</p>
 <div class="charts"><div class="chart"><svg viewBox="0 0 580 144" width="100%" role="img" aria-label="imaptest commands/s (higher is better)">
 <text x="0" y="18" class="ct">imaptest commands/s (higher is better)</text>
 <line x1="77" x2="77" y1="28" y2="122" class="grid"/><text x="77" y="136" class="ax" text-anchor="middle">0</text>

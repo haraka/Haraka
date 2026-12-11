@@ -27,7 +27,7 @@ import {
   type DavConfig,
   type DavPrincipal,
   wellKnownMounts,
-} from '@haraka/dav'
+} from '#suite/dav/index'
 
 export interface DavTestUser extends DavPrincipal {
   readonly password: string

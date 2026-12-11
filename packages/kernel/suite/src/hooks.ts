@@ -1,7 +1,7 @@
 import type { HookInfo } from 'haraka/core'
 import { type DeliverHooks, deliverHookTable } from '@haraka/deliver'
 import type { ImipHooks } from '#groupware'
-import type { ImapHooks } from '@haraka/imap'
+import type { ImapHooks } from '#imap'
 import type { StoreHooks } from '#store'
 import type { HarakaHooks } from 'haraka'
 import { REFUSE, targetHook, VERDICT } from 'haraka/extension'

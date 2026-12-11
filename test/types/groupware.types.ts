@@ -1,6 +1,6 @@
 // Calendars and contacts: the contract compiles against the RFC and draft examples, and refuses bad shapes.
 import type { AccountId } from 'haraka/core'
-import { type DavPath, davHref, parseDavPath, wellKnownMounts } from '@haraka/dav'
+import { type DavPath, davHref, parseDavPath, wellKnownMounts } from '#suite/dav/index'
 import {
   type Card,
   type CalendarEvent,

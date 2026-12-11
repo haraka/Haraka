@@ -11,7 +11,7 @@ export interface Grant {
   readonly lastUsedAt: string
 }
 
-/** Scopes in plain words (the `@haraka/mcp` scope list); an unknown scope shows as itself. */
+/** Scopes in plain words (the `haraka-suite/mcp` scope list); an unknown scope shows as itself. */
 const SCOPE_WORDS: Readonly<Record<string, string>> = {
   'mail:read': 'Read mail',
   'mail:write': 'Organise mail (move, flag, delete)',

@@ -21,7 +21,8 @@
     "./cli": "./src/cli.ts",
     "./config": "./src/config.ts",
     "./groupware": "./src/groupware/index.ts",
-    "./store": "./src/store/index.ts"
+    "./store": "./src/store/index.ts",
+    "./imap/namespace": "./src/imap/namespace.ts"
   },
   "imports": {
     "#store": "./src/store/index.ts",
@@ -35,7 +36,19 @@
     "#notify": "./src/notify/index.ts",
     "#notify/*": "./src/notify/*.ts",
     "#groupware": "./src/groupware/index.ts",
-    "#groupware/*": "./src/groupware/*.ts"
+    "#groupware/*": "./src/groupware/*.ts",
+    "#imap": "./src/imap/index.ts",
+    "#imap/*": "./src/imap/*.ts",
+    "#pop3": "./src/pop3/index.ts",
+    "#pop3/*": "./src/pop3/*.ts",
+    "#jmap": "./src/jmap/index.ts",
+    "#jmap/*": "./src/jmap/*.ts",
+    "#dav": "./src/dav/index.ts",
+    "#dav/*": "./src/dav/*.ts",
+    "#managesieve": "./src/managesieve/index.ts",
+    "#managesieve/*": "./src/managesieve/*.ts",
+    "#mcp": "./src/mcp/index.ts",
+    "#mcp/*": "./src/mcp/*.ts"
   },
   "bin": {
     "haraka-suite": "./src/cli.ts"
@@ -51,23 +64,19 @@
     "@haraka/autoconfig": "*",
     "@haraka/bundle": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/dav": "*",
     "@haraka/deliver": "*",
     "@haraka/email-address": "3.1.7",
-    "@haraka/imap": "*",
-    "@haraka/jmap": "*",
     "@haraka/lists": "*",
     "@haraka/mailauth": "*",
-    "@haraka/managesieve": "*",
-    "@haraka/mcp": "*",
     "@haraka/message-index": "*",
     "@haraka/onboard": "*",
     "@haraka/otel": "*",
-    "@haraka/pop3": "*",
     "@haraka/retention": "*",
     "@haraka/sieve": "*",
+    "@haraka/utils": "3.0.1",
     "@haraka/webmail": "*",
-    "haraka": "4.0.0-alpha.2"
+    "haraka": "4.0.0-alpha.2",
+    "re2js": "^2.10.0"
   },
   "peerDependencies": {
     "@haraka/postgres": "*"
@@ -80,11 +89,15 @@
   "devDependencies": {
     "@haraka/postgres": "*",
     "@haraka/testing": "*",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "ical-generator": "^11.1.4",
+    "imapkit": "^5.3.2",
+    "jmap-client-ts": "^1.0.0",
     "mailauth": "^8.2.1",
     "node-ical": "^0.27.7",
     "pg": "^8.23.1",
-    "rrule": "^2.8.1"
+    "rrule": "^2.8.1",
+    "tsdav": "^2.5.2"
   },
   "files": [
     "dist"

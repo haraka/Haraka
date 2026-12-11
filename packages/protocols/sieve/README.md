@@ -2,8 +2,8 @@
 
 The Sieve language (RFC 5228 and extensions) and everything that runs it: a sans-IO parser, compiler and interpreter,
 the delivery runner for `@haraka/deliver`, script storage, vacation, SRS forwarding and the JMAP Sieve methods. The
-runner executes in the server process inside the local delivery step; ManageSieve (`@haraka/managesieve`) and JMAP
-(`@haraka/jmap`) edit scripts through the same script store.
+runner executes in the server process inside the local delivery step; ManageSieve (`haraka-suite/managesieve`) and JMAP
+(`haraka-suite/jmap`) edit scripts through the same script store.
 
 ## What it does
 
@@ -52,9 +52,9 @@ runner executes in the server process inside the local delivery step; ManageSiev
   `SieveRuntimeError`; types `SieveEnvironment` (the seams: duplicate, mailbox checks, metadata, include, spam/virus,
   lists, `listValues`, `notifyMethods`, environment), `SieveResult`, `NotifyMethodHandler`, `NotifyContext`.
 - Static checks: `sendingCommands(script)` (every `redirect`, `vacation`, mailto `notify`, `reject` and `ereject`, in
-  every branch, with its position) and `includedScripts(script)`; `@haraka/mcp` refuses such scripts without
+  every branch, with its position) and `includedScripts(script)`; `haraka-suite/mcp` refuses such scripts without
   `mail:send`.
-- Storage: `sieveScriptStoreRef` (provided by `@haraka/managesieve`), `metadataScriptStore`, `ScriptStore`,
+- Storage: `sieveScriptStoreRef` (provided by `haraka-suite/managesieve`), `metadataScriptStore`, `ScriptStore`,
   `ScriptError`, `checkName`, `DEFAULT_SCRIPT_LIMITS` (256 KiB, 64 scripts, 512-byte names), `SIEVE_METADATA_ROOT`.
 - Delivery: `createSieveRunner`, `sieveDeliverySeams({ services, me, log, srs?, runner? })` (the deliver step's
   `sieve` and `forward` seams from `storeServiceRef`, `queueStoreRef`, `directoryServiceRef`, the `seal` option and

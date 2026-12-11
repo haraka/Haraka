@@ -479,7 +479,7 @@ Also read without a schema (`haraka`): `[srs] secret`: SRS rewrites the senders 
 
 ### `store.ini`
 
-Read by `@haraka/dav`, `@haraka/jmap`, `haraka-suite`.
+Read by `haraka-suite`.
 
 Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [`storeConfigShape`](../../../packages/kernel/suite/src/store/config.ts), [`packConfigShape`](../../../packages/kernel/suite/src/blob-pack/config.ts).
 
@@ -638,9 +638,9 @@ Also read without a schema (`haraka-suite`): `[token:<name>]`: one API token eac
 
 ### `imap.ini`
 
-Read by `@haraka/imap`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`imapConfigShape`](../../../packages/protocols/imap/src/config.ts).
+Keys from [`imapConfigShape`](../../../packages/kernel/suite/src/imap/config.ts).
 
 `[namespace]`: RFC 2342 prefixes of other users' and shared accounts (docs/reference/sharing.md).
 
@@ -688,9 +688,9 @@ Keys from [`imapConfigShape`](../../../packages/protocols/imap/src/config.ts).
 
 ### `pop3.ini`
 
-Read by `@haraka/pop3`.
+Read by `haraka-suite`.
 
-Keys from [`pop3ConfigShape`](../../../packages/protocols/pop3/src/config.ts).
+Keys from [`pop3ConfigShape`](../../../packages/kernel/suite/src/pop3/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -713,9 +713,9 @@ Keys from [`pop3ConfigShape`](../../../packages/protocols/pop3/src/config.ts).
 
 ### `jmap.ini`
 
-Read by `@haraka/jmap`.
+Read by `haraka-suite`.
 
-Keys from [`jmapConfigShape`](../../../packages/protocols/jmap/src/config.ts).
+Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts).
 
 `[calendars]`: draft-ietf-jmap-calendars-35; needs the groupware service.
 
@@ -743,9 +743,9 @@ Keys from [`jmapConfigShape`](../../../packages/protocols/jmap/src/config.ts).
 
 ### `managesieve.ini`
 
-Read by `@haraka/managesieve`.
+Read by `haraka-suite`.
 
-Keys from [`managesieveConfigShape`](../../../packages/protocols/managesieve/src/config.ts).
+Keys from [`managesieveConfigShape`](../../../packages/kernel/suite/src/managesieve/config.ts).
 
 `[scripts]`: Used only when this service creates the script store (no other service provides `sieveScriptStoreRef`).
 
@@ -764,9 +764,9 @@ Keys from [`managesieveConfigShape`](../../../packages/protocols/managesieve/src
 
 ### `mcp.ini`
 
-Read by `@haraka/mcp`.
+Read by `haraka-suite`.
 
-Keys from [`mcpConfigShape`](../../../packages/protocols/mcp/src/config.ts).
+Keys from [`mcpConfigShape`](../../../packages/kernel/suite/src/mcp/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -784,9 +784,9 @@ Keys from [`mcpConfigShape`](../../../packages/protocols/mcp/src/config.ts).
 
 ### `dav.ini`
 
-Read by `@haraka/dav`, `haraka-suite`.
+Read by `haraka-suite`.
 
-Keys from [`davConfigShape`](../../../packages/protocols/dav/src/config.ts).
+Keys from [`davConfigShape`](../../../packages/kernel/suite/src/dav/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |

@@ -8,8 +8,8 @@ dispatches `haraka quickstart` to it.
 
 - `quickstart` writes an install root for one domain:
   - `config/services`: `@haraka/auth`, `@haraka/onboard/dkim` (the DKIM keys every signer uses), `store`, `smtp`,
-    `@haraka/managesieve`, `deliver`, `lists`, `outbound`, `@haraka/imap`, `@haraka/pop3`, `@haraka/jmap`, `@haraka/mcp`,
-    `@haraka/dav`, `@haraka/webmail`, `@haraka/autoconfig`, `@haraka/onboard`, `@haraka/admin-ui`; `mcp.ini` turns
+    `haraka-suite/managesieve`, `deliver`, `lists`, `outbound`, `haraka-suite/imap`, `haraka-suite/pop3`, `haraka-suite/jmap`, `haraka-suite/mcp`,
+    `haraka-suite/dav`, `@haraka/webmail`, `@haraka/autoconfig`, `@haraka/onboard`, `@haraka/admin-ui`; `mcp.ini` turns
     the MCP endpoint (`/mcp`) on.
   - `config/plugins`: `spf`, `dkim`, `arc`, `dmarc`, `auth_results`, `junk`, `junk_classify`, `dkim_sign`.
   - Listeners: MX 25 (STARTTLS, no AUTH), submission 587 (STARTTLS, AUTH required), submissions 465 (implicit TLS,
@@ -28,7 +28,7 @@ dispatches `haraka quickstart` to it.
     `@haraka/admin-ui`): a server started later from a tree it cannot write to (a service user, a read-only tree)
     finds them built. An installed package ships them built, so there is nothing to run; a directory the user cannot
     write to, or a failing build, prints the command to run as the owner, and the two apps answer 503 until then.
-  - Calendars and contacts: `@haraka/dav` at `/dav/`, `autoconfig.ini [dav] url` when the HTTPS port is not 443; the
+  - Calendars and contacts: `haraka-suite/dav` at `/dav/`, `autoconfig.ini [dav] url` when the HTTPS port is not 443; the
     output lists the CalDAV and CardDAV URL and the Apple profile link. Each account's default calendar and address
     book are created by the groupware store on first use.
 - `docker/Dockerfile`: `node:26-slim`, non-root, read-only root filesystem; the build stage compiles all workspace
@@ -70,7 +70,7 @@ None of its own; the records and settings it writes follow `@haraka/onboard` and
 ## Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/auth`, `@haraka/autoconfig`, `@haraka/onboard`,
-  `haraka`; the install it writes also uses `@haraka/dav`, `@haraka/mailauth` and `@haraka/pop3`.
+  `haraka`; the install it writes also uses `haraka-suite/dav`, `@haraka/mailauth` and `haraka-suite/pop3`.
 - Used by: `haraka` (`haraka quickstart`).
 
 ## Tests

@@ -8,7 +8,7 @@ import { freshSchema, lazyPostgres } from '../../../../conformance/store/postgre
 import { type S3Mock, startS3Mock } from './blob-s3/s3mock.ts'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
-import { fixtureSasl } from '../../../protocols/imap/test/support/fixtures.ts'
+import { fixtureSasl } from '../../suite/test/imap/support/fixtures.ts'
 import { Client, Imap, type Started, start, tlsCert, tlsKey } from './support.ts'
 
 /**

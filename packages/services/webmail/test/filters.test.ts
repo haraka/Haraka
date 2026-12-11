@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
-import { harness, type Harness } from '../../../protocols/jmap/test/support.ts'
+import { harness, type Harness } from '../../../kernel/suite/test/jmap/support.ts'
 import { JmapClient, JmapError } from '../src/jmap/client.ts'
 import type { Mailbox } from '../src/jmap/types.ts'
 import {

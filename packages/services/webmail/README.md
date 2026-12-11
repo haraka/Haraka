@@ -3,7 +3,7 @@
 A JMAP-only webmail for Haraka: a single-page app (Preact) and the service that serves it at `/webmail` on the
 shared HTTP listener in the server process. The interaction model follows Fastmail's web client: a full-width list
 (reading pane optional), conversations, keyboard shortcuts (`?` lists them), search operators, undo for every action, undo send. The app talks
-only to `@haraka/jmap` and signs in through `@haraka/auth`'s `/auth` endpoints.
+only to `haraka-suite/jmap` and signs in through `@haraka/auth`'s `/auth` endpoints.
 
 ## What it does
 

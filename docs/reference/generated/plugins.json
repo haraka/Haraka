@@ -138,8 +138,9 @@
     },
     {
       "name": "imip",
-      "package": "@haraka/dav",
-      "path": "packages/protocols/dav",
+      "package": "haraka-suite",
+      "path": "packages/kernel/suite",
+      "section": "caldav-and-carddav-srcdav",
       "description": "applies the iTIP part of a mail stored for a local recipient to the recipient's calendars",
       "kind": "native",
       "type": "plugin",
@@ -510,42 +511,6 @@
       "name": "@haraka/otel",
       "path": "packages/observability/otel",
       "description": "OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/dav",
-      "path": "packages/protocols/dav",
-      "description": "CalDAV and CardDAV: WebDAV over the groupware store, mounted at /dav/ on the shared HTTP listener",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/imap",
-      "path": "packages/protocols/imap",
-      "description": "Sans-IO IMAP engine: framer, parser, encoder, session",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/jmap",
-      "path": "packages/protocols/jmap",
-      "description": "JMAP server: core, mail, submission, push, blobs, quotas (RFC 8620, 8621, 8887, 9404, 9425)",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/managesieve",
-      "path": "packages/protocols/managesieve",
-      "description": "ManageSieve server (RFC 5804): sans-IO engine, session and service",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/mcp",
-      "path": "packages/protocols/mcp",
-      "description": "Model Context Protocol server: mail, calendar, contacts and filter tools over JMAP; operator tools over the admin API",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/pop3",
-      "path": "packages/protocols/pop3",
-      "description": "POP3 server: sans-IO engine, session and service",
       "scope": "suite"
     },
     {

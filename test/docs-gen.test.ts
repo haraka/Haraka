@@ -236,7 +236,7 @@ test('the plugin directory: every built-in plugin with its package, and the scop
   assert.equal(byName.get('imip')?.scope, 'suite')
   const scopes = new Map(packages.map((p) => [p.name, p.scope]))
   assert.equal(scopes.get('@haraka/smtp'), 'mta')
-  assert.equal(scopes.get('@haraka/imap'), 'suite')
+  assert.equal(scopes.get('haraka-suite'), 'suite')
   assert.deepEqual(closure('nope', new Map()), new Set())
 })
 

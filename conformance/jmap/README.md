@@ -1,7 +1,7 @@
 # JMAP-TestSuite
 
 Runs [Fastmail's JMAP-TestSuite](https://github.com/fastmail/JMAP-TestSuite) (Perl) as a black box against
-`@haraka/jmap` on the in-memory store. The suite has no licence file: `run.ts` clones it into a scratch directory at
+`haraka-suite/jmap` on the in-memory store. The suite has no licence file: `run.ts` clones it into a scratch directory at
 a pinned commit (`suiteCommit`) and never copies it into this repo. Its tests were read to triage failures; no
 server source was read.
 

@@ -17,7 +17,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`auth_results`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `auth_results.ini` | writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id |
 | [`junk`](../../../plugins/mailauth/README.md) | policy | mta | `data_post` | `junk.ini` | rules over findings (default: DMARC `quarantine`, Rspamd `add_header`/`rewrite_subject`) mark the transaction (`junkNote` of `haraka/queue`) |
 | [`junk_classify`](../../../packages/services/deliver/README.md) | plugin | suite | `deliver_classify` |  | files a message `haraka/queue`'s `junkNote` marks in the note's mailbox |
-| [`imip`](../../../packages/protocols/dav/README.md) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
+| [`imip`](../../../packages/kernel/suite/README.md#caldav-and-carddav-srcdav) | plugin | suite | `delivered_local` |  | applies the iTIP part of a mail stored for a local recipient to the recipient's calendars |
 | [`rspamd_learn`](../../../packages/kernel/suite/README.md) | plugin | suite | `message_moved` | `rspamd.ini` | a move into `\Junk` learns spam, out of it (not to `\Trash`) ham (`haraka/rspamd` `learn`) |
 | [`rspamd`](../../../packages/kernel/haraka/README.md#rspamd-srcrspamd) | check | mta | `data_post` | `rspamd.ini` | POSTs the message to `/checkv2` with the SMTP facts as request headers (IP, HELO, sender, recipients, queue ID, authenticated user) |
 | [`clamav`](../../../packages/kernel/haraka/README.md#clamav-srcclamav) | check | mta | `data_post` | `clamav.ini` | streams the received message (unedited) to clamd over TCP or a unix socket as INSTREAM chunks |
@@ -49,12 +49,6 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/testing`](../../../packages/kernel/testing/README.md) | library | Test kit built on the real core |
 | [`@haraka/v3-test-fixtures`](../../../packages/kernel/v3-test-fixtures/README.md) | library | The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites |
 | [`@haraka/otel`](../../../packages/observability/otel/README.md) | suite | OpenTelemetry traces of sessions, transactions, hooks, commands and deliveries, exported over OTLP |
-| [`@haraka/dav`](../../../packages/protocols/dav/README.md) | suite | CalDAV and CardDAV: WebDAV over the groupware store, mounted at /dav/ on the shared HTTP listener |
-| [`@haraka/imap`](../../../packages/protocols/imap/README.md) | suite | Sans-IO IMAP engine: framer, parser, encoder, session |
-| [`@haraka/jmap`](../../../packages/protocols/jmap/README.md) | suite | JMAP server: core, mail, submission, push, blobs, quotas (RFC 8620, 8621, 8887, 9404, 9425) |
-| [`@haraka/managesieve`](../../../packages/protocols/managesieve/README.md) | suite | ManageSieve server (RFC 5804): sans-IO engine, session and service |
-| [`@haraka/mcp`](../../../packages/protocols/mcp/README.md) | suite | Model Context Protocol server: mail, calendar, contacts and filter tools over JMAP; operator tools over the admin API |
-| [`@haraka/pop3`](../../../packages/protocols/pop3/README.md) | suite | POP3 server: sans-IO engine, session and service |
 | [`@haraka/sieve`](../../../packages/protocols/sieve/README.md) | suite | Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage |
 | [`@haraka/smtp`](../../../packages/protocols/smtp/README.md) | mta | Sans-IO SMTP/LMTP engine (server and client) |
 | [`@haraka/admin-ui`](../../../packages/services/admin-ui/README.md) | suite | Operator, tenant admin and self-service web UI over the admin API |

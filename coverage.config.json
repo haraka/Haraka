@@ -15,7 +15,7 @@
     "functions": 95
   },
   "full": [
-    "packages/protocols/imap/src/{framer,parser,encoder}{.ts,/**}",
+    "packages/kernel/suite/src/imap/{framer,parser,encoder}{.ts,/**}",
     "packages/protocols/smtp/src/**",
     "packages/kernel/haraka/src/core/{kernel,hooks,decision,error-policy}{.ts,/**}",
     "packages/kernel/haraka/src/v3/runner{.ts,/**}",
@@ -29,9 +29,9 @@
     "packages/kernel/haraka/src/redis/**",
     "packages/kernel/haraka/src/blob-s3/**",
     "packages/kernel/suite/src/groupware/**",
-    "packages/protocols/dav/src/{paths,privileges}.ts",
+    "packages/kernel/suite/src/dav/{paths,privileges}.ts",
     "packages/kernel/haraka/src/core/rights.ts",
-    "packages/protocols/imap/src/namespace.ts"
+    "packages/kernel/suite/src/imap/namespace.ts"
   ],
   "testTimeoutMs": 300000
 }

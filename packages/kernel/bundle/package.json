@@ -28,13 +28,11 @@
     "@haraka/auth": "*",
     "@haraka/autoconfig": "*",
     "@haraka/config": "^2.2.0",
-    "@haraka/dav": "*",
     "@haraka/mailauth": "*",
-    "@haraka/mcp": "*",
     "@haraka/onboard": "*",
     "@haraka/otel": "*",
-    "@haraka/pop3": "*",
-    "haraka": "*"
+    "haraka": "*",
+    "haraka-suite": "*"
   },
   "devDependencies": {
     "@haraka/testing": "*",

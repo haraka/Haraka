@@ -16,7 +16,7 @@ export const suite: HarakaExtension = {
   hooks: suiteHookTable,
   plugins: {
     junk_classify: async () => (await import('@haraka/deliver')).junkClassify,
-    imip: async () => (await import('@haraka/dav')).imipPlugin,
+    imip: async () => (await import('#dav')).imipPlugin,
     rspamd_learn: async () => (await import('./rspamd-learn.ts')).rspamdLearn,
   } satisfies Readonly<Record<SuitePlugin, () => Promise<AnyPluginDefinition>>>,
   commands: suiteCommands,
@@ -35,12 +35,15 @@ export const suite: HarakaExtension = {
       lists: async (c) => (await import('./lists-service.ts')).listsService(c),
       'bulk-events': async (c) => (await import('./bulk-events-service.ts')).bulkEventsService(c),
       'bulk-inject': async (c) => (await import('./bulk-inject-service.ts')).bulkInjectService(c),
-      // CalDAV with the recurrence expander (expand, free-busy, time ranges beyond the index window); @haraka/jmap defaults to it
+      // config/services names these services by the packages they were published as, as quickstart writes them
+      '@haraka/imap': async (c) => (await import('#imap')).service(c),
+      '@haraka/pop3': async (c) => (await import('#pop3')).service(c),
+      '@haraka/jmap': async (c) => (await import('#jmap')).service(c),
+      '@haraka/managesieve': async (c) => (await import('#managesieve')).service(c),
+      '@haraka/mcp': async (c) => (await import('#mcp')).service(c),
+      // CalDAV with the recurrence expander (expand, free-busy, time ranges beyond the index window); JMAP defaults to it
       '@haraka/dav': async (c) => {
-        const [{ davService }, { recurrenceExpander }] = await Promise.all([
-          import('@haraka/dav'),
-          import('#groupware'),
-        ])
+        const [{ davService }, { recurrenceExpander }] = await Promise.all([import('#dav'), import('#groupware')])
         return davService({ expander: recurrenceExpander })(c)
       },
     }

@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test'
 import type { AccountId, Grantee, MailboxId, PrincipalId } from '#core'
 import { expandMatrix, type MatrixCase } from 'haraka-suite/store'
 import { waitFor } from '@haraka/testing'
-import type { Who } from '../../../protocols/imap/test/support/sharing.ts'
+import type { Who } from '../../suite/test/imap/support/sharing.ts'
 import { type MailServer, startMailServer } from './sharing-mail.ts'
 
 /**

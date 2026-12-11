@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 
 /**
  * Connects an OAuth client (as an MCP app would) to `user`'s account on a real server with @haraka/auth and
- * @haraka/mcp: dynamic registration, the consent page with the user's web session, PKCE code exchange. The grant
+ * haraka-suite/mcp: dynamic registration, the consent page with the user's web session, PKCE code exchange. The grant
  * then shows in `/api/v1/me/oauth/grants`.
  */
 export async function connectApp(

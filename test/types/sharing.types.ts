@@ -2,7 +2,7 @@
 import type { Principal } from '@haraka/auth'
 import type { AccountId, JmapRights, PrincipalId, Right } from 'haraka/core'
 import type { CalendarRights, GroupwareStore } from 'haraka-suite/groupware'
-import type { AddressBookRights, MailboxRights, PrincipalObject, ShareNotificationObject } from '@haraka/jmap'
+import type { AddressBookRights, MailboxRights, PrincipalObject, ShareNotificationObject } from '#suite/jmap/index'
 import type {
   AccountShare,
   AccountStore,

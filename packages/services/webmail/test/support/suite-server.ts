@@ -80,7 +80,7 @@ async function start(root: string, files: Readonly<Record<string, string>>): Pro
     )
   }
   await rm(path.join(dir, 'jmap.ini'), { force: true })
-  // @haraka/mcp, so the OAuth grants the Connected apps settings list exist
+  // haraka-suite/mcp, so the OAuth grants the Connected apps settings list exist
   await writeFile(path.join(dir, 'services'), `${await readFile(path.join(dir, 'services'), 'utf8')}@haraka/mcp\n`)
   await writeFile(path.join(dir, 'mcp.ini'), '[main]\nenabled=true\n')
   // replies to the seeded invitations' external organizer would bounce into alice's inbox; local scheduling stays on

@@ -368,7 +368,7 @@ NEW: the attempt ended in a `send_email` DELAY.
 
 ## `ImapHooks`
 
-From `@haraka/imap`.
+From `haraka-suite`.
 
 ### imap_connect
 

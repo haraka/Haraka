@@ -19,7 +19,7 @@ import {
   type JmapPrincipal,
   serveJmap,
   tokenAuthenticator,
-} from '@haraka/jmap'
+} from '#suite/jmap/index'
 import type { Writer } from '../../tools/lib/process.ts'
 
 export interface TestAccount {

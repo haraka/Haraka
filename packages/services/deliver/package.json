@@ -26,7 +26,6 @@
   },
   "dependencies": {
     "@haraka/auth": "*",
-    "@haraka/imap": "*",
     "@haraka/message-index": "*",
     "@haraka/smtp": "*",
     "haraka": "*",

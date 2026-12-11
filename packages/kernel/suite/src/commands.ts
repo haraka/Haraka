@@ -66,7 +66,7 @@ export async function mcpCommand(args: readonly string[], io: McpIo): Promise<nu
     }
     token ||= client.token ?? undefined
     // loaded on demand: only this command needs the MCP code
-    const { runMcpStdio } = await import('@haraka/mcp')
+    const { runMcpStdio } = await import('#mcp')
     return await runMcpStdio({
       url,
       ...(token ? { token } : {}),

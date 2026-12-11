@@ -81,7 +81,7 @@ end of DATA → data_post → queue/queue_outbound (provide) → plugin receipt,
 | `sendToMaster:328`, `receiveAsMaster:341` | none | No master↔worker RPC: workers share the queue directory and config files |
 | `Server.createServer:391`, `load_smtp_ini:32`, `setup_smtp_listeners:631` | `createServer` in `create-server.ts` | Order: `log.ini` → `smtp.ini`/`http.ini`/`config/me`/listeners/`config/services` → service registry (metrics, DNS, clock, FS queue) → extension points → `config/plugins` (native + v3) → native `setup()` → `createKernel` → `init_master`/`init_child` → TLS → `config/services` factories in order → `listen()`. Library mode takes plain objects instead of a directory |
 | `listen=`, `port`, `listen_host`, `smtps_port` | `[listener:<name>]` sections of `smtp.ini` (`host`, `port`, `tls`, `auth`, `sender_check`, `proxy`, `proxy_trusted`) | One place for MX, submission and submissions; the section name is also a `config/plugins` scope. v3 keys still work when no section exists |
-| plugins own protocols (`init_master` + their own `net.Server`) | `ServiceFactory` (`service.ts`) listed in `config/services` | `smtp`, `store`, `deliver`, `outbound`, `@haraka/dav` are built in; any other line names a package. A service returns `tcp` mounts, `http` mounts, `provides` (ServiceRefs), `start`/`drain`/`health` |
+| plugins own protocols (`init_master` + their own `net.Server`) | `ServiceFactory` (`service.ts`) listed in `config/services` | `smtp`, `store`, `deliver`, `outbound`, `haraka-suite/dav` are built in; any other line names a package. A service returns `tcp` mounts, `http` mounts, `provides` (ServiceRefs), `start`/`drain`/`health` |
 | `init_http`, express `server.http.app`, `setup_http_listeners:700` | `packages/kernel/haraka/src/http.ts` (WHATWG `Request`/`Response`, longest-prefix mounts, WebSocket upgrade), `admin.ts` (`/api/v1`), `adminRoutesExtensionPoint` | One HTTP(S) listener for admin API, JMAP, webmail, DAV, MCP. `operator` mounts need the `http.ini [admin] token`, else the install's `admin.token` file. Express plugins do not run |
 
 ### Sockets and TLS
@@ -272,9 +272,9 @@ v4 one queue holds both; the classes decide who leases them.
 - `Server.inject(listener, remote)` (`packages/kernel/haraka/src/inject.ts`): an in-memory connection through the listener's
   real handler and engine, no socket. Tests and embedders use it; v3 had no equivalent.
 - Mail from inside the server goes straight to `QueueStore.enqueue`: v3 plugins' `outbound.send_email` (above), JMAP
-  `EmailSubmission` (`packages/protocols/jmap/src/mail/submission.ts`, with `holdUntil` for send-later and Undo Send), DSNs
+  `EmailSubmission` (`packages/kernel/suite/src/jmap/mail/submission.ts`, with `holdUntil` for send-later and Undo Send), DSNs
   (`packages/kernel/haraka/src/outbound/dsn-queue.ts`), TLS-RPT reports (`tls-rpt-send.ts`), Sieve redirects and vacation
-  (`packages/protocols/sieve/src/forward.ts`), iMIP (`packages/protocols/dav/src/scheduling/scheduler.ts`).
+  (`packages/protocols/sieve/src/forward.ts`), iMIP (`packages/kernel/suite/src/dav/scheduling/scheduler.ts`).
 - LMTP-in (`packages/services/deliver/src/lmtp.ts`, `deliver.ini [listener:lmtp]`) skips the queue and delivers to the store
   directly, one reply per recipient.
 

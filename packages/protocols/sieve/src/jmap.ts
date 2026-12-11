@@ -6,7 +6,7 @@ import { ScriptError, type ScriptStore, type StoredScript } from './storage.ts'
 /** RFC 9661 §1.2.1. */
 export const JMAP_SIEVE_CAPABILITY = 'urn:ietf:params:jmap:sieve'
 
-/** What these handlers read from a JMAP method context (structurally `@haraka/jmap`'s `MethodContext`). */
+/** What these handlers read from a JMAP method context (structurally `haraka-suite/jmap`'s `MethodContext`). */
 export interface SieveMethodContext {
   readonly principal: { readonly accountId: AccountId }
   readonly signal: Cancellable
@@ -26,7 +26,7 @@ export interface SieveJmapOptions {
   upload(ctx: SieveMethodContext, bytes: Uint8Array): Promise<string>
   /** A blob this account may read, or null. */
   download(ctx: SieveMethodContext, blobId: string): Promise<Uint8Array | null>
-  /** Builds the server's method-level error (`@haraka/jmap` `MethodError`), so dispatch reports it as is. */
+  /** Builds the server's method-level error (`haraka-suite/jmap` `MethodError`), so dispatch reports it as is. */
   methodError(type: string, description?: string): Error
 }
 

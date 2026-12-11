@@ -8,7 +8,7 @@ import v8 from 'node:v8'
 import vm from 'node:vm'
 import type { AccountId, ListenerName, MailboxId } from 'haraka/core'
 import { createFsBlobStore } from 'haraka/blob-fs'
-import { createImapHandler } from '@haraka/imap'
+import { createImapHandler } from '#suite/imap/index'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountStore,
@@ -25,7 +25,7 @@ import {
 import { createFts5SearchIndex, startFts5Process } from '#suite/search-fts5/index'
 import { createSqliteDriver } from '#suite/store-sqlite/index'
 import { createWireDriver, type RunningListener } from 'haraka/wire'
-import { driverOptions, fixtureSasl } from '../../packages/protocols/imap/test/support/fixtures.ts'
+import { driverOptions, fixtureSasl } from '../../packages/kernel/suite/test/imap/support/fixtures.ts'
 import { textLogger } from '../smtp/log.ts'
 import { type CommandResult, forkedClient, inlineClient, type PerfClient } from './perf-client.ts'
 

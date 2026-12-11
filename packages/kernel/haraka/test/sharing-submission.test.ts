@@ -4,7 +4,7 @@ import type { AccountId, PrincipalId } from '#core'
 import { directoryServiceRef, saslServiceRef } from '@haraka/auth'
 import { memoryDirectory } from '../../../services/deliver/test/support/directory.ts'
 import { memoryQueue } from '../../../services/deliver/test/support/memory-queue.ts'
-import { fixtureSasl } from '../../../protocols/imap/test/support/fixtures.ts'
+import { fixtureSasl } from '../../suite/test/imap/support/fixtures.ts'
 import { type MailServer, startMailServer } from './sharing-mail.ts'
 import { Client, type Started, start } from './support.ts'
 

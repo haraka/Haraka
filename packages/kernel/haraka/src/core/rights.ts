@@ -3,7 +3,7 @@ import type { PrincipalId } from './ids.ts'
 /**
  * The one rights model for sharing (docs/reference/sharing.md §1). RFC 4314 rights letters are the stored truth for
  * mailboxes, calendars and address books; JMAP rights objects (RFC 8621 §2, RFC 9610 §2, jmap-calendars §4,
- * jmap-mail-sharing) and DAV privileges (`@haraka/dav` privileges.ts) are computed from them.
+ * jmap-mail-sharing) and DAV privileges (`haraka-suite/dav` privileges.ts) are computed from them.
  */
 
 /**

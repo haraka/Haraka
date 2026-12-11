@@ -383,17 +383,29 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
   {
     file: 'imap.ini',
     services: ['@haraka/imap', 'deliver'],
-    shapes: [{ module: '@haraka/imap', name: 'imapConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'imapConfigShape' }],
   },
-  { file: 'pop3.ini', services: ['@haraka/pop3'], shapes: [{ module: '@haraka/pop3', name: 'pop3ConfigShape' }] },
-  { file: 'jmap.ini', services: ['@haraka/jmap'], shapes: [{ module: '@haraka/jmap', name: 'jmapConfigShape' }] },
+  {
+    file: 'pop3.ini',
+    services: ['@haraka/pop3'],
+    shapes: [{ module: 'haraka-suite/config', name: 'pop3ConfigShape' }],
+  },
+  {
+    file: 'jmap.ini',
+    services: ['@haraka/jmap'],
+    shapes: [{ module: 'haraka-suite/config', name: 'jmapConfigShape' }],
+  },
   {
     file: 'managesieve.ini',
     services: ['@haraka/managesieve'],
-    shapes: [{ module: '@haraka/managesieve', name: 'managesieveConfigShape' }],
+    shapes: [{ module: 'haraka-suite/config', name: 'managesieveConfigShape' }],
   },
-  { file: 'mcp.ini', services: ['@haraka/mcp'], shapes: [{ module: '@haraka/mcp', name: 'mcpConfigShape' }] },
-  { file: 'dav.ini', services: ['@haraka/dav', 'store'], shapes: [{ module: '@haraka/dav', name: 'davConfigShape' }] },
+  { file: 'mcp.ini', services: ['@haraka/mcp'], shapes: [{ module: 'haraka-suite/config', name: 'mcpConfigShape' }] },
+  {
+    file: 'dav.ini',
+    services: ['@haraka/dav', 'store'],
+    shapes: [{ module: 'haraka-suite/config', name: 'davConfigShape' }],
+  },
   {
     file: 'auth.ini',
     services: ['@haraka/auth', '@haraka/onboard'],
