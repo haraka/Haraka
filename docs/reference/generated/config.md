@@ -228,7 +228,7 @@ Keys from [`httpShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[static] canonical_host` | `host` | unset | One of `hosts`: the others redirect to it (301), e.g. `www.example.com` to `example.com`. |
 | `[static] immutable` | `list` | `/_nuxt/,!/_nuxt/builds/` | URL path prefixes of content-hashed files, cached a year as immutable; `!` excludes a prefix below one (Nuxt's `/_nuxt/builds/` changes every build). |
 | `[static] max_age` | `duration` | `1m` | Cache-Control max-age of everything else. |
-| `[static] csp` | `string` | `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'` | Content-Security-Policy; empty: none. Nuxt's inline payload script needs `'unsafe-inline'` (or its hash), and WebAssembly in the page (in-browser SQLite search) `'wasm-unsafe-eval'`. |
+| `[static] csp` | `string` | `default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'` | Content-Security-Policy; empty: none. Nuxt's inline payload script needs `'unsafe-inline'` (or its hash), and WebAssembly in the page (in-browser SQLite search) `'wasm-unsafe-eval'`. |
 | `[static] hsts` | `duration` | `365d` | Strict-Transport-Security max-age on TLS requests; 0: none. |
 | `[static] compress` | `bool` | `true` | Compress text on the fly when no precompressed `.br`/`.gz` sits beside the file. |
 | `[static] compress_min` | `bytes` | `1KB` | Smaller files go out uncompressed. |

@@ -174,7 +174,8 @@ export function staticSiteMounts(cfg: StaticSiteConfig): HttpMount[] {
   return [{ prefix: '/', exact: true, auth: 'none', ...hosts, handle: (request) => serve(request) }, mount]
 
   function security(url: URL, extra: Record<string, string>): Headers {
-    const h = new Headers({ 'x-content-type-options': 'nosniff', ...extra })
+    // A site may embed its own pages (a slideshow in an iframe); framing by another origin stays refused.
+    const h = new Headers({ 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', ...extra })
     if (cfg.csp !== '') h.set('content-security-policy', cfg.csp)
     if (url.protocol === 'https:' && cfg.hstsMs > 0)
       h.set('strict-transport-security', `max-age=${Math.floor(cfg.hstsMs / 1000)}`)

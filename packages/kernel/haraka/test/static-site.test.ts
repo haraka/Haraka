@@ -462,6 +462,13 @@ describe('static site in the server: precedence, hosts, reload and deploys', () 
     assert.ok(seen, JSON.stringify(requests))
   })
 
+  it('lets a site page frame its own pages (an embedded slideshow); other origins and the other mounts stay unframeable', async () => {
+    const page = await fetchAs('/')
+    assert.equal(page.headers['x-frame-options'], 'SAMEORIGIN')
+    assert.match(String(page.headers['content-security-policy']), /frame-ancestors 'self'(;|$)/)
+    assert.equal((await fetchAs('/webmail/x')).headers['x-frame-options'], 'DENY')
+  })
+
   it('swapping the root symlink deploys the next release without a reload', async () => {
     const next = path.join(root, 'current.next')
     fs.symlinkSync(path.join(root, 'releases', 'two'), next)
