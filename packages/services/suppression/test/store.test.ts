@@ -4,8 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import type { TenantId } from '@haraka/core'
+import { postgresSuppressionDb } from '@haraka/postgres'
 import { dropSchema, freshSchema, lazyPostgres } from '../../../../conformance/store/postgres.ts'
-import { parseTarget, postgresDb, sqliteDb, SuppressionStore } from '../src/store.ts'
+import { parseTarget, sqliteDb, SuppressionStore } from '../src/store.ts'
 
 const A = 'tenant-a' as TenantId
 const B = 'tenant-b' as TenantId
@@ -151,7 +152,7 @@ after(() => pgServer.stop())
 behaves('Postgres', async () => {
   const url = await pgServer.url()
   const schema = freshSchema()
-  const store = new SuppressionStore(await postgresDb(url, schema))
+  const store = new SuppressionStore(await postgresSuppressionDb(url, schema))
   return {
     store,
     async done() {
@@ -159,13 +160,4 @@ behaves('Postgres', async () => {
       await dropSchema(url, schema)
     },
   }
-})
-
-describe('postgresDb', () => {
-  it('refuses a schema name that needs quoting', async () => {
-    await assert.rejects(postgresDb('postgres://127.0.0.1:1/x', 'Bad-Name'), { code: 'CONFIG_INVALID' })
-  })
-  it('closes its pool when the database cannot be reached', async () => {
-    await assert.rejects(postgresDb('postgres://u:p@127.0.0.1:1/x', 'ok_name'))
-  })
 })

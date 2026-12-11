@@ -116,7 +116,7 @@ node packages/services/auth/src/cli.ts -c <config-dir> user role bob@example.com
 | Section       | Keys (defaults)                                                                                                                                                                                                                                                                                    |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[main]`      | `mechanisms` (`SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN OAUTHBEARER XOAUTH2`), `secret_key`, `cram_md5` (false), `plaintext_without_tls` (false), `totp_blocks_passwords` (true), `impersonation` (false), `server_secret`, `scram_iterations` (16384), `scrypt_cost` (15), `separators` (`+`) |
-| `[directory]` | `backend` (`sqlite`, or `postgres`, `ldap`), `path` (`data/directory.sqlite`), `url`, `schema` (`haraka_directory`)                                                                                                                                                                                |
+| `[directory]` | `backend` (`sqlite`, or `postgres` with `@haraka/postgres` installed, `ldap`), `path` (`data/directory.sqlite`), `url`, `schema` (`haraka_directory`)                                                                                                                                                                                |
 | `[ldap]`      | `url`, `start_tls` (false), `ca`, `bind_dn`, `bind_password`, `base_dn`, `domains`, `user_filter`, `address_filter`, `group_filter`, `principal_filter`, `disabled_filter`, `email_attributes`, `timeout` (5s), `cache_ttl` (60s)                                                                  |
 | `[kv]`        | `backend` (`auto`, or `sql`, `memory`, `redis`), `redis_url` (`redis://` only)                                                                                                                                                                                                                     |
 | `[oidc]`      | `issuer`, `audience` (required with an issuer), `jwks_uri`, `username_claim` (`email`), `required_scope`                                                                                                                                                                                           |
@@ -134,7 +134,8 @@ draft-ietf-oauth-v2-1-13, RFC 7636 (PKCE), 8414, 8707, 9207, 7591, 7009, draft-i
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/ban`; `jose`, `ldapts`, `pg`.
+- Depends on: `@haraka/core`, `@haraka/config/schema`, `@haraka/ban`; `jose`, `ldapts`; `@haraka/postgres` when
+  installed (`backend = postgres`).
 - Used by: `haraka`, `imap`, `pop3`, `managesieve`, `jmap`, `dav`, `deliver`, `sieve`, `outbound`, `plugin-bundled`,
   `autoconfig`, `onboard`, `bundle`; `admin-ui` tests run against it.
 

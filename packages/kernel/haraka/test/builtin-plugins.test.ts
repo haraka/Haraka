@@ -10,8 +10,9 @@ const suiteUrl = import.meta.resolve('haraka-suite')
 const WATCHED = [
   '@haraka/mailauth',
   '@haraka/dav',
-  '@haraka/store-postgres',
-  '@haraka/search-postgres',
+  '@haraka/postgres',
+  '@haraka/postgres/store',
+  '@haraka/postgres/search',
   '@haraka/blob-s3',
 ]
 

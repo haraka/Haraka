@@ -37,10 +37,8 @@ const SUITE = new Set([
   '@haraka/pop3',
   '@haraka/retention',
   '@haraka/search-fts5',
-  '@haraka/search-postgres',
   '@haraka/sieve',
   '@haraka/store',
-  '@haraka/store-postgres',
   '@haraka/store-sqlite',
   '@haraka/webmail',
 ])
@@ -48,10 +46,22 @@ const SUITE = new Set([
 /** Packages for tests of plugins: neither `haraka` nor the suite depends on them. */
 const TEST_KITS = new Set(['@haraka/testing', '@haraka/v3-test-fixtures'])
 
+/** Optional drivers: haraka and haraka-suite load one only when a config selects it and it is installed. */
+const DRIVERS = new Set(['@haraka/postgres'])
+
+/** The names tools/deprecate-retired.sh deprecates, each with the package it moved into. */
+function retired(): Map<string, string> {
+  const script = fs.readFileSync(path.join(ROOT, 'tools', 'deprecate-retired.sh'), 'utf8')
+  const list = /<<'EOF'\n([\s\S]*?)\nEOF\n/.exec(script)?.[1] ?? ''
+  return new Map(list.split('\n').map((line) => line.split(' ') as [string, string]))
+}
+
 interface Pkg {
   readonly name: string
   readonly dir: string
   readonly dependencies: Readonly<Record<string, string>>
+  /** Installed by the user beside the package: optional drivers. */
+  readonly peerDependencies: Readonly<Record<string, string>>
 }
 
 function workspace(): Map<string, Pkg> {
@@ -59,8 +69,13 @@ function workspace(): Map<string, Pkg> {
   const dirs = workspaceDirs(ROOT).map((dir) => path.join(ROOT, dir))
   for (const dir of dirs) {
     const file = path.join(dir, 'package.json')
-    const pj = JSON.parse(fs.readFileSync(file, 'utf8')) as { name: string; dependencies?: Record<string, string> }
-    out.set(pj.name, { name: pj.name, dir, dependencies: pj.dependencies ?? {} })
+    const pj = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Pkg> & { name: string }
+    out.set(pj.name, {
+      name: pj.name,
+      dir,
+      dependencies: pj.dependencies ?? {},
+      peerDependencies: pj.peerDependencies ?? {},
+    })
   }
   return out
 }
@@ -107,8 +122,37 @@ describe('the haraka / haraka-suite split', () => {
   })
 
   it('every workspace package is in haraka or in the suite', () => {
-    const unplaced = [...pkgs.keys()].filter((n) => !mta.has(n) && !SUITE.has(n) && !TEST_KITS.has(n))
+    const unplaced = [...pkgs.keys()].filter(
+      (n) => !mta.has(n) && !SUITE.has(n) && !TEST_KITS.has(n) && !DRIVERS.has(n),
+    )
     assert.deepEqual(unplaced, [])
+  })
+
+  it('neither haraka nor haraka-suite installs pg', () => {
+    const installs = new Set([...mta, ...closure(pkgs, 'haraka-suite')])
+    assert.deepEqual(
+      [...installs].filter((n) => 'pg' in (pkgs.get(n)?.dependencies ?? {})),
+      [],
+    )
+  })
+
+  it('a retired name is neither a workspace package nor imported; the package it moved into is published', () => {
+    const files = fs.globSync(
+      ['packages/**/*.{ts,tsx}', 'plugins/**/*.{ts,tsx}', '{test,tools,bench,conformance,examples}/**/*.{ts,tsx}'],
+      { cwd: ROOT, exclude: (f) => f.endsWith('node_modules') || f === 'v3' || f === 'work' },
+    )
+    const names = retired()
+    assert.ok(names.size > 0)
+    const imported = files.flatMap((file) =>
+      importedPackages(fs.readFileSync(path.join(ROOT, file), 'utf8'))
+        .filter((dep) => names.has(dep))
+        .map((dep) => `${file}: ${dep}`),
+    )
+    assert.deepEqual(imported, [])
+    for (const [name, into] of names) {
+      assert.equal(pkgs.has(name), false, name)
+      assert.ok(pkgs.has(into), `${name} moved into ${into}, which is no workspace package`)
+    }
   })
 
   it('every workspace has the root package.json version (lockstep releases)', () => {
@@ -143,7 +187,8 @@ describe('the haraka / haraka-suite split', () => {
       const pkg = pkgs.get(name) as Pkg
       for (const file of sources(path.join(pkg.dir, 'src'))) {
         for (const dep of importedPackages(fs.readFileSync(file, 'utf8'))) {
-          if (dep !== name && !(dep in pkg.dependencies)) undeclared.push(`${path.relative(ROOT, file)}: ${dep}`)
+          if (dep !== name && !(dep in pkg.dependencies) && !(dep in pkg.peerDependencies))
+            undeclared.push(`${path.relative(ROOT, file)}: ${dep}`)
         }
       }
     }

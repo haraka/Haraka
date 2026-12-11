@@ -24,7 +24,7 @@
     "packages/protocols/wire/src/proxy.ts",
     "packages/storage/store-sqlite/src/{driver,tables,group-commit,schema,codec,groupware-tables}.ts",
     "packages/storage/blob-fs/src/**",
-    "packages/storage/store-postgres/src/**",
+    "packages/storage/postgres/src/store/**",
     "packages/storage/notify/src/**",
     "packages/storage/redis/src/**",
     "packages/storage/blob-s3/src/**",

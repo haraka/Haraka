@@ -1,0 +1,59 @@
+{
+  "name": "@haraka/postgres",
+  "version": "4.0.0-alpha.2",
+  "description": "PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://harakamail.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haraka/Haraka.git",
+    "directory": "packages/storage/postgres"
+  },
+  "bugs": {
+    "url": "https://github.com/haraka/Haraka/issues"
+  },
+  "engines": {
+    "node": ">=24.22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./directory": "./src/directory.ts",
+    "./search": "./src/search/index.ts",
+    "./store": "./src/store/index.ts"
+  },
+  "imports": {
+    "#queue": "./src/queue/index.ts",
+    "#queue/*": "./src/queue/*.ts",
+    "#store": "./src/store/index.ts",
+    "#store/*": "./src/store/*.ts",
+    "#search": "./src/search/index.ts",
+    "#search/*": "./src/search/*.ts"
+  },
+  "scripts": {
+    "prepack": "node ../../../tools/prepack.ts",
+    "postpack": "node ../../../tools/prepack.ts",
+    "postpublish": "node ../../../tools/prepack.ts"
+  },
+  "dependencies": {
+    "@haraka/auth": "*",
+    "@haraka/blob-fs": "*",
+    "@haraka/core": "*",
+    "@haraka/groupware": "*",
+    "@haraka/message-index": "*",
+    "@haraka/outbound": "*",
+    "@haraka/queue": "*",
+    "@haraka/shaping-cluster": "*",
+    "@haraka/store": "*",
+    "@haraka/suppression": "*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@haraka/blob-s3": "*",
+    "@haraka/testing": "*",
+    "@types/pg": "^8.23.1"
+  },
+  "files": [
+    "dist"
+  ]
+}

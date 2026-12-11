@@ -27,12 +27,10 @@
   "dependencies": {
     "@haraka/core": "*",
     "@haraka/outbound": "*",
-    "@haraka/redis": "*",
-    "pg": "^8.23.1"
+    "@haraka/redis": "*"
   },
   "devDependencies": {
-    "@haraka/testing": "*",
-    "@types/pg": "^8.23.1"
+    "@haraka/testing": "*"
   },
   "files": [
     "dist"

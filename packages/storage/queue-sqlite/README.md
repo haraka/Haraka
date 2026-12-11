@@ -114,4 +114,4 @@ trigger-kept counters and the body references.
 - Orphaned bodies (a crash between the blob commit and the row commit) are swept at open, at most every 6 hours over
   all processes, once they are an hour old. A start whose first write fails (a full disk, a write lock held past the
   wait) skips the sweep and logs why.
-- Postgres/YugabyteDB, for a queue shared between hosts, is a separate store (`@haraka/queue-postgres`, not built).
+- Postgres/YugabyteDB, for a queue shared between hosts, is a separate store (`@haraka/postgres`, not built).

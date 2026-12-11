@@ -2,7 +2,7 @@ import path from 'node:path'
 import { createFsBlobStore } from '@haraka/blob-fs'
 import { createPackBlobStore, packConfigShape, packOptions } from '@haraka/blob-pack'
 import { type ConfigLoader, type Infer, schema } from '@haraka/config/schema'
-import { clockServiceRef, HarakaError, type HookKernel, type Logger } from '@haraka/core'
+import { clockServiceRef, HarakaError, type HookKernel, importOptional, type Logger } from '@haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { directoryPrincipals, directoryServiceRef } from '@haraka/auth'
 import { davConfigShape } from '@haraka/dav/config'
@@ -257,7 +257,9 @@ async function searchIndex(
     case 'fts5-inline':
       return createFts5SearchIndex({ dir: dir(cfg.search.dir) })
     case 'postgres':
-      return (await import('@haraka/search-postgres')).createPostgresSearchIndex({
+      return (
+        await importOptional(import('@haraka/postgres/search'), '@haraka/postgres', 'store.ini search = postgres')
+      ).createPostgresSearchIndex({
         connectionString: cfg.search.url ?? postgresUrl(cfg, 'search'),
         schema: cfg.search.schema,
         ranking: cfg.search.ranking,
@@ -388,7 +390,11 @@ export async function storeService(
         }
         break
       case 'postgres': {
-        const { createPostgresDriver } = await import('@haraka/store-postgres')
+        const { createPostgresDriver } = await importOptional(
+          import('@haraka/postgres/store'),
+          '@haraka/postgres',
+          'store.ini driver = postgres',
+        )
         const pg = createPostgresDriver({
           connectionString: postgresUrl(cfg, 'driver'),
           schema: cfg.postgres.schema,
@@ -439,7 +445,13 @@ export async function storeService(
           ? createIpcNotifier({ socketPath: sharedPaths(cfg, base).notifier() })
           : createInProcessNotifier()
         : cfg.main.notifier === 'postgres'
-          ? (await import('@haraka/store-postgres')).createPostgresNotifier({
+          ? (
+              await importOptional(
+                import('@haraka/postgres/store'),
+                '@haraka/postgres',
+                'store.ini notifier = postgres',
+              )
+            ).createPostgresNotifier({
               connectionString: postgresUrl(cfg, 'notifier'),
               channel: cfg.postgres.channel,
             })

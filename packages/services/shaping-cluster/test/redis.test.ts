@@ -8,7 +8,7 @@ import { waitFor } from '@haraka/testing'
 import { shapingEvent, shapingStoreConformance } from '../../../../conformance/outbound/shaping-kit.ts'
 import { lazyValkey } from '../../../../conformance/lib/valkey.ts'
 import { createRedisShapingBackend } from '../src/index.ts'
-import { reportFromChild } from './support.ts'
+import { reportFromChild } from '../../../../conformance/outbound/shaping-report.ts'
 
 const valkey = lazyValkey('haraka-v4-t2s-valkey-shaping')
 after(() => valkey.stop())
@@ -32,7 +32,8 @@ shapingStoreConformance('redis (valkey)', {
     return {
       backend: (o) => createRedisShapingBackend({ ...options, ...o }),
       stored: () => withClient(async (c) => (await c.command(['HLEN', `${options.prefix}overrides`])) as number),
-      fromAnotherProcess: (e) => reportFromChild('redis', options, e),
+      fromAnotherProcess: (e) =>
+        reportFromChild(import.meta.resolve('../src/index.ts'), 'createRedisShapingBackend', options, e),
       dropConnections: () => withClient(async (c) => void (await c.command(['CLIENT', 'KILL', 'TYPE', 'normal']))),
       destroy: () =>
         withClient(async (c) => {

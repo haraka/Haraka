@@ -52,7 +52,7 @@ Operator credentials (`/api/v1`); `tenant` selects the list (empty: the install'
 
 | Section | Keys (defaults) |
 | --- | --- |
-| `[main]` | `action` (`reject`; `drop`), `store` (`auto`: Postgres when queue.ini `store = postgres`, else SQLite; `sqlite`; `postgres`) |
+| `[main]` | `action` (`reject`; `drop`), `store` (`auto`: Postgres when queue.ini `store = postgres`, else SQLite; `sqlite`; `postgres`, with `@haraka/postgres` installed) |
 | `[sqlite]` | `path` (`data/suppression.sqlite`, relative to the install root) |
 | `[postgres]` | `url` (queue.ini `[postgres] url`), `schema` (`haraka_suppression`) |
 | `[bounce]` | `threshold` (1; 0 turns bounce suppression off), `window` (`30d`), `categories` (`invalid_recipient`; e.g. `invalid_recipient,mailbox_full`), `expire` (`0`: never) |
@@ -68,7 +68,7 @@ addresses = fbl@example.com
 ## Public API
 
 - `suppressionService(ctx)`: the `suppression` service factory; `fblPlugin`.
-- `parseArf(message, me?)` → `ArfReport | null`; `SuppressionStore`, `sqliteDb`, `postgresDb`, `parseTarget`.
+- `parseArf(message, me?)` → `ArfReport | null`; `SuppressionStore`, `sqliteDb` (Postgres: `@haraka/postgres`'s `postgresSuppressionDb`), `parseTarget`.
 - `unsubscribeToken`, `readUnsubscribeToken`; `suppressionAdminHandler`, `unsubscribeHandler`.
 - `suppressionShape`, `suppressionSchema`, `hardBounce`, `bounceCategories`.
 
@@ -79,7 +79,7 @@ addresses = fbl@example.com
 
 ## Depends on / used by
 
-- Depends on: `@haraka/core`, `@haraka/config`, `@haraka/smtp` (hook types), `haraka` (service types), `pg`.
+- Depends on: `@haraka/core`, `@haraka/config`, `@haraka/smtp` (hook types), `haraka` (service types); `@haraka/postgres` when installed (`store = postgres`).
 - Used by: `haraka` (the `suppression` service, the `fbl` plugin, the RCPT check), `@haraka/bulk-events` (`fbl`
   events), the admin UI.
 

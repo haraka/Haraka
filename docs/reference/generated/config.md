@@ -249,7 +249,7 @@ Keys from [`queueShape`](../../../packages/kernel/haraka/src/config.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] store` | `fs` \| `sqlite` \| `postgres` | `fs` | `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`: `@haraka/queue-postgres` at `[postgres] url`, which several hosts can share. |
+| `[main] store` | `fs` \| `sqlite` \| `postgres` | `fs` | `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`: `@haraka/postgres` at `[postgres] url`, which several hosts can share. |
 | `[main] dir` | `string` | unset | The file queue's directory, relative to the install root. Daemon default `queue` (v3's place); library mode: no queue unless set. |
 | `[main] fsync` | `bool` | `true` | Off only for benchmarks and tests: an acknowledged message may be lost on power failure. |
 | `[sqlite] dir` | `string` | `queue-sqlite` | `queue.sqlite` and the bodies, relative to the install root (the working directory in library mode). |

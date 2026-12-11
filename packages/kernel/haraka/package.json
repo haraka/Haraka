@@ -22,6 +22,9 @@
     "./config": "./src/config.ts",
     "./extension": "./src/extension.ts"
   },
+  "bin": {
+    "haraka": "./src/bin.ts"
+  },
   "scripts": {
     "prepack": "node ../../../tools/prepack.ts",
     "postpack": "node ../../../tools/prepack.ts",
@@ -44,7 +47,6 @@
     "@haraka/outbound": "*",
     "@haraka/plugin-bundled": "*",
     "@haraka/queue": "*",
-    "@haraka/queue-postgres": "*",
     "@haraka/queue-sqlite": "*",
     "@haraka/results": "3.0.1",
     "@haraka/rspamd": "*",
@@ -60,10 +62,16 @@
     "undici": "^7.30.2",
     "yaml": "^2.9.1"
   },
-  "bin": {
-    "haraka": "./src/bin.ts"
+  "peerDependencies": {
+    "@haraka/postgres": "*"
+  },
+  "peerDependenciesMeta": {
+    "@haraka/postgres": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@haraka/postgres": "*",
     "@haraka/testing": "*",
     "haraka-suite": "*"
   },

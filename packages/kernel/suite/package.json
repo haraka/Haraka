@@ -21,13 +21,13 @@
     "./cli": "./src/cli.ts",
     "./config": "./src/config.ts"
   },
+  "bin": {
+    "haraka-suite": "./src/cli.ts"
+  },
   "scripts": {
     "prepack": "node ../../../tools/prepack.ts",
     "postpack": "node ../../../tools/prepack.ts",
     "postpublish": "node ../../../tools/prepack.ts"
-  },
-  "bin": {
-    "haraka-suite": "./src/cli.ts"
   },
   "dependencies": {
     "@haraka/admin-ui": "*",
@@ -61,18 +61,26 @@
     "@haraka/rspamd": "*",
     "@haraka/sasl": "*",
     "@haraka/search-fts5": "*",
-    "@haraka/search-postgres": "*",
     "@haraka/sieve": "*",
     "@haraka/store": "*",
-    "@haraka/store-postgres": "*",
     "@haraka/store-sqlite": "*",
     "@haraka/webmail": "*",
     "haraka": "4.0.0-alpha.2"
   },
+  "peerDependencies": {
+    "@haraka/postgres": "*"
+  },
+  "peerDependenciesMeta": {
+    "@haraka/postgres": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@haraka/ban": "*",
+    "@haraka/postgres": "*",
     "@haraka/testing": "*",
-    "mailauth": "^8.2.1"
+    "mailauth": "^8.2.1",
+    "pg": "^8.23.1"
   },
   "files": [
     "dist"

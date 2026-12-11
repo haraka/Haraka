@@ -72,9 +72,10 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 
 ## Depends on / used by
 
-- Depends on: `haraka` and every suite package (`auth`, `bulk-events`, `bulk-inject`, `store`, `store-sqlite`, `store-postgres`, `blob-pack`,
-  `blob-s3`, `search-fts5`, `search-postgres`, `notify`, `groupware`, `retention`, `deliver`, `sieve`, `imap`, `pop3`,
-  `jmap`, `dav`, `managesieve`, `webmail`, `admin-ui`, `autoconfig`, `onboard`, `mcp`, `otel`, `bundle`).
+- Depends on: `haraka` and every suite package (`auth`, `bulk-events`, `bulk-inject`, `store`, `store-sqlite`, `blob-pack`,
+  `blob-s3`, `search-fts5`, `notify`, `groupware`, `retention`, `deliver`, `sieve`, `imap`, `pop3`,
+  `jmap`, `dav`, `managesieve`, `webmail`, `admin-ui`, `autoconfig`, `onboard`, `mcp`, `otel`, `bundle`);
+  `@haraka/postgres` when installed (an optional peer, loaded only when `store.ini` selects Postgres).
 - Used by: installs of the full server, the tests of the suite packages.
 
 ## Tests

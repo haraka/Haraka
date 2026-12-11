@@ -315,7 +315,7 @@ export const queueShape = {
   main: {
     /**
      * `fs`: one file per item in `dir`. `sqlite`: `@haraka/queue-sqlite` in `[sqlite] dir`. `postgres`:
-     * `@haraka/queue-postgres` at `[postgres] url`, which several hosts can share.
+     * `@haraka/postgres` at `[postgres] url`, which several hosts can share.
      */
     store: 'enum:fs|sqlite|postgres=fs',
     /** The file queue's directory, relative to the install root. Daemon default `queue` (v3's place); library mode: no queue unless set. */

@@ -6,6 +6,7 @@ import {
   type Cancellable,
   clockServiceRef,
   type DomainName,
+  importOptional,
   type KeyValueStore,
   kvServiceRef,
   type Logger,
@@ -28,7 +29,6 @@ import { credentialEventsRef, Credentials } from './credentials.ts'
 import type { DirectoryBackend, PrincipalRole, TokenVerifier } from '@haraka/sasl'
 import { DirectoryError } from './directory/errors.ts'
 import { createLdapDirectory, type LdapDirectoryOptions } from './directory/ldap.ts'
-import { openPostgresDb } from './directory/postgres.ts'
 import { routedDirectory } from './directory/routed.ts'
 import { sealKey } from './directory/sealed.ts'
 import type { SqlDb } from './directory/sql-db.ts'
@@ -171,6 +171,11 @@ async function openInternal(
   if (cfg.directory.backend === 'postgres') {
     if (!cfg.directory.url)
       throw new ConfigError('CONFIG_INVALID', 'auth.ini [directory] url is required for postgres', [])
+    const { openPostgresDb } = await importOptional(
+      import('@haraka/postgres/directory'),
+      '@haraka/postgres',
+      'auth.ini [directory] backend = postgres',
+    )
     return sql(await openPostgresDb({ connectionString: cfg.directory.url, schema: cfg.directory.schema }))
   }
   const file = path.resolve(cwd, cfg.directory.path)

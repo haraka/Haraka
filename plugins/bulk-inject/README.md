@@ -21,7 +21,7 @@ template_iterations = 10000  ; #each turns per render
 template_depth = 32          ; block nesting
 
 [store]                      ; idempotency keys and rate counters (unused when the server has a shared KV service)
-backend = sqlite             ; or postgres
+backend = sqlite             ; or postgres, with @haraka/postgres installed
 path = data/bulk-inject.sqlite
 ; url = postgres://…
 ; schema = haraka_bulk_inject

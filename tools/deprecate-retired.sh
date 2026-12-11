@@ -1,0 +1,12 @@
+#!/bin/sh
+# Deprecates on npm each @haraka/* package that haraka, haraka-suite or @haraka/postgres absorbed. A maintainer who
+# can publish the names runs it once (npm login first); CI does not. test/package-split.test.ts reads the list.
+set -eu
+
+while read -r name into; do
+  npm deprecate "$name" "merged into $into: install $into instead"
+done <<'EOF'
+@haraka/queue-postgres @haraka/postgres
+@haraka/store-postgres @haraka/postgres
+@haraka/search-postgres @haraka/postgres
+EOF

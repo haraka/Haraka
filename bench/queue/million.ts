@@ -6,14 +6,14 @@ import { promisify } from 'node:util'
 import { parseArgs } from 'node:util'
 import type { Address, TraceId } from '@haraka/core'
 import { type Destination, type EnqueueRequest, makeAddress, type QueueStore } from '@haraka/queue'
-import { createPostgresQueueStore } from '@haraka/queue-postgres'
+import { createPostgresQueueStore } from '@haraka/postgres'
 import { createSqliteQueueStore } from '@haraka/queue-sqlite'
 import pg from 'pg'
 import { dropSchema, freshSchema, startPostgres } from '../../conformance/store/postgres.ts'
 
 /**
  * The million-message queue benchmark (plans/bulk-outbound.md §8.2): fills `@haraka/queue-sqlite` (or, with
- * `--store postgres`, `@haraka/queue-postgres`) with deferred items, then a fresh process opens it and measures its RSS
+ * `--store postgres`, `@haraka/postgres`) with deferred items, then a fresh process opens it and measures its RSS
  * and the latency of the scheduler and admin calls. Postgres runs at `--url`, else in a `postgres:17` container; its
  * memory is the database server's, not counted here. Budgets: RSS
  * under 150 MB, `lease()` p99 under 10 ms, `ready()` p99 under 20 ms. The RSS budget applies to what the process holds

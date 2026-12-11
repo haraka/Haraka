@@ -1,9 +1,9 @@
 # @haraka/shaping-cluster
 
 Outbound traffic shaping state shared by several Haraka hosts. It implements `@haraka/outbound`'s `ShapingBackend` on
-PostgreSQL or YugabyteDB, or on Redis or Valkey, so an automated backoff one host triggers (a provider answering
-`421 4.7.28`) slows every host of the cluster. The server uses it when `outbound.ini [shaping] backend = postgres` or
-`redis`.
+Redis or Valkey, and holds the `ClusterShapingBackend` that `@haraka/postgres` runs on PostgreSQL or YugabyteDB, so an
+automated backoff one host triggers (a provider answering `421 4.7.28`) slows every host of the cluster. The server
+uses it when `outbound.ini [shaping] backend = redis`, or `postgres` with `@haraka/postgres` installed.
 
 ## What it does
 
@@ -21,14 +21,6 @@ PostgreSQL or YugabyteDB, or on Redis or Valkey, so an automated backoff one hos
   so the hosts together never exceed a cap. A host that cannot reach the store grants none (its warm-up sources wait).
   Counts are kept an hour past their period, so a host whose clock runs ahead cannot end another host's period early.
 
-### Postgres and YugabyteDB
-
-- Tables `hits` (one row per match), `counting` (one row per counted key), `overrides` and `warmup` (a source's sends
-  per hour and per day) in `schema`, created at the first start (also after a failed one; a newer version adds its
-  tables to an existing schema). A report takes a row lock on its key's `counting` row, so counting is exact. Firing
-  takes a row lock on the override, a warm-up grant on the source's two count rows.
-- No `LISTEN`/`NOTIFY`, which serialises notifying commits and is missing from YugabyteDB.
-
 ### Redis and Valkey
 
 - Keys under `prefix`: a sorted set of match times per rule, source and site (`<prefix>hits:<id>`, expiring one
@@ -42,33 +34,29 @@ PostgreSQL or YugabyteDB, or on Redis or Valkey, so an automated backoff one hos
 
 ## Public API
 
-- `createPostgresShapingBackend(options)` → `PostgresShapingBackend`; options `url`, `pool` (`pg.Pool` settings),
-  `schema` (`haraka_shaping`).
 - `createRedisShapingBackend(options)` → `RedisShapingBackend`; options `url` (`redis://[user:pass@]host[:port][/db]`)
   or `host`, `port`, `username`, `password`, `db`; `prefix` (`haraka:shaping:`).
-- Both are a `ClusterShapingBackend` (a `ShapingBackend`, with `ready` and `ended`) and take `pollMs` (1000), `now`,
-  `log`. `ClusterShapingBackend` takes any `ShapingStore`.
+- It is a `ClusterShapingBackend` (a `ShapingBackend`, with `ready` and `ended`) and takes `pollMs` (1000), `now`,
+  `log`. `ClusterShapingBackend` takes any `ShapingStore`; `@haraka/postgres`'s `createPostgresShapingBackend` is one.
 
 ## Configuration
 
 `outbound.ini [shaping]`: `backend = postgres` or `redis`, `url`, `schema` (postgres), `prefix` (redis), `poll` (see
-`@haraka/outbound`). The Postgres role needs `CREATE` on the database for the first start (it creates the schema and
-tables).
+`@haraka/outbound`).
 
 ## Depends on / used by
 
 - Depends on: `@haraka/core`, `@haraka/outbound` (the `ShapingBackend` types and the coordinator's rules),
-  `@haraka/redis`, `pg`.
-- Used by: `haraka` (`outbound.ini [shaping] backend = postgres` or `redis`).
+  `@haraka/redis`.
+- Used by: `haraka` (`outbound.ini [shaping] backend = redis`), `@haraka/postgres` (`backend = postgres`).
 
 ## Tests
 
 ```sh
-node --test packages/services/shaping-cluster/test/*.test.ts     # postgres:17 and valkey/valkey in Docker
+node --test packages/services/shaping-cluster/test/*.test.ts     # valkey/valkey in Docker
 ```
 
-`shapingStoreConformance` (`conformance/outbound/shaping-kit.ts`) runs against both stores: hosts counting together,
+`shapingStoreConformance` (`conformance/outbound/shaping-kit.ts`) runs against this store and `@haraka/postgres`'s: hosts counting together,
 escalation and expiry, one firing per burst over every host, the window, quarantine, shared warm-up caps, a host clock
-ahead, a second OS process, separate clusters, dropped connections and an unreachable server. Postgres adds a refused
-report, a refused warm-up count and tables made after a failed start; Redis adds key expiry and compare-and-swaps that
-keep losing.
+ahead, a second OS process, separate clusters, dropped connections and an unreachable server. Redis adds key expiry and
+compare-and-swaps that keep losing.

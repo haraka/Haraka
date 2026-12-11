@@ -1,16 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import {
-  directoryServiceRef,
-  openPostgresDb,
-  openSqliteDb,
-  type SqlDb,
-  SqlKeyValueStore,
-  webAuthServiceRef,
-} from '@haraka/auth'
+import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore, webAuthServiceRef } from '@haraka/auth'
 import { schema } from '@haraka/config/schema'
-import { clockServiceRef, dnsServiceRef, type TraceId } from '@haraka/core'
+import { clockServiceRef, dnsServiceRef, importOptional, type TraceId } from '@haraka/core'
 import { mailingListsRef } from '@haraka/deliver'
 import {
   createListEngine,
@@ -83,6 +76,11 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
   let db: SqlDb
   if (cfg.store.backend === 'postgres') {
     if (!cfg.store.url) throw new Error('lists.ini [store] url is required for postgres')
+    const { openPostgresDb } = await importOptional(
+      import('@haraka/postgres/directory'),
+      '@haraka/postgres',
+      'lists.ini [store] backend = postgres',
+    )
     db = await openPostgresDb({ connectionString: cfg.store.url, schema: cfg.store.schema })
   } else {
     const file = path.resolve(ctx.root ?? process.cwd(), cfg.store.path)

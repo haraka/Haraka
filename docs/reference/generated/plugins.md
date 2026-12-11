@@ -78,13 +78,11 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | [`@haraka/groupware`](../../../packages/storage/groupware/README.md) | suite | Calendars and contacts: the GroupwareStore contract, JSCalendar/JSContact and iCalendar/vCard schemas, iTIP/iMIP and JMAP Calendars types |
 | [`@haraka/message-index`](../../../packages/storage/message-index/README.md) | mta | Message index: MIME tree with byte ranges, ENVELOPE, BODYSTRUCTURE, sort and thread keys |
 | [`@haraka/notify`](../../../packages/storage/notify/README.md) | suite | Notifier drivers: in-process, local IPC hub over a unix socket, Redis pub/sub |
-| [`@haraka/queue-postgres`](../../../packages/storage/queue-postgres/README.md) | mta | QueueStore on PostgreSQL or YugabyteDB: queue entries in tables, bodies in a blob store |
+| [`@haraka/postgres`](../../../packages/storage/postgres/README.md) | library | PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory |
 | [`@haraka/queue-sqlite`](../../../packages/storage/queue-sqlite/README.md) | mta | QueueStore on node:sqlite: queue entries in one WAL file, bodies in a blob store |
 | [`@haraka/queue`](../../../packages/storage/queue/README.md) | mta | Queue store interface and the filesystem store |
 | [`@haraka/redis`](../../../packages/storage/redis/README.md) | mta | A small Redis and Valkey client: RESP2, commands with replies |
 | [`@haraka/search-fts5`](../../../packages/storage/search-fts5/README.md) | suite | SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process |
-| [`@haraka/search-postgres`](../../../packages/storage/search-postgres/README.md) | suite | SearchIndex on PostgreSQL: pg_trgm substring candidates, tsvector or pg_textsearch BM25 ranking |
-| [`@haraka/store-postgres`](../../../packages/storage/store-postgres/README.md) | suite | PostgreSQL mail store driver and LISTEN/NOTIFY notifier for @haraka/store |
 | [`@haraka/store-sqlite`](../../../packages/storage/store-sqlite/README.md) | suite | MailStoreDriver on node:sqlite: one file per account, store processes, group commit |
 | [`@haraka/store`](../../../packages/storage/store/README.md) | suite | AccountStore and the four driver interfaces: mail store, blob store, search index, notifier |
 | [`@haraka/ban`](../../../plugins/ban/README.md) | mta | Auto-ban on auth failures per IP (/64 for IPv6) and per account, shared through a key-value store |

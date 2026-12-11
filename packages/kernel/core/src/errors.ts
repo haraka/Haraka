@@ -61,3 +61,17 @@ export class PluginError extends HarakaError<'PLUGIN_FAILED'> {
     this.failure = failure
   }
 }
+
+/**
+ * The module `load` (a dynamic `import()` of the optional package `name`) resolves to, or CONFIG_INVALID naming what
+ * `need`s it when the package is not installed. The `import()` stays at the call site: Node resolves from there.
+ */
+export async function importOptional<T>(load: Promise<T>, name: string, need: string): Promise<T> {
+  try {
+    return await load
+  } catch (err) {
+    const missing = (err as { code?: unknown }).code === 'ERR_MODULE_NOT_FOUND'
+    if (!missing || !(err as Error).message.includes(`'${name}'`)) throw err
+    throw new HarakaError('CONFIG_INVALID', `${need} needs ${name}: npm install ${name}`, { cause: err })
+  }
+}

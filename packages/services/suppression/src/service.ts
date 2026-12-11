@@ -7,6 +7,7 @@ import {
   type BounceCategory,
   clockServiceRef,
   HarakaError,
+  importOptional,
   type Logger,
   metricsServiceRef,
   type QueueId,
@@ -18,7 +19,7 @@ import {
 } from '@haraka/core'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { ADMIN_PREFIX, suppressionAdminHandler, UNSUBSCRIBE_PREFIX, unsubscribeHandler } from './http.ts'
-import { type Db, parseTarget, postgresDb, sqliteDb, SuppressionStore } from './store.ts'
+import { type Db, parseTarget, sqliteDb, SuppressionStore } from './store.ts'
 import { unsubscribeToken } from './token.ts'
 
 /** suppression.ini; the `fbl` plugin reads it too. */
@@ -91,7 +92,12 @@ async function openDb(ctx: ServiceContext, cfg: SuppressionConfig): Promise<{ db
   if (backend === 'postgres') {
     const url = cfg.postgres.url ?? queue.postgres?.url
     if (!url) throw new HarakaError('CONFIG_INVALID', 'suppression.ini store = postgres needs [postgres] url')
-    return { db: await postgresDb(url, cfg.postgres.schema), backend }
+    const { postgresSuppressionDb } = await importOptional(
+      import('@haraka/postgres'),
+      '@haraka/postgres',
+      'suppression.ini store = postgres',
+    )
+    return { db: await postgresSuppressionDb(url, cfg.postgres.schema), backend }
   }
   return { db: sqliteDb(path.resolve(ctx.root ?? process.cwd(), cfg.sqlite.path)), backend }
 }

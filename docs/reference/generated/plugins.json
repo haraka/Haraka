@@ -666,10 +666,10 @@
       "scope": "suite"
     },
     {
-      "name": "@haraka/queue-postgres",
-      "path": "packages/storage/queue-postgres",
-      "description": "QueueStore on PostgreSQL or YugabyteDB: queue entries in tables, bodies in a blob store",
-      "scope": "mta"
+      "name": "@haraka/postgres",
+      "path": "packages/storage/postgres",
+      "description": "PostgreSQL and YugabyteDB drivers: queue store, mail store and notifier, search index, shaping backend, suppression list and directory",
+      "scope": "library"
     },
     {
       "name": "@haraka/queue-sqlite",
@@ -693,18 +693,6 @@
       "name": "@haraka/search-fts5",
       "path": "packages/storage/search-fts5",
       "description": "SearchIndex on SQLite FTS5 (trigram): one index file per account, in-process or in a search process",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/search-postgres",
-      "path": "packages/storage/search-postgres",
-      "description": "SearchIndex on PostgreSQL: pg_trgm substring candidates, tsvector or pg_textsearch BM25 ranking",
-      "scope": "suite"
-    },
-    {
-      "name": "@haraka/store-postgres",
-      "path": "packages/storage/store-postgres",
-      "description": "PostgreSQL mail store driver and LISTEN/NOTIFY notifier for @haraka/store",
       "scope": "suite"
     },
     {

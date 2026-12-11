@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import {
-  HarakaError,
   retryBusy,
   type SuppressionEntry,
   type SuppressionInput,
@@ -11,7 +10,6 @@ import {
   type SuppressionReason,
   type TenantId,
 } from '@haraka/core'
-import pg from 'pg'
 
 export const REASONS: readonly SuppressionReason[] = ['bounce', 'complaint', 'unsubscribe', 'manual']
 
@@ -31,10 +29,11 @@ export function parseTarget(raw: string): string | null {
 const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1)
 
 /**
- * The SQL both drivers run. Every statement is portable between SQLite and Postgres (`ON CONFLICT`, `RETURNING`);
- * `?` placeholders become `$n` for Postgres. Times are epoch ms; `tenant` is '' for the install's own list.
+ * The SQL both drivers run (the Postgres one is `@haraka/postgres`). Every statement is portable between SQLite and
+ * Postgres (`ON CONFLICT`, `RETURNING`); `?` placeholders become `$n` for Postgres. Times are epoch ms; `tenant` is ''
+ * for the install's own list.
  */
-const SCHEMA = `
+export const SUPPRESSION_SCHEMA = `
 CREATE TABLE IF NOT EXISTS suppression (
   tenant TEXT NOT NULL,
   target TEXT NOT NULL,
@@ -73,42 +72,10 @@ export function sqliteDb(file: string): Db {
   db.exec('PRAGMA busy_timeout = 5000')
   // workers open the file together; the WAL switch and the schema meet SQLITE_BUSY however long busy_timeout is
   retryBusy(() => db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL'))
-  retryBusy(() => db.exec(SCHEMA))
+  retryBusy(() => db.exec(SUPPRESSION_SCHEMA))
   return {
     query: async (sql, params = []) => db.prepare(sql).all(...(params as SQLInputValue[])) as Row[],
     close: async () => db.close(),
-  }
-}
-
-const SAFE_NAME = /^[a-z_][a-z0-9_]{0,62}$/
-/** SQLSTATEs of two processes creating the same object at once: the loser runs the DDL again. */
-const RACED = new Set(['23505', '42P06', '42P07', '42710', '40001'])
-
-/** Postgres in its own schema; BIGINT columns come back as numbers. */
-export async function postgresDb(url: string, schema: string): Promise<Db> {
-  if (!SAFE_NAME.test(schema)) throw new HarakaError('CONFIG_INVALID', `suppression schema ${schema} is not [a-z_0-9]`)
-  const pool = new pg.Pool({ connectionString: url, max: 4, options: `-c search_path=${schema}` })
-  // an idle client whose server went away emits 'error'; the next query reconnects and its caller sees the error
-  pool.on('error', () => {})
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await pool.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`)
-      await pool.query(SCHEMA)
-      break
-    } catch (err) {
-      if (attempt >= 5 || !RACED.has(String((err as { code?: unknown }).code))) {
-        await pool.end()
-        throw err
-      }
-    }
-  }
-  return {
-    async query(sql, params = []) {
-      let n = 0
-      const text = sql.replace(/\?/g, () => `$${++n}`)
-      return (await pool.query(text, params as unknown[])).rows as Row[]
-    },
-    close: () => pool.end(),
   }
 }
 

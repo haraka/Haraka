@@ -22,17 +22,13 @@ process.stdout.write('\\nloaded=' + JSON.stringify([...loaded].sort()) + '\\n')`
   )
 
 describe('@haraka/auth backends', () => {
-  it('loads pg, ldapts and jose only for the backend that uses them', () => {
+  it('loads no pg, and ldapts and jose only for the backend that uses them', () => {
     assert.deepEqual(loaded(), [])
     assert.deepEqual(
       loaded(
         "auth.createLdapDirectory({ url: 'ldap://127.0.0.1:1', bindDn: 'cn=x', bindPassword: 'x', baseDn: 'dc=x', domains: ['x.test'] })",
       ),
       ['ldapts'],
-    )
-    assert.deepEqual(
-      loaded("await auth.openPostgresDb({ connectionString: 'postgres://x:y@127.0.0.1:1/db' }).catch(() => {})"),
-      ['pg'],
     )
     assert.deepEqual(
       loaded(

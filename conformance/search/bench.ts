@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util'
 import type { AccountId, MailboxId, MessageId } from '@haraka/core'
 import type { IndexedText } from '@haraka/message-index'
 import { createFts5SearchIndex, startFts5Process } from '@haraka/search-fts5'
-import { BM25_IMAGE, createPostgresSearchIndex } from '@haraka/search-postgres'
+import { BM25_IMAGE, createPostgresSearchIndex } from '@haraka/postgres/search'
 import { createMemorySearchIndex, type Placement, type SearchIndex, type TextTerm } from '@haraka/store'
 import { startPostgres } from '../store/postgres.ts'
 
@@ -292,7 +292,7 @@ export async function openDriver(
       return { index: startFts5Process({ dir }), size: () => dirSize(dir) }
     case 'postgres':
     case 'postgres-bm25': {
-      // a throwaway server per run; the bm25 image is built from packages/storage/search-postgres/docker
+      // a throwaway server per run; the bm25 image is built from packages/storage/postgres/docker
       const bm25 = name === 'postgres-bm25'
       const server = await startPostgres(bm25 ? BM25_IMAGE : 'postgres:17')
       const index = await createPostgresSearchIndex({

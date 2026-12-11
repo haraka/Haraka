@@ -94,7 +94,7 @@ before.
 | `[limits] per_address` | `3` | Requests naming one address (form address, command sender), over every list |
 | `[limits] global` | `200` | Requests from everyone |
 | `[limits] window` | `1h` | The counting window |
-| `[store] backend` | `sqlite` | `sqlite` or `postgres` |
+| `[store] backend` | `sqlite` | `sqlite` or `postgres` (with `@haraka/postgres` installed) |
 | `[store] path` | `data/lists.sqlite` | SQLite file |
 | `[store] url`, `schema` | unset, `haraka_lists` | Postgres |
 

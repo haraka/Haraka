@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { directoryServiceRef, openPostgresDb, openSqliteDb, type SqlDb, SqlKeyValueStore } from '@haraka/auth'
+import { directoryServiceRef, openSqliteDb, type SqlDb, SqlKeyValueStore } from '@haraka/auth'
 import { bulkInjectSchema, createInjector, type DomainOwner, type InjectToken, parseTokens } from '@haraka/bulk-inject'
-import { clockServiceRef, kvServiceRef, suppressionListRef } from '@haraka/core'
+import { clockServiceRef, importOptional, kvServiceRef, suppressionListRef } from '@haraka/core'
 import { signMessage } from '@haraka/outbound'
 import { type Destination, queueStoreRef } from '@haraka/queue'
 import type { HarakaService, ServiceContext } from 'haraka'
@@ -14,6 +14,11 @@ async function openStore(
 ) {
   if (store.backend === 'postgres') {
     if (!store.url) throw new Error('bulk-inject.ini [store] url is required for postgres')
+    const { openPostgresDb } = await importOptional(
+      import('@haraka/postgres/directory'),
+      '@haraka/postgres',
+      'bulk-inject.ini [store] backend = postgres',
+    )
     return openPostgresDb({ connectionString: store.url, schema: store.schema })
   }
   const file = path.resolve(ctx.root ?? process.cwd(), store.path)

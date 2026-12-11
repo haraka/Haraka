@@ -28,12 +28,19 @@
     "@haraka/config": "^2.2.0",
     "@haraka/core": "*",
     "@haraka/smtp": "*",
-    "haraka": "*",
-    "pg": "^8.23.1"
+    "haraka": "*"
+  },
+  "peerDependencies": {
+    "@haraka/postgres": "*"
+  },
+  "peerDependenciesMeta": {
+    "@haraka/postgres": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "@haraka/testing": "*",
-    "@types/pg": "^8.23.1"
+    "@haraka/postgres": "*",
+    "@haraka/testing": "*"
   },
   "files": [
     "dist"

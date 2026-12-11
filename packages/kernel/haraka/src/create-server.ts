@@ -17,6 +17,7 @@ import {
   type DomainTable,
   domainTableRef,
   HarakaError,
+  importOptional,
   jsonSink,
   type Kernel,
   type KernelPlugin,
@@ -311,7 +312,11 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     } else if (queue === undefined && main.store === 'postgres') {
       const pgCfg = queueCfg.postgres
       if (!pgCfg.url) throw new HarakaError('CONFIG_INVALID', 'queue.ini store = postgres needs [postgres] url')
-      const { createPostgresQueueStore } = await import('@haraka/queue-postgres')
+      const { createPostgresQueueStore } = await importOptional(
+        import('@haraka/postgres'),
+        '@haraka/postgres',
+        'queue.ini store = postgres',
+      )
       const bodies = queueCfg.bodies
       queue = createPostgresQueueStore({
         url: pgCfg.url,
