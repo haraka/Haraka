@@ -1176,6 +1176,10 @@ class Connection {
         this.transaction.rcpt_count[action]++
         this.rcpt_count[action]++
 
+        const { recipient: history = [] } = this.transaction.results.get('rcpt_to') ?? {}
+        const max = max_rcpts()
+        if (max && history.length >= this.transaction.rcpt_to.length + max) return
+
         const addr = rcpt.format()
         const recipient = {
             address: addr.slice(1, -1),
@@ -1214,8 +1218,8 @@ class Connection {
         switch (retval) {
             case constants.deny:
                 this.respond(550, msg || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'reject', msg, retval)
                     this.rcpt_unwind()
+                    this.rcpt_incr(rcpt, 'reject', msg, retval)
                 })
                 break
             case constants.denydisconnect:
@@ -1226,8 +1230,8 @@ class Connection {
                 break
             case constants.denysoft:
                 this.respond(450, msg || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval)
                     this.rcpt_unwind()
+                    this.rcpt_incr(rcpt, 'tempfail', msg, retval)
                 })
                 break
             case constants.denysoftdisconnect:
@@ -1238,8 +1242,8 @@ class Connection {
                 break
             default:
                 this.respond(250, msg || `${dmsg} OK`, () => {
-                    this.rcpt_incr(rcpt, 'accept', msg, retval)
                     if (!this.rcpt_group) this.rcpt_drop_duplicate()
+                    this.rcpt_incr(rcpt, 'accept', msg, retval)
                 })
         }
     }
@@ -1286,8 +1290,8 @@ class Connection {
         switch (retval) {
             case constants.deny:
                 this.respond(550, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'reject', msg, retval, target)
                     this.rcpt_unwind()
+                    this.rcpt_incr(rcpt, 'reject', msg, retval, target)
                 })
                 break
             case constants.denydisconnect:
@@ -1298,8 +1302,8 @@ class Connection {
                 break
             case constants.denysoft:
                 this.respond(450, reply || `${dmsg} denied`, () => {
-                    this.rcpt_incr(rcpt, 'tempfail', msg, retval, target)
                     this.rcpt_unwind()
+                    this.rcpt_incr(rcpt, 'tempfail', msg, retval, target)
                 })
                 break
             case constants.denysoftdisconnect:
@@ -1317,8 +1321,8 @@ class Connection {
                 }
                 const rej_msg = `I cannot deliver mail for ${rcpt.format()}`
                 this.respond(550, rej_msg, () => {
-                    this.rcpt_incr(rcpt, 'reject', target ? msg : rej_msg, retval, target)
                     this.rcpt_unwind()
+                    this.rcpt_incr(rcpt, 'reject', target ? msg : rej_msg, retval, target)
                 })
             }
         }
@@ -1367,6 +1371,11 @@ class Connection {
     }
     rcpt_next_target() {
         const group = this.rcpt_group
+        // a queued target can expand or duplicate another, so only a retained one counts
+        const max = max_rcpts()
+        if (max && this.transaction.rcpt_to.length > max) {
+            return this.rcpt_expand_refused(452, `expands past ${max} recipients`, '4.5.3 Too many recipients')
+        }
         const item = group.pending.shift()
         if (item) {
             group.current = item
@@ -1377,10 +1386,10 @@ class Connection {
         if (this.transaction.rcpt_to.length > group.start || group.covered) return this.rcpt_accepted()
         this.rcpt_expand_refused(550, 'expands to no targets')
     }
-    rcpt_expand_refused(code, reason) {
+    rcpt_expand_refused(code, reason, reply) {
         const { rcpt } = this.rcpt_group
         const retval = code >= 500 ? constants.deny : constants.denysoft
-        const reply =
+        reply ??=
             code >= 500 ? `I cannot deliver mail for ${rcpt.format()}` : `Local error with ${rcpt.format()}, try later`
         this.lognotice(`recipient ${rcpt.format()}`, {
             code: constants.translate(retval),
@@ -1388,8 +1397,8 @@ class Connection {
             sender: this.transaction.mail_from.address,
         })
         this.respond(code, reply, () => {
-            this.rcpt_incr(rcpt, code >= 500 ? 'reject' : 'tempfail', reason, retval)
             this.rcpt_unwind()
+            this.rcpt_incr(rcpt, code >= 500 ? 'reject' : 'tempfail', reason, retval)
         })
     }
     rcpt_accepted(msg) {
@@ -1695,6 +1704,13 @@ class Connection {
         if (param_error) {
             this.errors++
             return this.respond(...param_error)
+        }
+
+        const max = max_rcpts()
+        if (max && this.transaction.rcpt_to.length >= max) {
+            this.transaction.rcpt_count.tempfail++
+            this.rcpt_count.tempfail++
+            return this.respond(452, '4.5.3 Too many recipients')
         }
 
         this.transaction.rcpt_to.push(recip)
@@ -2193,6 +2209,10 @@ class Connection {
             this.reset_transaction(() => this.resume())
         })
     }
+}
+
+function max_rcpts() {
+    return Number(cfg.max.rcpts ?? 1000)
 }
 
 // The domain's case doesn't make two mailboxes.
