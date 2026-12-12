@@ -31,33 +31,26 @@ start()
 
 status()
 {
-   if [ -f $pidfile ];
-   then
-       LPID=`cat $pidfile`
-       LPROC=`/bin/ps -p $PID`
-       if [ -n $LPROC ];
-       then
-           echo "$name is running as $LPID"
-       else
-           echo "$name is not running"
-       fi
+    if [ -f "$pidfile" ] && LPID=$(cat "$pidfile") && /bin/ps -p "$LPID" >/dev/null 2>&1;
+    then
+        echo "$name is running as $LPID"
     else
         echo "$name is not running"
-    fi 
+        return 1
+    fi
 }
 
 stop()
 {
-   if [ -f $pidfile ];
-   then
-       kill `cat $pidfile`
-       if [ -f $pidfile ];
-       then
-           rm $pidfile
-       fi
-   else
-       echo "no PID file!"
-   fi
+    if [ ! -f "$pidfile" ];
+    then
+        echo "no PID file!"
+        return 1
+    fi
+    LPID=$(cat "$pidfile")
+    kill "$LPID"
+    wait_for_pids "$LPID"
+    rm -f "$pidfile"
 }
 
 run_rc_command "$1"
