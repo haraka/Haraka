@@ -18,7 +18,7 @@ import type {
   SuppressionEntry,
   TlsInfo,
 } from '#core'
-import { type Kernel, reject, suppressionListRef, tempfail } from '#core'
+import { HarakaError, type Kernel, reject, suppressionListRef, tempfail } from '#core'
 import { inAddressList } from '#core/public-net'
 import { SpoolPause } from '#core/spool'
 import { authPolicyRef, type SaslExchange, type SaslService } from '#sasl'
@@ -80,6 +80,8 @@ export interface SmtpSettings {
   readonly rcptTargets: number
   /** Authenticated sessions send only as their own addresses and those they hold a send right for. */
   readonly senderCheck: boolean
+  /** smtp.ini `postmaster`: where `RCPT TO:<Postmaster>` goes (`postmasterAddress`). */
+  readonly postmaster: string
 }
 
 /** Where accepted mail goes when no `queue` plugin took it, and which recipients are ours. */
@@ -145,6 +147,18 @@ const r = (code: number, enhanced: Reply['enhanced'] | undefined, ...lines: stri
   enhanced === undefined ? { code, lines } : { code, enhanced, lines }
 
 const toAddress = (raw: string): Address => new EmailAddress(`<${raw}>`) as unknown as Address
+
+/** smtp.ini `postmaster`, with or without angle brackets as v3 took it; `postmaster@<me>` when unset. */
+export function postmasterAddress(configured: string | null, me: string): string {
+  const address = (configured ?? `postmaster@${me}`).replace(/^<(.*)>$/, '$1')
+  let host: unknown
+  try {
+    host = toAddress(address).host
+  } catch {}
+  if (!host)
+    throw new HarakaError('CONFIG_INVALID', `smtp.ini [main] postmaster: not an address with a domain: ${address}`)
+  return address
+}
 
 const b64 = (data: Uint8Array) => Buffer.from(data).toString('base64')
 
@@ -581,6 +595,8 @@ export class SessionDriver implements CompatHost {
     } catch (err) {
       return this.#submit(r(501, '5.1.3', `Invalid RCPT TO address <${raw}>: ${(err as Error).message}`))
     }
+    const postmaster = !rcpt.host && String(rcpt.user).toLowerCase() === 'postmaster'
+    if (postmaster) rcpt = toAddress(this.#rt.settings.postmaster)
     const list = txn.legacy.rcpt_to as Address[]
     const start = list.length
     let expansion: Expansion | null = null
@@ -591,7 +607,10 @@ export class SessionDriver implements CompatHost {
       const out = await withSkipped(txn, target.skip, async () =>
         this.#rt.kernel.decide('rcpt', txn, txn.recipientOf(target.address) as never),
       )
-      const { decision, decidedBy } = out.decision === undefined ? await this.#defaultRcpt(txn, target.address) : out
+      const { decision, decidedBy } =
+        out.decision === undefined
+          ? await this.#defaultRcpt(txn, target.address, postmaster && expansion === null)
+          : out
       const accepted =
         decision?.action === 'accept' && (decidedBy?.plugin !== 'core' || !(decision as { text?: unknown }).text)
       if (accepted && decision.targets !== undefined) {
@@ -607,6 +626,10 @@ export class SessionDriver implements CompatHost {
         if (suppressed !== null) {
           const of = expansion === null ? undefined : target.address
           return this.#rcptRefused(txn, rcpt, start, suppressed.decision, suppressed.decidedBy, 'suppressed', of)
+        }
+        if (expansion === null && list.length === start) {
+          const lost = tempfail(451, '4.3.0', 'Requested action aborted: local error in processing')
+          return this.#rcptRefused(txn, rcpt, start, lost, decidedBy, 'removed by a rcpt plugin, not replaced')
         }
         this.#record('rcpt', decision, decidedBy, null)
         if (expansion === null) return this.#rcptAccepted(txn, rcpt, start)
@@ -660,6 +683,7 @@ export class SessionDriver implements CompatHost {
   async #defaultRcpt(
     txn: SmtpTransaction,
     rcpt: Address,
+    isPostmaster: boolean,
   ): Promise<{ decision: Decision | undefined; decidedBy: DecidedBy | null }> {
     const s = this.session
     const by = (reason: DecidedBy['reason']): DecidedBy => ({
@@ -707,7 +731,11 @@ export class SessionDriver implements CompatHost {
     const signal = this.#conn.signal
     const host = String(rcpt.host).toLowerCase()
     const kind = await this.#rt.rules.domain(host, signal)
-    if (kind === null) return { decision: undefined, decidedBy: null }
+    // RFC 5321 §4.5.1: <Postmaster> MUST be accepted, wherever smtp.ini postmaster points
+    if (kind === null)
+      return isPostmaster
+        ? { decision: { action: 'accept' }, decidedBy: by('default') }
+        : { decision: undefined, decidedBy: null }
     if (kind === 'local' && !(await this.#rt.rules.exists(rcpt.address, signal))) {
       return {
         decision: { action: 'reject', code: 550, enhanced: '5.1.1', text: `${rcpt.format()} No such user here` },

@@ -241,7 +241,8 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
     ].join('\n'),
     'config/log.ini': ini({ main: { level: 'info', format: 'text' } }),
     'config/smtp.ini': ini({
-      main: { nodes: 0, drain_timeout: '10s' },
+      // the domain's postmaster is an alias of the admin; postmaster@<host> is no address here
+      main: { nodes: 0, drain_timeout: '10s', postmaster: `postmaster@${o.domain}` },
       'listener:mx': { host: listen, port: ports.mx, tls: 'starttls', auth: 'none' },
       'listener:submission': { host: listen, port: ports.submission, tls: 'starttls', auth: 'required' },
       'listener:submissions': { host: listen, port: ports.submissions, tls: 'implicit', auth: 'required' },

@@ -24,6 +24,10 @@ exports.check_rcpt = function (next, connection, params) {
   if (rcpt.user === 'denied') return next(DENY, 'not this one')
   if (rcpt.user === 'soft') return next(DENYSOFT)
   if (rcpt.user === 'drop') return next(DENYDISCONNECT, 'dropping you')
+  if (rcpt.user === 'vanish') {
+    connection.transaction.rcpt_to.pop()
+    return next()
+  }
   if (rcpt.host === 'example.com') return next(OK)
   next()
 }
@@ -200,6 +204,20 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(last.header, 'BIG')
     assert.equal(last.body_text, text.replace(/\r\n/g, '\n'))
     assert.ok((last.size as number) > text.length)
+    c.close()
+  })
+
+  it('451 when a rcpt plugin removes the recipient without replacing it (v3 #3704)', async () => {
+    const c = await Client.connect(port)
+    await c.read()
+    await c.send('EHLO client.test')
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.equal(
+      await c.send('RCPT TO:<vanish@example.com>'),
+      '451 4.3.0 Requested action aborted: local error in processing',
+    )
+    assert.match(await c.send('DATA'), /^503 /)
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <postmaster@legacy.test> OK')
     c.close()
   })
 

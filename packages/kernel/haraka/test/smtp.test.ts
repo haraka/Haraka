@@ -21,9 +21,11 @@ const policy = definePlugin({
   hooks: {
     helo: (_ctx, host) => (host === 'bad.helo' ? reject(550, '5.7.1', 'bad helo') : undefined),
     mail: (_ctx, from) => (from.address === 'spammer@evil.test' ? reject(550, '5.7.1', 'go away') : undefined),
-    rcpt: (_ctx, rcpt) => {
+    rcpt: (ctx, rcpt) => {
       if (rcpt.address.address === 'soft@example.com') return tempfail(450, '4.2.0', 'try later')
       if (rcpt.address.address === 'ok@elsewhere.test') return { action: 'accept' }
+      if (rcpt.address.address === 'postmaster@mx.test' && ctx.txn.mailFrom?.address === 'nopm@b.test')
+        return reject(550, '5.7.1', 'not from you')
       return undefined
     },
     rcpt_ok: (_ctx, rcpt) =>
@@ -108,8 +110,26 @@ describe('SMTP inbound through the real server', () => {
       )
     }
     assert.match(await c.send('MAIL FROM:<>'), /^250 /)
-    // parsed and handed to the rcpt hooks, which here accept no recipient without a domain
-    assert.equal(await c.send('RCPT TO:<postmaster>'), '550 5.7.1 I cannot deliver mail for <postmaster>')
+    assert.equal(await c.send('RCPT TO:<postmaster>'), '250 2.1.5 <postmaster@mx.test> OK')
+    c.close()
+  })
+
+  it('RFC 5321 §4.5.1: RCPT TO:<Postmaster> is accepted as postmaster@<me> though no plugin vouches for it', async () => {
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO client.test')
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.equal(await c.send('RCPT TO:<POSTMASTER>'), '250 2.1.5 <postmaster@mx.test> OK')
+    assert.equal(
+      await c.send('RCPT TO:<postmaster@other.test>'),
+      '550 5.7.1 I cannot deliver mail for <postmaster@other.test>',
+    )
+    assert.equal(await c.send('DATA'), '354 go ahead, make my day')
+    c.write('Subject: pm\r\n\r\nb\r\n.\r\n')
+    assert.match(await c.read(), /^250 /)
+    assert.deepEqual(seen.at(-1)?.to, ['postmaster@mx.test'])
+    await c.send('MAIL FROM:<nopm@b.test>')
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '550 5.7.1 not from you')
     c.close()
   })
 

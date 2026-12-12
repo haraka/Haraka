@@ -135,7 +135,7 @@ import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } fr
 import { rspamdCheck } from '#rspamd'
 import { clamavCheck } from '#clamav'
 import { externalPlugins } from '#external'
-import type { DeliveryRules, ExplainRecord, SmtpRuntime } from './smtp/session.ts'
+import { type DeliveryRules, type ExplainRecord, postmasterAddress, type SmtpRuntime } from './smtp/session.ts'
 import type { SmtpSession } from './smtp/state.ts'
 
 interface Running {
@@ -255,6 +255,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const httpConfig = await loader.load('http.ini', httpSchema)
   const httpCfg = httpConfig.current().value
   const me = await readMe(loader)
+  const postmaster = postmasterAddress(smtpCfg.main.postmaster, me)
   const listenerConfigs = await readListeners(loader)
   const serviceNames = await readServices(loader, root !== null)
   const httpOn = await httpEnabled(loader, httpCfg.main.enabled, root !== null)
@@ -655,6 +656,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
           closeText: connectionCfg.message.close,
           rcptTargets: connectionCfg.max.rcpt_targets,
           senderCheck: l.sender_check ?? l.auth === 'required',
+          postmaster,
         },
         extensions,
         rules,

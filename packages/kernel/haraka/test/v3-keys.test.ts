@@ -263,6 +263,26 @@ describe('v3 config keys', () => {
     })
   })
 
+  it('connection.ini [main] postmaster: where RCPT TO:<Postmaster> goes (RFC 5321 §4.5.1)', async () => {
+    await v3Install({ 'config/connection.ini': '[main]\npostmaster=<abuse-desk@example.com>\n' }, async (c) => {
+      await c.read()
+      await c.send('EHLO client.test')
+      await c.send('MAIL FROM:<a@b.test>')
+      assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <abuse-desk@example.com> OK')
+    })
+    const both = await smtpConfig({
+      'smtp.ini': '[main]\npostmaster=pm@example.org\n',
+      'connection.ini': '[main]\npostmaster=abuse-desk@example.com\n',
+    })
+    assert.equal(both.main.postmaster, 'pm@example.org')
+    for (const bad of ['not an address', 'postmaster']) {
+      await assert.rejects(
+        v3Install({ 'config/connection.ini': `[main]\npostmaster=${bad}\n` }, async () => undefined),
+        /smtp\.ini \[main\] postmaster: not an address with a domain/,
+      )
+    }
+  })
+
   it('[max] line_length keeps a bound on the command line buffer', async () => {
     await assert.rejects(
       v3Install({ 'config/connection.ini': '[max]\nline_length=100000000\n' }, async () => undefined),
