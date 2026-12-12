@@ -22,6 +22,7 @@ import outbound from './outbound/index.js'
 import Server from './server.js'
 
 const states = constants.connection.state
+const refusals = new Set([constants.deny, constants.denysoft, constants.denydisconnect, constants.denysoftdisconnect])
 const version = utils.getVersion(import.meta.dirname)
 
 const hostname_re = /^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i
@@ -114,6 +115,8 @@ function collapse_trailing_crs(line) {
 }
 
 class Connection {
+    #postmaster_rcpt = false
+
     constructor(client, server) {
         this.client = client
         this.server = server
@@ -1254,7 +1257,8 @@ class Connection {
     }
     rcpt_respond(retval, msg, params, plugin) {
         const targets = retval === constants.ok ? as_targets(msg) : undefined
-        if (retval === constants.cont && this.relaying) {
+        // RFC 5321 §4.5.1: MUST accept <Postmaster> with no domain, even when no plugin vouches for it
+        if (retval === constants.cont && (this.relaying || this.#postmaster_rcpt)) {
             retval = constants.ok
         }
 
@@ -1264,6 +1268,10 @@ class Connection {
             })
             return
         }
+        const dropped = this.transaction.rcpt_to.length <= this.rcpt_slot
+        // a refusal stands even when the plugin also removed the recipient
+        if (dropped && !refusals.has(retval)) return this.rcpt_dropped(params[0])
+        const hook_rcpt = dropped ? params[0] : this.transaction.rcpt_to.at(-1)
 
         if (targets) return this.rcpt_expand(targets, plugin)
 
@@ -1271,12 +1279,12 @@ class Connection {
         let target
         if (this.rcpt_group) {
             if (retval === constants.ok) return this.rcpt_next_target()
-            target = this.transaction.rcpt_to.at(-1)
+            target = hook_rcpt
             // the reply names the client's recipient, so a target's reply would reveal it
             reply = undefined
         }
 
-        const rcpt = this.rcpt_requested()
+        const rcpt = this.rcpt_group?.rcpt ?? hook_rcpt
         const dmsg = `recipient ${rcpt.format()}`
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
@@ -1379,12 +1387,20 @@ class Connection {
         const item = group.pending.shift()
         if (item) {
             group.current = item
-            this.transaction.rcpt_to.push(item.target)
+            this.rcpt_slot = this.transaction.rcpt_to.push(item.target) - 1
             const select = item.skip ? (name) => !item.skip.has(name) : undefined
             return plugins.run_hooks('rcpt', this, [item.target, group.params], select)
         }
         if (this.transaction.rcpt_to.length > group.start || group.covered) return this.rcpt_accepted()
         this.rcpt_expand_refused(550, 'expands to no targets')
+    }
+    rcpt_dropped(rcpt) {
+        const reason = 'a rcpt plugin removed the recipient without replacing it'
+        if (this.rcpt_group) return this.rcpt_expand_refused(451, reason)
+        this.logerror(reason)
+        this.respond(451, 'Requested action aborted: local error in processing', () => {
+            this.rcpt_incr(rcpt, 'tempfail', reason, constants.denysoft)
+        })
     }
     rcpt_expand_refused(code, reason, reply) {
         const { rcpt } = this.rcpt_group
@@ -1410,8 +1426,7 @@ class Connection {
         return this.rcpt_group?.rcpt ?? this.transaction.rcpt_to.at(-1)
     }
     rcpt_unwind() {
-        const rcpt_to = this.transaction.rcpt_to
-        rcpt_to.splice(this.rcpt_group?.start ?? rcpt_to.length - 1)
+        this.transaction.rcpt_to.splice(this.rcpt_group?.start ?? this.rcpt_slot)
     }
     /////////////////////////////////////////////////////////////////////////////
     // HAProxy support
@@ -1689,6 +1704,17 @@ class Connection {
             return this.respond(501, msg)
         }
 
+        this.#postmaster_rcpt = !recip.host && recip.user?.toLowerCase() === 'postmaster'
+        if (this.#postmaster_rcpt) {
+            const postmaster = String(cfg.main.postmaster || `postmaster@${this.local.host}`).replace(/^<(.*)>$/, '$1')
+            try {
+                recip = new Address(`<${postmaster}>`)
+            } catch (err) {
+                this.logerror(`connection.ini postmaster=${postmaster} is invalid: ${err.message}`)
+                return this.respond(451, 'Requested action aborted: local error in processing')
+            }
+        }
+
         // Get rest of key=value pairs
         const params = {}
         for (const param of results) {
@@ -1713,7 +1739,7 @@ class Connection {
             return this.respond(452, '4.5.3 Too many recipients')
         }
 
-        this.transaction.rcpt_to.push(recip)
+        this.rcpt_slot = this.transaction.rcpt_to.push(recip) - 1
         this.rcpt_group = null
         this.rcpt_params = params
         plugins.run_hooks('rcpt', this, [recip, params])
