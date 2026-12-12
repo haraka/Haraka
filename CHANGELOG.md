@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix(auth_vpopmaild): 454 when vpopmaild is down
+- fix(auth_base): 4xx AUTH isn't a failed login
 - fix: accept RCPT TO:<Postmaster> #3704
 - fix: 451 when a rcpt plugin drops the recipient #3704
 - fix: limit recipients per transaction #3742
