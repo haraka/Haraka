@@ -106,7 +106,7 @@
     "@haraka/notes": "2.0.1",
     "@haraka/results": "3.0.1",
     "@haraka/smtp": "4.0.0-alpha.3",
-    "@haraka/tld": "2.0.1",
+    "@haraka/tld": "2.1.1",
     "@haraka/utils": "3.0.2",
     "@standard-schema/spec": "1.1.0",
     "ipaddr.js": "^2.5.0",

@@ -100,7 +100,7 @@
     "@haraka/message-index": "4.0.0-alpha.3",
     "@haraka/sieve": "4.0.0-alpha.3",
     "@haraka/smtp": "4.0.0-alpha.3",
-    "@haraka/tld": "2.0.1",
+    "@haraka/tld": "2.1.1",
     "@haraka/utils": "3.0.2",
     "asn1js": "^4.1.0",
     "dompurify": "^3.5.0",
