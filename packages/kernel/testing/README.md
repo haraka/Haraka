@@ -8,7 +8,7 @@ The test kit, built on the real core and compat layer: `createTestKernel` for na
 - `createTestKernel`: a kernel over a hook table and plugin definitions with real chains, policy, deadlines and
   `on_error`; in-memory sessions and transactions in the core shapes; injected services (DNS, clocks, stores); every
   log line captured as JSON for `tools/log-ids`. Their results stores are haraka-results, as in production.
-- `@haraka/testing/fixtures`: a drop-in for `@haraka/test-fixtures` 2 and `haraka-test-fixtures` 1.7.2 (every export: `connection`, `transaction`,
+- `@haraka/testing/fixtures`: a drop-in for `@haraka/test-fixtures` 3.1 and 2 and `haraka-test-fixtures` 1.7.2 (every export: `connection`, `transaction`,
   `plugin`, `logger`, `dns`, `helpers`, `hooks`, `assertions`, `line_socket`, `stub`, `util_hmailitem`, `results`) on
   `haraka/v3`'s `Connection`, `Transaction`, `Plugin` and logger. A plugin's own suite runs on v4 with the
   package [`@haraka/v3-test-fixtures`](../v3-test-fixtures/README.md) installed under the name the suite loads
@@ -34,7 +34,8 @@ None. Environment: `HARAKA_TEST_KIT`, `HARAKA_TEST_ON_ERROR`.
 
 ## Standards
 
-The `@haraka/test-fixtures` 2 API (its responders and `Connection.fail()`), and `haraka-test-fixtures` 1.7.2's `util_hmailitem`.
+The `@haraka/test-fixtures` 3.1 API (its responders, `Connection.fail()`, and the promises of `end_data`, `init_transaction`
+and the message stream), and `haraka-test-fixtures` 1.7.2's `util_hmailitem`.
 
 ## Depends on / used by
 

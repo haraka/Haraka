@@ -238,8 +238,9 @@ export class Connection extends LegacyConnection {
     return all.length === 0 ? '' : [clean(this.local.host), ...all].join(';\r\n\t')
   }
 
-  override init_transaction(done?: () => void) {
+  override init_transaction(done?: () => void): Promise<void> {
     if (done) done()
+    return Promise.resolve()
   }
 
   override reset_transaction(done?: () => void) {

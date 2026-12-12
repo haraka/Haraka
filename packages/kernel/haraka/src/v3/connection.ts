@@ -216,12 +216,14 @@ export class Connection {
     if (typeof func === 'function') return func()
   }
 
-  init_transaction(done?: () => void) {
+  /** Starts the transaction before it returns, so a test may use it without awaiting (@haraka/test-fixtures 3.1). */
+  init_transaction(done?: () => void): Promise<void> {
     this.tran_count++
     const txn = new Transaction(`${this.uuid}.${this.tran_count}`, this.cfg as never)
     txn.results = new ResultStore(this)
     this.transaction = txn
     if (done) done()
+    return Promise.resolve()
   }
 
   reset_transaction(done?: () => void) {

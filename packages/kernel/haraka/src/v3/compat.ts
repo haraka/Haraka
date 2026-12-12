@@ -90,7 +90,7 @@ export interface LegacyConnection extends LegacyLogMethods {
   respond(code: number, msg: string | readonly string[] | object, cb?: () => void): void
   pause(): void
   resume(): void
-  init_transaction(cb?: () => void): void
+  init_transaction(cb?: () => void): Promise<void>
   reset_transaction(cb?: () => void): void
   auth_results(message?: string): string | undefined
   [expando: string]: unknown
