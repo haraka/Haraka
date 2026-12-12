@@ -208,6 +208,21 @@ describe('rcpt answered OK with targets', () => {
         }
     })
 
+    it('applies max.rcpts to the resolved targets', () => {
+        const before = connection.cfg.max.rcpts
+        connection.cfg.max.rcpts = 3
+        try {
+            rcpt('first@example.com')
+            rcpt('second@example.com')
+            aliases['outer@example.com'] = ['nested@example.com', 'final@example.com']
+            aliases['nested@example.com'] = ['final@example.com']
+            assert.equal(rcpt('outer@example.com').code, 250)
+            assert.deepEqual(rcpt_to(), ['first@example.com', 'second@example.com', 'final@example.com'])
+        } finally {
+            connection.cfg.max.rcpts = before
+        }
+    })
+
     it('turns expansion off with max.rcpt_targets=0', () => {
         const before = connection.cfg.max.rcpt_targets
         connection.cfg.max.rcpt_targets = 0

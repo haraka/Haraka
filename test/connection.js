@@ -1475,6 +1475,8 @@ describe('connection', () => {
             assert.equal(replies.at(-1).msg, '4.5.3 Too many recipients')
             assert.deepEqual(rcpt_to(), ['a@example.com', 'b@example.com'])
             assert.equal(conn().transaction.results.get('rcpt_to').recipient.length, 2)
+            assert.equal(conn().transaction.rcpt_count.tempfail, 1)
+            assert.equal(conn().rcpt_count.tempfail, 1)
         })
 
         it('does not count a refused recipient', () => {

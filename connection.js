@@ -1366,16 +1366,16 @@ class Connection {
         const max = Number.isInteger(configured) && configured >= 0 ? configured : 5
         if (group.queued > max) return this.rcpt_expand_refused(451, `expands to more than ${max} targets`)
 
-        const max_retained = max_rcpts()
-        if (max_retained && rcpt_to.length + group.pending.length + next.length > max_retained) {
-            return this.rcpt_expand_refused(452, `expands past ${max_retained} recipients`, '4.5.3 Too many recipients')
-        }
-
         group.pending.unshift(...next)
         this.rcpt_next_target()
     }
     rcpt_next_target() {
         const group = this.rcpt_group
+        // a queued target can expand or duplicate another, so only a retained one counts
+        const max = max_rcpts()
+        if (max && this.transaction.rcpt_to.length > max) {
+            return this.rcpt_expand_refused(452, `expands past ${max} recipients`, '4.5.3 Too many recipients')
+        }
         const item = group.pending.shift()
         if (item) {
             group.current = item
@@ -1708,6 +1708,8 @@ class Connection {
 
         const max = max_rcpts()
         if (max && this.transaction.rcpt_to.length >= max) {
+            this.transaction.rcpt_count.tempfail++
+            this.rcpt_count.tempfail++
             return this.respond(452, '4.5.3 Too many recipients')
         }
 
