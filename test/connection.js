@@ -7,7 +7,7 @@ import { Duplex } from 'node:stream'
 import * as constants from '@haraka/constants'
 import DSN from '@haraka/dsn'
 import { Address } from '@haraka/email-address'
-import { Header } from 'haraka-email-message'
+import { Header } from '@haraka/email-message'
 
 import connection from '../connection.js'
 import Server from '../server.js'
@@ -1074,6 +1074,28 @@ describe('connection', () => {
             } finally {
                 plugins.run_hooks = originalRunHooks
             }
+        })
+
+        it('rcpt_respond cont logs DENY and replies 550', () => {
+            const rcpt = new Address('<to@example.com>')
+            const notices = []
+            const codes = []
+
+            t.connection.transaction = {
+                rcpt_to: [rcpt],
+                mail_from: new Address('<from@example.com>'),
+                results: { push() {} },
+            }
+            t.connection.lognotice = (msg, data) => notices.push(data)
+            t.connection.rcpt_incr = () => {}
+            t.connection.respond = (code, _msg, cb) => {
+                codes.push(code)
+                if (cb) cb()
+            }
+
+            t.connection.rcpt_respond(constants.cont, '')
+            assert.equal(codes[0], 550)
+            assert.equal(notices[0].code, 'DENY')
         })
 
         it('rcpt_respond ok runs rcpt_ok hook', () => {

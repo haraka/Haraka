@@ -5,9 +5,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - doc(connection.ini): a long command line gets 421
+- fix: domains.mjs imports @haraka/config #3739
+- test: shipped code imports only its dependencies #3739
+- BREAKING(dep): @haraka/email-message 2 #3738
+- BREAKING: message_stream API is promise-based #3738
+- doc(Transaction): get_data() and for await #3738
 - fix(rc.d): status checks the pidfile's process #3735
 - fix(rc.d): stop waits for haraka to exit #3735
 - dep: allow haraka-plugin-syslog's install script #3735
+- fix: log an unclaimed recipient as DENY, not OK
 - fix: a hook registered late runs in priority order #3734
 - dep: plugins converted to ESM, @haraka/tld 2.1 #3733
 - fix(outbound): TLS NO-GO marks a host only when the TLS handshake fails #3732

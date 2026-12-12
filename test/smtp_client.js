@@ -7,7 +7,7 @@ import path from 'node:path'
 import { Address } from '@haraka/email-address'
 import * as fixtures from '@haraka/test-fixtures'
 import * as net_utils from '@haraka/net-utils'
-import message from 'haraka-email-message'
+import * as message from '@haraka/email-message'
 
 import smtp_client_module from '../smtp_client.js'
 import logger from '../logger.js'

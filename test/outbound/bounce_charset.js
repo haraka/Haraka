@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
 
 import { Address } from '@haraka/email-address'
 import config from '@haraka/config'
-import { Header } from 'haraka-email-message'
+import { Header } from '@haraka/email-message'
 import libqp from 'libqp'
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue.

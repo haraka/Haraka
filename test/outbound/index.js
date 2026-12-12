@@ -208,7 +208,7 @@ describe('outbound', () => {
                 txn.message_stream.add_line(Buffer.from('To: to@example.com\r\n'))
                 txn.message_stream.add_line(Buffer.from('\r\n'))
                 txn.message_stream.add_line(Buffer.from('body\r\n'))
-                await new Promise((r) => txn.message_stream.add_line_end(r))
+                await txn.message_stream.add_line_end()
 
                 // Start a pipe on the message_stream and fire a synchronous callback
                 // before it drains — this models what dkim_verify does.
@@ -269,7 +269,7 @@ describe('outbound', () => {
                 txn.message_stream.add_line(Buffer.from('Subject: t\r\n'))
                 txn.message_stream.add_line(Buffer.from('\r\n'))
                 txn.message_stream.add_line(Buffer.from('body\r\n'))
-                await new Promise((r) => txn.message_stream.add_line_end(r))
+                await txn.message_stream.add_line_end()
 
                 // capture the grouping instead of writing a queue file, so nothing
                 // attempts delivery to 'constructor' after the test ends
