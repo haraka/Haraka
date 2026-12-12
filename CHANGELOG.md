@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: record a codeless rDNS error as DNSERROR
 - fix: outbound queue failure answers 451
 - fix(qmail-queue): decline when spawn fails
 - fix(auth_vpopmaild): 454 when vpopmaild is down
