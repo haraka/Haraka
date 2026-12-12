@@ -1024,6 +1024,12 @@ test('tls_socket', async (t) => {
             assert.deepEqual(errors, ['Generating dhparams failed: openssl exited with 3'])
         })
 
+        await t.test('logs openssl killed by a signal', async () => {
+            fakeOpenssl('kill -TERM $$')
+            assert.equal(await tls_socket.ensureDhparams(), true)
+            assert.deepEqual(errors, ['Generating dhparams failed: openssl killed by SIGTERM'])
+        })
+
         await t.test('logs openssl that cannot be run', async () => {
             process.env.PATH = path.join(binDir, 'missing')
             assert.equal(await tls_socket.ensureDhparams(), true)

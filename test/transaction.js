@@ -575,6 +575,13 @@ describe('transaction', () => {
             t.transaction.message_stream.add_line_end = () => Promise.reject(new Error('ENOSPC'))
             await assert.rejects(t.transaction.end_data(), /ENOSPC/)
         })
+
+        it('refuses a callback', async () => {
+            await assert.rejects(
+                t.transaction.end_data(() => {}),
+                TypeError,
+            )
+        })
     })
 
     describe('discard_data', () => {

@@ -812,6 +812,8 @@ class Connection {
         this.resume()
     }
     async init_transaction() {
+        // a callback would never be called, so fail loudly for callback-style callers
+        if (arguments.length) throw new TypeError('init_transaction() takes no callback; await it')
         await new Promise((resolve) => this.reset_transaction(resolve))
         this.transaction = trans.createTransaction(this.tran_uuid(), cfg)
         this.transaction.message_stream.on('error', (err) => {
@@ -1283,7 +1285,7 @@ class Connection {
         const rcpt = this.rcpt_requested()
         const dmsg = `recipient ${rcpt.format()}`
         if (!rcpt_replies.has(retval)) {
-            // no plugin accepted the recipient, so the log and the results record the refusal the client gets
+            // the client gets a 550, so the log and results say DENY
             if (retval !== constants.cont) this.logalert('No plugin determined if relaying was allowed')
             retval = constants.deny
             reply = `I cannot deliver mail for ${rcpt.format()}`
@@ -1957,7 +1959,10 @@ class Connection {
             },
             (err) => {
                 // the message stream's 'error' listener has answered a failed spool write
-                if (!this.transaction || this.state >= states.DISCONNECTING) return
+                if (!this.transaction || this.state >= states.DISCONNECTING) {
+                    this.logdebug(`end_data failed: ${err.message}`)
+                    return
+                }
                 this.internal_error('end_data', err)
             },
         )

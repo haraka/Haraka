@@ -15,8 +15,10 @@ client_pool.name = 'outbound'
  * @returns {Promise<import('node:net').Socket>} a connected socket; rejects with the
  *   reason the connection failed or timed out
  */
-client_pool.get_client = (mx) =>
-    new Promise((resolve, reject) => {
+client_pool.get_client = (mx, ...rest) => {
+    // a callback would never be called, so fail loudly for callback-style callers
+    if (rest.length) throw new TypeError('get_client() takes no callback; await it')
+    return new Promise((resolve, reject) => {
         const socketArgs = mx.path ? { path: mx.path } : { port: mx.port, host: mx.exchange, localAddress: mx.bind }
 
         const socket = tls_socket.connect(socketArgs)
@@ -54,6 +56,7 @@ client_pool.get_client = (mx) =>
             reject(new Error(`connection timed out to ${socket.name}`))
         })
     })
+}
 
 client_pool.release_client = (socket) => {
     logger.debug(client_pool, `release_client: ${socket.name}`)

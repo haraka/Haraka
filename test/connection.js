@@ -1374,6 +1374,13 @@ describe('connection', () => {
             assert.equal(disconnected, true)
         })
 
+        it('init_transaction refuses a callback', async () => {
+            await assert.rejects(
+                t.connection.init_transaction(() => {}),
+                TypeError,
+            )
+        })
+
         it('cmd_mail answers 421 when the transaction cannot start', async () => {
             const responses = []
             let disconnected = false
@@ -1884,11 +1891,14 @@ describe('connection', () => {
                     t.connection.respond(421, 'Internal Server Error', () => t.connection.disconnect())
                     return Promise.reject(new Error('ENOSPC'))
                 }
+                const logged = []
+                t.connection.logdebug = (msg) => logged.push(msg)
                 t.connection.data_done()
                 await new Promise(setImmediate)
                 assert.deepEqual(replies, [421])
                 assert.deepEqual(unhandled, [])
                 assert.equal(t.connection.transaction.data_post_start, undefined)
+                assert.deepEqual(logged, ['end_data failed: ENOSPC'])
             })
 
             it('any other failure answers 421 and disconnects', async () => {

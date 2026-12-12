@@ -360,7 +360,9 @@ outbound.process_delivery = function (ok_paths, todo, hmails) {
 }
 
 /** @returns {Promise<void>} resolves when ws is ready for the message body */
-outbound.build_todo = (todo, ws) => {
+outbound.build_todo = (todo, ws, ...rest) => {
+    // a callback would never be called, so fail loudly for callback-style callers
+    if (rest.length) throw new TypeError('build_todo() takes no callback; await it')
     const todo_str = `\n${JSON.stringify(todo, exclude_from_json, '\t')}\n`
     const todo_len = Buffer.byteLength(todo_str)
 

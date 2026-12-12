@@ -170,6 +170,8 @@ class Transaction {
     }
 
     async end_data() {
+        // a callback would never be called, so fail loudly for callback-style callers
+        if (arguments.length) throw new TypeError('end_data() takes no callback; await it')
         if (!this.found_hb_sep && this.header_lines.length) {
             // Headers not parsed yet - must be a busted email
             // Strategy: Find the first line that doesn't look like a header.

@@ -734,22 +734,28 @@ class HMailItem extends events.EventEmitter {
             // TLS is configured and available
 
             // Check Redis and skip for hosts that failed past TLS upgrade
-            return obtls.check_tls_nogo(host).then((when) => {
-                if (when) {
-                    self.loginfo(`TLS disabled for ${host} because it was marked as non-TLS on ${when}`)
-                    tls_nogo_since = when
-                    return auth_and_mail_phase()
-                }
+            return obtls
+                .check_tls_nogo(host)
+                .then((when) => {
+                    if (when) {
+                        self.loginfo(`TLS disabled for ${host} because it was marked as non-TLS on ${when}`)
+                        tls_nogo_since = when
+                        return auth_and_mail_phase()
+                    }
 
-                self.logdebug(`Trying TLS for domain: ${self.todo.domain}, host: ${host}`)
-                socket.once('secure', () => {
-                    // Set this flag so we don't try STARTTLS again if it
-                    // is incorrectly offered at EHLO once we are secured.
-                    secured = true
-                    send_command(mx.using_lmtp ? 'LHLO' : 'EHLO', mx.bind_helo)
+                    self.logdebug(`Trying TLS for domain: ${self.todo.domain}, host: ${host}`)
+                    socket.once('secure', () => {
+                        // Set this flag so we don't try STARTTLS again if it
+                        // is incorrectly offered at EHLO once we are secured.
+                        secured = true
+                        send_command(mx.using_lmtp ? 'LHLO' : 'EHLO', mx.bind_helo)
+                    })
+                    send_command('STARTTLS')
                 })
-                send_command('STARTTLS')
-            })
+                .catch((err) => {
+                    self.logerror(`TLS setup failed: ${err.message}`)
+                    self.try_deliver()
+                })
         }
 
         let fp_called = false
@@ -779,36 +785,52 @@ class HMailItem extends events.EventEmitter {
             finish_processing_mail(ok_recips.length > 0)
         }
 
+        /** @returns {Promise<{ err: Error, recipients: object[] } | null>} the failure, when the requeue fails */
+        function requeue(recipients, reason, hand_off) {
+            self.refcount++
+            return self.split_to_new_recipients(recipients, reason).then(
+                (hmail) => {
+                    self.discard()
+                    hand_off(hmail)
+                    return null
+                },
+                (err) => ({ err, recipients }),
+            )
+        }
+
         function finish_processing_mail(success) {
             if (fp_called) {
                 return self.logerror(`finish_processing_mail called multiple times! Stack: ${new Error().stack}`)
             }
             fp_called = true
+            const requeues = []
             if (fail_recips.length) {
-                self.refcount++
-                self.split_to_new_recipients(fail_recips, 'Some recipients temporarily failed').then(
-                    (hmail) => {
-                        self.discard()
+                requeues.push(
+                    requeue(fail_recips, 'Some recipients temporarily failed', (hmail) =>
                         hmail.temp_fail(`Some recipients temp failed: ${fail_recips.join(', ')}`, {
                             fail_recips,
                             mx,
-                        })
-                    },
-                    (err) => self.split_failed(err),
+                        }),
+                    ),
                 )
             }
             if (bounce_recips.length) {
-                self.refcount++
-                self.split_to_new_recipients(bounce_recips, 'Some recipients rejected').then(
-                    (hmail) => {
-                        self.discard()
+                requeues.push(
+                    requeue(bounce_recips, 'Some recipients rejected', (hmail) =>
                         hmail.bounce(`Some recipients failed: ${bounce_recips.join(', ')}`, {
                             bounce_recips,
                             mx,
-                        })
-                    },
-                    (err) => self.split_failed(err),
+                        }),
+                    ),
                 )
+            }
+            if (requeues.length) {
+                Promise.all(requeues)
+                    .then((results) => {
+                        const failures = results.filter(Boolean)
+                        if (failures.length) self.split_failed(failures)
+                    })
+                    .catch((err) => self.logerror(`Handing off the requeued recipients failed: ${err.message}`))
             }
             processing_mail = false
             if (success) {
@@ -1597,8 +1619,6 @@ class HMailItem extends events.EventEmitter {
     }
 
     /**
-     * Queues a copy of this message for recipients, so they can be retried or
-     * bounced on their own.
      * @returns {Promise<HMailItem>} the new queue item; this one when it already has
      *   only these recipients
      */
@@ -1633,7 +1653,13 @@ class HMailItem extends events.EventEmitter {
                 .catch(reject)
         })
 
-        await written
+        try {
+            await written
+        } catch (err) {
+            ws.destroy()
+            await fs.rm(tmp_path, { force: true })
+            throw err
+        }
         await ws.close()
         const dest_path = path.join(queuelib.queue_dir, fname)
         await fs.rename(tmp_path, dest_path)
@@ -1642,15 +1668,18 @@ class HMailItem extends events.EventEmitter {
         return split_mail
     }
 
-    split_failed(err) {
-        this.logerror(`Error splitting to new recipients: ${err.message ?? err}`)
+    /** @param {{ err: Error, recipients: object[] }[]} failures */
+    split_failed(failures) {
+        const reason = `Error splitting to new recipients: ${failures.map(({ err }) => err.message ?? err).join('; ')}`
+        this.logerror(reason)
+        // each failed requeue holds a reference and the one bounce releases one
+        for (let i = 1; i < failures.length; i++) this.discard()
+        // the bounce reports only the recipients that could not be requeued
+        this.todo.rcpt_to = failures.flatMap(({ recipients }) => recipients)
         for (const rcpt of this.todo.rcpt_to) {
-            this.extend_rcpt_with_dsn(
-                rcpt,
-                DSN.sys_unspecified(`Error splitting to new recipients: ${err.message ?? err}`),
-            )
+            this.extend_rcpt_with_dsn(rcpt, DSN.sys_unspecified(reason))
         }
-        this.bounce(`Error splitting to new recipients: ${err.message ?? err}`)
+        this.bounce(reason)
     }
 }
 

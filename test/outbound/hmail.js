@@ -774,6 +774,20 @@ describe('outbound/hmail', () => {
             })
         }
 
+        it('opportunistic: tries the next MX when the TLS NO-GO check fails', async () => {
+            const orig = hmail.obtls.check_tls_nogo
+            hmail.obtls.check_tls_nogo = async () => {
+                throw new Error('boom')
+            }
+            try {
+                await converse({}, ['220 hi', '250-relay', '250 STARTTLS'])
+            } finally {
+                hmail.obtls.check_tls_nogo = orig
+            }
+            assert.ok(!writes.includes('STARTTLS\r\n'))
+            assert.equal(next_mx, 1)
+        })
+
         it('opportunistic: a TLS handshake error marks the host non-TLS', async () => {
             const orig_mark = hmail.obtls.mark_tls_nogo
             let marked = null
@@ -1144,6 +1158,19 @@ describe('outbound/hmail', () => {
             })
         })
 
+        it('hands both failed requeues to one split_failed', async () => {
+            const failures = []
+            hmail.split_to_new_recipients = () => Promise.reject(new Error('disk full'))
+            hmail.split_failed = (f) => failures.push(f)
+            await deliver(3, ['250 ok', '450 later', '550 no'])
+            await new Promise(setImmediate)
+            assert.equal(failures.length, 1)
+            assert.deepEqual(
+                failures[0].map(({ recipients }) => recipients.map(String)),
+                [['<r1@example.com>'], ['<r2@example.com>']],
+            )
+        })
+
         it('splits delivered, deferred, and bounced recipients', async () => {
             assert.deepEqual(await deliver(3, ['250 ok', '452 mailbox full', '550 no such user']), {
                 delivered: ['<r0@example.com>'],
@@ -1358,15 +1385,13 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.equal(h.refcount, refcount + 1)
         })
 
-        it('rejects when the message cannot be read', async () => {
-            const before = new Set(fs.readdirSync(queuelib.queue_dir))
+        it('rejects, and removes its temp file, when the message cannot be read', async () => {
+            const before = fs.readdirSync(queuelib.queue_dir)
             h.data_stream = () => {
                 throw new Error('queue file gone')
             }
             await assert.rejects(h.split_to_new_recipients([first], 'test'), /queue file gone/)
-            for (const f of fs.readdirSync(queuelib.queue_dir)) {
-                if (!before.has(f)) created.push(path.join(queuelib.queue_dir, f))
-            }
+            assert.deepEqual(fs.readdirSync(queuelib.queue_dir), before)
         })
 
         it('rejects when the queue file cannot be written', async () => {
@@ -1379,13 +1404,23 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             }
         })
 
-        it('split_failed bounces every recipient', () => {
-            let bounced
-            h.bounce = (msg) => (bounced = msg)
+        it('split_failed bounces once, for only the recipients it could not requeue', () => {
+            const second = h.todo.rcpt_to[1]
+            const third = new Address('<third@example.com>')
+            h.todo.rcpt_to.push(third)
+            h.refcount = 3
+            const bounced = []
+            h.bounce = (msg) => bounced.push(msg)
             h.logerror = () => {}
-            h.split_failed(new Error('disk full'))
-            assert.equal(bounced, 'Error splitting to new recipients: disk full')
+            h.split_failed([
+                { err: new Error('disk full'), recipients: [second] },
+                { err: new Error('disk full'), recipients: [third] },
+            ])
+            assert.deepEqual(bounced, ['Error splitting to new recipients: disk full; disk full'])
+            assert.deepEqual(h.todo.rcpt_to, [second, third])
             for (const rcpt of h.todo.rcpt_to) assert.match(rcpt.dsn_msg, /disk full/)
+            assert.equal(first.dsn_msg, undefined)
+            assert.equal(h.refcount, 2)
         })
     })
 

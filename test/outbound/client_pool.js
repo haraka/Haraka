@@ -55,6 +55,10 @@ describe('outbound/client_pool', () => {
             tls_socket.connect = orig_connect
         })
 
+        it('refuses a callback', () => {
+            assert.throws(() => client_pool.get_client({ exchange: '192.0.2.1', port: 25 }, () => {}), TypeError)
+        })
+
         it('rejects on a connect timeout', async () => {
             const pending = client_pool.get_client({ exchange: '192.0.2.1', port: 25 })
             socket.emit('timeout')

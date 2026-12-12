@@ -439,9 +439,12 @@ tls_socket.load_default_opts = () => {
         tls_socket.tls_valid = true
 
         // now that all opts are applied, generate TLS context
-        tls_socket.ensureDhparams().then((ready) => {
-            if (ready) ctxByHost['*'] = createSecureContext(cfg)
-        })
+        tls_socket
+            .ensureDhparams()
+            .then((ready) => {
+                if (ready) ctxByHost['*'] = createSecureContext(cfg)
+            })
+            .catch((err) => log.error(`Loading the default TLS context failed: ${err.message}`))
     }
 }
 
@@ -573,7 +576,6 @@ function pipe(cleartext, socket) {
 }
 
 /**
- * Generates a dhparams file when none is configured.
  * @returns {Promise<boolean>} false on a worker, which leaves generating it to the
  *   master and gets no default TLS context until then
  */
@@ -599,8 +601,11 @@ tls_socket.ensureDhparams = async () => {
 
     // 'error' alone fires when openssl can't be run, e.g. it isn't installed
     const failure = await new Promise((resolve) => {
-        o.once('error', (err) => resolve(err.message))
-        o.once('close', (code) => resolve(code === 0 ? null : `openssl exited with ${code}`))
+        o.on('error', (err) => resolve(err.message))
+        o.once('close', (code, signal) => {
+            if (signal) resolve(`openssl killed by ${signal}`)
+            else resolve(code === 0 ? null : `openssl exited with ${code}`)
+        })
     })
     if (failure) {
         // the context still loads, without dhparams

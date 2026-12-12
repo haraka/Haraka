@@ -5,8 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - doc(connection.ini): a long command line gets 421
-- change: core internals return promises #3741
+- BREAKING: core internals return promises #3741
 - fix(outbound): a failed requeue bounces once #3741
+- fix(outbound): no bounce for delivered rcpts #3741
 - fix(tls): log a failed dhparams generation #3741
 - fix: rcpt results and log match the 550 refusal #3741
 - dep(dev): @haraka/test-fixtures 3 #3740
