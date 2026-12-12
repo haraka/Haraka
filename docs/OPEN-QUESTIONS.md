@@ -5,6 +5,19 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 "Matt" is the v4 owner; "Matt Simerson" maintains the haraka org on GitHub and npm.
 
+## Open
+
+### v3's bundled npm plugins after an upgrade
+
+Haraka v3 installs `haraka-plugin-access`, `helo.checks`, `dns-list`, `relay`, `karma` and the rest of its
+`optionalDependencies`; v4's `haraka` depends on none of them. Replacing a global v3 with `npm i -g haraka@4` removes
+them, and v4 stops at boot with `plugin access not found in <dir>/plugins or node_modules`. The v3 upgrade test
+installs v3 as a dependency of its install, which keeps them.
+
+- Options: `haraka` lists the same `optionalDependencies`; v3-to-v4.md tells users to
+  `npm i haraka-plugin-<name>` in the install first; the not-found error names the package to install.
+- Decides: Matt.
+
 ## Deferred
 
 Parked by Matt; not needed for 4.0.
