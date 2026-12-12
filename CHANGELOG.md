@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: limit recipients per transaction
 - doc(connection.ini): a long command line gets 421
 - dep(dev): @haraka/test-fixtures 3 #3740
 - fix: domains.mjs imports @haraka/config #3739

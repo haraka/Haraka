@@ -1697,6 +1697,11 @@ class Connection {
             return this.respond(...param_error)
         }
 
+        const max_rcpts = Number(cfg.max.rcpts ?? 1000)
+        if (max_rcpts && this.transaction.rcpt_to.length >= max_rcpts) {
+            return this.respond(452, '4.5.3 Too many recipients')
+        }
+
         this.transaction.rcpt_to.push(recip)
         this.rcpt_group = null
         this.rcpt_params = params

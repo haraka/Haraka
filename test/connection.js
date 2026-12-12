@@ -1431,6 +1431,67 @@ describe('connection', () => {
         })
     })
 
+    describe('recipients per transaction (max.rcpts)', () => {
+        let saved
+        let replies
+        const conn = () => t.connection
+        const rcpt = (to) => {
+            conn().cmd_rcpt(`TO:<${to}>`)
+            return replies.at(-1).code
+        }
+        const rcpt_to = () => conn().transaction.rcpt_to.map((r) => r.address)
+
+        beforeEach(() => {
+            setUp()
+            saved = {
+                hooks: plugins.registered_hooks,
+                plugins: plugins.registered_plugins,
+                rcpts: connection.cfg.max.rcpts,
+            }
+            const p = new plugins.Plugin('test_mailbox')
+            p.hook_rcpt = (next, _conn, [r]) => next(r.user === 'gone' ? constants.deny : constants.ok)
+            plugins.registered_plugins = { test_mailbox: p }
+            plugins.registered_hooks = { rcpt: [{ plugin: 'test_mailbox', method: 'hook_rcpt' }] }
+
+            conn().init_transaction()
+            conn().transaction.mail_from = new Address('<from@example.org>')
+            replies = []
+            conn().respond = (code, msg, cb) => {
+                replies.push({ code, msg })
+                if (cb) cb()
+            }
+        })
+        afterEach(() => {
+            plugins.registered_hooks = saved.hooks
+            plugins.registered_plugins = saved.plugins
+            connection.cfg.max.rcpts = saved.rcpts
+        })
+
+        it('answers 452 at the limit and retains nothing', () => {
+            connection.cfg.max.rcpts = 2
+            assert.equal(rcpt('a@example.com'), 250)
+            assert.equal(rcpt('b@example.com'), 250)
+            assert.equal(rcpt('c@example.com'), 452)
+            assert.equal(replies.at(-1).msg, '4.5.3 Too many recipients')
+            assert.deepEqual(rcpt_to(), ['a@example.com', 'b@example.com'])
+            assert.equal(conn().transaction.results.get('rcpt_to').recipient.length, 2)
+        })
+
+        it('does not count a refused recipient', () => {
+            connection.cfg.max.rcpts = 1
+            assert.equal(rcpt('gone@example.com'), 550)
+            assert.equal(rcpt('a@example.com'), 250)
+            assert.equal(rcpt('b@example.com'), 452)
+            assert.deepEqual(rcpt_to(), ['a@example.com'])
+        })
+
+        it('0 disables the limit', () => {
+            connection.cfg.max.rcpts = 0
+            for (const n of [1, 2, 3]) assert.equal(rcpt(`r${n}@example.com`), 250)
+            assert.equal(rcpt_to().length, 3)
+        })
+    })
+
     // SMTP smuggling: wherever Haraka and the next hop disagree on what ends a line,
     // one of them reads a '.' line as end-of-DATA and the bytes after it as commands.
     describe('bare CR, bare LF or NUL inside DATA', () => {
