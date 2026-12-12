@@ -22,6 +22,7 @@ import outbound from './outbound/index.js'
 import Server from './server.js'
 
 const states = constants.connection.state
+const refusals = new Set([constants.deny, constants.denysoft, constants.denydisconnect, constants.denysoftdisconnect])
 const version = utils.getVersion(import.meta.dirname)
 
 const hostname_re = /^(?:[a-z0-9_-]{1,63}\.)*[a-z0-9_-]{1,63}\.?$/i
@@ -1267,7 +1268,10 @@ class Connection {
             })
             return
         }
-        if (this.transaction.rcpt_to.length <= this.rcpt_slot) return this.rcpt_dropped(params[0])
+        const dropped = this.transaction.rcpt_to.length <= this.rcpt_slot
+        // a refusal stands even when the plugin also removed the recipient
+        if (dropped && !refusals.has(retval)) return this.rcpt_dropped(params[0])
+        const hook_rcpt = dropped ? params[0] : this.transaction.rcpt_to.at(-1)
 
         if (targets) return this.rcpt_expand(targets, plugin)
 
@@ -1275,12 +1279,12 @@ class Connection {
         let target
         if (this.rcpt_group) {
             if (retval === constants.ok) return this.rcpt_next_target()
-            target = this.transaction.rcpt_to.at(-1)
+            target = hook_rcpt
             // the reply names the client's recipient, so a target's reply would reveal it
             reply = undefined
         }
 
-        const rcpt = this.rcpt_requested()
+        const rcpt = this.rcpt_group?.rcpt ?? hook_rcpt
         const dmsg = `recipient ${rcpt.format()}`
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
@@ -1422,8 +1426,7 @@ class Connection {
         return this.rcpt_group?.rcpt ?? this.transaction.rcpt_to.at(-1)
     }
     rcpt_unwind() {
-        const rcpt_to = this.transaction.rcpt_to
-        rcpt_to.splice(this.rcpt_group?.start ?? rcpt_to.length - 1)
+        this.transaction.rcpt_to.splice(this.rcpt_group?.start ?? this.rcpt_slot)
     }
     /////////////////////////////////////////////////////////////////////////////
     // HAProxy support

@@ -1315,6 +1315,35 @@ describe('connection', () => {
                 assert.equal(t.connection.transaction.rcpt_count.tempfail, 1)
             })
 
+            for (const [verdict, disconnects] of [
+                ['deny', 0],
+                ['denydisconnect', 1],
+            ]) {
+                it(`${verdict.toUpperCase()} keeps its 550 when the plugin also removes the recipient`, () => {
+                    rcpt_plugin((next, txn) => {
+                        if (txn.rcpt_to.at(-1).user !== 'gone') return next(constants.ok)
+                        txn.rcpt_to.pop()
+                        next(constants[verdict])
+                    })
+                    assert.equal(rcpt('<a@example.com>'), 250)
+                    let code
+                    let disconnected = 0
+                    t.connection.respond = (c, _msg, cb) => {
+                        code = c
+                        cb?.()
+                    }
+                    t.connection.disconnect = () => disconnected++
+                    t.connection.cmd_rcpt('TO:<gone@example.com>')
+                    assert.equal(code, 550)
+                    assert.equal(disconnected, disconnects)
+                    assert.deepEqual(
+                        t.connection.transaction.rcpt_to.map((r) => r.address),
+                        ['a@example.com'],
+                    )
+                    assert.equal(t.connection.transaction.rcpt_count.reject, 1)
+                })
+            }
+
             it('451 when a plugin removes the recipient without replacing it', () => {
                 rcpt_plugin((next, txn) => {
                     txn.rcpt_to.pop()
