@@ -889,7 +889,6 @@ class Connection {
     rdns_response(err, domains) {
         if (err) {
             switch (err.code) {
-                case dns.NXDOMAIN:
                 case dns.NOTFOUND:
                     this.set('remote', 'host', 'NXDOMAIN')
                     break
