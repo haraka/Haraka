@@ -2139,20 +2139,25 @@ class Connection {
                 break
             default:
                 outbound.send_trans_email(this.transaction, (retval2, msg2) => {
-                    if (!msg2) msg2 = this.queue_msg(retval2, msg)
                     switch (retval2) {
                         case constants.ok:
-                            if (!msg2) msg2 = this.queue_msg(retval2, msg2)
-                            plugins.run_hooks('queue_ok', this, msg2)
+                            plugins.run_hooks('queue_ok', this, msg2 || msg)
                             break
                         case constants.deny:
-                            if (!msg2) msg2 = this.queue_msg(retval2, msg2)
-                            this.respond(550, msg2, () => {
+                            this.respond(550, msg2 || this.queue_msg(retval2), () => {
                                 this.msg_count.reject++
                                 this.transaction.msg_status = 'rejected'
                                 this.reset_transaction(() => {
                                     this.resume()
                                 })
+                            })
+                            break
+                        case constants.denysoft:
+                            // msg2 is an internal Error, already logged by outbound
+                            this.respond(451, this.queue_msg(retval2), () => {
+                                this.msg_count.tempfail++
+                                this.transaction.msg_status = 'deferred'
+                                this.reset_transaction(() => this.resume())
                             })
                             break
                         default:

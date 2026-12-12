@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: outbound queue failure answers 451
 - fix(qmail-queue): decline when spawn fails
 - fix(auth_vpopmaild): 454 when vpopmaild is down
 - fix(auth_base): 4xx AUTH isn't a failed login
