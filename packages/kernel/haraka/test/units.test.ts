@@ -664,6 +664,19 @@ describe('legacy header and message_stream views', () => {
     none.pipe(closed)
     assert.equal(closed.writableEnded, true)
   })
+
+  // Haraka 3.5 (haraka/Haraka#3738): a plugin awaits get_data() or reads the stream with for await
+  it('resolves get_data() and iterates the body, also with no body', async () => {
+    const ms = new LegacyMessageStream(() => bodyOf('S: 1\r\n\r\nl1\r\n'))
+    assert.equal((await ms.get_data()).toString(), 'S: 1\r\n\r\nl1\r\n')
+    assert.equal((await ms.get_data({ line_endings: '\n', skip_headers: true })).toString(), 'l1\n')
+    const chunks: Buffer[] = []
+    for await (const chunk of ms) chunks.push(chunk)
+    assert.equal(Buffer.concat(chunks).toString(), 'S: 1\r\n\r\nl1\r\n')
+    const none = new LegacyMessageStream(() => null)
+    assert.equal((await none.get_data()).length, 0)
+    for await (const _ of none) assert.fail('no body yields no chunk')
+  })
 })
 
 describe('metrics, dns, notes, routes, config helpers', () => {

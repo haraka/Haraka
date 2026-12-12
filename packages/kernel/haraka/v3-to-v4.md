@@ -73,7 +73,9 @@ The differential run found three third-party plugins that crash with their defau
 **v3's libraries are their 2.x line.** `connection.results` and `transaction.results` are `@haraka/results` 3, and a
 plain plugin in `plugins/` that requires `haraka-net-utils`, `haraka-utils`, `haraka-config`, `haraka-dsn`,
 `haraka-tld`, `haraka-results`, `haraka-notes`, `haraka-constants`, `haraka-email-message` or `haraka-message-stream`
-without a copy of its own gets the `@haraka/*` module, with v3's callbacks kept. It gets their fixes too:
+without a copy of its own gets the `@haraka/*` module, with v3's callbacks kept. Their promise forms, which Haraka
+3.5 plugins use, work too: `await transaction.message_stream.get_data()` and `for await` over the stream. It gets their
+fixes too:
 `net_utils.ip_in_list` matches an IPv4-mapped address against IPv4 entries and honours `/0`, `parse_proxy_line` takes
 only dotted-quad IPv4 and ports up to 65535, and `get_mx` fails on a temporary A/AAAA lookup error where it answered
 no MX. Still different: `utils.to_object` throws a `TypeError` (was a string), `HostPool#probe_dead_host` returns a
