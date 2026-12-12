@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -285,6 +286,41 @@ describe('status', () => {
         it('unknown command returns results array unchanged', () => {
             const result = t.plugin.merge_worker_responses('POOL UNKNOWN', [{ foo: 1 }, { foo: 2 }])
             assert.equal(result.length, 2)
+        })
+    })
+
+    describe('cluster IPC', () => {
+        const ipc = (msg) => JSON.parse(JSON.stringify(msg))
+        const saved = {}
+
+        beforeEach(() => {
+            _set_up()
+            Object.assign(saved, {
+                cluster: server.cluster,
+                send: process.send,
+                listeners: process.listeners('message'),
+            })
+            const worker = { id: 1, send: (msg) => process.emit('message', ipc(msg)) }
+            server.cluster = Object.assign(new EventEmitter(), { workers: { 1: worker } })
+            process.send = (msg) => server.cluster.emit('message', worker, ipc(msg))
+            t.plugin.hook_init_master(() => {})
+            t.plugin.hook_init_child(() => {})
+        })
+
+        afterEach(() => {
+            server.cluster = saved.cluster
+            process.send = saved.send
+            for (const l of process.listeners('message')) {
+                if (!saved.listeners.includes(l)) process.removeListener('message', l)
+            }
+        })
+
+        it('returns a worker error to the requester', (tc, done) => {
+            t.plugin.call_master('QUEUE DISCARD ../canary.txt', (err, result) => {
+                assert.equal(err?.message, 'invalid queue file')
+                assert.equal(result, undefined)
+                done()
+            })
         })
     })
 })
