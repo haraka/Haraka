@@ -18,11 +18,11 @@ An array of [`Address`][address] objects, one per accepted `RCPT TO`.
 
 ### transaction.header
 
-The parsed message header. See [haraka-email-message → Header](https://github.com/haraka/email-message#header).
+The parsed message header. See [@haraka/email-message → Header](https://github.com/haraka/email-message#header).
 
 ### transaction.body
 
-The parsed message body, available only when `parse_body` is `true`. See [haraka-email-message → Body](https://github.com/haraka/email-message#body).
+The parsed message body, available only when `parse_body` is `true`. See [@haraka/email-message → Body](https://github.com/haraka/email-message#body).
 
 ### transaction.message_stream
 
@@ -40,12 +40,44 @@ transaction.message_stream.pipe(writable, options)
 | `dot_stuffed`  | `true`   | emit SMTP dot-stuffed output |
 | `ending_dot`   | `false`  | terminate with `.\r\n` (SMTP end-of-data) |
 | `end`          | `true`   | call `.end()` on the writable when finished |
-| `buffer_size`  | `65535`  | internal buffer size |
 | `clamd_style`  | `false`  | ClamAV CLAMSCAN-INSTREAM framing |
 
 ```js
 transaction.message_stream.pipe(socket, { ending_dot: true })
 ```
+
+To read the whole message into memory, await `get_data()`. It takes the same `options` as `pipe()` and resolves with a `Buffer`:
+
+```js
+const message = await transaction.message_stream.get_data()
+```
+
+To process the message a chunk at a time, iterate over the stream:
+
+```js
+for await (const chunk of transaction.message_stream) {
+    // chunk is a Buffer
+}
+```
+
+#### Migrating from callbacks
+
+`get_data()` and `add_line_end()` return promises. Passing either one a callback throws a `TypeError`. Earlier Haraka releases (message-stream 2) took a callback instead:
+
+```js
+// before
+transaction.message_stream.get_data((buf) => {
+    publish(buf)
+    next()
+})
+
+// now
+const buf = await transaction.message_stream.get_data()
+publish(buf)
+next()
+```
+
+A plugin that has to run on both is better off reading the stream with `for await`, which works the same on both versions.
 
 ### transaction.data_bytes
 

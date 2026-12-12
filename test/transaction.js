@@ -12,7 +12,7 @@ const t = {}
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const endData = (txn) => new Promise((resolve) => txn.end_data(resolve))
-const getData = (stream) => new Promise((resolve) => stream.get_data(resolve))
+const getData = (stream) => stream.get_data()
 
 // Serialise message_stream to a backend exactly as smtp_client.start_data() does.
 const relayBytes = (txn) =>
@@ -45,7 +45,7 @@ function write_file_data_to_transaction(test_transaction, filename) {
         if (line[0] === '') break
         test_transaction.add_data(line[0])
     } while (line[0] !== '')
-    test_transaction.end_data()
+    return endData(test_transaction)
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -327,7 +327,7 @@ describe('transaction', () => {
             })
 
             const specimen = path.join(import.meta.dirname, 'mail_specimen', 'varied-fold-lengths-preserve-data.txt')
-            write_file_data_to_transaction(t.transaction, specimen)
+            await write_file_data_to_transaction(t.transaction, specimen)
             await Promise.all(pendingStreams)
 
             assert.equal(t.transaction.body.children.length, 6)
@@ -339,10 +339,10 @@ describe('transaction', () => {
             }
         })
 
-        it('base64 root HTML decodes correct byte count', () => {
+        it('base64 root HTML decodes correct byte count', async () => {
             t.transaction.parse_body = true
             const specimen = path.join(import.meta.dirname, 'mail_specimen', 'base64-root-part.txt')
-            write_file_data_to_transaction(t.transaction, specimen)
+            await write_file_data_to_transaction(t.transaction, specimen)
             assert.equal(t.transaction.body.bodytext.length, 425)
         })
     })
@@ -561,6 +561,30 @@ describe('transaction', () => {
             assert.equal(t.transaction.mime_part_count, 1)
             t.transaction.incr_mime_count()
             assert.equal(t.transaction.mime_part_count, 2)
+        })
+    })
+
+    describe('end_data', () => {
+        it('calls back once the message is stored', async () => {
+            addLines(t.transaction, ['Subject: test\r\n', '\r\n', 'body\r\n'])
+            await endData(t.transaction)
+            assert.match((await t.transaction.message_stream.get_data()).toString(), /^Subject: test\r\n\r\nbody\r\n$/)
+        })
+
+        it('a failed spool write neither calls back nor rejects unhandled', async () => {
+            const unhandled = []
+            const onUnhandled = (err) => unhandled.push(err)
+            process.on('unhandledRejection', onUnhandled)
+            try {
+                t.transaction.message_stream.add_line_end = () => Promise.reject(new Error('ENOSPC'))
+                let called = false
+                t.transaction.end_data(() => (called = true))
+                await new Promise((r) => setImmediate(r))
+                assert.equal(called, false)
+                assert.deepEqual(unhandled, [])
+            } finally {
+                process.off('unhandledRejection', onUnhandled)
+            }
         })
     })
 

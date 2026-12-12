@@ -7,7 +7,7 @@ import { Duplex } from 'node:stream'
 import * as constants from '@haraka/constants'
 import DSN from '@haraka/dsn'
 import { Address } from '@haraka/email-address'
-import { Header } from 'haraka-email-message'
+import { Header } from '@haraka/email-message'
 
 import connection from '../connection.js'
 import Server from '../server.js'

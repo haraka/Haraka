@@ -4,7 +4,7 @@ import util from 'node:util'
 
 import Notes from '@haraka/notes'
 import * as utils from '@haraka/utils'
-import message from 'haraka-email-message'
+import * as message from '@haraka/email-message'
 
 const transaction = {}
 
@@ -215,11 +215,13 @@ class Transaction {
             }
         }
 
-        if (this.discard_data) {
-            cb()
-        } else {
-            this.message_stream.add_line_end(cb)
-        }
+        if (this.discard_data) return cb()
+
+        // a failed spool write also emits 'error', which the connection answers with a 421
+        this.message_stream.add_line_end().then(
+            () => cb(),
+            () => {},
+        )
     }
 
     add_header(key, value) {

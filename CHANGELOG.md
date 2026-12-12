@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- BREAKING(dep): @haraka/email-message 2 #3738
+- BREAKING: message_stream API is promise-based #3738
+- doc(Transaction): get_data() and for await #3738
 - fix(rc.d): status checks the pidfile's process #3735
 - fix(rc.d): stop waits for haraka to exit #3735
 - dep: allow haraka-plugin-syslog's install script #3735

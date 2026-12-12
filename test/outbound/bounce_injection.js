@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
-import { Header } from 'haraka-email-message'
+import { Header } from '@haraka/email-message'
 
 // Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
 import outbound from '../../outbound/index.js'
