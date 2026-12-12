@@ -26,7 +26,7 @@ socket layer (`wire`), the v3 plugin runner (`v3`), the queue stores (`queue`, `
   4.0 (`@haraka/imap`) fails the boot with `did you mean imap?`. A line naming `store` or `deliver` without haraka-suite, or a package that is not
   installed, fails the boot: `config/services names store, a haraka-suite service: install haraka-suite and run the
 haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/plugins` (`junk_classify`, `imip`,
-  `rspamd_learn`) that the install does not provide itself, and a suite command (`haraka auth`, `blob`, `store`, `mcp`, `quickstart`): `src/cli.ts` is the MTA
+  `rspamd_learn`) that the install does not provide itself, and a suite command (`haraka auth`, `roles`, `blob`, `store`, `mcp`, `quickstart`): `src/cli.ts` is the MTA
   alone (`src/suite-names.ts` lists the names).
 - Extensions (`HarakaExtension`, `haraka/extension`): a package passes itself to `createServer({ extensions })` and the
   CLI's `main(argv, io, extensions)` to add service factories by `config/services` name, hook-table entries, built-in
@@ -147,7 +147,7 @@ haraka explain <id> [-c <dir>]  every decision and change for a transaction or q
 haraka -l | -o | -p <name> | -t <plugin|all> | --qlist | --qstat | --qunstick [domain]   v3 compatibility
 ```
 
-haraka-suite adds `haraka mcp`, `auth`, `blob`, `store verify` and `quickstart`.
+haraka-suite adds `haraka mcp`, `auth`, `roles ensure`, `blob`, `store verify` and `quickstart`.
 
 A command's stdout carries only what it prints, so JSON output (`--qstat`, `explain`, `-t --json`, `auth`, `mcp`)
 parses: the bins send `console` output of libraries (`@haraka/tld`, `@haraka/email-message` log at import) to stderr.

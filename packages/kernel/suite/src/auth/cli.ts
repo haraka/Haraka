@@ -1,11 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { configDir } from 'haraka/extension'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger, type DomainName, type Logger, type PrincipalId, type TenantId, textSink } from 'haraka/core'
 import { type AuthConfig, authConfigSchema } from './config.ts'
-import type { DirectoryAdmin, DirectoryBackend, PrincipalRole } from 'haraka/sasl'
+import type { AliasInfo, DirectoryAdmin, DirectoryBackend, DomainInfo, PrincipalRole } from 'haraka/sasl'
 import { type CredentialChange, Credentials } from './credentials.ts'
+import type { SqlDb } from './directory/sql-db.ts'
+import { addRoleAliases, ensureRoleAddresses } from './roles.ts'
 import { openDirectory, openKv } from './service.ts'
 import { SessionStore } from './web/sessions.ts'
 import { inWritableDirectory } from './directory/writable.ts'
@@ -22,7 +25,9 @@ export const AUTH_USAGE = `usage: haraka auth -c <dir> <command>
   alias add <address> <target>...
   alias del <address>
   app-password <login> [--label <l>] [--scope <protocol>]...
-  resolve <address>`
+  resolve <address>
+
+postmaster@ and abuse@ of the local domains: haraka roles ensure`
 
 export interface AuthCliIo {
   /** The bin the user ran, named in the usage text; default `haraka`. */
@@ -49,9 +54,46 @@ const defaultIo: AuthCliIo = {
   stdin: readStdin,
 }
 
+/** What `withDirectory` hands a command around the directory it opened. */
+interface OpenedDirectory {
+  readonly cfg: AuthConfig
+  readonly log: Logger
+  /** The config directory (`<install>/config`), or the install directory itself. */
+  readonly dir: string
+  readonly directory: DirectoryBackend
+  readonly db: SqlDb | null
+}
+
 /**
- * Offline directory management for operators without the admin UI: opens the directory auth.ini names (SQLite WAL
- * and Postgres are safe next to a running server) and runs one command. Returns the exit code.
+ * Opens the directory auth.ini names in `config` (SQLite WAL and Postgres are safe next to a running server), runs
+ * `run` on it and closes it. An error is reported and leaves exit code 1.
+ */
+async function withDirectory(
+  config: string,
+  io: AuthCliIo,
+  run: (opened: OpenedDirectory) => Promise<number | void>,
+): Promise<number> {
+  const dir = fs.existsSync(path.join(config, 'config')) ? path.join(config, 'config') : config
+  const log: Logger = createLogger({ sinks: [textSink((l) => io.err(`${l}\n`))], level: 'warn' }, { scope: 'admin' })
+  const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
+  let opened: Awaited<ReturnType<typeof openDirectory>> | undefined
+  try {
+    const cfg = (await loader.load('auth.ini', authConfigSchema)).current().value as AuthConfig
+    const root = path.basename(path.resolve(dir)) === 'config' ? path.dirname(path.resolve(dir)) : dir
+    opened = await openDirectory(cfg, root, log, {})
+    return (await run({ cfg, log, dir, directory: opened.directory, db: opened.db })) ?? 0
+  } catch (err) {
+    io.err(`${(err as Error).message}\n`)
+    return 1
+  } finally {
+    await opened?.close()
+    await loader.close()
+  }
+}
+
+/**
+ * Offline directory management for operators without the admin UI: runs one command on the directory auth.ini names.
+ * Returns the exit code.
  */
 export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaultIo): Promise<number> {
   const usage = AUTH_USAGE.replace(/^usage: haraka/, `usage: ${io.command ?? 'haraka'}`)
@@ -88,16 +130,8 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
     io.err(`${problem}\n${usage}`)
     return 2
   }
-  const dir = fs.existsSync(path.join(values.config, 'config')) ? path.join(values.config, 'config') : values.config
-  const log: Logger = createLogger({ sinks: [textSink((l) => io.err(`${l}\n`))], level: 'warn' }, { scope: 'admin' })
-  const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
-  let opened: Awaited<ReturnType<typeof openDirectory>> | undefined
-  try {
-    const cfg = (await loader.load('auth.ini', authConfigSchema)).current().value as AuthConfig
-    const root = path.basename(path.resolve(dir)) === 'config' ? path.dirname(path.resolve(dir)) : dir
-    opened = await openDirectory(cfg, root, log, {})
-    const directory = opened.directory
-    const store = openKv(cfg, { get: () => undefined as never, find: () => undefined }, opened.db, log, undefined)
+  return withDirectory(values.config, io, async ({ cfg, log, dir, directory, db }) => {
+    const store = openKv(cfg, { get: () => undefined as never, find: () => undefined }, db, log, undefined)
     try {
       const sessions = new SessionStore({ kv: store.kv, idleMs: cfg.web.idle, absoluteMs: cfg.web.absolute })
       const credentials = new Credentials({ sessions, directory, log })
@@ -111,14 +145,69 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
     } finally {
       await store.close()
     }
+  })
+}
+
+const aliasLine = (a: AliasInfo) => `${a.address} -> ${a.targets.join(', ')}\n`
+const noAdminLine = (domain: string) =>
+  `${domain}: no operator or tenant admin to point postmaster@ and abuse@ at; haraka roles ensure adds them once there is one\n`
+
+export const ROLES_USAGE = `usage: haraka roles ensure [-c <dir>]
+
+Adds the role addresses a local domain lacks: postmaster@ (RFC 5321 §4.5.1) and abuse@ (RFC 2142), aliases of the
+domain's first admin (its tenant's first tenant-admin, else the first operator). A domain created by this suite
+already has them; an address that already has a destination is left as it is. A read-only directory (LDAP) is
+skipped.
+Exit 1 when a local domain has no admin to point them at.
+`
+
+const parseRoleArgs = (argv: readonly string[]) =>
+  parseArgs({
+    args: [...argv],
+    allowPositionals: true,
+    options: { config: { type: 'string', short: 'c', default: '.' } },
+  })
+
+/** `haraka roles ensure`; exit 1 when a local domain has no admin to point its role addresses at. */
+export async function runRolesCli(argv: readonly string[], io: AuthCliIo = defaultIo): Promise<number> {
+  const usage = ROLES_USAGE.replace(/^usage: haraka/, `usage: ${io.command ?? 'haraka'}`)
+  if (argv.includes('-h') || argv.includes('--help')) {
+    io.out(usage)
     return 0
-  } catch (err) {
-    io.err(`${(err as Error).message}\n`)
-    return 1
-  } finally {
-    await opened?.close()
-    await loader.close()
   }
+  let args: ReturnType<typeof parseRoleArgs>
+  try {
+    args = parseRoleArgs(argv)
+  } catch (err) {
+    io.err(`${(err as Error).message}\n${usage}`)
+    return 2
+  }
+  const { values, positionals } = args
+  if (positionals.length !== 1 || positionals[0] !== 'ensure') {
+    io.err(
+      `${positionals.length ? `unknown command: roles ${positionals.join(' ')}` : 'roles: missing arguments'}\n${usage}`,
+    )
+    return 2
+  }
+  // a wrong -c must not answer "no local domains" over a directory the command then makes
+  const config = configDir(path.resolve(values.config))
+  if (!fs.existsSync(path.join(config, 'auth.ini'))) {
+    io.err(`no auth.ini in ${config}: not a suite install\n`)
+    return 1
+  }
+  return withDirectory(values.config, io, async ({ directory }) => {
+    const report = await ensureRoleAddresses(directory)
+    if (report === null) return io.out(`${directory.name}: read-only directory, its role addresses are managed there\n`)
+    for (const a of report.created) io.out(aliasLine(a))
+    for (const name of report.noAdmin) io.out(noAdminLine(name))
+    if (report.created.length)
+      io.out(`added ${report.created.length} role address${report.created.length === 1 ? '' : 'es'}\n`)
+    else if (!report.noAdmin.length)
+      io.out(
+        report.domains ? 'nothing to add: every local domain has its postmaster@ and abuse@\n' : 'no local domains\n',
+      )
+    return report.noAdmin.length ? 1 : 0
+  })
 }
 
 type Values = {
@@ -285,13 +374,23 @@ async function command(
     }
     case 'domain add': {
       const aliasOf = v['alias-of']
+      const name = arg as DomainName
+      const existing = await directory.domain(name)
       await writable().upsertDomain({
-        name: arg as DomainName,
+        name,
         tenant,
         kind: aliasOf ? 'alias' : 'local',
         ...(aliasOf ? { aliasOf: aliasOf as DomainName } : {}),
       })
-      return json(await directory.domain(arg as string))
+      const stored = (await directory.domain(name)) as DomainInfo
+      json(stored)
+      // made once, with the domain: whatever an admin later does to them is not undone
+      if (existing === null && stored.kind === 'local') {
+        const { created, noAdmin } = await addRoleAliases(directory, stored)
+        for (const a of created) io.out(aliasLine(a))
+        if (noAdmin) io.out(noAdminLine(stored.name))
+      }
+      return
     }
     case 'domain list':
       for (const d of await writable().listDomains({}))

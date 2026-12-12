@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { type AuthConfig, authConfigSchema, openDirectory } from '#auth'
+import { addRoleAliases, type AuthConfig, authConfigSchema, openDirectory } from '#auth'
 import { autoconfigConfigShape, clientSettings } from '#autoconfig'
 import { schema } from '@haraka/config/schema'
 import { createLogger, type DnsResolver, type DomainName, type PrincipalId } from 'haraka/core'
@@ -335,6 +335,7 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   try {
     const a = dir.directory.admin
     if (!a) throw new Error('quickstart: the directory is read-only')
+    const fresh = (await dir.directory.domain(domain)) === null
     await a.upsertDomain({ name: domain as DomainName, tenant: null, kind: 'local' })
     const existing = await dir.directory.lookup(admin)
     const p =
@@ -351,8 +352,12 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
       }))
     await a.setPassword(p.id, password)
     // RFC 5321 §4.5.1: postmaster must exist; it also receives the DMARC and TLS-RPT reports
-    if (admin !== `postmaster@${domain}`)
-      await a.upsertAlias({ address: `postmaster@${domain}`, targets: [admin], tenant: null })
+    if (fresh)
+      await addRoleAliases(
+        dir.directory,
+        { name: domain as DomainName, tenant: null, kind: 'local' },
+        { target: admin },
+      )
   } finally {
     await dir.close()
   }

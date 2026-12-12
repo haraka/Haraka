@@ -1,7 +1,7 @@
 // haraka names what only haraka-suite provides, so a config or command that needs the suite says so; the suite's
 // extension is typed against these names
 const suitePlugins = ['junk_classify', 'imip', 'rspamd_learn'] as const
-const suiteCommands = ['auth', 'quickstart', 'mcp', 'blob', 'store'] as const
+const suiteCommands = ['auth', 'roles', 'quickstart', 'mcp', 'blob', 'store'] as const
 export type SuitePlugin = (typeof suitePlugins)[number]
 export type SuiteCommand = (typeof suiteCommands)[number]
 export const SUITE_SERVICES: ReadonlySet<string> = new Set([

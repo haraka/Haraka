@@ -4,7 +4,7 @@ For developers: how the v3 code maps to v4 is in [internals-v3-to-v4.md](interna
 
 v4 runs a v3 install directory: `haraka -c /path/to/haraka` reads `config/`, loads `plugins/` and `node_modules/`, and
 delivers the v3 queue directory in place. `npm i haraka@4` installs the mail server only, as v3 did; the mailbox suite
-(the `store`, `deliver`, `lists`, `bulk-events` and `bulk-inject` services, IMAP, POP3, JMAP, DAV, webmail, admin UI, and the commands `haraka auth`, `blob`,
+(the `store`, `deliver`, `lists`, `bulk-events` and `bulk-inject` services, IMAP, POP3, JMAP, DAV, webmail, admin UI, and the commands `haraka auth`, `roles ensure`, `blob`,
 `store verify`, `mcp` and `quickstart`) is `npm i haraka-suite@4`; installed globally, it is the `haraka-suite` command
 (and a global `haraka` beside it runs the suite too). A `config/services` line naming a suite service, or a
 `config/plugins` line naming a suite plugin (`junk_classify`, `imip`, `rspamd_learn`) that `plugins/` or `node_modules/` does not provide, without it stops the boot with
@@ -102,6 +102,14 @@ later (v3: on the next `get()`).
 | `RCPT TO:<Postmaster>`, no domain (RFC 5321 §4.5.1)   | refused unless a plugin accepted it; since haraka/Haraka#3704 accepted as `connection.ini [main] postmaster`, else `postmaster@<me>`                              | accepted as `smtp.ini [main] postmaster`, else postmaster@ the local domain set up first (the directory's earliest, else the first host_list name), else `postmaster@<me>`, unless a rcpt plugin or the directory refuses that address; it counts toward `max_recipients` |                                                                     
 | Replies                                               | no enhanced status codes                                                                            | RFC 3463 codes (`250 2.1.0 …`), after HELO too; the 250 after DATA no longer carries the queue id in parentheses                                                                                             |
 | AUTH                                                  | offered on private networks without TLS (flat_file); 3.5.4 requires TLS too (#3718)                 | every mechanism only after TLS, everywhere; before it `530 5.7.0`. auth.ini `[main] plaintext_without_tls=true` offers and accepts it without, for every auth plugin (native, v3 npm, `haraka-suite/auth`)        |
+
+**Each new local domain gets its role addresses.** v3 created no address with a domain: `postmaster@example.com` was
+one an operator added by hand (the `aliases` plugin), or nothing. With haraka-suite a local domain created by any path
+(quickstart, the admin UI and `PUT /api/v1/directory/domains/:name`, `haraka auth domain add`, auth.ini `[bootstrap]`)
+gets `postmaster@` (RFC 5321 §4.5.1) and `abuse@` (RFC 2142) as aliases of its first admin, a `tenant-admin` of its
+tenant, else the first `operator`. They are made once: an address that already exists (an account's, an alias, a
+catch-all's domain) is never replaced, and one an admin deletes or repoints stays as it is. `haraka roles ensure -c <dir>` adds the missing ones to the domains of
+an existing install; deleting a domain takes its two with it.
 
 **Bounces are RFC 3464 reports.** `config/outbound.bounce_message` is not read. The report gives each recipient
 with the reason, as v3's `Reason:` line did (`<rcpt>: 550 No MX for example.com`), and the same reply in

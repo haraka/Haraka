@@ -13,6 +13,7 @@ import type {
 } from 'haraka/sasl'
 import { DirectoryError } from '../directory/errors.ts'
 import { inWritableDirectory } from '../directory/writable.ts'
+import { addRoleAliases, deleteDomainWithRoleAliases } from '../roles.ts'
 import type { ClientInfo } from './http.ts'
 import { booleanField, HttpError, json, noContent, problem, readBody } from './http.ts'
 import type { CredentialChange, Credentials } from '../credentials.ts'
@@ -307,10 +308,19 @@ export class AdminApi {
             }
         if (domain.catchAll) await this.#managed(ctx.caller, domain.catchAll, ctx.signal)
         await this.#admin.upsertDomain(domain, ctx.signal)
-        return json(await this.#dir.domain(name, ctx.signal))
+        const stored = (await this.#dir.domain(name, ctx.signal)) as DomainInfo
+        // made once, with the domain: whatever an admin later does to them is not undone
+        if (existing === null && stored.kind === 'local') {
+          const { created, noAdmin } = await addRoleAliases(this.#dir, stored, { signal: ctx.signal })
+          const audit = `admin ${ctx.caller.principal.name}: new domain ${stored.name}:`
+          if (created.length)
+            this.#log?.info(`${audit} ${created.map((a) => `${a.address} -> ${a.targets.join(', ')}`).join(', ')}`)
+          if (noAdmin) this.#log?.info(`${audit} no admin to point postmaster@ and abuse@ at (haraka roles ensure)`)
+        }
+        return json(stored)
       }),
       route('DELETE', 'directory/domains/:name', 'operator', async (ctx) => {
-        await this.#admin.deleteDomain(ctx.params.name as DomainName, ctx.signal)
+        await deleteDomainWithRoleAliases(this.#admin, ctx.params.name as DomainName, ctx.signal)
         return noContent()
       }),
       route('GET', 'directory/principals', 'tenant', async ({ caller, query, signal }) => {

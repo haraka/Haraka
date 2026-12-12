@@ -341,9 +341,70 @@ test('bootstrap accounts file: domains, accounts with aliases, roles; ctx.root r
   assert.ok(await svc.directory.domain('extra.test'))
   assert.deepEqual((await svc.directory.lookup('bob'))?.roles, ['tenant-admin'])
   assert.equal((await svc.sasl.verifyPassword('alice@suite.test', 'alice-dev-password', saslCtx())).ok, true)
+  // nobody here is an operator, so the new domains get nobody to point role addresses at
+  assert.deepEqual(await svc.directory.admin?.listAliases({}), [])
   await svc.close()
   const { service } = await import('#auth')
   assert.equal(service, authServiceFactory)
+})
+
+/** The aliases of a directory bootstrapped from `config/auth.ini`-style objects in `dir`; `[address, targets]`. */
+async function bootstrappedAliases(dir: string, bootstrap: object): Promise<string[][]> {
+  const { ctx } = context({ auth: { main: fast, bootstrap } })
+  const svc = await createAuthService({ ...ctx, root: dir })
+  await svc.start()
+  const aliases = (await svc.directory.admin?.listAliases({})) ?? []
+  await svc.close()
+  return aliases.map((a) => [a.address, ...a.targets])
+}
+
+test('bootstrap: a domain it creates gets postmaster@ and abuse@, aliases of the [bootstrap] operator', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'roles-'))
+  fs.mkdirSync(path.join(dir, 'config'))
+  fs.writeFileSync(
+    path.join(dir, 'config', 'accounts.json'),
+    JSON.stringify({
+      domains: ['suite.test', 'other.test'],
+      accounts: [
+        { login: 'alice@suite.test', password: 'alice-dev-password', aliases: ['postmaster@suite.test'] },
+        { login: 'bob', password: 'bob-dev-password', aliases: ['bob@extra.test'] },
+      ],
+    }),
+  )
+  assert.deepEqual(
+    await bootstrappedAliases(dir, {
+      operator: 'root@suite.test',
+      password: 'operator-password',
+      accounts: 'config/accounts.json',
+    }),
+    [
+      ['abuse@extra.test', 'root@suite.test'],
+      ['abuse@other.test', 'root@suite.test'],
+      // postmaster@suite.test is alice's address already: an account's address is never replaced
+      ['abuse@suite.test', 'root@suite.test'],
+      ['postmaster@extra.test', 'root@suite.test'],
+      ['postmaster@other.test', 'root@suite.test'],
+    ],
+  )
+})
+
+test('bootstrap without [bootstrap] operator: the role addresses point at the first operator among the accounts', async () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'roles-op-'))
+  fs.mkdirSync(path.join(dir, 'config'))
+  fs.writeFileSync(
+    path.join(dir, 'config', 'accounts.json'),
+    JSON.stringify({
+      domains: ['suite.test'],
+      accounts: [
+        { login: 'zed@suite.test', password: 'zed-password', roles: ['operator'] },
+        { login: 'amy@suite.test', password: 'amy-password', roles: ['operator'] },
+      ],
+    }),
+  )
+  assert.deepEqual(await bootstrappedAliases(dir, { accounts: 'config/accounts.json' }), [
+    ['abuse@suite.test', 'amy@suite.test'],
+    ['postmaster@suite.test', 'amy@suite.test'],
+  ])
 })
 
 // smtp.ini nodes > 0: every worker starts its auth service on the same empty directory at once

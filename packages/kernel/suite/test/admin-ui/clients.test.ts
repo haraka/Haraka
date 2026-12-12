@@ -261,9 +261,14 @@ describe('directory', () => {
       true,
     )
     await d.putAlias(`sales@${domain}`, [`alice@${domain}`])
+    // the domain came with its role addresses, aliases of the operator: its tenant had no admin when it was created
     assert.deepEqual(
-      (await d.aliases(domain)).map((a) => a.address),
-      [`sales@${domain}`],
+      (await d.aliases(domain)).map((a) => [a.address, a.targets]),
+      [
+        [`abuse@${domain}`, [OPERATOR.username]],
+        [`postmaster@${domain}`, [OPERATOR.username]],
+        [`sales@${domain}`, [`alice@${domain}`]],
+      ],
     )
     const updated = await d.updatePrincipal(alice.id, {
       disabled: true,
@@ -549,6 +554,14 @@ describe('onboarding', () => {
     const domain = `${unique('w')}.test`
     assert.equal(await w.create({ name: domain.toUpperCase() }), true)
     assert.deepEqual([w.state.step, w.state.domain, w.state.keys.length], ['dkim', domain, 0])
+    // the wizard's domain is created through the admin API, so it comes with its role addresses
+    assert.deepEqual(
+      (await s.directory.aliases(domain)).map((a) => [a.address, a.targets]),
+      [
+        [`abuse@${domain}`, [OPERATOR.username]],
+        [`postmaster@${domain}`, [OPERATOR.username]],
+      ],
+    )
     assert.equal(await w.showRecords(), false)
     assert.match(w.state.error ?? '', /DKIM key first/)
     assert.equal(await w.generateKey('ed25519-sha256'), true)

@@ -28,6 +28,7 @@ import { type AuthConfig, authConfigSchema } from './config.ts'
 import { credentialEventsRef, Credentials } from './credentials.ts'
 import type { DirectoryBackend, PrincipalRole, TokenVerifier } from 'haraka/sasl'
 import { DirectoryError } from './directory/errors.ts'
+import { addRoleAliases } from './roles.ts'
 import { createLdapDirectory, type LdapDirectoryOptions } from './directory/ldap.ts'
 import { routedDirectory } from './directory/routed.ts'
 import { sealKey } from './directory/sealed.ts'
@@ -294,7 +295,8 @@ interface SeedFile {
 
 /**
  * First start with an empty directory: creates `[bootstrap] operator` and imports `[bootstrap] accounts` (domains,
- * then accounts with their aliases as extra addresses). A login with an `@` is also the primary address.
+ * then accounts with their aliases as extra addresses). A login with an `@` is also the primary address. Each domain
+ * it creates then gets its role addresses, pointing at the operator.
  */
 const SEED_WAIT_MS = 60_000
 
@@ -312,10 +314,13 @@ async function bootstrap(cfg: AuthConfig, directory: DirectoryBackend, root: str
   for (const u of users)
     for (const a of [u.login, ...(u.aliases ?? [])])
       if (a.includes('@')) domains.add(a.slice(a.lastIndexOf('@') + 1).toLowerCase())
+  const newDomains: DomainName[] = []
   try {
     for (const name of domains) {
-      if (!(await directory.domain(name)))
+      if (!(await directory.domain(name))) {
         await admin.upsertDomain({ name: name as DomainName, tenant: null, kind: 'local' })
+        newDomains.push(name as DomainName)
+      }
     }
     for (const u of users) {
       const p = await admin.upsertPrincipal({
@@ -329,6 +334,14 @@ async function bootstrap(cfg: AuthConfig, directory: DirectoryBackend, root: str
       })
       await admin.setPassword(p.id, u.password)
     }
+    // once the accounts exist: each new domain's role addresses point at the operator
+    const role: string[] = []
+    const target = operator && password ? operator : undefined
+    for (const name of newDomains) {
+      const { created } = await addRoleAliases(directory, { name, tenant: null, kind: 'local' }, { target })
+      for (const a of created) role.push(`${a.address} -> ${a.targets.join(', ')}`)
+    }
+    if (role.length) log.info(`bootstrap: role addresses of the new domains: ${role.join(', ')}`)
   } catch (err) {
     // workers (smtp.ini nodes > 0) and cluster nodes start together: the first to create a principal seeds it all,
     // and the others wait for its last principal, so none answers "no such user" for an account still being seeded

@@ -53,6 +53,7 @@ image (`bundle`).
 ```
 haraka mcp [-c <dir>]           MCP operator tools over stdio (HARAKA_TOKEN, or HARAKA_USER/HARAKA_PASSWORD)
 haraka auth -c <dir> <command>  users, domains, aliases, passwords (a bad command opens nothing)
+haraka roles ensure [-c <dir>]  the postmaster@ and abuse@ a local domain lacks
 haraka blob verify|repair|rebuild <dir>
 haraka store verify [--repair] [account...] [-c <dir>]   also reports accounts without a principal
 haraka store orphans [--delete [--yes]] [-c <dir>]   those accounts; --delete asks, then deletes (holds kept)
@@ -1369,6 +1370,11 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
 - Directory: principals (individual, group, list, shared, resource), domains (local, relay, alias, catch-all),
   aliases, RFC 5233 subaddressing, list command addresses (`team-subscribe@` is list `team@`, see `haraka-suite/lists`), tenants, quotas, roles, app passwords, TOTP secrets (sealed with AES-256-GCM when
   `secret_key` is set), SCRAM keys. SQLite and Postgres share one SQL schema and implementation.
+- Role addresses: a local domain created by any path (quickstart, the admin UI and `PUT /directory/domains/:name`,
+  `haraka auth domain add`, `[bootstrap]`) gets `postmaster@` (RFC 5321 §4.5.1) and `abuse@` (RFC 2142) as aliases of
+  its first admin (a `tenant-admin` of its tenant, else the first `operator`), made once: an address that already has
+  a destination is never replaced, and one an admin deletes or repoints stays as it is. `haraka roles ensure` adds the
+  missing ones to every local domain (LDAP: read-only, skipped); `DELETE /directory/domains/:name` takes them with it.
 - Sharing (docs/reference/sharing.md §2): `directoryPrincipals(directory)` is the `PrincipalResolver` the store's
   `SharingService` reads (ids, accounts, logins, addresses and aliases, `$group`, transitive groups 8 deep, a
   tenant's principals); shared principals (support@) never authenticate, with any mechanism. Admin API
@@ -1412,7 +1418,8 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   `/api/v1/me/oauth/grants` (the user's) and `/api/v1/oauth/grants?principal=` (operators); `DELETE …/<id>` revokes.
 - `directoryBasic(directory, log)`: HTTP Basic through the `Authenticator` for services without `WebAuth`.
 - Creates the ban service (`haraka/ban`) over the chosen KV store.
-- Bootstrap: on first start with an empty directory, creates the `[bootstrap]` operator and imports an accounts file.
+- Bootstrap: on first start with an empty directory, creates the `[bootstrap]` operator and imports an accounts file;
+  each domain it creates gets its role addresses, pointing at the operator.
   Workers (`smtp.ini nodes > 0`) and cluster nodes starting together: the first to create a principal seeds it.
 - Directory CLI. `user del` asks the running server to delete the principal's store data first (the suite's
   `haraka auth`; `DELETE /api/v1/store/principals/:id/data` with the admin token) and stops on a refusal.
@@ -1447,12 +1454,14 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
 - OAuth: `OAuthServer` (`registerResource`, `verifyAccessToken`, `listGrants`, `revokeGrant`), `canonicalResource`,
   `validRedirectUri`; types `OAuthResource`, `OAuthGrant`, `OAuthClient`, `VerifiedToken`.
 - Config: `authConfigShape`, `authConfigSchema`.
-- CLI: `runAuthCli`, `AUTH_USAGE`:
+- Roles: `ROLE_MAILBOXES`, `roleTarget`, `addRoleAliases`, `ensureRoleAddresses`, `deleteDomainWithRoleAliases`.
+- CLI: `runAuthCli`, `AUTH_USAGE`, `runRolesCli`, `ROLES_USAGE`:
 
 ```sh
 node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user add alice@example.com --password-stdin --operator
 node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user role bob@example.com --add operator --remove tenant-admin
 # user passwd|enable|disable|del|sign-out-everywhere|list, domain add|list, alias add|del, app-password, resolve
+# (a new local domain gets its postmaster@ and abuse@; haraka roles ensure adds missing ones)
 # user list: name, kind, status, addresses, then the roles when it has any
 # (passwd, disable, del and sign-out-everywhere end the running server's sessions through the shared KV;
 #  passwd --revoke-app-passwords also revokes every app password)
@@ -1476,7 +1485,7 @@ node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user role bob@example
 
 ### Standards
 
-RFC 4422 (SASL), 4616 (PLAIN), draft-murchison-sasl-login, 5802 and 7677 (SCRAM-SHA-256), 5929 and 9266 (channel
+RFC 4422 (SASL), 4616 (PLAIN), 2142 (`abuse@`), 5321 §4.5.1 (`postmaster`), draft-murchison-sasl-login, 5802 and 7677 (SCRAM-SHA-256), 5929 and 9266 (channel
 binding), 7628 (OAUTHBEARER), Google XOAUTH2, 2195 (CRAM-MD5), 8265 (OpaqueString), 5233 (subaddressing), 4226 and
 6238 (HOTP/TOTP), 6265bis (cookies), 9457 (problem details), 4515 (LDAP filters), W3C WebAuthn (attestation `none`),
 draft-ietf-oauth-v2-1-13, RFC 7636 (PKCE), 8414, 8707, 9207, 7591, 7009, draft-ietf-oauth-client-id-metadata-document-00,
@@ -2147,8 +2156,9 @@ haraka-suite/admin-ui
   publishing with the tenant's own DNS host credentials; read-only DKIM),
   accounts, groups and aliases; every user their own password, app passwords, two-step sign-in and passkeys.
 - Dashboard: readiness checks, traffic from the Prometheus metrics, queue stats.
-- Domains: list, create, delete; an onboarding wizard (domain → DKIM → records with copy buttons and a zone file →
-  live DNS check → done); DKIM rotation; certificates and ACME orders.
+- Domains: list, create (with `postmaster@` and `abuse@`, aliases of its first admin), delete (they go with it);
+  an onboarding wizard (domain → DKIM → records with copy buttons and a zone file → live DNS check → done);
+  DKIM rotation; certificates and ACME orders.
 - DNS publishing (wizard records step and domain page): "Your DNS is hosted at …" with the zone apex; for Route 53
   and Cloudflare, credentials (Route 53 access key or the server's AWS role, with the zone-scoped IAM policy;
   Cloudflare zone-scoped API token), then Preview changes (create / update / unchanged / conflict / by hand, with the
@@ -2269,8 +2279,8 @@ dispatches `haraka quickstart` to it.
   - `config/arc.ini`: `[seal] domain=<domain>`, so mail the install forwards (aliases, groups, Sieve redirects) is
     sealed with ARC as the domain, signed with its DKIM key (no new DNS record).
   - The first operator (`admin@<domain>` by default, password generated and printed once; `--password-file <path>`
-    writes it to a file with mode 0600 instead, for unattended installs whose output ends up in logs) and a
-    postmaster alias in a new SQLite directory.
+    writes it to a file with mode 0600 instead, for unattended installs whose output ends up in logs) and, in a
+    new SQLite directory, the domain's role addresses: `postmaster@` and `abuse@`, aliases of the operator.
   - A DKIM key, a self-signed certificate for the host, the DNS records as a zone file, and a DNS check run
     on the zone's name servers only (no PTR or MTA-STS fetch), so the server's resolver caches no "no record" answer
     before the records are published; skipped when no name server of the zone answers.

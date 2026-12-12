@@ -211,6 +211,27 @@ async function bounceOf(subject: string): Promise<string> {
   }
 }
 
+/** Whether a message with `subject` is in the admin's INBOX (polled: delivery follows the 250). */
+async function inInbox(subject: string): Promise<boolean> {
+  const imap = await tlsClient(port('imaps'))
+  try {
+    await imap.until(/^\* OK.*\r\n/m)
+    imap.send('a LOGIN admin@example.test admin-password-1')
+    assert.match(await imap.until(/^a (OK|NO|BAD).*\r\n/m), /^a OK/m)
+    imap.send('x SELECT INBOX')
+    await imap.until(/^x (OK|NO|BAD).*\r\n/m)
+    for (let i = 0; i < 100; i++) {
+      imap.send(`s${i} SEARCH SUBJECT "${subject}"`)
+      const r = await imap.until(new RegExp(`^s${i} (OK|NO|BAD).*\\r\\n`, 'm'))
+      if (/^\* SEARCH \d/m.test(r)) return true
+      await new Promise((res) => setTimeout(res, 100))
+    }
+    return false
+  } finally {
+    imap.close()
+  }
+}
+
 /** The DNS records the onboard API tells the operator to publish for the domain. */
 async function publishedRecords(): Promise<DnsRecord[]> {
   const r = await httpsGet('/api/v1/onboard/domains/example.test/records', { authorization: adminBasic })
@@ -232,6 +253,20 @@ async function dkimResults(message: string, records: readonly DnsRecord[]): Prom
 describe('a user the operator adds for a new domain', () => {
   const ROLES = ['archive', 'drafts', 'inbox', 'junk', 'sent', 'trash']
   const json = { authorization: adminBasic, 'content-type': 'application/json' }
+
+  test('the new domain gets postmaster@ and abuse@, aliases of the admin (RFC 5321 §4.5.1, RFC 2142)', async () => {
+    await addUser('role@harakamail.test')
+    const r = await httpsGet('/api/v1/directory/aliases?domain=harakamail.test', { authorization: adminBasic })
+    assert.deepEqual(
+      (JSON.parse(r.body).items as { address: string; targets: string[] }[]).map((a) => [a.address, a.targets]),
+      [
+        ['abuse@harakamail.test', ['admin@example.test']],
+        ['postmaster@harakamail.test', ['admin@example.test']],
+      ],
+    )
+    for (const rcpt of ['postmaster@harakamail.test', 'abuse@harakamail.test']) await submit(rcpt, 'to a role address')
+    assert.ok(await inInbox('to a role address'), 'the messages reached the admin INBOX')
+  })
 
   /** The operator adds `login` (a new domain's address) over the directory API; the principal's account id. */
   async function addUser(login: string): Promise<string> {
@@ -374,18 +409,14 @@ describe('haraka quickstart', () => {
     await imap.until(/^\* OK.*\r\n/m)
     imap.send('a LOGIN admin@example.test admin-password-1')
     assert.match(await imap.until(/^a (OK|NO|BAD).*\r\n/m), /^a OK/m)
-    imap.send('x SELECT INBOX')
-    await imap.until(/^x (OK|NO|BAD).*\r\n/m)
-    let found = false
-    for (let i = 0; i < 100 && !found; i++) {
-      imap.send(`s${i} SEARCH SUBJECT "quickstart works"`)
-      const r = await imap.until(new RegExp(`^s${i} (OK|NO|BAD).*\\r\\n`, 'm'))
-      found = /^\* SEARCH \d/m.test(r)
-      if (!found) await new Promise((res) => setTimeout(res, 100))
-    }
-    assert.ok(found, 'the message reached INBOX')
     imap.send('z LOGOUT')
     imap.close()
+    assert.ok(await inInbox('quickstart works'), 'the message reached INBOX')
+  })
+
+  test('abuse@ is an alias of the admin too (RFC 2142)', async () => {
+    await submit('abuse@example.test', 'quickstart abuse')
+    assert.ok(await inInbox('quickstart abuse'), 'the message reached INBOX')
   })
 
   test('iOS Mail finds Sent by its special use; the copy it APPENDs after sending is in the JMAP Sent mailbox', async () => {
