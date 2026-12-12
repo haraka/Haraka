@@ -500,6 +500,61 @@ describe('status', () => {
         })
     })
 
+    describe('concurrent cluster requests', () => {
+        const ipc = (msg) => JSON.parse(JSON.stringify(msg))
+        const saved = {}
+        let sent
+
+        beforeEach(() => {
+            _set_up()
+            Object.assign(saved, { cluster: globalThis.server.cluster, send: process.send })
+            globalThis.server.cluster = new EventEmitter()
+            sent = []
+            process.send = (msg) => sent.push(ipc(msg))
+        })
+
+        afterEach(() => {
+            globalThis.server.cluster = saved.cluster
+            process.send = saved.send
+        })
+
+        it('call_master matches each reply to its request', () => {
+            const got = {}
+            t.plugin.call_master('POOL LIST', (err, result) => (got.pool = result))
+            t.plugin.call_master('QUEUE STATS', (err, result) => (got.stats = result))
+            for (const msg of sent.toReversed()) {
+                process.emit('message', { ...msg, event: 'status.result', result: msg.params })
+            }
+            assert.deepEqual(got, { pool: 'POOL LIST', stats: 'QUEUE STATS' })
+        })
+
+        it('call_master times out', (tc) => {
+            tc.mock.timers.enable({ apis: ['setTimeout'] })
+            const listeners = process.listenerCount('message')
+            let error
+            t.plugin.call_master('POOL LIST', (err) => (error = err))
+            tc.mock.timers.tick(2000)
+            assert.equal(error?.message, 'STATUS request timed out')
+            assert.equal(process.listenerCount('message'), listeners)
+        })
+
+        it('call_worker matches each reply to its request', async () => {
+            const worker = { id: 1, send: (msg) => sent.push(ipc(msg)) }
+            const replies = [
+                t.plugin.call_worker(worker, { event: 'status.request', id: 'a', params: 'POOL LIST' }),
+                t.plugin.call_worker(worker, { event: 'status.request', id: 'b', params: 'QUEUE STATS' }),
+            ]
+            for (const msg of sent.toReversed()) {
+                globalThis.server.cluster.emit('message', worker, {
+                    ...msg,
+                    event: 'status.response',
+                    result: msg.params,
+                })
+            }
+            assert.deepEqual(await Promise.all(replies), ['POOL LIST', 'QUEUE STATS'])
+        })
+    })
+
     describe('cluster IPC', () => {
         const ipc = (msg) => JSON.parse(JSON.stringify(msg))
         const saved = {}
