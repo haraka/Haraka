@@ -55,7 +55,7 @@ export function command_action(cmd, cb) {
         case 'QUEUE':
             return this.queue_action(params, cb)
         default:
-            cb('unknown STATUS command')
+            cb(new Error('unknown STATUS command'))
     }
 }
 
@@ -64,7 +64,7 @@ export function pool_action(params, cb) {
         case 'LIST':
             return this.pool_list(cb)
         default:
-            cb('unknown POOL command')
+            cb(new Error('unknown POOL command'))
     }
 }
 
@@ -81,7 +81,7 @@ export function queue_action(params, cb) {
         case 'PUSH':
             return this.queue_push(params.shift(), cb)
         default:
-            cb('unknown QUEUE command')
+            cb(new Error('unknown QUEUE command'))
     }
 }
 
