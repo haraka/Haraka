@@ -157,6 +157,17 @@ describe('bounce message charset', () => {
             assert.equal(outcome, 'discarded')
         })
 
+        it('double bounces once when queueing the bounce throws', async () => {
+            const outcomes = []
+            hmail.double_bounce = (err) => outcomes.push(err)
+            outbound.send_email = () => {
+                throw new Error('boom')
+            }
+            hmail.bounce_respond(constants.cont)
+            await new Promise(setImmediate)
+            assert.deepEqual(outcomes, ['Error queueing the bounce message: Error: boom'])
+        })
+
         it('double bounces when the bounce cannot be queued', async () => {
             outbound.send_email = (from, to, contents, next) => next(constants.deny)
             hmail.bounce_respond(constants.cont)

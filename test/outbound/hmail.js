@@ -786,7 +786,7 @@ describe('outbound/hmail', () => {
             }
             assert.ok(!writes.includes('STARTTLS\r\n'))
             assert.equal(writes.at(-1), 'QUIT\r\n')
-            assert.match(hmail.mx_errors.at(-1), /TLS setup failed: boom/)
+            assert.match(hmail.mx_errors.at(-1), /session setup failed: boom/)
             assert.equal(next_mx, 1)
         })
 
@@ -1171,6 +1171,22 @@ describe('outbound/hmail', () => {
             ])
         })
 
+        it('bounces a failed requeue even when the other hand-off throws', async () => {
+            const bounces = []
+            hmail.split_to_new_recipients = (recips) =>
+                /r1/.test(recips)
+                    ? Promise.resolve({
+                          temp_fail() {
+                              throw new Error('boom')
+                          },
+                      })
+                    : Promise.reject(new Error('disk full'))
+            hmail.bounce = (msg) => bounces.push([msg, hmail.todo.rcpt_to.map(String)])
+            await deliver(3, ['250 ok', '450 later', '550 no'])
+            await new Promise(setImmediate)
+            assert.deepEqual(bounces, [['Error splitting to new recipients: disk full', ['<r2@example.com>']]])
+        })
+
         it('splits delivered, deferred, and bounced recipients', async () => {
             assert.deepEqual(await deliver(3, ['250 ok', '452 mailbox full', '550 no such user']), {
                 delivered: ['<r0@example.com>'],
@@ -1408,7 +1424,7 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.deepEqual(fs.readdirSync(queuelib.queue_dir), before)
         })
 
-        it('rejects when the new queue file cannot be loaded', async () => {
+        it('rejects, leaving the new queue file quarantined, when it cannot be loaded', async () => {
             const before = new Set(fs.readdirSync(queuelib.queue_dir))
             h.data_stream = () => Readable.from([Buffer.from('not a queue file')])
             const orig = outbound.build_todo
@@ -1417,10 +1433,11 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
                 await assert.rejects(h.split_to_new_recipients([first], 'test'), /loading /)
             } finally {
                 outbound.build_todo = orig
-                for (const f of fs.readdirSync(queuelib.queue_dir)) {
-                    if (!before.has(f)) created.push(path.join(queuelib.queue_dir, f))
-                }
             }
+            const added = fs.readdirSync(queuelib.queue_dir).filter((f) => !before.has(f))
+            created.push(...added.map((f) => path.join(queuelib.queue_dir, f)))
+            assert.equal(added.length, 1)
+            assert.match(added[0], /^error\./)
         })
 
         it('rejects when the queue file cannot be written', async () => {

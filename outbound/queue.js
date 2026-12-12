@@ -85,6 +85,8 @@ const load_queue = new Queue(async (file) => {
 })
 
 let in_progress = 0
+let obtls_ready = null
+
 const delivery_queue = (queuelib.delivery_queue = new Queue(async (hmail) => {
     in_progress++
     await new Promise((resolve) => {
@@ -92,10 +94,12 @@ const delivery_queue = (queuelib.delivery_queue = new Queue(async (hmail) => {
             in_progress--
             resolve()
         }
-        if (obtls.cfg) {
+        if (!obtls_ready && obtls.cfg) {
             hmail.send()
         } else {
-            obtls.init().then(
+            // every message waits for the same init, so none checks TLS NO-GO before Redis is up
+            obtls_ready ??= obtls.init().finally(() => (obtls_ready = null))
+            obtls_ready.then(
                 () => hmail.send(),
                 (err) => {
                     logger.error(hmail, `outbound TLS init failed: ${err.message}`)

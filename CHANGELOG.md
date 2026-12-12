@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(outbound): a failed requeue bounces once #3741
 - fix(outbound): no bounce for delivered rcpts #3741
 - fix(tls): log a failed dhparams generation #3741
+- fix(tls): one openssl per dhparams generation #3741
+- fix(outbound): mail waits for TLS NO-GO setup #3741
 - fix: rcpt results and log match the 550 refusal #3741
 - dep(dev): @haraka/test-fixtures 3 #3740
 - fix: domains.mjs imports @haraka/config #3739

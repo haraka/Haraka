@@ -441,13 +441,20 @@ tls_socket.load_default_opts = () => {
         tls_socket.tls_valid = true
 
         // now that all opts are applied, generate TLS context
+        if (certsByHost['*'].dhparam) {
+            ctxByHost['*'] = createSecureContext(cfg)
+            return
+        }
         tls_socket
             .ensureDhparams()
             .then((ready) => {
                 // a later load has replaced or removed the default context
                 if (ready && load === default_ctx_load) ctxByHost['*'] = createSecureContext(cfg)
             })
-            .catch((err) => log.error(`Loading the default TLS context failed: ${err.message}`))
+            .catch((err) => {
+                log.error(`Loading the default TLS context failed: ${err.message}`)
+                if (load === default_ctx_load) tls_socket.tls_valid = false
+            })
     }
 }
 
@@ -582,7 +589,15 @@ function pipe(cleartext, socket) {
  * @returns {Promise<boolean>} false on a worker, which leaves generating it to the
  *   master and gets no default TLS context until then
  */
-tls_socket.ensureDhparams = async () => {
+let dhparams_pending = null
+
+// a reload while openssl runs must not start a second openssl writing the same file
+tls_socket.ensureDhparams = () => {
+    dhparams_pending ??= generate_dhparams().finally(() => (dhparams_pending = null))
+    return dhparams_pending
+}
+
+async function generate_dhparams() {
     if (certsByHost['*'].dhparam) return true
 
     if (cluster.isWorker) return false

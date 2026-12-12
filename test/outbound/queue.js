@@ -383,5 +383,36 @@ describe('outbound/queue', () => {
                 Object.assign(obtls, orig)
             }
         })
+
+        it('holds every message until outbound TLS has loaded', async () => {
+            const orig = { cfg: obtls.cfg, init: obtls.init }
+            let inits = 0
+            let loaded
+            obtls.cfg = undefined
+            obtls.init = () => {
+                inits++
+                obtls.cfg = {}
+                return new Promise((resolve) => (loaded = resolve))
+            }
+            const sent = []
+            const message = (name) => ({
+                send() {
+                    sent.push(name)
+                    this.next_cb()
+                },
+            })
+            try {
+                queue.delivery_queue.push(message('first'))
+                queue.delivery_queue.push(message('second'))
+                await new Promise(setImmediate)
+                assert.deepEqual(sent, [])
+                loaded()
+                await new Promise(setImmediate)
+                assert.deepEqual(sent, ['first', 'second'])
+                assert.equal(inits, 1)
+            } finally {
+                Object.assign(obtls, orig)
+            }
+        })
     })
 })

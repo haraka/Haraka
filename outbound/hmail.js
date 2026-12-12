@@ -752,7 +752,7 @@ class HMailItem extends events.EventEmitter {
                     })
                     send_command('STARTTLS')
                 })
-                .catch((err) => abandon_mx(`TLS setup failed: ${err.message}`))
+                .catch((err) => abandon_mx(`session setup failed: ${err.message}`))
         }
 
         let fp_called = false
@@ -788,7 +788,11 @@ class HMailItem extends events.EventEmitter {
             return self.split_to_new_recipients(recipients, reason).then(
                 (hmail) => {
                     self.discard()
-                    hand_off(hmail)
+                    try {
+                        hand_off(hmail)
+                    } catch (err) {
+                        self.logerror(`Handing off the requeued recipients failed: ${err.message}`)
+                    }
                     return null
                 },
                 (err) => ({ err, recipients }),
@@ -827,7 +831,7 @@ class HMailItem extends events.EventEmitter {
                         const failures = results.filter(Boolean)
                         if (failures.length) self.split_failed(failures)
                     })
-                    .catch((err) => self.logerror(`Handing off the requeued recipients failed: ${err.message}`))
+                    .catch((err) => self.logerror(`Bouncing the unrequeued recipients failed: ${err.message}`))
             }
             processing_mail = false
             if (success) {
@@ -1458,9 +1462,9 @@ class HMailItem extends events.EventEmitter {
 
         const from = new Address('<>')
         const recip = new Address(this.todo.mail_from.user, this.todo.mail_from.host)
-        this.populate_bounce_message(from, recip, err)
-            .then(
-                (data_lines) =>
+        this.populate_bounce_message(from, recip, err).then(
+            (data_lines) => {
+                try {
                     outbound.send_email(
                         from,
                         recip,
@@ -1473,10 +1477,13 @@ class HMailItem extends events.EventEmitter {
                             this.discard()
                         },
                         { origin: this },
-                    ),
-                (err2) => this.double_bounce(`Error populating bounce message: ${err2}`),
-            )
-            .catch((err2) => this.double_bounce(`Error queueing the bounce message: ${err2}`))
+                    )
+                } catch (err2) {
+                    this.double_bounce(`Error queueing the bounce message: ${err2}`)
+                }
+            },
+            (err2) => this.double_bounce(`Error populating bounce message: ${err2}`),
+        )
     }
 
     double_bounce(err) {
