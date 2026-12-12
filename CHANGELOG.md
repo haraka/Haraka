@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - fix(rc.d): status checks the pidfile's process #3735
 - fix(rc.d): stop waits for haraka to exit #3735
 - dep: allow haraka-plugin-syslog's install script #3735
+- fix: log an unclaimed recipient as DENY, not OK
 - fix: a hook registered late runs in priority order #3734
 - dep: plugins converted to ESM, @haraka/tld 2.1 #3733
 - fix(outbound): TLS NO-GO marks a host only when the TLS handshake fails #3732

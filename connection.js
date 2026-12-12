@@ -1276,7 +1276,8 @@ class Connection {
         const dmsg = `recipient ${rcpt.format()}`
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
-                code: constants.translate(retval === constants.cont ? constants.ok : retval),
+                // no plugin accepted the recipient (CONT): it is refused with a 550
+                code: constants.translate(retval === constants.cont ? constants.deny : retval),
                 msg: msg || '',
                 sender: this.transaction.mail_from.address,
                 ...(target && { target: target.address }),
