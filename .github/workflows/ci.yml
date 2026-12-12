@@ -49,6 +49,20 @@ jobs:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage/lcov.info
 
+  upgrade:
+    name: upgrade from the previous release and from v3
+    runs-on: ubuntu-latest
+    # installs from the npm registry, so it stays out of npm run ci
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:upgrade
+
   changeset:
     name: a changeset for each changed package
     # the push that creates the branch has no commit before it

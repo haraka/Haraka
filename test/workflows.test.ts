@@ -25,6 +25,21 @@ test('CI runs on pushes and pull requests to the branch releases are made from',
   assert.deepEqual(ci.on.pull_request?.branches, releaseBranches)
 })
 
+test('the upgrade tests run in a job of their own on Node 24, outside npm run ci and npm test', () => {
+  const job = workflow('ci.yml').jobs.upgrade
+  const steps: Step[] = job.steps
+  assert.equal(steps.find((s) => s.uses?.startsWith('actions/setup-node@'))?.with?.['node-version'], '24')
+  assert.equal(steps.at(-1)?.run, 'npm run test:upgrade')
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'))
+  const upgrade = fs.globSync('test/upgrade/*.upgrade.ts', { cwd: path.join(import.meta.dirname, '..') })
+  assert.ok(upgrade.length > 0)
+  for (const file of upgrade) {
+    assert.ok(!path.matchesGlob(file, 'test/**/*.test.ts'), file)
+  }
+  assert.doesNotMatch(scripts.ci, /test:upgrade/)
+  assert.match(scripts['test:upgrade'], /'test\/upgrade\/\*\.upgrade\.ts'/)
+})
+
 test('every action is pinned by major version', () => {
   for (const name of fs.readdirSync(workflowsDir)) {
     for (const [jobName, job] of Object.entries<{ steps?: Step[] }>(workflow(name).jobs)) {

@@ -16,6 +16,7 @@
   "scripts": {
     "test": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=300000 'packages/*/*/test/**/*.test.ts' 'test/**/*.test.ts'",
     "test:file": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=60000 --test-force-exit",
+    "test:upgrade": "node --import ./tools/coverage/blocking-stdio.ts --test --test-global-setup=./tools/test-setup.ts --test-timeout=180000 'test/upgrade/*.upgrade.ts'",
     "test:coverage": "node tools/coverage/run.ts",
     "test:coverage:lcov": "node tools/coverage/run.ts --lcov coverage/lcov.info",
     "lint": "biome lint .",

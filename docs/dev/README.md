@@ -149,6 +149,15 @@ package.json on disk) and evaluates SPDX expressions (`OR` = either, `AND` = bot
 - `bench/micro/*.bench.ts` (mitata), each file in its own process; `--baseline` fails on a > 10% p50 regression.
 - Gaps: no `taskset` pinning of server vs generator, no `--cpu-prof` rerun on regression, no trend page.
 
+## Upgrade tests, `test/upgrade/`
+
+`npm run test:upgrade` (CI job `upgrade`, Node 24) installs from the npm registry, so it stays out of `npm test` and
+`npm run ci`; its files end in `.upgrade.ts`. Without the registry each suite skips and names the reason.
+
+- `v4.upgrade.ts` — `haraka-suite@next` writes a quickstart install and fills it over SMTP, IMAP, ManageSieve, JMAP and
+  the admin API; this checkout then runs on the same config and data and must keep every message, flag, attachment,
+  queued message, Sieve script, calendar event, contact, app password and list.
+
 ## Conformance (08 §8, 07 §10a), `conformance/`
 
 Reusable runners that take a server command; the spike's store is not ported. A server under test reports readiness
