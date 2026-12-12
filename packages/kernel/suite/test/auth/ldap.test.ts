@@ -212,6 +212,7 @@ describe('resolveAddress and domain', () => {
     assert.deepEqual(await dir.domain('Example.COM.'), { name: 'example.com', tenant: null, kind: 'local' })
     assert.deepEqual(await dir.domain('example.net'), { name: 'example.net', tenant: null, kind: 'local' })
     assert.equal(await dir.domain('example.org'), null)
+    assert.equal(await dir.firstDomain?.(), 'example.com')
   })
 })
 

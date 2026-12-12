@@ -66,6 +66,8 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
       const key = name.toLowerCase().replace(/\.$/, '')
       return forDomain(key).domain(key, signal)
     },
+    // the admin API creates domains in the fallback
+    firstDomain: async (signal) => (await fallback.firstDomain?.(signal)) ?? null,
     async verifyPassword(id, password, signal) {
       return (await owner(id, signal))?.verifyPassword(id, password, signal) ?? { ok: false }
     },

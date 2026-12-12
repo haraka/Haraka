@@ -360,8 +360,9 @@ describe('haraka quickstart', () => {
     assert.match(await smtp.until(/^\d{3} .*\r\n/m), /^235 /m)
     smtp.send('MAIL FROM:<admin@example.test>')
     await smtp.until(/^250 .*\r\n/m)
-    smtp.send('RCPT TO:<postmaster@example.test>')
-    assert.match(await smtp.until(/^\d{3} .*\r\n/m), /^250 /m)
+    // RFC 5321 §4.5.1: <Postmaster> with no domain reaches the domain's postmaster, an alias of the admin
+    smtp.send('RCPT TO:<Postmaster>')
+    assert.match(await smtp.until(/^\d{3} .*\r\n/m), /^250 2\.1\.5 <postmaster@example\.test> /m)
     smtp.send('DATA')
     await smtp.until(/^354 .*\r\n/m)
     smtp.send('From: admin@example.test\r\nTo: postmaster@example.test\r\nSubject: quickstart works\r\n\r\nhello\r\n.')

@@ -24,6 +24,25 @@ exports.check_rcpt = function (next, connection, params) {
   if (rcpt.user === 'denied') return next(DENY, 'not this one')
   if (rcpt.user === 'soft') return next(DENYSOFT)
   if (rcpt.user === 'drop') return next(DENYDISCONNECT, 'dropping you')
+  if (rcpt.user === 'vanish') {
+    connection.transaction.rcpt_to.pop()
+    return next()
+  }
+  if (rcpt.user === 'swap') {
+    connection.transaction.rcpt_to.shift()
+    connection.transaction.rcpt_to.push(rcpt)
+    return next()
+  }
+  if (rcpt.user.startsWith('pop')) {
+    connection.transaction.rcpt_to.pop()
+    if (rcpt.user === 'popdeny') return next(DENY, 'refused anyway')
+    if (rcpt.user === 'popsoft') return next(DENYSOFT, 'later, maybe')
+    return next(DENYDISCONNECT, 'refused, bye')
+  }
+  if (rcpt.user === 'wipe') {
+    connection.transaction.rcpt_to.length = 0
+    return next(OK)
+  }
   if (rcpt.host === 'example.com') return next(OK)
   next()
 }
@@ -201,6 +220,37 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(last.body_text, text.replace(/\r\n/g, '\n'))
     assert.ok((last.size as number) > text.length)
     c.close()
+  })
+
+  it('a rcpt plugin that removes recipients: its refusal, else 451; the accepted ones keep the message (v3 #3704)', async () => {
+    const c = await Client.connect(port)
+    await c.read()
+    await c.send('EHLO client.test')
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.match(await c.send('RCPT TO:<x@example.com>'), /^250 /)
+    assert.match(await c.send('RCPT TO:<y@example.com>'), /^250 /)
+    for (const user of ['vanish', 'swap', 'wipe']) {
+      assert.equal(
+        await c.send(`RCPT TO:<${user}@example.com>`),
+        '451 4.3.0 Requested action aborted: local error in processing',
+      )
+    }
+    assert.equal(await c.send('RCPT TO:<popdeny@example.com>'), '550 5.7.1 refused anyway')
+    assert.equal(await c.send('RCPT TO:<popsoft@example.com>'), '450 4.7.1 later, maybe')
+    assert.equal(await c.send('DATA'), '354 go ahead, make my day')
+    assert.equal(await c.send('Subject: kept\r\n\r\nbody\r\n.'), '250 2.0.0 legacy queued it')
+    const last = (registry.server.notes as Record<string, unknown>).last as Record<string, unknown>
+    // pushed@ comes from the pkgtest plugin at data_post
+    assert.deepEqual(last.to, ['x@example.com', 'y@example.com', 'pushed@example.com'])
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.equal(
+      await c.send('RCPT TO:<vanish@example.com>'),
+      '451 4.3.0 Requested action aborted: local error in processing',
+    )
+    assert.match(await c.send('DATA'), /^503 /)
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <postmaster@example.com> OK')
+    assert.equal(await c.send('RCPT TO:<popdisc@example.com>'), '550 5.7.1 refused, bye')
+    await c.closed
   })
 
   it('a blank plugin message sends the bare code (RFC 5321 §4.2, v3 #3703)', async () => {

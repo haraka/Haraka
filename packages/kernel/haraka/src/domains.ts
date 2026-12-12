@@ -51,12 +51,15 @@ const listSchema: StandardSchemaV1<unknown, readonly string[]> = {
   },
 }
 
-/** config/host_list and host_list_regex with smtp.ini `host_list`, rebuilt when either file reloads. */
+/**
+ * config/host_list and host_list_regex with smtp.ini `host_list`, rebuilt when either file reloads. `first`: the first
+ * name, smtp.ini's before config/host_list's.
+ */
 export async function hostListLookup(
   loader: ConfigLoader,
   iniHosts: readonly string[],
   log: Logger,
-): Promise<(domain: string) => boolean> {
+): Promise<{ listed: (domain: string) => boolean; first: () => string | null }> {
   const hosts = await loader.load('host_list', listSchema, { format: 'list' })
   const regexes = await loader.load('host_list_regex', listSchema, { format: 'list' })
   const build = () =>
@@ -70,5 +73,5 @@ export async function hostListLookup(
   regexes.subscribe(() => {
     table = build()
   })
-  return (domain) => listed(table, domain)
+  return { listed: (domain) => listed(table, domain), first: () => table.names.values().next().value ?? null }
 }

@@ -36,6 +36,12 @@ export const smtpShape = {
     banner: 'string=ESMTP Haraka v4 ready',
     /** v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. */
     host_list: 'list=',
+    /**
+     * Where `RCPT TO:<Postmaster>`, with no domain, goes (RFC 5321 §4.5.1); unset: postmaster@ the local domain set up
+     * first (the directory's earliest, else the first host_list name), else `postmaster@<me>`. Core accepts it unless a
+     * rcpt plugin or the directory refuses it, so the queue must be able to deliver to it.
+     */
+    postmaster: 'string?',
     /** Plugin phase deadline (v3 `plugin_timeout`). */
     plugin_timeout: 'duration=30s',
     /** The protocol bare-LF rule (2026 smuggling defence): reject, or normalise to CRLF. */
@@ -102,6 +108,7 @@ export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> 
         max_message_bytes: conn.max.bytes,
         max_received: conn.headers.max_received,
         max_recipients: conn.max.rcpts,
+        postmaster: conn.main.postmaster,
         banner: v3Banner(conn),
       },
       headers: {
@@ -129,6 +136,8 @@ export const connectionShape = {
     spool_after: 'int=26214400',
     /** Where spool files are made; they are unlinked as soon as they are open. Default: the OS temp directory. */
     spool_dir: 'string?',
+    /** v3; read as smtp.ini `[main] postmaster` when that is unset. */
+    postmaster: 'string?',
   },
   /** Booleans read as v3 read them (`v3True`). */
   headers: {

@@ -84,6 +84,8 @@ export interface DirectoryBackend {
   principalByAccount?(account: AccountId, signal?: Cancellable): Promise<Principal | null>
   resolveAddress(address: string, signal?: Cancellable): Promise<AddressResolution>
   domain(name: string, signal?: Cancellable): Promise<DomainInfo | null>
+  /** The local domain set up first (created first, or configured first); null: none. */
+  firstDomain?(signal?: Cancellable): Promise<DomainName | null>
   verifyPassword(principal: PrincipalId, password: string, signal?: Cancellable): Promise<PasswordCheck>
   /** SCRAM stored key material (RFC 5802 StoredKey/ServerKey/salt/iterations). */
   scramSecrets?(principal: PrincipalId, mechanism: 'SCRAM-SHA-256', signal?: Cancellable): Promise<ScramSecrets | null>

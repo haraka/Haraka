@@ -88,6 +88,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] max_recipients` | `int` (≥ 0) | `1000` | RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC 9422 RCPTMAX); LMTP-in too; 0 no limit. |
 | `[main] banner` | `string` | `ESMTP Haraka v4 ready` | The 220 greeting text after the host name. |
 | `[main] host_list` | `list` | empty | v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. |
+| `[main] postmaster` | `string` | unset | Where `RCPT TO:<Postmaster>`, with no domain, goes (RFC 5321 §4.5.1); unset: postmaster@ the local domain set up first (the directory's earliest, else the first host_list name), else `postmaster@<me>`. Core accepts it unless a rcpt plugin or the directory refuses it, so the queue must be able to deliver to it. |
 | `[main] plugin_timeout` | `duration` | `30s` | Plugin phase deadline (v3 `plugin_timeout`). |
 | `[main] bare_lf` | `reject` \| `normalise` | `reject` | The protocol bare-LF rule (2026 smuggling defence): reject, or normalise to CRLF. |
 | `[main] invalid_helo` | `reject` \| `accept` | `reject` | A HELO/EHLO name that is no host name or address literal (copiers send `printer.123`): 501, or with `accept` the client's address literal stands in, as on ports 587 and 465 (v3 #3724). |
@@ -132,6 +133,7 @@ Keys from [`connectionShape`](../../../packages/kernel/haraka/src/config.ts).
 | --- | --- | --- | --- |
 | `[main] spool_after` | `int` | `26214400` | Body bytes kept in memory; past them the body goes to an encrypted spool file. -1: never (v3 message-stream). |
 | `[main] spool_dir` | `string` | unset | Where spool files are made; they are unlinked as soon as they are open. Default: the OS temp directory. |
+| `[main] postmaster` | `string` | unset | v3; read as smtp.ini `[main] postmaster` when that is unset. |
 | `[headers] add_received` | `string` | unset | v3; read as smtp.ini `[headers] add_received` when that is unset. |
 | `[headers] clean_auth_results` | `string` | unset | v3; read as smtp.ini `[headers] clean_auth_results` when that is unset. |
 | `[headers] max_received` | `int` | unset | v3; read as smtp.ini `[main] max_received` when that is unset. |

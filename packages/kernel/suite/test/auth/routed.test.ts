@@ -35,6 +35,7 @@ test('routes logins, addresses and domains by domain; credentials go to the owni
   assert.equal((await r.resolveAddress('not-an-address')).type, 'unknown')
   assert.equal((await r.domain('corp.example.'))?.name, 'corp.example')
   assert.equal((await r.domain('example.com'))?.name, 'example.com')
+  assert.equal(await r.firstDomain?.(), 'example.com')
   assert.deepEqual(await r.verifyPassword(corp.p.id, 'carol-pw'), { ok: true, credential: 'password' })
   assert.deepEqual(await r.verifyPassword(main.p.id, 'carol-pw'), { ok: false })
   assert.deepEqual(await r.verifyPassword('p-nobody' as PrincipalId, 'x'), { ok: false })
