@@ -21,6 +21,7 @@ tls_socket.config = config // exported for tests
 const certsByHost = new Notes()
 // keyed by the client's SNI servername, so no inherited members
 const ctxByHost = Object.create(null)
+let default_ctx_load = 0
 // @haraka/ocsp is optional: load it only when requestOCSP is on
 const require = createRequire(import.meta.url)
 let ocsp
@@ -434,6 +435,7 @@ tls_socket.load_default_opts = () => {
     }
 
     // a reload without a usable key or cert must not keep serving the old context
+    const load = ++default_ctx_load
     delete ctxByHost['*']
     if (cfg.cert[0] && cfg.key[0]) {
         tls_socket.tls_valid = true
@@ -442,7 +444,8 @@ tls_socket.load_default_opts = () => {
         tls_socket
             .ensureDhparams()
             .then((ready) => {
-                if (ready) ctxByHost['*'] = createSecureContext(cfg)
+                // a later load has replaced or removed the default context
+                if (ready && load === default_ctx_load) ctxByHost['*'] = createSecureContext(cfg)
             })
             .catch((err) => log.error(`Loading the default TLS context failed: ${err.message}`))
     }

@@ -140,10 +140,9 @@ outbound.send_email = function (from, to, contents, next, options = {}) {
         }
     } else {
         // Assume a stream
-        stream_line_reader(contents, transaction, dot_stuffed).then(
-            () => queue_sent_email(transaction, options, next),
-            (err) => next(constants.denysoft, `Error from stream line reader: ${err}`),
-        )
+        stream_line_reader(contents, transaction, dot_stuffed)
+            .then(() => queue_sent_email(transaction, options, next))
+            .catch((err) => next(constants.denysoft, `Error queueing the message: ${err}`))
         return
     }
 

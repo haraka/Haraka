@@ -785,6 +785,8 @@ describe('outbound/hmail', () => {
                 hmail.obtls.check_tls_nogo = orig
             }
             assert.ok(!writes.includes('STARTTLS\r\n'))
+            assert.equal(writes.at(-1), 'QUIT\r\n')
+            assert.match(hmail.mx_errors.at(-1), /TLS setup failed: boom/)
             assert.equal(next_mx, 1)
         })
 
@@ -1158,17 +1160,15 @@ describe('outbound/hmail', () => {
             })
         })
 
-        it('hands both failed requeues to one split_failed', async () => {
-            const failures = []
+        it('bounces once, for only the recipients whose requeue failed', async () => {
+            const bounces = []
             hmail.split_to_new_recipients = () => Promise.reject(new Error('disk full'))
-            hmail.split_failed = (f) => failures.push(f)
+            hmail.bounce = (msg) => bounces.push([msg, hmail.todo.rcpt_to.map(String)])
             await deliver(3, ['250 ok', '450 later', '550 no'])
             await new Promise(setImmediate)
-            assert.equal(failures.length, 1)
-            assert.deepEqual(
-                failures[0].map(({ recipients }) => recipients.map(String)),
-                [['<r1@example.com>'], ['<r2@example.com>']],
-            )
+            assert.deepEqual(bounces, [
+                ['Error splitting to new recipients: disk full; disk full', ['<r1@example.com>', '<r2@example.com>']],
+            ])
         })
 
         it('splits delivered, deferred, and bounced recipients', async () => {
@@ -1392,6 +1392,35 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             }
             await assert.rejects(h.split_to_new_recipients([first], 'test'), /queue file gone/)
             assert.deepEqual(fs.readdirSync(queuelib.queue_dir), before)
+        })
+
+        it('rejects, and removes its temp file, when the queue file cannot be renamed', async () => {
+            const before = fs.readdirSync(queuelib.queue_dir)
+            const orig = fs.promises.rename
+            fs.promises.rename = async () => {
+                throw new Error('EXDEV')
+            }
+            try {
+                await assert.rejects(h.split_to_new_recipients([first], 'test'), /EXDEV/)
+            } finally {
+                fs.promises.rename = orig
+            }
+            assert.deepEqual(fs.readdirSync(queuelib.queue_dir), before)
+        })
+
+        it('rejects when the new queue file cannot be loaded', async () => {
+            const before = new Set(fs.readdirSync(queuelib.queue_dir))
+            h.data_stream = () => Readable.from([Buffer.from('not a queue file')])
+            const orig = outbound.build_todo
+            outbound.build_todo = async () => {}
+            try {
+                await assert.rejects(h.split_to_new_recipients([first], 'test'), /loading /)
+            } finally {
+                outbound.build_todo = orig
+                for (const f of fs.readdirSync(queuelib.queue_dir)) {
+                    if (!before.has(f)) created.push(path.join(queuelib.queue_dir, f))
+                }
+            }
         })
 
         it('rejects when the queue file cannot be written', async () => {

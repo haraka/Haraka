@@ -752,10 +752,7 @@ class HMailItem extends events.EventEmitter {
                     })
                     send_command('STARTTLS')
                 })
-                .catch((err) => {
-                    self.logerror(`TLS setup failed: ${err.message}`)
-                    self.try_deliver()
-                })
+                .catch((err) => abandon_mx(`TLS setup failed: ${err.message}`))
         }
 
         let fp_called = false
@@ -1461,23 +1458,25 @@ class HMailItem extends events.EventEmitter {
 
         const from = new Address('<>')
         const recip = new Address(this.todo.mail_from.user, this.todo.mail_from.host)
-        this.populate_bounce_message(from, recip, err).then(
-            (data_lines) =>
-                outbound.send_email(
-                    from,
-                    recip,
-                    data_lines.join(''),
-                    (code) => {
-                        if (code === constants.deny) {
-                            // failed to even queue the mail
-                            return this.double_bounce('Unable to queue the bounce message. Not sending bounce!')
-                        }
-                        this.discard()
-                    },
-                    { origin: this },
-                ),
-            (err2) => this.double_bounce(`Error populating bounce message: ${err2}`),
-        )
+        this.populate_bounce_message(from, recip, err)
+            .then(
+                (data_lines) =>
+                    outbound.send_email(
+                        from,
+                        recip,
+                        data_lines.join(''),
+                        (code) => {
+                            if (code === constants.deny) {
+                                // failed to even queue the mail
+                                return this.double_bounce('Unable to queue the bounce message. Not sending bounce!')
+                            }
+                            this.discard()
+                        },
+                        { origin: this },
+                    ),
+                (err2) => this.double_bounce(`Error populating bounce message: ${err2}`),
+            )
+            .catch((err2) => this.double_bounce(`Error queueing the bounce message: ${err2}`))
     }
 
     double_bounce(err) {
@@ -1653,18 +1652,26 @@ class HMailItem extends events.EventEmitter {
                 .catch(reject)
         })
 
+        const dest_path = path.join(queuelib.queue_dir, fname)
         try {
             await written
+            await ws.close()
+            await fs.rename(tmp_path, dest_path)
         } catch (err) {
-            ws.destroy()
+            // the open may still be in flight; removing the file before it lands would orphan it
+            if (!ws.closed) {
+                const closed = events.once(ws, 'close').catch(() => {})
+                ws.destroy()
+                await closed
+            }
             await fs.rm(tmp_path, { force: true })
             throw err
         }
-        await ws.close()
-        const dest_path = path.join(queuelib.queue_dir, fname)
-        await fs.rename(tmp_path, dest_path)
         const split_mail = new HMailItem(fname, dest_path, this.notes)
-        await new Promise((resolve) => split_mail.once('ready', resolve))
+        await new Promise((resolve, reject) => {
+            split_mail.once('ready', resolve)
+            split_mail.once('error', (err) => reject(new Error(`loading ${fname}: ${err.message ?? err}`)))
+        })
         return split_mail
     }
 
@@ -1674,7 +1681,6 @@ class HMailItem extends events.EventEmitter {
         this.logerror(reason)
         // each failed requeue holds a reference and the one bounce releases one
         for (let i = 1; i < failures.length; i++) this.discard()
-        // the bounce reports only the recipients that could not be requeued
         this.todo.rcpt_to = failures.flatMap(({ recipients }) => recipients)
         for (const rcpt of this.todo.rcpt_to) {
             this.extend_rcpt_with_dsn(rcpt, DSN.sys_unspecified(reason))

@@ -31,7 +31,9 @@ class OutboundTLS {
         logger.debug(this, 'Will disable outbound TLS for failing TLS hosts')
         Object.assign(this, hkredis)
         this.merge_redis_ini()
-        await new Promise((resolve) => this.init_redis_plugin(resolve))
+        await new Promise((resolve, reject) => {
+            this.init_redis_plugin(resolve).catch(reject)
+        })
     }
 
     get_tls_options(mx) {
