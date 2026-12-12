@@ -8,7 +8,7 @@ import {
   plainMechanism,
   saslServiceRef,
 } from '#sasl'
-import { hasControl, type Logger, type PrincipalId, type StandardSchemaV1 } from '#core'
+import { HarakaError, hasControl, type Logger, type PrincipalId, type StandardSchemaV1 } from '#core'
 import { definePlugin } from './define.ts'
 import { constrainSender, localDomain, tldReady } from './flat-file.ts'
 
@@ -52,47 +52,60 @@ export const vpopmaildSchema: StandardSchemaV1<unknown, VpopmaildConfig> = {
 const unsafe = (s: string) => hasControl(s) || s.includes(' ')
 const MAX_LINE_BYTES = 4096
 
+/** All one vpopmaild session gets, connect included. */
+const SESSION_TIMEOUT_MS = 30_000
+
 /**
- * vpopmaild's `slogin user password` (v3 check_plain_passwd): true on `+OK` after the `+OK` greeting. Any other
- * answer, a closed connection or 30 s without one is a failed login, as is a credential with a control character or a
- * space, which is refused before connecting.
+ * vpopmaild's verdict on a login. `true`: `+OK` to `slogin`. `false`: `slogin` was answered, and not with `+OK`; or
+ * the credential has a control character or a space and was refused before connecting. `'unavailable'`: the session
+ * ended before that answer (RFC 4954 §6: a temporary failure, not a wrong password).
+ */
+export type VpopmaildVerdict = boolean | 'unavailable'
+
+/**
+ * vpopmaild's `slogin user password` (v3 check_plain_passwd): one `+OK` line greets, the `+OK` to `slogin` logs in.
+ * `timeoutMs` is one deadline for the whole session: bytes that keep coming do not extend it.
  */
 export function vpopmaildLogin(
   target: VpopmaildTarget,
   user: string,
   password: string,
   log: Logger,
-  timeoutMs = 30_000,
-): Promise<boolean> {
+  timeoutMs = SESSION_TIMEOUT_MS,
+): Promise<VpopmaildVerdict> {
   if (unsafe(user) || unsafe(password)) return Promise.resolve(false)
   return new Promise((resolve) => {
     const socket = net.connect(target.port, target.host)
     let buf = ''
     let lines = 0
     let done = false
-    const finish = (ok: boolean) => {
+    const finish = (verdict: VpopmaildVerdict) => {
       if (done) return
       done = true
-      socket.end()
-      resolve(ok)
+      clearTimeout(deadline)
+      // a hung vpopmaild never answers a half-close, so a failed session is dropped
+      if (verdict === true) socket.end()
+      else socket.destroy()
+      resolve(verdict)
     }
+    const deadline = setTimeout(() => finish('unavailable'), timeoutMs)
     socket.setEncoding('utf8')
-    socket.setTimeout(timeoutMs, () => finish(false))
     socket.on('error', (err) => {
       log.warn(`vpopmaild ${target.host}:${target.port}: ${err.message}`)
-      finish(false)
+      finish('unavailable')
     })
-    socket.on('close', () => finish(false))
+    socket.on('close', () => finish('unavailable'))
     socket.on('data', (d: string) => {
       buf += d
       for (let nl = buf.indexOf('\n'); nl >= 0; nl = buf.indexOf('\n')) {
         if (nl > MAX_LINE_BYTES) {
           socket.destroy()
-          return finish(false)
+          return finish('unavailable')
         }
         const line = buf.slice(0, nl)
         buf = buf.slice(nl + 1)
-        if (!line.startsWith('+OK')) return finish(false)
+        // only the answer to `slogin` judges the password; a greeting that is not `+OK` is no answer
+        if (!line.startsWith('+OK')) return finish(lines === 0 ? 'unavailable' : false)
         if (++lines === 1) {
           socket.write(`slogin ${user} ${password}\r\n`)
           continue
@@ -102,14 +115,18 @@ export function vpopmaildLogin(
       }
       if (buf.length > MAX_LINE_BYTES) {
         socket.destroy()
-        return finish(false)
+        return finish('unavailable')
       }
     })
   })
 }
 
 /** Any login vpopmaild can be sent is a principal; its password is checked with vpopmaild at `targetOf(login)`. */
-export function vpopmaildDirectory(targetOf: (login: string) => VpopmaildTarget, log: Logger): DirectoryBackend {
+export function vpopmaildDirectory(
+  targetOf: (login: string) => VpopmaildTarget,
+  log: Logger,
+  timeoutMs = SESSION_TIMEOUT_MS,
+): DirectoryBackend {
   return {
     name: 'vpopmaild',
     capabilities: { write: false, scram: false, appPasswords: false, groups: false },
@@ -130,7 +147,15 @@ export function vpopmaildDirectory(targetOf: (login: string) => VpopmaildTarget,
     domain: async () => null,
     async verifyPassword(p, password) {
       const user = p.slice('vpopmaild:'.length)
-      return { ok: await vpopmaildLogin(targetOf(user), user, password, log), credential: 'password' }
+      const target = targetOf(user)
+      const verdict = await vpopmaildLogin(target, user, password, log, timeoutMs)
+      // thrown, not returned as a failed check: the Authenticator then answers a temporary failure and tells no
+      // failure sink
+      if (verdict === 'unavailable')
+        throw new HarakaError('AUTH_BACKEND', `vpopmaild ${target.host}:${target.port} unavailable`, {
+          temporary: true,
+        })
+      return { ok: verdict, credential: 'password' }
     },
   }
 }
@@ -138,21 +163,25 @@ export function vpopmaildDirectory(targetOf: (login: string) => VpopmaildTarget,
 /**
  * Native `auth/auth_vpopmaild`: logins checked with vpopmaild (`[main]` or the login's domain section), PLAIN and LOGIN
  * after TLS (unless auth.ini `plaintext_without_tls`); `constrain_sender` as v3. CRAM-MD5 through the `sysadmin` account is not ported.
+ * `timeoutMs` is all one vpopmaild session gets.
  */
-export const vpopmaildPlugin = definePlugin<VpopmaildConfig>({
-  name: 'auth/auth_vpopmaild',
-  config: { file: 'auth_vpopmaild.ini', schema: vpopmaildSchema },
-  async setup(env) {
-    await tldReady
-    const cfg = env.config
-    const targetOf = (user: string) => cfg.domains.get(user.slice(user.lastIndexOf('@') + 1).toLowerCase()) ?? cfg.main
-    const directory = vpopmaildDirectory(targetOf, env.log)
-    const auth = new Authenticator({ directory, log: env.log, policy: env.services.find(authPolicyRef) })
-    const mechanisms = [plainMechanism(auth), loginMechanism(auth)]
-    env.provideService(saslServiceRef, createSaslService({ authenticator: auth, mechanisms }))
-  },
-  hooks: {
-    mail: (ctx, from) =>
-      ctx.config.constrainSender ? constrainSender(ctx.session.auth?.username, from, localDomain(ctx)) : undefined,
-  },
-})
+export function vpopmaildPlugin(timeoutMs = SESSION_TIMEOUT_MS) {
+  return definePlugin<VpopmaildConfig>({
+    name: 'auth/auth_vpopmaild',
+    config: { file: 'auth_vpopmaild.ini', schema: vpopmaildSchema },
+    async setup(env) {
+      await tldReady
+      const cfg = env.config
+      const targetOf = (user: string) =>
+        cfg.domains.get(user.slice(user.lastIndexOf('@') + 1).toLowerCase()) ?? cfg.main
+      const directory = vpopmaildDirectory(targetOf, env.log, timeoutMs)
+      const auth = new Authenticator({ directory, log: env.log, policy: env.services.find(authPolicyRef) })
+      const mechanisms = [plainMechanism(auth), loginMechanism(auth)]
+      env.provideService(saslServiceRef, createSaslService({ authenticator: auth, mechanisms }))
+    },
+    hooks: {
+      mail: (ctx, from) =>
+        ctx.config.constrainSender ? constrainSender(ctx.session.auth?.username, from, localDomain(ctx)) : undefined,
+    },
+  })
+}

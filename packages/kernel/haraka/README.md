@@ -1471,7 +1471,7 @@ the SMTP session when `config/plugins` names them; an install's own plugin file 
 | `auth/flat_file` | `auth_flat_file.ini` | AUTH against a user/password list, with optional sender constraint (a login without a domain sends from a local domain) |
 | `auth/auth_proxy` | `auth_proxy.ini` | AUTH by trying the credentials on a downstream SMTP server; `[main] tls` = `none`, `opportunistic`, `required`, `verified` (default) |
 | `auth/auth_bridge` | `smtp_bridge.ini` | AUTH through the downstream host of `smtp_bridge`; `[main] tls` as auth_proxy (v3 read it from auth_proxy.ini) |
-| `auth/auth_vpopmaild` | `auth_vpopmaild.ini` (default `127.0.0.1:89`) | AUTH against vpopmaild; a login or password with a control character or a space fails without contacting vpopmaild |
+| `auth/auth_vpopmaild` | `auth_vpopmaild.ini` (default `127.0.0.1:89`) | AUTH against vpopmaild; a login or password with a control character or a space fails without contacting vpopmaild; a vpopmaild that cannot be reached, or that stops before its `slogin` reply, is a temporary failure (`454 4.7.0 Temporary authentication failure`, not counted as a failed login); the whole session has 30 s (haraka/Haraka#3745) |
 | `prevent_credential_leaks` | none | rejects mail that contains the session's own AUTH credentials |
 | `tls`, `xclient`, `reseed_rng`, `profile` | none | log where the feature lives now in v4 and do nothing else |
 
