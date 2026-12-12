@@ -1267,6 +1267,7 @@ class Connection {
             })
             return
         }
+        if (this.transaction.rcpt_to.length <= this.rcpt_slot) return this.rcpt_dropped(params[0])
 
         if (targets) return this.rcpt_expand(targets, plugin)
 
@@ -1280,10 +1281,6 @@ class Connection {
         }
 
         const rcpt = this.rcpt_requested()
-        if (!rcpt) {
-            this.logerror('a rcpt plugin removed the recipient without replacing it')
-            return this.respond(451, 'Requested action aborted: local error in processing')
-        }
         const dmsg = `recipient ${rcpt.format()}`
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
@@ -1386,12 +1383,20 @@ class Connection {
         const item = group.pending.shift()
         if (item) {
             group.current = item
-            this.transaction.rcpt_to.push(item.target)
+            this.rcpt_slot = this.transaction.rcpt_to.push(item.target) - 1
             const select = item.skip ? (name) => !item.skip.has(name) : undefined
             return plugins.run_hooks('rcpt', this, [item.target, group.params], select)
         }
         if (this.transaction.rcpt_to.length > group.start || group.covered) return this.rcpt_accepted()
         this.rcpt_expand_refused(550, 'expands to no targets')
+    }
+    rcpt_dropped(rcpt) {
+        const reason = 'a rcpt plugin removed the recipient without replacing it'
+        if (this.rcpt_group) return this.rcpt_expand_refused(451, reason)
+        this.logerror(reason)
+        this.respond(451, 'Requested action aborted: local error in processing', () => {
+            this.rcpt_incr(rcpt, 'tempfail', reason, constants.denysoft)
+        })
     }
     rcpt_expand_refused(code, reason, reply) {
         const { rcpt } = this.rcpt_group
@@ -1731,7 +1736,7 @@ class Connection {
             return this.respond(452, '4.5.3 Too many recipients')
         }
 
-        this.transaction.rcpt_to.push(recip)
+        this.rcpt_slot = this.transaction.rcpt_to.push(recip) - 1
         this.rcpt_group = null
         this.rcpt_params = params
         plugins.run_hooks('rcpt', this, [recip, params])

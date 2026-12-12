@@ -1295,6 +1295,26 @@ describe('connection', () => {
                 assert.deepEqual(seen, ['postmaster@mx.example.net', 'postmaster@example.org'])
             })
 
+            it('451 keeps the recipients accepted before it', () => {
+                rcpt_plugin((next, txn) => {
+                    if (txn.rcpt_to.at(-1).user === 'gone') txn.rcpt_to.pop()
+                    next(constants.ok)
+                })
+                assert.equal(rcpt('<a@example.com>'), 250)
+                let code
+                t.connection.respond = (c, _msg, cb) => {
+                    code = c
+                    cb?.()
+                }
+                t.connection.cmd_rcpt('TO:<gone@example.com>')
+                assert.equal(code, 451)
+                assert.deepEqual(
+                    t.connection.transaction.rcpt_to.map((r) => r.address),
+                    ['a@example.com'],
+                )
+                assert.equal(t.connection.transaction.rcpt_count.tempfail, 1)
+            })
+
             it('451 when a plugin removes the recipient without replacing it', () => {
                 rcpt_plugin((next, txn) => {
                     txn.rcpt_to.pop()
@@ -1602,6 +1622,12 @@ describe('connection', () => {
                 { accept: conn().transaction.rcpt_count.accept, reject: conn().transaction.rcpt_count.reject },
                 { accept: 12, reject: 10 },
             )
+        })
+
+        it('counts <Postmaster> like any recipient', () => {
+            connection.cfg.max.rcpts = 1
+            assert.equal(rcpt('a@example.com'), 250)
+            assert.equal(rcpt('Postmaster'), 452)
         })
 
         it('0 disables the limit', () => {
