@@ -30,10 +30,12 @@ export function hook_unrecognized_command(next, connection, params) {
     })
 }
 
+// cluster IPC carries JSON: an Error's message survives, the Error doesn't
+const error_text = (err) => err?.message || String(err)
+
 const is_queue_file = (file) => !!file && file !== '.' && file !== '..' && path.basename(file) === file
 
 export function run(cmd, cb) {
-    // validate here: cluster IPC drops errors, so a worker-side rejection would reply success
     const [noun, verb, file] = cmd.split(' ')
     if (noun === 'QUEUE' && verb === 'DISCARD' && !is_queue_file(file)) {
         return cb(new Error('invalid queue file'))
@@ -182,9 +184,13 @@ export function hook_init_master(next) {
     function message_handler(sender, msg) {
         if (msg.event !== 'status.request') return
 
-        plugin.call_workers(msg, (response) => {
-            const valid = response.filter((el) => el != null)
-            msg.result = plugin.merge_worker_responses(msg.params, valid)
+        plugin.call_workers(msg, (err, response) => {
+            if (err) {
+                msg.error = error_text(err)
+            } else {
+                const valid = response.filter((el) => el != null)
+                msg.result = plugin.merge_worker_responses(msg.params, valid)
+            }
             msg.event = 'status.result'
             sender.send(msg)
         })
@@ -202,7 +208,8 @@ export function hook_init_child(next) {
 
         self.command_action(msg.params, (err, result) => {
             msg.event = 'status.response'
-            msg.result = result
+            if (err) msg.error = error_text(err)
+            else msg.result = result
             process.send(msg)
         })
     }
@@ -216,6 +223,7 @@ export const call_master = (cmd, cb) => {
         if (msg.event !== 'status.result') return
 
         process.removeListener('message', message_handler)
+        if (msg.error !== undefined) return cb(new Error(msg.error))
         cb(null, msg.result)
     }
 
@@ -223,9 +231,12 @@ export const call_master = (cmd, cb) => {
     process.send({ event: 'status.request', params: cmd })
 }
 
+// a command fails only when every worker fails: the others may already have acted on it
 export function call_workers(cmd, cb) {
     Promise.allSettled(Object.values(server.cluster.workers).map((w) => this.call_worker(w, cmd))).then((r) => {
-        cb(r.filter((s) => s.status === 'fulfilled').map((s) => s.value))
+        const results = r.filter((s) => s.status === 'fulfilled').map((s) => s.value)
+        if (r.length && !results.length) return cb(r[0].reason ?? new Error('every worker failed'))
+        cb(null, results)
     })
 }
 
@@ -262,7 +273,7 @@ export const merge_worker_responses = (params, results) => {
 
 // sends command to worker and then wait for response or timeout
 export const call_worker = (worker, cmd) => {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
         let timeout
 
         function message_handler(sender, msg) {
@@ -272,7 +283,8 @@ export const call_worker = (worker, cmd) => {
             clearTimeout(timeout)
             server.cluster.removeListener('message', message_handler)
 
-            resolve(msg.result)
+            if (msg.error !== undefined) reject(new Error(msg.error))
+            else resolve(msg.result)
         }
 
         timeout = setTimeout(() => {
