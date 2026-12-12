@@ -1,63 +1,19 @@
 // A remote sender must not be able to inject headers or body content into the
 // bounce message Haraka generates from their message.
 
-import { describe, it, beforeEach, afterEach } from 'node:test'
+import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
 import { Header } from '@haraka/email-message'
-
-// Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
-import outbound from '../../outbound/index.js'
-import TODOItem from '../../outbound/todo.js'
 import obc from '../../outbound/config.js'
-
-import util_hmailitem from '../fixtures/util_hmailitem.js'
+import { bounceFor, cleanQueueDir, mockHMailItem } from '../fixtures/outbound.js'
 
 obc.cfg.pool_concurrency_max = 0
-
-const outbound_context = { TODOItem, exports: outbound }
-
-// gitignored, so it does not exist on a clean checkout
-const queue_dir = path.resolve(import.meta.dirname, '../test-queue')
-
-const ensureQueueDir = () => fs.promises.mkdir(queue_dir, { recursive: true })
-
-const cleanQueueDir = async () => {
-    if (!fs.existsSync(queue_dir)) return
-    for (const file of fs.readdirSync(queue_dir)) {
-        const full = path.resolve(queue_dir, file)
-        if (fs.lstatSync(full).isDirectory()) throw new Error(`unexpected subdirectory: ${full}`)
-        fs.unlinkSync(full)
-    }
-}
-
-const mockHMailItem = () =>
-    new Promise((resolve, reject) => {
-        util_hmailitem.newMockHMailItem(outbound_context, reject, {}, resolve)
-    })
-
-const bounceFor = async (header_lines, reason = 'test reason') => {
-    const hmail = await mockHMailItem()
-    const header = new Header()
-    header.parse(header_lines)
-    return new Promise((resolve, reject) => {
-        hmail.populate_bounce_message_with_headers(
-            new Address('<>'),
-            new Address('victim@example.com'),
-            reason,
-            header,
-            (err, lines) => (err ? reject(err) : resolve(lines.join(''))),
-        )
-    })
-}
 
 const headerBlockOf = (bounce) => bounce.split('\r\n\r\n')[0]
 
 describe('bounce message injection', () => {
-    beforeEach(ensureQueueDir)
     afterEach(cleanQueueDir)
 
     it('folds repeated Message-Id fields into one References header', async () => {

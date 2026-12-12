@@ -1,13 +1,17 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import dns from 'node:dns'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Duplex } from 'node:stream'
 
+import config from '@haraka/config'
 import * as constants from '@haraka/constants'
 import DSN from '@haraka/dsn'
 import { Address } from '@haraka/email-address'
 import { Header } from '@haraka/email-message'
+import * as net_utils from '@haraka/net-utils'
 
 import connection from '../connection.js'
 import Server from '../server.js'
@@ -15,6 +19,7 @@ import transaction from '../transaction.js'
 import ResultStore from '@haraka/results'
 import plugins from '../plugins.js'
 import logger from '../logger.js'
+import outbound from '../outbound/index.js'
 
 const t = {}
 
@@ -46,6 +51,35 @@ function makeServer(ip = null) {
 
 const setUp = () => {
     t.connection = connection.createConnection(makeClient(), makeServer(), Server.cfg)
+}
+
+// Captures what a connection answers, and which hooks it runs, without running them.
+function recordVerdicts(tc, conn = t.connection) {
+    const seen = { replies: [], codes: [], disconnect: 0, reset: 0, hooks: [], params: [] }
+    conn.respond = (code, msg, cb) => {
+        seen.codes.push(Number(code))
+        seen.replies.push(msg)
+        cb?.()
+    }
+    conn.disconnect = () => seen.disconnect++
+    conn.reset_transaction = (cb) => {
+        seen.reset++
+        cb?.()
+    }
+    conn.resume = () => {}
+    tc.mock.method(plugins, 'run_hooks', (hook, _conn, params) => {
+        seen.hooks.push(hook)
+        seen.params.push(params)
+    })
+    return seen
+}
+
+function withTransaction(conn = t.connection) {
+    conn.transaction = transaction.createTransaction('txn-1', connection.cfg)
+    conn.transaction.results = new ResultStore(conn)
+    conn.transaction.mail_from = new Address('<from@example.com>')
+    conn.transaction.rcpt_to = [new Address('<to@example.com>')]
+    return conn.transaction
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
@@ -520,16 +554,8 @@ describe('connection', () => {
                 if (cb) cb()
             }
             conn.disconnect = () => disconnected++
-        })
-
-        const withTransaction = () => {
-            const conn = t.connection
-            conn.transaction = transaction.createTransaction('txn', connection.cfg)
-            conn.transaction.results = new ResultStore(conn)
-            conn.transaction.mail_from = new Address('<a@example.com>')
-            conn.transaction.rcpt_to = [new Address('<b@example.com>')]
             conn.reset_transaction = (cb) => cb?.()
-        }
+        })
 
         it('421 to an overlong command line, which closes the session (§3.8)', () => {
             const conn = t.connection
@@ -747,7 +773,8 @@ describe('connection', () => {
             assertFirstHeaderIdentity(conn)
         })
 
-        it('clears the header timer when the client hangs up first', async () => {
+        it('clears the header timer when the client hangs up first', (tc) => {
+            tc.mock.timers.enable({ apis: ['setTimeout'] })
             const conn = t.connection
             conn.client.end = () => {}
             let fired = false
@@ -759,7 +786,7 @@ describe('connection', () => {
             conn.fail() // what the client end, close and error handlers do
 
             assert.equal(conn.proxy.timer, null)
-            await new Promise((resolve) => setTimeout(resolve, 40))
+            tc.mock.timers.tick(40)
             assert.equal(fired, false, 'the PROXY timer did not fire')
         })
     })
@@ -767,7 +794,8 @@ describe('connection', () => {
     describe('issue #3374 — double QUIT prevention', () => {
         beforeEach(setUp)
 
-        it('quit hook fires only once when two QUITs arrive in LOOP state', async () => {
+        it('quit hook fires only once when two QUITs arrive in LOOP state', (tc) => {
+            tc.mock.timers.enable({ apis: ['setTimeout'] })
             const conn = t.connection
             conn.loop_respond(554, 'Denied')
             assert.equal(conn.state, constants.connection.state.LOOP)
@@ -788,13 +816,12 @@ describe('connection', () => {
             conn.process_line(Buffer.from('QUIT\r\n'))
             conn.process_line(Buffer.from('QUIT\r\n'))
 
-            await new Promise((resolve) => {
-                setTimeout(() => {
-                    plugins.run_hooks = original_run_hooks
-                    assert.equal(quit_hook_calls, 1, 'quit hook called exactly once')
-                    resolve()
-                }, 100)
-            })
+            try {
+                tc.mock.timers.tick(100)
+            } finally {
+                plugins.run_hooks = original_run_hooks
+            }
+            assert.equal(quit_hook_calls, 1, 'quit hook called exactly once')
         })
     })
 
@@ -2226,6 +2253,877 @@ describe('connection', () => {
             // the only CRLF present is the legitimate folding (;\r\n\t)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\r'), false)
             assert.equal(out.replace(/;\r\n\t/g, '').includes('\n'), false)
+        })
+    })
+
+    describe('socket events', () => {
+        const { CMD, DISCONNECTING, DISCONNECTED } = constants.connection.state
+
+        const connect = (tc, overrides = {}) => {
+            const hooks = []
+            tc.mock.method(plugins, 'run_hooks', (hook) => hooks.push(hook))
+            const client = Object.assign(
+                new EventEmitter(),
+                {
+                    remoteAddress: '192.0.2.1',
+                    remotePort: 2525,
+                    localAddress: '192.0.2.2',
+                    localPort: 25,
+                    written: '',
+                    destroyed: false,
+                    write(buf) {
+                        this.written += buf
+                    },
+                    destroy() {
+                        this.destroyed = true
+                    },
+                    pause() {},
+                    resume() {},
+                },
+                overrides,
+            )
+            const conn = connection.createConnection(client, makeServer(), Server.cfg)
+            return { conn, client, hooks }
+        }
+
+        for (const [event, closed] of [
+            ['end', true],
+            ['close', true],
+            ['error', false],
+        ]) {
+            it(`'${event}' ends the session`, (tc) => {
+                const { conn, client, hooks } = connect(tc)
+                conn.state = CMD
+                client.emit(event, new Error('ECONNRESET'))
+                assert.equal(conn.state, DISCONNECTING)
+                assert.equal(conn.remote.closed, closed)
+                assert.ok(hooks.includes('disconnect'))
+            })
+        }
+
+        it('ignores a close once disconnecting', (tc) => {
+            const { conn, client } = connect(tc)
+            conn.state = DISCONNECTING
+            client.emit('close')
+            assert.equal(conn.remote.closed, false)
+        })
+
+        it('answers an idle timeout with 421 and disconnects (RFC 5321 §4.5.3.2)', (tc) => {
+            const { conn, client } = connect(tc)
+            conn.state = CMD
+            client.emit('timeout')
+            assert.equal(client.written, '421 timeout\r\n')
+            assert.equal(conn.state, DISCONNECTING)
+        })
+
+        for (const [state, destroyed] of [
+            [DISCONNECTING, false],
+            [DISCONNECTED, true],
+        ]) {
+            it(`sends nothing on a timeout in state ${state}, destroyed: ${destroyed}`, (tc) => {
+                const { conn, client } = connect(tc)
+                conn.state = state
+                client.emit('timeout')
+                assert.equal(client.written, '')
+                assert.equal(client.destroyed, destroyed)
+            })
+        }
+
+        it('answers commands from data and drain events', (tc) => {
+            const { conn, client } = connect(tc)
+            conn.state = CMD
+            client.emit('data', Buffer.from('HELP\r\n'))
+            assert.match(client.written, /^214 /)
+
+            client.written = ''
+            conn.state = CMD
+            conn.current_data = Buffer.from('HELP\r\n')
+            client.emit('drain')
+            assert.match(client.written, /^214 /)
+        })
+
+        it('starts the session once a direct TLS client was proxied', (tc) => {
+            const { conn, hooks } = connect(tc, { haraka_smtps: { proxy: true } })
+            assert.equal(conn.proxy.allowed, true)
+            assert.ok(!hooks.includes('connect_init'))
+        })
+
+        it('runs connect_init when a trusted PROXY peer sent direct TLS', (tc) => {
+            const { conn, hooks } = connect(tc, { haraka_smtps: { peer_allowed: true } })
+            assert.equal(conn.proxy.allowed, false)
+            assert.ok(hooks.includes('connect_init'))
+        })
+
+        it('waits 30 seconds for the PROXY header of a haproxy host', (tc) => {
+            tc.mock.timers.enable({ apis: ['setTimeout'] })
+            const saved = net_utils.config
+            net_utils.set_config(
+                config.module_config(
+                    import.meta.dirname,
+                    path.join(import.meta.dirname, 'fixtures', 'haproxy_allowed'),
+                ),
+            )
+            try {
+                const { conn, client, hooks } = connect(tc, { remoteAddress: '127.0.0.1' })
+                assert.equal(conn.proxy.allowed, true)
+                assert.ok(!hooks.includes('connect_init'))
+
+                tc.mock.timers.tick(29_999)
+                assert.equal(client.written, '')
+                tc.mock.timers.tick(1)
+                assert.equal(client.written, '421 PROXY timeout\r\n')
+                assert.equal(conn.state, DISCONNECTING)
+            } finally {
+                net_utils.set_config(saved)
+            }
+        })
+    })
+
+    describe('setTLS', () => {
+        beforeEach(setUp)
+
+        it('records the TLS session and forgets the pre-TLS greeting (RFC 3207 §4.2)', () => {
+            const conn = t.connection
+            conn.hello.host = 'before.tls'
+            const cipher = { name: 'TLS_AES_256_GCM_SHA384', version: 'TLSv1.3' }
+            conn.setTLS({ cipher, verified: true, verifyError: undefined })
+            assert.equal(conn.hello.host, undefined)
+            assert.equal(conn.tls.enabled, true)
+            assert.equal(conn.tls.verified, true)
+            assert.deepEqual(conn.tls.cipher, cipher)
+            assert.deepEqual(conn.notes.tls, {
+                authorized: true,
+                authorizationError: undefined,
+                cipher,
+                peerCertificate: undefined,
+            })
+        })
+    })
+
+    describe('process_line', () => {
+        const { CMD, PAUSE, PAUSE_SMTP, DISCONNECTING } = constants.connection.state
+        beforeEach(setUp)
+
+        it('ignores input after disconnecting', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.state = DISCONNECTING
+            t.connection.current_data = null
+            t.connection.process_line(Buffer.from('HELP\r\n'))
+            t.connection.process_data(Buffer.from('HELP\r\n'))
+            assert.deepEqual(seen.codes, [])
+            assert.equal(t.connection.current_data, null)
+        })
+
+        it('answers a TLS ClientHello on a plaintext port with 501 and disconnects', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.state = CMD
+            t.connection.current_data = Buffer.from('more handshake')
+            t.connection.process_line(Buffer.from([0x16, 0x03, 0x01, 0x02, 0x00, 0xa5, 0x0d, 0x0a]))
+            assert.deepEqual(seen.codes, [501])
+            assert.equal(seen.disconnect, 1)
+            assert.equal(t.connection.current_data, null)
+        })
+
+        it('answers 8-bit input after HELO with 501', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.state = CMD
+            t.connection.hello.verb = 'HELO'
+            t.connection.process_line(Buffer.from('MAIL FROM:<jösé@example.com>\r\n'))
+            assert.deepEqual(seen.codes, [501])
+            assert.deepEqual(seen.hooks, [])
+        })
+
+        it('answers 421 and disconnects when a command throws', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.state = CMD
+            t.connection.cmd_help = () => {
+                throw new Error('boom')
+            }
+            t.connection.process_line(Buffer.from('HELP\r\n'))
+            assert.deepEqual(seen.codes, [421])
+            assert.equal(seen.disconnect, 1)
+        })
+
+        for (const [line, params] of [
+            ['XYZZY plugh\r\n', ['XYZZY', 'plugh']],
+            ['NOOP x\ry\r\n', ['NOOP x\ry']],
+        ]) {
+            it(`passes ${JSON.stringify(line)} to the unrecognized_command hook`, (tc) => {
+                const seen = recordVerdicts(tc)
+                t.connection.state = CMD
+                t.connection.process_line(Buffer.from(line))
+                assert.deepEqual(seen.hooks, ['unrecognized_command'])
+                assert.deepEqual(seen.params, [params])
+            })
+        }
+
+        it('drops a line while a hook runs', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.state = PAUSE_SMTP
+            t.connection.process_line(Buffer.from('HELP\r\n'))
+            assert.deepEqual(seen.codes, [])
+            assert.deepEqual(seen.hooks, [])
+        })
+
+        it('throws in a state that takes no lines', () => {
+            t.connection.state = PAUSE
+            assert.throws(() => t.connection.process_line(Buffer.from('HELP\r\n')), /unknown state/)
+        })
+
+        it('treats a command after a non-groupable one as early talking (RFC 2920 §3.1)', () => {
+            const conn = t.connection
+            conn.state = PAUSE_SMTP
+            conn.esmtp = true
+            conn.current_data = Buffer.from('HELP\r\nRSET\r\n')
+            conn._process_data()
+            assert.equal(conn.early_talker, true)
+            assert.equal(conn.pipelining, false)
+            assert.equal(conn.current_data.length, 12)
+        })
+    })
+
+    describe('respond to the client', () => {
+        beforeEach(setUp)
+
+        it('sends an empty AUTH challenge as 334 (RFC 4954 §4)', () => {
+            assert.match(t.connection.respond(334, ''), /^334 +\r\n$/)
+        })
+
+        it('disconnects when the socket write throws', () => {
+            const conn = t.connection
+            let disconnected = 0
+            conn.disconnect = () => disconnected++
+            conn.client.write = () => {
+                throw new Error('EPIPE')
+            }
+            conn.respond(250, 'OK')
+            assert.equal(disconnected, 1)
+            assert.equal(conn.last_response, null)
+        })
+
+        it('disconnect_respond ends the socket and records the duration', () => {
+            const conn = t.connection
+            let ended = false
+            conn.client.end = () => (ended = true)
+            conn.disconnect_respond()
+            assert.equal(ended, true)
+            assert.equal(conn.state, constants.connection.state.DISCONNECTED)
+            assert.equal(typeof conn.results.get('disconnect').duration, 'number')
+        })
+    })
+
+    describe('transaction lifecycle', () => {
+        const { CMD, PAUSE_DATA } = constants.connection.state
+        beforeEach(setUp)
+
+        it('holds input while the reset_transaction hook runs', (tc) => {
+            const conn = t.connection
+            conn.state = CMD
+            conn.transaction = transaction.createTransaction('txn-1', connection.cfg)
+            let hook_cb
+            tc.mock.method(plugins, 'run_hooks', (hook, _conn, cb) => {
+                if (hook === 'reset_transaction') hook_cb = cb
+            })
+            let reset = false
+            conn.reset_transaction(() => (reset = true))
+            assert.equal(conn.state, PAUSE_DATA)
+            assert.equal(reset, false)
+
+            conn.reset_transaction_respond(constants.cont, '', hook_cb)
+            assert.equal(reset, true)
+            assert.equal(conn.transaction, null)
+            assert.equal(conn.state, CMD)
+        })
+
+        it('answers 421 and disconnects on a message_stream error', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.init_transaction()
+            t.connection.transaction.message_stream.emit('error', new Error('ENOSPC'))
+            assert.deepEqual(seen.codes, [421])
+            assert.equal(seen.disconnect, 1)
+        })
+    })
+
+    describe('session verdicts', () => {
+        const { ok, cont, deny, denysoft, denydisconnect, denysoftdisconnect, disconnect } = constants
+        const { LOOP } = constants.connection.state
+        beforeEach(setUp)
+
+        const outcomes = {
+            none: ['', () => {}],
+            loop: [', then loops', () => assert.equal(t.connection.state, LOOP)],
+            disconnect: [', then disconnects', (seen) => assert.equal(seen.disconnect, 1)],
+            reset: [', then resets the transaction', (seen) => assert.equal(seen.reset, 1)],
+            forget_hello: [
+                ', then forgets the greeting',
+                () => assert.deepEqual(t.connection.hello, { host: null, verb: null }),
+            ],
+        }
+
+        for (const [method, retval, code, outcome] of [
+            ['connect_respond', deny, 554, 'loop'],
+            ['connect_respond', denydisconnect, 554, 'disconnect'],
+            ['connect_respond', disconnect, 554, 'disconnect'],
+            ['connect_respond', denysoft, 421, 'loop'],
+            ['connect_respond', denysoftdisconnect, 421, 'disconnect'],
+            ['lookup_rdns_respond', deny, 554, 'loop'],
+            ['lookup_rdns_respond', denydisconnect, 554, 'disconnect'],
+            ['lookup_rdns_respond', disconnect, 554, 'disconnect'],
+            ['lookup_rdns_respond', denysoft, 421, 'loop'],
+            ['lookup_rdns_respond', denysoftdisconnect, 421, 'disconnect'],
+            ['helo_respond', deny, 550, 'forget_hello'],
+            ['helo_respond', denydisconnect, 550, 'disconnect'],
+            ['helo_respond', denysoft, 450, 'forget_hello'],
+            ['ehlo_respond', deny, 550, 'forget_hello'],
+            ['ehlo_respond', denydisconnect, 550, 'disconnect'],
+            ['ehlo_respond', denysoft, 450, 'forget_hello'],
+            ['vrfy_respond', deny, 550, 'reset'],
+            ['vrfy_respond', denydisconnect, 550, 'disconnect'],
+            ['vrfy_respond', denysoft, 450, 'reset'],
+            ['vrfy_respond', denysoftdisconnect, 421, 'disconnect'],
+            ['vrfy_respond', ok, 250, 'none'],
+            ['vrfy_respond', cont, 252, 'none'],
+            ['noop_respond', deny, 500, 'none'],
+            ['noop_respond', denydisconnect, 500, 'disconnect'],
+            ['noop_respond', cont, 250, 'none'],
+            ['unrecognized_command_respond', deny, 500, 'none'],
+            ['unrecognized_command_respond', denydisconnect, 521, 'disconnect'],
+            ['unrecognized_command_respond', denysoftdisconnect, 421, 'disconnect'],
+            ['quit_respond', ok, 221, 'disconnect'],
+            ['rset_respond', ok, 250, 'reset'],
+            ['max_data_exceeded_respond', denysoft, 450, 'reset'],
+            ['data_respond', deny, 554, 'reset'],
+            ['data_respond', denydisconnect, 554, 'disconnect'],
+            ['data_respond', denysoft, 451, 'reset'],
+        ]) {
+            const [label, check] = outcomes[outcome]
+            it(`${method} answers ${constants.translate(retval)} with ${code}${label}`, (tc) => {
+                const seen = recordVerdicts(tc)
+                t.connection.hello = { host: 'client.example', verb: 'EHLO' }
+                t.connection[method](retval)
+                assert.deepEqual(seen.codes, [code])
+                if (outcome !== 'disconnect') assert.equal(seen.disconnect, 0)
+                check(seen)
+            })
+        }
+
+        it('unrecognized_command_respond sends nothing for OK and runs the named hook for NEXT_HOOK', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.unrecognized_command_respond(ok)
+            t.connection.unrecognized_command_respond(constants.next_hook, 'auth')
+            assert.deepEqual(seen.codes, [])
+            assert.deepEqual(seen.hooks, ['auth'])
+        })
+
+        it('connect_init_respond starts the rDNS lookup', (tc) => {
+            const seen = recordVerdicts(tc)
+            t.connection.connect_init_respond()
+            assert.deepEqual(seen.hooks, ['lookup_rdns'])
+        })
+
+        const written = () => {
+            let out = ''
+            t.connection.client.write = (buf) => (out += buf)
+            return () => out
+        }
+
+        describe('greeting (RFC 5321 §4.2)', () => {
+            const { banner_chars } = connection.cfg.uuid
+            const { greeting } = connection.cfg.message
+            afterEach(() => {
+                connection.cfg.uuid.banner_chars = banner_chars
+                connection.cfg.message.greeting = greeting
+            })
+
+            it('names the host, then the uuid prefix', () => {
+                const conn = t.connection
+                const out = written()
+                connection.cfg.uuid.banner_chars = 6
+                connection.cfg.message.greeting = undefined
+                conn.connect_respond(cont)
+                assert.equal(
+                    out(),
+                    `220 ${conn.local.host} ESMTP ${conn.local.info} ready (${conn.uuid.slice(0, 6)})\r\n`,
+                )
+            })
+
+            it('prefixes a configured multi-line greeting with the host', () => {
+                const conn = t.connection
+                const out = written()
+                connection.cfg.uuid.banner_chars = 4
+                connection.cfg.message.greeting = ['Welcome', 'No spam']
+                conn.connect_respond(cont)
+                assert.equal(
+                    out(),
+                    `220-${conn.local.host} ESMTP Welcome (${conn.uuid.slice(0, 4)})\r\n220 No spam\r\n`,
+                )
+            })
+
+            it('sends a plugin message instead', () => {
+                const out = written()
+                t.connection.connect_respond(cont, 'hi there')
+                assert.equal(out(), '220 hi there\r\n')
+            })
+        })
+
+        it('helo_respond greets the client by its address literal', () => {
+            const conn = t.connection
+            const out = written()
+            conn.remote.ip = '192.0.2.1'
+            conn.helo_respond(cont)
+            assert.equal(out(), `250 ${conn.local.host} Hello [192.0.2.1], ${connection.cfg.message.helo}\r\n`)
+        })
+
+        it('ehlo_respond advertises the core extensions and runs the capabilities hook', (tc) => {
+            const seen = recordVerdicts(tc)
+            const conn = t.connection
+            conn.ehlo_respond(cont)
+            assert.deepEqual(conn.capabilities.slice(1), [
+                'PIPELINING',
+                '8BITMIME',
+                'SMTPUTF8',
+                `SIZE ${connection.cfg.max.bytes}`,
+            ])
+            assert.equal(conn.esmtp, true)
+            assert.deepEqual(seen.hooks, ['capabilities'])
+            assert.deepEqual(seen.codes, [])
+
+            conn.capabilities_respond()
+            assert.deepEqual(seen.replies, [conn.capabilities])
+        })
+
+        describe('rDNS', () => {
+            it('looks up the client when no plugin answers', (tc) => {
+                const seen = recordVerdicts(tc)
+                tc.mock.method(dns, 'reverse', (ip, cb) => cb(null, ['mail.example.net']))
+                t.connection.remote.ip = '192.0.2.1'
+                t.connection.lookup_rdns_respond(cont)
+                assert.equal(t.connection.remote.host, 'mail.example.net')
+                assert.equal(t.connection.remote.info, 'mail.example.net')
+                assert.deepEqual(seen.hooks, ['connect'])
+            })
+
+            it('records a lookup that throws as DNSERROR', (tc) => {
+                const seen = recordVerdicts(tc)
+                t.connection.remote.ip = null
+                t.connection.lookup_rdns_respond(cont)
+                assert.equal(t.connection.remote.host, 'DNSERROR')
+                assert.deepEqual(seen.hooks, ['connect'])
+            })
+
+            for (const [code, host] of [
+                [dns.NOTFOUND, 'NXDOMAIN'],
+                [dns.SERVFAIL, 'DNSERROR'],
+                [dns.TIMEOUT, 'DNSERROR'],
+            ]) {
+                it(`records ${code} as ${host}`, (tc) => {
+                    recordVerdicts(tc)
+                    t.connection.rdns_response(Object.assign(new Error(code), { code }))
+                    assert.equal(t.connection.remote.host, host)
+                    assert.equal(t.connection.remote.info, host)
+                })
+            }
+        })
+    })
+
+    describe('transaction verdicts', () => {
+        const { ok, cont, deny, denysoft, denydisconnect, denysoftdisconnect, next_hook } = constants
+        beforeEach(setUp)
+
+        for (const [retval, code, action, outcome] of [
+            [deny, 550, 'reject', 'reset'],
+            [denydisconnect, 550, 'reject', 'disconnect'],
+            [denysoft, 450, 'tempfail', 'reset'],
+            [denysoftdisconnect, 421, 'tempfail', 'disconnect'],
+            [ok, 250, 'accept', 'none'],
+        ]) {
+            it(`mail_respond answers ${constants.translate(retval)} with ${code} and records ${action}`, (tc) => {
+                const seen = recordVerdicts(tc)
+                const txn = withTransaction()
+                t.connection.mail_respond(retval)
+                assert.deepEqual(seen.codes, [code])
+                assert.equal(seen.reset, outcome === 'reset' ? 1 : 0)
+                assert.equal(seen.disconnect, outcome === 'disconnect' ? 1 : 0)
+                const result = txn.results.get('mail_from')
+                assert.equal(result.action, action)
+                assert.equal(result.address, 'from@example.com')
+            })
+        }
+
+        for (const [method, retval, code, action, outcome] of [
+            ['rcpt_ok_respond', deny, 550, 'reject', 'unwind'],
+            ['rcpt_ok_respond', denydisconnect, 550, 'reject', 'disconnect'],
+            ['rcpt_ok_respond', denysoft, 450, 'tempfail', 'unwind'],
+            ['rcpt_ok_respond', denysoftdisconnect, 421, 'tempfail', 'disconnect'],
+            ['rcpt_ok_respond', cont, 250, 'accept', 'keep'],
+            ['rcpt_respond', denydisconnect, 550, 'reject', 'disconnect'],
+            ['rcpt_respond', denysoft, 450, 'tempfail', 'unwind'],
+            ['rcpt_respond', denysoftdisconnect, 421, 'tempfail', 'disconnect'],
+            ['rcpt_respond', next_hook, 550, 'reject', 'unwind'],
+        ]) {
+            it(`${method} answers ${constants.translate(retval)} with ${code} and records ${action}`, (tc) => {
+                const seen = recordVerdicts(tc)
+                const txn = withTransaction()
+                t.connection[method](retval)
+                assert.deepEqual(seen.codes, [code])
+                assert.equal(t.connection.rcpt_count[action], 1)
+                assert.equal(txn.rcpt_count[action], 1)
+                assert.equal(seen.disconnect, outcome === 'disconnect' ? 1 : 0)
+                assert.equal(txn.rcpt_to.length, outcome === 'unwind' ? 0 : 1)
+            })
+        }
+
+        it('rcpt_respond accepts for a relaying client when no plugin decides', (tc) => {
+            const seen = recordVerdicts(tc)
+            withTransaction()
+            t.connection.relaying = true
+            t.connection.rcpt_respond(cont)
+            assert.deepEqual(seen.codes, [])
+            assert.deepEqual(seen.hooks, ['rcpt_ok'])
+        })
+
+        it('rcpt_respond records the code and reply of a DSN refusal', (tc) => {
+            recordVerdicts(tc)
+            const txn = withTransaction()
+            t.connection.rcpt_respond(deny, DSN.no_such_user())
+            assert.deepEqual(txn.results.get('rcpt_to').recipient, [
+                { address: 'to@example.com', action: 'reject', msg: '5.1.1 No such user', code: 550 },
+            ])
+        })
+
+        it('rcpt_ok_respond accepts a duplicate recipient once', (tc) => {
+            const seen = recordVerdicts(tc)
+            const txn = withTransaction()
+            txn.rcpt_to.push(new Address('<to@EXAMPLE.com>'))
+            t.connection.rcpt_ok_respond(ok)
+            assert.deepEqual(seen.codes, [250])
+            assert.deepEqual(
+                txn.rcpt_to.map((r) => r.address),
+                ['to@example.com'],
+            )
+        })
+
+        for (const method of ['mail_respond', 'rcpt_respond', 'rcpt_ok_respond', 'data_post_respond']) {
+            it(`${method} sends nothing without a transaction`, (tc) => {
+                const seen = recordVerdicts(tc)
+                t.connection[method](ok)
+                assert.deepEqual(seen.codes, [])
+            })
+        }
+
+        const dataPostTransaction = () => {
+            const txn = withTransaction()
+            txn.data_post_start = Date.now()
+            return txn
+        }
+
+        for (const [retval, code, status, outcome] of [
+            [deny, 550, 'rejected', 'reset'],
+            [denydisconnect, 550, 'rejected', 'disconnect'],
+            [denysoft, 450, 'deferred', 'reset'],
+            [denysoftdisconnect, 421, 'deferred', 'disconnect'],
+        ]) {
+            it(`data_post_respond answers ${constants.translate(retval)} with ${code}`, (tc) => {
+                const seen = recordVerdicts(tc)
+                const txn = dataPostTransaction()
+                t.connection.data_post_respond(retval)
+                assert.deepEqual(seen.codes, [code])
+                assert.equal(txn.msg_status, status)
+                assert.equal(t.connection.msg_count[status === 'rejected' ? 'reject' : 'tempfail'], 1)
+                assert.equal(seen.reset, outcome === 'reset' ? 1 : 0)
+                assert.equal(seen.disconnect, outcome === 'disconnect' ? 1 : 0)
+            })
+        }
+
+        for (const [relaying, hook] of [
+            [false, 'queue'],
+            [true, 'queue_outbound'],
+        ]) {
+            it(`data_post_respond queues via ${hook} when relaying is ${relaying}`, (tc) => {
+                const seen = recordVerdicts(tc)
+                const txn = dataPostTransaction()
+                t.connection.relaying = relaying
+                t.connection.notes.authentication_results = ['spf=pass']
+                t.connection.data_post_respond(cont)
+                assert.deepEqual(seen.hooks, [hook])
+                assert.match(txn.header.get('Authentication-Results'), /spf=pass/)
+            })
+        }
+
+        for (const method of ['queue_respond', 'queue_outbound_respond']) {
+            for (const [retval, code, status, outcome] of [
+                [deny, 550, 'rejected', 'reset'],
+                [denydisconnect, 550, 'rejected', 'disconnect'],
+                [denysoft, 450, 'deferred', 'reset'],
+                [denysoftdisconnect, 421, 'deferred', 'disconnect'],
+            ]) {
+                it(`${method} answers ${constants.translate(retval)} with ${code}`, (tc) => {
+                    const seen = recordVerdicts(tc)
+                    const txn = withTransaction()
+                    t.connection[method](retval, 'nope')
+                    assert.deepEqual(seen.codes, [code])
+                    assert.deepEqual(seen.replies, ['nope (txn-1)'])
+                    assert.equal(txn.msg_status, status)
+                    assert.deepEqual(txn.results.get('queue').fail, ['nope'])
+                    assert.equal(seen.reset, outcome === 'reset' ? 1 : 0)
+                    assert.equal(seen.disconnect, outcome === 'disconnect' ? 1 : 0)
+                })
+            }
+
+            it(`${method} hands OK to the queue_ok hook`, (tc) => {
+                const seen = recordVerdicts(tc)
+                const txn = withTransaction()
+                t.connection[method](ok)
+                assert.deepEqual(seen.codes, [])
+                assert.deepEqual(seen.hooks, ['queue_ok'])
+                assert.deepEqual(seen.params, ['Message Queued (txn-1)'])
+                assert.deepEqual(txn.results.get('queue').pass, ['Message Queued'])
+            })
+        }
+
+        it('queue_respond records an unknown verdict as a message', (tc) => {
+            recordVerdicts(tc)
+            const txn = withTransaction()
+            t.connection.queue_respond(next_hook, 'odd')
+            assert.deepEqual(txn.results.get('queue').msg, ['odd'])
+        })
+
+        it('queue_outbound_respond sends nothing once the client is gone', (tc) => {
+            const seen = recordVerdicts(tc)
+            withTransaction()
+            t.connection.remote.closed = true
+            t.connection.queue_outbound_respond(ok)
+            assert.deepEqual(seen.codes, [])
+            assert.deepEqual(seen.hooks, [])
+        })
+
+        describe('queue_outbound_respond without a verdict queues to outbound', () => {
+            const send = (tc, ...answer) => {
+                const seen = recordVerdicts(tc)
+                const txn = withTransaction()
+                tc.mock.method(outbound, 'send_trans_email', (_txn, cb) => cb(...answer))
+                t.connection.queue_outbound_respond(cont)
+                return { seen, txn }
+            }
+
+            it('hands an accepted message to the queue_ok hook', (tc) => {
+                const { seen } = send(tc, ok, 'queued as abc')
+                assert.deepEqual(seen.hooks, ['queue_ok'])
+                assert.deepEqual(seen.params, ['queued as abc'])
+            })
+
+            it('answers a refusal with 550', (tc) => {
+                const { seen, txn } = send(tc, deny, 'relay denied')
+                assert.deepEqual(seen.codes, [550])
+                assert.deepEqual(seen.replies, ['relay denied'])
+                assert.equal(txn.msg_status, 'rejected')
+                assert.equal(seen.reset, 1)
+            })
+
+            it('answers an unrecognized answer with 550', (tc) => {
+                const { seen, txn } = send(tc, cont)
+                assert.deepEqual(seen.codes, [550])
+                assert.equal(txn.msg_status, 'rejected')
+                assert.equal(seen.reset, 1)
+            })
+        })
+
+        it('queue_msg takes the reply of a DSN', () => {
+            assert.equal(t.connection.queue_msg(deny, DSN.create(550, 'no such user')), '5.0.0 no such user')
+            assert.equal(t.connection.queue_msg(ok), 'Message Queued')
+        })
+    })
+
+    describe('commands', () => {
+        beforeEach(setUp)
+
+        describe('INTERNALCMD', () => {
+            for (const [key, line, code, sent] of [
+                ['sekrit', 'key:sekrit flushQueue', 250, [['flushQueue', []]]],
+                ['sekrit', 'key:wrong flushQueue', 501, []],
+                ['sekrit', 'flushQueue', 501, []],
+                ['', 'gracefulRestart now', 250, [['gracefulRestart', ['now']]]],
+                ['', '', 501, []],
+            ]) {
+                it(`answers ${JSON.stringify(line)} with ${code} when the key is ${JSON.stringify(key)}`, (tc) => {
+                    const seen = recordVerdicts(tc)
+                    const commands = []
+                    tc.mock.method(config, 'get', () => key)
+                    tc.mock.method(Server, 'sendToMaster', (cmd, params) => commands.push([cmd, params]))
+                    t.connection.set('remote.ip', '127.0.0.1')
+                    t.connection.cmd_internalcmd(line)
+                    assert.deepEqual(seen.codes, [code])
+                    assert.deepEqual(commands, sent)
+                })
+            }
+        })
+
+        for (const [label, prepare, run, code] of [
+            ['HELO without a domain', () => {}, (c) => c.cmd_helo(''), 501],
+            ['QUIT with an argument', () => {}, (c) => c.cmd_quit('now'), 501],
+            ['RSET with an argument', () => {}, (c) => c.cmd_rset('all'), 501],
+            ['MAIL before HELO', () => {}, (c) => c.cmd_mail('FROM:<a@example.com>'), 503],
+            [
+                'MAIL without FROM:',
+                (c) => (c.hello.host = 'client.example'),
+                (c) => c.cmd_mail('TO:<a@example.com>'),
+                501,
+            ],
+            [
+                'MAIL parameters after HELO',
+                (c) => (c.hello.host = 'client.example'),
+                (c) => c.cmd_mail('FROM:<a@example.com> SIZE=10'),
+                555,
+            ],
+            ['RCPT before MAIL', () => {}, (c) => c.cmd_rcpt('TO:<b@example.com>'), 503],
+            ['RCPT without TO:', withTransaction, (c) => c.cmd_rcpt('FROM:<b@example.com>'), 501],
+            ['RCPT parameters after HELO', withTransaction, (c) => c.cmd_rcpt('TO:<b@example.com> NOTIFY=NEVER'), 555],
+        ]) {
+            it(`answers ${label} with ${code}`, (tc) => {
+                const seen = recordVerdicts(tc)
+                prepare(t.connection)
+                run(t.connection)
+                assert.deepEqual(seen.codes, [code])
+                assert.deepEqual(seen.hooks, [])
+            })
+        }
+
+        it('answers a pipelined DATA with no accepted recipients with 554 (RFC 2920 §3.1)', (tc) => {
+            const seen = recordVerdicts(tc)
+            withTransaction().rcpt_to = []
+            t.connection.pipelining = true
+            t.connection.cmd_data()
+            assert.deepEqual(seen.codes, [554])
+        })
+
+        for (const [verb, run] of [
+            ['quit', (c) => c.cmd_quit()],
+            ['rset', (c) => c.cmd_rset()],
+            ['noop', (c) => c.cmd_noop()],
+        ]) {
+            it(`${verb.toUpperCase()} runs the ${verb} hook`, (tc) => {
+                const seen = recordVerdicts(tc)
+                run(t.connection)
+                assert.deepEqual(seen.hooks, [verb])
+            })
+        }
+
+        it('MAIL after HELO reads the session as binary', (tc) => {
+            const seen = recordVerdicts(tc)
+            const conn = t.connection
+            conn.hello = { host: 'client.example', verb: 'HELO' }
+            conn.cmd_mail('FROM:<a@example.com>')
+            assert.deepEqual(seen.hooks, ['mail'])
+            assert.equal(conn.encoding, 'binary')
+            assert.equal(conn.transaction.encoding, 'binary')
+        })
+    })
+
+    describe('message headers', () => {
+        beforeEach(setUp)
+
+        it('received_line declares ESMTPSA and the TLS cipher (RFC 3848)', () => {
+            const conn = t.connection
+            conn.hello = { host: 'client.example', verb: 'EHLO' }
+            conn.tls.enabled = true
+            conn.tls.cipher = { version: 'TLSv1.3', standardName: 'TLS_AES_256_GCM_SHA384' }
+            conn.authheader = '(authenticated bits=0)\n'
+            withTransaction()
+            const header = conn.received_line()
+            assert.match(header, / with ESMTPSA id txn-1\r\n/)
+            assert.match(header, /\r\n\ttls TLS_AES_256_GCM_SHA384 \(authenticated bits=0\);\r\n\t/)
+        })
+
+        it('auth_results joins the connection and transaction results', () => {
+            const conn = t.connection
+            assert.equal(conn.auth_results(), '')
+            conn.auth_results('iprev=pass')
+            withTransaction()
+            assert.equal(conn.auth_results('spf=pass'), `${conn.local.host};\r\n\tiprev=pass;\r\n\tspf=pass`)
+            assert.deepEqual(conn.transaction.notes.authentication_results, ['spf=pass'])
+        })
+
+        it('auth_results_clean renames inbound Authentication-Results headers', () => {
+            const txn = withTransaction()
+            txn.add_header('Authentication-Results', 'forged.example; spf=pass')
+            t.connection.auth_results_clean()
+            assert.deepEqual(txn.header.get_all('Authentication-Results'), [])
+            assert.deepEqual(txn.header.get_all('Original-Authentication-Results'), ['forged.example; spf=pass'])
+        })
+    })
+
+    describe('DATA', () => {
+        const { DATA } = constants.connection.state
+        beforeEach(setUp)
+
+        const inData = (tc) => {
+            const seen = recordVerdicts(tc)
+            const txn = withTransaction()
+            const stored = []
+            txn.add_data = (line) => stored.push(String(line))
+            txn.end_data = (cb) => cb()
+            t.connection.state = DATA
+            t.connection.transaction.data_bytes = 0
+            return { seen, txn, stored }
+        }
+
+        it('answers <CRLF>.<LF> with 451 and disconnects', (tc) => {
+            const { seen } = inData(tc)
+            t.connection.accumulate_data(Buffer.from('.\n'))
+            assert.deepEqual(seen.codes, [451])
+            assert.equal(seen.disconnect, 1)
+        })
+
+        it('stops storing a message once it exceeds max.bytes, then runs max_data_exceeded', (tc) => {
+            const { seen, txn, stored } = inData(tc)
+            const saved = connection.cfg.max.bytes
+            connection.cfg.max.bytes = 10
+            try {
+                t.connection.accumulate_data(Buffer.from('0123456789abc\r\n'))
+                t.connection.accumulate_data(Buffer.from('.\r\n'))
+            } finally {
+                connection.cfg.max.bytes = saved
+            }
+            assert.deepEqual(stored, [])
+            assert.equal(txn.data_bytes, 18)
+            assert.deepEqual(seen.hooks, ['max_data_exceeded'])
+        })
+
+        it('answers 554 and disconnects at max.mime_parts', (tc) => {
+            const { seen, txn, stored } = inData(tc)
+            txn.mime_part_count = connection.cfg.max.mime_parts
+            t.connection.accumulate_data(Buffer.from('--boundary\r\n'))
+            assert.deepEqual(seen.codes, [554])
+            assert.equal(seen.disconnect, 1)
+            assert.deepEqual(stored, [])
+        })
+
+        it('answers 550 to a message with too many Received headers (RFC 5321 §6.3)', (tc) => {
+            const { seen, txn } = inData(tc)
+            txn.header.get_all = () => Array(connection.cfg.headers.max_received + 1).fill('x')
+            t.connection.data_done()
+            assert.deepEqual(seen.codes, [550])
+            assert.equal(seen.reset, 1)
+            assert.deepEqual(seen.hooks, [])
+        })
+
+        it('adds Authentication-Results, then runs data_post', (tc) => {
+            const { seen, txn } = inData(tc)
+            t.connection.notes.authentication_results = ['iprev=pass']
+            t.connection.data_done()
+            assert.match(txn.header.get('Authentication-Results'), /iprev=pass/)
+            assert.deepEqual(seen.hooks, ['data_post'])
+            assert.equal(typeof txn.data_post_start, 'number')
+        })
+
+        it('skips data_post when the transaction ended before end_data finished', (tc) => {
+            const { seen, txn } = inData(tc)
+            txn.end_data = (cb) => {
+                t.connection.transaction = null
+                cb()
+            }
+            t.connection.data_done()
+            assert.deepEqual(seen.hooks, [])
         })
     })
 

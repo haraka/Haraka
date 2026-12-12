@@ -2,76 +2,34 @@
 // These tests simulate a remote SMTP server responding with various error codes
 // and verify that Haraka generates correctly formatted RFC 3464 DSN bounce messages.
 
-import { describe, it, beforeEach, afterEach } from 'node:test'
+import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert'
-import fs from 'node:fs'
-import path from 'node:path'
 
-// Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
-import outbound from '../../outbound/index.js'
-const HMailItem = outbound.HMailItem
-import TODOItem from '../../outbound/todo.js'
 import obc from '../../outbound/config.js'
 
-import util_hmailitem from '../fixtures/util_hmailitem.js'
+import {
+    HMailItem,
+    cleanQueueDir,
+    intercept,
+    mockHMailItem,
+    outbound,
+    playSmtpConversation,
+} from '../fixtures/outbound.js'
 import mock_sock from '../fixtures/line_socket.js'
 
 obc.cfg.pool_concurrency_max = 0
 
-const outbound_context = { TODOItem, exports: outbound }
-const queue_dir = path.resolve(import.meta.dirname, '../test-queue')
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-const ensureQueueDir = () => fs.promises.mkdir(queue_dir, { recursive: true })
-
-const cleanQueueDir = async () => {
-    if (!fs.existsSync(queue_dir)) return
-    for (const file of fs.readdirSync(queue_dir)) {
-        const full = path.resolve(queue_dir, file)
-        if (fs.lstatSync(full).isDirectory()) throw new Error(`unexpected subdirectory: ${full}`)
-        fs.unlinkSync(full)
-    }
+const playUntil = (obj, method, assertion, conversation) => async () => {
+    const hmail = await mockHMailItem()
+    const socket = mock_sock.connect('testhost', 'testport')
+    socket.writable = true
+    await intercept(
+        obj,
+        method,
+        (self, ...args) => assertion(hmail, self, ...args),
+        (fail) => playSmtpConversation(hmail, socket, conversation, fail),
+    )
 }
-
-const mockHMailItem = (ctx, opts = {}) =>
-    new Promise((resolve, reject) => {
-        util_hmailitem.newMockHMailItem(ctx, reject, opts, resolve)
-    })
-
-/** Spies on HMailItem.prototype.temp_fail and resolves when called. */
-const interceptTempFail = (mock_hmail, mock_socket, assertion, conversation) =>
-    new Promise((resolve, reject) => {
-        const orig = HMailItem.prototype.temp_fail
-        HMailItem.prototype.temp_fail = function () {
-            try {
-                assertion(this)
-                resolve()
-            } catch (e) {
-                reject(e)
-            } finally {
-                HMailItem.prototype.temp_fail = orig
-            }
-        }
-        util_hmailitem.playTestSmtpConversation(mock_hmail, mock_socket, reject, conversation, () => {})
-    })
-
-/** Spies on outbound.send_email and resolves when called. */
-const interceptSendEmail = (mock_hmail, mock_socket, assertion, conversation) =>
-    new Promise((resolve, reject) => {
-        const orig = outbound_context.exports.send_email
-        outbound_context.exports.send_email = (from, to, contents, next, options) => {
-            try {
-                assertion(contents, options)
-                resolve()
-            } catch (e) {
-                reject(e)
-            } finally {
-                outbound_context.exports.send_email = orig
-            }
-        }
-        util_hmailitem.playTestSmtpConversation(mock_hmail, mock_socket, reject, conversation, () => {})
-    })
 
 // ── Shared conversation building blocks ───────────────────────────────────────
 
@@ -177,20 +135,17 @@ const tempFailCases = [
 ]
 
 describe('outbound_bounce_rfc3464', () => {
-    beforeEach(ensureQueueDir)
     afterEach(cleanQueueDir)
 
     describe('permanent bounce (send_email)', () => {
         for (const { name, statusRe, messageRe, conversation } of bounceCases) {
-            it(name, async () => {
-                const mock_hmail = await mockHMailItem(outbound_context)
-                const mock_socket = mock_sock.connect('testhost', 'testport')
-                mock_socket.writable = true
-                await interceptSendEmail(
-                    mock_hmail,
-                    mock_socket,
-                    (contents, options) => {
-                        assert.equal(options.origin, mock_hmail)
+            it(
+                name,
+                playUntil(
+                    outbound,
+                    'send_email',
+                    (hmail, self, from, to, contents, next, options) => {
+                        assert.equal(options.origin, hmail)
                         assert.match(contents, /^Content-type: message\/delivery-status/m)
                         assert.match(contents, /^Final-Recipient: rfc822;recipient@domain/m)
                         assert.match(contents, /^Action: failed/m)
@@ -198,28 +153,26 @@ describe('outbound_bounce_rfc3464', () => {
                         assert.match(contents, messageRe)
                     },
                     conversation,
-                )
-            })
+                ),
+            )
         }
     })
 
     describe('temporary failure (temp_fail)', () => {
         for (const { name, dsn_status, dsn_action, smtpRe, conversation } of tempFailCases) {
-            it(name, async () => {
-                const mock_hmail = await mockHMailItem(outbound_context)
-                const mock_socket = mock_sock.connect('testhost', 'testport')
-                mock_socket.writable = true
-                await interceptTempFail(
-                    mock_hmail,
-                    mock_socket,
-                    (h) => {
+            it(
+                name,
+                playUntil(
+                    HMailItem.prototype,
+                    'temp_fail',
+                    (hmail, h) => {
                         assert.equal(h.todo.rcpt_to[0].dsn_status, dsn_status)
                         assert.equal(h.todo.rcpt_to[0].dsn_action, dsn_action)
                         assert.match(h.todo.rcpt_to[0].dsn_smtp_response, smtpRe)
                     },
                     conversation,
-                )
-            })
+                ),
+            )
         }
     })
 })
