@@ -34,9 +34,10 @@ A systemd unit starts the same `haraka` bin: `ExecStart=/usr/bin/node <checkout>
 suite and refuses a suite install.
 
 Quickstart writes `config/`, `data/` and `queue/` under the install dir. It creates the first operator
-(`admin@<domain>`, password printed once), a `postmaster` alias, a DKIM key and a self-signed certificate. It prints
-the DNS records to publish and checks them on the zone's name servers, never through the server's resolver, so its
-cache holds no "no record" answer once you publish them. Run it again only with `--force`; that keeps the admin and the DKIM key.
+(`admin@<domain>`, password printed once), the domain's `postmaster@` and `abuse@` aliases, a DKIM key and a
+self-signed certificate. It prints the DNS records to publish and checks them on the zone's name servers, never
+through the server's resolver, so its cache holds no "no record" answer once you publish them. Run it again only with
+`--force`; that keeps the admin and the DKIM key.
 
 The certificate is self-signed. Set `[acme] enabled=true` in `config/onboard.ini` for Let's Encrypt (HTTP-01 on port
 80), or put your own certificate in `config/tls_key.pem` and `config/tls_cert.pem`.
@@ -160,6 +161,9 @@ Sign in to `https://<host>/admin/` as the operator.
 
 - **Domains**: add a domain; the wizard shows its DNS records, publishes them where it can (see
   [Setting up DNS](#setting-up-dns)) and checks them live. DKIM keys rotate from the same page.
+  A new domain comes with `postmaster@` and `abuse@` (RFC 5321 §4.5.1, RFC 2142), aliases of its first admin. Repoint
+  or delete them under **Aliases** as you like. `npx haraka roles ensure -c <dir>` adds the missing ones to every local
+  domain (an install from before this release) and prints what it added.
 - **Accounts**: add users (with a password, quota and roles, so an operator or tenant admin in one step), aliases and
   groups.
 - **App passwords**: each user can create them under their own settings. Use one per client; scopes limit it to

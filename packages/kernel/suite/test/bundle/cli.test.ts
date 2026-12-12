@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
+import { openSqliteDb, SqlDirectory } from '#auth'
 import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
 import { generatedPassword, ini, portsOf, QUICKSTART_USAGE, runQuickstartCli } from '../../src/bundle/index.ts'
 
@@ -116,6 +117,20 @@ test('a dev install with offset ports, then the doctor over the given DNS', asyn
   assert.equal(fs.readFileSync(passwordFile, 'utf8'), 'p-a-s-s-w-o-r-d\n')
   assert.equal(fs.statSync(passwordFile).mode & 0o777, 0o600)
   assert.match(fs.readFileSync(path.join(dir, 'config', 'store.ini'), 'utf8'), /blob=fs/)
+  // the role addresses of the first run, still pointing at its admin: --force does not make or move them
+  const db = openSqliteDb(path.join(dir, 'data', 'directory.sqlite'))
+  try {
+    const directory = new SqlDirectory({ db })
+    assert.deepEqual(
+      (await directory.admin.listAliases({ domain: 'example.test' })).map((a) => [a.address, a.targets]),
+      [
+        ['abuse@example.test', ['boss@example.test']],
+        ['postmaster@example.test', ['boss@example.test']],
+      ],
+    )
+  } finally {
+    db.close()
+  }
 })
 
 test('helpers', () => {

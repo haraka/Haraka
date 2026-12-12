@@ -31,6 +31,9 @@ while read -r login; do
 done < logins.txt
 ```
 
+A domain added here comes with `postmaster@` and `abuse@`, aliases of the first operator; `npx haraka roles ensure
+-c /srv/haraka` adds them to domains that have none.
+
 `user add … --password-stdin` sets a password from standard input; `user passwd <login> --password-stdin` sets one
 later. The admin API takes the same: `POST /api/v1/directory/principals` with `{"name": "...", "emails": [...],
 "password": "..."}`.

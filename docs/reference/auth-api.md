@@ -53,8 +53,8 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`. Empty = all.
 | `DELETE /tenants/:id` | operator | — | `204`; `409 in-use` |
 | `GET /domains` | tenant | — | `{ items: DomainInfo[] }` |
 | `GET /domains/:name` | tenant | — | `DomainInfo` |
-| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll? }`; tenant admin: `{ catchAll }` on its own domains | `DomainInfo` |
-| `DELETE /domains/:name` | operator | — | `204`; `409 in-use` while addresses use it |
+| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll? }`; tenant admin: `{ catchAll }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below) |
+| `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses with it; `409 in-use` while other addresses use it |
 | `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
 | `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
 | `GET /principals/:id` | tenant | — | `Principal` |
@@ -71,6 +71,15 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`. Empty = all.
 
 A tenant admin sees other tenants' ids as `404`, cannot grant `operator`, cannot create or delete domains.
 Errors: `400 invalid-request`, `404 not-found`, `409 conflict` / `in-use`, `405 read-only-directory` (LDAP).
+
+## Role addresses
+
+A local domain created by any path (quickstart, the admin UI and `PUT /domains/:name`, `haraka auth domain add`,
+auth.ini `[bootstrap]`) gets `postmaster@<domain>` (RFC 5321 §4.5.1) and `abuse@<domain>` (RFC 2142): ordinary
+aliases of its first admin, a `tenant-admin` of its tenant, else the first `operator`. They are made once. An address
+that already exists (an account's, an alias, a catch-all's domain) is never replaced, and one an admin deletes or
+repoints under `/aliases` stays as it is. `DELETE /domains/:name` takes the domain's two with it.
+`haraka roles ensure [-c <dir>]` adds the missing ones to every local domain and prints them.
 
 ## `/api/v1/bans` (operators)
 

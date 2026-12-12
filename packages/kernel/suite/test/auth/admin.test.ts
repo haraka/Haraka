@@ -112,6 +112,11 @@ describe('operator', () => {
   test('domains CRUD', async () => {
     const put = await call('root', 'PUT', 'directory/domains/new.example', { tenant: 'bare', kind: 'local' })
     assert.deepEqual(put.json, { name: 'new.example', tenant: 'bare', kind: 'local' })
+    // a new domain comes with its role addresses (see roles.test.ts)
+    assert.deepEqual((await call('root', 'GET', 'directory/aliases?domain=new.example')).json?.items, [
+      { address: 'abuse@new.example', targets: ['root@example.com'], tenant: 'bare' },
+      { address: 'postmaster@new.example', targets: ['root@example.com'], tenant: 'bare' },
+    ])
     const alias = await call('root', 'PUT', 'directory/domains/alias.example', {
       kind: 'alias',
       aliasOf: 'acme.example',
@@ -241,7 +246,8 @@ describe('operator', () => {
       400,
     )
     assert.equal((await call('root', 'GET', 'directory/aliases?domain=acme.example')).json?.items?.length, 1)
-    assert.equal((await call('root', 'GET', 'directory/aliases')).json?.items?.length, 2)
+    // with the two role addresses of new.example
+    assert.equal((await call('root', 'GET', 'directory/aliases')).json?.items?.length, 4)
     const resolved = await call('root', 'GET', 'directory/resolve?address=sales@acme.example')
     assert.deepEqual(resolved.json, { type: 'alias', targets: ['user@acme.example'] })
     assert.equal((await call('root', 'GET', 'directory/resolve')).status, 400)
