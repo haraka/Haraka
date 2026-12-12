@@ -2295,6 +2295,8 @@ dispatches `haraka quickstart` to it.
   then change it in the admin UI.
 - `docker/compose.yaml`: the suite with all capabilities dropped and a named volume; a `filter` profile adds Rspamd and
   Valkey.
+- `docker/DOCKERHUB.md`: the Docker Hub overview page (absolute links only), published by
+  `.github/workflows/dockerhub-readme.yml`.
 
 ### Public API
 
@@ -2337,7 +2339,8 @@ from a written install and checks SMTP submission, local delivery, IMAPS SEARCH,
 session, autoconfig, the onboard API and DAV discovery (well-known redirect, principal, default calendar and address
 book, the Apple profile), `--password-file`, and the UI build notices. `docker-smoke.test.ts` checks the smoke
 runner's hardened run arguments and the entrypoint's command lines (a stub `node` records them). The container run
-is `.github/workflows/docker.yml`, on changes to `docker/`, the smoke runner or the image workflows.
+is `.github/workflows/docker.yml`, on changes to `docker/` (except `DOCKERHUB.md`), the smoke runner or the image
+workflows.
 
 ### Limits and gaps
 

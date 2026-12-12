@@ -1,0 +1,28 @@
+name: dockerhub-readme
+
+# The Docker Hub repository's overview page, from DOCKERHUB.md; the release workflow pushes the image there.
+on:
+  push:
+    branches: [v4]
+    paths:
+      - packages/kernel/suite/docker/DOCKERHUB.md
+      - .github/workflows/dockerhub-readme.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  overview:
+    if: vars.DOCKERHUB_IMAGE != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ vars.DOCKERHUB_IMAGE }}
+          readme-filepath: packages/kernel/suite/docker/DOCKERHUB.md
+          short-description: "Haraka v4 mail server: SMTP, IMAP, POP3, JMAP, CalDAV/CardDAV, webmail and admin UI"

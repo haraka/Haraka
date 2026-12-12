@@ -50,5 +50,12 @@ trusted publishing with provenance (no stored token), `next` dist-tag for a prer
 and a GitHub Packages copy under `@haraka/`. When `haraka` was released, the `docker` job pushes the image from the
 tag `haraka@<version>`. A `workflow_dispatch` with a `haraka@<version>` tag builds that image again.
 
+With the repository variable `DOCKERHUB_IMAGE` set (`harakamail/haraka`), the image is also pushed to Docker Hub, and
+`.github/workflows/dockerhub-readme.yml` sets the Docker Hub overview from `packages/kernel/suite/docker/DOCKERHUB.md`
+on each change to it (or on dispatch). Both use the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. The push needs
+a token with Read & Write scope; editing the overview needs **Read, Write, Delete**
+([peter-evans/dockerhub-description](https://github.com/peter-evans/dockerhub-description#action-inputs)), and the
+user must be an admin of the repository when it belongs to an organization.
+
 The publish skips `changeset publish`: in prerelease mode it publishes to the `alpha` dist-tag and refuses `--tag next`,
 and it publishes neither the `Haraka` nor the GitHub Packages copy.
