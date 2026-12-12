@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - test: shared outbound and haraka process fixtures
 - test: coverage for auth, queue, status, toobusy
 - fix(test:coverage): run only the test files
+- test: TLS clients verify peers with the test CAs
 - doc(connection.ini): a long command line gets 421
 - dep(dev): @haraka/test-fixtures 3 #3740
 - fix: domains.mjs imports @haraka/config #3739
