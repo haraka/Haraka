@@ -9,6 +9,9 @@ import * as net_utils from '@haraka/net-utils'
 // eslint-disable-next-line no-control-regex
 const is_protocol_safe = (str) => typeof str === 'string' && !/[\s\x00-\x1f\x7f]/.test(str)
 
+// RFC 4954 §6: an unavailable backend is a temporary failure, not a wrong password
+const BACKEND_DOWN = { code: 454, message: '4.7.0 Temporary authentication failure' }
+
 export function register() {
     this.inherits('auth/auth_base')
     this.blankout_password = true
@@ -52,6 +55,8 @@ export function check_plain_passwd(connection, user, passwd, cb) {
 
     let chunk_count = 0
     let auth_success = false
+    let slogin_sent = false
+    let verdict = false
 
     const socket = this.get_vpopmaild_socket(user)
     socket.setEncoding('utf8')
@@ -60,13 +65,15 @@ export function check_plain_passwd(connection, user, passwd, cb) {
         chunk_count++
         if (chunk_count === 1) {
             if (/^\+OK/.test(chunk)) {
+                slogin_sent = true
                 socket.write(`slogin ${user} ${passwd}\n\r`)
                 return
             }
             socket.end()
         }
         if (chunk_count === 2) {
-            if (/^\+OK/.test(chunk)) {
+            verdict = slogin_sent
+            if (verdict && /^\+OK/.test(chunk)) {
                 // slogin reply
                 auth_success = true
                 socket.write('quit\n\r')
@@ -75,7 +82,11 @@ export function check_plain_passwd(connection, user, passwd, cb) {
         }
     })
 
-    socket.on('end', () => {
+    socket.once('close', () => {
+        if (!verdict) {
+            connection.logerror(this, `AUTH user="${user}" vpopmaild unavailable`)
+            return cb(false, BACKEND_DOWN)
+        }
         connection.loginfo(this, `AUTH user="${user}" success=${auth_success}`)
         cb(auth_success)
     })
@@ -104,12 +115,15 @@ export function get_vpopmaild_socket(user) {
 
     const socket = new net.Socket()
     socket.connect(port, host)
-    socket.setTimeout(300 * 1000)
+    // one deadline for the whole session, ahead of the hook's (this.timeout=0: none), so
+    // the verdict never arrives after the hook has answered
+    const deadline = setTimeout(() => socket.emit('timeout'), this.timeout ? this.timeout * 900 : 300 * 1000)
+    socket.once('close', () => clearTimeout(deadline))
     socket.setEncoding('utf8')
 
     socket.on('timeout', () => {
         this.logerror('vpopmaild connection timed out')
-        socket.end()
+        socket.destroy()
     })
     socket.on('error', (err) => {
         this.logerror(`vpopmaild connection failed: ${err}`)
@@ -139,6 +153,7 @@ export function get_plain_passwd(user, connection, cb) {
     let plain_pass = null
     let chunk_count = 0
     let user_info = ''
+    let looked_up = false
 
     socket.on('data', (chunk) => {
         chunk_count++
@@ -165,6 +180,7 @@ export function get_plain_passwd(user, connection, cb) {
             if (plain_pass !== null) return
             user_info += chunk
             if (/^-ERR/.test(user_info)) {
+                looked_up = true
                 this.lognotice(`get_plain failed: ${user_info}`)
                 socket.end() // disconnect
                 return
@@ -172,17 +188,20 @@ export function get_plain_passwd(user, connection, cb) {
             // a TCP chunk can end mid-line, so match only a newline-terminated line
             const pass = user_info.match(/^clear_text_password[ \t]+(\S+)[ \t]*\r?\n/m)
             if (pass) {
+                looked_up = true
                 plain_pass = pass[1]
                 socket.write('quit\n\r')
                 return
             }
             if (/^\.\r?$/m.test(user_info)) {
+                looked_up = true
                 this.lognotice('get_plain failed: no clear_text_password in user_info')
                 socket.end()
             }
         }
     })
-    socket.on('end', () => {
+    socket.once('close', () => {
+        if (!looked_up) return cb(null, BACKEND_DOWN)
         cb(plain_pass ? plain_pass.toString() : plain_pass)
     })
 }
