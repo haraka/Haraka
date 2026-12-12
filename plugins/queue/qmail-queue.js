@@ -57,13 +57,24 @@ export function hook_queue(next, connection) {
         { stdio: ['pipe', 'pipe', process.stderr] },
     )
 
-    qmail_queue.on('exit', function finished(code) {
-        if (code !== 0) {
-            connection.logerror(plugin, `Unable to queue message to qmail-queue: ${code}`)
-            next()
-        } else {
-            next(OK, 'Queued!')
-        }
+    // 'exit' may or may not follow 'error'
+    let answered = false
+    const decline = (why) => {
+        if (answered) return
+        answered = true
+        connection.logerror(plugin, why)
+        // stdin's 'close' comes a tick later: free the message for the next queue plugin now
+        txn.message_stream.unpipe()
+        next()
+    }
+
+    qmail_queue.on('error', (err) => decline(`Unable to run qmail-queue: ${err.message}`))
+
+    qmail_queue.on('exit', (code) => {
+        if (code !== 0) return decline(`Unable to queue message to qmail-queue: ${code}`)
+        if (answered) return
+        answered = true
+        next(OK, 'Queued!')
     })
 
     connection.transaction.message_stream.pipe(qmail_queue.stdin, {
