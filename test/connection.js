@@ -14,6 +14,7 @@ import Server from '../server.js'
 import transaction from '../transaction.js'
 import ResultStore from '@haraka/results'
 import plugins from '../plugins.js'
+import outbound from '../outbound/index.js'
 import logger from '../logger.js'
 
 const t = {}
@@ -908,6 +909,25 @@ describe('connection', () => {
                 harness.restore()
             }
         })
+
+        for (const [retval, outboundMsg, code, reply] of [
+            [constants.denysoft, new Error('EACCES: /var/spool/haraka/queue'), 451, 'Message denied temporarily'],
+            [constants.deny, undefined, 550, 'Message denied'],
+        ]) {
+            it(`queue_outbound_respond answers ${code} when outbound returns ${constants.translate(retval)}`, () => {
+                const harness = prepQueueTestConnection()
+                const originalSend = outbound.send_trans_email
+                outbound.send_trans_email = (_txn, next) => next(retval, outboundMsg)
+                try {
+                    t.connection.queue_outbound_respond(constants.cont)
+                    assert.deepEqual(harness.calls.respond, [{ code, msg: reply }])
+                    assert.equal(harness.calls.reset, 1)
+                } finally {
+                    outbound.send_trans_email = originalSend
+                    harness.restore()
+                }
+            })
+        }
     })
 
     describe('received_line', () => {
