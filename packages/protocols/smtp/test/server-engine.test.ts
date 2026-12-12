@@ -524,7 +524,7 @@ describe('server engine: DATA', () => {
     )
     assert.equal(h.closed, false, 'a pipelined QUIT does not close the session')
     assert.deepEqual(h.commands, [])
-    assert.deepEqual(h.errors.slice(-5), Array(5).fill('bad-sequence'))
+    assert.deepEqual(h.errors.slice(-5), Array(5).fill('pipelined-after-data'))
     h.responder = null
     h.clear().push('MAIL FROM:<next@ok>\r\n')
     assert.deepEqual(h.commands, ['MAIL'], 'one-shot: the next command runs normally')
@@ -553,6 +553,47 @@ describe('server engine: DATA', () => {
     assert.equal(later.closed, false)
     later.push(Buffer.alloc(5000, 0x41))
     assert.equal(later.closed, true)
+  })
+})
+
+describe('server engine: lines pipelined after end of data (GHSA-rp4q-8m6x-c43c)', () => {
+  /** Answers everything but the end of data, whose reply the test submits: a slow queue write. */
+  const slowQueue: Responder = (ev, h) => (ev.type === 'data' && ev.last ? null : acceptAll(ev, h))
+  const queued = { type: 'reply', reply: r(250, 'Message queued', '2.0.0') } as const
+
+  it('refuses a QUIT sent with the terminator or before the reply, then answers the next QUIT', () => {
+    for (const chunks of [['body\r\n.\r\nQUIT\r\n'], ['body\r\n.\r\n', 'QUIT\r\n']]) {
+      const h = inData()
+      h.responder = slowQueue
+      h.push(...chunks)
+      assert.equal(h.out, '')
+      h.submit(queued)
+      assert.deepEqual(h.codes, [250, 503])
+      assert.deepEqual(h.errors, ['pipelined-after-data'])
+      h.push('QUIT\r\n')
+      assert.deepEqual(h.codes, [250, 503, 221])
+      assert.equal(h.closed, true)
+    }
+  })
+
+  it('LMTP: refuses a QUIT after the dot behind the per-recipient replies', () => {
+    const h = new Harness({ mode: 'lmtp' }).push('LHLO x\r\n', 'MAIL FROM:<a@b>\r\n', 'RCPT TO:<x@y>\r\n')
+    h.push('RCPT TO:<z@y>\r\n', 'DATA\r\n').clear()
+    h.responder = slowQueue
+    h.push('body\r\n.\r\nQUIT\r\n')
+    h.submit({ type: 'lmtp-replies', replies: [r(250, 'x ok', '2.0.0'), r(452, 'z full', '4.2.2')] })
+    assert.deepEqual(h.codes, [250, 452, 503])
+    assert.deepEqual(h.errors, ['pipelined-after-data'])
+  })
+
+  it('runs a QUIT sent after BDAT LAST once the reply is written: a chunk has no terminator to disagree on', () => {
+    const h = inTxn()
+    h.responder = slowQueue
+    h.push('BDAT 5 LAST\r\nhelloQUIT\r\n')
+    assert.equal(h.out, '')
+    h.submit(queued)
+    assert.deepEqual(h.codes, [250, 221])
+    assert.deepEqual(h.errors, [])
   })
 })
 

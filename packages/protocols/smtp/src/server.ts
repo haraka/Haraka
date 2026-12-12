@@ -13,6 +13,11 @@ export type SmtpProtocolError =
   | 'nul-in-data'
   | 'syntax'
   | 'bad-sequence'
+  /**
+   * A line pipelined after end of DATA, answered 503 (GHSA-rp4q-8m6x-c43c). RFC 2920 §3.1 allows a client to send it,
+   * so sessions log it without counting it against the client.
+   */
+  | 'pipelined-after-data'
   /** Client sent before the banner or before a non-pipelinable reply (early talker). */
   | 'early-talker'
   | 'non-ascii'

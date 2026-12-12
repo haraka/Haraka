@@ -284,3 +284,66 @@ describe('in-memory injection, connect refusals and log ids', () => {
     assert.ok(sink.records.some((r) => r.txn_id?.endsWith('.1') && /^message /.test(r.msg)))
   })
 })
+
+describe('QUIT pipelined after the end of data (GHSA-rp4q-8m6x-c43c, as in v3)', () => {
+  /** A queue whose writes wait for `release`, so the client's next bytes arrive before the DATA reply. */
+  const slowQueue = () => {
+    const queue = memoryQueue()
+    const enqueue = queue.enqueue.bind(queue)
+    let release = () => {}
+    const written = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let started = () => {}
+    const writing = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    queue.enqueue = async (req) => {
+      started()
+      await written
+      return enqueue(req)
+    }
+    return { queue, release, writing }
+  }
+
+  const session = async (send: (c: Client, slow: ReturnType<typeof slowQueue>) => Promise<void>) => {
+    const slow = slowQueue()
+    const s = await start({}, { queue: slow.queue })
+    try {
+      const c = await Client.connect(s.port)
+      await c.read()
+      await c.send('EHLO c.test')
+      await c.send('MAIL FROM:<a@b.test>')
+      await c.send('RCPT TO:<x@example.com>')
+      await c.send('DATA')
+      const replies = [c.read(), c.read()]
+      await send(c, slow)
+      const [queued, refused] = await Promise.all(replies)
+      assert.match(queued as string, /^250 2\.0\.0 Message Queued/)
+      assert.match(refused as string, /^503 5\.5\.0 /)
+      assert.match(await c.send('QUIT'), /^221 /)
+      await c.closed
+      assert.equal(slow.queue.items.size, 1)
+    } finally {
+      await s.stop()
+    }
+    assert.ok(s.log.records.some((r) => r.level === 'notice' && /pipelined after end of DATA.*: QUIT$/.test(r.msg)))
+    assert.doesNotMatch(s.log.text(), /protocol error/)
+    assert.match(s.log.text(), /disconnect .* errors=0 /)
+  }
+
+  it('refuses with a notice, not an error, when the body, terminator and QUIT come in one write', () =>
+    session(async (c, slow) => {
+      c.write('Subject: s\r\n\r\nb\r\n.\r\nQUIT\r\n')
+      slow.release()
+    }))
+
+  it('refuses with a notice, not an error, when QUIT arrives while the queue write is slow', () =>
+    session(async (c, slow) => {
+      c.write('Subject: s\r\n\r\nb\r\n.\r\n')
+      await slow.writing
+      c.write('QUIT\r\n')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      slow.release()
+    }))
+})
