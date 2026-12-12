@@ -3,13 +3,12 @@ import assert from 'node:assert'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { Address } from '@haraka/email-address'
 
-// Load outbound/index FIRST to avoid the circular-dependency boot-order issue.
-import outbound from '../../outbound/index.js'
-const Hmail = outbound.HMailItem
+import { HMailItem as Hmail, outbound } from '../fixtures/outbound.js'
 import client_pool from '../../outbound/client_pool.js'
 import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
@@ -1296,8 +1295,8 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
 
         await onEvent(h, 'ready')
 
-        const tmpfile = path.resolve('test', 'test-queue', 'delete-me')
-        await fs.promises.mkdir(path.dirname(tmpfile), { recursive: true })
+        const tmpdir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'haraka-hmail-'))
+        const tmpfile = path.join(tmpdir, 'delete-me')
         const ws = new fs.WriteStream(tmpfile)
 
         await new Promise((resolve, reject) => {
@@ -1310,6 +1309,6 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
         })
 
         assert.equal(fs.statSync(tmpfile).size, 4204)
-        fs.unlinkSync(tmpfile)
+        fs.rmSync(tmpdir, { recursive: true })
     })
 })

@@ -1,15 +1,35 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, it, beforeEach, afterEach } from 'node:test'
 
-import * as fixtures from '@haraka/test-fixtures'
-const { makeConnection, makePlugin } = fixtures
-import outbound from '../../outbound/index.js'
+import { Address } from '@haraka/email-address'
+import { assertCont, assertDeny, assertOk, callHook, makeConnection, makePlugin } from '@haraka/test-fixtures'
+import queuelib from '../../outbound/queue.js'
+import { outbound } from '../fixtures/outbound.js'
 import { TimerQueue } from '@haraka/utils'
 
 const t = {}
+
+const fakeOutbound = (overrides = {}) => ({
+    list_queue: async () => [],
+    get_stats: () => '1/2/3',
+    delivery_queue: { tasks: [] },
+    temp_fail_queue: { queue: [], discard() {} },
+    ...overrides,
+})
+
+const sendStatus = async (plugin, connection, cmd) => {
+    let reply
+    connection.respond = (code, msg, cb) => {
+        reply = { code, body: JSON.parse(msg) }
+        cb()
+    }
+    const result = await callHook(plugin, 'hook_unrecognized_command', connection, ['STATUS', cmd])
+    return { ...result, reply }
+}
 
 const _set_up = () => {
     t.plugin = makePlugin('status', { register: false })
@@ -24,8 +44,10 @@ describe('status', () => {
     describe('register', () => {
         beforeEach(_set_up)
 
-        it('loads the status plugin', () => {
-            assert.equal('status', t.plugin.name)
+        it('binds the outbound queue', () => {
+            const plugin = makePlugin('status')
+            assert.equal(plugin.outbound, outbound)
+            assert.equal(plugin.queue_dir, queuelib.queue_dir)
         })
     })
 
@@ -57,13 +79,197 @@ describe('status', () => {
             )
         })
 
-        it('does not advertise STATUS to a relayed local client', (tc, done) => {
-            t.connection.remote.every_hop_local = false
-            t.connection.capabilities = []
-            t.plugin.hook_capabilities(() => {
-                assert.deepEqual(t.connection.capabilities, [])
-                done()
-            }, t.connection)
+        for (const [every_hop_local, expected] of [
+            [true, ['STATUS']],
+            [false, []],
+        ]) {
+            it(`advertises ${JSON.stringify(expected)} when every_hop_local=${every_hop_local}`, async () => {
+                t.connection.remote.every_hop_local = every_hop_local
+                t.connection.capabilities = []
+                await callHook(t.plugin, 'hook_capabilities', t.connection)
+                assert.deepEqual(t.connection.capabilities, expected)
+            })
+        }
+
+        it('ignores other unrecognized commands', async () => {
+            assertCont(await callHook(t.plugin, 'hook_unrecognized_command', t.connection, ['XYZZY']))
+        })
+    })
+
+    describe('commands', () => {
+        beforeEach(() => {
+            _set_up()
+            t.plugin.outbound = fakeOutbound({
+                list_queue: async () => [
+                    {
+                        file: 'f1',
+                        uuid: 'u1',
+                        queue_time: 1,
+                        domain: 'example.com',
+                        mail_from: new Address('<a@example.net>'),
+                        rcpt_to: [new Address('<b@example.com>'), new Address('<c@example.com>')],
+                    },
+                ],
+                delivery_queue: { tasks: [{ file: 'f1' }] },
+                temp_fail_queue: { queue: [{ id: 'f2', fire_time: 5, cb() {} }] },
+            })
+            globalThis.server.notes.pool = {
+                'mx.example.com:25': { inUseObjectsCount: () => 1, getPoolSize: () => 3 },
+            }
+        })
+
+        afterEach(() => {
+            delete globalThis.server.notes.pool
+        })
+
+        for (const { cmd, body } of [
+            { cmd: 'POOL LIST', body: { 'mx.example.com:25': { inUse: 1, size: 3 } } },
+            { cmd: 'QUEUE STATS', body: '1/2/3' },
+            {
+                cmd: 'QUEUE LIST',
+                body: [
+                    {
+                        file: 'f1',
+                        uuid: 'u1',
+                        queue_time: 1,
+                        domain: 'example.com',
+                        from: '<a@example.net>',
+                        to: ['<b@example.com>', '<c@example.com>'],
+                    },
+                ],
+            },
+            {
+                cmd: 'QUEUE INSPECT',
+                body: { delivery_queue: [{ id: 'f1' }], temp_fail_queue: [{ id: 'f2', fire_time: 5 }] },
+            },
+            { cmd: 'QUEUE PUSH absent', body: 'OK' },
+        ]) {
+            it(`${cmd} replies 211 with the result`, async () => {
+                const { rc, reply } = await sendStatus(t.plugin, t.connection, cmd)
+                assertOk(rc)
+                assert.deepEqual(reply, { code: 211, body })
+            })
+        }
+
+        it('replies null to an empty result', async () => {
+            t.plugin.outbound.get_stats = () => undefined
+            const { reply } = await sendStatus(t.plugin, t.connection, 'QUEUE STATS')
+            assert.deepEqual(reply, { code: 211, body: null })
+        })
+
+        for (const cmd of ['FOO', 'POOL FOO', 'QUEUE FOO']) {
+            it(`denies ${cmd}`, async () => {
+                const { rc, reply } = await sendStatus(t.plugin, t.connection, cmd)
+                assertDeny(rc, undefined, DENY)
+                assert.equal(reply, undefined)
+            })
+        }
+
+        it('denies when the queue cannot be listed', async () => {
+            t.plugin.outbound.list_queue = async () => {
+                throw new Error('EACCES')
+            }
+            assertDeny(await sendStatus(t.plugin, t.connection, 'QUEUE LIST'), 'EACCES', DENY)
+        })
+
+        it('QUEUE PUSH delivers the matching deferred message now', async () => {
+            let delivered = false
+            t.plugin.outbound.temp_fail_queue.queue.push({ id: 'f3', fire_time: 9, cb: () => (delivered = true) })
+
+            assertOk(await sendStatus(t.plugin, t.connection, 'QUEUE PUSH f3'))
+
+            assert.ok(delivered)
+            assert.deepEqual(
+                t.plugin.outbound.temp_fail_queue.queue.map((item) => item.id),
+                ['f2'],
+            )
+        })
+    })
+
+    describe('cluster', () => {
+        const originalSend = process.send
+        let cluster
+
+        const makeWorker = (id, result) => ({
+            id,
+            send(msg) {
+                setImmediate(() => {
+                    cluster.emit('message', { id: 99 }, { ...msg, event: 'status.response', result: '9/9/9' })
+                    cluster.emit('message', this, { ...msg, event: 'status.request' })
+                    if (result !== undefined)
+                        cluster.emit('message', this, { ...msg, event: 'status.response', result })
+                })
+            },
+        })
+
+        beforeEach(() => {
+            _set_up()
+            t.plugin.outbound = fakeOutbound()
+            cluster = new EventEmitter()
+            globalThis.server.cluster = cluster
+        })
+
+        afterEach(() => {
+            delete globalThis.server.cluster
+            if (originalSend) process.send = originalSend
+            else delete process.send
+        })
+
+        it('a worker relays STATUS through the master', async () => {
+            const listeners = process.listenerCount('message')
+            process.send = (msg) => {
+                setImmediate(() => {
+                    process.emit('message', { ...msg })
+                    process.emit('message', { ...msg, event: 'status.result', result: '3/3/4' })
+                })
+            }
+
+            const { reply } = await sendStatus(t.plugin, t.connection, 'QUEUE STATS')
+
+            assert.deepEqual(reply, { code: 211, body: '3/3/4' })
+            assert.equal(process.listenerCount('message'), listeners)
+        })
+
+        it('a worker answers QUEUE LIST from its own queue', async () => {
+            process.send = () => assert.fail('forwarded to master')
+            const { reply } = await sendStatus(t.plugin, t.connection, 'QUEUE LIST')
+            assert.deepEqual(reply, { code: 211, body: [] })
+        })
+
+        it('a worker answers status requests from the master', async () => {
+            await callHook(t.plugin, 'hook_init_child')
+            const handler = process.listeners('message').at(-1)
+            try {
+                const sent = new Promise((resolve) => (process.send = resolve))
+                process.emit('message', { event: 'status.result' })
+                process.emit('message', { event: 'status.request', params: 'QUEUE STATS' })
+                assert.deepEqual(await sent, { event: 'status.response', params: 'QUEUE STATS', result: '1/2/3' })
+            } finally {
+                process.removeListener('message', handler)
+            }
+        })
+
+        it('the master merges worker replies and skips silent workers', async (tc) => {
+            tc.mock.timers.enable({ apis: ['setTimeout'] })
+            cluster.workers = { 1: makeWorker(1, '1/2/3'), 2: makeWorker(2, '0/1/0'), 3: makeWorker(3) }
+            assertCont(await callHook(t.plugin, 'hook_init_master'))
+
+            const replied = new Promise((resolve) => {
+                const sender = { send: resolve }
+                cluster.emit('message', sender, { event: 'status.response' })
+                cluster.emit('message', sender, { event: 'status.request', params: 'QUEUE STATS' })
+            })
+            await new Promise(setImmediate)
+            tc.mock.timers.tick(1000)
+
+            assert.deepEqual(await replied, { event: 'status.result', params: 'QUEUE STATS', result: '1/3/3' })
+            assert.equal(cluster.listenerCount('message'), 1)
+        })
+
+        it('the master listens only in cluster mode', async () => {
+            delete globalThis.server.cluster
+            assertCont(await callHook(t.plugin, 'hook_init_master'))
+            assert.equal(cluster.listenerCount('message'), 0)
         })
     })
 
@@ -120,6 +326,8 @@ describe('status', () => {
 
         it('discard_from_queue', (tc, done) => {
             const self = t
+            t.plugin.queue_dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-status-'))
+            tc.after(() => fs.rmSync(t.plugin.queue_dir, { recursive: true, force: true }))
 
             outbound.temp_fail_queue = new TimerQueue(10)
             outbound.temp_fail_queue.add('file1', 10, () => {

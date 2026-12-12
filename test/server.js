@@ -16,10 +16,15 @@ import smtp_client from '../smtp_client.js'
 import tls_socket from '../tls_socket.js'
 import config_lib from '@haraka/config'
 import Server from '../server.js'
+// keeps the outbound queue dir created at startup out of test/
+import './fixtures/outbound.js'
 import Module from 'node:module'
 import cluster from 'node:cluster'
 
 const { get_client } = smtp_client
+
+// self-signed, so clients trust it as its own CA
+const TEST_CERT = fs.readFileSync(path.resolve('test/config/tls_cert.pem'))
 
 const t = {}
 
@@ -70,14 +75,14 @@ const setupServer = async (ip_port) => {
     await t.server.createServer({})
 }
 
-const tearDownServer = () =>
-    new Promise((resolve) => {
-        delete process.env.YES_REALLY_DO_DISCARD
-        delete process.env.HARAKA_TEST_DIR
-        t.server.stopListeners()
-        t.server.plugins.registered_hooks = {}
-        setTimeout(resolve, 200)
-    })
+const tearDownServer = async () => {
+    delete process.env.YES_REALLY_DO_DISCARD
+    delete process.env.HARAKA_TEST_DIR
+    const closed = t.server.listeners.map((l) => once(l, 'close'))
+    t.server.stopListeners()
+    t.server.plugins.registered_hooks = {}
+    await Promise.all(closed)
+}
 
 // ─── SMTP session helper ──────────────────────────────────────────────────────
 
@@ -109,7 +114,7 @@ const sendMessage = ({
                     .on('greeting', (cmd) => client.send_command(cmd, host))
                     .on('helo', () => {
                         if (user && starttls && !secured) {
-                            client.load_tls_options({ servername: undefined, rejectUnauthorized: false })
+                            client.load_tls_options({ servername: undefined, ca: TEST_CERT })
                             client.socket.once('secure', () => {
                                 secured = true
                                 client.emit('greeting', 'EHLO')
@@ -311,7 +316,7 @@ describe('server', () => {
             t.server.config = t.config
             t.server.plugins.config = t.config
             await new Promise((resolve) => {
-                t.server.load_default_tls_config(() => setTimeout(resolve, 200))
+                t.server.load_default_tls_config(resolve)
             })
         })
 
@@ -350,13 +355,9 @@ describe('server', () => {
 
             try {
                 await listen(server)
-                client = tls.connect({ port: server.address().port, host: '127.0.0.1', rejectUnauthorized: false })
+                client = tls.connect({ port: server.address().port, host: '127.0.0.1', ca: TEST_CERT })
                 client.on('error', () => {})
-                const outcome = await Promise.race([
-                    once(client, 'close').then(() => 'closed'),
-                    new Promise((resolve) => setTimeout(resolve, 1000, 'left open')),
-                ])
-                assert.equal(outcome, 'closed')
+                await withTimeout(once(client, 'close'), 1000, 'left open')
             } finally {
                 if (client) client.destroy()
                 await close(server)
@@ -396,7 +397,7 @@ describe('server', () => {
                 raw.write('PROXY TCP4 127.0.0.1 127.0.0.1 42310 465\r\n')
                 client = tls.connect({
                     socket: raw,
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     servername: 'localhost',
                 })
 
@@ -439,7 +440,7 @@ describe('server', () => {
                 client = tls.connect({
                     port: server.address().port,
                     host: '127.0.0.1',
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     servername: 'localhost',
                 })
 
@@ -482,7 +483,7 @@ describe('server', () => {
                 first = tls.connect({
                     port: server.address().port,
                     host: '127.0.0.1',
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     requestOCSP: true,
                     servername: 'localhost',
                     maxVersion: 'TLSv1.2',
@@ -505,7 +506,7 @@ describe('server', () => {
                 second = tls.connect({
                     port: server.address().port,
                     host: '127.0.0.1',
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     requestOCSP: true,
                     servername: 'localhost',
                     maxVersion: 'TLSv1.2',
@@ -548,7 +549,7 @@ describe('server', () => {
                 client = tls.connect({
                     port: server.address().port,
                     host: '127.0.0.1',
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     servername: 'localhost',
                 })
 
@@ -582,7 +583,7 @@ describe('server', () => {
                 client = tls.connect({
                     port: server.address().port,
                     host: '127.0.0.1',
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     servername: 'localhost',
                 })
 
@@ -711,7 +712,7 @@ describe('server', () => {
 
                 client = tls.connect({
                     socket: raw,
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                     servername: 'localhost',
                 })
 
@@ -759,7 +760,7 @@ describe('server', () => {
                 const client = tls.connect({
                     port: starttls.address().port,
                     host: '127.0.0.1',
-                    rejectUnauthorized: false,
+                    ca: TEST_CERT,
                 })
                 client.on('error', () => {})
                 const outcome = await withTimeout(
@@ -1100,6 +1101,8 @@ describe('server', () => {
         })
 
         it('rejects invalid CRAM-MD5 credentials', async () => {
+            // auth_base caps its failed-auth backoff below the plugin timeout: 1s → no delay
+            t.server.plugins.registered_plugins['auth/flat_file'].timeout = 1
             await assert.rejects(() => sendMessage({ port: 2503, user: 'matt', pass: 'badPass' }), /535 5\.7\.8/)
         })
 
@@ -1129,20 +1132,9 @@ describe('server', () => {
             // Port 2465 is configured as SMTPS with requireAuthorized.
             // In TLSv1.3 the handshake completes (secureConnect fires), then the server
             // sends a post-handshake "certificate required" alert as a socket error.
-            const err = await new Promise((resolve) => {
-                const socket = tls.connect({
-                    host: '127.0.0.1',
-                    port: 2465,
-                    rejectUnauthorized: false,
-                })
-                socket.on('error', resolve)
-                // secureConnect may fire before the post-handshake alert; keep waiting.
-                socket.on('secureConnect', () => {})
-                setTimeout(() => {
-                    socket.destroy()
-                    resolve(new Error('timeout'))
-                }, 3000)
-            })
+            const socket = tls.connect({ host: '127.0.0.1', port: 2465, ca: TEST_CERT })
+            // secureConnect may fire before the post-handshake alert; keep waiting.
+            const [err] = await withTimeout(once(socket, 'error'), 3000, 'timeout').finally(() => socket.destroy())
             assert.ok(
                 /socket hang up|disconnected before secure TLS|alert certificate required/.test(err.message),
                 `unexpected error: ${err.message}`,
@@ -1160,8 +1152,9 @@ describe('server', () => {
             // In TLSv1.3 secureConnect fires first, then the server sends a post-handshake
             // "certificate required" alert. Use raw sockets to observe the TLS error.
             // (smtp_client's upgrade path silently swallows the post-upgrade error.)
-            const err = await new Promise((resolve) => {
-                const sock = net.connect({ host: '127.0.0.1', port: 2587 })
+            let sock
+            const tlsError = new Promise((resolve) => {
+                sock = net.connect({ host: '127.0.0.1', port: 2587 })
                 let state = 'greeting'
                 let buf = ''
                 sock.on('data', (d) => {
@@ -1177,7 +1170,7 @@ describe('server', () => {
                             state = 'starttls'
                         } else if (state === 'starttls') {
                             state = 'tls'
-                            const cleartext = tls.connect({ socket: sock, rejectUnauthorized: false })
+                            const cleartext = tls.connect({ socket: sock, ca: TEST_CERT, servername: 'localhost' })
                             cleartext.on('secureConnect', () => {})
                             cleartext.on('error', resolve)
                             cleartext.on('close', () => resolve(new Error('closed without error')))
@@ -1185,8 +1178,8 @@ describe('server', () => {
                     }
                 })
                 sock.on('error', resolve)
-                setTimeout(() => resolve(new Error('timeout')), 3000)
             })
+            const err = await withTimeout(tlsError, 3000, 'timeout').finally(() => sock.destroy())
             assert.ok(
                 /alert certificate required|socket hang up|disconnected/.test(err.message),
                 `unexpected error: ${err.message}`,

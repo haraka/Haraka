@@ -1,54 +1,18 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import net from 'node:net'
-import os from 'node:os'
 import path from 'node:path'
-import { describe, it, afterEach } from 'node:test'
+import { describe, it } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const free_port = () =>
-    new Promise((resolve, reject) => {
-        const server = net.createServer().listen(0, '127.0.0.1', () => {
-            const { port } = server.address()
-            server.close(() => resolve(port))
-        })
-        server.on('error', reject)
-    })
+import { start_haraka } from './fixtures/haraka_process.js'
 
-async function start_haraka(smtp_ini) {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-'))
-    fs.mkdirSync(path.join(dir, 'config'))
-    fs.mkdirSync(path.join(dir, 'plugins'))
-    const port = await free_port()
-    const config = {
-        'smtp.ini': `listen=127.0.0.1:${port}\n${smtp_ini}`,
-        // the logger holds every line back until a plugin is loaded
-        plugins: 'process_title\nkill_on_disconnect\nfaults\n',
-        'log.ini': '[main]\nlevel=notice\n',
-        me: 'localhost\n',
-    }
-    for (const [name, content] of Object.entries(config)) {
-        fs.writeFileSync(path.join(dir, 'config', name), content)
-    }
-    // connections need its [message] section
-    fs.copyFileSync(
-        path.join(import.meta.dirname, '..', 'config', 'connection.ini'),
-        path.join(dir, 'config', 'connection.ini'),
-    )
-    // _graceful kills a worker still running after exit_timeout: this plugin kills it as soon as it's disconnected
-    fs.writeFileSync(
-        path.join(dir, 'plugins', 'kill_on_disconnect.js'),
-        "exports.register = () => process.on('disconnect', () => process.kill(process.pid, 'SIGTERM'))\n",
-    )
-    // workers loading their plugins while these files exist fail (fail_start, fail_init) or take a second
-    // (slow_start). Tests create them once their workers listen: init_child hooks may still be running then, so
-    // fail_init is read at load time too. With kill_old, worker 1 dies as worker 3 gets ready, and the master only
-    // handles it after the restart has resumed. HELO crash makes a worker exit
-    fs.writeFileSync(
-        path.join(dir, 'plugins', 'faults.js'),
-        `const cluster = require('node:cluster')
+// workers loading their plugins while these files exist fail (fail_start, fail_init) or take a second
+// (slow_start). Tests create them once their workers listen: init_child hooks may still be running then, so
+// fail_init is read at load time too. With kill_old, worker 1 dies as worker 3 gets ready, and the master only
+// handles it after the restart has resumed. HELO crash makes a worker exit
+const faults = `const cluster = require('node:cluster')
 const fs = require('node:fs')
 const flag = (name) => fs.existsSync(require('node:path').join(process.env.HARAKA, name))
 const block = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
@@ -66,29 +30,18 @@ exports.register = () => {
 }
 exports.hook_init_child = (next) => (fail_init ? next(DENY) : next())
 exports.hook_helo = (next, connection, helo) => (helo === 'crash' ? process.exit(1) : next())
-`,
-    )
+`
 
-    const proc = spawn(process.execPath, [path.join(import.meta.dirname, '..', 'haraka.js')], {
-        env: { ...process.env, HARAKA: dir },
+// _graceful kills a worker still running after exit_timeout: this plugin kills it as soon as it's disconnected
+const kill_on_disconnect =
+    "exports.register = () => process.on('disconnect', () => process.kill(process.pid, 'SIGTERM'))\n"
+
+const start = (t, smtp_ini) =>
+    start_haraka(t, {
+        smtp_ini,
+        plugins: ['kill_on_disconnect', 'faults'],
+        plugin_files: { kill_on_disconnect, faults },
     })
-    // exitCode stays null when a signal kills the process
-    const haraka = { dir, port, proc, exited: false }
-    proc.once('exit', () => (haraka.exited = true))
-    let output = ''
-    proc.stdout.on('data', (data) => (output += data))
-    proc.stderr.on('data', (data) => (output += data))
-
-    haraka.wait_for = async (re) => {
-        let match
-        while (!(match = re.exec(output))) {
-            if (haraka.exited) throw new Error(`haraka exited:\n${output}`)
-            await sleep(50)
-        }
-        return match
-    }
-    return haraka
-}
 
 // sends an internal command as `haraka --graceful` does
 async function internalcmd(port, cmd) {
@@ -120,24 +73,10 @@ async function crash_worker(port) {
     await closed
 }
 
+// sequential: several cases depend on the order of worker events, which CPU contention can shift
 describe('graceful restart', () => {
-    let haraka
-
-    afterEach(async () => {
-        if (!haraka.exited) {
-            const exited = new Promise((resolve) => haraka.proc.once('exit', resolve))
-            // SIGTERM would kill Haraka before Node writes its NODE_V8_COVERAGE data
-            haraka.proc.kill('SIGINT')
-            // a stuck restart makes it ignore SIGINT
-            const timer = setTimeout(() => haraka.proc.kill('SIGKILL'), 10000)
-            await exited
-            clearTimeout(timer)
-        }
-        fs.rmSync(haraka.dir, { recursive: true, force: true })
-    })
-
-    it("doesn't respawn the workers it kills", { timeout: 30000 }, async () => {
-        haraka = await start_haraka('nodes=2\n')
+    it("doesn't respawn the workers it kills", { timeout: 30000 }, async (t) => {
+        const haraka = await start(t, 'nodes=2\n')
         await haraka.wait_for(/(worker \d listening on [\s\S]*){2}/)
 
         // the second restart kills workers that a restart forked
@@ -149,8 +88,8 @@ describe('graceful restart', () => {
         assert.deepEqual(JSON.parse(workers), ['5', '6'])
     })
 
-    it('keeps respawning crashed workers after a restart', { timeout: 30000 }, async () => {
-        haraka = await start_haraka('nodes=1\n')
+    it('keeps respawning crashed workers after a restart', { timeout: 30000 }, async (t) => {
+        const haraka = await start(t, 'nodes=1\n')
         await haraka.wait_for(/worker 1 listening on/)
         await internalcmd(haraka.port, 'gracefulRestart')
         await haraka.wait_for(/Reload complete, workers: \["2"\]/)
@@ -162,8 +101,8 @@ describe('graceful restart', () => {
         }
     })
 
-    it('survives a worker dying before its turn', { timeout: 30000 }, async () => {
-        haraka = await start_haraka('nodes=2\n')
+    it('survives a worker dying before its turn', { timeout: 30000 }, async (t) => {
+        const haraka = await start(t, 'nodes=2\n')
         const [, pid] = await haraka.wait_for(/worker started worker=2 pid=(\d+)/)
         await haraka.wait_for(/(worker \d listening on [\s\S]*){2}/)
         fs.writeFileSync(path.join(haraka.dir, 'slow_start'), '')
@@ -178,8 +117,8 @@ describe('graceful restart', () => {
         assert.equal(JSON.parse(workers).length, 2)
     })
 
-    it('survives a worker dying as its replacement gets ready', { timeout: 30000 }, async () => {
-        haraka = await start_haraka('nodes=2\n')
+    it('survives a worker dying as its replacement gets ready', { timeout: 30000 }, async (t) => {
+        const haraka = await start(t, 'nodes=2\n')
         await haraka.wait_for(/(worker \d listening on [\s\S]*){2}/)
         fs.writeFileSync(path.join(haraka.dir, 'kill_old'), '')
 
@@ -191,8 +130,8 @@ describe('graceful restart', () => {
 
     // before or after binding its listeners
     for (const fault of ['fail_start', 'fail_init']) {
-        it(`keeps the workers whose replacements fail to start (${fault})`, { timeout: 30000 }, async () => {
-            haraka = await start_haraka('nodes=2\n')
+        it(`keeps the workers whose replacements fail to start (${fault})`, { timeout: 30000 }, async (t) => {
+            const haraka = await start(t, 'nodes=2\n')
             await haraka.wait_for(/(worker \d listening on [\s\S]*){2}/)
             fs.writeFileSync(path.join(haraka.dir, fault), '')
 
@@ -212,8 +151,8 @@ describe('graceful restart', () => {
         })
     }
 
-    it('shuts down when asked to during a restart', { timeout: 30000 }, async () => {
-        haraka = await start_haraka('nodes=2\ngraceful_shutdown=true\n')
+    it('shuts down when asked to during a restart', { timeout: 30000 }, async (t) => {
+        const haraka = await start(t, 'nodes=2\ngraceful_shutdown=true\n')
         await haraka.wait_for(/(worker \d listening on [\s\S]*){2}/)
         fs.writeFileSync(path.join(haraka.dir, 'slow_start'), '')
 
@@ -230,8 +169,8 @@ describe('graceful restart', () => {
         await assert.rejects(haraka.wait_for(/worker started worker=4 /))
     })
 
-    it('keeps accepting connections while a single worker is replaced', { timeout: 30000 }, async () => {
-        haraka = await start_haraka('nodes=1\n')
+    it('keeps accepting connections while a single worker is replaced', { timeout: 30000 }, async (t) => {
+        const haraka = await start(t, 'nodes=1\n')
         await haraka.wait_for(/worker 1 listening on/)
         fs.writeFileSync(path.join(haraka.dir, 'slow_start'), '')
 

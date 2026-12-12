@@ -2,64 +2,13 @@
 // Strategy: create an HMailItem via fixtures, invoke an outbound method, then
 // verify that the correct bounce/temp_fail handler is called.
 
-import { describe, it, beforeEach, afterEach } from 'node:test'
+import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert'
 import dns from 'node:dns'
-import fs from 'node:fs'
-import path from 'node:path'
 
 import * as constants from '@haraka/constants'
 
-// Load outbound/index FIRST to avoid the circular-dependency boot-order issue:
-// hmail.js → require('./index') while index.js is still loading causes queue.js
-// to capture a stale (empty) module.exports for hmail.js.
-import outbound from '../../outbound/index.js'
-const HMailItem = outbound.HMailItem
-import TODOItem from '../../outbound/todo.js'
-
-import util_hmailitem from '../fixtures/util_hmailitem.js'
-
-const outbound_context = { TODOItem, exports: outbound }
-const queue_dir = path.resolve(import.meta.dirname, '../test-queue')
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-const ensureQueueDir = () => fs.promises.mkdir(queue_dir, { recursive: true })
-
-const cleanQueueDir = async () => {
-    if (!fs.existsSync(queue_dir)) return
-    for (const file of fs.readdirSync(queue_dir)) {
-        const full = path.resolve(queue_dir, file)
-        if (fs.lstatSync(full).isDirectory()) throw new Error(`unexpected subdirectory: ${full}`)
-        fs.unlinkSync(full)
-    }
-}
-
-/** Creates a mock HMailItem, resolving with it or rejecting on error. */
-const mockHMailItem = (ctx, opts = {}) =>
-    new Promise((resolve, reject) => {
-        util_hmailitem.newMockHMailItem(ctx, reject, opts, resolve)
-    })
-
-/**
- * Intercepts `HMailItem.prototype[method]`, calls `assertion(this)` when invoked,
- * then triggers the action under test via `trigger()`.
- */
-const interceptAndAssert = (method, assertion, trigger) =>
-    new Promise((resolve, reject) => {
-        const orig = HMailItem.prototype[method]
-        HMailItem.prototype[method] = function () {
-            try {
-                assertion(this)
-                resolve()
-            } catch (e) {
-                reject(e)
-            } finally {
-                HMailItem.prototype[method] = orig
-            }
-        }
-        trigger()
-    })
+import { HMailItem, cleanQueueDir, intercept, mockHMailItem } from '../fixtures/outbound.js'
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
@@ -114,17 +63,17 @@ const testCases = [
 ]
 
 describe('outbound_bounce_net_errors', () => {
-    beforeEach(ensureQueueDir)
     afterEach(cleanQueueDir)
 
     for (const { name, method, status, setup, trigger } of testCases) {
         it(name, async () => {
-            const mock_hmail = await mockHMailItem(outbound_context)
-            if (setup) setup(mock_hmail)
-            await interceptAndAssert(
+            const hmail = await mockHMailItem()
+            if (setup) setup(hmail)
+            await intercept(
+                HMailItem.prototype,
                 method,
                 (h) => assert.equal(h.todo.rcpt_to[0].dsn_status, status, 'dsn_status'),
-                () => trigger(mock_hmail),
+                () => trigger(hmail),
             )
         })
     }

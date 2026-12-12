@@ -1,197 +1,130 @@
-import * as constants from '@haraka/constants'
 import assert from 'node:assert/strict'
-import { beforeEach, describe, it } from 'node:test'
+import { createRequire } from 'node:module'
+import { after, beforeEach, describe, it } from 'node:test'
 
-import { makeConnection, makePlugin } from '@haraka/test-fixtures'
-constants.import(global)
+import { assertCont, assertDeny, callHook, makePlugin, stub } from '@haraka/test-fixtures'
+
+// the real toobusy-js measures event-loop lag, which a loaded CI box can push past maxLag
+const require = createRequire(import.meta.url)
+const toobusyPath = require.resolve('toobusy-js')
+const realToobusy = require.cache[toobusyPath]
+
+const makeFakeToobusy = () => {
+    const fake = () => fake.busy
+    fake.busy = false
+    fake.max = 70
+    fake.lag = () => 120
+    fake.maxLag = (ms) => {
+        if (ms !== undefined) fake.max = ms
+        return fake.max
+    }
+    return fake
+}
+
+const installToobusy = (exports) => {
+    require.cache[toobusyPath] = { id: toobusyPath, filename: toobusyPath, loaded: true, exports }
+}
+
+const uninstallableToobusy = () => {
+    const entry = { id: toobusyPath, filename: toobusyPath, loaded: true }
+    Object.defineProperty(entry, 'exports', {
+        get() {
+            throw new Error("Cannot find module 'toobusy-js'")
+        },
+    })
+    require.cache[toobusyPath] = entry
+}
 
 describe('toobusy', () => {
     let plugin
+    let toobusy
 
     beforeEach(() => {
+        toobusy = makeFakeToobusy()
+        installToobusy(toobusy)
         plugin = makePlugin('toobusy', { register: false })
+        plugin.config.get = () => ''
+        plugin.logcrit = stub()
+        plugin.logerror = stub()
+    })
+
+    after(() => {
+        if (realToobusy) require.cache[toobusyPath] = realToobusy
+        else delete require.cache[toobusyPath]
     })
 
     describe('register', () => {
-        it('registers connect hook with correct priority', () => {
-            const hooks = []
-            plugin.register_hook = function (hook, name, priority) {
-                hooks.push({ hook, name, priority })
-            }
+        it('registers check_busy first on connect', () => {
+            plugin.register_hook = stub()
+            plugin.register()
+            assert.deepEqual(plugin.register_hook.calls, [['connect', 'check_busy', -100]])
+        })
+
+        it('registers nothing when toobusy-js is not installed', () => {
+            uninstallableToobusy()
+            plugin.register_hook = stub()
 
             plugin.register()
 
-            assert.equal(hooks.length, 1, 'should register one hook')
-            assert.equal(hooks[0].hook, 'connect')
-            assert.equal(hooks[0].name, 'check_busy')
-            assert.equal(hooks[0].priority, -100)
-        })
-
-        it('loads config on register', () => {
-            let loadConfigCalled = false
-            const originalLoadConfig = plugin.loadConfig
-            plugin.loadConfig = function () {
-                loadConfigCalled = true
-                return originalLoadConfig.call(this)
-            }
-
-            plugin.register()
-
-            assert.equal(loadConfigCalled, true, 'loadConfig should be called')
-        })
-
-        it('handles missing toobusy-js gracefully', () => {
-            assert.doesNotThrow(() => plugin.register())
+            assert.equal(plugin.register_hook.called, false)
+            assert.match(String(plugin.logerror.args[0]), /npm install -g toobusy-js/)
         })
     })
 
     describe('loadConfig', () => {
-        beforeEach(() => {
+        for (const { value, expected } of [
+            { value: '100', expected: 100 },
+            { value: '0', expected: 70 },
+            { value: '', expected: 70 },
+            { value: 'notanumber', expected: 70 },
+        ]) {
+            it(`maxlag '${value}' sets maxLag to ${expected}`, () => {
+                plugin.config.get = () => value
+                plugin.register()
+                assert.equal(toobusy.max, expected)
+            })
+        }
+
+        it('applies a changed maxlag on reload', () => {
+            let maxlag = '100'
+            let reload
+            plugin.config.get = (file, type, cb) => {
+                reload = cb
+                return maxlag
+            }
             plugin.register()
-        })
 
-        it('gets toobusy.maxlag config value', () => {
-            let configArgs = []
+            maxlag = '250'
+            reload()
 
-            plugin.config.get = function (key, type) {
-                configArgs = [key, type]
-                return '70'
-            }
-
-            plugin.loadConfig()
-
-            assert.equal(configArgs[0], 'toobusy.maxlag')
-            assert.equal(configArgs[1], 'value')
-        })
-
-        it('passes callback to config.get for hot reload', () => {
-            let callbackProvided = false
-
-            plugin.config.get = function (key, type, callback) {
-                callbackProvided = typeof callback === 'function'
-                return '70'
-            }
-
-            plugin.loadConfig()
-
-            assert.equal(callbackProvided, true, 'callback should be provided for hot reload')
-        })
-
-        it('handles zero maxLag value', () => {
-            plugin.config.get = () => '0'
-
-            assert.doesNotThrow(() => {
-                plugin.loadConfig()
-            })
-        })
-
-        it('handles non-numeric maxLag value', () => {
-            plugin.config.get = () => 'notanumber'
-
-            assert.doesNotThrow(() => {
-                plugin.loadConfig()
-            })
-        })
-
-        it('handles empty string maxLag value', () => {
-            plugin.config.get = () => ''
-
-            assert.doesNotThrow(() => {
-                plugin.loadConfig()
-            })
-        })
-
-        it('parses numeric maxLag as integer', () => {
-            plugin.config.get = () => '100'
-
-            assert.doesNotThrow(() => {
-                plugin.loadConfig()
-            })
-        })
-
-        it('supports reload via callback', () => {
-            let callbackFn = null
-
-            plugin.config.get = function (key, type, callback) {
-                callbackFn = callback
-                return '70'
-            }
-
-            plugin.loadConfig()
-
-            assert.equal(typeof callbackFn, 'function', 'callback should be provided')
-            assert.doesNotThrow(() => {
-                if (callbackFn) callbackFn()
-            })
+            assert.equal(toobusy.max, 250)
         })
     })
 
     describe('check_busy', () => {
-        beforeEach(() => {
+        beforeEach(async () => {
             plugin.register()
+            // was_busy is module state: clear what an earlier test left behind
+            await callHook(plugin, 'check_busy')
         })
 
-        it('calls next without args when not busy', (t, done) => {
-            plugin.config.get = () => '70'
-            plugin.loadConfig()
-
-            plugin.check_busy(function (...args) {
-                assert.equal(args.length, 0, 'should call next with no arguments')
-                done()
-            })
+        it('accepts connections while not busy', async () => {
+            assertCont(await callHook(plugin, 'check_busy'))
+            assert.equal(plugin.logcrit.called, false)
         })
 
-        it('initializes was_busy state', (t, done) => {
-            plugin.config.get = () => '70'
-            plugin.loadConfig()
-
-            plugin.check_busy(function () {
-                done()
-            })
+        it('defers connections while busy', async () => {
+            toobusy.busy = true
+            assertDeny(await callHook(plugin, 'check_busy'), /Too busy/, DENYSOFTDISCONNECT)
+            assert.match(plugin.logcrit.args[0], /lag=120 max=70/)
         })
 
-        it('is a callable function', () => {
-            assert.equal(typeof plugin.check_busy, 'function')
-        })
-
-        it('does not log when not busy', (t, done) => {
-            plugin.config.get = () => '70'
-            plugin.loadConfig()
-
-            let logCount = 0
-            plugin.logcrit = function () {
-                logCount++
+        it('logs once per busy episode', async () => {
+            for (const busy of [true, true, false, true, true]) {
+                toobusy.busy = busy
+                await callHook(plugin, 'check_busy')
             }
-
-            plugin.check_busy(function () {
-                plugin.check_busy(function () {
-                    assert.equal(logCount, 0, 'should not log when not busy')
-                    done()
-                })
-            })
-        })
-
-        it('accepts next callback', (t, done) => {
-            plugin.config.get = () => '70'
-            plugin.loadConfig()
-
-            const nextFn = function () {
-                done()
-            }
-
-            assert.doesNotThrow(() => {
-                plugin.check_busy(nextFn)
-            })
-        })
-
-        it('works with connection context', (t, done) => {
-            plugin.config.get = () => '70'
-            plugin.loadConfig()
-
-            const conn = makeConnection()
-            plugin.check_busy.call(conn, function () {
-                done()
-            })
+            assert.equal(plugin.logcrit.callCount, 2)
         })
     })
 })

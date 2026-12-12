@@ -2,6 +2,7 @@ import assert from 'node:assert'
 import { describe, it, beforeEach } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import line_socket from '../../fixtures/line_socket.js'
 
 describe('auth/auth_bridge', () => {
     let plugin
@@ -9,6 +10,20 @@ describe('auth/auth_bridge', () => {
     beforeEach(() => {
         plugin = makePlugin('auth/auth_bridge', { register: false })
         plugin.load_flat_ini()
+    })
+
+    it('register proxies to the configured host through auth_proxy', (t, done) => {
+        const registered = makePlugin('auth/auth_bridge')
+        registered.connect_backend = (opts) => {
+            assert.deepEqual(opts, { host: 'localhost', port: 25 })
+            const socket = line_socket.connect()
+            setImmediate(() => socket.emit('close'))
+            return socket
+        }
+        registered.check_plain_passwd(makeConnection(), 'testuser', 'testpass', (result) => {
+            assert.equal(result, false)
+            done()
+        })
     })
 
     describe('load_flat_ini', () => {
@@ -19,6 +34,18 @@ describe('auth/auth_bridge', () => {
 
         it('cfg.main.host defaults to localhost', () => {
             assert.equal(plugin.cfg.main.host, 'localhost')
+        })
+
+        it('reloads smtp_bridge.ini when it changes', () => {
+            let on_change
+            let loads = 0
+            plugin.config.get = (name, cb) => {
+                on_change = cb
+                return { main: { host: `mx${++loads}.example.com` } }
+            }
+            plugin.load_flat_ini()
+            on_change()
+            assert.equal(plugin.cfg.main.host, 'mx2.example.com')
         })
     })
 
