@@ -1140,6 +1140,157 @@ describe('connection', () => {
             assert.equal(this.connection.transaction.mail_from.address, 'first@example.com')
         })
 
+        describe('RCPT TO:<Postmaster> (RFC 5321 §4.5.1)', () => {
+            const plugins = require('../plugins')
+            const transaction = require('../transaction')
+            const ResultStore = require('haraka-results')
+            let saved
+            let seen
+
+            beforeEach(() => {
+                saved = { hooks: plugins.registered_hooks, plugins: plugins.registered_plugins }
+                plugins.registered_hooks = {}
+                plugins.registered_plugins = {}
+                seen = []
+            })
+
+            afterEach(() => {
+                plugins.registered_hooks = saved.hooks
+                plugins.registered_plugins = saved.plugins
+                delete connection.cfg.main.postmaster
+            })
+
+            const rcpt_plugin = (hook) => {
+                const pi = new plugins.Plugin('rcpt_fixture')
+                pi.hook_rcpt = (next, conn, [recip]) => {
+                    seen.push(recip.address)
+                    hook(next, conn.transaction)
+                }
+                plugins.registered_plugins.rcpt_fixture = pi
+                plugins.registered_hooks.rcpt = [{ plugin: 'rcpt_fixture', method: 'hook_rcpt' }]
+            }
+
+            const rcpt = (path) => {
+                const conn = this.connection
+                conn.local.host = 'mx.example.net'
+                conn.transaction = transaction.createTransaction('txn', connection.cfg)
+                conn.transaction.results = new ResultStore(conn)
+                conn.transaction.mail_from = new Address('<a@example.com>')
+                let code
+                conn.respond = (c, msg, cb) => {
+                    code = c
+                    cb?.()
+                }
+                conn.cmd_rcpt(`TO:${path}`)
+                return code
+            }
+
+            it('is accepted as postmaster@me when no rcpt plugin vouches for it', () => {
+                rcpt_plugin((next) => next())
+                assert.equal(rcpt('<Postmaster>'), 250)
+                assert.equal(rcpt('<POSTMASTER>'), 250)
+                assert.deepEqual(seen, ['postmaster@mx.example.net', 'postmaster@mx.example.net'])
+            })
+
+            it('main.postmaster sets the address, with or without brackets', () => {
+                rcpt_plugin((next) => next())
+                connection.cfg.main.postmaster = 'abuse-desk@example.com'
+                assert.equal(rcpt('<postmaster>'), 250)
+                connection.cfg.main.postmaster = '<abuse-desk@example.com>'
+                assert.equal(rcpt('<postmaster>'), 250)
+                assert.deepEqual(seen, ['abuse-desk@example.com', 'abuse-desk@example.com'])
+            })
+
+            it('an invalid main.postmaster is a local error, not the client’s', () => {
+                rcpt_plugin((next) => next())
+                connection.cfg.main.postmaster = 'not an address'
+                assert.equal(rcpt('<Postmaster>'), 451)
+                assert.deepEqual(seen, [])
+            })
+
+            it('is accepted after a plugin rewrites it, as aliases does', () => {
+                rcpt_plugin((next, txn) => {
+                    txn.rcpt_to.pop()
+                    txn.rcpt_to.push(new Address('<admin@corp.example>'))
+                    next()
+                })
+                assert.equal(rcpt('<Postmaster>'), 250)
+                assert.deepEqual(
+                    this.connection.transaction.rcpt_to.map((r) => r.address),
+                    ['admin@corp.example'],
+                )
+            })
+
+            it('a plugin can still refuse it', () => {
+                rcpt_plugin((next) => next(constants.deny))
+                assert.equal(rcpt('<Postmaster>'), 550)
+            })
+
+            it('postmaster at a domain needs a plugin', () => {
+                rcpt_plugin((next) => next())
+                assert.equal(rcpt('<postmaster@mx.example.net>'), 550)
+                assert.equal(rcpt('<postmaster@example.org>'), 550)
+                assert.deepEqual(seen, ['postmaster@mx.example.net', 'postmaster@example.org'])
+            })
+
+            it('451 keeps the recipients accepted before it', () => {
+                rcpt_plugin((next, txn) => {
+                    if (txn.rcpt_to.at(-1).user === 'gone') txn.rcpt_to.pop()
+                    next(constants.ok)
+                })
+                assert.equal(rcpt('<a@example.com>'), 250)
+                let code
+                this.connection.respond = (c, _msg, cb) => {
+                    code = c
+                    cb?.()
+                }
+                this.connection.cmd_rcpt('TO:<gone@example.com>')
+                assert.equal(code, 451)
+                assert.deepEqual(
+                    this.connection.transaction.rcpt_to.map((r) => r.address),
+                    ['a@example.com'],
+                )
+                assert.equal(this.connection.transaction.rcpt_count.tempfail, 1)
+            })
+
+            for (const [verdict, disconnects] of [
+                ['deny', 0],
+                ['denydisconnect', 1],
+            ]) {
+                it(`${verdict.toUpperCase()} keeps its 550 when the plugin also removes the recipient`, () => {
+                    rcpt_plugin((next, txn) => {
+                        if (txn.rcpt_to.at(-1).user !== 'gone') return next(constants.ok)
+                        txn.rcpt_to.pop()
+                        next(constants[verdict])
+                    })
+                    assert.equal(rcpt('<a@example.com>'), 250)
+                    let code
+                    let disconnected = 0
+                    this.connection.respond = (c, _msg, cb) => {
+                        code = c
+                        cb?.()
+                    }
+                    this.connection.disconnect = () => disconnected++
+                    this.connection.cmd_rcpt('TO:<gone@example.com>')
+                    assert.equal(code, 550)
+                    assert.equal(disconnected, disconnects)
+                    assert.deepEqual(
+                        this.connection.transaction.rcpt_to.map((r) => r.address),
+                        ['a@example.com'],
+                    )
+                    assert.equal(this.connection.transaction.rcpt_count.reject, 1)
+                })
+            }
+
+            it('451 when a plugin removes the recipient without replacing it', () => {
+                rcpt_plugin((next, txn) => {
+                    txn.rcpt_to.pop()
+                    next()
+                })
+                assert.equal(rcpt('<user@example.com>'), 451)
+            })
+        })
+
         describe('ESMTP parameters (RFC 5321 §4.1.1.11)', () => {
             const advertise = (...extra) => {
                 const conn = this.connection
@@ -1442,6 +1593,12 @@ describe('connection', () => {
                 { accept: conn().transaction.rcpt_count.accept, reject: conn().transaction.rcpt_count.reject },
                 { accept: 12, reject: 10 },
             )
+        })
+
+        it('counts <Postmaster> like any recipient', () => {
+            connection.cfg.max.rcpts = 1
+            assert.equal(rcpt('a@example.com'), 250)
+            assert.equal(rcpt('Postmaster'), 452)
         })
 
         it('0 disables the limit', () => {

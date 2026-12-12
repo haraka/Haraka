@@ -78,6 +78,26 @@ describe('rcpt answered OK with targets', () => {
         assert.equal(conn.transaction.rcpt_count.accept, 1)
     })
 
+    it('451 when a plugin removes a target without replacing it', () => {
+        register('test_dropper', (next, connection, [r]) => {
+            if (r.user === 'drop') connection.transaction.rcpt_to.pop()
+            next()
+        })
+        rcpt('first@example.com')
+        aliases['list@example.com'] = ['a@example.com', 'drop@example.net']
+        assert.equal(rcpt('list@example.com').code, 451)
+        assert.deepEqual(rcpt_to(), ['first@example.com'])
+        assert.equal(conn.transaction.rcpt_count.tempfail, 1)
+    })
+
+    it('accepts the targets of <Postmaster> that no plugin vouches for', () => {
+        conn.local.host = 'mx.example.net'
+        aliases['postmaster@mx.example.net'] = ['ops@corp.example']
+        conn.cmd_rcpt('TO:<Postmaster>')
+        assert.equal(replies.at(-1).code, 250)
+        assert.deepEqual(rcpt_to(), ['ops@corp.example'])
+    })
+
     it('refuses the recipient and drops every target when one is refused', () => {
         rcpt('first@example.com')
         aliases['list@example.com'] = ['a@example.com', 'gone@example.com', 'c@example.com']
