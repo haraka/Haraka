@@ -461,6 +461,9 @@
   "@xmldom/xmldom": [
     "MIT"
   ],
+  "abbrev": [
+    "ISC"
+  ],
   "accepts": [
     "MIT"
   ],
@@ -644,6 +647,84 @@
   "gopd": [
     "MIT"
   ],
+  "haraka-plugin-access": [
+    "MIT"
+  ],
+  "haraka-plugin-aliases": [
+    "MIT"
+  ],
+  "haraka-plugin-asn": [
+    "MIT"
+  ],
+  "haraka-plugin-attachment": [
+    "MIT"
+  ],
+  "haraka-plugin-bounce": [
+    "MIT"
+  ],
+  "haraka-plugin-clamd": [
+    "MIT"
+  ],
+  "haraka-plugin-dcc": [
+    "MIT"
+  ],
+  "haraka-plugin-dns-list": [
+    "MIT"
+  ],
+  "haraka-plugin-early_talker": [
+    "MIT"
+  ],
+  "haraka-plugin-fcrdns": [
+    "MIT"
+  ],
+  "haraka-plugin-geoip": [
+    "MIT"
+  ],
+  "haraka-plugin-greylist": [
+    "MIT"
+  ],
+  "haraka-plugin-headers": [
+    "MIT"
+  ],
+  "haraka-plugin-helo.checks": [
+    "MIT"
+  ],
+  "haraka-plugin-karma": [
+    "MIT"
+  ],
+  "haraka-plugin-known-senders": [
+    "MIT"
+  ],
+  "haraka-plugin-limit": [
+    "MIT"
+  ],
+  "haraka-plugin-mail_from.is_resolvable": [
+    "MIT"
+  ],
+  "haraka-plugin-messagesniffer": [
+    "MIT"
+  ],
+  "haraka-plugin-qmail-deliverable": [
+    "MIT"
+  ],
+  "haraka-plugin-redis": [
+    "MIT"
+  ],
+  "haraka-plugin-relay": [
+    "MIT"
+  ],
+  "haraka-plugin-spamassassin": [
+    "MIT"
+  ],
+  "haraka-plugin-spf": [
+    "MIT"
+  ],
+  "haraka-plugin-syslog": [
+    "MIT"
+  ],
+  "haraka-plugin-uribl": [
+    "MIT"
+  ],
   "has-symbols": [
     "MIT"
   ],
@@ -770,6 +851,9 @@
   "math-intrinsics": [
     "MIT"
   ],
+  "maxmind": [
+    "MIT"
+  ],
   "media-typer": [
     "MIT"
   ],
@@ -785,10 +869,16 @@
   "mitata": [
     "MIT"
   ],
+  "mmdb-lib": [
+    "MIT"
+  ],
   "ms": [
     "MIT"
   ],
   "negotiator": [
+    "MIT"
+  ],
+  "node-gyp-build": [
     "MIT"
   ],
   "node-ical": [
@@ -796,6 +886,9 @@
   ],
   "nodemailer": [
     "MIT-0"
+  ],
+  "nopt": [
+    "ISC"
   ],
   "object-assign": [
     "MIT"
@@ -1028,6 +1121,9 @@
   "temporal-utils": [
     "MIT"
   ],
+  "tiny-lru": [
+    "BSD-3-Clause"
+  ],
   "tinyexec": [
     "MIT"
   ],
@@ -1038,6 +1134,9 @@
     "MIT"
   ],
   "tldts-core": [
+    "MIT"
+  ],
+  "tmp": [
     "MIT"
   ],
   "toidentifier": [

@@ -35,8 +35,13 @@ export interface ResolveOptions {
   readonly builtins?: readonly AnyPluginDefinition[]
   /** Searched last for a v3 plain `<dir>/<name>.js`, as v3 searched its own core plugins after the install's. */
   readonly fallbackDirs?: readonly string[]
-  /** The error message for a name nothing above provides, in place of the default `not found`; undefined keeps it. */
-  readonly notFound?: (name: string) => string | undefined
+  /**
+   * Searched after `fallbackDirs` for the package `haraka-plugin-<name>`, from this directory's node_modules up: the
+   * plugins haraka installs as optional dependencies, as v3 found the ones it installed.
+   */
+  readonly fallbackPackages?: string
+  /** The error message for a name nothing above provides, given the default `not found` one; undefined keeps it. */
+  readonly notFound?: (name: string, standard: string) => string | undefined
 }
 
 /**
@@ -62,19 +67,19 @@ export async function resolvePlugin(binding: PluginBinding, options: ResolveOpti
     return { kind: 'native', definition, from: file }
   }
   const req = createRequire(path.join(options.root, 'package.json'))
-  const fromPackage = async (pkg: string): Promise<PluginSource | undefined> => {
+  const fromPackage = async (pkg: string, from = req): Promise<PluginSource | undefined> => {
     // v3 config/plugins lists `tls`; Node's own modules are never plugins
     if (isBuiltin(pkg)) return undefined
     if (pkg.startsWith('./') && !fs.existsSync(path.join(dir, name, 'package.json'))) return undefined
     let main: string
     try {
-      main = req.resolve(pkg)
+      main = from.resolve(pkg)
     } catch {
       return undefined
     }
     const definition = await definitionOf(main)
     if (definition !== undefined) return { kind: 'native', definition, from: pkg }
-    return { kind: 'legacy', form: 'package', path: path.dirname(req.resolve(`${pkg}/package.json`)) }
+    return { kind: 'legacy', form: 'package', path: path.dirname(from.resolve(`${pkg}/package.json`)) }
   }
   // v3's order (plugins.js _get_plugin_path): the npm package, a package directory in plugins/, then the bare name.
   // An installed haraka-plugin-dkim keeps signing as in v3 instead of v4's verify-only `dkim`.
@@ -90,8 +95,11 @@ export async function resolvePlugin(binding: PluginBinding, options: ResolveOpti
     const file = path.join(fallback, `${name}.js`)
     if (fs.existsSync(file)) return { kind: 'legacy', form: 'plain', path: file }
   }
-  throw new HarakaError(
-    'PLUGIN_NOT_FOUND',
-    options.notFound?.(name) ?? `plugin ${name} not found in ${dir} or node_modules`,
-  )
+  if (options.fallbackPackages !== undefined) {
+    const from = createRequire(path.join(options.fallbackPackages, 'package.json'))
+    const source = await fromPackage(`haraka-plugin-${name}`, from)
+    if (source !== undefined) return source
+  }
+  const standard = `plugin ${name} not found in ${dir} or node_modules`
+  throw new HarakaError('PLUGIN_NOT_FOUND', options.notFound?.(name, standard) ?? standard)
 }

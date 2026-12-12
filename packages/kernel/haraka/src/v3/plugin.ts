@@ -41,8 +41,10 @@ const exists = (p: string) => fs.existsSync(p)
 
 const fromLegacy = createRequire(import.meta.url)
 
+/** This package's directory: the plugins v3 installed with itself are its optional dependencies, found from here. */
+export const harakaPackageDir = path.join(import.meta.dirname, '..', '..')
 /** The plugins bundled with v3, shipped unmodified; searched after the install's own (README.md there). */
-export const bundledPluginsDir = path.join(import.meta.dirname, '..', '..', 'plugins')
+export const bundledPluginsDir = path.join(harakaPackageDir, 'plugins')
 
 /**
  * A plain v3 plugin requires v3 core's own dependencies (haraka-net-utils, haraka-tld, haraka-dsn, ...) by bare name:
@@ -150,13 +152,15 @@ export class Plugin {
     // packages by Node's resolution from the root (its node_modules, those above it, NODE_PATH), as the core loader
     // found them: a workspace hoists them above the install
     const fromRoot = createRequire(path.join(root, 'package.json'))
-    const pkg = (id: string) => {
+    const resolveIn = (req: NodeJS.Require, id: string) => {
       try {
-        return fromRoot.resolve(`${id}/package.json`)
+        return req.resolve(`${id}/package.json`)
       } catch {
         return undefined
       }
     }
+    const pkg = (id: string) => resolveIn(fromRoot, id)
+    const own = (id: string) => resolveIn(fromLegacy, id)
     // plugins.js _get_plugin_path in installed mode: plain file, haraka-plugin-<name>, then <name> as a folder or package
     const paths =
       process.env.HARAKA !== undefined || exists(path.join(root, 'plugins'))
@@ -167,6 +171,7 @@ export class Plugin {
             path.resolve(root, 'plugins', bare, 'package.json'),
             pkg(bare),
             path.join(bundledPluginsDir, `${bare}.js`),
+            own(`haraka-plugin-${bare}`),
           ]
         : [
             pkg(name),

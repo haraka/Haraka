@@ -118,6 +118,32 @@
     "undici": "^7.30.2",
     "yaml": "^2.9.1"
   },
+  "optionalDependencies": {
+    "haraka-plugin-access": "^2.0.0",
+    "haraka-plugin-aliases": "^2.0.0",
+    "haraka-plugin-asn": "^2.2.0",
+    "haraka-plugin-attachment": "^2.0.1",
+    "haraka-plugin-bounce": "^3.0.0",
+    "haraka-plugin-clamd": "^2.0.1",
+    "haraka-plugin-dcc": "^2.0.0",
+    "haraka-plugin-dns-list": "^2.0.1",
+    "haraka-plugin-early_talker": "^2.0.0",
+    "haraka-plugin-fcrdns": "^2.0.1",
+    "haraka-plugin-geoip": "^2.0.1",
+    "haraka-plugin-greylist": "^2.1.0",
+    "haraka-plugin-headers": "^2.0.0",
+    "haraka-plugin-helo.checks": "^2.0.1",
+    "haraka-plugin-karma": "^3.0.1",
+    "haraka-plugin-known-senders": "^2.0.2",
+    "haraka-plugin-limit": "^2.0.0",
+    "haraka-plugin-mail_from.is_resolvable": "^2.0.0",
+    "haraka-plugin-messagesniffer": "^1.0.2",
+    "haraka-plugin-qmail-deliverable": "^2.0.0",
+    "haraka-plugin-relay": "^2.0.0",
+    "haraka-plugin-spamassassin": "^2.0.0",
+    "haraka-plugin-syslog": "^2.1.1",
+    "haraka-plugin-uribl": "^3.0.1"
+  },
   "peerDependencies": {
     "@haraka/otel": "^4.0.0-alpha.3",
     "@haraka/postgres": "^4.0.0-alpha.3"

@@ -476,6 +476,17 @@ describe('a v3 install without config/services', () => {
       )
   })
 
+  it('a v3 plugin haraka does not install fails the boot naming its npm package; an unknown name does not', async () => {
+    await assert.rejects(
+      createMta({ config: { plugins: ['wildduck'] }, log: { sinks: [recordSink()] } }),
+      /plugin wildduck not found in \S+ or node_modules: run npm install haraka-plugin-wildduck in the install directory$/,
+    )
+    await assert.rejects(
+      createMta({ config: { plugins: ['no-such-plugin'] }, log: { sinks: [recordSink()] } }),
+      /plugin no-such-plugin not found in \S+ or node_modules$/,
+    )
+  })
+
   it("without haraka-suite, the install's own plugin of a suite plugin's name runs", async () => {
     fs.mkdirSync(work, { recursive: true })
     const root = fs.mkdtempSync(path.join(work, 'own-imip-'))

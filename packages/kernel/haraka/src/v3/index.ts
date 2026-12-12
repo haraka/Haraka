@@ -11,3 +11,4 @@ export { bounceParams, deferredParams, deliveredParams, HMailItem, hmailFor, mxH
 export { connectionContext, runPhase } from './phase.ts'
 export { bindCompat, legacyDecision, legacyDefinition } from './bridge.ts'
 export { renameV3Plugins, v3Renamed } from './renamed.ts'
+export { pluginMissing, v3Fallbacks } from './fallbacks.ts'
