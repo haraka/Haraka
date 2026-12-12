@@ -96,13 +96,8 @@ export function quarantine(next, connection) {
     // successful we hardlink the file to the final destination and then
     // remove the temporary file to guarantee a complete file in the
     // final destination.
-    fs.promises
-        .mkdir(msg_dir, { recursive: true })
-        .catch(() => {
-            connection.logerror(this, `Error creating directory: ${msg_dir}`)
-            next()
-        })
-        .then(() => {
+    fs.promises.mkdir(msg_dir, { recursive: true }).then(
+        () => {
             const ws = fs.createWriteStream(tmp_path)
 
             ws.on('error', (err) => {
@@ -110,6 +105,7 @@ export function quarantine(next, connection) {
                 return next()
             })
             ws.on('close', () => {
+                if (ws.errored) return
                 fs.link(tmp_path, msg_path, (err) => {
                     if (err) {
                         connection.logerror(this, `Error writing quarantine file: ${err}`)
@@ -129,5 +125,10 @@ export function quarantine(next, connection) {
                 })
             })
             txn.message_stream.pipe(ws, { line_endings: '\n' })
-        })
+        },
+        () => {
+            connection.logerror(this, `Error creating directory: ${msg_dir}`)
+            next()
+        },
+    )
 }
