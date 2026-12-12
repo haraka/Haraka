@@ -434,3 +434,41 @@ describe('@haraka/test-fixtures 2', () => {
     assert.equal(conn.state, states.DISCONNECTING)
   })
 })
+
+// @haraka/test-fixtures 3.1: these return promises; the callbacks 2.x suites pass still run
+describe('@haraka/test-fixtures 3', () => {
+  const message = (txn: any) => {
+    for (const line of ['Subject: hi\r\n', '\r\n', 'body\r\n']) txn.add_data(line)
+    return txn
+  }
+  const create = () => message(fixtures.transaction.createTransaction('', { headers: { max_lines: 1000 } }))
+
+  it('end_data resolves once the message is stored, which the stream then yields', async () => {
+    const txn = create()
+    await txn.end_data()
+    assert.equal((await txn.message_stream.get_data()).toString(), 'Subject: hi\r\n\r\nbody\r\n')
+    const chunks: Buffer[] = []
+    for await (const chunk of txn.message_stream) chunks.push(chunk)
+    assert.equal(Buffer.concat(chunks).toString(), 'Subject: hi\r\n\r\nbody\r\n')
+    const discarded = fixtures.transaction.createTransaction('', { headers: { max_lines: 1000 } })
+    discarded.discard_data = true
+    await message(discarded).end_data()
+  })
+
+  it('end_data and get_data still call a 2.x callback', async () => {
+    const txn = create()
+    await new Promise<void>((resolve) => txn.end_data(resolve))
+    const data = await new Promise<Buffer>((resolve) => txn.message_stream.get_data(resolve))
+    assert.equal(data.toString(), 'Subject: hi\r\n\r\nbody\r\n')
+  })
+
+  it('init_transaction starts the transaction before it resolves, and calls a 2.x callback', async () => {
+    const conn = fixtures.connection.createConnection()
+    const started = conn.init_transaction()
+    const first = conn.transaction
+    assert.ok(first.results)
+    await started.then(() => assert.equal(conn.transaction, first))
+    await new Promise<void>((resolve) => conn.init_transaction(resolve))
+    assert.notEqual(conn.transaction, first)
+  })
+})

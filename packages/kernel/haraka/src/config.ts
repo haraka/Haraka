@@ -101,6 +101,7 @@ export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> 
         drain_timeout: main.force_shutdown_timeout,
         max_message_bytes: conn.max.bytes,
         max_received: conn.headers.max_received,
+        max_recipients: conn.max.rcpts,
         banner: v3Banner(conn),
       },
       headers: {
@@ -152,6 +153,8 @@ export const connectionShape = {
     data_line_length: { type: 'int', default: 1000, min: 3 },
     /** The most targets one recipient may expand to, nested aliases counted; 0 turns expansion off. */
     rcpt_targets: { type: 'int', default: 5, min: 0 },
+    /** v3; read as smtp.ini `[main] max_recipients` when that is unset; v4 reads a negative one as no limit. */
+    rcpts: { type: 'int', optional: true, min: 0 },
   },
   message: {
     /** Lines of the 220 greeting after `<host> ESMTP`. */

@@ -163,17 +163,24 @@ export class LegacyMessageStream {
     return this
   }
 
-  get_data(options: PipeOptions | ((data: Buffer) => void), cb?: (data: Buffer) => void): void {
-    const done = typeof options === 'function' ? options : (cb as (data: Buffer) => void)
+  /** The v3 callback, or the promise Haraka 3.5 plugins await (haraka/Haraka#3738); both get the Buffer. */
+  get_data(options?: PipeOptions | ((data: Buffer) => void), cb?: (data: Buffer) => void): Promise<Buffer> {
+    const done = typeof options === 'function' ? options : cb
     const opts = typeof options === 'function' ? {} : options
     const body = this.#body()
-    if (body === null) {
-      done(Buffer.alloc(0))
-      return
-    }
-    body.bytes(streamOptions(opts)).then((b) => done(Buffer.from(b)))
+    const data = body === null ? Promise.resolve(Buffer.alloc(0)) : body.bytes(streamOptions(opts)).then(toBuffer)
+    if (done) data.then(done)
+    return data
+  }
+
+  async *[Symbol.asyncIterator](): AsyncGenerator<Buffer> {
+    const body = this.#body()
+    if (body === null) return
+    for await (const chunk of body.stream(streamOptions())) yield toBuffer(chunk)
   }
 }
+
+const toBuffer = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength)
 
 /** What the compat Connection needs from the v4 session it is a view over. */
 export interface CompatHost {
@@ -231,8 +238,9 @@ export class Connection extends LegacyConnection {
     return all.length === 0 ? '' : [clean(this.local.host), ...all].join(';\r\n\t')
   }
 
-  override init_transaction(done?: () => void) {
+  override init_transaction(done?: () => void): Promise<void> {
     if (done) done()
+    return Promise.resolve()
   }
 
   override reset_transaction(done?: () => void) {

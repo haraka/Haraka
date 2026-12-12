@@ -90,7 +90,7 @@ export interface LegacyConnection extends LegacyLogMethods {
   respond(code: number, msg: string | readonly string[] | object, cb?: () => void): void
   pause(): void
   resume(): void
-  init_transaction(cb?: () => void): void
+  init_transaction(cb?: () => void): Promise<void>
   reset_transaction(cb?: () => void): void
   auth_results(message?: string): string | undefined
   [expando: string]: unknown
@@ -107,10 +107,11 @@ export interface LegacyPipeOptions {
   end?: boolean
 }
 
-export interface LegacyMessageStream {
+export interface LegacyMessageStream extends AsyncIterable<Buffer> {
   pipe<T extends NodeJS.WritableStream>(dest: T, options?: LegacyPipeOptions): T
-  get_data(options: LegacyPipeOptions, cb: (data: Buffer) => void): void
-  get_data(cb: (data: Buffer) => void): void
+  get_data(options?: LegacyPipeOptions): Promise<Buffer>
+  get_data(options: LegacyPipeOptions, cb: (data: Buffer) => void): Promise<Buffer>
+  get_data(cb: (data: Buffer) => void): Promise<Buffer>
 }
 
 /** The compat Transaction, a class NAMED `Transaction` over the v4 transaction. `body` stays a plain own property. */

@@ -135,25 +135,43 @@ async function packWorkspace(stage: string, tarballs: string): Promise<Map<strin
   return packed
 }
 
-/** An npm registry with the `packed` packages, redirecting every other request to the npm registry. */
+/** A version of a package the local registry serves, published at `time` (unset: no publish time listed). */
+interface Release {
+  readonly packed: Packed
+  readonly time?: string
+}
+
+/**
+ * An npm registry with the `packed` packages and the `releases`, redirecting every other request to the npm registry.
+ * It reads `releases` at each request, so a test can add to it.
+ */
 async function registry(
   packed: ReadonlyMap<string, Packed>,
+  releases: ReadonlyMap<string, readonly Release[]>,
 ): Promise<{ readonly url: string; readonly close: () => void }> {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(req.url ?? '/')
-    const pkg = packed.get(pathname.slice(1))
-    const tarball = [...packed.values()].find((p) => pathname === `/-/${path.basename(p.tarball)}`)
+    const name = pathname.slice(1)
+    const pkg = packed.get(name)
+    const listed = pkg === undefined ? releases.get(name) : [{ packed: pkg }]
+    const tarball = [...packed.values(), ...[...releases.values()].flat().map((r) => r.packed)].find(
+      (p) => pathname === `/-/${path.basename(p.tarball)}`,
+    )
     // no-store: a packument npm cached under a reused port would name an older tarball
     const headers = { 'cache-control': 'no-store' }
-    if (pkg) {
-      const { version } = pkg.manifest
-      const integrity = `sha512-${createHash('sha512').update(fs.readFileSync(pkg.tarball)).digest('base64')}`
-      const dist = { tarball: `${url}/-/${path.basename(pkg.tarball)}`, integrity }
-      const packument = {
-        name: pkg.manifest.name,
-        'dist-tags': { latest: version },
-        versions: { [version]: { ...pkg.manifest, dist } },
+    if (listed) {
+      const versions: Record<string, unknown> = {}
+      const time: Record<string, string> = {}
+      for (const { packed: p, time: published } of listed) {
+        const integrity = `sha512-${createHash('sha512').update(fs.readFileSync(p.tarball)).digest('base64')}`
+        versions[p.manifest.version] = {
+          ...p.manifest,
+          dist: { tarball: `${url}/-/${path.basename(p.tarball)}`, integrity },
+        }
+        if (published) time[p.manifest.version] = published
       }
+      const latest = (listed.at(-1) as Release).packed.manifest.version
+      const packument = { name, 'dist-tags': { latest }, versions, time }
       res.writeHead(200, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(packument))
     } else if (tarball) {
       res
@@ -214,17 +232,20 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
   const stage = tmpDir('npm-install', path.join(ROOT, '.work'))
   const valkey = lazyValkey('haraka-v4-npm-install-valkey')
   let packed = new Map<string, Packed>()
+  const releases = new Map<string, Release[]>()
   let local: { readonly url: string; readonly close: () => void } | undefined
   let haraka = ''
   let suite = ''
-  // `@latest` installs revalidate: a cached packument older than a fresh plugin release resolves a version it lacks
+  // `@latest` installs revalidate (a cached packument older than a fresh plugin release resolves a version it lacks)
+  // and skip releases younger than an hour: npm lists one minutes before its tarball is served (a 404 meanwhile)
+  const anHourAgo = new Date(Date.now() - 3_600_000).toISOString()
   const install = (cwd: string, ...args: string[]) =>
     npm(
       cwd,
       'install',
       ...args,
       `--registry=${local?.url}`,
-      ...(args.some((a) => a.endsWith('@latest')) ? ['--prefer-online'] : []),
+      ...(args.some((a) => a.endsWith('@latest')) ? ['--prefer-online', `--before=${anHourAgo}`] : []),
     )
   const global = (prefix: string, ...args: string[]) =>
     install(work, ...args, '-g', '--prefix', path.join(work, prefix))
@@ -286,7 +307,7 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     if (unreachable)
       throw new Error(`the npm registry is unreachable; the installs fetch third-party packages:\n${unreachable}`)
     packed = await packWorkspace(stage, path.join(work, 'tarballs'))
-    local = await registry(packed)
+    local = await registry(packed, releases)
     haraka = packed.get('haraka')?.tarball as string
     suite = packed.get('haraka-suite')?.tarball as string
   })
@@ -416,6 +437,27 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
       JSON.parse(fs.readFileSync(path.join(root, 'results.json'), 'utf8')),
       plugins.filter((p) => p !== 'geoip'),
     )
+  })
+
+  it('an @latest install takes no release younger than an hour', async () => {
+    const name = 'haraka-v4-fresh-release-probe'
+    const release = async (version: string, ageMs: number): Promise<Release> => {
+      const dir = path.join(work, 'fresh', version)
+      writeTree(dir, { 'package.json': JSON.stringify({ name, version }) })
+      const r = await npm(dir, 'pack', '--pack-destination', path.join(work, 'fresh'))
+      assert.equal(r.code, 0, r.out)
+      const tarball = path.join(work, 'fresh', `${name}-${version}.tgz`)
+      return {
+        packed: { tarball, manifest: { name, version }, files: [] },
+        time: new Date(Date.now() - ageMs).toISOString(),
+      }
+    }
+    releases.set(name, [await release('1.0.0', 2 * 3_600_000), await release('1.0.1', 60_000)])
+    const app = path.join(work, 'fresh', 'app')
+    writeTree(app, { 'package.json': '{}' })
+    const installed = await install(app, `${name}@latest`)
+    assert.equal(installed.code, 0, installed.out)
+    assert.equal(readManifest(path.join(app, 'node_modules', name, 'package.json')).version, '1.0.0')
   })
 
   it('haraka-suite alone: the haraka-suite command runs the suite, and the nested haraka finds it too', async () => {

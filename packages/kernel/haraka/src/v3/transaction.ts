@@ -130,7 +130,8 @@ export class Transaction {
     if (!this.discard_data) this.message_stream.add_line(line)
   }
 
-  end_data(cb: () => void) {
+  /** Resolves once the message is stored (@haraka/test-fixtures 3.1); a v3 callback still runs then. */
+  end_data(cb?: () => void): Promise<void> {
     if (!this.found_hb_sep && this.header_lines.length) {
       // No header/body separator: treat the leading header-shaped lines as headers, the rest as body.
       let headerPos = 0
@@ -153,8 +154,9 @@ export class Transaction {
         if (!this.discard_data) this.message_stream.add_line(line)
       }
     }
-    if (this.discard_data) return cb()
-    this.message_stream.add_line_end(cb)
+    const stored: Promise<void> = this.discard_data ? Promise.resolve() : this.message_stream.add_line_end()
+    if (cb) stored.then(cb, () => {})
+    return stored
   }
 
   add_header(key: string, value: string) {
