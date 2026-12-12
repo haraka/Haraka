@@ -4,6 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: accept RCPT TO:<Postmaster> #3704
+- fix: 451 when a rcpt plugin drops the recipient #3704
+- fix: limit recipients per transaction #3742
 - doc(connection.ini): a long command line gets 421
 - BREAKING: core internals return promises #3741
 - fix(outbound): a failed requeue bounces once #3741

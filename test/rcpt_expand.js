@@ -76,6 +76,26 @@ describe('rcpt answered OK with targets', () => {
         assert.equal(conn.transaction.rcpt_count.accept, 1)
     })
 
+    it('451 when a plugin removes a target without replacing it', () => {
+        register('test_dropper', (next, connection, [r]) => {
+            if (r.user === 'drop') connection.transaction.rcpt_to.pop()
+            next()
+        })
+        rcpt('first@example.com')
+        aliases['list@example.com'] = ['a@example.com', 'drop@example.net']
+        assert.equal(rcpt('list@example.com').code, 451)
+        assert.deepEqual(rcpt_to(), ['first@example.com'])
+        assert.equal(conn.transaction.rcpt_count.tempfail, 1)
+    })
+
+    it('accepts the targets of <Postmaster> that no plugin vouches for', () => {
+        conn.local.host = 'mx.example.net'
+        aliases['postmaster@mx.example.net'] = ['ops@corp.example']
+        conn.cmd_rcpt('TO:<Postmaster>')
+        assert.equal(replies.at(-1).code, 250)
+        assert.deepEqual(rcpt_to(), ['ops@corp.example'])
+    })
+
     it('refuses the recipient and drops every target when one is refused', () => {
         rcpt('first@example.com')
         aliases['list@example.com'] = ['a@example.com', 'gone@example.com', 'c@example.com']
@@ -190,6 +210,37 @@ describe('rcpt answered OK with targets', () => {
         aliases['x@example.com'] = ['a@example.com', 'b@example.com', 'c@example.com']
         assert.equal(rcpt('nested@example.com').code, 451)
         assert.deepEqual(rcpt_to(), [])
+    })
+
+    it('defers a recipient whose targets would pass max.rcpts, and accepts one that fits', () => {
+        const before = connection.cfg.max.rcpts
+        connection.cfg.max.rcpts = 3
+        try {
+            rcpt('first@example.com')
+            aliases['big@example.com'] = ['a@example.com', 'b@example.com', 'c@example.com']
+            assert.deepEqual(rcpt('big@example.com'), { code: 452, msg: '4.5.3 Too many recipients' })
+            assert.deepEqual(rcpt_to(), ['first@example.com'])
+            aliases['fits@example.com'] = ['a@example.com', 'b@example.com']
+            assert.equal(rcpt('fits@example.com').code, 250)
+            assert.deepEqual(rcpt_to(), ['first@example.com', 'a@example.com', 'b@example.com'])
+        } finally {
+            connection.cfg.max.rcpts = before
+        }
+    })
+
+    it('applies max.rcpts to the resolved targets', () => {
+        const before = connection.cfg.max.rcpts
+        connection.cfg.max.rcpts = 3
+        try {
+            rcpt('first@example.com')
+            rcpt('second@example.com')
+            aliases['outer@example.com'] = ['nested@example.com', 'final@example.com']
+            aliases['nested@example.com'] = ['final@example.com']
+            assert.equal(rcpt('outer@example.com').code, 250)
+            assert.deepEqual(rcpt_to(), ['first@example.com', 'second@example.com', 'final@example.com'])
+        } finally {
+            connection.cfg.max.rcpts = before
+        }
     })
 
     it('turns expansion off with max.rcpt_targets=0', () => {

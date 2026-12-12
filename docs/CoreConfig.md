@@ -70,6 +70,7 @@ Per-connection limits and behaviours. See inline comments in the shipped
 | `main.strict_rfc1869` | `false` | Reject `MAIL FROM` / `RCPT TO` that violates RFC 1869/821 (spurious spaces, missing brackets). |
 | `main.smtputf8` | `true` | Advertise `SMTPUTF8` (RFC 6531). |
 | `main.postel` | `false` | Liberal envelope parsing. |
+| `main.postmaster` | `postmaster@` + `me` | Where `RCPT TO:<Postmaster>`, with no domain, is delivered (RFC 5321 §4.5.1). Core accepts that recipient unless a `rcpt` plugin refuses it, so the queue must be able to deliver to this address. |
 | `main.strict_esmtp_params` | `true` | Answer `555` to a `MAIL FROM` / `RCPT TO` parameter whose extension wasn't advertised in the EHLO reply, and `501` to an invalid `SIZE` or `BODY` value (RFC 5321 §4.1.1.11). A plugin that advertises an extension enables its parameters. |
 | `haproxy.enabled` | `true` | Enable HAProxy PROXY protocol handling. Set `false` to bypass PROXY support. |
 | `haproxy.hosts` | empty | Array of IPs/CIDRs allowed to send the PROXY protocol. See [HAProxy.md](HAProxy.md). |
@@ -82,6 +83,7 @@ Per-connection limits and behaviours. See inline comments in the shipped
 | `max.line_length` | `512` | SMTP command line length cap. Clients exceeding this are dropped with `421`. |
 | `max.data_line_length` | `1000` | Maximum line length in `DATA`, including the CRLF and excluding a dot added by dot-stuffing (RFC 5321 §4.5.3.1.6). Longer lines are wrapped with `CRLF SPACE` (Sendmail behaviour) and `transaction.notes.data_line_length_exceeded` is set. |
 | `max.mime_parts` | `1000` | Maximum MIME parts per message. |
+| `max.rcpts` | `1000` | Most recipients one transaction retains. Past it, `RCPT` gets `452` (RFC 5321 §4.5.3.1.10); `0` turns the limit off. |
 | `max.rcpt_targets` | `5` | Most targets one recipient may expand to, counting nested aliases; `0` turns expansion off. See [rcpt](Plugins.md#rcpt). |
 | `message.greeting` | — | Array. Lines used as the SMTP greeting banner. |
 | `message.helo` | `Haraka is at your service.` | Reply text for `HELO` / `EHLO`. |
