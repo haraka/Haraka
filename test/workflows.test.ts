@@ -126,7 +126,7 @@ test('the image is built after a publish or on dispatch, for amd64 and arm64, wi
   assert.match(build?.tags ?? '', /\bsteps\.tags\.outputs\.tags\b/)
 })
 
-test('the image smoke test runs when the Dockerfile, compose.yaml or an image workflow changes', () => {
+test('the image smoke test runs when the Dockerfile, compose.yaml, an image workflow or a dependency changes', () => {
   const docker = workflow('docker.yml')
   const releaseBranches = workflow('release.yml').on.push.branches
   for (const event of ['push', 'pull_request']) {
@@ -139,6 +139,7 @@ test('the image smoke test runs when the Dockerfile, compose.yaml or an image wo
       '.dockerignore',
       '.github/workflows/docker.yml',
       '.github/workflows/release.yml',
+      'package-lock.json',
     ]) {
       assert.ok(
         docker.on[event].paths.some((glob: string) => path.matchesGlob(file, glob)),

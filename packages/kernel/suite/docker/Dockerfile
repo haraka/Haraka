@@ -17,14 +17,16 @@ COPY tools ./tools
 COPY packages ./packages
 # npm run build compiles all workspace packages to dist/ and builds the browser apps into ui-dist/; dist-stage rewrites
 # exports/bin to dist/*.js and strips src/ so the runtime image runs plain JS without runtime TypeScript stripping.
-# A native addon (*.node) would be built for the build platform only, so it fails the build.
+# A native addon (*.node) compiled here would be built for the build platform only, so it fails the build. A package's
+# prebuilds/<platform>-<arch>/ addons (haraka-plugin-syslog's) ship for each platform, and node-gyp-build loads the
+# runtime platform's one.
 RUN npm ci --no-audit --no-fund \
   && npm run build \
   && node tools/dist-stage.ts \
   && npm prune --omit=dev --no-audit --no-fund \
   && rm -rf tools tsconfig.json tsconfig.build.json \
   && find node_modules/ -type f \( -name '*.d.ts' -o -name '*.d.[cm]ts' -o -name '*.map' \) -delete \
-  && ! find -L node_modules/ -name '*.node' | grep .
+  && ! find -L node_modules/ -name '*.node' -not -path '*/prebuilds/*' | grep .
 
 FROM node:26-slim
 LABEL org.opencontainers.image.source=https://github.com/haraka/Haraka \

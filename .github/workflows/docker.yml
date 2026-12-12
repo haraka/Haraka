@@ -1,6 +1,7 @@
 name: docker
 
 # The image's build and first start; the release workflow pushes it for amd64 and arm64.
+# package-lock.json: a new dependency can break the image build (a native addon fails it).
 on:
   push:
     branches: [v4]
@@ -10,6 +11,7 @@ on:
       - .dockerignore
       - .github/workflows/docker.yml
       - .github/workflows/release.yml
+      - package-lock.json
   pull_request:
     branches: [v4]
     paths:
@@ -18,6 +20,7 @@ on:
       - .dockerignore
       - .github/workflows/docker.yml
       - .github/workflows/release.yml
+      - package-lock.json
 
 permissions:
   contents: read
