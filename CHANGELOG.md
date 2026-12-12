@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: domains.mjs imports @haraka/config #3739
+- test: shipped code imports only its dependencies #3739
 - BREAKING(dep): @haraka/email-message 2 #3738
 - BREAKING: message_stream API is promise-based #3738
 - doc(Transaction): get_data() and for await #3738

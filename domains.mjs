@@ -1,6 +1,6 @@
 // Haraka v4 reads the same table (rules.domain) when no directory service is installed.
 
-import config from 'haraka-config'
+import config from '@haraka/config'
 
 import logger from './logger.js'
 
