@@ -1,6 +1,6 @@
 # v3 sync
 
-haraka/Haraka merged PRs checked against v4, through master `5eb56ab` (#3732). The next sync starts at the first PR merged after it.
+haraka/Haraka merged PRs checked against v4, through master `3ce06f3` (#3735). The next sync starts at the first PR merged after it.
 
 Paths are under `packages/<group>/` or `plugins/`.
 
@@ -88,6 +88,9 @@ Paths are under `packages/<group>/` or `plugins/`.
 | [#3730](https://github.com/haraka/Haraka/pull/3730) | ported                                                    | kernel/haraka/src/v3/plugin.ts: a plugin file with import/export loads by require(esm), also in the test fixtures; the constants and `server` are globals before a package or ES module plugin loads; test/v3/plugin.test.ts. The rest is v3's own conversion. Script plugins are not deprecated in v4                                                     |
 | [#3731](https://github.com/haraka/Haraka/pull/3731) | in v4                                                     | v4 depends on the `@haraka/*` libraries only; a v3 plugin's unscoped `haraka-*` require gets them (kernel/haraka/src/v3/v3-modules.ts)                                                                                                                                                                                                                     |
 | [#3732](https://github.com/haraka/Haraka/pull/3732) | n/a: v4 remembers no TLS NO-GO host (GHSA-9v5r-h9fv-hh4j) | kernel/haraka/src/outbound/transport.ts opens a cleartext connection only after STARTTLS is refused, the handshake fails or the TLS session closes before its first reply; service.ts refuses an unusable client certificate at start; the unreachable v3 plugins/tls.js (inbound `no_tls\|`) is removed; test/outbound/transport.test.ts, service.test.ts |
+| [#3733](https://github.com/haraka/Haraka/pull/3733) | in v4                                                     | kernel/haraka/package.json already requires the ESM plugin majors; @haraka/tld stays 2.0.1 until 2.1.1 is on npm (haraka-tld#110)                                                                                                                                                                                                                          |
+| [#3734](https://github.com/haraka/Haraka/pull/3734) | n/a: v4 reads a v3 plugin's hooks at load                 | a `register_hook` after `register()` returns is not seen (v3-to-v4.md); v3/runner.ts `HookRunner.register` already sorts on each call. v4 ignores v3 hook priority: docs/OPEN-QUESTIONS.md                                                                                                                                                                 |
+| [#3735](https://github.com/haraka/Haraka/pull/3735) | n/a                                                       | v4 ships no rc.d script; npm reads `allowScripts` only from the root project, which an install of haraka@4 is not                                                                                                                                                                                                                                          |
 
 ## Other haraka repositories
 
