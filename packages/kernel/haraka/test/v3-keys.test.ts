@@ -142,6 +142,7 @@ describe('v3 config keys', () => {
         'max_received=5',
         '[max]',
         'bytes=0',
+        'rcpts=7',
         '[message]',
         'greeting[]=Email It In ESMTP',
         'greeting[]=Second line',
@@ -151,6 +152,7 @@ describe('v3 config keys', () => {
     assert.equal(cfg.main.drain_timeout, 600_000)
     assert.equal(cfg.main.max_message_bytes, 0)
     assert.equal(cfg.main.max_received, 5)
+    assert.equal(cfg.main.max_recipients, 7)
     assert.equal(cfg.headers.add_received, false)
     assert.equal(cfg.headers.clean_auth_results, false)
     assert.equal(cfg.main.banner, 'ESMTP Email It In ESMTP\nSecond line')
@@ -158,17 +160,18 @@ describe('v3 config keys', () => {
 
   it("v4's own key wins; without v3 keys the v4 defaults stay", async () => {
     const both = await smtpConfig({
-      'smtp.ini': 'inactivity_timeout=900\nidle_timeout=1m\nmax_message_bytes=1MB\nbanner=ESMTP mine\n',
-      'connection.ini': '[max]\nbytes=0\n[message]\ngreeting[]=theirs\n',
+      'smtp.ini':
+        'inactivity_timeout=900\nidle_timeout=1m\nmax_message_bytes=1MB\nmax_recipients=50\nbanner=ESMTP mine\n',
+      'connection.ini': '[max]\nbytes=0\nrcpts=0\n[message]\ngreeting[]=theirs\n',
     })
     assert.deepEqual(
-      [both.main.idle_timeout, both.main.max_message_bytes, both.main.banner],
-      [60_000, 1024 * 1024, 'ESMTP mine'],
+      [both.main.idle_timeout, both.main.max_message_bytes, both.main.max_recipients, both.main.banner],
+      [60_000, 1024 * 1024, 50, 'ESMTP mine'],
     )
     const none = await smtpConfig({})
     assert.deepEqual(
-      [none.main.idle_timeout, none.main.max_message_bytes, none.main.banner],
-      [300_000, 25 * 1024 * 1024, 'ESMTP Haraka v4 ready'],
+      [none.main.idle_timeout, none.main.max_message_bytes, none.main.max_recipients, none.main.banner],
+      [300_000, 25 * 1024 * 1024, 1000, 'ESMTP Haraka v4 ready'],
     )
   })
 
@@ -264,6 +267,21 @@ describe('v3 config keys', () => {
     await assert.rejects(
       v3Install({ 'config/connection.ini': '[max]\nline_length=100000000\n' }, async () => undefined),
       /connection\.ini: must be at most 65536/,
+    )
+  })
+
+  it('GHSA-g6rh-5h46-hgg6: [max] rcpts limits the recipients of a transaction', async () => {
+    await v3Install({ 'config/connection.ini': '[max]\nrcpts=2\n' }, async (c) => {
+      await c.read()
+      await c.send('EHLO client.test')
+      await c.send('MAIL FROM:<a@b.test>')
+      assert.match(await c.send('RCPT TO:<r1@example.com>'), /^250 /)
+      assert.match(await c.send('RCPT TO:<r2@example.com>'), /^250 /)
+      assert.equal(await c.send('RCPT TO:<r3@example.com>'), '452 4.5.3 Too many recipients')
+    })
+    await assert.rejects(
+      v3Install({ 'config/connection.ini': '[max]\nrcpts=-1\n' }, async () => undefined),
+      /connection\.ini: must be at least 0/,
     )
   })
 
