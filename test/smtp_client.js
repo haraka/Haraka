@@ -563,9 +563,9 @@ describe('SMTPClient#load_tls_options', () => {
 
     it('merges additional opts into tls_options', () => {
         const client = makeClient()
-        client.load_tls_options({ key: Buffer.from('secret'), rejectUnauthorized: false })
+        client.load_tls_options({ key: Buffer.from('secret'), minVersion: 'TLSv1.3' })
         assert.equal(client.tls_options.servername, 'mx.example.com')
-        assert.equal(client.tls_options.rejectUnauthorized, false)
+        assert.equal(client.tls_options.minVersion, 'TLSv1.3')
         assert.ok(Buffer.isBuffer(client.tls_options.key))
     })
 })

@@ -4,9 +4,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: empty AUTH challenge is "334 "
+- fix(status): deny unknown commands with a message
+- fix(quarantine): call next once on write errors
+- fix: record a codeless rDNS error as DNSERROR
+- fix: outbound queue failure answers 451
+- fix(qmail-queue): decline when spawn fails
+- fix(auth_vpopmaild): 454 when vpopmaild is down
+- fix(auth_base): 4xx AUTH isn't a failed login
+- fix: say why queuing was declined
 - fix: accept RCPT TO:<Postmaster> #3704
 - fix: 451 when a rcpt plugin drops the recipient #3704
 - fix: limit recipients per transaction #3742
+- test: run test files concurrently
+- test: a queue dir per outbound test process
+- test: mock timers instead of real waits
+- test: shared outbound and haraka process fixtures
+- test: coverage for auth, queue, status, toobusy
+- fix(test:coverage): run only the test files
+- test: TLS clients verify peers with the test CAs
 - doc(connection.ini): a long command line gets 421
 - BREAKING: core internals return promises #3741
 - fix(outbound): a failed requeue bounces once #3741

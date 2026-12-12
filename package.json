@@ -119,8 +119,8 @@
     "prettier:fix": "npx prettier . --write --log-level=warn",
     "qlty": "qlty smells --all",
     "test": "sh ./run_tests",
-    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=*.js --test-coverage-include=plugins/**/*.js --test-coverage-include=outbound/*.js",
-    "test:coverage:lcov": "mkdir -p coverage && node --test --test-concurrency=1 --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-include=*.js --test-coverage-include=plugins/**/*.js --test-coverage-include=outbound/*.js",
+    "test:coverage": "sh ./run_tests --experimental-test-coverage --test-coverage-include=*.js --test-coverage-include=*.mjs --test-coverage-include=plugins/**/*.js --test-coverage-include=outbound/*.js",
+    "test:coverage:lcov": "mkdir -p coverage && sh ./run_tests --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-coverage-include=*.js --test-coverage-include=*.mjs --test-coverage-include=plugins/**/*.js --test-coverage-include=outbound/*.js",
     "versions": "npx npm-dep-mgr check",
     "versions:fix": "npx npm-dep-mgr update"
   },

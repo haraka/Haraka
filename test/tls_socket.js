@@ -17,6 +17,7 @@ import * as ocsp from '@haraka/ocsp'
 
 const TEST_CERT = fs.readFileSync(path.join(import.meta.dirname, 'config/tls_cert.pem'))
 const TEST_KEY = fs.readFileSync(path.join(import.meta.dirname, 'config/tls_key.pem'))
+const CHAIN_ROOT = fs.readFileSync(path.join(import.meta.dirname, 'fixtures/tls-chain-root.pem'))
 
 const listen = async (server) => {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -121,7 +122,7 @@ test('tls_socket', async (t) => {
             try {
                 const err = await new Promise((resolve, reject) => {
                     const socket = tls_socket.connect({ host: '127.0.0.1', port })
-                    socket.upgrade({ rejectUnauthorized: false }, () => {})
+                    socket.upgrade({ ca: TEST_CERT }, () => {})
                     socket.on('error', resolve)
                     socket.on('close', () => reject(new Error('closed without error')))
                     setTimeout(() => reject(new Error('timeout')), 3000)
@@ -187,39 +188,11 @@ test('tls_socket', async (t) => {
             }
         })
 
-        // tls_socket.connect() verifies the server, so it needs a current cert it can trust
-        let localhost
-        const localhostCert = () => {
-            if (localhost) return localhost
-            const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-tls-'))
-            const keyFile = path.join(tmp, 'key.pem')
-            const certFile = path.join(tmp, 'cert.pem')
-            try {
-                execFileSync(
-                    'openssl',
-                    ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', keyFile, '-out', certFile].concat([
-                        '-days',
-                        '1',
-                        '-subj',
-                        '/CN=localhost',
-                        '-addext',
-                        'subjectAltName=DNS:localhost',
-                    ]),
-                    { stdio: 'pipe' },
-                )
-                localhost = { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile) }
-            } finally {
-                fs.rmSync(tmp, { recursive: true, force: true })
-            }
-            return localhost
-        }
-
         const tlsPeer = async (serverOpts, onSecure = () => {}) => {
-            const { cert, key } = localhostCert()
             const peer = {}
             peer.server = net.createServer((raw) => {
                 peer.raw = raw
-                const secure = new tls.TLSSocket(raw, { isServer: true, cert, key, ...serverOpts })
+                const secure = new tls.TLSSocket(raw, { isServer: true, cert: TEST_CERT, key: TEST_KEY, ...serverOpts })
                 secure.on('error', () => {})
                 secure.once('secure', () => onSecure(secure))
             })
@@ -231,7 +204,7 @@ test('tls_socket', async (t) => {
         await t.test('does not tag an error after data arrives over TLS', async () => {
             const peer = await tlsPeer({}, (secure) => secure.write('250 ready\r\n'))
             try {
-                peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, () => {})
+                peer.socket.upgrade({ ca: TEST_CERT, servername: 'localhost' }, () => {})
                 await once(peer.socket, 'data')
                 peer.raw.resetAndDestroy()
                 const err = await firstError(peer.socket)
@@ -259,7 +232,7 @@ test('tls_socket', async (t) => {
                     const peer = await tlsPeer({ minVersion: version, maxVersion: version })
                     try {
                         let negotiated
-                        peer.socket.upgrade({ ca: localhostCert().cert, servername: 'localhost' }, (...args) => {
+                        peer.socket.upgrade({ ca: TEST_CERT, servername: 'localhost' }, (...args) => {
                             negotiated = args[3].version
                             peer.socket.cleartext.destroy(Object.assign(new Error(code), { code }))
                         })
@@ -398,7 +371,7 @@ test('tls_socket', async (t) => {
             socket.setKeepAlive(true)
 
             await new Promise((resolve) => {
-                socket.upgrade({ rejectUnauthorized: false }, () => resolve())
+                socket.upgrade({}, () => resolve())
             })
 
             assert.equal(capturedOptions.key, hostKey)
@@ -411,7 +384,7 @@ test('tls_socket', async (t) => {
             assert.ok(secureContext, 'upgrade passes a secureContext')
             const again = tls_socket.connect({ host: 'mx.example.com', port: 25 })
             await new Promise((resolve) => {
-                again.upgrade({ rejectUnauthorized: false }, () => resolve())
+                again.upgrade({}, () => resolve())
             })
             assert.equal(capturedOptions.secureContext, secureContext)
         } finally {
@@ -467,7 +440,7 @@ test('tls_socket', async (t) => {
                     main: { mutual_tls: false },
                 }
                 const socket = tls_socket.connect({ host: 'mx.example.com', port: 25 })
-                await new Promise((resolve) => socket.upgrade({ rejectUnauthorized: false }, resolve))
+                await new Promise((resolve) => socket.upgrade({}, resolve))
                 assert.equal(capturedOptions.key, TEST_KEY, certName)
                 assert.equal(capturedOptions.cert, TEST_CERT, certName)
             }
@@ -511,7 +484,7 @@ test('tls_socket', async (t) => {
         try {
             const socket = tls_socket.connect({ host: 'mx.example.com', port: 25 })
             let upgraded = false
-            socket.upgrade({ rejectUnauthorized: false }, () => {
+            socket.upgrade({}, () => {
                 upgraded = true
             })
             await sleep(10)
@@ -528,7 +501,7 @@ test('tls_socket', async (t) => {
         const base = { key: TEST_KEY, cert: TEST_CERT, minVersion: 'TLSv1.2' }
 
         await t.test('reuses a context across hosts and socket options', () => {
-            const a = tls_socket.clientSecureContext({ ...base, servername: 'a.example', rejectUnauthorized: false })
+            const a = tls_socket.clientSecureContext({ ...base, servername: 'a.example' })
             const b = tls_socket.clientSecureContext({ ...base, servername: 'b.example', rejectUnauthorized: true })
             assert.equal(a, b)
         })
@@ -686,7 +659,7 @@ test('tls_socket', async (t) => {
 
         const handshake = (port, session) =>
             new Promise((resolve) => {
-                const client = tls.connect({ port, host: '127.0.0.1', rejectUnauthorized: false, session })
+                const client = tls.connect({ port, host: '127.0.0.1', ca: TEST_CERT, session })
                 const result = {}
                 const done = () => {
                     client.destroy()
@@ -745,7 +718,7 @@ test('tls_socket', async (t) => {
             try {
                 tls_socket.certsByHost.set('*.key', ['missing_key.pem'])
                 tls_socket.load_default_opts()
-                const client = tls.connect({ port, host: '127.0.0.1', rejectUnauthorized: false })
+                const client = tls.connect({ port, host: '127.0.0.1', ca: TEST_CERT })
                 client.on('error', () => {})
                 const outcome = await Promise.race([
                     new Promise((resolve) => client.once('data', () => resolve('served'))),
@@ -809,7 +782,7 @@ test('tls_socket', async (t) => {
             servers.push(server)
             const port = await listen(server)
 
-            const client = tls.connect({ port, host: '127.0.0.1', rejectUnauthorized: false })
+            const client = tls.connect({ port, host: '127.0.0.1', ca: TEST_CERT })
             client.on('error', () => {})
             const outcome = await Promise.race([once(client, 'close').then(() => 'closed'), sleep(1000, 'left open')])
             client.destroy()
@@ -829,7 +802,7 @@ test('tls_socket', async (t) => {
                     port,
                     host: '127.0.0.1',
                     servername: 'chain.example.net',
-                    rejectUnauthorized: false,
+                    ca: CHAIN_ROOT,
                 })
                 client.once('error', reject)
                 client.once('secureConnect', () => {
@@ -842,12 +815,11 @@ test('tls_socket', async (t) => {
             assert.equal(peer.issuerCertificate?.subject.CN, 'Haraka Test Intermediate')
         })
 
-        // test/config's cert is self-signed, so only a session that skips
-        // verification gets secured
+        // the server's cert is self-signed: only a client that trusts it gets secured
         for (const [name, options, expected] of [
             ['rejectUnauthorized=true still verifies', { rejectUnauthorized: true }, 'rejected'],
             ['no rejectUnauthorized keeps Node verifying', {}, 'rejected'],
-            ['rejectUnauthorized=false still skips verification', { rejectUnauthorized: false }, 'secured'],
+            ['a ca option trusts the server', { ca: TEST_CERT }, 'secured'],
         ]) {
             await t.test(`mutual TLS client cert: ${name}`, { timeout: 5000 }, async () => {
                 const server = tls.createServer({ key: TEST_KEY, cert: TEST_CERT }, (socket) => socket.end('hi\r\n'))
@@ -870,7 +842,7 @@ test('tls_socket', async (t) => {
         }
 
         await t.test('connect presents the mutual TLS client cert on every connection', { timeout: 5000 }, async () => {
-            const serverOpts = { key: TEST_KEY, cert: TEST_CERT, requestCert: true, rejectUnauthorized: false }
+            const serverOpts = { key: TEST_KEY, cert: TEST_CERT, ca: TEST_CERT, requestCert: true }
             const server = tls.createServer(serverOpts, (socket) => {
                 socket.end(`${socket.getPeerCertificate().subject?.O}\r\n`)
             })
@@ -883,13 +855,13 @@ test('tls_socket', async (t) => {
                 new Promise((resolve, reject) => {
                     const socket = tls_socket.connect({ host: '127.0.0.1', port })
                     socket.once('error', reject)
-                    socket.upgrade({ rejectUnauthorized: false })
+                    socket.upgrade({ ca: TEST_CERT })
                     socket.once('data', (data) => resolve(data.toString().trim()))
                 })
 
             try {
-                assert.equal(await peerOrganization(), 'Internet Widgits Pty Ltd')
-                assert.equal(await peerOrganization(), 'Internet Widgits Pty Ltd')
+                assert.equal(await peerOrganization(), 'Haraka Test')
+                assert.equal(await peerOrganization(), 'Haraka Test')
             } finally {
                 tls_socket.cfg.main.mutual_tls = origMutualTls
             }
