@@ -1318,6 +1318,62 @@ describe('connection', () => {
             })
         })
 
+        it('a command that throws gets 421 and a disconnect', () => {
+            const responses = []
+            let disconnected = false
+            t.connection.logerror = () => {}
+            t.connection.cmd_noop = () => {
+                throw new Error('boom')
+            }
+            t.connection.respond = (code, _msg, cb) => {
+                responses.push(code)
+                if (cb) cb()
+            }
+            t.connection.disconnect = () => (disconnected = true)
+            t.connection.state = constants.connection.state.CMD
+
+            t.connection.process_line(Buffer.from('NOOP\r\n'))
+
+            assert.deepEqual(responses, [421])
+            assert.equal(disconnected, true)
+        })
+
+        it('cmd_mail after HELO marks the transaction binary', async () => {
+            t.connection.hello = { verb: 'HELO', host: 'example.test' }
+            t.connection.init_transaction = async () => {
+                t.connection.transaction = {}
+            }
+            let hook
+            const orig = plugins.run_hooks
+            plugins.run_hooks = (name) => (hook = name)
+            try {
+                t.connection.cmd_mail('FROM:<a@example.com>')
+                await new Promise(setImmediate)
+            } finally {
+                plugins.run_hooks = orig
+            }
+            assert.equal(hook, 'mail')
+            assert.equal(t.connection.transaction.encoding, 'binary')
+            assert.equal(t.connection.encoding, 'binary')
+        })
+
+        it('a message stream error answers 421 and disconnects', async () => {
+            const responses = []
+            let disconnected = false
+            t.connection.logcrit = () => {}
+            t.connection.respond = (code, _msg, cb) => {
+                responses.push(code)
+                if (cb) cb()
+            }
+            t.connection.disconnect = () => (disconnected = true)
+            await t.connection.init_transaction()
+
+            t.connection.transaction.message_stream.emit('error', new Error('ENOSPC'))
+
+            assert.deepEqual(responses, ['421'])
+            assert.equal(disconnected, true)
+        })
+
         it('cmd_mail answers 421 when the transaction cannot start', async () => {
             const responses = []
             let disconnected = false

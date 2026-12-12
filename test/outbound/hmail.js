@@ -325,6 +325,16 @@ describe('outbound/hmail', () => {
             assert.equal(warned, 'Tried all MXs example.com: no usable MX hosts')
         })
 
+        it('delivers on the socket get_client connects', async () => {
+            const sock = new EventEmitter()
+            let delivered_on
+            client_pool.get_client = async () => sock
+            hmail.try_deliver_host_on_socket = (mx, host, port, socket) => (delivered_on = [host, port, socket])
+            hmail.mxlist = [{ exchange: '192.0.2.1', port: 25 }]
+            await hmail.try_deliver()
+            assert.deepEqual(delivered_on, ['192.0.2.1', 25, sock])
+        })
+
         it('records get_client failures', async () => {
             client_pool.get_client = async () => {
                 throw new Error('connect ECONNREFUSED')
