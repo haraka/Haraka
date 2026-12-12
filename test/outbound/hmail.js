@@ -26,12 +26,14 @@ const onEvent = (emitter, event) => new Promise((resolve) => emitter.once(event,
 describe('outbound/hmail', () => {
     let hmail
 
-    beforeEach(() => {
+    // a test that sets hmail.todo must not race the queue file load that would overwrite it
+    beforeEach(async () => {
         hmail = new Hmail(
             '1508455115683_1508455115683_0_90253_9Q4o4V_1_haraka',
             'test/queue/1508455115683_1508455115683_0_90253_9Q4o4V_1_haraka',
             {},
         )
+        await onEvent(hmail, 'ready')
     })
 
     describe('socket error/timeout handler robustness (#3388)', () => {
