@@ -265,6 +265,22 @@ describe('connection', () => {
             t.connection.remote.ip = '172.16.199.198'
             assert.equal(t.connection.get_remote('host'), '[172.16.199.198]')
         })
+
+        for (const [code, host] of [
+            ['ENOTFOUND', 'NXDOMAIN'],
+            [undefined, 'DNSERROR'],
+        ]) {
+            it(`records rDNS error ${code ?? '(no code)'} as ${host}`, () => {
+                const originalRunHooks = plugins.run_hooks
+                plugins.run_hooks = () => {}
+                try {
+                    t.connection.rdns_response(Object.assign(new Error('rDNS failed'), { code }), [])
+                } finally {
+                    plugins.run_hooks = originalRunHooks
+                }
+                assert.equal(t.connection.remote.host, host)
+            })
+        }
     })
 
     describe('local.info', () => {
