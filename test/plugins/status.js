@@ -57,6 +57,24 @@ describe('status', () => {
             )
         })
 
+        for (const [cmd, expected] of [
+            ['FOO', 'unknown STATUS command'],
+            ['POOL FOO', 'unknown POOL command'],
+            ['QUEUE FOO', 'unknown QUEUE command'],
+        ]) {
+            it(`denies ${cmd} with "${expected}"`, (tc, done) => {
+                t.plugin.hook_unrecognized_command(
+                    (code, msg) => {
+                        assert.equal(code, DENY)
+                        assert.equal(msg, expected)
+                        done()
+                    },
+                    t.connection,
+                    ['STATUS', cmd],
+                )
+            })
+        }
+
         it('does not advertise STATUS to a relayed local client', (tc, done) => {
             t.connection.remote.every_hop_local = false
             t.connection.capabilities = []
