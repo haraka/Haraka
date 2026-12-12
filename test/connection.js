@@ -1485,6 +1485,24 @@ describe('connection', () => {
             assert.deepEqual(rcpt_to(), ['a@example.com'])
         })
 
+        it('bounds the results of recipients that retain nothing', () => {
+            connection.cfg.max.rcpts = 2
+            assert.equal(rcpt('a@example.com'), 250)
+            for (let n = 0; n < 10; n++) {
+                assert.equal(rcpt('gone@example.com'), 550)
+                assert.equal(rcpt('a@example.com'), 250)
+            }
+            assert.equal(rcpt('b@example.com'), 250)
+            assert.deepEqual(rcpt_to(), ['a@example.com', 'b@example.com'])
+            const { recipient } = conn().transaction.results.get('rcpt_to')
+            assert.equal(recipient.length, 4)
+            assert.deepEqual(recipient.at(-1), { address: 'b@example.com', action: 'accept' })
+            assert.deepEqual(
+                { accept: conn().transaction.rcpt_count.accept, reject: conn().transaction.rcpt_count.reject },
+                { accept: 12, reject: 10 },
+            )
+        })
+
         it('0 disables the limit', () => {
             connection.cfg.max.rcpts = 0
             for (const n of [1, 2, 3]) assert.equal(rcpt(`r${n}@example.com`), 250)

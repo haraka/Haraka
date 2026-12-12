@@ -192,6 +192,22 @@ describe('rcpt answered OK with targets', () => {
         assert.deepEqual(rcpt_to(), [])
     })
 
+    it('defers a recipient whose targets would pass max.rcpts, and accepts one that fits', () => {
+        const before = connection.cfg.max.rcpts
+        connection.cfg.max.rcpts = 3
+        try {
+            rcpt('first@example.com')
+            aliases['big@example.com'] = ['a@example.com', 'b@example.com', 'c@example.com']
+            assert.deepEqual(rcpt('big@example.com'), { code: 452, msg: '4.5.3 Too many recipients' })
+            assert.deepEqual(rcpt_to(), ['first@example.com'])
+            aliases['fits@example.com'] = ['a@example.com', 'b@example.com']
+            assert.equal(rcpt('fits@example.com').code, 250)
+            assert.deepEqual(rcpt_to(), ['first@example.com', 'a@example.com', 'b@example.com'])
+        } finally {
+            connection.cfg.max.rcpts = before
+        }
+    })
+
     it('turns expansion off with max.rcpt_targets=0', () => {
         const before = connection.cfg.max.rcpt_targets
         connection.cfg.max.rcpt_targets = 0
