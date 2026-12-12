@@ -36,6 +36,7 @@ export {
   vpopmaildLogin,
   vpopmaildPlugin,
   vpopmaildSchema,
+  type VpopmaildVerdict,
 } from './vpopmaild.ts'
 
 /** Every native port, for the server's built-in list: each loads only when config/plugins names it. */
@@ -49,7 +50,7 @@ export function bundledPlugins(): AnyPluginDefinition[] {
     flatFilePlugin(),
     authProxyPlugin,
     authBridgePlugin,
-    vpopmaildPlugin,
+    vpopmaildPlugin(),
     preventCredentialLeaksPlugin,
     ...builtInNotices,
   ]
