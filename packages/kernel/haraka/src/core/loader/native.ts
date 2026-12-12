@@ -81,13 +81,29 @@ export async function resolvePlugin(binding: PluginBinding, options: ResolveOpti
     if (definition !== undefined) return { kind: 'native', definition, from: pkg }
     return { kind: 'legacy', form: 'package', path: path.dirname(from.resolve(`${pkg}/package.json`)) }
   }
+  const builtin = options.builtins?.find((d) => d.name === name)
+  const fallbackReq =
+    options.fallbackPackages === undefined
+      ? undefined
+      : createRequire(path.join(options.fallbackPackages, 'package.json'))
+  // an install with haraka as a dependency has haraka's own plugin packages hoisted beside its own: not the install's
+  const hoisted = (pkg: string) => {
+    const at = (r: NodeJS.Require | undefined) => {
+      try {
+        return r?.resolve(`${pkg}/package.json`)
+      } catch {
+        return undefined
+      }
+    }
+    return fallbackReq !== undefined && at(fallbackReq) !== undefined && at(fallbackReq) === at(req)
+  }
   // v3's order (plugins.js _get_plugin_path): the npm package, a package directory in plugins/, then the bare name.
   // An installed haraka-plugin-dkim keeps signing as in v3 instead of v4's verify-only `dkim`.
   for (const pkg of [`haraka-plugin-${name}`, `./plugins/${name}`]) {
+    if (builtin !== undefined && hoisted(pkg)) continue
     const source = await fromPackage(pkg)
     if (source !== undefined) return source
   }
-  const builtin = options.builtins?.find((d) => d.name === name)
   if (builtin !== undefined) return { kind: 'native', definition: builtin, from: 'value' }
   const bare = await fromPackage(name)
   if (bare !== undefined) return bare
@@ -95,9 +111,8 @@ export async function resolvePlugin(binding: PluginBinding, options: ResolveOpti
     const file = path.join(fallback, `${name}.js`)
     if (fs.existsSync(file)) return { kind: 'legacy', form: 'plain', path: file }
   }
-  if (options.fallbackPackages !== undefined) {
-    const from = createRequire(path.join(options.fallbackPackages, 'package.json'))
-    const source = await fromPackage(`haraka-plugin-${name}`, from)
+  if (fallbackReq !== undefined) {
+    const source = await fromPackage(`haraka-plugin-${name}`, fallbackReq)
     if (source !== undefined) return source
   }
   const standard = `plugin ${name} not found in ${dir} or node_modules`

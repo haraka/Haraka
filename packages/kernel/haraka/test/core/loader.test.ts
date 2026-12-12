@@ -153,6 +153,13 @@ describe('plugin resolution', () => {
     })
     assert.deepEqual(await at('builtin'), { kind: 'native', definition: builtin, from: 'value' })
     await assert.rejects(at('nowhere'), { code: 'PLUGIN_NOT_FOUND' })
+    // an install that has haraka as a dependency sees haraka's own plugins hoisted: they are not the install's
+    const install = path.join(own, 'install')
+    fs.mkdirSync(install)
+    assert.deepEqual(
+      await resolvePlugin(bind('builtin')[0] as never, { root: install, builtins: [builtin], fallbackPackages: own }),
+      { kind: 'native', definition: builtin, from: 'value' },
+    )
   })
 
   it('loadPlugins keeps config/plugins order, wraps v3 plugins when a legacy loader is given', async () => {
