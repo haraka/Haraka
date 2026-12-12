@@ -1346,6 +1346,17 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
             assert.equal(h.refcount, refcount + 1)
         })
 
+        it('rejects when the message cannot be read', async () => {
+            const before = new Set(fs.readdirSync(queuelib.queue_dir))
+            h.data_stream = () => {
+                throw new Error('queue file gone')
+            }
+            await assert.rejects(h.split_to_new_recipients([first], 'test'), /queue file gone/)
+            for (const f of fs.readdirSync(queuelib.queue_dir)) {
+                if (!before.has(f)) created.push(path.join(queuelib.queue_dir, f))
+            }
+        })
+
         it('rejects when the queue file cannot be written', async () => {
             const orig = queuelib.queue_dir
             queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')

@@ -52,7 +52,7 @@ class OutboundTLS {
      *   Never rejects: a Redis error means try TLS.
      */
     async check_tls_nogo(host) {
-        if (!this.cfg.redis.disable_for_failed_hosts) return null
+        if (!this.cfg?.redis?.disable_for_failed_hosts) return null
 
         try {
             return (await this.db.get(`no_tls_out|${host}`)) || null
@@ -67,9 +67,8 @@ class OutboundTLS {
      * @returns {Promise<void>} never rejects, so a Redis error doesn't hold delivery
      */
     async mark_tls_nogo(host) {
+        if (!this.cfg?.redis?.disable_for_failed_hosts) return
         const expiry = this.cfg.redis.disable_expiry || 604800
-
-        if (!this.cfg.redis.disable_for_failed_hosts) return
 
         logger.notice(this, `TLS connection failed. Marking ${host} as non-TLS for ${expiry} seconds`)
 

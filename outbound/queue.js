@@ -95,7 +95,13 @@ const delivery_queue = (queuelib.delivery_queue = new Queue(async (hmail) => {
         if (obtls.cfg) {
             hmail.send()
         } else {
-            obtls.init().then(() => hmail.send())
+            obtls.init().then(
+                () => hmail.send(),
+                (err) => {
+                    logger.error(hmail, `outbound TLS init failed: ${err.message}`)
+                    hmail.temp_fail(`outbound TLS init failed: ${err.message}`)
+                },
+            )
         }
     })
 }))

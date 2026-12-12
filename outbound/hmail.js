@@ -1622,12 +1622,15 @@ class HMailItem extends events.EventEmitter {
 
             const new_todo = JSON.parse(JSON.stringify(this.todo))
             new_todo.rcpt_to = recipients
-            outbound.build_todo(new_todo, ws).then(() => {
-                const rs = this.data_stream()
-                rs.on('error', (err) => reject(new Error(`hmail.data_stream reader: ${err.message ?? err}`)))
-                rs.on('end', resolve)
-                rs.pipe(ws, { end: false })
-            })
+            outbound
+                .build_todo(new_todo, ws)
+                .then(() => {
+                    const rs = this.data_stream()
+                    rs.on('error', (err) => reject(new Error(`hmail.data_stream reader: ${err.message ?? err}`)))
+                    rs.on('end', resolve)
+                    rs.pipe(ws, { end: false })
+                })
+                .catch(reject)
         })
 
         await written

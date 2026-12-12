@@ -597,10 +597,14 @@ tls_socket.ensureDhparams = async () => {
         // this is the status gibberish `openssl dhparam` spews as it works
     })
 
-    const code = await new Promise((resolve) => o.on('close', resolve))
-    if (code !== 0) {
+    // 'error' alone fires when openssl can't be run, e.g. it isn't installed
+    const failure = await new Promise((resolve) => {
+        o.once('error', (err) => resolve(err.message))
+        o.once('close', (code) => resolve(code === 0 ? null : `openssl exited with ${code}`))
+    })
+    if (failure) {
         // the context still loads, without dhparams
-        log.error(`Generating dhparams failed: openssl exited with ${code}`)
+        log.error(`Generating dhparams failed: ${failure}`)
         return true
     }
 

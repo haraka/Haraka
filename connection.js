@@ -428,10 +428,7 @@ class Connection {
                 try {
                     this[method](remaining)
                 } catch (err) {
-                    this.logerror(`${method} failed:`, err)
-                    this.respond(421, 'Internal Server Error', () => {
-                        this.disconnect()
-                    })
+                    this.internal_error(method, err)
                 }
             } else {
                 // unrecognized command
@@ -777,6 +774,12 @@ class Connection {
             const bodies = ['7BIT', '8BITMIME', ...(advertised.has('BINARYMIME') ? ['BINARYMIME'] : [])]
             if (!bodies.includes(params.BODY?.toUpperCase())) return [501, 'Invalid BODY value']
         }
+    }
+    internal_error(where, err) {
+        this.logerror(`${where} failed:`, err)
+        this.respond(421, 'Internal Server Error', () => {
+            this.disconnect()
+        })
     }
     tran_uuid() {
         this.tran_count++
@@ -1638,14 +1641,16 @@ class Connection {
             }
         }
 
-        this.init_transaction().then(() => {
-            this.transaction.mail_from = from
-            if (this.hello.verb == 'HELO') {
-                this.transaction.encoding = 'binary'
-                this.encoding = 'binary'
-            }
-            plugins.run_hooks('mail', this, [from, params])
-        })
+        this.init_transaction()
+            .then(() => {
+                this.transaction.mail_from = from
+                if (this.hello.verb == 'HELO') {
+                    this.transaction.encoding = 'binary'
+                    this.encoding = 'binary'
+                }
+                plugins.run_hooks('mail', this, [from, params])
+            })
+            .catch((err) => this.internal_error('cmd_mail', err))
     }
     cmd_rcpt(line) {
         if (!this.transaction || !this.transaction.mail_from) {
@@ -1950,8 +1955,11 @@ class Connection {
                 this.transaction.data_post_start = Date.now()
                 plugins.run_hooks('data_post', this)
             },
-            // a failed spool write also emits 'error' on the message stream, answered with a 421
-            () => {},
+            (err) => {
+                // the message stream's 'error' listener has answered a failed spool write
+                if (!this.transaction || this.state >= states.DISCONNECTING) return
+                this.internal_error('end_data', err)
+            },
         )
     }
     data_post_respond(retval, msg) {

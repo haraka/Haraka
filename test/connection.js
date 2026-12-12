@@ -1318,6 +1318,25 @@ describe('connection', () => {
             })
         })
 
+        it('cmd_mail answers 421 when the transaction cannot start', async () => {
+            const responses = []
+            let disconnected = false
+            t.connection.hello.host = 'example.test'
+            t.connection.logerror = () => {}
+            t.connection.init_transaction = () => Promise.reject(new Error('boom'))
+            t.connection.respond = (code, _msg, cb) => {
+                responses.push(code)
+                if (cb) cb()
+            }
+            t.connection.disconnect = () => (disconnected = true)
+
+            t.connection.cmd_mail('FROM:<a@example.com>')
+            await new Promise(setImmediate)
+
+            assert.deepEqual(responses, [421])
+            assert.equal(disconnected, true)
+        })
+
         it('cmd_mail rejects a postel-only address when main.postel is false', () => {
             const responses = []
             t.connection.hello.host = 'example.test'
@@ -1779,21 +1798,51 @@ describe('connection', () => {
             assert.equal(ended, true, 'no premature reject; end_data runs')
         })
 
-        it('a failed spool write runs no data_post hook and rejects nothing unhandled', async () => {
-            enterDataWindow()
-            t.connection.transaction.end_data = () => Promise.reject(new Error('ENOSPC'))
-            t.connection.client = { pause() {} }
-            const unhandled = []
-            const onUnhandled = (err) => unhandled.push(err)
-            process.on('unhandledRejection', onUnhandled)
-            try {
+        describe('when end_data fails', () => {
+            let unhandled, replies, onUnhandled
+
+            beforeEach(() => {
+                enterDataWindow()
+                t.connection.client = { pause() {} }
+                unhandled = []
+                replies = []
+                onUnhandled = (err) => unhandled.push(err)
+                process.on('unhandledRejection', onUnhandled)
+                t.connection.logerror = () => {}
+                t.connection.respond = (code, _msg, cb) => {
+                    replies.push(code)
+                    if (cb) cb()
+                }
+                t.connection.disconnect = () => {
+                    t.connection.state = states.DISCONNECTING
+                }
+            })
+
+            afterEach(() => {
+                process.off('unhandledRejection', onUnhandled)
+            })
+
+            it('a spool write failure, already answered by the stream listener, gets no second reply', async () => {
+                t.connection.transaction.end_data = () => {
+                    // the message stream's 'error' listener runs before the rejection is seen
+                    t.connection.respond(421, 'Internal Server Error', () => t.connection.disconnect())
+                    return Promise.reject(new Error('ENOSPC'))
+                }
                 t.connection.data_done()
                 await new Promise(setImmediate)
+                assert.deepEqual(replies, [421])
                 assert.deepEqual(unhandled, [])
                 assert.equal(t.connection.transaction.data_post_start, undefined)
-            } finally {
-                process.off('unhandledRejection', onUnhandled)
-            }
+            })
+
+            it('any other failure answers 421 and disconnects', async () => {
+                t.connection.transaction.end_data = () => Promise.reject(new Error('parse failed'))
+                t.connection.data_done()
+                await new Promise(setImmediate)
+                assert.deepEqual(replies, [421])
+                assert.equal(t.connection.state, states.DISCONNECTING)
+                assert.deepEqual(unhandled, [])
+            })
         })
 
         it('caps a post-DATA flood and disconnects', () => {

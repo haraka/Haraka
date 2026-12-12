@@ -32,6 +32,13 @@ describe('outbound/tls non-TLS marks', () => {
         assert.deepEqual(calls, [['get', 'no_tls_out|192.0.2.5']])
     })
 
+    it('check_tls_nogo and mark_tls_nogo skip Redis when it is not configured', async () => {
+        obtls.cfg = {}
+        assert.equal(await obtls.check_tls_nogo('192.0.2.5'), null)
+        await obtls.mark_tls_nogo('192.0.2.5')
+        assert.deepEqual(calls, [])
+    })
+
     it('check_tls_nogo returns when a host was marked', async () => {
         obtls.db = { get: async () => '2026-11-30T00:00:00Z' }
         assert.equal(await obtls.check_tls_nogo('192.0.2.5'), '2026-11-30T00:00:00Z')
