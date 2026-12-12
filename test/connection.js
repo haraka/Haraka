@@ -483,6 +483,11 @@ describe('connection', () => {
             assert.ok(written.includes('250 OK'), 'data written to socket')
             assert.ok(t.connection.last_response.includes('250 OK'), 'last_response updated')
         })
+
+        it('an empty AUTH challenge is "334" SP (RFC 4954 §4)', () => {
+            assert.equal(t.connection.respond(334, ''), '334 \r\n')
+            assert.equal(t.connection.respond(334, ' '), '334 \r\n')
+        })
     })
 
     describe('pause and resume', () => {
