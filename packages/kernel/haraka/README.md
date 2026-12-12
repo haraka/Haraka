@@ -441,7 +441,7 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   and an assignable `config`, message-stream `add_line_end(cb)`/`get_data(cb)`, utils `FsyncWriteStream.close(cb)`.
 - Search order for a `config/plugins` name (v3's): `plugins/<name>.js`, the package `haraka-plugin-<name>`, a package
   directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3.4.2's
-  bundled plugins, unmodified, without `auth/auth_vpopmaild`: plugins/README.md), then the package
+  bundled plugins, unmodified, less those plugins/README.md lists as removed), then the package
   `haraka-plugin-<name>` from this package's own `node_modules`: its `optionalDependencies` are the npm plugins
   Haraka 3.5.4 installed with itself, less `spf`, `dkim` and `rspamd`, which are built in. Packages, and the bases
   `inherits()` names, resolve as Node does from the install root (its `node_modules`, those above it, `NODE_PATH`). A
