@@ -59,3 +59,21 @@ test('entrypoint: an empty volume without HARAKA_DOMAIN says how to run quicksta
   )
   assert.equal(fs.existsSync(log), false)
 })
+
+const dockerfile = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'docker', 'Dockerfile'), 'utf8')
+
+test('Dockerfile: per-platform prebuilds pass the native addon check, a compiled addon fails it', async () => {
+  const check = /&& (! find -L node_modules\/ .*)$/m.exec(dockerfile)?.[1]
+  assert.ok(check)
+  const run = async (addon: string) => {
+    const dir = tmpDir('native-addons')
+    fs.mkdirSync(path.join(dir, 'node_modules', path.dirname(addon)), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'node_modules', addon), '')
+    return promisify(execFile)('sh', ['-c', check], { cwd: dir }).then(
+      () => true,
+      () => false,
+    )
+  }
+  assert.equal(await run('haraka-plugin-syslog/prebuilds/linux-arm64/haraka-plugin-syslog.glibc.node'), true)
+  assert.equal(await run('haraka-plugin-syslog/build/Release/syslog.node'), false)
+})
