@@ -211,6 +211,21 @@ describe('a v3 config', () => {
     const { problems } = await checkConfig(dir)
     assert.deepEqual(problems, ['connection.ini line 82: [haproxy] enabeld: unknown key'])
   })
+  it("checks and boots with v3's haraka in the install's node_modules (Haraka as a dependency of the install)", async () => {
+    const dir = install({
+      'node_modules/haraka/package.json': '{"name":"haraka","version":"3.5.4","main":"haraka.js"}\n',
+      'node_modules/haraka/haraka.js': '',
+      'node_modules/haraka/outbound/index.js': 'exports.send_email = () => {}\n',
+    })
+    assert.deepEqual((await checkConfig(dir)).problems, [])
+    process.env.HARAKA = path.dirname(dir)
+    try {
+      const server = await createServer({ config: { dir }, log: { sinks: [] } })
+      await server.close()
+    } finally {
+      delete process.env.HARAKA
+    }
+  })
 })
 
 describe('the schema registry behind config check', () => {

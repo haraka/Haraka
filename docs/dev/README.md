@@ -157,6 +157,8 @@ package.json on disk) and evaluates SPDX expressions (`OR` = either, `AND` = bot
 - `v4.upgrade.ts` — `haraka-suite@next` writes a quickstart install and fills it over SMTP, IMAP, ManageSieve, JMAP and
   the admin API; this checkout then runs on the same config and data and must keep every message, flag, attachment,
   queued message, Sieve script, calendar event, contact, app password and list.
+- `v3.upgrade.ts` — the latest `haraka@3`, a dependency of its own install, queues mail with common v3 plugins; this
+  checkout runs that directory, passes `config check` and delivers the v3 queue.
 
 ## Conformance (08 §8, 07 §10a), `conformance/`
 
