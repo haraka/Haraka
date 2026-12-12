@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, before, describe, it } from 'node:test'
 
 import { type DecideSpec, definePluginFor, type SessionContext, sessionContext, type Verdict } from '#core'
-import { bindCompat, createConnection, legacyDecision, legacyDefinition } from '#v3'
+import { Plugin, bindCompat, createConnection, legacyDecision, legacyDefinition } from '#v3'
 import { createTestKernel } from '@haraka/testing'
 import * as constants from '@haraka/constants'
 
@@ -132,5 +135,78 @@ describe('legacy plugins in the kernel', () => {
     assert.equal((legacyDecision('mail', r(C.DENYSOFTDISCONNECT as number)) as { code: number }).code, 421)
     assert.deepEqual(legacyDecision('mail', r(C.DISCONNECT as number)), { action: 'disconnect' })
     assert.equal(legacyDecision('mail', r(C.CONT as number)), undefined)
+  })
+})
+
+describe('legacyDefinition hook order', () => {
+  const ran: string[] = []
+  const shared = globalThis as { bridgeHookOrder?: string[] }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-bridge-priority-'))
+  const PLUGINS: Record<string, string> = {
+    'pa.js': `
+exports.register = function () {
+  this.register_hook('helo', 'm', 50)
+  this.register_hook('helo', 'n', -50)
+  this.register_hook('helo', 'z')
+}
+for (const m of ['m', 'n', 'z', 'later']) exports[m] = function (next) { globalThis.bridgeHookOrder.push('pa.' + m); next() }
+`,
+    'pb.js': `
+exports.register = function () { this.register_hook('helo', 'm', -100) }
+exports.m = function (next) { globalThis.bridgeHookOrder.push('pb.m'); next() }
+`,
+  }
+  const native = definePlugin({ name: 'native', hooks: { helo: () => void ran.push('native') } })
+  const load = (name: string) => {
+    const plugin = new Plugin(name)
+    plugin.register()
+    return plugin
+  }
+  const helo = async (kit: ReturnType<typeof createTestKernel<Hooks>>) => {
+    ran.length = 0
+    const session = kit.session()
+    bindCompat(session, createConnection() as never)
+    await kit.kernel.decide('helo', session, 'client.test')
+    return [...ran]
+  }
+
+  before(() => {
+    fs.mkdirSync(path.join(root, 'plugins'))
+    for (const [f, src] of Object.entries(PLUGINS)) fs.writeFileSync(path.join(root, 'plugins', f), src)
+    process.env.HARAKA_TEST_ROOT = root
+    shared.bridgeHookOrder = ran
+  })
+
+  after(() => {
+    delete process.env.HARAKA_TEST_ROOT
+    delete shared.bridgeHookOrder
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  it('runs by register_hook priority, then config/plugins order, then registration; native hooks at 0', async () => {
+    const kit = createTestKernel<Hooks>({
+      hooks,
+      plugins: [legacyDefinition(load('pa')), native, legacyDefinition(load('pb'))],
+    })
+    assert.deepEqual(await helo(kit), ['pb.m', 'pa.n', 'pa.z', 'native', 'pa.m'])
+  })
+
+  it('a register_hook after load joins its chain through replan', async () => {
+    const pa = load('pa')
+    const kit = createTestKernel<Hooks>({
+      hooks,
+      plugins: [native, legacyDefinition(pa, undefined, () => kit.kernel.replan())],
+    })
+    assert.deepEqual(await helo(kit), ['pa.n', 'native', 'pa.z', 'pa.m'])
+    pa.register_hook('helo', 'later', -100)
+    assert.deepEqual(await helo(kit), ['pa.later', 'pa.n', 'native', 'pa.z', 'pa.m'])
+  })
+
+  it('without replan a register_hook after load is not run', async () => {
+    const pa = load('pa')
+    const kit = createTestKernel<Hooks>({ hooks, plugins: [legacyDefinition(pa)] })
+    assert.deepEqual(await helo(kit), ['pa.n', 'pa.z', 'pa.m'])
+    pa.register_hook('helo', 'later', -100)
+    assert.deepEqual(await helo(kit), ['pa.n', 'pa.z', 'pa.m'])
   })
 })
