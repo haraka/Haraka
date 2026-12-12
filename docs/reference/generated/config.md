@@ -85,7 +85,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] max_message_bytes` | `bytes` | `25MB` | Largest message accepted (the SIZE extension); larger ones get 552 5.3.4. |
 | `[main] max_message_memory` | `bytes` | `512MB` | Message bodies held in memory by all SMTP sessions of a process; past it, 452 at end of data (0: no limit). |
 | `[main] max_received` | `int` | `100` | A message with more Received header fields is refused as a mail loop (550 5.4.6). |
-| `[main] max_recipients` | `int` | `1000` | Accepted recipients per transaction, then 452 4.5.3 (RFC 5321 §4.5.3.1.10; at least 100); 0 no limit. |
+| `[main] max_recipients` | `int` | `1000` | RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC 9422 RCPTMAX); LMTP-in too; 0 no limit. |
 | `[main] banner` | `string` | `ESMTP Haraka v4 ready` | The 220 greeting text after the host name. |
 | `[main] host_list` | `list` | empty | v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. |
 | `[main] plugin_timeout` | `duration` | `30s` | Plugin phase deadline (v3 `plugin_timeout`). |
@@ -94,7 +94,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] max_errors` | `int` | `10` | 5xx replies to the client before 421 and a close; 0 no limit. |
 | `[main] early_talker_delay` | `duration` | `0ms` | The greeting waits this long; a client that sends before it is logged as an early talker (`early=Y`). |
 | `[main] idle_timeout` | `duration` | `5m` | A session with no client input for this long is closed (421). |
-| `[main] explain_keep` | `int` | `10000` | Recent transactions `haraka explain` can still show after their session ended. |
+| `[main] explain_keep` | `int` | `10000` | Recent transactions `haraka explain` can still show after their session ended; fewer when they average more than 50 decisions and changes. |
 | `[headers] add_received` | `bool` | `true` | Add a Received header field to each accepted message. |
 | `[headers] clean_auth_results` | `bool` | `true` | Remove Authentication-Results fields that claim this server (its authserv-id) from arriving mail. |
 | `[xclient] hosts` | `list` | empty | CIDRs allowed to send XCLIENT; empty disables it. |

@@ -311,6 +311,13 @@ describe('server engine: sequence and parameters', () => {
     assert.deepEqual(h.codes, [250, 250, 452, 250, 452, 250, 452])
   })
 
+  it('counts refused RCPT commands toward RCPTMAX (RFC 9422 §4.2)', () => {
+    const h = ready({ limits: { RCPTMAX: 2 } }).push('MAIL FROM:<a@b>\r\n')
+    h.responder = (ev) => (ev.type === 'command' ? { type: 'reply', reply: r(550, 'no') } : null)
+    h.push('RCPT TO:<x@one.test>\r\n', 'RCPT TO:<y@one.test>\r\n', 'RCPT TO:<z@one.test>\r\n')
+    assert.deepEqual(h.codes, [250, 550, 550, 452])
+  })
+
   it('forgets the transaction on a refused MAIL or DATA, keeps it on a refused RSET', () => {
     const h = ready()
     h.responder = (ev) => (ev.type === 'command' ? { type: 'reply', reply: r(550, 'no') } : null)

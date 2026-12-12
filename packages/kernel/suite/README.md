@@ -1317,7 +1317,7 @@ signal })`); options include `directory`, `store`, `log`, `kernel`, `sieve`, `fo
 | `[main] max_expansion`  | `10000`   | addresses and principals one recipient may expand to through aliases, lists and groups; more refuses it with 550 5.4.6. Each address counts once                                                                                                                              |
 | `[srs] secret`          | unset     | SRS for Sieve redirects and forwards; unset keeps the original sender                                                                                                                                                                                                         |
 | `[vacation] unverified` | `inherit` | vacation replies to unverified senders: `inherit` (follows `outbound.ini [dsn] unverified`, default `drop`), `drop`, or `send`                                                                                                                                                |
-| `[listener:lmtp]`       | absent    | when present, LMTP-in listens there                                                                                                                                                                                                                                           |
+| `[listener:lmtp]`       | absent    | when present, LMTP-in listens there; past smtp.ini `max_recipients` a RCPT gets 452 4.5.3                                                                                                                                                                                     |
 
 ### Standards
 

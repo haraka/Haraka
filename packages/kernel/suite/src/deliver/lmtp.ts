@@ -40,6 +40,8 @@ export interface LmtpHandlerOptions {
   readonly spoolDir?: string
   /** RCPT-time check (RFC 2033 §4.2 lets the server refuse a recipient early); null accepts. Default: accept all. */
   readonly checkRcpt?: (rcpt: Address, signal: AbortSignal) => Promise<Reply | null>
+  /** RCPT commands per transaction, then 452 4.5.3 (smtp.ini `max_recipients`); 0 no limit. Default 1000. */
+  readonly maxRecipients?: number
   readonly now?: () => number
 }
 
@@ -80,6 +82,7 @@ const SPOOL_FAILED = reply(452, '4.3.1', 'Insufficient system storage, try again
  */
 export function createLmtpHandler(opts: LmtpHandlerOptions): ProtocolHandler<SmtpServerInput, SmtpServerEvent> {
   const maxBytes = opts.maxMessageBytes ?? 50 * 1024 * 1024
+  const maxRecipients = opts.maxRecipients ?? 1000
   const maxInMemory = opts.maxInMemory ?? 1 << 20
   const spoolDir = opts.spoolDir ?? os.tmpdir()
   const now = opts.now ?? Date.now
@@ -191,7 +194,7 @@ export function createLmtpHandler(opts: LmtpHandlerOptions): ProtocolHandler<Smt
         maxDataLine: 1000,
         maxMessageBytes: maxBytes,
         maxErrors: 10,
-        limits: {},
+        limits: maxRecipients > 0 ? { RCPTMAX: maxRecipients } : {},
         bareLineEndings: 'reject',
         earlyTalkerDelayMs: 0,
       }),
