@@ -1155,26 +1155,62 @@ describe('connection', () => {
             }
         })
 
-        it('rcpt_respond cont logs DENY and replies 550', () => {
-            const rcpt = new Address('<to@example.com>')
-            const notices = []
-            const codes = []
+        describe('rcpt_respond when no plugin claims the recipient', () => {
+            let seen, originalRunHooks
 
-            t.connection.transaction = {
-                rcpt_to: [rcpt],
-                mail_from: new Address('<from@example.com>'),
-                results: { push() {} },
-            }
-            t.connection.lognotice = (msg, data) => notices.push(data)
-            t.connection.rcpt_incr = () => {}
-            t.connection.respond = (code, _msg, cb) => {
-                codes.push(code)
-                if (cb) cb()
-            }
+            beforeEach(() => {
+                originalRunHooks = plugins.run_hooks
+                plugins.run_hooks = (hook) => seen.hooks.push(hook)
+                seen = { notices: [], alerts: [], replies: [], results: [], hooks: [] }
+                t.connection.transaction = {
+                    rcpt_to: [new Address('<to@example.com>')],
+                    mail_from: new Address('<from@example.com>'),
+                    rcpt_count: { accept: 0, tempfail: 0, reject: 0 },
+                    results: { push: (_plugin, obj) => seen.results.push(obj.recipient), get: () => undefined },
+                }
+                t.connection.lognotice = (_msg, data) => seen.notices.push(data)
+                t.connection.logalert = (msg) => seen.alerts.push(msg)
+                t.connection.respond = (code, msg, cb) => {
+                    seen.replies.push([code, msg])
+                    if (cb) cb()
+                }
+            })
 
-            t.connection.rcpt_respond(constants.cont, '')
-            assert.equal(codes[0], 550)
-            assert.equal(notices[0].code, 'DENY')
+            afterEach(() => {
+                plugins.run_hooks = originalRunHooks
+            })
+
+            const refusal = 'I cannot deliver mail for <to@example.com>'
+
+            it('CONT: refuses with 550 and logs and records DENY with the reason', () => {
+                t.connection.rcpt_respond(constants.cont, '')
+                assert.deepEqual(seen.replies, [[550, refusal]])
+                assert.equal(seen.notices[0].code, 'DENY')
+                assert.equal(seen.notices[0].msg, refusal)
+                assert.deepEqual(seen.results[0], {
+                    address: 'to@example.com',
+                    action: 'reject',
+                    msg: refusal,
+                    code: 'DENY',
+                })
+                assert.deepEqual(seen.alerts, [])
+            })
+
+            it('an unexpected reply: alerts, refuses with 550, logs DENY', () => {
+                t.connection.rcpt_respond(constants.stop, '')
+                assert.deepEqual(seen.replies, [[550, refusal]])
+                assert.equal(seen.notices[0].code, 'DENY')
+                assert.equal(seen.results[0].code, 'DENY')
+                assert.deepEqual(seen.alerts, ['No plugin determined if relaying was allowed'])
+            })
+
+            it('CONT while relaying: accepts without logging a refusal', () => {
+                t.connection.relaying = true
+                t.connection.rcpt_respond(constants.cont, '')
+                assert.deepEqual(seen.replies, [])
+                assert.deepEqual(seen.notices, [])
+                assert.deepEqual(seen.hooks, ['rcpt_ok'])
+            })
         })
 
         it('rcpt_respond ok runs rcpt_ok hook', () => {
@@ -1274,6 +1310,7 @@ describe('connection', () => {
             t.connection.respond = (code, msg) => responses.push({ code, msg })
             t.connection.init_transaction = () => {
                 started = true
+                return new Promise(() => {})
             }
 
             t.connection.cmd_mail('FROM:<second@example.com>')
@@ -1445,6 +1482,7 @@ describe('connection', () => {
                 t.connection.respond = (code) => replies.push(code)
                 t.connection.init_transaction = () => {
                     started = true
+                    return new Promise(() => {})
                 }
                 t.connection.cmd_mail(`FROM:<a@example.com> ${args}`)
                 return started ? 'accepted' : replies[0]
@@ -1507,6 +1545,88 @@ describe('connection', () => {
             })
         })
 
+        it('a command that throws gets 421 and a disconnect', () => {
+            const responses = []
+            let disconnected = false
+            t.connection.logerror = () => {}
+            t.connection.cmd_noop = () => {
+                throw new Error('boom')
+            }
+            t.connection.respond = (code, _msg, cb) => {
+                responses.push(code)
+                if (cb) cb()
+            }
+            t.connection.disconnect = () => (disconnected = true)
+            t.connection.state = constants.connection.state.CMD
+
+            t.connection.process_line(Buffer.from('NOOP\r\n'))
+
+            assert.deepEqual(responses, [421])
+            assert.equal(disconnected, true)
+        })
+
+        it('cmd_mail after HELO marks the transaction binary', async () => {
+            t.connection.hello = { verb: 'HELO', host: 'example.test' }
+            t.connection.init_transaction = async () => {
+                t.connection.transaction = {}
+            }
+            let hook
+            const orig = plugins.run_hooks
+            plugins.run_hooks = (name) => (hook = name)
+            try {
+                t.connection.cmd_mail('FROM:<a@example.com>')
+                await new Promise(setImmediate)
+            } finally {
+                plugins.run_hooks = orig
+            }
+            assert.equal(hook, 'mail')
+            assert.equal(t.connection.transaction.encoding, 'binary')
+            assert.equal(t.connection.encoding, 'binary')
+        })
+
+        it('a message stream error answers 421 and disconnects', async () => {
+            const responses = []
+            let disconnected = false
+            t.connection.logcrit = () => {}
+            t.connection.respond = (code, _msg, cb) => {
+                responses.push(code)
+                if (cb) cb()
+            }
+            t.connection.disconnect = () => (disconnected = true)
+            await t.connection.init_transaction()
+
+            t.connection.transaction.message_stream.emit('error', new Error('ENOSPC'))
+
+            assert.deepEqual(responses, ['421'])
+            assert.equal(disconnected, true)
+        })
+
+        it('init_transaction refuses a callback', async () => {
+            await assert.rejects(
+                t.connection.init_transaction(() => {}),
+                TypeError,
+            )
+        })
+
+        it('cmd_mail answers 421 when the transaction cannot start', async () => {
+            const responses = []
+            let disconnected = false
+            t.connection.hello.host = 'example.test'
+            t.connection.logerror = () => {}
+            t.connection.init_transaction = () => Promise.reject(new Error('boom'))
+            t.connection.respond = (code, _msg, cb) => {
+                responses.push(code)
+                if (cb) cb()
+            }
+            t.connection.disconnect = () => (disconnected = true)
+
+            t.connection.cmd_mail('FROM:<a@example.com>')
+            await new Promise(setImmediate)
+
+            assert.deepEqual(responses, [421])
+            assert.equal(disconnected, true)
+        })
+
         it('cmd_mail rejects a postel-only address when main.postel is false', () => {
             const responses = []
             t.connection.hello.host = 'example.test'
@@ -1528,6 +1648,7 @@ describe('connection', () => {
                 t.connection.respond = (code, msg) => responses.push({ code, msg })
                 t.connection.init_transaction = () => {
                     started = true
+                    return new Promise(() => {})
                 }
 
                 t.connection.cmd_mail(`FROM:${sender}`)
@@ -1544,6 +1665,7 @@ describe('connection', () => {
             t.connection.respond = () => {}
             t.connection.init_transaction = () => {
                 started = true
+                return new Promise(() => {})
             }
 
             t.connection.cmd_mail('FROM:<>')
@@ -1558,6 +1680,7 @@ describe('connection', () => {
             t.connection.respond = (code, msg) => responses.push({ code, msg })
             t.connection.init_transaction = () => {
                 started = true
+                return new Promise(() => {})
             }
 
             connection.cfg.main.postel = true
@@ -1668,7 +1791,7 @@ describe('connection', () => {
         }
         const rcpt_to = () => conn().transaction.rcpt_to.map((r) => r.address)
 
-        beforeEach(() => {
+        beforeEach(async () => {
             setUp()
             saved = {
                 hooks: plugins.registered_hooks,
@@ -1680,7 +1803,7 @@ describe('connection', () => {
             plugins.registered_plugins = { test_mailbox: p }
             plugins.registered_hooks = { rcpt: [{ plugin: 'test_mailbox', method: 'hook_rcpt' }] }
 
-            conn().init_transaction()
+            await conn().init_transaction()
             conn().transaction.mail_from = new Address('<from@example.org>')
             replies = []
             conn().respond = (code, msg, cb) => {
@@ -1763,7 +1886,7 @@ describe('connection', () => {
                 header_lines: [],
                 add_header() {},
                 add_data: (l) => seen.stored.push(String(l)),
-                end_data() {},
+                end_data: () => new Promise(() => {}),
             }
             conn.auth_results = () => ''
             conn.auth_results_clean = () => {}
@@ -1836,7 +1959,7 @@ describe('connection', () => {
                 if (hook === 'data') c.data_respond(constants.cont)
             }
             try {
-                await new Promise((resolve) => conn.init_transaction(resolve))
+                await conn.init_transaction()
                 conn.transaction.mail_from = new Address('<a@example.com>')
                 conn.transaction.rcpt_to = [new Address('<b@example.com>')]
                 conn.cmd_data()
@@ -1904,7 +2027,7 @@ describe('connection', () => {
         beforeEach(setUp)
 
         // drives the real _process_data/process_line/data_done path into the post-DATA
-        // window; end_data is async in reality, so leaving its callback unfired is what
+        // window; end_data is async in reality, so leaving its promise pending is what
         // holds the connection there
         const enterDataWindow = () => {
             t.connection.transaction = {
@@ -1914,7 +2037,7 @@ describe('connection', () => {
                 header_lines: [],
                 add_header() {},
                 add_data() {},
-                end_data() {},
+                end_data: () => new Promise(() => {}),
             }
             t.connection.auth_results = () => ''
             t.connection.auth_results_clean = () => {}
@@ -2038,6 +2161,7 @@ describe('connection', () => {
             let ended = false
             t.connection.transaction.end_data = () => {
                 ended = true
+                return new Promise(() => {})
             }
             t.connection.client = {
                 pause() {
@@ -2049,6 +2173,56 @@ describe('connection', () => {
             assert.equal(clientPaused, false, 'socket kept reading (no hard pause)')
             assert.equal(t.connection.awaiting_data_reply, true, 'reply window armed')
             assert.equal(ended, true, 'no premature reject; end_data runs')
+        })
+
+        describe('when end_data fails', () => {
+            let unhandled, replies, onUnhandled
+
+            beforeEach(() => {
+                enterDataWindow()
+                t.connection.client = { pause() {} }
+                unhandled = []
+                replies = []
+                onUnhandled = (err) => unhandled.push(err)
+                process.on('unhandledRejection', onUnhandled)
+                t.connection.logerror = () => {}
+                t.connection.respond = (code, _msg, cb) => {
+                    replies.push(code)
+                    if (cb) cb()
+                }
+                t.connection.disconnect = () => {
+                    t.connection.state = states.DISCONNECTING
+                }
+            })
+
+            afterEach(() => {
+                process.off('unhandledRejection', onUnhandled)
+            })
+
+            it('a spool write failure, already answered by the stream listener, gets no second reply', async () => {
+                t.connection.transaction.end_data = () => {
+                    // the message stream's 'error' listener runs before the rejection is seen
+                    t.connection.respond(421, 'Internal Server Error', () => t.connection.disconnect())
+                    return Promise.reject(new Error('ENOSPC'))
+                }
+                const logged = []
+                t.connection.logdebug = (msg) => logged.push(msg)
+                t.connection.data_done()
+                await new Promise(setImmediate)
+                assert.deepEqual(replies, [421])
+                assert.deepEqual(unhandled, [])
+                assert.equal(t.connection.transaction.data_post_start, undefined)
+                assert.deepEqual(logged, ['end_data failed: ENOSPC'])
+            })
+
+            it('any other failure answers 421 and disconnects', async () => {
+                t.connection.transaction.end_data = () => Promise.reject(new Error('parse failed'))
+                t.connection.data_done()
+                await new Promise(setImmediate)
+                assert.deepEqual(replies, [421])
+                assert.equal(t.connection.state, states.DISCONNECTING)
+                assert.deepEqual(unhandled, [])
+            })
         })
 
         it('caps a post-DATA flood and disconnects', () => {
@@ -2587,9 +2761,9 @@ describe('connection', () => {
             assert.equal(conn.state, CMD)
         })
 
-        it('answers 421 and disconnects on a message_stream error', (tc) => {
+        it('answers 421 and disconnects on a message_stream error', async (tc) => {
             const seen = recordVerdicts(tc)
-            t.connection.init_transaction()
+            await t.connection.init_transaction()
             t.connection.transaction.message_stream.emit('error', new Error('ENOSPC'))
             assert.deepEqual(seen.codes, [421])
             assert.equal(seen.disconnect, 1)
@@ -3060,11 +3234,12 @@ describe('connection', () => {
             })
         }
 
-        it('MAIL after HELO reads the session as binary', (tc) => {
+        it('MAIL after HELO reads the session as binary', async (tc) => {
             const seen = recordVerdicts(tc)
             const conn = t.connection
             conn.hello = { host: 'client.example', verb: 'HELO' }
             conn.cmd_mail('FROM:<a@example.com>')
+            await new Promise(setImmediate)
             assert.deepEqual(seen.hooks, ['mail'])
             assert.equal(conn.encoding, 'binary')
             assert.equal(conn.transaction.encoding, 'binary')
@@ -3113,7 +3288,7 @@ describe('connection', () => {
             const txn = withTransaction()
             const stored = []
             txn.add_data = (line) => stored.push(String(line))
-            txn.end_data = (cb) => cb()
+            txn.end_data = async () => {}
             t.connection.state = DATA
             t.connection.transaction.data_bytes = 0
             return { seen, txn, stored }
@@ -3159,22 +3334,23 @@ describe('connection', () => {
             assert.deepEqual(seen.hooks, [])
         })
 
-        it('adds Authentication-Results, then runs data_post', (tc) => {
+        it('adds Authentication-Results, then runs data_post', async (tc) => {
             const { seen, txn } = inData(tc)
             t.connection.notes.authentication_results = ['iprev=pass']
             t.connection.data_done()
+            await new Promise(setImmediate)
             assert.match(txn.header.get('Authentication-Results'), /iprev=pass/)
             assert.deepEqual(seen.hooks, ['data_post'])
             assert.equal(typeof txn.data_post_start, 'number')
         })
 
-        it('skips data_post when the transaction ended before end_data finished', (tc) => {
+        it('skips data_post when the transaction ended before end_data finished', async (tc) => {
             const { seen, txn } = inData(tc)
-            txn.end_data = (cb) => {
+            txn.end_data = async () => {
                 t.connection.transaction = null
-                cb()
             }
             t.connection.data_done()
+            await new Promise(setImmediate)
             assert.deepEqual(seen.hooks, [])
         })
     })

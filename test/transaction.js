@@ -11,7 +11,7 @@ const t = {}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const endData = (txn) => new Promise((resolve) => txn.end_data(resolve))
+const endData = (txn) => txn.end_data()
 const getData = (stream) => stream.get_data()
 
 // Serialise message_stream to a backend exactly as smtp_client.start_data() does.
@@ -565,37 +565,33 @@ describe('transaction', () => {
     })
 
     describe('end_data', () => {
-        it('calls back once the message is stored', async () => {
+        it('resolves once the message is stored', async () => {
             addLines(t.transaction, ['Subject: test\r\n', '\r\n', 'body\r\n'])
             await endData(t.transaction)
             assert.match((await t.transaction.message_stream.get_data()).toString(), /^Subject: test\r\n\r\nbody\r\n$/)
         })
 
-        it('a failed spool write neither calls back nor rejects unhandled', async () => {
-            const unhandled = []
-            const onUnhandled = (err) => unhandled.push(err)
-            process.on('unhandledRejection', onUnhandled)
-            try {
-                t.transaction.message_stream.add_line_end = () => Promise.reject(new Error('ENOSPC'))
-                let called = false
-                t.transaction.end_data(() => (called = true))
-                await new Promise((r) => setImmediate(r))
-                assert.equal(called, false)
-                assert.deepEqual(unhandled, [])
-            } finally {
-                process.off('unhandledRejection', onUnhandled)
-            }
+        it('rejects when the spool write fails', async () => {
+            t.transaction.message_stream.add_line_end = () => Promise.reject(new Error('ENOSPC'))
+            await assert.rejects(t.transaction.end_data(), /ENOSPC/)
+        })
+
+        it('refuses a callback', async () => {
+            await assert.rejects(
+                t.transaction.end_data(() => {}),
+                TypeError,
+            )
         })
     })
 
     describe('discard_data', () => {
-        it('end_data calls callback even when discard_data is true', async () => {
+        it('end_data resolves when discard_data is true', async () => {
             t.transaction.discard_data = true
             addLines(t.transaction, ['Subject: test\n', '\n', 'body\n'])
-            await endData(t.transaction) // resolves → callback was called
+            await endData(t.transaction)
         })
 
-        it('discard_data with broken email (no separator) calls callback', async () => {
+        it('discard_data with broken email (no separator) resolves', async () => {
             t.transaction.discard_data = true
             addLines(t.transaction, ['Subject: test\n', 'From: a@b.com\n', 'Body\n'])
             await endData(t.transaction)

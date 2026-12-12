@@ -140,12 +140,10 @@ outbound.send_email = function (from, to, contents, next, options = {}) {
         }
     } else {
         // Assume a stream
-        return stream_line_reader(contents, transaction, dot_stuffed, (err) => {
-            if (err) {
-                return next(constants.denysoft, `Error from stream line reader: ${err}`)
-            }
-            queue_sent_email(transaction, options, next)
-        })
+        stream_line_reader(contents, transaction, dot_stuffed)
+            .then(() => queue_sent_email(transaction, options, next))
+            .catch((err) => next(constants.denysoft, `Error queueing the message: ${err}`))
+        return
     }
 
     transaction.message_stream.add_line_end()
@@ -192,7 +190,8 @@ function wire_line(text, already_stuffed) {
 // Lines are split as bytes: decoding each chunk on its own would corrupt a UTF-8
 // character split across chunks, and any 8-bit body that isn't UTF-8. Likewise a
 // string chunk can end in half of a UTF-16 surrogate pair, which only encodes whole.
-function stream_line_reader(stream, transaction, dot_stuffed, cb) {
+/** @returns {Promise<void>} resolves once stream is read into transaction */
+async function stream_line_reader(stream, transaction, dot_stuffed) {
     let current_data = EMPTY
     let high_surrogate = ''
 
@@ -220,19 +219,15 @@ function stream_line_reader(stream, transaction, dot_stuffed, cb) {
         }
     }
 
-    function process_end() {
-        if (high_surrogate) current_data = Buffer.concat([current_data, Buffer.from(high_surrogate)])
-        if (current_data.length) {
-            add_queue_lines(transaction, current_data, dot_stuffed)
-        }
-        current_data = EMPTY
-        transaction.message_stream.add_line_end()
-        cb()
-    }
+    await new Promise((resolve, reject) => {
+        stream.on('data', process_data)
+        stream.once('end', resolve)
+        stream.once('error', reject)
+    })
 
-    stream.on('data', process_data)
-    stream.once('end', process_end)
-    stream.once('error', cb)
+    if (high_surrogate) current_data = Buffer.concat([current_data, Buffer.from(high_surrogate)])
+    if (current_data.length) add_queue_lines(transaction, current_data, dot_stuffed)
+    transaction.message_stream.add_line_end()
 }
 
 function get_deliveries(transaction) {
@@ -355,7 +350,7 @@ outbound.process_delivery = function (ok_paths, todo, hmails) {
             reject('Queueing failed')
         })
 
-        this.build_todo(todo, ws, () => {
+        this.build_todo(todo, ws).then(() => {
             todo.message_stream.pipe(ws, {
                 dot_stuffed: false,
             })
@@ -363,7 +358,10 @@ outbound.process_delivery = function (ok_paths, todo, hmails) {
     })
 }
 
-outbound.build_todo = (todo, ws, write_more) => {
+/** @returns {Promise<void>} resolves when ws is ready for the message body */
+outbound.build_todo = (todo, ws, ...rest) => {
+    // a callback would never be called, so fail loudly for callback-style callers
+    if (rest.length) throw new TypeError('build_todo() takes no callback; await it')
     const todo_str = `\n${JSON.stringify(todo, exclude_from_json, '\t')}\n`
     const todo_len = Buffer.byteLength(todo_str)
 
@@ -371,13 +369,8 @@ outbound.build_todo = (todo, ws, write_more) => {
     buf.writeUInt32BE(todo_len, 0)
     buf.write(todo_str, 4)
 
-    const continue_writing = ws.write(buf)
-    if (continue_writing) {
-        process.nextTick(write_more)
-        return
-    }
-
-    ws.once('drain', write_more)
+    if (ws.write(buf)) return Promise.resolve()
+    return new Promise((resolve) => ws.once('drain', resolve))
 }
 
 // Replacer function to exclude items from the queue file header

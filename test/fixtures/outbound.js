@@ -72,15 +72,9 @@ export const bounceFor = async (header_lines, reason = 'test reason') => {
     const hmail = await mockHMailItem()
     const header = new Header()
     header.parse(header_lines)
-    return new Promise((resolve, reject) => {
-        hmail.populate_bounce_message_with_headers(
-            new Address('<>'),
-            new Address('sender@example.com'),
-            reason,
-            header,
-            (err, lines) => (err ? reject(err) : resolve(lines.join(''))),
-        )
-    })
+    return hmail
+        .populate_bounce_message_with_headers(new Address('<>'), new Address('sender@example.com'), reason, header)
+        .join('')
 }
 
 /**

@@ -12,7 +12,10 @@ import client_pool from '../../outbound/client_pool.js'
 import tls_socket from '../../tls_socket.js'
 
 const getClient = (mx) =>
-    new Promise((resolve) => client_pool.get_client(mx, (err, socket) => resolve({ err, socket })))
+    client_pool.get_client(mx).then(
+        (socket) => ({ err: null, socket }),
+        (err) => ({ err: err.message, socket: null }),
+    )
 
 const listen = (server, ...args) => new Promise((resolve) => server.listen(...args, resolve))
 const close = (server) => new Promise((resolve) => server.close(resolve))
@@ -73,6 +76,10 @@ describe('outbound/client_pool', () => {
                 client_pool.release_client(socket)
             })
         }
+    })
+
+    it('get_client refuses a callback', () => {
+        assert.throws(() => client_pool.get_client({ exchange: '192.0.2.1', port: 25 }, () => {}), TypeError)
     })
 
     it('get_client reports a refused connection', async () => {

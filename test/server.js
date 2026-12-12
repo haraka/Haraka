@@ -71,7 +71,7 @@ const setupServer = async (ip_port) => {
     t.server.cfg.main.listen = ip_port
     t.server.cfg.main.smtps_port = 2465
 
-    await new Promise((resolve) => t.server.load_default_tls_config(resolve))
+    await t.server.load_default_tls_config()
     await t.server.createServer({})
 }
 
@@ -315,9 +315,7 @@ describe('server', () => {
             t.server = Server
             t.server.config = t.config
             t.server.plugins.config = t.config
-            await new Promise((resolve) => {
-                t.server.load_default_tls_config(resolve)
-            })
+            await t.server.load_default_tls_config()
         })
 
         it('gets a net server object', async () => {

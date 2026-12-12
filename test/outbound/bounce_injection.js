@@ -62,15 +62,14 @@ describe('bounce message injection', () => {
             dsn_smtp_code: '550',
             dsn_smtp_response: remote,
         })
-        const bounce = await new Promise((resolve, reject) => {
-            hmail.populate_bounce_message_with_headers(
+        const bounce = hmail
+            .populate_bounce_message_with_headers(
                 new Address('<>'),
                 new Address('victim@example.com'),
                 'reason',
                 new Header(),
-                (err, lines) => (err ? reject(err) : resolve(lines.join(''))),
             )
-        })
+            .join('')
         const status = bounce.slice(bounce.indexOf('message/delivery-status'))
         assert.ok(!/\r(?!\n)/.test(status), 'no bare CR')
         assert.ok(!/^X-Injected:/m.test(status), 'no injected field')
