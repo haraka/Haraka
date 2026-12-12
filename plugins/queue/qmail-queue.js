@@ -57,12 +57,24 @@ export function hook_queue(next, connection) {
         { stdio: ['pipe', 'pipe', process.stderr] },
     )
 
+    let answered = false
+    const answer = (...args) => {
+        if (answered) return
+        answered = true
+        next(...args)
+    }
+
+    qmail_queue.on('error', (err) => {
+        connection.logerror(plugin, `Unable to run qmail-queue: ${err.message}`)
+        answer()
+    })
+
     qmail_queue.on('exit', function finished(code) {
         if (code !== 0) {
             connection.logerror(plugin, `Unable to queue message to qmail-queue: ${code}`)
-            next()
+            answer()
         } else {
-            next(OK, 'Queued!')
+            answer(OK, 'Queued!')
         }
     })
 
