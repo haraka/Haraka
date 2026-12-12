@@ -10,7 +10,7 @@ import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
 
 import { endpoint } from '@haraka/net-utils'
-import message from 'haraka-email-message'
+import * as message from '@haraka/email-message'
 
 import smtp_client from '../smtp_client.js'
 import tls_socket from '../tls_socket.js'
