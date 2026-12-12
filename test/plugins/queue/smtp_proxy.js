@@ -2,10 +2,11 @@ import * as constants from '@haraka/constants'
 import assert from 'node:assert'
 import net from 'node:net'
 import path from 'node:path'
+import readline from 'node:readline'
 import { describe, it, beforeEach, afterEach, before } from 'node:test'
 
 import { Address } from '@haraka/email-address'
-import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import { callHook, makeConnection, makePlugin } from '@haraka/test-fixtures'
 
 import tls_socket from '../../../tls_socket.js'
 import config from '@haraka/config'
@@ -14,6 +15,48 @@ before(() => {
     constants.import(global)
 })
 
+async function startBackend(overrides = {}) {
+    const replies = {
+        EHLO: '250 backend',
+        MAIL: '250 sender ok',
+        RCPT: '250 recipient ok',
+        DATA: '354 go ahead',
+        '.': '250 queued as 1234',
+        QUIT: '221 bye',
+        ...overrides,
+    }
+    const lines = []
+    const sockets = new Set()
+    const { promise: quit, resolve: onQuit } = Promise.withResolvers()
+
+    const server = net.createServer((socket) => {
+        sockets.add(socket)
+        socket.on('error', () => {})
+        let inData = false
+        readline.createInterface({ input: socket }).on('line', (line) => {
+            lines.push(line)
+            if (inData && line !== '.') return
+            inData = false
+            const verb = line === '.' ? '.' : line.split(/[\s:]/)[0].toUpperCase()
+            if (verb === 'QUIT') onQuit()
+            socket.write(`${replies[verb] ?? '500 unrecognized'}\r\n`)
+            inData = verb === 'DATA' && replies.DATA.startsWith('354')
+        })
+        socket.write('220 backend ESMTP\r\n')
+    })
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+
+    return {
+        port: server.address().port,
+        lines,
+        quit,
+        close() {
+            for (const s of sockets) s.destroy()
+            return new Promise((resolve) => server.close(resolve))
+        },
+    }
+}
+
 describe('queue/smtp_proxy', () => {
     let plugin, conn
 
@@ -21,6 +64,30 @@ describe('queue/smtp_proxy', () => {
         plugin = makePlugin('queue/smtp_proxy', { register: false })
         plugin.load_smtp_proxy_ini()
         conn = makeConnection({ withTxn: true })
+    })
+
+    describe('register', () => {
+        for (const [enable_outbound, hooks] of [
+            [true, { queue_outbound: ['hook_queue'] }],
+            [false, {}],
+        ]) {
+            it(`enable_outbound=${enable_outbound} registers ${JSON.stringify(hooks)}`, () => {
+                plugin.load_smtp_proxy_ini = function () {
+                    this.cfg = { main: { enable_outbound } }
+                }
+                plugin.hooks = {}
+                plugin.register()
+                assert.deepEqual(plugin.hooks, hooks)
+            })
+        }
+    })
+
+    describe('without a backend client', () => {
+        for (const [hook, ...args] of [['hook_rcpt_ok', new Address('<rcpt@example.com>')], ['hook_data']]) {
+            it(`${hook} continues`, async () => {
+                assert.deepEqual(await callHook(plugin, hook, conn, ...args), { rc: undefined, msg: undefined })
+            })
+        }
     })
 
     describe('hook_rset', () => {
@@ -144,6 +211,120 @@ describe('queue/smtp_proxy', () => {
                 }, conn)
             })
             assert.equal(cached, undefined)
+        })
+    })
+
+    describe('proxying to a backend', { timeout: 5000 }, () => {
+        const rcpt = new Address('<rcpt@example.com>')
+        let backend
+
+        async function connectBackend(replies) {
+            backend = await startBackend(replies)
+            plugin.cfg.main = { host: '127.0.0.1', port: backend.port }
+            plugin.tls_options = {}
+            conn.server = { notes: {} }
+            conn.transaction.mail_from = new Address('<sender@example.com>')
+        }
+
+        async function writeMessage() {
+            for (const line of ['Subject: hi\r\n', '\r\n', 'body text\r\n']) {
+                conn.transaction.add_data(Buffer.from(line))
+            }
+            await conn.transaction.end_data()
+        }
+
+        const neverNext = () => assert.fail('next() must not be called for a vanished transaction')
+
+        afterEach(() => backend.close())
+
+        it('relays MAIL, RCPT, DATA and the message, then releases the client', async () => {
+            await connectBackend()
+            const pass = { rc: undefined, msg: undefined }
+            assert.deepEqual(await callHook(plugin, 'hook_mail', conn), pass)
+            assert.deepEqual(await callHook(plugin, 'hook_rcpt_ok', conn, rcpt), pass)
+            assert.deepEqual(await callHook(plugin, 'hook_data', conn), pass)
+            await writeMessage()
+
+            assert.deepEqual(await callHook(plugin, 'hook_queue', conn), { rc: OK, msg: ['queued as 1234'] })
+            assert.equal(conn.notes.smtp_client, undefined)
+
+            await backend.quit
+            for (const line of ['MAIL FROM:<sender@example.com>', 'RCPT TO:<rcpt@example.com>', 'body text']) {
+                assert.ok(backend.lines.includes(line), line)
+            }
+        })
+
+        for (const { replies, hook, rc, msg, keepsClient } of [
+            { replies: { MAIL: '550 sender rejected' }, hook: 'hook_mail', rc: 'DENY', msg: ['sender rejected'] },
+            { replies: { MAIL: '451 try later' }, hook: 'hook_mail', rc: 'DENYSOFT', msg: ['try later'] },
+            {
+                replies: { RCPT: '550 no such user' },
+                hook: 'hook_rcpt_ok',
+                rc: 'DENY',
+                msg: ['no such user'],
+                keepsClient: true,
+            },
+            {
+                replies: { RCPT: '452 mailbox full' },
+                hook: 'hook_rcpt_ok',
+                rc: 'DENYSOFT',
+                msg: ['mailbox full'],
+                keepsClient: true,
+            },
+            { replies: { DATA: '554 no data' }, hook: 'hook_data', rc: 'DENY', msg: ['no data'] },
+        ]) {
+            it(`${hook} answers ${rc} to backend ${Object.values(replies)[0]}`, async () => {
+                await connectBackend(replies)
+                const steps = ['hook_mail', 'hook_rcpt_ok', 'hook_data']
+                for (const step of steps.slice(0, steps.indexOf(hook))) await callHook(plugin, step, conn, rcpt)
+
+                assert.deepEqual(await callHook(plugin, hook, conn, rcpt), { rc: constants[rc], msg })
+                assert.equal(Boolean(conn.notes.smtp_client), Boolean(keepsClient))
+            })
+        }
+
+        for (const [hook, ...args] of [['hook_rcpt_ok', rcpt], ['hook_data']]) {
+            it(`${hook} releases the client when the transaction is gone`, async () => {
+                await connectBackend()
+                await callHook(plugin, 'hook_mail', conn)
+                conn.transaction = null
+
+                plugin[hook](neverNext, conn, ...args)
+                assert.equal(conn.notes.smtp_client, undefined)
+                await backend.quit
+            })
+        }
+
+        it('releases the client when the transaction is gone before the queued reply', async () => {
+            await connectBackend()
+            for (const step of ['hook_mail', 'hook_rcpt_ok', 'hook_data']) await callHook(plugin, step, conn, rcpt)
+            await writeMessage()
+
+            plugin.hook_queue(neverNext, conn)
+            conn.transaction = null
+
+            await backend.quit
+            assert.equal(conn.notes.smtp_client, undefined)
+        })
+    })
+
+    describe('smtp_proxy.ini reload', () => {
+        it('re-derives tls_options', () => {
+            let reload
+            const realConfig = plugin.config
+            plugin.config = Object.create(realConfig, {
+                get: {
+                    value: (name, opts, cb) => {
+                        reload = cb
+                        return realConfig.get(name, opts)
+                    },
+                },
+            })
+            plugin.load_smtp_proxy_ini()
+            const first = plugin.tls_options
+
+            reload()
+            assert.notEqual(plugin.tls_options, first)
         })
     })
 

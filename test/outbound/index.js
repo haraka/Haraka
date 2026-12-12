@@ -5,6 +5,7 @@ import path from 'node:path'
 
 import * as constants from '@haraka/constants'
 import outbound from '../../outbound/index.js'
+import { cleanQueueDir } from '../fixtures/outbound.js'
 import config from '../../outbound/config.js'
 import obtls from '../../outbound/tls.js'
 import tls_socket from '../../tls_socket.js'
@@ -176,20 +177,13 @@ describe('outbound', () => {
     })
 
     describe('send_trans_email', () => {
-        const queueDir = path.resolve('test', 'test-queue')
-
         beforeEach(() => {
             process.env.HARAKA_TEST_DIR = path.resolve('test')
-            fs.mkdirSync(queueDir, { recursive: true })
         })
 
-        afterEach(() => {
+        afterEach(async () => {
             delete process.env.HARAKA_TEST_DIR
-            try {
-                for (const f of fs.readdirSync(queueDir)) {
-                    fs.unlinkSync(path.join(queueDir, f))
-                }
-            } catch (ignore) {}
+            await cleanQueueDir()
         })
 
         // Regression test for haraka/Haraka#3551:
@@ -420,9 +414,20 @@ describe('outbound', () => {
         })
 
         it('scans a long CR run in linear time', async () => {
-            const start = process.hrtime.bigint()
-            await queued_bytes(`Subject: x\r\n\r\n${'\r'.repeat(200_000)}x\r\n`)
-            assert.ok(process.hrtime.bigint() - start < 1_000_000_000n, 'under 1s')
+            // the fastest of a few runs, so a contention spike doesn't count
+            const scan = async (crs) => {
+                const times = []
+                for (let i = 0; i < 3; i++) {
+                    const start = process.hrtime.bigint()
+                    await queued_bytes(`Subject: x\r\n\r\n${'\r'.repeat(crs)}x\r\n`)
+                    times.push(Number(process.hrtime.bigint() - start))
+                }
+                return Math.min(...times)
+            }
+            // 4x the input takes ~4x as long, or ~16x when quadratic
+            const small = await scan(50_000)
+            const ratio = (await scan(200_000)) / small
+            assert.ok(ratio < 10, `4x the CRs took ${ratio.toFixed(1)}x as long`)
         })
 
         it('ends an unterminated last stream line with CRLF', async () => {

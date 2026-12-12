@@ -1,19 +1,62 @@
-import * as constants from '@haraka/constants'
 import assert from 'node:assert'
-import { describe, it, beforeEach, before } from 'node:test'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { describe, it, beforeEach, before, after } from 'node:test'
 
-import { makeConnection, makePlugin } from '@haraka/test-fixtures'
+import { callHook, getResult, makeConnection, makePlugin } from '@haraka/test-fixtures'
 
-before(() => {
-    constants.import(global)
-})
+const noShebang = process.platform === 'win32' && 'the qmail-queue stub is a shell script'
 
 describe('queue/qmail-queue', () => {
+    let tmp
+
+    before(async () => {
+        tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'haraka-qmail-queue-'))
+    })
+
+    after(() => fs.rm(tmp, { recursive: true, force: true }))
+
+    // qmail-queue reads the message on fd 0 and the envelope on fd 1
+    const makeQmailQueue = async (name, exitCode) => {
+        const bin = path.join(tmp, name)
+        await fs.writeFile(bin, `#!/bin/sh\ncat > "$0.msg"\ncat <&1 > "$0.env"\nexit ${exitCode}\n`, { mode: 0o755 })
+        return bin
+    }
+
+    const makeConfigDir = async (name, files) => {
+        const dir = path.join(tmp, name)
+        await fs.mkdir(path.join(dir, 'config'), { recursive: true })
+        for (const [file, content] of Object.entries(files)) {
+            await fs.writeFile(path.join(dir, 'config', file), content)
+        }
+        return dir
+    }
+
     describe('register', () => {
-        it('throws when qmail-queue binary is not found', () => {
-            const plugin = makePlugin('queue/qmail-queue', { register: false })
+        it('throws when qmail-queue binary is not found', async () => {
+            const configDir = await makeConfigDir('missing', { 'qmail-queue.path': path.join(tmp, 'absent') })
+            const plugin = makePlugin('queue/qmail-queue', { register: false, configDir })
             assert.throws(() => plugin.register(), /Cannot find qmail-queue binary/)
         })
+
+        const cases = [
+            { enable_outbound: 'true', hooks: { queue_outbound: ['hook_queue'] } },
+            { enable_outbound: 'false', hooks: {} },
+        ]
+
+        for (const { enable_outbound, hooks } of cases) {
+            it(`registers ${JSON.stringify(hooks)} when enable_outbound=${enable_outbound}`, async () => {
+                const bin = await makeQmailQueue(`register-${enable_outbound}`, 0)
+                const configDir = await makeConfigDir(`outbound-${enable_outbound}`, {
+                    'qmail-queue.path': bin,
+                    'qmail-queue.ini': `enable_outbound=${enable_outbound}\n`,
+                })
+                const plugin = makePlugin('queue/qmail-queue', { configDir })
+                assert.equal(plugin.queue_exec, bin)
+                assert.deepEqual(plugin.hooks, hooks)
+            })
+        }
     })
 
     describe('load_qmail_queue_ini', () => {
@@ -27,35 +70,65 @@ describe('queue/qmail-queue', () => {
     describe('hook_queue', () => {
         let plugin, conn
 
-        beforeEach(() => {
+        beforeEach(async () => {
             plugin = makePlugin('queue/qmail-queue', { register: false })
             plugin.load_qmail_queue_ini()
-            plugin.queue_exec = '/bin/echo' // use a real binary that exists
-            conn = makeConnection({ withTxn: true })
+            conn = makeConnection({
+                silent: true,
+                mailFrom: 'snd@example.com',
+                rcptTo: ['a@example.com', 'b@example.com'],
+            })
+            for (const line of ['Subject: queued\r\n', '\r\n', 'body\r\n']) {
+                conn.transaction.add_data(Buffer.from(line))
+            }
+            await conn.transaction.end_data()
         })
 
-        it('calls next() when there is no transaction', (t, done) => {
-            const connNoTxn = makeConnection()
-            plugin.hook_queue((rc) => {
-                assert.equal(rc, undefined)
-                done()
-            }, connNoTxn)
+        it('calls next() when there is no transaction', async () => {
+            assert.equal((await callHook(plugin, 'hook_queue', makeConnection())).rc, undefined)
         })
 
-        it('calls next() when queue.wants is set to another plugin', (t, done) => {
-            conn.transaction.notes.set('queue.wants', 'smtp_forward')
-            plugin.hook_queue((rc) => {
-                assert.equal(rc, undefined)
-                done()
-            }, conn)
-        })
+        for (const wants of ['smtp_forward', 'discard']) {
+            it(`calls next() when queue.wants is ${wants}`, async () => {
+                plugin.queue_exec = path.join(tmp, 'never-run')
+                conn.transaction.notes.set('queue.wants', wants)
+                assert.equal((await callHook(plugin, 'hook_queue', conn)).rc, undefined)
+            })
+        }
 
-        it('calls next() when queue.wants is set to discard', (t, done) => {
-            conn.transaction.notes.set('queue.wants', 'discard')
-            plugin.hook_queue((rc) => {
-                assert.equal(rc, undefined)
-                done()
-            }, conn)
+        const deliveryCases = [
+            { desc: 'queues when qmail-queue exits 0', exitCode: 0, want: { rc: OK, msg: 'Queued!' } },
+            {
+                desc: "queues when queue.wants is 'qmail-queue'",
+                exitCode: 0,
+                wants: 'qmail-queue',
+                want: { rc: OK, msg: 'Queued!' },
+            },
+            { desc: 'declines when qmail-queue exits non-zero', exitCode: 81, want: { rc: undefined, msg: undefined } },
+        ]
+
+        for (const [i, { desc, exitCode, wants, want }] of deliveryCases.entries()) {
+            it(desc, { skip: noShebang }, async () => {
+                plugin.queue_exec = await makeQmailQueue(`deliver-${i}`, exitCode)
+                if (wants) conn.transaction.notes.set('queue.wants', wants)
+
+                assert.deepEqual(await callHook(plugin, 'hook_queue', conn), want)
+                assert.equal(await fs.readFile(`${plugin.queue_exec}.msg`, 'utf8'), 'Subject: queued\n\nbody\n')
+                assert.deepEqual(
+                    await fs.readFile(`${plugin.queue_exec}.env`),
+                    Buffer.from('Fsnd@example.com\0Ta@example.com\0Tb@example.com\0\0'),
+                )
+            })
+        }
+
+        it('sends no envelope when the transaction goes away mid-delivery', { skip: noShebang }, async () => {
+            plugin.queue_exec = await makeQmailQueue('dead-sender', 0)
+            const pending = callHook(plugin, 'hook_queue', conn)
+            conn.transaction = null
+            await pending
+
+            assert.deepEqual(getResult(conn, plugin).err, ['dead sender'])
+            assert.equal((await fs.readFile(`${plugin.queue_exec}.env`)).length, 0)
         })
     })
 

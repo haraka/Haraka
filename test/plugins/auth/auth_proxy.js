@@ -22,6 +22,26 @@ describe('auth/auth_proxy', () => {
         }
     })
 
+    it('register inherits the AUTH command handler from auth_base', () => {
+        assert.equal(typeof makePlugin('auth/auth_proxy').hook_unrecognized_command, 'function')
+    })
+
+    describe('hook_capabilities', () => {
+        for (const [tls, capabilities, methods] of [
+            [true, ['AUTH PLAIN LOGIN'], ['PLAIN', 'LOGIN']],
+            [false, [], undefined],
+        ]) {
+            it(`tls.enabled=${tls}`, async () => {
+                connection.tls.enabled = tls
+                connection.capabilities = []
+                const rc = await new Promise((resolve) => plugin.hook_capabilities(resolve, connection))
+                assert.equal(rc, undefined)
+                assert.deepEqual(connection.capabilities, capabilities)
+                assert.deepEqual(connection.notes.allowed_auth_methods, methods)
+            })
+        }
+    })
+
     describe('check_plain_passwd', () => {
         it('rejects a username with no domain', (t, done) => {
             withDomains({})
@@ -144,10 +164,15 @@ describe('auth/auth_proxy', () => {
             plugin.connect_backend = () => socket
         })
 
-        const auth_plain = `AUTH PLAIN ${Buffer.from('\0matt@test.com\0pw').toString('base64')}`
+        const b64 = (str) => Buffer.from(str).toString('base64')
+        const plain = (user) => `AUTH PLAIN ${b64(`\0${user}\0pw`)}`
+        const auth_plain = plain('matt@test.com')
+        const tls_none = () => {
+            plugin.config.get = () => ({ main: { tls: 'none' }, domains: {} })
+        }
 
         // script alternates backend replies with the command Haraka must send next
-        const converse = (script) =>
+        const converse = (script, { user = 'matt@test.com', hosts = ['127.0.0.1'] } = {}) =>
             new Promise((resolve) => {
                 const data = [...script]
                 // send_command() clears its response buffer after write(), so a
@@ -164,11 +189,16 @@ describe('auth/auth_proxy', () => {
                     setImmediate(reply)
                     return true
                 }
-                plugin.try_auth_proxy(connection, ['127.0.0.1'], 'matt@test.com', 'pw', (valid) => {
+                const connect = plugin.connect_backend
+                plugin.connect_backend = (opts) => {
+                    const backend = connect(opts)
+                    if (backend === socket) setImmediate(reply)
+                    return backend
+                }
+                plugin.try_auth_proxy(connection, hosts, user, 'pw', (valid) => {
                     assert.deepEqual(data, [], 'conversation incomplete')
                     resolve(valid)
                 })
-                reply()
             })
 
         for (const [name, capabilities] of [
@@ -249,33 +279,96 @@ describe('auth/auth_proxy', () => {
             })
         }
 
-        it('authenticates without TLS when tls=none', async () => {
-            plugin.config.get = () => ({ main: { tls: 'none' }, domains: {} })
-            const valid = await converse([
-                '220 backend ESMTP',
-                'EHLO haraka.test',
-                '250-backend',
-                '250 AUTH PLAIN LOGIN',
-                auth_plain,
-                '235 authenticated',
-                'QUIT',
-                '221 bye',
-            ])
-            assert.equal(valid, true)
+        const greet = ['220 backend ESMTP', 'EHLO haraka.test']
+        const login = (user) => ['AUTH LOGIN', '334 VXNlcm5hbWU6', b64(user), '334 UGFzc3dvcmQ6', b64('pw')]
+        const quit = ['QUIT', '221 bye']
+
+        for (const [name, script, expected] of [
+            [
+                'authenticates with PLAIN',
+                [...greet, '250-backend', '250 AUTH PLAIN LOGIN', auth_plain, '235 ok', ...quit],
+                true,
+            ],
+            [
+                'authenticates with LOGIN',
+                [...greet, '250 AUTH LOGIN', ...login('matt@test.com'), '235 ok', ...quit],
+                true,
+            ],
+            [
+                'retries PLAIN without the domain after a 5xx',
+                [...greet, '250 AUTH PLAIN', auth_plain, '535 5.7.8 bad', plain('matt'), '235 ok', ...quit],
+                true,
+            ],
+            [
+                'retries LOGIN without the domain after a 5xx',
+                [
+                    ...greet,
+                    '250 AUTH LOGIN',
+                    ...login('matt@test.com'),
+                    '535 5.7.8 bad',
+                    ...login('matt'),
+                    '235 ok',
+                    ...quit,
+                ],
+                true,
+            ],
+            ['quits when no AUTH method is compatible', [...greet, '250 AUTH CRAM-MD5', ...quit], false],
+            ['quits when EHLO is rejected', [...greet, '550 go away', ...quit], false],
+            ['quits on an error greeting', ['554 busy', ...quit], false],
+            ['disconnects from a backend without AUTH', [...greet, '250 backend'], false],
+            ['disconnects on an unrecognised response', ['garbage'], false],
+        ]) {
+            it(`tls=none: ${name}`, async () => {
+                tls_none()
+                assert.equal(await converse(script), expected)
+            })
+        }
+
+        it('does not try other hosts after a 5xx for a user without a domain', async () => {
+            tls_none()
+            const contacted = []
+            plugin.connect_backend = ({ host }) => {
+                contacted.push(host)
+                return socket
+            }
+            const valid = await converse([...greet, '250 AUTH PLAIN', plain('matt'), '535 5.7.8 bad', ...quit], {
+                user: 'matt',
+                hosts: ['127.0.0.1', '127.0.0.2'],
+            })
+            assert.equal(valid, false)
+            assert.deepEqual(contacted, ['127.0.0.1'])
         })
+
+        for (const [name, fail] of [
+            ['a connection error', (s) => s.emit('error', new Error('connect ECONNREFUSED'))],
+            ['a timeout', (s) => s.emit('timeout')],
+        ]) {
+            it(`fails over to the next host after ${name}`, async () => {
+                tls_none()
+                plugin.connect_backend = ({ host }) => {
+                    if (host !== '192.0.2.1') return socket
+                    const dead = line_socket.connect()
+                    dead.end = dead.destroy = () => dead.emit('close')
+                    setImmediate(fail, dead)
+                    return dead
+                }
+                const valid = await converse([...greet, '250 AUTH PLAIN', auth_plain, '235 ok', ...quit], {
+                    hosts: ['192.0.2.1', '127.0.0.1'],
+                })
+                assert.equal(valid, true)
+            })
+        }
 
         for (const reply of ['250 ok', '200 fine', '199 hmm', '635 2.7.0 nonstandard']) {
             it(`rejects a non-235 AUTH reply: ${reply}`, async () => {
-                plugin.config.get = () => ({ main: { tls: 'none' }, domains: {} })
+                tls_none()
                 const valid = await converse([
-                    '220 backend ESMTP',
-                    'EHLO haraka.test',
+                    ...greet,
                     '250-backend',
                     '250 AUTH PLAIN LOGIN',
                     auth_plain,
                     reply,
-                    'QUIT',
-                    '221 bye',
+                    ...quit,
                 ])
                 assert.equal(valid, false)
             })

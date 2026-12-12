@@ -1,4 +1,4 @@
-import { describe, it, beforeEach, afterEach } from 'node:test'
+import { describe, it, after, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,14 +8,14 @@ import queue from '../../outbound/queue.js'
 import qfile from '../../outbound/qfile.js'
 
 const sourceQueueDir = path.join('test', 'queue')
-const testQueueDir = path.join('test', 'test-queue')
+const testQueueDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-queue-'))
+queue.queue_dir = testQueueDir
 const fixtureFiles = [
     '1508455115683_1508455115683_0_90253_9Q4o4V_1_haraka',
     '1508269674999_1508269674999_0_34002_socVUF_1_haraka',
 ]
 
 const clearTestQueue = () => {
-    fs.mkdirSync(testQueueDir, { recursive: true })
     for (const file of fs.readdirSync(testQueueDir)) {
         fs.unlinkSync(path.join(testQueueDir, file))
     }
@@ -29,6 +29,8 @@ const populateTestQueue = () => {
 }
 
 describe('outbound/queue', () => {
+    after(() => fs.rmSync(testQueueDir, { recursive: true, force: true }))
+
     describe('read_parts', () => {
         it('parses valid queue filenames', () => {
             const filename = '1507509981169_1507509981169_0_61403_e0Y0Ym_1_haraka'

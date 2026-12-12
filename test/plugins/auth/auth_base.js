@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import assert from 'node:assert'
-import { describe, it, beforeEach } from 'node:test'
+import { describe, it, beforeEach, mock } from 'node:test'
 
 import { Address } from '@haraka/email-address'
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
@@ -69,6 +69,18 @@ const _set_up_custom_pwcb_opts = () => {
     t.connection.respond = (code, msg, cb) => {
         t.connection.notes.resp_strings.push([code, msg])
         return cb()
+    }
+}
+
+// the failed-auth backoff is a real setTimeout of a second or more
+const checkUser = async (credentials, method = 'PLAIN') => {
+    mock.timers.enable({ apis: ['setTimeout'] })
+    try {
+        const verdict = new Promise((resolve) => t.plugin.check_user(resolve, t.connection, credentials, method))
+        mock.timers.runAll()
+        return await verdict
+    } finally {
+        mock.timers.reset()
     }
 }
 
@@ -265,34 +277,16 @@ describe('auth_base', () => {
     describe('check_user', () => {
         beforeEach(_set_up_2)
 
-        it('bad auth', (tc, done) => {
-            const credentials = ['matt', 'ttam']
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, false)
-                    assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
-                    done()
-                },
-                t.connection,
-                credentials,
-                'PLAIN',
-            )
+        it('bad auth', async () => {
+            assert.equal(await checkUser(['matt', 'ttam']), OK)
+            assert.equal(t.connection.relaying, false)
+            assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
         })
 
-        it('good auth', (tc, done) => {
-            const credentials = ['test', 'testpass']
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.ok(t.connection.relaying)
-                    assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
-                    done()
-                },
-                t.connection,
-                credentials,
-                'PLAIN',
-            )
+        it('good auth', async () => {
+            assert.equal(await checkUser(['test', 'testpass']), OK)
+            assert.ok(t.connection.relaying)
+            assert.equal(t.connection.notes.auth_custom_note, 'custom_note')
         })
     })
 
@@ -305,23 +299,15 @@ describe('auth_base', () => {
             ['LF in password', ['user', 'pw\nslogin a b']],
             ['NUL in password', ['user', 'pw\0x']],
         ]) {
-            it(label, (tc, done) => {
+            it(label, async () => {
                 let checked = false
                 t.plugin.check_plain_passwd = () => {
                     checked = true
                 }
-                t.plugin.check_user(
-                    (code) => {
-                        assert.equal(code, OK)
-                        assert.equal(checked, false)
-                        assert.deepEqual(t.connection.notes.resp_strings, [[504, 'Invalid AUTH string']])
-                        assert.ok(!t.connection.relaying)
-                        done()
-                    },
-                    t.connection,
-                    credentials,
-                    'PLAIN',
-                )
+                assert.equal(await checkUser(credentials), OK)
+                assert.equal(checked, false)
+                assert.deepEqual(t.connection.notes.resp_strings, [[504, 'Invalid AUTH string']])
+                assert.ok(!t.connection.relaying)
             })
         }
     })
@@ -333,10 +319,10 @@ describe('auth_base', () => {
             t.connection.auth_results = Connection.prototype.auth_results
         })
 
-        const failed_auth_header = (user) =>
-            new Promise((resolve) => {
-                t.plugin.check_user(() => resolve(t.connection.auth_results()), t.connection, [user, 'wrong'], 'PLAIN')
-            })
+        const failed_auth_header = async (user) => {
+            await checkUser([user, 'wrong'])
+            return t.connection.auth_results()
+        }
 
         it('leaves a plain username bare', async () => {
             assert.equal(await failed_auth_header('matt'), 'mx.test;\r\n\tauth=fail (plain) smtp.auth=matt')
@@ -366,135 +352,42 @@ describe('auth_base', () => {
     describe('check_user_custom_opts', () => {
         beforeEach(_set_up_custom_pwcb_opts)
 
-        it('legacyok_nomessage', (tc, done) => {
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, true)
-                    assert.deepEqual(t.connection.notes.resp_strings, [[235, '2.7.0 Authentication successful']])
-                    done()
-                },
-                t.connection,
-                ['legacyok_nomessage', 'any'],
-                'PLAIN',
-            )
-        })
-
-        it('legacyfail_nomessage', (tc, done) => {
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, false)
-                    assert.deepEqual(t.connection.notes.resp_strings, [[535, '5.7.8 Authentication failed']])
-                    done()
-                },
-                t.connection,
-                ['legacyfail_nomessage', 'any'],
-                'PLAIN',
-            )
-        })
-
-        it('legacyok_message', (tc, done) => {
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, true)
-                    assert.deepEqual(t.connection.notes.resp_strings, [[235, 'GREAT SUCCESS']])
-                    done()
-                },
-                t.connection,
-                ['legacyok_message', 'any'],
-                'PLAIN',
-            )
-        })
-
-        it('legacyfail_message', (tc, done) => {
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, false)
-                    assert.deepEqual(t.connection.notes.resp_strings, [[535, 'FAIL 123']])
-                    done()
-                },
-                t.connection,
-                ['legacyfail_message', 'any'],
-                'PLAIN',
-            )
-        })
-
-        it('newok', (tc, done) => {
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, true)
-                    assert.deepEqual(t.connection.notes.resp_strings, [[215, 'KOKOKO']])
-                    done()
-                },
-                t.connection,
-                ['newok', 'any'],
-                'PLAIN',
-            )
-        })
-
-        it('newfail', (tc, done) => {
-            t.plugin.check_user(
-                (code) => {
-                    assert.equal(code, OK)
-                    assert.equal(t.connection.relaying, false)
-                    assert.deepEqual(t.connection.notes.resp_strings, [[555, 'OHOHOH']])
-                    done()
-                },
-                t.connection,
-                ['newfail', 'any'],
-                'PLAIN',
-            )
-        })
+        for (const [user, relaying, response] of [
+            ['legacyok_nomessage', true, [235, '2.7.0 Authentication successful']],
+            ['legacyfail_nomessage', false, [535, '5.7.8 Authentication failed']],
+            ['legacyok_message', true, [235, 'GREAT SUCCESS']],
+            ['legacyfail_message', false, [535, 'FAIL 123']],
+            ['newok', true, [215, 'KOKOKO']],
+            ['newfail', false, [555, 'OHOHOH']],
+        ]) {
+            it(user, async () => {
+                assert.equal(await checkUser([user, 'any']), OK)
+                assert.equal(t.connection.relaying, relaying)
+                assert.deepEqual(t.connection.notes.resp_strings, [response])
+            })
+        }
     })
 
     describe('auth_notes_are_set', () => {
         beforeEach(_set_up_2)
 
-        it('bad auth: no notes should be set', (tc, done) => {
-            const credentials = ['matt', 'ttam']
-            t.plugin.check_user(
-                () => {
-                    assert.equal(t.connection.notes.auth_user, undefined)
-                    assert.equal(t.connection.notes.auth_passwd, undefined)
-                    done()
-                },
-                t.connection,
-                credentials,
-                'PLAIN',
-            )
+        it('bad auth: no notes should be set', async () => {
+            await checkUser(['matt', 'ttam'])
+            assert.equal(t.connection.notes.auth_user, undefined)
+            assert.equal(t.connection.notes.auth_passwd, undefined)
         })
 
-        it('good auth: dont store password', (tc, done) => {
-            const creds = ['test', 'testpass']
+        it('good auth: dont store password', async () => {
             t.plugin.blankout_password = true
-            t.plugin.check_user(
-                () => {
-                    assert.equal(t.connection.notes.auth_user, creds[0])
-                    assert.equal(t.connection.notes.auth_passwd, undefined)
-                    done()
-                },
-                t.connection,
-                creds,
-                'PLAIN',
-            )
+            await checkUser(['test', 'testpass'])
+            assert.equal(t.connection.notes.auth_user, 'test')
+            assert.equal(t.connection.notes.auth_passwd, undefined)
         })
 
-        it('good auth: store password (default)', (tc, done) => {
-            const creds = ['test', 'testpass']
-            t.plugin.check_user(
-                () => {
-                    assert.equal(t.connection.notes.auth_user, creds[0])
-                    assert.equal(t.connection.notes.auth_passwd, creds[1])
-                    done()
-                },
-                t.connection,
-                creds,
-                'PLAIN',
-            )
+        it('good auth: store password (default)', async () => {
+            await checkUser(['test', 'testpass'])
+            assert.equal(t.connection.notes.auth_user, 'test')
+            assert.equal(t.connection.notes.auth_passwd, 'testpass')
         })
     })
 
