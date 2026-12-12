@@ -33,7 +33,7 @@
     "@opentelemetry/sdk-trace": "^3.1.2"
   },
   "peerDependencies": {
-    "haraka": "*"
+    "haraka": "^4.0.0-alpha.3"
   },
   "peerDependenciesMeta": {
     "haraka": {

@@ -4,6 +4,7 @@ import { builtinModules } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
+import semver from 'semver'
 import { workspaceDirs } from '../tools/lib/workspaces.ts'
 import { tmpDir, writeTree } from './support/tmp.ts'
 
@@ -179,30 +180,36 @@ describe('the haraka / haraka-suite split', () => {
     }
   })
 
-  it('every workspace has the root package.json version (lockstep releases)', () => {
-    const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
-    const differ = workspaceDirs(ROOT)
-      .map((dir) => JSON.parse(fs.readFileSync(path.join(ROOT, dir, 'package.json'), 'utf8')))
-      .filter((pkg) => pkg.version !== version)
-      .map((pkg) => `${pkg.name}@${pkg.version}`)
-    assert.deepEqual(differ, [])
-  })
-
-  it('every * dependency is a workspace package, which the prepack pins to the release version', () => {
-    const outside = [...pkgs.values()].flatMap((pkg) =>
-      Object.entries(pkg.dependencies)
-        .filter(([dep, spec]) => spec === '*' && !pkgs.has(dep))
-        .map(([dep]) => `${pkg.name}: ${dep}`),
+  // changesets refuses a `*` range on a workspace at a prerelease version. A dependency is exact, so a published package
+  // runs the library version it was tested with and changesets releases it again with each release of that library; a
+  // peer range admits the next prerelease, so an add-on needs no release of its own for each haraka release.
+  it('a workspace dependency names the current version exactly; a peer range admits it and its next prerelease', () => {
+    const manifests = workspaceDirs(ROOT).map((dir) =>
+      JSON.parse(fs.readFileSync(path.join(ROOT, dir, 'package.json'), 'utf8')),
     )
-    assert.deepEqual(outside, [])
+    const versions = new Map<string, string>(manifests.map((m) => [m.name, m.version]))
+    const wrong: string[] = []
+    for (const m of manifests) {
+      for (const key of ['dependencies', 'devDependencies'])
+        for (const [dep, spec] of Object.entries<string>(m[key] ?? {}))
+          if (versions.has(dep) && spec !== versions.get(dep)) wrong.push(`${m.name} ${key}: ${dep}@${spec}`)
+      for (const [dep, spec] of Object.entries<string>(m.peerDependencies ?? {})) {
+        const version = versions.get(dep)
+        if (
+          version &&
+          !(semver.satisfies(version, spec) && semver.satisfies(semver.inc(version, 'prerelease') as string, spec))
+        )
+          wrong.push(`${m.name} peerDependencies: ${dep}@${spec}`)
+      }
+    }
+    assert.deepEqual(wrong, [])
   })
 
-  it('haraka-suite depends on haraka at its own exact version (lockstep releases)', () => {
+  it('haraka and haraka-suite share a version (a changesets fixed group)', () => {
     const [haraka, suite] = ['haraka', 'haraka-suite'].map((name) =>
       JSON.parse(fs.readFileSync(path.join(pkgs.get(name)?.dir as string, 'package.json'), 'utf8')),
     )
     assert.equal(suite.version, haraka.version)
-    assert.equal(suite.dependencies.haraka, haraka.version)
   })
 
   it("haraka's packages import only what they declare, type-only imports included", () => {

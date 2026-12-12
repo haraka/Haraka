@@ -36,12 +36,12 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/message-index": "*",
+    "@haraka/message-index": "4.0.0-alpha.3",
     "pg": "^8.23.1"
   },
   "peerDependencies": {
-    "haraka": "*",
-    "haraka-suite": "*"
+    "haraka": "^4.0.0-alpha.3",
+    "haraka-suite": "^4.0.0-alpha.3"
   },
   "peerDependenciesMeta": {
     "haraka": {
@@ -52,7 +52,7 @@
     }
   },
   "devDependencies": {
-    "@haraka/testing": "*",
+    "@haraka/testing": "4.0.0-alpha.3",
     "@types/pg": "^8.23.1"
   },
   "files": [

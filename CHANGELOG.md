@@ -2,7 +2,8 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-### Unreleased
+This file ends at 4.0.0-alpha.3. Each package now has its own `CHANGELOG.md` beside its `package.json`
+(`packages/<group>/<name>/`), written from changesets ([docs/dev/publishing.md](docs/dev/publishing.md)).
 
 ### [4.0.0-alpha.3] - 2026-12-11
 

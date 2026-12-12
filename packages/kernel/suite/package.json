@@ -97,9 +97,9 @@
     "@aws-sdk/client-route-53": "^3.1185.0",
     "@haraka/config": "^2.2.0",
     "@haraka/email-address": "3.1.7",
-    "@haraka/message-index": "*",
-    "@haraka/sieve": "*",
-    "@haraka/smtp": "*",
+    "@haraka/message-index": "4.0.0-alpha.3",
+    "@haraka/sieve": "4.0.0-alpha.3",
+    "@haraka/smtp": "4.0.0-alpha.3",
     "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.2",
     "asn1js": "^4.1.0",
@@ -113,8 +113,8 @@
     "uqr": "^0.1.3"
   },
   "peerDependencies": {
-    "@haraka/otel": "*",
-    "@haraka/postgres": "*"
+    "@haraka/otel": "^4.0.0-alpha.3",
+    "@haraka/postgres": "^4.0.0-alpha.3"
   },
   "peerDependenciesMeta": {
     "@haraka/otel": {
@@ -125,8 +125,8 @@
     }
   },
   "devDependencies": {
-    "@haraka/postgres": "*",
-    "@haraka/testing": "*",
+    "@haraka/postgres": "4.0.0-alpha.3",
+    "@haraka/testing": "4.0.0-alpha.3",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@playwright/test": "1.62.0",
     "@types/plist": "^3.0.5",

@@ -16,8 +16,8 @@ The native mail-authentication checks are opt-in: they run only when `config/plu
 `dmarc`, their code loads only then, and they skip relaying and authenticated sessions by default. An installed
 `haraka-plugin-<name>` takes precedence over the built-in of that name.
 
-`haraka-suite` starts at 4.0.0 and is released in lockstep with `haraka`, pinning its exact version
-(`test/package-split.test.ts` checks both). It extends `haraka` through an extension seam; `haraka` imports nothing
+`haraka-suite` shares `haraka`'s version (a changesets fixed group) and pins it exactly (`test/package-split.test.ts`
+checks both). It extends `haraka` through an extension seam; `haraka` imports nothing
 from the suite, and the same test fails if a suite package becomes reachable from it.
 
 Commands, as `test/npm-install.test.ts` installs the packed tarballs:
@@ -37,7 +37,7 @@ the link both packages declared.
 
 ## Libraries
 
-Besides `haraka` and `haraka-suite`, these are published, all with the version of `haraka`. The libraries `haraka` and
+Besides `haraka` and `haraka-suite`, these are published, each with its own version. The libraries `haraka` and
 `haraka-suite` depend on need nothing from either; the add-ons build on them and name them as peers only
 (`test/package-split.test.ts`).
 
@@ -76,8 +76,7 @@ Overlaps with org repos:
 - Published as compiled JavaScript with `.d.ts` types; Node does not strip types inside `node_modules`.
 - ESM, Node ≥ 24.22, MIT, with dependencies limited to MIT-compatible licences (checked in CI).
 - Each workspace's `prepack`, `postpack` and `postpublish` run `tools/prepack.ts`. prepack builds `dist/` and writes the
-  published package.json: `exports`, `imports`, `main`, `types` and `bin` in `dist/`, each `*` workspace dependency
-  and peer dependency pinned to the release version. The workspace package.json comes back after the pack (`npm publish`: after the publish), so the
+  published package.json: `exports`, `imports`, `main`, `types` and `bin` in `dist/`. The workspace package.json comes back after the pack (`npm publish`: after the publish), so the
   workspace runs from `src/`. A package ships `dist/` and its runtime files (`files`); haraka-suite also ships its
   built browser apps in `ui-dist/`.
 - Every workspace is published. Private, never published: the root workspace (the tools, benchmarks and conformance
@@ -86,20 +85,7 @@ Overlaps with org repos:
 
 ## Releasing
 
-The root `package.json` and every workspace share one version (`test/package-split.test.ts` checks it). Releases use the
-haraka org's flow, from the `v4` branch:
-
-1. `sh .release/start.sh prerelease` (the `.release` submodule is msimerson/.release) makes a `release-<version>`
-   branch, sets the root and every workspace to the new version, moves haraka-suite's exact `haraka` pin with it, and
-   updates `package-lock.json` and the CHANGELOG.
-2. `sh .release/submit.sh` pushes the branch and opens a draft PR and a draft GitHub release.
-3. Merging the PR changes the root `package.json`, which runs `.github/workflows/release.yml`: the haraka org's reusable
-   `release` and `publish` workflows with `workspaces: true`. They run `npm run ci` (with the install test of the packed
-   tarballs), tag `v<version>` and make the GitHub release, then publish with provenance through npm trusted publishing
-   (no stored token): every workspace not marked `private`, `haraka` again as `Haraka`, and a GitHub Packages copy
-   under `@haraka/` (`haraka` becomes `@haraka/haraka`).
-4. `sh .release/finish.sh` publishes the GitHub release and deletes the branch.
-
+Each package is released when it changed, with changesets, from the `v4` branch: [docs/dev/publishing.md](../dev/publishing.md).
 The workflow runs only on haraka/Haraka's `v4` branch.
 
 A version with a prerelease part (`4.0.0-alpha.1`) goes to the `next` dist-tag; `latest` moves to v4 at 4.0.0. After
@@ -128,8 +114,7 @@ Open questions for npm: [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
 - [ ] Rolling upgrades from 4.0.0: shared-store schema migrations are additive for one release (drop a column or
       table one release later), and CI runs the previous release's node against the new schema.
 - [ ] Smoke-test the packed `haraka` with a v3 config dir and an npm plugin.
-- [ ] Merge the workspace support in haraka/.github (`workspaces`, `tag` and `test-command` inputs) and in
-      msimerson/.release (`start.sh`).
+- [ ] The `independent` input in haraka/.github's release and publish workflows ([haraka/.github#10](https://github.com/haraka/.github/pull/10)).
 - [x] A `prepack` in each published package that builds `dist/`, points `exports` and `bin` at it, and replaces each
       `*` workspace dependency with the release version; then drop `private`.
 - [ ] Package metadata (`files`, `repository`, `engines`, READMEs) and a release-ready CHANGELOG.

@@ -47,6 +47,18 @@ details: `docs/dev/`.
   MIT-compatible permissive (the allow-list: MIT, MIT-0, ISC, BSD, Apache-2.0, 0BSD, CC0, BlueOak, PostgreSQL).
 - **Benchmarks**: `npm run bench` reports v4/v3 ratios against the pinned Haraka v3.4.2 in `bench/v3`.
 
+## Changes and releases
+
+- Each change to a published package's `src/` carries a changeset in the same commit:
+  `npx changeset add --patch <package>[,<package>…] -m '<line>'` (`--minor`, `--major`). The message is the CHANGELOG
+  line: under 50 characters, Conventional Commits, imperative mood. A change that needs no release:
+  `npx changeset add --empty`. CI fails without one. Details: `docs/dev/publishing.md`.
+- This replaces the family rule on `CHANGELOG.md`: never edit a `CHANGELOG.md`; `npm run changeset:version` writes the
+  package ones at release, and the root one is closed history.
+- Merging a work branch: its `.changeset/*.md` files merge with it. A CHANGELOG line handed over in a merge message
+  becomes a changeset naming the packages the change touched. Only the release commit on `v4` runs
+  `npm run changeset:version`.
+
 ## Errors
 
 - Every plugin crash becomes `DENYSOFT`/4xx (IMAP: tagged `NO [UNAVAILABLE]`); `on_error = continue` opts out per

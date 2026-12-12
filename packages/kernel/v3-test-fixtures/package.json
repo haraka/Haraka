@@ -25,10 +25,10 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/testing": "*"
+    "@haraka/testing": "4.0.0-alpha.3"
   },
   "peerDependencies": {
-    "haraka": "*"
+    "haraka": "^4.0.0-alpha.3"
   },
   "files": [
     "dist"

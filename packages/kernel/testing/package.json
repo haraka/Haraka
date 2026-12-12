@@ -32,10 +32,10 @@
     "ipaddr.js": "^2.5.0"
   },
   "peerDependencies": {
-    "haraka": "*"
+    "haraka": "^4.0.0-alpha.3"
   },
   "devDependencies": {
-    "@haraka/v3-test-fixtures": "*"
+    "@haraka/v3-test-fixtures": "4.0.0-alpha.3"
   },
   "files": [
     "dist"

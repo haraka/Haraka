@@ -83,6 +83,57 @@
   "@biomejs/cli-win32-x64": [
     "MIT OR Apache-2.0"
   ],
+  "@changesets/apply-release-plan": [
+    "MIT"
+  ],
+  "@changesets/assemble-release-plan": [
+    "MIT"
+  ],
+  "@changesets/changelog-git": [
+    "MIT"
+  ],
+  "@changesets/cli": [
+    "MIT"
+  ],
+  "@changesets/config": [
+    "MIT"
+  ],
+  "@changesets/errors": [
+    "MIT"
+  ],
+  "@changesets/format": [
+    "MIT"
+  ],
+  "@changesets/get-dependents-graph": [
+    "MIT"
+  ],
+  "@changesets/git": [
+    "MIT"
+  ],
+  "@changesets/parse": [
+    "MIT"
+  ],
+  "@changesets/pre": [
+    "MIT"
+  ],
+  "@changesets/read": [
+    "MIT"
+  ],
+  "@changesets/should-skip-package": [
+    "MIT"
+  ],
+  "@changesets/types": [
+    "MIT"
+  ],
+  "@changesets/write": [
+    "MIT"
+  ],
+  "@clack/core": [
+    "MIT"
+  ],
+  "@clack/prompts": [
+    "MIT"
+  ],
   "@dual-bundle/import-meta-resolve": [
     "MIT"
   ],
@@ -221,6 +272,15 @@
   "@hono/node-server": [
     "MIT"
   ],
+  "@manypkg/find-root": [
+    "MIT"
+  ],
+  "@manypkg/get-packages": [
+    "MIT"
+  ],
+  "@manypkg/tools": [
+    "MIT"
+  ],
   "@modelcontextprotocol/sdk": [
     "MIT"
   ],
@@ -281,6 +341,9 @@
   "@playwright/test": [
     "Apache-2.0"
   ],
+  "@pnpm/deps.graph-sequencer": [
+    "MIT"
+  ],
   "@postalsys/vmc": [
     "MIT"
   ],
@@ -327,6 +390,9 @@
     "MIT"
   ],
   "@types/plist": [
+    "MIT"
+  ],
+  "@types/semver": [
     "MIT"
   ],
   "@types/trusted-types": [
@@ -434,6 +500,9 @@
   "bytestreamjs": [
     "BSD-3-Clause"
   ],
+  "cac": [
+    "MIT"
+  ],
   "call-bind-apply-helpers": [
     "MIT"
   ],
@@ -527,13 +596,25 @@
   "fast-deep-equal": [
     "MIT"
   ],
+  "fast-string-truncated-width": [
+    "MIT"
+  ],
+  "fast-string-width": [
+    "MIT"
+  ],
   "fast-uri": [
     "BSD-3-Clause"
+  ],
+  "fast-wrap-ansi": [
+    "MIT"
   ],
   "fast-xml-builder": [
     "MIT"
   ],
   "fast-xml-parser": [
+    "MIT"
+  ],
+  "fdir": [
     "MIT"
   ],
   "finalhandler": [
@@ -581,6 +662,9 @@
   "http-errors": [
     "MIT"
   ],
+  "human-id": [
+    "MIT"
+  ],
   "ical-generator": [
     "MIT"
   ],
@@ -591,6 +675,9 @@
     "MIT"
   ],
   "imapkit": [
+    "MIT"
+  ],
+  "import-meta-resolve": [
     "MIT"
   ],
   "inherits": [
@@ -635,6 +722,9 @@
   "isobject": [
     "MIT"
   ],
+  "jju": [
+    "MIT"
+  ],
   "jmap-client-ts": [
     "MIT"
   ],
@@ -652,6 +742,12 @@
   ],
   "json-schema-typed": [
     "BSD-2-Clause"
+  ],
+  "jsonc-parser": [
+    "MIT"
+  ],
+  "launch-editor": [
+    "MIT"
   ],
   "ldapts": [
     "MIT"
@@ -713,6 +809,9 @@
   "once": [
     "ISC"
   ],
+  "package-manager-detector": [
+    "MIT"
+  ],
   "parse5": [
     "MIT"
   ],
@@ -753,6 +852,12 @@
     "MIT"
   ],
   "pgpass": [
+    "MIT"
+  ],
+  "picocolors": [
+    "ISC"
+  ],
+  "picomatch": [
     "MIT"
   ],
   "pkce-challenge": [
@@ -860,6 +965,9 @@
   "saxes": [
     "ISC"
   ],
+  "semver": [
+    "ISC"
+  ],
   "send": [
     "MIT"
   ],
@@ -875,6 +983,9 @@
   "shebang-regex": [
     "MIT"
   ],
+  "shell-quote": [
+    "MIT"
+  ],
   "side-channel": [
     "MIT"
   ],
@@ -885,6 +996,9 @@
     "MIT"
   ],
   "side-channel-weakmap": [
+    "MIT"
+  ],
+  "sisteransi": [
     "MIT"
   ],
   "smol-toml": [
@@ -912,6 +1026,12 @@
     "Apache-2.0"
   ],
   "temporal-utils": [
+    "MIT"
+  ],
+  "tinyexec": [
+    "MIT"
+  ],
+  "tinyglobby": [
     "MIT"
   ],
   "tldts": [

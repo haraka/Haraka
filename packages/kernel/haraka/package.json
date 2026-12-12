@@ -100,12 +100,12 @@
     "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
     "@haraka/email-message": "2.0.1",
-    "@haraka/message-index": "*",
+    "@haraka/message-index": "4.0.0-alpha.3",
     "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
     "@haraka/notes": "2.0.1",
     "@haraka/results": "3.0.1",
-    "@haraka/smtp": "*",
+    "@haraka/smtp": "4.0.0-alpha.3",
     "@haraka/tld": "2.0.1",
     "@haraka/utils": "3.0.2",
     "@standard-schema/spec": "1.1.0",
@@ -119,8 +119,8 @@
     "yaml": "^2.9.1"
   },
   "peerDependencies": {
-    "@haraka/otel": "*",
-    "@haraka/postgres": "*"
+    "@haraka/otel": "^4.0.0-alpha.3",
+    "@haraka/postgres": "^4.0.0-alpha.3"
   },
   "peerDependenciesMeta": {
     "@haraka/otel": {
@@ -131,10 +131,10 @@
     }
   },
   "devDependencies": {
-    "@haraka/otel": "*",
-    "@haraka/postgres": "*",
-    "@haraka/testing": "*",
-    "haraka-suite": "*"
+    "@haraka/otel": "4.0.0-alpha.3",
+    "@haraka/postgres": "4.0.0-alpha.3",
+    "@haraka/testing": "4.0.0-alpha.3",
+    "haraka-suite": "4.0.0-alpha.3"
   },
   "files": [
     "dist",

@@ -7,16 +7,16 @@ import type { Runner } from '../../tools/lib/process.ts'
 import { tmpDir, writeTree } from '../support/tmp.ts'
 
 describe('packedManifest', () => {
-  it('points exports, imports, main, types and bin at dist/ and pins * dependencies and peers to the version', () => {
+  it('points exports, imports, main, types and bin at dist/ and keeps dependency ranges', () => {
     const pkg = {
       name: 'haraka',
       version: '4.0.0-alpha.1',
       exports: { '.': './src/index.ts', './config': './src/config.ts' },
       imports: { '#core': './src/core/index.ts', '#core/*': './src/core/*.ts' },
       bin: { haraka: './src/bin.ts' },
-      dependencies: { '@haraka/core': '*', yaml: '^2.9.1' },
-      peerDependencies: { '@haraka/postgres': '*' },
-      devDependencies: { haraka: '*' },
+      dependencies: { '@haraka/smtp': '4.0.0-alpha.0', yaml: '^2.9.1' },
+      peerDependencies: { '@haraka/postgres': '^4.0.0-alpha.0' },
+      devDependencies: { haraka: '4.0.0-alpha.1' },
     }
     assert.deepEqual(packedManifest(pkg), {
       ...pkg,
@@ -25,8 +25,6 @@ describe('packedManifest', () => {
       bin: { haraka: './dist/bin.js' },
       main: './dist/index.js',
       types: './dist/index.d.ts',
-      dependencies: { '@haraka/core': '4.0.0-alpha.1', yaml: '^2.9.1' },
-      peerDependencies: { '@haraka/postgres': '4.0.0-alpha.1' },
     })
   })
 
@@ -51,7 +49,7 @@ describe('the pack lifecycle', () => {
       version: '4.0.0-alpha.1',
       type: 'module',
       exports: { '.': './src/index.ts' },
-      dependencies: { '@haraka/b': '*' },
+      dependencies: { '@haraka/b': '4.0.0-alpha.0' },
     })
     writeTree(dir, { 'package.json': manifest, 'tsconfig.build.json': '{}' })
     const read = () => fs.readFileSync(path.join(dir, 'package.json'), 'utf8')
@@ -67,7 +65,7 @@ describe('the pack lifecycle', () => {
     await lifecycle('prepack', 'pack', dir, tsc)
     const packed = JSON.parse(read())
     assert.equal(packed.main, './dist/index.js')
-    assert.deepEqual(packed.dependencies, { '@haraka/b': '4.0.0-alpha.1' })
+    assert.deepEqual(packed.dependencies, { '@haraka/b': '4.0.0-alpha.0' })
     await lifecycle('postpack', 'pack', dir)
     assert.equal(read(), manifest)
     assert.deepEqual(fs.readdirSync(dir).sort(), ['dist', 'package.json', 'tsconfig.build.json'])

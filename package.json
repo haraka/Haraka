@@ -1,6 +1,5 @@
 {
   "name": "haraka-v4-workspace",
-  "version": "4.0.0-alpha.3",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -54,15 +53,19 @@
     "conformance:milter": "node conformance/external/milter-blackbox.ts",
     "conformance:caldavtester": "node conformance/dav/caldavtester.ts",
     "conformance:radicale": "node conformance/dav/radicale.ts",
-    "dev:clients": "node examples/clients/dev.ts"
+    "dev:clients": "node examples/clients/dev.ts",
+    "changeset:version": "changeset version && npm install --package-lock-only --no-audit --no-fund"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^24.19.4",
+    "@types/semver": "^7.8.0",
     "fast-check": "^4.11.0",
     "imap-handler": "1.4.0",
     "mitata": "^1.0.34",
     "recheck": "4.6.2",
+    "semver": "^7.8.6",
     "typescript": "7.0.2"
   }
 }
