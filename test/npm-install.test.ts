@@ -51,7 +51,13 @@ async function exec(env: NodeJS.ProcessEnv, cwd: string, command: string, args: 
 const sh = (cwd: string, command: string, ...args: string[]) => exec(runtime, cwd, command, args)
 
 const npm = (cwd: string, ...args: string[]) =>
-  exec(env, cwd, 'npm', [...args, '--no-audit', '--no-fund', '--prefer-offline', '--update-notifier=false'])
+  exec(env, cwd, 'npm', [
+    ...args,
+    ...(args.includes('--prefer-online') ? [] : ['--prefer-offline']),
+    '--no-audit',
+    '--no-fund',
+    '--update-notifier=false',
+  ])
 
 /**
  * Runs `fn` over `items`, as many at a time as there are CPUs: one tsc per package at once would exhaust memory. A
@@ -211,7 +217,15 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
   let local: { readonly url: string; readonly close: () => void } | undefined
   let haraka = ''
   let suite = ''
-  const install = (cwd: string, ...args: string[]) => npm(cwd, 'install', ...args, `--registry=${local?.url}`)
+  // `@latest` installs revalidate: a cached packument older than a fresh plugin release resolves a version it lacks
+  const install = (cwd: string, ...args: string[]) =>
+    npm(
+      cwd,
+      'install',
+      ...args,
+      `--registry=${local?.url}`,
+      ...(args.some((a) => a.endsWith('@latest')) ? ['--prefer-online'] : []),
+    )
   const global = (prefix: string, ...args: string[]) =>
     install(work, ...args, '-g', '--prefix', path.join(work, prefix))
   const bin = (prefix: string, name: string, cwd: string, ...args: string[]) =>
