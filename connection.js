@@ -114,6 +114,8 @@ function collapse_trailing_crs(line) {
 }
 
 class Connection {
+    #postmaster_rcpt = false
+
     constructor(client, server) {
         this.client = client
         this.server = server
@@ -1254,7 +1256,8 @@ class Connection {
     }
     rcpt_respond(retval, msg, params, plugin) {
         const targets = retval === constants.ok ? as_targets(msg) : undefined
-        if (retval === constants.cont && this.relaying) {
+        // RFC 5321 §4.5.1: MUST accept <Postmaster> with no domain, even when no plugin vouches for it
+        if (retval === constants.cont && (this.relaying || this.#postmaster_rcpt)) {
             retval = constants.ok
         }
 
@@ -1277,6 +1280,10 @@ class Connection {
         }
 
         const rcpt = this.rcpt_requested()
+        if (!rcpt) {
+            this.logerror('a rcpt plugin removed the recipient without replacing it')
+            return this.respond(451, 'Requested action aborted: local error in processing')
+        }
         const dmsg = `recipient ${rcpt.format()}`
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
@@ -1687,6 +1694,17 @@ class Connection {
             const msg = `Invalid RCPT TO address ${utils.sanitize(recip_raw)}: ${err.message}`
             this.lognotice(msg)
             return this.respond(501, msg)
+        }
+
+        this.#postmaster_rcpt = !recip.host && recip.user?.toLowerCase() === 'postmaster'
+        if (this.#postmaster_rcpt) {
+            const postmaster = String(cfg.main.postmaster || `postmaster@${this.local.host}`).replace(/^<(.*)>$/, '$1')
+            try {
+                recip = new Address(`<${postmaster}>`)
+            } catch (err) {
+                this.logerror(`connection.ini postmaster=${postmaster} is invalid: ${err.message}`)
+                return this.respond(451, 'Requested action aborted: local error in processing')
+            }
         }
 
         // Get rest of key=value pairs
