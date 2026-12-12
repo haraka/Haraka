@@ -24,14 +24,14 @@ class OutboundTLS {
         this.cfg.redis = tls_cfg.redis // outbound-only: TLS NO-GO db (don't clone — has methods)
     }
 
-    init(cb) {
+    async init() {
         this.load_config()
         // changing this var in-flight won't work
-        if (this.cfg.redis && !this.cfg.redis.disable_for_failed_hosts) return cb()
+        if (this.cfg.redis && !this.cfg.redis.disable_for_failed_hosts) return
         logger.debug(this, 'Will disable outbound TLS for failing TLS hosts')
         Object.assign(this, hkredis)
         this.merge_redis_ini()
-        this.init_redis_plugin(cb)
+        await new Promise((resolve) => this.init_redis_plugin(resolve))
     }
 
     get_tls_options(mx) {
@@ -46,37 +46,38 @@ class OutboundTLS {
         }
     }
 
-    // Check for if host is prohibited from TLS negotiation
-    check_tls_nogo(host, cb_ok, cb_nogo) {
-        if (!this.cfg.redis.disable_for_failed_hosts) return cb_ok()
+    /**
+     * @param {string} host
+     * @returns {Promise<string|null>} when host was marked as failing TLS, or null to try TLS.
+     *   Never rejects: a Redis error means try TLS.
+     */
+    async check_tls_nogo(host) {
+        if (!this.cfg.redis.disable_for_failed_hosts) return null
 
-        const dbkey = `no_tls_out|${host}`
-        this.db
-            .get(dbkey)
-            .then((dbr) => {
-                dbr ? cb_nogo(dbr) : cb_ok()
-            })
-            .catch((err) => {
-                logger.debug(this, `Redis returned error: ${err}`)
-                cb_ok()
-            })
+        try {
+            return (await this.db.get(`no_tls_out|${host}`)) || null
+        } catch (err) {
+            logger.debug(this, `Redis returned error: ${err}`)
+            return null
+        }
     }
 
-    mark_tls_nogo(host, cb) {
-        const dbkey = `no_tls_out|${host}`
+    /**
+     * @param {string} host
+     * @returns {Promise<void>} never rejects, so a Redis error doesn't hold delivery
+     */
+    async mark_tls_nogo(host) {
         const expiry = this.cfg.redis.disable_expiry || 604800
 
-        if (!this.cfg.redis.disable_for_failed_hosts) return cb()
+        if (!this.cfg.redis.disable_for_failed_hosts) return
 
         logger.notice(this, `TLS connection failed. Marking ${host} as non-TLS for ${expiry} seconds`)
 
-        this.db
-            .setEx(dbkey, expiry, new Date().toISOString())
-            .then(cb)
-            .catch((err) => {
-                logger.error(this, `Redis returned error: ${err}`)
-                cb()
-            })
+        try {
+            await this.db.setEx(`no_tls_out|${host}`, expiry, new Date().toISOString())
+        } catch (err) {
+            logger.error(this, `Redis returned error: ${err}`)
+        }
     }
 }
 

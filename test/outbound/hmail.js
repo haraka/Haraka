@@ -14,6 +14,7 @@ import client_pool from '../../outbound/client_pool.js'
 import * as constants from '@haraka/constants'
 import * as net_utils from '@haraka/net-utils'
 import obc from '../../outbound/config.js'
+import queuelib from '../../outbound/queue.js'
 import plugins from '../../plugins.js'
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -323,20 +324,24 @@ describe('outbound/hmail', () => {
         })
 
         it('records get_client failures', async () => {
-            client_pool.get_client = (mx, cb) => cb(new Error('connect ECONNREFUSED'))
+            client_pool.get_client = async () => {
+                throw new Error('connect ECONNREFUSED')
+            }
             hmail.mxlist = [{ exchange: '192.0.2.1', port: 25 }]
             await hmail.try_deliver()
-            assert.deepEqual(deferred.mx_errors, ['192.0.2.1:25 Error: connect ECONNREFUSED'])
+            assert.deepEqual(deferred.mx_errors, ['192.0.2.1:25 connect ECONNREFUSED'])
         })
 
         it('formats IPv6 and socket path endpoints unambiguously', async () => {
-            client_pool.get_client = (mx, cb) => cb(new Error('boom'))
+            client_pool.get_client = async () => {
+                throw new Error('boom')
+            }
             hmail.mxlist = [
                 { exchange: '2001:db8::1', port: 25 },
                 { path: '/var/run/lmtp.sock', using_lmtp: true },
             ]
             await hmail.try_deliver()
-            assert.deepEqual(deferred.mx_errors, ['[2001:db8::1]:25 Error: boom', '/var/run/lmtp.sock Error: boom'])
+            assert.deepEqual(deferred.mx_errors, ['[2001:db8::1]:25 boom', '/var/run/lmtp.sock boom'])
         })
 
         it('records skipped local MXs', async () => {
@@ -651,99 +656,103 @@ describe('outbound/hmail', () => {
             hmail.obtls.cfg = orig_obtls_cfg
         })
 
-        const converse = (mx, lines, tls = 'opportunistic') => {
+        // each reply waits for pending work, such as the TLS NO-GO lookup before STARTTLS
+        const converse = async (mx, lines, tls = 'opportunistic') => {
             obc.cfg.tls = tls
             hmail.try_deliver_host_on_socket({ bind_helo: 'h', exchange: 'relay', ...mx }, '192.0.2.1', 25, socket)
-            for (const line of lines) socket.emit('line', `${line}\r\n`)
+            for (const line of lines) {
+                await new Promise(setImmediate)
+                socket.emit('line', `${line}\r\n`)
+            }
+            await new Promise(setImmediate)
         }
         const auth_mx = { auth_user: 'u', auth_pass: 'p' }
 
-        it('opportunistic: withholds AUTH when STARTTLS is not offered', () => {
-            converse(auth_mx, ['220 hi', '250-relay', '250 AUTH PLAIN'])
+        it('opportunistic: withholds AUTH when STARTTLS is not offered', async () => {
+            await converse(auth_mx, ['220 hi', '250-relay', '250 AUTH PLAIN'])
             assert.ok(!writes.includes(auth))
             assert.equal(writes.at(-1), 'QUIT\r\n')
             assert.deepEqual(hmail.mx_errors, ['192.0.2.1:25 AUTH requires TLS'])
             assert.equal(next_mx, 1)
         })
 
-        it('opportunistic: sends AUTH once STARTTLS has secured the session', () => {
-            converse(auth_mx, ['220 hi', '250-relay', '250-STARTTLS', '250 AUTH PLAIN', '220 go ahead'])
+        it('opportunistic: sends AUTH once STARTTLS has secured the session', async () => {
+            await converse(auth_mx, ['220 hi', '250-relay', '250-STARTTLS', '250 AUTH PLAIN', '220 go ahead'])
             assert.equal(writes.at(-1), 'EHLO h\r\n')
             socket.emit('line', '250-relay\r\n')
             socket.emit('line', '250 AUTH PLAIN\r\n')
             assert.equal(writes.at(-1), auth)
         })
 
-        it('none: sends AUTH over plaintext without trying STARTTLS', () => {
-            converse(auth_mx, ['220 hi', '250-relay', '250-STARTTLS', '250 AUTH PLAIN'], 'none')
+        it('none: sends AUTH over plaintext without trying STARTTLS', async () => {
+            await converse(auth_mx, ['220 hi', '250-relay', '250-STARTTLS', '250 AUTH PLAIN'], 'none')
             assert.ok(!writes.includes('STARTTLS\r\n'))
             assert.equal(writes.at(-1), auth)
         })
 
-        it('required: tries the next MX when STARTTLS is not offered', () => {
-            converse({}, ['220 hi', '250 relay'], 'required')
+        it('required: tries the next MX when STARTTLS is not offered', async () => {
+            await converse({}, ['220 hi', '250 relay'], 'required')
             assert.match(hmail.mx_errors.at(-1), /STARTTLS not offered, tls=required/)
             assert.equal(next_mx, 1)
             assert.equal(temp_failed, null)
         })
 
-        it('required: upgrades without requiring a verified certificate', () => {
-            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead'], 'required')
+        it('required: upgrades without requiring a verified certificate', async () => {
+            await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead'], 'required')
             assert.notEqual(upgraded.rejectUnauthorized, true)
         })
 
-        it('verified: upgrades requiring a verified certificate', () => {
-            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead'], 'verified')
+        it('verified: upgrades requiring a verified certificate', async () => {
+            await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead'], 'verified')
             assert.equal(upgraded.rejectUnauthorized, true)
         })
 
-        it('required: sends MAIL over TLS with an unverified certificate', () => {
+        it('required: sends MAIL over TLS with an unverified certificate', async () => {
             cert_ok = false
-            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead', '250 relay'], 'required')
+            await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '220 go ahead', '250 relay'], 'required')
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
             assert.equal(next_mx, 0)
         })
 
         for (const tls of ['required', 'verified']) {
-            it(`${tls}: tries the next MX when EHLO is rejected`, () => {
-                converse({}, ['220 hi', '502 no EHLO'], tls)
+            it(`${tls}: tries the next MX when EHLO is rejected`, async () => {
+                await converse({}, ['220 hi', '502 no EHLO'], tls)
                 assert.ok(!writes.includes('HELO h\r\n'))
                 assert.match(hmail.mx_errors.at(-1), /EHLO rejected/)
                 assert.equal(next_mx, 1)
             })
         }
 
-        it('required: a 4xx to EHLO temp-fails without also trying the next MX', () => {
-            converse({}, ['220 hi', '421 busy'], 'required')
+        it('required: a 4xx to EHLO temp-fails without also trying the next MX', async () => {
+            await converse({}, ['220 hi', '421 busy'], 'required')
             assert.equal(writes.at(-1), 'QUIT\r\n')
             assert.match(temp_failed, /Upstream error: 421/)
             assert.equal(next_mx, 0)
         })
 
         for (const tls of ['required', 'verified']) {
-            it(`${tls}: tries the next MX when STARTTLS is rejected`, () => {
+            it(`${tls}: tries the next MX when STARTTLS is rejected`, async () => {
                 hmail.bounce = () => assert.fail('bounced')
-                converse({}, ['220 hi', '250-relay', '250 STARTTLS', '554 no TLS for you'], tls)
+                await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '554 no TLS for you'], tls)
                 assert.match(hmail.mx_errors.at(-1), /STARTTLS refused \(554\)/)
                 assert.equal(next_mx, 1)
             })
 
-            it(`${tls}: tries the next MX on RFC 3207's 454 refusal`, () => {
-                converse({}, ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available'], tls)
+            it(`${tls}: tries the next MX on RFC 3207's 454 refusal`, async () => {
+                await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available'], tls)
                 assert.match(hmail.mx_errors.at(-1), /STARTTLS refused \(454\)/)
                 assert.equal(next_mx, 1)
                 assert.equal(temp_failed, null)
             })
 
-            it(`${tls}: a TLS handshake error doesn't mark the host non-TLS`, () => {
+            it(`${tls}: a TLS handshake error doesn't mark the host non-TLS`, async () => {
                 const orig_mark = hmail.obtls.mark_tls_nogo
                 let marked = false
-                hmail.obtls.mark_tls_nogo = (host, cb) => {
+                hmail.obtls.mark_tls_nogo = async () => {
                     marked = true
-                    cb()
                 }
                 try {
-                    converse({}, ['220 hi'], tls)
+                    await converse({}, ['220 hi'], tls)
                     socket.emit('error', Object.assign(new Error('handshake failed'), { source: 'tls' }))
                 } finally {
                     hmail.obtls.mark_tls_nogo = orig_mark
@@ -753,16 +762,16 @@ describe('outbound/hmail', () => {
             })
         }
 
-        it('opportunistic: a TLS handshake error marks the host non-TLS', () => {
+        it('opportunistic: a TLS handshake error marks the host non-TLS', async () => {
             const orig_mark = hmail.obtls.mark_tls_nogo
             let marked = null
-            hmail.obtls.mark_tls_nogo = (host, cb) => {
+            hmail.obtls.mark_tls_nogo = async (host) => {
                 marked = host
-                cb()
             }
             try {
-                converse({}, ['220 hi'])
+                await converse({}, ['220 hi'])
                 socket.emit('error', Object.assign(new Error('handshake failed'), { source: 'tls' }))
+                await new Promise(setImmediate)
             } finally {
                 hmail.obtls.mark_tls_nogo = orig_mark
             }
@@ -777,9 +786,8 @@ describe('outbound/hmail', () => {
             beforeEach(() => {
                 orig_mark = hmail.obtls.mark_tls_nogo
                 marked = null
-                hmail.obtls.mark_tls_nogo = (host, cb) => {
+                hmail.obtls.mark_tls_nogo = async (host) => {
                     marked = host
-                    cb()
                 }
                 hmail.logwarn = () => {}
                 hmail.mxlist = []
@@ -802,14 +810,14 @@ describe('outbound/hmail', () => {
                 assert.equal(mx.without_tls, undefined, "the plugin's mx object is unchanged")
             })
 
-            it('skips STARTTLS on the redelivery', () => {
-                converse({ without_tls: true }, ['220 hi', '250-relay', '250 STARTTLS'])
+            it('skips STARTTLS on the redelivery', async () => {
+                await converse({ without_tls: true }, ['220 hi', '250-relay', '250 STARTTLS'])
                 assert.ok(!writes.includes('STARTTLS\r\n'))
                 assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
             })
 
-            it('with TLS NO-GO off, tries the next MX', () => {
-                converse({}, ['220 hi'])
+            it('with TLS NO-GO off, tries the next MX', async () => {
+                await converse({}, ['220 hi'])
                 socket.emit('error', config_error())
                 assert.equal(marked, null)
                 assert.equal(next_mx, 1)
@@ -817,9 +825,9 @@ describe('outbound/hmail', () => {
             })
 
             for (const tls of ['required', 'verified']) {
-                it(`${tls}: never falls back to plaintext`, () => {
+                it(`${tls}: never falls back to plaintext`, async () => {
                     hmail.obtls.cfg = { redis: { disable_for_failed_hosts: true } }
-                    converse({}, ['220 hi'], tls)
+                    await converse({}, ['220 hi'], tls)
                     socket.emit('error', config_error())
                     assert.equal(marked, null)
                     assert.deepEqual(hmail.mxlist, [])
@@ -827,39 +835,39 @@ describe('outbound/hmail', () => {
             }
         })
 
-        it('opportunistic: continues unencrypted on a 454 STARTTLS refusal', () => {
-            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available'])
+        it('opportunistic: continues unencrypted on a 454 STARTTLS refusal', async () => {
+            await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '454 4.7.0 TLS not available'])
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
             assert.equal(temp_failed, null)
         })
 
-        it('opportunistic: continues unencrypted when STARTTLS is rejected', () => {
+        it('opportunistic: continues unencrypted when STARTTLS is rejected', async () => {
             hmail.bounce = () => assert.fail('bounced')
-            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '554 no TLS for you'])
+            await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '554 no TLS for you'])
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
             assert.equal(next_mx, 0)
         })
 
-        it('opportunistic: a 421 to STARTTLS ends the session', () => {
-            converse({}, ['220 hi', '250-relay', '250 STARTTLS', '421 4.3.2 shutting down'])
+        it('opportunistic: a 421 to STARTTLS ends the session', async () => {
+            await converse({}, ['220 hi', '250-relay', '250 STARTTLS', '421 4.3.2 shutting down'])
             assert.ok(!writes.includes('MAIL FROM:<>\r\n'))
             assert.match(temp_failed, /Upstream error: 421/)
         })
 
-        it('opportunistic: skips an MX with AUTH credentials after a HELO fallback', () => {
-            converse(auth_mx, ['220 hi', '502 no EHLO', '250 relay'])
+        it('opportunistic: skips an MX with AUTH credentials after a HELO fallback', async () => {
+            await converse(auth_mx, ['220 hi', '502 no EHLO', '250 relay'])
             assert.ok(!writes.includes('MAIL FROM:<>\r\n'))
             assert.deepEqual(hmail.mx_errors, ['192.0.2.1:25 AUTH requires TLS'])
             assert.equal(next_mx, 1)
         })
 
-        it('opportunistic: sends MAIL after a HELO fallback without AUTH credentials', () => {
-            converse({}, ['220 hi', '502 no EHLO', '250 relay'])
+        it('opportunistic: sends MAIL after a HELO fallback without AUTH credentials', async () => {
+            await converse({}, ['220 hi', '502 no EHLO', '250 relay'])
             assert.equal(writes.at(-1), 'MAIL FROM:<>\r\n')
         })
 
-        it('opportunistic: falls back to HELO when EHLO is rejected', () => {
-            converse({}, ['220 hi', '502 no EHLO'])
+        it('opportunistic: falls back to HELO when EHLO is rejected', async () => {
+            await converse({}, ['220 hi', '502 no EHLO'])
             assert.equal(writes.at(-1), 'HELO h\r\n')
         })
     })
@@ -877,7 +885,7 @@ describe('outbound/hmail', () => {
             client_pool.release_client = () => {}
             obc.cfg.tls = 'opportunistic'
             hmail.obtls.cfg = { redis: { disable_for_failed_hosts: true } }
-            hmail.obtls.check_tls_nogo = (host, ok, nogo) => nogo('2026-11-30T00:00:00Z')
+            hmail.obtls.check_tls_nogo = async () => '2026-11-30T00:00:00Z'
             result = {}
             for (const l of ['loginfo', 'lognotice', 'logprotocol', 'logdebug', 'logdata', 'logerror']) {
                 hmail[l] = () => {}
@@ -914,10 +922,16 @@ describe('outbound/hmail', () => {
                     })
                 }
                 hmail.try_deliver_host_on_socket({ bind_helo: 'h', exchange: 'relay', ...mx }, '192.0.2.1', 25, socket)
-                for (const line of ['220 hi', '250-relay', '250 STARTTLS', '250 ok', '250 ok', '354 go']) {
-                    socket.emit('line', `${line}\r\n`)
-                }
-                if (result.next_mx) resolve()
+                const replies = ['220 hi', '250-relay', '250 STARTTLS', '250 ok', '250 ok', '354 go']
+                // each reply waits for the TLS NO-GO lookup and other pending work
+                ;(async () => {
+                    for (const line of replies) {
+                        await new Promise(setImmediate)
+                        socket.emit('line', `${line}\r\n`)
+                    }
+                    await new Promise(setImmediate)
+                    if (result.next_mx) resolve()
+                })()
             })
 
         it('delivers unencrypted to a host marked non-TLS', async () => {
@@ -1065,6 +1079,7 @@ describe('outbound/hmail', () => {
             hmail.delivered = (ip, port, mode, host, resp, ok) => (result.delivered = ok.map(String))
             hmail.split_to_new_recipients = (recips, why) => {
                 result[/temporarily/.test(why) ? 'deferred' : 'bounced'] = recips.map(String)
+                return new Promise(() => {})
             }
             hmail.data_stream = () => Readable.from([])
         })
@@ -1291,6 +1306,66 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
         assert.equal(h.todo, null, 'todo must remain null — file was never readable')
     })
 
+    describe('split_to_new_recipients', () => {
+        const qfile = '1507509981169_1507509981169_0_61403_e0Y0Ym_2_qfile'
+        let h, first, created
+
+        beforeEach(async () => {
+            await fs.promises.mkdir(queuelib.queue_dir, { recursive: true })
+            h = new Hmail(qfile, 'test/fixtures/todo_qfile.txt', {})
+            await onEvent(h, 'ready')
+            h.todo.rcpt_to.push(new Address('<second@example.com>'))
+            first = h.todo.rcpt_to[0]
+            created = []
+        })
+
+        afterEach(() => {
+            for (const file of created) fs.rmSync(file, { force: true })
+        })
+
+        const body = (hmail) =>
+            new Promise((resolve, reject) => {
+                const chunks = []
+                const ds = hmail.data_stream()
+                ds.on('data', (c) => chunks.push(c))
+                ds.on('end', () => resolve(Buffer.concat(chunks).toString()))
+                ds.on('error', reject)
+            })
+
+        it('queues a copy of the message for the named recipients', async () => {
+            const split = await h.split_to_new_recipients([first], 'test')
+            created.push(split.path)
+            assert.notEqual(split, h)
+            assert.deepEqual(split.todo.rcpt_to.map(String), [String(first)])
+            assert.equal(await body(split), await body(h))
+        })
+
+        it('returns itself with another reference for all of its recipients', async () => {
+            const refcount = h.refcount
+            assert.equal(await h.split_to_new_recipients(h.todo.rcpt_to, 'test'), h)
+            assert.equal(h.refcount, refcount + 1)
+        })
+
+        it('rejects when the queue file cannot be written', async () => {
+            const orig = queuelib.queue_dir
+            queuelib.queue_dir = path.resolve('test', 'no-such-queue-dir')
+            try {
+                await assert.rejects(h.split_to_new_recipients([first], 'test'), /queue file writer/)
+            } finally {
+                queuelib.queue_dir = orig
+            }
+        })
+
+        it('split_failed bounces every recipient', () => {
+            let bounced
+            h.bounce = (msg) => (bounced = msg)
+            h.logerror = () => {}
+            h.split_failed(new Error('disk full'))
+            assert.equal(bounced, 'Error splitting to new recipients: disk full')
+            for (const rcpt of h.todo.rcpt_to) assert.match(rcpt.dsn_msg, /disk full/)
+        })
+    })
+
     it('lifecycle: reads and writes a queue file', async () => {
         const h = new Hmail('1507509981169_1507509981169_0_61403_e0Y0Ym_2_qfile', 'test/fixtures/todo_qfile.txt', {})
 
@@ -1300,13 +1375,11 @@ describe('outbound/hmail.HMailItem — queue file loading', () => {
         await fs.promises.mkdir(path.dirname(tmpfile), { recursive: true })
         const ws = new fs.WriteStream(tmpfile)
 
+        await outbound.build_todo(h.todo, ws)
         await new Promise((resolve, reject) => {
-            outbound.build_todo(h.todo, ws, () => {
-                const ds = h.data_stream()
-                ds.pipe(ws)
-                ws.on('close', resolve)
-                ws.on('error', reject)
-            })
+            h.data_stream().pipe(ws)
+            ws.on('close', resolve)
+            ws.on('error', reject)
         })
 
         assert.equal(fs.statSync(tmpfile).size, 4204)

@@ -439,8 +439,8 @@ tls_socket.load_default_opts = () => {
         tls_socket.tls_valid = true
 
         // now that all opts are applied, generate TLS context
-        tls_socket.ensureDhparams(() => {
-            ctxByHost['*'] = createSecureContext(cfg)
+        tls_socket.ensureDhparams().then((ready) => {
+            if (ready) ctxByHost['*'] = createSecureContext(cfg)
         })
     }
 }
@@ -572,13 +572,15 @@ function pipe(cleartext, socket) {
     socket.on('close', onClose)
 }
 
-tls_socket.ensureDhparams = (done) => {
-    // empty/missing dhparams file
-    if (certsByHost['*'].dhparam) {
-        return done(null, certsByHost['*'].dhparam)
-    }
+/**
+ * Generates a dhparams file when none is configured.
+ * @returns {Promise<boolean>} false on a worker, which leaves generating it to the
+ *   master and gets no default TLS context until then
+ */
+tls_socket.ensureDhparams = async () => {
+    if (certsByHost['*'].dhparam) return true
 
-    if (cluster.isWorker) return // only once, on the master process
+    if (cluster.isWorker) return false
 
     const filePath = tls_socket.cfg.main.dhparam || 'dhparams.pem'
     const fpResolved = path.resolve(tls_socket.config.root_path, filePath)
@@ -595,17 +597,16 @@ tls_socket.ensureDhparams = (done) => {
         // this is the status gibberish `openssl dhparam` spews as it works
     })
 
-    o.on('close', (code) => {
-        if (code !== 0) {
-            return done(`Error code: ${code}`)
-        }
+    const code = await new Promise((resolve) => o.on('close', resolve))
+    if (code !== 0) {
+        // the context still loads, without dhparams
+        log.error(`Generating dhparams failed: openssl exited with ${code}`)
+        return true
+    }
 
-        log.info(`Saved to ${fpResolved}`)
-        const content = tls_socket.config.get(filePath, 'binary')
-
-        certsByHost.set('*.dhparam', content)
-        done(null, certsByHost['*'].dhparam)
-    })
+    log.info(`Saved to ${fpResolved}`)
+    certsByHost.set('*.dhparam', tls_socket.config.get(filePath, 'binary'))
+    return true
 }
 
 tls_socket.addOCSP = (server) => {

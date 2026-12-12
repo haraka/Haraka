@@ -1195,6 +1195,7 @@ describe('connection', () => {
             t.connection.respond = (code, msg) => responses.push({ code, msg })
             t.connection.init_transaction = () => {
                 started = true
+                return new Promise(() => {})
             }
 
             t.connection.cmd_mail('FROM:<second@example.com>')
@@ -1218,6 +1219,7 @@ describe('connection', () => {
                 t.connection.respond = (code) => replies.push(code)
                 t.connection.init_transaction = () => {
                     started = true
+                    return new Promise(() => {})
                 }
                 t.connection.cmd_mail(`FROM:<a@example.com> ${args}`)
                 return started ? 'accepted' : replies[0]
@@ -1301,6 +1303,7 @@ describe('connection', () => {
                 t.connection.respond = (code, msg) => responses.push({ code, msg })
                 t.connection.init_transaction = () => {
                     started = true
+                    return new Promise(() => {})
                 }
 
                 t.connection.cmd_mail(`FROM:${sender}`)
@@ -1317,6 +1320,7 @@ describe('connection', () => {
             t.connection.respond = () => {}
             t.connection.init_transaction = () => {
                 started = true
+                return new Promise(() => {})
             }
 
             t.connection.cmd_mail('FROM:<>')
@@ -1331,6 +1335,7 @@ describe('connection', () => {
             t.connection.respond = (code, msg) => responses.push({ code, msg })
             t.connection.init_transaction = () => {
                 started = true
+                return new Promise(() => {})
             }
 
             connection.cfg.main.postel = true
@@ -1449,7 +1454,7 @@ describe('connection', () => {
                 header_lines: [],
                 add_header() {},
                 add_data: (l) => seen.stored.push(String(l)),
-                end_data() {},
+                end_data: () => new Promise(() => {}),
             }
             conn.auth_results = () => ''
             conn.auth_results_clean = () => {}
@@ -1522,7 +1527,7 @@ describe('connection', () => {
                 if (hook === 'data') c.data_respond(constants.cont)
             }
             try {
-                await new Promise((resolve) => conn.init_transaction(resolve))
+                await conn.init_transaction()
                 conn.transaction.mail_from = new Address('<a@example.com>')
                 conn.transaction.rcpt_to = [new Address('<b@example.com>')]
                 conn.cmd_data()
@@ -1590,7 +1595,7 @@ describe('connection', () => {
         beforeEach(setUp)
 
         // drives the real _process_data/process_line/data_done path into the post-DATA
-        // window; end_data is async in reality, so leaving its callback unfired is what
+        // window; end_data is async in reality, so leaving its promise pending is what
         // holds the connection there
         const enterDataWindow = () => {
             t.connection.transaction = {
@@ -1600,7 +1605,7 @@ describe('connection', () => {
                 header_lines: [],
                 add_header() {},
                 add_data() {},
-                end_data() {},
+                end_data: () => new Promise(() => {}),
             }
             t.connection.auth_results = () => ''
             t.connection.auth_results_clean = () => {}
@@ -1724,6 +1729,7 @@ describe('connection', () => {
             let ended = false
             t.connection.transaction.end_data = () => {
                 ended = true
+                return new Promise(() => {})
             }
             t.connection.client = {
                 pause() {
@@ -1735,6 +1741,23 @@ describe('connection', () => {
             assert.equal(clientPaused, false, 'socket kept reading (no hard pause)')
             assert.equal(t.connection.awaiting_data_reply, true, 'reply window armed')
             assert.equal(ended, true, 'no premature reject; end_data runs')
+        })
+
+        it('a failed spool write runs no data_post hook and rejects nothing unhandled', async () => {
+            enterDataWindow()
+            t.connection.transaction.end_data = () => Promise.reject(new Error('ENOSPC'))
+            t.connection.client = { pause() {} }
+            const unhandled = []
+            const onUnhandled = (err) => unhandled.push(err)
+            process.on('unhandledRejection', onUnhandled)
+            try {
+                t.connection.data_done()
+                await new Promise(setImmediate)
+                assert.deepEqual(unhandled, [])
+                assert.equal(t.connection.transaction.data_post_start, undefined)
+            } finally {
+                process.off('unhandledRejection', onUnhandled)
+            }
         })
 
         it('caps a post-DATA flood and disconnects', () => {

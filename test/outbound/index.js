@@ -81,7 +81,7 @@ describe('outbound', () => {
             const testDir = path.resolve('test')
             outbound.config = outbound.config.module_config(testDir)
             obtls.test_config(tls_socket.config.module_config(testDir), outbound.config)
-            await new Promise((resolve) => obtls.init(resolve))
+            await obtls.init()
         })
 
         afterEach(() => {
@@ -115,32 +115,28 @@ describe('outbound', () => {
             } catch (ignore) {}
         })
 
-        it('saves a plain queue file', () => {
+        it('saves a plain queue file', async () => {
             const todo = JSON.parse(
                 '{"queue_time":1507509981169,"domain":"redacteed.com","rcpt_to":[{"original":"<postmaster@redacteed.com>","original_host":"redacteed.com","host":"redacteed.com","user":"postmaster"}],"mail_from":{"original":"<matt@tnpi.net>","original_host":"tnpi.net","host":"tnpi.net","user":"matt"},"notes":{"authentication_results":["spf=pass smtp.mailfrom=tnpi.net"],"spf_mail_result":"Pass","spf_mail_record":"v=spf1 a mx include:mx.theartfarm.com ?include:forwards._spf.tnpi.net include:lists._spf.tnpi.net -all","attachment_count":0,"attachments":[{"ctype":"application/pdf","filename":"FileWithoutAccent Chars.pdf","extension":".pdf","md5":"6c1d5f5c047cff3f6320b1210970bdf6"}],"attachment_ctypes":["application/pdf","multipart/mixed","text/plain","application/pdf"],"attachment_files":["FileWithoutaccent Chars.pdf"],"attachment_archive_files":[]},"uuid":"1D5483B0-3E00-4280-A961-3AFD2017B4FC.1"}',
             )
             const fd = fs.openSync('test/queue/plain', 'w')
             const ws = new fs.createWriteStream('test/queue/plain', { fd, flags: constants.WRITE_EXCL })
             ws.on('error', (e) => console.error(e))
-            outbound.build_todo(todo, ws, () => {
-                ws.write(Buffer.from('This is the message body'))
-                fs.fsync(fd, () => ws.close())
-            })
-            assert.ok(true)
+            await outbound.build_todo(todo, ws)
+            ws.write(Buffer.from('This is the message body'))
+            fs.fsync(fd, () => ws.close())
         })
 
-        it('saves a queue file with multibyte chars', () => {
+        it('saves a queue file with multibyte chars', async () => {
             const todo = JSON.parse(
                 '{"queue_time":1507509981169,"domain":"redacteed.com","rcpt_to":[{"original":"<postmaster@redacteed.com>","original_host":"redacteed.com","host":"redacteed.com","user":"postmaster"}],"mail_from":{"original":"<matt@tnpi.net>","original_host":"tnpi.net","host":"tnpi.net","user":"matt"},"notes":{"authentication_results":["spf=pass smtp.mailfrom=tnpi.net"],"spf_mail_result":"Pass","spf_mail_record":"v=spf1 a mx include:mx.theartfarm.com ?include:forwards._spf.tnpi.net include:lists._spf.tnpi.net -all","attachment_count":0,"attachments":[{"ctype":"application/pdf","filename":"FileW\\u00eeth\\u00c1ccent Chars.pdf","extension":".pdf","md5":"6c1d5f5c047cff3f6320b1210970bdf6"}],"attachment_ctypes":["application/pdf","multipart/mixed","text/plain","application/pdf"],"attachment_files":["FileW\\u00eeth\\u00c1ccent Chars.pdf"],"attachment_archive_files":[]},"uuid":"1D5483B0-3E00-4280-A961-3AFD2017B4FC.1"}',
             )
             const fd = fs.openSync('test/queue/multibyte', 'w')
             const ws = new fs.WriteStream('test/queue/multibyte', { fd, flags: constants.WRITE_EXCL })
             ws.on('error', (e) => console.error(e))
-            outbound.build_todo(todo, ws, () => {
-                ws.write(Buffer.from('This is the message body'))
-                fs.fsync(fd, () => ws.close())
-            })
-            assert.ok(true)
+            await outbound.build_todo(todo, ws)
+            ws.write(Buffer.from('This is the message body'))
+            fs.fsync(fd, () => ws.close())
         })
 
         it('waits for drain when stream backpressure is applied', async () => {
@@ -154,22 +150,19 @@ describe('outbound', () => {
             }
             let drained = false
 
-            await new Promise((resolve) => {
-                const ws = {
-                    write() {
-                        return false
-                    },
-                    once(event, cb) {
-                        assert.equal(event, 'drain')
-                        setImmediate(() => {
-                            drained = true
-                            cb()
-                            resolve()
-                        })
-                    },
-                }
-                outbound.build_todo(todo, ws, () => {})
-            })
+            const ws = {
+                write() {
+                    return false
+                },
+                once(event, cb) {
+                    assert.equal(event, 'drain')
+                    setImmediate(() => {
+                        drained = true
+                        cb()
+                    })
+                },
+            }
+            await outbound.build_todo(todo, ws)
 
             assert.equal(drained, true)
         })

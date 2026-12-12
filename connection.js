@@ -800,19 +800,16 @@ class Connection {
         // Allow the connection to continue
         this.resume()
     }
-    init_transaction(cb) {
-        this.reset_transaction(() => {
-            this.transaction = trans.createTransaction(this.tran_uuid(), cfg)
-            // Catch any errors from the message_stream
-            this.transaction.message_stream.on('error', (err) => {
-                this.logcrit(`message_stream error: ${err.message}`)
-                this.respond('421', 'Internal Server Error', () => {
-                    this.disconnect()
-                })
+    async init_transaction() {
+        await new Promise((resolve) => this.reset_transaction(resolve))
+        this.transaction = trans.createTransaction(this.tran_uuid(), cfg)
+        this.transaction.message_stream.on('error', (err) => {
+            this.logcrit(`message_stream error: ${err.message}`)
+            this.respond('421', 'Internal Server Error', () => {
+                this.disconnect()
             })
-            this.transaction.results = new ResultStore(this)
-            if (cb) cb()
         })
+        this.transaction.results = new ResultStore(this)
     }
     loop_respond(code, msg) {
         if (this.state >= states.DISCONNECTING) return
@@ -1637,7 +1634,7 @@ class Connection {
             }
         }
 
-        this.init_transaction(() => {
+        this.init_transaction().then(() => {
             this.transaction.mail_from = from
             if (this.hello.verb == 'HELO') {
                 this.transaction.encoding = 'binary'
@@ -1939,16 +1936,19 @@ class Connection {
             this.transaction.add_header('Authentication-Results', ar_field)
         }
 
-        this.transaction.end_data(() => {
-            // As this will be called asynchronously,
-            // make sure we still have a transaction.
-            if (!this.transaction) return
-            // Record the start time of this hook as we can't take too long
-            // as the client will typically hang up after 2 to 3 minutes
-            // despite the RFC mandating that 10 minutes should be allowed.
-            this.transaction.data_post_start = Date.now()
-            plugins.run_hooks('data_post', this)
-        })
+        this.transaction.end_data().then(
+            () => {
+                // the client may have disconnected while the message was stored
+                if (!this.transaction) return
+                // Record the start time of this hook as we can't take too long
+                // as the client will typically hang up after 2 to 3 minutes
+                // despite the RFC mandating that 10 minutes should be allowed.
+                this.transaction.data_post_start = Date.now()
+                plugins.run_hooks('data_post', this)
+            },
+            // a failed spool write also emits 'error' on the message stream, answered with a 421
+            () => {},
+        )
     }
     data_post_respond(retval, msg) {
         if (!this.transaction) return

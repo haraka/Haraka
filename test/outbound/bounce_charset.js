@@ -43,15 +43,9 @@ const bounceFor = async (header_lines, reason = 'test reason') => {
     const hmail = await mockHMailItem()
     const header = new Header()
     header.parse(header_lines)
-    return new Promise((resolve, reject) => {
-        hmail.populate_bounce_message_with_headers(
-            new Address('<>'),
-            new Address('sender@example.com'),
-            reason,
-            header,
-            (err, lines) => (err ? reject(err) : resolve(lines.join(''))),
-        )
-    })
+    return hmail
+        .populate_bounce_message_with_headers(new Address('<>'), new Address('sender@example.com'), reason, header)
+        .join('')
 }
 
 const partHeaders = (bounce, type) => {
@@ -134,11 +128,8 @@ describe('bounce message charset', () => {
         const msg = Buffer.from('Subject: café €5\r\n\r\nbody\r\n')
         const cut = msg.indexOf('€') + 1
         hmail.data_stream = () => Readable.from([msg.subarray(0, cut), msg.subarray(cut)])
-        const bounce = await new Promise((resolve, reject) => {
-            hmail.populate_bounce_message(new Address('<>'), new Address('sender@example.com'), 'r', (err, lines) =>
-                err ? reject(err) : resolve(lines.join('')),
-            )
-        })
+        const lines = await hmail.populate_bounce_message(new Address('<>'), new Address('sender@example.com'), 'r')
+        const bounce = lines.join('')
         const original_headers = bounce.split('Content-Type: text/rfc822-headers\r\n\r\n')[1].split('\r\n\r\n')[0]
         assert.equal(original_headers, 'Subject: café €5')
     })

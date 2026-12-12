@@ -95,9 +95,7 @@ const delivery_queue = (queuelib.delivery_queue = new Queue(async (hmail) => {
         if (obtls.cfg) {
             hmail.send()
         } else {
-            obtls.init(() => {
-                hmail.send()
-            })
+            obtls.init().then(() => hmail.send())
         }
     })
 }))

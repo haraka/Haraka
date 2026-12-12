@@ -169,7 +169,7 @@ class Transaction {
         if (!this.discard_data) this.message_stream.add_line(line)
     }
 
-    end_data(cb) {
+    async end_data() {
         if (!this.found_hb_sep && this.header_lines.length) {
             // Headers not parsed yet - must be a busted email
             // Strategy: Find the first line that doesn't look like a header.
@@ -215,13 +215,8 @@ class Transaction {
             }
         }
 
-        if (this.discard_data) return cb()
-
-        // a failed spool write also emits 'error', which the connection answers with a 421
-        this.message_stream.add_line_end().then(
-            () => cb(),
-            () => {},
-        )
+        if (this.discard_data) return
+        await this.message_stream.add_line_end()
     }
 
     add_header(key, value) {

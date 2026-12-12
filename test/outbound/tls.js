@@ -21,16 +21,24 @@ describe('outbound/tls non-TLS marks', () => {
         obtls.db = orig_db
     })
 
-    it('mark_tls_nogo calls back when Redis fails, so delivery carries on', async () => {
-        await new Promise((resolve) => obtls.mark_tls_nogo('mx.example.com', resolve))
+    it('mark_tls_nogo resolves when Redis fails, so delivery carries on', async () => {
+        await obtls.mark_tls_nogo('mx.example.com')
         assert.equal(calls[0][1], 'no_tls_out|mx.example.com')
     })
 
     it('check_tls_nogo reads only the outbound mark', async () => {
         obtls.db = { get: (key) => (calls.push(['get', key]), Promise.resolve(null)) }
-        await new Promise((resolve, reject) =>
-            obtls.check_tls_nogo('192.0.2.5', resolve, () => reject(new Error('marked'))),
-        )
+        assert.equal(await obtls.check_tls_nogo('192.0.2.5'), null)
         assert.deepEqual(calls, [['get', 'no_tls_out|192.0.2.5']])
+    })
+
+    it('check_tls_nogo returns when a host was marked', async () => {
+        obtls.db = { get: async () => '2026-11-30T00:00:00Z' }
+        assert.equal(await obtls.check_tls_nogo('192.0.2.5'), '2026-11-30T00:00:00Z')
+    })
+
+    it('check_tls_nogo tries TLS when Redis fails', async () => {
+        obtls.db = { get: async () => Promise.reject(new Error('redis down')) }
+        assert.equal(await obtls.check_tls_nogo('192.0.2.5'), null)
     })
 })

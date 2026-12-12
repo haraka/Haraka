@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - doc(connection.ini): a long command line gets 421
+- change: core internals return promises #3741
+- fix(outbound): a failed requeue bounces once #3741
+- fix(tls): log a failed dhparams generation #3741
 - dep(dev): @haraka/test-fixtures 3 #3740
 - fix: domains.mjs imports @haraka/config #3739
 - test: shipped code imports only its dependencies #3739

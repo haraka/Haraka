@@ -117,20 +117,20 @@ logger.colorize = (color, str) => {
     return `\u001b[${util.inspect.colors[color][0]}m${str}\u001b[${util.inspect.colors[color][1]}m`
 }
 
-logger.dump_logs = (cb) => {
+logger.dump_logs = () => {
     while (logger.deferred_logs.length > 0) {
         const log_item = logger.deferred_logs.shift()
         // without plugins.js, print what an empty log hook chain would
         if (plugins) plugins.run_hooks('log', logger, log_item)
         else logger.log_respond(constants.cont, undefined, log_item)
     }
-    // Run callback after flush
-    if (cb) process.stdout.write('', cb)
     return true
 }
 
 logger.dump_and_exit = function (code) {
-    this.dump_logs(() => {
+    this.dump_logs()
+    // an empty write calls back once everything before it is flushed
+    process.stdout.write('', () => {
         if (typeof code === 'function') return code()
         process.exit(code)
     })
