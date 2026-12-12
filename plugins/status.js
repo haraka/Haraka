@@ -1,5 +1,6 @@
 /* global server */
 
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -176,6 +177,10 @@ export function queue_push(file, cb) {
 
 // cluster IPC
 
+const worker_timeout = 1000
+// outlasts the master's wait for its workers
+const master_timeout = 2 * worker_timeout
+
 export function hook_init_master(next) {
     const plugin = this
 
@@ -219,16 +224,25 @@ export function hook_init_child(next) {
 }
 
 export const call_master = (cmd, cb) => {
+    const id = randomUUID()
+
     function message_handler(msg) {
         if (msg.event !== 'status.result') return
+        if (msg.id !== id) return
 
+        clearTimeout(timeout)
         process.removeListener('message', message_handler)
         if (msg.error !== undefined) return cb(new Error(msg.error))
         cb(null, msg.result)
     }
 
+    const timeout = setTimeout(() => {
+        process.removeListener('message', message_handler)
+        cb(new Error('STATUS request timed out'))
+    }, master_timeout)
+
     process.on('message', message_handler)
-    process.send({ event: 'status.request', params: cmd })
+    process.send({ event: 'status.request', id, params: cmd })
 }
 
 // a command fails only when every worker fails: the others may already have acted on it
@@ -279,6 +293,7 @@ export const call_worker = (worker, cmd) => {
         function message_handler(sender, msg) {
             if (sender.id !== worker.id) return
             if (msg.event !== 'status.response') return
+            if (msg.id !== cmd.id) return
 
             clearTimeout(timeout)
             server.cluster.removeListener('message', message_handler)
@@ -290,7 +305,7 @@ export const call_worker = (worker, cmd) => {
         timeout = setTimeout(() => {
             server.cluster.removeListener('message', message_handler)
             resolve()
-        }, 1000)
+        }, worker_timeout)
 
         server.cluster.on('message', message_handler)
         worker.send(cmd)
