@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- doc(connection.ini): a long command line gets 421
 - fix(rc.d): status checks the pidfile's process #3735
 - fix(rc.d): stop waits for haraka to exit #3735
 - dep: allow haraka-plugin-syslog's install script #3735
