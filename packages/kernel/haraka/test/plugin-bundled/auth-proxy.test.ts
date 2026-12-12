@@ -4,6 +4,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
+import { closedPort } from '@haraka/testing'
 import { createServer, type Server } from 'haraka'
 import { type Sink, startSink, testCerts } from '../../../../../conformance/outbound/sink.ts'
 import { Client, recordSink } from '../support.ts'
@@ -57,10 +58,7 @@ before(async () => {
     'smtp.ini': '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=starttls\n',
   }
   for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(cfg(), f), t)
-  const closed = net.createServer()
-  await new Promise<void>((r) => closed.listen(0, '127.0.0.1', r))
-  dead = (closed.address() as net.AddressInfo).port
-  await new Promise<void>((r) => closed.close(() => r()))
+  dead = await closedPort()
 })
 after(async () => {
   for (const s of sinks) await s.close()

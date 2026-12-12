@@ -1,6 +1,6 @@
 import net from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { closedPort } from '@haraka/testing'
+import { unusedPort } from '../auth/ports.ts'
 import { type Container, docker, runDetached } from './docker.ts'
 
 export interface Valkey {
@@ -34,7 +34,7 @@ export async function startValkey(base: string): Promise<Valkey> {
   let container: Container | undefined
   // another run can take the free port before Docker binds it
   for (let attempt = 1; !container; attempt++) {
-    port = await closedPort()
+    port = await unusedPort()
     const args = ['-p', `127.0.0.1:${port}:6379`, 'valkey/valkey:latest', 'valkey-server', '--requirepass', password]
     container = await runDetached(base, [...args, '--save', '', '--appendonly', 'no']).catch((err: Error) => {
       if (attempt >= 5 || !/port is already allocated|address already in use/i.test(err.message)) throw err

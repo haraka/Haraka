@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createServer, type Server } from 'haraka'
-import { waitFor } from '@haraka/testing'
+import { closedPort, waitFor } from '@haraka/testing'
 import { type Sink, startSink, testCerts } from '../../../../../conformance/outbound/sink.ts'
 import { Client, recordSink } from '../support.ts'
 import { forwardSchema, routeFor } from '../../src/plugin-bundled/index.ts'
@@ -134,14 +133,10 @@ describe('queue/smtp_forward', () => {
   it('GHSA-25q4-g995-m7rm: passes downstream refusals back: 5xx as a reject, 4xx as a tempfail, an unreachable host as 451 at once', async () => {
     const no = await sink({ onRcpt: () => ({ code: 550, enhanced: '5.1.1', lines: ['no such user here'] }) })
     const busy = await sink({ onData: () => ({ code: 452, enhanced: '4.3.1', lines: ['disk full'] }) })
-    const closed = net.createServer()
-    await new Promise<void>((r) => closed.listen(0, '127.0.0.1', r))
-    const deadPort = (closed.address() as net.AddressInfo).port
-    await new Promise<void>((r) => closed.close(() => r()))
     for (const [port, want] of [
       [no.port, '550 5.1.1 no such user here'],
       [busy.port, '452 4.3.1 disk full'],
-      [deadPort, /^451 4\.4\.1 connect to 127\.0\.0\.1\[127\.0\.0\.1\]:\d+ failed/],
+      [await closedPort(), /^451 4\.4\.1 connect to 127\.0\.0\.1\[127\.0\.0\.1\]:\d+ failed/],
     ] as const) {
       const s = await serve(`host=127.0.0.1\nport=${port}\n`)
       try {
