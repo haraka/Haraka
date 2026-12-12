@@ -1076,26 +1076,62 @@ describe('connection', () => {
             }
         })
 
-        it('rcpt_respond cont logs DENY and replies 550', () => {
-            const rcpt = new Address('<to@example.com>')
-            const notices = []
-            const codes = []
+        describe('rcpt_respond when no plugin claims the recipient', () => {
+            let seen, originalRunHooks
 
-            t.connection.transaction = {
-                rcpt_to: [rcpt],
-                mail_from: new Address('<from@example.com>'),
-                results: { push() {} },
-            }
-            t.connection.lognotice = (msg, data) => notices.push(data)
-            t.connection.rcpt_incr = () => {}
-            t.connection.respond = (code, _msg, cb) => {
-                codes.push(code)
-                if (cb) cb()
-            }
+            beforeEach(() => {
+                originalRunHooks = plugins.run_hooks
+                plugins.run_hooks = (hook) => seen.hooks.push(hook)
+                seen = { notices: [], alerts: [], replies: [], results: [], hooks: [] }
+                t.connection.transaction = {
+                    rcpt_to: [new Address('<to@example.com>')],
+                    mail_from: new Address('<from@example.com>'),
+                    rcpt_count: { accept: 0, tempfail: 0, reject: 0 },
+                    results: { push: (_plugin, obj) => seen.results.push(obj.recipient) },
+                }
+                t.connection.lognotice = (_msg, data) => seen.notices.push(data)
+                t.connection.logalert = (msg) => seen.alerts.push(msg)
+                t.connection.respond = (code, msg, cb) => {
+                    seen.replies.push([code, msg])
+                    if (cb) cb()
+                }
+            })
 
-            t.connection.rcpt_respond(constants.cont, '')
-            assert.equal(codes[0], 550)
-            assert.equal(notices[0].code, 'DENY')
+            afterEach(() => {
+                plugins.run_hooks = originalRunHooks
+            })
+
+            const refusal = 'I cannot deliver mail for <to@example.com>'
+
+            it('CONT: refuses with 550 and logs and records DENY with the reason', () => {
+                t.connection.rcpt_respond(constants.cont, '')
+                assert.deepEqual(seen.replies, [[550, refusal]])
+                assert.equal(seen.notices[0].code, 'DENY')
+                assert.equal(seen.notices[0].msg, refusal)
+                assert.deepEqual(seen.results[0], {
+                    address: 'to@example.com',
+                    action: 'reject',
+                    msg: refusal,
+                    code: 'DENY',
+                })
+                assert.deepEqual(seen.alerts, [])
+            })
+
+            it('an unexpected reply: alerts, refuses with 550, logs DENY', () => {
+                t.connection.rcpt_respond(constants.stop, '')
+                assert.deepEqual(seen.replies, [[550, refusal]])
+                assert.equal(seen.notices[0].code, 'DENY')
+                assert.equal(seen.results[0].code, 'DENY')
+                assert.deepEqual(seen.alerts, ['No plugin determined if relaying was allowed'])
+            })
+
+            it('CONT while relaying: accepts without logging a refusal', () => {
+                t.connection.relaying = true
+                t.connection.rcpt_respond(constants.cont, '')
+                assert.deepEqual(seen.replies, [])
+                assert.deepEqual(seen.notices, [])
+                assert.deepEqual(seen.hooks, ['rcpt_ok'])
+            })
         })
 
         it('rcpt_respond ok runs rcpt_ok hook', () => {

@@ -113,6 +113,14 @@ function collapse_trailing_crs(line) {
     return Buffer.concat([line.subarray(0, first_cr), CRLF])
 }
 
+const rcpt_replies = new Set([
+    constants.deny,
+    constants.denydisconnect,
+    constants.denysoft,
+    constants.denysoftdisconnect,
+    constants.ok,
+])
+
 class Connection {
     constructor(client, server) {
         this.client = client
@@ -1271,10 +1279,16 @@ class Connection {
 
         const rcpt = this.rcpt_requested()
         const dmsg = `recipient ${rcpt.format()}`
+        if (!rcpt_replies.has(retval)) {
+            // no plugin accepted the recipient, so the log and the results record the refusal the client gets
+            if (retval !== constants.cont) this.logalert('No plugin determined if relaying was allowed')
+            retval = constants.deny
+            reply = `I cannot deliver mail for ${rcpt.format()}`
+            if (!target) msg = reply
+        }
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
-                // no plugin accepted the recipient (CONT): it is refused with a 550
-                code: constants.translate(retval === constants.cont ? constants.deny : retval),
+                code: constants.translate(retval),
                 msg: msg || '',
                 sender: this.transaction.mail_from.address,
                 ...(target && { target: target.address }),
@@ -1308,16 +1322,6 @@ class Connection {
             case constants.ok:
                 this.rcpt_accepted(reply)
                 break
-            default: {
-                if (retval !== constants.cont) {
-                    this.logalert('No plugin determined if relaying was allowed')
-                }
-                const rej_msg = `I cannot deliver mail for ${rcpt.format()}`
-                this.respond(550, rej_msg, () => {
-                    this.rcpt_incr(rcpt, 'reject', target ? msg : rej_msg, retval, target)
-                    this.rcpt_unwind()
-                })
-            }
         }
     }
     rcpt_expand(targets, plugin) {
