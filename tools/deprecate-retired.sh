@@ -1,12 +1,13 @@
 #!/bin/sh
 # Deprecates on npm each @haraka/* package that haraka, haraka-suite or @haraka/postgres absorbed. A maintainer who
-# can publish the names runs it once (npm login first); CI does not. test/package-split.test.ts reads the list.
+# can publish the names runs it once (npm login first; OTP=<code> skips the prompt); CI does not. test/package-split.test.ts reads the list.
 set -u
 
 # a name that never reached npm fails its deprecate; the others still run
 status=0
 while read -r name into; do
-  npm deprecate "$name" "merged into $into: install $into instead" || status=1
+  # stdin is the list below; npm's 2FA prompt needs the terminal
+  npm deprecate "$name" "merged into $into: install $into instead" ${OTP:+--otp="$OTP"} </dev/tty || status=1
 done <<'EOF'
 @haraka/queue-postgres @haraka/postgres
 @haraka/store-postgres @haraka/postgres
