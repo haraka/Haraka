@@ -328,7 +328,7 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
       if (!has.has('dist/index.d.ts')) problems.push(`${name}: no dist/index.d.ts`)
       for (const file of files) if (/^src\/|(?<!\.d)\.ts$/.test(file)) problems.push(`${name}: ${file}`)
       for (const [dep, spec] of Object.entries((dependencies ?? {}) as Record<string, string>))
-        if (packed.has(dep) && spec !== manifest.version) problems.push(`${name}: ${dep}@${spec}`)
+        if (packed.has(dep) && spec !== packed.get(dep)?.manifest.version) problems.push(`${name}: ${dep}@${spec}`)
     }
     assert.deepEqual(problems, [])
     for (const app of ['webmail', 'admin-ui'])
