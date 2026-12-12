@@ -3,7 +3,8 @@ import path from 'node:path'
 import { describe, it, beforeEach } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import net from 'node:net'
 
 const t = {}
 
@@ -164,14 +165,14 @@ describe('get_plain_passwd reply parsing', () => {
         sock.writes = []
         // each reply is one TCP data event, or an array of them
         const send = () => {
-            if (!replies.length) return sock.emit('end')
+            if (!replies.length) return sock.emit('close')
             for (const chunk of [replies.shift()].flat()) sock.emit('data', chunk)
         }
         sock.write = (line) => {
             sock.writes.push(line)
             setImmediate(send)
         }
-        sock.end = () => setImmediate(() => sock.emit('end'))
+        sock.end = () => setImmediate(() => sock.emit('close'))
         setImmediate(send)
         return sock
     }
@@ -220,5 +221,53 @@ describe('get_plain_passwd reply parsing', () => {
             assert.equal(pw, null)
             done()
         })
+    })
+})
+
+describe('vpopmaild unreachable', () => {
+    beforeEach(_set_up)
+
+    const closed_port = async () => {
+        const server = net.createServer().listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        const { port } = server.address()
+        server.close()
+        await once(server, 'close')
+        return port
+    }
+
+    it('check_plain_passwd fails when the connection is refused', async () => {
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: await closed_port() } }
+        const ok = await new Promise((resolve) =>
+            t.plugin.check_plain_passwd(t.connection, 'matt@example.com', 'pw', resolve),
+        )
+        assert.equal(ok, false)
+    })
+
+    it('get_plain_passwd fails when the connection is refused', async () => {
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: await closed_port(), sysadmin: 'admin:secret' } }
+        const pw = await new Promise((resolve) => t.plugin.get_plain_passwd('matt@example.com', t.connection, resolve))
+        assert.equal(pw, null)
+    })
+
+    it('check_plain_passwd fails when vpopmaild stops answering', async () => {
+        // allowHalfOpen: a hung vpopmaild never answers our FIN
+        const server = net.createServer({ allowHalfOpen: true }).listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        const accepted = once(server, 'connection')
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: server.address().port } }
+        const make_socket = t.plugin.get_vpopmaild_socket.bind(t.plugin)
+        t.plugin.get_vpopmaild_socket = (user) => {
+            const socket = make_socket(user)
+            socket.once('connect', () => socket.emit('timeout'))
+            return socket
+        }
+        const ok = await new Promise((resolve) =>
+            t.plugin.check_plain_passwd(t.connection, 'matt@example.com', 'pw', resolve),
+        )
+        assert.equal(ok, false)
+        const [peer] = await accepted
+        peer.destroy()
+        server.close()
     })
 })
