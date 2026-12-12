@@ -487,7 +487,9 @@ export class SessionDriver implements CompatHost {
   /** v3 #3724: the engine passes an invalid name on only on submission ports or with `invalid_helo=accept`; the client's address stands in. */
   #invalidHello(verb: string, host: string): string {
     this.#log.info(`ignoring invalid ${verb} name: ${JSON.stringify(host)}`)
-    this.session.results.add('helo', { fail: 'invalid_host' })
+    // a client may greet again and again: one fail per session keeps the results bounded
+    if (!this.session.results.has('helo', 'fail', 'invalid_host'))
+      this.session.results.add('helo', { fail: 'invalid_host' })
     return addressLiteral(this.session.remote.ip)
   }
 

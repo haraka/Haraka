@@ -688,6 +688,27 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
     }
   })
 
+  it('GHSA-g6rh-5h46-hgg6: repeated greetings with an invalid name add one helo result', async () => {
+    const { server, port } = await serve(
+      {
+        plugins: 'ghsa_helo\nrcpt_to.in_host_list\n',
+        'smtp.ini': '[main]\nnodes=0\ninvalid_helo=accept\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
+      },
+      {
+        'ghsa_helo.js':
+          'exports.hook_mail = function (next, connection) { globalThis.ghsaHelo = connection.results.get("helo"); next() }\n',
+      },
+    )
+    const greetings = Array.from({ length: 10_000 }, (_, i) => `${i % 2 ? 'HELO' : 'EHLO'} printer.123`)
+    try {
+      const replies = await pipeline(port, [...greetings, 'MAIL FROM:<x@client.test>'])
+      assert.equal(replies.get('250 2.1.0'), 1)
+      assert.deepEqual((globalThis as { ghsaHelo?: { fail: string[] } }).ghsaHelo?.fail, ['invalid_host'])
+    } finally {
+      await server.close()
+    }
+  })
+
   it('GHSA-g6rh-5h46-hgg6: LMTP-in refuses recipients past smtp.ini max_recipients', async () => {
     const s = await start(
       {
