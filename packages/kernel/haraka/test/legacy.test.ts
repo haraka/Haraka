@@ -28,6 +28,15 @@ exports.check_rcpt = function (next, connection, params) {
     connection.transaction.rcpt_to.pop()
     return next()
   }
+  if (rcpt.user === 'swap') {
+    connection.transaction.rcpt_to.shift()
+    connection.transaction.rcpt_to.push(rcpt)
+    return next()
+  }
+  if (rcpt.user === 'wipe') {
+    connection.transaction.rcpt_to.length = 0
+    return next(OK)
+  }
   if (rcpt.host === 'example.com') return next(OK)
   next()
 }
@@ -207,10 +216,24 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     c.close()
   })
 
-  it('451 when a rcpt plugin removes the recipient without replacing it (v3 #3704)', async () => {
+  it('451 when a rcpt plugin removes recipients; the accepted ones keep the message (v3 #3704)', async () => {
     const c = await Client.connect(port)
     await c.read()
     await c.send('EHLO client.test')
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.match(await c.send('RCPT TO:<x@example.com>'), /^250 /)
+    assert.match(await c.send('RCPT TO:<y@example.com>'), /^250 /)
+    for (const user of ['vanish', 'swap', 'wipe']) {
+      assert.equal(
+        await c.send(`RCPT TO:<${user}@example.com>`),
+        '451 4.3.0 Requested action aborted: local error in processing',
+      )
+    }
+    assert.equal(await c.send('DATA'), '354 go ahead, make my day')
+    assert.equal(await c.send('Subject: kept\r\n\r\nbody\r\n.'), '250 2.0.0 legacy queued it')
+    const last = (registry.server.notes as Record<string, unknown>).last as Record<string, unknown>
+    // pushed@ comes from the pkgtest plugin at data_post
+    assert.deepEqual(last.to, ['x@example.com', 'y@example.com', 'pushed@example.com'])
     await c.send('MAIL FROM:<a@b.test>')
     assert.equal(
       await c.send('RCPT TO:<vanish@example.com>'),

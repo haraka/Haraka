@@ -602,11 +602,18 @@ export class SessionDriver implements CompatHost {
     let expansion: Expansion | null = null
     let target: Target = { address: rcpt }
     for (;;) {
+      const before = list.slice()
       txn.meta.set(target.address, { params, status: 'pending', scopeDomain: null })
       list.push(target.address)
       const out = await withSkipped(txn, target.skip, async () =>
         this.#rt.kernel.decide('rcpt', txn, txn.recipientOf(target.address) as never),
       )
+      // a rcpt plugin may replace the recipient it was given (v3 aliases does), not remove it or any before it
+      if (list.length <= before.length || before.some((a, i) => list[i] !== a)) {
+        list.splice(0, list.length, ...before)
+        const lost = tempfail(451, '4.3.0', 'Requested action aborted: local error in processing')
+        return this.#rcptRefused(txn, rcpt, start, lost, out.decidedBy, 'removed by a rcpt plugin')
+      }
       const { decision, decidedBy } =
         out.decision === undefined
           ? await this.#defaultRcpt(txn, target.address, postmaster && expansion === null)
@@ -626,10 +633,6 @@ export class SessionDriver implements CompatHost {
         if (suppressed !== null) {
           const of = expansion === null ? undefined : target.address
           return this.#rcptRefused(txn, rcpt, start, suppressed.decision, suppressed.decidedBy, 'suppressed', of)
-        }
-        if (expansion === null && list.length === start) {
-          const lost = tempfail(451, '4.3.0', 'Requested action aborted: local error in processing')
-          return this.#rcptRefused(txn, rcpt, start, lost, decidedBy, 'removed by a rcpt plugin, not replaced')
         }
         this.#record('rcpt', decision, decidedBy, null)
         if (expansion === null) return this.#rcptAccepted(txn, rcpt, start)
