@@ -283,6 +283,10 @@ describe('v3 config keys', () => {
       v3Install({ 'config/connection.ini': '[max]\nrcpts=-1\n' }, async () => undefined),
       /connection\.ini: must be at least 0/,
     )
+    await assert.rejects(
+      v3Install({ 'config/smtp.ini': 'listen=127.0.0.1:0\nmax_recipients=-1\n' }, async () => undefined),
+      /smtp\.ini: must be at least 0/,
+    )
   })
 
   it('boots with log.ini as v3 ships it (format=default, a level in capitals)', async () => {

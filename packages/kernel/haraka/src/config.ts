@@ -31,7 +31,7 @@ export const smtpShape = {
      * RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC
      * 9422 RCPTMAX); LMTP-in too; 0 no limit.
      */
-    max_recipients: 'int=1000',
+    max_recipients: { type: 'int', default: 1000, min: 0 },
     /** The 220 greeting text after the host name. */
     banner: 'string=ESMTP Haraka v4 ready',
     /** v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. */
@@ -153,7 +153,7 @@ export const connectionShape = {
     data_line_length: { type: 'int', default: 1000, min: 3 },
     /** The most targets one recipient may expand to, nested aliases counted; 0 turns expansion off. */
     rcpt_targets: { type: 'int', default: 5, min: 0 },
-    /** v3; read as smtp.ini `[main] max_recipients` when that is unset; v4 reads a negative one as no limit. */
+    /** v3; read as smtp.ini `[main] max_recipients` when that is unset. */
     rcpts: { type: 'int', optional: true, min: 0 },
   },
   message: {

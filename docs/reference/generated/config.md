@@ -85,7 +85,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] max_message_bytes` | `bytes` | `25MB` | Largest message accepted (the SIZE extension); larger ones get 552 5.3.4. |
 | `[main] max_message_memory` | `bytes` | `512MB` | Message bodies held in memory by all SMTP sessions of a process; past it, 452 at end of data (0: no limit). |
 | `[main] max_received` | `int` | `100` | A message with more Received header fields is refused as a mail loop (550 5.4.6). |
-| `[main] max_recipients` | `int` | `1000` | RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC 9422 RCPTMAX); LMTP-in too; 0 no limit. |
+| `[main] max_recipients` | `int` (≥ 0) | `1000` | RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC 9422 RCPTMAX); LMTP-in too; 0 no limit. |
 | `[main] banner` | `string` | `ESMTP Haraka v4 ready` | The 220 greeting text after the host name. |
 | `[main] host_list` | `list` | empty | v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. |
 | `[main] plugin_timeout` | `duration` | `30s` | Plugin phase deadline (v3 `plugin_timeout`). |
@@ -140,7 +140,7 @@ Keys from [`connectionShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[max] line_length` | `int` (≥ 512, ≤ 65536) | `512` | Command line limit, then 421 and a close (RFC 5321 §4.5.3.1.4: at least 512). Bounded: the line is held in memory. |
 | `[max] data_line_length` | `int` (≥ 3) | `1000` | Longer DATA lines are wrapped (`CRLF SP` inserted), as Sendmail and v3 do. Counts the CRLF, not a stuffed dot; 1000 is the RFC 5321 §4.5.3.1.6 text line limit. |
 | `[max] rcpt_targets` | `int` (≥ 0) | `5` | The most targets one recipient may expand to, nested aliases counted; 0 turns expansion off. |
-| `[max] rcpts` | `int` (≥ 0) | unset | v3; read as smtp.ini `[main] max_recipients` when that is unset; v4 reads a negative one as no limit. |
+| `[max] rcpts` | `int` (≥ 0) | unset | v3; read as smtp.ini `[main] max_recipients` when that is unset. |
 | `[message] greeting` | `list` | empty | Lines of the 220 greeting after `<host> ESMTP`. |
 | `[message] helo` | `string` | `Haraka is at your service.` | The text of the HELO/EHLO reply after the host name. |
 | `[message] close` | `string` | `closing connection. Have a jolly good day.` | The text of the 221 reply to QUIT. |
