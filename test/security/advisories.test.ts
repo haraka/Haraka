@@ -597,6 +597,62 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
     }
   })
 
+  /** Pipelines `lines` and counts the replies by their first line; the client keeps no reply text. */
+  async function pipeline(port: number, lines: string[]): Promise<Map<string, number>> {
+    const socket = net.connect(port, '127.0.0.1')
+    const counts = new Map<string, number>()
+    let seen = 0
+    let rest = ''
+    socket.setEncoding('latin1')
+    const done = new Promise<void>((resolve, reject) => {
+      socket.on('data', (d: string) => {
+        const parts = (rest + d).split('\r\n')
+        rest = parts.pop() as string
+        for (const line of parts) {
+          if (line[3] !== ' ') continue
+          const key = line.replace(/^(\d{3} \d\.\d\.\d+ [A-Za-z ]+?)(?: <.*)?$/, '$1')
+          counts.set(key, (counts.get(key) ?? 0) + 1)
+          // the banner, then one reply per line
+          if (++seen === lines.length + 1) resolve()
+        }
+      })
+      socket.once('error', reject)
+      socket.once('close', () => reject(new Error(`closed after ${seen} replies`)))
+    })
+    socket.write(`${lines.join('\r\n')}\r\n`)
+    try {
+      await done
+    } finally {
+      socket.destroy()
+    }
+    return counts
+  }
+
+  it('GHSA-g6rh-5h46-hgg6: refused recipients count toward max_recipients, so a RCPT flood leaves nothing behind', async () => {
+    const { server, port } = await serve(
+      { ...plugins, 'smtp.ini': '[main]\nnodes=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n' },
+      own,
+    )
+    ;(globalThis as { ghsaTally?: Tally }).ghsaTally = { hooks: 0 }
+    // a plugin's 550 and 450, and a domain no plugin takes (a recipient the transaction has is accepted again)
+    const kinds = ['x@denied.test', 'x@deferred.test', 'x@nowhere.test']
+    const flood = Array.from({ length: 200_000 }, (_, i) => `RCPT TO:<${kinds[i % kinds.length]}>`)
+    try {
+      const replies = await pipeline(port, ['EHLO client.test', 'MAIL FROM:<x@attacker.test>', ...flood, 'RSET'])
+      assert.equal(replies.get('452 4.5.3 Too many recipients'), flood.length - 1000)
+      const t = tallied()
+      assert.equal(t.hooks, 1000)
+      const txn = t.txn as NonNullable<Tally['txn']>
+      const kept = retained(txn)
+      assert.equal(kept.rcpts, 0)
+      assert.ok(kept.results <= 1000, JSON.stringify(kept))
+      const explained = await server.explain(txn.uuid as never)
+      assert.ok(explained !== null && explained.decisions.length <= 1000, String(explained?.decisions.length))
+    } finally {
+      await server.close()
+    }
+  })
+
   it('GHSA-g6rh-5h46-hgg6: LMTP-in refuses recipients past smtp.ini max_recipients', async () => {
     const s = await start(
       {

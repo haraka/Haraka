@@ -480,7 +480,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         if (bad) return bad
         if (c.to.utf8 && !txn.smtputf8) return err(553, '5.6.7', 'SMTPUTF8 required for UTF-8 address')
         const { RCPTMAX, RCPTDOMAINMAX } = this.#opts.limits
-        if (RCPTMAX !== undefined && txn.rcpts >= RCPTMAX) return err(452, '4.5.3', 'Too many recipients')
+        // RFC 9422 §4.2: RCPTMAX counts RCPT commands, refused ones too, so refusals cannot pile up per transaction
+        if (RCPTMAX !== undefined && txn.rcptsTried >= RCPTMAX) return err(452, '4.5.3', 'Too many recipients')
         const domain = domainOf(c.to.raw)
         if (RCPTDOMAINMAX !== undefined && !txn.domains.has(domain) && txn.domains.size >= RCPTDOMAINMAX) {
           return err(452, '4.5.3', 'Too many recipient domains')

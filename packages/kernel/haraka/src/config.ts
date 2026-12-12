@@ -27,7 +27,10 @@ export const smtpShape = {
     max_message_memory: 'bytes=512MB',
     /** A message with more Received header fields is refused as a mail loop (550 5.4.6). */
     max_received: 'int=100',
-    /** Accepted recipients per transaction, then 452 4.5.3 (RFC 5321 §4.5.3.1.10; at least 100); 0 no limit. */
+    /**
+     * RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC
+     * 9422 RCPTMAX); LMTP-in too; 0 no limit.
+     */
     max_recipients: 'int=1000',
     /** The 220 greeting text after the host name. */
     banner: 'string=ESMTP Haraka v4 ready',
