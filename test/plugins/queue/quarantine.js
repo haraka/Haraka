@@ -101,8 +101,7 @@ describe('queue/quarantine', () => {
             plugin = makePlugin('queue/quarantine', { configDir: tmp })
         })
 
-        // a failed quarantine keeps writing after next(); retry past ENOTEMPTY
-        afterEach(() => fs.rm(tmp, { recursive: true, force: true, maxRetries: 5 }))
+        afterEach(() => fs.rm(tmp, { recursive: true, force: true }))
 
         it('registers hooks queue and queue_outbound', () => {
             assert.deepEqual(plugin.hooks, { queue: ['quarantine'], queue_outbound: ['quarantine'] })
@@ -215,11 +214,20 @@ describe('queue/quarantine', () => {
             ]
 
             for (const { desc, notes, setup } of failCases) {
-                it(`continues unstored when ${desc}`, async () => {
+                it(`continues unstored, answering once, when ${desc}`, async () => {
                     await setup()
                     const conn = await makeMessage({ notes: { ...notes, quarantine_action: DENY } })
 
-                    assert.equal((await callHook(plugin, 'quarantine', conn)).rc, undefined)
+                    const answers = []
+                    await new Promise((resolve) => {
+                        plugin.quarantine((...args) => {
+                            answers.push(args)
+                            resolve()
+                        }, conn)
+                    })
+                    // a second answer would come from a later fs callback
+                    await new Promise((resolve) => setTimeout(resolve, 20))
+                    assert.deepEqual(answers, [[]])
                     assert.equal(conn.transaction.notes.quarantined, undefined)
                 })
             }

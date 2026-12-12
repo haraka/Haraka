@@ -2,6 +2,7 @@ import assert from 'node:assert'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 import { describe, it, beforeEach, before, after } from 'node:test'
 
 import { callHook, getResult, makeConnection, makePlugin } from '@haraka/test-fixtures'
@@ -129,6 +130,26 @@ describe('queue/qmail-queue', () => {
 
             assert.deepEqual(getResult(conn, plugin).err, ['dead sender'])
             assert.equal((await fs.readFile(`${plugin.queue_exec}.env`)).length, 0)
+        })
+
+        it('declines, the message free to pipe again, when qmail-queue cannot be run', async () => {
+            plugin.queue_exec = path.join(tmp, 'removed', 'qmail-queue')
+            const calls = []
+            await new Promise((resolve, reject) => {
+                plugin.hook_queue((...args) => {
+                    calls.push(args)
+                    // as the next queue plugin would
+                    try {
+                        conn.transaction.message_stream.pipe(new PassThrough())
+                        resolve()
+                    } catch (err) {
+                        reject(err)
+                    }
+                }, conn)
+            })
+            await new Promise(setImmediate)
+
+            assert.deepEqual(calls, [[]])
         })
     })
 

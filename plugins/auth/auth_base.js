@@ -67,8 +67,8 @@ export function check_plain_passwd(connection, user, passwd, cb) {
 }
 
 export function check_cram_md5_passwd(connection, user, passwd, cb) {
-    function callback(plain_pw) {
-        if (plain_pw == null) return cb(false)
+    function callback(plain_pw, opts) {
+        if (plain_pw == null) return cb(false, Number.isInteger(opts?.code) ? opts : undefined)
 
         const hmac = crypto.createHmac('md5', plain_pw.toString())
         hmac.update(connection.notes.auth_ticket)
@@ -133,6 +133,16 @@ export function check_user(next, connection, credentials, method) {
                 connection.notes.auth_user = safe_user
                 if (!plugin.blankout_password) connection.notes.auth_passwd = credentials[1]
                 next(OK)
+            })
+            return
+        }
+
+        // a 4xx means the backend could not check the password: not a failed guess
+        if (status_code >= 400 && status_code < 500) {
+            connection.results.add({ name: 'auth' }, { err: `${plugin.name}/${method}: ${status_message}` })
+            connection.auth_results(`auth=temperror (${method.toLowerCase()})`)
+            connection.respond(status_code, status_message, () => {
+                connection.reset_transaction(() => next(OK))
             })
             return
         }
