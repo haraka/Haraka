@@ -18,8 +18,8 @@ engine. Sockets come from `haraka/wire`.
 - Smuggling defences: a bare CR in a command → 500, a command ending in a bare LF too unless `normalise`; in DATA a CR
   run before LF is one line end (so `.<CR><CR><LF>` ends DATA, as in v3), other bare CR/LF `reject` (451 naming the character, and close) or
   `normalise` (to CRLF; the end marker must be a real CRLF.CRLF, and a line of only a dot beside a bare CR/LF gets 451
-  and close); a NUL in DATA → 554 and close (BDAT may carry NUL); lines pipelined after end-of-DATA get 503 each (8192
-  bytes closes); plaintext pipelined after STARTTLS is discarded; a TLS ClientHello on a plaintext port gets 501 and a
+  and close); a NUL in DATA → 554 and close (BDAT may carry NUL); lines pipelined after end-of-DATA get 503 each
+  (`pipelined-after-data`; 8192 bytes closes); plaintext pipelined after STARTTLS is discarded; a TLS ClientHello on a plaintext port gets 501 and a
   close.
 - Client engine (`createClientEngine`): greeting, EHLO, pipelined MAIL/RCPT groups, DATA dot-stuffing (bare CR/LF
   becomes CRLF), BDAT framing, LMTP replies, SASL steps, STARTTLS, reuse via RSET.

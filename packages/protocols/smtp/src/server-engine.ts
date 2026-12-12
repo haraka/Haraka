@@ -686,7 +686,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     let start = 0
     for (let nl = rest.indexOf(LF); nl >= 0; nl = rest.indexOf(LF, start)) {
       this.#write(reply(503, '5.5.0', 'Bad sequence of commands - pipelined after end of DATA'))
-      this.#protocolError('bad-sequence', rest.subarray(start, nl).toString('latin1').replace(/\r$/, ''))
+      this.#protocolError('pipelined-after-data', rest.subarray(start, nl).toString('latin1').replace(/\r$/, ''))
       start = nl + 1
     }
     this.#after(replies[replies.length - 1] as Reply, then)
