@@ -6,6 +6,7 @@ set -u
 # a name that never reached npm fails its deprecate; the others still run
 status=0
 while read -r name into; do
+  if [ -n "$(npm view "$name" deprecated 2>/dev/null)" ]; then echo "$name: already deprecated"; continue; fi
   # stdin is the list below; npm's 2FA prompt needs the terminal
   npm deprecate "$name" "merged into $into: install $into instead" ${OTP:+--otp="$OTP"} </dev/tty || status=1
 done <<'EOF'
