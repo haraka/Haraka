@@ -1,5 +1,11 @@
 # haraka
 
+## 4.0.0-alpha.5
+
+### Patch Changes
+
+- b3f8d80: fix(docker): allow per-platform prebuilt addons
+
 ## 4.0.0-alpha.4
 
 ### Patch Changes

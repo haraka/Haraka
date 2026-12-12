@@ -1,6 +1,6 @@
 {
   "name": "haraka",
-  "version": "4.0.0-alpha.4",
+  "version": "4.0.0-alpha.5",
   "description": "CLI daemon and createServer() library entry",
   "type": "module",
   "license": "MIT",
@@ -160,7 +160,7 @@
     "@haraka/otel": "4.0.0-alpha.3",
     "@haraka/postgres": "4.0.0-alpha.3",
     "@haraka/testing": "4.0.0-alpha.3",
-    "haraka-suite": "4.0.0-alpha.4"
+    "haraka-suite": "4.0.0-alpha.5"
   },
   "files": [
     "dist",
