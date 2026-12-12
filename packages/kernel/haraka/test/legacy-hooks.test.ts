@@ -70,7 +70,7 @@ const item = (over: Partial<QueueItem> = {}): QueueItem =>
 /** A kernel over the server's real hook table with one v3 plugin, and a target of every context kind. */
 function rig(methods: Record<string, Method>, shape: 'modern' | 'rfc2821' = 'modern') {
   const table = createHookTable((txn) => run.sessionOf(txn))
-  const def = legacyPluginDefinition(v3(methods, shape) as never, table as never, binding as PluginBinding)
+  const def = legacyPluginDefinition(v3(methods, shape) as never, table as never, binding as PluginBinding, () => {})
   const run = createTestKernel<HarakaHooks>({
     hooks: table,
     plugins: [{ definition: def as never, binding: { legacy: true } }],
@@ -395,7 +395,7 @@ describe('v3 outbound hooks on the HMailItem (hmail.js semantics)', () => {
 
   it('a v3 hook outside v3.4.2 is not wrapped', () => {
     const { def } = rig({ frobnicate: (next) => next(), tls_cert: (next) => next() })
-    assert.deepEqual(Object.keys(def.hooks ?? {}), [])
+    assert.deepEqual(Object.keys(def.prioritized ?? {}), [])
   })
 })
 
@@ -410,6 +410,7 @@ describe('v3 route hook (haraka/Haraka#3716)', () => {
         { ...v3({ route: m }), name: `r${i}` } as never,
         table as never,
         { ...binding, plugin: `r${i}` } as PluginBinding,
+        () => {},
       ) as never,
       binding: { legacy: true },
     }))

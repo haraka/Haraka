@@ -398,6 +398,8 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       fs.existsSync(path.join(pluginRoot, 'plugins', `${name}${ext}`)),
     )
   let legacyAuth: LegacyAuthPlugin | null = null
+  // a v3 register_hook made before the kernel exists is in its first plans
+  let replan: () => void = () => undefined
   const file = renameV3Plugins(parsePluginsFile(pluginsText), (text) => boot.notice(text), ownPlugin)
   resolveHarakaImports()
   const loaded = await loadPlugins({
@@ -411,7 +413,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     legacy: async (_source, binding) => {
       const plugin = loadLegacyPlugin(binding.plugin, smtpCfg.main.plugin_timeout / 1000)
       if (legacyAuth === null && isLegacyAuth(plugin)) legacyAuth = plugin
-      return legacyPluginDefinition(plugin as never, table, binding) as AnyPluginDefinition
+      return legacyPluginDefinition(plugin as never, table, binding, () => replan()) as AnyPluginDefinition
     },
   })
   const drain = new AbortController()
@@ -429,6 +431,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     signal: drain.signal,
     listeners: listenerConfigs.map((l) => l.name),
   })
+  replan = () => kernel.replan()
   const init = await kernel.lifecycle(
     worker === 0 && process.env.HARAKA_WORKER === undefined ? 'init_master' : 'init_child',
     server,

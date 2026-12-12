@@ -97,34 +97,38 @@ export function makeEntry(
   }
 }
 
-/** The chain for one hook and scope, in config/plugins order: hook handlers and checks, then phase policies. */
+/**
+ * The chain for one hook and scope: hook handlers and checks by priority (v3 register_hook; 0 otherwise), then in
+ * config/plugins order, then phase policies.
+ */
 export function planChain(
   hook: string,
   scope: ResolvedScope,
   plugins: readonly KernelPlugin[],
   needs: Readonly<Record<string, NeedResolver>>,
 ): Plan {
-  const entries: Entry[] = []
+  const ranked: { readonly priority: number; readonly entry: Entry }[] = []
   const policies: Entry[] = []
   let needsScope = false
   for (const plugin of plugins) {
     if (!bindingApplies(plugin.binding, scope)) continue
     const def = plugin.definition
-    let entry: Entry | undefined
+    const before = ranked.length
     if (def.kind === 'plugin') {
       const fn = (def.hooks as Record<string, AnyHandler | undefined> | undefined)?.[hook]
-      if (fn !== undefined) entry = makeEntry(plugin, 'hook', fn, needs)
+      if (fn !== undefined) ranked.push({ priority: 0, entry: makeEntry(plugin, 'hook', fn, needs) })
+      for (const { priority, run } of def.prioritized?.[hook] ?? [])
+        ranked.push({ priority, entry: makeEntry(plugin, 'hook', run, needs) })
     } else if (def.kind === 'check') {
-      if (def.phase === hook) entry = makeEntry(plugin, 'check', def.run, needs)
+      if (def.phase === hook) ranked.push({ priority: 0, entry: makeEntry(plugin, 'check', def.run, needs) })
     } else if (def.phases.includes(hook)) {
       policies.push(makeEntry(plugin, 'policy', def.decide, needs))
-      continue
     }
-    if (entry === undefined) continue
-    entries.push(entry)
-    if (plugin.binding.legacy || def.setup !== undefined) needsScope = true
+    if (ranked.length > before && (plugin.binding.legacy || def.setup !== undefined)) needsScope = true
   }
-  if (entries.length === 0 && policies.length === 0) return EMPTY_PLAN
+  if (ranked.length === 0 && policies.length === 0) return EMPTY_PLAN
+  // Array#sort is stable: equal priorities keep config/plugins order, as v3's registration order did
+  const entries = ranked.sort((a, b) => a.priority - b.priority).map((r) => r.entry)
   return { entries, policies, hasChecks: entries.some((e) => e.kind === 'check'), needsScope }
 }
 

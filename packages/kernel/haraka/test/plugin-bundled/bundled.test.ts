@@ -222,6 +222,29 @@ describe('v3 plugins whose job is built in', () => {
   })
 })
 
+describe('v3 plugins that talk to a downstream SMTP host', () => {
+  const names = ['auth/auth_proxy', 'auth/auth_bridge', 'queue/smtp_forward', 'queue/smtp_proxy']
+
+  it('boot as the native ports from an unchanged config/plugins', async () => {
+    for (const name of names) await (await serve([name])).stop()
+  })
+
+  it('no other spelling of a name loads a v3 copy', async () => {
+    // v3.4.2's files need its tls_socket, which v4 does not ship; a misspelt name found them in haraka/plugins
+    for (const name of names) {
+      const [dir, base] = name.split('/')
+      for (const spelling of [`${dir}/./${base}`, `./${name}`, `${dir}//${base}`]) {
+        fs.writeFileSync(path.join(cfg(), 'plugins'), `${spelling}\n`)
+        await assert.rejects(
+          createServer({ config: { dir: cfg(), watch: false }, log: { sinks: [recordSink()] } }),
+          (e: { code?: string }) => e.code === 'PLUGIN_NOT_FOUND',
+          spelling,
+        )
+      }
+    }
+  })
+})
+
 describe('valueFile', () => {
   it('reads a v3 single-value file as a number, with a default when absent', () => {
     const v = valueFile(70)['~standard'].validate

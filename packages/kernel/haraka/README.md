@@ -441,7 +441,7 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   and an assignable `config`, message-stream `add_line_end(cb)`/`get_data(cb)`, utils `FsyncWriteStream.close(cb)`.
 - Search order for a `config/plugins` name (v3's): `plugins/<name>.js`, the package `haraka-plugin-<name>`, a package
   directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3.4.2's
-  bundled plugins, unmodified, without `auth/auth_vpopmaild`: plugins/README.md), then the package
+  bundled plugins, unmodified, less those plugins/README.md lists as removed), then the package
   `haraka-plugin-<name>` from this package's own `node_modules`: its `optionalDependencies` are the npm plugins
   Haraka 3.5.4 installed with itself, less `spf`, `dkim` and `rspamd`, which are built in. Packages, and the bases
   `inherits()` names, resolve as Node does from the install root (its `node_modules`, those above it, `NODE_PATH`). A
@@ -449,6 +449,9 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   file or package directory wins over both, but not a copy of this package's own plugins that npm hoisted into an
   install depending on haraka (`haraka-plugin-spf`, a dependency of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a plugin of v3's Plugin
   Registry the error gives the `npm install` that provides it.
+- Hook order (v3's): by `register_hook` priority (-100 first; native hooks and checks at 0), then `config/plugins`
+  order, then registration order. A `register_hook` after `register()` returns (a callback, an async `register()`)
+  joins its chain for the next session phase.
 - Renamed v3 names (`renameV3Plugins`): old `config/plugins` entries load under their current plugin (`dnsbl` →
   `dns-list`, `rcpt_to.access` → `access`, ...); `dkim_sign` keeps its name as a native v4 plugin.
 - v3 logger with `[conn_id]`/`[txn_id]` from the current scope (`[boot]` outside a session), in text, JSON and logfmt.

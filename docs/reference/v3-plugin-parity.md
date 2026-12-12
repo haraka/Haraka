@@ -6,7 +6,7 @@ What a v3.4.2 operator gets in v4, feature by feature. Each row says one of:
 - **native**: v4 has its own implementation (named), under the v3 name where config/plugins lists one.
 - **missing**: not in v4 yet.
 
-v4 ships the v3.4.2 bundled plugins unmodified (`packages/kernel/haraka/plugins`), so an unchanged config/plugins finds them.
+v4 ships the v3.4.2 bundled plugins unmodified (`packages/kernel/haraka/plugins`, less those its README lists as removed), so an unchanged config/plugins finds them.
 Native ports under the same names take precedence over the shipped files; a file in the install's own `plugins/` takes
 precedence over both. Upgrade notes: [the guide](../../packages/kernel/haraka/v3-to-v4.md).
 

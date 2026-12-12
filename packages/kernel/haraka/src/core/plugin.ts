@@ -54,6 +54,16 @@ interface PluginCommon<C> {
 export interface PluginDefinition<H, C = unknown> extends PluginCommon<C> {
   readonly kind: 'plugin'
   readonly hooks?: PluginHooks<H, C>
+  /**
+   * Handlers at a v3 `register_hook` priority, by hook. A chain runs by priority (-100 first; `hooks` handlers and
+   * checks are 0), then config/plugins position, then the order listed here. Read again after `Kernel.replan()`.
+   */
+  readonly prioritized?: Readonly<Record<string, readonly PrioritizedHandler[]>>
+}
+
+export interface PrioritizedHandler {
+  readonly priority: number
+  readonly run: (...args: never[]) => unknown
 }
 
 /**

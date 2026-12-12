@@ -1,18 +1,20 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 plugin objects are untyped
-import type { Action, Decision, PluginDefinition, PluginBinding, Session, Transaction } from '#core'
+import type { Action, Decision, PluginBinding, PluginDefinition, PrioritizedHandler, Session, Transaction } from '#core'
 import { PluginError } from '#core'
 import {
   type AddressShape,
   HookRunner,
   hmailFor,
+  hookPriority,
   type LegacyHookTarget,
   type LegacyResult,
   legacyDecision,
   Plugin,
+  watchHooks,
 } from '#v3'
 import type { DeliveryAttempt } from '#queue'
 import * as constants from '@haraka/constants'
-import { type V3Target, v3Hooks } from './hooks.ts'
+import { type V3Signature, type V3Target, v3Hooks } from './hooks.ts'
 
 const { cont, ok } = constants
 
@@ -77,26 +79,26 @@ const receipt = (conn: Record<string, any>, msg: unknown) => ({
 })
 
 /**
- * A v3 plugin as one kernel definition (00 §5.1), so legacy and native plugins interleave in config/plugins order.
- * Each hook runs the plugin's methods through the faithful v3 runner on the compat object v3 passed (`v3Hooks`). The verdict
- * is kept beside the decision so the SMTP session answers with the v3 reply table, oddities included. A crash under
- * on_error=tempfail is rethrown as a PluginError so the kernel answers it like a native crash.
+ * A v3 plugin as one kernel definition (00 §5.1). Its hooks run at their register_hook priority, so legacy and native
+ * plugins interleave as in v3: by priority, then config/plugins order. Each hook runs the plugin's methods of one
+ * priority through the faithful v3 runner on the compat object v3 passed (`v3Hooks`). The verdict is kept beside the
+ * decision so the SMTP session answers with the v3 reply table, oddities included. A crash under on_error=tempfail is
+ * rethrown as a PluginError so the kernel answers it like a native crash. A register_hook after load (from a callback
+ * or an async register(), v3 #3734) joins its chain and calls `replan`.
  */
 export function legacyPluginDefinition(
   plugin: LegacyPlugin,
   table: Readonly<Record<string, LegacyHookInfo>>,
   binding: PluginBinding,
+  replan: () => void,
 ): PluginDefinition<Record<string, never>> {
   const onError = () => binding.on_error ?? 'tempfail'
   if (binding.timeout_ms !== undefined) plugin.timeout = binding.timeout_ms / 1000
-  const runner = new HookRunner({ onError })
   const signatures = v3Hooks(legacyVerdicts)
-  const hooks: Record<string, (ctx: Ctx, ...args: unknown[]) => unknown> = {}
-  for (const [hook, methods] of Object.entries(plugin.hooks)) {
-    const info = table[hook]
-    const sig = signatures[hook]
-    if (info === undefined || sig === undefined) continue
-    for (const method of methods) runner.register(hook, plugin as never, method)
+  const runners = new Map<number, HookRunner>()
+  const prioritized: Record<string, PrioritizedHandler[]> = {}
+
+  const handler = (hook: string, info: LegacyHookInfo, sig: V3Signature, runner: HookRunner) => {
     const allowed = new Set(info.decisions ?? [])
     // v3 `capabilities` edits connection.capabilities in place; `route` answers with its changes
     const editsCapabilities = info.kind === 'transform' && sig.answer === undefined
@@ -119,7 +121,7 @@ export function legacyPluginDefinition(
       legacyVerdicts.set(decision, r)
       return decision
     }
-    hooks[hook] = (ctx, ...args) => {
+    return (ctx: Ctx, ...args: unknown[]) => {
       const on = targetOf(sig.on, ctx, plugin.address_shape)
       if (on === undefined) throw new Error(`${plugin.name}: no v3 ${sig.on} for ${hook} in this context`)
       if (sig.done?.(args)) return undefined
@@ -130,10 +132,34 @@ export function legacyPluginDefinition(
       return r instanceof Promise ? r.then((x) => settle(x, on, args)) : settle(r, on, args)
     }
   }
+
+  /** False for a hook outside v3.4.2's (not wrapped). */
+  const add = (hook: string, method: string): boolean => {
+    const info = table[hook]
+    const sig = signatures[hook]
+    if (info === undefined || sig === undefined) return false
+    const priority = hookPriority(plugin, hook, method)
+    let runner = runners.get(priority)
+    if (runner === undefined) {
+      runner = new HookRunner({ onError })
+      runners.set(priority, runner)
+    }
+    if (runner.chain(hook).length === 0) {
+      prioritized[hook] ??= []
+      prioritized[hook].push({ priority, run: handler(hook, info, sig, runner) })
+    }
+    runner.register(hook, plugin as never, method)
+    return true
+  }
+  for (const [hook, methods] of Object.entries(plugin.hooks)) for (const method of methods) add(hook, method)
+  watchHooks(plugin, (hook, method) => {
+    if (add(hook, method)) replan()
+  })
+
   return {
     kind: 'plugin',
     name: plugin.name,
-    hooks: hooks as never,
+    prioritized,
     // v3's timeout (0: none) is the kernel deadline of this plugin's hooks too, not only of each method call
     ...(plugin.timeout > 0 ? { timeout_ms: plugin.timeout * 1000 } : {}),
     ...(typeof plugin.shutdown === 'function'

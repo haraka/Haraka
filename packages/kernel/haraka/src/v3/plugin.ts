@@ -11,7 +11,7 @@ import { projectConfig } from './connection.ts'
 import { logger, pluginConsole } from './logger.ts'
 import * as domains from './domains.ts'
 import * as outbound from './outbound.ts'
-import { HookRunner } from './runner.ts'
+import { HookRunner, v3Priority } from './runner.ts'
 import { v3Module } from './v3-modules.ts'
 
 const constantNames: Record<string, unknown> = {}
@@ -109,6 +109,30 @@ export const registry = {
 logger.add_log_methods(registry, 'plugins')
 let order = 0
 
+/** Each plugin's register_hook priorities (`hook method`) and the watcher of its later register_hook calls. */
+const hookState = new WeakMap<
+  object,
+  { readonly priorities: Map<string, number>; watch?: (hook: string, method: string) => void }
+>()
+
+function hooksOf(plugin: object) {
+  let state = hookState.get(plugin)
+  if (state === undefined) {
+    state = { priorities: new Map() }
+    hookState.set(plugin, state)
+  }
+  return state
+}
+
+/** The priority a plugin registered `method` for `hook` with; v3's default 0 when it gave none. */
+export const hookPriority = (plugin: object, hook: string, method: string): number =>
+  hookState.get(plugin)?.priorities.get(`${hook} ${method}`) ?? 0
+
+/** Calls `watch` on each register_hook the plugin makes from now on. */
+export function watchHooks(plugin: object, watch: (hook: string, method: string) => void): void {
+  hooksOf(plugin).watch = watch
+}
+
 export class Plugin {
   [k: string]: any
   name: string
@@ -197,11 +221,9 @@ export class Plugin {
   }
 
   register_hook(hook_name: string, method_name: string, priority?: unknown) {
-    // biome-ignore lint/correctness/useParseIntRadix: v3 parses without a radix, so `0x10` is 16
-    let prio = parseInt(priority as string)
-    if (!prio) prio = 0
-    if (prio > 100) prio = 100
-    if (prio < -100) prio = -100
+    const prio = v3Priority(priority)
+    const state = hooksOf(this)
+    state.priorities.set(`${hook_name} ${method_name}`, prio)
     registry.registered_hooks[hook_name] ??= []
     registry.registered_hooks[hook_name].push({
       plugin: this.name,
@@ -214,6 +236,7 @@ export class Plugin {
     this.hooks[hook_name].push(method_name)
     registry.runner.register(hook_name, this, method_name, prio)
     this.loginfo(`registered hook ${hook_name} to ${this.name}.${method_name} priority ${prio}`)
+    state.watch?.(hook_name, method_name)
   }
 
   inherits(parent_name: string) {

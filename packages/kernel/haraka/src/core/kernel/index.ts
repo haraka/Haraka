@@ -137,7 +137,7 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
   readonly #hooks: Readonly<Record<string, HookInfo<unknown>>>
   readonly #plugins: readonly KernelPlugin[]
   readonly #needs: Readonly<Record<string, NeedResolver>>
-  readonly #byScope = new WeakMap<ResolvedScope, ScopePlans>()
+  #byScope = new WeakMap<ResolvedScope, ScopePlans>()
   readonly #byKey = new Map<string, ScopePlans>()
   readonly #findings = new WeakMap<object, FindingsStore>()
   readonly #live = new Map<object, Set<Phase>>()
@@ -189,6 +189,12 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
       entry.plans.set(hook, plan)
     }
     return plan
+  }
+
+  /** Drops every chain; each is planned again from the definitions when next run (a v3 plugin's late register_hook). */
+  replan(): void {
+    this.#byScope = new WeakMap()
+    this.#byKey.clear()
   }
 
   #findingsFor(view: ContextView): FindingsStore {

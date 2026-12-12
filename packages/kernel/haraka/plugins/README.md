@@ -6,4 +6,6 @@ install's own `plugins/` and `node_modules/`, as v3 searched its core plugins di
 
 Removed: `auth/auth_vpopmaild.js` (it wrote SMTP AUTH credentials into the vpopmaild line protocol unchecked; a
 misspelt `config/plugins` name such as `auth/./auth_vpopmaild` loaded it instead of the native port); `tls.js` (the native `tls` notice takes its name, and it needs v3's `tls_socket`,
-which v4 does not ship). Parity status of each: docs/reference/v3-plugin-parity.md.
+which v4 does not ship); `auth/auth_proxy.js`, `auth/auth_bridge.js` (it inherits auth_proxy), `queue/smtp_forward.js`
+and `queue/smtp_proxy.js` (they need `tls_socket` too; a misspelt name such as `auth/./auth_proxy` loaded them instead
+of the native port and failed the boot). Parity status of each: docs/reference/v3-plugin-parity.md.
