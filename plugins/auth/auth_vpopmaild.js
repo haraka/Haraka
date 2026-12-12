@@ -75,7 +75,7 @@ export function check_plain_passwd(connection, user, passwd, cb) {
         }
     })
 
-    socket.on('end', () => {
+    socket.once('close', () => {
         connection.loginfo(this, `AUTH user="${user}" success=${auth_success}`)
         cb(auth_success)
     })
@@ -109,7 +109,7 @@ export function get_vpopmaild_socket(user) {
 
     socket.on('timeout', () => {
         this.logerror('vpopmaild connection timed out')
-        socket.end()
+        socket.destroy()
     })
     socket.on('error', (err) => {
         this.logerror(`vpopmaild connection failed: ${err}`)
@@ -182,7 +182,7 @@ export function get_plain_passwd(user, connection, cb) {
             }
         }
     })
-    socket.on('end', () => {
+    socket.once('close', () => {
         cb(plain_pass ? plain_pass.toString() : plain_pass)
     })
 }
