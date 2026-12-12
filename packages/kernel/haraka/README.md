@@ -446,9 +446,10 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   Haraka 3.5.4 installed with itself, less `spf`, `dkim` and `rspamd`, which are built in. Packages, and the bases
   `inherits()` names, resolve as Node does from the install root (its `node_modules`, those above it, `NODE_PATH`). A
   native plugin of the same name in `haraka/plugin-bundled` or the server's built-ins takes precedence; an install's own
-  file or package directory wins over both, but not a copy of this package's own plugins that npm hoisted into an
-  install depending on haraka (`haraka-plugin-spf`, a dependency of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a plugin of v3's Plugin
-  Registry the error gives the `npm install` that provides it.
+  file, package directory or npm package wins over both. The exception is a copy of this package's own plugins that npm
+  hoisted beside it and the install's own `package.json` does not depend on: one of its `optionalDependencies`, or a
+  dependency of one (`haraka-plugin-spf`, of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a plugin
+  of v3's Plugin Registry the error gives the `npm install` that provides it.
 - Hook order (v3's): by `register_hook` priority (-100 first; native hooks and checks at 0), then `config/plugins`
   order, then registration order. A `register_hook` after `register()` returns (a callback, an async `register()`)
   joins its chain for the next session phase.

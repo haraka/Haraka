@@ -21,6 +21,67 @@ export const isDefinition = (v: unknown): v is AnyPluginDefinition =>
 /** v4 source has an ESM default export; a v3 plain file assigns to `exports`. */
 const NATIVE_SOURCE = /^\s*export\s+default\b/m
 
+type Manifest = {
+  readonly dependencies?: Readonly<Record<string, string>>
+  readonly devDependencies?: Readonly<Record<string, string>>
+  readonly optionalDependencies?: Readonly<Record<string, string>>
+}
+
+const readManifest = (file: string): Manifest => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+/** The packages a manifest has npm install for it. */
+const dependsOn = (manifest: Manifest): string[] => [
+  ...Object.keys(manifest.dependencies ?? {}),
+  ...Object.keys(manifest.devDependencies ?? {}),
+  ...Object.keys(manifest.optionalDependencies ?? {}),
+]
+
+/** The package `pkg`'s package.json as the package at `dir` resolves it; undefined when it does not. */
+const packageJsonFrom = (dir: string, pkg: string): string | undefined => {
+  try {
+    return createRequire(path.join(dir, 'package.json')).resolve(`${pkg}/package.json`)
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The npm plugins the package at `dir` depends on, and those each of them depends on (haraka-plugin-spf through
+ * haraka-plugin-bounce): the plugins npm brings into an install with it.
+ */
+function pluginsOf(dir: string): ReadonlySet<string> {
+  const names = new Set<string>()
+  const pending = [dir]
+  for (const at of pending) {
+    const req = createRequire(path.join(at, 'package.json'))
+    for (const name of dependsOn(readManifest(path.join(at, 'package.json')))) {
+      if (!name.startsWith('haraka-plugin-') || names.has(name)) continue
+      names.add(name)
+      try {
+        pending.push(path.dirname(req.resolve(`${name}/package.json`)))
+      } catch {
+        // not installed
+      }
+    }
+  }
+  return names
+}
+
+/**
+ * Whether `pkg` is a copy of one of haraka's own plugins that npm hoisted into the install at `root`: the same file
+ * resolves from the root and from haraka's directory, haraka's package.json depends on it (directly or through one of
+ * its plugins) and the install's own package.json does not. The install did not choose such a copy
+ * (`haraka-plugin-spf`, a dependency of `haraka-plugin-bounce`, beside haraka in one `node_modules`), so a built-in of
+ * its name wins over it; one the install's own package.json depends on is the install's.
+ */
+function hoistedPlugin(pkg: string, root: string, harakaDir: string): boolean {
+  const fromHaraka = packageJsonFrom(harakaDir, pkg)
+  if (fromHaraka === undefined || fromHaraka !== packageJsonFrom(root, pkg)) return false
+  const manifest = path.join(root, 'package.json')
+  if (fs.existsSync(manifest) && dependsOn(readManifest(manifest)).includes(pkg)) return false
+  return pluginsOf(harakaDir).has(pkg)
+}
+
 async function definitionOf(file: string): Promise<AnyPluginDefinition | undefined> {
   const mod = (await import(pathToFileURL(file).href)) as { default?: unknown }
   return isDefinition(mod.default) ? mod.default : undefined
@@ -37,7 +98,8 @@ export interface ResolveOptions {
   readonly fallbackDirs?: readonly string[]
   /**
    * Searched after `fallbackDirs` for the package `haraka-plugin-<name>`, from this directory's node_modules up: the
-   * plugins haraka installs as optional dependencies, as v3 found the ones it installed.
+   * plugins haraka installs as optional dependencies, as v3 found the ones it installed. The directory is haraka's own:
+   * its `package.json` names its plugins, of which a built-in wins over a copy npm hoisted into the install.
    */
   readonly fallbackPackages?: string
   /** The error message for a name nothing above provides, given the default `not found` one; undefined keeps it. */
@@ -82,25 +144,13 @@ export async function resolvePlugin(binding: PluginBinding, options: ResolveOpti
     return { kind: 'legacy', form: 'package', path: path.dirname(from.resolve(`${pkg}/package.json`)) }
   }
   const builtin = options.builtins?.find((d) => d.name === name)
-  const fallbackReq =
-    options.fallbackPackages === undefined
-      ? undefined
-      : createRequire(path.join(options.fallbackPackages, 'package.json'))
-  // an install with haraka as a dependency has haraka's own plugin packages hoisted beside its own: not the install's
-  const hoisted = (pkg: string) => {
-    const at = (r: NodeJS.Require | undefined) => {
-      try {
-        return r?.resolve(`${pkg}/package.json`)
-      } catch {
-        return undefined
-      }
-    }
-    return fallbackReq !== undefined && at(fallbackReq) !== undefined && at(fallbackReq) === at(req)
-  }
+  const harakaDir = options.fallbackPackages
+  const fallbackReq = harakaDir === undefined ? undefined : createRequire(path.join(harakaDir, 'package.json'))
   // v3's order (plugins.js _get_plugin_path): the npm package, a package directory in plugins/, then the bare name.
-  // An installed haraka-plugin-dkim keeps signing as in v3 instead of v4's verify-only `dkim`.
+  // An installed haraka-plugin-dkim keeps signing as in v3 instead of v4's verify-only `dkim`, unless it is only a
+  // hoisted copy of haraka's own.
   for (const pkg of [`haraka-plugin-${name}`, `./plugins/${name}`]) {
-    if (builtin !== undefined && hoisted(pkg)) continue
+    if (builtin !== undefined && harakaDir !== undefined && hoistedPlugin(pkg, options.root, harakaDir)) continue
     const source = await fromPackage(pkg)
     if (source !== undefined) return source
   }
