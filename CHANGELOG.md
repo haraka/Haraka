@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- dep(dev): @haraka/test-fixtures 3 #3740
 - fix: domains.mjs imports @haraka/config #3739
 - test: shipped code imports only its dependencies #3739
 - BREAKING(dep): @haraka/email-message 2 #3738
