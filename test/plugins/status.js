@@ -495,4 +495,64 @@ describe('status', () => {
             assert.equal(result.length, 2)
         })
     })
+
+    describe('cluster IPC', () => {
+        const ipc = (msg) => JSON.parse(JSON.stringify(msg))
+        const saved = {}
+
+        beforeEach(() => {
+            _set_up()
+            Object.assign(saved, {
+                cluster: globalThis.server.cluster,
+                send: process.send,
+                listeners: process.listeners('message'),
+            })
+            const worker = { id: 1, send: (msg) => process.emit('message', ipc(msg)) }
+            globalThis.server.cluster = Object.assign(new EventEmitter(), { workers: { 1: worker } })
+            process.send = (msg) => globalThis.server.cluster.emit('message', worker, ipc(msg))
+            t.plugin.hook_init_master(() => {})
+            t.plugin.hook_init_child(() => {})
+        })
+
+        afterEach(() => {
+            globalThis.server.cluster = saved.cluster
+            process.send = saved.send
+            for (const l of process.listeners('message')) {
+                if (!saved.listeners.includes(l)) process.removeListener('message', l)
+            }
+        })
+
+        it('returns a worker error to the requester', (tc, done) => {
+            t.plugin.call_master('QUEUE DISCARD ../canary.txt', (err, result) => {
+                assert.equal(err?.message, 'invalid queue file')
+                assert.equal(result, undefined)
+                done()
+            })
+        })
+
+        it('returns a worker error that is not an Error', (tc, done) => {
+            t.plugin.command_action = (cmd, cb) => cb('unknown POOL command')
+            t.plugin.call_master('POOL FOO', (err) => {
+                assert.equal(err?.message, 'unknown POOL command')
+                done()
+            })
+        })
+
+        for (const [desc, outcomes, want] of [
+            ['keeps the results of the workers that answer', ['fail', 'r2'], [null, ['r2']]],
+            ['fails when every worker fails', ['fail', 'fail'], ['worker 1 failed', undefined]],
+        ]) {
+            it(desc, (tc, done) => {
+                globalThis.server.cluster.workers = Object.fromEntries(outcomes.map((o, i) => [i + 1, { id: i + 1 }]))
+                t.plugin.call_worker = (w) =>
+                    outcomes[w.id - 1] === 'fail'
+                        ? Promise.reject(new Error(`worker ${w.id} failed`))
+                        : Promise.resolve(outcomes[w.id - 1])
+                t.plugin.call_workers('QUEUE PUSH f1', (err, results) => {
+                    assert.deepEqual([err?.message ?? null, results], want)
+                    done()
+                })
+            })
+        }
+    })
 })
