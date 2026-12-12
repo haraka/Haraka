@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { waitFor } from '@haraka/testing'
+import { closedPort, waitFor } from '@haraka/testing'
 import { readSamples, rssAt, usageBetween, type Sample } from '../../bench/lib/perfstats.ts'
 import { startServer, waitForBanner } from '../../bench/lib/server.ts'
 import { IMAP_PERF_PORT, MAILBOX_PORT } from '../../bench/lib/ports.ts'
@@ -17,7 +17,9 @@ import { Sink, tmpDir, writeTree } from '../support/tmp.ts'
 const fakeServer = path.join(import.meta.dirname, '..', 'support', 'fake-smtp.ts')
 /** Released by the kernel just now: a fixed port can be some other connection's ephemeral port on Linux. */
 let ports: number[] = []
+let dead = 0
 beforeEach(async () => {
+  dead = await closedPort()
   const servers = Array.from({ length: 6 }, () => net.createServer())
   await Promise.all(servers.map((s) => new Promise<void>((r) => s.listen(0, '127.0.0.1', r))))
   ports = servers.map((s) => (s.address() as net.AddressInfo).port)
@@ -27,7 +29,7 @@ const fakeTarget = (name = 'fake'): Target => ({
   name,
   prepare: (plugins, statsDir) => {
     if (plugins === 'missing') return { unavailable: 'no such plugin set' }
-    const port = ports.shift() as number
+    const port = plugins === 'dead' ? dead : (ports.shift() as number)
     const args = plugins === 'dead' ? ['-e', ''] : [fakeServer, String(port)]
     return { port, command: { command: process.execPath, args, env: { PERFSTATS_DIR: statsDir } } }
   },

@@ -10,7 +10,7 @@ import { crashCases, main, runCrashCases, writeCrashInstance } from '../../../..
 import { createServer } from '../src/create-server.ts'
 import type { Server } from '../src/server.ts'
 import { Client, recordSink } from './support.ts'
-import { closedPort } from '@haraka/testing'
+import { unusedPort } from '../../../../conformance/auth/ports.ts'
 
 const work = path.join(import.meta.dirname, '..', '..', '..', '..', '.work')
 
@@ -50,7 +50,7 @@ describe('crash injection never takes the process down (00 §8 phase 1 exit chec
     const dir = path.join(work, `crash-cli-${process.pid}`)
     try {
       const code = await main(
-        ['--dir', dir, '--port', String(await closedPort()), '--http', String(await closedPort())],
+        ['--dir', dir, '--port', String(await unusedPort()), '--http', String(await unusedPort())],
         (s) => void lines.push(s),
       )
       assert.equal(code, 0, lines.join(''))

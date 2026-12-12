@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import { closedPort } from '@haraka/testing'
 import { sectionRange } from '../../packages/storage/message-index/src/index.ts'
 import {
   compareMessage,
@@ -287,10 +288,7 @@ describe('index diff: runner', () => {
   })
 
   it('gives up when the reference never greets', async () => {
-    const closed = net.createServer().listen(0)
-    await new Promise((r) => closed.once('listening', r))
-    const port = (closed.address() as net.AddressInfo).port
-    closed.close()
+    const port = await closedPort()
     await assert.rejects(startDovecot(port, port, fakeDocker, 200), /no greeting/)
   })
 

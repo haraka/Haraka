@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createServer, type Server } from 'haraka'
-import { bounded, waitFor } from '@haraka/testing'
+import { bounded, closedPort, waitFor } from '@haraka/testing'
 import { type Sink, startSink, testCerts } from '../../../../../conformance/outbound/sink.ts'
 import { Client, recordSink } from '../support.ts'
 
@@ -132,11 +132,7 @@ describe('queue/smtp_proxy', () => {
   })
 
   it('answers 451 when the downstream host is unreachable, and refuses a downstream DATA', async () => {
-    const closed = net.createServer()
-    await new Promise<void>((r) => closed.listen(0, '127.0.0.1', r))
-    const deadPort = (closed.address() as net.AddressInfo).port
-    await new Promise<void>((r) => closed.close(() => r()))
-    const s = await serve(`host=127.0.0.1\nport=${deadPort}\n`)
+    const s = await serve(`host=127.0.0.1\nport=${await closedPort()}\n`)
     try {
       const c = await Client.connect(s.port)
       await c.read()

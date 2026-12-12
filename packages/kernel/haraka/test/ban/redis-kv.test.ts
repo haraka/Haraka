@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import net from 'node:net'
 import { after, before, describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { waitFor } from '@haraka/testing'
+import { closedPort, waitFor } from '@haraka/testing'
 import { unusedPort } from '../../../../../conformance/auth/ports.ts'
 import { docker, runDetached } from '../../../../../conformance/lib/docker.ts'
 import { redisEndpoint } from '#redis'
@@ -202,7 +202,7 @@ describe('redis kv against Valkey', () => {
 
 describe('redis kv against other servers', () => {
   test('nothing listening: KV_UNAVAILABLE, retries back off, close stops them', async () => {
-    const dead = await unusedPort()
+    const dead = await closedPort()
     const { kv, capture } = connect({ port: dead, password: undefined })
     await assert.rejects(kv.get('a'), { code: 'KV_UNAVAILABLE', temporary: true })
     await assert.rejects(kv.get('a'), { code: 'KV_UNAVAILABLE', message: /unreachable/ })
