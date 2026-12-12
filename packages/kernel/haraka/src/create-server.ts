@@ -163,6 +163,8 @@ async function rawText(loader: ConfigLoader, file: string): Promise<string> {
 
 const digest = (s: string) => createHash('sha256').update(s).digest()
 const sameSecret = (given: string, expected: string) => timingSafeEqual(digest(given), digest(expected))
+/** Decisions and changes `explain_keep` allows per kept transaction on average; a message to a few recipients has a dozen. */
+const EXPLAIN_ENTRIES_PER_TRANSACTION = 50
 
 /** The SQLite and Postgres queues do not read the file queue: mail still in it waits until the file queue runs again. */
 async function warnLeftInFileQueue(store: string, dir: string, log: Logger): Promise<void> {
@@ -508,10 +510,19 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const srs = typeof srsSecret === 'string' && srsSecret !== '' ? { secret: srsSecret, domain: me.toLowerCase() } : null
 
   // --- explain
-  const explained = new Map<string, ExplainRecord>()
+  // a transaction keeps an entry per recipient: counting transactions alone lets a RCPT flood hold gigabytes
+  const explained = new Map<string, { record: ExplainRecord; entries: number }>()
+  let explainedEntries = 0
   const recordExplain = (id: string, record: ExplainRecord) => {
-    explained.set(id, record)
-    if (explained.size > smtpCfg.main.explain_keep) explained.delete(explained.keys().next().value as string)
+    const entries = record.decisions.length + record.changes.length
+    explained.set(id, { record, entries })
+    explainedEntries += entries
+    const keep = smtpCfg.main.explain_keep
+    while (explained.size > keep || explainedEntries > keep * EXPLAIN_ENTRIES_PER_TRANSACTION) {
+      const [oldest, kept] = explained.entries().next().value as [string, { entries: number }]
+      explained.delete(oldest)
+      explainedEntries -= kept.entries
+    }
   }
 
   // --- service composition (config/services order)
@@ -817,7 +828,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
 
   async function explain(id: TransactionId | QueueId): Promise<Explanation | null> {
     let txnId: string = id
-    const record =
+    const record = (
       explained.get(txnId) ??
       (await (async () => {
         const item = await registry.find(queueStoreRef)?.get(id as QueueId)
@@ -827,6 +838,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
         }
         return undefined
       })())
+    )?.record
     if (record === undefined) return null
     return { id, decisions: record.decisions, changes: record.changes }
   }

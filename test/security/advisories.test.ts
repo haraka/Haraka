@@ -515,6 +515,10 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
   type Tally = {
     hooks: number
     txn?: { uuid: string; rcpt_to: unknown[]; results: { get_all(): object }; notes: object }
+    ids?: Set<string>
+    /** The session's notes and results, by size, at the first and the latest RCPT. */
+    firstSession?: number[]
+    session?: number[]
   }
   const tallied = () => (globalThis as { ghsaTally?: Tally }).ghsaTally as Tally
   // first in config/plugins: it sees every RCPT that reaches the plugins
@@ -522,6 +526,9 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
   const t = (globalThis.ghsaTally ??= { hooks: 0 })
   t.hooks++
   t.txn = connection.transaction
+  ;(t.ids ??= new Set()).add(t.txn.uuid)
+  t.session = [Object.keys(connection.notes).length, JSON.stringify(connection.results.get_all()).length]
+  t.firstSession ??= t.session
   next()
 }
 `
@@ -597,7 +604,7 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
     }
   })
 
-  /** Pipelines `lines` and counts the replies by their first line; the client keeps no reply text. */
+  /** Pipelines `lines` and counts the replies by code and enhanced code; the client keeps no reply text. */
   async function pipeline(port: number, lines: string[]): Promise<Map<string, number>> {
     const socket = net.connect(port, '127.0.0.1')
     const counts = new Map<string, number>()
@@ -610,7 +617,7 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
         rest = parts.pop() as string
         for (const line of parts) {
           if (line[3] !== ' ') continue
-          const key = line.replace(/^(\d{3} \d\.\d\.\d+ [A-Za-z ]+?)(?: <.*)?$/, '$1')
+          const key = line.slice(0, 9)
           counts.set(key, (counts.get(key) ?? 0) + 1)
           // the banner, then one reply per line
           if (++seen === lines.length + 1) resolve()
@@ -639,7 +646,7 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
     const flood = Array.from({ length: 200_000 }, (_, i) => `RCPT TO:<${kinds[i % kinds.length]}>`)
     try {
       const replies = await pipeline(port, ['EHLO client.test', 'MAIL FROM:<x@attacker.test>', ...flood, 'RSET'])
-      assert.equal(replies.get('452 4.5.3 Too many recipients'), flood.length - 1000)
+      assert.equal(replies.get('452 4.5.3'), flood.length - 1000)
       const t = tallied()
       assert.equal(t.hooks, 1000)
       const txn = t.txn as NonNullable<Tally['txn']>
@@ -648,6 +655,34 @@ describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep'
       assert.ok(kept.results <= 1000, JSON.stringify(kept))
       const explained = await server.explain(txn.uuid as never)
       assert.ok(explained !== null && explained.decisions.length <= 1000, String(explained?.decisions.length))
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('GHSA-g6rh-5h46-hgg6: a flood of transactions leaves explain and the session no bigger', async () => {
+    const { server, port } = await serve(
+      { ...plugins, 'smtp.ini': '[main]\nnodes=0\nexplain_keep=20\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n' },
+      own,
+    )
+    ;(globalThis as { ghsaTally?: Tally }).ghsaTally = { hooks: 0 }
+    const txn = ['MAIL FROM:<x@attacker.test>', ...Array.from({ length: 100 }, (_, i) => `RCPT TO:<u${i}@example.com>`)]
+    const lines = ['EHLO client.test', ...Array.from({ length: 60 }, () => [...txn, 'RSET']).flat()]
+    try {
+      const replies = await pipeline(port, lines)
+      assert.equal(replies.get('250 2.1.5'), 60 * 100)
+      const t = tallied()
+      const ids = [...(t.ids as Set<string>)]
+      assert.equal(ids.length, 60)
+      let entries = 0
+      for (const id of ids) {
+        const e = await server.explain(id as never)
+        entries += e === null ? 0 : e.decisions.length + e.changes.length
+      }
+      // each kept transaction holds an entry per recipient: explain_keep bounds the entries too
+      assert.ok(entries > 0 && entries <= 20 * 50, String(entries))
+      assert.notEqual(await server.explain(ids.at(-1) as never), null)
+      assert.deepEqual(t.session, t.firstSession)
     } finally {
       await server.close()
     }

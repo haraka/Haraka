@@ -94,7 +94,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] max_errors` | `int` | `10` | 5xx replies to the client before 421 and a close; 0 no limit. |
 | `[main] early_talker_delay` | `duration` | `0ms` | The greeting waits this long; a client that sends before it is logged as an early talker (`early=Y`). |
 | `[main] idle_timeout` | `duration` | `5m` | A session with no client input for this long is closed (421). |
-| `[main] explain_keep` | `int` | `10000` | Recent transactions `haraka explain` can still show after their session ended. |
+| `[main] explain_keep` | `int` | `10000` | Recent transactions `haraka explain` can still show after their session ended; fewer when they average more than 50 decisions and changes. |
 | `[headers] add_received` | `bool` | `true` | Add a Received header field to each accepted message. |
 | `[headers] clean_auth_results` | `bool` | `true` | Remove Authentication-Results fields that claim this server (its authserv-id) from arriving mail. |
 | `[xclient] hosts` | `list` | empty | CIDRs allowed to send XCLIENT; empty disables it. |

@@ -51,7 +51,10 @@ export const smtpShape = {
     early_talker_delay: 'duration=0ms',
     /** A session with no client input for this long is closed (421). */
     idle_timeout: 'duration=5m',
-    /** Recent transactions `haraka explain` can still show after their session ended (00 §6). */
+    /**
+     * Recent transactions `haraka explain` can still show after their session ended (00 §6); fewer when they average
+     * more than 50 decisions and changes.
+     */
     explain_keep: 'int=10000',
   },
   headers: {
