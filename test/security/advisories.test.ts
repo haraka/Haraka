@@ -10,7 +10,9 @@ import { type LogSink, textSink } from 'haraka/core'
 import { parseStructured } from '../../packages/storage/message-index/src/params.ts'
 import { parseMimeHeader } from '../../packages/protocols/sieve/src/mime.ts'
 import { createServer, type Server } from 'haraka'
-import { Client, recordSink } from '../../packages/kernel/haraka/test/support.ts'
+import { directoryServiceRef } from 'haraka-suite/auth'
+import { Client, recordSink, start } from '../../packages/kernel/haraka/test/support.ts'
+import { memoryDirectory } from '../../packages/kernel/suite/test/deliver/support/directory.ts'
 
 /** Attacks from haraka/Haraka security advisories, run against the real server booted from a v3 config dir. */
 const fixtures = path.join(import.meta.dirname, '..', 'fixtures', 'tls')
@@ -505,6 +507,157 @@ describe('Received field', () => {
       } finally {
         await server.close()
       }
+    }
+  })
+})
+
+describe('GHSA-g6rh-5h46-hgg6: recipients one transaction makes the server keep', () => {
+  type Tally = {
+    hooks: number
+    txn?: { uuid: string; rcpt_to: unknown[]; results: { get_all(): object }; notes: object }
+  }
+  const tallied = () => (globalThis as { ghsaTally?: Tally }).ghsaTally as Tally
+  // first in config/plugins: it sees every RCPT that reaches the plugins
+  const tally = `exports.hook_rcpt = function (next, connection) {
+  const t = (globalThis.ghsaTally ??= { hooks: 0 })
+  t.hooks++
+  t.txn = connection.transaction
+  next()
+}
+`
+  const refuse = `exports.hook_rcpt = function (next, connection, params) {
+  if (params[0].host === 'denied.test') return next(DENY)
+  if (params[0].host === 'deferred.test') return next(DENYSOFT)
+  next()
+}
+`
+  const plugins = { plugins: 'ghsa_tally\nghsa_refuse\nrcpt_to.in_host_list\n' }
+  const own = { 'ghsa_tally.js': tally, 'ghsa_refuse.js': refuse }
+  /** What the transaction holds per recipient: its recipients, every results list entry and its notes. */
+  function retained(txn: NonNullable<Tally['txn']>) {
+    const lists = Object.values(txn.results.get_all()).flatMap((r) => Object.values(r).filter(Array.isArray))
+    return { rcpts: txn.rcpt_to.length, results: lists.flat().length, notes: Object.keys(txn.notes).length }
+  }
+
+  it('GHSA-g6rh-5h46-hgg6: refuses recipients past max_recipients before a plugin sees them, on every listener', async () => {
+    const { server, ports } = await serve(
+      {
+        ...plugins,
+        'smtp.ini':
+          '[main]\nnodes=0\nmax_recipients=3\n[listener:plain]\nhost=127.0.0.1\nport=0\ntls=none\n' +
+          '[listener:starttls]\nhost=127.0.0.1\nport=0\ntls=starttls\n' +
+          '[listener:implicit]\nhost=127.0.0.1\nport=0\ntls=implicit\n',
+      },
+      own,
+    )
+    const [plain, starttls, implicit] = ports as [number, number, number]
+    const opened: [string, () => Promise<Client>][] = [
+      ['plain', async () => Client.connect(plain)],
+      [
+        'starttls',
+        async () => {
+          const c = await Client.connect(starttls)
+          await c.read()
+          await c.send('EHLO client.test')
+          assert.match(await c.send('STARTTLS'), /^220 /)
+          await c.starttls()
+          c.write('NOOP\r\n')
+          return c
+        },
+      ],
+      [
+        'implicit',
+        async () => {
+          const socket = tls.connect({ host: '127.0.0.1', port: implicit, rejectUnauthorized: false })
+          await new Promise((r) => socket.once('secureConnect', r))
+          return new Client(socket)
+        },
+      ],
+    ]
+    try {
+      for (const [name, open] of opened) {
+        ;(globalThis as { ghsaTally?: Tally }).ghsaTally = { hooks: 0 }
+        const c = await open()
+        await c.read()
+        await c.send('EHLO client.test')
+        assert.match(await c.send('MAIL FROM:<x@attacker.test>'), /^250 /)
+        for (const to of ['a', 'b', 'c']) assert.match(await c.send(`RCPT TO:<${to}@example.com>`), /^250 2\.1\.5 /)
+        const t = tallied()
+        const txn = t.txn as NonNullable<Tally['txn']>
+        const before = retained(txn)
+        assert.equal(before.rcpts, 3)
+        for (const to of ['d', 'e'])
+          assert.equal(await c.send(`RCPT TO:<${to}@example.com>`), '452 4.5.3 Too many recipients')
+        assert.equal(t.hooks, 3, name)
+        assert.deepEqual(retained(txn), before, name)
+        c.close()
+      }
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('GHSA-g6rh-5h46-hgg6: LMTP-in refuses recipients past smtp.ini max_recipients', async () => {
+    const s = await start(
+      {
+        services: ['store', 'smtp', 'deliver'],
+        smtp: { main: { max_recipients: 3 } },
+        store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
+        deliver: { 'listener:lmtp': { host: '127.0.0.1', port: 0 } },
+      },
+      {
+        services: [
+          {
+            ref: directoryServiceRef,
+            impl: memoryDirectory({
+              principals: [{ name: 'alice', emails: ['alice@example.com'] }],
+              domains: [{ name: 'example.com' }],
+            }),
+          },
+        ],
+      },
+    )
+    const c = await Client.connect(s.ports.lmtp ?? 0)
+    try {
+      await c.read()
+      await c.send('LHLO client.test')
+      assert.match(await c.send('MAIL FROM:<x@attacker.test>'), /^250 /)
+      const replies: string[] = []
+      for (let i = 0; i < 5; i++) replies.push(await c.send('RCPT TO:<alice@example.com>'))
+      assert.deepEqual(
+        replies.map((r) => r.slice(0, 9)),
+        ['250 2.1.5', '250 2.1.5', '250 2.1.5', '452 4.5.3', '452 4.5.3'],
+      )
+      assert.match(await c.send('DATA'), /^354 /)
+      c.write('Subject: hi\r\n\r\nbody\r\n.\r\n')
+      // one reply per recipient the transaction kept
+      for (let i = 0; i < 3; i++) assert.match(await c.read(), /^250 /)
+      assert.match(await c.send('NOOP'), /^250 2\.0\.0 OK$/)
+    } finally {
+      c.close()
+      await s.stop()
+    }
+  })
+
+  it('GHSA-g6rh-5h46-hgg6: max_recipients=0 takes any number of recipients, as the operator asked', async () => {
+    const { server, port } = await serve(
+      {
+        ...plugins,
+        'smtp.ini': '[main]\nnodes=0\nmax_recipients=0\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
+      },
+      own,
+    )
+    ;(globalThis as { ghsaTally?: Tally }).ghsaTally = { hooks: 0 }
+    const c = await Client.connect(port)
+    try {
+      await c.read()
+      await c.send('EHLO client.test')
+      assert.match(await c.send('MAIL FROM:<x@attacker.test>'), /^250 /)
+      for (let i = 0; i <= 1000; i++) assert.match(await c.send(`RCPT TO:<u${i}@example.com>`), /^250 /)
+      assert.equal(retained(tallied().txn as NonNullable<Tally['txn']>).rcpts, 1001)
+    } finally {
+      c.close()
+      await server.close()
     }
   })
 })

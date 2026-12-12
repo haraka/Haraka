@@ -10,7 +10,7 @@ import { dsnReporterRef } from 'haraka/outbound'
 import { sieveDeliverySeams } from '#sieve'
 import { queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '#store'
-import type { HarakaService, ServiceContext, TcpMount } from 'haraka'
+import { type HarakaService, readSmtpConfig, type ServiceContext, type TcpMount } from 'haraka'
 import { connectionSchema } from 'haraka/extension'
 import { arcForwardSeal } from './signing.ts'
 
@@ -114,7 +114,13 @@ export async function deliverService(ctx: ServiceContext): Promise<HarakaService
       : [
           {
             listener: 'lmtp',
-            handler: createLmtpHandler({ deliver, me: ctx.me, maxInMemory: cfg.max_in_memory, spoolDir }),
+            handler: createLmtpHandler({
+              deliver,
+              me: ctx.me,
+              maxInMemory: cfg.max_in_memory,
+              spoolDir,
+              maxRecipients: (await readSmtpConfig(ctx.config)).main.max_recipients,
+            }),
           },
         ]
   return {
