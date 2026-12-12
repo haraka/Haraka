@@ -10,7 +10,8 @@ engine. Sockets come from `haraka/wire`.
   emits `command`, `data`, `auth-response`, `protocol-error` and `closed` events; takes replies, the banner, LMTP
   per-recipient replies, and `pause-reading`/`resume-reading` (the session's spool is behind: the driver stops
   reading the socket).
-- Extensions: PIPELINING (RFC 2920 group check, early-talker detection), SIZE, 8BITMIME, BINARYMIME, SMTPUTF8,
+- Extensions: PIPELINING (RFC 2920 group check, early-talker detection; DATA pipelined behind RCPTs that all
+  failed gets 554, BDAT 503 with its chunk discarded, both `no-valid-recipients`), SIZE, 8BITMIME, BINARYMIME, SMTPUTF8,
   ENHANCEDSTATUSCODES (codes on every 2xx/4xx/5xx reply but the HELO/EHLO one, with or without EHLO), STARTTLS, AUTH (334 continuations, 12288-octet lines, initial response redacted),
   DSN, CHUNKING/BDAT, REQUIRETLS, LIMITS, DELIVERBY, MT-PRIORITY. Parameters of extensions not offered get 555;
   a MAIL parameter named for an offered keyword without a rule (a v3 plugin's own capability) is accepted.

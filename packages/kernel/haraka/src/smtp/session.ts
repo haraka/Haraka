@@ -393,6 +393,10 @@ export class SessionDriver implements CompatHost {
           this.#log.notice(`refused a line pipelined after end of DATA: ${ev.raw}`)
           return
         }
+        if (ev.error === 'no-valid-recipients') {
+          this.#log.notice(`${ev.raw} with no valid recipients`)
+          return
+        }
         if (ev.error === 'message-too-large' && this.session.transaction) this.session.transaction.tooLarge = true
         if (ev.error === 'early-talker') this.session.state.earlyTalker = true
         this.session.state.errors++

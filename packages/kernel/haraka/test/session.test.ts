@@ -347,3 +347,39 @@ describe('QUIT pipelined after the end of data (GHSA-rp4q-8m6x-c43c, as in v3)',
       slow.release()
     }))
 })
+
+describe('DATA or BDAT pipelined behind RCPTs that all failed (RFC 2920 §3.1, as in v3)', () => {
+  const rejectRcpt = definePlugin({ name: 'reject_rcpt', hooks: { rcpt: () => reject(550, '5.1.1', 'no such user') } })
+
+  const session = async (send: string, refused: RegExp, notice: RegExp) => {
+    const s = await start({ plugins: ['reject_rcpt'] }, { plugins: [rejectRcpt] })
+    try {
+      const c = await Client.connect(s.port)
+      await c.read()
+      await c.send('EHLO c.test')
+      const replies = [c.read(), c.read(), c.read()]
+      c.write(`MAIL FROM:<a@b.test>\r\nRCPT TO:<x@example.com>\r\n${send}`)
+      const [mail, rcpt, data] = await Promise.all(replies)
+      assert.match(mail as string, /^250 /)
+      assert.match(rcpt as string, /^550 5\.1\.1 /)
+      assert.match(data as string, refused)
+      assert.match(await c.send('QUIT'), /^221 /)
+      await c.closed
+    } finally {
+      await s.stop()
+    }
+    assert.ok(s.log.records.some((r) => r.level === 'notice' && notice.test(r.msg)))
+    assert.doesNotMatch(s.log.text(), /protocol error/)
+    assert.match(s.log.text(), /disconnect .* errors=0 /)
+  }
+
+  it('answers DATA 554 with a notice, not an error', () =>
+    session('DATA\r\n', /^554 5\.5\.1 No valid recipients/, /^DATA with no valid recipients$/))
+
+  it('reads and discards a BDAT LAST chunk, answers 503 with a notice, not an error', () =>
+    session(
+      'BDAT 12 LAST\r\nSubject: x\r\n',
+      /^503 5\.5\.1 RCPT required first/,
+      /^BDAT 12 LAST with no valid recipients$/,
+    ))
+})
