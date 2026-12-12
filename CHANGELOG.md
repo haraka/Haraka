@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
-### Unreleased
+### [3.5.5] - 2026-12-12
 
 - fix: accept RCPT TO:<Postmaster> #3704
 - fix: 451 when a rcpt plugin drops the recipient #3704
@@ -2135,3 +2135,4 @@ config files.
 [3.5.4]: https://github.com/haraka/Haraka/releases/tag/v3.5.4
 [4.0.0-alpha.0]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.0
 [4.0.0-alpha.1]: https://github.com/haraka/Haraka/releases/tag/v4.0.0-alpha.1
+[3.5.5]: https://github.com/haraka/Haraka/releases/tag/v3.5.5
