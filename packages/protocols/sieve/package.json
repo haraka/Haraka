@@ -1,6 +1,6 @@
 {
   "name": "@haraka/sieve",
-  "version": "4.0.0-alpha.3",
+  "version": "4.0.0-alpha.4",
   "description": "Sans-IO Sieve parser and interpreter (RFC 5228 and extensions), delivery runner, script storage",
   "type": "module",
   "license": "MIT",
@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@haraka/message-index": "4.0.0-alpha.3",
-    "@haraka/smtp": "4.0.0-alpha.3",
+    "@haraka/smtp": "4.0.0-alpha.4",
     "re2js": "^2.10.0"
   },
   "files": [

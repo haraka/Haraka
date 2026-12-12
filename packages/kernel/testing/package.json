@@ -35,7 +35,7 @@
     "haraka": "^4.0.0-alpha.3"
   },
   "devDependencies": {
-    "@haraka/v3-test-fixtures": "4.0.0-alpha.3"
+    "@haraka/v3-test-fixtures": "4.0.0-alpha.4"
   },
   "files": [
     "dist"
