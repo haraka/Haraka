@@ -57,6 +57,8 @@ const _set_up_custom_pwcb_opts = () => {
                 return pwok_cb(true, { message: 'KOKOKO', code: 215 })
             case 'newfail':
                 return pwok_cb(false, { message: 'OHOHOH', code: 555 })
+            case 'tempfail':
+                return pwok_cb(false, { message: '4.7.0 Temporary authentication failure', code: 454 })
             default:
                 throw 'what?!'
         }
@@ -364,6 +366,35 @@ describe('auth_base', () => {
                 assert.equal(await checkUser([user, 'any']), OK)
                 assert.equal(t.connection.relaying, relaying)
                 assert.deepEqual(t.connection.notes.resp_strings, [response])
+            })
+        }
+
+        it('answers a 4xx at once, without counting a failed login', async () => {
+            const verdict = new Promise((resolve) =>
+                t.plugin.check_user(resolve, t.connection, ['tempfail', 'any'], 'PLAIN'),
+            )
+            assert.equal(await verdict, OK)
+            assert.equal(t.connection.relaying, false)
+            assert.deepEqual(t.connection.notes.resp_strings, [[454, '4.7.0 Temporary authentication failure']])
+            assert.equal(t.connection.notes.auth_fails, undefined)
+            assert.deepEqual(t.connection.results.get('auth').fail, [])
+            assert.match(t.connection.results.get('auth').err.join(), /Temporary authentication failure/)
+        })
+    })
+
+    describe('check_cram_md5_passwd forwards a reply from get_plain_passwd', () => {
+        beforeEach(_set_up)
+
+        for (const [desc, opts, want] of [
+            ['an SMTP reply', { code: 454, message: 'try later' }, { code: 454, message: 'try later' }],
+            ['not an Error', Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }), undefined],
+        ]) {
+            it(`forwards ${desc}`, async () => {
+                t.plugin.get_plain_passwd = (user, cb) => cb(null, opts)
+                const args = await new Promise((resolve) =>
+                    t.plugin.check_cram_md5_passwd(t.connection, 'u', 'digest', (...a) => resolve(a)),
+                )
+                assert.deepEqual(args, [false, want])
             })
         }
     })

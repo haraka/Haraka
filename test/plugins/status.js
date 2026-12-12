@@ -157,11 +157,15 @@ describe('status', () => {
             assert.deepEqual(reply, { code: 211, body: null })
         })
 
-        for (const cmd of ['FOO', 'POOL FOO', 'QUEUE FOO']) {
-            it(`denies ${cmd}`, async () => {
-                const { rc, reply } = await sendStatus(t.plugin, t.connection, cmd)
-                assertDeny(rc, undefined, DENY)
-                assert.equal(reply, undefined)
+        for (const [cmd, msg] of [
+            ['FOO', 'unknown STATUS command'],
+            ['POOL FOO', 'unknown POOL command'],
+            ['QUEUE FOO', 'unknown QUEUE command'],
+        ]) {
+            it(`denies ${cmd} with "${msg}"`, async () => {
+                const result = await sendStatus(t.plugin, t.connection, cmd)
+                assertDeny(result, msg, DENY)
+                assert.equal(result.reply, undefined)
             })
         }
 
