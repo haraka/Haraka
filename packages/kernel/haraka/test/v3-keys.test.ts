@@ -275,6 +275,20 @@ describe('v3 config keys', () => {
       'connection.ini': '[main]\npostmaster=abuse-desk@example.com\n',
     })
     assert.equal(both.main.postmaster, 'pm@example.org')
+    // unset: the first name in config/host_list, else <me>
+    const smtpIni = 'listen=127.0.0.1:0\n'
+    const first = { 'config/smtp.ini': smtpIni, 'config/host_list': '^.*\\.re\\.test$\nfirst.test\nsecond.test\n' }
+    for (const [files, want] of [
+      [first, 'postmaster@first.test'],
+      [{ 'config/smtp.ini': smtpIni }, 'postmaster@mx.v3.test'],
+    ] as const) {
+      await v3Install(files, async (c) => {
+        await c.read()
+        await c.send('EHLO client.test')
+        await c.send('MAIL FROM:<a@b.test>')
+        assert.equal(await c.send('RCPT TO:<Postmaster>'), `250 2.1.5 <${want}> OK`)
+      })
+    }
     for (const bad of ['not an address', 'postmaster']) {
       await assert.rejects(
         v3Install({ 'config/connection.ini': `[main]\npostmaster=${bad}\n` }, async () => undefined),

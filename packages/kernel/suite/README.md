@@ -2270,7 +2270,7 @@ dispatches `haraka quickstart` to it.
     sealed with ARC as the domain, signed with its DKIM key (no new DNS record).
   - The first operator (`admin@<domain>` by default, password generated and printed once; `--password-file <path>`
     writes it to a file with mode 0600 instead, for unattended installs whose output ends up in logs) and a
-    postmaster alias in a new SQLite directory; smtp.ini `postmaster` sends `RCPT TO:<Postmaster>` to that alias.
+    postmaster alias in a new SQLite directory.
   - A DKIM key, a self-signed certificate for the host, the DNS records as a zone file, and a DNS check run
     on the zone's name servers only (no PTR or MTA-STS fetch), so the server's resolver caches no "no record" answer
     before the records are published; skipped when no name server of the zone answers.

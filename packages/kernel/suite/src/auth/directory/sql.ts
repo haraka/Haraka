@@ -260,6 +260,15 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
     return rows[0] ? domainFrom(rows[0]) : null
   }
 
+  async firstDomain(signal?: Cancellable): Promise<DomainName | null> {
+    const rows = await this.db.all(
+      "SELECT name FROM domains WHERE kind = 'local' ORDER BY created_at, name LIMIT 1",
+      [],
+      signal,
+    )
+    return rows[0] ? (str(rows[0].name) as DomainName) : null
+  }
+
   async verifyPassword(principal: PrincipalId, password: string, signal?: Cancellable): Promise<PasswordCheck> {
     if (APP_PASSWORD.test(password)) {
       const rows = await this.db.all(

@@ -80,8 +80,8 @@ export interface SmtpSettings {
   readonly rcptTargets: number
   /** Authenticated sessions send only as their own addresses and those they hold a send right for. */
   readonly senderCheck: boolean
-  /** smtp.ini `postmaster`: where `RCPT TO:<Postmaster>` goes (`postmasterAddress`). */
-  readonly postmaster: string
+  /** smtp.ini `postmaster` (`postmasterAddress`); null: postmaster@ the first local domain, else @`me`. */
+  readonly postmaster: string | null
 }
 
 /** Where accepted mail goes when no `queue` plugin took it, and which recipients are ours. */
@@ -90,6 +90,8 @@ export interface DeliveryRules {
   domain(domain: string, signal: AbortSignal): Promise<'local' | 'relay' | null>
   /** True when a local address resolves to a mailbox, alias, list or catch-all. */
   exists(address: string, signal: AbortSignal): Promise<boolean>
+  /** The domain table's `first`: the local domain set up first. */
+  firstDomain(signal: AbortSignal): Promise<string | null>
   /** Something consumes local mail (`deliver`, or the caller's own queue); else inbound mail no queue hook takes gets v3's 451. */
   readonly localDelivery: boolean
   /** The core default queue (null: no queue store, v3's 451 "Queuing declined"). */
@@ -148,9 +150,9 @@ const r = (code: number, enhanced: Reply['enhanced'] | undefined, ...lines: stri
 
 const toAddress = (raw: string): Address => new EmailAddress(`<${raw}>`) as unknown as Address
 
-/** smtp.ini `postmaster`, with or without angle brackets as v3 took it; `postmaster@<me>` when unset. */
-export function postmasterAddress(configured: string | null, me: string): string {
-  const address = (configured ?? `postmaster@${me}`).replace(/^<(.*)>$/, '$1')
+/** smtp.ini `postmaster`, with or without angle brackets as v3 took it. */
+export function postmasterAddress(configured: string): string {
+  const address = configured.replace(/^<(.*)>$/, '$1')
   let host: unknown
   try {
     host = toAddress(address).host
@@ -596,7 +598,11 @@ export class SessionDriver implements CompatHost {
       return this.#submit(r(501, '5.1.3', `Invalid RCPT TO address <${raw}>: ${(err as Error).message}`))
     }
     const postmaster = !rcpt.host && String(rcpt.user).toLowerCase() === 'postmaster'
-    if (postmaster) rcpt = toAddress(this.#rt.settings.postmaster)
+    if (postmaster) {
+      // looked up at each RCPT: domains come and go at runtime
+      const first = this.#rt.settings.postmaster === null ? await this.#rt.rules.firstDomain(this.#conn.signal) : null
+      rcpt = toAddress(this.#rt.settings.postmaster ?? `postmaster@${first ?? this.#rt.settings.me}`)
+    }
     const list = txn.legacy.rcpt_to as Address[]
     const start = list.length
     let expansion: Expansion | null = null
@@ -738,7 +744,7 @@ export class SessionDriver implements CompatHost {
     const signal = this.#conn.signal
     const host = String(rcpt.host).toLowerCase()
     const kind = await this.#rt.rules.domain(host, signal)
-    // RFC 5321 §4.5.1: <Postmaster> MUST be accepted, wherever smtp.ini postmaster points
+    // RFC 5321 §4.5.1: <Postmaster> MUST be accepted, wherever it points
     if (kind === null)
       return isPostmaster
         ? { decision: { action: 'accept' }, decidedBy: by('default') }

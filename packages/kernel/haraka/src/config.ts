@@ -37,8 +37,9 @@ export const smtpShape = {
     /** v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. */
     host_list: 'list=',
     /**
-     * Where `RCPT TO:<Postmaster>`, with no domain, goes (RFC 5321 §4.5.1); unset: `postmaster@<me>`. Core accepts it
-     * unless a rcpt plugin refuses it, so the queue must be able to deliver to it.
+     * Where `RCPT TO:<Postmaster>`, with no domain, goes (RFC 5321 §4.5.1); unset: postmaster@ the local domain set up
+     * first (the directory's earliest, else the first host_list name), else `postmaster@<me>`. Core accepts it unless a
+     * rcpt plugin or the directory refuses it, so the queue must be able to deliver to it.
      */
     postmaster: 'string?',
     /** Plugin phase deadline (v3 `plugin_timeout`). */

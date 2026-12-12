@@ -29,6 +29,27 @@ export function directoryKit(name: string, target: KitTarget): void {
     after(() => db.close())
     const admin = () => dir.admin
 
+    test('firstDomain: the local domain created first', async () => {
+      const fresh = await target.open()
+      try {
+        let at = 1
+        const d = new SqlDirectory({ db: fresh, ...fastHash, now: () => at })
+        assert.equal(await d.firstDomain(), null)
+        await d.admin.upsertDomain({ name: 'relay.example' as DomainName, tenant: null, kind: 'relay' })
+        at = 2
+        await d.admin.upsertDomain({ name: 'z.example' as DomainName, tenant: null, kind: 'local' })
+        at = 3
+        await d.admin.upsertDomain({ name: 'a.example' as DomainName, tenant: null, kind: 'local' })
+        at = 4
+        await d.admin.upsertDomain({ name: 'z.example' as DomainName, tenant: null, kind: 'local' })
+        assert.equal(await d.firstDomain(), 'z.example')
+        await d.admin.deleteDomain('z.example' as DomainName)
+        assert.equal(await d.firstDomain(), 'a.example')
+      } finally {
+        await fresh.close()
+      }
+    })
+
     test('domains: local, alias, relay; validation; in-use', async () => {
       await admin().upsertTenant({ id: 'acme' as TenantId, name: 'Acme' })
       await admin().upsertDomain({ name: 'Example.COM.' as DomainName, tenant: 'acme' as TenantId, kind: 'local' })

@@ -122,7 +122,7 @@ describe('more session edges', () => {
     assert.match((await c.read()).toString(), /Hello Unknown \[2001:db8::5\]/)
     c.write('MAIL FROM:<a@b.test>\r\nRCPT TO:<postmaster>\r\nRCPT TO:<x@example.com>\r\nDATA\r\n')
     const out = (await c.read()).toString()
-    assert.match(out, /250 2.1.5 <postmaster@mx\.test> OK/)
+    assert.match(out, /250 2.1.5 <postmaster@example\.com> OK/)
     assert.match(out, /354 /)
     c.write('Authentication-Results: forged; spf=pass\r\nSubject: s\r\n\r\nb\r\n.\r\n')
     assert.match((await c.read()).toString(), /^250 2.0.0 Message Queued \(NOTEXT\)/)

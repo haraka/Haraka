@@ -426,6 +426,10 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     return resolveAddress(this, address, { separators: this.#o.separators ?? '+' }, signal)
   }
 
+  async firstDomain(): Promise<DomainName | null> {
+    return (this.#domains.keys().next().value ?? null) as DomainName | null
+  }
+
   async domain(name: string, signal?: Cancellable): Promise<DomainInfo | null> {
     const key = name.trim().toLowerCase().replace(/\.$/, '')
     const domain = this.#domains.get(key)

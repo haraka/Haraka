@@ -248,7 +248,7 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
       '451 4.3.0 Requested action aborted: local error in processing',
     )
     assert.match(await c.send('DATA'), /^503 /)
-    assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <postmaster@legacy.test> OK')
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <postmaster@example.com> OK')
     assert.equal(await c.send('RCPT TO:<popdisc@example.com>'), '550 5.7.1 refused, bye')
     await c.closed
   })

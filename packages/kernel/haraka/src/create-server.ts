@@ -255,7 +255,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const httpConfig = await loader.load('http.ini', httpSchema)
   const httpCfg = httpConfig.current().value
   const me = await readMe(loader)
-  const postmaster = postmasterAddress(smtpCfg.main.postmaster, me)
+  const postmaster = smtpCfg.main.postmaster === null ? null : postmasterAddress(smtpCfg.main.postmaster)
   const listenerConfigs = await readListeners(loader)
   const serviceNames = await readServices(loader, root !== null)
   const httpOn = await httpEnabled(loader, httpCfg.main.enabled, root !== null)
@@ -476,17 +476,23 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const domainTable: DomainTable = {
     async kind(domain, signal) {
       const dir = registry.find(directoryServiceRef)
-      if (dir === undefined) return hostListed(domain) ? 'local' : null
+      if (dir === undefined) return hostListed.listed(domain) ? 'local' : null
       const info = await dir.domain(domain, signal)
       if (info === null) return null
       return info.kind === 'relay' ? 'relay' : 'local'
     },
+    async first(signal) {
+      const dir = registry.find(directoryServiceRef)
+      if (dir === undefined) return hostListed.first()
+      return (await dir.firstDomain?.(signal)) ?? null
+    },
   }
   registry.provide(domainTableRef, domainTable)
-  legacyDomains.useHostList(hostListed)
+  legacyDomains.useHostList(hostListed.listed)
   teardown.push(() => legacyDomains.useHostList(null))
   const rules: DeliveryRules = {
     domain: (domain, signal) => domainTable.kind(domain, signal),
+    firstDomain: (signal) => domainTable.first(signal),
     async exists(address, signal) {
       const dir = registry.find(directoryServiceRef)
       if (dir === undefined) return true

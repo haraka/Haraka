@@ -50,8 +50,10 @@ const sasl: SaslService = {
   verifyPassword: async () => ({ ok: false, reason: 'bad-credentials' }),
 }
 
-const users = new Set(['alice@local.test', 'list@local.test'])
+const users = new Set(['alice@local.test', 'list@local.test', 'postmaster@local.test'])
+let firstDomain: DomainName | null = 'local.test' as DomainName
 const directory: DirectoryBackend = {
+  firstDomain: async () => firstDomain,
   name: 'memory',
   capabilities: { write: false, scram: false, appPasswords: false, groups: false },
   principal: async () => null,
@@ -123,6 +125,21 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
   })
   after(() => s.stop())
   const submission = () => s.server.listeners.find((l) => l.name === 'submission')?.port as number
+
+  it('RCPT TO:<Postmaster> goes to postmaster@ the directory’s first domain, looked up at each RCPT (RFC 5321 §4.5.1)', async () => {
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO c.test')
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <postmaster@local.test> OK')
+    firstDomain = null
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '250 2.1.5 <postmaster@mx.test> OK')
+    users.delete('postmaster@local.test')
+    firstDomain = 'local.test' as DomainName
+    assert.equal(await c.send('RCPT TO:<Postmaster>'), '550 5.1.1 <postmaster@local.test> No such user here')
+    users.add('postmaster@local.test')
+    c.close()
+  })
 
   it('relay rules: local users, unknown users, relay domains, foreign domains', async () => {
     const c = await Client.connect(s.port)

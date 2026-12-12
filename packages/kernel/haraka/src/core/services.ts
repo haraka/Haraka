@@ -153,6 +153,8 @@ export interface CertStore {
  */
 export interface DomainTable {
   kind(domain: string, signal?: Cancellable): Promise<'local' | 'relay' | null>
+  /** The local domain set up first: the directory's earliest, else the first host_list name; null: none. */
+  first(signal?: Cancellable): Promise<string | null>
 }
 
 export const dnsServiceRef = createServiceRef<DnsResolver>('core.dns')
