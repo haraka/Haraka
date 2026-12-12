@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import { EventEmitter, once } from 'node:events'
 import net from 'node:net'
 import path from 'node:path'
-import { describe, it, beforeEach, afterEach } from 'node:test'
+import { describe, it, beforeEach, afterEach, mock } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
 
@@ -104,13 +104,16 @@ describe('get_vpopmaild_socket', () => {
         await new Promise((resolve) => socket.on('close', resolve))
     })
 
-    it('ends the session on a timeout', async () => {
+    it('closes the connection on a timeout', async () => {
         t.server = await vpopmaild(() => '+OK\r\n')
         const socket = t.plugin.get_vpopmaild_socket('matt@example.com')
         const [peer] = await once(t.server, 'connection')
+        // the unread greeting turns the close into a reset
+        peer.on('error', () => {})
+        const closed = new Promise((resolve) => peer.once('close', resolve))
         socket.emit('timeout')
-        await once(peer, 'end')
-        socket.destroy()
+        await closed
+        assert.ok(socket.destroyed)
     })
 })
 
@@ -247,14 +250,14 @@ describe('get_plain_passwd reply parsing', () => {
         sock.writes = []
         // each reply is one TCP data event, or an array of them
         const send = () => {
-            if (!replies.length) return sock.emit('end')
+            if (!replies.length) return sock.emit('close')
             for (const chunk of [replies.shift()].flat()) sock.emit('data', chunk)
         }
         sock.write = (line) => {
             sock.writes.push(line)
             setImmediate(send)
         }
-        sock.end = () => setImmediate(() => sock.emit('end'))
+        sock.end = () => setImmediate(() => sock.emit('close'))
         setImmediate(send)
         return sock
     }
@@ -305,4 +308,103 @@ describe('get_plain_passwd reply parsing', () => {
             assert.deepEqual(sock.writes, writes)
         })
     }
+})
+
+describe('vpopmaild unreachable', () => {
+    beforeEach(_set_up)
+
+    const closed_port = async () => {
+        const server = net.createServer().listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        const { port } = server.address()
+        server.close()
+        await once(server, 'close')
+        return port
+    }
+
+    const tempfail = { code: 454, message: '4.7.0 Temporary authentication failure' }
+
+    it('check_plain_passwd fails temporarily when the connection is refused', async () => {
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: await closed_port() } }
+        const args = await new Promise((resolve) =>
+            t.plugin.check_plain_passwd(t.connection, 'matt@example.com', 'pw', (...a) => resolve(a)),
+        )
+        assert.deepEqual(args, [false, tempfail])
+    })
+
+    it('get_plain_passwd fails temporarily when the connection is refused', async () => {
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: await closed_port(), sysadmin: 'admin:secret' } }
+        const args = await new Promise((resolve) =>
+            t.plugin.get_plain_passwd('matt@example.com', t.connection, (...a) => resolve(a)),
+        )
+        assert.deepEqual(args, [null, tempfail])
+    })
+
+    it('fails temporarily on an error greeting split across chunks', async () => {
+        const sock = Object.assign(new EventEmitter(), {
+            setEncoding() {},
+            end() {},
+            write: () => assert.fail('nothing is sent after an error greeting'),
+        })
+        t.plugin.get_vpopmaild_socket = () => sock
+        const args = new Promise((resolve) =>
+            t.plugin.check_plain_passwd(t.connection, 'matt@example.com', 'pw', (...a) => resolve(a)),
+        )
+        sock.emit('data', '-ERR busy')
+        sock.emit('data', ', try later\r\n')
+        sock.emit('close')
+        assert.deepEqual(await args, [false, tempfail])
+    })
+
+    for (const [timeout, ms] of [
+        [30, 27000],
+        [0, 300000],
+    ]) {
+        it(`gives the session ${ms}ms in all when the hook timeout is ${timeout}s`, async () => {
+            t.plugin.timeout = timeout
+            t.plugin.cfg = { main: { host: '127.0.0.1', port: await closed_port() } }
+            mock.timers.enable({ apis: ['setTimeout'] })
+            try {
+                const socket = t.plugin.get_vpopmaild_socket('matt@example.com')
+                socket.on('error', () => {})
+                mock.timers.tick(ms - 1)
+                socket.emit('data', '+OK\r\n') // activity does not extend the deadline
+                assert.equal(socket.destroyed, false)
+                mock.timers.tick(1)
+                assert.equal(socket.destroyed, true)
+            } finally {
+                mock.timers.reset()
+            }
+        })
+    }
+
+    it('CRAM-MD5 fails temporarily when the connection is refused', async () => {
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: await closed_port(), sysadmin: 'admin:secret' } }
+        t.connection.notes.auth_ticket = '<1.2@mx.test>'
+        const args = await new Promise((resolve) =>
+            t.plugin.check_cram_md5_passwd(t.connection, 'matt@example.com', 'digest', (...a) => resolve(a)),
+        )
+        assert.deepEqual(args, [false, tempfail])
+    })
+
+    it('check_plain_passwd fails when vpopmaild stops answering', async () => {
+        // allowHalfOpen: a hung vpopmaild never answers our FIN
+        const server = net.createServer({ allowHalfOpen: true }).listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        const accepted = once(server, 'connection')
+        t.plugin.cfg = { main: { host: '127.0.0.1', port: server.address().port } }
+        const make_socket = t.plugin.get_vpopmaild_socket.bind(t.plugin)
+        t.plugin.get_vpopmaild_socket = (user) => {
+            const socket = make_socket(user)
+            socket.once('connect', () => socket.emit('timeout'))
+            return socket
+        }
+        const args = await new Promise((resolve) =>
+            t.plugin.check_plain_passwd(t.connection, 'matt@example.com', 'pw', (...a) => resolve(a)),
+        )
+        assert.deepEqual(args, [false, tempfail])
+        const [peer] = await accepted
+        peer.destroy()
+        server.close()
+    })
 })

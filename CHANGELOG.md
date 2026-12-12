@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Unreleased
 
 - fix(quarantine): call next once on write errors
+- fix: record a codeless rDNS error as DNSERROR
+- fix: outbound queue failure answers 451
+- fix(qmail-queue): decline when spawn fails
+- fix(auth_vpopmaild): 454 when vpopmaild is down
+- fix(auth_base): 4xx AUTH isn't a failed login
+- fix: say why queuing was declined
 - fix: accept RCPT TO:<Postmaster> #3704
 - fix: 451 when a rcpt plugin drops the recipient #3704
 - fix: limit recipients per transaction #3742

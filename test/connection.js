@@ -18,8 +18,8 @@ import Server from '../server.js'
 import transaction from '../transaction.js'
 import ResultStore from '@haraka/results'
 import plugins from '../plugins.js'
-import logger from '../logger.js'
 import outbound from '../outbound/index.js'
+import logger from '../logger.js'
 
 const t = {}
 
@@ -299,6 +299,22 @@ describe('connection', () => {
             t.connection.remote.ip = '172.16.199.198'
             assert.equal(t.connection.get_remote('host'), '[172.16.199.198]')
         })
+
+        for (const [code, host] of [
+            ['ENOTFOUND', 'NXDOMAIN'],
+            [undefined, 'DNSERROR'],
+        ]) {
+            it(`records rDNS error ${code ?? '(no code)'} as ${host}`, () => {
+                const originalRunHooks = plugins.run_hooks
+                plugins.run_hooks = () => {}
+                try {
+                    t.connection.rdns_response(Object.assign(new Error('rDNS failed'), { code }), [])
+                } finally {
+                    plugins.run_hooks = originalRunHooks
+                }
+                assert.equal(t.connection.remote.host, host)
+            })
+        }
     })
 
     describe('local.info', () => {
@@ -931,6 +947,37 @@ describe('connection', () => {
                 assert.equal(t.connection.msg_count.accept, 1)
                 assert.equal(t.connection.transaction.msg_status, 'accepted')
                 assert.equal(harness.calls.reset, 1)
+            } finally {
+                harness.restore()
+            }
+        })
+
+        for (const [retval, outboundMsg, code, reply] of [
+            [constants.denysoft, new Error('EACCES: /var/spool/haraka/queue'), 451, 'Message denied temporarily'],
+            [constants.deny, undefined, 550, 'Message denied'],
+        ]) {
+            it(`queue_outbound_respond answers ${code} when outbound returns ${constants.translate(retval)}`, () => {
+                const harness = prepQueueTestConnection()
+                const originalSend = outbound.send_trans_email
+                outbound.send_trans_email = (_txn, next) => next(retval, outboundMsg)
+                try {
+                    t.connection.queue_outbound_respond(constants.cont)
+                    assert.deepEqual(harness.calls.respond, [{ code, msg: reply }])
+                    assert.equal(harness.calls.reset, 1)
+                } finally {
+                    outbound.send_trans_email = originalSend
+                    harness.restore()
+                }
+            })
+        }
+
+        it('queue_respond without a queue plugin answer says why', () => {
+            const harness = prepQueueTestConnection()
+            try {
+                t.connection.queue_respond(constants.cont)
+                assert.deepEqual(harness.calls.respond, [
+                    { code: 451, msg: 'Queuing declined or disabled, try later (txn-123)' },
+                ])
             } finally {
                 harness.restore()
             }
