@@ -148,3 +148,30 @@ test('the image smoke test runs when the Dockerfile, compose.yaml, an image work
     }
   }
 })
+
+test('the Docker Hub overview is published from DOCKERHUB.md when it changes, only with a Docker Hub image', () => {
+  const readme = workflow('dockerhub-readme.yml')
+  const file = 'packages/kernel/suite/docker/DOCKERHUB.md'
+  assert.deepEqual(readme.on.push.branches, workflow('release.yml').on.push.branches)
+  assert.ok(readme.on.push.paths.includes(file))
+  assert.ok(readme.on.push.paths.includes('.github/workflows/dockerhub-readme.yml'))
+  assert.ok('workflow_dispatch' in readme.on)
+  const [job] = Object.values<{ if: string; steps: Step[] }>(readme.jobs)
+  assert.equal(job?.if, "vars.DOCKERHUB_IMAGE != ''")
+  const update = job?.steps.find((s) => s.uses?.startsWith('peter-evans/dockerhub-description@'))?.with
+  assert.match(update?.repository ?? '', /\bvars\.DOCKERHUB_IMAGE\b/)
+  assert.equal(update?.['readme-filepath'], file)
+  // Docker Hub's limits; the action truncates past them
+  assert.ok(Buffer.byteLength(update?.['short-description'] ?? '') <= 100)
+  const overview = fs.readFileSync(path.join(import.meta.dirname, '..', file), 'utf8')
+  assert.ok(Buffer.byteLength(overview) <= 25_000)
+  // Docker Hub resolves no relative link
+  for (const [, url] of overview.matchAll(/\]\(([^)]*)\)/g)) assert.match(url ?? '', /^https:\/\//)
+})
+
+test('the image smoke test skips a change to the Docker Hub overview alone', () => {
+  const docker = workflow('docker.yml')
+  for (const event of ['push', 'pull_request']) {
+    assert.ok(docker.on[event].paths.includes('!packages/kernel/suite/docker/DOCKERHUB.md'), event)
+  }
+})

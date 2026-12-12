@@ -7,6 +7,7 @@ on:
     branches: [v4]
     paths:
       - packages/kernel/suite/docker/**
+      - "!packages/kernel/suite/docker/DOCKERHUB.md"
       - conformance/admin/docker/**
       - .dockerignore
       - .github/workflows/docker.yml
@@ -16,6 +17,7 @@ on:
     branches: [v4]
     paths:
       - packages/kernel/suite/docker/**
+      - "!packages/kernel/suite/docker/DOCKERHUB.md"
       - conformance/admin/docker/**
       - .dockerignore
       - .github/workflows/docker.yml
