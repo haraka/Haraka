@@ -954,6 +954,18 @@ describe('connection', () => {
                 }
             })
         }
+
+        it('queue_respond without a queue plugin answer says why', () => {
+            const harness = prepQueueTestConnection()
+            try {
+                t.connection.queue_respond(constants.cont)
+                assert.deepEqual(harness.calls.respond, [
+                    { code: 451, msg: 'Queuing declined or disabled, try later (txn-123)' },
+                ])
+            } finally {
+                harness.restore()
+            }
+        })
     })
 
     describe('received_line', () => {
