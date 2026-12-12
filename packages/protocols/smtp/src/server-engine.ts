@@ -220,6 +220,9 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
 
   #close(error?: Error): void {
     this.#closed = true
+    // a closed engine never parses again: release what the client sent behind the close
+    this.#buf = EMPTY
+    this.#carry = null
     this.#actions.push({ type: 'close' })
     this.#event(error ? { type: 'closed', error } : { type: 'closed' })
   }
@@ -316,7 +319,6 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         buf[1] === 0x03 &&
         (buf[2] as number) < 5
       ) {
-        this.#buf = EMPTY
         this.#write(reply(501, '5.5.2', 'SSL attempted over a non-SSL socket'))
         this.#protocolError('syntax', 'TLS ClientHello')
         this.#close()
@@ -752,7 +754,6 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     this.#append(rest)
     if (this.#buf.length > POST_DATA_MAX) {
       this.#protocolError('bad-sequence', `${this.#buf.length} bytes pipelined after end of DATA`)
-      this.#buf = EMPTY
       this.#close()
     }
   }

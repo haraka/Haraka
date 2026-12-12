@@ -162,6 +162,12 @@ describe('server engine: session', () => {
     assert.ok(h.errors.includes('too-many-errors'))
   })
 
+  it('drops the input behind a close', () => {
+    const h = ready({ maxErrors: 3 }).push(`FOO\r\nFOO\r\nFOO\r\n${'NOOP\r\n'.repeat(3000)}`)
+    assert.deepEqual(h.codes, [500, 500, 500, 421])
+    assert.equal(h.engine.buffered, 0)
+  })
+
   it('clears the transaction after XCLIENT is accepted', () => {
     const h = inTxn({})
     h.responder = (ev) =>

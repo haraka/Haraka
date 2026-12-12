@@ -194,6 +194,9 @@ describe('parser fuzzing (06 M15)', () => {
   )
 
   it('never throws, always returns, and keeps memory bounded', () => {
+    const a = 'a'.repeat(990)
+    // CI seed 1661560086: three errors close the session with the rest of the chunk still buffered
+    const closedWithBacklog = ['', '.', '.', a, a, '.', a, a, '.', a, a, '.', a, a, a, a, a, '.', a, a, '.', '']
     fc.assert(
       fc.property(
         garbage,
@@ -216,7 +219,10 @@ describe('parser fuzzing (06 M15)', () => {
           assert.ok(h.events.filter((e) => e.type === 'closed').length <= 1)
         },
       ),
-      { numRuns: Number(process.env.SMTP_FUZZ_RUNS ?? 2000) },
+      {
+        numRuns: Number(process.env.SMTP_FUZZ_RUNS ?? 2000),
+        examples: [[Buffer.from(closedWithBacklog.join('\r\n')), [], 0, { maxErrors: 3 }]],
+      },
     )
   })
 })
