@@ -1176,8 +1176,6 @@ class Connection {
         this.transaction.rcpt_count[action]++
         this.rcpt_count[action]++
 
-        // rcpt_to holds what was retained, so this keeps each retained recipient and at
-        // most max.rcpts that retain nothing (refused, or a duplicate)
         const { recipient: history = [] } = this.transaction.results.get('rcpt_to') ?? {}
         const max = max_rcpts()
         if (max && history.length >= this.transaction.rcpt_to.length + max) return
