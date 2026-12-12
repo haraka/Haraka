@@ -7,8 +7,8 @@ import { describe, it, beforeEach, afterEach } from 'node:test'
 
 import { Address } from '@haraka/email-address'
 import { assertCont, assertDeny, assertOk, callHook, makeConnection, makePlugin } from '@haraka/test-fixtures'
-import outbound from '../../outbound/index.js'
 import queuelib from '../../outbound/queue.js'
+import { outbound } from '../fixtures/outbound.js'
 import { TimerQueue } from '@haraka/utils'
 
 const t = {}

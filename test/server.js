@@ -16,6 +16,8 @@ import smtp_client from '../smtp_client.js'
 import tls_socket from '../tls_socket.js'
 import config_lib from '@haraka/config'
 import Server from '../server.js'
+// keeps the outbound queue dir created at startup out of test/
+import './fixtures/outbound.js'
 import Module from 'node:module'
 import cluster from 'node:cluster'
 
