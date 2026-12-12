@@ -120,7 +120,7 @@ describe('v3 CLI flags', () => {
     assert.equal(o.code, 0)
     const lines = o.out.split('\n')
     assert.match(lines[0] as string, /^tls\s+native\s+built-in$/)
-    assert.match(lines[2] as string, /^data\.signatures\s+legacy\s+\.\.\/.*plugins\/data\.signatures\.js$/)
+    assert.match(lines[2] as string, /^data\.signatures\s+legacy\s+haraka\/plugins\/data\.signatures\.js$/)
     assert.equal(lines[3]?.trim(), 'data data_post')
     assert.match(lines[4] as string, /^mine\s+legacy\s+plugins\/mine\.js$/)
     assert.match(lines[6] as string, /^npmone\s+legacy\s+node_modules\/haraka-plugin-npmone$/)
@@ -144,6 +144,9 @@ describe('v3 CLI flags', () => {
     } finally {
       fs.rmSync(pkg, { recursive: true })
     }
+    // a plugin v3 installed with itself comes from haraka's own optional dependencies
+    fs.writeFileSync(path.join(cfg(), 'plugins'), 'access\n')
+    assert.match((await run(['-o', '-c', root])).out, /^access\s+legacy\s+haraka-plugin-access\n\s+connect /)
     fs.writeFileSync(path.join(cfg(), 'plugins'), 'tls\ndata.signatures\nmine\nnpmone\nspf\nnat\n')
     const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-x-parity-cli-bare-'))
     try {

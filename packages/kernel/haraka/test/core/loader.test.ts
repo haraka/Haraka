@@ -131,6 +131,37 @@ describe('plugin resolution', () => {
     })
   })
 
+  it('searches fallbackPackages for haraka-plugin-<name> last: the install and the built-ins win', async () => {
+    const own = tmpDir('own-packages')
+    const pkg = (name: string) => ({
+      [`node_modules/haraka-plugin-${name}/package.json`]: `{"name":"haraka-plugin-${name}","main":"index.js"}`,
+      [`node_modules/haraka-plugin-${name}/index.js`]: 'exports.hook_rcpt = (next) => next()\n',
+    })
+    writeTree(own, { ...pkg('shipped'), ...pkg('v3pkg'), ...pkg('builtin') })
+    const builtin = definePlugin({ name: 'builtin' })
+    const at = (name: string) =>
+      resolvePlugin(bind(name)[0] as never, { root, builtins: [builtin], fallbackPackages: own })
+    assert.deepEqual(await at('shipped'), {
+      kind: 'legacy',
+      form: 'package',
+      path: path.join(fs.realpathSync(own), 'node_modules', 'haraka-plugin-shipped'),
+    })
+    assert.deepEqual(await at('v3pkg'), {
+      kind: 'legacy',
+      form: 'package',
+      path: path.join(fs.realpathSync(root), 'node_modules', 'haraka-plugin-v3pkg'),
+    })
+    assert.deepEqual(await at('builtin'), { kind: 'native', definition: builtin, from: 'value' })
+    await assert.rejects(at('nowhere'), { code: 'PLUGIN_NOT_FOUND' })
+    // an install that has haraka as a dependency sees haraka's own plugins hoisted: they are not the install's
+    const install = path.join(own, 'install')
+    fs.mkdirSync(install)
+    assert.deepEqual(
+      await resolvePlugin(bind('builtin')[0] as never, { root: install, builtins: [builtin], fallbackPackages: own }),
+      { kind: 'native', definition: builtin, from: 'value' },
+    )
+  })
+
   it('loadPlugins keeps config/plugins order, wraps v3 plugins when a legacy loader is given', async () => {
     const file = parsePluginsFile('native-ts\nplain\nv4pkg')
     const listed = await loadPlugins({ root, file })

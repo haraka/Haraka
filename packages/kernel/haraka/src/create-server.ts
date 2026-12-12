@@ -40,12 +40,12 @@ import {
 } from '#core'
 import { addressList } from '#core/public-net'
 import {
-  bundledPluginsDir,
   domains as legacyDomains,
   logger as legacyLogger,
   outbound as legacyOutbound,
   registry as legacyRegistry,
   renameV3Plugins,
+  v3Fallbacks,
 } from '#v3'
 import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '#queue'
 import {
@@ -86,7 +86,7 @@ import {
 } from './config.ts'
 import { systemResolver } from './dns.ts'
 import type { HarakaExtension } from './extension.ts'
-import { RENAMED_SERVICES, SUITE_HINT, SUITE_SERVICES, suitePluginMissing } from './suite-names.ts'
+import { RENAMED_SERVICES, SUITE_HINT, SUITE_SERVICES } from './suite-names.ts'
 import { createHookTable } from './hook-table.ts'
 import type { HarakaHooks } from './hooks.ts'
 import { proxyTrust } from './client-address.ts'
@@ -406,8 +406,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     byValue: options.plugins ?? [],
     // built-in native plugins load only when config/plugins names them; the install's own file or npm package wins
     builtins: await builtinPlugins(configDir, new Set(file.bindings.map((b) => b.plugin)), extensions),
-    fallbackDirs: [bundledPluginsDir],
-    notFound: suitePluginMissing,
+    ...v3Fallbacks,
     config: (def, binding) => configOf(def, binding),
     legacy: async (_source, binding) => {
       const plugin = loadLegacyPlugin(binding.plugin, smtpCfg.main.plugin_timeout / 1000)

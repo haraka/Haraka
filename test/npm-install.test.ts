@@ -319,6 +319,9 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.equal(missing.code, 1)
     assert.match(missing.out, new RegExp(`\\(haraka -i ${root} writes one\\)`))
     assert.equal((await bin('mta', 'haraka', work, '-i', root)).code, 0)
+    // haraka installs the npm plugins v3 installed with itself, so a v3 install's config/plugins keeps finding them
+    fs.appendFileSync(path.join(root, 'config', 'plugins'), 'access\n')
+    assert.match((await bin('mta', 'haraka', work, '-o', '-c', root)).out, /^access\s+legacy\s+haraka-plugin-access$/m)
     // relayed mail: the plugin's relay_acl_allow makes the session relaying
     assert.equal((await install(root, 'haraka-plugin-relay@1.0.3')).code, 0)
     fs.appendFileSync(path.join(root, 'config', 'plugins'), 'relay\n')

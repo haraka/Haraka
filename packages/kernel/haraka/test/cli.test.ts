@@ -137,8 +137,8 @@ describe('the haraka CLI', () => {
     fs.writeFileSync(path.join(root, 'config', 'plugins'), 'present\nmissing_plugin\nmax_unrecognized_commands\n')
     const missing = (await checkConfig(path.join(root, 'config'))).problems.join('\n')
     assert.match(missing, /plugin missing_plugin: .*not found/)
-    // v3's renamed names are checked under the new name
-    assert.match(missing, /plugin limit: .*not found/)
+    // v3's renamed names are checked under the new name, which haraka installs (haraka-plugin-limit)
+    assert.doesNotMatch(missing, /plugin (limit|max_unrecognized_commands):/)
     fs.writeFileSync(path.join(root, 'config', 'smtp.ini'), '[main]\nnodes=many\n[listener:mx]\nport=x\n')
     const { problems } = await checkConfig(path.join(root, 'config'))
     assert.match(problems.join('\n'), /nodes must be/)

@@ -2,13 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger, parsePluginsFile, resolvePlugin } from '#core'
-import { bundledPluginsDir, renameV3Plugins } from '#v3'
+import { bundledPluginsDir, renameV3Plugins, v3Fallbacks } from '#v3'
 import { adminClient } from './admin-client.ts'
 import { runPluginCli } from './cli-plugin.ts'
 import { runTestCli } from './cli-runner.ts'
 import { builtinPlugins } from './create-server.ts'
 import { loadLegacyPlugin } from './legacy/plugins.ts'
-import { suitePluginMissing } from './suite-names.ts'
 
 /** What the v3 compat commands need from the CLI. */
 export interface V3Io {
@@ -99,6 +98,16 @@ export async function qunstick(dir: string, domain: string | undefined, io: V3Io
   return 0
 }
 
+/** Where a v3 plugin was found: its path in the install, else `haraka/plugins/…` or the name of its package. */
+function legacyFrom(root: string, file: string): string {
+  const real = fs.realpathSync(file)
+  const inInstall = path.relative(root, real)
+  if (!inInstall.startsWith('..')) return inInstall
+  const shipped = path.relative(fs.realpathSync(bundledPluginsDir), real)
+  if (!shipped.startsWith('..')) return `haraka/plugins/${shipped}`
+  return JSON.parse(fs.readFileSync(path.join(real, 'package.json'), 'utf8')).name
+}
+
 /**
  * `haraka -o`: config/plugins in run order, where each plugin was found and the hooks it registers. Loading a v3 plugin
  * runs its register(), as v3's `-o` did.
@@ -115,8 +124,7 @@ export async function order(dir: string, io: V3Io): Promise<number> {
     const source = await resolvePlugin(binding, {
       root,
       builtins,
-      fallbackDirs: [bundledPluginsDir],
-      notFound: suitePluginMissing,
+      ...v3Fallbacks,
     })
     const hooks =
       source.kind === 'native'
@@ -125,11 +133,7 @@ export async function order(dir: string, io: V3Io): Promise<number> {
           )
         : Object.keys(loadLegacyPlugin(binding.plugin).hooks)
     const from =
-      source.kind === 'native'
-        ? source.from === 'value'
-          ? 'built-in'
-          : source.from
-        : path.relative(real, fs.realpathSync(source.path))
+      source.kind === 'native' ? (source.from === 'value' ? 'built-in' : source.from) : legacyFrom(real, source.path)
     io.out(`${binding.plugin.padEnd(32)} ${source.kind.padEnd(7)} ${from}\n    ${hooks.join(' ')}\n`)
   }
   return 0

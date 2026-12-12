@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { bundledPluginsDir, renameV3Plugins } from '#v3'
+import { renameV3Plugins, v3Fallbacks } from '#v3'
 import { createConfigLoader, type ConfigLoader } from '@haraka/config/schema'
 import {
   type AnyPluginDefinition,
@@ -21,7 +21,7 @@ import { readListeners, readServices, readSmtpConfig, workerCount } from './conf
 import { describeUnknown, invalidValues, readFiles, unchecked, unknownKeys, v3Notes } from './config-check.ts'
 import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
 import type { HarakaExtension } from './extension.ts'
-import { SUITE_COMMANDS, SUITE_HINT, suitePluginMissing } from './suite-names.ts'
+import { SUITE_COMMANDS, SUITE_HINT } from './suite-names.ts'
 import { install } from './install.ts'
 import { usageFor } from './usage.ts'
 import type { Server } from './server.ts'
@@ -130,8 +130,7 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
         const source = await resolvePlugin(binding, {
           root,
           builtins,
-          fallbackDirs: [bundledPluginsDir],
-          notFound: suitePluginMissing,
+          ...v3Fallbacks,
         })
         if (source.kind === 'native') plugins.push(source.definition)
         else v3Plugins.push(binding.plugin)
