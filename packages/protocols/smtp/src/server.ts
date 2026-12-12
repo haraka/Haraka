@@ -18,6 +18,11 @@ export type SmtpProtocolError =
    * so sessions log it without counting it against the client.
    */
   | 'pipelined-after-data'
+  /**
+   * DATA (554) or BDAT (503, chunk discarded) pipelined behind RCPTs that all failed. RFC 2920 §3.1 allows a client to
+   * send it, so sessions log it without counting it against the client.
+   */
+  | 'no-valid-recipients'
   /** Client sent before the banner or before a non-pipelinable reply (early talker). */
   | 'early-talker'
   | 'non-ascii'

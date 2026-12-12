@@ -432,7 +432,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     }
     const refused = this.#check(command)
     if (refused) {
-      this.#fail(refused, text, refused.code === 503 || refused.code === 554 ? 'bad-sequence' : 'syntax')
+      const error = refused.code === 554 ? 'no-valid-recipients' : refused.code === 503 ? 'bad-sequence' : 'syntax'
+      this.#fail(refused, text, error)
       return
     }
     if (command.verb === 'BDAT') {
@@ -488,7 +489,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         if (!txn) return err(503, '5.5.1', 'MAIL required first')
         if (txn.binary || txn.bdat) return err(503, '5.5.1', 'Use BDAT for this transaction')
         if (txn.rcpts === 0) {
-          return this.#ext.has('PIPELINING') && this.#fromBacklog && txn.rcptsTried > 0
+          return this.#pipelinedPastRejectedRcpts(txn)
             ? err(554, '5.5.1', 'No valid recipients')
             : err(503, '5.5.1', 'RCPT required first')
         }
@@ -496,6 +497,11 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
       default:
         return null
     }
+  }
+
+  /** RFC 2920 §3.1: DATA or BDAT sent before the client could see that every RCPT failed. */
+  #pipelinedPastRejectedRcpts(txn: Transaction): boolean {
+    return this.#ext.has('PIPELINING') && this.#fromBacklog && txn.rcptsTried > 0
   }
 
   /** RFC 5321 §4.1.1.11: a parameter needs its extension advertised in this session, else 555. */
@@ -899,7 +905,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     if (refused) {
       const r = reply(refused.code, refused.enhanced, refused.text)
       this.#pending = { kind: 'bdat', command: null, replies: [r], after: 'command', discard: true }
-      this.#protocolError('bad-sequence', text)
+      this.#protocolError(txn && this.#pipelinedPastRejectedRcpts(txn) ? 'no-valid-recipients' : 'bad-sequence', text)
     } else {
       ;(txn as Transaction).bdat = true
       this.#pending = { kind: 'bdat', command: c, replies: null, after: 'command', discard: false }

@@ -194,6 +194,39 @@ describe('server engine: sequence and parameters', () => {
     assert.deepEqual(h.codes, [550, 554])
   })
 
+  // RFC 2920 §3.1: the client sent DATA or BDAT before it could see the RCPT replies, so this is no protocol error
+  it('reports DATA and BDAT pipelined behind RCPTs that all failed as no-valid-recipients', () => {
+    const rejectRcpt: Responder = (ev, h) =>
+      ev.type === 'command' && ev.command.verb === 'RCPT'
+        ? { type: 'reply', reply: r(550, 'no', '5.1.1') }
+        : acceptAll(ev, h)
+    const data = ready()
+    data.responder = rejectRcpt
+    data.clear().push('MAIL FROM:<a@b>\r\nRCPT TO:<x@y>\r\nDATA\r\n')
+    assert.deepEqual(data.codes, [250, 550, 554])
+    assert.deepEqual(data.errors, ['no-valid-recipients'])
+
+    const bdat = ready()
+    bdat.responder = rejectRcpt
+    bdat.clear().push('MAIL FROM:<a@b>\r\nRCPT TO:<x@y>\r\nBDAT 5 LAST\r\nhelloNOOP\r\n')
+    assert.deepEqual(bdat.codes, [250, 550, 503, 250], 'the chunk is read and discarded')
+    assert.deepEqual(bdat.errors, ['no-valid-recipients'])
+    assert.deepEqual(bdat.commands, ['MAIL', 'RCPT', 'NOOP'])
+  })
+
+  it('keeps DATA and BDAT with no RCPT tried, or not pipelined, a bad sequence', () => {
+    const h = ready().push('MAIL FROM:<a@b>\r\n', 'DATA\r\n', 'BDAT 2 LAST\r\nhi', 'RSET\r\n', 'BDAT 2\r\nhi')
+    assert.deepEqual(h.codes, [250, 503, 503, 250, 503])
+    assert.deepEqual(h.errors, ['bad-sequence', 'bad-sequence', 'bad-sequence'])
+    h.responder = (ev, x) =>
+      ev.type === 'command' && ev.command.verb === 'RCPT'
+        ? { type: 'reply', reply: r(550, 'no', '5.1.1') }
+        : acceptAll(ev, x)
+    h.clear().push('MAIL FROM:<a@b>\r\n', 'RCPT TO:<x@y>\r\n', 'DATA\r\n', 'BDAT 2 LAST\r\nhi')
+    assert.deepEqual(h.codes, [250, 550, 503, 503])
+    assert.deepEqual(h.errors, ['bad-sequence', 'bad-sequence'])
+  })
+
   it('refuses a nested MAIL and keeps the open transaction (RFC 5321 §4.1.4, v3 #3696)', () => {
     const h = inTxn().push('MAIL FROM:<x@y>\r\n', 'RCPT TO:<e@f>\r\n', 'DATA\r\n')
     assert.deepEqual(h.codes, [503, 250, 354])
