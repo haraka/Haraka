@@ -1,17 +1,16 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 plugin objects are untyped
-import type { Action, Decision, PluginBinding, PluginDefinition, PrioritizedHandler, Session, Transaction } from '#core'
+import type { Action, Decision, PluginBinding, PluginDefinition, Session, Transaction } from '#core'
 import { PluginError } from '#core'
 import {
   type AddressShape,
-  HookRunner,
+  type HookRunner,
   hmailFor,
-  hookPriority,
   type LegacyHookTarget,
   type LegacyResult,
   legacyDecision,
   Plugin,
-  watchHooks,
 } from '#v3'
+import { prioritizedHooks } from '#v3/bridge'
 import type { DeliveryAttempt } from '#queue'
 import * as constants from '@haraka/constants'
 import { type V3Signature, type V3Target, v3Hooks } from './hooks.ts'
@@ -95,9 +94,6 @@ export function legacyPluginDefinition(
   const onError = () => binding.on_error ?? 'tempfail'
   if (binding.timeout_ms !== undefined) plugin.timeout = binding.timeout_ms / 1000
   const signatures = v3Hooks(legacyVerdicts)
-  const runners = new Map<number, HookRunner>()
-  const prioritized: Record<string, PrioritizedHandler[]> = {}
-
   const handler = (hook: string, info: LegacyHookInfo, sig: V3Signature, runner: HookRunner) => {
     const allowed = new Set(info.decisions ?? [])
     // v3 `capabilities` edits connection.capabilities in place; `route` answers with its changes
@@ -133,28 +129,17 @@ export function legacyPluginDefinition(
     }
   }
 
-  /** False for a hook outside v3.4.2's (not wrapped). */
-  const add = (hook: string, method: string): boolean => {
-    const info = table[hook]
-    const sig = signatures[hook]
-    if (info === undefined || sig === undefined) return false
-    const priority = hookPriority(plugin, hook, method)
-    let runner = runners.get(priority)
-    if (runner === undefined) {
-      runner = new HookRunner({ onError })
-      runners.set(priority, runner)
-    }
-    if (runner.chain(hook).length === 0) {
-      prioritized[hook] ??= []
-      prioritized[hook].push({ priority, run: handler(hook, info, sig, runner) })
-    }
-    runner.register(hook, plugin as never, method)
-    return true
-  }
-  for (const [hook, methods] of Object.entries(plugin.hooks)) for (const method of methods) add(hook, method)
-  watchHooks(plugin, (hook, method) => {
-    if (add(hook, method)) replan()
-  })
+  const prioritized = prioritizedHooks(
+    plugin,
+    onError,
+    (hook, runner) => {
+      const info = table[hook]
+      const sig = signatures[hook]
+      // a hook outside v3.4.2's is not wrapped
+      return info === undefined || sig === undefined ? undefined : handler(hook, info, sig, runner)
+    },
+    replan,
+  )
 
   return {
     kind: 'plugin',

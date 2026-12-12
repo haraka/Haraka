@@ -5,13 +5,21 @@ import {
   type EnhancedStatus,
   PluginError,
   type PluginDefinition,
+  type PrioritizedHandler,
   reject,
   type Session,
   tempfail,
 } from '#core'
 import * as constants from '@haraka/constants'
 
-import { HookRunner, type LegacyHookTarget, type LegacyPluginInstance, type LegacyResult } from './runner.ts'
+import { hookPriority, watchHooks } from './plugin.ts'
+import {
+  HookRunner,
+  type LegacyHookTarget,
+  type LegacyPluginInstance,
+  type LegacyResult,
+  type LegacyRunnerOptions,
+} from './runner.ts'
 
 const { cont, ok, deny, denysoft, denydisconnect, denysoftdisconnect, disconnect: DISCONNECT } = constants
 
@@ -64,31 +72,75 @@ export function legacyDecision(hook: string, result: LegacyResult): Decision | u
 
 const isPromise = <T>(v: T | Promise<T>): v is Promise<T> => v instanceof Promise
 
+type V3Plugin = LegacyPluginInstance & { readonly hooks: Readonly<Record<string, readonly string[]>> }
+
 /**
- * A loaded v3 plugin as a kernel definition, so legacy and native plugins interleave in config/plugins order (00 §5.1).
- * Each hook runs the plugin's registered methods through the faithful runner on the session's compat Connection; a
- * crash under on_error=tempfail is rethrown as a PluginError, so the kernel records and answers it like a native one.
- * The runner's own timer keeps v3's per-plugin `timeout`.
+ * A v3 plugin's hooks as kernel `prioritized` handlers: one HookRunner per register_hook priority, so the kernel orders
+ * them among all plugins as v3 did. `wrap` makes the handler that runs one hook of a runner, or returns undefined for a
+ * hook it does not run. With `replan`, a register_hook after this call (from a callback or an async register(), v3
+ * #3734) joins its chain and calls `replan`; without it the kernel would keep the chains it already planned.
+ */
+export function prioritizedHooks(
+  plugin: V3Plugin,
+  onError: LegacyRunnerOptions['onError'],
+  wrap: (hook: string, runner: HookRunner) => PrioritizedHandler['run'] | undefined,
+  replan?: () => void,
+): Record<string, PrioritizedHandler[]> {
+  const runners = new Map<number, HookRunner>()
+  const prioritized: Record<string, PrioritizedHandler[]> = {}
+  const add = (hook: string, method: string): boolean => {
+    const priority = hookPriority(plugin, hook, method)
+    let runner = runners.get(priority)
+    if (runner === undefined) {
+      runner = new HookRunner({ onError })
+      runners.set(priority, runner)
+    }
+    if (runner.chain(hook).length === 0) {
+      const run = wrap(hook, runner)
+      if (run === undefined) return false
+      prioritized[hook] ??= []
+      prioritized[hook].push({ priority, run })
+    }
+    runner.register(hook, plugin, method)
+    return true
+  }
+  for (const [hook, methods] of Object.entries(plugin.hooks)) for (const method of methods) add(hook, method)
+  if (replan !== undefined)
+    watchHooks(plugin, (hook, method) => {
+      if (add(hook, method)) replan()
+    })
+  return prioritized
+}
+
+/**
+ * A loaded v3 plugin as a kernel definition. Its hooks run at their register_hook priority, so legacy and native plugins
+ * interleave as in v3: by priority (native hooks at 0), then config/plugins order (00 §5.1). Each hook runs the plugin's
+ * methods of one priority through the faithful runner on the session's compat Connection; a crash under
+ * on_error=tempfail is rethrown as a PluginError, so the kernel records and answers it like a native one. The runner's
+ * own timer keeps v3's per-plugin `timeout`. Pass `replan` (`() => kernel.replan()`) to run a register_hook made after
+ * this call.
  */
 export function legacyDefinition(
-  plugin: LegacyPluginInstance & { readonly hooks: Readonly<Record<string, readonly string[]>> },
+  plugin: V3Plugin,
   onError: () => 'tempfail' | 'continue' = () => 'tempfail',
+  replan?: () => void,
 ): PluginDefinition<Record<string, never>> {
-  const runner = new HookRunner({ onError })
-  const hooks: Record<string, (ctx: { session: Session | null }, ...args: unknown[]) => unknown> = {}
-  for (const [hook, methods] of Object.entries(plugin.hooks)) {
-    for (const method of methods) runner.register(hook, plugin, method)
-    hooks[hook] = (ctx, ...args) => {
-      const conn = ctx.session === null ? undefined : compat.get(ctx.session)
-      if (conn === undefined) throw new Error(`${plugin.name}: no compat connection bound to this session`)
-      const settle = (r: LegacyResult | null) => {
-        if (r === null || r.retval === cont) return undefined
-        if (r.failure === 'throw' || r.failure === 'reject') throw new PluginError(plugin.name, hook, r.failure)
-        return legacyDecision(hook, r)
-      }
-      const r = runner.run(hook, conn, args.length > 1 ? args : args[0])
-      return isPromise(r) ? r.then(settle) : settle(r)
-    }
-  }
-  return { kind: 'plugin', name: plugin.name, hooks: hooks as never }
+  const prioritized = prioritizedHooks(
+    plugin,
+    onError,
+    (hook, runner) =>
+      (ctx: { session: Session | null }, ...args: unknown[]) => {
+        const conn = ctx.session === null ? undefined : compat.get(ctx.session)
+        if (conn === undefined) throw new Error(`${plugin.name}: no compat connection bound to this session`)
+        const settle = (r: LegacyResult | null) => {
+          if (r === null || r.retval === cont) return undefined
+          if (r.failure === 'throw' || r.failure === 'reject') throw new PluginError(plugin.name, hook, r.failure)
+          return legacyDecision(hook, r)
+        }
+        const r = runner.run(hook, conn, args.length > 1 ? args : args[0])
+        return isPromise(r) ? r.then(settle) : settle(r)
+      },
+    replan,
+  )
+  return { kind: 'plugin', name: plugin.name, prioritized }
 }

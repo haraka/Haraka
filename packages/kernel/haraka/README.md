@@ -423,8 +423,8 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
 
 - `HookRunner`: a port of v3's `plugins.js` hook loop: v3 return codes and `next()` arguments (including extra args),
   HOOK_NEXT, the `deny` detour, per-plugin `on_error` (default tempfail; `log` crashes stay CONT) and `<name>.timeout`.
-- Bridge: `legacyDefinition` turns a v3 plugin into a kernel definition, interleaved with native plugins in
-  `config/plugins` order; `legacyDecision` maps `{retval, msg}` to a decision with v3's default codes (DENY 550, 554 at
+- Bridge: `legacyDefinition(plugin, onError?, replan?)` turns a v3 plugin into a kernel definition, in the hook order
+  below; pass `replan` (`() => kernel.replan()`) to run a `register_hook` made after the call. `legacyDecision` maps `{retval, msg}` to a decision with v3's default codes (DENY 550, 554 at
   connect and data; DENYSOFT 450, 451 from DATA on).
 - Compat surfaces: `Connection` and `Transaction` with v3's fields, `notes`, `results`, `message_stream` (including
   `unpipe`), v3 address shapes (`LegacyAddress`), and an `outbound` shim whose `send_email` reaches the v4 queue
