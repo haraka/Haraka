@@ -21,6 +21,7 @@ tls_socket.config = config // exported for tests
 const certsByHost = new Notes()
 // keyed by the client's SNI servername, so no inherited members
 const ctxByHost = Object.create(null)
+let default_ctx_load = 0
 // @haraka/ocsp is optional: load it only when requestOCSP is on
 const require = createRequire(import.meta.url)
 let ocsp
@@ -434,14 +435,26 @@ tls_socket.load_default_opts = () => {
     }
 
     // a reload without a usable key or cert must not keep serving the old context
+    const load = ++default_ctx_load
     delete ctxByHost['*']
     if (cfg.cert[0] && cfg.key[0]) {
         tls_socket.tls_valid = true
 
         // now that all opts are applied, generate TLS context
-        tls_socket.ensureDhparams(() => {
+        if (certsByHost['*'].dhparam) {
             ctxByHost['*'] = createSecureContext(cfg)
-        })
+            return
+        }
+        tls_socket
+            .ensureDhparams()
+            .then((ready) => {
+                // a later load has replaced or removed the default context
+                if (ready && load === default_ctx_load) ctxByHost['*'] = createSecureContext(cfg)
+            })
+            .catch((err) => {
+                log.error(`Loading the default TLS context failed: ${err.message}`)
+                if (load === default_ctx_load) tls_socket.tls_valid = false
+            })
     }
 }
 
@@ -572,13 +585,22 @@ function pipe(cleartext, socket) {
     socket.on('close', onClose)
 }
 
-tls_socket.ensureDhparams = (done) => {
-    // empty/missing dhparams file
-    if (certsByHost['*'].dhparam) {
-        return done(null, certsByHost['*'].dhparam)
-    }
+/**
+ * @returns {Promise<boolean>} false on a worker, which leaves generating it to the
+ *   master and gets no default TLS context until then
+ */
+let dhparams_pending = null
 
-    if (cluster.isWorker) return // only once, on the master process
+// a reload while openssl runs must not start a second openssl writing the same file
+tls_socket.ensureDhparams = () => {
+    dhparams_pending ??= generate_dhparams().finally(() => (dhparams_pending = null))
+    return dhparams_pending
+}
+
+async function generate_dhparams() {
+    if (certsByHost['*'].dhparam) return true
+
+    if (cluster.isWorker) return false
 
     const filePath = tls_socket.cfg.main.dhparam || 'dhparams.pem'
     const fpResolved = path.resolve(tls_socket.config.root_path, filePath)
@@ -595,17 +617,23 @@ tls_socket.ensureDhparams = (done) => {
         // this is the status gibberish `openssl dhparam` spews as it works
     })
 
-    o.on('close', (code) => {
-        if (code !== 0) {
-            return done(`Error code: ${code}`)
-        }
-
-        log.info(`Saved to ${fpResolved}`)
-        const content = tls_socket.config.get(filePath, 'binary')
-
-        certsByHost.set('*.dhparam', content)
-        done(null, certsByHost['*'].dhparam)
+    // 'error' alone fires when openssl can't be run, e.g. it isn't installed
+    const failure = await new Promise((resolve) => {
+        o.on('error', (err) => resolve(err.message))
+        o.once('close', (code, signal) => {
+            if (signal) resolve(`openssl killed by ${signal}`)
+            else resolve(code === 0 ? null : `openssl exited with ${code}`)
+        })
     })
+    if (failure) {
+        // the context still loads, without dhparams
+        log.error(`Generating dhparams failed: ${failure}`)
+        return true
+    }
+
+    log.info(`Saved to ${fpResolved}`)
+    certsByHost.set('*.dhparam', tls_socket.config.get(filePath, 'binary'))
+    return true
 }
 
 tls_socket.addOCSP = (server) => {

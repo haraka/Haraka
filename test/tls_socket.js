@@ -11,6 +11,7 @@ import { EventEmitter, once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 import tls_socket from '../tls_socket.js'
+import log from '../logger.js'
 import config from '@haraka/config'
 import * as ocsp from '@haraka/ocsp'
 
@@ -763,6 +764,39 @@ test('tls_socket', async (t) => {
             }
         })
 
+        await t.test('a default key that does not match the cert', async (t) => {
+            const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+            const otherKey = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'pem' }))
+            const origEnsure = tls_socket.ensureDhparams
+            const origError = log.error
+            log.error = () => {}
+
+            t.after(() => {
+                tls_socket.ensureDhparams = origEnsure
+                log.error = origError
+                tls_socket.cfg = undefined
+                tls_socket.load_tls_ini()
+            })
+
+            await t.test('throws while loading when dhparams are loaded', () => {
+                tls_socket.certsByHost.set('*.dhparam', 'dhparams.pem')
+                tls_socket.certsByHost.set('*.key', [otherKey])
+                tls_socket.certsByHost.set('*.cert', [TEST_CERT])
+                assert.throws(() => tls_socket.load_default_opts())
+            })
+
+            await t.test('marks TLS invalid once dhparams are generated', async () => {
+                delete tls_socket.certsByHost['*'].dhparam
+                tls_socket.certsByHost.set('*.key', [otherKey])
+                tls_socket.certsByHost.set('*.cert', [TEST_CERT])
+                tls_socket.ensureDhparams = async () => true
+                tls_socket.load_default_opts()
+                assert.equal(tls_socket.tls_valid, true)
+                await new Promise(setImmediate)
+                assert.equal(tls_socket.tls_valid, false)
+            })
+        })
+
         await t.test('STARTTLS survives the socket being destroyed while securing', { timeout: 5000 }, async () => {
             let upgraded = false
             const server = tls_socket.createServer((socket) => {
@@ -977,6 +1011,74 @@ test('tls_socket', async (t) => {
             const [err, response] = await staple(new crypto.X509Certificate(TEST_CERT).raw, der('ca.pem'))
             assert.ifError(err)
             assert.equal(response, undefined)
+        })
+    })
+
+    await t.test('ensureDhparams', { skip: process.platform === 'win32' }, async (t) => {
+        const orig = { cfg: tls_socket.cfg, dhparam: tls_socket.certsByHost['*'].dhparam, PATH: process.env.PATH }
+        const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-openssl-'))
+        const dhFile = path.join(binDir, 'dhparams.pem')
+        const errors = []
+        const origError = log.error
+
+        const fakeOpenssl = (script) => {
+            fs.writeFileSync(path.join(binDir, 'openssl'), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+            process.env.PATH = binDir
+        }
+
+        t.beforeEach(() => {
+            tls_socket.cfg = { main: { dhparam: dhFile } }
+            delete tls_socket.certsByHost['*'].dhparam
+            errors.length = 0
+            log.error = (msg) => errors.push(msg)
+        })
+
+        t.afterEach(() => {
+            process.env.PATH = orig.PATH
+            log.error = origError
+        })
+
+        t.after(() => {
+            tls_socket.cfg = orig.cfg
+            tls_socket.certsByHost['*'].dhparam = orig.dhparam
+            fs.rmSync(binDir, { recursive: true, force: true })
+        })
+
+        await t.test('stores the generated dhparams', async () => {
+            fakeOpenssl('echo dhparams > "$3"')
+            assert.equal(await tls_socket.ensureDhparams(), true)
+            assert.equal(tls_socket.certsByHost['*'].dhparam.toString(), 'dhparams\n')
+            assert.deepEqual(errors, [])
+        })
+
+        await t.test('logs openssl exiting with an error', async () => {
+            fakeOpenssl('exit 3')
+            assert.equal(await tls_socket.ensureDhparams(), true)
+            assert.deepEqual(errors, ['Generating dhparams failed: openssl exited with 3'])
+        })
+
+        await t.test('logs openssl killed by a signal', async () => {
+            fakeOpenssl('kill -TERM $$')
+            assert.equal(await tls_socket.ensureDhparams(), true)
+            assert.deepEqual(errors, ['Generating dhparams failed: openssl killed by SIGTERM'])
+        })
+
+        await t.test('runs one openssl for overlapping calls', async () => {
+            fs.rmSync(dhFile, { force: true })
+            fakeOpenssl('sleep 0.2; echo $$ >> "$3"')
+            assert.deepEqual(await Promise.all([tls_socket.ensureDhparams(), tls_socket.ensureDhparams()]), [
+                true,
+                true,
+            ])
+            assert.equal(fs.readFileSync(dhFile, 'utf8').trim().split('\n').length, 1)
+            fs.rmSync(dhFile)
+        })
+
+        await t.test('logs openssl that cannot be run', async () => {
+            process.env.PATH = path.join(binDir, 'missing')
+            assert.equal(await tls_socket.ensureDhparams(), true)
+            assert.equal(errors.length, 1)
+            assert.match(errors[0], /^Generating dhparams failed: .*ENOENT/)
         })
     })
 })

@@ -114,6 +114,14 @@ function collapse_trailing_crs(line) {
     return Buffer.concat([line.subarray(0, first_cr), CRLF])
 }
 
+const rcpt_replies = new Set([
+    constants.deny,
+    constants.denydisconnect,
+    constants.denysoft,
+    constants.denysoftdisconnect,
+    constants.ok,
+])
+
 class Connection {
     #postmaster_rcpt = false
 
@@ -423,10 +431,7 @@ class Connection {
                 try {
                     this[method](remaining)
                 } catch (err) {
-                    this.logerror(`${method} failed:`, err)
-                    this.respond(421, 'Internal Server Error', () => {
-                        this.disconnect()
-                    })
+                    this.internal_error(method, err)
                 }
             } else {
                 // unrecognized command
@@ -773,6 +778,12 @@ class Connection {
             if (!bodies.includes(params.BODY?.toUpperCase())) return [501, 'Invalid BODY value']
         }
     }
+    internal_error(where, err) {
+        this.logerror(`${where} failed:`, err)
+        this.respond(421, 'Internal Server Error', () => {
+            this.disconnect()
+        })
+    }
     tran_uuid() {
         this.tran_count++
         return `${this.uuid}.${this.tran_count}`
@@ -803,19 +814,18 @@ class Connection {
         // Allow the connection to continue
         this.resume()
     }
-    init_transaction(cb) {
-        this.reset_transaction(() => {
-            this.transaction = trans.createTransaction(this.tran_uuid(), cfg)
-            // Catch any errors from the message_stream
-            this.transaction.message_stream.on('error', (err) => {
-                this.logcrit(`message_stream error: ${err.message}`)
-                this.respond('421', 'Internal Server Error', () => {
-                    this.disconnect()
-                })
+    async init_transaction() {
+        // a callback would never be called, so fail loudly for callback-style callers
+        if (arguments.length) throw new TypeError('init_transaction() takes no callback; await it')
+        await new Promise((resolve) => this.reset_transaction(resolve))
+        this.transaction = trans.createTransaction(this.tran_uuid(), cfg)
+        this.transaction.message_stream.on('error', (err) => {
+            this.logcrit(`message_stream error: ${err.message}`)
+            this.respond('421', 'Internal Server Error', () => {
+                this.disconnect()
             })
-            this.transaction.results = new ResultStore(this)
-            if (cb) cb()
         })
+        this.transaction.results = new ResultStore(this)
     }
     loop_respond(code, msg) {
         if (this.state >= states.DISCONNECTING) return
@@ -1286,10 +1296,16 @@ class Connection {
 
         const rcpt = this.rcpt_group?.rcpt ?? hook_rcpt
         const dmsg = `recipient ${rcpt.format()}`
+        if (!rcpt_replies.has(retval)) {
+            // the client gets a 550, so the log and results say DENY
+            if (retval !== constants.cont) this.logalert('No plugin determined if relaying was allowed')
+            retval = constants.deny
+            reply = `I cannot deliver mail for ${rcpt.format()}`
+            if (!target) msg = reply
+        }
         if (retval !== constants.ok) {
             this.lognotice(dmsg, {
-                // no plugin accepted the recipient (CONT): it is refused with a 550
-                code: constants.translate(retval === constants.cont ? constants.deny : retval),
+                code: constants.translate(retval),
                 msg: msg || '',
                 sender: this.transaction.mail_from.address,
                 ...(target && { target: target.address }),
@@ -1323,16 +1339,6 @@ class Connection {
             case constants.ok:
                 this.rcpt_accepted(reply)
                 break
-            default: {
-                if (retval !== constants.cont) {
-                    this.logalert('No plugin determined if relaying was allowed')
-                }
-                const rej_msg = `I cannot deliver mail for ${rcpt.format()}`
-                this.respond(550, rej_msg, () => {
-                    this.rcpt_unwind()
-                    this.rcpt_incr(rcpt, 'reject', target ? msg : rej_msg, retval, target)
-                })
-            }
         }
     }
     rcpt_expand(targets, plugin) {
@@ -1661,14 +1667,16 @@ class Connection {
             }
         }
 
-        this.init_transaction(() => {
-            this.transaction.mail_from = from
-            if (this.hello.verb == 'HELO') {
-                this.transaction.encoding = 'binary'
-                this.encoding = 'binary'
-            }
-            plugins.run_hooks('mail', this, [from, params])
-        })
+        this.init_transaction()
+            .then(() => {
+                this.transaction.mail_from = from
+                if (this.hello.verb == 'HELO') {
+                    this.transaction.encoding = 'binary'
+                    this.encoding = 'binary'
+                }
+                plugins.run_hooks('mail', this, [from, params])
+            })
+            .catch((err) => this.internal_error('cmd_mail', err))
     }
     cmd_rcpt(line) {
         if (!this.transaction || !this.transaction.mail_from) {
@@ -1981,16 +1989,25 @@ class Connection {
             this.transaction.add_header('Authentication-Results', ar_field)
         }
 
-        this.transaction.end_data(() => {
-            // As this will be called asynchronously,
-            // make sure we still have a transaction.
-            if (!this.transaction) return
-            // Record the start time of this hook as we can't take too long
-            // as the client will typically hang up after 2 to 3 minutes
-            // despite the RFC mandating that 10 minutes should be allowed.
-            this.transaction.data_post_start = Date.now()
-            plugins.run_hooks('data_post', this)
-        })
+        this.transaction.end_data().then(
+            () => {
+                // the client may have disconnected while the message was stored
+                if (!this.transaction) return
+                // Record the start time of this hook as we can't take too long
+                // as the client will typically hang up after 2 to 3 minutes
+                // despite the RFC mandating that 10 minutes should be allowed.
+                this.transaction.data_post_start = Date.now()
+                plugins.run_hooks('data_post', this)
+            },
+            (err) => {
+                // the message stream's 'error' listener has answered a failed spool write
+                if (!this.transaction || this.state >= states.DISCONNECTING) {
+                    this.logdebug(`end_data failed: ${err.message}`)
+                    return
+                }
+                this.internal_error('end_data', err)
+            },
+        )
     }
     data_post_respond(retval, msg) {
         if (!this.transaction) return

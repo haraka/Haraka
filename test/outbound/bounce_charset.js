@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 
+import * as constants from '@haraka/constants'
 import { Address } from '@haraka/email-address'
 import config from '@haraka/config'
 import { Header } from '@haraka/email-message'
@@ -43,15 +44,9 @@ const bounceFor = async (header_lines, reason = 'test reason') => {
     const hmail = await mockHMailItem()
     const header = new Header()
     header.parse(header_lines)
-    return new Promise((resolve, reject) => {
-        hmail.populate_bounce_message_with_headers(
-            new Address('<>'),
-            new Address('sender@example.com'),
-            reason,
-            header,
-            (err, lines) => (err ? reject(err) : resolve(lines.join(''))),
-        )
-    })
+    return hmail
+        .populate_bounce_message_with_headers(new Address('<>'), new Address('sender@example.com'), reason, header)
+        .join('')
 }
 
 const partHeaders = (bounce, type) => {
@@ -129,16 +124,65 @@ describe('bounce message charset', () => {
         assert.deepEqual(topHeaders.match(/^mime-version:.*$/gim), ['mime-Version: 1.0'])
     })
 
+    it('builds a bounce without the original headers when the queue file cannot be read', async () => {
+        const hmail = await mockHMailItem()
+        hmail.data_stream = () => {
+            throw new Error('queue file gone')
+        }
+        const lines = await hmail.populate_bounce_message(new Address('<>'), new Address('sender@example.com'), 'r')
+        assert.match(lines.join(''), /Content-Type: text\/rfc822-headers\r\n\r\n\r\n/)
+    })
+
+    describe('bounce_respond', () => {
+        let hmail, orig_send, outcome
+
+        beforeEach(async () => {
+            hmail = await mockHMailItem()
+            hmail.todo.mail_from = new Address('sender@example.com')
+            hmail.populate_bounce_message = async () => ['bounce']
+            hmail.double_bounce = (err) => (outcome = `double: ${err}`)
+            hmail.discard = () => (outcome = 'discarded')
+            orig_send = outbound.send_email
+            outcome = null
+        })
+
+        afterEach(() => {
+            outbound.send_email = orig_send
+        })
+
+        it('discards the message once the bounce is queued', async () => {
+            outbound.send_email = (from, to, contents, next) => next(constants.ok)
+            hmail.bounce_respond(constants.cont)
+            await new Promise(setImmediate)
+            assert.equal(outcome, 'discarded')
+        })
+
+        it('double bounces once when queueing the bounce throws', async () => {
+            const outcomes = []
+            hmail.double_bounce = (err) => outcomes.push(err)
+            outbound.send_email = () => {
+                throw new Error('boom')
+            }
+            hmail.bounce_respond(constants.cont)
+            await new Promise(setImmediate)
+            assert.deepEqual(outcomes, ['Error queueing the bounce message: Error: boom'])
+        })
+
+        it('double bounces when the bounce cannot be queued', async () => {
+            outbound.send_email = (from, to, contents, next) => next(constants.deny)
+            hmail.bounce_respond(constants.cont)
+            await new Promise(setImmediate)
+            assert.equal(outcome, 'double: Unable to queue the bounce message. Not sending bounce!')
+        })
+    })
+
     it('keeps a UTF-8 character split across queue file chunks', async () => {
         const hmail = await mockHMailItem()
         const msg = Buffer.from('Subject: café €5\r\n\r\nbody\r\n')
         const cut = msg.indexOf('€') + 1
         hmail.data_stream = () => Readable.from([msg.subarray(0, cut), msg.subarray(cut)])
-        const bounce = await new Promise((resolve, reject) => {
-            hmail.populate_bounce_message(new Address('<>'), new Address('sender@example.com'), 'r', (err, lines) =>
-                err ? reject(err) : resolve(lines.join('')),
-            )
-        })
+        const lines = await hmail.populate_bounce_message(new Address('<>'), new Address('sender@example.com'), 'r')
+        const bounce = lines.join('')
         const original_headers = bounce.split('Content-Type: text/rfc822-headers\r\n\r\n')[1].split('\r\n\r\n')[0]
         assert.equal(original_headers, 'Subject: café €5')
     })

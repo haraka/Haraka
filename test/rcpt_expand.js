@@ -31,7 +31,7 @@ describe('rcpt answered OK with targets', () => {
     }
     const rcpt_to = () => conn.transaction.rcpt_to.map((r) => r.address)
 
-    beforeEach(() => {
+    beforeEach(async () => {
         saved = { hooks: plugins.registered_hooks, plugins: plugins.registered_plugins }
         plugins.registered_hooks = { rcpt: [] }
         plugins.registered_plugins = {}
@@ -56,7 +56,7 @@ describe('rcpt answered OK with targets', () => {
             { address: () => null },
             Server.cfg,
         )
-        conn.init_transaction()
+        await conn.init_transaction()
         conn.transaction.mail_from = addr('from@example.org')
         replies = []
         conn.respond = (code, msg, cb) => {
@@ -152,14 +152,14 @@ describe('rcpt answered OK with targets', () => {
         assert.deepEqual(rcpt_to(), ['boss@example.com', 'dev@example.com'])
     })
 
-    it('keeps the mailbox of an alias that includes itself, checked by the other plugins', () => {
+    it('keeps the mailbox of an alias that includes itself, checked by the other plugins', async () => {
         aliases['a@example.com'] = ['a@example.com', 'b@example.net']
         conn.relaying = true
         assert.equal(rcpt('a@example.com').code, 250)
         assert.deepEqual(rcpt_to(), ['a@example.com', 'b@example.net'])
 
         conn.relaying = false
-        conn.init_transaction()
+        await conn.init_transaction()
         conn.transaction.mail_from = addr('from@example.org')
         aliases['gone@example.com'] = ['gone@example.com']
         assert.equal(rcpt('gone@example.com').code, 550)
