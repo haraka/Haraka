@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: empty AUTH challenge is "334 "
 - fix(status): deny unknown commands with a message
 - fix(quarantine): call next once on write errors
 - fix: record a codeless rDNS error as DNSERROR

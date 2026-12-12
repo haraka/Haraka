@@ -651,10 +651,6 @@ class Connection {
         }
         messages = messages.filter((msg2) => /\S/.test(msg2))
 
-        // Multiline AUTH PLAIN as in RFC-4954 page 8.
-        if (code === 334 && !messages.length) {
-            messages = [' ']
-        }
         // RFC 5321 §4.2: the text is optional, but the reply line is not
         if (!messages.length) messages = ['']
 
@@ -674,7 +670,8 @@ class Connection {
 
         for (const [i, mess] of messages.entries()) {
             const text = with_uuid(mess, tag)
-            const line = text ? `${code}${i < messages.length - 1 ? '-' : ' '}${text}` : `${code}`
+            // RFC 4954 §4: continue-req = "334" SP [base64]
+            const line = text || code === 334 ? `${code}${i < messages.length - 1 ? '-' : ' '}${text}` : `${code}`
             this.logprotocol(`S: ${line}`)
             buf = `${buf}${line}\r\n`
         }
