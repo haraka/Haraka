@@ -1,4 +1,7 @@
 import assert from 'node:assert'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it, beforeEach } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
@@ -74,5 +77,48 @@ describe('queue/quarantine', () => {
                 done()
             }, conn)
         })
+    })
+})
+
+describe('quarantine to disk', () => {
+    let plugin, conn, base_dir
+
+    beforeEach(async (t) => {
+        base_dir = await fs.mkdtemp(path.join(os.tmpdir(), 'quarantine-'))
+        t.after(() => fs.rm(base_dir, { recursive: true }))
+        plugin = makePlugin('queue/quarantine', { register: false })
+        plugin.cfg = { main: { quarantine_path: base_dir } }
+        conn = makeConnection({ withTxn: true })
+        conn.notes.quarantine = true
+        conn.transaction.add_data('Subject: test\r\n\r\nbody\r\n')
+        conn.transaction.end_data()
+    })
+
+    const quarantine_calls = async () => {
+        const calls = []
+        await new Promise((resolve) => {
+            plugin.quarantine((...args) => {
+                calls.push(args)
+                resolve()
+            }, conn)
+        })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        return calls
+    }
+
+    it('declines once when the directory cannot be created', async () => {
+        plugin.cfg.main.quarantine_path = path.join(base_dir, 'file')
+        await fs.writeFile(plugin.cfg.main.quarantine_path, '')
+        assert.deepEqual(await quarantine_calls(), [[]])
+    })
+
+    it('declines once when the tmp dir is missing', async () => {
+        assert.deepEqual(await quarantine_calls(), [[]])
+    })
+
+    it('quarantines the message', async () => {
+        await fs.mkdir(path.join(base_dir, 'tmp'))
+        assert.deepEqual(await quarantine_calls(), [[]])
+        assert.match(await fs.readFile(conn.transaction.notes.quarantined, 'utf8'), /^Subject: test\n/)
     })
 })
