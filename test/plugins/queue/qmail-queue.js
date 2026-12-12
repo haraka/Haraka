@@ -1,5 +1,8 @@
 import * as constants from '@haraka/constants'
 import assert from 'node:assert'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it, beforeEach, before } from 'node:test'
 
 import { makeConnection, makePlugin } from '@haraka/test-fixtures'
@@ -93,5 +96,33 @@ describe('queue/qmail-queue', () => {
             assert.ok(buf.includes(Buffer.from('sénder@exämple.com', 'utf8')))
             assert.ok(buf.includes(Buffer.from('reçìpient@exämple.com', 'utf8')))
         })
+    })
+})
+
+describe('qmail-queue binary not executable', () => {
+    it('declines once and logs the spawn error', async (t) => {
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'qmail-queue-'))
+        t.after(() => fs.rm(dir, { recursive: true }))
+        const plugin = makePlugin('queue/qmail-queue', { register: false })
+        plugin.load_qmail_queue_ini()
+        plugin.queue_exec = path.join(dir, 'qmail-queue')
+        await fs.writeFile(plugin.queue_exec, '#!/bin/sh\n', { mode: 0o644 })
+        const conn = makeConnection({ withTxn: true })
+        conn.transaction.mail_from = { address: 'snd@example.com' }
+        conn.transaction.rcpt_to = [{ address: 'rcpt@example.com' }]
+        const errors = []
+        conn.logerror = (p, msg) => errors.push(msg)
+
+        const calls = []
+        await new Promise((resolve) => {
+            plugin.hook_queue((...args) => {
+                calls.push(args)
+                resolve()
+            }, conn)
+        })
+        await new Promise(setImmediate)
+
+        assert.deepEqual(calls, [[]])
+        assert.match(errors.join('\n'), /EACCES/)
     })
 })
