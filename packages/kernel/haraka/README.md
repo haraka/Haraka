@@ -449,6 +449,9 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   file or package directory wins over both, but not a copy of this package's own plugins that npm hoisted into an
   install depending on haraka (`haraka-plugin-spf`, a dependency of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a plugin of v3's Plugin
   Registry the error gives the `npm install` that provides it.
+- Hook order (v3's): by `register_hook` priority (-100 first; native hooks and checks at 0), then `config/plugins`
+  order, then registration order. A `register_hook` after `register()` returns (a callback, an async `register()`)
+  joins its chain for the next session phase.
 - Renamed v3 names (`renameV3Plugins`): old `config/plugins` entries load under their current plugin (`dnsbl` →
   `dns-list`, `rcpt_to.access` → `access`, ...); `dkim_sign` keeps its name as a native v4 plugin.
 - v3 logger with `[conn_id]`/`[txn_id]` from the current scope (`[boot]` outside a session), in text, JSON and logfmt.

@@ -92,11 +92,22 @@ type RcptHook = (ctx: { readonly txn?: object | null }, ...args: unknown[]) => u
 export function skipExpanders(plugins: readonly KernelPlugin[]): KernelPlugin[] {
   return plugins.map((plugin) => {
     const def = plugin.definition
-    const hooks = def.kind === 'plugin' ? (def.hooks as Record<string, RcptHook | undefined> | undefined) : undefined
+    if (def.kind !== 'plugin') return plugin
+    const scoped =
+      (rcpt: RcptHook): RcptHook =>
+      (ctx, ...args) =>
+        ctx.txn && skippedRcpt.get(ctx.txn)?.has(def.name) ? undefined : rcpt(ctx, ...args)
+    const hooks = def.hooks as Record<string, RcptHook | undefined> | undefined
     const rcpt = hooks?.rcpt
-    if (rcpt === undefined) return plugin
-    const scoped: RcptHook = (ctx, ...args) =>
-      ctx.txn && skippedRcpt.get(ctx.txn)?.has(def.name) ? undefined : rcpt(ctx, ...args)
-    return Object.create(plugin, { definition: { value: { ...def, hooks: { ...hooks, rcpt: scoped } } } })
+    // a live view: a v3 plugin's register_hook after load adds to `prioritized`
+    const prioritized =
+      def.prioritized &&
+      new Proxy(def.prioritized, {
+        get: (handlers, hook: string) =>
+          hook === 'rcpt' ? handlers.rcpt?.map((h) => ({ ...h, run: scoped(h.run as RcptHook) })) : handlers[hook],
+      })
+    if (rcpt === undefined && prioritized === undefined) return plugin
+    const definition = { ...def, hooks: rcpt === undefined ? hooks : { ...hooks, rcpt: scoped(rcpt) }, prioritized }
+    return Object.create(plugin, { definition: { value: definition } })
   })
 }

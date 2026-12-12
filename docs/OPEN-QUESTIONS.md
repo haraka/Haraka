@@ -5,20 +5,6 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 "Matt" is the v4 owner; "Matt Simerson" maintains the haraka org on GitHub and npm.
 
-## Open
-
-### v3 hook priority
-
-v4 runs a v3 plugin's hooks in `config/plugins` order and, inside one plugin, in registration order; the `priority`
-argument of `register_hook` is logged and dropped (`legacyPluginDefinition` in
-`packages/kernel/haraka/src/legacy/plugins.ts`). v3 sorts every hook list by priority across plugins (-100 first). A
-v3 install whose plugins pass priorities can run them in a different order on v4.
-
-- Options: honour priority inside one plugin only (pass it to its `HookRunner`) and document the cross-plugin
-  difference in v3-to-v4.md; order kernel hooks by a priority taken from the binding; keep `config/plugins` order and
-  document it.
-- Decides: Matt.
-
 ## Deferred
 
 Parked by Matt; not needed for 4.0.

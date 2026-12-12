@@ -204,10 +204,12 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
   `<name>.timeout` by `get_timeout:256`) → `packages/kernel/haraka/src/v3/plugin.ts` (`Plugin`, `loadAndCompile`). `this.config`
   and `require('haraka-config')` are `@haraka/config` 2, also when the install has its own haraka-config. A plain
   plugin that requires another v3 core dependency gets `haraka/v3`'s 2.x `@haraka/*` module with v3's signatures restored (`packages/kernel/haraka/src/v3/v3-modules.ts`).
-- Each v3 plugin becomes one kernel plugin (`legacyPluginDefinition` in `packages/kernel/haraka/src/legacy/plugins.ts`), so
-  native and v3 plugins interleave in `config/plugins` order. Inside it, `HookRunner` (`packages/kernel/haraka/src/v3/runner.ts`,
+- Each v3 plugin becomes one kernel plugin (`legacyPluginDefinition` in `packages/kernel/haraka/src/legacy/plugins.ts`)
+  with a handler per hook and `register_hook` priority (`PluginDefinition.prioritized`). The kernel orders a chain by
+  priority (native hooks and checks at 0), then `config/plugins` position (`planChain`), which is v3's order: v3
+  sorted by priority, ties in load order. Inside each handler, `HookRunner` (`packages/kernel/haraka/src/v3/runner.ts`,
   a port of `run_hooks`/`run_next_hook`, differential-tested against v3's own `plugins.js`) runs that plugin's methods
-  with v3's `next()` semantics on the compat `Connection`. The verdict travels beside the decision, so the reply comes
+  of that priority with v3's `next()` semantics on the compat `Connection`. The verdict travels beside the decision, so the reply comes
   from v3's `*_respond` matrix (`legacyReplyTable`, oddities included).
 - `v3Hooks` (`packages/kernel/haraka/src/legacy/hooks.ts`) is one table of every hook v3.4.2 runs: the compat object v3
   passed (`connection`, `server`, or an `HMailItem`), its positional params, and how v3's `<hook>_respond` read the
@@ -229,8 +231,8 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
   `notes` from the queued item, `queue_time`, `uuid` = queue id), `num_failures`, `filename` = queue id; `path` is
   null. `get_mx` answers go through v3's `HarakaMx`. v3 verdicts: `send_email` DELAY only; `deferred` OK drops,
   DENYSOFT `<s>` reschedules; `bounce` anything but CONT sends no DSN.
-- A plugin that calls `register_hook` after `register()` returns (elasticsearch, after its ES ping) is not seen: the
-  hooks are read once at load.
+- A plugin that calls `register_hook` after `register()` returns (elasticsearch, after its ES ping; v3 #3734) adds a
+  handler and the kernel plans its chains again (`Kernel.replan`); the next phase runs it in priority order.
 
 Parity per bundled plugin, with the test behind each row: [docs/reference/v3-plugin-parity.md](../../../docs/reference/v3-plugin-parity.md).
 The test kit `@haraka/test-fixtures` (formerly `haraka-test-fixtures`) is reimplemented over the compat objects in
@@ -434,7 +436,7 @@ Current numbers against v3 and how to rerun them: [docs/BENCHMARKS.md](../../../
   or a service's `http` mounts.
 - Parsed `transaction.body`, attachment hooks, body filters and banners for v3 plugins; the native `body_filter` and
   `rcpt_rewrite` hooks are declared but not run yet. `tls_cert` is declared and not run.
-- `hmail.path` (no file per message) and late `register_hook` calls (see "How v3 plugins still run").
+- `hmail.path` (no file per message).
 - `config/tls/` per-host certificate scan, OCSP stapling, dhparam: certificates come from `CertStore`s.
 - TLS NO-GO memory in Redis (`mark_tls_nogo`): opportunistic TLS falls back per connection.
 - Outbound AUTH CRAM-MD5, per-MX HELO (`bind_helo`, `notes.outbound_helo`), `always_split`, the outbound

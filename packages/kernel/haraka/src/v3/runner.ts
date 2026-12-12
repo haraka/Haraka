@@ -168,6 +168,13 @@ function sanitize(target: Target, msg: unknown): unknown {
   target.logerror(`what is ${msg} (typeof ${typeof msg})?`)
 }
 
+/** A register_hook priority as v3 reads it: -100 (first) to 100, anything else 0. */
+export function v3Priority(priority: unknown): number {
+  // biome-ignore lint/correctness/useParseIntRadix: v3 parses without a radix, so `0x10` is 16
+  const prio = parseInt(priority as string) || 0
+  return Math.min(100, Math.max(-100, prio))
+}
+
 /**
  * A port of plugins.js run_hooks / run_next_hook (v3.4.2, lines 394-605). Same algorithm and log text; three changes:
  * the chain is a cursor, the timeout timer is armed only when a hook returns without calling next(), and a
@@ -194,13 +201,8 @@ export class HookRunner implements LegacyHookRunner {
 
   /** plugins.js register_hook + the priority sort in load_plugins; Array#sort is stable, which keeps v3's `order` tiebreak. */
   register(hook: string, plugin: LegacyPluginInstance, method: string, priority?: unknown): void {
-    // biome-ignore lint/correctness/useParseIntRadix: v3 parses without a radix, so `0x10` is 16
-    let prio = parseInt(priority as string)
-    if (!prio) prio = 0
-    if (prio > 100) prio = 100
-    if (prio < -100) prio = -100
     const chain = this.chains.get(hook) ?? []
-    chain.push({ plugin: plugin as LegacyPluginInstance, method, priority: prio })
+    chain.push({ plugin: plugin as LegacyPluginInstance, method, priority: v3Priority(priority) })
     chain.sort((a, b) => a.priority - b.priority)
     this.chains.set(hook, chain)
   }
