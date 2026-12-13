@@ -28,6 +28,13 @@ export interface Asset {
   readonly immutable: boolean
 }
 
+/** The web app manifest with the installed app's name set to `title`, as the tab's title is. */
+export function namedManifest(base: Uint8Array, title: string): Uint8Array {
+  const manifest = JSON.parse(new TextDecoder().decode(base)) as { name: string }
+  manifest.name = title
+  return new TextEncoder().encode(JSON.stringify(manifest))
+}
+
 export function asset(name: string, body: Uint8Array): Asset {
   const type = TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream'
   const etag = `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`

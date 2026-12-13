@@ -25,7 +25,8 @@ export interface ServiceContext {
   readonly certStore?: CertStore
   /**
    * Whether a request's host is one of this server's names (`ownHosts`): absolute URLs in a response follow such a
-   * request's origin, and a configured public URL answers every other Host (`publicBase`).
+   * request's origin, a configured public URL answers every other Host (`publicBase`), and a page names itself after
+   * it (`hostTitle`).
    */
   readonly ownHost?: OwnHost
   readonly log: Logger

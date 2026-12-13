@@ -725,7 +725,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] public_url` | `string` | empty | Base URL for the session's URLs (`https://mail.example.com`) when a request's Host is not one of this server's names (config/me, the static site's hosts, a name on its certificates), e.g. behind a reverse proxy that rewrites Host. A request on one of its names gets URLs on its own origin. Empty = each request's origin. |
+| `[main] public_url` | `string` | empty | Base URL for the session's URLs (`https://mail.example.com`) when a request's Host is not one of this server's names (config/me, the static site's hosts, a name on its certificates, a local mail domain), e.g. behind a reverse proxy that rewrites Host. A request on one of its names gets URLs on its own origin. Empty = each request's origin. |
 | `[main] hostname` | `string` | `localhost` | Hostname for generated Message-IDs. |
 | `[main] allow_insecure` | `bool` | `false` | Allow credentials over plain http (development only). |
 | `[limits] max_size_upload` | `bytes` | `50MB` | maxSizeUpload: the largest blob upload. |
@@ -775,7 +775,7 @@ Keys from [`mcpConfigShape`](../../../packages/kernel/suite/src/mcp/config.ts).
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `[main] enabled` | `bool` | `false` | Plain installs leave MCP off; `haraka quickstart` and the suite turn it on. |
-| `[main] public_url` | `string` | empty | Base URL of the MCP resource (`https://mail.example.com`) when a request's Host is not one of this server's names (config/me, the static site's hosts, a name on its certificates). A request on one of its names is the resource on its own origin. Empty = each request's origin. |
+| `[main] public_url` | `string` | empty | Base URL of the MCP resource (`https://mail.example.com`) when a request's Host is not one of this server's names (config/me, the static site's hosts, a name on its certificates, a local mail domain). A request on one of its names is the resource on its own origin. Empty = each request's origin. |
 | `[main] scopes` | `list` | `mail:read,mail:write,mail:send,calendar:read,calendar:write,contacts:read,contacts:write,filters:write,admin` | Scopes this server offers; tools of other scopes do not exist here. |
 | `[main] default_scopes` | `list` | `mail:read,mail:write,calendar:read,contacts:read` | Scopes a client is asked for first (the 401 challenge, RFC 9728 scopes_supported); more by step-up. |
 | `[main] origins` | `list` | empty | Browser origins allowed to call /mcp besides this server's own (e.g. http://localhost:6274 for the MCP Inspector). |
@@ -909,7 +909,7 @@ Keys from [`adminConfigShape`](../../../packages/kernel/suite/src/admin-ui/confi
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] title` | `string` | `Haraka Admin` | The app title. |
+| `[main] title` | `string` | `Haraka Admin` | The app title on a Host that is not one of the server's names; on one of them the app is `<host> admin`. |
 | `[main] auth_url` | `string` | `/auth` | Where the sign-in endpoints live. |
 | `[main] api_url` | `string` | `/api/v1` | The admin API. |
 | `[main] webmail_url` | `string` | `/webmail/` | The webmail, linked from the header when it answers there; empty = no link. |
@@ -924,7 +924,7 @@ Keys from [`webmailConfigShape`](../../../packages/kernel/suite/src/webmail/conf
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] title` | `string` | `Haraka Webmail` | The app title. |
+| `[main] title` | `string` | `Haraka Webmail` | The app title on a Host that is not one of the server's names; on one of them the app is `<host> mail`. |
 | `[main] session_url` | `string` | `/.well-known/jmap` | The JMAP session resource (RFC 8620 §2.2). Another origin must also be listed in `[csp] connect`. |
 | `[main] auth_url` | `string` | `/auth` | Where the sign-in endpoints live (`POST <auth_url>/login`, `GET <auth_url>/session`, `POST <auth_url>/logout`). |
 | `[main] auth` | `cookie` \| `basic` | `cookie` | `cookie`: sign in through `auth_url`; `basic`: HTTP Basic straight to JMAP. |

@@ -21,14 +21,26 @@ after(async () => {
   for (const d of confDirs) await rm(d, { recursive: true, force: true })
 })
 
-async function service(dir: string, opts: Parameters<typeof adminUiService>[0] = {}, ini = '') {
+async function service(
+  dir: string,
+  opts: Parameters<typeof adminUiService>[0] = {},
+  ini = '',
+  ownHost?: ServiceContext['ownHost'],
+) {
   const logs: LogRecord[] = []
   const log = createLogger({ sinks: [{ format: 'json', write: (r) => void logs.push(r) }] }, { scope: 'boot' })
   const confDir = await mkdtemp(path.join(tmpdir(), 'admin-ui-conf-'))
   confDirs.push(confDir)
   await writeFile(path.join(confDir, 'admin.ini'), `[main]\nassets=${dir}\n${ini}`)
   const config = createConfigLoader({ kind: 'directory', dir: confDir, watch: false }, log)
-  const ctx = { config, log, services: undefined, kernel: undefined, signal: undefined } as unknown as ServiceContext
+  const ctx = {
+    config,
+    log,
+    services: undefined,
+    kernel: undefined,
+    signal: undefined,
+    ...(ownHost ? { ownHost } : {}),
+  } as unknown as ServiceContext
   const svc: HarakaService = await adminUiService(opts)(ctx)
   const mount = svc.http?.[0] as HttpMount
   const get = (p: string, init: RequestInit = {}) =>
@@ -113,9 +125,30 @@ describe('admin UI service', () => {
     assert.match(app.headers.get('content-security-policy') ?? '', /connect-src 'self' https:\/\/api.example/)
     const c = await (await get('/admin/config.json')).json()
     assert.deepEqual(c, { title: 'Example Admin', authUrl: '/auth', apiUrl: '/api/v2', webmailUrl: '/webmail/' })
+    // a reload that keeps the title still changes the rest of the answer
+    await writeFile(
+      path.join(confDir, 'admin.ini'),
+      `[main]\nassets=${missing}\ntitle=Example Admin\napi_url=/api/v3\n`,
+    )
+    await config.reload('admin.ini')
+    const sameTitle = (await (await get('/admin/config.json')).json()) as { title: string; apiUrl: string }
+    assert.deepEqual([sameTitle.title, sameTitle.apiUrl], ['Example Admin', '/api/v3'])
     await writeFile(path.join(confDir, 'admin.ini'), `[main]\nassets=${missing}\ntitle=Renamed\n`)
     await config.reload('admin.ini')
     assert.equal(((await (await get('/admin/config.json')).json()) as { title: string }).title, 'Renamed')
+  })
+
+  test('config.json names the app after the request’s host when that is one of the server’s names', async () => {
+    const { mount } = await service(built, {}, 'title=Configured Admin\n', async (host) => host === 'tenant.example')
+    const titled = async (host: string) =>
+      (
+        (await (await mount.handle(new Request(`http://${host}/admin/config.json`), undefined)).json()) as {
+          title: string
+        }
+      ).title
+    assert.equal(await titled('tenant.example'), 'tenant.example admin')
+    assert.equal(await titled('mail.example'), 'Configured Admin')
+    assert.equal(await titled('sub.tenant.example'), 'Configured Admin')
   })
 
   test('builds the app at start when asked, and reports a failed build', async () => {

@@ -6,7 +6,7 @@ export type { RuntimeConfig }
 /** `admin.ini`. The app reads `[main]` (except `assets`) at runtime from `<prefix>/config.json`. */
 export const adminConfigShape = {
   main: {
-    /** The app title. */
+    /** The app title on a Host that is not one of the server's names; on one of them the app is `<host> admin`. */
     title: 'string=Haraka Admin',
     /** Where the sign-in endpoints live. */
     auth_url: 'string=/auth',
@@ -25,8 +25,9 @@ export const adminConfigShape = {
 
 export type AdminConfig = Infer<typeof adminConfigShape>
 
-export function runtimeConfig(c: AdminConfig): RuntimeConfig {
-  return { title: c.main.title, authUrl: c.main.auth_url, apiUrl: c.main.api_url, webmailUrl: c.main.webmail_url }
+/** `title` is `[main] title`, or the request's host where the app is named after it. */
+export function runtimeConfig(c: AdminConfig, title = c.main.title): RuntimeConfig {
+  return { title, authUrl: c.main.auth_url, apiUrl: c.main.api_url, webmailUrl: c.main.webmail_url }
 }
 
 /** The app page's CSP: no inline script or style, no framing, no forms posting anywhere, API calls to self only. */

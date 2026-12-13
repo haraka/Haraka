@@ -45,11 +45,12 @@ if(r.ok){location.reload();return}const p=await r.json().catch(()=>({}));
 if(p.type==='totp-required'){t.hidden=false;f.totp.focus();m.textContent='Enter the code from your authenticator app.';return}
 m.textContent=p.type==='too-many-attempts'?'Too many attempts; try again later.':'Wrong username or password.'})`
 
-export function loginPage(nonce: string, clientName: string): string {
+export function loginPage(nonce: string, clientName: string, siteName: string): string {
   return shell(
     'Sign in',
     nonce,
-    `<h1>Sign in to authorize ${html(clientName)}</h1>
+    `<h1>Sign in to ${html(siteName)}</h1>
+<p>to authorize <b>${html(clientName)}</b>.</p>
 <form id="login"><label>Email address<input type="text" name="username" autocomplete="username" required></label>
 <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
 <label id="totp" hidden>Code<input type="text" name="totp" inputmode="numeric" autocomplete="one-time-code"></label>
@@ -63,6 +64,7 @@ export interface ConsentView {
   readonly clientUri: string | null
   readonly redirectHost: string
   readonly user: string
+  /** What the page calls the resource: this server on the request's host, else the resource's own name. */
   readonly resourceName: string
   readonly scopes: readonly { readonly name: string; readonly description: string; readonly sensitive: boolean }[]
   readonly dropped: readonly string[]

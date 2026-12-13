@@ -184,7 +184,9 @@ describe('OAuth 2.1 authorization server', () => {
     const { verifier, challenge } = pkce()
     const anonymous = await send(new Request(authorizeUrl(clientId, challenge)))
     const signIn = await anonymous.text()
-    assert.match(signIn, /Sign in to authorize Test Client/)
+    // no own names here: the page names the resource by its own name
+    assert.match(signIn, /<h1>Sign in to Haraka MCP<\/h1>/)
+    assert.match(signIn, /to authorize <b>Test Client<\/b>/)
     assert.match(anonymous.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/)
     assert.doesNotMatch(anonymous.headers.get('content-security-policy') ?? '', /form-action/)
     // no-referrer would make browsers send `Origin: null` on the consent POST (found in Chromium)
@@ -806,5 +808,104 @@ describe('OAuth client ID metadata documents and SSRF', () => {
     } finally {
       await svc.close()
     }
+  })
+})
+
+describe('OAuth pages name the server after the request’s host', () => {
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-auth-oauth-hosts-'))
+  const OTHER = 'https://other.example.com'
+  let svc: AuthService
+
+  /** The longest-prefix mount, as the shared HTTP listener picks it. */
+  const send = (request: Request) => {
+    const p = new URL(request.url).pathname
+    const mount = svc.http
+      .filter((m) => p === m.prefix || p.startsWith(`${m.prefix}/`))
+      .sort((a, b) => b.prefix.length - a.prefix.length)[0]
+    assert.ok(mount, `no mount for ${p}`)
+    return mount.handle(request, undefined, { ip: '192.0.2.1', secure: true })
+  }
+  const authorizeUrlFor = (origin: string, clientId: string, extra: Record<string, string> = {}) =>
+    `${origin}/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: REDIRECT,
+      code_challenge: pkce().challenge,
+      code_challenge_method: 'S256',
+      ...extra,
+    })}`
+  const authorize = (origin: string, clientId: string, extra: Record<string, string> = {}) =>
+    send(new Request(authorizeUrlFor(origin, clientId, extra)))
+
+  before(async () => {
+    const { log } = testLog()
+    const config = createConfigLoader(
+      {
+        kind: 'objects',
+        objects: {
+          auth: {
+            main: { scrypt_cost: 10, scram_iterations: 4096 },
+            bootstrap: { operator: 'root@example.com', password: 'operator-password' },
+          },
+        },
+        env: false,
+      },
+      log,
+    )
+    // as the composed server passes them: config/me, the certificates' names, the local domains
+    svc = await createAuthService(
+      { config, log, services: new ServiceRegistry(), ownHost: async (host) => host === 'mail.example.com' },
+      { cwd: tmp2, now: () => Date.now() },
+    )
+    await svc.start()
+    svc.oauth?.registerResource({
+      path: '/mcp',
+      name: 'Haraka MCP',
+      scopes: { 'mail:read': 'Read mail' },
+      defaultScopes: ['mail:read'],
+    })
+  })
+  after(async () => {
+    await svc.close()
+    fs.rmSync(tmp2, { recursive: true, force: true })
+  })
+
+  it('says the host on one of the server’s names, the resource’s name on any other', async () => {
+    const registered = await send(
+      new Request(`${BASE}/oauth/register`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Test Client',
+          redirect_uris: [REDIRECT],
+          application_type: 'native',
+        }),
+      }),
+    )
+    assert.equal(registered.status, 201)
+    const clientId = ((await registered.json()) as { client_id: string }).client_id
+    const signIn = await (await authorize(BASE, clientId, { resource: RESOURCE })).text()
+    assert.match(signIn, /<h1>Sign in to mail\.example\.com mail<\/h1>/)
+    assert.match(signIn, /to authorize <b>Test Client<\/b>/)
+    // a Host the server does not serve never names the page
+    const forged = await (await authorize(OTHER, clientId)).text()
+    assert.match(forged, /<h1>Sign in to Haraka MCP<\/h1>/)
+    assert.doesNotMatch(forged, /other\.example\.com mail/)
+
+    const signedIn = await send(
+      new Request(`${BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: BASE },
+        body: JSON.stringify({ username: 'root@example.com', password: 'operator-password' }),
+      }),
+    )
+    const cookie = (signedIn.headers.get('set-cookie') ?? '').split(';')[0] as string
+    assert.ok(cookie)
+    const consent = await (
+      await send(new Request(authorizeUrlFor(BASE, clientId, { resource: RESOURCE }), { headers: { cookie } }))
+    ).text()
+    assert.match(consent, /<h1>Test Client wants to use mail\.example\.com mail<\/h1>/)
+    const elsewhere = await (await send(new Request(authorizeUrlFor(OTHER, clientId), { headers: { cookie } }))).text()
+    assert.match(elsewhere, /<h1>Test Client wants to use Haraka MCP<\/h1>/)
   })
 })

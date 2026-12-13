@@ -540,7 +540,12 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     root,
     certificate: creds !== null,
     certStore,
-    ownHost: ownHosts({ me, mountHosts: () => mounts().flatMap((m) => m.hosts ?? []), certStore }),
+    ownHost: ownHosts({
+      me,
+      mountHosts: () => mounts().flatMap((m) => m.hosts ?? []),
+      certStore,
+      localDomain: async (host) => (await domainTable.kind(host)) === 'local',
+    }),
     log,
     services: registry,
     kernel,

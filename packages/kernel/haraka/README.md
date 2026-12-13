@@ -132,8 +132,8 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   with `HttpMount.hosts` only requests for those Host names. An `HttpMount.plain` mount (ACME HTTP-01) is also served
   on the plain-HTTP redirect listener, which answers every other request with a 301 to https. A client that leaves mid-response cancels the body stream.
   `ServiceContext.ownHost` tells whether a request's host is one of the server's names (config/me, a mount's `hosts`,
-  a name on the certificate it presents for that host); JMAP and MCP build their absolute URLs on such a request's
-  own origin.
+  a name on the certificate it presents for that host, a local mail domain); JMAP and MCP build their absolute URLs on
+  such a request's own origin, and a page names itself after it.
 - `httpDispatchRef` (`haraka.http`, `HttpDispatch`): a request through the shared listener's routing and credential
   checks without a socket (the MCP operator tools call the admin API with it).
 - Seams the suite provides: `operatorAuthRef` (a web sign-in with the `operator` role for the admin API) and
@@ -288,7 +288,8 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
 - Line safety (`line-safe.ts`): `hasControl`, `assertLineSafe` (untrusted text in a line protocol) and
   `assertHeaderField` (a header field stays one field: folding only); both throw `UNSAFE_VALUE`.
 - `publicBase(request, publicUrl?, ownHost?)`: the base of a response's absolute URLs, the request's own origin on one
-  of the server's names (`OwnHost`, `ServiceContext.ownHost`), else `publicUrl`.
+  of the server's names (`OwnHost`, `ServiceContext.ownHost`), else `publicUrl`. `hostTitle(request, ownHost, fallback,
+  kind?)`: what a page calls the server, `<host> mail` (or `<host> <kind>`) on one of its names, else `fallback`.
 - Outbound requests to URLs others chose (`haraka/core/public-net`): `publicFetch` (http(s) to public addresses only,
   checked on the address the socket connects to, so DNS rebinding cannot pass; redirects returned, never followed),
   `publicAgent` (keep-alive connections for repeated requests to one origin, each checked as it opens), `publicLookup`, `publicOnly`, `isPublicAddress` (IANA special-purpose blocks, embedded IPv4 included) and

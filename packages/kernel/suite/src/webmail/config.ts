@@ -6,7 +6,7 @@ export type { RuntimeConfig }
 /** `webmail.ini`. The app reads the `[main]` values at runtime from `<prefix>/config.json`. */
 export const webmailConfigShape = {
   main: {
-    /** The app title. */
+    /** The app title on a Host that is not one of the server's names; on one of them the app is `<host> mail`. */
     title: 'string=Haraka Webmail',
     /** The JMAP session resource (RFC 8620 §2.2). Another origin must also be listed in `[csp] connect`. */
     session_url: 'string=/.well-known/jmap',
@@ -33,9 +33,10 @@ export const webmailConfigShape = {
 
 export type WebmailConfig = Infer<typeof webmailConfigShape>
 
-export function runtimeConfig(c: WebmailConfig): RuntimeConfig {
+/** `title` is `[main] title`, or the request's host where the app is named after it. */
+export function runtimeConfig(c: WebmailConfig, title = c.main.title): RuntimeConfig {
   return {
-    title: c.main.title,
+    title,
     sessionUrl: c.main.session_url,
     authUrl: c.main.auth_url,
     auth: c.main.auth,

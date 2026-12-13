@@ -10,6 +10,7 @@ import { type Started, start } from './support.ts'
 
 const memory = memoryDirectory({
   principals: [{ name: 'alice', emails: ['alice@local.test'], account: 'acct-alice' as AccountId }],
+  domains: [{ name: 'tenant.test' }, { name: 'relay.test', kind: 'relay' }],
 })
 const directory: DirectoryBackend = {
   ...memory,
@@ -63,18 +64,21 @@ describe('JMAP session URLs on each of the server’s own host names', () => {
         .on('error', reject)
     })
 
-  it('follows the request on config/me, a static site host and the certificate’s names', async () => {
+  it('follows the request on config/me, a static site host, a certificate’s name and a local mail domain', async () => {
     assert.equal(await apiUrl('mx.test'), 'http://mx.test/jmap/api')
     assert.equal(await apiUrl('MX.test:8080'), 'http://mx.test:8080/jmap/api')
     assert.equal(await apiUrl('site.test'), 'http://site.test/jmap/api')
     assert.equal(await apiUrl('mail.cert.test'), 'http://mail.cert.test/jmap/api')
     assert.equal(await apiUrl('webmail.wild.test'), 'http://webmail.wild.test/jmap/api')
+    assert.equal(await apiUrl('tenant.test'), 'http://tenant.test/jmap/api')
   })
 
   it('gives public_url to a Host the server does not serve (no host-header poisoning)', async () => {
     assert.equal(await apiUrl('evil.test'), `${PUBLIC}/jmap/api`)
     assert.equal(await apiUrl('a.b.wild.test'), `${PUBLIC}/jmap/api`)
     assert.equal(await apiUrl('127.0.0.1'), `${PUBLIC}/jmap/api`)
+    assert.equal(await apiUrl('sub.tenant.test'), `${PUBLIC}/jmap/api`)
+    assert.equal(await apiUrl('relay.test'), `${PUBLIC}/jmap/api`)
   })
 })
 
@@ -88,5 +92,36 @@ describe('ownHosts', () => {
     const bad = ownHosts({ me: 'mx.test', mountHosts: () => [], certStore: { lookup: async () => broken } })
     assert.equal(await bad('other.test'), false)
     assert.equal(await bad('other.test'), false)
+  })
+
+  it('asks the domain table for a host nothing else names, once per host for a while; a failing lookup is not own', async () => {
+    let now = 1_000_000
+    const asked: string[] = []
+    const local = ownHosts({
+      me: 'mx.test',
+      mountHosts: () => [],
+      certStore: { lookup: async () => null },
+      localDomain: async (host) => {
+        asked.push(host)
+        if (host === 'down.test') throw new Error('directory unavailable')
+        return host === 'tenant.test'
+      },
+      now: () => now,
+    })
+    assert.equal(await local('tenant.test'), true)
+    assert.equal(await local('tenant.test'), true)
+    assert.equal(await local('mx.test'), true)
+    assert.deepEqual(asked, ['tenant.test'])
+    assert.equal(await local('sub.tenant.test'), false)
+    assert.equal(await local('down.test'), false)
+    assert.deepEqual(asked, ['tenant.test', 'sub.tenant.test', 'down.test'])
+    now += 60_000
+    assert.equal(await local('tenant.test'), true)
+    assert.deepEqual(asked, ['tenant.test', 'sub.tenant.test', 'down.test', 'tenant.test'])
+    // the remembered answers are capped: 10,000 other hosts push the earlier ones out
+    for (let i = 0; i < 10_000; i++) await local(`host${i}.test`)
+    const before = asked.length
+    assert.equal(await local('tenant.test'), true)
+    assert.equal(asked.length, before + 1)
   })
 })

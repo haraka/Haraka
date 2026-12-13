@@ -222,6 +222,10 @@ tests the records and the redirects.
 accepts `from:`, `to:`, `subject:`, `has:attachment`, `before:`, `after:` and more. Settings hold identities,
 signatures and the vacation reply.
 
+The webmail and the admin UI are named after the host you open them on (`<host> mail`, `<host> admin`), so a server
+with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
+host the server does not serve.
+
 ## Serve a website from Haraka
 
 The HTTPS listener also serves a static website: the output of `nuxt generate`, Hugo, or plain HTML. Point

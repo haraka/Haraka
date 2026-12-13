@@ -24,14 +24,26 @@ after(async () => {
   for (const d of confDirs) await rm(d, { recursive: true, force: true })
 })
 
-async function service(dir: string, opts: Parameters<typeof webmailService>[0] = {}, ini = '') {
+async function service(
+  dir: string,
+  opts: Parameters<typeof webmailService>[0] = {},
+  ini = '',
+  ownHost?: ServiceContext['ownHost'],
+) {
   const logs: LogRecord[] = []
   const log = createLogger({ sinks: [{ format: 'json', write: (r) => void logs.push(r) }] }, { scope: 'boot' })
   const confDir = await mkdtemp(path.join(tmpdir(), 'webmail-conf-'))
   confDirs.push(confDir)
   await writeFile(path.join(confDir, 'webmail.ini'), `[main]\nassets=${dir}\n${ini}`)
   const config = createConfigLoader({ kind: 'directory', dir: confDir, watch: false }, log)
-  const ctx = { config, log, services: undefined, kernel: undefined, signal: undefined } as unknown as ServiceContext
+  const ctx = {
+    config,
+    log,
+    services: undefined,
+    kernel: undefined,
+    signal: undefined,
+    ...(ownHost ? { ownHost } : {}),
+  } as unknown as ServiceContext
   const svc: HarakaService = await webmailService(opts)(ctx)
   const mount = svc.http?.[0] as HttpMount
   const get = (p: string, init: RequestInit = {}) =>
@@ -136,9 +148,47 @@ describe('webmail service', () => {
       adminUrl: '/admin/',
       smime: false,
     })
+    // a reload that keeps the title still changes the rest of the answer
+    await writeFile(path.join(confDir, 'webmail.ini'), `[main]\nassets=${missing}\ntitle=Example Mail\nundo_send=7s\n`)
+    await config.reload('webmail.ini')
+    const sameTitle = (await (await get('/webmail/config.json')).json()) as {
+      title: string
+      undoSendMs: number
+    }
+    assert.deepEqual([sameTitle.title, sameTitle.undoSendMs], ['Example Mail', 7000])
     await writeFile(path.join(confDir, 'webmail.ini'), `[main]\nassets=${missing}\ntitle=Renamed\n`)
     await config.reload('webmail.ini')
     assert.equal(((await (await get('/webmail/config.json')).json()) as { title: string }).title, 'Renamed')
+  })
+
+  test('config.json and the manifest name the app after the request’s host when that is one of the server’s names', async () => {
+    const { svc, mount } = await service(
+      built,
+      {},
+      'title=Configured Mail\n',
+      async (host) => host === 'tenant.example',
+    )
+    await svc.start?.()
+    const get = (host: string, file = 'config.json', init: RequestInit = {}) =>
+      mount.handle(new Request(`http://${host}/webmail/${file}`, init), undefined)
+    const title = async (host: string) => ((await (await get(host)).json()) as { title: string }).title
+    assert.equal(await title('tenant.example'), 'tenant.example mail')
+    // a Host the server does not serve (a forged one) shows the configured title
+    assert.equal(await title('mail.example'), 'Configured Mail')
+    assert.equal(await title('sub.tenant.example'), 'Configured Mail')
+    // the installed app is named like the tab; its short name stays short
+    const manifest = async (host: string) =>
+      (await (await get(host, 'manifest.webmanifest')).json()) as { name: string; short_name: string }
+    assert.equal((await manifest('tenant.example')).name, 'tenant.example mail')
+    assert.equal((await manifest('mail.example')).name, 'Configured Mail')
+    assert.equal((await manifest('tenant.example')).short_name, 'Mail')
+    // each host's answer revalidates against its own ETag
+    const etag = async (host: string) => (await get(host)).headers.get('etag')
+    const tenant = (await etag('tenant.example')) as string
+    assert.notEqual(await etag('mail.example'), tenant)
+    const inm = (host: string) => get(host, 'config.json', { headers: { 'if-none-match': tenant } })
+    assert.equal((await inm('tenant.example')).status, 304)
+    assert.equal((await inm('mail.example')).status, 200)
   })
 
   test('the S/MIME trust roots are served only when [smime] is enabled', async () => {

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
+import { hostTitle } from 'haraka/core'
 import { DEFAULT_ASSETS } from './build.ts'
 import { type AdminConfig, adminConfigShape, appCsp, type RuntimeConfig, runtimeConfig } from './config.ts'
 import { type Asset, asset, assetName, loadAssets, pickEncoding } from './static.ts'
@@ -38,10 +39,11 @@ export function adminUiService(opts: AdminUiServiceOptions = {}): ServiceFactory
     const handle = await ctx.config.load('admin.ini', schema(adminConfigShape))
     const log = ctx.log.child({ scope: 'boot', origin: 'admin-ui' })
     let config = handle.current().value as AdminConfig
-    let configAsset = asset('config.json', configBody(runtimeConfig(config)))
+    /** `config.json` by title, each built once: one per name the server goes by; a forged Host adds none. */
+    let configAssets = new Map<string, Asset>()
     handle.subscribe((next) => {
       config = next.value as AdminConfig
-      configAsset = asset('config.json', configBody(runtimeConfig(config)))
+      configAssets = new Map()
     })
     const dir = config.main.assets === '' ? DEFAULT_ASSETS : path.resolve(config.main.assets)
     const build = opts.build ?? dir === DEFAULT_ASSETS
@@ -51,14 +53,25 @@ export function adminUiService(opts: AdminUiServiceOptions = {}): ServiceFactory
     const mount: HttpMount = {
       prefix,
       auth: 'none',
-      handle: async (request) => serve(request),
+      handle: (request) => serve(request),
     }
 
     function headers(extra: Record<string, string>): Headers {
       return new Headers({ ...SECURITY_HEADERS, 'content-security-policy': appCsp(config), ...extra })
     }
 
-    function serve(request: Request): Response {
+    /** `config.json` for this request: on a Host that is one of the server's names the app is named after it. */
+    async function configAsset(request: Request): Promise<Asset> {
+      const title = await hostTitle(request, ctx.ownHost, config.main.title, 'admin')
+      let a = configAssets.get(title)
+      if (a === undefined) {
+        a = asset('config.json', configBody(runtimeConfig(config, title)))
+        configAssets.set(title, a)
+      }
+      return a
+    }
+
+    async function serve(request: Request): Promise<Response> {
       if (request.method !== 'GET' && request.method !== 'HEAD')
         return new Response('method not allowed', { status: 405, headers: headers({ allow: 'GET, HEAD' }) })
       const url = new URL(request.url)
@@ -75,7 +88,7 @@ export function adminUiService(opts: AdminUiServiceOptions = {}): ServiceFactory
           status: 503,
           headers: headers({ 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' }),
         })
-      const a = name === 'config.json' ? configAsset : assets.get(name)
+      const a = name === 'config.json' ? await configAsset(request) : assets.get(name)
       if (a === undefined)
         return new Response('not found', { status: 404, headers: headers({ 'content-type': 'text/plain' }) })
       const common = {

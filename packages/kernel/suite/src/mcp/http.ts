@@ -1,4 +1,4 @@
-import { type Cancellable, type OwnHost, publicBase } from 'haraka/core'
+import { type Cancellable, hostTitle, type OwnHost, publicBase } from 'haraka/core'
 import {
   ErrorCode,
   errorResponse,
@@ -25,7 +25,8 @@ export interface McpHttpOptions {
   readonly verify: BearerVerifier
   /** Absolute base URL (`https://mail.example.com`) on a Host that is not `ownHost`; default each request's origin. */
   readonly publicUrl?: string
-  /** The server's own host names: a request on one is its own resource, on its own origin (`publicBase`). */
+  /** The server's own host names: a request on one is its own resource, on its own origin (`publicBase`), which the
+   * metadata names after the host. */
   readonly ownHost?: OwnHost
   /** The authorization server's issuer; default the base URL. */
   readonly issuer?: string
@@ -191,7 +192,7 @@ export function createMcpHttp(opts: McpHttpOptions): McpHttp {
         authorization_servers: [opts.issuer?.replace(/\/$/, '') || base],
         scopes_supported: opts.defaultScopes,
         bearer_methods_supported: ['header'],
-        resource_name: 'Haraka MCP',
+        resource_name: await hostTitle(request, opts.ownHost, 'Haraka MCP'),
       },
       200,
       { 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' },
