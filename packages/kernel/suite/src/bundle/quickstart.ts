@@ -202,11 +202,14 @@ export function portsOf(plan: PortPlan) {
   return Object.fromEntries(Object.entries(std).map(([k, v]) => [k, add === null ? 0 : v + add])) as typeof std
 }
 
-/** `autoconfig.ini`: what clients are told. A non-standard HTTPS port goes into the DAV context URL. */
-export function autoconfigSections(domain: string, host: string, ports: PortPlan = 'standard'): Ini {
+/**
+ * `autoconfig.ini`: what clients are told. The provider name stays unset, so each client shows the domain of the
+ * address it sets up. A non-standard HTTPS port goes into the DAV context URL.
+ */
+export function autoconfigSections(host: string, ports: PortPlan = 'standard'): Ini {
   const http = portsOf(ports).http
   return {
-    main: { host, name: domain },
+    main: { host },
     mta_sts: { mode: 'testing' },
     ...(http === 443 || http === 0 ? {} : { dav: { url: `https://${host}:${http}/dav/` } }),
   }
@@ -272,8 +275,7 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
     'config/jmap.ini': ini({ main: { hostname: o.host, public_url: url } }),
     'config/mcp.ini': ini({ main: { enabled: true, public_url: url } }),
     'config/dav.ini': ini({ main: { allow_insecure: false } }),
-    'config/webmail.ini': ini({ main: { title: `${o.domain} mail` } }),
-    'config/autoconfig.ini': ini(autoconfigSections(o.domain, o.host, o.ports)),
+    'config/autoconfig.ini': ini(autoconfigSections(o.host, o.ports)),
     'config/onboard.ini': ini({
       main: { mx: o.host, ipv4: (o.ipv4 ?? []).join(','), ipv6: (o.ipv6 ?? []).join(',') },
       acme: { enabled: false, email: `postmaster@${o.domain}`, listen: ports.http === 443 ? `${ip6}:80` : '' },
@@ -370,10 +372,7 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   const onboardCfg = parse<OnboardConfig>(schema(onboardConfigShape), {
     main: { mx: host, ipv4: (options.ipv4 ?? []).join(','), ipv6: (options.ipv6 ?? []).join(',') },
   })
-  const client = clientSettings(
-    parse(schema(autoconfigConfigShape), autoconfigSections(domain, host, options.ports)),
-    host,
-  )
+  const client = clientSettings(parse(schema(autoconfigConfigShape), autoconfigSections(host, options.ports)), host)
   const records = domainRecords({ domain, me: host, config: onboardCfg, client, dkim: await keys.list(domain) })
 
   const out = seams.out

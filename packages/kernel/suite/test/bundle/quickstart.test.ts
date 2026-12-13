@@ -21,6 +21,7 @@ import {
   autoconfigSections,
   buildUiPackages,
   quickstart,
+  quickstartFiles,
   type QuickstartResult,
   UI_PACKAGES,
 } from '../../src/bundle/index.ts'
@@ -492,6 +493,31 @@ describe('haraka quickstart', () => {
     assert.ok(JSON.parse(as.body).scopes_supported.includes('mail:send'))
   })
 
+  test('each host shows its own name: the webmail, the admin UI and the MCP resource', async () => {
+    const json = async (host: string, p: string) =>
+      JSON.parse((await httpsGet(p, { host })).body) as Record<string, string>
+    assert.equal((await json('mail.example.test', '/webmail/config.json')).title, 'mail.example.test mail')
+    assert.equal((await json('mail.example.test', '/admin/config.json')).title, 'mail.example.test admin')
+    // the domain itself is a local domain on no certificate: still one of the server's names
+    assert.equal((await json('example.test', '/webmail/config.json')).title, 'example.test mail')
+    assert.equal((await json('example.test', '/admin/config.json')).title, 'example.test admin')
+    // the installed app is named like the tab
+    assert.equal((await json('example.test', '/webmail/manifest.webmanifest')).name, 'example.test mail')
+    // a second domain the operator added serves its own name from the same server
+    assert.equal((await json('harakamail.test', '/webmail/config.json')).title, 'harakamail.test mail')
+    assert.equal((await json('harakamail.test', '/admin/config.json')).title, 'harakamail.test admin')
+    const mcp = JSON.parse((await httpsGet('/.well-known/oauth-protected-resource', { host: 'example.test' })).body)
+    assert.match(mcp.resource, /^https:\/\/example\.test(:\d+)?\/mcp$/)
+    assert.equal(mcp.resource_name, 'example.test mail')
+    // a Host the server does not serve gets the default title and the canonical resource
+    assert.equal((await json('other.test', '/webmail/config.json')).title, 'Haraka Webmail')
+    assert.equal((await json('other.test', '/admin/config.json')).title, 'Haraka Admin')
+    assert.equal((await json('other.test', '/webmail/manifest.webmanifest')).name, 'Haraka Webmail')
+    const canonical = JSON.parse((await httpsGet('/.well-known/oauth-protected-resource', { host: 'other.test' })).body)
+    assert.match(canonical.resource, /^https:\/\/mail\.example\.test(:\d+)?\/mcp$/)
+    assert.equal(canonical.resource_name, 'Haraka MCP')
+  })
+
   test('calendars and contacts: well-known redirect, a default calendar and address book, one Apple profile', async () => {
     const wellKnown = await httpsGet('/.well-known/caldav')
     assert.equal(wellKnown.status, 301)
@@ -748,11 +774,17 @@ describe('haraka quickstart', () => {
     assert.doesNotMatch(second.text(), /generated/)
   })
 
+  test('no display name is pinned to the first domain', () => {
+    const files = quickstartFiles({ domain: 'example.test', host: 'mail.example.test', dir: tmp })
+    assert.equal(files['config/webmail.ini'], undefined)
+    assert.doesNotMatch(files['config/autoconfig.ini'] as string, /\nname=/)
+  })
+
   test('a non-standard HTTPS port goes into the DAV URL', () => {
-    assert.deepEqual(autoconfigSections('example.test', 'mail.example.test', { offset: 8000 }).dav, {
+    assert.deepEqual(autoconfigSections('mail.example.test', { offset: 8000 }).dav, {
       url: 'https://mail.example.test:8443/dav/',
     })
-    assert.equal(autoconfigSections('example.test', 'mail.example.test').dav, undefined)
+    assert.equal(autoconfigSections('mail.example.test').dav, undefined)
   })
 
   test('bad input', async () => {

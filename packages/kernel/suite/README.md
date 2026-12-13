@@ -1124,6 +1124,9 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
 - OAuth 2.1 resource server: 401 with `WWW-Authenticate: Bearer resource_metadata=…, scope=…`; RFC 9728 metadata at
   `/.well-known/oauth-protected-resource` and `…/mcp`; tokens from `haraka-suite/auth`'s authorization server, bound to
   the `/mcp` resource (RFC 8707); a tool outside the token's scopes answers 403 `insufficient_scope` naming the scope.
+  The metadata's `resource_name` and the OAuth consent page name the server `<host> mail` on one of its own host
+  names (config/me, a certificate's, a local mail domain), else `Haraka MCP`; `resource` and `authorization_servers`
+  stay as they were (the request's own origin, else `public_url`).
 - User tools over the in-process JMAP method layer (`JmapServer.call`), so JMAP's access checks, quotas, state and
   push apply:
 
@@ -1411,7 +1414,8 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   calendars, contacts, shares both ways); a legal hold answers `409 conflict` and keeps the principal, and a routed
   LDAP principal `405 read-only-directory`.
 - OAuth 2.1 authorization server for Haraka's own resources (the MCP endpoint): RFC 8414 metadata at
-  `/.well-known/oauth-authorization-server`, `/oauth/authorize` (sign-in with the web session, consent page),
+  `/.well-known/oauth-authorization-server`, `/oauth/authorize` (sign-in with the web session, consent page; both name
+  the server `<host> mail` on one of its own host names, else by the resource's name),
   `/oauth/token` (code with PKCE S256 only, refresh tokens rotated; a replayed code or refresh token ends the grant),
   `/oauth/register` (RFC 7591, 20 per address per hour), `/oauth/revoke` (RFC 7009), client ID metadata documents
   (fetched with core's `publicFetch`: public addresses only; 64 KiB), RFC 9207 `iss`. Resources must be on this server's origin. Grants (connected applications) at
@@ -1713,7 +1717,7 @@ Autodiscover, Apple `.mobileconfig` profiles and the MTA-STS policy file. The `a
 
 | Section | Keys (defaults) |
 | --- | --- |
-| `[main]` | `host` (empty), `name` (empty = the mail domain) |
+| `[main]` | `host` (empty), `name` (empty = each address's own domain; a set name is shown for every domain's addresses) |
 | `[imap]` | `enabled` (true), `host`, `port` (993), `tls` (`implicit`; `starttls`) |
 | `[pop3]` | `enabled` (false), `host`, `port` (995), `tls` (`implicit`) |
 | `[submission]` | `enabled` (true), `host`, `port` (465), `tls` (`implicit`) |
@@ -2051,7 +2055,8 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   images, noopener links; cookie sign-in with an in-memory CSRF token; nothing secret in storage but the S/MIME
   private key, sealed under the user's passphrase.
 - S/MIME (`[smime] enabled`, below): signed and encrypted mail read and sent, keys kept in the browser.
-- Installable app: manifest, service worker, offline start, notification opt-in.
+- Installable app: manifest (its `name` is the title, so the installed app too is named after the request's host), service
+  worker, offline start, notification opt-in.
 
 ### Public API
 
@@ -2068,7 +2073,7 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 
 | Key                  | Default                                                                         |
 | -------------------- | ------------------------------------------------------------------------------- |
-| `[main] title`       | `Haraka Webmail`                                                                |
+| `[main] title`       | `Haraka Webmail`; the title of the tab and of the installed app. On one of the server's names it is `<host> mail` |
 | `[main] session_url` | `/.well-known/jmap` (another origin must also be in `[csp] connect`)            |
 | `[main] auth_url`    | `/auth`                                                                         |
 | `[main] auth`        | `cookie` (sign in through `auth_url`), or `basic` (HTTP Basic straight to JMAP) |
@@ -2241,7 +2246,7 @@ haraka-suite/admin-ui
 
 | Key | Default |
 | --- | --- |
-| `[main] title` | `Haraka Admin` |
+| `[main] title` | `Haraka Admin`; shown on a Host that is not one of the server's names, on one of them `<host> admin` |
 | `[main] auth_url` | `/auth` |
 | `[main] api_url` | `/api/v1` |
 | `[main] webmail_url` | `/webmail/` (empty = no "Back to webmail" link) |
@@ -2297,6 +2302,8 @@ dispatches `haraka quickstart` to it.
     queue under `queue/`; an SRS secret and an auth `secret_key`, written with restricted file modes.
   - `config/arc.ini`: `[seal] domain=<domain>`, so mail the install forwards (aliases, groups, Sieve redirects) is
     sealed with ARC as the domain, signed with its DKIM key (no new DNS record).
+  - No display name is written: on each of the server's own host names the webmail is `<host> mail` and the admin UI
+    `<host> admin`, and clients show each address's own domain (`webmail.ini` and `autoconfig.ini [main] name` unset).
   - The first operator (`admin@<domain>` by default, password generated and printed once; `--password-file <path>`
     writes it to a file with mode 0600 instead, for unattended installs whose output ends up in logs) and, in a
     new SQLite directory, the domain's role addresses: `postmaster@` and `abuse@`, aliases of the operator.
@@ -2334,7 +2341,7 @@ dispatches `haraka quickstart` to it.
 
 - `quickstart(options, seams)` (`seams.authority`: an `AuthorityFinder`, default `findAuthority(seams.dns)`) → `QuickstartResult` (`dir`, `admin`, `password`, `records`, `doctor`).
   `options.passwordFile` writes the password to that file instead of the output.
-- `quickstartFiles(options)`, `autoconfigSections(domain, host, ports)`, `portsOf(plan)`, `generatedPassword()`,
+- `quickstartFiles(options)`, `autoconfigSections(host, ports)`, `portsOf(plan)`, `generatedPassword()`,
   `ini(sections)`, `UI_PACKAGES` (the browser apps beside this package), `buildUiPackages()` → `{ built, notices }`.
 - `runQuickstartCli(argv, io)`, `QUICKSTART_USAGE`; `io.buildUi` replaces `buildUiPackages()`:
 
