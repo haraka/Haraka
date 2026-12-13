@@ -29,6 +29,7 @@ const V3_NPM_PLUGINS: ReadonlySet<string> = new Set([
   'rcpt-postgresql',
   'recipient-routes',
   'redis',
+  'syslog',
   'vmta',
   'watch',
   'wildduck',

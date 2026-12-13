@@ -68,5 +68,8 @@
     "recheck": "4.6.2",
     "semver": "^7.8.6",
     "typescript": "7.0.2"
+  },
+  "optionalDependencies": {
+    "haraka-plugin-syslog": "^2.1.1"
   }
 }

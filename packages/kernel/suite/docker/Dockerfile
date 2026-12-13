@@ -19,7 +19,8 @@ COPY packages ./packages
 # exports/bin to dist/*.js and strips src/ so the runtime image runs plain JS without runtime TypeScript stripping.
 # A native addon (*.node) compiled here would be built for the build platform only, so it fails the build. A package's
 # prebuilds/<platform>-<arch>/ addons (haraka-plugin-syslog's) ship for each platform, and node-gyp-build loads the
-# runtime platform's one.
+# runtime platform's one. That plugin is a dependency of the workspace manifest alone, so only this image ships it: no
+# published package installs it, because its install script compiles where it ships no prebuild.
 RUN npm ci --no-audit --no-fund \
   && npm run build \
   && node tools/dist-stage.ts \

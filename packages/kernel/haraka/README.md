@@ -443,17 +443,20 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3.4.2's
   bundled plugins, unmodified, less those plugins/README.md lists as removed), then the package
   `haraka-plugin-<name>` from this package's own `node_modules`: its `optionalDependencies` are the npm plugins
-  Haraka 3.5.4 installed with itself, less `spf`, `dkim` and `rspamd`, which are built in. Packages, and the bases
-  `inherits()` names, resolve as Node does from the install root (its `node_modules`, those above it, `NODE_PATH`). A
-  native plugin of the same name in `haraka/plugin-bundled` or the server's built-ins takes precedence; an install's own
-  file, package directory or npm package wins over both. The exception is a copy of this package's own plugins that npm
-  hoisted beside it and the install's own `package.json` does not depend on: one of its `optionalDependencies`, or a
-  dependency of one (`haraka-plugin-spf`, of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a
-  plugin of v3's Plugin Registry the error gives the `npm install` that provides it.
-- Of the npm plugins this package installs, only `haraka-plugin-syslog` has an install script. It builds the plugin's
-  native addon where none is prebuilt (Linux x64 and arm64 ship one): npm 12 blocks it until it is approved, npm 11 runs
-  it with a warning, and `npm install --ignore-scripts haraka` skips it on every npm. Without the addon the plugin logs
-  through `transport=udp` or `tcp`; its README has the commands that build it.
+  Haraka 3.5.4 installed with itself, less `spf`, `dkim` and `rspamd`, which are built in, and `syslog`, which has an
+  install script (next point). Packages, and the bases `inherits()` names, resolve as Node does from the install root
+  (its `node_modules`, those above it, `NODE_PATH`). A native plugin of the same name in `haraka/plugin-bundled` or the
+  server's built-ins takes precedence; an install's own file, package directory or npm package wins over both. The
+  exception is a copy of this package's own plugins that npm hoisted beside it and the install's own `package.json`
+  does not depend on: one of its `optionalDependencies`, or a dependency of one (`haraka-plugin-spf`, of
+  `haraka-plugin-bounce`). A name nothing provides fails the boot; for a plugin of v3's Plugin Registry the error gives
+  the `npm install` that provides it.
+- `haraka-plugin-syslog` is the one npm plugin v3 installed with itself that this package does not install. Its install
+  script builds its native addon where the package ships no prebuilt one (Linux x64 with glibc or musl and arm64 with
+  glibc ship one), so `npm install haraka` would run a compiler elsewhere. `npm install haraka-plugin-syslog` in the
+  install directory adds it, and it loads as above; a `config/plugins` line `syslog` without it stops the boot with
+  that command. Without the addon the plugin logs through `transport=udp` or `tcp`; its README has the commands that
+  build it.
 - Hook order (v3's): by `register_hook` priority (-100 first; native hooks and checks at 0), then `config/plugins`
   order, then registration order. A `register_hook` after `register()` returns (a callback, an async `register()`)
   joins its chain for the next session phase.
