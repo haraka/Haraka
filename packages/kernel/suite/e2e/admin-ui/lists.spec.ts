@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
+import { sendMail } from '../../test/admin-ui/support/smtp.ts'
+import { newUser, OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
 
 test('a public mailing list links its homepage, which renders with a subscribe form', async ({ page }) => {
   const errors = watchErrors(page)
@@ -23,5 +24,78 @@ test('a public mailing list links its homepage, which renders with a subscribe f
   await page.getByLabel('Your address').fill('reader@else.test')
   await page.getByRole('button', { name: 'Subscribe' }).click()
   await expect(page.getByText('a confirmation request is on its way')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('held posts list their sender and open to read the whole message, then are decided', async ({ page }) => {
+  const errors = watchErrors(page)
+  const { directory, lists } = await operatorApi()
+  const name = `${unique('moderated')}@admin.test`
+  const list = await directory.createPrincipal({ kind: 'list', name, emails: [name], displayName: 'Moderated' })
+  await lists.put(list.id, { post: 'moderated' })
+  const writer = await newUser('writer')
+  const post = (subject: string, line: string) =>
+    sendMail({
+      port: Number(process.env.ADMIN_E2E_SUBMISSION),
+      from: writer.name,
+      to: [name],
+      auth: { username: writer.name, password: writer.password },
+      data: [
+        `From: =?utf-8?q?J=C3=BCrgen?= <${writer.name}>`,
+        `To: ${name}`,
+        ...(subject ? [`Subject: ${subject}`] : []),
+        'Date: Sat, 12 Dec 2026 19:49:00 +0000',
+        'Content-Type: multipart/mixed; boundary="b"',
+        '',
+        '--b',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        line,
+        '--b',
+        'Content-Type: text/plain; name="notes.txt"',
+        'Content-Disposition: attachment; filename="notes.txt"',
+        '',
+        'attached',
+        '--b--',
+        '.',
+      ].join('\r\n'),
+    })
+  // a post without a Subject is opened by a placeholder in its place
+  await post('', 'Nothing to say.')
+  await post('Read me', 'Plain <b>text</b> & more')
+  await post('Second', 'Another line.')
+  // delivery from the queue is asynchronous; the page reads the held posts once
+  await expect.poll(async () => (await lists.list(list.id)).held.length, { timeout: 20_000 }).toBe(3)
+
+  await signIn(page, OPERATOR.username, OPERATOR.password)
+  await page.getByRole('link', { name: 'Groups & lists' }).click()
+  await page.getByRole('link', { name }).click()
+  const table = page.getByRole('table', { name: 'Held posts' })
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  const row = table.getByRole('row', { name: /Read me/ })
+  await expect(row).toContainText('Jürgen')
+  await expect(row).toContainText(writer.name)
+  await expect(table.locator('tbody tr').first()).toContainText('Second')
+  await expect(table.locator('tbody tr').last()).toContainText('(no subject)')
+  await row.getByRole('link', { name: 'Read me' }).click()
+
+  const held = page.getByRole('region', { name: 'Message', exact: true })
+  await expect(held).toContainText(`Jürgen <${writer.name}>`)
+  await expect(held).toContainText(name)
+  await expect(held).toContainText('Sat, 12 Dec 2026 19:49:00 +0000')
+  await expect(held.locator('.message-body')).toHaveText('Plain <b>text</b> & more')
+  await expect(held.locator('.message-body b')).toHaveCount(0)
+  await expect(held.getByRole('table', { name: 'Attachments' })).toContainText('notes.txt')
+  await held.getByRole('button', { name: 'Approve' }).click()
+  await expect(table.locator('tbody tr')).toHaveCount(2)
+  await table
+    .getByRole('row', { name: /Second/ })
+    .getByRole('button', { name: 'Reject' })
+    .click()
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await table.getByRole('link', { name: '(no subject)' }).click()
+  await expect(held).toContainText('Nothing to say.')
+  await held.getByRole('button', { name: 'Reject' }).click()
+  await expect(page.getByText('No held posts.')).toBeVisible()
   expect(errors).toEqual([])
 })

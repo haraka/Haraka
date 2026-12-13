@@ -8,6 +8,8 @@ export interface Mail {
   readonly subject?: string
   /** AUTH PLAIN first (submission). */
   readonly auth?: { readonly username: string; readonly password: string }
+  /** The whole DATA payload, ending in the closing `.`; default: one line of text from `<from>`. */
+  readonly data?: string
 }
 
 /** One message over a plain SMTP connection; resolves with the final reply to DATA (or the first failure). */
@@ -47,7 +49,8 @@ export async function sendMail(m: Mail): Promise<string> {
     for (const to of m.to) await send(`RCPT TO:<${to}>`, /^250/)
     await send('DATA', /^354/)
     return await send(
-      `From: <${m.from}>\r\nTo: ${m.to.map((t) => `<${t}>`).join(', ')}\r\nSubject: ${m.subject ?? 'test'}\r\nMessage-ID: <${Date.now()}.${Math.random()}@client.test>\r\n\r\nHello.\r\n.`,
+      m.data ??
+        `From: <${m.from}>\r\nTo: ${m.to.map((t) => `<${t}>`).join(', ')}\r\nSubject: ${m.subject ?? 'test'}\r\nMessage-ID: <${Date.now()}.${Math.random()}@client.test>\r\n\r\nHello.\r\n.`,
       /^250/,
     )
   } finally {

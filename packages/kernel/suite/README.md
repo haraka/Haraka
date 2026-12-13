@@ -1782,7 +1782,10 @@ before.
   who is subscribed.
 - Moderation: a held post waits in the list's queue (at most `max_held`, then 4.3.1); owners and moderators get a
   notice and approve by replying (`+approve-<id>-<mac>`) or reject (`+reject-<id>-<mac>`), or decide in the admin UI.
-  Both need the token and a From that is an owner or moderator.
+  Both need the token and a From that is an owner or moderator. The admin UI lists held posts newest first (sender,
+  subject, received, size) and opens one to read (`GET /api/v1/lists/<id>/held/<post>`): its From, To, Subject and
+  Date, the text part as text (an HTML-only post as text, cut at 1 MB) and its attachments by name and size. A post
+  held before the sender's name was kept lists its address only; one whose stored message cannot be read says so.
 - Bounces: an RFC 3464 report with `Action: failed` and a 5.x.x status to a member's VERP address counts a hard bounce;
   `bounce_limit` of them within `bounce_window` disable the member. Delay notices and auto-replies count nothing.
 - Archive: with `archive` on, each post is stored in the INBOX of the list principal's own store account, created
@@ -2179,8 +2182,8 @@ haraka-suite/admin-ui
   enable/disable, password reset (optionally revoking every app password), app passwords, sign out everywhere; groups and lists (LDAP groups read-only); aliases; tenants.
 - Mailing lists (operators, with the `lists` service): on a list's page, make it a mailing list; its settings (who
   may post, Reply-To, Subject prefix, size limit, owners, moderators, open or closed subscription, archive posts (in the list's own mailbox), web archive off, members only or public; a public list's page links its homepage),
-  subscribers with their status and bounce count, and held posts to approve or reject (`/api/v1/lists`). Without the
-  service (no `lists` check in `/api/v1/readyz`), the page says it is missing.
+  subscribers with their status and bounce count, and held posts (each opens to read) to approve or reject
+  (`/api/v1/lists`). Without the service (no `lists` check in `/api/v1/readyz`), the page says it is missing.
 - Sharing: on an account's page, who may use it (a shared mailbox's team, a person's delegates):
   people, groups or everyone in the tenant, a plain-word level per kind (mail, calendars, contacts) and a send right
   (as / on behalf); the read/unread mode (per person or shared). Shared mailboxes have no password.

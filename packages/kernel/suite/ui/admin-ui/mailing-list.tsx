@@ -1,9 +1,10 @@
 import type { JSX } from 'preact'
 import { ApiError } from '../../src/admin-ui/api.ts'
 import { type MailingList as List, type MailingListSettings, settingsFromForm } from '../../src/admin-ui/lists.ts'
-import { emailAddress } from '../../src/admin-ui/validate.ts'
+import { formatRoute } from '../../src/admin-ui/routes.ts'
+import { emailAddress, formatBytes } from '../../src/admin-ui/validate.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
-import { Badge, Card, ConfirmButton, EmptyState, ErrorText, Loading, Table } from './widgets.tsx'
+import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 /**
  * The mailing-list side of a list principal (the `lists` service): settings, subscribers and held posts. Without the
@@ -72,17 +73,24 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
                 <th scope="col">From</th>
                 <th scope="col">Subject</th>
                 <th scope="col">Received</th>
+                <th scope="col">Size</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
               {held.map((h) => (
                 <tr key={h.id}>
-                  <th scope="row" class="mono">
-                    {h.sender}
+                  <th scope="row">
+                    {h.senderName ? `${h.senderName} ` : ''}
+                    <span class="mono">{h.senderName ? `<${h.sender}>` : h.sender}</span>
                   </th>
-                  <td>{h.subject}</td>
+                  <td class="break">
+                    <a href={formatRoute({ view: 'groups', id, sub: 'held', item: h.id })}>
+                      {h.subject.trim() || '(no subject)'}
+                    </a>
+                  </td>
                   <td>{new Date(h.receivedAt).toLocaleString()}</td>
+                  <td class="tnum">{formatBytes(h.size)}</td>
                   <td class="actions">
                     <button
                       type="button"
@@ -186,6 +194,89 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
         />
       </Card>
     </>
+  )
+}
+
+/** A held post opened to read (`#/groups/<list>/held/<post>`), with the list's decisions. */
+export function HeldPost({ list, held }: { list: string; held: string }): JSX.Element {
+  const { session, navigate, notify } = useApp()
+  const loaded = useLoad(() => session.lists.held(list, held), [list, held])
+  const action = useAction()
+  const decide = (verb: 'approve' | 'reject') =>
+    action.run(async () => {
+      await session.lists.decide(list, held, verb)
+      notify(verb === 'approve' ? 'Approved' : 'Rejected')
+      navigate(formatRoute({ view: 'groups', id: list }))
+    })
+  const post = loaded.data
+  return (
+    <Page title="Held post">
+      <div class="subbar">
+        <Breadcrumb
+          parent="Held posts"
+          href={formatRoute({ view: 'groups', id: list })}
+          label="← Back to the held posts"
+          current={post ? post.subject.trim() || '(no subject)' : held}
+        />
+      </div>
+      <ErrorText error={loaded.error ?? action.error} />
+      {post === undefined ? (
+        loaded.error ? null : (
+          <Loading what="the held post" />
+        )
+      ) : (
+        <Card title="Message">
+          <dl class="fields">
+            <dt>From</dt>
+            <dd>{post.from}</dd>
+            <dt>To</dt>
+            <dd>{post.to}</dd>
+            <dt>Subject</dt>
+            <dd>{post.subject.trim() || '(no subject)'}</dd>
+            <dt>Date</dt>
+            <dd>{post.date}</dd>
+            <dt>Size</dt>
+            <dd class="tnum">{formatBytes(post.size)}</dd>
+          </dl>
+          {post.text === null ? (
+            <p class="muted">Message unavailable</p>
+          ) : post.text ? (
+            <pre class="message-body">{post.text}</pre>
+          ) : null}
+          {post.truncated ? <p class="muted">Message truncated.</p> : null}
+          {post.attachments.length === 0 ? null : (
+            <Table label="Attachments">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Type</th>
+                  <th scope="col" class="num">
+                    Size
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {post.attachments.map((a, i) => (
+                  <tr key={`${a.name ?? ''}-${i}`}>
+                    <td class="break">{a.name ?? '—'}</td>
+                    <td class="mono">{a.type}</td>
+                    <td class="num">{formatBytes(a.size)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+          <div class="buttons">
+            <button type="button" disabled={action.busy} onClick={() => decide('approve')}>
+              Approve
+            </button>
+            <button type="button" disabled={action.busy} onClick={() => decide('reject')}>
+              Reject
+            </button>
+          </div>
+        </Card>
+      )}
+    </Page>
   )
 }
 

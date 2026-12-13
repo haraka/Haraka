@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test'
 import { ApiClient } from '../../src/admin-ui/api.ts'
 import { AuthClient } from '../../src/admin-ui/auth.ts'
 import { DirectoryApi, type Principal } from '../../src/admin-ui/directory.ts'
+import { ListsApi } from '../../src/admin-ui/lists.ts'
+import { ServerApi } from '../../src/admin-ui/server-api.ts'
 import { cookieFetch } from '../../test/admin-ui/support/http.ts'
 import { OPERATOR } from '../../test/admin-ui/support/server.ts'
 
@@ -33,12 +35,17 @@ export async function signIn(page: Page, username: string, password: string): Pr
 
 export const nav = (page: Page) => page.getByRole('navigation', { name: 'Sections' })
 
-/** The operator's directory client, outside the browser, for test set-up. */
-export async function operatorApi(): Promise<{ directory: DirectoryApi; auth: AuthClient }> {
+/** The operator's directory and lists clients, outside the browser, for test set-up. */
+export async function operatorApi(): Promise<{
+  directory: DirectoryApi
+  lists: ListsApi
+  auth: AuthClient
+}> {
   const f = cookieFetch(url())
   const auth = new AuthClient(`${url()}/auth`, f)
   await auth.login(OPERATOR)
-  return { directory: new DirectoryApi(new ApiClient({ base: `${url()}/api/v1`, csrf: auth.csrf, fetch: f })), auth }
+  const api = new ApiClient({ base: `${url()}/api/v1`, csrf: auth.csrf, fetch: f })
+  return { directory: new DirectoryApi(api), lists: new ListsApi(api, new ServerApi(api)), auth }
 }
 
 /** A fresh account in the seed tenant's domain. */

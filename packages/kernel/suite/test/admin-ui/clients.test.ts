@@ -921,6 +921,62 @@ describe('mailing lists', () => {
     assert.deepEqual([settingsFromForm({}).maxSize, settingsFromForm({}).archive], [10 * 1024 * 1024, false])
   })
 
+  test('a held post is listed with its sender and opens with its headers, text and attachments', async () => {
+    const s = await signedIn()
+    const name = `${unique('held')}@admin.test`
+    const p = await s.directory.createPrincipal({ kind: 'list', name, emails: [name] })
+    await s.lists.put(p.id, { post: 'moderated' })
+    const sender = `${unique('writer')}@admin.test`
+    await s.directory.createPrincipal({ name: sender, emails: [sender], password: 'writer-password-1' })
+    await sendMail({
+      port: suite.smtp.submission,
+      from: sender,
+      to: [name],
+      auth: { username: sender, password: 'writer-password-1' },
+      data: [
+        `From: =?utf-8?q?J=C3=BCrgen?= <${sender}>`,
+        `To: ${name}`,
+        'Subject: =?utf-8?q?Read_me?=',
+        'Date: Sat, 12 Dec 2026 19:49:00 +0000',
+        'Message-ID: <held-1@client.test>',
+        'Content-Type: multipart/mixed; boundary="b"',
+        '',
+        '--b',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        'First line of the post.',
+        '--b',
+        'Content-Type: text/plain; name="notes.txt"',
+        'Content-Disposition: attachment; filename="notes.txt"',
+        '',
+        'attached',
+        '--b--',
+        '.',
+      ].join('\r\n'),
+    })
+    const [held] = await waitFor(
+      async () => {
+        const { held } = await s.lists.list(p.id)
+        return held.length > 0 && held
+      },
+      'the post held',
+      { intervalMs: 50 },
+    )
+    assert.deepEqual(
+      [held?.sender, held?.senderName, held?.subject, typeof held?.size, typeof held?.receivedAt],
+      [sender, 'Jürgen', 'Read me', 'number', 'number'],
+    )
+    const view = await s.lists.held(p.id, held?.id as string)
+    assert.deepEqual(
+      [view.from, view.to, view.subject, view.date, view.text, view.truncated],
+      [`Jürgen <${sender}>`, name, 'Read me', 'Sat, 12 Dec 2026 19:49:00 +0000', 'First line of the post.', false],
+    )
+    assert.deepEqual(view.attachments, [{ name: 'notes.txt', type: 'text/plain', size: 8 }])
+    await assert.rejects(s.lists.held(p.id, 'nope'), (e: ApiError) => e.status === 404)
+    await s.lists.decide(p.id, held?.id as string, 'reject')
+    assert.deepEqual((await s.lists.list(p.id)).held, [])
+  })
+
   test('the lists API knows whether the lists service runs: without it every list is a 404', async () => {
     assert.equal(await (await signedIn()).lists.running(), true)
     const bare = await createServer({

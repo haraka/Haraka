@@ -15,9 +15,10 @@ import { DnsBanner } from './dns-banner.tsx'
 import { DomainDetail, Domains, DomainWizard } from './domains.tsx'
 import { Egress, Shaping } from './egress.tsx'
 import { GroupDetail, Groups } from './groups.tsx'
-import { type AppContext, Ctx, useStore } from './hooks.ts'
+import { type AppContext, Ctx, useApp, useStore } from './hooks.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { Login, TotpStep } from './login.tsx'
+import { HeldPost } from './mailing-list.tsx'
 import { Me } from './me.tsx'
 import { Queue, QueueDetail } from './queue.tsx'
 import { Retention } from './retention.tsx'
@@ -291,6 +292,7 @@ function DnsNavBadge({ dns }: { dns: readonly DomainStatus[] | null }): JSX.Elem
 }
 
 function View({ route }: { route: Route }): JSX.Element {
+  const { access } = useApp()
   switch (route.view) {
     case 'dashboard':
       return <Dashboard />
@@ -305,6 +307,8 @@ function View({ route }: { route: Route }): JSX.Element {
     case 'accounts':
       return route.id ? <AccountDetail key={route.id} id={route.id} /> : <Accounts />
     case 'groups':
+      if (route.id && route.sub === 'held' && route.item && access.operator)
+        return <HeldPost key={route.item} list={route.id} held={route.item} />
       return route.id ? <GroupDetail key={route.id} id={route.id} /> : <Groups />
     case 'aliases':
       return <Aliases />

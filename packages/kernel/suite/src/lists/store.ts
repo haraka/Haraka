@@ -53,6 +53,8 @@ const MIGRATIONS: readonly (readonly string[])[] = [
       expires_at BIGINT
     )`,
   ],
+  // the author's display name, for the admin UI's list; null for posts held before it was kept
+  ['ALTER TABLE list_held ADD COLUMN sender_name TEXT'],
 ]
 
 /**
@@ -74,8 +76,10 @@ export type ConfirmAction = 'subscribe' | 'unsubscribe'
 export interface HeldPost {
   readonly id: string
   readonly list: PrincipalId
-  /** The author (From). */
+  /** The author's address (From). */
   readonly sender: string
+  /** The author's display name; null for a post held before it was kept, or without one. */
+  readonly senderName: string | null
   readonly subject: string
   readonly size: number
   readonly receivedAt: number
@@ -101,9 +105,17 @@ const heldOf = (r: SqlRow): HeldPost => ({
   id: String(r.id),
   list: String(r.list) as PrincipalId,
   sender: String(r.sender),
+  senderName: r.sender_name === null || r.sender_name === undefined ? null : String(r.sender_name),
   subject: String(r.subject),
   size: num(r.size),
   receivedAt: num(r.received_at),
+})
+
+const heldMessage = (r: SqlRow): HeldMessage => ({
+  ...heldOf(r),
+  mailFrom: String(r.mail_from),
+  remoteIp: r.remote_ip === null ? null : String(r.remote_ip),
+  bytes: Buffer.from(String(r.message), 'base64'),
 })
 
 export async function migrateLists(db: SqlDb, signal?: Cancellable): Promise<void> {
@@ -281,12 +293,13 @@ export class ListStore {
     const id = randomBytes(8).toString('hex')
     const receivedAt = this.#now()
     await this.#db.run(
-      `INSERT INTO list_held (id, list, sender, subject, mail_from, remote_ip, size, message, received_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      `INSERT INTO list_held (id, list, sender, sender_name, subject, mail_from, remote_ip, size, message, received_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         id,
         post.list,
         post.sender,
+        post.senderName,
         post.subject,
         post.mailFrom,
         post.remoteIp,
@@ -296,16 +309,24 @@ export class ListStore {
       ],
       signal,
     )
-    return { id, list: post.list, sender: post.sender, subject: post.subject, size: post.bytes.byteLength, receivedAt }
+    const { list, sender, senderName, subject } = post
+    return { id, list, sender, senderName, subject, size: post.bytes.byteLength, receivedAt }
   }
 
+  /** Newest first. */
   async held(list: PrincipalId, signal?: Cancellable): Promise<HeldPost[]> {
     const rows = await this.#db.all(
-      'SELECT id, list, sender, subject, size, received_at FROM list_held WHERE list = $1 ORDER BY received_at, id',
+      'SELECT id, list, sender, sender_name, subject, size, received_at FROM list_held WHERE list = $1 ORDER BY received_at DESC, id DESC',
       [list],
       signal,
     )
     return rows.map(heldOf)
+  }
+
+  /** A held post with its message, for the admin UI to show; it stays held. */
+  async getHeld(list: PrincipalId, id: string, signal?: Cancellable): Promise<HeldMessage | null> {
+    const rows = await this.#db.all('SELECT * FROM list_held WHERE id = $1 AND list = $2', [id, list], signal)
+    return rows[0] ? heldMessage(rows[0]) : null
   }
 
   /** Removes a held post and returns it, once: two moderators deciding at the same time cannot both send it. */
@@ -315,12 +336,7 @@ export class ListStore {
       const r = rows[0]
       if (!r) return null
       await tx.run('DELETE FROM list_held WHERE id = $1', [id])
-      return {
-        ...heldOf(r),
-        mailFrom: String(r.mail_from),
-        remoteIp: r.remote_ip === null ? null : String(r.remote_ip),
-        bytes: Buffer.from(String(r.message), 'base64'),
-      }
+      return heldMessage(r)
     }, signal)
   }
 

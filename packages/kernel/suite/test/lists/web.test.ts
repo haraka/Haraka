@@ -4,7 +4,7 @@ import { type ListsHttpOptions, listsAdminHandler, listsPublicHandler } from '..
 import type { RequestLimits } from '../../src/lists/limits.ts'
 import { invalid, type ListSettings } from '../../src/lists/settings.ts'
 import { listMac } from '../../src/lists/tokens.ts'
-import { LIST, setup } from './support.ts'
+import { LIST, mail, setup } from './support.ts'
 
 const signal = new AbortController().signal
 const closers: (() => Promise<void>)[] = []
@@ -376,6 +376,151 @@ describe('lists admin API', () => {
     assert.equal((await s.admin('POST', `/api/v1/lists/${LIST.id}/held/${a?.id}/approve`)).status, 404)
     assert.equal((await s.admin('POST', `/api/v1/lists/${LIST.id}/held/${b?.id}/reject`)).status, 204)
     assert.equal((await s.admin('GET', `/api/v1/lists/${LIST.id}/nothing`)).status, 404)
+  })
+
+  it('lists held posts newest first with the sender, date, size and subject', async () => {
+    const s = await web()
+    const first = mail({ From: 'eve@else.test', Subject: 'First' }, 'one\r\n')
+    await s.deliver(first, null, 'eve@else.test')
+    s.tick(60_000)
+    const second = mail({ From: '=?utf-8?q?J=C3=BCrgen?= <jurgen@else.test>', Subject: '=?utf-8?q?Zw=C3=B6lf?=' })
+    await s.deliver(second, null, 'jurgen@else.test')
+    const { held } = (await (await s.admin('GET', `/api/v1/lists/${LIST.id}`)).json()) as {
+      held: { sender: string; senderName: string | null; subject: string; size: number; receivedAt: number }[]
+    }
+    assert.deepEqual(
+      held.map((h) => [h.sender, h.senderName, h.subject, h.size, h.receivedAt]),
+      [
+        ['jurgen@else.test', 'Jürgen', 'Zwölf', Buffer.byteLength(second), 1_060_000],
+        ['eve@else.test', null, 'First', Buffer.byteLength(first), 1_000_000],
+      ],
+    )
+  })
+
+  it('opens a held post: its headers, the text body and its attachments; reading it leaves it held', async () => {
+    const s = await web()
+    const raw = [
+      'From: "Smith, John" <john@else.test>',
+      'To: team@example.com',
+      'Subject: =?utf-8?q?Caf=C3=A9?= plans',
+      'Date: Sat, 12 Dec 2026 19:49:00 +0000',
+      'Content-Type: multipart/mixed; boundary="b"',
+      '',
+      '--b',
+      'Content-Type: text/plain; charset=utf-8',
+      'Content-Transfer-Encoding: quoted-printable',
+      '',
+      'Join us for tea?=3D',
+      '--b',
+      'Content-Type: application/pdf; name="plan.pdf"',
+      'Content-Disposition: attachment; filename="plan.pdf"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      'JVBERi0xLjQK',
+      '--b--',
+      '',
+    ].join('\r\n')
+    await s.deliver(raw, null, 'john@else.test')
+    const [held] = await s.store.held(LIST.id)
+    const path = `/api/v1/lists/${LIST.id}/held/${held?.id as string}`
+    const view = (await (await s.admin('GET', path)).json()) as Record<string, unknown>
+    assert.equal(view.id, held?.id)
+    assert.equal(view.sender, 'john@else.test')
+    assert.equal(view.senderName, 'Smith, John')
+    assert.equal(view.subject, 'Café plans')
+    assert.equal(view.size, Buffer.byteLength(raw))
+    assert.equal(view.from, '"Smith, John" <john@else.test>')
+    assert.equal(view.to, 'team@example.com')
+    assert.equal(view.date, 'Sat, 12 Dec 2026 19:49:00 +0000')
+    assert.equal(view.text, 'Join us for tea?=')
+    assert.equal(view.truncated, false)
+    assert.deepEqual(view.attachments, [{ name: 'plan.pdf', type: 'application/pdf', size: 9 }])
+    assert.equal((await s.store.held(LIST.id)).length, 1)
+    assert.equal((await s.admin('GET', `/api/v1/lists/${LIST.id}/held/nope`)).status, 404)
+    assert.equal((await s.admin('GET', `/api/v1/lists/${LIST.id}/held`)).status, 404)
+    assert.equal((await s.admin('GET', `${path}/approve`)).status, 404)
+    assert.equal((await s.admin('DELETE', path)).status, 404)
+    assert.equal((await s.admin('POST', `${path}/approve`)).status, 204)
+  })
+
+  it('shows the text part of a text and HTML post, and an HTML-only post as text', async () => {
+    const s = await web()
+    const both = [
+      'From: eve@else.test',
+      'Subject: both',
+      'Content-Type: multipart/alternative; boundary="a"',
+      '',
+      '--a',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      'plain <body>',
+      '--a',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      '<p>html <b>body</b></p>',
+      '--a--',
+      '',
+    ].join('\r\n')
+    await s.deliver(both, null, 'eve@else.test')
+    const text = async () => {
+      const view = (await (
+        await s.admin('GET', `/api/v1/lists/${LIST.id}/held/${(await s.store.held(LIST.id))[0]?.id}`)
+      ).json()) as { text: string; attachments: unknown[] }
+      return { text: view.text, attachments: view.attachments }
+    }
+    assert.deepEqual(await text(), { text: 'plain <body>', attachments: [] })
+    await s.store.takeHeld(LIST.id, (await s.store.held(LIST.id))[0]?.id as string)
+    const html = mail(
+      {
+        From: 'eve@else.test',
+        Subject: 'html',
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Transfer-Encoding': 'base64',
+      },
+      Buffer.from('<p>Hi <script>alert(1)</script>there</p>').toString('base64'),
+    )
+    await s.deliver(html, null, 'eve@else.test')
+    assert.deepEqual(await text(), { text: 'Hi  there', attachments: [] })
+  })
+
+  it('a post that is only an attachment opens with no text, and missing headers read as empty', async () => {
+    const s = await web()
+    const only = mail(
+      { From: 'eve@else.test', 'Content-Type': 'multipart/mixed; boundary="b"' },
+      '--b\r\nContent-Type: application/pdf; name="plan.pdf"\r\n\r\n%PDF-1.4\r\n--b--\r\n',
+    )
+    await s.deliver(only, null, 'eve@else.test')
+    const view = (await (
+      await s.admin('GET', `/api/v1/lists/${LIST.id}/held/${(await s.store.held(LIST.id))[0]?.id}`)
+    ).json()) as { to: string; date: string; text: string; truncated: boolean; attachments: unknown[] }
+    assert.deepEqual([view.to, view.date, view.text, view.truncated], ['', '', '', false])
+    assert.deepEqual(view.attachments, [{ name: 'plan.pdf', type: 'application/pdf', size: 8 }])
+  })
+
+  it('cuts a text body over a megabyte', async () => {
+    const s = await web()
+    const big = 'x'.repeat(1024 * 1024 + 10)
+    await s.deliver(mail({ From: 'eve@else.test', 'Content-Type': 'text/plain' }, big), null, 'eve@else.test')
+    const view = (await (
+      await s.admin('GET', `/api/v1/lists/${LIST.id}/held/${(await s.store.held(LIST.id))[0]?.id}`)
+    ).json()) as { text: string; truncated: boolean }
+    assert.equal(view.truncated, true)
+    assert.equal(view.text, 'x'.repeat(1024 * 1024))
+  })
+
+  it('a held post whose stored message cannot be read opens as unavailable', async () => {
+    const s = await web()
+    await s.deliver(mail({ From: 'eve@else.test' }), null, 'eve@else.test')
+    const [held] = await s.store.held(LIST.id)
+    await s.db.run("UPDATE list_held SET message = '!!!!' WHERE id = $1", [held?.id as string])
+    const view = (await (await s.admin('GET', `/api/v1/lists/${LIST.id}/held/${held?.id as string}`)).json()) as {
+      sender: string
+      text: string | null
+      attachments: unknown[]
+    }
+    assert.equal(view.sender, 'eve@else.test')
+    assert.equal(view.text, null)
+    assert.deepEqual(view.attachments, [])
   })
 
   it('names a list gone from the directory by its id, and lets a directory failure through', async () => {

@@ -108,14 +108,25 @@ describe('ListStore', () => {
     await assert.rejects(migrateLists(db), /newer than this build/)
   })
 
-  it('upgrades a v1 database with the request-limit counters', async () => {
-    const { db } = await openStore()
+  it("upgrades a v1 database: the request-limit counters, then the held posts' sender names", async () => {
+    const { db, store } = await openStore()
     closers.push(() => db.close())
+    await store.hold({
+      list: LIST.id,
+      sender: 's@x.test',
+      senderName: null,
+      subject: 's',
+      mailFrom: 's@x.test',
+      remoteIp: null,
+      bytes: Buffer.from('hi'),
+    })
     await db.run('DROP TABLE list_kv')
+    await db.run('ALTER TABLE list_held DROP COLUMN sender_name')
     await db.run('UPDATE list_schema_version SET version = 1')
     await migrateLists(db)
     assert.deepEqual(await db.all('SELECT key FROM list_kv'), [])
-    assert.equal(Number((await db.all('SELECT version FROM list_schema_version'))[0]?.version), 2)
+    assert.equal(Number((await db.all('SELECT version FROM list_schema_version'))[0]?.version), 3)
+    assert.equal((await store.held(LIST.id))[0]?.senderName, null)
   })
 
   it('keeps settings, subscribers and held posts per list, and forgets them with the list', async () => {
@@ -137,11 +148,15 @@ describe('ListStore', () => {
     const held = await store.hold({
       list: LIST.id,
       sender: 's@x.test',
+      senderName: 'S',
       subject: 's',
       mailFrom: 's@x.test',
       remoteIp: null,
       bytes: Buffer.from('hi'),
     })
+    assert.equal(held.senderName, 'S')
+    assert.equal((await store.getHeld(LIST.id, held.id))?.bytes.toString(), 'hi')
+    assert.equal(await store.getHeld(other, held.id), null)
     assert.deepEqual(await store.takeHeld(other, held.id), null)
     assert.equal(await store.deleteList(LIST.id), true)
     assert.equal(await store.deleteList(LIST.id), false)

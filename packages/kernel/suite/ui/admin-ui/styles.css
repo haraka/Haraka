@@ -1620,6 +1620,19 @@ td.value {
   background: var(--bg2);
 }
 
+/* A held post's text: the message's own line breaks, in the UI's font */
+.message-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg2);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* DNS status: the banner on every page, the nav badge, the highlighted check */
 .dns-banner {
   /* a message can carry a DKIM key: base64 has no break points, and `anywhere` also lets the banner shrink */
