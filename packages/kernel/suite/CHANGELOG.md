@@ -1,5 +1,12 @@
 # haraka-suite
 
+## 4.0.0-alpha.9
+
+### Patch Changes
+
+- Updated dependencies [fea6d33]
+  - haraka@4.0.0-alpha.9
+
 ## 4.0.0-alpha.8
 
 ### Patch Changes

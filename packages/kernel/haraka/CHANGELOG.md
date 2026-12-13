@@ -1,5 +1,11 @@
 # haraka
 
+## 4.0.0-alpha.9
+
+### Patch Changes
+
+- fea6d33: fix(outbound): long local parts reach v3 hooks
+
 ## 4.0.0-alpha.8
 
 ### Patch Changes
