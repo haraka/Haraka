@@ -137,15 +137,27 @@ describe('plugin resolution', () => {
       [`node_modules/haraka-plugin-${name}/package.json`]: `{"name":"haraka-plugin-${name}","main":"index.js"}`,
       [`node_modules/haraka-plugin-${name}/index.js`]: 'exports.hook_rcpt = (next) => next()\n',
     })
-    writeTree(own, { ...pkg('shipped'), ...pkg('v3pkg'), ...pkg('builtin') })
+    // this package's manifest: the plugins it depends on are its own, hoisted beside an install's or not
+    writeTree(own, {
+      'package.json':
+        '{"name":"haraka","optionalDependencies":{"haraka-plugin-builtin":"*","haraka-plugin-v3pkg":"*"}}',
+      ...pkg('shipped'),
+      ...pkg('v3pkg'),
+      ...pkg('builtin'),
+    })
     const builtin = definePlugin({ name: 'builtin' })
     const at = (name: string) =>
-      resolvePlugin(bind(name)[0] as never, { root, builtins: [builtin], fallbackPackages: own })
+      resolvePlugin(bind(name)[0] as never, {
+        root,
+        builtins: [builtin, definePlugin({ name: 'v3pkg' })],
+        fallbackPackages: own,
+      })
     assert.deepEqual(await at('shipped'), {
       kind: 'legacy',
       form: 'package',
       path: path.join(fs.realpathSync(own), 'node_modules', 'haraka-plugin-shipped'),
     })
+    // another file than haraka's copy, which its package.json need not list: the install's own, as without a built-in
     assert.deepEqual(await at('v3pkg'), {
       kind: 'legacy',
       form: 'package',
@@ -160,6 +172,73 @@ describe('plugin resolution', () => {
       await resolvePlugin(bind('builtin')[0] as never, { root: install, builtins: [builtin], fallbackPackages: own }),
       { kind: 'native', definition: builtin, from: 'value' },
     )
+  })
+
+  it("a built-in wins over haraka's hoisted plugins alone: an npm plugin the install's package.json depends on runs", async () => {
+    // one node_modules, as a workspace or a flattened image has it: haraka's plugins and the install's resolve alike
+    const site = tmpDir('one-node-modules')
+    const pkg = (name: string, dependencies: Record<string, string> = {}) => ({
+      [`node_modules/haraka-plugin-${name}/package.json`]: JSON.stringify({
+        name: `haraka-plugin-${name}`,
+        main: 'index.js',
+        dependencies,
+      }),
+      [`node_modules/haraka-plugin-${name}/index.js`]: 'exports.register = function () {}\n',
+    })
+    // this package's own dependency lists
+    const { dependencies, optionalDependencies } = JSON.parse(
+      fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'package.json'), 'utf8'),
+    ) as { dependencies: Record<string, string>; optionalDependencies: Record<string, string> }
+    writeTree(site, {
+      'node_modules/haraka/package.json': JSON.stringify({ name: 'haraka', dependencies, optionalDependencies }),
+      ...pkg('arc'),
+      ...pkg('dkim'),
+      ...pkg('bounce', { 'haraka-plugin-spf': '*' }),
+      ...pkg('spf'),
+      ...pkg('greylist', { 'haraka-plugin-redis': '*' }),
+      ...pkg('karma', { 'haraka-plugin-redis': '*' }),
+      ...pkg('redis'),
+    })
+    const haraka = path.join(site, 'node_modules', 'haraka')
+    const arc = definePlugin({ name: 'arc' })
+    const dkim = definePlugin({ name: 'dkim' })
+    const spf = definePlugin({ name: 'spf' })
+    const at = (root: string, name: string) =>
+      resolvePlugin(bind(name)[0] as never, { root, builtins: [arc, dkim, spf], fallbackPackages: haraka })
+    const of = (name: string) => ({
+      kind: 'legacy',
+      form: 'package',
+      path: path.join(fs.realpathSync(site), 'node_modules', `haraka-plugin-${name}`),
+    })
+    const app = path.join(site, 'app')
+    writeTree(app, {
+      'package.json': JSON.stringify({
+        name: 'app',
+        dependencies: { 'haraka-plugin-arc': '*', 'haraka-plugin-dkim': '*', 'haraka-plugin-spf': '*' },
+      }),
+    })
+    assert.deepEqual(await at(app, 'arc'), of('arc'))
+    assert.deepEqual(await at(app, 'dkim'), of('dkim'))
+    // haraka-plugin-bounce depends on it: listed by the install, in whichever list, it is the install's
+    assert.deepEqual(await at(app, 'spf'), of('spf'), 'dependencies')
+    for (const [dir, section] of [
+      ['dev', 'devDependencies'],
+      ['opt', 'optionalDependencies'],
+    ] as const) {
+      writeTree(path.join(site, dir), {
+        'package.json': JSON.stringify({ name: dir, [section]: { 'haraka-plugin-spf': '*' } }),
+      })
+      assert.deepEqual(await at(path.join(site, dir), 'spf'), of('spf'), section)
+    }
+    // with haraka alone: the built-in wins; an install whose package.json lists nothing is the same
+    const builtin = { kind: 'native', definition: spf, from: 'value' }
+    for (const dir of ['mta', 'bare']) {
+      const install = path.join(site, dir)
+      fs.mkdirSync(install)
+      if (dir === 'mta') fs.writeFileSync(path.join(install, 'package.json'), '{"name":"mta"}')
+      assert.deepEqual(await at(install, 'spf'), builtin)
+      assert.deepEqual(await at(install, 'arc'), of('arc'))
+    }
   })
 
   it('loadPlugins keeps config/plugins order, wraps v3 plugins when a legacy loader is given', async () => {

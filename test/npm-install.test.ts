@@ -374,6 +374,58 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     }
   })
 
+  it('one node_modules for haraka and a project: the npm plugins its package.json names run, haraka hoisted ones do not', async () => {
+    const project = path.join(work, 'site')
+    writeTree(project, { 'package.json': '{"name":"site","private":true}\n' })
+    const installed = await install(project, haraka)
+    assert.equal(installed.code, 0, installed.out)
+    const plugin = (name: string) => ({
+      [`node_modules/haraka-plugin-${name}/package.json`]: `{"name":"haraka-plugin-${name}","main":"index.js"}\n`,
+      [`node_modules/haraka-plugin-${name}/index.js`]: `exports.hook_rcpt = function (next, connection, params) {
+  if (params[0].user === '${name}') return next(DENY, 'the ${name} plugin says no')
+  next()
+}
+`,
+    })
+    // npm installed haraka-plugin-spf for haraka-plugin-bounce alone; the project's own package.json names the others
+    assert.ok(fs.existsSync(path.join(project, 'node_modules', 'haraka-plugin-spf', 'package.json')))
+    const manifest = readManifest(path.join(project, 'package.json')) as Manifest & {
+      dependencies: Record<string, string>
+    }
+    writeTree(project, {
+      ...plugin('arc'),
+      ...plugin('dkim'),
+      'package.json': JSON.stringify({
+        ...manifest,
+        dependencies: { ...manifest.dependencies, 'haraka-plugin-arc': '*', 'haraka-plugin-dkim': '*' },
+      }),
+    })
+    // the project's own haraka, as `npx haraka` runs it
+    const harakaBin = path.join(project, 'node_modules', '.bin', 'haraka')
+    assert.equal((await sh(project, harakaBin, '-i', project)).code, 0)
+    fs.appendFileSync(path.join(project, 'config', 'plugins'), 'arc\ndkim\nspf\n')
+    const listed = await sh(project, harakaBin, '-o', '-c', project)
+    assert.match(listed.out, /^arc\s+legacy\s+node_modules\/haraka-plugin-arc$/m)
+    assert.match(listed.out, /^dkim\s+legacy\s+node_modules\/haraka-plugin-dkim$/m)
+    assert.match(listed.out, /^spf\s+native\s+built-in$/m)
+    const server = await serve(harakaBin, project, /listening: smtp=\S+:(\d+)/, 'smtp.ini')
+    try {
+      const replies = await converse(server.port, [
+        'EHLO client.test',
+        'MAIL FROM:<>',
+        'RCPT TO:<arc@example.org>',
+        'RCPT TO:<dkim@example.org>',
+      ])
+      assert.deepEqual(
+        replies.slice(3).map((r) => r.trim()),
+        ['550 5.7.1 the arc plugin says no', '550 5.7.1 the dkim plugin says no'],
+        replies.join(''),
+      )
+    } finally {
+      await server.stop()
+    }
+  })
+
   // v3's plugins converted to ES modules (2.0.0, uribl 3.0.0); greylist and known-senders need Redis at init
   it('haraka alone runs the ES module npm plugins from npm through its v3 layer, as v3 does', async () => {
     const plugins = ['attachment', 'dns-list', 'fcrdns', 'geoip', 'greylist', 'helo.checks', 'known-senders', 'uribl']
