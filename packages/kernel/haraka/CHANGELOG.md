@@ -1,5 +1,11 @@
 # haraka
 
+## 4.0.0-alpha.7
+
+### Patch Changes
+
+- 72d8e32: build: stop installing haraka-plugin-syslog
+
 ## 4.0.0-alpha.6
 
 ### Patch Changes
