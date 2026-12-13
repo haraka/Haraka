@@ -1,5 +1,16 @@
 # haraka
 
+## 4.0.0-alpha.6
+
+### Patch Changes
+
+- 1a2a07d: fix(auth_vpopmaild): answer 454 when vpopmaild is down
+- 78c4bfd: fix(plugins): your npm plugin beats a built-in
+- dfddcd6: fix: a v3 rcpt plugin that removes its recipient or an earlier one gets 451, or its own refusal (DENY, DENYSOFT, DENYDISCONNECT); the accepted recipients keep the message
+- 32183e7: fix: accept RCPT TO:<Postmaster> (RFC 5321 §4.5.1), delivered to smtp.ini `postmaster`, else postmaster@ the first local domain; 451 when a rcpt plugin removes the recipient
+- 29ad305: feat(cli): add the suite command `roles`
+- 08ccbd4: docs(haraka): skipping the syslog install script
+
 ## 4.0.0-alpha.5
 
 ### Patch Changes

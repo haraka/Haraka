@@ -1,5 +1,19 @@
 # haraka-suite
 
+## 4.0.0-alpha.6
+
+### Patch Changes
+
+- 32183e7: fix: accept RCPT TO:<Postmaster> (RFC 5321 §4.5.1), delivered to smtp.ini `postmaster`, else postmaster@ the first local domain; 451 when a rcpt plugin removes the recipient
+- 29ad305: feat(auth): role addresses for every new domain
+- Updated dependencies [1a2a07d]
+- Updated dependencies [78c4bfd]
+- Updated dependencies [dfddcd6]
+- Updated dependencies [32183e7]
+- Updated dependencies [29ad305]
+- Updated dependencies [08ccbd4]
+  - haraka@4.0.0-alpha.6
+
 ## 4.0.0-alpha.5
 
 ### Patch Changes

@@ -52,7 +52,7 @@
     }
   },
   "devDependencies": {
-    "@haraka/testing": "4.0.0-alpha.3",
+    "@haraka/testing": "4.0.0-alpha.4",
     "@types/pg": "^8.23.1"
   },
   "files": [
