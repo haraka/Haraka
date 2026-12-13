@@ -14,6 +14,7 @@ import {
 import { createConnection, createTransaction } from '#v3'
 import { deliveryContext } from '#outbound'
 import type { DeliveryAttempt, DeliveryReport, MxHost, QueueItem } from '#queue'
+import { makeAddress } from 'haraka/queue'
 import { createTestKernel } from '@haraka/testing'
 import * as constants from '@haraka/constants'
 import { createHookTable } from '../src/hook-table.ts'
@@ -68,7 +69,7 @@ const item = (over: Partial<QueueItem> = {}): QueueItem =>
   }) as unknown as QueueItem
 
 /** A kernel over the server's real hook table with one v3 plugin, and a target of every context kind. */
-function rig(methods: Record<string, Method>, shape: 'modern' | 'rfc2821' = 'modern') {
+function rig(methods: Record<string, Method>, shape: 'modern' | 'rfc2821' = 'modern', queued: QueueItem = item()) {
   const table = createHookTable((txn) => run.sessionOf(txn))
   const def = legacyPluginDefinition(v3(methods, shape) as never, table as never, binding as PluginBinding, () => {})
   const run = createTestKernel<HarakaHooks>({
@@ -85,7 +86,7 @@ function rig(methods: Record<string, Method>, shape: 'modern' | 'rfc2821' = 'mod
   const server = { name: 'mx.test', notes: {}, listeners: [], worker: 0 }
   const legacyServer = createConnection() as Record<string, any>
   bindLegacy(server, { connection: legacyServer as never })
-  const attempt: DeliveryAttempt = { item: item(), attempt: 3, startedAt: Date.now() }
+  const attempt: DeliveryAttempt = { item: queued, attempt: 3, startedAt: Date.now() }
   const targetFor = (hook: string): unknown => {
     const ctx = table[hook as keyof HarakaHooks].context as unknown
     if (ctx === serverContext) return server
@@ -108,6 +109,12 @@ const report: DeliveryReport = {
   authenticated: false,
   tls: null,
 }
+
+const DEST = { class: 'remote', domain: 'example.test', transport: 'smtp', relay: null }
+
+/** A Resend bounce address an SRS forward rewrote: the local part is 100 octets, over RFC 5321 §4.5.3.1.1's 64. */
+const SRS =
+  'SRS0=BOe8vh5X=KA=rsend.launchvideos.app=010601a26d23ceeb-05ec981f-c202-40e2-9a0d-7b42f314b3e7-000000@emailitin.com'
 
 const denied: RecordedDecision = {
   decision: reject(550, '5.7.1', 'no'),
@@ -230,6 +237,88 @@ describe('v3 outbound hooks on the HMailItem (hmail.js semantics)', () => {
     )
     await kernel.decide('send_email', attempt)
     assert.equal(rcpt.address(), 'a@example.test')
+  })
+
+  it('an SRS sender or recipient with a 100-octet local part is what the hooks see, as v3 delivered it', async () => {
+    type Seen = { address: string | (() => string) }
+    const addr = (a: Seen): string => (typeof a.address === 'function' ? a.address() : a.address)
+    const at = SRS.lastIndexOf('@')
+    const srs = makeAddress({ address: SRS, user: SRS.slice(0, at), host: SRS.slice(at + 1), original: SRS })
+    assert.equal((srs.user as string).length, 100)
+    for (const shape of ['modern', 'rfc2821'] as const) {
+      const seen: string[][] = []
+      const note = (addresses: Seen[]) => void seen.push(addresses.map(addr))
+      const queued = item({ mailFrom: srs, rcpts: [{ address: srs, params: {}, status: 'pending', attempts: 0 }] })
+      const { kernel, attempt } = rig(
+        {
+          send_email(next, h) {
+            note([h.todo.mail_from, ...h.todo.rcpt_to])
+            next()
+          },
+          bounce(next, _h, err: any) {
+            note(err.bounced_rcpt)
+            next()
+          },
+          delivered(next, _h, params: any) {
+            note(params[6])
+            next()
+          },
+        },
+        shape,
+        queued,
+      )
+      await kernel.decide('send_email', attempt)
+      await kernel.decide('bounce', attempt, { code: 550, enhanced: '5.1.1', lines: ['no such user'] }, queued.rcpts)
+      kernel.observe('delivered', attempt, { ...report, delivered: queued.rcpts })
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.deepEqual(seen, [[SRS, SRS], [SRS], [SRS]], shape)
+    }
+  })
+
+  it('a queued address that is no address, even in postel mode, bounces for good; the hooks never see the item', async () => {
+    const garbage = makeAddress({
+      address: 'not an address',
+      user: 'not an address',
+      host: null,
+      original: 'not an address',
+    })
+    const rcpt = { address: garbage, params: {}, status: 'pending', attempts: 0 } as QueueItem['rcpts'][number]
+    const reply = { code: 550, enhanced: '5.1.1' as const, lines: ['no'] }
+    for (const [bad, enhanced, role] of [
+      [{ rcpts: [rcpt] }, '5.1.3', 'recipient'],
+      [{ mailFrom: garbage }, '5.1.7', 'sender'],
+    ] as const) {
+      let ran = 0
+      const methods = Object.fromEntries(
+        ['send_email', 'route', 'get_mx', 'deferred', 'bounce', 'delivered'].map((h) => [
+          h,
+          (next: Next) => {
+            ran++
+            next()
+          },
+        ]),
+      )
+      const { kernel, attempt } = rig(methods, 'modern', item(bad))
+      assert.equal((await kernel.decide('send_email', attempt)).decision, undefined)
+      const route = await kernel.transform('route', attempt, DEST as never)
+      const mx = await kernel.provide('get_mx', attempt, 'example.test')
+      for (const [hook, out] of [
+        ['route', route],
+        ['get_mx', mx],
+      ] as const) {
+        const d = out.decision as { action: string; code: number; enhanced: string; text: string } | undefined
+        assert.deepEqual([d?.action, d?.code, d?.enhanced], ['reject', 550, enhanced])
+        assert.ok(d?.text.startsWith(`Invalid ${role} address in queue: <not an address>: `), `${hook}: ${d?.text}`)
+      }
+      assert.equal(
+        (await kernel.decide('deferred', attempt, { delayMs: 60_000, error: 'busy', rcpts: [] })).decision,
+        undefined,
+      )
+      assert.equal((await kernel.decide('bounce', attempt, reply, [])).decision, undefined)
+      kernel.observe('delivered', attempt, report)
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.equal(ran, 0, 'a hook saw the item')
+    }
   })
 
   it('send_email: DELAY <seconds> is a tempfail with retryAfter; OK and DENY go on to get_mx', async () => {

@@ -7,8 +7,31 @@ import { type AddressShape, toShape } from './address.ts'
 import type { LegacyHMailItem, LegacyLogMethods } from './compat.ts'
 import { addLogMethods } from './logger.ts'
 
-const address = (a: { readonly address: string }, shape: AddressShape) =>
-  toShape(new Address(`<${a.address}>`), shape) as Address
+/**
+ * An address a queue item carries that is no address even in postel mode (a redirect target that is none, a v3
+ * plugin's bad address): no v3 hook can see the item, so it is bounced for good (RFC 3463 X.1.3, X.1.7 for a sender).
+ */
+export class InvalidQueueAddress extends Error {
+  readonly role: 'sender' | 'recipient'
+  readonly address: string
+  constructor(role: 'sender' | 'recipient', address: string, reason: unknown) {
+    super(`Invalid ${role} address in queue: <${address}>: ${(reason as Error).message}`)
+    this.role = role
+    this.address = address
+  }
+}
+
+/**
+ * Parsed in postel mode: the address is in the queue already (accepted by the server, written by an SRS forward, read
+ * from a v3 queue file), and v3 delivered these without parsing, so a local part over 64 octets is not refused again.
+ */
+const address = (a: { readonly address: string }, shape: AddressShape, role: InvalidQueueAddress['role']) => {
+  try {
+    return toShape(new Address(`<${a.address}>`, { postel: true }), shape) as Address
+  } catch (err) {
+    throw new InvalidQueueAddress(role, a.address, err)
+  }
+}
 
 /**
  * v3's `HMailItem` (outbound/hmail.js) as outbound hooks see it, over one delivery attempt of a v4 queue item. Named
@@ -39,10 +62,10 @@ export class HMailItem implements LegacyHMailItem {
     this.todo = {
       queue_time: item.queuedAt,
       domain: item.destination.domain,
-      mail_from: address(item.mailFrom, shape),
+      mail_from: address(item.mailFrom, shape, 'sender'),
       rcpt_to: item.rcpts
         .filter((r) => r.status === 'pending' || r.status === 'deferred')
-        .map((r) => address(r.address, shape)),
+        .map((r) => address(r.address, shape, 'recipient')),
       notes: this.notes,
       uuid: item.id,
       force_tls: false,
@@ -76,7 +99,7 @@ export function bounceParams(
   shape: AddressShape,
 ): Error {
   const err = Object.assign(new Error([error.code, error.enhanced, ...error.lines].filter(Boolean).join(' ')), {
-    bounced_rcpt: rcpts.map((r) => address(r.address, shape)),
+    bounced_rcpt: rcpts.map((r) => address(r.address, shape, 'recipient')),
   })
   hmail.bounce_error = err
   return err
@@ -91,7 +114,7 @@ export function deliveredParams(hmail: HMailItem, report: DeliveryReport, shape:
     (Date.now() - hmail.todo.queue_time) / 1000,
     report.port,
     report.mode,
-    report.delivered.map((r) => address(r.address, shape)),
+    report.delivered.map((r) => address(r.address, shape, 'recipient')),
     report.secured,
     report.authenticated,
   ]

@@ -4,10 +4,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { Readable } from 'node:stream'
 import { after, before, describe, it } from 'node:test'
-import { dnsServiceRef, type QueueId } from '#core'
+import { dnsServiceRef, type QueueId, type TraceId } from '#core'
 import { outbound, registry } from '#v3'
 import { waitFor } from '@haraka/testing'
+import { Address } from '@haraka/email-address'
 import { definePlugin } from 'haraka'
+import { makeAddress } from 'haraka/queue'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { type MemoryQueue, memoryQueue } from '../../../../conformance/outbound/memory-queue.ts'
 import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
@@ -15,6 +17,21 @@ import { createServer } from '../src/create-server.ts'
 import { queueSender } from '../src/legacy/outbound.ts'
 import type { Server } from '../src/server.ts'
 import { Client, recordSink } from './support.ts'
+
+/** A Resend bounce address an SRS forward rewrote: the local part is 100 octets, over RFC 5321 §4.5.3.1.1's 64. */
+const SRS =
+  'SRS0=BOe8vh5X=KA=rsend.launchvideos.app=010601a26d23ceeb-05ec981f-c202-40e2-9a0d-7b42f314b3e7-000000@emailitin.com'
+
+/** An address as a queue file holds it (qfile.ts makeAddress): no parser sees it again before the v3 hooks do. */
+const queuedAddress = (address: string) => {
+  const at = address.lastIndexOf('@')
+  return makeAddress({
+    address,
+    user: address.slice(0, at),
+    host: at < 0 ? null : address.slice(at + 1),
+    original: address,
+  })
+}
 
 /** One v3 plugin on every outbound hook, each answering the way hmail.js reads it. */
 const OUTBOUND_PLUGIN = `
@@ -39,6 +56,7 @@ exports.hook_send_email = function (next, hmail) {
   next(OK)
 }
 exports.hook_get_mx = function (next, hmail, domain) {
+  server.notes.saw = { from: addr(hmail.todo.mail_from), to: hmail.todo.rcpt_to.map(addr) }
   if (domain === 'denied.test') return next(DENY, 'no route for denied.test')
   // reports go back to the sender's domain, which the sink stands in for
   if (domain === 'src.test') return next(OK, '127.0.0.1:' + server.notes.sink_port)
@@ -66,6 +84,7 @@ describe('v3 outbound hooks through the real server and outbound runner', () => 
   let port: number
   let sink: Sink
   let queue: MemoryQueue
+  let log: ReturnType<typeof recordSink>
   const notes = registry.server.notes as Record<string, any>
   before(async () => {
     sink = await startSink({
@@ -94,6 +113,7 @@ describe('v3 outbound hooks through the real server and outbound runner', () => 
     process.env.HARAKA = root
     process.env.HARAKA_TEST_ROOT = root
     queue = memoryQueue()
+    log = recordSink()
     const relay = definePlugin({ name: 'relay_all', hooks: { connect: (ctx) => void ctx.session.setRelaying(true) } })
     const nativePre = definePlugin({
       name: 'native_pre',
@@ -110,7 +130,7 @@ describe('v3 outbound hooks through the real server and outbound runner', () => 
       plugins: [relay, nativePre],
       queue,
       services: [{ ref: dnsServiceRef, impl: zoneResolver({}) }],
-      log: { sinks: [recordSink()] },
+      log: { sinks: [log] },
     })
     port = (await server.listen())[0]?.info.port as number
   })
@@ -201,6 +221,55 @@ describe('v3 outbound hooks through the real server and outbound runner', () => 
     assert.ok(msg?.body.includes(subject), 'the Subject bytes arrive unchanged')
   })
 
+  /** An item in the queue as a v3 queue import or an SRS forward leaves it: no SMTP session parsed its addresses. */
+  async function enqueue(mailFrom: string, rcpt: string, domain: string) {
+    const destination = { class: 'remote', domain, transport: 'smtp', relay: null } as const
+    const [item] = await queue.enqueue({
+      traceId: 'ab'.repeat(16) as TraceId,
+      tenant: null,
+      mailFrom: queuedAddress(mailFrom),
+      mailParams: {},
+      rcpts: [{ address: queuedAddress(rcpt), params: {}, destination }],
+      notes: { route_port: notes.sink_port },
+      origin: { session: null, txn: null, remoteIp: null, auth: null },
+      dsn: {},
+      body: new Blob([`Subject: ${rcpt}\r\n\r\nbody\r\n`]).stream(),
+    })
+    return item as { id: QueueId }
+  }
+
+  it('a queued SRS sender and recipient with 100-octet local parts go through the v3 hooks to the wire', async () => {
+    const item = await enqueue(SRS, SRS, 'emailitin.com')
+    await waitFor(() => queue.done.includes(item.id), 'the SRS message to leave the queue')
+    assert.deepEqual(notes.saw, { from: SRS, to: [SRS] })
+    const msg = sink.messages.find((m) => m.to.includes(SRS))
+    assert.ok(msg, 'the sink got the message')
+    assert.equal(msg.from, SRS)
+  })
+
+  it('a DSN to an SRS0 address is delivered too', async () => {
+    await enqueue(SRS, 'who@denied.test', 'denied.test')
+    const dsn = await waitFor(() => sink.messages.find((m) => m.from === '' && m.to.includes(SRS)), 'the DSN')
+    assert.equal(dsn.to.length, 1)
+    assert.match(dsn.body.toString(), /Final-Recipient: rfc822; who@denied\.test\r\n/)
+    assert.deepEqual(notes.bounce, ['who@denied.test'])
+  })
+
+  it('a queued address that is no address bounces for good instead of retrying every poll', async () => {
+    const item = await enqueue('sender@src.test', 'not an address', 'denied.test')
+    await waitFor(() => queue.done.includes(item.id), 'the item to bounce')
+    assert.match(log.text(), /routing denied\.test failed: Invalid recipient address in queue: <not an address>: /)
+    const dsn = await waitFor(
+      () => sink.messages.find((m) => m.to.includes('sender@src.test') && m.body.includes('not an address')),
+      'the DSN',
+    )
+    assert.match(
+      dsn.body.toString(),
+      /Diagnostic-Code: smtp; 550 5\.1\.3 Invalid recipient address in queue: <not an address>: /,
+    )
+    await waitFor(() => queue.size === 0, 'the queue to empty: nothing is left to retry')
+  })
+
   it('send_email DELAY holds the attempt, then delivers', async () => {
     await send(['slow@far2.test'], 'slow')
     await waitFor(
@@ -227,6 +296,30 @@ describe('outbound.send_trans_email keeps the transaction notes (v3 todo.js)', (
       items.map((i) => i.notes),
       [{ queue: { wants: 'lmtp' } }, {}],
     )
+  })
+})
+
+describe('outbound.send_email takes the addresses the server accepted', () => {
+  const accepted = new Address(`<${SRS}>`, { postel: true })
+  const items = async (from: unknown, to: unknown) => {
+    const queue = memoryQueue()
+    await queueSender(queue, { domain: async () => null, localDelivery: true })({
+      from,
+      to: [to],
+      contents: 'Subject: x\n\nbody\n',
+      options: undefined,
+    })
+    return (await queue.list({}, { limit: 1 })).items.map((i) => [i.mailFrom.address, i.rcpts[0]?.address.address])
+  }
+
+  it('a sender and a recipient with a 100-octet local part, as strings or as Address objects', async () => {
+    assert.deepEqual(await items(SRS, SRS), [[SRS, SRS]])
+    assert.deepEqual(await items(accepted, accepted), [[SRS, SRS]])
+    assert.equal(accepted.user.length, 100)
+  })
+
+  it('an address that is none is still refused', async () => {
+    await assert.rejects(items('not an address', 'b@far.test'), /expected "@"/)
   })
 })
 
