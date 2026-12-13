@@ -471,7 +471,7 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
 - `Connection`, `createConnection`, `projectConfig`, `Transaction`, `createTransaction`.
 - `Plugin`, `loadAndCompile`, `registry`, `newGlobals`, `bundledPluginsDir`.
 - `logger`, `pluginConsole`, `LegacyAddress`, `detectShape`, `toShape`, `outbound`.
-- `HMailItem`, `hmailFor`, `mxHosts`, `deferredParams`, `bounceParams`, `deliveredParams`.
+- `HMailItem`, `hmailFor`, `mxHosts`, `deferredParams`, `bounceParams`, `deliveredParams`, `InvalidQueueAddress`.
 - `renameV3Plugins`, `v3Renamed`, `v3Fallbacks` (the `ResolveOptions` v3 searched after the install), `pluginMissing`.
 
 ### Configuration
@@ -1006,6 +1006,9 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
 - An item an operator bounced (`bounceMatching`: the destination's `bounce` reason) bounces every pending
   recipient with `550 5.3.0 <reason>` before `send_email` or shaping: the `bounce` hook and DSNs run as for any
   permanent failure.
+- A v3 hook's `HMailItem` parses the item's addresses in postel mode: a sender an SRS forward rewrote with a
+  local part over 64 octets goes out, as v3 sent it. An address that is no address even then bounces the item with
+  `550 5.1.3` (a recipient) or `5.1.7` (the sender) without running the hooks.
 - `dkim_sign` plugin (`queue_outbound`): DKIM-signs relayed mail for the From domain (else the envelope
   sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=`; keys from
   `dkimKeyStoreRef` or `config/dkim/<domain>/<selector>.pem`.

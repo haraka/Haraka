@@ -5,6 +5,21 @@ one is settled, delete its entry and put the reason in a code comment or README 
 
 "Matt" is the v4 owner; "Matt Simerson" maintains the haraka org on GitHub and npm.
 
+## Open
+
+### A local part over 64 octets at the SMTP listener
+
+The v3 outbound hooks and `outbound.send_email` parse a queued address in postel mode (a local part up to 998
+octets), so a sender this server's SRS forward rewrote is delivered. The listener still parses MAIL FROM and RCPT TO
+strictly (`smtp/session.ts` `toAddress`): a bounce to that rewritten sender is refused `501 5.1.3` before
+`srsLookup` runs, and so is mail from an ESP's long bounce address (Resend, SES). v3's outbound never parsed the
+addresses its queue held; v3.5 accepts both at the listener only with `connection.ini [main] postel=true`, older v3
+(address-rfc2821) did.
+
+- Options: postel at the listener too (the RFC 5321 §4.5.3.1 sizes are the least a server must accept); postel for
+  RCPT TO only; keep it strict.
+- Decides: Matt.
+
 ## Deferred
 
 Parked by Matt; not needed for 4.0.

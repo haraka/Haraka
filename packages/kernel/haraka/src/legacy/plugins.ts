@@ -1,10 +1,11 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 plugin objects are untyped
 import type { Action, Decision, PluginBinding, PluginDefinition, Session, Transaction } from '#core'
-import { PluginError } from '#core'
+import { PluginError, reject } from '#core'
 import {
   type AddressShape,
   type HookRunner,
   hmailFor,
+  InvalidQueueAddress,
   type LegacyHookTarget,
   type LegacyResult,
   legacyDecision,
@@ -118,7 +119,15 @@ export function legacyPluginDefinition(
       return decision
     }
     return (ctx: Ctx, ...args: unknown[]) => {
-      const on = targetOf(sig.on, ctx, plugin.address_shape)
+      let on: Record<string, any>
+      try {
+        on = targetOf(sig.on, ctx, plugin.address_shape) as Record<string, any>
+      } catch (err) {
+        // the item's own address is unusable: no v3 hook can see it, and a retry cannot change that, so where the
+        // hook can refuse it does, for good; the hooks after the outcome just skip the item
+        if (!(err instanceof InvalidQueueAddress)) throw err
+        return allowed.has('reject') ? reject(550, err.role === 'sender' ? '5.1.7' : '5.1.3', err.message) : undefined
+      }
       if (on === undefined) throw new Error(`${plugin.name}: no v3 ${sig.on} for ${hook} in this context`)
       if (sig.done?.(args)) return undefined
       if (editsCapabilities) on.capabilities = [...(args[0] as string[])]

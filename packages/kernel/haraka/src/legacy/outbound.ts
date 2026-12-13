@@ -25,9 +25,10 @@ import { Changes } from '../smtp/state.ts'
 import { compatTransaction } from './compat.ts'
 import { bindLegacy } from './plugins.ts'
 
+/** In postel mode: an address the server accepted (an `Address` a v3 plugin hands back) is not refused again here. */
 const address = (a: unknown): CoreAddress => {
   const text = typeof a === 'string' ? a : String((a as { address?: unknown }).address ?? a)
-  return new Address(text.startsWith('<') ? text : `<${text}>`) as unknown as CoreAddress
+  return new Address(text.startsWith('<') ? text : `<${text}>`, { postel: true }) as unknown as CoreAddress
 }
 
 const CR = 0x0d

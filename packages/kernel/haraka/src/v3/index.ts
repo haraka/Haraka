@@ -7,7 +7,16 @@ export { logger, pluginConsole } from './logger.ts'
 export { LegacyAddress, detectShape, toShape } from './address.ts'
 export * as outbound from './outbound.ts'
 export * as domains from './domains.ts'
-export { bounceParams, deferredParams, deliveredParams, HMailItem, hmailFor, mxHost, mxHosts } from './hmail.ts'
+export {
+  bounceParams,
+  deferredParams,
+  deliveredParams,
+  HMailItem,
+  hmailFor,
+  InvalidQueueAddress,
+  mxHost,
+  mxHosts,
+} from './hmail.ts'
 export { connectionContext, runPhase } from './phase.ts'
 export { bindCompat, legacyDecision, legacyDefinition } from './bridge.ts'
 export { renameV3Plugins, v3Renamed } from './renamed.ts'
