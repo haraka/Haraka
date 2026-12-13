@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { ApiClient, ApiError } from '../../src/admin-ui/api.ts'
 import { describeError, formatTime, relativeTime } from '../../src/admin-ui/format.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
-import { accessOf, allowed, canManageDomains, home, sections } from '../../src/admin-ui/nav.ts'
+import { accessOf, allowed, canManageDomains, home, pendingBadge, sections } from '../../src/admin-ui/nav.ts'
 import { type DkimKey, type DnsRecord, recordLabel, sortKeys, zoneFile, zoneValue } from '../../src/admin-ui/onboard.ts'
 import {
   actionsFor,
@@ -567,6 +567,18 @@ test('DNS warnings: red for failing required checks, amber for advice, each link
   )
   assert.deepEqual(domains.map(domainSeverity), ['warn', 'error', null])
   assert.deepEqual(dnsCounts(domains), { failing: 1, warning: 1 })
+})
+
+test('the navigation badge: each to-do count on its section, named for screen readers; nothing where none waits', () => {
+  const todo = { lists: 2, dns: 1, certificates: 0, total: 3 }
+  assert.deepEqual(pendingBadge('groups', todo), { count: 2, label: '2 held posts to decide' })
+  assert.deepEqual(pendingBadge('domains', todo), { count: 1, label: '1 domain with DNS problems' })
+  assert.equal(pendingBadge('certificates', todo), null)
+  assert.equal(pendingBadge('queue', todo), null)
+  assert.deepEqual(pendingBadge('certificates', { lists: 0, dns: 0, certificates: 3, total: 3 }), {
+    count: 3,
+    label: '3 failed certificate orders',
+  })
 })
 
 test('the webmail link shows when the webmail answers at its URL', async () => {

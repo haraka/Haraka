@@ -323,6 +323,12 @@ export class ListStore {
     return rows.map(heldOf)
   }
 
+  /** Held posts of every list: the admin UI's to-do count. */
+  async heldCount(signal?: Cancellable): Promise<number> {
+    const rows = await this.#db.all('SELECT COUNT(*) AS n FROM list_held', [], signal)
+    return Number(rows[0]?.n ?? 0)
+  }
+
   /** A held post with its message, for the admin UI to show; it stays held. */
   async getHeld(list: PrincipalId, id: string, signal?: Cancellable): Promise<HeldMessage | null> {
     const rows = await this.#db.all('SELECT * FROM list_held WHERE id = $1 AND list = $2', [id, list], signal)

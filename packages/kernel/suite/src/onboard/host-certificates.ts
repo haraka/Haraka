@@ -34,11 +34,16 @@ export interface HostCertificate {
   readonly error?: string
 }
 
-const latestOrder = (acme: AcmeManagerLike, name: string): AcmeOrder | undefined =>
+const latestOrder = (acme: Pick<AcmeManagerLike, 'orders'>, name: string): AcmeOrder | undefined =>
   acme
     .orders()
     .filter((o) => o.names.includes(name))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+
+/** The orders that failed and that no later order replaced for any of their names; a retry clears them. */
+export function failedOrders(acme: Pick<AcmeManagerLike, 'orders'>): readonly AcmeOrder[] {
+  return acme.orders().filter((o) => o.status === 'invalid' && o.names.some((n) => latestOrder(acme, n)?.id === o.id))
+}
 
 /** The certificate of each of `domain`'s client host names. */
 export async function hostCertificates(acme: AcmeManagerLike, domain: string): Promise<HostCertificate[]> {

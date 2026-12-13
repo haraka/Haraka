@@ -1,0 +1,22 @@
+import type { ApiClient } from './api.ts'
+
+/** `GET /api/v1/todo`: what waits for an admin, one count per section of the navigation that deals with it. */
+export interface TodoCounts {
+  /** Posts held for moderation on every list (`groups`). */
+  readonly lists: number
+  /** Domains whose latest DNS check fails a required record or the reverse DNS (`domains`). */
+  readonly dns: number
+  /** ACME orders that failed and that no later order replaced (`certificates`). */
+  readonly certificates: number
+  readonly total: number
+}
+
+export class TodoApi {
+  readonly #api: ApiClient
+  constructor(api: ApiClient) {
+    this.#api = api
+  }
+
+  /** The server counts what the caller may see: tenant admins their own tenant's DNS problems; a plain user gets 403. */
+  counts = (): Promise<TodoCounts> => this.#api.get('/todo')
+}

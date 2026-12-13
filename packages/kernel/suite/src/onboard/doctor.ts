@@ -80,6 +80,9 @@ export interface DoctorOptions {
 const FAILING = new Set<CheckStatus>(['missing', 'wrong', 'error'])
 const lower = (s: string) => s.toLowerCase().replace(/\.$/, '')
 
+/** A required record or the reverse DNS that is missing, wrong or could not be looked up; a `pending` one is not failing. */
+export const failing = (c: DoctorCheck): boolean => c.required && FAILING.has(c.status)
+
 /** `v=DKIM1; k=rsa; p=…` → tags; names lower-cased, values trimmed, whitespace inside `p=` removed. */
 export function tags(txt: string): Map<string, string> {
   const out = new Map<string, string>()
@@ -319,7 +322,7 @@ export async function runDoctor(
   return {
     domain: inputs.domain,
     checkedAt: new Date((opts.now ?? Date.now)()).toISOString(),
-    ok: !checks.some((c) => c.required && (FAILING.has(c.status) || c.status === 'pending')),
+    ok: !checks.some((c) => failing(c) || (c.required && c.status === 'pending')),
     checks,
     ...(negativeTtl === undefined ? {} : { negativeTtl }),
   }

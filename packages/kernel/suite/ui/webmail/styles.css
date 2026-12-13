@@ -549,6 +549,7 @@ time,
 }
 
 .account {
+  position: relative;
   width: var(--h-md);
   margin-left: 4px;
   padding: 0;
@@ -562,6 +563,18 @@ time,
 
 .account:hover {
   background: var(--accent-hover);
+}
+
+/* something waits in the admin panel: a dot on the avatar, the count on the menu's Admin panel entry */
+.account .todo-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid var(--page);
 }
 
 .sidebar {
@@ -2167,6 +2180,30 @@ time,
   color: var(--muted);
   font: inherit;
   font-size: 12px;
+}
+
+.ctx-badge {
+  position: relative;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--danger-fg);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* the badge's text for screen readers; the number alone is aria-hidden */
+.ctx-badge .vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .ctx-more::after {

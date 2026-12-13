@@ -16,6 +16,7 @@ import {
   listsPublicHandler,
   migrateLists,
 } from '#lists'
+import { heldPostsRef } from '#onboard/todo'
 import { dmarcPolicy } from 'haraka/mailauth'
 import { signMessage } from 'haraka/outbound'
 import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
@@ -69,7 +70,8 @@ const toAddress = (raw: string) => {
 /**
  * The `lists` service: mailing lists on list principals of the directory (`haraka-suite/lists`). It gives the delivery step
  * `mailingListsRef`, queues each member's copy (local members through delivery, others outbound), signs it with the
- * list domain's DKIM key and seals it with `arc.ini [seal]`, and serves `/lists` and the operator API `/api/v1/lists`.
+ * list domain's DKIM key and seals it with `arc.ini [seal]`, serves `/lists` and the operator API `/api/v1/lists`,
+ * and counts its held posts for `/api/v1/todo` (`heldPostsRef`).
  */
 export async function listsService(ctx: ServiceContext): Promise<HarakaService> {
   const cfg = (await ctx.config.load('lists.ini', listsSchema)).current().value
@@ -192,7 +194,10 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
       { prefix: '/lists', auth: 'none', handle: listsPublicHandler(http) },
       { prefix: '/api/v1/lists', auth: 'operator', handle: listsAdminHandler(http) },
     ],
-    provides: [{ ref: mailingListsRef, impl: engine }],
+    provides: [
+      { ref: mailingListsRef, impl: engine },
+      { ref: heldPostsRef, impl: store },
+    ],
     async drain() {
       await db.close()
     },

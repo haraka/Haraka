@@ -5,7 +5,7 @@ import { formValues, useAction, useApp, useLoad } from './hooks.ts'
 import { Badge, Card, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 export function Certificates(): JSX.Element {
-  const { session, notify } = useApp()
+  const { session, notify, reloadStatus } = useApp()
   const list = useLoad(() => session.onboard.certificates(), [])
   const action = useAction()
   const order = (e: Event) => {
@@ -18,12 +18,14 @@ export function Certificates(): JSX.Element {
       form.reset()
       notify(`Ordered a certificate for ${o.names.join(', ')}`)
       list.reload()
+      reloadStatus()
     })
   }
   const refresh = (id: string) =>
     action.run(async () => {
       await session.onboard.order(id)
       list.reload()
+      reloadStatus()
     })
   return (
     <Page title="Certificates">

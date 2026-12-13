@@ -10,6 +10,8 @@ export interface MenuItem {
   /** A colour square in place of the icon (a calendar's colour). */
   readonly swatch?: string
   readonly hint?: string
+  /** A count in a red badge at the end of the item; screen readers get `label` (the count and what it counts). */
+  readonly badge?: { readonly count: number; readonly label: string }
   readonly run?: () => unknown
   readonly items?: readonly MenuEntry[]
   readonly disabled?: boolean
@@ -357,6 +359,12 @@ function MenuList({
               {item.hint ? (
                 <span class="ctx-hint" aria-hidden="true">
                   {item.hint}
+                </span>
+              ) : null}
+              {item.badge ? (
+                <span class="ctx-badge">
+                  <span aria-hidden="true">{item.badge.count}</span>
+                  <span class="vh">{item.badge.label}</span>
                 </span>
               ) : null}
               {item.items ? <span class="ctx-more" aria-hidden="true" /> : null}

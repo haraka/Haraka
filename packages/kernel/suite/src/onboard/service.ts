@@ -22,7 +22,8 @@ import { createPublisher, defaultProviders } from './publish/publisher.ts'
 import { PublishStore } from './publish/store.ts'
 import { type DnsRecord, domainRecords, mxHosts } from './records.ts'
 import { listenForChallenges, type ResponderListener } from './responder-listener.ts'
-import { type Onboarding, onboardMount } from './routes.ts'
+import { type Onboarding, type OnboardRoutesOptions, onboardMount } from './routes.ts'
+import { heldPostsRef, todoMount } from './todo.ts'
 
 export interface OnboardServiceOptions {
   /** Default: the server's `dnsServiceRef`. */
@@ -86,7 +87,10 @@ const tokenOperator: VerifiedRequest = {
   token: null,
 }
 
-/** DNS records, the doctor, DKIM keys and ACME behind `/api/v1/onboard`, as a service for `config/services`. */
+/**
+ * DNS records, the doctor, DKIM keys and ACME behind `/api/v1/onboard`, and the admin API's to-do counts
+ * (`/api/v1/todo`), as a service for `config/services`.
+ */
 export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory {
   return async (ctx: ServiceContext): Promise<HarakaService> => {
     const configDir = configDirOf(ctx.root)
@@ -252,26 +256,34 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       },
     }
 
+    const verify: OnboardRoutesOptions['verify'] = async (request, signal, client) => {
+      // the install's admin token (http.ini [admin] token, else <root>/admin.token) is an operator, as on /api/v1
+      const token = ctx.services.find(adminTokenRef)
+      const given = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
+      if (token !== undefined && given !== undefined && sameSecret(given, token)) return tokenOperator
+      const web = ctx.services.find(webAuthServiceRef)
+      if (!web)
+        return {
+          ok: false,
+          response: problem(503, 'no-web-auth', 'list the auth service before onboard in config/services'),
+        }
+      return web.verifyRequest(request, client, signal)
+    }
     const mount = onboardMount({
       onboarding,
-      verify: async (request, signal, client) => {
-        // the install's admin token (http.ini [admin] token, else <root>/admin.token) is an operator, as on /api/v1
-        const token = ctx.services.find(adminTokenRef)
-        const given = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
-        if (token !== undefined && given !== undefined && sameSecret(given, token)) return tokenOperator
-        const web = ctx.services.find(webAuthServiceRef)
-        if (!web)
-          return {
-            ok: false,
-            response: problem(503, 'no-web-auth', 'list the auth service before onboard in config/services'),
-          }
-        return web.verifyRequest(request, client, signal)
-      },
+      verify,
       log,
       ...(acme ? { acme } : {}),
       ...(directory ? { directory } : {}),
     })
-    const http: HttpMount[] = [mount, ...(acme ? [acme.responder] : [])]
+    const todo = todoMount({
+      reports: onboarding.reports,
+      verify,
+      held: () => ctx.services.find(heldPostsRef),
+      ...(acme ? { acme } : {}),
+      ...(directory ? { directory } : {}),
+    })
+    const http: HttpMount[] = [mount, todo, ...(acme ? [acme.responder] : [])]
     return {
       name: 'onboard',
       http,

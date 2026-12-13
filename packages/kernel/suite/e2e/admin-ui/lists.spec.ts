@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { sendMail } from '../../test/admin-ui/support/smtp.ts'
-import { newUser, OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
+import { nav, newUser, OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
 
 test('a public mailing list links its homepage, which renders with a subscribe form', async ({ page }) => {
   const errors = watchErrors(page)
@@ -68,6 +68,9 @@ test('held posts list their sender and open to read the whole message, then are 
   await expect.poll(async () => (await lists.list(list.id)).held.length, { timeout: 20_000 }).toBe(3)
 
   await signIn(page, OPERATOR.username, OPERATOR.password)
+  // the navigation's badge counts the held posts, on load, after every navigation and after a decision
+  const badge = nav(page).getByRole('img', { name: /held posts? to decide/ })
+  await expect(badge).toHaveAccessibleName('3 held posts to decide')
   await page.getByRole('link', { name: 'Groups & lists' }).click()
   await page.getByRole('link', { name }).click()
   const table = page.getByRole('table', { name: 'Held posts' })
@@ -88,14 +91,18 @@ test('held posts list their sender and open to read the whole message, then are 
   await expect(held.getByRole('table', { name: 'Attachments' })).toContainText('notes.txt')
   await held.getByRole('button', { name: 'Approve' }).click()
   await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(badge).toHaveAccessibleName('2 held posts to decide')
   await table
     .getByRole('row', { name: /Second/ })
     .getByRole('button', { name: 'Reject' })
     .click()
   await expect(table.locator('tbody tr')).toHaveCount(1)
+  // a decision from the table stays on the page: the count is read again by itself
+  await expect(badge).toHaveAccessibleName('1 held post to decide')
   await table.getByRole('link', { name: '(no subject)' }).click()
   await expect(held).toContainText('Nothing to say.')
   await held.getByRole('button', { name: 'Reject' }).click()
   await expect(page.getByText('No held posts.')).toBeVisible()
+  await expect(badge).toHaveCount(0)
   expect(errors).toEqual([])
 })

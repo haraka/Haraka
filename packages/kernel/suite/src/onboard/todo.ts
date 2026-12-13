@@ -1,0 +1,93 @@
+import type { Cancellable } from 'haraka/core'
+import { createServiceRef } from 'haraka/core'
+import type { HttpMount } from 'haraka'
+import { type DirectoryBackend, json, problem } from '#auth'
+import type { AcmeManagerLike } from './certificates.ts'
+import { type DoctorReport, failing } from './doctor.ts'
+import { failedOrders } from './host-certificates.ts'
+import type { OnboardRoutesOptions } from './routes.ts'
+
+/** The `lists` service's held posts; the service provides it, so the count needs no knowledge of lists. */
+export interface HeldPosts {
+  /** Posts held for moderation, on every list. */
+  heldCount(signal?: Cancellable): Promise<number>
+}
+export const heldPostsRef = createServiceRef<HeldPosts>('lists.heldPosts')
+
+/**
+ * `GET /api/v1/todo`: what waits for an admin, one count per place that deals with it. The admin UI shows each on
+ * its section of the navigation and the webmail their sum on its link to the admin panel.
+ */
+export interface TodoCounts {
+  /** Posts held for moderation on every list; the lists API is the operator's, so a tenant admin counts none. */
+  readonly lists: number
+  /** Domains whose latest DNS check fails a required record or the reverse DNS, of those the caller may see. */
+  readonly dns: number
+  /** ACME orders that failed and that no later order replaced. */
+  readonly certificates: number
+  readonly total: number
+}
+
+export interface TodoOptions {
+  readonly reports: () => readonly DoctorReport[]
+  readonly verify: OnboardRoutesOptions['verify']
+  readonly directory?: Pick<DirectoryBackend, 'domain'>
+  readonly acme?: Pick<AcmeManagerLike, 'orders'>
+  /** The lists service's held posts; without the service nothing is held. */
+  readonly held?: () => HeldPosts | undefined
+}
+
+/**
+ * The latest reports of the domains the caller may see, each with its domain's tenant; one deleted since its last
+ * check is left out. Operators see every domain, tenant admins their own tenant's.
+ */
+export async function visibleReports(
+  reports: readonly DoctorReport[],
+  directory: Pick<DirectoryBackend, 'domain'> | undefined,
+  caller: { readonly operator: boolean; readonly tenant: string | null },
+  signal: Cancellable,
+): Promise<{ readonly report: DoctorReport; readonly tenant: string | null }[]> {
+  const out: { report: DoctorReport; tenant: string | null }[] = []
+  for (const report of reports) {
+    const info = (await directory?.domain(report.domain, signal)) ?? null
+    // a domain deleted since its last check
+    if (directory && info === null) continue
+    const tenant = info?.tenant ?? null
+    if (!caller.operator && tenant !== caller.tenant) continue
+    out.push({ report, tenant })
+  }
+  return out
+}
+
+/**
+ * The to-do counts of the admin API, mounted by the onboard service: it already verifies operators and tenant admins
+ * through s-auth and holds two of the three counts (the DNS checks and the certificate orders). Tenant admins get
+ * their own tenant's DNS problems only; a plain user gets 403.
+ */
+export function todoMount(opts: TodoOptions): HttpMount {
+  return {
+    prefix: '/api/v1/todo',
+    auth: 'none',
+    async handle(request, signal, client) {
+      if (new URL(request.url).pathname.replace(/^\/api\/v1\/todo\/?/, '') !== '') return problem(404, 'not-found')
+      if (request.method !== 'GET') return problem(405, 'method-not-allowed')
+      const verified = await opts.verify(request, signal, client)
+      if (!verified.ok) return verified.response
+      const roles = verified.principal.roles ?? []
+      const caller = {
+        operator: roles.includes('operator'),
+        tenant: roles.includes('tenant-admin') ? verified.principal.tenant : null,
+      }
+      if (!caller.operator && caller.tenant === null) return problem(403, 'forbidden')
+      // the lists API and the certificates are the operator's: a tenant admin counts DNS problems only
+      const held = caller.operator ? opts.held?.() : undefined
+      const [lists, seen, certificates] = await Promise.all([
+        held ? held.heldCount(signal) : 0,
+        visibleReports(opts.reports(), opts.directory, caller, signal),
+        caller.operator && opts.acme ? failedOrders(opts.acme).length : 0,
+      ])
+      const dns = seen.filter(({ report }) => report.checks.some(failing)).length
+      return json({ lists, dns, certificates, total: lists + dns + certificates })
+    },
+  }
+}
