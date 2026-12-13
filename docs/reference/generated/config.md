@@ -86,6 +86,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] max_message_memory` | `bytes` | `512MB` | Message bodies held in memory by all SMTP sessions of a process; past it, 452 at end of data (0: no limit). |
 | `[main] max_received` | `int` | `100` | A message with more Received header fields is refused as a mail loop (550 5.4.6). |
 | `[main] max_recipients` | `int` (≥ 0) | `1000` | RCPT commands per transaction, refused ones included, then 452 4.5.3 (RFC 5321 §4.5.3.1.10: at least 100; RFC 9422 RCPTMAX); LMTP-in too; 0 no limit. |
+| `[main] postel` | `bool` | `true` | Parse MAIL FROM and RCPT TO in postel mode: a local part and a path up to the 998-octet text line of RFC 5321 §4.5.3.1.6 (§4.5.3.1.1 and §4.5.3.1.3 say 64 and 256), so bounces to this server's SRS senders and to ESP bounce addresses (Resend, SES) are accepted, and an `[IPv6:…]` literal that is no address. The rest of the grammar stays strict. v3 3.5 read its `connection.ini [main] postel` for the same mode and defaulted to false; an explicit `postel=false` in either file turns it off. |
 | `[main] banner` | `string` | `ESMTP Haraka v4 ready` | The 220 greeting text after the host name. |
 | `[main] host_list` | `list` | empty | v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. |
 | `[main] postmaster` | `string` | unset | Where `RCPT TO:<Postmaster>`, with no domain, goes (RFC 5321 §4.5.1); unset: postmaster@ the local domain set up first (the directory's earliest, else the first host_list name), else `postmaster@<me>`. Core accepts it unless a rcpt plugin or the directory refuses it, so the queue must be able to deliver to it. |
@@ -134,6 +135,7 @@ Keys from [`connectionShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[main] spool_after` | `int` | `26214400` | Body bytes kept in memory; past them the body goes to an encrypted spool file. -1: never (v3 message-stream). |
 | `[main] spool_dir` | `string` | unset | Where spool files are made; they are unlinked as soon as they are open. Default: the OS temp directory. |
 | `[main] postmaster` | `string` | unset | v3; read as smtp.ini `[main] postmaster` when that is unset. |
+| `[main] postel` | `string` | unset | v3; read as smtp.ini `[main] postel` when that is unset. |
 | `[headers] add_received` | `string` | unset | v3; read as smtp.ini `[headers] add_received` when that is unset. |
 | `[headers] clean_auth_results` | `string` | unset | v3; read as smtp.ini `[headers] clean_auth_results` when that is unset. |
 | `[headers] max_received` | `int` | unset | v3; read as smtp.ini `[main] max_received` when that is unset. |
@@ -151,8 +153,6 @@ Keys from [`connectionShape`](../../../packages/kernel/haraka/src/config.ts).
 v3, not used by v4: `[main] smtputf8`: SMTPUTF8 is always offered.
 
 v3, not used by v4: `[main] strict_rfc1869`: MAIL and RCPT take v3's lenient forms (spaces after the colon, a path without brackets).
-
-v3, not used by v4: `[main] postel`: addresses are parsed without postel mode.
 
 v3, not used by v4: `[main] strict_esmtp_params`: an unknown MAIL or RCPT parameter always gets 555.
 

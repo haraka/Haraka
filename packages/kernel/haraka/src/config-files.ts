@@ -106,7 +106,6 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
         keys: main('strict_rfc1869'),
         v4: "MAIL and RCPT take v3's lenient forms (spaces after the colon, a path without brackets)",
       },
-      { keys: main('postel'), v4: 'addresses are parsed without postel mode' },
       { keys: main('strict_esmtp_params'), v4: 'an unknown MAIL or RCPT parameter always gets 555' },
       {
         keys: [

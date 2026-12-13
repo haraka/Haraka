@@ -82,6 +82,8 @@ export interface SmtpSettings {
   readonly senderCheck: boolean
   /** smtp.ini `postmaster` (`postmasterAddress`); null: postmaster@ the first local domain, else @`me`. */
   readonly postmaster: string | null
+  /** smtp.ini `postel` (v3 `connection.ini [main] postel`): envelope addresses are parsed in postel mode. */
+  readonly postel: boolean
 }
 
 /** Where accepted mail goes when no `queue` plugin took it, and which recipients are ours. */
@@ -148,7 +150,13 @@ const channels = {
 const r = (code: number, enhanced: Reply['enhanced'] | undefined, ...lines: string[]): Reply =>
   enhanced === undefined ? { code, lines } : { code, enhanced, lines }
 
-const toAddress = (raw: string): Address => new EmailAddress(`<${raw}>`) as unknown as Address
+/**
+ * An envelope address as the client sent it. `postel` (smtp.ini `[main] postel`): `@haraka/email-address` then caps a
+ * local part and a path at the 998-octet text line of RFC 5321 §4.5.3.1.6 (64 and 256 before, which SRS, VERP and ESP
+ * bounce senders run past) and takes any `[IPv6:…]` literal; every other rule stays strict.
+ */
+const toAddress = (raw: string, postel = false): Address =>
+  new EmailAddress(`<${raw}>`, { postel }) as unknown as Address
 
 /** smtp.ini `postmaster`, with or without angle brackets as v3 took it. */
 export function postmasterAddress(configured: string): string {
@@ -563,7 +571,7 @@ export class SessionDriver implements CompatHost {
     }
     let from: Address
     try {
-      from = toAddress(raw)
+      from = toAddress(raw, this.#rt.settings.postel)
     } catch (err) {
       return this.#submit(r(501, '5.1.7', `Invalid MAIL FROM address <${raw}>: ${(err as Error).message}`))
     }
@@ -593,7 +601,7 @@ export class SessionDriver implements CompatHost {
     const txn = s.transaction as SmtpTransaction
     let rcpt: Address
     try {
-      rcpt = toAddress(raw)
+      rcpt = toAddress(raw, this.#rt.settings.postel)
     } catch (err) {
       return this.#submit(r(501, '5.1.3', `Invalid RCPT TO address <${raw}>: ${(err as Error).message}`))
     }
@@ -736,7 +744,8 @@ export class SessionDriver implements CompatHost {
         }
       }
       const list = txn.legacy.rcpt_to as Address[]
-      const to = toAddress(original.address)
+      // the original sender may be long too (an SRS address of another forwarder): parsed as the bounce address was
+      const to = toAddress(original.address, this.#rt.settings.postel)
       txn.envelope.replaceRecipient(list.lastIndexOf(rcpt), to)
       ;(txn.meta.get(to) as RecipientMeta).status = 'accepted'
       return { decision: { action: 'accept' }, decidedBy: by('default') }

@@ -32,6 +32,14 @@ export const smtpShape = {
      * 9422 RCPTMAX); LMTP-in too; 0 no limit.
      */
     max_recipients: { type: 'int', default: 1000, min: 0 },
+    /**
+     * Parse MAIL FROM and RCPT TO in postel mode: a local part and a path up to the 998-octet text line of RFC 5321
+     * §4.5.3.1.6 (§4.5.3.1.1 and §4.5.3.1.3 say 64 and 256), so bounces to this server's SRS senders and to ESP bounce
+     * addresses (Resend, SES) are accepted, and an `[IPv6:…]` literal that is no address. The rest of the grammar stays
+     * strict. v3 3.5 read its `connection.ini [main] postel` for the same mode and defaulted to false; an explicit
+     * `postel=false` in either file turns it off.
+     */
+    postel: 'bool=true',
     /** The 220 greeting text after the host name. */
     banner: 'string=ESMTP Haraka v4 ready',
     /** v3 `rcpt_to.in_host_list` without the plugin: domains accepted when no directory service is installed. */
@@ -109,6 +117,7 @@ export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> 
         max_received: conn.headers.max_received,
         max_recipients: conn.max.rcpts,
         postmaster: conn.main.postmaster,
+        postel: v3Bool(conn.main.postel),
         banner: v3Banner(conn),
       },
       headers: {
@@ -138,6 +147,8 @@ export const connectionShape = {
     spool_dir: 'string?',
     /** v3; read as smtp.ini `[main] postmaster` when that is unset. */
     postmaster: 'string?',
+    /** v3; read as smtp.ini `[main] postel` when that is unset. */
+    postel: 'string?',
   },
   /** Booleans read as v3 read them (`v3True`). */
   headers: {

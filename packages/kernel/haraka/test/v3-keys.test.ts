@@ -297,6 +297,42 @@ describe('v3 config keys', () => {
     }
   })
 
+  it('connection.ini [main] postel: read as smtp.ini [main] postel when that is unset; v4 defaults to true', async () => {
+    assert.equal((await smtpConfig({})).main.postel, true)
+    assert.equal((await smtpConfig({ 'connection.ini': '[main]\npostel=false\n' })).main.postel, false)
+    assert.equal((await smtpConfig({ 'connection.ini': '[main]\npostel=true\n' })).main.postel, true)
+    // the v4 key wins when both files set it
+    for (const [smtpIni, connectionIni, want] of [
+      ['[main]\npostel=false\n', '[main]\npostel=true\n', false],
+      ['[main]\npostel=true\n', '[main]\npostel=false\n', true],
+    ] as const) {
+      const cfg = await smtpConfig({ 'smtp.ini': smtpIni, 'connection.ini': connectionIni })
+      assert.equal(cfg.main.postel, want)
+    }
+    // a v3 install that keeps v3's `postel = false` refuses long local parts as v3 3.5 did
+    const long = `${'l'.repeat(100)}@example.com`
+    await v3Install({ 'config/connection.ini': '[main]\npostel = false\n' }, async (c) => {
+      await c.read()
+      await c.send('EHLO client.test')
+      assert.match(
+        await c.send(`MAIL FROM:<${long}>`),
+        /^501 5\.1\.7 Invalid MAIL FROM address .*local-part exceeds 64 octets$/,
+      )
+      await c.send('MAIL FROM:<a@b.test>')
+      assert.match(
+        await c.send(`RCPT TO:<${long}>`),
+        /^501 5\.1\.3 Invalid RCPT TO address .*local-part exceeds 64 octets$/,
+      )
+    })
+    // neither file sets it: v4 accepts
+    await v3Install({}, async (c) => {
+      await c.read()
+      await c.send('EHLO client.test')
+      assert.equal(await c.send(`MAIL FROM:<${long}>`), `250 2.1.0 <${long}> OK`)
+      assert.equal(await c.send(`RCPT TO:<${long}>`), `250 2.1.5 <${long}> OK`)
+    })
+  })
+
   it('[max] line_length keeps a bound on the command line buffer', async () => {
     await assert.rejects(
       v3Install({ 'config/connection.ini': '[max]\nline_length=100000000\n' }, async () => undefined),
