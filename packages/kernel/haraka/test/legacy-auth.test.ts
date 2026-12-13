@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
+import diagnostics_channel from 'node:diagnostics_channel'
 import { after, before, describe, it } from 'node:test'
 import { createServer, type Server } from 'haraka'
 import { Client, recordSink } from './support.ts'
@@ -73,6 +74,26 @@ exports.check_cram_md5_passwd = function () {
 }
 `
 
+// RFC 4954 §6: a backend that cannot check the password is a temporary server failure (454), not a wrong password.
+// A v3 plugin then answers `cb(false, { code, message })`, as auth_vpopmaild does when vpopmaild is down
+// (haraka/Haraka#3745); v3's auth_base `check_user` counts no failed login for it.
+const tempfailPlugin = `const DOWN = { code: 454, message: '4.7.0 Temporary authentication failure' }
+
+exports.register = function () {
+  this.inherits('auth/auth_base')
+}
+
+exports.check_plain_passwd = function (connection, user, passwd, cb) {
+  if (user === 'down') return cb(false, DOWN)
+  if (user === 'refused') return cb(false, { code: 555, message: '5.7.8 go away' })
+  cb(user === 'bob' && passwd === 'hunter2')
+}
+
+exports.check_cram_md5_passwd = function (connection, user, passwd, cb) {
+  cb(false, user === 'down' ? DOWN : undefined)
+}
+`
+
 /** An IMAP server that answers LOGIN for one user and keeps every line it reads. */
 async function imapServer(user: string, pass: string): Promise<net.Server & { lines: string[] }> {
   const lines: string[] = []
@@ -133,6 +154,7 @@ before(async () => {
   npmPlugin('auth-imap', imapPlugin)
   npmPlugin('auth-passwd', passwdPlugin)
   npmPlugin('auth-broken', brokenPlugin)
+  npmPlugin('auth-tempfail', tempfailPlugin)
   fs.writeFileSync(path.join(cfg, 'auth-broken.timeout'), '1\n')
 })
 after(() => {
@@ -261,6 +283,35 @@ describe('a v3 auth plugin from npm (inherits auth/auth_base)', () => {
       assert.equal(await c.send('AUTH SCRAM-SHA-256'), '504 5.5.4 Unrecognized authentication type')
       c.close()
     } finally {
+      await server.close()
+    }
+  })
+
+  it("a plugin's 4xx answer fails the login temporarily: 454, and no failed login is counted", async () => {
+    const { port, server } = await serve('auth-tempfail')
+    const results: string[] = []
+    const onAuth = (m: unknown) => void results.push((m as { result: string }).result)
+    diagnostics_channel.channel('haraka:auth').subscribe(onAuth)
+    try {
+      const c = await secured(port)
+      await c.send('EHLO client.test')
+      assert.equal(await c.send(`AUTH PLAIN ${b64('\0down\0pw')}`), '454 4.7.0 Temporary authentication failure')
+      assert.equal(await c.send(`AUTH PLAIN ${b64('\0bob\0nope')}`), '535 5.7.8 Authentication failed')
+      // only a 4xx code is temporary
+      assert.equal(await c.send(`AUTH PLAIN ${b64('\0refused\0pw')}`), '535 5.7.8 Authentication failed')
+      assert.equal(await c.send(`AUTH PLAIN ${b64('\0bob\0hunter2')}`), '235 2.7.0 Authentication successful')
+      c.close()
+
+      const m = await secured(port)
+      await m.send('EHLO client.test')
+      const challenge = Buffer.from((await m.send('AUTH CRAM-MD5')).slice(4), 'base64')
+      const digest = createHmac('md5', 'pw').update(challenge).digest('hex')
+      assert.equal(await m.send(b64(`down ${digest}`)), '454 4.7.0 Temporary authentication failure')
+      m.close()
+      // `temporary` is the result that tells no failure sink (v3's auth_fails) about the login
+      assert.deepEqual(results, ['temporary', 'bad-credentials', 'bad-credentials', 'ok', 'temporary'])
+    } finally {
+      diagnostics_channel.channel('haraka:auth').unsubscribe(onAuth)
       await server.close()
     }
   })
