@@ -7,8 +7,8 @@ export const mcpConfigShape = {
     enabled: 'bool=false',
     /**
      * Base URL of the MCP resource (`https://mail.example.com`) when a request's Host is not one of this server's names
-     * (config/me, the static site's hosts, a name on its certificates). A request on one of its names is the resource
-     * on its own origin. Empty = each request's origin.
+     * (config/me, the static site's hosts, a name on its certificates, a local mail domain). A request on one of its
+     * names is the resource on its own origin. Empty = each request's origin.
      */
     public_url: 'string=',
     /** Scopes this server offers; tools of other scopes do not exist here. */

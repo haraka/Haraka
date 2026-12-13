@@ -10,6 +10,7 @@ import {
   type KeyValueStore,
   kvServiceRef,
   type Logger,
+  type OwnHost,
   type ServiceRef,
   type Services,
   type TenantId,
@@ -72,6 +73,8 @@ export interface AuthServiceContext {
   readonly log: Logger
   readonly services: Services
   readonly signal?: Cancellable
+  /** The server's own host names (`ServiceContext.ownHost`): the OAuth pages name the server after the request's. */
+  readonly ownHost?: OwnHost
 }
 
 export interface AuthHttpMount {
@@ -470,6 +473,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
         directory,
         log: ctx.log.child({ scope: 'admin', origin: 'oauth' }),
         ...(cfg.oauth.issuer ? { issuer: cfg.oauth.issuer } : {}),
+        ...(ctx.ownHost && { ownHost: ctx.ownHost }),
         accessTtlSeconds: Math.ceil(cfg.oauth.access_ttl / 1000),
         refreshTtlSeconds: Math.ceil(cfg.oauth.refresh_ttl / 1000),
         dynamicRegistration: cfg.oauth.dynamic_registration,

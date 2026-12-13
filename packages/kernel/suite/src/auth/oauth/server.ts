@@ -1,5 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Cancellable, KeyValueStore, Logger, PrincipalId } from 'haraka/core'
+import {
+  type Cancellable,
+  hostTitle,
+  type KeyValueStore,
+  type Logger,
+  type OwnHost,
+  type PrincipalId,
+} from 'haraka/core'
 import { publicFetch } from 'haraka/core/public-net'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
@@ -29,6 +36,8 @@ export interface OAuthServerOptions {
   readonly log: Logger
   /** Issuer identifier (RFC 8414); empty = each request's origin. */
   readonly issuer?: string
+  /** The server's own host names: on one of them the sign-in and consent pages name the server after the host. */
+  readonly ownHost?: OwnHost
   readonly accessTtlSeconds: number
   readonly refreshTtlSeconds: number
   readonly dynamicRegistration: boolean
@@ -427,7 +436,9 @@ export class OAuthServer {
     if (scopes.some((s) => !Object.hasOwn(target.resource.scopes, s)))
       return fail('invalid_scope', `unknown scope; supported: ${Object.keys(target.resource.scopes).join(' ')}`)
     const session = await this.#session(request, info, signal)
-    if (!session) return this.#page((n) => loginPage(n, client.client_name))
+    // what the pages call the resource
+    const site = await hostTitle(request, this.#o.ownHost, target.resource.name)
+    if (!session) return this.#page((n) => loginPage(n, client.client_name, site))
     const allowed = scopes.filter((s) => target.resource.allowScope?.(session.principal, s) ?? true)
     if (!allowed.length) return fail('invalid_scope', 'none of the requested scopes is available to this user')
     const pendingId = randomBytes(24).toString('base64url')
@@ -448,7 +459,7 @@ export class OAuthServer {
         clientUri: client.kind === 'cimd' ? client.client_id : (client.client_uri ?? null),
         redirectHost: new URL(redirectUri).host || redirectUri,
         user: session.principal.name,
-        resourceName: target.resource.name,
+        resourceName: site,
         scopes: allowed.map((s) => ({
           name: s,
           description: target.resource.scopes[s] as string,

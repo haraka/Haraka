@@ -336,6 +336,7 @@ describe('Streamable HTTP edges', () => {
       await http.metadata(new Request('http://internal/.well-known/oauth-protected-resource'))
     ).json()) as Record<string, unknown>
     assert.equal(m.resource, 'https://mail.example.com/mcp')
+    assert.equal(m.resource_name, 'Haraka MCP')
     assert.deepEqual(m.authorization_servers, ['https://id.example.com'])
     const r = await http.handle(new Request('http://internal/mcp', { method: 'POST' }))
     assert.match(
@@ -358,14 +359,18 @@ describe('Streamable HTTP edges', () => {
       maxBodyBytes: 10_000,
     })
     const meta = async (url: string) =>
-      (await (await own.metadata(new Request(url))).json()) as { resource: string; authorization_servers: string[] }
+      (await (await own.metadata(new Request(url))).json()) as {
+        resource: string
+        resource_name: string
+        authorization_servers: string[]
+      }
     const onB = await meta('https://mail.b.test/.well-known/oauth-protected-resource/mcp')
     assert.equal(onB.resource, 'https://mail.b.test/mcp')
+    assert.equal(onB.resource_name, 'mail.b.test mail')
     assert.deepEqual(onB.authorization_servers, ['https://mail.b.test'])
-    assert.equal(
-      (await meta('https://evil.test/.well-known/oauth-protected-resource')).resource,
-      'https://mail.example.com/mcp',
-    )
+    const other = await meta('https://evil.test/.well-known/oauth-protected-resource')
+    assert.equal(other.resource, 'https://mail.example.com/mcp')
+    assert.equal(other.resource_name, 'Haraka MCP')
     const call = (url: string, origin: string) =>
       own.handle(
         new Request(url, {

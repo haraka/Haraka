@@ -5,8 +5,9 @@ export const jmapConfigShape = {
   main: {
     /**
      * Base URL for the session's URLs (`https://mail.example.com`) when a request's Host is not one of this server's
-     * names (config/me, the static site's hosts, a name on its certificates), e.g. behind a reverse proxy that rewrites
-     * Host. A request on one of its names gets URLs on its own origin. Empty = each request's origin.
+     * names (config/me, the static site's hosts, a name on its certificates, a local mail domain), e.g. behind a
+     * reverse proxy that rewrites Host. A request on one of its names gets URLs on its own origin. Empty = each
+     * request's origin.
      */
     public_url: 'string=',
     /** Hostname for generated Message-IDs. */
