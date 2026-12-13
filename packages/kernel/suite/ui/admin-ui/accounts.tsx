@@ -10,6 +10,7 @@ import type {
   Role,
 } from '../../src/admin-ui/directory.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
+import { heldPostsLabel } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { addressList, emailAddress, formatBytes, passwordProblem, quotaFrom } from '../../src/admin-ui/validate.ts'
 import { ConnectedApps } from './connected.tsx'
@@ -178,9 +179,12 @@ export function Accounts(): JSX.Element {
 export function PrincipalTable({
   items,
   view,
+  held,
 }: {
   items: readonly Principal[]
   view: 'accounts' | 'groups'
+  /** Posts held for moderation by list id: a count on each list's row, opening the list that holds them. */
+  held?: ReadonlyMap<string, number>
 }): JSX.Element {
   if (items.length === 0) return <EmptyState icon={view === 'accounts' ? 'accounts' : 'groups'} title="None found." />
   return (
@@ -205,6 +209,7 @@ export function PrincipalTable({
               {view === 'groups' ? (
                 <span class="tnum">
                   <Badge kind="muted">{p.kind}</Badge> {p.members?.length ?? 0} members
+                  <HeldCount id={p.id} count={held?.get(p.id) ?? 0} />
                 </span>
               ) : (
                 <span class="badge-group">
@@ -221,6 +226,17 @@ export function PrincipalTable({
         ))}
       </tbody>
     </Table>
+  )
+}
+
+/** A list's held posts as a red count, opening the list where they wait to be decided; none held shows nothing. */
+function HeldCount({ id, count }: { id: string; count: number }): JSX.Element | null {
+  if (count === 0) return null
+  const label = heldPostsLabel(count)
+  return (
+    <a class="held-count" href={formatRoute({ view: 'groups', id })} aria-label={label} title={label}>
+      {count}
+    </a>
   )
 }
 

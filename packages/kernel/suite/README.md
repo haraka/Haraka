@@ -2193,7 +2193,8 @@ haraka-suite/admin-ui
 - To-do badges: `GET /api/v1/todo` puts a red count on the navigation's sections with pending work: held posts on
   "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates"; each says what it counts
   to screen readers. Read on load, on every navigation, after a decision on a held post, a DNS check or publish, a
-  certificate order or its refresh, and every 5 minutes.
+  certificate order or its refresh, and every 5 minutes. On "Groups & lists" each list with held posts carries its
+  count in red (it opens the list), and `Held: n` shows only those lists.
 - Directory: accounts (individual, shared, resource) with password, quota, addresses, tenant and roles at creation
   (operators may grant `operator`; tenant admins are offered `tenant-admin` only) and on the account page;
   enable/disable, password reset (optionally revoking every app password), app passwords, sign out everywhere; groups and lists (LDAP groups read-only); aliases; tenants.
