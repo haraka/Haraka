@@ -80,20 +80,22 @@ test('an operator counts held posts and failing DNS checks; each clears once dea
 
 test("a tenant admin counts its own tenant's failing domains, never held posts; a plain user gets 403, no session 401", async () => {
   const op = await signedIn(OPERATOR)
+  // the count is of every held post, and the test above may still be finishing with its own: assert on the change
+  const before = await todo(op)
   await holdPost(op, await moderatedList(op))
   const other = `${unique('other')}.test`
   await op.directory.putTenant({ id: 'globex', name: 'Globex' })
   await op.directory.putDomain({ name: other, tenant: 'globex', kind: 'local' })
   for (const d of [TENANT.domain, other]) assert.equal((await op.onboard.doctor(d)).ok, false)
-  await waitFor(async () => (await todo(op)).lists, 'the held post counted', { intervalMs: 50 })
-  assert.deepEqual(await todo(op), { lists: 1, dns: 2, certificates: 0, total: 3 })
+  await waitFor(async () => (await todo(op)).lists > before.lists, 'the held post counted', { intervalMs: 50 })
+  assert.deepEqual(await todo(op), { ...before, lists: before.lists + 1, dns: 2, total: before.lists + 3 })
 
   const boss = await signedIn(TENANT_ADMIN)
   assert.deepEqual(await todo(boss), { lists: 0, dns: 1, certificates: 0, total: 1 })
 
   // a domain deleted since its last check stops counting
   await op.directory.deleteDomain(other)
-  assert.deepEqual(await todo(op), { lists: 1, dns: 1, certificates: 0, total: 2 })
+  assert.deepEqual(await todo(op), { ...before, lists: before.lists + 1, dns: 1, total: before.lists + 2 })
 
   const user = await signedIn(USER)
   await assert.rejects(todo(user), (e: ApiError) => e.status === 403 && e.type === 'forbidden')
