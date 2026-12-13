@@ -4,6 +4,7 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import { definePluginFor, loadPlugins, parsePluginsFile, resolvePlugin } from '#core'
+import { v3Fallbacks } from '#v3'
 import { tmpDir, writeTree } from '../../../../../test/support/tmp.ts'
 
 const definePlugin = definePluginFor<Record<never, never>>()
@@ -114,6 +115,21 @@ describe('plugin resolution', () => {
     await assert.rejects(at('nowhere'), { code: 'PLUGIN_NOT_FOUND', message: 'install nowhere' })
     await assert.rejects(at('elsewhere'), { code: 'PLUGIN_NOT_FOUND', message: /plugin elsewhere not found/ })
     assert.equal((await at('plain')).kind, 'legacy')
+  })
+
+  it('syslog, the v3 npm plugin haraka does not install, fails with the npm install that provides it', async () => {
+    // this checkout's node_modules holds haraka-plugin-syslog for the Docker image, so haraka's real directory would
+    // find it; an installed haraka's own directory has none
+    const haraka = tmpDir('haraka-without-syslog')
+    writeTree(haraka, { 'package.json': '{"name":"haraka"}' })
+    await assert.rejects(
+      resolvePlugin(bind('syslog')[0] as never, { root, ...v3Fallbacks, fallbackPackages: haraka }),
+      {
+        code: 'PLUGIN_NOT_FOUND',
+        message:
+          /^plugin syslog not found in \S+ or node_modules: run npm install haraka-plugin-syslog in the install directory$/,
+      },
+    )
   })
 
   it('searches the fallback dirs last, as v3 searched its core plugins after the install', async () => {

@@ -374,6 +374,23 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     }
   })
 
+  it('haraka alone installs no haraka-plugin-syslog: a v3 config/plugins line syslog names its npm install', async () => {
+    // its install script compiles a native addon where the package ships no prebuilt one
+    const installed = (name: string) =>
+      fs.globSync(`**/node_modules/${name}/package.json`, { cwd: path.join(work, 'mta', 'lib', 'node_modules') })
+    assert.deepEqual(installed('haraka-plugin-syslog'), [])
+    assert.notDeepEqual(installed('haraka-plugin-access'), [])
+    const root = path.join(work, 'syslog-install')
+    assert.equal((await bin('mta', 'haraka', work, '-i', root)).code, 0)
+    fs.appendFileSync(path.join(root, 'config', 'plugins'), 'syslog\n')
+    const check = await bin('mta', 'haraka', work, 'config', 'check', '-c', root)
+    assert.equal(check.code, 1, check.out)
+    assert.match(
+      check.out,
+      /^plugin syslog: plugin syslog not found in \S+ or node_modules: run npm install haraka-plugin-syslog in the install directory$/m,
+    )
+  })
+
   it('one node_modules for haraka and a project: the npm plugins its package.json names run, haraka hoisted ones do not', async () => {
     const project = path.join(work, 'site')
     writeTree(project, { 'package.json': '{"name":"site","private":true}\n' })

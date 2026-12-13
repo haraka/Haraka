@@ -141,7 +141,6 @@
     "haraka-plugin-qmail-deliverable": "^2.0.0",
     "haraka-plugin-relay": "^2.0.0",
     "haraka-plugin-spamassassin": "^2.0.0",
-    "haraka-plugin-syslog": "^2.1.1",
     "haraka-plugin-uribl": "^3.0.1"
   },
   "peerDependencies": {

@@ -84,7 +84,7 @@ differ by design (enhanced status codes, no queue id in the 250). Re-run: `node 
 | `rspamd` | native rspamd | 220 250 250 250 354 250 221 | 220 250 250 250 354 250 221 | same | v4 runs native `rspamd` |
 | `spamassassin` | legacy | 220 250 250 250 354 250 221 | 220 250 250 250 354 250 221 | same | fixed here: `message_stream.unpipe` was missing and killed the process |
 | `spf` | native spf | 220 250 250 250 354 250 221 | 220 250 250 250 354 250 221 | same | v4 runs native `spf` (findings + policy) |
-| `syslog` | legacy | — | — | same (fails in both) | native addon (`modern-syslog`) not built (`--ignore-scripts`); fails to load in both |
+| `syslog` | legacy | — | — | same (fails in both) | native addon (`modern-syslog`) not built (`--ignore-scripts`); fails to load in both. `npm i haraka@4` installs it no longer (that install script compiles where no prebuild ships): `npm install haraka-plugin-syslog` in the install directory |
 | `uribl` | legacy | 220 250 250 250 354 250 221 | 220 250 250 250 354 250 221 | same |  |
 
 Outbound-hook plugins (`relay`, `recipient-routes`, `qmail-deliverable`, `limit`, `outbound-rate-limit`, `vmta`,

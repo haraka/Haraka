@@ -2296,10 +2296,13 @@ dispatches `haraka quickstart` to it.
   and strips `src/` (`tools/dist-stage.ts`) so the runtime image executes compiled JS with no runtime TypeScript
   stripping. It keeps the production dependencies without type declarations and source maps, and runs on the build
   machine's platform for every target, so a native addon compiled there fails the build; a package's per-platform
-  `prebuilds/` (haraka-plugin-syslog's) pass. Each release pushes it to
-  `ghcr.io/haraka/haraka` for amd64 and arm64 (`.github/workflows/release.yml`, job `docker`). `entrypoint.sh` runs
-  `packages/kernel/suite/dist/bundle/cli.js quickstart` into `/data` on first start (`HARAKA_DOMAIN`, `HARAKA_HOST`,
-  `HARAKA_ADMIN`, `HARAKA_PUBLIC_IPS`), then `packages/kernel/suite/dist/cli.js -c /data`. The admin password is generated and written to `/data/admin.password` in the volume (mode 0600,
+  `prebuilds/` (haraka-plugin-syslog's) pass. The workspace manifest's `optionalDependencies` keep that plugin in the
+  image, as no published package installs it (its install script compiles where it ships no prebuild). Each release
+  pushes it to `ghcr.io/haraka/haraka` for amd64 and arm64 (`.github/workflows/release.yml`, job `docker`).
+  `entrypoint.sh` runs `packages/kernel/suite/dist/bundle/cli.js quickstart` into `/data` on first start
+  (`HARAKA_DOMAIN`, `HARAKA_HOST`, `HARAKA_ADMIN`, `HARAKA_PUBLIC_IPS`), then
+  `packages/kernel/suite/dist/cli.js -c /data`. The admin password is generated and written to `/data/admin.password` in
+  the volume (mode 0600,
   `--password-file`): a password on a command line is readable by every process of the host while quickstart runs.
   Read it with `docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /data/admin.password`,
   then change it in the admin UI.
