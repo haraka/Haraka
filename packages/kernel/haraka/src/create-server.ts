@@ -663,6 +663,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
           rcptTargets: connectionCfg.max.rcpt_targets,
           senderCheck: l.sender_check ?? l.auth === 'required',
           postmaster,
+          postel: smtpCfg.main.postel,
         },
         extensions,
         rules,
