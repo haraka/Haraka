@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { after, describe, it } from 'node:test'
 import { type ListsHttpOptions, listsAdminHandler, listsPublicHandler } from '../../src/lists/web.ts'
 import type { RequestLimits } from '../../src/lists/limits.ts'
-import { invalid, type ListSettings } from '../../src/lists/settings.ts'
+import { invalid, type ListSettings, listSettingsDefaults } from '../../src/lists/settings.ts'
 import { listMac } from '../../src/lists/tokens.ts'
+import type { PrincipalId } from 'haraka/core'
 import { LIST, mail, setup } from './support.ts'
 
 const signal = new AbortController().signal
@@ -358,6 +359,49 @@ describe('lists admin API', () => {
     assert.equal((await s.admin('GET', `/api/v1/lists/${LIST.id}/held`)).status, 404)
     // a list principal becomes a mailing list with its first PUT
     assert.equal((await s.admin('PUT', `/api/v1/lists/${LIST.id}`, {})).status, 200)
+  })
+
+  it('lists every mailing list with the number of posts held on it; a decision changes it', async () => {
+    const s = await web()
+    await s.deliver('From: eve@else.test\r\n\r\nx\r\n', null, 'eve@else.test')
+    await s.deliver('From: eve@else.test\r\n\r\ny\r\n', null, 'eve@else.test')
+    const other = 'p-other' as PrincipalId
+    await s.store.putSettings(listSettingsDefaults(other))
+    await s.store.hold({
+      list: other,
+      sender: 'eve@else.test',
+      senderName: null,
+      subject: 'z',
+      mailFrom: 'eve@else.test',
+      remoteIp: null,
+      bytes: Buffer.from('z'),
+    })
+    const counts = () =>
+      s.admin('GET', '/api/v1/lists').then((r) => r.json() as Promise<{ items: { list: string; held: number }[] }>)
+    assert.deepEqual(
+      (await counts()).items.map((i) => [i.list, i.held]),
+      [
+        [other, 1],
+        [LIST.id, 2],
+      ],
+    )
+    assert.deepEqual(
+      [...(await s.store.heldCounts())].sort(([a], [b]) => a.localeCompare(b)),
+      [
+        [other, 1],
+        [LIST.id, 2],
+      ],
+    )
+    // a decision is reflected
+    const [first] = await s.store.held(LIST.id)
+    await s.engine.reject(LIST.id, first?.id as string)
+    assert.deepEqual(
+      (await counts()).items.map((i) => [i.list, i.held]),
+      [
+        [other, 1],
+        [LIST.id, 1],
+      ],
+    )
   })
 
   it('manages subscribers and decides held posts', async () => {

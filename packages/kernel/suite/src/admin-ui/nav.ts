@@ -67,8 +67,11 @@ const PENDING: Readonly<Partial<Record<View, PendingArea>>> = {
   certificates: 'certificates',
 }
 
+/** What the held-post count says, on the navigation's badge and on a list's row. */
+export const heldPostsLabel = (n: number): string => `${n} held post${n === 1 ? '' : 's'} to decide`
+
 const PENDING_LABEL: Readonly<Record<PendingArea, (n: number) => string>> = {
-  lists: (n) => `${n} held post${n === 1 ? '' : 's'} to decide`,
+  lists: heldPostsLabel,
   dns: (n) => `${n} ${n === 1 ? 'domain' : 'domains'} with DNS problems`,
   certificates: (n) => `${n} failed certificate order${n === 1 ? '' : 's'}`,
 }

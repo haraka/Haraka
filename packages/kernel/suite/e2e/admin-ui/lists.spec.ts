@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
+import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { sendMail } from '../../test/admin-ui/support/smtp.ts'
-import { nav, newUser, OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
+import { assertWcagContrast, nav, newUser, OPERATOR, operatorApi, signIn, unique, watchErrors } from './support.ts'
 
 test('a public mailing list links its homepage, which renders with a subscribe form', async ({ page }) => {
   const errors = watchErrors(page)
@@ -104,5 +105,71 @@ test('held posts list their sender and open to read the whole message, then are 
   await held.getByRole('button', { name: 'Reject' }).click()
   await expect(page.getByText('No held posts.')).toBeVisible()
   await expect(badge).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+test('the Groups page says which lists hold posts: a red count on each row, and a filter to those lists', async ({
+  page,
+}) => {
+  const errors = watchErrors(page)
+  const { directory, lists, todo } = await operatorApi()
+  const heldBefore = (await todo.counts()).lists
+  const writer = await newUser('poster')
+  const made = async (prefix: string, posts: number) => {
+    const name = `${unique(prefix)}@admin.test`
+    const list = await directory.createPrincipal({ kind: 'list', name, emails: [name], displayName: `${prefix} list` })
+    await lists.put(list.id, { post: 'moderated' })
+    for (const n of Array.from({ length: posts }, (_, i) => i + 1))
+      await sendMail({
+        port: Number(process.env.ADMIN_E2E_SUBMISSION),
+        from: writer.name,
+        to: [name],
+        auth: { username: writer.name, password: writer.password },
+        data: [`From: Writer <${writer.name}>`, `To: ${name}`, `Subject: Post ${n}`, '', `Line ${n}.`, '.'].join(
+          '\r\n',
+        ),
+      })
+    return { name, id: list.id, posts }
+  }
+  const two = await made('announce', 2)
+  const one = await made('dev', 1)
+  const quiet = await made('quiet', 0)
+  // delivery from the queue is asynchronous
+  await expect
+    .poll(
+      async () => {
+        const counts = await lists.heldCounts()
+        return counts?.get(two.id) === 2 && counts.get(one.id) === 1
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true)
+  // every list with held posts by now, for what the filter leaves
+  const withHeld = (await lists.heldCounts())?.size ?? 0
+  const total = heldBefore + 3
+
+  await signIn(page, OPERATOR.username, OPERATOR.password)
+  // the menu keeps the total
+  await expect(nav(page).getByRole('img', { name: `${total} held posts to decide` })).toBeVisible()
+  await page.getByRole('link', { name: 'Groups & lists' }).click()
+  const table = page.getByRole('table', { name: 'Groups and lists' })
+  const badge = (l: { id: string; posts: number }) =>
+    table.getByRole('link', { name: `${l.posts} held post${l.posts === 1 ? '' : 's'} to decide` })
+  await expect(badge(two)).toHaveText('2')
+  await expect(badge(two)).toHaveAttribute('href', formatRoute({ view: 'groups', id: two.id }))
+  await expect(badge(one)).toHaveText('1')
+  await expect(table).toContainText(quiet.name)
+  // the filter leaves out every group and list without held posts
+  const filter = page.getByRole('button', { name: `Held: ${total}` })
+  await filter.click()
+  await expect(filter).toHaveAttribute('aria-pressed', 'true')
+  await expect(table.getByRole('row')).toHaveCount(withHeld + 1)
+  await expect(table).not.toContainText(quiet.name)
+  await assertWcagContrast(page, 'groups with held posts')
+  await filter.click()
+  await expect(table).toContainText(quiet.name)
+  // the count opens the list, where its held posts are decided
+  await badge(two).click()
+  await expect(page.getByRole('table', { name: 'Held posts' }).locator('tbody tr')).toHaveCount(2)
   expect(errors).toEqual([])
 })

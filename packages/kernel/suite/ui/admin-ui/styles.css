@@ -1691,8 +1691,8 @@ td.value {
   margin-left: auto;
 }
 
-.nav-badge::after {
-  content: attr(data-count);
+.nav-badge::after,
+.held-count {
   display: inline-block;
   min-width: 20px;
   padding: 0 6px;
@@ -1703,7 +1703,12 @@ td.value {
   text-align: center;
 }
 
-.nav-badge-error::after {
+.nav-badge::after {
+  content: attr(data-count);
+}
+
+.nav-badge-error::after,
+.held-count {
   background: var(--danger);
   color: var(--danger-fg);
 }
@@ -1711,6 +1716,23 @@ td.value {
 .nav-badge-warn::after {
   background: var(--warn-soft);
   color: var(--warn);
+}
+
+/* A list's held posts on its row in Groups & lists, opening the list where they are decided */
+.held-count {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.held-count:hover {
+  background: var(--danger-hover);
+}
+
+/* A filter that is on */
+button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 tbody tr.highlight > * {

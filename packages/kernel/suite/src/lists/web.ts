@@ -207,7 +207,7 @@ export function listsAdminHandler(o: ListsHttpOptions) {
     try {
       if (!rawId) {
         if (m !== 'GET') return problem(405, 'GET only')
-        const all = await o.store.lists(signal)
+        const [all, held] = await Promise.all([o.store.lists(signal), o.store.heldCounts(signal)])
         const items = []
         for (const s of all) {
           const p = await o.directory.principal(s.list, signal)
@@ -215,7 +215,7 @@ export function listsAdminHandler(o: ListsHttpOptions) {
             ...s,
             address: p?.emails[0] ?? null,
             name: p?.displayName ?? p?.name ?? s.list,
-            held: (await o.store.held(s.list, signal)).length,
+            held: held.get(s.list) ?? 0,
           })
         }
         return json({ items })

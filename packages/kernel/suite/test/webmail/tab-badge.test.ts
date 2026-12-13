@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Route } from '../../src/webmail/routes.ts'
-import { countLabel, type Tab, TabBadge, tabCount, tabTitle, viewingInbox } from '../../ui/webmail/tab-badge.ts'
+import {
+  countLabel,
+  inboxOnScreen,
+  type Tab,
+  TabBadge,
+  tabCount,
+  tabTitle,
+  viewingInbox,
+} from '../../ui/webmail/tab-badge.ts'
 
 test('tabCount: the Inbox count only while some is unread and the Inbox is not on screen', () => {
   assert.equal(tabCount(0, false), null)
   assert.equal(tabCount(3, true), null)
   assert.equal(tabCount(3, false), 3)
+})
+
+test('the open Inbox is on screen only while the tab is visible: a hidden tab shows the count', () => {
+  assert.equal(inboxOnScreen(true, 'visible'), true)
+  assert.equal(inboxOnScreen(true, 'hidden'), false)
+  // another folder is open: the Inbox is not on screen whatever the tab does
+  assert.equal(inboxOnScreen(false, 'visible'), false)
+  assert.equal(inboxOnScreen(false, 'hidden'), false)
 })
 
 test('the title: the site title, or the Inbox count before it, 99+ above 99', () => {

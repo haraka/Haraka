@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { assertWcagContrast, nav, OPERATOR, signIn, TENANT, TENANT_ADMIN, USER } from './support.ts'
+import {
+  assertWcagContrast,
+  nav,
+  OPERATOR,
+  operatorApi,
+  signIn,
+  TENANT,
+  TENANT_ADMIN,
+  unique,
+  USER,
+} from './support.ts'
 
 const links = async (page: import('@playwright/test').Page) => nav(page).getByRole('link').allTextContents()
 
@@ -26,6 +36,9 @@ test('operator sees every section', async ({ page }) => {
 })
 
 test('tenant admin sees its tenant: no dashboard, queue, bans; read-only domains', async ({ page }) => {
+  const { directory } = await operatorApi()
+  const team = `${unique('team')}@${TENANT.domain}`
+  const group = await directory.createPrincipal({ kind: 'group', name: team, emails: [team], tenant: TENANT.id })
   await signIn(page, TENANT_ADMIN.username, TENANT_ADMIN.password)
   expect(await links(page)).toEqual(['Domains', 'Accounts', 'Groups & lists', 'Aliases', 'My account'])
   await expect(page.getByRole('heading', { level: 1, name: 'Domains' })).toBeVisible()
@@ -42,6 +55,13 @@ test('tenant admin sees its tenant: no dashboard, queue, bans; read-only domains
   await expect(accounts).toContainText(USER.username)
   await expect(accounts).not.toContainText(OPERATOR.username)
   await expect(page.getByRole('combobox', { name: 'Tenant', exact: true })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Groups & lists' }).click()
+  // the held-post counts are the operator's
+  const groups = page.getByRole('table', { name: 'Groups and lists' })
+  await expect(groups).toContainText(team)
+  await expect(groups.getByRole('link', { name: /held posts? to decide/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Held: / })).toHaveCount(0)
+  await directory.deletePrincipal(group.id)
   await page.goto('/admin/#/queue')
   await expect(page.getByRole('heading', { level: 1, name: 'Not available' })).toBeVisible()
 })

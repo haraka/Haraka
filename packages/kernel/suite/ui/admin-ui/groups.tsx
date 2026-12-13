@@ -10,14 +10,20 @@ import { formValues, useAction, useApp, useLoad } from './hooks.ts'
 import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 export function Groups(): JSX.Element {
-  const { session, navigate, notify } = useApp()
+  const { session, access, navigate, notify } = useApp()
+  const [heldOnly, setHeldOnly] = useState(false)
   const list = useLoad(async () => {
-    const [groups, lists] = await Promise.all([
+    const [groups, lists, held] = await Promise.all([
       session.directory.principals({ kind: 'group', limit: 500 }),
       session.directory.principals({ kind: 'list', limit: 500 }),
+      // the lists API is the operator's; without its counts the groups still show
+      access.operator ? session.lists.heldCounts().catch(() => null) : Promise.resolve(null),
     ])
-    return [...groups.items, ...lists.items].sort((a, b) => a.name.localeCompare(b.name))
-  }, [])
+    return {
+      items: [...groups.items, ...lists.items].sort((a, b) => a.name.localeCompare(b.name)),
+      held: held ?? new Map<string, number>(),
+    }
+  }, [access, session])
   const create = useAction()
   const [problem, setProblem] = useState<string | null>(null)
   const submit = (e: Event) => {
@@ -36,14 +42,33 @@ export function Groups(): JSX.Element {
       navigate(formatRoute({ view: 'groups', id: p.id }))
     })
   }
+  const data = list.data
+  const heldTotal = data === undefined ? 0 : [...data.held.values()].reduce((sum, n) => sum + n, 0)
   return (
-    <Page title="Groups & lists">
+    <Page
+      title="Groups & lists"
+      actions={
+        heldTotal > 0 ? (
+          <button type="button" class="small" aria-pressed={heldOnly} onClick={() => setHeldOnly(!heldOnly)}>
+            Held: {heldTotal}
+          </button>
+        ) : null
+      }
+    >
       <p class="muted">
         A group shares its members' permissions and delivers to all of them; a list delivers to its members, and as a
         mailing list adds List headers, subscriptions, moderation and bounce handling.
       </p>
       <ErrorText error={list.error} />
-      {list.data === undefined ? <Loading what="groups" /> : <PrincipalTable items={list.data} view="groups" />}
+      {data === undefined ? (
+        <Loading what="groups" />
+      ) : (
+        <PrincipalTable
+          items={heldOnly ? data.items.filter((p) => (data.held.get(p.id) ?? 0) > 0) : data.items}
+          view="groups"
+          held={data.held}
+        />
+      )}
       <Card title="New group or list">
         <form class="form" onSubmit={submit}>
           <label>

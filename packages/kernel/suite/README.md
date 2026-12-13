@@ -2002,8 +2002,9 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   rename, move, delete; per-message reply, forward, mark unread, show source (the first MiB, raw 8-bit bytes kept) and `.eml`
   download; Unsubscribe on a mailing list message (its `List-Unsubscribe` HTTPS page in a new tab, else a message to
   its mailto address; other schemes are not offered); quota meter.
-- Tab: while the Inbox has unread conversations and is not the folder on screen, the title is `Inbox (n) – <title>` and the
-  favicon carries the count on a red badge (`99+` above 99); opening the Inbox clears both. It follows the push, as the list does.
+- Tab: while the Inbox has unread conversations and is not on screen (another folder is open, or the tab is in the
+  background), the title is `Inbox (n) – <title>` and the favicon carries the count on a red badge (`99+` above 99); opening the
+  Inbox, or coming back to a tab that shows it, clears both. It follows the push, as the list does.
 - Compose: in the main pane; a split Send button (send later); autosaved drafts, attachments (picker and drop), identity switch with signature swap, rich text, address
   suggestions from mail and JMAP Contacts, send with an undo window (server-side HOLDFOR when the server offers
   `maxDelayedSend`, else in the client), send later, `$answered`/`$forwarded`, Sent move.
@@ -2192,7 +2193,8 @@ haraka-suite/admin-ui
 - To-do badges: `GET /api/v1/todo` puts a red count on the navigation's sections with pending work: held posts on
   "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates"; each says what it counts
   to screen readers. Read on load, on every navigation, after a decision on a held post, a DNS check or publish, a
-  certificate order or its refresh, and every 5 minutes.
+  certificate order or its refresh, and every 5 minutes. On "Groups & lists" each list with held posts carries its
+  count in red (it opens the list), and `Held: n` shows only those lists.
 - Directory: accounts (individual, shared, resource) with password, quota, addresses, tenant and roles at creation
   (operators may grant `operator`; tenant admins are offered `tenant-admin` only) and on the account page;
   enable/disable, password reset (optionally revoking every app password), app passwords, sign out everywhere; groups and lists (LDAP groups read-only); aliases; tenants.
