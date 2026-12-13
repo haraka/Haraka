@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Logger, PrincipalId } from '#core'
+import { HarakaError, type Logger, type PrincipalId } from '#core'
 import {
   type AuthPolicy,
   type AuthResult,
@@ -18,7 +18,10 @@ import {
   utf8,
 } from '#sasl'
 
-type Check = (connection: unknown, user: string, secret: string, cb: (valid: unknown) => void) => void
+/** v3 auth_base `passwd_ok`: the reply it would send, `{ code, message }` or the message alone. */
+type Reply = { code?: unknown; message?: unknown } | string | null | undefined
+
+type Check = (connection: unknown, user: string, secret: string, cb: (valid: unknown, reply?: Reply) => void) => void
 
 /** A v3 auth plugin: it has auth/auth_base's credential checks (it inherits auth/auth_base, directly or not). */
 export interface LegacyAuthPlugin {
@@ -34,7 +37,12 @@ export const isLegacyAuth = (plugin: Record<string, unknown>): plugin is LegacyA
   typeof plugin.check_cram_md5_passwd === 'function' &&
   typeof plugin.select_auth_method === 'function'
 
-/** The plugin's verdict on one login; it throws when the plugin throws or does not answer within its timeout. */
+/**
+ * The plugin's verdict on one login. It throws when the plugin throws or does not answer within its timeout, and when
+ * the plugin answers `cb(false, { code })` with a 4xx code: as in v3's auth_base `check_user` (haraka/Haraka#3745),
+ * its backend could not check the password, so the Authenticator answers a temporary failure (454) that counts as no
+ * failed login.
+ */
 function ask(plugin: LegacyAuthPlugin, check: Check, connection: unknown, user: string, secret: string) {
   return new Promise<boolean>((resolve, reject) => {
     const timer =
@@ -42,8 +50,17 @@ function ask(plugin: LegacyAuthPlugin, check: Check, connection: unknown, user: 
         ? setTimeout(() => reject(new Error(`${plugin.name} did not answer`)), plugin.timeout * 1000)
         : undefined
     try {
-      check.call(plugin, connection, user, secret, (valid) => {
+      check.call(plugin, connection, user, secret, (valid, reply) => {
         clearTimeout(timer)
+        const code = typeof reply === 'object' ? reply?.code : undefined
+        if (!valid && typeof code === 'number' && code >= 400 && code < 500) {
+          reject(
+            new HarakaError('AUTH_BACKEND', `${plugin.name} could not check the password (${code})`, {
+              temporary: true,
+            }),
+          )
+          return
+        }
         resolve(Boolean(valid))
       })
     } catch (err) {
