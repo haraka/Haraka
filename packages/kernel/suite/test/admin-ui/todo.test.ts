@@ -33,6 +33,15 @@ async function signedIn(who: { username: string; password: string }): Promise<Ad
   return s
 }
 
+const deepEqualCounts = (a: unknown, b: unknown): boolean => {
+  try {
+    assert.deepEqual(a, b)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** A moderated list of the operator's; its next post is held. */
 async function moderatedList(s: AdminSession): Promise<Principal> {
   const name = `${unique('held')}@admin.test`
@@ -56,25 +65,32 @@ async function holdPost(s: AdminSession, list: Principal): Promise<void> {
 
 test('an operator counts held posts and failing DNS checks; each clears once dealt with', async () => {
   const s = await signedIn(OPERATOR)
-  assert.deepEqual(await todo(s), { lists: 0, dns: 0, certificates: 0, total: 0 })
+  // the counts are of the whole server, and the other test in this file shares it: assert on the change from a baseline
+  const base = await todo(s)
 
   const list = await moderatedList(s)
   await holdPost(s, list)
-  await waitFor(async () => (await todo(s)).lists, 'the held post counted', { intervalMs: 50 })
-  assert.deepEqual(await todo(s), { lists: 1, dns: 0, certificates: 0, total: 1 })
+  await waitFor(async () => (await todo(s)).lists > base.lists, 'the held post counted', { intervalMs: 50 })
+  const held1 = { ...base, lists: base.lists + 1, total: base.total + 1 }
+  assert.deepEqual(await todo(s), held1)
   const [held] = (await s.lists.list(list.id)).held
   await s.lists.decide(list.id, held?.id as string, 'reject')
-  assert.deepEqual(await todo(s), { lists: 0, dns: 0, certificates: 0, total: 0 })
+  await waitFor(async () => (await todo(s)).lists === base.lists, 'the decision counted', { intervalMs: 50 })
 
   const domain = `${unique('todo')}.test`
   await s.directory.putDomain({ name: domain, tenant: null, kind: 'local' })
   await s.onboard.generateDkim(domain, 'ed25519-sha256')
   assert.equal((await s.onboard.doctor(domain)).ok, false)
-  assert.deepEqual(await todo(s), { lists: 0, dns: 1, certificates: 0, total: 1 })
+  const dns1 = { ...base, dns: base.dns + 1, total: base.total + 1 }
+  await waitFor(async () => deepEqualCounts(await todo(s), dns1), 'the failing domain counted', {
+    intervalMs: 50,
+  })
   for (const r of await s.onboard.records(domain)) suite.zone.publish(r.name, r.type, r.value)
   suite.zone.publish(reverseName(SERVER_IP), 'PTR', ME)
   assert.equal((await s.onboard.doctor(domain)).ok, true)
-  assert.deepEqual(await todo(s), { lists: 0, dns: 0, certificates: 0, total: 0 })
+  await waitFor(async () => deepEqualCounts(await todo(s), base), 'the fixed domain no longer counted', {
+    intervalMs: 50,
+  })
   await s.directory.deleteDomain(domain)
 })
 
