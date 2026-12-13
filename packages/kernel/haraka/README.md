@@ -448,8 +448,12 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   native plugin of the same name in `haraka/plugin-bundled` or the server's built-ins takes precedence; an install's own
   file, package directory or npm package wins over both. The exception is a copy of this package's own plugins that npm
   hoisted beside it and the install's own `package.json` does not depend on: one of its `optionalDependencies`, or a
-  dependency of one (`haraka-plugin-spf`, of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a plugin
-  of v3's Plugin Registry the error gives the `npm install` that provides it.
+  dependency of one (`haraka-plugin-spf`, of `haraka-plugin-bounce`). A name nothing provides fails the boot; for a
+  plugin of v3's Plugin Registry the error gives the `npm install` that provides it.
+- Of the npm plugins this package installs, only `haraka-plugin-syslog` has an install script. It builds the plugin's
+  native addon where none is prebuilt (Linux x64 and arm64 ship one): npm 12 blocks it until it is approved, npm 11 runs
+  it with a warning, and `npm install --ignore-scripts haraka` skips it on every npm. Without the addon the plugin logs
+  through `transport=udp` or `tcp`; its README has the commands that build it.
 - Hook order (v3's): by `register_hook` priority (-100 first; native hooks and checks at 0), then `config/plugins`
   order, then registration order. A `register_hook` after `register()` returns (a callback, an async `register()`)
   joins its chain for the next session phase.
