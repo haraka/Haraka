@@ -5,6 +5,13 @@
 ### Patch Changes
 
 - Updated dependencies [fea6d33]
+- 0a6dedb4: fix(webmail): show the tab badge while hidden
+- 490a189a: fix(admin-ui): show which lists have held posts
+- d503c0d5: fix(webmail): title follows the request's host
+- d503c0d5: fix(admin-ui): title follows the request's host
+- 9ed6d1be: fix(auth): OAuth pages name the request's host
+- 9ed6d1be: fix(mcp): resource_name is the request's host
+- dc80bbde: fix(bundle): quickstart pins no display name
   - haraka@4.0.0-alpha.9
 
 ## 4.0.0-alpha.8

@@ -5,6 +5,9 @@
 ### Patch Changes
 
 - fea6d33: fix(outbound): long local parts reach v3 hooks
+- 582470e5: feat(smtp): accept long local parts in MAIL, RCPT
+- 5d2a2694: fix(core): local domains are own host names
+- 5d2a2694: feat(core): hostTitle names a page after its host
 
 ## 4.0.0-alpha.8
 
