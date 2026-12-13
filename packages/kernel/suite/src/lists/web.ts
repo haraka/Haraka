@@ -6,6 +6,7 @@ import { archiveUrl, homepageUrl } from './archive-url.ts'
 import type { ListEngine } from './engine.ts'
 import type { RequestLimiter } from './limits.ts'
 import type { ListArchive } from './list-archive.ts'
+import { heldSummary, heldView } from './held-view.ts'
 import { invalid, listAddress, listSettings, listSettingsDefaults } from './settings.ts'
 import type { ListStore, SubscriberStatus } from './store.ts'
 
@@ -233,7 +234,7 @@ export function listsAdminHandler(o: ListsHttpOptions) {
             homepage: settings.archiveAccess === 'public' ? homepageUrl(origin, address) : null,
             members: r.type === 'list' ? r.members : [],
             subscribers: await o.store.subscribers(id, signal),
-            held: await o.store.held(id, signal),
+            held: (await o.store.held(id, signal)).map(heldSummary),
           })
         }
         if (m === 'PUT') {
@@ -272,6 +273,10 @@ export function listsAdminHandler(o: ListsHttpOptions) {
             ? new Response(null, { status: 204 })
             : problem(404, 'no such subscriber')
         return problem(405, 'PUT or DELETE')
+      }
+      if (sub === 'held' && key && action === undefined && m === 'GET') {
+        const post = await o.store.getHeld(id, key, signal)
+        return post ? json(heldView(post)) : problem(404, 'no such held post')
       }
       if (sub === 'held' && key && (action === 'approve' || action === 'reject') && m === 'POST') {
         const done =

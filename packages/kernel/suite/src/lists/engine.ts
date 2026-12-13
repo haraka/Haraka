@@ -360,6 +360,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       {
         list: d.list.id,
         sender: author,
+        senderName: mailbox(msg.get('From'))?.name ?? null,
         subject: subject.slice(0, 500),
         mailFrom: d.item.mailFrom.address,
         remoteIp: d.item.origin.remoteIp,

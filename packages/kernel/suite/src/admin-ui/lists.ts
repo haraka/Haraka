@@ -30,9 +30,31 @@ export interface ListSubscriber {
 export interface HeldPost {
   readonly id: string
   readonly sender: string
+  /** The author's display name; null for a post held before it was kept, or without one. */
+  readonly senderName: string | null
+  /** RFC 2047 decoded. */
   readonly subject: string
   readonly size: number
   readonly receivedAt: number
+}
+
+export interface HeldAttachment {
+  readonly name: string | null
+  readonly type: string
+  /** Decoded size in bytes. */
+  readonly size: number
+}
+
+/** A held post opened to read: its headers, text and attachments; `text` is null when the message could not be read. */
+export interface HeldPostView extends HeldPost {
+  readonly from: string
+  readonly to: string
+  /** The Date header as written. */
+  readonly date: string
+  readonly text: string | null
+  /** The text was cut at the server's bound. */
+  readonly truncated: boolean
+  readonly attachments: readonly HeldAttachment[]
 }
 
 export interface MailingList {
@@ -91,6 +113,7 @@ export class ListsApi {
     this.#api.put(`/lists/${seg(id)}/subscribers/${seg(address)}`, { status })
   removeSubscriber = (id: string, address: string): Promise<void> =>
     this.#api.delete(`/lists/${seg(id)}/subscribers/${seg(address)}`)
+  held = (id: string, held: string): Promise<HeldPostView> => this.#api.get(`/lists/${seg(id)}/held/${seg(held)}`)
   decide = (id: string, held: string, action: 'approve' | 'reject'): Promise<void> =>
     this.#api.post(`/lists/${seg(id)}/held/${seg(held)}/${action}`)
 }
