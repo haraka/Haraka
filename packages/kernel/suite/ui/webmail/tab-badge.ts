@@ -2,6 +2,14 @@ import type { Id } from '../../src/webmail/jmap/types.ts'
 import type { Route } from '../../src/webmail/routes.ts'
 import type { View } from '../../src/webmail/state/mail.ts'
 
+/**
+ * Whether the Inbox open in the tab is on screen: only in a visible tab. A hidden tab shows none of the page, so its
+ * Inbox counts as off screen and the tab shows the count.
+ */
+export function inboxOnScreen(inboxOpen: boolean, visibility: 'visible' | 'hidden'): boolean {
+  return inboxOpen && visibility === 'visible'
+}
+
 /** The Inbox count the tab shows: only while some is unread and the Inbox is not on screen. Opening the Inbox clears it. */
 export function tabCount(unread: number, viewingInbox: boolean): number | null {
   return unread > 0 && !viewingInbox ? unread : null

@@ -37,7 +37,7 @@ import { Settings } from './settings.tsx'
 import { ShareHost } from './sharing.tsx'
 import { Rail, sectionOf, TopBar } from './shell.tsx'
 import { Sidebar } from './sidebar.tsx'
-import { tabCount, viewingInbox } from './tab-badge.ts'
+import { inboxOnScreen, tabCount, viewingInbox } from './tab-badge.ts'
 import { composeMode, firstDayOfWeek, readingPane, setReadingPane, setSidebarHidden, sidebarHidden } from './theme.ts'
 
 const sanitise = createSanitiser(DOMPurify)
@@ -291,11 +291,18 @@ export function App({
   }, [route, status, model])
 
   const view = useStore(model.store, (s) => s.view)
-  // The tab shows the Inbox's unread conversations while the Inbox is not on screen; `#/` opens on the Inbox, so
-  // none until the first view is set.
+  const [visibility, setVisibility] = useState(() => document.visibilityState)
+  useEffect(() => {
+    const onVisibility = (): void => setVisibility(document.visibilityState)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
+  // The tab shows the Inbox's unread conversations while the Inbox is not on screen: another folder is open, or the
+  // tab is hidden. `#/` opens on the Inbox, so none until the first view is set.
   const inboxUnread = useStore(model.store, (s) => byRole(s.mailboxes, 'inbox')?.unreadThreads ?? 0)
   const inboxId = useStore(model.store, (s) => byRole(s.mailboxes, 'inbox')?.id ?? null)
-  const badge = status === 'ready' ? tabCount(inboxUnread, viewingInbox(route, view, inboxId)) : null
+  const badge =
+    status === 'ready' ? tabCount(inboxUnread, inboxOnScreen(viewingInbox(route, view, inboxId), visibility)) : null
   useEffect(() => {
     tabBadge.count(badge)
   }, [badge])

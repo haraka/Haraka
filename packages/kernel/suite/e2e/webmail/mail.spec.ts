@@ -238,6 +238,40 @@ test('the tab shows the unread Inbox count while another folder is open, and cle
   expect(errors).toEqual([])
 })
 
+/** The tab in the background: Playwright's browser keeps every page visible, so the page is told its state. */
+async function setVisibility(page: Page, state: 'hidden' | 'visible'): Promise<void> {
+  await page.evaluate((state) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, state)
+}
+
+test('a hidden tab shows the unread Inbox count with the Inbox open, follows a push, and clears when shown again', async ({
+  page,
+  request,
+}) => {
+  const errors = watchErrors(page)
+  // No frames come to a hidden tab: the title and icon are written from the timer Preact keeps for that, as in a real one.
+  await page.addInitScript(() => {
+    window.requestAnimationFrame = () => 0
+  })
+  await login(page)
+  const unread = Number(await page.locator('[data-role=inbox] .count').textContent())
+  await expect(page).toHaveTitle('Haraka Webmail')
+  await setVisibility(page, 'hidden')
+  await expect(page).toHaveTitle(`Inbox (${unread}) – Haraka Webmail`)
+  await expect.poll(() => iconHref(page)).toMatch(/^data:image\/png/)
+  // a message arriving while the tab is hidden
+  await expect.poll(async () => (await serverState(request)).pushStreams).toBeGreaterThan(0)
+  await request.post('/__test/deliver', { data: { subject: 'Pushed into a hidden tab' } })
+  await expect(page).toHaveTitle(`Inbox (${unread + 1}) – Haraka Webmail`)
+  // back on screen the Inbox shows its own unread counts
+  await setVisibility(page, 'visible')
+  await expect(page).toHaveTitle('Haraka Webmail')
+  expect(await iconHref(page)).toBe('./favicon.svg')
+  expect(errors).toEqual([])
+})
+
 test('per-message actions: show and download the source, reply to that message; storage use shown', async ({
   page,
 }) => {
