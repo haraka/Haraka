@@ -11,7 +11,7 @@ import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading,
  * service the API answers 404 for every list, and the card says the service is missing.
  */
 export function MailingList({ id }: { id: string }): JSX.Element | null {
-  const { session, notify } = useApp()
+  const { session, notify, reloadStatus } = useApp()
   const loaded = useLoad(async (): Promise<List | null | 'no service'> => {
     try {
       return await session.lists.list(id)
@@ -21,11 +21,13 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
     }
   }, [id])
   const action = useAction()
+  // a decision on a held post, or the end of the list, changes the shell's to-do count
   const run = (message: string, fn: () => Promise<unknown>) =>
     action.run(async () => {
       await fn()
       notify(message)
       loaded.reload()
+      reloadStatus()
     })
   if (loaded.data === undefined)
     return loaded.error ? <ErrorText error={loaded.error} /> : <Loading what="mailing list" />

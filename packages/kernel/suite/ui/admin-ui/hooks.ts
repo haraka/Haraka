@@ -33,8 +33,8 @@ export interface AppContext {
   notify(message: string): void
   /** The latest DNS check of every domain the user may see; null until loaded, or for plain users. */
   readonly dns: readonly DomainStatus[] | null
-  /** Reads the DNS status again (after a check or a publish). */
-  reloadDns(): void
+  /** Reads the DNS status and the to-do counts again (after a check, a publish or a decision on a held post). */
+  reloadStatus(): void
 }
 
 export const Ctx = createContext<AppContext | null>(null)

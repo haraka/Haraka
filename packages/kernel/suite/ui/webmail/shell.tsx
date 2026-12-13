@@ -140,6 +140,18 @@ export function TopBar({
     void adminLinks(config.adminUrl).then(setLinks)
   }, [config.adminUrl])
   const admin = links?.admin ?? null
+  // read on load and on every navigation; an admin who stays on one screen sees a change on the next move
+  const readTodo = links?.todo ?? null
+  const [todo, setTodo] = useState(0)
+  useEffect(() => {
+    if (readTodo === null) return
+    let live = true
+    readTodo().then((n) => live && setTodo(n ?? 0))
+    return () => {
+      live = false
+    }
+  }, [readTodo, route])
+  const waiting = todo > 0 ? `${todo} task${todo === 1 ? '' : 's'} waiting in the admin panel` : ''
   const theme = (t: Theme, label: string): MenuEntry => ({ label, checked: getTheme() === t, run: () => setTheme(t) })
   return (
     <header class="topbar">
@@ -179,7 +191,7 @@ export function TopBar({
           type="button"
           class="account"
           aria-haspopup="menu"
-          aria-label={`Account ${user}`}
+          aria-label={`Account ${user}${waiting ? `, ${waiting}` : ''}`}
           title={user}
           onClick={(e) =>
             dropdown(e, 'Account', [
@@ -196,13 +208,19 @@ export function TopBar({
                 icon: 'lock',
                 run: () => location.assign(links.account),
               },
-              admin !== null && { label: 'Admin panel', icon: 'external', run: () => location.assign(admin) },
+              admin !== null && {
+                label: 'Admin panel',
+                icon: 'external',
+                run: () => location.assign(admin),
+                ...(todo > 0 ? { badge: { count: todo, label: waiting } } : {}),
+              },
               '-',
               { label: 'Sign out', icon: 'logout', run: onSignOut },
             ])
           }
         >
           {(user[0] ?? '?').toUpperCase()}
+          {todo > 0 ? <span class="todo-dot" aria-hidden="true" /> : null}
         </button>
       </div>
     </header>

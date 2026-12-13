@@ -1,5 +1,6 @@
 import type { Principal } from './directory.ts'
 import type { View } from './routes.ts'
+import type { TodoCounts } from './todo.ts'
 
 export interface Access {
   /** The `operator` role: every section. */
@@ -56,3 +57,26 @@ export function home(a: Access): View {
 
 /** What a tenant admin may change: no new domains, no DKIM or certificates (docs/reference/onboard-api.md). */
 export const canManageDomains = (a: Access): boolean => a.operator
+
+type PendingArea = 'lists' | 'dns' | 'certificates'
+
+/** Which count of `GET /api/v1/todo` a section's link shows as a red badge. */
+const PENDING: Readonly<Partial<Record<View, PendingArea>>> = {
+  groups: 'lists',
+  domains: 'dns',
+  certificates: 'certificates',
+}
+
+const PENDING_LABEL: Readonly<Record<PendingArea, (n: number) => string>> = {
+  lists: (n) => `${n} held post${n === 1 ? '' : 's'} to decide`,
+  dns: (n) => `${n} ${n === 1 ? 'domain' : 'domains'} with DNS problems`,
+  certificates: (n) => `${n} failed certificate order${n === 1 ? '' : 's'}`,
+}
+
+/** What waits in a section: its count, and what it counts for screen readers and the tooltip; null for none. */
+export function pendingBadge(view: View, todo: TodoCounts): { readonly count: number; readonly label: string } | null {
+  const area = PENDING[view]
+  if (area === undefined) return null
+  const count = todo[area]
+  return count === 0 ? null : { count, label: PENDING_LABEL[area](count) }
+}

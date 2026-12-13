@@ -14,6 +14,9 @@ itself, like `haraka-suite/auth`'s `/api/v1/directory`). JSON in and out; errors
 - `Authorization: Bearer <http.ini [admin] token>` (else the install's `<root>/admin.token`): operator.
 - Anything else: 401 (no credentials) or 403/404.
 
+The service also mounts `GET /api/v1/todo` (last row) with the same credentials: operators and tenant admins; a plain
+user gets 403.
+
 ## Types
 
 ```ts
@@ -96,5 +99,6 @@ interface AcmeOrder { id: string; names: string[]; status: 'pending' | 'ready' |
 | GET | `/api/v1/onboard/certificates` | | `{ certificates: Certificate[], orders: AcmeOrder[] }` |
 | POST | `/api/v1/onboard/certificates` | `{ names: string[] }` | 202 `AcmeOrder` (ACME HTTP-01) |
 | GET | `/api/v1/onboard/certificates/orders/:id` | | `AcmeOrder` |
+| GET | `/api/v1/todo` | | `{ lists, dns, certificates, total }`: what waits for an admin. `lists`: posts held for moderation (operators; the `lists` service). `dns`: domains whose latest check fails a required record or the reverse DNS, of those the caller may see (a tenant admin: its tenant's). `certificates`: ACME orders that failed and that no later order replaced (operators). Advice and pending records do not count |
 
 The UI creates and lists domains through `haraka-suite/auth`'s `/api/v1/directory/domains`, then calls the routes above.

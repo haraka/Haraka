@@ -1,9 +1,10 @@
 import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type DomainStatus, dnsCounts } from '../../src/admin-ui/dns-status.ts'
-import { allowed, home, type Section, sections } from '../../src/admin-ui/nav.ts'
+import { allowed, home, type Section, sections, pendingBadge } from '../../src/admin-ui/nav.ts'
 import { formatRoute, parseRoute, type Route, type View as SectionView } from '../../src/admin-ui/routes.ts'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
+import type { TodoCounts } from '../../src/admin-ui/todo.ts'
 import { webmailLink } from '../../src/admin-ui/webmail-link.ts'
 import { AccountDetail, Accounts } from './accounts.tsx'
 import { Aliases } from './aliases.tsx'
@@ -49,8 +50,8 @@ const THEME_ICON: Readonly<Record<Theme, IconName>> = {
   dark: 'moon',
 }
 
-/** How often the shell re-reads the DNS status while open; it also re-reads on every navigation. */
-const DNS_REFRESH_MS = 5 * 60_000
+/** How often the shell re-reads the DNS status and the to-do counts while open; both also re-read on navigation. */
+const STATUS_REFRESH_MS = 5 * 60_000
 
 function initials(name: string): string {
   const clean = name.trim()
@@ -103,14 +104,15 @@ function Shell({
   const [notice, setNotice] = useState('')
   const [theme, setThemeState] = useState<Theme>(() => getTheme())
   const [dns, setDns] = useState<readonly DomainStatus[] | null>(null)
-  const [dnsTick, setDnsTick] = useState(0)
+  const [todo, setTodo] = useState<TodoCounts | null>(null)
+  const [statusTick, setStatusTick] = useState(0)
   const [webmail, setWebmail] = useState<string | null>(null)
   useEffect(() => {
     void webmailLink(webmailUrl).then(setWebmail)
   }, [webmailUrl])
-  const watchesDns = access !== null && (access.operator || access.tenantAdmin)
+  const watchesStatus = access !== null && (access.operator || access.tenantAdmin)
   useEffect(() => {
-    if (!watchesDns) return
+    if (!watchesStatus) return
     let live = true
     session.onboard.dnsStatus().then(
       (d) => live && setDns(d),
@@ -119,12 +121,23 @@ function Shell({
     return () => {
       live = false
     }
-  }, [watchesDns, route?.view, route?.id, dnsTick])
+  }, [session, watchesStatus, route?.view, route?.id, statusTick])
   useEffect(() => {
-    if (!watchesDns) return
-    const timer = setInterval(() => setDnsTick((n) => n + 1), DNS_REFRESH_MS)
+    if (!watchesStatus) return
+    let live = true
+    session.todo.counts().then(
+      (t) => live && setTodo(t),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [session, watchesStatus, route?.view, route?.id, route?.sub, route?.item, statusTick])
+  useEffect(() => {
+    if (!watchesStatus) return
+    const timer = setInterval(() => setStatusTick((n) => n + 1), STATUS_REFRESH_MS)
     return () => clearInterval(timer)
-  }, [watchesDns])
+  }, [watchesStatus])
   const ctx = useMemo<AppContext | null>(
     () =>
       access === null
@@ -141,7 +154,7 @@ function Shell({
               setTimeout(() => setNotice((n) => (n === message ? '' : n)), 4000)
             },
             dns,
-            reloadDns: () => setDnsTick((n) => n + 1),
+            reloadStatus: () => setStatusTick((n) => n + 1),
           },
     [session, access, dns],
   )
@@ -239,7 +252,7 @@ function Shell({
                     >
                       <Icon name={s.view} />
                       <span>{s.label}</span>
-                      {s.view === 'domains' ? <DnsNavBadge dns={dns} /> : null}
+                      <NavBadge view={s.view} todo={todo} dns={dns} />
                     </a>
                   </li>
                 ))}
@@ -272,6 +285,25 @@ function Shell({
   )
 }
 
+/**
+ * A section's to-do count in red (`GET /api/v1/todo`); Domains also shows the DNS status' advice in amber while no
+ * domain fails.
+ */
+function NavBadge({
+  view,
+  todo,
+  dns,
+}: {
+  view: SectionView
+  todo: TodoCounts | null
+  dns: readonly DomainStatus[] | null
+}): JSX.Element | null {
+  const pending = todo === null ? null : pendingBadge(view, todo)
+  if (pending !== null) return <NavCount kind="error" count={pending.count} label={pending.label} />
+  if (view !== 'domains') return null
+  return <DnsNavBadge dns={dns} />
+}
+
 function DnsNavBadge({ dns }: { dns: readonly DomainStatus[] | null }): JSX.Element | null {
   if (dns === null) return null
   const { failing, warning } = dnsCounts(dns)
@@ -279,16 +311,12 @@ function DnsNavBadge({ dns }: { dns: readonly DomainStatus[] | null }): JSX.Elem
   const n = failing || warning
   const what = failing ? 'with DNS problems' : 'with DNS warnings'
   const label = `${n} ${n === 1 ? 'domain' : 'domains'} ${what}`
-  // the count is drawn by CSS from data-count, so the link's text stays the section name
-  return (
-    <span
-      class={`nav-badge nav-badge-${failing ? 'error' : 'warn'}`}
-      data-count={n}
-      role="img"
-      aria-label={label}
-      title={label}
-    />
-  )
+  return <NavCount kind={failing ? 'error' : 'warn'} count={n} label={label} />
+}
+
+/** The count is drawn by CSS from data-count, so the link's text stays the section name. */
+function NavCount({ kind, count, label }: { kind: 'error' | 'warn'; count: number; label: string }): JSX.Element {
+  return <span class={`nav-badge nav-badge-${kind}`} data-count={count} role="img" aria-label={label} title={label} />
 }
 
 function View({ route }: { route: Route }): JSX.Element {

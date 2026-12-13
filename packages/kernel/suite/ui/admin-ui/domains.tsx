@@ -39,7 +39,7 @@ function DnsBadge({ domain }: { domain: string }): JSX.Element {
 }
 
 export function Domains(): JSX.Element {
-  const { session, access, notify } = useApp()
+  const { session, access, notify, reloadStatus } = useApp()
   const list = useLoad(() => session.directory.domains(), [])
   const action = useAction()
   const manage = canManageDomains(access)
@@ -97,6 +97,7 @@ export function Domains(): JSX.Element {
                             await session.directory.deleteDomain(d.name)
                             notify(`Deleted ${d.name}`)
                             list.reload()
+                            reloadStatus()
                           })
                         }
                       />
@@ -125,7 +126,7 @@ export function DomainDetail({
   section?: string | null
   focus?: string | null
 }): JSX.Element {
-  const { session, access, reloadDns } = useApp()
+  const { session, access, reloadStatus } = useApp()
   const domain = useLoad(() => session.directory.domain(name), [name])
   const records = useLoad(() => session.onboard.records(name), [name])
   const latest = useLoad(() => session.onboard.latestReport(name), [name])
@@ -135,7 +136,7 @@ export function DomainDetail({
   const manage = canManageDomains(access)
   const showReport = (r: DoctorReport) => {
     setReport(r)
-    reloadDns()
+    reloadStatus()
   }
   useEffect(() => {
     const target = section === 'publish' ? 'card-publish-dns-records' : section === 'dns' ? 'card-dns-check' : null

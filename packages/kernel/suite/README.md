@@ -1589,6 +1589,11 @@ own.
   `dns-status` (the latest report of every domain with the failing and warning checks and the domain's tenant;
   tenant admins see their tenant's domains only), `domains/:domain/dkim` (list, generate, activate, delete),
   `certificates` (list, order), `certificates/orders/:id`.
+- `GET /api/v1/todo` (the same credentials; the service mounts it next to `/api/v1/onboard`): what waits for an admin,
+  for the red badges of the admin UI's navigation and of the webmail's admin link: `lists` (posts held for moderation,
+  operators; the `lists` service's `heldPostsRef`), `dns` (domains whose latest check fails a required record or the
+  reverse DNS; a tenant admin gets its own tenant's) and `certificates` (ACME orders that failed and that no later
+  order replaced, operators), with their `total`. Advice and pending records do not count. A plain user gets 403.
 - The ACME certificate store lists its certificates (`certStore.list()`), so the metrics report days to expiry per
   certificate (docs/METRICS.md).
 
@@ -1596,7 +1601,8 @@ own.
 
 - Service: `service` (`onboardService()`), `onboardService({ dns?, fetchPolicy?, fetchRedirect?, acme?, now?, wait? })`.
   Uses `dnsServiceRef`, `webAuthServiceRef` (required for the API), `directoryServiceRef`, `adminTokenRef`,
-  `dkimKeysRef`, `metricsServiceRef`, `dnsProvidersRef` and `dnsAuthorityRef`. HTTP mounts: `/api/v1/onboard`, and the ACME HTTP-01
+  `dkimKeysRef`, `metricsServiceRef`, `dnsProvidersRef`, `dnsAuthorityRef` and `heldPostsRef` (the `lists` service;
+  without it no post is held). HTTP mounts: `/api/v1/onboard`, `/api/v1/todo`, and the ACME HTTP-01
   responder when ACME is on. Provides a cert store for the server's TLS listeners when ACME is on. Health: `onboard`.
 - `haraka-suite/onboard/dkim`: `service` (`dkimKeysService({ now? })`). Provides `dkimKeyStoreRef` and `dkimKeysRef`, one
   `DkimKeyDirectory` (`openDkimKeys(ctx)`: `[dkim] dir`, else `dkim_sign.ini keys_dir`); the onboard service manages
@@ -1604,8 +1610,9 @@ own.
 - `domainRecords`, `mxHosts`, `runDoctor`, `port25Probe`, `findAuthority`, `authoritativeOnly` (the resolver for checks before a publish), `dnsAuthorityRef` (an `AuthorityFinder`;
   default `findAuthority` over the server's DNS service), `DnsMonitor`, `detectDnsHost`, `dnsHostOf`, `planChanges`,
   `applyPlan`, `mergeSpf`, `createPublisher`, `PublishStore`, `route53Provider`, `cloudflareProvider`,
-  `route53Policy`, `parseCredentials`, `orderPublishedHosts`, `hostCertificates`, `RETRY_FAILED_MS`, `dnsProvidersRef` (a `ProviderFactory`; default `defaultProviders`, the real
-  APIs), `DkimKeyDirectory` (also a `DkimKeyStore` of the active keys, RSA first), `onboardMount`,
+  `route53Policy`, `parseCredentials`, `orderPublishedHosts`, `hostCertificates`, `failedOrders`, `RETRY_FAILED_MS`, `dnsProvidersRef` (a `ProviderFactory`; default `defaultProviders`, the real
+  APIs), `DkimKeyDirectory` (also a `DkimKeyStore` of the active keys, RSA first), `onboardMount`, `todoMount`,
+  `heldPostsRef`,
   `listenForChallenges`, `configDirOf`, `serviceHosts(domain)` (the client host names ACME orders),
   `uncovered(acme, names)`.
 - ACME: `createAcmeManager`, `AcmeClient`, `AcmeError`, `AcmeProblemError`, `selfSignedCertificate`,
@@ -2032,7 +2039,9 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 - Account menu, when the admin UI answers at `admin_url`: "Account & security" for every user (its My account page:
   password, app passwords, two-step sign-in, passkeys, sign out everywhere), and "Admin panel" for an `operator` or
   `tenant-admin`. The roles come from the admin UI's API (`GET <apiUrl>/me` with the shared `/auth` cookie), so the
-  admin UI opens signed in. Without the admin UI (`haraka-suite/admin-ui` not in `config/services`) users cannot change
+  admin UI opens signed in. While something waits there (`GET <apiUrl>/todo`: held posts, failing DNS checks, failed
+  certificate orders), the account button shows a red dot and the "Admin panel" entry its count, read on load and on
+  every navigation. Without the admin UI (`haraka-suite/admin-ui` not in `config/services`) users cannot change
   their own password.
 - Settings: identities, VacationResponse, connected apps (OAuth/MCP clients, with Disconnect), sign out everywhere (every session, connected app and app password), appearance (dark mode), shortcuts, and a Sieve filter editor (rules ↔
   Sieve through JMAP Sieve, with a raw editor).
@@ -2175,8 +2184,13 @@ haraka-suite/admin-ui
   tenant): a banner on every page while any domain has problems, red for missing or wrong required records and
   reverse DNS, amber for advice; each line names the domain (and its tenant, for operators) and links to the
   domain's DNS check with that check highlighted (`#/domains/<domain>/dns/<check>`), or to its publish card
-  (`#/domains/<domain>/publish`). A badge on Domains in the navigation, a DNS column in the domain list and a DNS
-  tile on the dashboard. The status is read again on every navigation, after a check or publish, and every 5 minutes.
+  (`#/domains/<domain>/publish`). A badge on Domains in the navigation (amber while a domain only has advice), a DNS
+  column in the domain list and a DNS tile on the dashboard. The status is read again on every navigation, after a
+  check or publish, and every 5 minutes.
+- To-do badges: `GET /api/v1/todo` puts a red count on the navigation's sections with pending work: held posts on
+  "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates"; each says what it counts
+  to screen readers. Read on load, on every navigation, after a decision on a held post, a DNS check or publish, a
+  certificate order or its refresh, and every 5 minutes.
 - Directory: accounts (individual, shared, resource) with password, quota, addresses, tenant and roles at creation
   (operators may grant `operator`; tenant admins are offered `tenant-admin` only) and on the account page;
   enable/disable, password reset (optionally revoking every app password), app passwords, sign out everywhere; groups and lists (LDAP groups read-only); aliases; tenants.

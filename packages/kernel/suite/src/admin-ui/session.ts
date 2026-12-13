@@ -12,6 +12,7 @@ import { ServerApi } from './server-api.ts'
 import { SharingApi } from './sharing.ts'
 import { SuppressionApi } from './suppression.ts'
 import { Store } from './store.ts'
+import { TodoApi } from './todo.ts'
 import type { CredentialJson, LoginOptionsJson } from './webauthn.ts'
 
 export interface SessionState {
@@ -40,6 +41,7 @@ export class AdminSession {
   readonly retention: RetentionApi
   readonly suppression: SuppressionApi
   readonly outbound: OutboundApi
+  readonly todo: TodoApi
   readonly store = new Store<SessionState>({
     status: 'loading',
     principal: null,
@@ -67,6 +69,7 @@ export class AdminSession {
     this.retention = new RetentionApi(this.api)
     this.suppression = new SuppressionApi(this.api)
     this.outbound = new OutboundApi(this.api)
+    this.todo = new TodoApi(this.api)
   }
 
   get state(): SessionState {

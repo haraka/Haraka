@@ -10,6 +10,7 @@ import type { HostCertificate } from './host-certificates.ts'
 import type { Publisher } from './publish/publisher.ts'
 import { PublishError, type PublishErrorCode } from './publish/provider.ts'
 import type { DnsRecord } from './records.ts'
+import { visibleReports } from './todo.ts'
 
 /** What the routes need from the service; the service builds it from config, the key directory and DNS. */
 export interface Onboarding {
@@ -162,15 +163,11 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
       json(await o.certificates(params.domain as string)),
     ),
     route('GET', '/dns-status', 'tenants', async ({ caller, signal }) => {
-      const domains = []
-      for (const r of o.reports()) {
-        const info = (await opts.directory?.domain(r.domain, signal)) ?? null
-        // a domain deleted since its last check
-        if (opts.directory && info === null) continue
-        const tenant = info?.tenant ?? null
-        if (!caller.operator && tenant !== caller.tenant) continue
-        domains.push({ ...r, tenant, checks: r.checks.filter((c) => c.status !== 'ok') })
-      }
+      const domains = (await visibleReports(o.reports(), opts.directory, caller, signal)).map(({ report, tenant }) => ({
+        ...report,
+        tenant,
+        checks: report.checks.filter((c) => c.status !== 'ok'),
+      }))
       return json({ domains: domains.sort((a, b) => a.domain.localeCompare(b.domain)) })
     }),
     route('GET', '/domains/:domain/dkim', 'tenant', async ({ params }) =>
