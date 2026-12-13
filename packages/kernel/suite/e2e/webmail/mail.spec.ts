@@ -1,7 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { login, reset, rows, serverState, watchErrors } from './support.ts'
 
 test.beforeEach(async ({ request }) => reset(request))
+
+const iconHref = (page: Page): Promise<string> =>
+  page.evaluate(() => document.querySelector<HTMLLinkElement>('link[rel=icon]')?.getAttribute('href') ?? '')
+
+/** The tab icon drawn at 64 px: the badge's red, the site icon's blue, and the white pixels of the count on the badge. */
+const iconColours = (page: Page): Promise<{ badge: number[]; site: number[]; digits: number }> =>
+  page.evaluate(async () => {
+    const img = new Image()
+    img.src = document.querySelector<HTMLLinkElement>('link[rel=icon]')?.href ?? ''
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const ctx = canvas.getContext('2d')
+    if (ctx === null) throw new Error('no 2D context')
+    ctx.drawImage(img, 0, 0, 64, 64)
+    const at = (x: number, y: number): number[] => [...ctx.getImageData(x, y, 1, 1).data].slice(0, 3)
+    let digits = 0
+    const badge = ctx.getImageData(34, 34, 18, 18).data
+    for (let i = 0; i < badge.length; i += 4) {
+      const [r = 0, g = 0, b = 0] = badge.subarray(i, i + 3)
+      if (r > 240 && g > 240 && b > 240) digits += 1
+    }
+    return { badge: at(44, 31), site: at(8, 8), digits }
+  })
 
 test('sign-in: a wrong password is refused, the right one shows the inbox with unread counts', async ({ page }) => {
   const errors = watchErrors(page)
@@ -183,6 +207,35 @@ test('a pushed message appears without a reload', async ({ page, request }) => {
   await request.post('/__test/deliver', { data: { subject: 'Pushed while open', from: 'Nina Push' } })
   await expect(rows(page).first().locator('.subject')).toHaveText('Pushed while open')
   await expect(rows(page).first()).toHaveClass(/unread/)
+})
+
+test('the tab shows the unread Inbox count while another folder is open, and clears when the Inbox opens', async ({
+  page,
+  request,
+}) => {
+  const errors = watchErrors(page)
+  await login(page)
+  const unread = Number(await page.locator('[data-role=inbox] .count').textContent())
+  await expect(page).toHaveTitle('Haraka Webmail')
+  await page.locator('[data-role=archive] .folder-link').click()
+  await expect(page).toHaveTitle(`Inbox (${unread}) – Haraka Webmail`)
+  await expect.poll(() => iconHref(page)).toMatch(/^data:image\/png/)
+  const colours = await iconColours(page)
+  expect(colours.badge, 'the badge over the icon').toEqual([220, 38, 38])
+  expect(colours.site, 'the site icon under it').toEqual([37, 99, 235])
+  expect(colours.digits, 'the count on the badge').toBeGreaterThan(40)
+  // a message arriving while another folder is open
+  await expect.poll(async () => (await serverState(request)).pushStreams).toBeGreaterThan(0)
+  await request.post('/__test/deliver', { data: { subject: 'Pushed into the badge' } })
+  await expect(page).toHaveTitle(`Inbox (${unread + 1}) – Haraka Webmail`)
+  await page.locator('[data-role=inbox] .folder-link').click()
+  await expect(page).toHaveTitle('Haraka Webmail')
+  expect(await iconHref(page)).toBe('./favicon.svg')
+  // the messages are still unread: leaving the Inbox shows the badge again
+  await page.locator('[data-role=archive] .folder-link').click()
+  await expect(page).toHaveTitle(`Inbox (${unread + 1}) – Haraka Webmail`)
+  await expect.poll(() => iconHref(page)).toMatch(/^data:image\/png/)
+  expect(errors).toEqual([])
 })
 
 test('per-message actions: show and download the source, reply to that message; storage use shown', async ({

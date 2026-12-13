@@ -2002,6 +2002,8 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   rename, move, delete; per-message reply, forward, mark unread, show source (the first MiB, raw 8-bit bytes kept) and `.eml`
   download; Unsubscribe on a mailing list message (its `List-Unsubscribe` HTTPS page in a new tab, else a message to
   its mailto address; other schemes are not offered); quota meter.
+- Tab: while the Inbox has unread conversations and is not the folder on screen, the title is `Inbox (n) – <title>` and the
+  favicon carries the count on a red badge (`99+` above 99); opening the Inbox clears both. It follows the push, as the list does.
 - Compose: in the main pane; a split Send button (send later); autosaved drafts, attachments (picker and drop), identity switch with signature swap, rich text, address
   suggestions from mail and JMAP Contacts, send with an undo window (server-side HOLDFOR when the server offers
   `maxDelayedSend`, else in the client), send later, `$answered`/`$forwarded`, Sent move.
