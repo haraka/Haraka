@@ -14,7 +14,10 @@ async function serve(plugins: string[], files: Record<string, string> = {}) {
   fs.writeFileSync(path.join(cfg(), 'plugins'), `${plugins.join('\n')}\n`)
   for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cfg(), f), text)
   const log = recordSink()
-  const server: Server = await createServer({ config: { dir: cfg(), watch: false }, log: { sinks: [log], level: 'info' } })
+  const server: Server = await createServer({
+    config: { dir: cfg(), watch: false },
+    log: { sinks: [log], level: 'info' },
+  })
   const listeners = await server.listen()
   return { port: listeners[0]?.info.port ?? 0, server, log, stop: () => server.close() }
 }
