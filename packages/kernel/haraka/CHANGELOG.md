@@ -1,10 +1,13 @@
 # haraka
 
-## 4.0.0-alpha.9
+## 4.0.0-alpha.10
 
 ### Patch Changes
 
 - fea6d33: fix(outbound): long local parts reach v3 hooks
+- 582470e: feat(smtp): accept long local parts in MAIL, RCPT
+- 5d2a269: fix(core): local domains are own host names
+- 5d2a269: feat(core): hostTitle names a page after its host
 
 ## 4.0.0-alpha.8
 

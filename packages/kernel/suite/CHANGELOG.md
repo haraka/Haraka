@@ -1,11 +1,21 @@
 # haraka-suite
 
-## 4.0.0-alpha.9
+## 4.0.0-alpha.10
 
 ### Patch Changes
 
 - Updated dependencies [fea6d33]
-  - haraka@4.0.0-alpha.9
+- 490a189: fix(admin-ui): show which lists have held posts
+- dc80bbd: fix(bundle): quickstart pins no display name
+- 0a6dedb: fix(webmail): show the tab badge while hidden
+- d503c0d: fix(admin-ui): title follows the request's host
+- d503c0d: fix(webmail): title follows the request's host
+- 9ed6d1b: fix(auth): OAuth pages name the request's host
+- 9ed6d1b: fix(mcp): resource_name is the request's host
+- Updated dependencies [582470e]
+- Updated dependencies [5d2a269]
+- Updated dependencies [5d2a269]
+  - haraka@4.0.0-alpha.10
 
 ## 4.0.0-alpha.8
 
