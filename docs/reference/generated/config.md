@@ -909,7 +909,7 @@ Keys from [`adminConfigShape`](../../../packages/kernel/suite/src/admin-ui/confi
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] title` | `string` | `Haraka Admin` | The app title. |
+| `[main] title` | `string` | `Haraka Admin` | The app title on a Host that is not one of the server's names; on one of them the app is `<host> admin`. |
 | `[main] auth_url` | `string` | `/auth` | Where the sign-in endpoints live. |
 | `[main] api_url` | `string` | `/api/v1` | The admin API. |
 | `[main] webmail_url` | `string` | `/webmail/` | The webmail, linked from the header when it answers there; empty = no link. |
@@ -924,7 +924,7 @@ Keys from [`webmailConfigShape`](../../../packages/kernel/suite/src/webmail/conf
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] title` | `string` | `Haraka Webmail` | The app title. |
+| `[main] title` | `string` | `Haraka Webmail` | The app title on a Host that is not one of the server's names; on one of them the app is `<host> mail`. |
 | `[main] session_url` | `string` | `/.well-known/jmap` | The JMAP session resource (RFC 8620 §2.2). Another origin must also be listed in `[csp] connect`. |
 | `[main] auth_url` | `string` | `/auth` | Where the sign-in endpoints live (`POST <auth_url>/login`, `GET <auth_url>/session`, `POST <auth_url>/logout`). |
 | `[main] auth` | `cookie` \| `basic` | `cookie` | `cookie`: sign in through `auth_url`; `basic`: HTTP Basic straight to JMAP. |
