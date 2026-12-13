@@ -66,6 +66,14 @@ function bodyOf(post: HeldMessage): Pick<HeldView, 'from' | 'to' | 'date' | 'tex
   }
 }
 
+/** Leading and trailing line feeds. Index scans, no regex: the ReDoS gate rejects `/^\n+|\n+$/`. */
+function trimNewlines(text: string): string {
+  let start = 0
+  while (start < text.length && text.charCodeAt(start) === 10) start++
+  let end = text.length
+  while (end > start && text.charCodeAt(end - 1) === 10) end--
+  return text.slice(start, end)
+}
 function textOf(
   bytes: Uint8Array,
   index: MessageIndex,
@@ -81,7 +89,7 @@ function textOf(
     (part.type === 'text/html' ? htmlToText(decoded) : decoded).replace(/\r\n?/g, '\n'),
     MAX_PART_BYTES,
   )
-  return { text: cut.text.replace(/^\n+|\n+$/g, ''), truncated: kept.byteLength < encoded.byteLength || cut.truncated }
+  return { text: trimNewlines(cut.text), truncated: kept.byteLength < encoded.byteLength || cut.truncated }
 }
 
 /** The whole held post for the admin UI; a message that cannot be parsed reads as unavailable, the post can still be decided. */
