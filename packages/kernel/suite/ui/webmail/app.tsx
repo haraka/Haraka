@@ -16,6 +16,7 @@ import { SharingModel } from '../../src/webmail/state/sharing.ts'
 import { SmimeModel } from '../../src/webmail/state/smime.ts'
 import { PUSH_PING } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
+import { tabBadge } from './browser-tab.ts'
 import { indexedDbStorage } from './smime-db.ts'
 import { sealWithUnlock, UnlockHost } from './smime.tsx'
 import { CalendarAlerts } from './calendar-alerts.tsx'
@@ -25,6 +26,7 @@ import { ContactsScreen } from './contacts.tsx'
 import { HelpDialog, MoveDialog, ToastView } from './dialogs.tsx'
 import { type AppContext, Ctx, useStore } from './hooks.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
+import { byRole } from '../../src/webmail/state/mailboxes.ts'
 import { MessageList } from './list.tsx'
 import { type ReplyMode, replyTo, responseDraft } from './mail-menus.tsx'
 import { MenuHost } from './menu.tsx'
@@ -35,6 +37,7 @@ import { Settings } from './settings.tsx'
 import { ShareHost } from './sharing.tsx'
 import { Rail, sectionOf, TopBar } from './shell.tsx'
 import { Sidebar } from './sidebar.tsx'
+import { tabCount, viewingInbox } from './tab-badge.ts'
 import { composeMode, firstDayOfWeek, readingPane, setReadingPane, setSidebarHidden, sidebarHidden } from './theme.ts'
 
 const sanitise = createSanitiser(DOMPurify)
@@ -288,6 +291,17 @@ export function App({
   }, [route, status, model])
 
   const view = useStore(model.store, (s) => s.view)
+  // The tab shows the Inbox's unread conversations while the Inbox is not on screen; `#/` opens on the Inbox, so
+  // none until the first view is set.
+  const inboxUnread = useStore(model.store, (s) => byRole(s.mailboxes, 'inbox')?.unreadThreads ?? 0)
+  const inboxId = useStore(model.store, (s) => byRole(s.mailboxes, 'inbox')?.id ?? null)
+  const badge = status === 'ready' ? tabCount(inboxUnread, viewingInbox(route, view, inboxId)) : null
+  useEffect(() => {
+    tabBadge.count(badge)
+  }, [badge])
+  // Sign-out (unmount) clears it; as the cleanup of the effect above, it would restore the site icon before each new
+  // count: a flicker.
+  useEffect(() => () => tabBadge.count(null), [])
   // The model moves the open conversation by itself (j/k, after an archive); keep the address in step without a new
   // history entry, so a reload shows the same thread. This runs in the store change itself: an effect runs after
   // paint, and one that ran after a navigation (u) would write the old conversation back over it.

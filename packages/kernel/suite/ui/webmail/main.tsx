@@ -5,6 +5,7 @@ import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { App } from './app.tsx'
+import { tabBadge } from './browser-tab.ts'
 import { Login } from './login.tsx'
 import { onReturn } from './page-return.ts'
 import { applyTheme } from './theme.ts'
@@ -48,7 +49,7 @@ async function boot(): Promise<void> {
   try {
     const res = await fetch('./config.json', { credentials: 'same-origin', signal: ac.signal })
     const config = (await res.json()) as RuntimeConfig
-    document.title = config.title
+    tabBadge.site(config.title)
     const auth = new AuthClient(config.authUrl, { mode: config.auth, sessionUrl: config.sessionUrl })
     const session = await auth.session(ac.signal)
     stopRetrying()
