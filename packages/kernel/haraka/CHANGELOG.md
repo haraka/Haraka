@@ -1,5 +1,12 @@
 # haraka
 
+## 4.0.0-alpha.8
+
+### Patch Changes
+
+- 97ab747: fix(auth): answer 454 for a v3 plugin tempfail
+- 8e85edf: fix: qmail-queue and quarantine decline once
+
 ## 4.0.0-alpha.7
 
 ### Patch Changes

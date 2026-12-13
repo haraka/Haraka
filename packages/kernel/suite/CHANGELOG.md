@@ -1,5 +1,16 @@
 # haraka-suite
 
+## 4.0.0-alpha.8
+
+### Patch Changes
+
+- 276b7dc: feat(lists): read held posts in the admin UI
+- 8fa1072: feat(webmail): new-mail badge in the tab
+- b4c90c6: feat(admin-ui): to-do red dots in nav and webmail
+- Updated dependencies [97ab747]
+- Updated dependencies [8e85edf]
+  - haraka@4.0.0-alpha.8
+
 ## 4.0.0-alpha.7
 
 ### Patch Changes
