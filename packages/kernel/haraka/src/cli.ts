@@ -8,6 +8,7 @@ import { createConfigLoader, type ConfigLoader } from '@haraka/config/schema'
 import {
   type AnyPluginDefinition,
   createLogger,
+  HarakaError,
   type Logger,
   type Metrics,
   metricsServiceRef,
@@ -111,15 +112,24 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   const problems: string[] = []
   const loader: ConfigLoader = createConfigLoader({ kind: 'directory', dir, watch: false }, quietLog())
   const root = rootOf(dir)
-  const step = async (what: string, fn: () => Promise<unknown>) => {
+  const step = async (what: string | null, fn: () => Promise<unknown>) => {
     try {
       await fn()
     } catch (err) {
-      problems.push(`${what}: ${(err as Error).message}`)
+      const { message } = err as Error
+      problems.push(what === null ? message : `${what}: ${message}`)
     }
   }
-  await step('smtp.ini', async () => workerCount((await readSmtpConfig(loader)).main.nodes))
-  await step('smtp.ini listeners', () => readListeners(loader))
+  // each error of these names its file
+  await step(null, async () => {
+    try {
+      workerCount((await readSmtpConfig(loader)).main.nodes)
+    } catch (err) {
+      // readSmtpConfig loads connection.ini too; invalidValues below names its problems with their line
+      if (!(err as Error).message.startsWith('connection.ini:')) throw err
+    }
+  })
+  await step(null, () => readListeners(loader))
   let services: readonly string[] = []
   await step('services', async () => {
     services = await readServices(loader)
@@ -401,12 +411,18 @@ export function stopOnSignals(daemon: Daemon, exit: (code: number) => void = (co
   process.once('SIGINT', stop)
 }
 
+/** A config error names its file and key, so the operator gets its message alone; any other error is a bug, with its stack. */
+export function bootFailure(err: unknown): string {
+  const config = err instanceof HarakaError && err.code === 'CONFIG_INVALID'
+  return `[boot] ${config ? err.message : ((err as Error).stack ?? err)}\n`
+}
+
 /** Runs the CLI as its process: exits with a command's code, or keeps the daemon running until a signal. */
 export function runCli(extensions: readonly HarakaExtension[] = [], command = 'haraka'): void {
   main(process.argv.slice(2), { ...defaultIo, command }, extensions).then(
     (r) => (typeof r === 'number' ? process.exit(r) : stopOnSignals(r)),
     (err: unknown) => {
-      process.stderr.write(`[boot] ${(err as Error).stack ?? err}\n`)
+      process.stderr.write(bootFailure(err))
       process.exit(1)
     },
   )
