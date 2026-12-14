@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { configDir } from 'haraka/extension'
+import { configDir, unreadable } from 'haraka/extension'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger, type DomainName, type Logger, type PrincipalId, type TenantId, textSink } from 'haraka/core'
 import { type AuthConfig, authConfigSchema } from './config.ts'
@@ -64,6 +64,14 @@ interface OpenedDirectory {
   readonly db: SqlDb | null
 }
 
+const accessIfPresent = (file: string) => {
+  try {
+    fs.accessSync(file, fs.constants.R_OK)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+  }
+}
+
 /**
  * Opens the directory auth.ini names in `config` (SQLite WAL and Postgres are safe next to a running server), runs
  * `run` on it and closes it. An error is reported and leaves exit code 1.
@@ -73,17 +81,19 @@ async function withDirectory(
   io: AuthCliIo,
   run: (opened: OpenedDirectory) => Promise<number | void>,
 ): Promise<number> {
-  const dir = fs.existsSync(path.join(config, 'config')) ? path.join(config, 'config') : config
+  const dir = configDir(path.resolve(config))
   const log: Logger = createLogger({ sinks: [textSink((l) => io.err(`${l}\n`))], level: 'warn' }, { scope: 'admin' })
   const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
   let opened: Awaited<ReturnType<typeof openDirectory>> | undefined
   try {
+    // the loader's message for an unreadable file has no errno code
+    accessIfPresent(path.join(dir, 'auth.ini'))
     const cfg = (await loader.load('auth.ini', authConfigSchema)).current().value as AuthConfig
     const root = path.basename(path.resolve(dir)) === 'config' ? path.dirname(path.resolve(dir)) : dir
     opened = await openDirectory(cfg, root, log, {})
     return (await run({ cfg, log, dir, directory: opened.directory, db: opened.db })) ?? 0
   } catch (err) {
-    io.err(`${(err as Error).message}\n`)
+    io.err(`${unreadable(err) ?? (err as Error).message}\n`)
     return 1
   } finally {
     await opened?.close()

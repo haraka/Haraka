@@ -71,6 +71,31 @@ test('domains, users, passwords, aliases, app passwords, resolve', async () => {
   assert.equal((await cli('user list --tenant none')).out, '')
 })
 
+test('adding a user twice says it exists', async () => {
+  assert.equal((await cli('domain add example.org')).code, 0)
+  assert.equal((await cli('user add dana@example.org')).code, 0)
+  assert.deepEqual(await cli('user add dana@example.org'), {
+    code: 1,
+    out: '',
+    err: 'dana@example.org already exists\n',
+  })
+})
+
+test('an install the user may not read: one line naming config/auth.ini', {
+  skip: process.getuid?.() === 0 && 'root reads anywhere',
+}, async () => {
+  fs.chmodSync(root, 0o000)
+  try {
+    assert.deepEqual(await cli('user list'), {
+      code: 1,
+      out: '',
+      err: `cannot read ${path.join(root, 'config', 'auth.ini')}: permission denied (run as the service user, e.g. sudo -u haraka)\n`,
+    })
+  } finally {
+    fs.chmodSync(root, 0o755)
+  }
+})
+
 test('usage errors exit 2', async () => {
   for (const bad of [
     '',

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { isIPv6 } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -7,11 +7,19 @@ import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '#
 import type { AuthPolicy } from '#sasl'
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_IP } from './service.ts'
 
-/** The directory the server reads config from: `<root>/config`, or the root itself; library mode: `./config`. */
+/**
+ * The directory the server reads config from: `<root>/config`, or the root itself when it has none; library mode:
+ * `./config`. A root the user may not read hides its config/, so only ENOENT means there is none.
+ */
 export function configDirOf(root: string | null): string {
   if (root === null) return path.resolve('config')
   const sub = path.join(root, 'config')
-  return existsSync(sub) ? sub : root
+  try {
+    statSync(sub)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return root
+  }
+  return sub
 }
 
 /** `smtp.ini [main]` and the sections every listener shares (00 §3.2.6, v3 smtp.ini + connection.ini). */

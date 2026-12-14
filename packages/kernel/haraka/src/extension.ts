@@ -39,7 +39,7 @@ export interface HarakaExtension {
 }
 
 export { adminClient } from './admin-client.ts'
-export { type CliIo, configDir, main, runCli } from './cli.ts'
+export { type CliIo, configDir, main, runCli, unreadable } from './cli.ts'
 export { connectionSchema, httpSchema } from './config.ts'
 export { REFUSE, targetHook, VERDICT } from './hook-table.ts'
 export { firstProcess, supervisedWorker } from './supervisor.ts'
