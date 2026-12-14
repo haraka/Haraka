@@ -111,6 +111,11 @@ test('MX pointing elsewhere, and missing records, say why with the value to set'
     "Mail for example.com goes to 1 aspmx.l.google.com, not to this server. Set MX example.com 10 mail.example.com (only when moving the domain's mail here).",
   )
   assert.equal(get('mx').fix, '10 mail.example.com')
+  const nullMx = await doctor({ 'example.com': { MX: [{ priority: 0, exchange: '' }] } }, ['mx'])
+  assert.equal(
+    nullMx('mx').message,
+    "example.com publishes a null MX: it accepts no mail. Set MX example.com 10 mail.example.com (only when moving the domain's mail here).",
+  )
   assert.match(get('dmarc').message, /^No DMARC record: .* Set TXT _dmarc\.example\.com v=DMARC1; p=quarantine/)
   const a = (await doctor({ 'mail.example.com': { A: ['198.51.100.1'] } }, [`a:mail.example.com:${IP}`]))(
     `a:mail.example.com:${IP}`,

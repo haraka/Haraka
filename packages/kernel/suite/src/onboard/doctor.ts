@@ -424,6 +424,12 @@ function checkMx(r: DnsRecord, records: readonly { exchange: string; priority: n
   const found = records.map((m) => `${m.priority} ${lower(m.exchange)}`)
   const host = r.value.split(' ')[1] as string
   if (found.length === 0) return missing(r)
+  // RFC 7505: a single MX with the root as exchange
+  if (records.every((m) => lower(m.exchange) === ''))
+    return {
+      ...wrong(r, found),
+      message: `${r.name} publishes a null MX: it accepts no mail. ${set(r)} (only when moving the domain's mail here).`,
+    }
   if (!found.some((f) => f.endsWith(` ${host}`)))
     return {
       ...wrong(r, found, `Mail for ${r.name} goes to ${found.join(', ')}, not to this server`),
