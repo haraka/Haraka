@@ -37,17 +37,19 @@ sudo useradd --system --create-home --home-dir /srv/haraka haraka
 sudo -u haraka haraka-suite quickstart example.com --dir /srv/haraka --ip 203.0.113.10
 ```
 
-Every command that reads `/srv/haraka` runs as the `haraka` user. On RHEL-family systems with Node in `/usr/local`,
-sudo's `secure_path` hides `node`, `npm` and `haraka-suite`: install the dnf module (it puts `node` in `/usr/bin`), or
-write `sudo env "PATH=$PATH" npm …` and `sudo -u haraka env "PATH=$PATH" haraka-suite …`.
+Every command that reads `/srv/haraka` runs as the `haraka` user. On RHEL-family systems, sudo's `secure_path` leaves
+out `/usr/local/bin`, where npm installs `haraka-suite` whichever way Node came: write every
+`sudo -u haraka haraka-suite …` on this page as `sudo -u haraka env "PATH=$PATH" haraka-suite …`, and, with Node from
+nodejs.org, `sudo npm …` as `sudo env "PATH=$PATH" npm …`. The systemd unit below needs no change.
 
 Quickstart writes the install into `/srv/haraka` and prints:
 
 - the first operator, `admin@example.com`, and its password, shown once (`--password-file <path>` writes it to a
   file instead);
 - the URLs of the admin UI, the webmail, CalDAV/CardDAV and the Apple profile;
-- the DNS records to publish, and a check of each one on the zone's own name servers. Everything is missing until you
-  publish it; asking the name servers directly leaves no "no record" answer in the server's DNS cache.
+- the DNS records to publish, and a check of each one on the zone's own name servers: `missing` until you publish
+  it, `wrong` where the domain already has a different record. Asking the name servers directly leaves no
+  "no record" answer in the server's DNS cache.
 
 Pass `--ip` once per public address, IPv6 included: they go into the A/AAAA and SPF records. With an IPv6 address
 every listener binds `::`, which on Linux takes IPv4 too; without one, `0.0.0.0`. `--listen <address>` sets another.

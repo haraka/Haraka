@@ -967,7 +967,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       }
       state = 'listening'
       boot.notice(
-        `listening: ${running.map((r) => `${r.listener.info.name}=${r.listener.info.host}:${r.listener.info.port}`).join(' ')}${http ? ` http=${http.host}:${http.port}` : ''}${httpRedirect ? ` http-redirect=${httpRedirect.host}:${httpRedirect.port}` : ''}`,
+        `listening: ${running.map((r) => `${r.listener.info.name}=${endpoint(r.listener.info.host, r.listener.info.port)}`).join(' ')}${http ? ` http=${endpoint(http.host, http.port)}` : ''}${httpRedirect ? ` http-redirect=${endpoint(httpRedirect.host, httpRedirect.port)}` : ''}`,
       )
       return running.map((r) => r.listener)
     },
@@ -1059,6 +1059,9 @@ export const builtinPlugins = async (
 ]
 
 /** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
+/** `host:port`, an IPv6 host in brackets (`[::]:25`). */
+export const endpoint = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
+
 export const BUILTIN_SERVICES = ['smtp', 'outbound', 'suppression', 'otel'] as const
 type BuiltinService = (typeof BUILTIN_SERVICES)[number]
 
