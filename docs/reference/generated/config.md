@@ -112,7 +112,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 
 Also read without a schema (`haraka`): v3's `[main] listen`, `port`, `listen_host`, `smtps_port`, `inactivity_timeout` and `force_shutdown_timeout`, read for the keys above when they are unset (v3-to-v4.md, Config mapping).
 
-v3, not used by v4: `[main] user`, `[main] group`: start v4 as that user and group (systemd `User=`, `Group=`).
+Also read without a schema (`haraka`): v3's `[main] user` and `group`, which refuse the start: v4 does not drop privileges.
 
 v3, not used by v4: `[main] daemonize`, `[main] daemon_log_file`, `[main] daemon_pid_file`: v4 runs in the foreground under systemd or another supervisor, and logs to stdout.
 

@@ -111,6 +111,7 @@ function underV3(input: unknown, v3: Sections): Sections {
  * and `force_shutdown_timeout`, connection.ini and `config/plugin_timeout`.
  */
 export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> {
+  refuseV3User((await loader.raw('smtp.ini', 'ini')) as Sections | null | undefined)
   const conn = (await loader.load('connection.ini', connectionSchema)).current().value
   const pluginTimeout = await loader.raw('plugin_timeout', 'value')
   const withV3 = (input: unknown) => {
@@ -135,6 +136,17 @@ export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> 
     })
   }
   return (await loader.load('smtp.ini', preprocess(smtpSchema, withV3))).current().value
+}
+
+/** v3 switched to `[main] user` and `group` after binding; v4 never does, so a v3 start as root would stay root. */
+function refuseV3User(sections: Sections | null | undefined): void {
+  const main = sections?.main ?? {}
+  const keys = ['user', 'group'].filter((k) => Object.hasOwn(main, k))
+  if (keys.length === 0) return
+  throw new HarakaError(
+    'CONFIG_INVALID',
+    `smtp.ini [main] ${keys.join(', ')}: v4 does not drop privileges; remove ${keys.length > 1 ? 'them' : 'it'} and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)`,
+  )
 }
 
 /** v3's greeting after the host name (connection.js); null: v4's own. */
