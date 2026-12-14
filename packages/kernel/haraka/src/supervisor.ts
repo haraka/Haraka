@@ -92,6 +92,13 @@ export function workerExecArgv(execArgv: readonly string[], nodeOptions = proces
 export const firstProcess = (env: NodeJS.ProcessEnv = process.env): boolean =>
   env.HARAKA_WORKER === undefined || env.HARAKA_WORKER === '1'
 
+/**
+ * The title `ps` shows. On Linux it also names the main thread, which `ss -p` and `top` show: Node 24 names it
+ * MainThread. The kernel keeps 15 characters of a thread name.
+ */
+export const processTitle = (env: NodeJS.ProcessEnv = process.env): string =>
+  env.HARAKA_WORKER === undefined ? 'haraka' : `haraka worker ${env.HARAKA_WORKER}`
+
 /** True in a worker a supervisor started (smtp.ini nodes > 0): it shares the supervisor's store processes. */
 export const supervisedWorker = (env: NodeJS.ProcessEnv = process.env): boolean => env.HARAKA_WORKER !== undefined
 

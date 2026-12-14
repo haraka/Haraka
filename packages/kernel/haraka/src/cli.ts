@@ -27,7 +27,7 @@ import { install } from './install.ts'
 import { usageFor } from './usage.ts'
 import type { Server } from './server.ts'
 import { clusterShaping } from './shaping-backend.ts'
-import { supervise, supervisedWorker, WORKER_READY } from './supervisor.ts'
+import { processTitle, supervise, supervisedWorker, WORKER_READY } from './supervisor.ts'
 import { shapingCommand } from './shaping-import.ts'
 import * as v3 from './v3-cli.ts'
 
@@ -201,6 +201,7 @@ export async function runDaemon(
   extensions: readonly HarakaExtension[] = [],
   getuid: () => number | undefined = () => process.getuid?.(),
 ): Promise<Daemon> {
+  process.title = processTitle()
   const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
   const main = (await readSmtpConfig(loader)).main
   if (!supervisedWorker() && getuid() === 0)
