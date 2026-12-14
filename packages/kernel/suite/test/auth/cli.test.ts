@@ -33,11 +33,8 @@ test('domains, users, passwords, aliases, app passwords, resolve', async () => {
     'user add alice@example.com --password-stdin --operator --display-name Alice',
     'pencil-pencil\n',
   )
-  assert.equal(added.code, 0, added.err)
-  assert.deepEqual(JSON.parse(added.out).roles, ['operator'])
-  assert.deepEqual(JSON.parse((await cli('user add bob --email bob@example.com --tenant-admin')).out).roles, [
-    'tenant-admin',
-  ])
+  assert.deepEqual(added, { code: 0, out: 'added alice@example.com\n', err: '' })
+  assert.equal((await cli('user add bob --email bob@example.com --tenant-admin')).out, 'added bob\n')
   const promoted = await cli('user role bob --add operator')
   assert.equal(promoted.code, 0, promoted.err)
   assert.deepEqual(JSON.parse(promoted.out).roles, ['operator', 'tenant-admin'])

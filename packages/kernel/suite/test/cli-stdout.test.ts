@@ -72,12 +72,14 @@ describe('CLI output for machines is JSON on stdout and nothing else', () => {
   before(async () => {
     const r = await run(['auth', '-c', root, 'domain', 'add', 'example.test'])
     assert.equal(r.code, 0, r.err)
+    // a success line for people, and nothing the libraries log
+    const added = await run(['auth', '-c', root, 'user', 'add', 'bob@example.test'])
+    assert.equal(added.out, 'added bob@example.test\n', added.err)
   })
 
   for (const [name, args] of [
     ['--qstat', () => ['--qstat', '-c', root]],
     ['explain', () => ['explain', txn, '-c', root]],
-    ['auth user add', () => ['auth', '-c', root, 'user', 'add', 'bob@example.test']],
     ['auth resolve', () => ['auth', '-c', root, 'resolve', 'bob@example.test']],
     ['-t --json', () => ['-t', 'relay_me', '-c', root, '--json']],
   ] as const) {
