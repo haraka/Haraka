@@ -1,39 +1,42 @@
 // Implementation of XCLIENT protocol
 // See http://www.postfix.org/XCLIENT_README.html
 
-const net = require('node:net')
+import net from 'node:net'
 
-const utils = require('haraka-utils')
-const DSN = require('haraka-dsn')
-let allowed_hosts = {}
+import * as utils from '@haraka/utils'
+import DSN from '@haraka/dsn'
 
-exports.register = function () {
+import connection_lib from '../connection.js'
+
+const { is_hostname_or_ip } = connection_lib
+
+const printable = (str) => `"${utils.sanitize(str, { replacement: '?' })}"`
+
+let allowed_hosts = new Set()
+
+export function register() {
     this.load_xclient_hosts()
 }
 
-exports.load_xclient_hosts = function () {
+export function load_xclient_hosts() {
     const cfg = this.config.get('xclient.hosts', 'list', () => {
         this.load_xclient_hosts()
     })
-    const ah = {}
-    for (const i in cfg) {
-        ah[cfg[i]] = true
-    }
-    allowed_hosts = ah
+    allowed_hosts = new Set(cfg)
 }
 
 function xclient_allowed(ip) {
-    return !!(ip === '127.0.0.1' || ip === '::1' || allowed_hosts[ip])
+    return ip === '127.0.0.1' || ip === '::1' || allowed_hosts.has(ip)
 }
 
-exports.hook_capabilities = (next, connection) => {
+export const hook_capabilities = (next, connection) => {
     if (xclient_allowed(connection.remote.ip)) {
         connection.capabilities.push('XCLIENT NAME ADDR PROTO HELO LOGIN')
     }
     next()
 }
 
-exports.hook_unrecognized_command = function (next, connection, params) {
+export function hook_unrecognized_command(next, connection, params) {
     if (params[0] !== 'XCLIENT') return next()
 
     // XCLIENT is not allowed after transaction start
@@ -52,7 +55,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
     for (const arg of args) {
         const match = /^([^=]+)=([^ ]+)/.exec(arg)
         if (match) {
-            connection.logdebug(this, `found key=${match[1]} value=${match[2]}`)
+            connection.logdebug(this, `found key=${printable(match[1])} value=${printable(match[2])}`)
             switch (match[1]) {
                 case 'destaddr':
                 case 'addr': {
@@ -77,22 +80,27 @@ exports.hook_unrecognized_command = function (next, connection, params) {
                         xclient[match[1]] = match[2]
                     }
                     break
+                // the remaining fields describe the *client*, not the relay sending XCLIENT
                 case 'name':
-                case 'port':
                 case 'helo':
+                    if (is_hostname_or_ip(match[2])) {
+                        xclient[match[1]] = match[2]
+                    } else if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
+                        connection.logwarn(this, `ignoring invalid ${match[1]}: ${printable(match[2])}`)
+                    }
+                    break
+                case 'port':
                 case 'login':
                 case 'destport':
                     if (!/\[(UNAVAILABLE|TEMPUNAVAIL)\]/i.test(match[2])) {
-                        // These describe the *client*, not the relay sending
-                        // XCLIENT, and bypass the checks in cmd_helo / rdns.
                         xclient[match[1]] = utils.sanitize(match[2])
                     }
                     break
                 default:
-                    connection.logwarn(this, `unknown argument: ${arg}`)
+                    connection.logwarn(this, `unknown argument: ${printable(arg)}`)
             }
         } else {
-            connection.logwarn(this, `unknown argument: ${arg}`)
+            connection.logwarn(this, `unknown argument: ${printable(arg)}`)
         }
     }
 

@@ -1,0 +1,4 @@
+# domains to accept mail for, one per line
+# a ^…$ entry is a case-insensitive regex
+haraka.local
+# ^.*\.haraka\.local$

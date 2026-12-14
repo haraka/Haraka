@@ -1,11 +1,11 @@
 // discard
 
-exports.register = function () {
+export function register() {
     this.register_hook('queue', 'discard')
     this.register_hook('queue_outbound', 'discard')
 }
 
-exports.discard = (next, connection) => {
+export const discard = (next, connection) => {
     const txn = connection.transaction
 
     const q_wants = txn.notes.get('queue.wants')

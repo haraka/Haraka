@@ -56,6 +56,7 @@ const passwdPlugin = `exports.register = function () {
 }
 
 exports.get_plain_passwd = function (user, connection, cb) {
+  if (user === 'down') return cb(null, { code: 454, message: '4.7.0 Temporary authentication failure' })
   cb(Object.hasOwn(this.users, user) ? this.users[user] : null)
 }
 `
@@ -261,6 +262,14 @@ describe('a v3 auth plugin from npm (inherits auth/auth_base)', () => {
         assert.equal(await m.send(b64(`bob ${digest}`)), reply)
         m.close()
       }
+      // since haraka/Haraka#3745 auth_base passes get_plain_passwd's 4xx on to CRAM-MD5; PLAIN still compares
+      const d = await secured(port)
+      await d.send('EHLO client.test')
+      const challenge = Buffer.from((await d.send('AUTH CRAM-MD5')).slice(4), 'base64')
+      const digest = createHmac('md5', 'pw').update(challenge).digest('hex')
+      assert.equal(await d.send(b64(`down ${digest}`)), '454 4.7.0 Temporary authentication failure')
+      assert.equal(await d.send(`AUTH PLAIN ${b64('\0down\0pw')}`), '535 5.7.8 Authentication failed')
+      d.close()
     } finally {
       await server.close()
     }

@@ -1,17 +1,17 @@
 // Bridge to an SMTP server
 // Overrides the MX and sets the same AUTH user and password
 
-exports.register = function () {
+export function register() {
     this.load_flat_ini()
 }
 
-exports.load_flat_ini = function () {
+export function load_flat_ini() {
     this.cfg = this.config.get('smtp_bridge.ini', () => {
         this.load_flat_ini()
     })
 }
 
-exports.hook_data_post = (next, connection) => {
+export const hook_data_post = (next, connection) => {
     const txn = connection?.transaction
     if (!txn) return next()
 
@@ -21,25 +21,8 @@ exports.hook_data_post = (next, connection) => {
     return next()
 }
 
-exports.hook_get_mx = function (next, hmail) {
-    let priority = 10
-    if (this.cfg.main.priority) {
-        priority = this.cfg.main.priority
-    }
-    let authType = null
-    if (this.cfg.main.auth_type) {
-        authType = this.cfg.main.auth_type
-    }
-    let port = null
-    if (this.cfg.main.port) {
-        port = this.cfg.main.port
-    }
-    return next(OK, {
-        priority,
-        exchange: this.cfg.main.host,
-        port,
-        auth_type: authType,
-        auth_user: hmail.todo.notes.auth_user,
-        auth_pass: hmail.todo.notes.auth_passwd,
-    })
+export function hook_route(next, hmail) {
+    const { host, port, auth_type } = this.cfg.main
+    const { auth_user, auth_passwd } = hmail.todo.notes
+    next(OK, { relay: { host, port, auth_type, auth_user, auth_pass: auth_passwd } })
 }

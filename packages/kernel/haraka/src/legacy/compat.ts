@@ -222,22 +222,6 @@ export class Connection extends LegacyConnection {
     this.#host.disconnect()
   }
 
-  /**
-   * RFC 8601 results for the Authentication-Results field (connection.js auth_results): `message` is stored on the
-   * transaction (or the session before MAIL); the return is the assembled field value, empty when there are none.
-   */
-  override auth_results(message?: string): string {
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: results text reaches a header (v3 GHSA fix)
-    const clean = (v: string) => v.replace(/[\r\n\x00-\x1f\x7f]+/g, ' ')
-    const holder = (this.transaction ?? this) as { notes: Record<string, string[] | undefined> }
-    holder.notes.authentication_results ??= []
-    if (message) holder.notes.authentication_results.push(clean(message))
-    const session = (this.notes as Record<string, string[] | undefined>).authentication_results ?? []
-    const txn = this.transaction === null ? [] : (holder.notes.authentication_results as string[])
-    const all = [...session, ...txn]
-    return all.length === 0 ? '' : [clean(this.local.host), ...all].join(';\r\n\t')
-  }
-
   override init_transaction(done?: () => void): Promise<void> {
     if (done) done()
     return Promise.resolve()

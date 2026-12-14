@@ -17,7 +17,7 @@ let hooks_to_delay = [
     'quit',
 ]
 
-exports.register = function () {
+export function register() {
     // Register tarpit function last
 
     const cfg = this.config.get('tarpit.ini')
@@ -33,7 +33,7 @@ exports.register = function () {
 // notes may hold strings, which + would concatenate
 const seconds = (note) => (Number(note) > 0 ? Number(note) : 0)
 
-exports.tarpit = function (next, connection) {
+export function tarpit(next, connection) {
     const delay = seconds(connection.notes.tarpit) + seconds(connection.transaction?.notes?.tarpit)
 
     if (!delay) return next()

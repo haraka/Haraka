@@ -4,10 +4,10 @@
 
 // Note: You can disable setting `connection.notes.auth_passwd` by `plugin.blankout_password = true`
 
-const crypto = require('node:crypto')
+import crypto from 'node:crypto'
 
-const tlds = require('haraka-tld')
-const utils = require('haraka-utils')
+import * as tlds from '@haraka/tld'
+import * as utils from '@haraka/utils'
 
 const AUTH_COMMAND = 'AUTH'
 const AUTH_METHOD_CRAM_MD5 = 'CRAM-MD5'
@@ -16,7 +16,7 @@ const AUTH_METHOD_LOGIN = 'LOGIN'
 const LOGIN_STRING1 = 'VXNlcm5hbWU6' //Username: base64 coded
 const LOGIN_STRING2 = 'UGFzc3dvcmQ6' //Password: base64 coded
 
-exports.hook_capabilities = (next, connection) => {
+export const hook_capabilities = (next, connection) => {
     // Don't offer AUTH capabilities unless session is encrypted
     if (!connection.tls.enabled) return next()
 
@@ -27,13 +27,18 @@ exports.hook_capabilities = (next, connection) => {
 }
 
 // Override this at a minimum. Run cb(passwd) to provide a password.
-exports.get_plain_passwd = (user, connection, cb) => cb()
+export const get_plain_passwd = (user, connection, cb) => cb()
 
-exports.hook_unrecognized_command = function (next, connection, params) {
-    if (params[0].toUpperCase() === AUTH_COMMAND && params[1]) {
+export function hook_unrecognized_command(next, connection, params) {
+    const is_auth = params[0].toUpperCase() === AUTH_COMMAND
+    if (is_auth && params[1]) {
         return this.select_auth_method(next, connection, params.slice(1).join(' '))
     }
-    if (!connection.notes.authenticating) return next()
+    if (!connection.notes.authenticating) {
+        // a bare AUTH still gets RFC 4954's 503 after AUTH or mid-transaction
+        if (is_auth) return this.select_auth_method(next, connection, '')
+        return next()
+    }
 
     const am = connection.notes.auth_method
     if (am === AUTH_METHOD_CRAM_MD5 && connection.notes.auth_ticket) {
@@ -48,7 +53,7 @@ exports.hook_unrecognized_command = function (next, connection, params) {
     next()
 }
 
-exports.check_plain_passwd = function (connection, user, passwd, cb) {
+export function check_plain_passwd(connection, user, passwd, cb) {
     function callback(plain_pw) {
         cb(plain_pw === null ? false : plain_pw === passwd)
     }
@@ -61,9 +66,9 @@ exports.check_plain_passwd = function (connection, user, passwd, cb) {
     }
 }
 
-exports.check_cram_md5_passwd = function (connection, user, passwd, cb) {
-    function callback(plain_pw) {
-        if (plain_pw == null) return cb(false)
+export function check_cram_md5_passwd(connection, user, passwd, cb) {
+    function callback(plain_pw, opts) {
+        if (plain_pw == null) return cb(false, Number.isInteger(opts?.code) ? opts : undefined)
 
         const hmac = crypto.createHmac('md5', plain_pw.toString())
         hmac.update(connection.notes.auth_ticket)
@@ -81,10 +86,14 @@ exports.check_cram_md5_passwd = function (connection, user, passwd, cb) {
     }
 }
 
-exports.check_user = function (next, connection, credentials, method) {
+export function check_user(next, connection, credentials, method) {
     const plugin = this
     connection.notes.authenticating = false
-    if (!(credentials[0] && credentials[1])) {
+    const [user, passwd] = credentials
+    // Extra fields mean extra NULs in a PLAIN response (RFC 4616 allows exactly
+    // authzid, authcid, passwd). RFC 4616 permits CR/LF in credentials; reject
+    // them anyway because plugins relay credentials to line-based backends.
+    if (credentials.length !== 2 || !(user && passwd) || /[\r\n\0]/.test(`${user}${passwd}`)) {
         connection.respond(504, 'Invalid AUTH string', () => {
             connection.reset_transaction(() => next(OK))
         })
@@ -128,6 +137,16 @@ exports.check_user = function (next, connection, credentials, method) {
             return
         }
 
+        // a 4xx means the backend could not check the password: not a failed guess
+        if (status_code >= 400 && status_code < 500) {
+            connection.results.add({ name: 'auth' }, { err: `${plugin.name}/${method}: ${status_message}` })
+            connection.auth_results(`auth=temperror (${method.toLowerCase()})`)
+            connection.respond(status_code, status_message, () => {
+                connection.reset_transaction(() => next(OK))
+            })
+            return
+        }
+
         if (!connection.notes.auth_fails) connection.notes.auth_fails = 0
 
         connection.notes.auth_fails++
@@ -153,10 +172,23 @@ exports.check_user = function (next, connection, credentials, method) {
     }
 }
 
-exports.select_auth_method = function (next, connection, method) {
+export function select_auth_method(next, connection, method) {
     const split = method.split(/\s+/)
     method = split.shift().toUpperCase()
+    // RFC 3207 §4.2 discards all pre-TLS state, so AUTH must happen inside TLS
+    if (!connection.tls.enabled) {
+        return connection.respond(530, '5.7.0 Must issue a STARTTLS command first', () => next(OK))
+    }
     if (!connection.notes.allowed_auth_methods) return next()
+
+    // RFC 4954 §4: 503 whatever the mechanism, so check before the method
+    if (connection.notes.auth_user) {
+        return connection.respond(503, '5.5.1 Already authenticated', () => next(OK))
+    }
+    if (connection.transaction) {
+        return connection.respond(503, '5.5.1 AUTH not permitted during a mail transaction', () => next(OK))
+    }
+
     if (!connection.notes.allowed_auth_methods.includes(method)) return next()
 
     if (connection.notes.authenticating) return next(DENYDISCONNECT, 'bad protocol')
@@ -169,7 +201,7 @@ exports.select_auth_method = function (next, connection, method) {
     if (method === AUTH_METHOD_CRAM_MD5) return this.auth_cram_md5(next, connection)
 }
 
-exports.auth_plain = function (next, connection, params) {
+export function auth_plain(next, connection, params) {
     // one parameter given on line, either:
     //    AUTH PLAIN <param> or
     //    AUTH PLAIN\n
@@ -192,7 +224,7 @@ exports.auth_plain = function (next, connection, params) {
     })
 }
 
-exports.auth_login = function (next, connection, params) {
+export function auth_login(next, connection, params) {
     if (
         (!connection.notes.auth_login_asked_login && params[0]) ||
         (connection.notes.auth_login_asked_login && !connection.notes.auth_login_userlogin)
@@ -223,13 +255,13 @@ exports.auth_login = function (next, connection, params) {
     })
 }
 
-exports.auth_cram_md5 = function (next, connection, params) {
+export function auth_cram_md5(next, connection, params) {
     if (params) {
         const credentials = utils.unbase64(params[0]).split(' ')
         return this.check_user(next, connection, credentials, AUTH_METHOD_CRAM_MD5)
     }
 
-    const ticket = `<${this.hexi(Math.floor(Math.random() * 1000000))}.${this.hexi(Date.now())}@${connection.local.host}>`
+    const ticket = `<${crypto.randomBytes(16).toString('hex')}.${this.hexi(Date.now())}@${connection.local.host}>`
 
     connection.loginfo(this, `ticket: ${ticket}`)
     connection.respond(334, utils.base64(ticket), () => {
@@ -238,9 +270,16 @@ exports.auth_cram_md5 = function (next, connection, params) {
     })
 }
 
-exports.hexi = (number) => String(Math.abs(parseInt(number)).toString(16))
+export const hexi = (number) => String(Math.abs(parseInt(number)).toString(16))
 
-exports.constrain_sender = function (next, connection, params) {
+// a seam, so tests can hold or fail the TLD list load
+export const tlds_ready = () => tlds.ready
+
+// a failed load would otherwise be an unhandled rejection that stops Haraka;
+// constrain_sender answers DENYSOFT for it instead
+tlds.ready.catch(() => {})
+
+export function constrain_sender(next, connection, params) {
     // Inheriting plugins declare this in different sections: flat_file uses
     // `+core.constrain_sender`, auth_vpopmaild uses `+main.constrain_sender`.
     // Only the declared section is populated, so consult both.
@@ -253,12 +292,29 @@ exports.constrain_sender = function (next, connection, params) {
     const ad = /@/.test(au) ? au.split('@').pop() : null
     const ed = params[0].host
 
-    if (!ad || !ed) return next()
+    if (!ed) return next()
 
-    const auth_od = tlds.get_organizational_domain(ad)
-    const envelope_od = tlds.get_organizational_domain(ed)
+    // the TLD lists load asynchronously; before then every domain reduces to null
+    this.tlds_ready().then(
+        () => {
+            // a domain without a public suffix (corp.local) has no organizational
+            // domain, and null === null would match any two such domains
+            const envelope_od = tlds.get_organizational_domain(ed) ?? ed.toLowerCase()
 
-    if (auth_od === envelope_od) return next()
+            if (!ad) {
+                const domains = this.haraka_require('domains.mjs')
+                if (domains.kind(ed) === 'local' || domains.kind(envelope_od) === 'local') return next()
+                return next(DENY, `Envelope domain '${envelope_od}' isn't a local domain`)
+            }
 
-    next(DENY, `Envelope domain '${envelope_od}' doesn't match AUTH domain '${auth_od}'`)
+            const auth_od = tlds.get_organizational_domain(ad) ?? ad.toLowerCase()
+            if (auth_od === envelope_od) return next()
+
+            next(DENY, `Envelope domain '${envelope_od}' doesn't match AUTH domain '${auth_od}'`)
+        },
+        (err) => {
+            connection.logerror(this, `TLD lists failed to load: ${err.message}`)
+            next(DENYSOFT, 'Unable to verify the envelope domain')
+        },
+    )
 }

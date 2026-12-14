@@ -7,10 +7,11 @@ import vm from 'node:vm'
 import * as constants from '@haraka/constants'
 
 import { detectShape, type AddressShape } from './address.ts'
-import { projectConfig } from './connection.ts'
+import { projectConfig, projectRoot } from './connection.ts'
+import { resolveV3CoreImports } from './core-imports.ts'
 import { logger, pluginConsole } from './logger.ts'
 import * as domains from './domains.ts'
-import * as outbound from './outbound.ts'
+import outbound from './outbound.ts'
 import { HookRunner, v3Priority } from './runner.ts'
 import { v3Module } from './v3-modules.ts'
 
@@ -75,12 +76,6 @@ const isFile = (p: string) => {
     return false
   }
 }
-
-/**
- * The install root: the project under test (haraka-test-fixtures derives it from its own install path; a symlinked v4
- * kit cannot), else `HARAKA`, which `haraka -c` sets as v3's bin/haraka did, else the working directory.
- */
-const projectRoot = () => process.env.HARAKA_TEST_ROOT ?? process.env.HARAKA ?? process.cwd()
 
 /**
  * plugins.js get_timeout: `<name>.timeout`, else `plugin_timeout`, else 30 seconds. A server passes its own default
@@ -296,6 +291,7 @@ export class Plugin {
    * module loads, so an ES module can read them at its top level. require(esm) loads an ES module synchronously.
    */
   _load_module(file: string) {
+    resolveV3CoreImports()
     constants.import(globalThis)
     ;(globalThis as Record<string, unknown>).server = registry.server
     const mod = createRequire(file)(file)
