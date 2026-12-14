@@ -131,6 +131,13 @@ test('a dev install with offset ports, then the doctor over the given DNS', asyn
   } finally {
     db.close()
   }
+  assert.match(again.o.out, /Run it as a service/)
+  const container = io()
+  assert.equal(
+    await runQuickstartCli(['example.test', '--dir', dir, '--no-doctor', '--no-start-hint', '--force'], container.io),
+    0,
+  )
+  assert.doesNotMatch(container.o.out, /Run it|haraka-suite -c/)
 })
 
 test('helpers', () => {

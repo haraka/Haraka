@@ -34,7 +34,8 @@ LABEL org.opencontainers.image.source=https://github.com/haraka/Haraka \
   org.opencontainers.image.title=haraka \
   org.opencontainers.image.description="Haraka v4 mail server suite: SMTP, IMAP, POP3, JMAP, webmail and admin" \
   org.opencontainers.image.licenses=MIT
-ENV NODE_ENV=production
+# `docker exec haraka haraka-suite …` runs the CLI
+ENV NODE_ENV=production PATH=/app/node_modules/.bin:$PATH
 WORKDIR /app
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules

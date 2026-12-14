@@ -8,7 +8,7 @@ Docker image `gilleslamiral/imapsync`).
 ## Prerequisites
 
 - Haraka v4 installed and reachable on IMAPS (993) and ManageSieve (4190), with the domains added
-  ([README](README.md#domains-and-users)). Keep MX on the old server for now.
+  ([Domains and users](README.md#domains-and-users)). Keep MX on the old server for now.
 - imapsync on a machine that reaches both servers: a package (`brew install imapsync`, `apt install imapsync`) or
   `docker run --rm gilleslamiral/imapsync imapsync …`.
 - For each user, a login to the old server: the user's password, an app password, or an admin login the old server
@@ -22,17 +22,17 @@ Haraka stores scrypt hashes only. It cannot import password hashes from another 
 new password. Create the accounts without one, migrate, and set or hand out passwords at cutover. Users whose
 passwords live in LDAP keep them with `auth.ini [directory] backend = ldap`.
 
-With a global `npm i -g haraka-suite`, run `haraka-suite auth` instead of `npx haraka auth`.
+The commands run as the server's user (`haraka` in [A mail server in 15 minutes](start/mail-server.md#install)).
 
 ```sh
-npx haraka auth -c /srv/haraka domain add example.com      # once per domain
+sudo -u haraka haraka-suite auth -c /srv/haraka domain add example.com      # once per domain
 while read -r login; do
-  npx haraka auth -c /srv/haraka user add "$login"
+  sudo -u haraka haraka-suite auth -c /srv/haraka user add "$login"
 done < logins.txt
 ```
 
-A domain added here comes with `postmaster@` and `abuse@`, aliases of the first operator; `npx haraka roles ensure
--c /srv/haraka` adds them to domains that have none.
+A domain added here comes with `postmaster@` and `abuse@`, aliases of the first operator; `sudo -u haraka haraka-suite
+roles ensure -c /srv/haraka` adds them to domains that have none.
 
 `user add … --password-stdin` sets a password from standard input; `user passwd <login> --password-stdin` sets one
 later. The admin API takes the same: `POST /api/v1/directory/principals` with `{"name": "...", "emails": [...],
@@ -105,7 +105,8 @@ login, and after a few the ban service blocks the imapsync host (Admin → Bans 
 ## Contacts and calendars
 
 With an app password (`http` scope) for the user on each side. An operator can create one for the user:
-`npx haraka auth -c /srv/haraka app-password alice@example.com --label migration --scope http`; delete it afterwards.
+`sudo -u haraka haraka-suite auth -c /srv/haraka app-password alice@example.com --label migration --scope http`; delete
+it afterwards.
 
 - **Files**: export `.vcf` and `.ics` from the old server or client, and import them in a client connected to the new
   account (Apple Contacts and Calendar, Thunderbird). CardDAV and CalDAV take one entry per upload:
@@ -173,4 +174,4 @@ with the reason; fix them and upload again.
   training and allow/block lists.
 - Shared folders and their access rights (ACLs): copy shared mailboxes as their own accounts and share them again.
 - Message UIDs: clients download the mail again after the switch.
-- Delegations, distribution lists and aliases: recreate them (`npx haraka auth … alias add`, admin UI groups).
+- Delegations, distribution lists and aliases: recreate them (`haraka-suite auth … alias add`, admin UI groups).

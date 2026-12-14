@@ -11,13 +11,35 @@ webmail, and phones and desktops set up from an email address.
 - A domain whose DNS you can edit. The examples use `example.com`, the host `mail.example.com` and the address
   `203.0.113.10`.
 
+Distribution packages of Node are too old (12 to 18). On RHEL, AlmaLinux or Rocky Linux 9, install the module:
+
+```sh
+sudo dnf module install nodejs:24
+```
+
+Elsewhere, install the newest Node 24 from nodejs.org into `/usr/local` and check its SHA-256 sum (on arm64, write
+`linux-arm64` for `linux-x64`):
+
+```sh
+cd /tmp
+V=$(curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | awk '/linux-x64.tar.xz/{print $2}')
+curl -fsSLO https://nodejs.org/dist/latest-v24.x/$V
+curl -fsSL https://nodejs.org/dist/latest-v24.x/SHASUMS256.txt | grep " $V\$" | sha256sum -c -
+sudo tar -xJf $V -C /usr/local --strip-components=1 --no-same-owner --exclude='*.md' --exclude=LICENSE
+node -v
+```
+
 ## Install
 
 ```sh
-npm i -g haraka-suite
+sudo npm i -g haraka-suite
 sudo useradd --system --create-home --home-dir /srv/haraka haraka
 sudo -u haraka haraka-suite quickstart example.com --dir /srv/haraka --ip 203.0.113.10
 ```
+
+Every command that reads `/srv/haraka` runs as the `haraka` user. On RHEL-family systems with Node in `/usr/local`,
+sudo's `secure_path` hides `node`, `npm` and `haraka-suite`: install the dnf module (it puts `node` in `/usr/bin`), or
+write `sudo env "PATH=$PATH" npm …` and `sudo -u haraka env "PATH=$PATH" haraka-suite …`.
 
 Quickstart writes the install into `/srv/haraka` and prints:
 
@@ -27,8 +49,9 @@ Quickstart writes the install into `/srv/haraka` and prints:
 - the DNS records to publish, and a check of each one on the zone's own name servers. Everything is missing until you
   publish it; asking the name servers directly leaves no "no record" answer in the server's DNS cache.
 
-Pass `--ip` once per public address, IPv6 included: they go into the A/AAAA and SPF records. `--host` changes the host
-name (default `mail.<domain>`). `haraka-suite quickstart --help` lists the rest.
+Pass `--ip` once per public address, IPv6 included: they go into the A/AAAA and SPF records. With an IPv6 address
+every listener binds `::`, which on Linux takes IPv4 too; without one, `0.0.0.0`. `--listen <address>` sets another.
+`--host` changes the host name (default `mail.<domain>`). `haraka-suite quickstart --help` lists the rest.
 
 ## Run it as a service
 
@@ -43,6 +66,7 @@ Wants=network-online.target
 [Service]
 User=haraka
 ExecStart=/usr/bin/env haraka-suite -c /srv/haraka
+SyslogIdentifier=haraka
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
@@ -57,8 +81,8 @@ journalctl -u haraka -f
 ```
 
 `CAP_NET_BIND_SERVICE` lets the `haraka` user bind ports below 1024. The log ends with a `listening:` line naming every
-port. `haraka-suite config check -c /srv/haraka` validates the config files without starting the server; a value or key the
-schema does not allow is an error with its file and line.
+port. `sudo -u haraka haraka-suite config check -c /srv/haraka` validates the config files without starting the
+server; a value or key the schema does not allow is an error with its file and line.
 
 ## DNS
 
@@ -82,15 +106,14 @@ Once the A record and the `mta-sts`, `autoconfig` and `autodiscover` names resol
 ```ini
 [acme]
 enabled=true
-email=postmaster@example.com
-listen=0.0.0.0:80
 ```
 
 ```sh
 sudo systemctl restart haraka
 ```
 
-Quickstart already wrote `email` and `listen`: the HTTP-01 challenge is answered on port 80. At start the server
+Quickstart already wrote `email=postmaster@example.com` and `listen` on port 80, where the HTTP-01 challenge is
+answered. At start the server
 orders one certificate for the mail host and the client names of every domain it hosts, serves it on every TLS port
 and renews it 30 days before it expires. **Certificates** in the admin UI shows it. For your own
 certificate instead, leave ACME off and replace `config/tls_key.pem` and `config/tls_cert.pem`.
@@ -100,7 +123,7 @@ certificate instead, leave ACME off and replace `config/tls_key.pem` and `config
 1. Open `https://mail.example.com/admin/`, sign in as `admin@example.com`, and change the password under **My
    account**.
 2. Add the people: **Accounts** → add, with a password and a quota. From the shell:
-   `echo 'their-password' | haraka-suite auth -c /srv/haraka user add alice@example.com --password-stdin`.
+   `echo 'their-password' | sudo -u haraka haraka-suite auth -c /srv/haraka user add alice@example.com --password-stdin`.
 3. Open `https://mail.example.com/webmail/` and sign in as one of them. Send a message to an address at a large mail
    provider and look at its headers there: `dkim=pass`, `spf=pass` and `dmarc=pass` mean the DNS is right.
 
@@ -120,5 +143,5 @@ contacts and Android: [Mail clients](../README.md#mail-clients) and
 ## Next
 
 - [Backups](../README.md#backups): what to copy, and in what order.
-- Moving mailboxes from another server: [migrating.md](../migrating.md).
-- Filters, vacation replies and the rest of the user guide: [README.md](../README.md).
+- [Moving from Dovecot and Postfix](../migrating.md): mailboxes, contacts, calendars and filters.
+- [Filters and scanners](../README.md#filters): Sieve filters and vacation replies.

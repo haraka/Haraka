@@ -6,7 +6,7 @@ import { after, before, describe, it } from 'node:test'
 import { createLogger, textSink } from '#core'
 import { waitFor } from '@haraka/testing'
 import { suite } from 'haraka-suite'
-import { checkConfig, configDir, guardProcess, main, runDaemon, stopOnSignals } from '../src/cli.ts'
+import { checkConfig, configDir, guardProcess, main, runDaemon, stopOnSignals, unreadable } from '../src/cli.ts'
 import { SUITE_COMMANDS } from '../src/extension.ts'
 import { supervise, WORKER_READY, WORKER_SEMI_SPACE_MB, workerExecArgv } from '../src/supervisor.ts'
 import { Client } from './support.ts'
@@ -199,6 +199,51 @@ describe('the haraka CLI', () => {
     assert.equal(await main(['-c', missing], withSuite.io, [suite]), 1)
     assert.match(withSuite.err.join(''), / \(haraka -i \S+ or haraka quickstart <domain> writes one\)\n$/)
     assert.equal(fs.existsSync(missing), false)
+  })
+
+  it('an install the user may not read: one line naming config/, exit 1', {
+    skip: process.getuid?.() === 0 && 'root reads anywhere',
+  }, async () => {
+    const locked = fs.mkdtempSync(path.join(work, 'locked-'))
+    fs.mkdirSync(path.join(locked, 'config'))
+    fs.writeFileSync(path.join(locked, 'config', 'me'), 'x\n')
+    const denied = (p: string) => `cannot read ${p}: permission denied (run as the service user, e.g. sudo -u haraka)\n`
+    try {
+      // the install root unreadable (mode 750, another user): config/ cannot even be seen
+      fs.chmodSync(locked, 0o000)
+      assert.equal(configDir(locked), path.join(locked, 'config'))
+      for (const argv of [
+        ['config', 'check', '-c', locked],
+        ['-c', locked],
+      ]) {
+        const a = io()
+        assert.equal(await main(argv, a.io), 1)
+        assert.equal(a.err.join(''), denied(path.join(locked, 'config')))
+      }
+      // the root readable, config/ not
+      fs.chmodSync(locked, 0o755)
+      fs.chmodSync(path.join(locked, 'config'), 0o000)
+      const b = io()
+      assert.equal(await main(['config', 'check', '-c', locked], b.io), 1)
+      assert.equal(b.err.join(''), denied(path.join(locked, 'config')))
+    } finally {
+      fs.chmodSync(locked, 0o755)
+      fs.chmodSync(path.join(locked, 'config'), 0o755)
+      fs.rmSync(locked, { recursive: true, force: true })
+    }
+  })
+
+  it('unreadable: one line for a missing or forbidden path, null for anything else', () => {
+    const missing = path.join(root, 'nowhere')
+    const enoent = (() => {
+      try {
+        fs.readFileSync(missing)
+      } catch (err) {
+        return err
+      }
+    })()
+    assert.equal(unreadable(enoent), `cannot read ${missing}: no such file or directory`)
+    assert.equal(unreadable(new Error('boom')), null)
   })
 
   it('explain asks the admin API with the operator token', async () => {

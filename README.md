@@ -22,10 +22,12 @@ PostgreSQL and YugabyteDB driver (install it beside `haraka` or `haraka-suite` t
 Node 24.22 or later.
 
 ```sh
-npm i -g haraka-suite
-haraka-suite quickstart example.com --dir /srv/haraka
-haraka-suite -c /srv/haraka
+sudo npm i -g haraka-suite
+sudo useradd --system --create-home --home-dir /srv/haraka haraka
+sudo -u haraka haraka-suite quickstart example.com --dir /srv/haraka --ip 203.0.113.10
 ```
+
+Then [run it as a service](https://harakamail.com/start/mail-server#run-it-as-a-service).
 
 Documentation is at [harakamail.com](https://harakamail.com): the [install guide](https://harakamail.com/guides/install),
 [writing plugins](https://harakamail.com/plugins/writing) and the [benchmarks](https://harakamail.com/benchmarks). Coming

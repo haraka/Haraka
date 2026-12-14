@@ -68,10 +68,10 @@ queued mail, health and key counters, the DNS doctor, account list/create/disabl
 results by queue or transaction id. Over `/mcp` this needs the **Operate the server** (`admin`) permission, which the
 consent page offers only to accounts with the operator role.
 
-On the mail host itself, `haraka mcp` serves the same tools over stdio for local clients:
+On the mail host itself, `haraka-suite mcp` serves the same tools over stdio for local clients:
 
 ```sh
-claude mcp add haraka-ops --env HARAKA_USER=admin@example.com --env HARAKA_PASSWORD=… -- haraka mcp -c /srv/haraka
+claude mcp add haraka-ops --env HARAKA_USER=admin@example.com --env HARAKA_PASSWORD=… -- haraka-suite mcp -c /srv/haraka
 ```
 
 `HARAKA_TOKEN` (a session token from `POST /auth/token`) can replace the user and password; without either, the

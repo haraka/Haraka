@@ -40,7 +40,10 @@ export interface QuickstartOptions {
   /** Write the password to this file (mode 0600) instead of the output; unattended installs keep it out of logs. */
   readonly passwordFile?: string
   readonly ports?: PortPlan
-  /** Listen address; default `0.0.0.0` (standard ports), else `127.0.0.1`. */
+  /**
+   * Listen address. Default with standard ports: `::` when `ipv6` names an address (on Linux that binds IPv4 too),
+   * else `0.0.0.0` (a host with IPv6 off cannot bind `::`); `127.0.0.1` with other ports.
+   */
   readonly listen?: string
   /** Public addresses for SPF, A/AAAA and the PTR check. */
   readonly ipv4?: readonly string[]
@@ -49,6 +52,8 @@ export interface QuickstartOptions {
   readonly blob?: 'pack' | 'fs'
   /** Write over an existing install. */
   readonly force?: boolean
+  /** Print how to start the server; default true. The Docker image starts it itself. */
+  readonly startHint?: boolean
 }
 
 export interface QuickstartSeams {
@@ -220,7 +225,8 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
   const root = path.resolve(o.dir)
   const data = (p: string) => path.join(root, 'data', p)
   const ports = portsOf(o.ports ?? 'standard')
-  const listen = o.listen ?? (o.ports === undefined || o.ports === 'standard' ? '0.0.0.0' : '127.0.0.1')
+  const standard = o.ports === undefined || o.ports === 'standard'
+  const listen = o.listen ?? (!standard ? '127.0.0.1' : o.ipv6?.length ? '::' : '0.0.0.0')
   const ip6 = listen.includes(':') ? `[${listen}]` : listen
   const publicPort = (p: number, std: number) => (p === std || p === 0 ? '' : `:${p}`)
   const url = `https://${o.host}${publicPort(ports.http, 443)}`
@@ -391,8 +397,10 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
         `  Apple:     ${web}/mobileconfig?email=${admin}  (mail, calendars and contacts in one profile)\n`,
     )
   out('\n')
-  out('Start it with:\n\n')
-  out(`  haraka-suite -c ${root}\n\n`)
+  if (options.startHint !== false) {
+    out('Run it as a service: see https://harakamail.com/start/mail-server#run-it-as-a-service\n')
+    out(`For a foreground run:\n\n  haraka-suite -c ${root}\n\n`)
+  }
   out('The certificate is self-signed: browsers and mail clients warn until you set [acme] enabled=true in\n')
   out("config/onboard.ini (Let's Encrypt, HTTP-01 on port 80) or put a real certificate in config/tls_*.pem.\n\n")
   if (ui.built.length) out(`Built ${ui.built.join(', ')} of this checkout.\n\n`)

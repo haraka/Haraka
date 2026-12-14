@@ -3,7 +3,7 @@
 Haraka v4 runs a v3 install directory as it is: the same `config/`, `plugins/` and `node_modules/`, and the v3 queue.
 
 ```sh
-npm i -g haraka@4
+sudo npm i -g haraka@4
 haraka config check -c /etc/haraka
 haraka -c /etc/haraka
 ```

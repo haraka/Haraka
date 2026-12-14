@@ -9,7 +9,7 @@ Send from a subdomain, such as `notify.example.com`. Its MX points at Haraka, so
 domain's own mail stays where it is.
 
 ```sh
-npm i -g haraka-suite
+sudo npm i -g haraka-suite
 sudo useradd --system --create-home --home-dir /srv/haraka haraka
 sudo -u haraka haraka-suite quickstart notify.example.com --dir /srv/haraka --ip 203.0.113.10
 ```
@@ -21,13 +21,14 @@ parts (IMAP, webmail) let you read the bounces.
 ## An account for the app
 
 ```sh
-haraka-suite auth -c /srv/haraka user add shop --email noreply@notify.example.com --email billing@notify.example.com
-haraka-suite auth -c /srv/haraka app-password shop --label web --scope smtp
+sudo -u haraka haraka-suite auth -c /srv/haraka user add shop --email noreply@notify.example.com \
+  --email billing@notify.example.com
+sudo -u haraka haraka-suite auth -c /srv/haraka app-password shop --label web --scope smtp
 ```
 
 The second command prints the app password (the first column), the password's id and its scope. With the `smtp`
-scope it works for SMTP only. Revoke it in the admin UI; `haraka-suite auth -c /srv/haraka user sign-out-everywhere
-shop` revokes all of them.
+scope it works for SMTP only. Revoke it in the admin UI; `sudo -u haraka haraka-suite auth -c /srv/haraka user
+sign-out-everywhere shop` revokes all of them.
 
 Give the app these settings:
 
@@ -54,8 +55,8 @@ the admin UI. To send as another domain, add it there too: it gets its own key a
 token:
 
 ```sh
-haraka-suite auth -c /srv/haraka domain add example.net
-curl -X POST -H "Authorization: Bearer $(cat /srv/haraka/admin.token)" -H 'Content-Type: application/json' \
+sudo -u haraka haraka-suite auth -c /srv/haraka domain add example.net
+curl -X POST -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/admin.token)" -H 'Content-Type: application/json' \
   --data '{}' https://mail.notify.example.com/api/v1/onboard/domains/example.net/dkim
 ```
 
@@ -69,9 +70,9 @@ undelivered after 5 days bounces; the sender gets a delay notice after 4 hours. 
 schedule, `[relay]` sends everything through a smarthost instead
 ([outbound README](../../../packages/kernel/haraka/README.md#configuration)).
 
-The **Queue** page of the admin UI lists what waits, why, and when it is tried next; `haraka-suite --qlist -c
-/srv/haraka` lists it in the shell. `haraka-suite explain <id> -c /srv/haraka`, with the queue id from the `250` reply
-or the log, shows every decision about a message.
+The **Queue** page of the admin UI lists what waits, why, and when it is tried next; `sudo -u haraka haraka-suite
+--qlist -c /srv/haraka` lists it in the shell. `sudo -u haraka haraka-suite explain <id> -c /srv/haraka`, with the
+queue id from the `250` reply or the log, shows every decision about a message.
 
 ## Bounces
 

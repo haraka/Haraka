@@ -17,7 +17,7 @@ import {
   textSink,
 } from '#core'
 import { adminClient } from './admin-client.ts'
-import { readListeners, readServices, readSmtpConfig, workerCount } from './config.ts'
+import { configDirOf, readListeners, readServices, readSmtpConfig, workerCount } from './config.ts'
 import { describeUnknown, invalidValues, readFiles, unchecked, unknownKeys, v3Notes } from './config-check.ts'
 import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
 import type { HarakaExtension } from './extension.ts'
@@ -66,8 +66,19 @@ const defaultIo: CliIo = {
 
 /** `haraka -c <dir>`: `<dir>/config` when it exists (v3 layout), else `<dir>` itself. */
 export function configDir(dir: string): string {
-  const nested = path.join(dir, 'config')
-  return fs.existsSync(nested) ? nested : dir
+  return configDirOf(dir)
+}
+
+/** One line for a file or directory the CLI may not read or cannot find, or null for any other error. */
+export function unreadable(err: unknown): string | null {
+  const { code, path: file } = err as NodeJS.ErrnoException
+  const reason =
+    code === 'EACCES'
+      ? 'permission denied (run as the service user, e.g. sudo -u haraka)'
+      : code === 'ENOENT'
+        ? 'no such file or directory'
+        : null
+  return reason && file ? `cannot read ${file}: ${reason}` : null
 }
 
 // ../package.json from src/ in the workspace and from dist/ in the published package
@@ -94,7 +105,7 @@ export interface ConfigReport {
  * configured services and plugins through their schemas, keys none of them defines included.
  */
 export async function checkConfig(dir: string, extensions: readonly HarakaExtension[] = []): Promise<ConfigReport> {
-  if (!fs.existsSync(dir)) return { problems: [noConfig(dir, extensions)], notes: [] }
+  if (!fs.statSync(dir, { throwIfNoEntry: false })) return { problems: [noConfig(dir, extensions)], notes: [] }
   if (!fs.readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.')))
     return { problems: [`config directory ${dir} has no config files ${writesOne(dir, extensions)}`], notes: [] }
   const problems: string[] = []
@@ -286,12 +297,28 @@ const parseCliArgs = (argv: readonly string[]) =>
 
 /**
  * A command's exit code, or the running daemon (`haraka -c <dir>`). `extensions` (haraka-suite) add services and
- * subcommands; a subcommand is the first argument and takes its own options.
+ * subcommands; a subcommand is the first argument and takes its own options. A path the user may not read is one
+ * line and exit 1.
  */
 export async function main(
   argv: readonly string[],
   io: CliIo = defaultIo,
   extensions: readonly HarakaExtension[] = [],
+): Promise<number | Daemon> {
+  try {
+    return await dispatch(argv, io, extensions)
+  } catch (err) {
+    const line = unreadable(err)
+    if (line === null) throw err
+    io.err(`${line}\n`)
+    return 1
+  }
+}
+
+async function dispatch(
+  argv: readonly string[],
+  io: CliIo,
+  extensions: readonly HarakaExtension[],
 ): Promise<number | Daemon> {
   for (const e of extensions) {
     const command = e.commands?.[argv[0] ?? '']
@@ -350,7 +377,7 @@ export async function main(
     return 2
   }
   // a missing directory would boot on defaults and die at its first file (the admin token), after making the queue
-  if (!fs.existsSync(dir)) {
+  if (!fs.statSync(dir, { throwIfNoEntry: false })) {
     io.err(`${noConfig(dir, extensions)}\n`)
     return 1
   }
