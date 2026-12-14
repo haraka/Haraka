@@ -71,7 +71,7 @@ after(async () => {
 describe('CLI output for machines is JSON on stdout and nothing else', () => {
   before(async () => {
     const r = await run(['auth', '-c', root, 'domain', 'add', 'example.test'])
-    assert.equal(r.code, 0, r.err)
+    assert.match(r.out, /^added domain example\.test\n/, r.err)
     // a success line for people, and nothing the libraries log
     const added = await run(['auth', '-c', root, 'user', 'add', 'bob@example.test'])
     assert.equal(added.out, 'added bob@example.test\n', added.err)

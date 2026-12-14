@@ -12,7 +12,7 @@ Task-oriented guides for running Haraka v4 and writing plugins for it.
 
 ## Running a server
 
-The [user guide](README.md) covers each topic:
+The [guides](guides.md) cover each topic:
 
 - [DNS](README.md#setting-up-dns), [reverse DNS and port 25](README.md#reverse-dns-and-port-25)
 - [Mail clients](README.md#mail-clients), [calendars and contacts](README.md#calendars-and-contacts),

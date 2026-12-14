@@ -51,7 +51,7 @@ image (`bundle`).
 - Bin `haraka-suite`, this CLI: `haraka`'s CLI with the suite (and `haraka`'s `haraka` bin runs it when haraka-suite is installed):
 
 ```
-haraka mcp [-c <dir>]           MCP operator tools over stdio (HARAKA_TOKEN, or HARAKA_USER/HARAKA_PASSWORD)
+haraka mcp [-c <dir>] [--user <login> --password-file <file>]   MCP operator tools over stdio
 haraka auth -c <dir> <command>  users, domains, aliases, passwords (a bad command opens nothing)
 haraka roles ensure [-c <dir>]  the postmaster@ and abuse@ a local domain lacks
 haraka blob verify|repair|rebuild <dir>
@@ -73,16 +73,16 @@ link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite`
 
 ## Configuration
 
-| File | Keys (defaults) |
-| --- | --- |
-| `store.ini [main]` | see `haraka-suite/store`. `driver`: `sqlite`, `postgres`, `memory`; `blob`: `fs`, `pack`, `s3`, `memory`; `search`: `fts5`, `fts5-inline`, `postgres`, `none`; `notifier`: `in-process`, `postgres`; any other name: a driver a plugin registered through `storeDriversExtensionPoint`, given its own `[<name>]` section |
+| File                        | Keys (defaults)                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store.ini [main]`          | see `haraka-suite/store`. `driver`: `sqlite`, `postgres`, `memory`; `blob`: `fs`, `pack`, `s3`, `memory`; `search`: `fts5`, `fts5-inline`, `postgres`, `none`; `notifier`: `in-process`, `postgres`; any other name: a driver a plugin registered through `storeDriversExtensionPoint`, given its own `[<name>]` section                                                                                                                                                   |
 | `store.ini` driver sections | `[sqlite] dir` (`store/accounts`), `fullfsync`; `[fs] dir` (`store/blobs`); `[pack]`; `[search] dir` (`store/search`), `url` (default `[postgres] url`), `schema` (`haraka_search`), `ranking` (`tsvector`; `bm25`); `[postgres] url`, `schema` (`haraka_store`), `pool_max` (10), `channel` (`haraka_store`); `[s3] endpoint`, `bucket`, `region` (`us-east-1`), `access_key_id`, `secret_access_key`, `session_token`, `prefix`, `force_path_style` (false), `spool_dir` |
-| `deliver.ini` | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]` |
-| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's) |
-| `dav.ini` | groupware limits and default collection names (see `haraka-suite/dav`) |
-| `bulk-events.ini` | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set |
-| `bulk-inject.ini` | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services |
-| `retention.ini` | retention policies, legal holds, archiving, exports, tombstone trimming (see `haraka-suite/retention`); off by default |
+| `deliver.ini`               | `[main] concurrency` (32), `direct_local` (false), `max_in_memory` (1MB: messages up to it are held in memory and stored in one RPC; larger ones are streamed from the queue file or spool, and Sieve reads them through that stream), `max_expansion` (10000), `[srs] secret`, `[vacation] unverified` (`inherit`\|`drop`\|`send`), optional `[listener:lmtp]`                                                                                                            |
+| `arc.ini [seal]`            | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`): the deliver service seals every alias, list and Sieve redirect copy with ARC as `domain`, signed with its first DKIM key (`haraka/mailauth` `createArcSealer`; the `[main]`/`[skip]` keys are the `arc` check's)                                                                                                                                                    |
+| `dav.ini`                   | groupware limits and default collection names (see `haraka-suite/dav`)                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `bulk-events.ini`           | delivery event export (see `haraka/bulk-events`); off unless `bulk-events` is in config/services and a sink is set                                                                                                                                                                                                                                                                                                                                                         |
+| `bulk-inject.ini`           | HTTP injection: limits, `[store]`, `[token:<name>]` sections (see `haraka/bulk-inject`); off unless `bulk-inject` is in config/services                                                                                                                                                                                                                                                                                                                                    |
+| `retention.ini`             | retention policies, legal holds, archiving, exports, tombstone trimming (see `haraka-suite/retention`); off by default                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Depends on / used by
 
@@ -176,25 +176,25 @@ DAV reach it through `storeServiceRef` and `groupwareServiceRef`.
 
 `store.ini` (`storeConfigShape`; the server adds driver sections, see `haraka`):
 
-| Key | Default |
-| --- | --- |
-| `[main] driver` | `sqlite` |
-| `[main] blob` | `fs` |
-| `[main] search` | `fts5` |
-| `[main] notifier` | `in-process` |
-| `[main] max_message_size` | `50MB` |
-| `[processes] count` | `2` (store-sqlite store processes) |
-| `[main] fsync` | `true`; `false`: store-sqlite, blob-fs and blob-pack sync nothing (docs/guide Durability) |
-| `[processes] socket_dir` | unset (`<sqlite dir>/../sockets`); each socket path must fit `sun_path` (108 bytes on Linux, 104 on macOS), else the server refuses to start |
-| `[limits] page_size` | `500` (driver statements and STORE pages) |
-| `[limits] group_commit_window` | `2ms` (store-sqlite) |
-| `[defaults] mailboxes` | `INBOX,Sent,Drafts,Trash,Junk,Archive` (special use by name) |
-| `[sharing] enabled` | `true` (false: own account only) |
-| `[sharing] membership_ttl` | `60s` (group memberships a session trusts) |
-| `[sharing] max_grants` | `100` (entries per ACL) |
-| `[sharing] users_may_share_with_anyone` | `false` |
-| `[sharing] freebusy` | `tenant` (new accounts: `anyone` reads free/busy) or `none` |
-| `[sharing] directory_book` | `true` (the company address book) |
+| Key                                     | Default                                                                                                                                      |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main] driver`                         | `sqlite`                                                                                                                                     |
+| `[main] blob`                           | `fs`                                                                                                                                         |
+| `[main] search`                         | `fts5`                                                                                                                                       |
+| `[main] notifier`                       | `in-process`                                                                                                                                 |
+| `[main] max_message_size`               | `50MB`                                                                                                                                       |
+| `[processes] count`                     | `2` (store-sqlite store processes)                                                                                                           |
+| `[main] fsync`                          | `true`; `false`: store-sqlite, blob-fs and blob-pack sync nothing (docs/guide Durability)                                                    |
+| `[processes] socket_dir`                | unset (`<sqlite dir>/../sockets`); each socket path must fit `sun_path` (108 bytes on Linux, 104 on macOS), else the server refuses to start |
+| `[limits] page_size`                    | `500` (driver statements and STORE pages)                                                                                                    |
+| `[limits] group_commit_window`          | `2ms` (store-sqlite)                                                                                                                         |
+| `[defaults] mailboxes`                  | `INBOX,Sent,Drafts,Trash,Junk,Archive` (special use by name)                                                                                 |
+| `[sharing] enabled`                     | `true` (false: own account only)                                                                                                             |
+| `[sharing] membership_ttl`              | `60s` (group memberships a session trusts)                                                                                                   |
+| `[sharing] max_grants`                  | `100` (entries per ACL)                                                                                                                      |
+| `[sharing] users_may_share_with_anyone` | `false`                                                                                                                                      |
+| `[sharing] freebusy`                    | `tenant` (new accounts: `anyone` reads free/busy) or `none`                                                                                  |
+| `[sharing] directory_book`              | `true` (the company address book)                                                                                                            |
 
 The server's `store` service selects drivers by these names (built-in ones and those registered through
 `storeDriversExtensionPoint`); see `haraka`.
@@ -277,7 +277,7 @@ socket.
   `restart`. An RPC frame may carry 128 MiB, or `maxMessageSize` plus 1 MiB when that is larger (one `appendRaw`
   frame holds a whole message).
 - `createStoreClient`, `serveDriver`, `shardOf`, `runStoreProcess`, `parseStoreProcessArgs`; `storeSockets(socketDir,
-  count)`, the shard sockets a client in another process (a worker of the server's supervisor) connects to.
+count)`, the shard sockets a client in another process (a worker of the server's supervisor) connects to.
 - `SqliteTables`, `SqliteGroupwareTables`, `GroupCommit`, `CommitRounds`, `SQLITE_CAPABILITIES`, `accountHash`,
   `accountFile`, `migrateDb`, `MIGRATIONS`, `SCHEMA_VERSION`, and the RPC codec (`encode`, `decode`, `toWire`,
   `fromWire`, `LineReader`).
@@ -288,13 +288,13 @@ socket.
 
 Through `store.ini` (read by the server's `store` service):
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `[main] driver` | `sqlite` | selects this driver |
-| `[sqlite] dir` | `store/accounts` | account files, relative to the install root |
-| `[sqlite] fullfsync` | `false` | durable past the drive cache (see above) |
-| `[processes] count` | `2` | store processes; `0` runs the driver in the server process |
-| `[processes] socket_dir` | `store/sockets` | unix sockets of the store processes |
+| Key                      | Default          | Meaning                                                    |
+| ------------------------ | ---------------- | ---------------------------------------------------------- |
+| `[main] driver`          | `sqlite`         | selects this driver                                        |
+| `[sqlite] dir`           | `store/accounts` | account files, relative to the install root                |
+| `[sqlite] fullfsync`     | `false`          | durable past the drive cache (see above)                   |
+| `[processes] count`      | `2`              | store processes; `0` runs the driver in the server process |
+| `[processes] socket_dir` | `store/sockets`  | unix sockets of the store processes                        |
 
 ### Standards
 
@@ -365,14 +365,14 @@ node packages/kernel/suite/src/blob-pack/cli.ts verify|repair|rebuild <dir>   # 
 
 `store.ini`, read by the server's `store` service:
 
-| Key | Default |
-| --- | --- |
-| `[main] blob` | `fs`; set `pack` to use this driver |
-| `[pack] dir` | `blobs-pack` (relative to the install root) |
-| `[pack] segment_size` | `64MB` |
-| `[pack] spool_size` | `1MB` |
-| `[pack] batch_size` | `16MB` |
-| `[pack] compact_below` | `0.5` |
+| Key                    | Default                                     |
+| ---------------------- | ------------------------------------------- |
+| `[main] blob`          | `fs`; set `pack` to use this driver         |
+| `[pack] dir`           | `blobs-pack` (relative to the install root) |
+| `[pack] segment_size`  | `64MB`                                      |
+| `[pack] spool_size`    | `1MB`                                       |
+| `[pack] batch_size`    | `16MB`                                      |
+| `[pack] compact_below` | `0.5`                                       |
 
 ### Standards
 
@@ -431,11 +431,11 @@ the server process (`fts5-inline`); IMAP SEARCH and JMAP `Email/query` reach it 
 
 `store.ini`, read by the server's `store` service:
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `[main] search` | `fts5` | `fts5` (search process), `fts5-inline` (this process), `none` (scan stored text) |
-| `[search] dir` | `store/search` | index files, relative to the install root |
-| `[search] processes` | `0` | supervisor FTS5 indexer shards (`0` matches `[processes] count`) |
+| Key                  | Default        | Meaning                                                                          |
+| -------------------- | -------------- | -------------------------------------------------------------------------------- |
+| `[main] search`      | `fts5`         | `fts5` (search process), `fts5-inline` (this process), `none` (scan stored text) |
+| `[search] dir`       | `store/search` | index files, relative to the install root                                        |
+| `[search] processes` | `0`            | supervisor FTS5 indexer shards (`0` matches `[processes] count`)                 |
 
 ### Standards
 
@@ -475,11 +475,11 @@ the IPC hub and each worker's `in-process` notifier is an IPC client.
 
 ### What it does
 
-| Driver | Use |
-| --- | --- |
-| `createInProcessNotifier()` | single process (re-exported from `haraka-suite/store`) |
-| `createIpcNotifierHub({ socketPath })` + `createIpcNotifier({ socketPath })` | one node: one process runs the hub, each process a client |
-| `createRedisNotifier({ url })` | a cluster: Redis or Valkey pub/sub, one channel per account |
+| Driver                                                                       | Use                                                         |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `createInProcessNotifier()`                                                  | single process (re-exported from `haraka-suite/store`)      |
+| `createIpcNotifierHub({ socketPath })` + `createIpcNotifier({ socketPath })` | one node: one process runs the hub, each process a client   |
+| `createRedisNotifier({ url })`                                               | a cluster: Redis or Valkey pub/sub, one channel per account |
 
 - IPC wire format: newline-delimited JSON over a unix socket; `modseq` is a decimal string. Clients subscribe per
   account, so the hub forwards only relevant beacons; clients filter by `MailboxSet` with `beaconMatches`.
@@ -505,7 +505,7 @@ resync covers it; a publisher-only break (the hub or Redis stays up) can lose th
 - `createIpcNotifierHub({ socketPath })` → `IpcNotifierHub`; a live socket path is refused, a stale one replaced.
 - `createIpcNotifier({ socketPath, queueLimit?, minDelayMs?, maxDelayMs? })`.
 - `createRedisNotifier({ url | host, port, username?, password?, channelPrefix?, queueLimit?, onError?, minDelayMs?,
-  maxDelayMs?, pingMs? })`; channel = `channelPrefix` (default `haraka:beacon:`) + account id. Each connection sends
+maxDelayMs?, pingMs? })`; channel = `channelPrefix` (default `haraka:beacon:`) + account id. Each connection sends
   PING every `pingMs` (default 10 000); one that left the last PING unanswered is dropped and reconnected, so a
   connection a proxy or NAT dropped without closing it resubscribes.
 - `resyncBeacon`, `isResyncBeacon` (re-exported from `haraka-suite/store`).
@@ -693,14 +693,14 @@ STARTTLS) and `imaps` (993, implicit TLS); sockets come from `haraka/wire`.
 
 `imap.ini` (re-read for new sessions):
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `rev2` (true), `login_requires_tls` (true), `greeting` (`Haraka IMAP ready`), `jmap_url` (unset hides JMAPACCESS), `sieve_url` (unset defaults to `sieve://<hostname>` when `imapsieve` is active) |
-| `[listener]` | `imap` (`[::]:143`), `imaps` (`[::]:993`); `[100.64.0.1,fd7a::1]:993` binds each address |
-| `[namespace]` | `other` (`Other Users`), `shared` (`Shared Folders`): RFC 2342 prefixes of other users' and shared accounts |
-| `[limits]` | `max_line` (64KB; 8KB–1MB), `max_non_sync_literal` (4096, at most 4096; applies with `LITERAL+` disabled), `append_limit` (50MB), `max_literals` (64; 1–1000), `max_nesting` (32; 1–256), `max_sequence_ranges` (10000; 1–100000), `max_search_keys` (1000; 1–10000), `sessions_per_account` (50), `sessions_per_ip` (20), `step_budget` (5ms; 1ms–1s: a FETCH yields after this or a page), `stream_threshold` (256KB; 4KB–16MB) |
-| `[timeouts]` | `pre_auth` (60s), `auth_idle` (30m, never below 30 minutes), `idle` (30m, 30m–24h: an IDLE command running this long ends with BYE) |
-| `[extensions]` | `compress`, `condstore`, `qresync`, `sort`, `thread`, `acl`, `metadata`, `notify`, `catenate`, `multisearch`, `uidbatches` (all true); `urlauth` (false), `uidonly` (false); `disabled` (list of capabilities to hide; `LITERAL+` offers LITERAL- instead) |
+| Section        | Keys (defaults)                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`       | `rev2` (true), `login_requires_tls` (true), `greeting` (`Haraka IMAP ready`), `jmap_url` (unset hides JMAPACCESS), `sieve_url` (unset defaults to `sieve://<hostname>` when `imapsieve` is active)                                                                                                                                                                                                                                |
+| `[listener]`   | `imap` (`[::]:143`), `imaps` (`[::]:993`); `[100.64.0.1,fd7a::1]:993` binds each address                                                                                                                                                                                                                                                                                                                                          |
+| `[namespace]`  | `other` (`Other Users`), `shared` (`Shared Folders`): RFC 2342 prefixes of other users' and shared accounts                                                                                                                                                                                                                                                                                                                       |
+| `[limits]`     | `max_line` (64KB; 8KB–1MB), `max_non_sync_literal` (4096, at most 4096; applies with `LITERAL+` disabled), `append_limit` (50MB), `max_literals` (64; 1–1000), `max_nesting` (32; 1–256), `max_sequence_ranges` (10000; 1–100000), `max_search_keys` (1000; 1–10000), `sessions_per_account` (50), `sessions_per_ip` (20), `step_budget` (5ms; 1ms–1s: a FETCH yields after this or a page), `stream_threshold` (256KB; 4KB–16MB) |
+| `[timeouts]`   | `pre_auth` (60s), `auth_idle` (30m, never below 30 minutes), `idle` (30m, 30m–24h: an IDLE command running this long ends with BYE)                                                                                                                                                                                                                                                                                               |
+| `[extensions]` | `compress`, `condstore`, `qresync`, `sort`, `thread`, `acl`, `metadata`, `notify`, `catenate`, `multisearch`, `uidbatches` (all true); `urlauth` (false), `uidonly` (false); `disabled` (list of capabilities to hide; `LITERAL+` offers LITERAL- instead)                                                                                                                                                                        |
 
 ### Standards
 
@@ -783,12 +783,12 @@ The POP3 server: a sans-IO engine, the session over `haraka-suite/store` and the
 
 `pop3.ini`:
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `greeting` (`Haraka POP3 ready`), `implementation` (`Haraka`; empty hides it), `hostname` (OS host name), `login_requires_tls` (true), `stls` (true), `retr_sets_seen` (true), `exclusive` (false) |
-| `[listener]` | `pop3` (`[::]:110`), `pop3s` (`[::]:995`); `[100.64.0.1,fd7a::1]:995` binds each address |
-| `[limits]` | `max_line` (1KB), `max_auth_line` (16KB), `max_bad_commands` (10), `max_auth_failures` (3), `sessions_per_ip` (20; 0 = unlimited) |
-| `[timeouts]` | `pre_auth` (60s), `autologout` (10m; lower values are raised to 10 minutes) |
+| Section      | Keys (defaults)                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`     | `greeting` (`Haraka POP3 ready`), `implementation` (`Haraka`; empty hides it), `hostname` (OS host name), `login_requires_tls` (true), `stls` (true), `retr_sets_seen` (true), `exclusive` (false) |
+| `[listener]` | `pop3` (`[::]:110`), `pop3s` (`[::]:995`); `[100.64.0.1,fd7a::1]:995` binds each address                                                                                                           |
+| `[limits]`   | `max_line` (1KB), `max_auth_line` (16KB), `max_bad_commands` (10), `max_auth_failures` (3), `sessions_per_ip` (20; 0 = unlimited)                                                                  |
+| `[timeouts]` | `pre_auth` (60s), `autologout` (10m; lower values are raised to 10 minutes)                                                                                                                        |
 
 ### Standards
 
@@ -872,7 +872,7 @@ process; the webmail is its main client.
   `JmapServer.call(principal, request)` runs a Request object in process with the same methods, limits and checks as
   `POST /jmap/api`, and `JmapServer.session(principal)` returns the session object (the MCP tools use both).
   Options `sharing` (the `SharingService`; required with `groupware`, else a standalone one over the authenticated
-  users), `principals` (the directory for Principal/*; required with `sharing`), `shareWithAnyone`, `directoryBook`.
+  users), `principals` (the directory for Principal/\*; required with `sharing`), `shareWithAnyone`, `directoryBook`.
 - `usersDirectory`, `principalIdOf`, `jmapUserOf`: the standalone directory of authenticated users and id helpers.
 - Authenticators: `anyOf`, `directoryAuthenticator(directory, log)` (Basic through `haraka-suite/auth`'s `directoryBasic`),
   `tokenAuthenticator`, `webAuthenticator`,
@@ -887,12 +887,12 @@ process; the webmail is its main client.
 
 `jmap.ini`:
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `public_url` (the session's URLs for a Host that is not one of the server's names; empty: from each request), `hostname` (`localhost`, for generated Message-IDs), `allow_insecure` (false) |
-| `[limits]` | `max_size_upload` (50MB), `max_concurrent_upload` (4), `max_size_request` (10MB), `max_concurrent_requests` (4), `max_calls_in_request` (32), `max_objects_in_get` (500), `max_objects_in_set` (500), `account_idle` (10m) |
-| `[calendars]` | `enabled` (true; needs the groupware service) |
-| `[push]` | `max_ping` (300 s), `max_subscription_age` (7d), `vapid_public_key`, `vapid_private_key` (empty: a new pair at every start), `vapid_subject` (`mailto:postmaster@localhost`), `allow_http_push` (false), `allow` (CIDRs a push endpoint may resolve to although not public; empty: public addresses only) |
+| Section       | Keys (defaults)                                                                                                                                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`      | `public_url` (the session's URLs for a Host that is not one of the server's names; empty: from each request), `hostname` (`localhost`, for generated Message-IDs), `allow_insecure` (false)                                                                                                               |
+| `[limits]`    | `max_size_upload` (50MB), `max_concurrent_upload` (4), `max_size_request` (10MB), `max_concurrent_requests` (4), `max_calls_in_request` (32), `max_objects_in_get` (500), `max_objects_in_set` (500), `account_idle` (10m)                                                                                |
+| `[calendars]` | `enabled` (true; needs the groupware service)                                                                                                                                                                                                                                                             |
+| `[push]`      | `max_ping` (300 s), `max_subscription_age` (7d), `vapid_public_key`, `vapid_private_key` (empty: a new pair at every start), `vapid_subject` (`mailto:postmaster@localhost`), `allow_http_push` (false), `allow` (CIDRs a push endpoint may resolve to although not public; empty: public addresses only) |
 
 ### Standards
 
@@ -987,14 +987,14 @@ store it reads.
 
 `dav.ini` (also read by the server's `store` service for the groupware limits and names):
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `allow_insecure` (false) |
-| `[limits]` | `max_resource_size` (10MB), `max_collections` (100), `max_objects_per_collection` (100000), `max_results` (5000), `max_instances` (10000) |
-| `[index]` | `past` (730d), `future` (730d): the instance index window around now. A time range outside an object's window (free-busy, a VALARM time-range, the scheduling outbox) is answered by expanding its recurrence over the range, at most `max_instances` instances per event (403 `CALDAV:max-instances` past it); another user's free-busy comes from the sharing view, which stops at 10,000 and counts the event busy for the whole range |
-| `[calendar]` | `default_name` (`Calendar`), `default_timezone` (empty = UTC) |
-| `[addressbook]` | `default_name` (`Contacts`) |
-| `[scheduling]` | `imip` (true), `inbound` (`updates`; `off`, `all`), `require_aligned` (true: the first Authentication-Results, read per RFC 8601 resinfo, has `dmarc=pass header.from=<From domain>` or `dkim=pass header.d=<From domain>`) |
+| Section         | Keys (defaults)                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`        | `allow_insecure` (false)                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `[limits]`      | `max_resource_size` (10MB), `max_collections` (100), `max_objects_per_collection` (100000), `max_results` (5000), `max_instances` (10000)                                                                                                                                                                                                                                                                                                 |
+| `[index]`       | `past` (730d), `future` (730d): the instance index window around now. A time range outside an object's window (free-busy, a VALARM time-range, the scheduling outbox) is answered by expanding its recurrence over the range, at most `max_instances` instances per event (403 `CALDAV:max-instances` past it); another user's free-busy comes from the sharing view, which stops at 10,000 and counts the event busy for the whole range |
+| `[calendar]`    | `default_name` (`Calendar`), `default_timezone` (empty = UTC)                                                                                                                                                                                                                                                                                                                                                                             |
+| `[addressbook]` | `default_name` (`Contacts`)                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `[scheduling]`  | `imip` (true), `inbound` (`updates`; `off`, `all`), `require_aligned` (true: the first Authentication-Results, read per RFC 8601 resinfo, has `dmarc=pass header.from=<From domain>` or `dkim=pass header.d=<From domain>`)                                                                                                                                                                                                               |
 
 `store.ini [sharing] directory_book` (true) switches the directory address book; the other `[sharing]`
 keys are the store's.
@@ -1069,17 +1069,17 @@ listener, default `127.0.0.1:4190` with STARTTLS.
 
 `managesieve.ini` (applied at start):
 
-| Key | Default |
-| --- | --- |
-| `[listener:managesieve]` | `host`, `port`, `tls`, `proxy_trusted`, `max_connections` (2000), `max_connections_per_ip` (100; over it `BYE (TRYLATER)`) (read by the server); default `127.0.0.1:4190`, `starttls` |
-| `[main] implementation` | `Haraka` |
-| `[main] max_line` | `8KB` |
-| `[main] max_auth_failures` | `3` |
-| `[main] auth_idle` | `30m` |
-| `[main] max_pipelined` | `64` |
-| `[main] max_redirects` | `4` (keep equal to the delivery runner's limit) |
-| `[main] extensions` | empty = every extension `@haraka/sieve` implements |
-| `[scripts] max_size` / `max_scripts` / `max_name` | `256KB` / `64` / `512` (only when this service creates the script store) |
+| Key                                               | Default                                                                                                                                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[listener:managesieve]`                          | `host`, `port`, `tls`, `proxy_trusted`, `max_connections` (2000), `max_connections_per_ip` (100; over it `BYE (TRYLATER)`) (read by the server); default `127.0.0.1:4190`, `starttls` |
+| `[main] implementation`                           | `Haraka`                                                                                                                                                                              |
+| `[main] max_line`                                 | `8KB`                                                                                                                                                                                 |
+| `[main] max_auth_failures`                        | `3`                                                                                                                                                                                   |
+| `[main] auth_idle`                                | `30m`                                                                                                                                                                                 |
+| `[main] max_pipelined`                            | `64`                                                                                                                                                                                  |
+| `[main] max_redirects`                            | `4` (keep equal to the delivery runner's limit)                                                                                                                                       |
+| `[main] extensions`                               | empty = every extension `@haraka/sieve` implements                                                                                                                                    |
+| `[scripts] max_size` / `max_scripts` / `max_name` | `256KB` / `64` / `512` (only when this service creates the script store)                                                                                                              |
 
 ### Standards
 
@@ -1130,17 +1130,18 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
 - User tools over the in-process JMAP method layer (`JmapServer.call`), so JMAP's access checks, quotas, state and
   push apply:
 
-  | Scope | Tools |
-  | --- | --- |
-  | `mail:read` | `mail_list_accounts`, `mail_search`, `mail_get_email`, `mail_get_thread`, `mail_list_mailboxes` |
-  | `mail:write` | `mail_save_draft`, `mail_update` (move, archive, read, flag), `mail_trash` |
-  | `mail:send` | `mail_send` (a draft or new content; asks the user to confirm recipients and subject by elicitation when the client supports it) |
-  | `calendar:read` | `calendar_list_calendars`, `calendar_list_events` (recurrences expanded), `calendar_free_busy` |
-  | `calendar:write` | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event` |
-  | `contacts:read` / `contacts:write` | `contacts_search` / `contacts_create`, `contacts_update` |
-  | `filters:write` | `filters_get`, `filters_update` (validated, then activated; a script that can send mail (`redirect`, `vacation`, mailto `notify`, `reject`, `ereject`, also in included personal scripts) also needs `mail:send`) |
+  | Scope                              | Tools                                                                                                                                                                                                             |
+  | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `mail:read`                        | `mail_list_accounts`, `mail_search`, `mail_get_email`, `mail_get_thread`, `mail_list_mailboxes`                                                                                                                   |
+  | `mail:write`                       | `mail_save_draft`, `mail_update` (move, archive, read, flag), `mail_trash`                                                                                                                                        |
+  | `mail:send`                        | `mail_send` (a draft or new content; asks the user to confirm recipients and subject by elicitation when the client supports it)                                                                                  |
+  | `calendar:read`                    | `calendar_list_calendars`, `calendar_list_events` (recurrences expanded), `calendar_free_busy`                                                                                                                    |
+  | `calendar:write`                   | `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`                                                                                                                                         |
+  | `contacts:read` / `contacts:write` | `contacts_search` / `contacts_create`, `contacts_update`                                                                                                                                                          |
+  | `filters:write`                    | `filters_get`, `filters_update` (validated, then activated; a script that can send mail (`redirect`, `vacation`, mailto `notify`, `reject`, `ereject`, also in included personal scripts) also needs `mail:send`) |
 
   `x:write` implies `x:read`. `mail:send` is separate and unticked on the consent page.
+
 - Sharing: the mail, calendar and contacts tools take an optional `account` (an id from
   `mail_list_accounts`: the user's own account and the shared or delegated ones in its JMAP session); JMAP's sharing
   views decide what the user sees and may do there. `mail_save_draft`/`mail_send` accept any `from`: sending as
@@ -1151,7 +1152,8 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   `account_disable`, `account_app_password`, `delivery_results` (by queue or transaction id). In process they run
   through `httpDispatchRef` with a bearer session of the caller, created and revoked per call.
 - `haraka mcp`: the operator tools over stdio (newline-delimited JSON-RPC) against the running server; credentials
-  from the environment (`HARAKA_TOKEN`, or `HARAKA_USER` and `HARAKA_PASSWORD` of an operator; `HARAKA_URL`
+  from `--user` and `--password-file` (they survive `sudo -u haraka`) or the environment (`HARAKA_TOKEN`, or
+  `HARAKA_USER` and `HARAKA_PASSWORD` of an operator; `HARAKA_URL`
   overrides the http.ini address, which is https with http.ini `tls=true`, as the other CLI commands reach it). Audit
   lines go to stderr.
 - Safety: truthful tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); mail,
@@ -1179,11 +1181,11 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
 
 `mcp.ini` (restart to apply):
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `enabled` (false; quickstart and the suite set true), `public_url` (the resource for a Host that is not one of the server's names; empty = each request's origin), `scopes` (all), `default_scopes` (`mail:read,mail:write,calendar:read,contacts:read`), `origins` (browser origins allowed besides the server's own), `state_secret` (empty = a new key per start) |
-| `[limits]` | `calls_per_minute` (60, per token; 0 = off), `max_results` (50), `max_body_chars` (20000), `max_request` (1MB) |
-| `[send]` | `confirm` (true) |
+| Section    | Keys (defaults)                                                                                                                                                                                                                                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`   | `enabled` (false; quickstart and the suite set true), `public_url` (the resource for a Host that is not one of the server's names; empty = each request's origin), `scopes` (all), `default_scopes` (`mail:read,mail:write,calendar:read,contacts:read`), `origins` (browser origins allowed besides the server's own), `state_secret` (empty = a new key per start) |
+| `[limits]` | `calls_per_minute` (60, per token; 0 = off), `max_results` (50), `max_body_chars` (20000), `max_request` (1MB)                                                                                                                                                                                                                                                       |
+| `[send]`   | `confirm` (true)                                                                                                                                                                                                                                                                                                                                                     |
 
 OAuth settings (issuer, token lifetimes, registration) are in `auth.ini [oauth]`.
 
@@ -1395,7 +1397,7 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   sessions (except the one that made the change), OAuth grants and password or token logins made before end; app
   passwords stay, and revoking one ends only what it opened. Sign out everywhere also revokes every app password, and
   so does a password change with `revokeAppPasswords: true` (`POST /auth/password`, `PUT
-  /api/v1/directory/principals/:id/password`) or `user passwd --revoke-app-passwords`; the log line records
+/api/v1/directory/principals/:id/password`) or `user passwd --revoke-app-passwords`; the log line records
   `app-passwords=kept|revoked` for every password change.
   `Authenticator.current(identity)` / `SaslService.holds(identity)` tell whether a login still holds; IMAP and JMAP
   push channels ask on each change (`credentialEventsRef`, in process) and every 60 s.
@@ -1410,7 +1412,7 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   change is logged under `[admin]`. A tenant admin writes only its tenant's addresses (incl. `*@domain`), logins in
   address form and members. The directory refuses a login equal to another principal's address and the reverse.
   `POST principals` creates the new principal's account in the store with the default mailboxes. `DELETE
-  principals/:id` first deletes its store data (`SharingService.deletePrincipal`: mail, search index, Sieve scripts,
+principals/:id` first deletes its store data (`SharingService.deletePrincipal`: mail, search index, Sieve scripts,
   calendars, contacts, shares both ways); a legal hold answers `409 conflict` and keeps the principal, and a routed
   LDAP principal `405 read-only-directory`.
 - OAuth 2.1 authorization server for Haraka's own resources (the MCP endpoint): RFC 8414 metadata at
@@ -1479,7 +1481,7 @@ node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user role bob@example
 | Section       | Keys (defaults)                                                                                                                                                                                                                                                                                    |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[main]`      | `mechanisms` (`SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN OAUTHBEARER XOAUTH2`), `secret_key`, `cram_md5` (false), `plaintext_without_tls` (false), `totp_blocks_passwords` (true), `impersonation` (false), `server_secret`, `scram_iterations` (16384), `scrypt_cost` (15), `separators` (`+`) |
-| `[directory]` | `backend` (`sqlite`, or `postgres` with `@haraka/postgres` installed, `ldap`), `path` (`data/directory.sqlite`), `url`, `schema` (`haraka_directory`)                                                                                                                                                                                |
+| `[directory]` | `backend` (`sqlite`, or `postgres` with `@haraka/postgres` installed, `ldap`), `path` (`data/directory.sqlite`), `url`, `schema` (`haraka_directory`)                                                                                                                                              |
 | `[ldap]`      | `url`, `start_tls` (false), `ca`, `bind_dn`, `bind_password`, `base_dn`, `domains`, `user_filter`, `address_filter`, `group_filter`, `principal_filter`, `disabled_filter`, `email_attributes`, `timeout` (5s), `cache_ttl` (60s)                                                                  |
 | `[kv]`        | `backend` (`auto`, or `sql`, `memory`, `redis`), `redis_url` (`redis://` only)                                                                                                                                                                                                                     |
 | `[oidc]`      | `issuer`, `audience` (required with an issuer), `jwks_uri`, `username_claim` (`email`), `required_scope`                                                                                                                                                                                           |
@@ -1628,17 +1630,17 @@ own.
 `onboard.ini` (client host names and MTA-STS come from `autoconfig.ini`; the DKIM key directory defaults to
 `dkim_sign.ini [main] keys_dir`):
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `mx` (empty = `config/me`), `ipv4`, `ipv6`, `ttl` (3600), `report_address` (empty = `postmaster@<domain>`) |
-| `[spf]` | `all` (`-all`; `~all`), `include` |
-| `[dmarc]` | `policy` (`quarantine`; `none`, `reject`), `adkim` (`r`), `aspf` (`r`) |
-| `[dkim]` | `algorithm` (`rsa-sha256`; `ed25519-sha256`), `bits` (2048), `dir`, `retire_after` (`7d`; read at start) |
-| `[dane]` | `enabled` (false; needs DNSSEC on the zone) |
-| `[doctor]` | `timeout` (5s), `port25_probe` (`gmail-smtp-in.l.google.com:25`; empty = no probe) |
-| `[monitor]` | `enabled` (true), `interval` (1h, at least 5m) |
-| `[publish]` | `dir` (empty = `<config>/dns`: sealed credentials and the ledger of published records) |
-| `[acme]` | `enabled` (false), `directory_url` (Let's Encrypt production), `email`, `dir` (empty = `<config>/acme`), `listen` (empty = no standalone responder; unused when haraka's `http.ini [redirect]` listener is on, which serves the challenges), `renew_before_days` (30) |
+| Section     | Keys (defaults)                                                                                                                                                                                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[main]`    | `mx` (empty = `config/me`), `ipv4`, `ipv6`, `ttl` (3600), `report_address` (empty = `postmaster@<domain>`)                                                                                                                                                            |
+| `[spf]`     | `all` (`-all`; `~all`), `include`                                                                                                                                                                                                                                     |
+| `[dmarc]`   | `policy` (`quarantine`; `none`, `reject`), `adkim` (`r`), `aspf` (`r`)                                                                                                                                                                                                |
+| `[dkim]`    | `algorithm` (`rsa-sha256`; `ed25519-sha256`), `bits` (2048), `dir`, `retire_after` (`7d`; read at start)                                                                                                                                                              |
+| `[dane]`    | `enabled` (false; needs DNSSEC on the zone)                                                                                                                                                                                                                           |
+| `[doctor]`  | `timeout` (5s), `port25_probe` (`gmail-smtp-in.l.google.com:25`; empty = no probe)                                                                                                                                                                                    |
+| `[monitor]` | `enabled` (true), `interval` (1h, at least 5m)                                                                                                                                                                                                                        |
+| `[publish]` | `dir` (empty = `<config>/dns`: sealed credentials and the ledger of published records)                                                                                                                                                                                |
+| `[acme]`    | `enabled` (false), `directory_url` (Let's Encrypt production), `email`, `dir` (empty = `<config>/acme`), `listen` (empty = no standalone responder; unused when haraka's `http.ini [redirect]` listener is on, which serves the challenges), `renew_before_days` (30) |
 
 ### Standards
 
@@ -1681,7 +1683,7 @@ Autodiscover, Apple `.mobileconfig` profiles and the MTA-STS policy file. The `a
 
 - Mozilla autoconfig (`config-v1.1.xml`) at `/.well-known/autoconfig/mail/config-v1.1.xml` and
   `/mail/config-v1.1.xml`, by `emailaddress` or by the `autoconfig.` host name. With DAV on, `<addressBook
-  type="carddav">` and `<calendar type="caldav">` (HTTP Basic, the DAV URL) follow `<emailProvider>`.
+type="carddav">` and `<calendar type="caldav">` (HTTP Basic, the DAV URL) follow `<emailProvider>`.
 - Autodiscover: POX XML (`POST /autodiscover/autodiscover.xml`, Outlook schema, 64 KiB body limit) and the JSON
   redirect (`/autodiscover/autodiscover.json`); `/Autodiscover` and `/AutoDiscover` casings too.
 - Apple configuration profiles at `/mobileconfig?email=…`: one profile with `com.apple.mail.managed`,
@@ -1715,16 +1717,16 @@ Autodiscover, Apple `.mobileconfig` profiles and the MTA-STS policy file. The `a
 
 `autoconfig.ini` (host names fall back to `[main] host`, then `config/me`):
 
-| Section | Keys (defaults) |
-| --- | --- |
-| `[main]` | `host` (empty), `name` (empty = each address's own domain; a set name is shown for every domain's addresses) |
-| `[imap]` | `enabled` (true), `host`, `port` (993), `tls` (`implicit`; `starttls`) |
-| `[pop3]` | `enabled` (false), `host`, `port` (995), `tls` (`implicit`) |
-| `[submission]` | `enabled` (true), `host`, `port` (465), `tls` (`implicit`) |
-| `[submission_starttls]` | `enabled` (true), `port` (587) |
-| `[jmap]` | `enabled` (true), `url` (empty = `https://<host>/.well-known/jmap`) |
-| `[dav]` | `enabled` (true), `url` (empty = `https://<host>/dav/`; the CalDAV/CardDAV context path, http(s) only) |
-| `[mta_sts]` | `mode` (`testing`; `none`, `enforce`), `max_age` (604800 s, 86400–31557600), `mx` (empty = the host) |
+| Section                 | Keys (defaults)                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `[main]`                | `host` (empty), `name` (empty = each address's own domain; a set name is shown for every domain's addresses) |
+| `[imap]`                | `enabled` (true), `host`, `port` (993), `tls` (`implicit`; `starttls`)                                       |
+| `[pop3]`                | `enabled` (false), `host`, `port` (995), `tls` (`implicit`)                                                  |
+| `[submission]`          | `enabled` (true), `host`, `port` (465), `tls` (`implicit`)                                                   |
+| `[submission_starttls]` | `enabled` (true), `port` (587)                                                                               |
+| `[jmap]`                | `enabled` (true), `url` (empty = `https://<host>/.well-known/jmap`)                                          |
+| `[dav]`                 | `enabled` (true), `url` (empty = `https://<host>/dav/`; the CalDAV/CardDAV context path, http(s) only)       |
+| `[mta_sts]`             | `mode` (`testing`; `none`, `enforce`), `max_age` (604800 s, 86400–31557600), `mx` (empty = the host)         |
 
 ### Standards
 
@@ -1775,7 +1777,7 @@ before.
   `"Author via List" <list@>`, the original From moves to `X-Original-From` and Reply-To. Each copy is DKIM-signed for
   the list's domain and ARC-sealed (`ArcSealer.changed`: the checks run once on the post as it arrived).
 - Loops: a post carrying the list's own `X-Loop` or `List-Id`, an automatic message (`Auto-Submitted`, `Precedence:
-  bulk|junk|list`) and a bounce (null sender) to the list address are dropped.
+bulk|junk|list`) and a bounce (null sender) to the list address are dropped.
 - Members: the list principal's directory members plus subscribers, less those unsubscribed or disabled.
 - Commands (subaddresses of the list): `+subscribe`, `+unsubscribe` (confirmed by a reply to `+confirm-<token>` or the
   `/lists/confirm` page: double opt-in), `+unsubscribe-<mac>` (the mailto of `List-Unsubscribe`: at once), `+help`,
@@ -1847,19 +1849,19 @@ before.
 `config/services` lists `lists` (after `auth` and `store`, before `deliver`); without it lists expand as before.
 `lists.ini`:
 
-| Setting | Default | Meaning |
-| --- | --- | --- |
-| `[main] url` | `https://<me>` | HTTPS origin of the unsubscribe, confirmation, homepage and archive pages |
-| `[main] bounce_limit` | `3` | Hard bounces that disable a member |
-| `[main] bounce_window` | `30d` | The count starts over after this long without a bounce |
-| `[main] max_held` | `1000` | Held posts per list |
-| `[limits] per_ip` | `10` | Requests per client IP (IPv6 /64) in a window; `0` is no bound |
-| `[limits] per_address` | `3` | Requests naming one address (form address, command sender), over every list |
-| `[limits] global` | `200` | Requests from everyone |
-| `[limits] window` | `1h` | The counting window |
-| `[store] backend` | `sqlite` | `sqlite` or `postgres` (with `@haraka/postgres` installed) |
-| `[store] path` | `data/lists.sqlite` | SQLite file |
-| `[store] url`, `schema` | unset, `haraka_lists` | Postgres |
+| Setting                 | Default               | Meaning                                                                     |
+| ----------------------- | --------------------- | --------------------------------------------------------------------------- |
+| `[main] url`            | `https://<me>`        | HTTPS origin of the unsubscribe, confirmation, homepage and archive pages   |
+| `[main] bounce_limit`   | `3`                   | Hard bounces that disable a member                                          |
+| `[main] bounce_window`  | `30d`                 | The count starts over after this long without a bounce                      |
+| `[main] max_held`       | `1000`                | Held posts per list                                                         |
+| `[limits] per_ip`       | `10`                  | Requests per client IP (IPv6 /64) in a window; `0` is no bound              |
+| `[limits] per_address`  | `3`                   | Requests naming one address (form address, command sender), over every list |
+| `[limits] global`       | `200`                 | Requests from everyone                                                      |
+| `[limits] window`       | `1h`                  | The counting window                                                         |
+| `[store] backend`       | `sqlite`              | `sqlite` or `postgres` (with `@haraka/postgres` installed)                  |
+| `[store] path`          | `data/lists.sqlite`   | SQLite file                                                                 |
+| `[store] url`, `schema` | unset, `haraka_lists` | Postgres                                                                    |
 
 ### Standards
 
@@ -1915,14 +1917,14 @@ when `retention.ini [main] enabled` is true; without that the store asks no hold
 
 `/api/v1/retention`, operators only (the admin token or an operator's session); JSON bodies, RFC 9457 errors.
 
-| Route | |
-| --- | --- |
-| `GET /status` | archive location, interval, last run, next run, counts |
-| `GET, POST /policies`; `GET, PUT, DELETE /policies/:id` | `{ scope, mailbox, days, archive }`; scope `{type:'install'}`, `{type:'tenant',tenant}`, `{type:'principal',principal}` (id, login or address); mailbox `{type:'all'}`, `{type:'role',role:'Trash'}`, `{type:'name',name}`; one policy per scope and mailbox (409) |
-| `GET, POST /holds`; `GET /holds/:id`; `POST /holds/:id/release` | `{ scope, reason }`, scope tenant or principal |
-| `GET /audit?limit=` | newest first |
-| `GET, POST /runs` | `POST {dryRun}` runs now and answers the report (409 while one runs) |
-| `GET, POST /exports`; `GET /exports/:id` | `POST {principal}` answers 202; the record shows progress |
+| Route                                                           |                                                                                                                                                                                                                                                                    |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /status`                                                   | archive location, interval, last run, next run, counts                                                                                                                                                                                                             |
+| `GET, POST /policies`; `GET, PUT, DELETE /policies/:id`         | `{ scope, mailbox, days, archive }`; scope `{type:'install'}`, `{type:'tenant',tenant}`, `{type:'principal',principal}` (id, login or address); mailbox `{type:'all'}`, `{type:'role',role:'Trash'}`, `{type:'name',name}`; one policy per scope and mailbox (409) |
+| `GET, POST /holds`; `GET /holds/:id`; `POST /holds/:id/release` | `{ scope, reason }`, scope tenant or principal                                                                                                                                                                                                                     |
+| `GET /audit?limit=`                                             | newest first                                                                                                                                                                                                                                                       |
+| `GET, POST /runs`                                               | `POST {dryRun}` runs now and answers the report (409 while one runs)                                                                                                                                                                                               |
+| `GET, POST /exports`; `GET /exports/:id`                        | `POST {principal}` answers 202; the record shows progress                                                                                                                                                                                                          |
 
 CLI: `haraka store retention [--dry-run]`, `haraka store export <login>` (haraka-suite).
 
@@ -1939,16 +1941,16 @@ CLI: `haraka store retention [--dry-run]`, `haraka store export <login>` (haraka
 
 `retention.ini`:
 
-| Key | Default |
-| --- | --- |
-| `[main] enabled` | `false` |
-| `[main] interval` | `24h` |
-| `[archive] store` | `fs`; `s3` uses store.ini `[s3]` endpoint and credentials |
-| `[archive] dir` | `store/archive` (fs, under the install root) |
-| `[archive] bucket` | store.ini `[s3] bucket` (s3) |
-| `[archive] prefix` | `retention/` (s3) |
-| `[hold] refresh` | `10s`: a hold set on another node applies within this |
-| `[tombstones] max_age` | `0s` (keep all) |
+| Key                    | Default                                                   |
+| ---------------------- | --------------------------------------------------------- |
+| `[main] enabled`       | `false`                                                   |
+| `[main] interval`      | `24h`                                                     |
+| `[archive] store`      | `fs`; `s3` uses store.ini `[s3]` endpoint and credentials |
+| `[archive] dir`        | `store/archive` (fs, under the install root)              |
+| `[archive] bucket`     | store.ini `[s3] bucket` (s3)                              |
+| `[archive] prefix`     | `retention/` (s3)                                         |
+| `[hold] refresh`       | `10s`: a hold set on another node applies within this     |
+| `[tombstones] max_age` | `0s` (keep all)                                           |
 
 A cluster needs `store = s3` (or a directory every node shares).
 
@@ -2072,17 +2074,17 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 
 `webmail.ini`:
 
-| Key                  | Default                                                                         |
-| -------------------- | ------------------------------------------------------------------------------- |
+| Key                  | Default                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `[main] title`       | `Haraka Webmail`; the title of the tab and of the installed app. On one of the server's names it is `<host> mail` |
-| `[main] session_url` | `/.well-known/jmap` (another origin must also be in `[csp] connect`)            |
-| `[main] auth_url`    | `/auth`                                                                         |
-| `[main] auth`        | `cookie` (sign in through `auth_url`), or `basic` (HTTP Basic straight to JMAP) |
-| `[main] undo_send`   | `10s` (0–60 s)                                                                  |
-| `[main] admin_url`   | `/admin/` (empty = no "Account & security" or "Admin panel" link)               |
-| `[main] assets`      | empty = this package's `ui-dist`                                                |
-| `[csp] connect`      | extra `connect-src` origins                                                     |
-| `[smime] enabled`    | `false`; `true` turns on S/MIME (see below) and serves `smime-roots.pem`        |
+| `[main] session_url` | `/.well-known/jmap` (another origin must also be in `[csp] connect`)                                              |
+| `[main] auth_url`    | `/auth`                                                                                                           |
+| `[main] auth`        | `cookie` (sign in through `auth_url`), or `basic` (HTTP Basic straight to JMAP)                                   |
+| `[main] undo_send`   | `10s` (0–60 s)                                                                                                    |
+| `[main] admin_url`   | `/admin/` (empty = no "Account & security" or "Admin panel" link)                                                 |
+| `[main] assets`      | empty = this package's `ui-dist`                                                                                  |
+| `[csp] connect`      | extra `connect-src` origins                                                                                       |
+| `[smime] enabled`    | `false`; `true` turns on S/MIME (see below) and serves `smime-roots.pem`                                          |
 
 ### S/MIME
 
@@ -2246,14 +2248,14 @@ haraka-suite/admin-ui
 
 `admin.ini`:
 
-| Key | Default |
-| --- | --- |
-| `[main] title` | `Haraka Admin`; shown on a Host that is not one of the server's names, on one of them `<host> admin` |
-| `[main] auth_url` | `/auth` |
-| `[main] api_url` | `/api/v1` |
-| `[main] webmail_url` | `/webmail/` (empty = no "Back to webmail" link) |
-| `[main] assets` | empty = this package's `ui-dist`, built at start in a checkout |
-| `[csp] connect` | extra `connect-src` origins |
+| Key                  | Default                                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------------------------- |
+| `[main] title`       | `Haraka Admin`; shown on a Host that is not one of the server's names, on one of them `<host> admin` |
+| `[main] auth_url`    | `/auth`                                                                                              |
+| `[main] api_url`     | `/api/v1`                                                                                            |
+| `[main] webmail_url` | `/webmail/` (empty = no "Back to webmail" link)                                                      |
+| `[main] assets`      | empty = this package's `ui-dist`, built at start in a checkout                                       |
+| `[csp] connect`      | extra `connect-src` origins                                                                          |
 
 ### Standards
 

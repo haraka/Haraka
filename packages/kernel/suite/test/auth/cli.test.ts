@@ -26,8 +26,12 @@ async function cli(args: string, stdin = '') {
 }
 
 test('domains, users, passwords, aliases, app passwords, resolve', async () => {
-  assert.equal((await cli('domain add example.com')).code, 0)
-  assert.equal((await cli('domain add example.net --alias-of example.com')).code, 0)
+  assert.match((await cli('domain add example.com')).out, /^added domain example\.com\n/)
+  assert.deepEqual(await cli('domain add example.net --alias-of example.com'), {
+    code: 0,
+    out: 'added domain example.net (alias of example.com)\n',
+    err: '',
+  })
   assert.equal((await cli('domain list')).out, 'example.com\tlocal\nexample.net\talias\texample.com\n')
   const added = await cli(
     'user add alice@example.com --password-stdin --operator --display-name Alice',
@@ -35,22 +39,25 @@ test('domains, users, passwords, aliases, app passwords, resolve', async () => {
   )
   assert.deepEqual(added, { code: 0, out: 'added alice@example.com\n', err: '' })
   assert.equal((await cli('user add bob --email bob@example.com --tenant-admin')).out, 'added bob\n')
-  const promoted = await cli('user role bob --add operator')
-  assert.equal(promoted.code, 0, promoted.err)
-  assert.deepEqual(JSON.parse(promoted.out).roles, ['operator', 'tenant-admin'])
-  assert.deepEqual(JSON.parse((await cli('user role bob --remove tenant-admin')).out).roles, ['operator'])
-  assert.equal((await cli('user role bob --add operator')).code, 0, 'adding a role the user has is fine')
+  assert.deepEqual(await cli('user role bob --add operator'), {
+    code: 0,
+    out: 'bob: roles operator, tenant-admin\n',
+    err: '',
+  })
+  assert.equal((await cli('user role bob --remove tenant-admin')).out, 'bob: role operator\n')
+  assert.equal((await cli('user role bob --add operator')).out, 'bob: role operator\n', 'adding a role it has is fine')
   assert.equal((await cli('user role nobody --add operator')).err, 'no principal nobody\n')
   assert.equal((await cli('user add carol --email carol@example.com')).code, 0)
   assert.equal((await cli('user passwd carol --password-stdin', 'carol-password')).code, 0)
   assert.equal((await cli('user passwd carol')).code, 2)
   assert.equal((await cli('user passwd carol --password-stdin', '')).code, 1)
-  assert.equal((await cli('user disable carol')).code, 0)
+  assert.deepEqual(await cli('user disable carol'), { code: 0, out: 'disabled carol\n', err: '' })
   assert.equal(
     (await cli('user list')).out,
     'alice@example.com\tindividual\tenabled\talice@example.com\toperator\nbob\tindividual\tenabled\tbob@example.com\toperator\ncarol\tindividual\tdisabled\tcarol@example.com\n',
   )
-  assert.equal((await cli('user enable carol')).code, 0)
+  assert.deepEqual(await cli('user enable carol'), { code: 0, out: 'enabled carol\n', err: '' })
+  assert.equal((await cli('user role carol --remove operator')).out, 'carol: no roles\n')
   assert.equal(
     (await cli('alias add sales@example.com carol@example.com x@remote.example')).out,
     'sales@example.com -> carol@example.com, x@remote.example\n',

@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
 import readline from 'node:readline'
 import { parseArgs } from 'node:util'
@@ -12,8 +13,8 @@ import {
   wantsHelp,
 } from 'haraka/extension'
 
-export const SUITE_USAGE = `  haraka mcp [-c <dir>]           MCP operator tools over stdio for the running server (HARAKA_TOKEN, or
-                                  HARAKA_USER and HARAKA_PASSWORD of an operator)
+export const SUITE_USAGE = `  haraka mcp [-c <dir>] [--user <login> --password-file <file>]   MCP operator tools over stdio for the
+                                  running server (or HARAKA_TOKEN, or HARAKA_USER and HARAKA_PASSWORD)
   haraka auth -c <dir> <command>  users, domains, aliases, passwords (haraka auth help)
   haraka roles ensure [-c <dir>]  the postmaster@ and abuse@ a local domain lacks
   haraka blob verify|repair|rebuild <dir>   the blob pack store
@@ -23,11 +24,11 @@ export const SUITE_USAGE = `  haraka mcp [-c <dir>]           MCP operator tools
   haraka store export <login> [-c <dir>]   export a principal's mail, calendars and contacts to the archive
   haraka quickstart <domain>      write a working suite install (haraka quickstart --help)`
 
-const MCP_USAGE = `usage: haraka mcp [-c <dir>]
+const MCP_USAGE = `usage: haraka mcp [-c <dir>] [--user <login> --password-file <file>]
 
 MCP operator tools over stdio for the running server named by <dir>/http.ini (HARAKA_URL overrides it).
-Credentials: HARAKA_TOKEN, else a session from HARAKA_USER and HARAKA_PASSWORD of an operator, else the admin
-token (queue, health and explain only).
+Credentials: HARAKA_TOKEN, else a session from an operator's login (--user or HARAKA_USER) and password (the first
+line of --password-file, or HARAKA_PASSWORD), else the admin token (queue, health and explain only).
 `
 
 export interface McpIo extends CliIo {
@@ -37,8 +38,8 @@ export interface McpIo extends CliIo {
 }
 
 /**
- * `haraka mcp`: MCP over stdio for the running server's operator (no OAuth on stdio; credentials from the
- * environment). Bearer: `HARAKA_TOKEN`, else a session from `HARAKA_USER`/`HARAKA_PASSWORD`, else the admin token
+ * `haraka mcp`: MCP over stdio for the running server's operator (no OAuth on stdio). Bearer: `HARAKA_TOKEN`, else a
+ * session from the login and password (`--user`/`--password-file` or the environment), else the admin token
  * (http.ini or `admin.token`; queue, health and explain only: the directory API needs an operator's session).
  */
 export async function mcpCommand(args: readonly string[], io: McpIo): Promise<number> {
@@ -46,21 +47,37 @@ export async function mcpCommand(args: readonly string[], io: McpIo): Promise<nu
     io.out(usageFor(io, MCP_USAGE))
     return 0
   }
-  const { values } = parseArgs({ args: [...args], options: { config: { type: 'string', short: 'c', default: '.' } } })
+  const { values } = parseArgs({
+    args: [...args],
+    options: {
+      config: { type: 'string', short: 'c', default: '.' },
+      user: { type: 'string' },
+      'password-file': { type: 'string' },
+    },
+  })
+  const user = values.user ?? io.env.HARAKA_USER
+  if (values['password-file'] && !user) {
+    io.err(`--password-file needs --user or HARAKA_USER\n${usageFor(io, MCP_USAGE)}`)
+    return 2
+  }
+  // a file, as sudo's env_reset drops HARAKA_PASSWORD and a password in argv shows in ps
+  const password = values['password-file']
+    ? (await fs.readFile(values['password-file'], 'utf8')).split(/\r?\n/)[0]
+    : io.env.HARAKA_PASSWORD
   const client = await adminClient(configDir(path.resolve(values.config)), io.fetch)
   try {
     // HARAKA_URL names another server: plain fetch verifies its certificate for the URL's own host
     const url = io.env.HARAKA_URL ?? client.url
     const fetch = io.env.HARAKA_URL ? io.fetch : client.fetch
     let token = io.env.HARAKA_TOKEN
-    if (!token && io.env.HARAKA_USER && io.env.HARAKA_PASSWORD) {
+    if (!token && user && password) {
       const res = await fetch(`${url}/auth/token`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ username: io.env.HARAKA_USER, password: io.env.HARAKA_PASSWORD }),
+        body: JSON.stringify({ username: user, password }),
       })
       if (!res.ok) {
-        io.err(`[admin] sign-in as ${io.env.HARAKA_USER} failed: ${res.status}\n`)
+        io.err(`[admin] sign-in as ${user} failed: ${res.status}\n`)
         return 1
       }
       token = ((await res.json()) as { access_token: string }).access_token
@@ -71,7 +88,7 @@ export async function mcpCommand(args: readonly string[], io: McpIo): Promise<nu
     return await runMcpStdio({
       url,
       ...(token ? { token } : {}),
-      ...(io.env.HARAKA_USER ? { account: io.env.HARAKA_USER } : {}),
+      ...(user ? { account: user } : {}),
       input: io.input,
       output: io.output,
       errors: { write: io.err },
