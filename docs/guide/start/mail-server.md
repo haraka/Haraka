@@ -146,4 +146,4 @@ contacts and Android: [Mail clients](../README.md#mail-clients) and
 
 - [Backups](../README.md#backups): what to copy, and in what order.
 - [Moving from Dovecot and Postfix](../migrating.md): mailboxes, contacts, calendars and filters.
-- [Filters and scanners](../README.md#filters): Sieve filters and vacation replies.
+- [Guides](../guides.md): Sieve filters, vacation replies and every other topic.
