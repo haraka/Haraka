@@ -307,7 +307,6 @@ async function command(
     if (!pw) throw new Error('empty password')
     return pw
   }
-  const json = (x: unknown) => io.out(`${JSON.stringify(x)}\n`)
   const tenant = (v.tenant ?? null) as TenantId | null
   const [, sub, arg, ...rest] = args
   switch (commandKey(args)) {
@@ -343,14 +342,17 @@ async function command(
       const roles = new Set(p.roles ?? [])
       for (const role of remove) roles.delete(role)
       for (const role of add) roles.add(role)
-      return json(await writable().upsertPrincipal({ ...p, roles: ROLES.filter((role) => roles.has(role)) }))
+      const kept =
+        (await writable().upsertPrincipal({ ...p, roles: ROLES.filter((role) => roles.has(role)) })).roles ?? []
+      const list = kept.length ? `role${kept.length === 1 ? '' : 's'} ${kept.join(', ')}` : 'no roles'
+      return io.out(`${p.name}: ${list}\n`)
     }
     case 'user enable':
     case 'user disable': {
       const p = await principal(arg as string)
       const updated = await writable().upsertPrincipal({ ...p, disabled: sub === 'disable' })
       if (updated.disabled && !p.disabled) await changed(p.id, 'disabled')
-      return json(updated)
+      return io.out(`${sub}d ${p.name}\n`)
     }
     case 'user sign-out-everywhere': {
       const p = await principal(arg as string)
@@ -393,7 +395,8 @@ async function command(
         ...(aliasOf ? { aliasOf: aliasOf as DomainName } : {}),
       })
       const stored = (await directory.domain(name)) as DomainInfo
-      json(stored)
+      const of = stored.aliasOf ? ` (alias of ${stored.aliasOf})` : ''
+      io.out(`${existing ? 'updated' : 'added'} domain ${stored.name}${of}\n`)
       // made once, with the domain: whatever an admin later does to them is not undone
       if (existing === null && stored.kind === 'local') {
         const { created, noAdmin } = await addRoleAliases(directory, stored)
@@ -418,7 +421,7 @@ async function command(
       return io.out(`${secret}\t${credential.id}\t${credential.scopes?.join(',') || 'all protocols'}\n`)
     }
     case 'resolve':
-      return json(await directory.resolveAddress(sub as string))
+      return io.out(`${JSON.stringify(await directory.resolveAddress(sub as string))}\n`)
   }
 }
 

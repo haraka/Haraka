@@ -471,7 +471,7 @@ describe('the CLI', () => {
     const dir = install('no-admin')
     assert.deepEqual(await auth(dir, 'domain add lone.test'), {
       code: 0,
-      out: `{"name":"lone.test","tenant":null,"kind":"local"}\n${noAdmin('lone.test')}`,
+      out: `added domain lone.test\n${noAdmin('lone.test')}`,
       err: '',
     })
     assert.deepEqual(await roles(['ensure', '-c', dir]), { code: 1, out: noAdmin('lone.test'), err: '' })
@@ -487,16 +487,16 @@ describe('the CLI', () => {
     const dir = install('add')
     await auth(dir, 'domain add first.test')
     assert.equal((await auth(dir, 'user add op@first.test --operator --password-stdin')).code, 0)
-    const json = '{"name":"second.test","tenant":null,"kind":"local"}\n'
+    const updated = 'updated domain second.test\n'
     assert.deepEqual(await auth(dir, 'domain add second.test'), {
       code: 0,
-      out: `${json}postmaster@second.test -> op@first.test\nabuse@second.test -> op@first.test\n`,
+      out: `added domain second.test\npostmaster@second.test -> op@first.test\nabuse@second.test -> op@first.test\n`,
       err: '',
     })
-    assert.deepEqual(await auth(dir, 'domain add second.test'), { code: 0, out: json, err: '' })
+    assert.deepEqual(await auth(dir, 'domain add second.test'), { code: 0, out: updated, err: '' })
     assert.deepEqual(await auth(dir, 'domain add alias.test --alias-of second.test'), {
       code: 0,
-      out: '{"name":"alias.test","tenant":null,"kind":"alias","aliasOf":"second.test"}\n',
+      out: 'added domain alias.test (alias of second.test)\n',
       err: '',
     })
     assert.deepEqual(await auth(dir, 'alias del abuse@second.test'), {
@@ -504,7 +504,7 @@ describe('the CLI', () => {
       out: 'deleted abuse@second.test\n',
       err: '',
     })
-    assert.deepEqual(await auth(dir, 'domain add second.test'), { code: 0, out: json, err: '' })
+    assert.deepEqual(await auth(dir, 'domain add second.test'), { code: 0, out: updated, err: '' })
   })
 
   test('usage: nothing, an unknown subcommand and an unknown option exit 2 before anything is opened; --help names the bin', async () => {
