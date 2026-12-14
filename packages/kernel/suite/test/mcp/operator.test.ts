@@ -208,6 +208,51 @@ describe('haraka mcp (stdio)', () => {
     )
   })
 
+  it('signs in with --user and --password-file, which survive sudo resetting the environment', async () => {
+    const file = path.join(tmp, 'mcp.password')
+    fs.writeFileSync(file, 'root-password-1\n', { mode: 0o600 })
+    const input = new PassThrough()
+    let out = ''
+    let err = ''
+    const done = mcpCommand(['-c', tmp, '--user', 'root@example.test', '--password-file', file], {
+      input,
+      output: {
+        write: (t: string) => {
+          out += t
+        },
+      },
+      out: () => {},
+      err: (t) => {
+        err += t
+      },
+      fetch,
+      env: { HARAKA_URL: base },
+    })
+    input.end(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'account_list', arguments: {} } })}\n`,
+    )
+    assert.equal(await done, 0, err)
+    // the directory API takes only an operator's session
+    assert.equal(JSON.parse(out).result.isError, false, out)
+    assert.match(err, /tool=account_list scope=admin account=root@example.test/)
+  })
+
+  it('--password-file without a login is a usage error', async () => {
+    let err = ''
+    const code = await mcpCommand(['-c', tmp, '--password-file', path.join(tmp, 'mcp.password')], {
+      input: new PassThrough(),
+      output: { write: () => {} },
+      out: () => {},
+      err: (t) => {
+        err += t
+      },
+      fetch,
+      env: { HARAKA_URL: base },
+    })
+    assert.equal(code, 2)
+    assert.match(err, /^--password-file needs --user/)
+  })
+
   it('fails when the operator cannot sign in', async () => {
     let err = ''
     const code = await mcpCommand(['-c', tmp], {

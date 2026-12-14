@@ -14,8 +14,8 @@ usage:
   haraka explain <id> [-c <dir>]  every decision and change for a transaction or queue id
   haraka shaping import kumo <shaping.toml>...   KumoMTA shaping files as config/shaping.yaml, on stdout
   haraka shaping classify [-c <dir>] <reply>     the bounce category of a reply line or DSN diagnostic
-  haraka mcp [-c <dir>]           MCP operator tools over stdio for the running server (HARAKA_TOKEN, or
-                                  HARAKA_USER and HARAKA_PASSWORD of an operator)
+  haraka mcp [-c <dir>] [--user <login> --password-file <file>]   MCP operator tools over stdio for the
+                                  running server (or HARAKA_TOKEN, or HARAKA_USER and HARAKA_PASSWORD)
   haraka auth -c <dir> <command>  users, domains, aliases, passwords (haraka auth help)
   haraka roles ensure [-c <dir>]  the postmaster@ and abuse@ a local domain lacks
   haraka blob verify|repair|rebuild <dir>   the blob pack store
@@ -138,11 +138,11 @@ usage: haraka quickstart <domain> [options]
 ## haraka mcp
 
 ```text
-usage: haraka mcp [-c <dir>]
+usage: haraka mcp [-c <dir>] [--user <login> --password-file <file>]
 
 MCP operator tools over stdio for the running server named by <dir>/http.ini (HARAKA_URL overrides it).
-Credentials: HARAKA_TOKEN, else a session from HARAKA_USER and HARAKA_PASSWORD of an operator, else the admin
-token (queue, health and explain only).
+Credentials: HARAKA_TOKEN, else a session from an operator's login (--user or HARAKA_USER) and password (the first
+line of --password-file, or HARAKA_PASSWORD), else the admin token (queue, health and explain only).
 ```
 
 ## haraka blob

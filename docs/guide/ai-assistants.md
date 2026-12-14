@@ -26,27 +26,27 @@ Use the URL `https://mail.example.com/mcp`. The assistant opens a browser window
 want to allow, and press **Allow**.
 
 - **Claude Code**: `claude mcp add --transport http haraka https://mail.example.com/mcp`, then run `/mcp` in a session
-  and choose *Authenticate*.
-- **Claude Desktop / claude.ai**: *Settings → Connectors → Add custom connector*, URL as above. Claude connects from
+  and choose _Authenticate_.
+- **Claude Desktop / claude.ai**: _Settings → Connectors → Add custom connector_, URL as above. Claude connects from
   Anthropic's servers, so the mail host must be reachable from the internet.
 - **VS Code**: add to `.vscode/mcp.json`: `{ "servers": { "haraka": { "type": "http", "url": "https://mail.example.com/mcp" } } }`.
 - **Cursor**: add to `~/.cursor/mcp.json`: `{ "mcpServers": { "haraka": { "url": "https://mail.example.com/mcp" } } }`.
 - **Any other MCP client**: give it the URL; it finds the sign-in on its own (OAuth discovery from the server's
   401 answer, then registration and the browser sign-in). The client must support MCP's Streamable HTTP transport
   and OAuth. For a client that wants a pre-registered client id, use dynamic registration at `/oauth/register`.
-- **MCP Inspector** (testing): `npx @modelcontextprotocol/inspector`, transport *Streamable HTTP*. The Inspector runs
+- **MCP Inspector** (testing): `npx @modelcontextprotocol/inspector`, transport _Streamable HTTP_. The Inspector runs
   in the browser at `http://localhost:6274`; allow that origin with `origins=http://localhost:6274` in `mcp.ini`.
 
 ## What an assistant may do
 
-| Permission | Tools |
-| --- | --- |
-| Read and search your mail (`mail:read`) | search, read a message or a conversation, list folders |
-| Write drafts, move, flag and delete mail (`mail:write`) | save drafts, move/archive, mark read or flagged, move to Trash |
-| Send mail as you (`mail:send`) | send a draft or a new message |
-| Calendars (`calendar:read`, `calendar:write`) | list events, free/busy, create, change and delete events |
-| Contacts (`contacts:read`, `contacts:write`) | search, create and change contacts |
-| Mail filters (`filters:write`) | read and replace your Sieve filters; filters that forward, auto-reply, notify or reject also need `mail:send` |
+| Permission                                              | Tools                                                                                                         |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Read and search your mail (`mail:read`)                 | search, read a message or a conversation, list folders                                                        |
+| Write drafts, move, flag and delete mail (`mail:write`) | save drafts, move/archive, mark read or flagged, move to Trash                                                |
+| Send mail as you (`mail:send`)                          | send a draft or a new message                                                                                 |
+| Calendars (`calendar:read`, `calendar:write`)           | list events, free/busy, create, change and delete events                                                      |
+| Contacts (`contacts:read`, `contacts:write`)            | search, create and change contacts                                                                            |
+| Mail filters (`filters:write`)                          | read and replace your Sieve filters; filters that forward, auto-reply, notify or reject also need `mail:send` |
 
 Sending is off unless you tick it. Without it the assistant can only save drafts for you to review and send. Clients
 that support it ask you to confirm the recipients and subject before each send.
@@ -68,14 +68,60 @@ queued mail, health and key counters, the DNS doctor, account list/create/disabl
 results by queue or transaction id. Over `/mcp` this needs the **Operate the server** (`admin`) permission, which the
 consent page offers only to accounts with the operator role.
 
-On the mail host itself, `haraka-suite mcp` serves the same tools over stdio for local clients:
+On the mail host itself, `haraka-suite mcp` serves the same tools over stdio to a local client such as Claude Code.
+It runs as the `haraka` user, as only that user reads `/srv/haraka`, and signs in as an operator. Make an operator
+account for the assistant, with a random password in a file only `haraka` reads:
 
 ```sh
-claude mcp add haraka-ops --env HARAKA_USER=admin@example.com --env HARAKA_PASSWORD=… -- haraka-suite mcp -c /srv/haraka
+sudo -u haraka sh -c 'umask 077; head -c 24 /dev/urandom | base64 > /srv/haraka/mcp.password'
+sudo -u haraka sh -c '/usr/local/bin/haraka-suite auth -c /srv/haraka user add mcp@example.com --operator --password-stdin < /srv/haraka/mcp.password'
 ```
 
-`HARAKA_TOKEN` (a session token from `POST /auth/token`) can replace the user and password; without either, the
-http.ini admin token reaches only the queue, health and explain routes.
+The client starts the command without a terminal, where sudo cannot ask for your password. Allow this one command
+without it:
+
+```sh
+echo "$USER ALL=(haraka) NOPASSWD: /usr/local/bin/haraka-suite mcp -c /srv/haraka --user mcp@example.com --password-file /srv/haraka/mcp.password" | sudo tee /etc/sudoers.d/haraka-mcp
+sudo chmod 0440 /etc/sudoers.d/haraka-mcp
+sudo visudo -c
+```
+
+Then add it to Claude Code:
+
+```sh
+claude mcp add haraka-ops -- sudo -n -u haraka /usr/local/bin/haraka-suite mcp -c /srv/haraka --user mcp@example.com --password-file /srv/haraka/mcp.password
+```
+
+or to the JSON config of another client (Claude Desktop, Cursor, a project's `.mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "haraka-ops": {
+      "command": "sudo",
+      "args": [
+        "-n",
+        "-u",
+        "haraka",
+        "/usr/local/bin/haraka-suite",
+        "mcp",
+        "-c",
+        "/srv/haraka",
+        "--user",
+        "mcp@example.com",
+        "--password-file",
+        "/srv/haraka/mcp.password"
+      ]
+    }
+  }
+}
+```
+
+The password stays out of the command line, where `ps` shows it, and out of the environment, which sudo resets. `-n`
+makes sudo fail at once when the sudoers line is missing. The audit lines name `mcp@example.com`. Run as a user that
+reads the install (a checkout trial), `haraka-suite mcp` also takes `HARAKA_USER` and `HARAKA_PASSWORD`, or
+`HARAKA_TOKEN` (a session token from `POST /auth/token`); without credentials, the http.ini admin token reaches only
+the queue, health and explain routes.
 
 ## Limits
 
