@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 
 import { createLogger, HarakaError } from '#core'
 import { tmpDir, writeTree } from '../../../../test/support/tmp.ts'
-import { checkConfig, runDaemon } from '../src/cli.ts'
+import { bootFailure, checkConfig, runDaemon } from '../src/cli.ts'
 import { createServer } from '../src/create-server.ts'
 
 const log = createLogger({ sinks: [] }, { scope: 'boot' })
@@ -28,8 +28,25 @@ describe('a config error', () => {
     await assert.rejects(createServer({ config: { dir, watch: false } }), configError)
   })
 
-  it('is named by config check', async () => {
-    assert.ok((await checkConfig(dir)).problems.includes(`smtp.ini: ${PROBLEM}`))
+  it('is named by config check, with its file once', async () => {
+    assert.deepEqual(
+      (await checkConfig(dir)).problems.filter((p) => p.includes('smtp.ini')),
+      [PROBLEM],
+    )
+    const other = tmpDir('config-error-files')
+    writeTree(other, { 'smtp.ini': '[main]\nlisten=/run/haraka.sock\n', 'connection.ini': '[max]\nrcpts=-1\n' })
+    assert.deepEqual(
+      (await checkConfig(other)).problems
+        .filter((p) => /smtp\.ini|connection\.ini/.test(p))
+        .map((p) => p.split(':')[0]),
+      ['smtp.ini [main] listen', 'connection.ini line 2'],
+    )
+  })
+
+  it('stops the CLI with its message alone; any other error with its stack', () => {
+    assert.equal(bootFailure(new HarakaError('CONFIG_INVALID', PROBLEM)), `[boot] ${PROBLEM}\n`)
+    const bug = new TypeError('x is undefined')
+    assert.equal(bootFailure(bug), `[boot] ${bug.stack}\n`)
   })
 })
 
@@ -51,7 +68,7 @@ describe("v3's smtp.ini [main] user and group", () => {
       const { problems, notes } = await checkConfig(dir)
       assert.deepEqual(
         problems.filter((p) => /user|group/.test(p)),
-        [`smtp.ini: ${refusal(keys)}`],
+        [refusal(keys)],
       )
       assert.deepEqual(
         notes.filter((n) => /user|group/.test(n)),
