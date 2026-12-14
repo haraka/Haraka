@@ -1,5 +1,11 @@
 # haraka
 
+## 4.0.0-alpha.11
+
+### Patch Changes
+
+- 65695e1: fix(cli): one line for an unreadable install
+
 ## 4.0.0-alpha.10
 
 ### Patch Changes

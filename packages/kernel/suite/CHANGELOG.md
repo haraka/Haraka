@@ -1,5 +1,20 @@
 # haraka-suite
 
+## 4.0.0-alpha.11
+
+### Patch Changes
+
+- 65695e1: fix(auth): say a re-added user already exists
+- 2b2da93: fix(onboard): name a null MX in the DNS check
+- 0292ab3: fix(lists): homepage shows the full address, wider
+- bd48c0e: fix(onboard): name a null MX in the DNS preview
+- b667453: fix(quickstart): point at the service setup
+- b667453: fix(quickstart): bind :: when an --ip is IPv6
+- b667453: fix(docker): put haraka-suite on PATH
+- 65695e1: fix(cli): one line for an unreadable install
+- Updated dependencies [65695e1]
+  - haraka@4.0.0-alpha.11
+
 ## 4.0.0-alpha.10
 
 ### Patch Changes
