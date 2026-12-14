@@ -6,13 +6,15 @@ What a v3.4.2 operator gets in v4, feature by feature. Each row says one of:
 - **native**: v4 has its own implementation (named), under the v3 name where config/plugins lists one.
 - **missing**: not in v4 yet.
 
-v4 ships the v3.4.2 bundled plugins unmodified (`packages/kernel/haraka/plugins`, less those its README lists as removed), so an unchanged config/plugins finds them.
+v4 ships v3 master's bundled plugins (15e2522, haraka/Haraka#3755) unmodified (`packages/kernel/haraka/plugins`, less those its README lists as left out), so an unchanged config/plugins finds them.
 Native ports under the same names take precedence over the shipped files; a file in the install's own `plugins/` takes
 precedence over both. Upgrade notes: [the guide](../../packages/kernel/haraka/v3-to-v4.md).
 
 Tests: `packages/kernel/haraka/test/v3/parity.test.ts` (bundled plugins, TCP sessions against `createServer` with an install root
-in the OS temp dir), `packages/kernel/haraka/test/plugin-bundled/*.test.ts` (native ports, also through `createServer`), `test/parity/npm-plugins.ts`
-(npm plugins, v3 against v4).
+in the OS temp dir), `packages/kernel/haraka/test/v3/plugin-suites.test.ts` (v3 master's own tests of the shipped files, through
+@haraka/v3-test-fixtures), `packages/kernel/haraka/test/plugin-bundled/*.test.ts` (native ports, also through `createServer`), `test/parity/npm-plugins.ts`
+(npm plugins, v3 against v4). Of v3's tests, plugin-suites.test.ts does not run `toobusy.js` (it imports toobusy-js, WTFPL)
+and four `status` queue tests (they drive v3 outbound's in-memory queues; v4's native `status` reads v4's queue).
 
 ## Plugins bundled in Haraka v3 (`plugins/**`)
 
@@ -33,7 +35,7 @@ in the OS temp dir), `packages/kernel/haraka/test/plugin-bundled/*.test.ts` (nat
 | `tls` | native: built in | `tls.ini` + `[listener:*] tls=`; the plugin line logs a notice (bundled.test.ts) |
 | `toobusy` | native `toobusy` | bundled.test.ts: 421 while the event loop lags past `toobusy.maxlag`. v3's toobusy-js is WTFPL |
 | `xclient` | native: built in | bundled.test.ts: XCLIENT from hosts in `config/xclient.hosts` or smtp.ini `[xclient] hosts` |
-| `auth/auth_base` | runs as a base | legacy-auth.test.ts: an npm plugin that inherits it (shaped like auth-imap; one with only `get_plain_passwd`) logs in over PLAIN, LOGIN and CRAM-MD5 after TLS. v4 runs the exchange and asks the plugin's `check_plain_passwd` / `check_cram_md5_passwd` |
+| `auth/auth_base` | runs as a base | legacy-auth.test.ts: an npm plugin that inherits it (shaped like auth-imap; one with only `get_plain_passwd`) logs in over PLAIN, LOGIN and CRAM-MD5 after TLS; a `get_plain_passwd` 4xx answer gives CRAM-MD5 a 454. v4 runs the exchange and asks the plugin's `check_plain_passwd` / `check_cram_md5_passwd` |
 | `auth/flat_file` | native `auth/flat_file` | flat-file.test.ts: `[users]` log in with the `[core] methods` (PLAIN, LOGIN, CRAM-MD5; after TLS unless auth.ini `plaintext_without_tls`), `constrain_sender` (a login without a domain sends only from a local domain). Provides the SASL service, so it replaces `haraka-suite/auth` logins on that server |
 | `auth/auth_proxy` | native `auth/auth_proxy` | auth-proxy.test.ts: `user@domain` checked by AUTH against the hosts `auth_proxy.ini [domains]` lists, next host on a connection failure, the local part after a refusal of the full name |
 | `auth/auth_bridge` | native `auth/auth_bridge` | auth-proxy.test.ts: every login checked by AUTH against `smtp_bridge.ini` host:port |

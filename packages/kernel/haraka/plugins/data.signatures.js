@@ -1,13 +1,12 @@
-'use strict'
 // Simple string signatures
 
-exports.hook_data = (next, connection) => {
+export const hook_data = (next, connection) => {
     // enable mail body parsing
     if (connection?.transaction) connection.transaction.parse_body = true
     next()
 }
 
-exports.hook_data_post = function (next, connection) {
+export function hook_data_post(next, connection) {
     if (!connection?.transaction) return next()
 
     const sigs = this.config.get('data.signatures', 'list')

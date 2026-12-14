@@ -46,7 +46,8 @@ async function boot(arc: Record<string, unknown> | undefined, dkimSign?: Record<
   const dns = zoneResolver(zone)
   const s = await start(
     {
-      services: ['store', 'smtp', 'deliver'],
+      // lists forwards too: it seals with the same sealer
+      services: ['store', 'smtp', 'deliver', 'lists'],
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
       ...(arc && { arc }),
       ...(dkimSign && { dkim_sign: dkimSign }),
@@ -102,7 +103,7 @@ describe('ARC sealing of what the server forwards (arc.ini [seal])', () => {
       assert.ok(seen)
       assert.equal(seen.spf.result, 'pass')
       assert.equal(seen.dmarc.result, 'pass')
-      assert.ok(s.log.text().includes('ARC sealing of forwarded mail as local.test'))
+      assert.equal(s.log.text().split('ARC sealing of forwarded mail as local.test').length, 2, 'logged once')
       const sealed = s.log.records.find((r) => r.msg.startsWith('sealed '))
       assert.equal(sealed?.msg, 'sealed i=1 cv=none d=local.test (spf=pass dkim=pass dmarc=pass arc=none)')
       assert.equal(sealed?.origin, 'arc')

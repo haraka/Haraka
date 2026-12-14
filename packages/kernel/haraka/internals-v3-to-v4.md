@@ -197,7 +197,7 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
 - Loading: `config/plugins` is parsed by `parsePluginsFile` (`packages/kernel/haraka/src/core/loader/plugins-file.ts`); old names are
   redirected by `renameV3Plugins` with v3's `deprecated:319` table (`packages/kernel/haraka/src/v3/renamed.ts`). Each line
   resolves to a native definition (built-ins and `haraka/plugin-bundled` win) or a v3 plugin found in
-  `plugins/` (a file or a package directory), `node_modules` (Node's resolution from the root), then v3.4.2's bundled
+  `plugins/` (a file or a package directory), `node_modules` (Node's resolution from the root), then v3 master's bundled
   plugins shipped in `packages/kernel/haraka/plugins/`. An install's own `plugins/<name>` file or package
   directory wins over a built-in.
 - v3 `Plugin` (`plugins.js:22`: `_get_plugin_path`, `_compile` in a `vm` context, `register_hook`, `inherits`,

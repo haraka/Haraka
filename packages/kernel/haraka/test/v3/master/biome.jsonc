@@ -1,0 +1,7 @@
+{
+  // Unmodified Haraka v3 master tests and config (README.md): run as they are, never edited.
+  "root": false,
+  "extends": "//",
+  "linter": { "enabled": false },
+  "formatter": { "enabled": false }
+}

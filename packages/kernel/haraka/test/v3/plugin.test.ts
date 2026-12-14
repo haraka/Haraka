@@ -10,7 +10,7 @@ import * as constants from '@haraka/constants'
 import { projectConfig } from '../../src/v3/connection.ts'
 import { Plugin, loadAndCompile, newGlobals, registry } from '../../src/v3/plugin.ts'
 import { logger } from '../../src/v3/logger.ts'
-import * as outbound from '../../src/v3/outbound.ts'
+import outbound, { queued } from '../../src/v3/outbound.ts'
 
 const tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.tmp-'))
 const write = (rel: string, body: string) => {
@@ -212,7 +212,7 @@ describe('plain-file plugins (same-realm function wrapper)', () => {
     assert.deepEqual(plugin.info, {
       helper: 'root helper',
       local: 'plugin-dir dep',
-      stats: `${outbound.queued.length}/0/0`,
+      stats: `${queued.length}/0/0`,
       cfgType: 'function',
       util: 'function',
       hasURL: 'function',

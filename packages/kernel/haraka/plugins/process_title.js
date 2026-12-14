@@ -1,6 +1,6 @@
 // process_title
 
-const outbound = require('../outbound')
+import outbound from '../outbound/index.js'
 
 function setupInterval(title, server) {
     // Set up a timer to update title
@@ -38,7 +38,7 @@ function setupInterval(title, server) {
     }, 1000)
 }
 
-exports.hook_init_master = function (next, server) {
+export function hook_init_master(next, server) {
     server.notes.pt_connections = 0
     server.notes.pt_concurrent = 0
     server.notes.pt_cps_diff = 0
@@ -120,7 +120,7 @@ exports.hook_init_master = function (next, server) {
     next()
 }
 
-exports.hook_init_child = function (next, server) {
+export function hook_init_child(next, server) {
     server.notes.pt_connections = 0
     server.notes.pt_concurrent = 0
     server.notes.pt_cps_diff = 0
@@ -136,12 +136,12 @@ exports.hook_init_child = function (next, server) {
     next()
 }
 
-exports.shutdown = function () {
+export function shutdown() {
     this.logdebug(`Shutting down interval: ${this._interval}`)
     clearInterval(this._interval)
 }
 
-exports.hook_connect_init = (next, connection) => {
+export const hook_connect_init = (next, connection) => {
     const { server } = connection
     connection.notes.pt_connect_run = true
     if (server.cluster) {
@@ -153,7 +153,7 @@ exports.hook_connect_init = (next, connection) => {
     next()
 }
 
-exports.hook_disconnect = (next, connection) => {
+export const hook_disconnect = (next, connection) => {
     const { server } = connection
     // Check that the hook above ran
     // It might not if the disconnection is immediate
@@ -176,7 +176,7 @@ exports.hook_disconnect = (next, connection) => {
     next()
 }
 
-exports.hook_rcpt = (next, connection) => {
+export const hook_rcpt = (next, connection) => {
     const { server } = connection
     if (server.cluster) {
         const { worker } = server.cluster
@@ -186,7 +186,7 @@ exports.hook_rcpt = (next, connection) => {
     next()
 }
 
-exports.hook_data = (next, connection) => {
+export const hook_data = (next, connection) => {
     const { server } = connection
     if (server.cluster) {
         const { worker } = server.cluster

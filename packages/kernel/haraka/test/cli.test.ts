@@ -8,7 +8,7 @@ import { waitFor } from '@haraka/testing'
 import { suite } from 'haraka-suite'
 import { checkConfig, configDir, guardProcess, main, runDaemon, stopOnSignals, unreadable } from '../src/cli.ts'
 import { SUITE_COMMANDS } from '../src/extension.ts'
-import { supervise, WORKER_READY, WORKER_SEMI_SPACE_MB, workerExecArgv } from '../src/supervisor.ts'
+import { processTitle, supervise, WORKER_READY, WORKER_SEMI_SPACE_MB, workerExecArgv } from '../src/supervisor.ts'
 import { Client } from './support.ts'
 
 const versionOf = (dir: string): string => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
@@ -487,12 +487,38 @@ process.send(${JSON.stringify(WORKER_READY)})
     fs.writeFileSync(path.join(dir, 'http.ini'), '[main]\nenabled=false\n')
     fs.writeFileSync(path.join(dir, 'log.ini'), '[main]\nlevel=emerg\n')
     const seen = lines.length
+    const title = process.title
     const daemon = await runDaemon(dir, log, 'unused', [], () => 1000)
+    // Node 24 names the main thread MainThread, which `ss -p` and `top` show on Linux until the title is set
+    assert.equal(process.title, 'haraka')
+    process.title = title
     assert.ok(!lines.slice(seen).some((l) => /running as root/.test(l)))
     const c = await Client.connect(daemon.server?.listeners[0]?.port as number)
     assert.match(await c.read(), /^220 /)
     c.close()
     await daemon.stop()
     fs.rmSync(dir, { recursive: true, force: true })
+  })
+
+  it("v3's process_title plugin still sets its own title under runDaemon", async () => {
+    const dir = fs.mkdtempSync(path.join(work, 'daemon-'))
+    fs.writeFileSync(path.join(dir, 'smtp.ini'), '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n')
+    fs.writeFileSync(path.join(dir, 'http.ini'), '[main]\nenabled=false\n')
+    fs.writeFileSync(path.join(dir, 'log.ini'), '[main]\nlevel=emerg\n')
+    fs.writeFileSync(path.join(dir, 'plugins'), 'process_title\n')
+    const title = process.title
+    const daemon = await runDaemon(dir, log, 'unused', [], () => 1000)
+    try {
+      await waitFor(() => /^Haraka cn=/.test(process.title), 'the process_title title')
+    } finally {
+      await daemon.stop()
+      process.title = title
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('titles a supervised worker with its number', () => {
+    assert.equal(processTitle({}), 'haraka')
+    assert.equal(processTitle({ HARAKA_WORKER: '2' }), 'haraka worker 2')
   })
 })

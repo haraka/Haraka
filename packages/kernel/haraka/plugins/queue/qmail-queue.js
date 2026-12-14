@@ -1,9 +1,9 @@
 // Queue to qmail-queue
 
-const childproc = require('node:child_process')
-const fs = require('node:fs')
+import childproc from 'node:child_process'
+import fs from 'node:fs'
 
-exports.register = function () {
+export function register() {
     this.queue_exec = this.config.get('qmail-queue.path') || '/var/qmail/bin/qmail-queue'
     if (!fs.existsSync(this.queue_exec)) {
         throw new Error(`Cannot find qmail-queue binary (${this.queue_exec})`)
@@ -16,7 +16,7 @@ exports.register = function () {
     }
 }
 
-exports.load_qmail_queue_ini = function () {
+export function load_qmail_queue_ini() {
     this.cfg = this.config.get(
         'qmail-queue.ini',
         {
@@ -32,7 +32,7 @@ exports.load_qmail_queue_ini = function () {
 // Built dynamically, sized to exactly the bytes needed.
 //   doesn't emit zero padding after the terminating NUL.
 //   encodes non-ASCII (SMTPUTF8) addresses correctly
-exports.build_envelope = function (transaction) {
+export function build_envelope(transaction) {
     const NUL = Buffer.from([0])
     const parts = [Buffer.from('F'), Buffer.from(transaction.mail_from.address), NUL]
     for (const rcpt of transaction.rcpt_to) {
@@ -42,7 +42,7 @@ exports.build_envelope = function (transaction) {
     return Buffer.concat(parts)
 }
 
-exports.hook_queue = function (next, connection) {
+export function hook_queue(next, connection) {
     const plugin = this
 
     const txn = connection?.transaction

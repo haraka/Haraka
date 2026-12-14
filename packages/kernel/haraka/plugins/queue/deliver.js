@@ -2,9 +2,9 @@
 // automatically just like this. It is kept here for backwards compatibility
 // purposes only.
 
-const outbound = require('./outbound')
+import outbound from '../../outbound/index.js'
 
-exports.hook_queue_outbound = (next, connection) => {
+export const hook_queue_outbound = (next, connection) => {
     // if not relaying, don't deliver outbound
     if (!connection?.relaying) return next()
 

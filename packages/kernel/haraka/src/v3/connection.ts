@@ -5,6 +5,7 @@ import { unmapIpv4 } from '#core/public-net'
 import ResultStore from '@haraka/results'
 import * as constants from '@haraka/constants'
 import * as utils from '@haraka/utils'
+import { isHostOrAddress } from '@haraka/smtp'
 
 import { addLogMethods } from './logger.ts'
 import { newSession, stateAccessors, type SessionState } from './state.ts'
@@ -210,7 +211,21 @@ export class Connection {
     return propStr.split('.').reduce((prev: any, curr) => (prev ? prev[curr] : undefined), this)
   }
 
-  auth_results() {}
+  /**
+   * RFC 8601 results for the Authentication-Results field (connection.js auth_results): `message` is stored on the
+   * transaction (or the session before MAIL); the return is the assembled field value, empty when there are none.
+   */
+  auth_results(message?: string): string {
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: results text reaches a header (v3 GHSA fix)
+    const clean = (v: string) => v.replace(/[\r\n\x00-\x1f\x7f]+/g, ' ')
+    const holder = (this.transaction ?? this) as { notes: Record<string, string[] | undefined> }
+    holder.notes.authentication_results ??= []
+    if (message) holder.notes.authentication_results.push(clean(message))
+    const session = (this.notes as Record<string, string[] | undefined>).authentication_results ?? []
+    const txn = this.transaction === null ? [] : (holder.notes.authentication_results as string[])
+    const all = [...session, ...txn]
+    return all.length === 0 ? '' : [clean(this.local.host), ...all].join(';\r\n\t')
+  }
 
   respond(_code: number, _msg: unknown, func?: () => void) {
     if (typeof func === 'function') return func()
@@ -413,6 +428,12 @@ export function projectConfig(): any {
   return v3Module('haraka-config')
 }
 
+/**
+ * The install root: the project under test (haraka-test-fixtures derives it from its own install path; a symlinked v4
+ * kit cannot), else `HARAKA`, which `haraka -c` sets as v3's bin/haraka did, else the working directory.
+ */
+export const projectRoot = (): string => process.env.HARAKA_TEST_ROOT ?? process.env.HARAKA ?? process.cwd()
+
 export function createConnection(client: Client = {}, server: Server = {}, cfg: Cfg = {}) {
   const smtpCfg =
     cfg && Object.keys(cfg).length
@@ -421,4 +442,11 @@ export function createConnection(client: Client = {}, server: Server = {}, cfg: 
           booleans: ['+main.smtputf8', '+headers.add_received', '+headers.clean_auth_results'],
         })
   return new Connection(client, server, smtpCfg)
+}
+
+/** v3's connection.js exports, which a v3 bundled plugin imports (xclient: `is_hostname_or_ip`). */
+export default {
+  Connection,
+  createConnection,
+  is_hostname_or_ip: (host: unknown) => typeof host === 'string' && isHostOrAddress(host),
 }

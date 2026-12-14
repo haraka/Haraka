@@ -1,10 +1,9 @@
-'use strict'
 // Base class for plugins that use config/host_list
 
 // ^…$ marks a regex; anything else is a name, matched exactly
 const regex_entry_re = /^\^(.+)\$$/
 
-exports.load_host_list = function () {
+export function load_host_list() {
     const reload = () => this.load_host_list()
     const names = Object.create(null)
     const patterns = []
@@ -23,7 +22,7 @@ exports.load_host_list = function () {
 }
 
 // one bad regex must not take the rest of the domains down with it
-exports.compile_host_regex = function (patterns) {
+export function compile_host_regex(patterns) {
     const valid = patterns.filter((pattern) => {
         try {
             new RegExp(pattern)
@@ -36,7 +35,7 @@ exports.compile_host_regex = function (patterns) {
     return valid.length ? new RegExp(`^(?:${valid.join('|')})$`, 'i') : null
 }
 
-exports.hook_mail = function (next, connection, params) {
+export function hook_mail(next, connection, params) {
     const txn = connection?.transaction
     if (!txn) return
 
@@ -64,12 +63,12 @@ exports.hook_mail = function (next, connection, params) {
     return next()
 }
 
-exports.in_host_list = function (domain, connection) {
+export function in_host_list(domain, connection) {
     this.logdebug(connection, `checking ${domain} in config/host_list`)
     return !!this.host_list[domain]
 }
 
-exports.in_host_regex = function (domain, connection) {
+export function in_host_regex(domain, connection) {
     if (!this.hl_re) return false
 
     this.logdebug(connection, `checking ${domain} against config/host_list regexes`)

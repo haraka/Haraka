@@ -329,7 +329,7 @@ async function command(
         roles,
       })
       if (pw) await writable().setPassword(p.id, pw)
-      return json(p)
+      return io.out(`added ${p.name}\n`)
     }
     case 'user passwd': {
       const p = await principal(arg as string)

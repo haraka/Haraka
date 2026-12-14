@@ -423,7 +423,7 @@ node --test 'packages/kernel/haraka/test/wire/**/*.test.ts'
 
 Runs Haraka v3 plugins unchanged on v4: the v3 hook runner, the compat `Connection`/`Transaction`/`Plugin` objects,
 the v3 logger and the bridge that makes a v3 plugin a kernel plugin. The server process loads v3 plugins through it
-whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plugins as files.
+whenever `config/plugins` names one; it also carries Haraka v3's bundled plugins (v3 master, 15e2522) as files.
 
 ### What it does
 
@@ -446,8 +446,8 @@ whenever `config/plugins` names one; it also carries Haraka v3.4.2's bundled plu
   `src/v3-modules.ts`): config `getDir(name, opts, cb)`, net-utils `get_mx`/`get_ips_by_host`/`get_public_ip` callbacks
   and an assignable `config`, message-stream `add_line_end(cb)`/`get_data(cb)`, utils `FsyncWriteStream.close(cb)`.
 - Search order for a `config/plugins` name (v3's): `plugins/<name>.js`, the package `haraka-plugin-<name>`, a package
-  directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3.4.2's
-  bundled plugins, unmodified, less those plugins/README.md lists as removed), then the package
+  directory `plugins/<name>/` (loaded by its `main`), the package `<name>`, then this package's `plugins/` (v3 master's
+  bundled plugins, unmodified, less those plugins/README.md lists as left out), then the package
   `haraka-plugin-<name>` from this package's own `node_modules`: its `optionalDependencies` are the npm plugins
   Haraka 3.5.4 installed with itself, less `spf`, `dkim` and `rspamd`, which are built in, and `syslog`, which has an
   install script (next point). Packages, and the bases `inherits()` names, resolve as Node does from the install root
@@ -502,7 +502,7 @@ node --test 'packages/kernel/haraka/test/v3/**/*.test.ts'
 ```
 
 `runner.diff.test.ts` runs differential scenarios against v3's own `plugins.js` (`test/v3/`); `parity.test.ts` loads
-the bundled v3 plugins through `createServer`. The v3.4.2-vs-v4 run of npm plugins is `test/parity/npm-plugins.ts`. The runner is
+the bundled v3 plugins through `createServer`; `plugin-suites.test.ts` runs v3's own tests of them. The v3.4.2-vs-v4 run of npm plugins is `test/parity/npm-plugins.ts`. The runner is
 on the 100% coverage list.
 
 ### Limits and gaps

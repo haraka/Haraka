@@ -155,7 +155,9 @@ function processes(): { workers: Record<string, number>; store: number[]; fds: M
     if (!Number.isInteger(pid)) continue
     const env = read(`/proc/${pid}/environ`).split('\0')
     const worker = env.find((e) => e.startsWith('HARAKA_WORKER='))
-    if (worker && read(`/proc/${pid}/cmdline`).includes('cli.ts')) workers[worker.slice('HARAKA_WORKER='.length)] = pid
+    // a worker's command line is its process title (processTitle); a process it forks inherits HARAKA_WORKER
+    const n = worker?.slice('HARAKA_WORKER='.length)
+    if (n !== undefined && read(`/proc/${pid}/cmdline`).startsWith(`haraka worker ${n}\0`)) workers[n] = pid
     if (read(`/proc/${pid}/cmdline`).includes('store-sqlite')) store.push(pid)
     const inodes = new Set<string>()
     try {

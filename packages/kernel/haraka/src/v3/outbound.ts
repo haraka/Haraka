@@ -53,3 +53,12 @@ export function send_trans_email(
 export function get_stats(): string {
   return `${queued.length}/0/0`
 }
+
+/**
+ * v3's outbound object (outbound/index.js), which plugins import or `haraka_require`: one mutable object, so a
+ * method a test replaces on it is the one every plugin calls.
+ */
+const outbound = { send_email, send_trans_email, get_stats }
+export default outbound
+// what `require()` of it gives, as v3's outbound/index.js did
+export { outbound as 'module.exports' }

@@ -174,8 +174,8 @@ describe('haraka auth user del', () => {
     })
     assert.ok(await directory.lookup('alice@example.test'))
 
-    const added = await cli(['auth', '-c', root, 'user', 'add', 'bob@example.test'])
-    const bob = JSON.parse(added.out) as { account: AccountId }
+    assert.equal((await cli(['auth', '-c', root, 'user', 'add', 'bob@example.test'])).out, 'added bob@example.test\n')
+    const bob = (await directory.lookup('bob@example.test')) as { account: AccountId }
     const store = server.services.get(storeServiceRef)
     await store.ensureAccount(bob.account)
     assert.equal((await cli(['auth', '-c', root, 'user', 'del', 'bob@example.test'])).code, 0)
