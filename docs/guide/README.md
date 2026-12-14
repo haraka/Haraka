@@ -61,6 +61,10 @@ the server's public addresses: without them the printed records have no A/AAAA r
 into `/data/admin.password` (mode 0600), never into the container log or a command line. Later starts run the install
 in the volume and ignore these variables. POP3 (110, 995) and ManageSieve (4190) listen too; publish them to use them.
 
+Building your own image: run it as a non-root user (`USER`). Docker 20.10 and later set
+`net.ipv4.ip_unprivileged_port_start=0` in every container, so that user binds port 25 without capabilities; elsewhere
+pass `--sysctl net.ipv4.ip_unprivileged_port_start=0`. A start as root logs a warning.
+
 The CLI runs in the container, as the server's user:
 
 ```sh
