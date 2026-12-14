@@ -1,7 +1,7 @@
 # Coming from Haraka v3
 
 Haraka v4 runs a v3 install directory as it is: the same `config/`, `plugins/` and `node_modules/`, and the v3 queue.
-v3 runs on older Node; v4 needs Node 24.22 or later ([install it](mail-server.md#what-you-need)).
+v4 needs Node 24.22 or later, which v3 runs on too: upgrade Node first ([install it](mail-server.md#what-you-need)).
 
 ## Run it beside v3 before you move traffic
 
@@ -58,8 +58,12 @@ Each plugin checked against v3, with its result: [v3 plugin parity](../../refere
 ## Going back to v3
 
 v3 delivers only its own queue files. Each message v4 queues, and each v3 message it defers, is in v4's format, which
-v3 skips (`Unrecognized file in queue folder`). Stop new mail reaching v4 and let its queue drain until `haraka --qstat` shows
-`"items":0` (`haraka --qunstick` retries deferred mail now). Then stop v4 and start v3.
+v3 skips (`Unrecognized file in queue folder`). Drain v4's queue first:
+
+1. Write `config/services` with the one line `outbound` and restart v4. It stops listening for SMTP and keeps
+   delivering; senders retry while port 25 is closed.
+2. Wait until `haraka --qstat` shows `"items":0`. `haraka --qunstick` retries deferred mail now.
+3. Stop v4, delete `config/services` and start v3. Running both at once can deliver v3's new queue files twice.
 
 ## Mailboxes too
 

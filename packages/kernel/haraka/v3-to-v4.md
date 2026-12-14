@@ -16,7 +16,7 @@ ports under the same names. This page lists what changes. The per-feature table,
 
 ## Before you switch
 
-1. Run `npx -y haraka@next config check -c /path/to/haraka` with Node 24.22 or later: npx runs v4 without installing
+1. Run `npx -y haraka@next config check -c /path/to/haraka` with Node 24.22 or later (v3 runs on it too): npx runs v4 without installing
    it, and a global `npm i -g haraka@4` replaces v3's `haraka` command. `config check` resolves every config/plugins and
    config/services line as boot does, and validates the files the configured services and native plugins read. A v3 setting v4 does not use is a note (see
    Config mapping); any other key v4 does not define is an error there and a warning at start. A v3 plugin's own ini
@@ -217,5 +217,9 @@ start. A key neither v4 nor v3 defines is an error in `config check` and a warni
 ## Going back to v3
 
 v3 delivers only its own queue files. Each message v4 queues, and each v3 message it defers, is in v4's format, which
-v3 skips (`Unrecognized file in queue folder`). Stop new mail reaching v4 and let its queue drain until
-`haraka --qstat` shows `"items":0` (`haraka --qunstick` retries deferred mail now). Then stop v4 and start v3.
+v3 skips (`Unrecognized file in queue folder`). Drain v4's queue first:
+
+1. Write `config/services` with the one line `outbound` and restart v4. It stops listening for SMTP and keeps
+   delivering; senders retry while port 25 is closed.
+2. Wait until `haraka --qstat` shows `"items":0`. `haraka --qunstick` retries deferred mail now.
+3. Stop v4, delete `config/services` and start v3. Running both at once can deliver v3's new queue files twice.
