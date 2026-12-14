@@ -16,15 +16,18 @@ also installed globally, `haraka` runs the whole server too. In a project, `npm 
 
 ### Quickstart
 
-From a checkout of [haraka/Haraka](https://github.com/haraka/Haraka), branch `v4`:
+A trial from a checkout of [haraka/Haraka](https://github.com/haraka/Haraka), branch `v4`, as your own user:
+quickstart writes the install to `.work/trial` in the checkout and adds 10000 to every port (SMTP on 10025, submission
+on 10587, the web UI on 10443, all on 127.0.0.1), so it needs no root.
 
 ```sh
 git clone -b v4 https://github.com/haraka/Haraka.git && cd Haraka
 npm ci
-npm run quickstart -- example.com --dir /srv/haraka
-npx haraka -c /srv/haraka
+npm run quickstart -- example.com --dir .work/trial --port-offset 10000
+npx haraka -c .work/trial
 ```
 
+A real install (its own user, `/srv/haraka`, the standard ports) follows [A mail server in 15 minutes](start/mail-server.md).
 A systemd unit starts the same `haraka` bin: `ExecStart=/usr/bin/node <checkout>/node_modules/.bin/haraka -c
 /srv/haraka` with `WorkingDirectory=<checkout>`. `packages/kernel/haraka/src/cli.ts` is the mail server without the
 suite and refuses a suite install.
