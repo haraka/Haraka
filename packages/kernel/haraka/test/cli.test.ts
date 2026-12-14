@@ -270,7 +270,17 @@ describe('the haraka CLI', () => {
 
   it('runs the daemon in one process (nodes=0) and drains on stop', async () => {
     const before = new Set([...process.listeners('SIGHUP'), ...process.listeners('SIGUSR2')])
-    const daemon = await runDaemon(path.join(root, 'config'), log, 'unused')
+    const seen = lines.length
+    const daemon = await runDaemon(path.join(root, 'config'), log, 'unused', [], () => 0)
+    assert.deepEqual(
+      lines
+        .slice(seen)
+        .filter((l) => /root/.test(l))
+        .map((l) => l.replace(/^.*?running/, 'running')),
+      [
+        'running as root: run Haraka as an unprivileged user (https://harakamail.com/start/mail-server#run-it-as-a-service)',
+      ],
+    )
     // call the handlers: a real SIGUSR2 also triggers node's diagnostic report (--report-signal)
     for (const sig of ['SIGHUP', 'SIGUSR2'] as const)
       for (const l of process.listeners(sig)) if (!before.has(l)) (l as () => void)()
@@ -476,7 +486,9 @@ process.send(${JSON.stringify(WORKER_READY)})
     fs.writeFileSync(path.join(dir, 'smtp.ini'), '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n')
     fs.writeFileSync(path.join(dir, 'http.ini'), '[main]\nenabled=false\n')
     fs.writeFileSync(path.join(dir, 'log.ini'), '[main]\nlevel=emerg\n')
-    const daemon = await runDaemon(dir, log, 'unused')
+    const seen = lines.length
+    const daemon = await runDaemon(dir, log, 'unused', [], () => 1000)
+    assert.ok(!lines.slice(seen).some((l) => /running as root/.test(l)))
     const c = await Client.connect(daemon.server?.listeners[0]?.port as number)
     assert.match(await c.read(), /^220 /)
     c.close()

@@ -204,7 +204,7 @@ describe('a v3 config', () => {
         'rspamd.ini',
       ].map((f) => ['info', f]),
     )
-    assert.ok(v3.some((r) => r.msg === 'smtp.ini: 7 v3 settings v4 does not use; haraka config check lists them'))
+    assert.ok(v3.some((r) => r.msg === 'smtp.ini: 5 v3 settings v4 does not use; haraka config check lists them'))
 
     // a key in a v3 section that v3 did not have either is still a typo
     fs.appendFileSync(path.join(dir, 'connection.ini'), '\n[haproxy]\nenabeld=true\n')

@@ -32,3 +32,31 @@ describe('a config error', () => {
     assert.ok((await checkConfig(dir)).problems.includes(`smtp.ini: ${PROBLEM}`))
   })
 })
+
+describe("v3's smtp.ini [main] user and group", () => {
+  const refusal = (keys: string) =>
+    `smtp.ini [main] ${keys}: v4 does not drop privileges; remove ${keys.includes(',') ? 'them' : 'it'} and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)`
+
+  for (const [ini, keys] of [
+    ['[main]\nuser=smtp\ngroup=smtp\n', 'user, group'],
+    ['[main]\ngroup=\n', 'group'],
+  ] as const) {
+    it(`${keys}: refuse the start and are an error in config check`, async () => {
+      const dir = tmpDir('config-v3-user')
+      writeTree(dir, { 'smtp.ini': ini })
+      const refused = (err: unknown) =>
+        err instanceof HarakaError && err.code === 'CONFIG_INVALID' && err.message === refusal(keys)
+      await assert.rejects(runDaemon(dir, log, import.meta.filename), refused)
+      await assert.rejects(createServer({ config: { dir, watch: false } }), refused)
+      const { problems, notes } = await checkConfig(dir)
+      assert.deepEqual(
+        problems.filter((p) => /user|group/.test(p)),
+        [`smtp.ini: ${refusal(keys)}`],
+      )
+      assert.deepEqual(
+        notes.filter((n) => /user|group/.test(n)),
+        [],
+      )
+    })
+  }
+})

@@ -84,9 +84,13 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
           "v3's `[main] listen`, `port`, `listen_host`, `smtps_port`, `inactivity_timeout` and `force_shutdown_timeout`, read for the keys above when they are unset (v3-to-v4.md, Config mapping).",
         keys: main('listen', 'port', 'listen_host', 'smtps_port', 'inactivity_timeout', 'force_shutdown_timeout'),
       },
+      {
+        source: HARAKA,
+        about: "v3's `[main] user` and `group`, which refuse the start: v4 does not drop privileges.",
+        keys: main('user', 'group'),
+      },
     ],
     v3: [
-      { keys: main('user', 'group'), v4: 'start v4 as that user and group (systemd `User=`, `Group=`)' },
       {
         keys: main('daemonize', 'daemon_log_file', 'daemon_pid_file'),
         v4: 'v4 runs in the foreground under systemd or another supervisor, and logs to stdout',

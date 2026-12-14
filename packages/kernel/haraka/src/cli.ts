@@ -189,9 +189,14 @@ export async function runDaemon(
   log: Logger,
   script: string,
   extensions: readonly HarakaExtension[] = [],
+  getuid: () => number | undefined = () => process.getuid?.(),
 ): Promise<Daemon> {
   const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
   const main = (await readSmtpConfig(loader)).main
+  if (!supervisedWorker() && getuid() === 0)
+    log.warn(
+      `running as root: run Haraka as an unprivileged user (https://harakamail.com/start/mail-server#run-it-as-a-service)`,
+    )
   const workers = workerCount(main.nodes)
   if (workers > 0 && !supervisedWorker()) {
     const root = rootOf(dir)
