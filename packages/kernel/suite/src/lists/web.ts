@@ -1,7 +1,7 @@
 import type { Cancellable, PrincipalId } from 'haraka/core'
 import { HarakaError } from 'haraka/core'
 import type { DirectoryBackend } from '#auth'
-import { obscure, page as renderPage } from './archive-render.ts'
+import { page as renderPage } from './archive-render.ts'
 import { archiveUrl, homepageUrl } from './archive-url.ts'
 import type { ListEngine } from './engine.ts'
 import type { RequestLimiter } from './limits.ts'
@@ -77,7 +77,8 @@ const ARCHIVE_PATH = /^\/lists\/[^/]+\/archive(?:\/|$)/
 const HOME_PATH = /^\/lists\/([^/@]*@[^/]*)(\/?)$/
 
 /**
- * `/lists/<list address>/`, in the archive's look: name, description, the posting address shortened, the archive
+ * `/lists/<list address>/`, in the archive's look: name, description, the posting address in full (the list's own
+ * address is public: every post carries it in List-Post), the archive
  * and a subscribe form for the double opt-in at `/lists/subscribe`. A list is public when its archive is: any other
  * list, known or not, gets the same 404.
  */
@@ -93,7 +94,7 @@ async function homepage(o: ListsHttpOptions, raw: string, signal: Cancellable): 
   if (r?.type !== 'list' || !r.list.emails.includes(address)) return notFound()
   const settings = await o.store.settings(r.list.id, signal)
   if (settings?.archiveAccess !== 'public') return notFound()
-  const title = r.list.displayName || obscure(address)
+  const title = r.list.displayName || address
   const posts = o.archive && settings.archive ? ((await o.listArchive?.posts(r.list, signal)) ?? 0) : 0
   const archive = posts > 0 ? archiveUrl('', address) : ''
   const subscribe =
@@ -106,10 +107,10 @@ async function homepage(o: ListsHttpOptions, raw: string, signal: Cancellable): 
       : '<p class="muted">Subscription is closed: the list\'s owners add members.</p>'
   return respond(
     renderPage(
-      { title, base: archive },
+      { title, base: archive, wide: true },
       title,
       (settings.description ? `<p>${html(settings.description)}</p>` : '') +
-        `<p>Post to <strong>${html(obscure(address))}</strong>.</p>` +
+        `<p>Post to <strong>${html(address)}</strong>.</p>` +
         (archive ? `<p><a href="${html(archive)}">Read the archive</a></p>` : '') +
         `<h2>Subscribe</h2>${subscribe}`,
       title,

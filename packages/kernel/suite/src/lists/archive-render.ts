@@ -71,6 +71,7 @@ const CSS = `
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
 a{color:var(--link)}
 header,main,footer{max-width:52rem;margin:0 auto;padding:0 1rem}
+body.wide header,body.wide main,body.wide footer{max-width:64rem}
 header{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;justify-content:space-between;padding-top:1rem;padding-bottom:.75rem;border-bottom:1px solid var(--line)}
 header .list{font-weight:600;text-decoration:none}
 form.search{display:flex;gap:.4rem}
@@ -104,6 +105,8 @@ export interface Frame {
   readonly query?: string
   /** The page has an HTML post: it loads the archive script. */
   readonly script?: boolean
+  /** A short page (the list's homepage): wider, and its own addresses are shown in full. */
+  readonly wide?: boolean
 }
 
 const nav = (f: Frame) =>
@@ -121,9 +124,10 @@ export function page(
   return (
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">' +
     `<meta name="color-scheme" content="light dark"><title>${html(title)}</title>` +
-    `<style>${CSS}</style>${f.script ? `<script src="${html(f.base)}archive.js" defer></script>` : ''}</head><body><header>${f.base ? nav(f) : ''}</header>` +
+    `<style>${CSS}</style>${f.script ? `<script src="${html(f.base)}archive.js" defer></script>` : ''}</head>` +
+    `<body${f.wide ? ' class="wide"' : ''}><header>${f.base ? nav(f) : ''}</header>` +
     `<main><h1>${html(heading)}</h1>${body}</main>` +
-    '<footer>Addresses are shortened to keep them from address harvesters.</footer></body></html>'
+    `<footer>${f.wide ? '' : 'Addresses are shortened to keep them from address harvesters.'}</footer></body></html>`
   )
 }
 

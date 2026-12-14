@@ -153,7 +153,7 @@ describe('the list homepage', () => {
   const archive = async () => new Response('archive')
   const kept = (posts: number) => ({ setup: async () => {}, posts: async () => posts })
 
-  it('a public list shows its name, description, shortened address, archive link and subscribe form', async () => {
+  it('a public list shows its name, description, full posting address, archive link and subscribe form', async () => {
     const s = await web({ archiveAccess: 'public', archive: true, description: 'Plans & <news>' }, undefined, {
       archive,
       listArchive: kept(1),
@@ -164,8 +164,11 @@ describe('the list homepage', () => {
     const body = await r.text()
     assert.match(body, /<h1>Team<\/h1>/)
     assert.match(body, /Plans &amp; &lt;news&gt;/)
-    assert.match(body, /te…@example\.com/)
-    assert.doesNotMatch(body, />team@example\.com</)
+    // the list's own address is public (every post carries it in List-Post): shown in full, on the wider page
+    assert.match(body, /Post to <strong>team@example\.com<\/strong>/)
+    assert.doesNotMatch(body, /te…@example\.com/)
+    assert.match(body, /<body class="wide">/)
+    assert.doesNotMatch(body, /Addresses are shortened/)
     assert.match(body, /<a href="\/lists\/team@example\.com\/archive\/">/)
     // the archive's look
     assert.match(body, /--link:#0b57d0/)
