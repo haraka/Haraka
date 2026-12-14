@@ -1,5 +1,20 @@
 # haraka
 
+## 4.0.0-alpha.12
+
+### Patch Changes
+
+- 6f348dd: fix(v3): kit reads host_list, fills auth_results
+- 7bc0690: fix: refuse v3 smtp.ini [main] user and group
+- e1c7e76: fix(core): bracket IPv6 in the listening line
+- 5f59a98: fix: name each config check error's file once
+- 5f59a98: fix: a config error at start is one line
+- 405f39a: fix: refuse queue/smtp_bridge; no empty AUTH
+- 6f348dd: feat: bundled v3 plugins from v3 master 15e2522
+- 7bc0690: feat: warn at start when running as root
+- 7faa477: fix: process title haraka, haraka worker <n>
+- 6f348dd: fix(v3): plugins import v3 core by path
+
 ## 4.0.0-alpha.11
 
 ### Patch Changes

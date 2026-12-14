@@ -1,5 +1,25 @@
 # haraka-suite
 
+## 4.0.0-alpha.12
+
+### Patch Changes
+
+- 5187a8e: fix(arc): log ARC sealing once per process
+- 71a6478: feat(mcp): --user and --password-file for sudo
+- ad90f39: fix(auth): user add prints one line
+- 01f1683: fix(auth): one-line output for role, enable, domain
+- Updated dependencies [6f348dd]
+- Updated dependencies [7bc0690]
+- Updated dependencies [e1c7e76]
+- Updated dependencies [5f59a98]
+- Updated dependencies [5f59a98]
+- Updated dependencies [405f39a]
+- Updated dependencies [6f348dd]
+- Updated dependencies [7bc0690]
+- Updated dependencies [7faa477]
+- Updated dependencies [6f348dd]
+  - haraka@4.0.0-alpha.12
+
 ## 4.0.0-alpha.11
 
 ### Patch Changes
