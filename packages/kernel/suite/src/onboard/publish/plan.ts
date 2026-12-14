@@ -79,8 +79,11 @@ export function mergeSpf(existing: readonly string[], wanted: string): string {
 function conflictReason(r: DnsRecord, found: readonly string[], value: string): string {
   const shown = found.join(', ')
   if (r.type === 'MX') {
-    const hosts = found.map((f) => lower(f.split(/\s+/)[1] ?? f)).join(', ')
-    return `Mail for ${r.name} goes to ${hosts} now. Replacing the MX sends all mail for ${r.name} to this server: do it only when moving the domain's mail here.`
+    const exchanges = found.map((f) => lower(f.split(/\s+/)[1] ?? f))
+    const now = exchanges.every((e) => e === '')
+      ? `${r.name} publishes a null MX: it accepts no mail.`
+      : `Mail for ${r.name} goes to ${exchanges.join(', ')} now.`
+    return `${now} Replacing the MX sends all mail for ${r.name} to this server: do it only when moving the domain's mail here.`
   }
   if (r.type === 'TXT' && txtKind(r.value) === 'v=spf1') {
     const kept = [...new Set(found.flatMap((f) => f.trim().split(/\s+/).slice(1)))].filter((t) => !isAll(t))

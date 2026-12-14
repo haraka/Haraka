@@ -146,6 +146,13 @@ test('conflicts: an existing SPF is merged, an MX elsewhere replaced, only once 
   )
 })
 
+test('a null MX (RFC 7505) is named as one, not as a host', () => {
+  const zone = [set('example.com', 'MX', '0 .')]
+  const [mx] = planChanges([desired[0]] as DnsRecord[], 'example.com', zone, new Set())
+  assert.equal(mx?.kind, 'conflict')
+  assert.match(mx?.reason ?? '', /^example\.com publishes a null MX: it accepts no mail\. .*moving/)
+})
+
 test('two SPF records are a conflict even when one is right: the merge replaces both', () => {
   const zone = [set('example.com', 'TXT', 'v=spf1 ip4:3.136.110.224 -all', 'v=spf1 include:mailgun.org ~all')]
   const [spf] = planChanges([desired[2]] as DnsRecord[], 'example.com', zone, new Set())
