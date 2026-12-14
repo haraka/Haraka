@@ -1,19 +1,14 @@
 # Haraka v4 user guide
 
 Haraka v4 is one server for a mail domain: SMTP in and out, IMAP, POP3, JMAP, ManageSieve, a webmail at `/webmail`
-and an admin UI at `/admin`. Step-by-step guides are in [index.md](index.md).
+and an admin UI at `/admin`. Step-by-step guides start at [A mail server in 15 minutes](start/mail-server.md).
 
 ## Install
 
 ### From npm
 
-Node 24.22 or later.
-
-```sh
-npm i -g haraka-suite
-haraka-suite quickstart example.com --dir /srv/haraka
-haraka-suite -c /srv/haraka
-```
+Node 24.22 or later; how to get it, the install and the systemd unit are in
+[A mail server in 15 minutes](start/mail-server.md#install).
 
 `haraka-suite` is the whole server: every `npx haraka …` command in this guide is `haraka-suite …` here. `npm i -g
 haraka` installs the mail server alone (SMTP in and out, the v3 plugins) as the `haraka` command; with haraka-suite
@@ -21,9 +16,10 @@ also installed globally, `haraka` runs the whole server too. In a project, `npm 
 
 ### Quickstart
 
-From a checkout:
+From a checkout of [haraka/Haraka](https://github.com/haraka/Haraka), branch `v4`:
 
 ```sh
+git clone -b v4 https://github.com/haraka/Haraka.git && cd Haraka
 npm ci
 npm run quickstart -- example.com --dir /srv/haraka
 npx haraka -c /srv/haraka
@@ -45,22 +41,32 @@ The certificate is self-signed. Set `[acme] enabled=true` in `config/onboard.ini
 ### Docker
 
 Each release publishes the whole server as `ghcr.io/haraka/haraka` for amd64 and arm64. Tags: the version
-(`4.0.0`), `4` and `latest` for the newest release, `next` for the newest prerelease (the only one until 4.0.0, so the examples use it). The image runs as a non-root user
-and keeps the install (config, mail, queue) in one volume at `/data`.
+(`4.0.0`), `4` and `latest` for the newest release, `next` for the newest prerelease (the only one until 4.0.0, so the
+examples use it). The image runs as a non-root user and keeps the install (config, mail, queue) in one volume at
+`/data`. Install Docker as [docs.docker.com](https://docs.docker.com/engine/install/) says, and run `docker` as root or
+as a member of the `docker` group.
 
 ```sh
 docker run -d --name haraka --restart unless-stopped --read-only --tmpfs /tmp \
-  -e HARAKA_DOMAIN=example.com -v haraka-data:/data \
+  -e HARAKA_DOMAIN=example.com -e HARAKA_PUBLIC_IPS=203.0.113.10 -v haraka-data:/data \
   -p 25:25 -p 587:587 -p 465:465 -p 143:143 -p 993:993 -p 80:80 -p 443:443 \
   ghcr.io/haraka/haraka:next
 docker logs haraka                          # the DNS records to publish
 docker exec haraka cat /data/admin.password
 ```
 
-The first start on an empty volume runs quickstart for `HARAKA_DOMAIN`. `HARAKA_HOST` (the mail host name, default
-`mail.<domain>`), `HARAKA_ADMIN` and `HARAKA_PUBLIC_IPS` (space-separated) are optional. The admin password goes into
-`/data/admin.password` (mode 0600), never into the container log or a command line. Later starts run the install in
-the volume and ignore these variables. POP3 (110, 995) and ManageSieve (4190) listen too; publish them to use them.
+The first start on an empty volume runs quickstart for `HARAKA_DOMAIN`. `HARAKA_PUBLIC_IPS` (space-separated) are
+the server's public addresses: without them the printed records have no A/AAAA record and SPF names no address.
+`HARAKA_HOST` (the mail host name, default `mail.<domain>`) and `HARAKA_ADMIN` are optional. The admin password goes
+into `/data/admin.password` (mode 0600), never into the container log or a command line. Later starts run the install
+in the volume and ignore these variables. POP3 (110, 995) and ManageSieve (4190) listen too; publish them to use them.
+
+The CLI runs in the container, as the server's user:
+
+```sh
+docker exec haraka haraka-suite config check -c /data
+echo 'their-password' | docker exec -i haraka haraka-suite auth -c /data user add alice@example.com --password-stdin
+```
 
 With Compose, from a checkout (it builds the image when the registry has no `4` yet):
 
@@ -297,12 +303,12 @@ without them no internet sender counts as verified.
 
 Assistants such as Claude, VS Code or Cursor connect to `https://<mail host>/mcp` and, after you allow them in the
 browser, read and organise mail, calendars, contacts and filters as you. Sending needs its own permission. Setup per
-client, permissions and how to disconnect: [ai-assistants.md](ai-assistants.md).
+client, permissions and how to disconnect: [AI assistants](ai-assistants.md).
 
 ## Milters, policy servers and scanners
 
 `haraka/external` connects Haraka to filters that run outside it. Add the plugin name to `config/plugins` and a
-section to `config/external.ini`; [packages/kernel/haraka/README.md](../../packages/kernel/haraka/README.md) lists every key.
+section to `config/external.ini`; the [haraka package README](../../packages/kernel/haraka/README.md) lists every key.
 
 - **Milter** (Rspamd, OpenDKIM, clamav-milter, …): `milter` in `config/plugins`, then
   `[milter.rspamd]` with `socket = inet:127.0.0.1:11332`. A dead milter tempfails mail unless `on_error = continue`.
@@ -433,11 +439,11 @@ Secrets can come from the environment instead: `url = ${env:DATABASE_URL}`, or o
 ## Migrating from another server
 
 Copy mailboxes with imapsync, contacts and calendars over CardDAV/CalDAV, and Sieve filters over ManageSieve, without
-the users' passwords: [migrating.md](migrating.md).
+the users' passwords: [Moving from Dovecot and Postfix](migrating.md).
 
 ## Upgrading from Haraka v3
 
-The full upgrade guide is [packages/kernel/haraka/v3-to-v4.md](../../packages/kernel/haraka/v3-to-v4.md). In short:
+The full upgrade guide is [v3 to v4: every change](../../packages/kernel/haraka/v3-to-v4.md). In short:
 
 - v3 plugins run unchanged through the legacy layer: list them in `config/plugins` as before.
 - A plugin that throws or rejects now gives a temporary failure (`451`/`421`), so mail is retried, not lost. Set
@@ -450,4 +456,4 @@ The full upgrade guide is [packages/kernel/haraka/v3-to-v4.md](../../packages/ke
   `HARAKA_<FILE>__<SECTION>__<KEY>`. Services start in the order of `config/services`.
 - The v3 queue directory is read and delivered in place.
 
-Open questions about v4 are in [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
+Open questions about v4 are in [Open questions](../OPEN-QUESTIONS.md).

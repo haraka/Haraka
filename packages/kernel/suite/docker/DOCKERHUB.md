@@ -19,7 +19,7 @@ Architectures: `linux/amd64` and `linux/arm64`. Each image has provenance and an
 
 ```sh
 docker run -d --name haraka --restart unless-stopped --read-only --tmpfs /tmp \
-  -e HARAKA_DOMAIN=example.com -v haraka-data:/data \
+  -e HARAKA_DOMAIN=example.com -e HARAKA_PUBLIC_IPS=203.0.113.10 -v haraka-data:/data \
   -p 25:25 -p 587:587 -p 465:465 -p 143:143 -p 993:993 -p 80:80 -p 443:443 \
   harakamail/haraka:next
 docker logs haraka                          # the DNS records to publish
@@ -37,7 +37,7 @@ Then open `https://mail.<domain>/admin/` (admin UI) and `https://mail.<domain>/w
 Add a mailbox from the admin UI, or on the command line:
 
 ```sh
-echo 'a-long-password' | docker exec -i haraka /app/node_modules/.bin/haraka-suite auth -c /data user add alice@example.com --password-stdin
+echo 'a-long-password' | docker exec -i haraka haraka-suite auth -c /data user add alice@example.com --password-stdin
 ```
 
 ## Environment
