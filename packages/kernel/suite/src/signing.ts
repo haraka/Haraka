@@ -17,7 +17,19 @@ export async function dkimKeys(ctx: ServiceContext): Promise<DkimKeyStore> {
  * the envelope sender, DKIM, DMARC and the ARC chain. haraka/mailauth is imported only by an install with a `[seal]`
  * section, as `lazyPlugins` imports the checks only when config/plugins names them.
  */
-export async function arcForwardSeal(ctx: ServiceContext): Promise<ArcSealer | undefined> {
+export function arcForwardSeal(ctx: ServiceContext): Promise<ArcSealer | undefined> {
+  // delivery and lists both forward: one sealer per server, so its boot line is logged once
+  let sealer = sealers.get(ctx.services)
+  if (sealer === undefined) {
+    sealer = createForwardSeal(ctx)
+    sealers.set(ctx.services, sealer)
+  }
+  return sealer
+}
+
+const sealers = new WeakMap<ServiceContext['services'], Promise<ArcSealer | undefined>>()
+
+async function createForwardSeal(ctx: ServiceContext): Promise<ArcSealer | undefined> {
   const raw = (await ctx.config.raw('arc.ini', 'ini').catch(() => null)) as { seal?: unknown } | null
   if (!raw?.seal || typeof raw.seal !== 'object') return undefined
   const { arcSealConfig, createArcSealer } = await import('haraka/mailauth')
