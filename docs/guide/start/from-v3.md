@@ -1,17 +1,31 @@
 # Coming from Haraka v3
 
 Haraka v4 runs a v3 install directory as it is: the same `config/`, `plugins/` and `node_modules/`, and the v3 queue.
+v3 runs on older Node; v4 needs Node 24.22 or later ([install it](mail-server.md#what-you-need)).
+
+## Run it beside v3 before you move traffic
+
+A global `npm i -g haraka@4` (`haraka@next` until 4.0.0) replaces v3's `haraka` command. `npx` runs v4 without
+installing it, so v3 keeps running:
 
 ```sh
-sudo npm i -g haraka@4
-haraka config check -c /etc/haraka
-haraka -c /etc/haraka
+npx -y haraka@next config check -c /etc/haraka
 ```
 
 `config check` finds every plugin in `config/plugins` and validates the config files of the configured services and
 plugins without starting anything. A v3 setting v4 does not use is a note naming the reason or its v4 replacement;
 any other key v4 does not define is an error (boot only warns). A v3 plugin's own ini has no schema and is listed as
-not checked. Run it beside v3 before you move traffic.
+not checked.
+
+## Switch
+
+```sh
+sudo npm i -g haraka@4
+haraka config check -c /etc/haraka
+```
+
+Then run it from a systemd unit as the user v3 switched to, with `ExecStart=/usr/bin/env haraka -c /etc/haraka`
+([Run it as a service](mail-server.md#run-it-as-a-service)).
 
 ## What stays the same
 
@@ -32,11 +46,20 @@ not checked. Run it beside v3 before you move traffic.
   (`HARAKA_SMTP__MAIN__NODES`).
 - With `http.ini [main] enabled=true`: Prometheus metrics at `/api/v1/metrics` and the admin API. OpenTelemetry
   traces with `otel` in `config/services` (install `@haraka/otel`).
+- v4 does not drop privileges: `smtp.ini [main] user` or `group` refuses the start. Remove them and start Haraka as
+  that user, as the systemd unit does (`User=`, and `AmbientCapabilities=CAP_NET_BIND_SERVICE` for port 25). A start
+  as root logs a warning.
 - `spf`, `dkim`, `arc`, `dmarc`, `dkim_sign` and `rspamd` are built in. An installed `haraka-plugin-<name>` still
   wins over the built-in of that name.
 
 Every difference, with the config mapping: [Upgrading from Haraka v3](../../../packages/kernel/haraka/v3-to-v4.md).
 Each plugin checked against v3, with its result: [v3 plugin parity](../../reference/v3-plugin-parity.md).
+
+## Going back to v3
+
+v3 delivers only its own queue files. Each message v4 queues, and each v3 message it defers, is in v4's format, which
+v3 skips (`Unrecognized file in queue folder`). Stop new mail reaching v4 and let its queue drain until `haraka --qstat` shows
+`"items":0` (`haraka --qunstick` retries deferred mail now). Then stop v4 and start v3.
 
 ## Mailboxes too
 
