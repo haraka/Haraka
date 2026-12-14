@@ -44,7 +44,7 @@ test('entrypoint: the admin password goes to a 0600 file, never to a command lin
   })
   const calls = fs.readFileSync(log, 'utf8').trim().split('\n')
   assert.deepEqual(calls, [
-    '/app/packages/kernel/suite/dist/bundle/cli.js quickstart example.test --dir /data --password-file /data/admin.password --host mx.example.test --admin ops@example.test --ip 192.0.2.1 --ip 2001:db8::1',
+    '/app/packages/kernel/suite/dist/bundle/cli.js quickstart example.test --dir /data --password-file /data/admin.password --no-start-hint --host mx.example.test --admin ops@example.test --ip 192.0.2.1 --ip 2001:db8::1',
     '/app/packages/kernel/suite/dist/cli.js -c /data',
   ])
 })

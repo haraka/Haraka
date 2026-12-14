@@ -8,7 +8,7 @@ import { parsePublishedPort } from '../acme/pebble.ts'
 /**
  * Smoke test of the official image (packages/kernel/suite/docker): first start runs `haraka quickstart`, then the suite
  * answers EHLO on 25 and 587, SMTP submission (implicit TLS, AUTH), IMAPS and HTTPS /admin and /webmail from a
- * read-only root file system as `node`. The docker workflow runs it.
+ * read-only root file system as `node`, and `docker exec … haraka-suite` finds the CLI. The docker workflow runs it.
  *   docker build -f packages/kernel/suite/docker/Dockerfile -t haraka:4 . && node conformance/admin/docker/smoke.ts haraka:4
  */
 export const SMOKE_PORTS = [25, 587, 465, 993, 443] as const
@@ -162,6 +162,11 @@ export async function runSmoke(image: string): Promise<SmokeStep[]> {
       const codes = `${await get('/admin/')} ${await get('/webmail/')}`
       if (codes !== '200 200') throw new Error(codes)
       return codes
+    })
+    await step('the CLI is on PATH: haraka-suite config check', async () => {
+      const out = (await docker(['exec', container.name, 'haraka-suite', 'config', 'check', '-c', '/data'])).trim()
+      if (!out.startsWith('config OK (/data/config)')) throw new Error(out)
+      return out
     })
     await step('runs as node with a read-only root', async () => {
       const id = (await docker(['exec', container.name, 'id', '-un'])).trim()

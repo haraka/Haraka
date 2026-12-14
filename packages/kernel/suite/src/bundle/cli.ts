@@ -15,10 +15,11 @@ export const QUICKSTART_USAGE = `usage: haraka quickstart <domain> [options]
   --password-file <path>
                       write the password to this file (mode 0600) instead of the output
   --ip <address>       a public IPv4/IPv6 address of the server (repeatable): SPF, A/AAAA, PTR check
-  --listen <address>   bind address (default 0.0.0.0)
+  --listen <address>   bind address (default :: with an IPv6 --ip, else 0.0.0.0)
   --blob pack|fs       blob store: segment files (default) or one file per message
   --port-offset <n>    add n to every port (25 → 25+n, ...), for a trial without root
   --no-doctor          skip the DNS check
+  --no-start-hint      omit how to start the server (the Docker image starts it)
   --force              overwrite an existing install`
 
 export interface QuickstartIo {
@@ -76,6 +77,7 @@ export async function runQuickstartCli(argv: readonly string[], io: QuickstartIo
         ...(values['password-file'] ? { passwordFile: values['password-file'] } : {}),
         ...(values.listen ? { listen: values.listen } : {}),
         ...(values.force ? { force: true } : {}),
+        ...(values['no-start-hint'] ? { startHint: false } : {}),
       },
       {
         certificate: (names) => selfSignedCertificate(names),
@@ -106,6 +108,7 @@ function parse(argv: readonly string[]) {
       blob: { type: 'string' },
       'port-offset': { type: 'string' },
       'no-doctor': { type: 'boolean' },
+      'no-start-hint': { type: 'boolean' },
       force: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },

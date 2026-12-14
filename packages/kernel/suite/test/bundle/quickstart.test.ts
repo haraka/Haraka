@@ -371,7 +371,12 @@ describe('haraka quickstart', () => {
     assert.equal(result.admin, 'admin@example.test')
     assert.match(out, /admin@example\.test/)
     // a global install of haraka-suite alone has no haraka command
-    assert.ok(out.includes(`Start it with:\n\n  haraka-suite -c ${root}\n`))
+    assert.ok(
+      out.includes(
+        `Run it as a service: see https://harakamail.com/start/mail-server#run-it-as-a-service\n` +
+          `For a foreground run:\n\n  haraka-suite -c ${root}\n`,
+      ),
+    )
     assert.match(out, /example\.test\. 3600 IN MX 10 mail\.example\.test\./)
     assert.match(out, /r20261129\._domainkey\.example\.test\. 3600 IN TXT "v=DKIM1; k=rsa; p=/)
     assert.match(out, /v=spf1 ip4:192\.0\.2\.10 -all/)
@@ -778,6 +783,26 @@ describe('haraka quickstart', () => {
     const files = quickstartFiles({ domain: 'example.test', host: 'mail.example.test', dir: tmp })
     assert.equal(files['config/webmail.ini'], undefined)
     assert.doesNotMatch(files['config/autoconfig.ini'] as string, /\nname=/)
+  })
+
+  test('an IPv6 address binds every listener to ::, IPv4 alone keeps 0.0.0.0, --listen wins', () => {
+    const base = { domain: 'example.test', host: 'mail.example.test', dir: tmp, ipv4: ['192.0.2.10'] }
+    const binds = (files: Record<string, string>) => [
+      ...[...(files['config/smtp.ini'] as string).matchAll(/^host=(.*)$/gm)].map((m) => m[1]),
+      /^host=(.*)$/m.exec(files['config/http.ini'] as string)?.[1],
+      /^host=(.*)$/m.exec(files['config/managesieve.ini'] as string)?.[1],
+      ...[...(files['config/imap.ini'] as string).matchAll(/^imaps?=(.*):\d+$/gm)].map((m) => m[1]),
+      ...[...(files['config/pop3.ini'] as string).matchAll(/^pop3s?=(.*):\d+$/gm)].map((m) => m[1]),
+      /^listen=(.*):80$/m.exec(files['config/onboard.ini'] as string)?.[1],
+    ]
+    assert.deepEqual(binds(quickstartFiles({ ...base, ipv6: ['2001:db8::10'] })), [
+      ...Array(5).fill('::'),
+      ...Array(5).fill('[::]'),
+    ])
+    assert.deepEqual(binds(quickstartFiles(base)), [...Array(5).fill('0.0.0.0'), ...Array(5).fill('0.0.0.0')])
+    assert.deepEqual(binds(quickstartFiles({ ...base, ipv6: ['2001:db8::10'], listen: '0.0.0.0' })), [
+      ...Array(10).fill('0.0.0.0'),
+    ])
   })
 
   test('a non-standard HTTPS port goes into the DAV URL', () => {
