@@ -35,10 +35,25 @@ const V3_NPM_PLUGINS: ReadonlySet<string> = new Set([
   'wildduck',
 ])
 
+/** v3 bundled plugins v4 does not ship, with the reason and what to use instead. */
+const NOT_IN_V4: ReadonlyMap<string, string> = new Map([
+  [
+    'queue/smtp_bridge',
+    "it would store each client's password with the queued mail; use auth/auth_bridge or auth/auth_proxy with queue/smtp_forward",
+  ],
+])
+
 /** `ResolveOptions.notFound`: a suite plugin names haraka-suite, a v3 npm plugin the package to install. */
-export const pluginMissing = (name: string, standard: string): string | undefined =>
-  suitePluginMissing(name) ??
-  (V3_NPM_PLUGINS.has(name) ? `${standard}: run npm install haraka-plugin-${name} in the install directory` : undefined)
+export const pluginMissing = (name: string, standard: string): string | undefined => {
+  const dropped = NOT_IN_V4.get(name)
+  if (dropped !== undefined) return `plugin ${name} is not supported in v4: ${dropped}`
+  return (
+    suitePluginMissing(name) ??
+    (V3_NPM_PLUGINS.has(name)
+      ? `${standard}: run npm install haraka-plugin-${name} in the install directory`
+      : undefined)
+  )
+}
 
 /** Where v3 looked after the install's own plugins, as `ResolveOptions`: its core plugins and the npm ones it installed. */
 export const v3Fallbacks = {

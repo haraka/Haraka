@@ -132,6 +132,13 @@ describe('plugin resolution', () => {
     )
   })
 
+  it('queue/smtp_bridge is refused with the reason and what to use instead', async () => {
+    await assert.rejects(resolvePlugin(bind('queue/smtp_bridge')[0] as never, { root, ...v3Fallbacks }), {
+      code: 'PLUGIN_NOT_FOUND',
+      message: /^plugin queue\/smtp_bridge is not supported in v4: .*password.*auth\/auth_bridge.*queue\/smtp_forward/,
+    })
+  })
+
   it('searches the fallback dirs last, as v3 searched its core plugins after the install', async () => {
     const core = tmpDir('core-plugins')
     writeTree(core, { 'plain.js': 'exports.register = function () {}\n', 'queue/fwd.js': '\n' })

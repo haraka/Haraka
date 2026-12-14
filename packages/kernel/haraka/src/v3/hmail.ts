@@ -135,6 +135,9 @@ export function mxHost(answer: unknown, domain: string): MxHost {
     throw new Error(`get_mx answered OK without an exchange: ${JSON.stringify(answer)}`)
   }
   if (mx.path !== undefined) throw new Error(`get_mx: LMTP to a unix socket (${mx.path}) is not supported`)
+  // v3's queue/smtp_bridge relayed with the client's password; v4 keeps none, so the plugin's answer lacks it
+  if (mx.auth_user !== undefined && (mx.auth_pass == null || mx.auth_pass === ''))
+    throw new Error(`get_mx: auth_user ${mx.auth_user} has no auth_pass (v4 keeps no client password)`)
   const lmtp = mx.using_lmtp === true
   const port = Number(mx.port) || (lmtp ? 24 : 25)
   return {

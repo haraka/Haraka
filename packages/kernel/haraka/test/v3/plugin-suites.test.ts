@@ -17,8 +17,9 @@ const notRun = {
   // they drive v3 outbound's in-memory queues (delivery_queue, temp_fail_queue, list_queue over v3 queue files);
   // v4 queues elsewhere and answers STATUS QUEUE with its native status plugin
   tests: ['inspect_queue', 'list_queue', 'discard_from_queue', 'push_email_at_queue'],
-  // it imports toobusy-js (WTFPL), which v4 does not install; v4's toobusy is native
-  files: ['toobusy.js'],
+  // it imports toobusy-js (WTFPL), which v4 does not install; v4's toobusy is native.
+  // queue/smtp_bridge is not shipped: it would store each client's password with the queued mail
+  files: ['toobusy.js', 'queue/smtp_bridge.js'],
 }
 
 const suites = fs
