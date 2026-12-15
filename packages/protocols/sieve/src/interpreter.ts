@@ -37,6 +37,8 @@ export interface RunLimits {
   readonly maxSteps: number
   /** Distinct redirect addresses per message. */
   readonly maxRedirects: number
+  /** Recipients (To and Cc) of one `mailto:` notification (RFC 5436 §3.2 lets implementations limit them). */
+  readonly maxNotifyRecipients: number
   /** Nesting of include. */
   readonly maxIncludeDepth: number
   /** Value length of one variable (RFC 5229 §6 lets it be truncated). */
@@ -56,6 +58,7 @@ export interface RunLimits {
 export const DEFAULT_RUN_LIMITS: RunLimits = {
   maxSteps: 250_000,
   maxRedirects: 4,
+  maxNotifyRecipients: 5,
   maxIncludeDepth: 8,
   maxVariableLength: 64 * 1024,
   maxStringLength: 256 * 1024,
@@ -876,6 +879,11 @@ class Run {
         const method = this.str(c.method)
         if (!validNotifyMethod(method, this.env.notifyMethods))
           this.fail(`unsupported notification method "${method}"`, c.pos)
+        if (
+          notifyScheme(method) === 'mailto' &&
+          mailtoRecipients(method).length + mailtoCc(method).length > this.limits.maxNotifyRecipients
+        )
+          this.fail('too many notification recipients', c.pos)
         const importance = c.importance === null ? '2' : this.str(c.importance)
         if (!['1', '2', '3'].includes(importance)) this.fail(':importance must be 1, 2 or 3', c.pos)
         // RFC 5435 §3.8: duplicate notifications to one method are sent once
@@ -1197,6 +1205,29 @@ export function mailtoRecipients(uri: string): string[] {
       if (eq > 0 && pair.slice(0, eq).toLowerCase() === 'to') add(pair.slice(eq + 1))
     }
   return out
+}
+
+/** URI headers of a mailto URI (RFC 6068), names lower-cased. */
+export function uriHeaders(uri: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const q = uri.indexOf('?')
+  if (q < 0) return out
+  for (const pair of uri.slice(q + 1).split('&')) {
+    const eq = pair.indexOf('=')
+    if (eq <= 0) continue
+    try {
+      out.set(decodeURIComponent(pair.slice(0, eq)).toLowerCase(), decodeURIComponent(pair.slice(eq + 1)))
+    } catch {
+      // a malformed escape: the header is ignored
+    }
+  }
+  return out
+}
+
+/** The Cc addresses of a mailto URI, as the notification is sent to them. */
+export function mailtoCc(uri: string): string[] {
+  const cc = uriHeaders(uri).get('cc')
+  return cc === undefined ? [] : addressesOf(cc).map((a) => a.address)
 }
 
 /** RFC 5490 / RFC 3501: a mailbox name must be non-empty UTF-8 without control characters. */

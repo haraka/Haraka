@@ -5,12 +5,13 @@ import { type Flag, type MailboxInfo, uidSet } from '#store'
 import type { OutgoingMessage } from '@haraka/sieve'
 import {
   createImapSieveRunner,
+  createNotifyLimiter,
   DEFAULT_IMAPSIEVE_LIMITS,
   IMAPSIEVE_PRIVATE_ENTRY,
   IMAPSIEVE_SHARED_ENTRY,
   metadataScriptStore,
 } from '#sieve'
-import { memoryStore } from '../deliver/support/harness.ts'
+import { logger, memoryStore } from '../deliver/support/harness.ts'
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
@@ -61,6 +62,39 @@ async function readBox(store: ReturnType<typeof memoryStore>, name: string) {
 }
 
 describe('RFC 6785 IMAP Sieve runner', () => {
+  it('sends no notification past the account rate limit', async () => {
+    const store = memoryStore()
+    await store.ensureAccount(ACCOUNT)
+    const scripts = metadataScriptStore(store)
+    const { log, lines } = logger()
+    const sent: OutgoingMessage[] = []
+    const runner = createImapSieveRunner({
+      scripts,
+      store,
+      me: 'mail.example.com',
+      log,
+      send: async (m) => void sent.push(m),
+      notifyLimiter: createNotifyLimiter({ perAccount: 1 }),
+    })
+    await scripts.put(ACCOUNT, 'n', 'require ["imapsieve", "enotify"]; notify "mailto:ops@example.com";')
+    const s = await store.open(ACCOUNT)
+    const inbox = (await s.mailboxes()).find((b) => b.name === 'INBOX') as MailboxInfo
+    await s.setMetadata(inbox.id, [{ name: IMAPSIEVE_PRIVATE_ENTRY, value: enc.encode('n') }])
+    await s.close()
+    for (const text of ['Subject: 1\n\nx', 'Subject: 2\n\nx', 'Auto-Submitted: auto-replied\nSubject: 3\n\nx']) {
+      const { uid } = await appendMsg(store, 'INBOX', text)
+      await runner.handle({
+        account: ACCOUNT,
+        user: 'alice',
+        email: null,
+        mailbox: inbox,
+        uids: [uid],
+        cause: 'APPEND',
+      })
+    }
+    assert.equal(sent.length, 1)
+    assert.equal(lines.filter((l) => l.includes('(rate limit)')).length, 1)
+  })
   it('runs mailbox /private/imapsieve/script on APPEND, COPY, and FLAG with imap.* environment', async () => {
     const store = memoryStore()
     await store.ensureAccount(ACCOUNT)

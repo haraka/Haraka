@@ -361,6 +361,15 @@ describe('interpreter details', () => {
     })
     assert.match(many.error?.message ?? '', /too many actions/)
   })
+  it('caps the recipients of one mailto notification, To and Cc together', async () => {
+    const five = 'mailto:a@x.example,b@x.example?to=c@x.example&cc=d@x.example,Dee%20%3Ce@x.example%3E'
+    assert.deepEqual(await actions(`require "enotify"; notify "${five}";`), [`notify:${five}`, 'keep(implicit)'])
+    const six = `${five}&to=f@x.example`
+    const r = await sieve(`require "enotify"; notify "${six}";`)
+    assert.match(r.error?.message ?? '', /too many notification recipients/)
+    const one = await sieve(`require "enotify"; notify "${five}";`, undefined, { limits: { maxNotifyRecipients: 4 } })
+    assert.match(one.error?.message ?? '', /too many notification recipients/)
+  })
   it('checks runtime values built from variables', async () => {
     const cases: [string, RegExp][] = [
       ['require ["variables"]; set "a" "no address"; redirect "${a}";', /bad redirect address/],

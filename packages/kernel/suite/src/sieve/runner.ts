@@ -18,6 +18,7 @@ import { fieldValue, SieveMessage } from '@haraka/sieve'
 import { readSieveMetadata } from './metadata.ts'
 import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
 import { METADATA_SCRIPT_STORE, type ScriptStore } from './storage.ts'
+import { createNotifyLimiter, type NotifyLimiter } from './notify-limit.ts'
 import { metadataTrackingStore, type TrackingStore } from './tracking.ts'
 import {
   type OutgoingMessage,
@@ -62,6 +63,8 @@ export interface SieveRunnerOptions {
   readonly listValues?: (name: string, account: AccountId, signal?: Cancellable) => Promise<readonly string[] | null>
   /** RFC 5435: pluggable non-`mailto` notification handlers keyed by lowercase scheme. */
   readonly notifyMethods?: Readonly<Record<string, NotifyMethodHandler>>
+  /** Bounds the notifications each account's scripts send; default `DEFAULT_NOTIFY_LIMITS`. */
+  readonly notifyLimiter?: NotifyLimiter
   /** Spam likelihood 0–100 from the queue item's notes; null when untested. */
   readonly spam?: (findings: Readonly<Record<string, unknown>>) => number | null
   /** RFC 5235 virustest value 0–5 from the notes. */
@@ -120,6 +123,7 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
 } {
   const tracking = opts.tracking ?? metadataTrackingStore(opts.store, { now: opts.now })
   const now = opts.now ?? Date.now
+  const notifyAllowed = opts.notifyLimiter ?? createNotifyLimiter({}, now)
   const extensions = opts.extensions ? [...opts.extensions] : undefined
   const limits = { ...DEFAULT_RUN_LIMITS, ...opts.limits }
   const maxInMemory = opts.maxInMemory ?? 1 << 20
@@ -427,7 +431,7 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
         if (await send(vacationReply(a, message, envelope, reply), account, log, signal))
           marks.push({ id, expiresAt: t + clampPeriod(a.seconds, vacationPeriod) * 1000, refresh: true })
       } else if (a.action === 'notify') {
-        const refusal = notifyRefusal(message)
+        const refusal = notifyRefusal(message) ?? (notifyAllowed(account) ? null : 'rate limit')
         if (refusal) log.info(`notify ${a.method}: not sent (${refusal})`)
         else {
           const scheme = notifyScheme(a.method)
