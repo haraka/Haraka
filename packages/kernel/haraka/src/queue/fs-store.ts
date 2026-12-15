@@ -1260,13 +1260,23 @@ export class FsQueueStore implements QueueStore {
     const settled = await Promise.allSettled(claims)
     // what was not leased goes back
     for (const slot of [...picked, ...held]) if (this.#live(slot)) ix?.ready.push(slot)
-    signal?.throwIfAborted()
     // in candidate order (priority, then age), whatever order the renames finished in
     const leases = slots.filter((l): l is Lease => l !== undefined)
+    await this.#releaseIfAborted(leases, signal)
     const failed = settled.find((s) => s.status === 'rejected')
     // an I/O failure with nothing leased is the caller's; leases that did succeed are handed out (they would expire)
     if (failed && leases.length === 0) throw failed.reason
     return leases
+  }
+
+  /** A caller that gave up after the claim never sees its leases: they go back now, not when they expire. */
+  async #releaseIfAborted(leases: readonly Lease[], signal: Cancellable): Promise<void> {
+    try {
+      signal?.throwIfAborted()
+    } catch (err) {
+      await Promise.all(leases.map((l) => this.release(l).catch(ignore)))
+      throw err
+    }
   }
 
   async ready(

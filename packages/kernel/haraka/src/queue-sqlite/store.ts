@@ -913,7 +913,13 @@ export class SqliteQueueStore implements QueueStore {
         a.announce.delete(dest.id)
       }
       await this.#settle(a)
-      signal?.throwIfAborted()
+      try {
+        signal?.throwIfAborted()
+      } catch (err) {
+        // a caller that gave up after the claim never sees its leases: they go back now, not when they expire
+        await Promise.all(leases.map((l) => this.release(l).catch(ignore)))
+        throw err
+      }
       return leases.sort((x, y) => leaseOrder(x.item, y.item))
     })
   }

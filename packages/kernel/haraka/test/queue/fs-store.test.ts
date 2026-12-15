@@ -62,6 +62,18 @@ async function withDir(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
 
 const files = async (dir: string) => (await fs.readdir(dir)).sort()
 
+/** A signal that is aborted at its second `throwIfAborted`: after the store has claimed, before it returns. */
+function abortedAfterClaim(): AbortSignal {
+  const ac = new AbortController()
+  let calls = 0
+  ac.signal.throwIfAborted = () => {
+    if (++calls < 2) return
+    ac.abort()
+    throw ac.signal.reason
+  }
+  return ac.signal
+}
+
 test('v3 queue in place: indexed as remote items with v3 fields; bodies are the bytes after the todo', () =>
   withDir(async ({ dir, open }) => {
     for (const f of await fs.readdir(FIXTURES)) await fs.copyFile(path.join(FIXTURES, f), path.join(dir, f))
@@ -732,6 +744,18 @@ test('partitioned stores: an admin read keeps what it read, so the next one open
       fs.open = opened
     }
     assert.equal(opens, 0)
+  }))
+
+test('a lease call aborted after its claim gives the items back at once', () =>
+  withDir(async ({ open }) => {
+    for (const extra of [{}, { exclusive: true }]) {
+      const store = await open(extra)
+      const domain = `abort-${Object.keys(extra).length}.example`
+      await store.enqueue(request({ rcpts: [`a@${domain}`, `b@${domain}`] }))
+      await assert.rejects(store.lease(remote(domain), 5, 3_600_000, abortedAfterClaim()), { name: 'AbortError' })
+      assert.equal((await store.lease(remote(domain), 5, 60_000)).length, 1)
+      await store.close()
+    }
   }))
 
 test('a watching store does not re-read the files it wrote or removed itself, exclusive or not', () =>

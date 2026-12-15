@@ -51,6 +51,18 @@ function sql(dir: string, statement: string, ...params: (string | number | null)
   }
 }
 
+/** A signal that is aborted at its second `throwIfAborted`: after the store has claimed, before it returns. */
+function abortedAfterClaim(): AbortSignal {
+  const ac = new AbortController()
+  let calls = 0
+  ac.signal.throwIfAborted = () => {
+    if (++calls < 2) return
+    ac.abort()
+    throw ac.signal.reason
+  }
+  return ac.signal
+}
+
 test('destKey: a field beyond the four of today is part of the identity', () => {
   const base = remote('x.example')
   assert.equal(destKey(base), 'remote|x.example|smtp|')
@@ -104,6 +116,18 @@ test('leases of a process that is gone are taken back at open, each ending as on
       assert.equal((await again.lease(remote('z.example'), 1, 60_000)).length, 0)
     } finally {
       await again.close()
+    }
+  }))
+
+test('a lease call aborted after its claim gives the items back at once', async () =>
+  withDir(async (dir) => {
+    const store = await open({ dir })
+    try {
+      await store.enqueue(request({ rcpts: ['a@x.example'] }))
+      await assert.rejects(store.lease(remote('x.example'), 5, 3_600_000, abortedAfterClaim()), { name: 'AbortError' })
+      assert.equal((await store.lease(remote('x.example'), 5, 60_000)).length, 1)
+    } finally {
+      await store.close()
     }
   }))
 

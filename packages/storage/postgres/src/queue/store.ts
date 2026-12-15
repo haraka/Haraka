@@ -1017,7 +1017,13 @@ export class PostgresQueueStore implements QueueStore {
       if (rows.length) this.#armAt(expiresAt)
       if (destId !== undefined) a.announce.delete(destId)
       await this.#settle(a)
-      signal?.throwIfAborted()
+      try {
+        signal?.throwIfAborted()
+      } catch (err) {
+        // a caller that gave up after the claim never sees its leases: they go back now, not when they expire
+        await Promise.all(leases.map((l) => this.release(l).catch(ignore)))
+        throw err
+      }
       return leases.sort((x, y) => leaseOrder(x.item, y.item))
     })
   }

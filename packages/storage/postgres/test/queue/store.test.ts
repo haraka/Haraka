@@ -59,6 +59,18 @@ function frozenClock(): TestClock {
   }
 }
 
+/** A signal that is aborted at its second `throwIfAborted`: after the store has claimed, before it returns. */
+function abortedAfterClaim(): AbortSignal {
+  const ac = new AbortController()
+  let calls = 0
+  ac.signal.throwIfAborted = () => {
+    if (++calls < 2) return
+    ac.abort()
+    throw ac.signal.reason
+  }
+  return ac.signal
+}
+
 const logTo = (lines: string[]) =>
   createLogger(
     { sinks: [{ format: 'json', write: (r) => void lines.push(`${r.level} ${r.msg}`) }], level: 'debug' },
@@ -307,6 +319,18 @@ test('hint(): a hint source wakes the scheduler for work another process queued'
       assert.ok(y)
     } finally {
       await other.close()
+      await store.close()
+    }
+  }))
+
+test('a lease call aborted after its claim gives the items back at once', async () =>
+  withQueue(async (ref) => {
+    const store = await open(ref)
+    try {
+      await store.enqueue(request({ rcpts: ['a@x.example'] }))
+      await assert.rejects(store.lease(remote('x.example'), 5, 3_600_000, abortedAfterClaim()), { name: 'AbortError' })
+      assert.equal((await store.lease(remote('x.example'), 5, 60_000)).length, 1)
+    } finally {
       await store.close()
     }
   }))
