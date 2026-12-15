@@ -43,9 +43,11 @@ node bench/suite.ts [--reps 5] [--areas smtp,outbound,mailbox,imap,imaptest] [--
 - `node bench/v4-run.ts [--only a,b] [--duration 10] [--baseline result.json]` — the SMTP scenarios once per target,
   with the 05 §8.4 verdict (fails on a v4/v3 ratio below 1.0).
 - `node bench/outbound/run.ts [--messages 2000] [--size 4096] [--concurrency 10] [--queue fs|memory] [--only v3|v4]
-  [--shaping] [--events [--event-sink file|webhook]]`; `--shaping` runs v4 with traffic shaping on (shipped rules, no
-  lower limit), `--events` with delivery event export on (`haraka/bulk-events`, every type, to an NDJSON file or a
-  webhook in the sink's process; CPU counts until the sink has every event), each for an A/B of its cost. The machine's
+  [--shaping] [--events [--event-sink file|webhook]] [--workers n [--mode drain|relay]]`; `--shaping` runs v4 with
+  traffic shaping on (shipped rules, no lower limit), `--events` with delivery event export on (`haraka/bulk-events`,
+  every type, to an NDJSON file or a webhook in the sink's process; CPU counts until the sink has every event), each
+  for an A/B of its cost. `--workers n` runs v4 as `smtp.ini nodes = n` does: n processes on one partitioned FS queue,
+  `drain` (each enqueues its share, then all deliver) or `relay` (enqueue while delivering), CPU summed over them. The machine's
   load moves CPU per message by tens of percent: compare interleaved runs.
 - `node bench/mailbox/run.ts [--accounts 1] [--duration 10] [--conns 50] [--size 4096] [--store-processes 2]
   [--deliver-concurrency n] [--queue-fsync false] [--nodes n] [--port 24700]` — one JSON line: SMTP msg/s, delivered msg/s, CPU ms per delivered
