@@ -10,7 +10,7 @@ import {
 import { publicFetch } from 'haraka/core/public-net'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
-import { type ClientInfo, HttpError, json, noContent, readBody, stringField } from '../web/http.ts'
+import { type ClientInfo, HttpError, json, noContent, readBody, stringField, withinBudget } from '../web/http.ts'
 import type { WebAuth } from '../web/web-auth.ts'
 import { consentPage, errorPage, loginPage, pageHeaders } from './page.ts'
 
@@ -123,6 +123,7 @@ const CODE_TTL = 60
 const CIMD_MISS_TTL = 300
 const PENDING_TTL = 600
 const CIMD_TTL = 3600
+const CIMD_FETCHES_PER_MINUTE = 10
 const DCR_TTL = 90 * 86_400
 const MAX_GRANTS = 100
 const REGISTRATIONS_PER_HOUR = 20
@@ -271,7 +272,7 @@ export class OAuthServer {
         case 'POST /oauth/authorize':
           return await this.#authorizePost(request, signal, info)
         case 'POST /oauth/token':
-          return await this.#token(request, signal)
+          return await this.#token(request, signal, info)
         case 'POST /oauth/register':
           return await this.#register(request, signal, info)
         case 'POST /oauth/revoke':
@@ -287,17 +288,20 @@ export class OAuthServer {
     }
   }
 
-  async #client(clientId: string, signal?: Cancellable): Promise<OAuthClient | null> {
-    if (clientId.startsWith('https://')) return this.#o.clientMetadataDocuments ? this.#cimd(clientId, signal) : null
+  async #client(clientId: string, info: ClientInfo | undefined, signal?: Cancellable): Promise<OAuthClient | null> {
+    if (clientId.startsWith('https://'))
+      return this.#o.clientMetadataDocuments ? this.#cimd(clientId, info, signal) : null
     const raw = await this.#o.kv.get(`oauth:client:${clientId}`, signal)
     return raw ? (JSON.parse(raw) as OAuthClient) : null
   }
 
   /** draft-ietf-oauth-client-id-metadata-document: fetch, check `client_id` equals the URL, cache an hour. */
-  async #cimd(url: string, signal?: Cancellable): Promise<OAuthClient | null> {
+  async #cimd(url: string, info: ClientInfo | undefined, signal?: Cancellable): Promise<OAuthClient | null> {
     const key = `oauth:cimd:${sha(url)}`
     const cached = await this.#o.kv.get(key, signal)
     if (cached) return JSON.parse(cached) as OAuthClient | null
+    // each URL is a new fetch and a new key: the miss cache alone does not bound them
+    if (!(await withinBudget(this.#o.kv, 'oauth:cimd-budget', info, CIMD_FETCHES_PER_MINUTE, 60, signal))) return null
     const client = await this.#fetchClient(url)
     // a miss is remembered too: an unauthenticated authorize request must not make this server fetch on every hit
     await this.#o.kv.set(key, JSON.stringify(client), client ? CIMD_TTL : CIMD_MISS_TTL, signal)
@@ -415,7 +419,7 @@ export class OAuthServer {
     const q = new URL(request.url).searchParams
     const clientId = q.get('client_id') ?? ''
     const redirectUri = q.get('redirect_uri') ?? ''
-    const client = clientId ? await this.#client(clientId, signal) : null
+    const client = clientId ? await this.#client(clientId, info, signal) : null
     // OAuth 2.1 §4.1.2.1: without a known client and an exact redirect URI, never redirect
     if (!client) return this.#page((n) => errorPage(n, 'Unknown client.'), 400)
     if (!redirectMatches(client.redirect_uris, redirectUri))
@@ -517,7 +521,7 @@ export class OAuthServer {
     return this.#redirect(request, pending.redirectUri, { code, state: pending.state })
   }
 
-  async #token(request: Request, signal?: Cancellable): Promise<Response> {
+  async #token(request: Request, signal?: Cancellable, info?: ClientInfo): Promise<Response> {
     const body = await readBody(request)
     const grantType = stringField(body, 'grant_type', true)
     const clientId = stringField(body, 'client_id', true)
@@ -540,7 +544,7 @@ export class OAuthServer {
       const resource = stringField(body, 'resource')
       if (resource !== undefined && canonicalResource(resource) !== c.resource)
         return oauthError('invalid_target', 'resource does not match the authorization')
-      const client = await this.#client(clientId, signal)
+      const client = await this.#client(clientId, info, signal)
       if (!client) return oauthError('invalid_client', 'unknown client', 401)
       const grant = await this.#saveGrant(c.principal, client, c.resource, c.scopes, signal)
       await this.#used(code, grant.id, CODE_TTL * 10, signal)

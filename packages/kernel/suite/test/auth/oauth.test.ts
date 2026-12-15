@@ -909,3 +909,47 @@ describe('OAuth pages name the server after the request’s host', () => {
     assert.match(elsewhere, /<h1>Test Client wants to use Haraka MCP<\/h1>/)
   })
 })
+
+describe('OAuth client ID metadata document fetches', () => {
+  it('are budgeted per client address', async () => {
+    const { log } = testLog()
+    const dir = fs.mkdtempSync(path.join(tmp, 'cimd-budget-'))
+    const config = createConfigLoader(
+      { kind: 'objects', objects: { auth: { main: { scrypt_cost: 10, scram_iterations: 4096 } } }, env: false },
+      log,
+    )
+    let now = Date.parse('2026-11-30T12:00:00Z')
+    let fetches = 0
+    const svc = await createAuthService(
+      { config, log, services: new ServiceRegistry() },
+      {
+        cwd: dir,
+        now: () => now,
+        fetch: async () => {
+          fetches++
+          return new Response('no', { status: 404 })
+        },
+      },
+    )
+    try {
+      const oauth = svc.oauth
+      assert.ok(oauth)
+      let n = 0
+      const authorize = (ip: string) =>
+        oauth.handle(
+          new Request(`${BASE}/oauth/authorize?client_id=${encodeURIComponent(`https://c${n++}.example/x.json`)}`),
+          undefined,
+          { ip, secure: true },
+        )
+      for (let i = 0; i < 25; i++) assert.equal((await authorize('198.51.100.1')).status, 400)
+      assert.equal(fetches, 10)
+      await authorize('198.51.100.2')
+      assert.equal(fetches, 11)
+      now += 61_000
+      await authorize('198.51.100.1')
+      assert.equal(fetches, 12)
+    } finally {
+      await svc.close()
+    }
+  })
+})

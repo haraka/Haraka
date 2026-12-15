@@ -334,6 +334,26 @@ describe('passkey endpoints', () => {
     )
   const json = async (r: Response) => (await r.json()) as Record<string, unknown>
 
+  test('login challenges are budgeted per client address (IPv6: per /64)', async () => {
+    const options = (ip?: string) =>
+      web.handle(
+        new Request(`${ORIGIN}/auth/webauthn/login/options`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: ORIGIN },
+          body: '{}',
+        }),
+        undefined,
+        ip === undefined ? undefined : { ip, secure: true },
+      )
+    for (let i = 0; i < 30; i++) assert.equal((await options('2001:db8:5::1')).status, 200)
+    const refused = await options('2001:db8:5::2')
+    assert.equal(refused.status, 429)
+    assert.equal(refused.headers.get('retry-after'), '60')
+    assert.equal((await options('2001:db8:6::1')).status, 200)
+    assert.equal((await options('203.0.113.5')).status, 200)
+    assert.equal((await options()).status, 200)
+  })
+
   test('register a passkey, then sign in with it; replays and clones are refused', async () => {
     const login = await post('/login', { username: 'alice', password: 'pencil' })
     const cookie = (login.headers.get('set-cookie') as string).split(';')[0] as string
