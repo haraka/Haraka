@@ -30,6 +30,7 @@ import { byRole } from '../../src/webmail/state/mailboxes.ts'
 import { MessageList } from './list.tsx'
 import { type ReplyMode, replyTo, responseDraft } from './mail-menus.tsx'
 import { MenuHost } from './menu.tsx'
+import { refreshPush } from './notifications.tsx'
 import { onReturn } from './page-return.ts'
 import { Reader, Toolbar } from './reader.tsx'
 import { ScheduledView } from './scheduled.tsx'
@@ -260,6 +261,8 @@ export function App({
       stop()
     }
   }, [model, calendar, contacts, sharing, smime, scoped])
+
+  useEffect(() => refreshPush(model.client), [model])
 
   // Subscribing to a shared account brings it into the session, and with a send right its addresses.
   useEffect(() => {

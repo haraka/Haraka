@@ -109,6 +109,8 @@ export interface NewMessage {
   readonly emailId?: MessageId
   /** Threading result computed by the store layer from ThreadKeys; null = start a new thread. */
   readonly threadId?: ThreadId | null
+  /** Mail delivered to the account, not a client's append: its `append` change carries it (JMAP EmailDelivery). */
+  readonly delivered?: boolean
 }
 
 /** One raw message for `AccountDriver.appendRaw` (blob write + index + append in one store-process round). */
@@ -118,6 +120,7 @@ export interface RawAppendInput {
   readonly internalDate: number
   readonly index?: MessageIndex
   readonly threadId?: ThreadId | null
+  readonly delivered?: boolean
 }
 
 export interface AccountDriver {

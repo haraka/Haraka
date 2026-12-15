@@ -15,6 +15,8 @@ export type Change =
       readonly uid: Uid
       readonly emailId: MessageId
       readonly flags: readonly Flag[]
+      /** The delivery step stored it (`NewMessage.delivered`); absent for client appends, copies and moves. */
+      readonly delivered?: true
     }
   | {
       readonly type: 'flags'

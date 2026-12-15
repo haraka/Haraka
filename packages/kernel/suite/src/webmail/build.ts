@@ -109,7 +109,15 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
     path.join(staging, 'index.html'),
     template.replace('%SCRIPT%', `./${script}`).replace('%STYLE%', `./${style}`),
   )
-  for (const file of ['favicon.svg', 'icon.svg', 'icon-maskable.svg', 'manifest.webmanifest'])
+  for (const file of [
+    'favicon.svg',
+    'icon.svg',
+    'icon-maskable.svg',
+    'icon-192.png',
+    'icon-512.png',
+    'apple-touch-icon.png',
+    'manifest.webmanifest',
+  ])
     await writeFile(path.join(staging, file), await readFile(path.join(UI, file)))
   // The service worker keeps a fixed name: its URL is its identity, and its scope is the folder it is served from.
   await esbuild.build({

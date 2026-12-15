@@ -96,6 +96,34 @@ describe('webmail service', () => {
     assert.equal(await head.text(), '')
   })
 
+  test('serves the home-screen icons: a PNG for iOS and PNGs in the manifest', async () => {
+    const { svc, get } = await service(built)
+    await svc.start?.()
+    const html = await (await get('/webmail/')).text()
+    const touch = /<link rel="apple-touch-icon" href="\.\/([^"]+)">/.exec(html)?.[1]
+    assert.equal(touch, 'apple-touch-icon.png')
+    const { icons } = (await (await get('/webmail/manifest.webmanifest')).json()) as {
+      icons: { src: string; sizes: string; type: string }[]
+    }
+    const pngs = icons.filter((i) => i.type === 'image/png')
+    assert.deepEqual(
+      pngs.map((i) => i.sizes),
+      ['192x192', '512x512'],
+    )
+    const files: [string, number][] = [
+      ['apple-touch-icon.png', 180],
+      ...pngs.map((i): [string, number] => [i.src.slice(2), Number.parseInt(i.sizes, 10)]),
+    ]
+    for (const [file, size] of files) {
+      const res = await get(`/webmail/${file}`)
+      assert.equal(res.status, 200, file)
+      assert.equal(res.headers.get('content-type'), 'image/png')
+      const png = Buffer.from(await res.arrayBuffer())
+      // PNG IHDR: width and height at bytes 16 and 20
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [size, size], file)
+    }
+  })
+
   test('redirects, refuses odd paths and methods, 404s unknown files', async () => {
     const { svc, get } = await service(built)
     await svc.start?.()

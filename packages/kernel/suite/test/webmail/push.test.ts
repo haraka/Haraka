@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
-import { pushAction, registerPush, vapidKey, verifyPush } from '../../src/webmail/push.ts'
+import {
+  fetchNewMail,
+  type NewMail,
+  needsHomeScreen,
+  newMailNotice,
+  type PushEmail,
+  pushAction,
+  registerPush,
+  updatePushTypes,
+  vapidKey,
+  verifyPush,
+} from '../../src/webmail/push.ts'
 
 function client(responses: unknown[], caps: Record<string, unknown> = {}, seen: unknown[] = []) {
   return new JmapClient({
@@ -57,7 +68,12 @@ test('registerPush and verifyPush', async () => {
   const sub = { endpoint: 'https://push.example/x', keys: { p256dh: 'pk', auth: 'au' } }
   assert.equal(await registerPush(c, sub, 'dev1'), 'P1')
   assert.deepEqual((seen[0] as [string, { create: unknown }])[1].create, {
-    p: { deviceClientId: 'dev1', url: 'https://push.example/x', keys: { p256dh: 'pk', auth: 'au' }, types: ['Email'] },
+    p: {
+      deviceClientId: 'dev1',
+      url: 'https://push.example/x',
+      keys: { p256dh: 'pk', auth: 'au' },
+      types: ['EmailDelivery'],
+    },
   })
   await assert.rejects(registerPush(c, sub, 'dev1'), /invalidProperties|refused/)
   await assert.rejects(registerPush(c, sub, 'dev1'), /refused the push subscription/)
@@ -75,15 +91,239 @@ test('pushAction', () => {
       code: 'c',
     },
   )
-  assert.deepEqual(pushAction('{"@type":"StateChange","changed":{"A":{"Email":"5"}}}', '/webmail/'), {
-    kind: 'notify',
-    title: 'New mail',
-    body: 'You have new messages',
-    url: '/webmail/#/',
-  })
+  assert.deepEqual(
+    pushAction(
+      '{"@type":"StateChange","changed":{"A":{"EmailDelivery":"5"},"B":{"Email":"2"},"C":{"Mailbox":"1"}}}',
+      '/webmail/',
+    ),
+    {
+      kind: 'notify',
+      title: 'New mail',
+      body: 'You have new messages',
+      tag: 'new-mail',
+      url: '/webmail/#/',
+      accounts: ['A', 'B'],
+    },
+  )
   assert.equal(pushAction('{"@type":"StateChange","changed":{"A":{"Mailbox":"5"}}}', '/'), null)
   assert.equal(pushAction('{"@type":"StateChange"}', '/'), null)
   assert.equal(pushAction('not json', '/'), null)
   assert.equal(pushAction('7', '/'), null)
   assert.equal(pushAction('{"@type":"PushVerification"}', '/'), null)
+})
+
+test('updatePushTypes moves only this device subscriptions to EmailDelivery', async () => {
+  const seen: unknown[] = []
+  const subs = [
+    { id: 'P1', deviceClientId: 'dev1', types: ['Email'] },
+    { id: 'P2', deviceClientId: 'dev1', types: ['EmailDelivery'] },
+    { id: 'P3', deviceClientId: 'other', types: ['Email'] },
+    { id: 'P4', deviceClientId: 'dev1', types: null },
+  ]
+  const c = client([{ list: subs }, { updated: { P1: null, P4: null } }, { list: subs.slice(1, 3) }], {}, seen)
+  await updatePushTypes(c, 'dev1')
+  assert.deepEqual(seen[1], [
+    'PushSubscription/set',
+    { update: { P1: { types: ['EmailDelivery'] }, P4: { types: ['EmailDelivery'] } } },
+    'c2',
+  ])
+  await updatePushTypes(c, 'dev1')
+  assert.equal(seen.length, 3, 'nothing to update: no set')
+})
+
+const MAIL = 'urn:ietf:params:jmap:mail'
+
+test('fetchNewMail asks for the newest unread mail in one request, in query order', async () => {
+  let body: { using: string[]; methodCalls: [string, Record<string, unknown>, string][] } | undefined
+  let requests = 0
+  const c = new JmapClient({
+    sessionUrl: 'http://x/s',
+    fetch: async (url, init) => {
+      if (url === 'http://x/s')
+        return Response.json({
+          capabilities: { 'urn:ietf:params:jmap:core': { maxCallsInRequest: 8 }, [MAIL]: {} },
+          accounts: {},
+          primaryAccounts: { [MAIL]: 'A' },
+          apiUrl: '/api',
+          downloadUrl: '/d',
+          uploadUrl: '/u',
+          eventSourceUrl: '/e',
+          state: '1',
+          username: 'u',
+        })
+      requests++
+      body = JSON.parse(String(init?.body))
+      const [m, q, g] = (body as NonNullable<typeof body>).methodCalls
+      return Response.json({
+        methodResponses: [
+          ['Mailbox/get', { list: [{ id: 'I', role: 'inbox' }] }, m?.[2]],
+          ['Email/query', { ids: ['e2', 'e1'] }, q?.[2]],
+          ['Email/get', { list: [email('e1', 1), email('e2', 2)] }, g?.[2]],
+        ],
+      })
+    },
+  })
+  const got = await fetchNewMail(c, AbortSignal.timeout(5000))
+  assert.equal(requests, 1)
+  assert.deepEqual(
+    got.emails.map((e) => e.id),
+    ['e2', 'e1'],
+  )
+  assert.deepEqual(got.mailboxes, [{ id: 'I', role: 'inbox' }])
+  const [m, q, g] = body?.methodCalls ?? []
+  assert.deepEqual(m?.slice(0, 2), ['Mailbox/get', { accountId: 'A', ids: null, properties: ['role'] }])
+  assert.equal(q?.[0], 'Email/query')
+  assert.deepEqual(q?.[1].sort, [{ property: 'receivedAt', isAscending: false }])
+  assert.deepEqual(q?.[1].filter, {
+    operator: 'AND',
+    conditions: [{ notKeyword: '$seen' }, { notKeyword: '$draft' }],
+  })
+  assert.equal(g?.[0], 'Email/get')
+  assert.deepEqual(g?.[1]['#ids'], { resultOf: q?.[2], name: 'Email/query', path: '/ids' })
+  assert.deepEqual(g?.[1].properties, ['id', 'from', 'subject', 'preview', 'receivedAt', 'keywords', 'mailboxIds'])
+})
+
+function email(id: string, minute: number, o: Partial<PushEmail> = {}): PushEmail {
+  return {
+    id,
+    from: [{ name: `Sender ${id}`, email: `${id}@example.com` }],
+    subject: `Subject ${id}`,
+    preview: `Preview of ${id}`,
+    receivedAt: `2026-12-15T10:${String(minute).padStart(2, '0')}:00Z`,
+    keywords: {},
+    mailboxIds: { I: true },
+    ...o,
+  }
+}
+
+const BOXES: NewMail['mailboxes'] = [
+  { id: 'I', role: 'inbox' },
+  { id: 'L', role: null },
+  { id: 'J', role: 'junk' },
+  { id: 'T', role: 'trash' },
+  { id: 'S', role: 'sent' },
+  { id: 'D', role: 'drafts' },
+]
+const APP = 'https://mail.example/webmail/'
+
+test('newMailNotice: one new message names the sender, the subject and the start of the preview', () => {
+  const long = `${'word '.repeat(40)}end`
+  const r = newMailNotice(
+    { mailboxes: BOXES, emails: [email('e2', 2, { preview: long }), email('e1', 1)] },
+    { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' },
+    APP,
+  )
+  assert.deepEqual(r.mark, { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' })
+  assert.equal(r.notice?.title, 'Sender e2')
+  assert.equal(r.notice?.tag, 'e2')
+  assert.equal(r.notice?.url, `${APP}#/mailbox/I/thread/e2`)
+  const [subject, preview] = (r.notice?.body ?? '').split('\n')
+  assert.equal(subject, 'Subject e2')
+  assert.equal(preview, `${'word '.repeat(24).trimEnd()}…`)
+})
+
+test('newMailNotice: several new messages are counted, newest first, three lines at most', () => {
+  const emails = [email('e4', 4), email('e3', 3), email('e2', 2), email('e1', 1), email('e0', 0)]
+  const r = newMailNotice({ mailboxes: BOXES, emails }, { id: 'e0', receivedAt: '2026-12-15T10:00:00Z' }, APP)
+  assert.deepEqual(r.notice, {
+    title: '4 new messages',
+    body: 'Sender e4: Subject e4\nSender e3: Subject e3\nSender e2: Subject e2',
+    tag: 'new-mail',
+    url: `${APP}#/`,
+  })
+  assert.deepEqual(r.mark, { id: 'e4', receivedAt: '2026-12-15T10:04:00Z' })
+})
+
+test('newMailNotice: the first push after subscribing shows only the newest message', () => {
+  const r = newMailNotice({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, null, APP)
+  assert.equal(r.notice?.title, 'Sender e2')
+  assert.deepEqual(r.mark, { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' })
+})
+
+test('newMailNotice: skips read mail and mail only in Junk, Trash, Sent or Drafts; opens the folder Sieve filed to', () => {
+  const emails = [
+    email('seen', 9, { keywords: { $seen: true } }),
+    email('junk', 8, { mailboxIds: { J: true } }),
+    email('trash', 7, { mailboxIds: { T: true } }),
+    email('sent', 6, { mailboxIds: { S: true } }),
+    email('draft', 5, { mailboxIds: { D: true } }),
+    email('filed', 4, { mailboxIds: { J: true, L: true } }),
+  ]
+  const r = newMailNotice({ mailboxes: BOXES, emails }, { id: 'old', receivedAt: '2026-12-15T09:00:00Z' }, APP)
+  assert.equal(r.notice?.tag, 'filed')
+  assert.equal(r.notice?.url, `${APP}#/mailbox/L/thread/filed`)
+})
+
+test('newMailNotice: nothing new keeps the mark and shows nothing', () => {
+  const mark = { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' }
+  assert.deepEqual(newMailNotice({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, mark, APP), {
+    notice: null,
+    mark,
+  })
+  assert.deepEqual(newMailNotice({ mailboxes: BOXES, emails: [] }, null, APP), { notice: null, mark: null })
+  // the marked message was read meanwhile: older and same-time mail is not new
+  assert.deepEqual(newMailNotice({ mailboxes: BOXES, emails: [email('same', 2), email('e1', 1)] }, mark, APP), {
+    notice: null,
+    mark,
+  })
+})
+
+test('newMailNotice: a message at the marked time listed before the mark is new', () => {
+  const mark = { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' }
+  const r = newMailNotice({ mailboxes: BOXES, emails: [email('same', 2), email('e2', 2)] }, mark, APP)
+  assert.equal(r.notice?.tag, 'same')
+})
+
+test('newMailNotice: plain text without control characters, and fallbacks for missing parts', () => {
+  const r = newMailNotice(
+    {
+      mailboxes: BOXES,
+      emails: [
+        email('e1', 1, {
+          from: [{ name: ' Eve\u0000\u202e  Evil\n', email: 'eve@example.com' }],
+          subject: 'Hi\r\nBcc: x <b>',
+          preview: 'line\u0007one\ttwo',
+        }),
+      ],
+    },
+    null,
+    APP,
+  )
+  assert.equal(r.notice?.title, 'Eve Evil')
+  assert.equal(r.notice?.body, 'Hi Bcc: x <b>\nline one two')
+  const bare = newMailNotice(
+    {
+      mailboxes: BOXES,
+      emails: [email('e1', 1, { from: [{ name: null, email: 'a@example.com' }], subject: null, preview: '' })],
+    },
+    null,
+    APP,
+  )
+  assert.equal(bare.notice?.title, 'a@example.com')
+  assert.equal(bare.notice?.body, '(no subject)')
+  const none = newMailNotice({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP)
+  assert.equal(none.notice?.title, 'Unknown sender')
+})
+
+test('needsHomeScreen: iPhone and iPad Safari outside a home-screen web app', () => {
+  const iphone =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
+  const ipad =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15'
+  const tab = { standalone: false, displayStandalone: false }
+  assert.equal(needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, ...tab }), true)
+  assert.equal(needsHomeScreen({ userAgent: ipad, maxTouchPoints: 5, ...tab }), true, 'iPadOS asks for the Mac site')
+  assert.equal(needsHomeScreen({ userAgent: ipad, maxTouchPoints: 0, ...tab }), false, 'a Mac')
+  assert.equal(
+    needsHomeScreen({ userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131', maxTouchPoints: 5, ...tab }),
+    false,
+  )
+  assert.equal(
+    needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, standalone: true, displayStandalone: false }),
+    false,
+  )
+  assert.equal(
+    needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, standalone: false, displayStandalone: true }),
+    false,
+  )
 })

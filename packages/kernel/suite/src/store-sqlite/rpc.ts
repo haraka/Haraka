@@ -214,6 +214,7 @@ interface WireRawMeta {
   readonly len: number
   readonly index?: MessageIndex
   readonly threadId?: ThreadId | null
+  readonly delivered?: boolean
 }
 
 export function serveDriver(
@@ -416,7 +417,14 @@ export function serveDriver(
               throw err
             }
             const threadId = m.threadId !== undefined ? m.threadId : threads.assign(acctId, index.thread)
-            prepared.push({ blob: blob.id, index, flags: m.flags, internalDate: m.internalDate, threadId })
+            prepared.push({
+              blob: blob.id,
+              index,
+              flags: m.flags,
+              internalDate: m.internalDate,
+              threadId,
+              delivered: m.delivered,
+            })
           }
           const d = await account(req.a)
           return send({ id: req.id, ok: await d.append(mailbox, prepared) })
@@ -772,6 +780,7 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
           len: m.raw.byteLength,
           ...(m.index ? { index: m.index } : {}),
           ...(m.threadId !== undefined ? { threadId: m.threadId } : {}),
+          ...(m.delivered ? { delivered: true } : {}),
         }))
         const bin =
           messages.length === 1
