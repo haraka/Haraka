@@ -426,6 +426,22 @@ async function binary(
   return { item, section, origin, size: to - from, data }
 }
 
+/**
+ * A literal is `*CHAR8` (RFC 9051 §9), so BODY[] sends NUL as 0x80, as Dovecot does: the size stays known without
+ * reading the section first, and BINARY[] has the exact octets.
+ */
+function withoutNul(bytes: Uint8Array): Uint8Array {
+  if (!bytes.includes(0)) return bytes
+  const out = Uint8Array.from(bytes)
+  for (let i = out.indexOf(0); i >= 0; i = out.indexOf(0, i + 1)) out[i] = 0x80
+  return out
+}
+
+const nulTo80 = () =>
+  new TransformStream<Uint8Array, Uint8Array>({
+    transform: (chunk, controller) => controller.enqueue(withoutNul(chunk)),
+  })
+
 /** One BODY[]/BINARY[]/BINARY.SIZE item of one message. */
 async function body(
   store: AccountStore,
@@ -464,11 +480,9 @@ async function body(
     return { item: out, section: respSection, origin: partial ? from : null, size: 0, data: new Uint8Array(0) }
   const stream = await store.openPart({ blob, start: range.start + from, end: range.start + to }, signal)
   if (size > INLINE_SECTION)
-    return { item: out, section: respSection, origin: partial ? from : null, size, data: stream }
-  let data = await readAll(stream)
-  // RFC 3516 §4.3: NUL cannot go in a literal; the client gets it as base64 and can ask for BINARY[]
-  if (data.includes(0)) data = Buffer.from(Buffer.from(data).toString('base64'))
-  return { item: out, section: respSection, origin: partial ? from : null, size: data.length, data }
+    return { item: out, section: respSection, origin: partial ? from : null, size, data: stream.pipeThrough(nulTo80()) }
+  const data = withoutNul(await readAll(stream))
+  return { item: out, section: respSection, origin: partial ? from : null, size, data }
 }
 
 /** Precomputed per-FETCH flags so 100k-message FETCH loops avoid rescanning `items` and allocating promises. */

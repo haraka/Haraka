@@ -168,3 +168,38 @@ describe('imap FETCH BINARY of large parts', () => {
     assert.match(last(await c.run(`FETCH 1 (${ok})`)), /OK/)
   })
 })
+
+describe('imap FETCH BODY[] of a part with NUL', () => {
+  let server: TestServer
+  let c: RawImap
+  before(async () => {
+    server = await startImap()
+    c = new RawImap(server.port)
+    await c.greeting
+    await c.run('LOGIN alice pw')
+    for (const size of [10, 100_000]) {
+      const message = Buffer.from(`Subject: nul\r\n\r\n${'a\0b'.repeat(size)}\r\n`, 'latin1')
+      c.socket.write(`A${size} APPEND INBOX ~{${message.length}+}\r\n`)
+      c.socket.write(Buffer.concat([message, Buffer.from('\r\n')]))
+      assert.match((await c.waitLine(5000)) as string, /OK/)
+    }
+    await c.run('SELECT INBOX')
+  })
+  after(async () => {
+    c.close()
+    await server.close()
+  })
+
+  it('sends the same octet for NUL however large the section is', async () => {
+    for (const [seq, size] of [
+      [1, 10],
+      [2, 100_000],
+    ]) {
+      const r = await c.run(`FETCH ${seq} (BODY.PEEK[TEXT]<0.6> BODY.PEEK[TEXT]<${3 * (size as number) - 6}.6>)`)
+      assert.ok((r[0] as string).includes('BODY[TEXT]<0> {6}\r\na\x80ba\x80b'), `${seq}: ${r[0]}`)
+      assert.ok((r[0] as string).includes(`> {6}\r\na\x80ba\x80b`), `${seq}: ${r[0]}`)
+    }
+    const whole = (await c.run('FETCH 2 BODY.PEEK[TEXT]'))[0] as string
+    assert.ok(whole.includes(`BODY[TEXT] {300002}\r\n${'a\x80b'.repeat(100_000)}\r\n`))
+  })
+})
