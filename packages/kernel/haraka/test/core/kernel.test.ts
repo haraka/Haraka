@@ -212,6 +212,31 @@ describe('decide', () => {
     assert.equal(line?.origin, 'ctx')
   })
 
+  it('times a rejected server hook with no session ids', async () => {
+    const seen: unknown[] = []
+    const onHook = (m: unknown) => void seen.push(m)
+    diagnostics_channel.subscribe('haraka:hook', onHook)
+    try {
+      const { kernel } = setup([
+        definePlugin({
+          name: 's',
+          on_error: 'continue',
+          hooks: { init_master: async () => Promise.reject(new Error('x')) },
+        }),
+      ])
+      assert.equal((await kernel.lifecycle('init_master', server)).failure, null)
+    } finally {
+      diagnostics_channel.unsubscribe('haraka:hook', onHook)
+    }
+    assert.deepEqual(
+      seen.map((m) => {
+        const { plugin, async, session, txn } = m as Record<string, unknown>
+        return { plugin, async, session, txn }
+      }),
+      [{ plugin: 's', async: true, session: null, txn: null }],
+    )
+  })
+
   it('gives server hooks a server context', () => {
     let seen: unknown
     const { kernel } = setup([
@@ -991,6 +1016,15 @@ describe('provide and transform', () => {
     const p = k3.kernel.provide('lookup', k3.session)
     k3.kernel.abort(k3.session)
     assert.equal((await p).value, undefined)
+  })
+
+  it('provide: the phase deadline tempfails a handler with no timeout_ms of its own', async () => {
+    const { kernel, session } = setup([definePlugin({ name: 'a', hooks: { lookup: () => new Promise(() => {}) } })], {
+      deadlineMs: 1,
+    })
+    const out = await kernel.provide('lookup', session)
+    assert.equal(out.decision?.action, 'tempfail')
+    assert.equal(out.decidedBy?.reason, 'timeout')
   })
 
   it('transform: each handler gets the previous value', async () => {
