@@ -1119,7 +1119,20 @@ async function setupPlugins(
 ): Promise<void> {
   const defs = plugins.map((p) => p.definition).filter((d, i, all) => all.findIndex((x) => x.name === d.name) === i)
   for (const def of defs) for (const b of def.provides ?? []) registry.publish(def.name, b.point, b.api)
-  const order = [...defs].sort((a, b) => (b.extends?.length ?? 0) - (a.extends?.length ?? 0))
+  // in config/plugins order, except that the modules extending a definition run before it
+  const extenders = Map.groupBy(
+    defs.flatMap((d) => (d.extends ?? []).map((name) => [name, d] as const)),
+    ([name]) => name,
+  )
+  const order: AnyPluginDefinition[] = []
+  const seen = new Set<AnyPluginDefinition>()
+  const visit = (def: AnyPluginDefinition) => {
+    if (seen.has(def)) return
+    seen.add(def)
+    for (const [, extender] of extenders.get(def.name) ?? []) visit(extender)
+    order.push(def)
+  }
+  for (const def of defs) visit(def)
   for (const def of order) {
     if (def.setup === undefined) continue
     const binding = plugins.find((p) => p.definition === def) as KernelPlugin

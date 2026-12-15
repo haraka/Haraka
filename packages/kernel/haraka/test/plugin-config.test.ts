@@ -109,3 +109,31 @@ describe('native plugin config through the server', () => {
     }
   })
 })
+
+describe('native plugin setup order', () => {
+  it('runs a module before every plugin it extends, however many those extend; the rest in config order', async () => {
+    const order: string[] = []
+    const plugin = (name: string, extended: string[] = []) =>
+      defineHarakaPlugin({
+        name,
+        ...(extended.length > 0 && { extends: extended }),
+        setup: () => void order.push(name),
+      })
+    const plugins = [plugin('x'), plugin('y'), plugin('p', ['x', 'y']), plugin('m', ['p'])]
+    const server = await createServer({
+      config: {
+        smtp: { 'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' } },
+        http: { main: { enabled: false } },
+        log: { main: { level: 'emerg' } },
+        plugins: ['x', 'y', 'p', 'm'],
+      },
+      plugins,
+    })
+    await server.close()
+    const at = (name: string) => order.indexOf(name)
+    assert.equal(order.length, 4)
+    assert.ok(at('m') < at('p'), order.join(' '))
+    assert.ok(at('p') < at('x') && at('p') < at('y'), order.join(' '))
+    assert.ok(at('x') < at('y'), order.join(' '))
+  })
+})
