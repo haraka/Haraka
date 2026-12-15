@@ -6,6 +6,7 @@ import { listMac } from '../../src/lists/tokens.ts'
 import { LIST, mail, POST, setup } from './support.ts'
 
 const mac = (...p: string[]) => listMac('test-secret', ...p)
+const DAY = 86_400_000
 const closers: (() => Promise<void>)[] = []
 after(async () => {
   for (const c of closers) await c()
@@ -250,6 +251,24 @@ describe('list moderation', () => {
     const m = await open({}, { maxHeld: 0 })
     const out = await m.deliver(mail({ From: 'eve@else.test' }), null, 'eve@else.test')
     assert.equal(out.outcome, 'deferred')
+  })
+
+  it('drops held posts and confirmation requests nobody decided in time', async () => {
+    const s = await open({}, { heldTtlMs: 10 * DAY })
+    await s.deliver(mail({ From: 'eve@else.test', Subject: 'old' }), null, 'eve@else.test')
+    assert.equal(await s.engine.request(LIST.id, 'old@else.test', 'subscribe'), true)
+    s.tick(10 * DAY)
+    await s.deliver(mail({ From: 'eve@else.test', Subject: 'new' }), null, 'eve@else.test')
+    assert.deepEqual(
+      (await s.store.held(LIST.id)).map((h) => h.subject),
+      ['new'],
+    )
+    s.tick(DAY)
+    assert.equal(await s.engine.request(LIST.id, 'new@else.test', 'subscribe'), true)
+    assert.deepEqual(
+      (await s.db.all('SELECT address FROM list_confirmations')).map((r) => r.address),
+      ['new@else.test'],
+    )
   })
 
   it('approves and rejects through the engine (the admin UI)', async () => {
@@ -499,6 +518,15 @@ describe('list request limits by mail', () => {
     assert.equal((await ask('x@victim.test')).reason, 'subscribe requested')
     assert.equal((await ask('y@victim.test')).reason, 'request limit')
     assert.equal(s.sent.length, 3)
+  })
+
+  it('counts a held post against the limits, as it mails the moderators', async () => {
+    const s = await open({}, {}, { perIp: 1, perAddress: 0, global: 0 })
+    const stranger = (n: number) => s.deliver(mail({ From: `eve${n}@else.test` }), null, `eve${n}@else.test`)
+    assert.equal((await stranger(1)).reason, 'held for moderation')
+    assert.equal((await stranger(2)).reason, 'request limit')
+    assert.equal((await s.store.held(LIST.id)).length, 1)
+    assert.equal(s.sent.length, 1)
   })
 
   it('needs no budget for mail that is not answered: tokens, owner mail, posts', async () => {
