@@ -119,10 +119,10 @@ test('watchListening: fires once on `listening: ` split across chunks and keeps 
   assert.equal(ready, 1)
   let late = 0
   const quiet = watchListening(() => late++)
-  const started = performance.now()
-  for (let i = 0; i < 20_000; i++) quiet(`${'x'.repeat(1000)}\n`)
+  // 100 MB of output: rescanning all output so far on each chunk would outlast the test timeout
+  const chunk = `${'x'.repeat(1000)}\n`
+  for (let i = 0; i < 100_000; i++) quiet(chunk)
   assert.equal(late, 0)
-  assert.ok(performance.now() - started < 5000, 'each chunk is checked against a short tail, not all output so far')
 })
 
 test('target binds loopback unless the tailnet is asked for', () => {
