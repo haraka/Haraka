@@ -27,7 +27,9 @@ import { bindLegacy } from './plugins.ts'
 
 /** In postel mode: an address the server accepted (an `Address` a v3 plugin hands back) is not refused again here. */
 const address = (a: unknown): CoreAddress => {
-  const text = typeof a === 'string' ? a : String((a as { address?: unknown }).address ?? a)
+  // address-rfc2821's shape (a plugin with address_shape = rfc2821) has `address()` as a method
+  const field = typeof a === 'string' ? a : (a as { address?: unknown }).address
+  const text = typeof field === 'function' ? String(field.call(a)) : String(field ?? a)
   return new Address(text.startsWith('<') ? text : `<${text}>`, { postel: true }) as unknown as CoreAddress
 }
 

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { after, before, describe, it } from 'node:test'
 import { dnsServiceRef, type QueueId, type TraceId } from '#core'
-import { outbound, registry } from '#v3'
+import { outbound, registry, toShape } from '#v3'
 import { waitFor } from '@haraka/testing'
 import { Address } from '@haraka/email-address'
 import { definePlugin } from 'haraka'
@@ -316,6 +316,12 @@ describe('outbound.send_email takes the addresses the server accepted', () => {
     assert.deepEqual(await items(SRS, SRS), [[SRS, SRS]])
     assert.deepEqual(await items(accepted, accepted), [[SRS, SRS]])
     assert.equal(accepted.user.length, 100)
+  })
+
+  it('an address in the address-rfc2821 shape, whose address() is a method', async () => {
+    const legacy = toShape(accepted, 'rfc2821')
+    assert.equal(typeof (legacy as { address: unknown }).address, 'function')
+    assert.deepEqual(await items(legacy, legacy), [[SRS, SRS]])
   })
 
   it('an address that is none is still refused', async () => {
