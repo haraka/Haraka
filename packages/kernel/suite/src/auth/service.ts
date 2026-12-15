@@ -239,13 +239,25 @@ export function openKv(
   return { kv, close: async () => kv.close() }
 }
 
+/** How long a worker's claim to write the first server secret holds; a worker that died meanwhile frees it so. */
+const SECRET_CLAIM_SECONDS = 5
+
+/**
+ * The SCRAM decoy secret. Workers starting together on a new KV store must agree on it, or unknown users get a
+ * different salt on each worker while real ones keep theirs: the first to claim the key writes it, the others wait.
+ */
 async function serverSecret(cfg: AuthConfig, kv: KeyValueStore): Promise<Buffer> {
   if (cfg.main.server_secret) return Buffer.from(cfg.main.server_secret)
-  const stored = await kv.get('auth:server-secret')
-  if (stored) return Buffer.from(stored, 'base64')
-  const fresh = randomBytes(32)
-  await kv.set('auth:server-secret', fresh.toString('base64'))
-  return fresh
+  for (;;) {
+    const stored = await kv.get('auth:server-secret')
+    if (stored) return Buffer.from(stored, 'base64')
+    if ((await kv.incr('auth:server-secret:claim', 1, SECRET_CLAIM_SECONDS)) === 1) {
+      const fresh = randomBytes(32)
+      await kv.set('auth:server-secret', fresh.toString('base64'))
+      return fresh
+    }
+    await sleep(50)
+  }
 }
 
 /**
@@ -296,13 +308,13 @@ interface SeedFile {
   }[]
 }
 
+const SEED_WAIT_MS = 60_000
+
 /**
  * First start with an empty directory: creates `[bootstrap] operator` and imports `[bootstrap] accounts` (domains,
  * then accounts with their aliases as extra addresses). A login with an `@` is also the primary address. Each domain
  * it creates then gets its role addresses, pointing at the operator.
  */
-const SEED_WAIT_MS = 60_000
-
 async function bootstrap(cfg: AuthConfig, directory: DirectoryBackend, root: string, log: Logger): Promise<void> {
   const admin = directory.admin
   const { operator, password, accounts } = cfg.bootstrap
