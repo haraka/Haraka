@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
-import tls from 'node:tls'
+import type tls from 'node:tls'
 import { type Duplex, Readable } from 'node:stream'
 import { type CertStore, type Logger, publishDiagnostic, type SessionId } from '#core'
-import { addressKey, listenTcp, normaliseIp, ocspListener } from '#wire'
+import { addressKey, ContextCache, listenTcp, normaliseIp, ocspListener, type TlsOptions } from '#wire'
 import { clientAddress, isTrustedProxy, type ProxyTrust } from './client-address.ts'
 import type { OcspStapler } from './ocsp.ts'
 import type { HttpClient, HttpMount } from './service.ts'
@@ -183,33 +183,21 @@ const text = (status: number, body: string) =>
   new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
 
 /** SNI → SecureContext from the cert store; undefined keeps the listener's default certificate. */
-function sniCallback(
+export function sniCallback(
   store: CertStore,
   log: Logger,
-  minVersion: tls.SecureVersion | undefined,
+  minVersion: TlsOptions['minVersion'],
 ): tls.TlsOptions['SNICallback'] {
-  const cache = new Map<string, Promise<tls.SecureContext | undefined>>()
-  store.watch?.(() => cache.clear())
-  const pem = (v: string | Uint8Array) => (typeof v === 'string' ? v : Buffer.from(v))
+  const contexts = new ContextCache({ mode: 'implicit', certStore: store, ...(minVersion && { minVersion }) })
   return (servername, cb) => {
     const name = servername.toLowerCase()
-    let ctx = cache.get(name)
-    if (ctx === undefined) {
-      ctx = store
-        .lookup(name)
-        .then((c) =>
-          c
-            ? tls.createSecureContext({ key: pem(c.key), cert: pem(c.cert), ...(minVersion && { minVersion }) })
-            : undefined,
-        )
-        .catch((err: unknown) => {
-          cache.delete(name)
-          log.warn(`certificate for ${name}: ${(err as Error).message}`)
-          return undefined
-        })
-      cache.set(name, ctx)
-    }
-    void ctx.then((c) => cb(null, c))
+    contexts.get(name).then(
+      (ctx) => cb(null, ctx ?? undefined),
+      (err: unknown) => {
+        log.warn(`certificate for ${name}: ${(err as Error).message}`)
+        cb(null, undefined)
+      },
+    )
   }
 }
 

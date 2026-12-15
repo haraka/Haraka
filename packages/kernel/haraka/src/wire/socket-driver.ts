@@ -105,11 +105,15 @@ export function addressKey(ip: string): string {
     .join(':')}::/64`
 }
 
-/** Secure contexts per server name, from a CertStore; cleared when the store reports a change. */
+/**
+ * Secure contexts per certificate, from a CertStore; cleared when the store reports a change. Keyed by the certificate,
+ * not the server name: the name is the client's choice and a store answers unknown ones with its default certificate,
+ * so a cache by name grows with every name a client makes up.
+ */
 export class ContextCache {
   readonly #store: CertStore
   readonly #opts: TlsOptions
-  #cache = new Map<string, Promise<tls.SecureContext | null>>()
+  #cache = new Map<string, tls.SecureContext>()
 
   constructor(opts: TlsOptions) {
     this.#store = opts.certStore
@@ -117,22 +121,20 @@ export class ContextCache {
     opts.certStore.watch?.(() => this.#cache.clear())
   }
 
-  get(servername: string | null): Promise<tls.SecureContext | null> {
-    const key = servername ?? ''
-    let ctx = this.#cache.get(key)
+  async get(servername: string | null): Promise<tls.SecureContext | null> {
+    const c = await this.#store.lookup(servername)
+    if (!c) return null
+    const id = typeof c.cert === 'string' ? c.cert : Buffer.from(c.cert).toString('latin1')
+    let ctx = this.#cache.get(id)
     if (!ctx) {
-      ctx = this.#store.lookup(servername).then((c) =>
-        c
-          ? tls.createSecureContext({
-              key: typeof c.key === 'string' ? c.key : Buffer.from(c.key),
-              cert: typeof c.cert === 'string' ? c.cert : Buffer.from(c.cert),
-              ...(this.#opts.minVersion && { minVersion: this.#opts.minVersion }),
-              ...(this.#opts.ciphers && { ciphers: this.#opts.ciphers }),
-              ...(this.#opts.ca && { ca: this.#opts.ca as (string | Buffer)[] }),
-            })
-          : null,
-      )
-      this.#cache.set(key, ctx)
+      ctx = tls.createSecureContext({
+        key: typeof c.key === 'string' ? c.key : Buffer.from(c.key),
+        cert: typeof c.cert === 'string' ? c.cert : Buffer.from(c.cert),
+        ...(this.#opts.minVersion && { minVersion: this.#opts.minVersion }),
+        ...(this.#opts.ciphers && { ciphers: this.#opts.ciphers }),
+        ...(this.#opts.ca && { ca: this.#opts.ca as (string | Buffer)[] }),
+      })
+      this.#cache.set(id, ctx)
     }
     return ctx
   }
