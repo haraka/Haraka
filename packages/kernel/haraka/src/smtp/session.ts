@@ -1186,6 +1186,8 @@ export class SessionDriver implements CompatHost {
     const sasl = this.#rt.sasl ?? this.#legacyAuth()
     const exchange = sasl?.start(mechanism.toUpperCase(), this.#saslContext()) ?? null
     if (exchange === null) return this.#submit(r(504, '5.5.4', 'Unrecognized authentication type'))
+    // an exchange the engine ended at its server-final 334 (a refused line) must not complete through this one
+    this.#saslDone = null
     this.#sasl = exchange
     this.#authMechanism = mechanism.toUpperCase()
     this.#authResponses = []

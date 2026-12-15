@@ -251,6 +251,17 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     c.close()
   })
 
+  it('a new AUTH never completes an exchange the engine left at its server-final 334', async () => {
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO c.test')
+    assert.equal(await c.send('AUTH FINAL'), `334 ${b64('v=server-final')}`)
+    assert.equal(await c.send('x'.repeat(13_000)), '500 5.5.6 Authentication exchange line is too long')
+    assert.equal(await c.send('AUTH PLAIN'), '334')
+    assert.equal(await c.send(''), '535 5.7.8 Authentication failed')
+    c.close()
+  })
+
   // v3 #3718: RFC 3207 §4.2 would discard the login, so TLS cannot start after one
   it('GHSA-m54g-2g8g-m4f3: refuses STARTTLS after AUTH', async () => {
     const c = await Client.connect(s.port)
