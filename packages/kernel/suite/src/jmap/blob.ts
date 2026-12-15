@@ -21,10 +21,8 @@ export interface ResolvedBlob {
   open(signal?: Cancellable): Promise<ReadableStream<Uint8Array>>
 }
 
-const emailByBlob = (account: JmapAccount, blob: string): EmailRec | undefined => {
-  for (const rec of account.view.emails.values()) if (rec.blobId === blob) return rec
-  return undefined
-}
+const emailsByBlob = (account: JmapAccount, blob: string): EmailRec[] =>
+  [...(account.view.byBlob.get(blob as BlobId) ?? [])].map((id) => account.view.emails.get(id) as EmailRec)
 
 /**
  * The blob a client named, if this account may read it. Store blob ids are content hashes shared by every account,
@@ -39,7 +37,7 @@ export async function resolveBlob(
   const store = account.store
   const colon = blobId.indexOf(':')
   if (colon > 0) {
-    const rec = emailByBlob(account, blobId.slice(0, colon))
+    const rec = emailsByBlob(account, blobId.slice(0, colon))[0]
     if (!rec) return null
     const index = (await indexes(account, [rec], ctx as MethodContext)).get(rec.id)
     // an IMAP expunge between the view sync and this fetch
@@ -67,7 +65,7 @@ export async function resolveBlob(
   }
   const upload = account.uploads.get(blobId)
   if (upload && upload.expires < now) account.uploads.delete(blobId)
-  const size = upload && upload.expires >= now ? upload.size : emailByBlob(account, blobId)?.size
+  const size = upload && upload.expires >= now ? upload.size : emailsByBlob(account, blobId)[0]?.size
   if (size === undefined) return null
   return {
     id: blobId,
@@ -257,7 +255,7 @@ export function blobMethods(
         continue
       }
       const base = id.includes(':') ? id.slice(0, id.indexOf(':')) : id
-      const recs = [...account.view.emails.values()].filter((r) => r.blobId === base)
+      const recs = emailsByBlob(account, base)
       const matchedIds: Record<string, string[]> = {}
       for (const t of typeNames)
         matchedIds[t] =
