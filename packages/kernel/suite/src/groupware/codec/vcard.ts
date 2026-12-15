@@ -341,9 +341,9 @@ const valueName3 = (type: string, v: JCalValue | undefined): string =>
 /** vCard 3.0 clients write and expect the ISO 8601 extended form (RFC 2426 §3.1.5 examples). */
 const EXTENDED_3 = new Set(['date', 'date-time', 'date-and-or-time', 'timestamp', 'utc-offset'])
 
-/** Writes `version`, defaulting to the document's own (RFC 6352 §5.1.1 lets a client ask for 3.0). */
 const vcardEncoder = new TextEncoder()
 
+/** Writes `version`, defaulting to the document's own (RFC 6352 §5.1.1 lets a client ask for 3.0). */
 export function serializeVCard(doc: VCardDocument, version: VCardVersion = doc.version): Uint8Array {
   const out = ['BEGIN:VCARD\r\n', `VERSION:${version}\r\n`]
   for (const prop of (doc.card as JCard)[1]) if (prop[0] !== 'version') out.push(formatProperty(prop, version))

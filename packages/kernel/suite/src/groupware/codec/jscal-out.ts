@@ -400,13 +400,13 @@ function toLocalIn(utc: number, tz: string | undefined, zones: TimeZoneSource): 
   return toLocal(utc + (zones.offset(tz, utc) ?? 0))
 }
 
-/** One Event (main or override instance) → one VEVENT (§3.2). */
 interface OverrideOf {
   readonly rid: string
   readonly tz: string | undefined
   readonly form: Form
 }
 
+/** One Event (main or override instance) → one VEVENT (§3.2). */
 function eventComponent(
   ev: JSCalendarEvent,
   form: Form,
