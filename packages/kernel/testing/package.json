@@ -1,6 +1,6 @@
 {
   "name": "@haraka/testing",
-  "version": "4.0.0-alpha.4",
+  "version": "4.0.0-alpha.5",
   "description": "Test kit built on the real core",
   "type": "module",
   "license": "MIT",
@@ -35,7 +35,7 @@
     "haraka": "^4.0.0-alpha.3"
   },
   "devDependencies": {
-    "@haraka/v3-test-fixtures": "4.0.0-alpha.5"
+    "@haraka/v3-test-fixtures": "4.0.0-alpha.6"
   },
   "files": [
     "dist"

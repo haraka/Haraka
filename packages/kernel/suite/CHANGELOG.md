@@ -1,5 +1,310 @@
 # haraka-suite
 
+## 4.0.0-alpha.13
+
+### Patch Changes
+
+- 156cd42: perf(webmail): reload only the changed account
+- 626c51c: fix: configurable auth failures and pre-auth
+- eed39e3: feat(auth): per-domain subaddress separators
+- 4161727: fix(store): read hook mailboxes before the commit
+- 1eea9cd: fix(suite): rspamd learn failure log wording
+- 0c62013: fix(imap): check SETMETADATA sizes in a loop
+- d2b02d5: perf(store): expire pending index builders
+- 871ab61: fix(webmail): push title is sender: subject
+- c5de1b6: fix(auth): lock the OAuth grant index
+- 500b576: fix(groupware): cap VALARM triggers per object
+- e0c426d: fix(jmap): rate-limit new push subscriptions
+- c6a68cd: fix(search): restart a timed-out FTS5 process
+- 876d0aa: fix(store): merge sharing ACL rows in the commit
+- 75fa9b2: fix(jmap): EmailDelivery only for delivered mail
+- 3885970: fix(imap): limit METADATA size and count
+- 22a3460: fix(onboard): async DKIM keygen, serial per domain
+- 5344c51: fix(dav): limit property sizes and dead props
+- 37f3974: fix(managesieve): unknown commands as other
+- ebbf84a: feat(webmail): show sender and subject in push
+- 6d74110: fix(auth): bump credential generation atomically
+- 83e16b0: fix(webmail): stop S/MIME prototype pollution
+- d983a74: fix(jmap): honour jmap.ini allow_insecure
+- 367a427: fix(auth): hydrate only the LDAP search page
+- 924c4a8: fix(jmap): refuse **proto** method arguments
+- 3802699: fix(webmail): show calendar alerts via the worker
+- 50bbf8e: fix(dav): undo earlier grants of a refused share
+- 4bb31b7: fix(store): send sweep victims a page at a time
+- d805ba2: perf(retention): read only holds in force
+- 5b9fbda: perf(groupware): convert to JSCalendar once
+- 4d65340: perf(store): scan without index only reads rows
+- 46350e6: fix(dav): end the session when a request fails
+- a7bad1e: fix(webmail): require email EKU on S/MIME signers
+- 11402c6: fix(auth): budget passkey and CIMD per address
+- 3895738: docs: attach doc comments to their declarations
+- 5d48872: fix(jmap): stop Web Push once subs expire
+- 84c80e2: fix(jmap): bound WebSocket requests and buffering
+- bc40fd5: refactor: reuse drifted address and MIME helpers
+- b1a2364: fix(auth): refuse an unusable passkey key
+- 7d1837d: refactor(onboard): one DKIM record builder
+- 21e3b76: fix(metrics): cap series per metric family
+- 3f71139: perf(webmail): fetch only the inline parts in use
+- b89522b: fix(webmail): pin a trusted signer to its address
+- ad6f3c2: fix(onboard): role DNS creds are operator-only
+- 3d6ddfd: fix(imap): stream BINARY decoding
+- d0859c5: fix(onboard): bound the ACME order list
+- cd8295f: fix(sieve): cap and rate-limit notifications
+- 7526ee4: fix(auth): exit 2 on an unknown CLI option
+- dcb04f7: fix(webmail): bound search dates and nesting
+- ebcb10c: fix(webmail): inert types for decrypted parts
+- 03b5fe0: refactor(webmail): share one /set error helper
+- 7797948: fix(jmap): split large Web Push messages
+- 4b77ec8: refactor(dav): drop dead code and type escapes
+- aac39db: fix(groupware): bound generated VTIMEZONE range
+- 1c78f50: perf(dav): reuse the directory book per tenant
+- dcec04c: fix(blob-pack): close the handle of a failed read
+- f34d5a1: fix(imap): encode deep THREAD trees iteratively
+- 2a1cb9d: docs(store): s3 keys are required
+- 69a300e: perf(auth): read principal pages in 3 queries
+- aadaea7: fix(dav): stream collection GET, cap PROPFIND
+- 0725275: feat(webmail): name the home-screen app by host
+- 7a181b8: fix(bundle): chmod secrets on quickstart --force
+- 389e783: fix(webmail): iPhone push needs the Home Screen
+- 5ba59bc: perf(store): carry per-user Seen on COPY by uid
+- c2f1232: perf(jmap): page attachment flag reads
+- fc128f6: refactor(webmail): fix stale comments and names
+- c02cf27: perf(mcp): one admin session per tool call
+- d4f6508: perf(store): parse groupware rows lazily
+- 7dd6288: fix(blob-pack): repair from structured problems
+- 7f4ebe3: fix(webmail): skip malformed unsubscribe mailto
+- 1c7d8b8: perf(store): bound blobs a shared view tracks
+- 3c0d3aa: refactor(jmap): move push receivers into tests
+- f99ad32: perf(store): merge shard blob lists in id order
+- 532b3f9: fix(groupware): bound TZID lookup and its cache
+- fab144d: fix(store): bound open account files
+- 07df17c: perf(webmail): bound S/MIME caches
+- fdf0932: perf(onboard): save DNS reports once per round
+- 6886af7: perf(store): report trimmed VANISHED as ranges
+- cb49c19: fix(deliver): bound the RCPT-time expansion
+- 891c421: fix(imap): finish NOTIFY work before commands
+- 3ee1f24: docs(groupware): attach doc comments to code
+- fe3135e: fix(mcp): fit /get calls to maxObjectsInGet
+- 10bf16d: fix(onboard): no role DNS creds for tenants
+- 90708c4: fix(imap): hide PLAIN/LOGIN when LOGINDISABLED
+- 458bce3: chore(deps): drop unused runtime dependencies
+- cee53d5: perf(jmap): sweep idle accounts on a timer
+- 5eeae08: fix(jmap): bound /get and /parse responses
+- 6a43222: fix(jmap): validate Mailbox updates first
+- d6abe26: fix(store): hash overlong account file names
+- 5f460a2: perf(auth): cacheable KV reads in SqlKeyValueStore
+- eeecc7f: perf(dav): collect busy periods in linear time
+- 6b9ea04: fix(auth): route passkeys in a routed directory
+- 8fdc3b4: fix(groupware): read data keys as own properties
+- a0a072e: perf(jmap): cap expanded occurrences per query
+- 3efd20f: fix(lists): expire and rate-limit held posts
+- 3777916: fix(auth): quote the path in admin audit lines
+- cedb837: perf(onboard): one domain listing for to-do counts
+- 805c575: fix(store): log a failed beacon after a commit
+- 6008cb5: fix(store): cap dead properties per collection
+- 1db3769: perf(dav): read proxy levels once per request
+- 18f90b7: fix(retention): fail closed on ownerless holds
+- 8234ed6: fix(webmail): read unknown time zones as UTC
+- 4bdd3d4: fix(webmail): cache only the shell, per build
+- 1f11ef8: fix(store): refuse unknown gw._ and blob._ RPCs
+- 3aed86b: perf(imap): SEARCH sequence sets as UID ranges
+- dceba9f: fix(dav): cap XML nodes per request body
+- c508655: fix(webmail): no leaked object URLs or observers
+- 34aeb9d: fix(jmap): bound and index Blob/lookup
+- c17abac: refactor(imap): fields and doc comments in place
+- 38d42fa: fix(webmail): links keep the shared account
+- c252116: fix(jmap): VAPID contact is the server postmaster
+- 73fea98: fix(blob-pack): keep synchronous=OFF after retire
+- 0264a8a: refactor(bundle): no auth secret read-back
+- f98fee6: perf(autoconfig): parse signing creds once
+- 4c5ecd0: perf(managesieve): no literal recopying
+- 822d0b0: fix(jmap): stop writing when the client leaves
+- 32035aa: fix(deps): keep ipaddr.js, allow mailauth 8.x
+- 00ad950: fix(jmap): answer repeated Blob/lookup names once
+- 889bb13: fix(notify): drop IPC peers that stop reading
+- 84add59: fix(dav): cap iTIP recipients per write
+- 50bca1d: perf(store): cap search candidates per text term
+- 12851e9: perf(lists): count archive months once per change
+- 6b9d5eb: fix(store): shared MOVE overwrite needs w
+- bb6c6a9: refactor(deliver): drop unused Sieve action types
+- 069451c: docs(jmap): attach doc comments correctly
+- 9d94a41: fix(sieve): share runner options with imapsieve
+- 33e3ba8: fix(jmap): bound attachment and media sizes
+- 87166ac: fix(dav): cap search criteria, hrefs, attendees
+- e09a3c6: fix(store): make notifier unsubscribe idempotent
+- 89ddb15: fix(store): one case-insensitive isPrivate
+- 675cb98: perf(jmap): cache push states, prune old objects
+- 8d31f63: perf(jmap): share the directory book per tenant
+- 4431924: fix(groupware): cap VTIMEZONE onsets
+- 878e17e: fix(admin-ui): keep unsaved list settings
+- 6129d26: perf(admin-ui): load group members in one call
+- eed39e3: fix(lists): + addresses ignore domain separators
+- fa2b798: perf(jmap): bound the /changes replay window
+- 03a289a: fix(groupware): tell rule instances of fast rules
+- a42aa9e: chore(auth): fix shadowed name, stale doc path
+- 24a2354: fix: keep the VAPID key pair across restarts
+- 0c7b37c: fix(groupware): refuse bad names in serializers
+- efe8b69: fix(lists): escape paths in admin API and archive
+- 2f1eb00: perf(imap): list in linear time, cache shares
+- a986e62: docs(search): say which FTS5 files stay open
+- 72c0f8e: perf(webmail): linear-time bulk mail actions
+- 296a9c1: perf(sieve): upload a script blob only on request
+- 860e04b: fix(jmap): check the MDN recipient is a mailbox
+- e659f9d: fix(auth): one server secret across workers
+- ee9fe3c: fix(dav): reserve shared- collection names
+- 0a448bc: perf(webmail): sanitise rich text once per pause
+- 642fe70: fix(search): survive a failed FTS5 fork
+- d07e9e9: fix(dav): cap XML attributes, chain ns scopes
+- 24a2354: fix: name the denied write and the owner fix
+- 9b49a9b: fix(auth): require a full GCM tag to unseal
+- eb076b4: fix(ui): report failures, move stray doc comments
+- b01016f: fix(store): escape $-keys in the RPC codec
+- 280ed3c: fix(dav): apply CalDAV-Timezones and jCal on GET
+- 911a30a: fix(blob-pack): fail reads of a short segment
+- f2f79a7: fix(imap): stream URLFETCH data, cap URLs
+- 5bc2787: perf(webmail): cache only the open thread bodies
+- 793f61e: perf(search): close idle FTS5 account files
+- 91b5dee: fix(dav): name UID conflicts in written account
+- 18b3eae: fix(webmail): PNG home-screen icons for iOS
+- eed39e3: fix(auth): cut a subaddress at the longest match
+- d1402c0: fix(mcp): evict only ended rate windows
+- 139c8f3: fix(store): thread deep reply chains iteratively
+- e0dca90: fix(groupware): index absolute alarms once
+- c437bd9: fix(notify): retry on Redis errors, skip bad data
+- 21c5ea6: fix(groupware): read vCard groups in linear time
+- fd7b0fc: feat(retention)!: async POST /runs, poll by id
+- 9b94dc7: fix(retention): constant-time admin token check
+- 5e5ace1: perf(webmail): reuse date formats in the list
+- 128d9ee: perf(jmap): read due alerts once per tick
+- 8ce33ad: fix(store): settle a failed COMMIT in its round
+- abd4d8e: fix(store): forget groupware on deleteAccount
+- 9e3ed24: fix(onboard): drop stale SPF terms on publish
+- d20b682: refactor(store): move the sharing matrix to tests
+- e0223ed: fix(webmail): keep the old draft if a save fails
+- e2eeef8: fix(sieve): keep tracking out of script reloads
+- 1485ae4: fix(imap): send NUL in BODY[] as 0x80 always
+- f27570b: fix(auth): throttle TOTP confirm and disable
+- 6998f5c: fix(webmail): trust iTIP only from the organizer
+- 230c031: fix(store): log failed in-process search indexing
+- 82130cb: fix(jmap): refuse malformed sort and filter args
+- 9010be0: fix(dav): leave dead-prop limits to the store
+- 5f49aa0: refactor(ui): one file saver, one app link
+- 472da9a: fix(mcp): validate own argument properties
+- 631f059: fix(admin-ui): page accounts and groups lists
+- 0e1de56: fix(groupware): match overrides in linear time
+- 1375b57: fix(sieve): :detail follows address resolution
+- ebbf84a: fix(webmail): push only for delivered mail
+- 50a4865: fix(groupware): read years 0-99 as written
+- c92eb92: fix(webmail): keep updates the server applied
+- 09d1c43: fix(mcp): tool error on refused Sieve upload
+- 0e2b9a2: fix(retention): 400 on malformed path escapes
+- e608faa: fix(store): retry a failed free/busy template
+- fc7573b: fix(imap): one PARTIAL slice, strict SASL base64
+- 6802225: fix(jmap): read only Blob/upload source ranges
+- 830778f: perf(admin-ui): fewer credential and search calls
+- 18258c2: fix(store): page large commits when indexing
+- Updated dependencies [eed39e3]
+- Updated dependencies [537ebde]
+- Updated dependencies [bd2071d]
+- Updated dependencies [c0af896]
+- Updated dependencies [e763580]
+- Updated dependencies [ce13dcd]
+- Updated dependencies [c815b50]
+- Updated dependencies [24a2354]
+- Updated dependencies [d64d4e9]
+- Updated dependencies [a00a2db]
+- Updated dependencies [e61f9f6]
+- Updated dependencies [55ff916]
+- Updated dependencies [c2d5303]
+- Updated dependencies [5624ba5]
+- Updated dependencies [97c4c82]
+- Updated dependencies [3c673f9]
+- Updated dependencies [848eaee]
+- Updated dependencies [a951f46]
+- Updated dependencies [93024eb]
+- Updated dependencies [21e3b76]
+- Updated dependencies [b1513fc]
+- Updated dependencies [cd8295f]
+- Updated dependencies [4d3f9bc]
+- Updated dependencies [24a2354]
+- Updated dependencies [fd727ea]
+- Updated dependencies [bd7243f]
+- Updated dependencies [1ea4831]
+- Updated dependencies [c73f952]
+- Updated dependencies [24a2354]
+- Updated dependencies [c557990]
+- Updated dependencies [f8cbf84]
+- Updated dependencies [0be8b4a]
+- Updated dependencies [351361b]
+- Updated dependencies [0725275]
+- Updated dependencies [49904a8]
+- Updated dependencies [24a2354]
+- Updated dependencies [31790c2]
+- Updated dependencies [90a89ef]
+- Updated dependencies [d5ea665]
+- Updated dependencies [21da2bf]
+- Updated dependencies [24a2354]
+- Updated dependencies [0ffb919]
+- Updated dependencies [df2290e]
+- Updated dependencies [3e7c268]
+- Updated dependencies [51fa82a]
+- Updated dependencies [2c2252c]
+- Updated dependencies [45b15af]
+- Updated dependencies [83c0afe]
+- Updated dependencies [e29d5ee]
+- Updated dependencies [8cdbe88]
+- Updated dependencies [a8d93a8]
+- Updated dependencies [3461499]
+- Updated dependencies [25b8d64]
+- Updated dependencies [8e7e068]
+- Updated dependencies [458bce3]
+- Updated dependencies [a2da8c4]
+- Updated dependencies [37933c0]
+- Updated dependencies [a9b5d15]
+- Updated dependencies [4d115b9]
+- Updated dependencies [29b7dcf]
+- Updated dependencies [498c83c]
+- Updated dependencies [4a24b81]
+- Updated dependencies [adbf2ad]
+- Updated dependencies [c9c6a9f]
+- Updated dependencies [420655c]
+- Updated dependencies [405275e]
+- Updated dependencies [32035aa]
+- Updated dependencies [b48b489]
+- Updated dependencies [1c573f4]
+- Updated dependencies [e23e6bd]
+- Updated dependencies [552c87a]
+- Updated dependencies [0bf63e9]
+- Updated dependencies [9d37f7f]
+- Updated dependencies [dc51fa2]
+- Updated dependencies [93dae27]
+- Updated dependencies [938fee3]
+- Updated dependencies [fee505b]
+- Updated dependencies [0a5035a]
+- Updated dependencies [ad01c74]
+- Updated dependencies [0e85005]
+- Updated dependencies [24a2354]
+- Updated dependencies [9c4c10c]
+- Updated dependencies [341e832]
+- Updated dependencies [5875904]
+- Updated dependencies [5ae5a56]
+- Updated dependencies [bdcc59f]
+- Updated dependencies [b62862d]
+- Updated dependencies [efaf93b]
+- Updated dependencies [a57175a]
+- Updated dependencies [24a2354]
+- Updated dependencies [f39c1d6]
+- Updated dependencies [f043da0]
+- Updated dependencies [f64903c]
+- Updated dependencies [ecb468b]
+- Updated dependencies [0303277]
+- Updated dependencies [1375b57]
+- Updated dependencies [5782e91]
+  - haraka@4.0.0-alpha.13
+  - @haraka/smtp@4.0.0-alpha.5
+  - @haraka/sieve@4.0.0-alpha.5
+  - @haraka/message-index@4.0.0-alpha.4
+
 ## 4.0.0-alpha.12
 
 ### Patch Changes

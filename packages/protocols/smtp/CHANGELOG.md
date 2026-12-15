@@ -1,5 +1,13 @@
 # @haraka/smtp
 
+## 4.0.0-alpha.5
+
+### Patch Changes
+
+- a00a2db: perf(smtp): find line ends once in dotStuffer
+- 21da2bf: fix(smtp): reset relaying and AUTH on XCLIENT
+- 8cdbe88: fix(sasl): read EXTERNAL login from cert fields
+
 ## 4.0.0-alpha.4
 
 ### Patch Changes

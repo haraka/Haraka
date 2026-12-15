@@ -1,5 +1,21 @@
 # @haraka/sieve
 
+## 4.0.0-alpha.5
+
+### Patch Changes
+
+- cd8295f: fix(sieve): cap and rate-limit notifications
+- 1ea4831: fix(sieve): stream QP blank runs in linear time
+- e23e6bd: fix(sieve): take any number of :contains keys
+- 938fee3: fix(sieve): charge match steps by value size
+- 1375b57: fix(sieve): :detail follows address resolution
+- Updated dependencies [a00a2db]
+- Updated dependencies [21da2bf]
+- Updated dependencies [8cdbe88]
+- Updated dependencies [b48b489]
+  - @haraka/smtp@4.0.0-alpha.5
+  - @haraka/message-index@4.0.0-alpha.4
+
 ## 4.0.0-alpha.4
 
 ### Patch Changes

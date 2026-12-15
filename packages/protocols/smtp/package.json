@@ -1,6 +1,6 @@
 {
   "name": "@haraka/smtp",
-  "version": "4.0.0-alpha.4",
+  "version": "4.0.0-alpha.5",
   "description": "Sans-IO SMTP/LMTP engine (server and client)",
   "type": "module",
   "license": "MIT",
@@ -26,8 +26,8 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "devDependencies": {
-    "@haraka/testing": "4.0.0-alpha.4",
-    "haraka": "4.0.0-alpha.12"
+    "@haraka/testing": "4.0.0-alpha.5",
+    "haraka": "4.0.0-alpha.13"
   },
   "files": [
     "dist"

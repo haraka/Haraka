@@ -1,6 +1,6 @@
 {
   "name": "@haraka/v3-test-fixtures",
-  "version": "4.0.0-alpha.5",
+  "version": "4.0.0-alpha.6",
   "description": "The @haraka/test-fixtures API on the v4 compat layer, for v3 plugin suites",
   "type": "module",
   "license": "MIT",
@@ -25,7 +25,7 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "dependencies": {
-    "@haraka/testing": "4.0.0-alpha.4"
+    "@haraka/testing": "4.0.0-alpha.5"
   },
   "peerDependencies": {
     "haraka": "^4.0.0-alpha.3"
