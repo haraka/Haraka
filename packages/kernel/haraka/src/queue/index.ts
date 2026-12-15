@@ -30,7 +30,13 @@ export * from './sender.ts'
 export * from './srs.ts'
 export { deliveryLogContext } from './log-context.ts'
 export { makeAddress } from './qfile.ts'
-export { createFsQueueStore, FsQueueStore, type FsQueueStoreOptions, partitionOf } from './fs-store.ts'
+export {
+  createFsQueueStore,
+  FsQueueStore,
+  type FsQueueStoreOptions,
+  partitionOf,
+  type QueueAdminOp,
+} from './fs-store.ts'
 
 export const queueStoreRef = createServiceRef<QueueStore>('queue.store')
 export const queueStoresExtensionPoint = createExtensionPoint<{

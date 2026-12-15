@@ -75,13 +75,20 @@ export interface FsQueueStoreOptions {
    * The workers of `smtp.ini nodes > 0` split the queue: an item's file lives in `p<n>/`, n = `partitionOf(id,
    * count)`, and this store leases, announces and expires only the items of `p<index>/`, the one directory it watches,
    * so no worker wakes for another's changes. An enqueue is made durable in this store's directory (one directory
-   * fsync for all its enqueues), then each other partition's item moves to its owner's directory. A lease is a rename
-   * as without `partition`: an admin call through any store reads the item's directory (`list`, `stats` and
-   * `summary`: all of them) and claims the item by the same rename. A scan moves each item it finds elsewhere under
-   * `dir` (a flat queue, another worker count, a move cut short) into its directory, one rename per file; at open a
-   * store scans everything.
+   * fsync for all its enqueues), then each other partition's item moves to its owner's directory. Leases are held in
+   * memory as with `exclusive`: only the owner knows them, so an admin change (`remove`, `quarantine`, `retryNow`,
+   * `rebind`, `bounceMatching`) of another partition's items is made by its owner (`admin`).
+   * Reads (`get`, `list`, `stats`, `summary`) read the partition directories, where a leased item looks ready. A scan
+   * moves each item it finds elsewhere under `dir` (a flat queue, another worker count, a move cut short) into its
+   * directory, one rename per file; at open a store scans everything.
    */
   readonly partition?: { readonly index: number; readonly count: number }
+  /**
+   * With `partition`: runs an admin change in the worker owning partition `n` (its `applyAdmin`), and resolves with its
+   * result. The server sends it over IPC through the supervisor (`createQueueAdminBridge`). Without it such a change
+   * fails.
+   */
+  readonly admin?: (n: number, op: QueueAdminOp, args: readonly unknown[]) => Promise<unknown>
   /** Full rescan interval that heals missed watch events; 0 = never. Default 30 s. */
   readonly rescanMs?: number
   /** Temp files older than this are removed at open whoever wrote them. Default 1 hour. */
@@ -132,6 +139,8 @@ const baseOf = (file: string) => file.slice(file.lastIndexOf('/') + 1)
 /** A scan of this store's own items, or of every directory. */
 const OWN = 'own'
 const ALL = 'all'
+/** The admin changes a partitioned store hands to the worker owning the items (`FsQueueStoreOptions.admin`). */
+export type QueueAdminOp = 'remove' | 'quarantine' | 'retryNow' | 'rebind' | 'bounceMatching'
 
 /** The partition of `count` an item id belongs to (FNV-1a), stable across processes and restarts. */
 export function partitionOf(id: string, count: number): number {
@@ -263,6 +272,7 @@ export class FsQueueStore implements QueueStore {
   readonly #onAttemptEnd: ((item: QueueItem, end: AttemptEnd) => void) | undefined
   readonly #commitMs: number
   readonly #tmpMaxAgeMs: number
+  readonly #admin: FsQueueStoreOptions['admin']
   readonly #nonce = token()
   readonly #entries = new Map<QueueId, Entry>()
   readonly #locks = new Map<QueueId, Promise<unknown>>()
@@ -314,6 +324,7 @@ export class FsQueueStore implements QueueStore {
     this.#onAttemptEnd = options.onAttemptEnd
     this.#commitMs = options.commitMs ?? 300_000
     this.#tmpMaxAgeMs = options.tmpMaxAgeMs ?? 3_600_000
+    this.#admin = options.admin
     this.opened = this.#open(options.watch ?? true, options.rescanMs ?? 30_000)
     // Callers see an open failure on their first call; this keeps it from also being an unhandled rejection.
     this.opened.catch(ignore)
@@ -1369,8 +1380,8 @@ export class FsQueueStore implements QueueStore {
         const expiresAt = this.#clock.now() + leaseMs
         const t = token()
         const patch: Patch = { state: 'L', expires: expiresAt, token: t }
-        if (this.#exclusive) {
-          // in memory only: the file keeps its ready name, which no other process reads
+        if (this.#exclusive || this.#partition) {
+          // in memory only: the file keeps its ready name; no other process leases it or changes it (admin requests)
           this.#apply(e, e.file, patch)
           this.#expiryAt = Math.min(this.#expiryAt, expiresAt)
         } else if (!(await this.#rename(e, patch))) return
@@ -1637,6 +1648,12 @@ export class FsQueueStore implements QueueStore {
 
   async quarantine(id: QueueId, reason: string, signal?: Cancellable): Promise<void> {
     await this.#ready(signal)
+    const owner = this.#ownerElsewhere(id)
+    if (owner === null) await this.#quarantineHere(id, reason)
+    else await this.#ask(owner, 'quarantine', [id, reason])
+  }
+
+  async #quarantineHere(id: QueueId, reason: string): Promise<void> {
     if (!this.#entries.has(id) || !this.#owns(id)) await this.#find(id)
     await this.#withId(id, async () => {
       const e = await this.#settled(id)
@@ -1694,13 +1711,17 @@ export class FsQueueStore implements QueueStore {
     return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
   }
 
-  async retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number> {
-    await this.#ready(signal)
-    await this.#scan(ALL)
+  retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number> {
+    return this.#everywhere('retryNow', [filter], () => this.#retryNowHere(filter, signal), signal)
+  }
+
+  async #retryNowHere(filter: QueueFilter, signal?: Cancellable): Promise<number> {
+    await this.#scanHere()
     const now = this.#clock.now()
     let count = 0
     const targets = [...this.#entries.values()].filter(
       (e) =>
+        this.#owns(e.item.id) &&
         this.#matches(e, filter, now) &&
         ((e.state === 'R' && e.next > now) || (e.state === 'Q' && filter.state === 'quarantined')),
     )
@@ -1730,11 +1751,19 @@ export class FsQueueStore implements QueueStore {
   }
 
   rebind(filter: QueueFilter, pool: string | null, signal?: Cancellable): Promise<number> {
+    return this.#everywhere('rebind', [filter, pool], () => this.#rebindHere(filter, pool, signal), signal)
+  }
+
+  #rebindHere(filter: QueueFilter, pool: string | null, signal?: Cancellable): Promise<number> {
     return this.#move(filter, (d) => withPool(d, pool), false, 'rebound', signal)
   }
 
   async bounceMatching(filter: QueueFilter, reason: string, signal?: Cancellable): Promise<number> {
     checkBounceReason(reason)
+    return this.#everywhere('bounceMatching', [filter, reason], () => this.#bounceHere(filter, reason, signal), signal)
+  }
+
+  #bounceHere(filter: QueueFilter, reason: string, signal?: Cancellable): Promise<number> {
     return this.#move(filter, (d) => bounceDestination(d, reason), true, 'bounced by an operator', signal)
   }
 
@@ -1746,10 +1775,11 @@ export class FsQueueStore implements QueueStore {
     what: string,
     signal?: Cancellable,
   ): Promise<number> {
-    await this.#ready(signal)
-    await this.#scan(ALL)
+    await this.#scanHere()
     const now = this.#clock.now()
-    const targets = [...this.#entries.values()].filter((e) => e.state === 'R' && this.#matches(e, filter, now))
+    const targets = [...this.#entries.values()].filter(
+      (e) => e.state === 'R' && this.#owns(e.item.id) && this.#matches(e, filter, now),
+    )
     let count = 0
     for (const t of targets) {
       signal?.throwIfAborted()
@@ -1781,6 +1811,11 @@ export class FsQueueStore implements QueueStore {
 
   async remove(id: QueueId, signal?: Cancellable): Promise<boolean> {
     await this.#ready(signal)
+    const owner = this.#ownerElsewhere(id)
+    return owner === null ? this.#removeHere(id) : ((await this.#ask(owner, 'remove', [id])) as boolean)
+  }
+
+  async #removeHere(id: QueueId): Promise<boolean> {
     if (!this.#entries.has(id) || !this.#owns(id)) await this.#find(id)
     return this.#withId(id, async () => {
       const e = await this.#settled(id)
@@ -1871,6 +1906,58 @@ export class FsQueueStore implements QueueStore {
       }
     }
     return summarize(rows(), page)
+  }
+
+  // ------------------------------------------------------------------------------- admin changes, partitioned
+
+  /** The items this store changes itself: its partition's, or every item. */
+  #scanHere(): Promise<void> {
+    return this.#scan(this.#partition ? OWN : ALL)
+  }
+
+  /** The partition owning `id` when another worker does; null when this store changes it. */
+  #ownerElsewhere(id: QueueId): number | null {
+    if (!this.#partition) return null
+    const n = partitionOf(id, this.#partition.count)
+    return n === this.#partition.index ? null : n
+  }
+
+  /** The owner of partition `n`, which alone knows its leases, applies `op`. */
+  async #ask(n: number, op: QueueAdminOp, args: readonly unknown[]): Promise<unknown> {
+    if (!this.#admin) throw queueError('QUEUE_IO', `queue partition ${n}: no route to its owner`)
+    return this.#admin(n, op, args)
+  }
+
+  /** `here` for this store's items plus `op` in every other partition's worker: the total count. */
+  async #everywhere(
+    op: QueueAdminOp,
+    args: readonly unknown[],
+    here: () => Promise<number>,
+    signal: Cancellable,
+  ): Promise<number> {
+    await this.#ready(signal)
+    const others: number[] = []
+    for (let n = 0; n < (this.#partition?.count ?? 0); n++) if (n !== this.#partition?.index) others.push(n)
+    const counts = await Promise.all([here(), ...others.map((n) => this.#ask(n, op, args) as Promise<number>)])
+    return counts.reduce((sum, c) => sum + c, 0)
+  }
+
+  /** In the worker owning this partition: an admin change another worker asked for (`admin`). */
+  async applyAdmin(op: QueueAdminOp, args: readonly unknown[]): Promise<unknown> {
+    await this.#ready(undefined)
+    const [a, b] = args as [never, never]
+    switch (op) {
+      case 'remove':
+        return this.#removeHere(a)
+      case 'quarantine':
+        return this.#quarantineHere(a, b)
+      case 'retryNow':
+        return this.#retryNowHere(a)
+      case 'rebind':
+        return this.#rebindHere(a, b)
+      case 'bounceMatching':
+        return this.#bounceHere(a, b)
+    }
   }
 
   onReady(listener: (destination: Destination) => void): () => void {

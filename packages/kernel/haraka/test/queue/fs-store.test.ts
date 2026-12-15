@@ -23,6 +23,7 @@ import {
   type FsQueueStore,
   type FsQueueStoreOptions,
   type Lease,
+  type QueueAdminOp,
   type QueueItem,
 } from '../../src/queue/index.ts'
 import { Heap, partitionOf } from '../../src/queue/fs-store.ts'
@@ -500,11 +501,7 @@ test('the conformance host serves its ops over a channel', async () =>
         deliver = l
       },
     }
-    const store = await serveQueueHost(
-      path.join(import.meta.dirname, 'fixtures', 'fs-host.ts'),
-      JSON.stringify({ dir }),
-      channel,
-    )
+    const store = await serveQueueHost(path.join(import.meta.dirname, 'fixtures', 'fs-host.ts'), dir, channel)
     try {
       assert.deepEqual(sent.shift(), { ready: true })
       const call = async (id: number, op: string, ...args: unknown[]) => {
@@ -681,8 +678,7 @@ test('the lease index rebuilds when re-indexed entries pile up stale slots', () 
 
 test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns a peer enqueue by the watch', () =>
   withDir(async ({ dir, open }) => {
-    const a = await open({ partition: { index: 0, count: 2 } })
-    const b = await open({ partition: { index: 1, count: 2 } })
+    const [a, b] = (await workers(open, 2)) as [FsQueueStore, FsQueueStore]
     const woke = { a: 0, b: 0 }
     a.onReady(() => woke.a++)
     b.onReady(() => woke.b++)
@@ -699,13 +695,13 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     const lb = await b.lease(remote('x.example'), 100, 60_000)
     assert.deepEqual(la.map((l) => l.item.id).sort(), mine.a.map((i) => i.id).sort())
     assert.deepEqual(lb.map((l) => l.item.id).sort(), mine.b.map((i) => i.id).sort())
-    // each item is in its owner's directory, and its lease is a rename there, which an admin call elsewhere sees
+    // each item is in its owner's directory; a lease stays in its owner's memory and the file keeps its ready name
     const names = await queued(dir)
     assert.equal(names.length, items.length)
     for (const f of names) {
       const p = parseName(path.basename(f))
       assert.equal(path.dirname(f), `p${partitionOf(p?.kind === 'native' ? p.name.id : '', 2)}`)
-      assert.ok(f.includes('_L_'))
+      assert.ok(f.includes('_R_'))
     }
     for (const l of lb) await b.complete(l, l.item.rcpts.map(delivered))
     // admin calls see the whole directory, whichever store answers
@@ -713,32 +709,71 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     const other = mine.a[0] as QueueItem
     assert.equal((await b.get(other.id))?.id, other.id)
     assert.equal((await b.list({}, { limit: 100 })).items.length, mine.a.length)
+    // a change through another worker is made by the owner
     assert.equal(await b.remove(other.id), true)
-    // its owner learns of the removal through the watch
-    await waitFor(async () => (await a.get(other.id)) === null, 'the removal in a')
     assert.equal(await a.get(other.id), null)
   }))
 
 test('partitioned stores: an admin change made through another store leaves a leased item to its holder', () =>
   withDir(async ({ open, log }) => {
-    const a = await open({ partition: { index: 0, count: 2 } })
-    const b = await open({ partition: { index: 1, count: 2 } })
+    const [a, b] = (await workers(open, 2)) as [FsQueueStore, FsQueueStore]
     const all: QueueItem[] = []
-    while (all.filter((i) => partitionOf(i.id, 2) === 0).length < 2)
+    while (all.filter((i) => partitionOf(i.id, 2) === 0).length < 2 || all.length < 3)
       all.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
     const leases = await a.lease(remote('x.example'), 2, 60_000)
     assert.equal(leases.length, 2)
     const [kept, removed] = leases as [Lease, Lease]
-    // the delivery is under way in a: b's rebind must not move it, or a's outcome is lost and it is sent again
+    // the delivery is under way in a: b's rebind and bounce must not touch it, or it is sent again or bounced
     assert.equal(await b.rebind({ domain: 'x.example' }, 'bulk'), all.length - 2)
+    assert.equal(await b.bounceMatching({ domain: 'x.example' }, 'operator bounce'), all.length - 2)
+    assert.equal(await b.retryNow({ domain: 'x.example' }), 0)
     await a.complete(kept, kept.item.rcpts.map(delivered))
+    assert.deepEqual(
+      log.events.filter((e) => e.id === kept.item.id).map((e) => e.end.event),
+      ['delivered'],
+    )
+    // removing a leased item ends its attempt as lost; its holder then finds the lease gone
     assert.equal(await b.remove(removed.item.id), true)
     assert.deepEqual(
       log.events.filter((e) => e.id === removed.item.id).map((e) => [e.end.event, e.end.attempt]),
       [['deferred', 1]],
     )
+    await assert.rejects(a.complete(removed, removed.item.rcpts.map(delivered)), { code: 'QUEUE_LEASE_LOST' })
     assert.equal((await b.list({}, { limit: 100 })).items.length, all.length - 2)
+    const [quarantined] = all.filter((i) => i.id !== kept.item.id && i.id !== removed.item.id)
+    await b.quarantine((quarantined as QueueItem).id, 'operator')
+    assert.equal((await a.get((quarantined as QueueItem).id))?.quarantined?.reason, 'operator')
+    // the owner's error reaches the caller
+    let missing = 'missing.0'
+    for (let i = 1; partitionOf(missing, 2) !== 0; i++) missing = `missing.${i}`
+    await assert.rejects(b.quarantine(missing as QueueId, 'operator'), { code: 'QUEUE_NOT_FOUND' })
   }))
+
+test('partitioned stores: without a route to the owner, an admin change of its items fails', () =>
+  withDir(async ({ open }) => {
+    const a = await open({ partition: { index: 0, count: 2 } })
+    const b = await open({ partition: { index: 1, count: 2 } })
+    const item = await enqueueFor(a, 0, 2)
+    await assert.rejects(b.remove(item.id), { code: 'QUEUE_IO', message: 'queue partition 0: no route to its owner' })
+    assert.equal((await a.get(item.id))?.id, item.id)
+  }))
+
+/** Partitioned stores of one queue, each reaching the others' `applyAdmin` as the supervisor's relay does. */
+async function workers(open: Ctx['open'], count: number): Promise<FsQueueStore[]> {
+  const stores: FsQueueStore[] = []
+  const admin = (n: number, op: QueueAdminOp, args: readonly unknown[]) =>
+    (stores[n] as FsQueueStore).applyAdmin(op, structuredClone(args))
+  for (let index = 0; index < count; index++) stores.push(await open({ partition: { index, count }, admin }))
+  return stores
+}
+
+/** An item of `store`'s enqueue that partition `index` of `count` owns. */
+async function enqueueFor(store: FsQueueStore, index: number, count: number): Promise<QueueItem> {
+  for (;;) {
+    const [item] = await store.enqueue(request({ rcpts: ['r@x.example'] }))
+    if (partitionOf((item as QueueItem).id, count) === index) return item as QueueItem
+  }
+}
 
 test('partitioned stores: each watches its own directory, and the root for suspensions only', () =>
   withDir(async ({ dir, open }) => {
@@ -765,13 +800,9 @@ test('partitioned stores: each watches its own directory, and the root for suspe
     assert.deepEqual((await fs.readdir(dir)).sort(), ['p0', 'p1'])
     assert.deepEqual(watched.map((w) => path.relative(dir, w.dir)).sort(), ['', '', 'p0', 'p1'])
     const items: QueueItem[] = []
-    while (items.length < 4) {
-      const [item] = await a.enqueue(request({ rcpts: ['r@x.example'] }))
-      if (partitionOf((item as QueueItem).id, 2) === 0) items.push(item as QueueItem)
-      else await a.remove((item as QueueItem).id)
-    }
+    while (items.length < 4) items.push(await enqueueFor(a, 0, 2))
     const leases = await a.lease(remote('x.example'), 10, 60_000)
-    assert.equal(leases.length, items.length)
+    assert.ok(leases.length >= items.length)
     for (const l of leases) await a.complete(l, l.item.rcpts.map(delivered))
     await sleep(300)
     // a's own items: no event anywhere but its own directory's watch
