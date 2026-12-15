@@ -2,8 +2,11 @@ import type { CollectionKind } from '#groupware'
 import type { Actor, SharingService } from '#store'
 import type { DavRequest, Mount } from './resource.ts'
 
+/** Reserved in the user's own homes: a collection of that name would hide a mount. */
+export const MOUNT_PREFIX = 'shared-'
+
 /** The URL segment of a mount: `shared-<owner login>-<collection name>` (docs/reference/sharing.md §5.3). */
-export const mountName = (owner: string, collection: string): string => `shared-${owner}-${collection}`
+export const mountName = (owner: string, collection: string): string => `${MOUNT_PREFIX}${owner}-${collection}`
 
 /**
  * The collections of `kind` shared with the user and subscribed by it, as mounts in its own home: Apple clients and

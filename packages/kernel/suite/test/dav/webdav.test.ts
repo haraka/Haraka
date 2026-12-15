@@ -669,6 +669,15 @@ describe('collections', () => {
     for (const [, v] of cal ?? []) assert.equal(v.status, 200)
   })
 
+  it('refuses a new collection named like a mount (shared-…)', async () => {
+    const f = davFixture()
+    const cal = await f.request('MKCALENDAR', `${CALS}/shared-bob-work/`)
+    assert.equal(cal.status, 403)
+    assert.match(await cal.text(), /calendar-collection-location-ok/)
+    assert.equal((await f.request('MKCOL', `${AB}/shared-bob-work/`)).status, 403)
+    assert.equal((await f.request('MKCALENDAR', `${CALS}/sharedwork/`)).status, 201)
+  })
+
   it('refuses property values over MAX_PROPERTY_BYTES and dead properties over MAX_DEAD_PROPERTIES', async () => {
     const f = davFixture()
     const update = (body: string) =>

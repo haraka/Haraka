@@ -85,7 +85,7 @@ import {
   principalPropertySearch,
   principalSearchPropertySet,
 } from './principal-search.ts'
-import { mountsOf } from './mounts.ts'
+import { MOUNT_PREFIX, mountsOf } from './mounts.ts'
 import { notificationPath, notificationRequest } from './notifications.ts'
 import { proxyGroups, setProxyMembers } from './proxy.ts'
 import { inviteReply, shareResource } from './sharing.ts'
@@ -752,6 +752,8 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     // only collections in a home: no collections inside collections
     if (path.type !== 'collection') throw new DavError(path.type === 'object' && r.collection === null ? 409 : 403)
     if (calendar && path.kind !== 'calendar') throw new DavError(403, CAL('calendar-collection-location-ok'))
+    if (path.name.startsWith(MOUNT_PREFIX))
+      throw new DavError(403, calendar ? CAL('calendar-collection-location-ok') : null)
     requireParentPrivilege(r, '{DAV:}bind')
     const body = await xmlBody(req).catch((err: unknown) => {
       throw err instanceof DavError && err.status === 400 ? new DavError(415) : err
