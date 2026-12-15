@@ -1152,10 +1152,14 @@ export function createWireDriver(driverOpts: WireDriverOptions = {}): WireDriver
         signal?.addEventListener('abort', onAbort, { once: true })
         socket.once('connect', () => {
           signal?.removeEventListener('abort', onAbort)
-          socket.off('error', reject)
+          socket.off('error', onError)
           resolve(socket)
         })
-        socket.once('error', reject)
+        const onError = (err: Error) => {
+          signal?.removeEventListener('abort', onAbort)
+          reject(err)
+        }
+        socket.once('error', onError)
       })
       let s: net.Socket = raw
       let tlsState: TlsInfo | null = null
@@ -1179,7 +1183,10 @@ export function createWireDriver(driverOpts: WireDriverOptions = {}): WireDriver
         logProtocol: false,
       }
       const conn = new SocketConnection(s, info, handler, options, side, log, newId())
-      signal?.addEventListener('abort', () => conn.destroy('ABORT_SHUTDOWN'), { once: true })
+      const onAbort = () => conn.destroy('ABORT_SHUTDOWN')
+      signal?.addEventListener('abort', onAbort, { once: true })
+      // the caller's signal can outlive this connection, and its listener would hold it
+      void conn.closed.then(() => signal?.removeEventListener('abort', onAbort))
       conn.log.info(`connected to ${target.host}:${target.port}`)
       await conn.open()
       return conn
