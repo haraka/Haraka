@@ -8,11 +8,13 @@ import { domainOf, envelopeAddress } from './address.ts'
 import type { GeneratedMessage, PrepareGenerated } from './dsn-queue.ts'
 import type { TlsReportCollector, TlsRptReport } from './tls-rpt.ts'
 
-/** RFC 8460 §3: the `rua` URIs of the one `v=TLSRPTv1` TXT record, or null. */
 /** Caps per-domain TLS-RPT reporting fan-out so a hostile `_smtp._tls` TXT record cannot amplify outbound traffic. */
 export const MAX_RUA_URIS = 8
 export const MAX_MAILTO_RECIPIENTS = 8
+/** Domains whose record is looked up and whose report is sent at once: a day may have seen many thousands. */
+const SEND_CONCURRENCY = 16
 
+/** RFC 8460 §3: the `rua` URIs of the one `v=TLSRPTv1` TXT record, or null. */
 export function parseTlsRptRecord(records: readonly string[]): string[] | null {
   const rpt = records.filter((r) => /^v=TLSRPTv1\s*(;|$)/.test(r))
   if (rpt.length !== 1) return null
@@ -100,7 +102,8 @@ export function reportMessage(
 /**
  * Sends the collected TLS-RPT reports (RFC 8460 §5): one per policy domain that publishes `_smtp._tls`, gzipped JSON
  * POSTed to each `https:` URI or mailed to each `mailto:` address through the queue (class `report`). Domains without
- * a record are skipped. The collector starts a new period afterwards.
+ * a record are skipped. The collector starts a new period first, so results recorded while the reports go out count
+ * towards the next one.
  */
 export async function sendTlsReports(
   collector: TlsReportCollector,
@@ -108,75 +111,92 @@ export async function sendTlsReports(
   now = Date.now(),
   signal?: Cancellable,
 ): Promise<SendResult[]> {
+  const period = collector.cut(now)
+  const domains = period.domains()
+  const byDomain: SendResult[][] = []
+  let next = 0
+  const worker = async () => {
+    for (let i = next++; i < domains.length; i = next++)
+      byDomain[i] = await sendDomain(period, domains[i] as string, o, now, signal)
+  }
+  await Promise.all(Array.from({ length: Math.min(SEND_CONCURRENCY, domains.length) }, worker))
+  return byDomain.flat()
+}
+
+/** The report of one policy domain to each URI its `_smtp._tls` record names. */
+async function sendDomain(
+  period: TlsReportCollector,
+  domain: string,
+  o: TlsRptSenderOptions,
+  now: number,
+  signal?: Cancellable,
+): Promise<SendResult[]> {
   const results: SendResult[] = []
   // the URI comes from the remote domain's DNS: public addresses only, redirects not followed
   const doFetch = o.fetch ?? publicFetch
-  for (const domain of collector.domains()) {
-    let uris: string[] | null = null
+  let uris: string[] | null = null
+  try {
+    uris = parseTlsRptRecord((await o.dns.resolve(`_smtp._tls.${domain}`, 'TXT', signal)).records)
+  } catch (err) {
+    results.push({ domain, uri: '', ok: false, detail: `TLSRPT lookup failed: ${(err as Error).message}` })
+    return results
+  }
+  if (!uris) return results
+  const report = period.report(domain, o.org, now)
+  const gz = gzipSync(JSON.stringify(report))
+  for (const uri of uris) {
     try {
-      uris = parseTlsRptRecord((await o.dns.resolve(`_smtp._tls.${domain}`, 'TXT', signal)).records)
-    } catch (err) {
-      results.push({ domain, uri: '', ok: false, detail: `TLSRPT lookup failed: ${(err as Error).message}` })
-      continue
-    }
-    if (!uris) continue
-    const report = collector.report(domain, o.org, now)
-    const gz = gzipSync(JSON.stringify(report))
-    for (const uri of uris) {
-      try {
-        if (/^https:/i.test(uri)) {
-          const res = await doFetch(uri, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/tlsrpt+gzip' },
-            body: gz,
-            ...(signal && { signal: signal as AbortSignal }),
-          })
-          await res.body?.cancel()
-          results.push({ domain, uri, ok: res.ok, detail: `HTTP ${res.status}` })
-          continue
-        }
-        const recipients = decodeURIComponent(uri.slice('mailto:'.length).split('?')[0] as string)
-          .split(',')
-          .slice(0, MAX_MAILTO_RECIPIENTS)
-        for (const to of recipients) {
-          // parsed first: an address the RFC 5321 parser takes holds no line break for the To field below
-          const rcpt = envelopeAddress(to)
-          const mail: GeneratedMessage = {
-            mailFrom: envelopeAddress(o.from),
-            rcpts: [rcpt],
-            notes: {},
-            message: reportMessage(report, domain, gz, { from: o.from, to, me: o.me, now }),
-          }
-          const ready = o.prepare ? await o.prepare(mail) : mail
-          const [item] = await o.store.enqueue(
-            {
-              traceId: `tlsrpt-${report['report-id']}` as TraceId,
-              tenant: null,
-              mailFrom: mail.mailFrom,
-              mailParams: {},
-              rcpts: [
-                {
-                  address: rcpt,
-                  params: {},
-                  destination: { class: 'report', domain: domainOf(rcpt), transport: 'smtp', relay: null },
-                },
-              ],
-              notes: ready.notes,
-              origin: { session: null, txn: null, remoteIp: null, auth: null },
-              dsn: {},
-              // a copy: Blob takes only ArrayBuffer-backed views, and the message may sit on a shared buffer
-              body: new Blob([new Uint8Array(ready.message)]).stream(),
-            },
-            signal,
-          )
-          results.push({ domain, uri: `mailto:${to}`, ok: true, detail: `queued as ${item?.id}` })
-        }
-      } catch (err) {
-        results.push({ domain, uri, ok: false, detail: (err as Error).message })
+      if (/^https:/i.test(uri)) {
+        const res = await doFetch(uri, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/tlsrpt+gzip' },
+          body: gz,
+          ...(signal && { signal: signal as AbortSignal }),
+        })
+        await res.body?.cancel()
+        results.push({ domain, uri, ok: res.ok, detail: `HTTP ${res.status}` })
+        continue
       }
+      const recipients = decodeURIComponent(uri.slice('mailto:'.length).split('?')[0] as string)
+        .split(',')
+        .slice(0, MAX_MAILTO_RECIPIENTS)
+      for (const to of recipients) {
+        // parsed first: an address the RFC 5321 parser takes holds no line break for the To field below
+        const rcpt = envelopeAddress(to)
+        const mail: GeneratedMessage = {
+          mailFrom: envelopeAddress(o.from),
+          rcpts: [rcpt],
+          notes: {},
+          message: reportMessage(report, domain, gz, { from: o.from, to, me: o.me, now }),
+        }
+        const ready = o.prepare ? await o.prepare(mail) : mail
+        const [item] = await o.store.enqueue(
+          {
+            traceId: `tlsrpt-${report['report-id']}` as TraceId,
+            tenant: null,
+            mailFrom: mail.mailFrom,
+            mailParams: {},
+            rcpts: [
+              {
+                address: rcpt,
+                params: {},
+                destination: { class: 'report', domain: domainOf(rcpt), transport: 'smtp', relay: null },
+              },
+            ],
+            notes: ready.notes,
+            origin: { session: null, txn: null, remoteIp: null, auth: null },
+            dsn: {},
+            // a copy: Blob takes only ArrayBuffer-backed views, and the message may sit on a shared buffer
+            body: new Blob([new Uint8Array(ready.message)]).stream(),
+          },
+          signal,
+        )
+        results.push({ domain, uri: `mailto:${to}`, ok: true, detail: `queued as ${item?.id}` })
+      }
+    } catch (err) {
+      results.push({ domain, uri, ok: false, detail: (err as Error).message })
     }
   }
-  collector.reset(now)
   return results
 }
 

@@ -1,5 +1,6 @@
 import type { Cancellable, DnsResolver, MxRecord } from '#core'
 import type { Destination } from '#queue'
+import { untilAborted } from './abort.ts'
 import { addressLiteral } from './mx.ts'
 import { type DomainRule, type Policy, type Shaping, siteForMx } from './shaping.ts'
 
@@ -86,7 +87,7 @@ export class SiteResolver {
   }
 
   async resolve(d: Destination, signal?: Cancellable): Promise<Site> {
-    return this.peek(d) ?? this.#lookup(d.domain.toLowerCase(), signal)
+    return this.peek(d) ?? untilAborted(this.#lookup(d.domain.toLowerCase()), signal)
   }
 
   /** A rollup domain resolved after this entry was cached may since have claimed its site. */
@@ -94,15 +95,16 @@ export class SiteResolver {
     return { id: c.id, policy: c.rollup ? combine(c.policy, this.#rollups.get(c.id) ?? null) : c.policy }
   }
 
-  #lookup(domain: string, signal?: Cancellable): Promise<Site> {
+  /** Shared by every caller of the domain: no caller's signal ends it, or caches that abort as the domain's site. */
+  #lookup(domain: string): Promise<Site> {
     const pending = this.#pending.get(domain)
     if (pending) return pending
-    const p = this.#fetch(domain, signal).finally(() => this.#pending.delete(domain))
+    const p = this.#fetch(domain).finally(() => this.#pending.delete(domain))
     this.#pending.set(domain, p)
     return p
   }
 
-  async #fetch(domain: string, signal?: Cancellable): Promise<Site> {
+  async #fetch(domain: string): Promise<Site> {
     const shaping = this.#o.shaping()
     const rule = shaping.domains.get(domain) ?? null
     const own = (ttlMs: number) => this.#store(domain, { id: `domain:${domain}`, policy: rule, rollup: false }, ttlMs)
@@ -110,7 +112,7 @@ export class SiteResolver {
     let records: readonly MxRecord[]
     let ttlMs: number
     try {
-      const answer = await this.#o.dns.resolve(domain, 'MX', signal)
+      const answer = await this.#o.dns.resolve(domain, 'MX')
       records = answer.records
       ttlMs = Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, answer.ttl * 1000))
     } catch {

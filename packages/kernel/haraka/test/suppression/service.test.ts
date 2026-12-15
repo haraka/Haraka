@@ -187,6 +187,28 @@ describe('suppression service', () => {
       await b.server.close()
     }
   })
+
+  it('takes the valid recipients of a report one of whose recipients is no target', async () => {
+    const b = await boot(dir)
+    try {
+      const report = [
+        'Content-Type: multipart/report; report-type=feedback-report; boundary=b',
+        '',
+        '--b',
+        'Content-Type: message/feedback-report',
+        '',
+        'Feedback-Type: abuse',
+        'Removal-Recipient: user@localhost',
+        'Original-Rcpt-To: <kept@x.example>',
+        '--b--',
+      ].join('\r\n')
+      assert.match((await deliver(b, report))[5] as string, /^250 /)
+      assert.equal((await b.list.check(null, ['kept@x.example']))[0]?.reason, 'complaint')
+      assert.match(b.records.map((r) => r.msg).join('\n'), /complaint for user@localhost not added: /)
+    } finally {
+      await b.server.close()
+    }
+  })
 })
 
 describe('suppression service configuration', () => {

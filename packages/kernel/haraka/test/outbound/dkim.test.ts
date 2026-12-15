@@ -255,5 +255,15 @@ describe('dkim_sign plugin (queue_outbound)', () => {
     assert.equal((await store.keys('example.test')).length, 2)
     assert.deepEqual(await store.keys('../etc'), [])
     assert.deepEqual(await store.keys('missing.test'), [])
+    const one = fileKeyStore(path.join(dir, 'dkim'), 60_000, 1)
+    assert.equal((await one.keys('example.test')).length, 2)
+    // the plugin's file store caches: the next message reads no directory
+    fs.rmSync(path.join(dir, 'dkim', 'example.test'), { recursive: true })
+    const { body: b3 } = await run(k2, MESSAGE)
+    assert.deepEqual(await verify(b3.serialize()), ['r2026:pass', 'e2026:pass'])
+    // a store holds at most maxDomains: another domain pushes the first out, which is read again
+    assert.equal((await one.keys('example.test')).length, 2)
+    await one.keys('missing.test')
+    assert.equal((await one.keys('example.test')).length, 0)
   })
 })

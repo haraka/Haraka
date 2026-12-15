@@ -1,3 +1,4 @@
+import { isAscii } from 'node:buffer'
 import diagnostics_channel from 'node:diagnostics_channel'
 import type { Address, EnhancedStatus, JsonValue, Logger, Reply } from '#core'
 import { createServiceRef } from '#core'
@@ -151,7 +152,7 @@ export async function queueDsn(
     tenant: item.tenant,
     mailFrom: mail.mailFrom,
     // the returned message (or its raw UTF-8 headers) can be 8-bit; the text part never is
-    mailParams: ready.message.some((b) => b > 0x7f) ? { BODY: '8BITMIME' } : {},
+    mailParams: isAscii(ready.message) ? {} : { BODY: '8BITMIME' },
     rcpts: [
       {
         address: item.mailFrom,

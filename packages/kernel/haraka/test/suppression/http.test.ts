@@ -57,6 +57,9 @@ describe('suppression HTTP', () => {
     assert.equal(numeric.expires, 9e12)
     assert.equal((await api('/n%40x.example?tenant=tenant-a', { method: 'DELETE' })).status, 204)
     assert.equal((await api('/nonsense', { method: 'DELETE' })).status, 404)
+    const malformed = await api('/a%E0%A4%A', { method: 'DELETE' })
+    assert.equal(malformed.status, 400)
+    assert.match(((await malformed.json()) as { error: string }).error, /not percent-encoded/)
     assert.equal((await post('', { target: 'own@x.example' })).status, 201)
     const listed = (await (await api('?tenant=tenant-a&limit=1')).json()) as {
       entries: { target: string }[]
