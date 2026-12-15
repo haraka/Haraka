@@ -638,6 +638,40 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
       overrides.map((c) => c[1].find((p) => p[0] === 'recurrence-id')?.[3]),
       ['2024-06-01T10:05:00'],
     )
+    const custom = icalendarCodec.toJSCalendar(
+      parseICalendar(
+        ical(
+          'BEGIN:VTIMEZONE',
+          'TZID:Plus Three',
+          'BEGIN:STANDARD',
+          'DTSTART:19700101T000000',
+          'TZOFFSETFROM:+0300',
+          'TZOFFSETTO:+0300',
+          'END:STANDARD',
+          'END:VTIMEZONE',
+          'BEGIN:VEVENT',
+          'UID:c',
+          'DTSTAMP:20240101T000000Z',
+          'DTSTART;TZID=Plus Three:20240601T100000',
+          'RRULE:FREQ=MINUTELY',
+          'END:VEVENT',
+          'BEGIN:VEVENT',
+          'UID:c',
+          'DTSTAMP:20240101T000000Z',
+          'RECURRENCE-ID;TZID=Plus Three:20240601T100500',
+          'DTSTART;TZID=Plus Three:20240601T100500',
+          'SUMMARY:moved',
+          'END:VEVENT',
+        ),
+      ),
+    ).events
+    const [customMain, ...customOverrides] = icalendarCodec.fromJSCalendar(custom)[2].filter((c) => c[0] === 'vevent')
+    assert.equal(customOverrides.length, 1)
+    assert.equal(
+      customMain?.[1].find((p) => p[0] === 'rdate'),
+      undefined,
+      'the instance is found in its own zone',
+    )
     const { timeZone: _z, ...floating } = series
     const [, ...floatingOverrides] = icalendarCodec.fromJSCalendar([floating])[2].filter((c) => c[0] === 'vevent')
     assert.equal(floatingOverrides.length, 1)
