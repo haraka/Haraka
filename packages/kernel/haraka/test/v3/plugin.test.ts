@@ -246,6 +246,22 @@ describe('plain-file plugins (same-realm function wrapper)', () => {
     assert.equal((globalThis as Record<string, unknown>).undeclared, undefined)
   })
 
+  it('loadAndCompile runs a plain plugin once, and an error names its own line', () => {
+    at('core')
+    write(
+      'core/plugins/counted.js',
+      'process.env.V3_PLUGIN_RUNS = String(Number(process.env.V3_PLUGIN_RUNS ?? 0) + 1)\n',
+    )
+    loadAndCompile('counted')
+    assert.equal(process.env.V3_PLUGIN_RUNS, '1')
+    delete process.env.V3_PLUGIN_RUNS
+    write('core/plugins/crash.js', '// one\n// two\nthrow new Error("boom")\n')
+    assert.throws(
+      () => new Plugin('crash'),
+      (err: Error) => /crash\.js:3:/.test(err.stack ?? ''),
+    )
+  })
+
   it('inherit another plain plugin', () => {
     at('core')
     const child = new Plugin('child')
