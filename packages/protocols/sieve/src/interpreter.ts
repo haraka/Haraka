@@ -1264,7 +1264,8 @@ async function containsAny(
   charge: (length: number) => void,
 ): Promise<boolean> {
   if (keys.includes('')) return true
-  const keep = Math.max(0, ...keys.map((k) => k.length - 1))
+  let keep = 0
+  for (const k of keys) keep = Math.max(keep, k.length - 1)
   let tail = ''
   for await (const piece of value.pieces()) {
     charge(piece.length)
