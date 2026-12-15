@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import { randomBytes } from 'node:crypto'
 import { hasAnyRight, hasRights, publishDiagnostic } from 'haraka/core'
 import type { AccountId, Cancellable, Logger, PrincipalId, SessionId, TenantId } from 'haraka/core'
@@ -842,7 +843,8 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       'content-type': collection.kind === 'addressbook' ? 'text/vcard; charset=utf-8' : 'text/calendar; charset=utf-8',
     }
     if (head) return new Response(null, { status: 200, headers })
-    return new Response(ReadableStream.from(exported(store, collection, req.signal)), { status: 200, headers })
+    const body = Readable.toWeb(Readable.from(exported(store, collection, req.signal))) as ReadableStream<Uint8Array>
+    return new Response(body, { status: 200, headers })
   }
 
   async function* exported(
