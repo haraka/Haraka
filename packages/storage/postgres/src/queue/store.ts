@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import fsp from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { createFsBlobStore } from 'haraka/blob-fs'
 import {
@@ -22,6 +21,9 @@ import {
   type Destination,
   type EnqueueRequest,
   groupCursor,
+  holderGone,
+  LEASE_HOLDER,
+  LEASE_HOST_PREFIX,
   type Lease,
   makeAddress,
   type QueueErrorCode,
@@ -232,26 +234,6 @@ export function destKey(d: Destination): string {
     .filter(([k, v]) => !KEY_FIELDS.has(k) && v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return extra.length ? `${base}|${JSON.stringify(extra)}` : base
-}
-
-const HOST = os.hostname()
-/**
- * `host/pid@process start`: at open, a lease whose holder process on this host is gone is taken back before it
- * expires. Holders on other hosts cannot be checked from here; their leases end at expiry.
- */
-const HOLDER = `${HOST}/${process.pid}@${Math.round(performance.timeOrigin)}`
-
-function holderGone(holder: string): boolean {
-  const [pidText, origin] = holder.slice(HOST.length + 1).split('@')
-  const pid = Number(pidText)
-  // the same pid with another start time is an earlier run of this process (a container restarts as pid 1)
-  if (pid === process.pid) return holder !== HOLDER && origin !== undefined
-  try {
-    process.kill(pid, 0)
-    return false
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== 'EPERM'
-  }
 }
 
 interface PlainAddress {
@@ -538,7 +520,7 @@ export class PostgresQueueStore implements QueueStore {
     let n = 0
     const { rows } = await this.#pool.query<{ holder: string }>(
       'SELECT DISTINCT holder FROM leases WHERE starts_with(holder, $1)',
-      [`${HOST}/`],
+      [LEASE_HOST_PREFIX],
     )
     for (const { holder } of rows) {
       if (holderGone(holder))
@@ -1036,7 +1018,7 @@ export class PostgresQueueStore implements QueueStore {
             now,
             destination.class,
             destination.domain.toLowerCase(),
-            HOLDER,
+            LEASE_HOLDER,
           ],
         )
         return claimed.rows

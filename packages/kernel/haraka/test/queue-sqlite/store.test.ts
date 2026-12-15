@@ -92,8 +92,8 @@ test('leases of a process that is gone are taken back at open, each ending as on
     await first.close()
     const [x, y] = items as [QueueItem, QueueItem, QueueItem]
     // a dead pid, and an earlier run of this pid; the third lease's holder is this process and stays
-    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', '2147483646@1', x.id)
-    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${process.pid}@1`, y.id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${os.hostname()}/2147483646@1`, x.id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${os.hostname()}/${process.pid}@1`, y.id)
     const again = await open({ dir, onAttemptEnd: log.onAttemptEnd })
     try {
       assert.deepEqual(log.events.map((e) => [e.id, e.end.event, e.end.attempt]).sort(), [
@@ -114,10 +114,29 @@ test('a holder this process cannot signal (EPERM) is alive', async () =>
     await first.lease(remote('x.example'), 1, 3_600_000)
     await first.close()
     // pid 1 exists and belongs to another user
-    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', '1@1', (item as QueueItem).id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${os.hostname()}/1@1`, (item as QueueItem).id)
     const again = await open({ dir })
     try {
       assert.equal((await again.list({ state: 'leased' }, { limit: 10 })).items.length, 1)
+    } finally {
+      await again.close()
+    }
+  }))
+
+test('leases of another host, or of a holder that names none, are left to expire', async () =>
+  withDir(async (dir) => {
+    const first = await open({ dir })
+    const items = await first.enqueue(request({ rcpts: ['a@x.example', 'b@y.example'] }))
+    await first.lease(remote('x.example'), 1, 3_600_000)
+    await first.lease(remote('y.example'), 1, 3_600_000)
+    await first.close()
+    const [x, y] = items as [QueueItem, QueueItem]
+    // containers that share the file each see the other's pids as gone, or as their own pid 1
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', 'elsewhere/2147483646@1', x.id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${process.pid}@1`, y.id)
+    const again = await open({ dir })
+    try {
+      assert.equal((await again.list({ state: 'leased' }, { limit: 10 })).items.length, 2)
     } finally {
       await again.close()
     }

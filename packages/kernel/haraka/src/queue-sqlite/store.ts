@@ -23,6 +23,8 @@ import {
   type Destination,
   type EnqueueRequest,
   groupCursor,
+  holderGone,
+  LEASE_HOLDER,
   type Lease,
   makeAddress,
   NONCE_BYTES,
@@ -119,22 +121,6 @@ export function destKey(d: Destination): string {
     .filter(([k, v]) => !KEY_FIELDS.has(k) && v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return extra.length ? `${base}|${JSON.stringify(extra)}` : base
-}
-
-/** `pid@process start`: a lease whose holder process is gone is taken back at open, before it expires. */
-const HOLDER = `${process.pid}@${Math.round(performance.timeOrigin)}`
-
-function holderGone(holder: string): boolean {
-  const [pidText, origin] = holder.split('@')
-  const pid = Number(pidText)
-  // the same pid with another start time is an earlier run of this process (a container restarts as pid 1)
-  if (pid === process.pid) return holder !== HOLDER && origin !== undefined
-  try {
-    process.kill(pid, 0)
-    return false
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== 'EPERM'
-  }
 }
 
 interface PlainAddress {
@@ -913,7 +899,7 @@ export class SqliteQueueStore implements QueueStore {
         const expiresAt = now + leaseMs
         const token = randomBytes(9).toString('base64url')
         const rows = (await this.#tx(() =>
-          s.lease.all(token, expiresAt, HOLDER, dest.id, limit),
+          s.lease.all(token, expiresAt, LEASE_HOLDER, dest.id, limit),
         )) as unknown as ItemRow[]
         for (const row of rows) {
           const item = decodeItem(row)
