@@ -39,6 +39,7 @@
     "./rspamd": "./src/rspamd/index.ts",
     "./sasl": "./src/sasl/index.ts",
     "./shaping-cluster": "./src/shaping-cluster/index.ts",
+    "./smtp/headers": "./src/smtp/headers.ts",
     "./suppression": "./src/suppression/index.ts",
     "./v3": "./src/v3/index.ts",
     "./wire": "./src/wire/index.ts",
