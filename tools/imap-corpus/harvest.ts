@@ -2,12 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
-/**
- * RFC example harvester (08 §8): every `C:`/`S:` exchange in the RFC texts becomes a golden-file entry. Example
- * lines are reassembled into whole commands and responses: literals (`{n}`) take the following lines (RFC authors
- * miscount them, so the marker is rewritten to the real size and the entry says so), lines wrapped inside an open
- * parenthesis are joined with one space, and `S: + ...` continuations inside a command are dropped.
- */
+// RFC example harvester (08 §8): every `C:`/`S:` exchange in the RFC texts becomes a golden-file entry. Example
+// lines are reassembled into whole commands and responses: literals (`{n}`) take the following lines (RFC authors
+// miscount them, so the marker is rewritten to the real size and the entry says so), lines wrapped inside an open
+// parenthesis are joined with one space, and `S: + ...` continuations inside a command are dropped.
 
 export interface CorpusEntry {
   /** `rfc<n>:<line>` of the first example line. */
@@ -59,7 +57,7 @@ export function exampleLines(rfcText: string): ExampleLine[] {
       LITERAL.test(prev.text) ||
       (prev.side === 'S' && prev.text.startsWith('+') && before !== undefined && LITERAL.test(before.text))
     const line: ExampleLine = literal
-      ? { ...prev, side: literal && prev.side === 'S' ? ('C' as const) : prev.side, text: piece, line: i + 1 }
+      ? { ...prev, side: prev.side === 'S' ? ('C' as const) : prev.side, text: piece, line: i + 1 }
       : { ...prev, text: join(prev.text, stripComment(piece)) }
     if (line.line === prev.line) {
       out[out.length - 1] = line

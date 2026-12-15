@@ -69,9 +69,7 @@ export function stageDist(opts: StageOptions = {}): StageSummary {
   const root = path.resolve(opts.root ?? '.')
   const dirs = opts.dirs ?? workspaceDirs(root)
   const prune = opts.prune ?? true
-  let rewrittenExports = 0
-  let rewrittenImports = 0
-  let rewrittenBins = 0
+  const rewritten = { exports: 0, imports: 0, bin: 0 }
   let updatedBinLinks = 0
 
   for (const rel of dirs) {
@@ -82,34 +80,19 @@ export function stageDist(opts: StageOptions = {}): StageSummary {
     if (!fs.existsSync(distDir)) throw new Error(`${rel}: missing dist/ (run npm run build first)`)
 
     let changed = false
-    if (pkg.exports !== undefined) {
-      const next = rewriteTree(pkg.exports)
-      if (JSON.stringify(next) !== JSON.stringify(pkg.exports)) {
-        pkg.exports = next
-        rewrittenExports++
-        changed = true
-      }
-    }
-    if (pkg.imports !== undefined) {
-      const next = rewriteTree(pkg.imports)
-      if (JSON.stringify(next) !== JSON.stringify(pkg.imports)) {
-        pkg.imports = next
-        rewrittenImports++
-        changed = true
-      }
-    }
-    if (pkg.bin !== undefined) {
-      const next = rewriteTree(pkg.bin)
-      if (JSON.stringify(next) !== JSON.stringify(pkg.bin)) {
-        pkg.bin = next
-        rewrittenBins++
-        changed = true
-        const pkgName = typeof pkg.name === 'string' ? pkg.name : path.basename(dir)
-        const bins: Record<string, string> =
-          typeof next === 'string' ? { [path.basename(pkgName)]: next } : (next as Record<string, string>)
-        for (const [binName, target] of Object.entries(bins)) {
-          if (relinkBin(root, dir, pkgName, binName, target)) updatedBinLinks++
-        }
+    for (const key of ['exports', 'imports', 'bin'] as const) {
+      if (pkg[key] === undefined) continue
+      const next = rewriteTree(pkg[key])
+      if (JSON.stringify(next) === JSON.stringify(pkg[key])) continue
+      pkg[key] = next
+      rewritten[key]++
+      changed = true
+      if (key !== 'bin') continue
+      const pkgName = typeof pkg.name === 'string' ? pkg.name : path.basename(dir)
+      const bins: Record<string, string> =
+        typeof next === 'string' ? { [path.basename(pkgName)]: next } : (next as Record<string, string>)
+      for (const [binName, target] of Object.entries(bins)) {
+        if (relinkBin(root, dir, pkgName, binName, target)) updatedBinLinks++
       }
     }
     if (changed) fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`)
@@ -121,7 +104,13 @@ export function stageDist(opts: StageOptions = {}): StageSummary {
     }
   }
 
-  return { packages: dirs.length, rewrittenExports, rewrittenImports, rewrittenBins, updatedBinLinks }
+  return {
+    packages: dirs.length,
+    rewrittenExports: rewritten.exports,
+    rewrittenImports: rewritten.imports,
+    rewrittenBins: rewritten.bin,
+    updatedBinLinks,
+  }
 }
 
 // CLI entrypoint, invoked only in the Docker build stage or manual runs.

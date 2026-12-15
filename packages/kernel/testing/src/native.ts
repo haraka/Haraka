@@ -1,5 +1,8 @@
 import {
+  type Address,
   type AnyPluginDefinition,
+  type ChangeLog,
+  type ChangeLogEntry,
   createKernel,
   createLogger,
   createNotes,
@@ -12,6 +15,7 @@ import {
   type Logger,
   type PluginBinding,
   type PluginName,
+  type Recipient,
   type ResolvedScope,
   resolveScope,
   ServiceRegistry,
@@ -22,6 +26,7 @@ import {
   type Transaction,
   type TransactionId,
 } from 'haraka/core'
+import { type HeaderChange, Headers } from 'haraka/smtp/headers'
 
 import { createResultStore } from './results.ts'
 
@@ -59,6 +64,29 @@ export interface SessionOptions {
   readonly helo?: string
   readonly relaying?: boolean
   readonly scope?: ResolvedScope
+}
+
+/** The change log of a kit transaction: the entries the SMTP transaction records for the same edits. */
+function changeLog(): ChangeLog & {
+  record(op: ChangeLogEntry['op'], path: string, before: unknown, after: unknown): void
+} {
+  const entries: ChangeLogEntry[] = []
+  return {
+    entries,
+    record(op, path, before, after) {
+      entries.push({
+        seq: entries.length + 1,
+        plugin: 'core',
+        hook: 'core',
+        op,
+        path,
+        ...(before === undefined ? {} : { before }),
+        ...(after === undefined ? {} : { after }),
+        at: Date.now(),
+      })
+    },
+    since: (seq) => entries.filter((e) => e.seq > seq),
+  }
 }
 
 /**
@@ -109,7 +137,7 @@ export function createTestKernel<H extends HookMapShape<H>>(options: TestKernelO
     lines,
     session(opts = {}) {
       const id = `T${++n}` as SessionId
-      const session = {
+      const session: Session & { relaying: boolean; transaction: Transaction | null; transactionCount: number } = {
         id,
         protocol: 'smtp',
         listener: { name: 'smtp' as ListenerName, protocol: 'smtp', host: '127.0.0.1', port: 25, implicitTls: false },
@@ -121,7 +149,7 @@ export function createTestKernel<H extends HookMapShape<H>>(options: TestKernelO
         auth: null,
         relaying: opts.relaying ?? false,
         setRelaying(value: boolean) {
-          ;(session as { relaying: boolean }).relaying = value
+          session.relaying = value
         },
         tenant: null,
         traceId: `${id}-trace` as TraceId,
@@ -135,25 +163,51 @@ export function createTestKernel<H extends HookMapShape<H>>(options: TestKernelO
         startedAt: Date.now(),
         scope: opts.scope ?? resolveScope({ listener: 'smtp' }),
       }
-      sessions.set(id, session as unknown as Session)
-      return session as unknown as Session
+      sessions.set(id, session)
+      return session
     },
     transaction(session, opts = {}) {
       const count = session.transactionCount + 1
-      const txn = {
-        id: `${session.id}.${count}` as TransactionId,
+      const id = `${session.id}.${count}` as TransactionId
+      const changes = changeLog()
+      const rcpts: Recipient[] = []
+      const txn: Transaction & { mailFrom: Address | null; mailParams: Transaction['mailParams'] } = {
+        id,
         session: session.id,
         mailFrom: null,
         mailParams: {},
-        rcpts: [],
-        envelope: null,
-        headers: null,
+        rcpts,
+        envelope: {
+          setMailFrom(address, params) {
+            changes.record('replace', '/envelope/from', txn.mailFrom?.address, address.address)
+            txn.mailFrom = address
+            if (params) txn.mailParams = params
+          },
+          addRecipient(address, params = {}) {
+            rcpts.push({ address, params, status: 'accepted', scopeDomain: null })
+            changes.record('add', `/envelope/to/${rcpts.length - 1}`, undefined, address.address)
+          },
+          replaceRecipient(index, address) {
+            const old = rcpts[index]
+            if (old === undefined) throw new RangeError(`no recipient ${index}`)
+            rcpts[index] = { ...old, address, original: old.address }
+            changes.record('replace', `/envelope/to/${index}`, old.address.address, address.address)
+          },
+          removeRecipient(index) {
+            const [old] = rcpts.splice(index, 1)
+            if (old === undefined) throw new RangeError(`no recipient ${index}`)
+            changes.record('remove', `/envelope/to/${index}`, old.address.address, undefined)
+          },
+        },
+        headers: new Headers([], (c: HeaderChange) =>
+          c.op === 'add'
+            ? changes.record('add', `/message/headers/${c.index}`, undefined, [c.field.name, c.field.raw])
+            : changes.record('remove', `/message/headers/${c.index}`, [c.field.name, c.field.raw], undefined),
+        ),
         body: null,
         notes: createNotes('transaction'),
-        results: createResultStore(
-          log.child({ conn_id: session.id, txn_id: `${session.id}.${count}` as TransactionId }),
-        ),
-        changes: { entries: [], since: () => [] },
+        results: createResultStore(log.child({ conn_id: session.id, txn_id: id })),
+        changes,
         decisions: [],
         relaying: opts.relaying ?? session.relaying,
         tenant: session.tenant,
@@ -162,7 +216,7 @@ export function createTestKernel<H extends HookMapShape<H>>(options: TestKernelO
         startedAt: Date.now(),
       }
       Object.assign(session, { transaction: txn, transactionCount: count })
-      return txn as unknown as Transaction
+      return txn
     },
     sessionOf: (txn) => sessions.get(txn.session) as Session,
   }

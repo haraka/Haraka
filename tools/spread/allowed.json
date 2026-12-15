@@ -1,0 +1,1130 @@
+[
+  {
+    "file": "packages/kernel/haraka/src/admin-queue.ts",
+    "kind": "spread-call",
+    "text": "groups.push(...page.groups)",
+    "why": "one page of the admin queue listing (page size capped by the API)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/ban/address.ts",
+    "kind": "spread-call",
+    "text": "tail.push(...(v4[1] as string).split('.').map(Number))",
+    "why": "the four octets of an IPv4 address"
+  },
+  {
+    "file": "packages/kernel/haraka/src/ban/address.ts",
+    "kind": "spread-call",
+    "text": "if (tail.length) bytes.splice(12, 4, ...tail)",
+    "why": "the four octets of an IPv4 address"
+  },
+  {
+    "file": "packages/kernel/haraka/src/ban/service.ts",
+    "kind": "spread-call",
+    "text": "await kv.set(key, JSON.stringify(entries), ttl(Math.max(...entries.map((e) => e.until)) - now))",
+    "why": "ban entries of one key, a handful per address"
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli-runner.ts",
+    "kind": "spread-call",
+    "text": "for (const child of part.children) lines.push(...renderMimeLines(child, `${indent} `))",
+    "why": "CLI output for an operator-supplied file"
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli-runner.ts",
+    "kind": "spread-call",
+    "text": "if (part.message) lines.push(...renderMimeLines(part.message, `${indent} `))",
+    "why": "CLI output for an operator-supplied file"
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli-runner.ts",
+    "kind": "spread-call",
+    "text": "lines.push(...renderMimeLines(report.mime))",
+    "why": "CLI output for an operator-supplied file"
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli.ts",
+    "kind": "spread-call",
+    "text": "problems.push(...(await invalidValues(dir, loader, new Map([...read].filter(([file]) => file !== 'smtp.ini')))))",
+    "why": "config check problems of the operator's config"
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli.ts",
+    "kind": "spread-call",
+    "text": "problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))",
+    "why": "config check problems of the operator's config"
+  },
+  {
+    "file": "packages/kernel/haraka/src/cli.ts",
+    "kind": "spread-call",
+    "text": "problems.push(...(await deniedFiles(dir, loader)))",
+    "why": "config check problems of the operator's config"
+  },
+  {
+    "file": "packages/kernel/haraka/src/config-check.ts",
+    "kind": "spread-call",
+    "text": "keys.push(...keysOf(shape, ref.at))",
+    "why": "keys of one config shape (code-defined)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/core/kernel/phase.ts",
+    "kind": "spread-call",
+    "text": "return fn(ctx, ...args)",
+    "why": "default branch of an arity switch: the hook's own argument list"
+  },
+  {
+    "file": "packages/kernel/haraka/src/core/runtime/logger.ts",
+    "kind": "spread-call",
+    "text": "if (record.err?.stack !== undefined) out.push(...record.err.stack.split(BREAK).slice(1))",
+    "why": "frames of one stack trace (V8 keeps 10 by default)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/core/runtime/logger.ts",
+    "kind": "spread-call",
+    "text": "out.push(...more)",
+    "why": "extra lines of one log record"
+  },
+  {
+    "file": "packages/kernel/haraka/src/create-server.ts",
+    "kind": "spread-call",
+    "text": "const extensionServices = Object.assign({}, ...extensions.map((e) => e.boot?.(registry) ?? {})) as Record<",
+    "why": "installed extensions"
+  },
+  {
+    "file": "packages/kernel/haraka/src/create-server.ts",
+    "kind": "spread-call",
+    "text": "Object.assign({}, ...extensions.map((e) => e.hooks ?? {})),",
+    "why": "installed extensions"
+  },
+  {
+    "file": "packages/kernel/haraka/src/create-server.ts",
+    "kind": "spread-call",
+    "text": "certStores.push(...(service.certStores ?? []))",
+    "why": "cert stores of one configured service"
+  },
+  {
+    "file": "packages/kernel/haraka/src/external/milter/plugin.ts",
+    "kind": "spread-call",
+    "text": "cstrings(`<${from.address}>`, ...params(p)),",
+    "why": "ESMTP parameters of one SMTP command line (at most 512 bytes)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/external/milter/plugin.ts",
+    "kind": "spread-call",
+    "text": "cstrings(`<${rcpt.address.address}>`, ...params(rcpt.params)),",
+    "why": "ESMTP parameters of one SMTP command line (at most 512 bytes)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dns/client.ts",
+    "kind": "spread-call",
+    "text": "const ttl = Math.min(...m.answers.map((a) => a.ttl), 2 ** 31 - 1)",
+    "why": "pending: X2 (TTLs of every answer in one DNS response)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dns/wire.ts",
+    "kind": "spread-call",
+    "text": "out.push(bytes.length, ...bytes)",
+    "why": "one DNS label, at most 63 bytes"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dns/wire.ts",
+    "kind": "spread-call",
+    "text": "out.push(...d.address.split('.').map(Number))",
+    "why": "the four octets of an IPv4 address"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dns/wire.ts",
+    "kind": "spread-call",
+    "text": "out.push(part.length, ...part)",
+    "why": "one DNS character-string, at most 255 bytes"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dns/wire.ts",
+    "kind": "spread-call",
+    "text": "out.push(d.usage, d.selector, d.matchingType, ...d.data)",
+    "why": "one RR's RDATA, at most 65535 bytes by RDLENGTH"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/dns/wire.ts",
+    "kind": "spread-call",
+    "text": "out.push(...d.raw)",
+    "why": "one RR's RDATA, at most 65535 bytes by RDLENGTH"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/headers.ts",
+    "kind": "spread-call",
+    "text": "const end = ends.length ? Math.min(...ends) : -1",
+    "why": "end offsets of a fixed set of header names"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/site.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const [k, v] of b.sources) sources.set(k, { ...sources.get(k), ...v })",
+    "why": "merges the per-source settings of one configured site; bounded by the operator's config"
+  },
+  {
+    "file": "packages/kernel/haraka/src/outbound/tsa.ts",
+    "kind": "spread-call",
+    "text": "const next = Math.min(...live.map((o) => o.expiresAt))",
+    "why": "live operator overrides of the traffic-shaping table"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": "params.push(...destIds)",
+    "why": "destination ids bound into one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": "if (waiting.length) this.#armAt(Math.min(...waiting))",
+    "why": "pending: X2 (every waiting queue item's due time)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": ".all(...params) as unknown as ItemRow[]",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": ".all(now, ...params, now),",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": ".all(...params) as { seq: number }[]",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": ".all(...params) as {",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "spread-call",
+    "text": ".all(...params, ...named) as { key: string | null; category: BounceCategory; n: number }[]",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/queue-sqlite/store.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const r of rows) out.set(r.key, { ...out.get(r.key), [r.category]: r.n })",
+    "why": "adds one BounceCategory key per row: at most that fixed set per entry"
+  },
+  {
+    "file": "packages/kernel/haraka/src/smtp/expansion.ts",
+    "kind": "spread-call",
+    "text": "this.#pending.unshift(...next)",
+    "why": "expansion targets, checked against the expansion limit on the line above"
+  },
+  {
+    "file": "packages/kernel/haraka/src/smtp/session.ts",
+    "kind": "spread-call",
+    "text": "this.#bannerReply(r(d.code, d.enhanced, ...(typeof d.text === 'string' ? [d.text] : d.text)), close)",
+    "why": "lines of one configured SMTP reply"
+  },
+  {
+    "file": "packages/kernel/haraka/src/smtp/session.ts",
+    "kind": "spread-call",
+    "text": "this.#submit(r(250, undefined, greeting, ...value))",
+    "why": "EHLO keywords (code-defined and configured)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/smtp/session.ts",
+    "kind": "spread-call",
+    "text": "list.splice(0, list.length, ...before)",
+    "why": "the recipients before the candidate in one transaction (bounded by max recipients)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/smtp/session.ts",
+    "kind": "spread-call",
+    "text": "this.#submit(r(220, undefined, ...this.#greeting()))",
+    "why": "greeting lines (configured)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/suppression/store.ts",
+    "kind": "spread-call",
+    "text": "query: async (sql, params = []) => db.prepare(sql).all(...(params as SQLInputValue[])) as Row[],",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/haraka/src/v3-cli.ts",
+    "kind": "spread-call",
+    "text": "if (e.isDirectory()) out.push(...jsNames(path.join(dir, e.name), `${prefix}${e.name}/`))",
+    "why": "plugin file names of one installed directory"
+  },
+  {
+    "file": "packages/kernel/haraka/src/v3/logger.ts",
+    "kind": "spread-call",
+    "text": "frames.push(...rest)",
+    "why": "frames of one stack trace (V8 keeps 10 by default)"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/directory/sqlite.ts",
+    "kind": "spread-call",
+    "text": "return prepare(sql).all(...(params as SQLInputValue[])) as SqlRow[]",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/directory/sqlite.ts",
+    "kind": "spread-call",
+    "text": "return Number(prepare(sql).run(...(params as SQLInputValue[])).changes)",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/suite/src/auth/roles.ts",
+    "kind": "spread-call",
+    "text": "if (target) created.push(...(await add(admin, domain, missing, target, signal)))",
+    "why": "role addresses of one domain (a fixed list)"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/cms.ts",
+    "kind": "spread-call",
+    "text": "return Uint8Array.of(0x80 | bytes.length, ...bytes)",
+    "why": "DER long-form length bytes (at most 4)"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/cms.ts",
+    "kind": "spread-call",
+    "text": "out.push(...group)",
+    "why": "one DER SET OF group of a certificate chain"
+  },
+  {
+    "file": "packages/kernel/suite/src/autoconfig/cms.ts",
+    "kind": "spread-call",
+    "text": "implicit(0, set(...chain)),",
+    "why": "the configured certificate chain"
+  },
+  {
+    "file": "packages/kernel/suite/src/blob-pack/store.ts",
+    "kind": "spread-call",
+    "text": "pending.push(...q.source.chunks)",
+    "why": "pending: X2 (chunks of one blob source, as many as the message size allows)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/caldav.ts",
+    "kind": "copy-in-loop",
+    "text": "busy.set(type, [...(busy.get(type) ?? []), [p.start, p.end]])",
+    "why": "pending: M52"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/expand.ts",
+    "kind": "spread-call",
+    "text": "props.push(x(prop.name, {}, ...children))",
+    "why": "pending: X2 (child properties of one DAV property in a request)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/handler.ts",
+    "kind": "copy-in-loop",
+    "text": "patch = { ...patch, ...live.patch(value, r) }",
+    "why": "pending: X2 (one copy of the patch per PROPPATCH property)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/http.ts",
+    "kind": "spread-call",
+    "text": "x(D('prop'), {}, ...p.props),",
+    "why": "pending: X2 (properties of one resource in a multistatus)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/http.ts",
+    "kind": "spread-call",
+    "text": "return x(D('response'), {}, ...children)",
+    "why": "pending: X2 (propstat children of one multistatus response)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/http.ts",
+    "kind": "spread-call",
+    "text": "xmlResponse(207, x(D('multistatus'), {}, ...responses, ...extra))",
+    "why": "pending: X2 (one response per resource of a collection)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/privileges.ts",
+    "kind": "spread-call",
+    "text": "else out.push(...children)",
+    "why": "pending: X2 (children of a DAV privilege tree)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/props.ts",
+    "kind": "spread-call",
+    "text": "else found.push(x(el.name, {}, ...value))",
+    "why": "pending: X2 (values of one DAV property)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/scheduling/itip.ts",
+    "kind": "spread-call",
+    "text": "messages.push(...cancel(before as JCal, removed, now))",
+    "why": "pending: X2 (iTIP CANCEL messages, one per removed attendee)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/scheduling/outbox.ts",
+    "kind": "spread-call",
+    "text": "return xmlResponse(200, x(CAL('schedule-response'), {}, ...responses))",
+    "why": "pending: X2 (one schedule response per recipient)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/service.ts",
+    "kind": "spread-call",
+    "text": "out.push(...page.items.filter((p) => !p.disabled))",
+    "why": "one page of principals from the directory (page size capped)"
+  },
+  {
+    "file": "packages/kernel/suite/src/dav/xml.ts",
+    "kind": "spread-call",
+    "text": "if (Array.isArray(c)) flat.push(...(c as XmlNode[]))",
+    "why": "pending: X2 (children of one XML node in a parsed request)"
+  },
+  {
+    "file": "packages/kernel/suite/src/deliver/service.ts",
+    "kind": "spread-call",
+    "text": "list.push(...x.failures)",
+    "why": "failures of one recipient's expansion (bounded by the expansion limit)"
+  },
+  {
+    "file": "packages/kernel/suite/src/deliver/service.ts",
+    "kind": "spread-call",
+    "text": "if (copies.length) results.unshift(...(await storeCopies(delivery, copies, keep, bytes, alog)))",
+    "why": "results of the copies of one delivery (one per Sieve fileinto/redirect, bounded by Sieve limits)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/cal-index.ts",
+    "kind": "spread-call",
+    "text": "return { start: Math.min(...bounds.map((b) => b[0])), end: Math.max(...bounds.map((b) => b[1])), floating: false }",
+    "why": "pending: X2 (bounds of every component in one iCalendar object)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/cal-index.ts",
+    "kind": "spread-call",
+    "text": "seeds.push(...rdateSpans(master, masterTz, length, zones))",
+    "why": "pending: X2 (RDATE spans of one master event)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-in.ts",
+    "kind": "spread-call",
+    "text": "if (Object.keys(params).length === 0) keywords.push(...prop.slice(3).map(String))",
+    "why": "pending: X2 (values of one CATEGORIES property)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-in.ts",
+    "kind": "spread-call",
+    "text": "else if (name === 'location-type') types.push(...pr.slice(3).map(String))",
+    "why": "pending: X2 (values of one LOCATION-TYPE parameter)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-in.ts",
+    "kind": "copy-in-loop",
+    "text": "overrides[key] = { ...(overrides[key] ?? {}), ...patch }",
+    "why": "pending: X2"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-out.ts",
+    "kind": "spread-call",
+    "text": "if (loc.locationTypes) w.add('location-type', {}, 'text', ...set(loc.locationTypes))",
+    "why": "pending: X2 (location types of one JSCalendar location)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-out.ts",
+    "kind": "spread-call",
+    "text": "if (ev.keywords) w.add('categories', {}, 'text', ...set(ev.keywords))",
+    "why": "pending: X2 (keywords of one JSCalendar event)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscal-out.ts",
+    "kind": "spread-call",
+    "text": "if (ex.length > 0) w.add('exdate', tz, dateType, ...ex.map(fmt))",
+    "why": "pending: X2 (EXDATEs of one event)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscontact-in.ts",
+    "kind": "copy-in-loop",
+    "text": "orgByGroup.set(params.group, [...(orgByGroup.get(params.group) ?? []), id])",
+    "why": "pending: X2"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscontact-in.ts",
+    "kind": "copy-in-loop",
+    "text": "b.card.members = { ...((b.card.members as Obj | undefined) ?? {}), [text]: true }",
+    "why": "pending: H24"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscontact-in.ts",
+    "kind": "copy-in-loop",
+    "text": "b.card.keywords = { ...((b.card.keywords as Obj | undefined) ?? {}), ...setOf(prop.slice(3).map(String)) }",
+    "why": "pending: H24"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/codec/jscontact-out.ts",
+    "kind": "spread-call",
+    "text": "if (keywords.length > 0) out.push('categories', {}, 'text', ...keywords)",
+    "why": "pending: X2 (keywords of one JSContact card)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/expand/expander.ts",
+    "kind": "spread-call",
+    "text": "const minShift = Math.min(0, ...shifts)",
+    "why": "pending: X2 (time shifts of every override of one event)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/expand/expander.ts",
+    "kind": "spread-call",
+    "text": "const maxShift = Math.max(0, ...shifts)",
+    "why": "pending: X2 (time shifts of every override of one event)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/expand/expander.ts",
+    "kind": "spread-call",
+    "text": "const longest = Math.max(durationBound(master.duration), ...futures.map((f) => durationBound(f.patch.duration)))",
+    "why": "pending: X2 (durations of every THISANDFUTURE override of one event)"
+  },
+  {
+    "file": "packages/kernel/suite/src/groupware/expand/zones.ts",
+    "kind": "spread-call",
+    "text": "horizon = Math.max(utc, ...onsets.map((o) => o.utc)) + HORIZON_STEP",
+    "why": "pending: H10"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/parser/commands.ts",
+    "kind": "spread-call",
+    "text": "flags.push(...storeFlagList(r))",
+    "why": "pending: X2 (flags in one STORE command)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "out.push(...this.#flagsResponses(view))",
+    "why": "pending: X2 (FLAGS and PERMANENTFLAGS responses of one view)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "caps.push(...REV2_BASE.filter((c) => c !== 'IMAP4rev1' && c !== 'IMAP4rev2' && c !== 'LITERAL-'))",
+    "why": "the code-defined IMAP4rev2 capability list"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "updates.push(...(await this.#contextUpdates()))",
+    "why": "pending: X2 (context updates of one IMAP command)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "responses.splice(responses.length - 1, 0, ...updates)",
+    "why": "pending: X2 (context updates of one IMAP command)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "responses.splice(responses.length - 1, 0, ...(await this.#notifications().catch(() => [])))",
+    "why": "pending: X2 (NOTIFY notifications queued for one IMAP command)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "if (e.mailbox && (ret.has('SPECIAL-USE') || !extended || specialOnly)) attrs.push(...e.mailbox.specialUse)",
+    "why": "special-use attributes of one mailbox"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "subscriptions.push(...subs.map((s) => prefix + s))",
+    "why": "pending: X2 (subscriptions of one account)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "n.accounts.push(...added)",
+    "why": "pending: X2 (accounts added to one NOTIFY set)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "n.pending.push(...out)",
+    "why": "pending: X2 (pending NOTIFY events)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "if (selected && this.#view && !this.#idle) out.unshift(...(await this.#sync(true)))",
+    "why": "pending: X2 (untagged updates from one mailbox sync)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "for (const a of n.accounts) out.push(...(await this.#accountNotifications(n, a)))",
+    "why": "pending: X2 (NOTIFY events of one account)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "if (expunge && view.expunged.size) out.push(...this.#expunged(view, view.expunged))",
+    "why": "pending: X2 (one EXPUNGE response per expunged message)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "out.push(...this.#expunged(view, view.expunged))",
+    "why": "pending: X2 (one EXPUNGE response per expunged message)"
+  },
+  {
+    "file": "packages/kernel/suite/src/imap/session/session.ts",
+    "kind": "spread-call",
+    "text": "const longest = Math.max(0, ...all.filter((e) => !fits.includes(e)).map((e) => e.value?.length ?? 0))",
+    "why": "pending: X2 (METADATA entries asked for in one GETMETADATA)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/alerts.ts",
+    "kind": "spread-call",
+    "text": "for (const c of calendars) for await (const page of store.get(c.id, null, { parsed: true })) objects.push(...page)",
+    "why": "pending: X2 (one page of calendar objects)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/event.ts",
+    "kind": "spread-call",
+    "text": "if (path === property || path.startsWith(`${property}/`)) out.push(...strings(v, keys))",
+    "why": "pending: X2 (strings of one JSCalendar property)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/calendars/events.ts",
+    "kind": "spread-call",
+    "text": "for (const o of page) out.push(...eventsOf(o))",
+    "why": "pending: X2 (events of one calendar object page)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/dispatch.ts",
+    "kind": "spread-call",
+    "text": "if (Array.isArray(r)) out.push(...r)",
+    "why": "pending: X2 (method responses of one JMAP call)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/dispatch.ts",
+    "kind": "spread-call",
+    "text": "pendingExtra.push(...extra)",
+    "why": "pending: X2 (extra method responses of one JMAP call)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/dispatch.ts",
+    "kind": "spread-call",
+    "text": "responses.push([name, result, callId], ...pendingExtra)",
+    "why": "pending: X2 (extra method responses of one JMAP call)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/dispatch.ts",
+    "kind": "spread-call",
+    "text": "responses.push(['error', e.toJSON(), callId], ...pendingExtra)",
+    "why": "pending: X2 (extra method responses of one JMAP call)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/compose.ts",
+    "kind": "spread-call",
+    "text": "for (const p of parts) lines.push(`--${boundary}`, ...p.lines)",
+    "why": "pending: X2 (lines of one MIME part in a composed message)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/email-set.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const c of copies) byMailbox.set(c.mailbox, [...(byMailbox.get(c.mailbox) ?? []), c.uid])",
+    "why": "pending: X2"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/email-set.ts",
+    "kind": "spread-call",
+    "text": "doomed.push(...rec.copies)",
+    "why": "pending: X2 (copies of one email)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/email-set.ts",
+    "kind": "spread-call",
+    "text": "bad.push(...((err.extra.properties as string[] | undefined) ?? []))",
+    "why": "property names in one SetError (at most the properties of the object type)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/query.ts",
+    "kind": "spread-call",
+    "text": "recs.push(...view.emails.values())",
+    "why": "pending: X2 (every email of a mailbox view)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/submission.ts",
+    "kind": "spread-call",
+    "text": "sent.push(...header('to'), ...header('cc'), ...header('bcc'))",
+    "why": "pending: X2 (addresses in To, Cc and Bcc of one submitted email)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/mail/thread.ts",
+    "kind": "spread-call",
+    "text": "const first = Math.min(...terms.map((t) => lower.indexOf(t.toLowerCase())).filter((i) => i >= 0))",
+    "why": "pending: X2 (terms of one search filter)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/principals.ts",
+    "kind": "spread-call",
+    "text": "out.push(...r.items.filter((p) => !p.disabled && SHOWN.includes(p.kind) && p.tenant === actor.tenant))",
+    "why": "one page of principals from the directory (page size capped)"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/server.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const [id, s] of Object.entries(changed)) all[id] = { ...(all[id] ?? {}), ...s }",
+    "why": "pending: X2"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/service.ts",
+    "kind": "spread-call",
+    "text": "...(options.authenticators ?? []),",
+    "why": "configured authenticators"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/service.ts",
+    "kind": "spread-call",
+    "text": "...(web ? [webAuthenticator(web)] : directory ? [directoryAuthenticator(directory, log)] : []),",
+    "why": "at most one built-in authenticator"
+  },
+  {
+    "file": "packages/kernel/suite/src/jmap/service.ts",
+    "kind": "spread-call",
+    "text": "out.push(...page.items.filter((p) => !p.disabled))",
+    "why": "one page of principals from the directory (page size capped)"
+  },
+  {
+    "file": "packages/kernel/suite/src/lists/archive.ts",
+    "kind": "spread-call",
+    "text": "for await (const page of this.#store.fetchMeta(this.#mailbox, uids, fields, {}, signal)) out.push(...page)",
+    "why": "pending: X2 (one page of list archive metadata)"
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/schema.ts",
+    "kind": "spread-call",
+    "text": "if (schema.items) for (const [i, v] of value.entries()) out.push(...validate(schema.items, v, `${path}[${i}]`))",
+    "why": "pending: X2 (validation errors of one MCP tool argument)"
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/schema.ts",
+    "kind": "spread-call",
+    "text": "if (sub) out.push(...validate(sub, v, `${path}.${key}`))",
+    "why": "pending: X2 (validation errors of one MCP tool argument)"
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/schema.ts",
+    "kind": "spread-call",
+    "text": "out.push(...validate(schema.additionalProperties, v, `${path}.${key}`))",
+    "why": "pending: X2 (validation errors of one MCP tool argument)"
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/server.ts",
+    "kind": "spread-call",
+    "text": "throw new RateLimitError(Math.min(...redeemed.values()) - now() + 1, 'too many confirmations; retry later')",
+    "why": "redeemed confirmations, capped by the rate limit this line enforces"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/csr.ts",
+    "kind": "spread-call",
+    "text": "octetString(sequence(...names.map((n) => contextPrimitive(2, Buffer.from(n, 'ascii'))))),",
+    "why": "names of one configured certificate"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/der.ts",
+    "kind": "spread-call",
+    "text": "return Uint8Array.of(0x80 | bytes.length, ...bytes)",
+    "why": "DER long-form length bytes (at most 4)"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/der.ts",
+    "kind": "spread-call",
+    "text": "out.push(...group)",
+    "why": "one DER SET OF group of a CSR"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/manager.ts",
+    "kind": "copy-in-loop",
+    "text": "groups.set(domain, [...(groups.get(domain) ?? []), name])",
+    "why": "groups the names of the configured certificates"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/manager.ts",
+    "kind": "spread-call",
+    "text": "current.push(...group)",
+    "why": "certificate names of one configured group"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/manager.ts",
+    "kind": "spread-call",
+    "text": "started.push(...(await order(c.names, signal)))",
+    "why": "orders started for one configured certificate"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/x509.ts",
+    "kind": "spread-call",
+    "text": "sequence(oid(id), ...(critical ? [boolean(true)] : []), octetString(value))",
+    "why": "at most one critical flag"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/acme/x509.ts",
+    "kind": "spread-call",
+    "text": "contextConstructed(3, sequence(...f.extensions)),",
+    "why": "code-defined extensions of one certificate"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/authority.ts",
+    "kind": "spread-call",
+    "text": "addresses.push(...found.records.filter((ip) => isPublicAddress(ip, o.allow)))",
+    "why": "addresses of one DNS lookup for onboarding"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/doctor.ts",
+    "kind": "spread-call",
+    "text": "checks.push(...traps.filter((c): c is DoctorCheck => c !== null))",
+    "why": "doctor checks (code-defined)"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/monitor.ts",
+    "kind": "spread-call",
+    "text": "const next = Math.min(...this.#due.values())",
+    "why": "due checks, one per monitored domain"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/publish/cloudflare.ts",
+    "kind": "spread-call",
+    "text": "out.push(...env.result)",
+    "why": "one page of a Cloudflare API listing (page size capped by the API)"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/publish/plan.ts",
+    "kind": "spread-call",
+    "text": "released.push(...s.values.map((v) => ownedKey(s.type, s.name, v)))",
+    "why": "values of one owned DNS record set"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/publish/plan.ts",
+    "kind": "spread-call",
+    "text": "released.push(...c.replaces.map((v) => ownedKey(r.type, r.name, v)))",
+    "why": "replaced values of one DNS record"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/publish/plan.ts",
+    "kind": "spread-call",
+    "text": "...spfTerms(r.value)",
+    "why": "terms of one SPF record (at most 10 lookups by RFC 7208, a 450-byte TXT in practice)"
+  },
+  {
+    "file": "packages/kernel/suite/src/onboard/publish/plan.ts",
+    "kind": "spread-call",
+    "text": "...c.replaces",
+    "why": "replaced values of one DNS record"
+  },
+  {
+    "file": "packages/kernel/suite/src/retention/archive.ts",
+    "kind": "spread-call",
+    "text": "const file = (key: string) => path.join(root, ...checkKey(key).split('/'))",
+    "why": "path segments of one checked archive key"
+  },
+  {
+    "file": "packages/kernel/suite/src/retention/archive.ts",
+    "kind": "spread-call",
+    "text": "await walk(path.join(root, ...checkPrefix(prefix).split('/').filter(Boolean)), prefix, out)",
+    "why": "path segments of one checked archive prefix"
+  },
+  {
+    "file": "packages/kernel/suite/src/retention/archive.ts",
+    "kind": "spread-call",
+    "text": "for await (const page of archive.list(prefix, signal)) out.push(...page)",
+    "why": "one page of an archive listing"
+  },
+  {
+    "file": "packages/kernel/suite/src/search-fts5/account-index.ts",
+    "kind": "spread-call",
+    "text": "this.#s.addText.run(doc.rowid, ...SEARCH_COLUMNS.map((c) => cols[c]))",
+    "why": "the code-defined search columns"
+  },
+  {
+    "file": "packages/kernel/suite/src/sieve/imapsieve.ts",
+    "kind": "copy-in-loop",
+    "text": "if (!boxes.some((b) => b.id === target.id)) boxes = [...boxes, target]",
+    "why": "one new mailbox per Sieve fileinto action of one script run"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-admin.ts",
+    "kind": "spread-call",
+    "text": "for await (const page of o.driver.accounts(signal)) out.push(...page)",
+    "why": "one page of account ids from a store driver"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-admin.ts",
+    "kind": "spread-call",
+    "text": "if (!accounts.length) accounts.push(...(await allAccounts(signal)))",
+    "why": "pending: X2 (every account id of the store)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-admin.ts",
+    "kind": "spread-call",
+    "text": "mail.push(...report.problems)",
+    "why": "pending: X2 (problems found by one store verify)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-service.ts",
+    "kind": "spread-call",
+    "text": "...(e.args as [never, never, never]),",
+    "why": "the event's own argument tuple, at most 3"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-sqlite/rpc.ts",
+    "kind": "spread-call",
+    "text": "streams.set(req.id, (fn(...req.p) as AsyncIterable<unknown>)[Symbol.asyncIterator]())",
+    "why": "RPC arguments of one store method call (its arity)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-sqlite/rpc.ts",
+    "kind": "spread-call",
+    "text": "return send({ id: req.id, ok: await fn(...req.p) })",
+    "why": "RPC arguments of one store method call (its arity)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-sqlite/rpc.ts",
+    "kind": "spread-call",
+    "text": "send({ id: req.id, ok: await fn(...req.p) })",
+    "why": "RPC arguments of one store method call (its arity)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store-sqlite/tables.ts",
+    "kind": "spread-call",
+    "text": "const rows = (stmt.all(mailbox, after, window, ...(filter?.params ?? []), limit) as Row[]).map(toQueryRow)",
+    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/core/driver.ts",
+    "kind": "spread-call",
+    "text": "found.push(...uids)",
+    "why": "pending: X2 (uids of one mailbox page)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/core/driver.ts",
+    "kind": "spread-call",
+    "text": "ids.push(...page)",
+    "why": "one page of ids from a store driver"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/core/engine.ts",
+    "kind": "spread-call",
+    "text": "if (byUid.length) rows.push(...this.tables.messages(id, byUid, withIndex, withBody))",
+    "why": "pending: X2 (message rows asked for by uid)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/core/engine.ts",
+    "kind": "spread-call",
+    "text": "rows.push(...got)",
+    "why": "pending: X2 (message rows of one fetch)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/groupware/service.ts",
+    "kind": "spread-call",
+    "text": "else for await (const page of driver.accounts(signal)) ids.push(...page)",
+    "why": "one page of account ids from a store driver"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/groupware/service.ts",
+    "kind": "spread-call",
+    "text": "problems.push(...r.problems)",
+    "why": "pending: X2 (problems found by one groupware verify)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/search-indexer.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const p of places) byBox.set(p.mailbox, [...(byBox.get(p.mailbox) ?? []), p.uid])",
+    "why": "pending: H26"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "for await (const page of d.meta(mailbox, uids, ROW_FIELDS, signal)) out.push(...page.map(toRow))",
+    "why": "one page of message metadata from a store driver"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "kept.push(...doomed.map((m) => m.uid))",
+    "why": "pending: X2 (uids of the messages one retention pass keeps)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "failed.push(...uidsOf(r.failed))",
+    "why": "pending: X2 (uids that failed one flag update)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "modified.push(...uidsOf(r.modified))",
+    "why": "pending: X2 (uids modified by one flag update)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "else for await (const page of driver.accounts(signal)) ids.push(...page)",
+    "why": "one page of account ids from a store driver"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "problems.push(...(await d.verify(signal)).problems)",
+    "why": "pending: X2 (problems found by one store verify)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/sharing/core.ts",
+    "kind": "spread-call",
+    "text": "unionRights(...shares.filter((s) => this.#names(ctx, s)).map((s) => s.rights[kind] ?? '')),",
+    "why": "pending: X2 (rights strings of every share on one collection)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/sharing/core.ts",
+    "kind": "spread-call",
+    "text": "shares.map((s) => ({ grantee: s.grantee, tenant, rights: unionRights(...Object.values(s.rights)) })),",
+    "why": "rights of one share, one per kind (a fixed set)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/sharing/groupware-view.ts",
+    "kind": "copy-in-loop",
+    "text": "acl = [...acl, { identifier: s.grantee, rights }]",
+    "why": "pending: X2 (one ACL copy per share of a collection)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/sharing/mail-view.ts",
+    "kind": "spread-call",
+    "text": "for await (const page of pages) out.push(...page)",
+    "why": "one page of a shared mailbox read"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/sharing/mail-view.ts",
+    "kind": "copy-in-loop",
+    "text": "acl = [...acl, { identifier, rights }]",
+    "why": "pending: X2 (one ACL copy per share of a mailbox)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/sharing/service.ts",
+    "kind": "spread-call",
+    "text": "shares.map((s) => ({ grantee: s.grantee, rights: unionRights(...Object.values(s.rights)) })),",
+    "why": "rights of one share, one per kind (a fixed set)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/thread.ts",
+    "kind": "spread-call",
+    "text": "else out.push(...c.children)",
+    "why": "pending: X2 (children of one thread container)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/auth.ts",
+    "kind": "spread-call",
+    "text": "const basic = `Basic ${btoa(String.fromCharCode(...bytes))}`",
+    "why": "bytes of one Basic credential (user and password typed into the login form)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/layout.ts",
+    "kind": "spread-call",
+    "text": "const columns = Math.max(0, ...cluster.map((c) => c.column)) + 1",
+    "why": "pending: X2 (columns of one cluster of overlapping events)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/cal/layout.ts",
+    "kind": "copy-in-loop",
+    "text": "lanes[lane] = [...(lanes[lane] ?? []), ...Array.from({ length: last - first + 1 }, (_, i) => first + i)]",
+    "why": "pending: X2 (one lane copy per event in a day layout)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/sieve-rules.ts",
+    "kind": "spread-call",
+    "text": "out.push(`if ${cond} {`, ...block(r).map((l) => ` ${l}`), '}')",
+    "why": "lines of one Sieve rule's action block"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/mime.ts",
+    "kind": "spread-call",
+    "text": "for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000))",
+    "why": "chunked at 0x8000 bytes on this line"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/smime/mime.ts",
+    "kind": "spread-call",
+    "text": "attachments?.push(...p.parts.slice(1).flatMap(leaves))",
+    "why": "pending: X2 (leaf parts of one S/MIME message)"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const e of emails.list) this.emails.set(e.id, { ...this.emails.get(e.id), ...e })",
+    "why": "each email merges into its own entry: one copy per updated email, not a growing accumulator"
+  },
+  {
+    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
+    "kind": "spread-call",
+    "text": "const at = Math.max(...reps.map((r) => this.indexOf(r)))",
+    "why": "pending: M84"
+  },
+  {
+    "file": "packages/kernel/testing/src/fixtures/invoke.ts",
+    "kind": "spread-call",
+    "text": "return Promise.resolve(fn.call(plugin, ...callArgs)).then(normalize)",
+    "why": "the hook arguments of one test call"
+  },
+  {
+    "file": "packages/kernel/testing/src/fixtures/invoke.ts",
+    "kind": "spread-call",
+    "text": "const returned = fn.call(plugin, next, ...callArgs)",
+    "why": "the hook arguments of one test call"
+  },
+  {
+    "file": "packages/protocols/sieve/src/interpreter.ts",
+    "kind": "spread-call",
+    "text": "if (opt) values.push(...extractMimeOption(f, opt))",
+    "why": "values of one MIME option, from one header field"
+  },
+  {
+    "file": "packages/protocols/sieve/src/interpreter.ts",
+    "kind": "spread-call",
+    "text": "values.push(...this.addressValuesIn(await this.partHeaders(part), names, t.part, t.index))",
+    "why": "pending: X2 (addresses in the headers of one part)"
+  },
+  {
+    "file": "packages/protocols/sieve/src/interpreter.ts",
+    "kind": "spread-call",
+    "text": "if (p.contentType.type === 'multipart') out.push(...(await this.prologueEpilogue(p)))",
+    "why": "pending: X2 (prologue and epilogue lines of a multipart tree)"
+  },
+  {
+    "file": "packages/protocols/smtp/src/client-engine.ts",
+    "kind": "spread-call",
+    "text": "this.#waiting.push(...commands)",
+    "why": "commands of one SMTP transaction, bounded by its recipients (client side, our own envelope)"
+  },
+  {
+    "file": "packages/storage/message-index/src/params.ts",
+    "kind": "spread-call",
+    "text": "} else out.push(...Buffer.from(text[i] as string, 'utf8'))",
+    "why": "the UTF-8 bytes of one character, at most 4"
+  },
+  {
+    "file": "packages/storage/postgres/src/queue/store.ts",
+    "kind": "spread-call",
+    "text": "if (waiting.length) this.#armAt(Math.min(...waiting))",
+    "why": "pending: X2 (every waiting queue item's due time)"
+  },
+  {
+    "file": "packages/storage/postgres/src/queue/store.ts",
+    "kind": "spread-call",
+    "text": "...(await this.#tx(async (tx) => {",
+    "why": "pending: X2 (items moved by one batch (BATCH rows per transaction))"
+  },
+  {
+    "file": "packages/storage/postgres/src/queue/store.ts",
+    "kind": "copy-in-loop",
+    "text": "for (const r of cats.rows) categories.set(r.key, { ...categories.get(r.key), [r.category]: r.n })",
+    "why": "adds one BounceCategory key per row: at most that fixed set per entry"
+  },
+  {
+    "file": "packages/storage/postgres/src/store/sql.ts",
+    "kind": "spread-call",
+    "text": "parts.push(String.fromCharCode(...units))",
+    "why": "pending: H16"
+  }
+]

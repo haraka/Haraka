@@ -16,10 +16,6 @@ export function normalize(value: unknown): HookResult {
 }
 
 /**
- * Calls one hook method. A 4.0-style hook (async, arity === asyncArity) returns its verdict; a 3.x hook calls next().
- * A sync throw rejects, as in haraka-test-fixtures: this is a test helper, so the error reaches the test.
- */
-/**
  * `runner` mode (`HARAKA_TEST_KIT=runner`): a 3.x hook runs as a one-plugin chain through the real `HookRunner`, so a
  * throw or rejection follows on_error (`HARAKA_TEST_ON_ERROR`, default `tempfail`) as it would in a server, and a
  * missing verdict is CONT. `direct` (the default) keeps the haraka-test-fixtures 1.7.2 contract.
@@ -60,6 +56,11 @@ function viaRunner(plugin: Record<string, any>, method: string, callArgs: unknow
   })
 }
 
+/**
+ * Calls one hook method. A 4.0-style hook (async, arity === asyncArity) returns its verdict; a 3.x hook calls next().
+ * A throw or a rejected promise from the hook rejects, as in haraka-test-fixtures: this is a test helper, so the error
+ * reaches the test.
+ */
 export function invoke(
   plugin: Record<string, any>,
   method: string,
@@ -83,7 +84,8 @@ export function invoke(
       resolve({ rc, msg })
     }
     try {
-      fn.call(plugin, next, ...callArgs)
+      const returned = fn.call(plugin, next, ...callArgs)
+      if (typeof returned?.then === 'function') returned.then(undefined, reject)
     } catch (err) {
       reject(err)
     }

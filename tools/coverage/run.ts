@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { loadCoverageConfig, moduleDirs, sourceFiles, type CoverageConfig } from './config.ts'
 import { checkFull, checkGroups, formatResults } from './gate.ts'
@@ -7,8 +8,8 @@ import { formatIgnores, scanIgnores } from './ignores.ts'
 import { parseLcov } from './lcov.ts'
 import { runInherit, type Runner, type Writer } from '../lib/process.ts'
 
-const BLOCKING_STDIO = new URL('./blocking-stdio.ts', import.meta.url).pathname
-const TEST_SETUP = new URL('../test-setup.ts', import.meta.url).pathname
+const BLOCKING_STDIO = fileURLToPath(new URL('./blocking-stdio.ts', import.meta.url))
+const TEST_SETUP = fileURLToPath(new URL('../test-setup.ts', import.meta.url))
 
 export function nodeTestArgs(config: CoverageConfig, lcovFile: string, tests = config.tests): string[] {
   return [
@@ -35,10 +36,10 @@ export interface GateReport {
   text: string
 }
 
-/** the checks node:test has no flag for: per-group thresholds, the 100% list and the ignore count */
 /**
- * `requireAll` (a full run): every source file must appear in the report. A report that lost files (an empty V8
- * coverage file from a killed worker, seen 2026-11-28) otherwise passes with fewer groups.
+ * The checks node:test has no flag for: per-group thresholds, the 100% list and the ignore count. `requireAll` (a full
+ * run): every source file must appear in the report. A report that lost files (an empty V8 coverage file from a killed
+ * worker, seen 2026-11-28) otherwise passes with fewer groups.
  */
 export function gate(config: CoverageConfig, lcovText: string, cwd = process.cwd(), requireAll = false): GateReport {
   const files = parseLcov(lcovText, cwd)
@@ -65,12 +66,13 @@ export function gate(config: CoverageConfig, lcovText: string, cwd = process.cwd
   return { ok, text }
 }
 
-const GUARD = new URL('./kill-guard.ts', import.meta.url).pathname
+const GUARD = fileURLToPath(new URL('./kill-guard.ts', import.meta.url))
 
 /** Runs `fn` with every Node descendant loading the kill guard, which writes to `report`. */
 export async function withKillGuard<T>(report: string, fn: () => Promise<T>): Promise<T> {
   const saved = { NODE_OPTIONS: process.env.NODE_OPTIONS, HARAKA_KILL_GUARD: process.env.HARAKA_KILL_GUARD }
-  process.env.NODE_OPTIONS = `${saved.NODE_OPTIONS ?? ''} --import=${GUARD}`.trim()
+  // quoted: NODE_OPTIONS splits on spaces, and a checkout path may hold one
+  process.env.NODE_OPTIONS = `${saved.NODE_OPTIONS ?? ''} --import="${GUARD}"`.trim()
   process.env.HARAKA_KILL_GUARD = report
   try {
     return await fn()

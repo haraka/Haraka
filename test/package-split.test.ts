@@ -226,6 +226,25 @@ describe('the haraka / haraka-suite split', () => {
     assert.deepEqual([...new Set(undeclared)], [])
   })
 
+  /** Dependencies no package source imports, each kept for a reason a scan of the sources cannot see. */
+  const UNIMPORTED = new Set([
+    // v3 ran an install's plain plugins/ with Haraka's own dependencies in reach, so a local v3 plugin may require it
+    // without declaring it
+    'haraka: ipaddr.js',
+  ])
+
+  it('every package imports each of its dependencies; what only tests or a build use is a devDependency', () => {
+    const unused: string[] = []
+    for (const pkg of pkgs.values()) {
+      const imported = new Set(
+        sources(path.join(pkg.dir, 'src')).flatMap((file) => importedPackages(fs.readFileSync(file, 'utf8'))),
+      )
+      for (const dep of Object.keys(pkg.dependencies))
+        if (!imported.has(dep) && !UNIMPORTED.has(`${pkg.name}: ${dep}`)) unused.push(`${pkg.name}: ${dep}`)
+    }
+    assert.deepEqual(unused, [])
+  })
+
   it('reads static, re-exported, type-only and dynamic imports, not package-internal ones', () => {
     const source = [
       "import { a } from '@scope/a'",

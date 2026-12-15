@@ -28,7 +28,8 @@ npx changeset add --minor haraka,@haraka/smtp -m 'feat(smtp): add the LIMITS ext
 - The message is the package's CHANGELOG line: under 50 characters, Conventional Commits, imperative mood.
 - `--patch`, `--minor` and `--major` take comma-separated package names. Choose the type as for 4.x; until
   `pre exit`, each type gives the next alpha.
-- `npx changeset add --empty`: the `src/` change needs no release (a refactor with no change in behaviour).
+- An empty changeset (`npx changeset add --empty`) names no package, so it satisfies the check for none: every `src/`
+  change needs a changeset that names its package.
 - A dependent package needs no changeset of its own; `changeset version` releases it.
 
 CI fails a pull request or push when a published package's `src/` changed since the base commit and no changeset

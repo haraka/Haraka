@@ -11,6 +11,8 @@ import {
   expectCode,
   LineClient,
   type Login,
+  logins,
+  logSince,
   MAILPIT,
   message,
   ports,
@@ -18,14 +20,12 @@ import {
   type Target,
   target,
   trustLocalCert,
-  USERS,
+  unscopedLines,
   verifyProfile,
 } from './lib.ts'
 
-/**
- * End-to-end checks against a running `npm run dev:clients` (add `--local` for a `--local` server): every protocol a
- * real client uses, the Apple profile and the logs. Run: node examples/clients/check.ts [--local]
- */
+// End-to-end checks against a running `npm run dev:clients` (add `--tailnet` for a `--tailnet` server): every protocol a
+// real client uses, the Apple profile and the logs. Run: node examples/clients/check.ts [--tailnet]
 const run = promisify(execFile)
 // biome-ignore lint/suspicious/noExplicitAny: protocol answers, read loosely
 type Json = Record<string, any>
@@ -68,8 +68,9 @@ async function waitFor<T>(what: string, fn: () => Promise<T | undefined>, ms = 2
 }
 
 async function main(): Promise<void> {
-  const { values } = parseArgs({ options: { local: { type: 'boolean' } } })
-  const t = target(values.local === true)
+  const { values } = parseArgs({ options: { tailnet: { type: 'boolean' } } })
+  const t = target(values.tailnet !== true)
+  const users = logins(t)
   // with the standard ports on, this Mac reaches IMAPS only through the redirect (STATUS: pf and own-address traffic)
   const mail = advertisedPorts(t)
   trustLocalCert(t)
@@ -97,7 +98,7 @@ async function main(): Promise<void> {
         after.some((l) => /AUTH .*PLAIN/.test(l)),
         'no AUTH PLAIN after STARTTLS',
       )
-      const plain = Buffer.from(`\0${USERS.alice.user}\0${USERS.alice.pass}`).toString('base64')
+      const plain = Buffer.from(`\0${users.alice.user}\0${users.alice.pass}`).toString('base64')
       expectCode(await c.send(`AUTH PLAIN ${plain}`, /^\d{3} /), '235')
       return after.find((l) => /AUTH/.test(l))?.slice(4)
     } finally {
@@ -106,7 +107,7 @@ async function main(): Promise<void> {
   })
 
   await check('IMAPS: login, LIST (with the shared account), SELECT, IDLE push', async () => {
-    const c = await imapLogin(t, USERS.alice)
+    const c = await imapLogin(t, users.alice)
     try {
       const list = await c.send('b LIST "" "*"', tagged('b'))
       const names = list.filter((l) => l.startsWith('* LIST')).map((l) => l.replace(/^\* LIST \([^)]*\) "[^"]*" /, ''))
@@ -119,11 +120,11 @@ async function main(): Promise<void> {
       await c.send('d IDLE', /^\+ /)
       const subject = `IDLE check ${stamp}`
       await sendMail(t, {
-        from: USERS.bob.user,
-        to: [USERS.alice.user],
-        login: USERS.bob,
+        from: users.bob.user,
+        to: [users.alice.user],
+        login: users.bob,
         port: mail.submissions,
-        raw: message({ from: USERS.bob.user, to: USERS.alice.user, subject, body: 'push me' }),
+        raw: message({ from: users.bob.user, to: users.alice.user, subject, body: 'push me' }),
       })
       const pushed = await c.read(/^\* \d+ EXISTS/, 15_000)
       c.write('DONE\r\n')
@@ -143,10 +144,10 @@ async function main(): Promise<void> {
   await check('outbound mail to another domain reaches Mailpit', async () => {
     const subject = `Mailpit check ${stamp}`
     await sendMail(t, {
-      from: USERS.alice.user,
+      from: users.alice.user,
       to: ['someone@example.com'],
-      login: USERS.alice,
-      raw: message({ from: USERS.alice.user, to: 'someone@example.com', subject, body: 'to the outside' }),
+      login: users.alice,
+      raw: message({ from: users.alice.user, to: 'someone@example.com', subject, body: 'to the outside' }),
     })
     const found = await waitFor('message in Mailpit', async () => {
       const res = await fetch(
@@ -159,14 +160,14 @@ async function main(): Promise<void> {
   })
 
   await check('JMAP: session URLs and Email/query', async () => {
-    const res = await fetch(`${t.base}/.well-known/jmap`, { headers: { authorization: basic(USERS.alice) } })
+    const res = await fetch(`${t.base}/.well-known/jmap`, { headers: { authorization: basic(users.alice) } })
     assert(res.ok, `session ${res.status}`)
     const session = (await res.json()) as Json
     assert(String(session.apiUrl).startsWith(`https://${t.host}:${ports.https}/`), `apiUrl ${session.apiUrl}`)
     const account = session.primaryAccounts['urn:ietf:params:jmap:mail']
     const api = await fetch(`${t.base}${new URL(session.apiUrl).pathname}`, {
       method: 'POST',
-      headers: { authorization: basic(USERS.alice), 'content-type': 'application/json' },
+      headers: { authorization: basic(users.alice), 'content-type': 'application/json' },
       body: JSON.stringify({
         using: ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail'],
         methodCalls: [['Email/query', { accountId: account, limit: 5 }, 'q']],
@@ -185,7 +186,7 @@ async function main(): Promise<void> {
         authMethod: 'Basic',
         defaultAccountType: type,
       })
-    const alice = await dav(USERS.alice, 'caldav')
+    const alice = await dav(users.alice, 'caldav')
     const calendars = await alice.fetchCalendars()
     const calendar = calendars.find((c) => !/\/(inbox|outbox)\/$/.test(c.url))
     assert(calendar, 'alice has no calendar')
@@ -204,16 +205,16 @@ async function main(): Promise<void> {
         `DTSTART:${now}Z`,
         'DURATION:PT1H',
         'SUMMARY:Invitation check',
-        `ORGANIZER:mailto:${USERS.alice.user}`,
-        `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${USERS.alice.user}`,
-        `ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${USERS.bob.user}`,
+        `ORGANIZER:mailto:${users.alice.user}`,
+        `ATTENDEE;PARTSTAT=ACCEPTED:mailto:${users.alice.user}`,
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${users.bob.user}`,
         'END:VEVENT',
         'END:VCALENDAR',
         '',
       ].join('\r\n'),
     })
     assert(put.ok, `PUT ${put.status}`)
-    const bob = await dav(USERS.bob, 'caldav')
+    const bob = await dav(users.bob, 'caldav')
     const got = await waitFor('the invitation in bob’s calendars', async () => {
       for (const c of await bob.fetchCalendars()) {
         const objects = await bob.fetchCalendarObjects({ calendar: c })
@@ -222,13 +223,13 @@ async function main(): Promise<void> {
       }
       return undefined
     })
-    const contacts = await dav(USERS.alice, 'carddav')
+    const contacts = await dav(users.alice, 'carddav')
     const books = await contacts.fetchAddressBooks()
     return `${calendars.length} alice calendars, invitation in ${new URL(got).pathname}, ${books.length} address books`
   })
 
   await check('Apple profile: signed, a plist with mail, CalDAV and CardDAV for the host', async () => {
-    const res = await fetch(`${t.base}/mobileconfig?email=${encodeURIComponent(USERS.alice.user)}`)
+    const res = await fetch(`${t.base}/mobileconfig?email=${encodeURIComponent(users.alice.user)}`)
     assert(res.ok, `status ${res.status}`)
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'c-clients-profile-')), 'alice.mobileconfig')
     let text: string
@@ -259,7 +260,7 @@ async function main(): Promise<void> {
 
   await check('Thunderbird autoconfig names the host and ports', async () => {
     const res = await fetch(
-      `${t.base}/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=${encodeURIComponent(USERS.bob.user)}`,
+      `${t.base}/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=${encodeURIComponent(users.bob.user)}`,
     )
     const xml = await res.text()
     const advertised = advertisedPorts(t)
@@ -284,7 +285,7 @@ async function main(): Promise<void> {
       await c.send('STARTTLS', /^(OK|NO)/)
       await c.starttls()
       await c.read(/^OK/)
-      const plain = Buffer.from(`\0${USERS.alice.user}\0${USERS.alice.pass}`).toString('base64')
+      const plain = Buffer.from(`\0${users.alice.user}\0${users.alice.pass}`).toString('base64')
       const auth = await c.send(`AUTHENTICATE "PLAIN" "${plain}"`, /^(OK|NO|BYE)/)
       assert(/^OK/.test(auth.at(-1) as string), auth.join(' | '))
       const scripts = await c.send('LISTSCRIPTS', /^(OK|NO)/)
@@ -300,8 +301,8 @@ async function main(): Promise<void> {
     const c = await LineClient.open(t, mail.pop3s, true)
     try {
       await c.read(/^\+OK/)
-      await c.send(`USER ${USERS.bob.user}`, /^[+-]/)
-      const pass = await c.send(`PASS ${USERS.bob.pass}`, /^[+-]/)
+      await c.send(`USER ${users.bob.user}`, /^[+-]/)
+      const pass = await c.send(`PASS ${users.bob.pass}`, /^[+-]/)
       assert(/^\+OK/.test(pass[0] as string), pass.join(' | '))
       const stat = await c.send('STAT', /^[+-]/)
       await c.send('QUIT', /^[+-]/)
@@ -311,17 +312,18 @@ async function main(): Promise<void> {
     }
   })
 
-  await check('every log line of these sessions carries its connection id', async () => {
+  await check('every log line of these sessions carries its connection id or a scope marker', async () => {
     await new Promise((resolve) => setTimeout(resolve, 500))
-    const text = fs.readFileSync(t.logFile, 'utf8').slice(logStart)
-    const lines = text.split('\n').filter((l) => /^\S+ \[[A-Z]+\] \[/.test(l))
-    const ids = (l: string) => /^\S+ \[[A-Z]+\] \[([^\]]+)\]/.exec(l)?.[1] ?? '-'
-    const withoutId = lines.filter((l) => !/^[0-9A-F]{8}-/.test(ids(l)))
+    const lines = logSince(t.logFile, logStart)
+      .split('\n')
+      .filter((l) => /^\S+ \[[A-Z]+\] \[/.test(l))
+    const unscoped = unscopedLines(lines.join('\n'))
+    assert(unscoped.length === 0, `${unscoped.length} lines without an id, e.g. ${unscoped.slice(0, 3).join(' / ')}`)
     const imapCommands = lines.filter((l) => /\[imap\] (LOGIN|LIST|SELECT|SEARCH) tag=/.test(l))
     assert(imapCommands.length >= 3, 'no per-command IMAP lines')
     const http = lines.filter((l) => /\[http\] (GET|PUT|PROPFIND|REPORT|POST) /.test(l))
     assert(http.length > 0, 'no HTTP access lines (http.ini access_log)')
-    return `${lines.length} lines, ${imapCommands.length} IMAP command lines, ${http.length} HTTP; ${withoutId.length} without a connection id${withoutId.length ? `, e.g. ${withoutId.slice(0, 3).join(' / ')}` : ''}`
+    return `${lines.length} lines, ${imapCommands.length} IMAP command lines, ${http.length} HTTP`
   })
 
   const failed = results.filter((r) => !r.ok)

@@ -15,6 +15,7 @@ import {
   transactionContext,
   type TransactionContext,
   type Verdict,
+  type Address,
 } from 'haraka/core'
 import { createTestKernel } from '@haraka/testing'
 import { assertLogIds, LogCapture, writerSource } from '../../../../tools/log-ids/index.ts'
@@ -137,5 +138,54 @@ describe('native test kit', () => {
     assert.match(kit.lines.find((l) => l.includes('msg:hi')) as string, new RegExp(`"conn_id":"${session.id}"`))
     results.add({ name: 'r' } as never, { err: new Error('bad') })
     assert.match(kit.lines.find((l) => l.includes('r: bad')) as string, /"level":"error"/)
+  })
+
+  it('transactions edit headers and the envelope as in production, and log each change', () => {
+    const kit = createTestKernel<Hooks>({
+      hooks: { helo: { kind: 'decide', context: sessionContext } } as never,
+      plugins: [],
+    })
+    const txn = kit.transaction(kit.session())
+    const address = (a: string): Address => ({
+      address: a,
+      user: a.split('@')[0] as string,
+      host: a.split('@')[1] as string,
+      original: `<${a}>`,
+      isNull: () => false,
+      format: () => `<${a}>`,
+    })
+    txn.headers.add('X-Test', 'one')
+    txn.headers.prepend('X-Top', 'zero')
+    assert.equal(txn.headers.first('X-Test'), 'one')
+    assert.equal(txn.headers.remove('X-Top'), 1)
+    txn.envelope.setMailFrom(address('a@b.test'))
+    txn.envelope.addRecipient(address('c@d.test'))
+    txn.envelope.addRecipient(address('e@f.test'))
+    txn.envelope.replaceRecipient(0, address('g@h.test'))
+    txn.envelope.removeRecipient(1)
+    assert.equal(txn.mailFrom?.address, 'a@b.test')
+    assert.deepEqual(
+      txn.rcpts.map((r) => [r.address.address, r.status, r.original?.address]),
+      [['g@h.test', 'accepted', 'c@d.test']],
+    )
+    assert.throws(() => txn.envelope.removeRecipient(5), RangeError)
+    assert.throws(() => txn.envelope.replaceRecipient(5, address('x@y.test')), RangeError)
+    assert.deepEqual(
+      txn.changes.entries.map((e) => [e.op, e.path]),
+      [
+        ['add', '/message/headers/0'],
+        ['add', '/message/headers/0'],
+        ['remove', '/message/headers/0'],
+        ['replace', '/envelope/from'],
+        ['add', '/envelope/to/0'],
+        ['add', '/envelope/to/1'],
+        ['replace', '/envelope/to/0'],
+        ['remove', '/envelope/to/1'],
+      ],
+    )
+    assert.deepEqual(
+      txn.changes.since(6).map((e) => e.seq),
+      [7, 8],
+    )
   })
 })
