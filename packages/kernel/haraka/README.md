@@ -1514,8 +1514,9 @@ The downstream clients (smtp_forward, smtp_proxy, auth_proxy, auth_bridge) send 
 TLS is off for that host (`tls=none`, `enable_tls=false`, `no_tls_hosts`). A peer that refuses STARTTLS gets the mail in
 cleartext without AUTH, unless TLS is required.
 
-smtp_forward and smtp_proxy read v3's `tls=none|opportunistic|required|verified` (default `none`) in `[main]` and in
-each smtp_forward route section. `tls` wins over the deprecated `enable_tls` (`true` is `opportunistic`, `false` is
+smtp_forward and smtp_proxy read v3's `tls=none|opportunistic|required|verified` (default `opportunistic`) in `[main]`
+and in each smtp_forward route section. `auth_user` is sent only over TLS unless `tls=none` is set: without STARTTLS
+it defers with 451 4.7.4. `tls` wins over the deprecated `enable_tls` (`true` is `opportunistic`, `false` is
 `none`). A route section without either takes `[main]`'s mode. An unknown `tls` value refuses the config. `required`
 and `verified` defer with 451 4.7.4 when the backend does not offer STARTTLS or refuses it; `verified`, or
 `[tls] rejectUnauthorized=true`, defers with 451 4.7.5 on an unverified certificate. `[tls] force_tls_hosts` raises a

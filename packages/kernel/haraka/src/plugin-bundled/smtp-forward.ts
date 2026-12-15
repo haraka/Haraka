@@ -104,7 +104,8 @@ export const forwardSchema: StandardSchemaV1<unknown, ForwardConfig> = {
         value: {
           main: {
             ...main,
-            tls: main.tls ?? 'none',
+            // credentials and mail never go in cleartext to a peer that offers STARTTLS unless `tls=none` asks for it
+            tls: main.tls ?? 'opportunistic',
             check_sender: bool(m.check_sender, false),
             check_recipient: bool(m.check_recipient, false),
             one_message_per_rcpt: bool(m.one_message_per_rcpt, false),
