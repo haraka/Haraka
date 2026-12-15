@@ -37,4 +37,23 @@ describe('Lru', () => {
     lru.clear()
     assert.equal(lru.size, 0)
   })
+
+  it('hands an entry the bound pushes out to `evicted`, and lists the entries least recently used first', () => {
+    const gone: [string, number][] = []
+    const lru = new Lru<string, number>(2, (value, key) => void gone.push([key, value]))
+    lru.set('a', 1)
+    lru.set('b', 2)
+    lru.get('a')
+    lru.set('c', 3)
+    assert.deepEqual(gone, [['b', 2]])
+    assert.deepEqual([...lru.values()], [1, 3])
+    lru.delete('a')
+    lru.set('c', 4)
+    lru.clear()
+    assert.deepEqual(gone, [['b', 2]])
+  })
+
+  it('is exported to the suite as haraka/core/lru', async () => {
+    assert.equal((await import('haraka/core/lru')).Lru, Lru)
+  })
 })

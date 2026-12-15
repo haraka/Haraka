@@ -5,10 +5,16 @@
  */
 export class Lru<K, V> {
   readonly #max: number
+  readonly #evicted: ((value: NonNullable<V>, key: K) => void) | undefined
   readonly #entries = new Map<K, NonNullable<V>>()
 
-  constructor(max: number) {
+  /**
+   * `evicted` gets each entry the bound pushes out, to release what it holds (an open file); an entry the caller
+   * replaces, deletes or clears is the caller's to release.
+   */
+  constructor(max: number, evicted?: (value: NonNullable<V>, key: K) => void) {
     this.#max = max
+    this.#evicted = evicted
   }
 
   get size(): number {
@@ -28,7 +34,10 @@ export class Lru<K, V> {
     this.#entries.delete(key)
     if (value === null || value === undefined) return
     this.#entries.set(key, value)
-    if (this.#entries.size > this.#max) this.#entries.delete(this.#entries.keys().next().value as K)
+    if (this.#entries.size <= this.#max) return
+    const [oldest, dropped] = this.#entries.entries().next().value as [K, NonNullable<V>]
+    this.#entries.delete(oldest)
+    this.#evicted?.(dropped, oldest)
   }
 
   delete(key: K): boolean {
@@ -37,5 +46,10 @@ export class Lru<K, V> {
 
   clear(): void {
     this.#entries.clear()
+  }
+
+  /** Least recently used first. */
+  values(): MapIterator<NonNullable<V>> {
+    return this.#entries.values()
   }
 }
