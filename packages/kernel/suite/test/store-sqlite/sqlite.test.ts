@@ -46,6 +46,21 @@ async function withoutChildCoverage(fn: () => Promise<void>): Promise<void> {
 }
 
 describe('store-sqlite driver', () => {
+  it('stores an account whose name is too long for a hex file name under its hash', async () => {
+    const dir = tmp()
+    const d = createSqliteDriver({ dir })
+    const long = `${'a'.repeat(64)}@${'b'.repeat(120)}.example.com` as AccountId
+    await d.createAccount(long, INIT)
+    await d.createAccount(ALICE, INIT)
+    await (await d.open(long)).setSubscribed('INBOX', false)
+    assert.deepEqual(await (await d.open(long)).subscriptions(), [])
+    assert.deepEqual((await collect(d.accounts())).flat().sort(), [long, ALICE].sort())
+    await d.deleteAccount(long)
+    assert.deepEqual((await collect(d.accounts())).flat(), [ALICE])
+    await d.close()
+    fs.rmSync(dir, { recursive: true })
+  })
+
   it('keeps at most maxOpenAccounts files open and reopens an idle one on its next call', async () => {
     const dir = tmp()
     const d = createSqliteDriver({ dir, maxOpenAccounts: 2, fullfsync: true })

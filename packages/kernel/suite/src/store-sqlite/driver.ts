@@ -86,9 +86,28 @@ export function accountHash(account: AccountId): string {
   return createHash('sha256').update(account).digest('hex')
 }
 
-/** `<dir>/<2 hex of sha256>/<hex of the name>.sqlite`: reversible and safe on case-insensitive file systems. */
+/** Longest name whose hex, with `.sqlite.tmp`, still fits NAME_MAX (255 bytes). */
+const HEX_NAME_BYTES = 120
+const LONG = '.long.sqlite'
+
+/**
+ * `<dir>/<2 hex of sha256>/<hex of the name>.sqlite`: reversible and safe on case-insensitive file systems. A longer
+ * name (an address may run to 254 octets) is `<sha256>.long.sqlite`, and `accounts` reads it back from the file.
+ */
 export function accountFile(dir: string, account: AccountId): string {
-  return path.join(dir, accountHash(account).slice(0, 2), `${Buffer.from(account).toString('hex')}.sqlite`)
+  const hash = accountHash(account)
+  const name = Buffer.from(account)
+  const base = name.length <= HEX_NAME_BYTES ? `${name.toString('hex')}.sqlite` : `${hash}${LONG}`
+  return path.join(dir, hash.slice(0, 2), base)
+}
+
+function storedName(file: string): AccountId {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    return (db.prepare('SELECT name FROM account WHERE id = 1').get() as { name: AccountId }).name
+  } finally {
+    db.close()
+  }
 }
 
 /** An account's engine and tables live as long as the driver; only the connection closes and opens again. */
@@ -274,10 +293,13 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     for (const shard of (await fs.promises.readdir(opts.dir)).sort()) {
       if (!/^[0-9a-f]{2}$/.test(shard)) continue
       for (const name of (await fs.promises.readdir(path.join(opts.dir, shard))).sort()) {
+        const file = path.join(opts.dir, shard, name)
         const m = /^([0-9a-f]*)\.sqlite$/.exec(name)
-        if (!m) continue
-        const account = Buffer.from(m[1] as string, 'hex').toString() as AccountId
-        if (owns(account)) yield { account, file: path.join(opts.dir, shard, name) }
+        let account: AccountId
+        if (m) account = Buffer.from(m[1] as string, 'hex').toString() as AccountId
+        else if (name.endsWith(LONG)) account = storedName(file)
+        else continue
+        if (owns(account)) yield { account, file }
       }
     }
   }
