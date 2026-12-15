@@ -421,4 +421,38 @@ describe('Blob/upload, Blob/get, Blob/lookup (RFC 9404)', () => {
     const none = only(await h.call([['Blob/lookup', { accountId: A }, 'l']]))
     assert.deepEqual([none.list, none.notFound], [[], []])
   })
+
+  it('finds every email of one blob, and none once they are gone', async () => {
+    const blobId = only(
+      await h.call([
+        [
+          'Blob/upload',
+          { accountId: A, create: { m: { data: [{ 'data:asText': message({ subject: 'twice' }) }] } } },
+          'u',
+        ],
+      ]),
+    ).created.m.id
+    const inbox = only(await h.call([['Mailbox/query', { accountId: A, filter: { role: 'inbox' } }, 'm']])).ids[0]
+    const imported = only(
+      await h.call([
+        [
+          'Email/import',
+          {
+            accountId: A,
+            emails: Object.fromEntries(['a', 'b'].map((k) => [k, { blobId, mailboxIds: { [inbox]: true } }])),
+          },
+          'i',
+        ],
+      ]),
+    ).created
+    const lookup = async () =>
+      only(await h.call([['Blob/lookup', { accountId: A, typeNames: ['Email'], ids: [blobId] }, 'l']]))
+    const ids = [imported.a.id, imported.b.id]
+    assert.deepEqual((await lookup()).list[0].matchedIds.Email.toSorted(), ids.toSorted())
+    await h.call([['Email/set', { accountId: A, destroy: [ids[0]] }, 'd']])
+    assert.deepEqual((await lookup()).list[0].matchedIds.Email, [ids[1]])
+    await h.call([['Email/set', { accountId: A, destroy: [ids[1]] }, 'd']])
+    // still an upload of this account, so found, but no email holds it
+    assert.deepEqual((await lookup()).list, [{ id: blobId, matchedIds: { Email: [] } }])
+  })
 })

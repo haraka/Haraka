@@ -152,7 +152,7 @@ function checkObjectLimits(name: string, args: Args, limits: CoreLimits): void {
   const verb = name.slice(name.indexOf('/') + 1)
   const keys = (v: unknown) => (isObject(v) ? Object.keys(v).length : 0)
   const list = (v: unknown) => (Array.isArray(v) ? v.length : 0)
-  const get = verb === 'get' ? list(args.ids) : verb === 'parse' ? list(args.blobIds) : 0
+  const get = verb === 'get' || verb === 'lookup' ? list(args.ids) : verb === 'parse' ? list(args.blobIds) : 0
   const set =
     verb === 'set'
       ? keys(args.create) + keys(args.update) + list(args.destroy)
