@@ -51,6 +51,7 @@ import {
   utcOf,
   wallOf,
   weekday,
+  ZONE_FORMATS,
   zoneList,
 } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
@@ -72,6 +73,32 @@ test('wall-clock times of a zone and back, through DST', () => {
   assert.ok(localZone().length > 0)
   assert.deepEqual(zoneList('Etc/UTC').slice(0, 1), ['Etc/UTC'])
   assert.ok(zoneList().includes(NY))
+})
+
+test('keeps a formatter for the ZONE_FORMATS zones used last, and none for a zone Intl does not know', (t) => {
+  const made: string[] = []
+  const Real = Intl.DateTimeFormat
+  // biome-ignore lint/complexity/useArrowFunction: the code under test calls it with `new`, which an arrow refuses
+  t.mock.method(Intl, 'DateTimeFormat', function (locale?: string, options?: Intl.DateTimeFormatOptions) {
+    made.push(String(options?.timeZone))
+    return new Real(locale, options)
+  })
+  const at = Date.parse('2026-07-01T12:00:00Z')
+  wallOf(at, 'Asia/Tokyo')
+  wallOf(at, 'Asia/Tokyo')
+  assert.deepEqual(made, ['Asia/Tokyo'])
+  // invitations bring any TZID: past the bound the least recently used zone is built again
+  const zones = Intl.supportedValuesOf('timeZone')
+    .filter((z) => z !== 'Asia/Tokyo')
+    .slice(0, ZONE_FORMATS)
+  for (const z of zones) wallOf(at, z)
+  made.length = 0
+  wallOf(at, 'Asia/Tokyo')
+  assert.deepEqual(made, ['Asia/Tokyo'])
+  made.length = 0
+  wallOf(at, 'Customized Time Zone')
+  wallOf(at, 'Customized Time Zone')
+  assert.deepEqual(made, ['Customized Time Zone', 'Customized Time Zone'])
 })
 
 test('a zone Intl does not know (an Outlook TZID) reads as UTC, as the server reads it', () => {

@@ -1,3 +1,5 @@
+import { Lru } from 'haraka/core/lru'
+
 /**
  * Wall-clock and duration arithmetic for the calendar views. Occurrence times come from the server (`utcStart`,
  * `utcEnd`, `expandRecurrences`); this module only turns instants into wall-clock times of a zone and back, through
@@ -29,25 +31,30 @@ export const startOfDay = (ms: number): number => Math.floor(ms / DAY_MS) * DAY_
 /** 0 = Sunday … 6 = Saturday. */
 export const weekday = (ms: number): number => new Date(ms).getUTCDay()
 
-const formatters = new Map<string, Intl.DateTimeFormat>()
+/** Zones whose formatter is kept: an invitation may name any TZID, so the zones viewed are not a fixed set. */
+export const ZONE_FORMATS = 64
+
+const PARTS = {
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+} as const
+
+const utcParts = new Intl.DateTimeFormat('en-US', { ...PARTS, timeZone: 'Etc/UTC' })
+const formatters = new Lru<string, Intl.DateTimeFormat>(ZONE_FORMATS)
 
 function partsFormatter(zone: string): Intl.DateTimeFormat {
   let f = formatters.get(zone)
   if (f === undefined) {
-    const options = {
-      hourCycle: 'h23',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    } as const
     try {
-      f = new Intl.DateTimeFormat('en-US', { ...options, timeZone: zone })
+      f = new Intl.DateTimeFormat('en-US', { ...PARTS, timeZone: zone })
     } catch {
       // an invitation's TZID need not be an IANA name (Outlook's "Customized Time Zone"); the server reads those as UTC
-      f = new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'Etc/UTC' })
+      return utcParts
     }
     formatters.set(zone, f)
   }
