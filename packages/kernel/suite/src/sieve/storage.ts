@@ -8,6 +8,15 @@ export const SIEVE_METADATA_ROOT = '/private/vendor/haraka/sieve'
 /** Marks a `ScriptStore` backed by account metadata (`setMetadata`), so `createSieveRunner` can cache via beacons. */
 export const METADATA_SCRIPT_STORE = Symbol('haraka.sieve.metadataScriptStore')
 
+export interface MetadataScriptStore extends ScriptStore {
+  readonly [METADATA_SCRIPT_STORE]: true
+  /** The active script and the `state` it was read at, in one read. */
+  activeAndState(
+    account: AccountId,
+    signal?: Cancellable,
+  ): Promise<{ readonly active: StoredScript | null; readonly state: string }>
+}
+
 export interface StoredScript {
   /** Server-set, immutable; the JMAP SieveScript id. */
   readonly id: string
@@ -91,12 +100,13 @@ interface Record_ {
 
 const enc = new TextEncoder()
 const dec = new TextDecoder()
+const STATE = `${SIEVE_METADATA_ROOT}/state`
 
 /**
  * Scripts as account metadata: one entry per script (`…/script/<id>`, JSON) and `…/active` holding the active id.
  * Writes for one account are serialised in this process.
  */
-export function metadataScriptStore(store: StoreService, limits: Partial<ScriptLimits> = {}): ScriptStore {
+export function metadataScriptStore(store: StoreService, limits: Partial<ScriptLimits> = {}): MetadataScriptStore {
   const lim = { ...DEFAULT_SCRIPT_LIMITS, ...limits }
   const queues = new Map<AccountId, Promise<unknown>>()
 
@@ -157,7 +167,7 @@ export function metadataScriptStore(store: StoreService, limits: Partial<ScriptL
     name: `${SIEVE_METADATA_ROOT}/script/${r.id}`,
     value: enc.encode(JSON.stringify({ id: r.id, name: r.name, source: r.source })),
   })
-  const stateEntry = (state: number) => ({ name: `${SIEVE_METADATA_ROOT}/state`, value: enc.encode(String(state + 1)) })
+  const stateEntry = (state: number) => ({ name: STATE, value: enc.encode(String(state + 1)) })
 
   function checkSize(source: string) {
     if (Buffer.byteLength(source) > lim.maxScriptBytes)
@@ -167,14 +177,23 @@ export function metadataScriptStore(store: StoreService, limits: Partial<ScriptL
   const read = <T>(account: AccountId, signal: Cancellable | undefined, fn: (l: StoredScript[]) => T) =>
     withAccount(account, signal, async (s) => fn((await load(s, signal)).list))
 
-  const scriptStore: ScriptStore & { readonly [METADATA_SCRIPT_STORE]: true } = {
+  const scriptStore: MetadataScriptStore = {
     [METADATA_SCRIPT_STORE]: true,
     limits: lim,
     list: (account, signal) => read(account, signal, (l) => l),
     get: (account, name, signal) => read(account, signal, (l) => l.find((x) => x.name === name) ?? null),
     getById: (account, id, signal) => read(account, signal, (l) => l.find((x) => x.id === id) ?? null),
     active: (account, signal) => read(account, signal, (l) => l.find((x) => x.active) ?? null),
-    state: (account, signal) => withAccount(account, signal, async (s) => String((await load(s, signal)).state)),
+    state: (account, signal) =>
+      withAccount(account, signal, async (s) => {
+        const [e] = await s.getMetadata(null, [STATE], { depth: 0 }, signal)
+        return String(e?.value ? Number(dec.decode(e.value)) : 0)
+      }),
+    activeAndState: (account, signal) =>
+      withAccount(account, signal, async (s) => {
+        const { list, state } = await load(s, signal)
+        return { active: list.find((x) => x.active) ?? null, state: String(state) }
+      }),
 
     async checkSpace(account, name, bytes, signal) {
       if (bytes > lim.maxScriptBytes)

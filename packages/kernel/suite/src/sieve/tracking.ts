@@ -20,7 +20,8 @@ export interface TrackingOptions {
   readonly now?: () => number
 }
 
-const ENTRY = `${SIEVE_METADATA_ROOT}/tracking`
+/** Beside the scripts, never under them: loading the scripts reads their whole subtree. */
+const ENTRY = `${SIEVE_METADATA_ROOT}-tracking`
 
 /**
  * One metadata entry per account holding `id → expiry`; expired ids are dropped on each write. Writes for one account

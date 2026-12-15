@@ -17,7 +17,7 @@ import { REDIRECT_HEADER } from './forward.ts'
 import { fieldValue, SieveMessage } from '@haraka/sieve'
 import { readSieveMetadata } from './metadata.ts'
 import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
-import { METADATA_SCRIPT_STORE, type ScriptStore } from './storage.ts'
+import { METADATA_SCRIPT_STORE, type MetadataScriptStore, type ScriptStore } from './storage.ts'
 import { createNotifyLimiter, type NotifyLimiter } from './notify-limit.ts'
 import { metadataTrackingStore, type TrackingStore } from './tracking.ts'
 import {
@@ -132,7 +132,7 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
   const spamOf = opts.spam ?? defaultSpam
   const virusOf = opts.virus ?? defaultVirus
   const cache = new Map<string, CompileResult>()
-  const cacheScripts = METADATA_SCRIPT_STORE in opts.scripts
+  const metaScripts = METADATA_SCRIPT_STORE in opts.scripts ? (opts.scripts as MetadataScriptStore) : null
   const MAX_META_CACHE = 10_000
   interface AccountMetaCache {
     readonly store: AccountStore
@@ -140,6 +140,10 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
     gen: number
     activeLoaded: boolean
     active: { readonly id: string; readonly source: string } | null
+    /** The scripts' `state` when `active` was read. */
+    state: string
+    /** A metadata write came since: `active` holds while `state` does. */
+    stale: boolean
     vacationLoaded: boolean
     vacation: Record<string, unknown> | null
   }
@@ -180,14 +184,15 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
       gen: 0,
       activeLoaded: false,
       active: null,
+      state: '',
+      stale: false,
       vacationLoaded: false,
       vacation: null,
     }
     entry.unsub = s.watch({ type: 'account' }, (beacon) => {
       if (isResyncBeacon(beacon) || beacon.types.includes('metadata')) {
         entry.gen++
-        entry.activeLoaded = false
-        entry.active = null
+        entry.stale = true
         entry.vacationLoaded = false
         entry.vacation = null
       }
@@ -260,20 +265,30 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
     account: AccountId,
     signal?: Cancellable,
   ): Promise<{ readonly id: string; readonly source: string } | null> {
-    if (!cacheScripts) {
+    if (!metaScripts) {
       const active = await opts.scripts.active(account, signal)
       return active ? { id: active.id, source: active.source } : null
     }
     const entry = await metaEntry(account, signal)
-    if (entry?.activeLoaded) return entry.active
+    if (entry?.activeLoaded) {
+      if (!entry.stale) return entry.active
+      // most metadata writes are tracking and vacation state: the scripts' state tells whether they changed
+      const gen = entry.gen
+      if ((await metaScripts.state(account, signal)) === entry.state) {
+        entry.stale = entry.gen !== gen
+        return entry.active
+      }
+    }
     const gen = entry?.gen ?? 0
-    const active = await opts.scripts.active(account, signal)
+    const { active, state } = await metaScripts.activeAndState(account, signal)
     const found = active ? { id: active.id, source: active.source } : null
-    // `scripts.active` ensures the account exists; populate cache if not yet cached.
+    // `activeAndState` ensures the account exists; populate cache if not yet cached.
     const live = entry ?? (await metaEntry(account, signal))
     if (live && (!entry || live.gen === gen)) {
       live.active = found
+      live.state = state
       live.activeLoaded = true
+      live.stale = false
     }
     return found
   }
