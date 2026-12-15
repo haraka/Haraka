@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { createEncoder, defaultEncoderOptions, imapDateTime } from '../../src/imap/encoder/index.ts'
-import type { EncoderOptions, Response } from '../../src/imap/responses.ts'
+import type { EncoderOptions, Response, ThreadResponseNode } from '../../src/imap/responses.ts'
 
 const encoder = createEncoder()
 const text = (r: Response, opts: Partial<EncoderOptions> = {}) =>
@@ -59,6 +59,15 @@ describe('encoder', () => {
     )
     assert.equal(Buffer.from(url[0] as Uint8Array).toString(), '* URLFETCH "u" {3}\r\n')
     assert.equal(url[1], stream)
+  })
+
+  test('THREAD of a 10,000-deep reply chain, without recursion', () => {
+    let node: ThreadResponseNode = { uid: 10_000, children: [] }
+    for (let uid = 9_999; uid >= 1; uid--) node = { uid, children: [node] }
+    const nested: ThreadResponseNode = { uid: null, children: [{ uid: 1, children: [] }, node] }
+    const out = text({ type: 'THREAD', threads: [nested] })
+    assert.ok(out.startsWith('* THREAD ((1)(1 2 3 '))
+    assert.ok(out.endsWith(' 9999 10000))\r\n'))
   })
 
   test('response codes with optional parts', () => {
