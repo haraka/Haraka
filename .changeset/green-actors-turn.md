@@ -2,4 +2,4 @@
 haraka-suite: patch
 ---
 
-perf(jmap): read attachment flags a page at a time
+perf(jmap): page attachment flag reads
