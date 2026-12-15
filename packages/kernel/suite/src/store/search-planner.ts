@@ -1,8 +1,8 @@
 import type { AccountId, Cancellable, MailboxId, Uid } from 'haraka/core'
 import type { MessageRow } from './core/tables.ts'
 import type { AccountDriver } from './driver.ts'
-import type { MessageMeta, MetaField, SearchQuery, UidSet } from './model.ts'
-import { matchesQuery, needsIndex, queryKeys } from './query.ts'
+import type { SearchQuery, UidSet } from './model.ts'
+import { matchesQuery, queryKeys, rowFields, toRow } from './query.ts'
 import type { SearchIndex, TextTerm } from './search.ts'
 import { exactTerm } from './search-text.ts'
 import { uidSet } from './uidset.ts'
@@ -21,12 +21,6 @@ interface TextPlan {
   /** Exact nodes and their hits: verify replaces them by a UID set and need not read the stored text. */
   readonly exact: ReadonlyMap<SearchQuery, Hits>
 }
-
-const ROW_FIELDS = ['flags', 'modseq', 'internalDate', 'saveDate', 'size', 'blob', 'ids'] as const satisfies MetaField[]
-const ROW_FIELDS_TEXT = [...ROW_FIELDS, 'index'] as const satisfies MetaField[]
-
-/** Meta with every ROW_FIELDS field is a row for the query evaluator. */
-const toRow = (m: MessageMeta): MessageRow => m as unknown as MessageRow
 
 function termOf(q: SearchQuery): TextTerm | null {
   if ('op' in q) return null
@@ -122,8 +116,7 @@ async function matching(
     return uids.filter((uid) => existing.has(uid) && matchesQuery(q, { uid } as MessageRow, now))
   }
   const out: Uid[] = []
-  const fields = needsIndex(q) ? ROW_FIELDS_TEXT : ROW_FIELDS
-  for await (const page of d.meta(mailbox, uidSet(uids), fields, signal))
+  for await (const page of d.meta(mailbox, uidSet(uids), rowFields(q), signal))
     for (const m of page) if (matchesQuery(q, toRow(m), now)) out.push(m.uid)
   return out
 }

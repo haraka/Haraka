@@ -19,7 +19,7 @@ import { hasFlag } from './flags.ts'
 import type { HeldMessage, LegalHold } from './hold.ts'
 import type { Flag, MailboxInfo, MessageMeta, QuotaRoot, SearchQuery, SpecialUse, UidSet } from './model.ts'
 import type { Notifier } from './notifier.ts'
-import { matchesQuery, queryKeys, sortRows } from './query.ts'
+import { matchesQuery, queryKeys, rowFields, sortRows, toRow } from './query.ts'
 import type { SearchIndex } from './search.ts'
 import { createSearchIndexer } from './search-indexer.ts'
 import { searchWithIndex } from './search-planner.ts'
@@ -82,12 +82,10 @@ export const DEFAULT_MAILBOXES: readonly { readonly name: string; readonly speci
 /** RFC 4314 rights of the account owner. */
 export const OWNER_RIGHTS = 'acdeiklprstwx'
 
-const ROW_FIELDS = ['flags', 'modseq', 'internalDate', 'saveDate', 'size', 'blob', 'ids', 'index'] as const
+/** What `resolvePart` and `sortRows` read of a row. */
+const INDEXED = ['blob', 'index'] as const
 const HELD_FIELDS = ['flags', 'internalDate', 'size', 'blob', 'ids'] as const
 const ALL_UIDS: UidSet = { ranges: [[1, 0xffff_ffff]] }
-
-/** Meta with every ROW_FIELDS field is a row for the query evaluator. */
-const toRow = (m: MessageMeta): MessageRow => m as unknown as MessageRow
 
 /** Reads a whole stream; for rebuilding an index from a stored blob. */
 async function* chunks(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
@@ -253,7 +251,7 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
     }
     const rows = async (mailbox: MailboxId, uids: UidSet, signal?: Cancellable) => {
       const out: MessageRow[] = []
-      for await (const page of d.meta(mailbox, uids, ROW_FIELDS, signal)) out.push(...page.map(toRow))
+      for await (const page of d.meta(mailbox, uids, INDEXED, signal)) out.push(...page.map(toRow))
       return out
     }
     const all = async (mailbox: MailboxId, signal?: Cancellable) => uidSet(await d.uids(mailbox, signal))
@@ -307,11 +305,10 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
       if ([...keys].every((k) => driver.capabilities.queryKeys.includes(k)))
         return (await d.query(mailbox, query, signal)) as UidSet
       const t = now()
-      return uidSet(
-        (await rows(mailbox, await all(mailbox, signal), signal))
-          .filter((r) => matchesQuery(query, r, t))
-          .map((r) => r.uid),
-      )
+      const found: Uid[] = []
+      for await (const page of d.meta(mailbox, await all(mailbox, signal), rowFields(query), signal))
+        for (const m of page) if (matchesQuery(query, toRow(m), t)) found.push(m.uid)
+      return uidSet(found)
     }
 
     const search = async (mailbox: MailboxId, query: SearchQuery, signal?: Cancellable): Promise<UidSet> => {

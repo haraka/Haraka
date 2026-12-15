@@ -230,6 +230,27 @@ describe('createStoreService', () => {
     assert.deepEqual(await base.open(ALICE).then((d) => d.query(inbox, { key: 'size', larger: 0 })), uidRange(1, 3))
   })
 
+  it('evaluates keys without the message index when the query reads none', async () => {
+    const base = createMemoryDriver()
+    const driver: MailStoreDriver = {
+      ...base,
+      capabilities: { ...base.capabilities, queryKeys: ['all'] },
+      async open(account, signal, o) {
+        const d = await base.open(account, signal, o)
+        return {
+          ...d,
+          meta: (mailbox, uids, fields, s) => {
+            if (fields.includes('index')) throw new Error('index read')
+            return d.meta(mailbox, uids, fields, s)
+          },
+        }
+      },
+    }
+    const { store, inbox } = await setup(driver)
+    await store.append(inbox, [await input(store, message(1), ['\\Flagged']), await input(store, message(2))], ORIGIN)
+    assert.deepEqual(await store.search(inbox, { key: 'flag', flag: '\\Flagged', present: true }), uidSet([1]))
+  })
+
   it('rebuilds an index for a blob written elsewhere, limits size, and forgets old pending writers', async () => {
     const { blobs, store, inbox } = await setup(createMemoryDriver(), { maxMessageSize: 400 })
     const w = blobs.writer()
