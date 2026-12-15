@@ -159,9 +159,11 @@ export async function list(dir: string, io: V3Io): Promise<number> {
         .filter((n) => n.startsWith('haraka-plugin-'))
         .map((n) => n.slice(14))
     : []
+  const builtins = (await builtinPlugins(dir)).map((d) => d.name)
   const groups: [string, string[]][] = [
-    ['built-in (native)', (await builtinPlugins(dir)).map((d) => d.name)],
-    ['shipped v3 plugins', jsNames(bundledPluginsDir)],
+    ['built-in (native)', builtins],
+    // config/plugins loads the built-in of the same name, so that shipped v3 file is never run
+    ['shipped v3 plugins', jsNames(bundledPluginsDir).filter((name) => !builtins.includes(name))],
     [`${path.join(root, 'plugins')}`, jsNames(path.join(root, 'plugins'))],
     [`${path.join(root, 'node_modules')} (haraka-plugin-*)`, npm],
   ]

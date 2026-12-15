@@ -177,6 +177,11 @@ describe('v3 CLI flags', () => {
     const l = await run(['-l', '-c', root])
     assert.match(l.out, /^built-in \(native\)\n(\t.*\n)*\tqueue\/smtp_forward\n/m)
     assert.match(l.out, /^shipped v3 plugins\n(\t.*\n)*\tqueue\/qmail-queue\n/m)
+    // a built-in of the same name wins in config/plugins, so its v3 file is never loaded
+    const shipped = /^shipped v3 plugins\n((?:\t.*\n)*)/m.exec(l.out)?.[1] ?? ''
+    assert.match(shipped, /\tdelay_deny\n/)
+    for (const shadowed of ['toobusy', 'status', 'queue/lmtp', 'auth/flat_file', 'reseed_rng', 'xclient'])
+      assert.doesNotMatch(shipped, new RegExp(`\t${shadowed}\n`))
     assert.match(l.out, /plugins\n\tmine\n/)
     assert.match(l.out, /\(haraka-plugin-\*\)\n\tnpmone\n/)
     const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-x-parity-cli-bare-'))

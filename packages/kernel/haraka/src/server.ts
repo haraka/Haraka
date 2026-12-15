@@ -103,6 +103,10 @@ export interface AdminRoute {
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   /** Under `/api/v1/`. */
   readonly path: string
+  /**
+   * Who the route is for. The server asks for operator credentials before every admin route whatever this says: a
+   * route for tenants or users belongs in its own `HttpMount` (`auth: 'user'`), which checks its caller itself.
+   */
   readonly scope: 'operator' | 'tenant' | 'user'
   handle(request: Request, params: Readonly<Record<string, string>>): MaybePromise<Response>
 }
