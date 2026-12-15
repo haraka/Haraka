@@ -238,7 +238,7 @@ describe('a v3 config', () => {
 describe('config check output', () => {
   it('errors first, then notes, each sorted by file and line and marked with its kind', async () => {
     const dir = install({
-      'config/plugins': 'legacy_one\ntls\n',
+      'config/plugins': 'legacy_one\n# the v3 STARTTLS plugin\ntls ; built in now\n',
       'config/smtp.ini': '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n[main]\nuser=haraka\n',
       'config/outbound.ini': '[retry]\nmax_agee=3\n\n[retyr]\nmax_age=3\n',
       'config/connection.ini': '[max]\nmime_parts=1\nrcpts=-1\n[haproxy]\nhosts=1.2.3.4\n',
@@ -252,7 +252,7 @@ describe('config check output', () => {
       'error: smtp.ini line 6: [main] user: v4 does not drop privileges; remove it and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)',
       'note: connection.ini: [max] mime_parts (line 2): v3 setting, not used by v4: v4 does not count MIME parts',
       'note: connection.ini: [haproxy] hosts (line 5): v3 setting, not used by v4: smtp.ini `[listener:<name>] proxy` and `proxy_trusted`',
-      'note: plugins line 2: tls: STARTTLS is built in (tls.ini, [listener:*] tls=); this config/plugins line is not needed',
+      'note: plugins line 3: tls: STARTTLS is built in (tls.ini, [listener:*] tls=); this config/plugins line is not needed',
       'note: keys not checked (no schema): legacy_one.ini',
       'note: not checked (no configured service or plugin reads them): pop3.ini',
       '',

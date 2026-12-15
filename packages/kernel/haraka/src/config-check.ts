@@ -315,13 +315,10 @@ export function inPlaceOrder(lines: readonly string[]): string[] {
 
 /** The 1-based line of a config/plugins entry for `plugin`, ignoring comments. */
 export function pluginLine(text: string, plugin: string): number | undefined {
-  const i = text.split(/\r?\n/).findIndex(
-    (l) =>
-      l
-        .replace(/[#;].*$/, '')
-        .trim()
-        .split(/\s+/)[0] === plugin,
-  )
+  const i = text.split('\n').findIndex((l) => {
+    const comment = l.search(/[#;]/)
+    return (comment < 0 ? l : l.slice(0, comment)).trim().split(/\s+/)[0] === plugin
+  })
   return i < 0 ? undefined : i + 1
 }
 
