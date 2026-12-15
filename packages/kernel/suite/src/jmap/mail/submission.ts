@@ -81,7 +81,7 @@ export interface Envelope {
 }
 
 /** `s` is exactly one RFC 5321 mailbox: it becomes an SMTP command line (§4.1.2), so no controls or brackets. */
-const isMailbox = (s: string): boolean => {
+export const isMailbox = (s: string): boolean => {
   try {
     return s !== '' && new EmailAddress(s).address === s
   } catch {
