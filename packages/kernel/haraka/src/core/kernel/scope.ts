@@ -36,8 +36,6 @@ export function resolveScope(parts: ScopeParts): ResolvedScope {
   }
 }
 
-export const scopeKey = (scope: ResolvedScope): string => scope.chain.map((r) => `${r.kind}:${r.name}`).join('|')
-
 export function bindingApplies(binding: PluginBinding, scope: ResolvedScope): boolean {
   if (binding.scope.kind === 'server' || scope === SERVER_SCOPE) return true
   return scope.chain.some((r) => r.kind === binding.scope.kind && r.name === binding.scope.name)

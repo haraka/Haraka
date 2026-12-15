@@ -1112,6 +1112,25 @@ describe('scopes and plans', () => {
     assert.ok(plans.every((pl) => pl.entries.length > 0))
   })
 
+  it('scopes the same bindings apply to share one plan, however many accounts run', () => {
+    const ran: string[] = []
+    const { kernel, log } = setup([
+      definePlugin({ name: 'all', hooks: { helo: () => undefined } }),
+      {
+        def: definePlugin({ name: 'one', hooks: { helo: (_ctx, host) => void ran.push(host) } }),
+        binding: { scope: { kind: 'account', name: 'acc1' } },
+      },
+    ])
+    const helo = () => kernel.plans().filter((pl) => pl.hook === 'helo').length
+    const booted = helo()
+    for (let i = 0; i < 50; i++) {
+      const session = makeSession(log, { scope: resolveScope({ listener: 'smtp', account: `acc${i}` }) })
+      kernel.decide('helo', session, `h${i}`)
+    }
+    assert.deepEqual(ran, ['h1'])
+    assert.equal(helo(), booted)
+  })
+
   it('sameChains tells recipient groups apart (6C)', () => {
     const { kernel } = setup([
       definePlugin({ name: 'a', hooks: { mail: () => undefined } }),

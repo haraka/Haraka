@@ -42,7 +42,7 @@ import {
   planChain,
   toChainPlan,
 } from './plan.ts'
-import { resolveScope, SERVER_SCOPE, scopeKey } from './scope.ts'
+import { bindingApplies, resolveScope, SERVER_SCOPE } from './scope.ts'
 
 export type { ContextSpec, ContextView } from './context.ts'
 export { HookContext, serverContext, sessionContext, transactionContext } from './context.ts'
@@ -175,7 +175,11 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
   #plan(hook: string, scope: ResolvedScope): Plan {
     let entry = this.#byScope.get(scope)
     if (entry === undefined) {
-      const key = scopeKey(scope)
+      // keyed by the bindings that apply, not the scope: one entry per account or domain would grow without bound
+      const key = this.#plugins
+        .filter((p) => bindingApplies(p.binding, scope))
+        .map((p) => p.binding.position)
+        .join(',')
       entry = this.#byKey.get(key)
       if (entry === undefined) {
         entry = { scope, plans: new Map() }
