@@ -39,6 +39,36 @@ describe('store service in store processes', () => {
   })
 })
 
+describe('in-process search indexing', () => {
+  it('logs a failed indexing step', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-search-error-'))
+    const notADir = path.join(dir, 'file')
+    fs.writeFileSync(notADir, '')
+    try {
+      const s = await start({
+        services: ['store'],
+        store: { main: { driver: 'memory', blob: 'memory', search: 'fts5-inline' }, search: { dir: notADir } },
+      })
+      const svc = s.server.services.get(storeServiceRef)
+      const alice = 'alice' as AccountId
+      await svc.ensureAccount(alice)
+      const store = await svc.open(alice)
+      const inbox = (await store.mailboxes()).find((m) => m.name === 'INBOX')?.id as MailboxId
+      const w = store.blobWriter()
+      await w.write(Buffer.from('Subject: indexed\r\n\r\nbody\r\n'))
+      await store.append(inbox, [{ blob: await w.commit(), flags: [], internalDate: Date.now() }], {
+        protocol: 'admin',
+        session: null,
+      })
+      await waitFor(() => s.log.text().includes('search index of alice'), 'the indexing failure to be logged')
+      await store.close()
+      await s.stop()
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
 describe('store sockets', () => {
   it('refuses a socket path longer than the system allows, naming it and the limit', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-long-sock-'))
