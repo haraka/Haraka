@@ -173,6 +173,21 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     c.close()
   })
 
+  it('queues ENVID with its xtext decoded, as the next hop and the DSN take it (RFC 3461 §4.4, §6.3)', async () => {
+    queue.items.clear()
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO c.test')
+    assert.match(await c.send('MAIL FROM:<a@b.test> RET=hdrs ENVID=a+2Bb+3Dc'), /^250 /)
+    await c.send('RCPT TO:<alice@local.test>')
+    await c.send('DATA')
+    c.write('Subject: e\r\n\r\nb\r\n.\r\n')
+    assert.match(await c.read(), /^250 2\.0\.0 Message Queued/)
+    c.close()
+    const [entry] = queue.items.values()
+    assert.deepEqual(entry?.item.dsn, { ret: 'HDRS', envid: 'a+b=c' })
+  })
+
   it('no open relay through source routes, percent hacks, quoting, literals or a trailing dot', async () => {
     const c = await Client.connect(s.port)
     await c.read()
