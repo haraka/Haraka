@@ -33,18 +33,31 @@ export async function readAll(stream: ReadableStream<Uint8Array>): Promise<Buffe
   return Buffer.concat(chunks)
 }
 
+/** Octets `start` to `end` of a stream, copied; the stream is cancelled once `end` is reached. */
+export async function readRange(stream: ReadableStream<Uint8Array>, start: number, end: number): Promise<Buffer> {
+  const kept: Uint8Array[] = []
+  let at = 0
+  for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
+    if (end - at > 0 && chunk.length > start - at) kept.push(chunk.subarray(Math.max(start - at, 0), end - at))
+    at += chunk.length
+    if (at >= end) break
+  }
+  return Buffer.concat(kept)
+}
+
 /** Transfer-decoded bytes of one part. */
 export async function partBytes(
   store: AccountStore,
   index: MessageIndex,
   part: MimePart,
   signal?: Cancellable,
+  limit: number | null = null,
 ): Promise<Buffer> {
   const stream = await store.openPart(
     { blob: index.blob, start: part.body.start, end: part.body.end, decode: true, encoding: part.transferEncoding },
     signal,
   )
-  return readAll(stream)
+  return limit === null ? readAll(stream) : readRange(stream, 0, limit)
 }
 
 export interface BodyValue {
@@ -53,9 +66,9 @@ export interface BodyValue {
   readonly isTruncated: boolean
 }
 
-const strictDecode = (label: string, bytes: Uint8Array): string | null => {
+const strictDecode = (label: string, bytes: Uint8Array, stream: boolean): string | null => {
   try {
-    return new TextDecoder(label, { fatal: true }).decode(bytes)
+    return new TextDecoder(label, { fatal: true }).decode(bytes, { stream })
   } catch {
     return null
   }
@@ -82,24 +95,32 @@ const isLabel = (label: string) => {
 /**
  * RFC 8621 §4.1.4 EmailBodyValue: decoded to text; undecodable bytes become U+FFFD and flag the problem, as does an
  * unknown charset (read as UTF-8). 8-bit text declared or defaulted (RFC 2045 §5.2) as US-ASCII is read as UTF-8
- * when it is valid UTF-8 (RFC 6532), else as windows-1252 with the problem flagged.
+ * when it is valid UTF-8 (RFC 6532), else as windows-1252 with the problem flagged. `complete` false: `bytes` is a
+ * prefix of the part, so a character it cuts is not a problem and the value is truncated.
  */
-export function bodyValue(bytes: Uint8Array, charset: string | null, max: number | null): BodyValue {
+export function bodyValue(bytes: Uint8Array, charset: string | null, max: number | null, complete = true): BodyValue {
+  const stream = !complete
   let label = (charset ?? 'us-ascii').trim().toLowerCase()
   let problem = false
   if (label === 'us-ascii' || label === 'ascii') {
-    label = strictDecode('utf-8', bytes) === null ? 'windows-1252' : 'utf-8'
+    label = strictDecode('utf-8', bytes, stream) === null ? 'windows-1252' : 'utf-8'
     problem = label !== 'utf-8'
   } else if (!isLabel(label)) {
     label = 'utf-8'
     problem = true
   }
-  const strict = strictDecode(label, bytes)
+  const strict = strictDecode(label, bytes, stream)
   // RFC 8621 §4.1.4: CRLF becomes LF in a body value
-  const value = (strict ?? new TextDecoder(label).decode(bytes)).replace(/\r\n/g, '\n')
+  const value = (strict ?? new TextDecoder(label).decode(bytes, { stream })).replace(/\r\n/g, '\n')
   const cut = max ? truncateUtf8(value, max) : { text: value, truncated: false }
-  return { value: cut.text, isEncodingProblem: problem || strict === null, isTruncated: cut.truncated }
+  return { value: cut.text, isEncodingProblem: problem || strict === null, isTruncated: cut.truncated || !complete }
 }
+
+/**
+ * Decoded octets of a part that always cover `max` UTF-8 octets of its body value: the densest case is UTF-16, where
+ * a CRLF (4 octets) becomes one LF.
+ */
+export const bodyValueOctets = (max: number) => max * 4 + 4
 
 /** Content-Transfer-Encoding decoding for bytes already in memory (Email/parse). */
 export function decodeTransfer(bytes: Uint8Array, encoding: string): Uint8Array {

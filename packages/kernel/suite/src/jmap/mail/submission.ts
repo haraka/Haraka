@@ -81,7 +81,7 @@ export interface Envelope {
 }
 
 /** `s` is exactly one RFC 5321 mailbox: it becomes an SMTP command line (§4.1.2), so no controls or brackets. */
-const isMailbox = (s: string): boolean => {
+export const isMailbox = (s: string): boolean => {
   try {
     return s !== '' && new EmailAddress(s).address === s
   } catch {
@@ -216,6 +216,9 @@ export const statusOf = (s: StoredObject, now: number): string =>
 
 /** RFC 8621 §7 `maxDelayedSend`: the longest hold a submission may ask for, in seconds. */
 export const MAX_DELAYED_SEND = 30 * 86_400
+
+/** RFC 8621 §7: the server may delete a final submission after a while; without it the type grows with every send. */
+export const SUBMISSION_RETENTION_MS = 30 * 86_400_000
 
 /** Stored with a submission, never shown: the queue items a cancel removes. */
 export const QUEUE_IDS = '_queueIds'
@@ -368,6 +371,10 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
       'EmailSubmission',
       async (live) => {
         const out = new Map<string, Record<string, unknown> | null>()
+        const now = opts.now()
+        for (const s of live.values())
+          if (statusOf(s, now) !== 'pending' && Date.parse(s.sendAt as string) < now - SUBMISSION_RETENTION_MS)
+            out.set(s.id, null)
         for (const [cid, obj] of Object.entries(create))
           await result.each('create', cid, ctx, async () => {
             for (const p of Object.keys(obj))

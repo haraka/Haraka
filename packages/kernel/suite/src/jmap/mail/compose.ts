@@ -3,8 +3,8 @@ import { isObject } from '../args.ts'
 import { invalidProperties, SetError } from '../errors.ts'
 import { type HeaderForm, type HeaderProperty, parseHeaderProperty } from './headers.ts'
 
-/** Resolves a blobId the client referenced to its bytes, or null when the account cannot see it. */
-export type BlobSource = (blobId: string) => Promise<Uint8Array | null>
+/** Resolves a blobId the client referenced, or null when the account cannot see it. */
+export type BlobSource = (blobId: string) => Promise<{ readonly size: number; bytes(): Promise<Uint8Array> } | null>
 
 const CRLF = '\r\n'
 
@@ -301,12 +301,24 @@ function qpEncode(text: string): string {
   return out.join(CRLF)
 }
 
-const base64Lines = (bytes: Uint8Array) =>
-  (
-    Buffer.from(bytes)
-      .toString('base64')
-      .match(/.{1,76}/g) ?? []
-  ).join(CRLF)
+/** RFC 2045 §6.8 base64 in lines of 76 characters, written straight into one buffer. */
+function base64Lines(bytes: Uint8Array): Buffer {
+  const lineBytes = 57
+  // whole lines per block, so each block's base64 splits into full 76-character lines
+  const block = lineBytes * 1024
+  const lines = Math.ceil(bytes.length / lineBytes)
+  const out = Buffer.allocUnsafe(Math.ceil(bytes.length / 3) * 4 + Math.max(lines - 1, 0) * CRLF.length)
+  const input = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let at = 0
+  for (let i = 0; i < bytes.length; i += block) {
+    const encoded = Buffer.from(input.subarray(i, i + block).toString('base64'), 'latin1')
+    for (let j = 0; j < encoded.length; j += 76) {
+      if (at) at += out.write(CRLF, at, 'latin1')
+      at += encoded.copy(out, at, j, j + 76)
+    }
+  }
+  return out
+}
 
 /** Short enough that `filename*0*=utf-8''` plus a segment fits a folded line. */
 const PARAM_SEGMENT = 50
@@ -364,7 +376,7 @@ function customFields(part: PartInput, path: string, generated: readonly string[
 export async function composeEmail(
   email: Readonly<Record<string, unknown>>,
   blob: BlobSource,
-  opts: { readonly hostname: string; readonly now: () => number },
+  opts: { readonly hostname: string; readonly now: () => number; readonly maxAttachmentBytes: number },
 ): Promise<Uint8Array> {
   for (const p of ['id', 'blobId', 'threadId', 'size', 'hasAttachment', 'preview'])
     if (p in email) invalid(p, `${p} is set by the server`)
@@ -383,6 +395,7 @@ export async function composeEmail(
       )
   }
   const usedValues = new Set<string>()
+  let attached = 0
 
   const leaf = async (part: PartInput, path: string, defaultType: string): Promise<Built> => {
     const type = (part.type ?? defaultType).toLowerCase()
@@ -407,8 +420,12 @@ export async function composeEmail(
         body = qpEncode(value)
       }
     } else if (part.blobId) {
-      const bytes = await blob(part.blobId)
-      if (!bytes) throw new SetError('blobNotFound', `blob ${part.blobId} not found`, { notFound: [part.blobId] })
+      const source = await blob(part.blobId)
+      if (!source) throw new SetError('blobNotFound', `blob ${part.blobId} not found`, { notFound: [part.blobId] })
+      attached += source.size
+      if (attached > opts.maxAttachmentBytes)
+        throw new SetError('tooLarge', `the attachments are over ${opts.maxAttachmentBytes} bytes`)
+      const bytes = await source.bytes()
       if (type === 'message/rfc822' || type === 'message/global') {
         cte = bytes.every((b) => b < 0x80) ? '7bit' : '8bit'
         body = bytes
@@ -517,10 +534,10 @@ export async function composeEmail(
     top.push(`Date: ${rfc5322Date('sentAt', new Date(opts.now()).toISOString().replace(/\.\d+Z$/, 'Z'))}`)
   if (!names.has('message-id')) top.push(`Message-ID: <${randomBytes(12).toString('hex')}@${opts.hostname}>`)
   top.push('MIME-Version: 1.0')
-  const chunks: Buffer[] = []
+  const chunks: Uint8Array[] = []
   for (const [i, line] of [...top, ...body.lines].entries()) {
     if (i) chunks.push(Buffer.from(CRLF))
-    chunks.push(Buffer.from(line))
+    chunks.push(typeof line === 'string' ? Buffer.from(line) : line)
   }
   return new Uint8Array(Buffer.concat(chunks))
 }

@@ -8,7 +8,7 @@ import { invalidProperties, MethodError, SetError } from './errors.ts'
 import { CAP } from './protocol.ts'
 import { type AccountResolver, SetResult } from './standard.ts'
 import type { EmailRec } from './view.ts'
-import { jmapParts, mimePart, readAll } from './mail/body.ts'
+import { jmapParts, mimePart, readAll, readRange } from './mail/body.ts'
 import { indexes } from './mail/email.ts'
 
 /** RFC 8620 §6.1: uploads are kept at least an hour; the store's GC grace must not be shorter. */
@@ -19,6 +19,8 @@ export interface ResolvedBlob {
   readonly size: number
   readonly type: string
   open(signal?: Cancellable): Promise<ReadableStream<Uint8Array>>
+  /** Octets `start` to `end`, copied. */
+  read(start: number, end: number, signal?: Cancellable): Promise<Uint8Array>
 }
 
 const emailsByBlob = (account: JmapAccount, blob: string): EmailRec[] =>
@@ -46,21 +48,18 @@ export async function resolveBlob(
     const part = mimePart(index.root, partId)
     const jmap = jmapParts(index.jmap.bodyStructure).get(partId)
     if (!part || !jmap) return null
+    const open = (signal?: Cancellable) =>
+      store.openPart(
+        { blob: index.blob, start: part.body.start, end: part.body.end, decode: true, encoding: part.transferEncoding },
+        signal,
+      )
     return {
       id: blobId,
       size: jmap.size,
       type: jmap.type,
-      open: (signal) =>
-        store.openPart(
-          {
-            blob: index.blob,
-            start: part.body.start,
-            end: part.body.end,
-            decode: true,
-            encoding: part.transferEncoding,
-          },
-          signal,
-        ),
+      open,
+      // decoded octets have no stored offsets: the part is read from its start
+      read: async (start, end, signal) => readRange(await open(signal), start, end),
     }
   }
   const upload = account.uploads.get(blobId)
@@ -72,6 +71,7 @@ export async function resolveBlob(
     size,
     type: upload?.type ?? 'message/rfc822',
     open: (signal) => store.openPart({ blob: blobId as BlobId, start: 0, end: size }, signal),
+    read: async (start, end, signal) => readAll(await store.openPart({ blob: blobId as BlobId, start, end }, signal)),
   }
 }
 
@@ -123,10 +123,12 @@ const MAX_DATA_SOURCES = 1000
 /** RFC 9404 §4.2 request properties; the digests are those the session's supportedDigestAlgorithms lists. */
 const BLOB_PROPERTIES = ['data', 'data:asText', 'data:asBase64', 'size', 'digest:sha', 'digest:sha-256']
 
+const tooLarge = () => new SetError('tooLarge', 'the upload is over maxSizeUpload')
+
 const isUint = (v: unknown) => v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0)
 
 /** RFC 9404 §4.1 DataSourceObject: exactly one source; invalid base64 or UTF-8 is refused, not guessed at. */
-async function sourceBytes(account: JmapAccount, item: unknown, ctx: MethodContext): Promise<Uint8Array> {
+async function sourceBytes(account: JmapAccount, item: unknown, room: number, ctx: MethodContext): Promise<Uint8Array> {
   if (!isObject(item)) throw invalidProperties(['data'], 'bad data source')
   const given = DATA_SOURCES.filter((k) => item[k] !== undefined && item[k] !== null)
   if (given.length !== 1)
@@ -146,12 +148,13 @@ async function sourceBytes(account: JmapAccount, item: unknown, ctx: MethodConte
   if (typeof blobId !== 'string' || !isUint(offset) || !isUint(length))
     throw invalidProperties(['data'], 'bad blobId source')
   const id = ctx.resolveId(blobId) ?? blobId
-  const bytes = await blobBytes(account, id, ctx)
-  if (!bytes) throw new SetError('blobNotFound', `blob ${id} not found`, { notFound: [id] })
+  const blob = await resolveBlob(account, id, ctx)
+  if (!blob) throw new SetError('blobNotFound', `blob ${id} not found`, { notFound: [id] })
   const start = (offset as number | null) ?? 0
-  const end = length === undefined || length === null ? bytes.length : start + (length as number)
-  if (start > bytes.length || end > bytes.length) throw invalidProperties(['data'], 'range outside the blob')
-  return bytes.subarray(start, end)
+  const end = length === undefined || length === null ? blob.size : start + (length as number)
+  if (start > blob.size || end > blob.size) throw invalidProperties(['data'], 'range outside the blob')
+  if (end - start > room) throw tooLarge()
+  return blob.read(start, end, ctx.signal)
 }
 
 /** RFC 9404 Blob/upload, Blob/get, Blob/lookup. */
@@ -178,10 +181,9 @@ export function blobMethods(
         const chunks: Uint8Array[] = []
         let size = 0
         for (const item of obj.data) {
-          const chunk = await sourceBytes(account, item, ctx)
+          const chunk = await sourceBytes(account, item, limits.maxSizeUpload - size, ctx)
           size += chunk.length
-          if (size > limits.maxSizeUpload)
-            throw new SetError('tooLarge', `upload is over ${limits.maxSizeUpload} bytes`)
+          if (size > limits.maxSizeUpload) throw tooLarge()
           chunks.push(chunk)
         }
         const type = typeof obj.type === 'string' ? obj.type : 'application/octet-stream'
@@ -204,20 +206,26 @@ export function blobMethods(
       if (!BLOB_PROPERTIES.includes(p)) throw new MethodError('invalidArguments', `unknown property ${p}`)
     const offset = optUint(args, 'offset') ?? 0
     const length = optUint(args, 'length')
+    const wantsData = properties.some((p) => p.startsWith('data'))
+    const wantsOctets = properties.some((p) => p !== 'size')
     const list: Record<string, unknown>[] = []
     const notFound: string[] = []
-    for (const raw of ids) {
-      const id = ctx.resolveId(raw) ?? raw
-      const bytes = await blobBytes(account, id, ctx)
-      if (!bytes) {
+    // RFC 8620 §5.1: a repeated id is answered once
+    for (const raw of new Set(ids)) {
+      const id = ctx.resolveId(raw)
+      const blob = await resolveBlob(account, id, ctx)
+      if (!blob) {
         notFound.push(raw)
         continue
       }
       const o: Record<string, unknown> = { id }
-      const slice = bytes.subarray(offset, length === null ? undefined : offset + length)
-      const truncated = offset + (length ?? 0) > bytes.length || offset > bytes.length
+      const start = Math.min(offset, blob.size)
+      const end = length === null ? blob.size : Math.min(offset + length, blob.size)
+      if (wantsData) ctx.spend(end - start)
+      const slice = wantsOctets ? await blob.read(start, end, ctx.signal) : new Uint8Array(0)
+      const truncated = offset + (length ?? 0) > blob.size || offset > blob.size
       for (const p of properties) {
-        if (p === 'size') o.size = bytes.length
+        if (p === 'size') o.size = blob.size
         else if (p === 'data:asText' || p === 'data') {
           const text = utf8(slice)
           // RFC 9404 §4.2: `data` answers as data:asText when the octets are UTF-8, else as data:asBase64
@@ -241,11 +249,12 @@ export function blobMethods(
 
   async function lookup(args: Args, ctx: MethodContext) {
     const account = await synced(ctx, args)
-    const typeNames = optStrList(args, 'typeNames') ?? []
+    // a repeated type name or blob id is answered once
+    const typeNames = [...new Set(optStrList(args, 'typeNames') ?? [])]
     for (const t of typeNames)
       if (!['Email', 'Thread', 'Mailbox'].includes(t) || !ctx.using.has(CAP.mail))
         throw new MethodError('unknownDataType', `cannot look up ${t}`)
-    const ids = optStrList(args, 'ids') ?? []
+    const ids = [...new Set(optStrList(args, 'ids') ?? [])]
     const list: Record<string, unknown>[] = []
     const notFound: string[] = []
     for (const raw of ids) {

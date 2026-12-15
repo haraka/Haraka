@@ -17,7 +17,7 @@ import {
   setArgs,
 } from '../standard.ts'
 import type { Copy, EmailRec } from '../view.ts'
-import { decodeTransfer, mimePart } from './body.ts'
+import { decodeTransfer, mimePart, readAll } from './body.ts'
 import { composeEmail } from './compose.ts'
 import {
   bodyOptions,
@@ -261,8 +261,11 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
             throw invalidProperties([p], 'unknown property')
         const bytes = await composeEmail(
           message,
-          (blobId) => blobBytes(account, ctx.resolveId(blobId) ?? blobId, ctx),
-          opts,
+          async (blobId) => {
+            const blob = await resolveBlob(account, ctx.resolveId(blobId), ctx)
+            return blob && { size: blob.size, bytes: async () => readAll(await blob.open(ctx.signal)) }
+          },
+          { ...opts, maxAttachmentBytes: ctx.limits.maxSizeUpload },
         )
         const blob = await writeBlob(account, bytes, ctx)
         const rec = await place(account, blob, mailboxes, flags, receivedAt, ctx)
@@ -384,7 +387,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
 
   async function parse(args: Args, ctx: MethodContext) {
     const account = await synced(ctx, str(args, 'accountId'))
-    const blobIds = optStrList(args, 'blobIds') ?? []
+    const blobIds = [...new Set(optStrList(args, 'blobIds') ?? [])]
     if (blobIds.length > ctx.limits.maxObjectsInGet) throw new MethodError('requestTooLarge')
     const props = new Set(
       optStrList(args, 'properties') ??
@@ -411,12 +414,13 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
         notParsable.push(raw)
         continue
       }
-      const read = async (partId: string) => {
+      const read = async (partId: string, limit: number | null) => {
         // partIds come from this index
         const part = mimePart(index.root, partId) as MimePart
-        return decodeTransfer(bytes.subarray(part.body.start, part.body.end), part.transferEncoding)
+        const decoded = decodeTransfer(bytes.subarray(part.body.start, part.body.end), part.transferEncoding)
+        return limit === null ? decoded : decoded.subarray(0, limit)
       }
-      const o = await parsedProperties(index, props, body, read)
+      const o = await parsedProperties(index, props, body, read, ctx.spend)
       for (const p of ['id', 'mailboxIds', 'keywords', 'receivedAt', 'threadId']) if (props.has(p)) o[p] = null
       if (props.has('blobId')) o.blobId = id
       if (props.has('size')) o.size = bytes.length

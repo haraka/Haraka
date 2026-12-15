@@ -21,6 +21,8 @@ export const PUSH_PROPERTIES = ['id', 'deviceClientId', 'verificationCode', 'exp
 const TYPE = 'PushSubscription'
 /** Default per-account cap on live PushSubscriptions to prevent outbound HTTP push amplification. */
 export const DEFAULT_MAX_PUSH_SUBSCRIPTIONS = 20
+/** setTimeout's longest delay; a later expiry re-arms on the way. */
+const MAX_TIMER_MS = 2 ** 31 - 1
 
 export interface WebPushOptions {
   /** Pushes every account of the user's session, following its access (the server's channels do the same). */
@@ -61,6 +63,7 @@ function validKeys(v: unknown): { p256dh: string; auth: string } | null {
 export class WebPush {
   readonly #opts: WebPushOptions
   readonly #active = new Map<AccountId, () => void>()
+  readonly #expiry = new Map<AccountId, NodeJS.Timeout>()
 
   constructor(opts: WebPushOptions) {
     this.#opts = opts
@@ -85,11 +88,21 @@ export class WebPush {
       (s) => s.verificationCode === s.expectedCode && Date.parse(s.expires as string) > this.#opts.now(),
     )
     const running = this.#active.get(account.id)
+    clearTimeout(this.#expiry.get(account.id))
+    this.#expiry.delete(account.id)
     if (!live.length) {
       running?.()
       this.#active.delete(account.id)
       return
     }
+    // the listener (and the account it keeps open) stops when the last subscription expires
+    const next = Math.min(...live.map((s) => Date.parse(s.expires as string)))
+    const timer = setTimeout(
+      () => this.refresh(account).catch((err) => this.#opts.log.warn('web push refresh failed', err as Error)),
+      Math.min(next - this.#opts.now(), MAX_TIMER_MS),
+    )
+    timer.unref()
+    this.#expiry.set(account.id, timer)
     if (running) return
     this.#active.set(account.id, () => {})
     const stop = await this.#opts.subscribe(account.access?.principal ?? account.owner, (changed) => {
@@ -122,6 +135,8 @@ export class WebPush {
   close(): void {
     for (const stop of this.#active.values()) stop()
     this.#active.clear()
+    for (const timer of this.#expiry.values()) clearTimeout(timer)
+    this.#expiry.clear()
   }
 
   methods(open: (ctx: MethodContext) => Promise<JmapAccount>): [string, MethodSpec][] {

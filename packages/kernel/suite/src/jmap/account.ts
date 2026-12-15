@@ -70,6 +70,9 @@ export class JmapAccount {
   /** Uploaded blobs this account may reference (RFC 8620 §6.1); dropped after `UPLOAD_TTL_MS`. */
   readonly uploads = new Map<string, { readonly size: number; readonly type: string; readonly expires: number }>()
   #writing: Promise<unknown> = Promise.resolve()
+  /** Type states as of `view.metadataAt`, so a push beacon about mail does not re-read the metadata objects. */
+  #states = new Map<string, string>()
+  #statesAt: bigint = -1n
   /** The server's clock (injectable in tests). */
   readonly now: () => number
 
@@ -133,6 +136,19 @@ export class JmapAccount {
     const all = await this.objects(type, signal)
     for (const [id, o] of all) if (o.destroyed) all.delete(id)
     return all
+  }
+
+  /** `JmapAccount.state` of the type, read again only after the view saw an account metadata change. */
+  async typeState(type: string): Promise<string> {
+    if (this.#statesAt !== this.view.metadataAt) {
+      this.#states.clear()
+      this.#statesAt = this.view.metadataAt
+    }
+    const known = this.#states.get(type)
+    if (known !== undefined) return known
+    const state = JmapAccount.state(await this.objects(type))
+    if (this.#statesAt === this.view.metadataAt) this.#states.set(type, state)
+    return state
   }
 
   static state(objects: ReadonlyMap<string, StoredObject>): string {
