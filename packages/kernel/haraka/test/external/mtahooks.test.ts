@@ -4,13 +4,17 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
 import type { HookRequest, RegistrationRequest } from '#core'
-import { waitFor } from '@haraka/testing'
+import { bounded, waitFor } from '@haraka/testing'
 import {
   type ReferenceScannerOptions,
   type ScanResult,
   startReferenceScanner,
 } from '../../../../../conformance/external/reference-scanner.ts'
 import { selfSigned } from '../../../suite/test/pop3/support/server.ts'
+import { envelopeAddress } from '#outbound'
+import { externalConfigSchema } from '../../src/external/config.ts'
+import { mtaHooksPlugin, scannersOf } from '../../src/external/mtahooks/plugin.ts'
+import { kit } from '../mailauth/support/kit.ts'
 import { Client, memoryQueue, start } from '../support.ts'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'x-milter-hooks-'))
@@ -344,6 +348,35 @@ describe('MTA Hooks chains, grants and actions', () => {
       const r = await send(s.port)
       assert.match(r[where] ?? '', want, `${stage} ${JSON.stringify(patch)}`)
     }
+  })
+
+  it('ends a scanner delay when the hook signal aborts', async () => {
+    const sc = await scripted((r) =>
+      r.stage === 'mail' ? [{ op: 'add', path: '/response/delayMs', value: 20_000 }] : [],
+    )
+    const parsed = await externalConfigSchema['~standard'].validate({
+      'mtahooks.p': section(sc, { stages: 'mail', grant: ['/response'] }),
+    })
+    const k = kit({}, [])
+    const session = k.session({ ip: '192.0.2.9', helo: 'client.test' })
+    const txn = k.transaction(session)
+    Object.assign(txn, { mailFrom: envelopeAddress('a@x.test') })
+    const ac = new AbortController()
+    const log = { info: () => undefined, warn: () => undefined, error: () => undefined, debug: () => undefined }
+    const ctx = {
+      config: (parsed as { value: unknown }).value,
+      services: {},
+      session,
+      txn,
+      log,
+      results: { add: () => undefined },
+      signal: ac.signal,
+    }
+    const hook = (mtaHooksPlugin.hooks?.mail as (c: unknown) => Promise<unknown>)(ctx)
+    await waitFor(() => sc.hooks.length > 0, 'the mail stage to reach the scanner')
+    ac.abort()
+    await bounded(hook, 'the mail hook to end', 2000)
+    for (const s of scannersOf(ctx as never).values()) await s.close()
   })
 
   it('applies onFailure to timeouts, errors, rate limits and failed registrations; re-registers after 404', async () => {

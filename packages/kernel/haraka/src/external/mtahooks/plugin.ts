@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { isDeepStrictEqual } from 'node:util'
 import {
   type Decision,
@@ -269,7 +270,9 @@ async function apply(ctx: Ctx, stage: MtaHooksInboundStage, before: HookRequest,
   if (stage === 'data' && typeof after.rawMessage === 'string' && after.rawMessage !== before.rawMessage)
     replaceMessage(ctx as TxnCtx, Buffer.from(after.rawMessage, 'base64'))
   const delay = Math.min(after.response?.delayMs ?? 0, MAX_DELAY_MS)
-  if (delay > 0 && delay !== before.response?.delayMs) await new Promise((r) => setTimeout(r, delay))
+  // a session that went away ends the wait; the decision is then dropped
+  if (delay > 0 && delay !== before.response?.delayMs)
+    await sleep(delay, undefined, { signal: ctx.signal }).catch(() => undefined)
   const action = after.action as MtaHooksAction
   if (c !== null && (action === 'quarantine' || action === 'discard') && stage !== 'data') {
     if (stage === 'rcpt' && action === 'discard') c.discarded.add(after.envelope?.to.at(-1)?.address as string)
@@ -309,7 +312,6 @@ async function runStage(ctx: Ctx, stage: MtaHooksInboundStage): Promise<Decision
     ext: c?.ext ?? sessionExt.get(ctx.session) ?? {},
     raw,
   })
-  const startAction = initial.action
   let state: HookRequest = { ...initial, decidedBy: c !== null && c.action !== 'accept' ? c.by : 'mta' }
   const before = state
   for (const scanner of scanners) {
@@ -349,7 +351,6 @@ async function runStage(ctx: Ctx, stage: MtaHooksInboundStage): Promise<Decision
       if (sub.onFailure === 'tempfail') return failure(stage)
     }
   }
-  void startAction
   return apply(ctx, stage, before, state)
 }
 
