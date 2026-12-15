@@ -156,3 +156,33 @@ test('a failed order stops counting once a later order for one of its names succ
     ['5'],
   )
 })
+
+test('with a directory that lists its domains, one listing serves every report', async () => {
+  const calls: string[] = []
+  const listing = {
+    domain: async (name: string) => {
+      calls.push(`domain ${name}`)
+      return directory.domain(name)
+    },
+    admin: {
+      listDomains: async () => {
+        calls.push('list')
+        return Object.entries(TENANTS)
+          .filter(([name]) => name !== 'gone.test')
+          .map(([name, tenant]) => ({ name, tenant, kind: 'local' }) as DomainInfo)
+      },
+    },
+  }
+  const reports = [
+    report('acme.test', check('mx', 'missing')),
+    report('globex.test', check('mx', 'missing')),
+    report('gone.test', check('mx', 'missing')),
+  ]
+  const mount = todoMount({ reports: () => reports, verify, directory: listing as never })
+  const res = await mount.handle(
+    new Request('https://mail.example.test/api/v1/todo', { headers: { 'x-as': 'operator' } }),
+    new AbortController().signal,
+  )
+  assert.deepEqual(await body(res), { lists: 0, dns: 2, certificates: 0, total: 2 })
+  assert.deepEqual(calls, ['list'])
+})

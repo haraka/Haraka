@@ -31,7 +31,7 @@ export interface TodoCounts {
 export interface TodoOptions {
   readonly reports: () => readonly DoctorReport[]
   readonly verify: OnboardRoutesOptions['verify']
-  readonly directory?: Pick<DirectoryBackend, 'domain'>
+  readonly directory?: Pick<DirectoryBackend, 'domain' | 'admin'>
   readonly acme?: Pick<AcmeManagerLike, 'orders'>
   /** The lists service's held posts; without the service nothing is held. */
   readonly held?: () => HeldPosts | undefined
@@ -43,13 +43,17 @@ export interface TodoOptions {
  */
 export async function visibleReports(
   reports: readonly DoctorReport[],
-  directory: Pick<DirectoryBackend, 'domain'> | undefined,
+  directory: Pick<DirectoryBackend, 'domain' | 'admin'> | undefined,
   caller: { readonly operator: boolean; readonly tenant: string | null },
   signal: Cancellable,
 ): Promise<{ readonly report: DoctorReport; readonly tenant: string | null }[]> {
+  // one listing instead of a lookup per report, where the directory can list
+  const listed = directory?.admin
+    ? new Map((await directory.admin.listDomains({}, signal)).map((d) => [d.name as string, d]))
+    : null
   const out: { report: DoctorReport; tenant: string | null }[] = []
   for (const report of reports) {
-    const info = (await directory?.domain(report.domain, signal)) ?? null
+    const info = (listed ? listed.get(report.domain) : await directory?.domain(report.domain, signal)) ?? null
     // a domain deleted since its last check
     if (directory && info === null) continue
     const tenant = info?.tenant ?? null
