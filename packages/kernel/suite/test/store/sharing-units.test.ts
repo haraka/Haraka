@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId } from 'haraka/core'
+import type { AccountId, BlobId, MailboxId, PrincipalId } from 'haraka/core'
 import { type CollectionId, GroupwareError, type GroupwareOrigin, groupwareParser } from '#groupware'
 import {
   type Actor,
@@ -16,6 +16,7 @@ import {
   MemoryTables,
   onlyReplies,
   StoreError,
+  uidRange,
   uidSet,
 } from '#store'
 import { waitFor } from '@haraka/testing'
@@ -197,6 +198,21 @@ describe('sharing service details', () => {
     } finally {
       w.principals.down(false)
     }
+    await owner.deleteMailbox(box.id, ORIGIN)
+  })
+
+  it('a sharee reads a blob it saw long ago: the view remembers recent blobs only and looks older ones up', async () => {
+    const box = await owner.createMailbox('ManyBlobs', {}, ORIGIN)
+    const inputs = []
+    for (let i = 0; i < 4097; i++) inputs.push(await input(owner, message(`blob ${i}`)))
+    await owner.append(box.id, inputs, ORIGIN)
+    await owner.setAcl(box.id, { identifier: BOB, rights: 'lr' })
+    const v = await w.sharing.openMail(bob, ALICE)
+    const metas = await collect(v.fetchMeta(box.id, uidRange(1, 4097), ['blob', 'size'], {}))
+    const first = metas[0] as { blob: BlobId; size: number }
+    const bytes = await readAll(await v.openPart({ blob: first.blob, start: 0, end: first.size }))
+    assert.match(Buffer.from(bytes).toString(), /blob 0/)
+    await v.close()
     await owner.deleteMailbox(box.id, ORIGIN)
   })
 
