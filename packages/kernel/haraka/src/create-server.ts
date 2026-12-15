@@ -736,7 +736,8 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       actionItems.inc({ action }, items)
     },
   }
-  const routes = () => [...adminCoreRoutes(core), ...adminRoutes]
+  const coreRoutes = adminCoreRoutes(core)
+  const routes = () => [...coreRoutes, ...adminRoutes]
   const siteFor = (c: typeof httpCfg.static): HttpMount[] => {
     if (c.root === '') return []
     const dir = path.resolve(root ?? process.cwd(), c.root)
@@ -760,7 +761,9 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     site = siteFor(next.value.static)
   })
   // the site before the services: of equally long prefixes the earlier mount wins (`matchMount`)
-  const mounts = (): HttpMount[] => [adminMount(routes), ...site, ...services.flatMap((s) => s.http ?? [])]
+  // built once: the admin mount caches each route's compiled path
+  const admin = adminMount(routes)
+  const mounts = (): HttpMount[] => [admin, ...site, ...services.flatMap((s) => s.http ?? [])]
   // Operator access always needs a credential: a peer's address says nothing (a same-host proxy, DNS rebinding).
   // Local tools read the install's token file, and only over the http.ini listener; without it, and in library mode,
   // the token is made per process (`Server.adminToken`).

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import tls from 'node:tls'
 import { after, before, describe, it } from 'node:test'
-import { clockServiceRef, createServiceRef, definePlugin } from 'haraka'
+import { clockServiceRef, createServer, createServiceRef, definePlugin, httpDispatchRef } from 'haraka'
 import { adminRoutesExtensionPoint } from '../src/server.ts'
 import { Client, memoryQueue, type Started, start, tlsCert, tlsKey } from './support.ts'
 
@@ -164,5 +164,44 @@ describe('HTTP listener and the admin API core (/api/v1)', () => {
     const ok = await get('/api/v1/queue', { headers: { authorization: 'Bearer sekrit' } }, p)
     assert.equal(ok.status, 503)
     assert.deepEqual(await ok.json(), { error: 'no queue store' })
+  })
+})
+
+describe('admin route table', () => {
+  it('compiles each route path once, not on every request', async () => {
+    let reads = 0
+    const counted = definePlugin({
+      name: 'counted',
+      extends: ['haraka'],
+      setup(env) {
+        env.extensionPoint(adminRoutesExtensionPoint).add({
+          method: 'GET',
+          get path() {
+            reads++
+            return '/counted/:n'
+          },
+          scope: 'operator',
+          handle: (_req, p) => new Response(p.n),
+        })
+      },
+    })
+    const server = await createServer({
+      config: { http: { main: { enabled: false } }, log: { main: { level: 'emerg' } }, plugins: ['counted'] },
+      plugins: [counted],
+    })
+    try {
+      const dispatch = server.services.get(httpDispatchRef)
+      for (const n of ['1', '2', '3']) {
+        const res = await dispatch(
+          new Request(`http://localhost/api/v1/counted/${n}`, {
+            headers: { authorization: `Bearer ${server.adminToken}` },
+          }),
+        )
+        assert.equal(await res.text(), n)
+      }
+      assert.equal(reads, 1)
+    } finally {
+      await server.close()
+    }
   })
 })
