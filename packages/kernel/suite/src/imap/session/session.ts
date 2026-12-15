@@ -228,6 +228,8 @@ const SPECIAL_USE = new Set([
 /** RFC 4314 §3.7 / DESIGN §5.1: no right is tied to another. */
 const LISTRIGHTS_OPTIONAL = ['l', 'r', 's', 'w', 'i', 'p', 'k', 'x', 't', 'e', 'a', 'c', 'd']
 const PASSWORD_MECHANISMS = new Set(['PLAIN', 'LOGIN'])
+/** RFC 4648 base64, padded: the AUTHENTICATE continuation is held to what SASL-IR is (`parser/commands.ts`). */
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const NO_EXPUNGE = new Set<CommandName>(['FETCH', 'STORE', 'SEARCH', 'SORT', 'THREAD'])
 
 /** A resolved mailbox: its account's view, the mailbox as that account names it, and its wire name. */
@@ -1051,7 +1053,7 @@ export class ImapSession {
       this.#sasl = null
       this.#conn.submit({ type: 'mode', mode: 'command' })
       reply = { responses: [tagged(sasl.tag, 'BAD', 'Authentication aborted')] }
-    } else if (!/^[A-Za-z0-9+/]*={0,2}$/.test(line)) {
+    } else if (!BASE64.test(line)) {
       sasl.exchange.abort()
       this.#sasl = null
       this.#conn.submit({ type: 'mode', mode: 'command' })
@@ -2206,11 +2208,7 @@ export class ImapSession {
     if (all && numbers.length) data.all = formatSet(sorted)
     const partial = options.find((o) => o.option === 'PARTIAL') as { range: readonly [number, number] } | undefined
     if (partial) {
-      const [x, y] = partial.range
-      const n = numbers.length
-      const lo = x < 0 ? n + x + 1 : x
-      const hi = y < 0 ? n + y + 1 : y
-      const picked = numbers.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(0, Math.max(lo, hi)))
+      const picked = partialOf(numbers, partial.range)
       data.partial = { range: ordered(partial.range), set: formatSet([...picked].sort((a, b) => a - b)) }
     }
     if (modseq !== undefined && numbers.length) data.modseq = modseq
@@ -2683,16 +2681,8 @@ export class ImapSession {
         if (names.has('MIN') && numbers.length) ordered.min = numbers[0] as number
         if (names.has('MAX') && numbers.length) ordered.max = numbers.at(-1) as number
         if (all && numbers.length) ordered.all = formatList(numbers)
-        if (data.partial) {
-          const [x, y] = data.partial.range
-          const n = numbers.length
-          const lo = x < 0 ? n + x + 1 : x
-          const hi = y < 0 ? n + y + 1 : y
-          ordered.partial = {
-            range: data.partial.range,
-            set: formatList(numbers.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(lo, hi))),
-          }
-        }
+        if (data.partial)
+          ordered.partial = { range: data.partial.range, set: formatList(partialOf(numbers, data.partial.range)) }
         out.push({ type: 'ESEARCH', data: ordered })
       }
     }
@@ -3216,12 +3206,12 @@ function formatList(list: readonly number[]): string {
   return parts.join(',')
 }
 
-/** RFC 9394 PARTIAL on FETCH: a 1-based range of the matched messages, negative from the end. */
-function partialOf(uids: Uid[], [x, y]: readonly [number, number]): Uid[] {
-  const n = uids.length
+/** RFC 9394 PARTIAL (FETCH, SEARCH, SORT): a 1-based range of the matches, negative from the end. */
+function partialOf<T>(list: readonly T[], [x, y]: readonly [number, number]): T[] {
+  const n = list.length
   const lo = x < 0 ? n + x + 1 : x
   const hi = y < 0 ? n + y + 1 : y
-  return uids.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(0, Math.max(lo, hi)))
+  return list.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(0, Math.max(lo, hi)))
 }
 
 function unionRanges(ranges: [number, number][]): { ranges: [number, number][] } {
