@@ -10,10 +10,10 @@ import { ALICE, BOB, type Harness, harness, type Json, message, only, track, USI
 const A = ALICE.accountId
 
 /** A JMAP server for alice with its own core limits. */
-async function limited(limits: Partial<CoreLimits>) {
+async function limited(limits: Partial<CoreLimits>, blobs = createMemoryBlobStore()) {
   const store = createStoreService({
     driver: createMemoryDriver(),
-    blobs: createMemoryBlobStore(),
+    blobs,
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
   })
@@ -194,6 +194,39 @@ describe('blobs over HTTP (RFC 8620 §6)', () => {
   })
 })
 
+/** A memory blob store that counts the octets it serves. */
+function countingBlobs() {
+  const blobs = createMemoryBlobStore()
+  const counter = { served: 0 }
+  const get: typeof blobs.get = async (id, range, signal) => {
+    counter.served += range ? range.end - range.start : ((await blobs.size(id)) ?? 0)
+    return blobs.get(id, range, signal)
+  }
+  return { blobs: { ...blobs, get }, counter }
+}
+
+describe('Blob/upload data sources read only their ranges (RFC 9404 §4.1)', () => {
+  it('reads each source range, never the whole blob, and stops at maxSizeUpload before reading', async () => {
+    const { blobs, counter } = countingBlobs()
+    const l = await limited({ maxSizeUpload: 1000 }, blobs)
+    try {
+      const up = (await (await l.upload(new Uint8Array(1000).fill(97))).json()) as Json
+      counter.served = 0
+      const tail = Array.from({ length: 10 }, () => ({ blobId: up.blobId, offset: 990, length: 10 }))
+      const [ok] = await l.api([['Blob/upload', { accountId: A, create: { t: { data: tail } } }, 'u']])
+      assert.equal(ok?.[1].created.t.size, 100)
+      assert.equal(counter.served, 100)
+      counter.served = 0
+      const big = Array.from({ length: 3 }, () => ({ blobId: up.blobId, length: 600 }))
+      const [over] = await l.api([['Blob/upload', { accountId: A, create: { b: { data: big } } }, 'u']])
+      assert.equal(over?.[1].notCreated.b.type, 'tooLarge')
+      assert.equal(counter.served, 600)
+    } finally {
+      await l.close()
+    }
+  })
+})
+
 describe('Blob/upload, Blob/get, Blob/lookup (RFC 9404)', () => {
   let h: Harness
   before(async () => {
@@ -237,6 +270,22 @@ describe('Blob/upload, Blob/get, Blob/lookup (RFC 9404)', () => {
     assert.equal(s4?.[1].created.b4.type, 'application/octet-stream')
     assert.deepEqual(cat?.[1].created.cat.type, 'text/plain')
     assert.deepEqual(g4?.[1].list, [{ id: cat?.[1].created.cat.id, 'data:asText': 'How quick was that?', size: 19 }])
+  })
+
+  it('takes a range of a message part as a data source', async () => {
+    await h.deliver(message({ subject: 'part source', body: 'Hi Alice, how are you?' }))
+    const id = only(await h.call([['Email/query', { accountId: A, filter: { subject: 'part source' } }, 'q']])).ids[0]
+    const e = only(await h.call([['Email/get', { accountId: A, ids: [id], properties: ['blobId'] }, 'g']])).list[0]
+    const [up, got] = await h.call([
+      [
+        'Blob/upload',
+        { accountId: A, create: { p: { data: [{ blobId: `${e.blobId}:1`, offset: 3, length: 5 }] } } },
+        'u',
+      ],
+      ['Blob/get', { accountId: A, ids: ['#p'], properties: ['data:asText'] }, 'g'],
+    ])
+    assert.equal(up?.[1].created.p.size, 5)
+    assert.equal(got?.[1].list[0]['data:asText'], 'Alice')
   })
 
   it('refuses invalid data sources', async () => {

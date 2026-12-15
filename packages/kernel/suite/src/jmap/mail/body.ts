@@ -33,6 +33,18 @@ export async function readAll(stream: ReadableStream<Uint8Array>): Promise<Buffe
   return Buffer.concat(chunks)
 }
 
+/** Octets `start` to `end` of a stream, copied; the stream is cancelled once `end` is reached. */
+export async function readRange(stream: ReadableStream<Uint8Array>, start: number, end: number): Promise<Buffer> {
+  const kept: Uint8Array[] = []
+  let at = 0
+  for await (const chunk of stream as unknown as AsyncIterable<Uint8Array>) {
+    if (end - at > 0 && chunk.length > start - at) kept.push(chunk.subarray(Math.max(start - at, 0), end - at))
+    at += chunk.length
+    if (at >= end) break
+  }
+  return Buffer.concat(kept)
+}
+
 /** Transfer-decoded bytes of one part. */
 export async function partBytes(
   store: AccountStore,
