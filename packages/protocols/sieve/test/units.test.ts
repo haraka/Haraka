@@ -245,7 +245,7 @@ describe('message', () => {
     assert.equal(new TextDecoder().decode(transferDecode(enc('aGk=\r\n!'), 'base64')), 'hi')
   })
   it('streams a quoted-printable "=" and a long run of blanks after it in linear time', async () => {
-    const blanks = ' \t'.repeat(1 << 23)
+    const blanks = ' \t'.repeat(1 << 24)
     const read = async (tail: string) => {
       const head = 'Content-Transfer-Encoding: quoted-printable\r\n\r\n'
       const bytes = enc(`${head}a=${blanks}${tail}`)
@@ -254,12 +254,11 @@ describe('message', () => {
       for await (const piece of value.pieces()) out += piece
       return out
     }
-    // quadratic before: each 64 KiB window re-joined and re-scanned every blank held so far (about 9 s for each 16 MiB value)
-    const started = performance.now()
+    // quadratic before: each 64 KiB window re-joined and re-scanned every blank held so far (over a minute for each
+    // 32 MiB value, past the test timeout)
     assert.equal(await read('\r\nb'), 'ab')
     assert.equal(await read('x'), `a=${blanks}x`)
     assert.equal(await read(''), 'a')
-    assert.ok(performance.now() - started < 5000)
   })
   it('parses addresses', () => {
     assert.deepEqual(
