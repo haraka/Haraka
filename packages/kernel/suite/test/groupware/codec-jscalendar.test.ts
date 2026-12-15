@@ -860,6 +860,42 @@ describe('time helpers', () => {
 })
 
 describe('conversion edge cases', () => {
+  it('reads lookup tables and keys from the data as own properties only', () => {
+    const [ev] = convert(
+      vevent(
+        'DTSTART:20240601T100000Z',
+        'ATTENDEE;JSID=__proto__:mailto:a@example.com',
+        'RELATED-TO:__proto__',
+        'RELATED-TO:constructor',
+      ),
+    )
+    assert.ok(ev?.participants && Object.hasOwn(ev.participants, '__proto__'))
+    assert.equal(
+      Object.getOwnPropertyDescriptor(ev.participants, '__proto__')?.value.calendarAddress,
+      'mailto:a@example.com',
+    )
+    assert.deepEqual(Object.keys(ev.relatedTo ?? {}), ['__proto__', 'constructor'])
+    const out = text(
+      back([
+        {
+          ...base,
+          privacy: 'toString',
+          participants: {
+            p: {
+              calendarAddress: 'mailto:b@example.com',
+              kind: 'constructor',
+              participationStatus: 'valueOf',
+              role: 'hasOwnProperty',
+            },
+          },
+        },
+      ]),
+    )
+    assert.ok(out.includes('CLASS:PRIVATE'), out)
+    assert.ok(out.includes('CUTYPE=CONSTRUCTOR;PARTSTAT=VALUEOF;ROLE=HASOWNPROPERTY'), out)
+    assert.equal(ianaZoneFor('constructor'), null)
+  })
+
   it('pairs RECURRENCE-ID components with their main component in linear time', () => {
     const at = (i: number) => new Date(Date.UTC(2024, 0, 1) + i * 3600_000).toISOString().slice(0, 19)
     const instance = (i: number): JCal => [

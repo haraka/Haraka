@@ -1,6 +1,6 @@
 import type { JCalParameters, JCalValue, JCardProperty, VCardDocument } from '../content-line.ts'
 import type { Card } from '../jscontact.ts'
-import { setIfAbsent } from './patch.ts'
+import { ownValue, setIfAbsent, setOwn } from './patch.ts'
 import { vcardDateTime } from './vcard.ts'
 
 type Obj = Record<string, unknown>
@@ -86,7 +86,7 @@ class Builder {
     const target = collection === 'pronouns' ? this.speakToAs() : this.card
     target[collection] ??= {}
     const coll = target[collection] as Obj
-    coll[id] = obj
+    setOwn(coll, id, obj)
     const group = params.group
     if (typeof group === 'string') this.byGroup.set(group, obj)
     return id
@@ -117,8 +117,10 @@ function typeParams(
   const ctx: string[] = []
   const feat: string[] = []
   for (const t of asList(params.type)) {
-    if (contexts[t]) ctx.push(contexts[t] as string)
-    else if (features?.[t]) feat.push(features[t] as string)
+    const context = ownValue(contexts, t)
+    const feature = features && ownValue(features, t)
+    if (context) ctx.push(context)
+    else if (feature) feat.push(feature)
     else unknown.push(t)
   }
   if (ctx.length > 0) obj.contexts = setOf(ctx)
@@ -420,7 +422,7 @@ export function toJSContact(doc: VCardDocument): Card {
       case 'related': {
         b.card.relatedTo ??= {}
         const rel = b.card.relatedTo as Obj
-        rel[text] = { '@type': 'Relation', relation: setOf(asList(params.type)) }
+        setOwn(rel, text, { '@type': 'Relation', relation: setOf(asList(params.type)) })
         break
       }
       case 'categories':
@@ -489,7 +491,8 @@ export function toJSContact(doc: VCardDocument): Card {
         const info: Obj = { '@type': 'PersonalInfo', kind: name, value: text }
         if (typeof params.level === 'string')
           info.level =
-            (name === 'expertise' ? LEVELS[params.level.toLowerCase()] : undefined) ?? params.level.toLowerCase()
+            (name === 'expertise' ? ownValue(LEVELS, params.level.toLowerCase()) : undefined) ??
+            params.level.toLowerCase()
         if (typeof params.index === 'string' && /^\d+$/.test(params.index)) info.listAs = Number(params.index)
         leftover(info, params, ['level', 'index'])
         b.add('personalInfo', info, params)

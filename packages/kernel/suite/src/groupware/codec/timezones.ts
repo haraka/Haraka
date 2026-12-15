@@ -1,5 +1,6 @@
 import type { TimeZoneSource } from '../codec.ts'
 import type { LocalDateTime, TimeZoneId } from '../jscalendar.ts'
+import { ownValue } from './patch.ts'
 
 /** Only zones Intl knows: TZIDs come from mail and clients, so caching misses would keep any string forever. */
 const formats = new Map<string, Intl.DateTimeFormat>()
@@ -130,5 +131,5 @@ export function ianaZoneFor(tzid: string): string | null {
     const tail = parts.slice(i).join('/')
     if (isIanaZone(tail)) return tail
   }
-  return WINDOWS_ZONES[tzid] ?? null
+  return ownValue(WINDOWS_ZONES, tzid) ?? null
 }

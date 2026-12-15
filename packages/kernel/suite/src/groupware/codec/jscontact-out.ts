@@ -1,6 +1,6 @@
 import type { JCalValue, JCard, JCardProperty, VCardDocument, VCardVersion } from '../content-line.ts'
 import type { Card } from '../jscontact.ts'
-import { pointer } from './patch.ts'
+import { ownValue, pointer } from './patch.ts'
 import { basicDateTime } from './vcard.ts'
 
 type Obj = Record<string, unknown>
@@ -117,8 +117,8 @@ class Out {
   ): void {
     const p: Params = id === `${PREFIX[collection]}${n}` ? { ...params } : { 'prop-id': id, ...params }
     const types = [
-      ...keysOf(obj.contexts).map((c) => CONTEXT_TYPES[c] ?? c),
-      ...keysOf(obj.features).map((f) => FEATURE_TYPES[f] ?? f),
+      ...keysOf(obj.contexts).map((c) => ownValue(CONTEXT_TYPES, c) ?? c),
+      ...keysOf(obj.features).map((f) => ownValue(FEATURE_TYPES, f) ?? f),
     ]
     const extra = (obj.vCardParams ?? {}) as Params
     const allTypes = [...types, ...list(extra.type)]
@@ -408,7 +408,7 @@ export function fromJSContact(card: Card, version: VCardVersion): VCardDocument 
   })
   each('personalInfo', (id, o, n) => {
     const p: Params = {}
-    if (typeof o.level === 'string') p.level = o.kind === 'expertise' ? (LEVELS[o.level] ?? o.level) : o.level
+    if (typeof o.level === 'string') p.level = o.kind === 'expertise' ? (ownValue(LEVELS, o.level) ?? o.level) : o.level
     if (typeof o.listAs === 'number') p.index = String(o.listAs)
     out.emit('personalInfo', n, id, o, String(o.kind), p, 'text', String(o.value))
   })

@@ -14,7 +14,7 @@ import type {
 } from '../jscalendar.ts'
 import { isExclusion } from '../jscalendar.ts'
 import { invalid } from './lines.ts'
-import { applyPatch, pointer } from './patch.ts'
+import { applyPatch, ownValue, pointer } from './patch.ts'
 import { JSCALENDAR_NS, utcOf } from './jscal-in.ts'
 import { durationParts, uuidV5 } from './time.ts'
 import { intlTimeZones, isIanaZone, localMs, toLocal } from './timezones.ts'
@@ -163,10 +163,10 @@ function participantProps(w: Writer, ev: JSCalendarEvent): JCalComponent[] {
       const params: Params = {}
       if (uuidV5(JSCALENDAR_NS, p.calendarAddress as string) !== id) params.jsid = id
       if (p.name !== undefined) params.cn = p.name
-      if (p.kind !== undefined) params.cutype = CUTYPE[p.kind] ?? p.kind.toUpperCase()
+      if (p.kind !== undefined) params.cutype = ownValue(CUTYPE, p.kind) ?? p.kind.toUpperCase()
       if (p.participationStatus !== undefined)
-        params.partstat = PARTSTAT[p.participationStatus] ?? p.participationStatus.toUpperCase()
-      if (p.role !== undefined) params.role = ROLE[p.role] ?? p.role.toUpperCase()
+        params.partstat = ownValue(PARTSTAT, p.participationStatus) ?? p.participationStatus.toUpperCase()
+      if (p.role !== undefined) params.role = ownValue(ROLE, p.role) ?? p.role.toUpperCase()
       if (p.expectReply !== undefined) params.rsvp = p.expectReply ? 'TRUE' : 'FALSE'
       if (p.isOwner !== undefined && !isOrganizer) params.owner = p.isOwner ? 'TRUE' : 'FALSE'
       if (p.email !== undefined) params.email = p.email
@@ -475,7 +475,7 @@ function eventComponent(
   if (ev.keywords) w.add('categories', {}, 'text', ...set(ev.keywords))
   for (const c of set(ev.categories)) w.add('concept', {}, 'uri', c)
   if (ev.privacy !== undefined && !(ic?.properties ?? []).some((q) => q[0] === 'class'))
-    w.addAt('privacy', 'class', {}, 'text', CLASS[ev.privacy] ?? 'PRIVATE')
+    w.addAt('privacy', 'class', {}, 'text', ownValue(CLASS, ev.privacy) ?? 'PRIVATE')
   if (ev.color !== undefined) w.addAt('color', 'color', {}, 'text', ev.color)
   if (ev.priority !== undefined) w.addAt('priority', 'priority', {}, 'integer', ev.priority)
   if (ev.status !== undefined) w.addAt('status', 'status', {}, 'text', ev.status.toUpperCase())
