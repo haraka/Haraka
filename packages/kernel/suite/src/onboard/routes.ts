@@ -3,7 +3,7 @@ import { HttpError, json, noContent, problem, readBody } from '#auth'
 import { type Cancellable, HarakaError, type Logger } from 'haraka/core'
 import type { HttpMount } from 'haraka'
 import type { AcmeManagerLike } from './certificates.ts'
-import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile } from './dkim.ts'
+import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile, dkimRecordValue } from './dkim.ts'
 import type { DnsHost } from './dns-host.ts'
 import type { DoctorReport } from './doctor.ts'
 import type { HostCertificate } from './host-certificates.ts'
@@ -91,7 +91,7 @@ const keyInfo = (k: DkimKeyFile, records: readonly DnsRecord[], domain: string) 
       id: `dkim:${k.selector}`,
       type: 'TXT',
       name: `${k.selector}._domainkey.${domain}`,
-      value: `v=DKIM1; k=${k.algorithm === 'ed25519-sha256' ? 'ed25519' : 'rsa'}; p=${k.publicKey}`,
+      value: dkimRecordValue(k.algorithm, k.publicKey),
       ttl: records[0]?.ttl ?? 3600,
       purpose: 'DKIM public key of a retired key: no longer needed',
       required: false,
