@@ -26,7 +26,7 @@ test('routes logins, addresses and domains by domain; credentials go to the owni
   const tokens = Object.assign(corp.dir, { verifyToken: async (t: string) => (t === 'corp-token' ? corp.p.id : null) })
   const r = routedDirectory([{ backend: tokens, domains: ['Corp.Example'] }], main.dir)
   assert.match(r.name, /^routed\(/)
-  assert.deepEqual(r.capabilities, { write: true, scram: true, appPasswords: true, groups: true })
+  assert.deepEqual(r.capabilities, { write: true, scram: true, appPasswords: true, groups: true, subaddress: true })
   assert.equal((await r.lookup('carol@corp.example'))?.id, corp.p.id)
   assert.equal(await r.lookup('carol@example.com'), null)
   assert.equal((await r.lookup('alice@example.com'))?.id, main.p.id)
@@ -63,6 +63,13 @@ test('routes logins, addresses and domains by domain; credentials go to the owni
     }),
   )
   assert.equal(readOnly.admin, undefined)
+  // one backend that does not cut subaddresses itself leaves the cut to the delivery step
+  const { subaddress: _, ...plain } = main.dir.capabilities
+  const mixed = routedDirectory(
+    [{ backend: Object.assign(Object.create(null), { ...corp.dir, capabilities: plain }), domains: ['corp.example'] }],
+    main.dir,
+  )
+  assert.equal(mixed.capabilities.subaddress, false)
   assert.equal(readOnly.principalByAccount, undefined)
   const byAccount = routedDirectory([{ backend: corp.dir, domains: ['corp.example'] }], main.dir)
   assert.equal((await byAccount.principalByAccount?.(corp.p.account as AccountId))?.id, corp.p.id)

@@ -26,6 +26,20 @@ async function cli(args: string, stdin = '') {
   return { code, out, err }
 }
 
+async function cliArgs(...args: string[]) {
+  let out = ''
+  let err = ''
+  const code = await runAuthCli(['-c', root, ...args], {
+    out: (t) => {
+      out += t
+    },
+    err: (t) => {
+      err += t
+    },
+  })
+  return { code, out, err }
+}
+
 test('domains, users, passwords, aliases, app passwords, resolve', async () => {
   assert.match((await cli('domain add example.com')).out, /^added domain example\.com\n/)
   assert.deepEqual(await cli('domain add example.net --alias-of example.com'), {
@@ -33,7 +47,10 @@ test('domains, users, passwords, aliases, app passwords, resolve', async () => {
     out: 'added domain example.net (alias of example.com)\n',
     err: '',
   })
-  assert.equal((await cli('domain list')).out, 'example.com\tlocal\nexample.net\talias\texample.com\n')
+  assert.equal(
+    (await cli('domain list')).out,
+    'example.com\tlocal\tseparators + (default)\nexample.net\talias\texample.com\n',
+  )
   const added = await cli(
     'user add alice@example.com --password-stdin --operator --display-name Alice',
     'pencil-pencil\n',
@@ -237,4 +254,26 @@ test('with a memory KV the CLI says a running server keeps its sessions', async 
   } finally {
     fs.rmSync(other, { recursive: true, force: true })
   }
+})
+
+test('domain separators: set on add, changed with domain set, shown by domain list', async () => {
+  const added = await cli('domain add sep.example --separators +-')
+  assert.equal(added.out.split('\n')[0], 'added domain sep.example (separators +-)')
+  assert.equal(
+    (await cliArgs('domain', 'set', 'sep.example', '--separators', '')).out,
+    'sep.example: separators none\n',
+  )
+  assert.match((await cli('domain list')).out, /^sep\.example\tlocal\tseparators none$/m)
+  assert.equal((await cli('domain set sep.example --separators -')).out, 'sep.example: separators -\n')
+  assert.equal((await cli('domain set sep.example --separators default')).out, 'sep.example: separators + (default)\n')
+  assert.deepEqual(await cli('domain set sep.example --separators +#'), {
+    code: 1,
+    out: '',
+    err: 'separators must be some of +-_=., each at most once: "+#"\n',
+  })
+  assert.equal((await cli('domain set nowhere.example --separators -')).err, 'no domain nowhere.example\n')
+  const missing = await cli('domain set sep.example')
+  assert.equal(missing.code, 2)
+  assert.match(missing.err, /^domain set: --separators is required\n/)
+  assert.match((await cli('--help')).out, /domain set <name> --separators <chars>\|default/)
 })

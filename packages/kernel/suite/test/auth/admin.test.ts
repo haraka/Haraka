@@ -130,6 +130,19 @@ describe('operator', () => {
     assert.equal((await call('root', 'DELETE', 'directory/domains/acme.example')).status, 409)
   })
 
+  test('domains: subaddress separators are set on create and update, empty is kept, absent is the default', async () => {
+    const put = (body: Record<string, unknown>) => call('root', 'PUT', 'directory/domains/sep.example', body)
+    assert.equal((await put({ kind: 'local', separators: '+-' })).json?.separators, '+-')
+    assert.equal((await call('root', 'GET', 'directory/domains/sep.example')).json?.separators, '+-')
+    assert.equal((await put({ kind: 'local', separators: '' })).json?.separators, '')
+    assert.equal((await put({ kind: 'local' })).json?.separators, undefined)
+    const bad = await put({ kind: 'local', separators: '+#' })
+    assert.equal(bad.status, 400)
+    assert.match(String(bad.json?.detail), /separators must be some of \+-_=\., each at most once/)
+    assert.equal((await put({ kind: 'local', separators: 5 })).status, 400)
+    assert.equal((await call('root', 'DELETE', 'directory/domains/sep.example')).status, 204)
+  })
+
   test('principals: create with password, list, patch, password, app passwords, delete', async () => {
     const created = await call('root', 'POST', 'directory/principals', {
       name: 'carol',
@@ -341,6 +354,9 @@ describe('tenant admin', () => {
     assert.deepEqual(ok.json, { name: 'acme.example', tenant: 'acme', kind: 'local', catchAll: user })
     assert.equal((await call('ta', 'PUT', 'directory/domains/acme.example', { catchAll: stranger })).status, 404)
     assert.equal((await call('ta', 'PUT', 'directory/domains/acme.example', {})).json?.catchAll, undefined)
+    const sep = await call('ta', 'PUT', 'directory/domains/acme.example', { separators: '-', kind: 'relay' })
+    assert.deepEqual(sep.json, { name: 'acme.example', tenant: 'acme', kind: 'local', separators: '-' })
+    assert.equal((await call('ta', 'PUT', 'directory/domains/acme.example', {})).json?.separators, undefined)
     assert.equal((await call('ta', 'DELETE', 'directory/domains/acme.example')).status, 403)
   })
 

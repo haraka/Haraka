@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { reverseName } from '#onboard'
 import { ME, SERVER_IP } from '../../test/admin-ui/support/server.ts'
-import { OPERATOR, publish, signIn, unique, watchErrors } from './support.ts'
+import { OPERATOR, operatorApi, publish, signIn, unique, watchErrors } from './support.ts'
 
 test.beforeEach(async ({ page }) => signIn(page, OPERATOR.username, OPERATOR.password))
 
@@ -117,4 +117,32 @@ test('certificates: ordering reports that ACME is off', async ({ page }) => {
   await page.getByLabel('Host names').fill('mail.admin.test')
   await page.getByRole('button', { name: 'Order certificate' }).click()
   await expect(page.getByRole('alert')).toContainText('ACME is not enabled')
+})
+
+test("a domain's subaddress separators: its own, none, then the server default again", async ({ page }) => {
+  const errors = watchErrors(page)
+  const domain = `${unique('sep')}.test`
+  const { directory } = await operatorApi()
+  await directory.putDomain({ name: domain, tenant: null, kind: 'local' })
+  await page.goto(`/admin/#/domains/${domain}`)
+  const card = page.getByRole('region', { name: 'Subaddresses' })
+  const field = card.getByLabel('Subaddress separators')
+  const unset = card.getByLabel('Unset (server default)')
+  await expect(card).toContainText('matt+news@ and matt-news@ reach matt@')
+  await expect(unset).toBeChecked()
+  await expect(field).toBeDisabled()
+  await unset.uncheck()
+  await field.fill('+#')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await expect(card.getByRole('alert')).toContainText('separators must be some of +-_=.')
+  await field.fill('+-')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await directory.domain(domain)).separators).toBe('+-')
+  await field.fill('')
+  await card.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await directory.domain(domain)).separators).toBe('')
+  await unset.check()
+  await card.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(async () => (await directory.domain(domain)).separators).toBeUndefined()
+  expect(errors).toEqual([])
 })

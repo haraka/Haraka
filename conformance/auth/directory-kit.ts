@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
-import { DirectoryError, type SqlDb, SqlDirectory, SqlKeyValueStore } from 'haraka-suite/auth'
+import {
+  DirectoryError,
+  migrate,
+  SCHEMA_V1,
+  SCHEMA_V2,
+  SCHEMA_VERSION,
+  type SqlDb,
+  SqlDirectory,
+  SqlKeyValueStore,
+} from 'haraka-suite/auth'
 import type { DomainName, PrincipalId, TenantId } from 'haraka/core'
 
 export interface KitTarget {
@@ -45,6 +54,62 @@ export function directoryKit(name: string, target: KitTarget): void {
         assert.equal(await d.firstDomain(), 'z.example')
         await d.admin.deleteDomain('z.example' as DomainName)
         assert.equal(await d.firstDomain(), 'a.example')
+      } finally {
+        await fresh.close()
+      }
+    })
+
+    test('domains: subaddress separators are stored per domain (absent, empty, set) and validated', async () => {
+      const fresh = await target.open()
+      try {
+        const d = new SqlDirectory({ db: fresh, ...fastHash, separators: '+' })
+        const put = (name: string, separators?: string) =>
+          d.admin.upsertDomain({
+            name: name as DomainName,
+            tenant: null,
+            kind: 'local',
+            ...(separators === undefined ? {} : { separators }),
+          })
+        await put('default.example')
+        await put('none.example', '')
+        await put('dash.example', '+-')
+        assert.deepEqual(await d.domain('default.example'), { name: 'default.example', tenant: null, kind: 'local' })
+        assert.equal((await d.domain('none.example'))?.separators, '')
+        assert.equal((await d.domain('dash.example'))?.separators, '+-')
+        assert.deepEqual(
+          (await d.admin.listDomains({})).map((x) => x.separators),
+          ['+-', undefined, ''],
+        )
+        await put('dash.example')
+        assert.equal((await d.domain('dash.example'))?.separators, undefined)
+        for (const bad of ['++', '#', '+-_=.+', 'ab', ' '])
+          await rejectsCode(put('bad.example', bad), 'DIRECTORY_INVALID')
+        await put('all.example', '+-_=.')
+        await d.admin.upsertDomain({
+          name: 'alias.example' as DomainName,
+          tenant: null,
+          kind: 'alias',
+          aliasOf: 'none.example' as DomainName,
+          separators: '-',
+        })
+        assert.equal((await d.domain('alias.example'))?.separators, undefined)
+        const alice = await d.admin.upsertPrincipal({
+          kind: 'individual',
+          name: 'alice',
+          tenant: null,
+          account: null,
+          emails: ['alice@all.example', 'alice@none.example', 'alice@default.example'],
+          disabled: false,
+        })
+        const detail = async (address: string) => {
+          const r = await d.resolveAddress(address)
+          return r.type === 'principal' && r.principal.id === alice.id ? r.detail : r.type
+        }
+        assert.equal(await detail('alice=x@all.example'), 'x')
+        assert.equal(await detail('alice+x@default.example'), 'x')
+        assert.equal(await detail('alice-x@default.example'), 'unknown')
+        assert.equal(await detail('alice+x@none.example'), 'unknown')
+        assert.equal(await detail('alice+x@alias.example'), 'unknown')
       } finally {
         await fresh.close()
       }
@@ -493,4 +558,20 @@ export function directoryKit(name: string, target: KitTarget): void {
       await assert.rejects(admin().setTotp('p-fixed' as PrincipalId, null, ac.signal), /stop/)
     })
   })
+}
+
+/**
+ * A v2 directory (before per-domain subaddress separators) on an empty `db` upgrades in place: its domains keep their
+ * rows and take the server's separators.
+ */
+export async function v2UpgradeChecks(db: SqlDb): Promise<void> {
+  await db.run('CREATE TABLE schema_version (version INTEGER NOT NULL)')
+  for (const s of [...SCHEMA_V1, ...SCHEMA_V2]) await db.run(s)
+  await db.run('INSERT INTO schema_version (version) VALUES (2)')
+  await db.run("INSERT INTO domains (name, tenant, kind, created_at) VALUES ('old.example', NULL, 'local', 1)")
+  assert.deepEqual(await migrate(db), { from: 2, to: SCHEMA_VERSION })
+  const dir = new SqlDirectory({ db, ...fastHash, separators: '-' })
+  assert.deepEqual(await dir.domain('old.example'), { name: 'old.example', tenant: null, kind: 'local' })
+  await dir.admin.upsertDomain({ name: 'old.example' as DomainName, tenant: null, kind: 'local', separators: '+' })
+  assert.equal((await dir.domain('old.example'))?.separators, '+')
 }

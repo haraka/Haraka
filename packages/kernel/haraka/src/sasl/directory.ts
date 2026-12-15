@@ -37,6 +37,11 @@ export interface DomainInfo {
   readonly kind: 'local' | 'relay' | 'alias'
   readonly aliasOf?: DomainName
   readonly catchAll?: PrincipalId
+  /**
+   * RFC 5233 subaddress separators of a local domain: each character starts a tag (`+-`: `matt+news@` and `matt-news@`
+   * reach `matt@`). Empty: no subaddresses. Absent: the server's (auth.ini `[main] separators`).
+   */
+  readonly separators?: string
 }
 
 /** How an address resolves at RCPT time and in the delivery step (07 §4.2). */
@@ -76,6 +81,8 @@ export interface DirectoryBackend {
     readonly scram: boolean
     readonly appPasswords: boolean
     readonly groups: boolean
+    /** `resolveAddress` cuts subaddresses with each domain's separators itself: its caller must not cut again. */
+    readonly subaddress?: boolean
   }
   principal(id: PrincipalId, signal?: Cancellable): Promise<Principal | null>
   /** Login name or email → principal. */

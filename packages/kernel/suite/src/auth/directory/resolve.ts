@@ -11,12 +11,22 @@ export interface ResolveSource {
 }
 
 export interface ResolveOptions {
-  /** RFC 5233 subaddress separators; the first one in the local part splits it. */
+  /** RFC 5233 subaddress separators of a domain that sets none (`DomainInfo.separators`). */
   readonly separators: string
 }
 
 const MAX_DOMAIN_HOPS = 5
 const MAX_LIST_DEPTH = 8
+
+/** The characters a domain may take as subaddress separators. */
+export const SEPARATOR_CHARACTERS = '+-_=.'
+
+/** Why `separators` cannot be a domain's, or null. */
+export function separatorsProblem(separators: string): string | null {
+  const chars = [...separators]
+  if (chars.every((c) => SEPARATOR_CHARACTERS.includes(c)) && new Set(chars).size === chars.length) return null
+  return `separators must be some of ${SEPARATOR_CHARACTERS}, each at most once: ${JSON.stringify(separators)}`
+}
 
 /** The command addresses other list managers use (`team-join@`), and the `+` command (`team+subscribe@`) of each. */
 const LIST_COMMANDS: ReadonlyMap<string, string> = new Map([
@@ -41,11 +51,17 @@ export function splitAddress(address: string): { local: string; domain: string }
   }
 }
 
+/** The last index before `end` of one of `separators` in `local`, or -1. */
+function lastSeparator(local: string, separators: string, end: number): number {
+  for (let i = end - 1; i >= 0; i--) if (separators.includes(local[i] as string)) return i
+  return -1
+}
+
 /**
  * RCPT-time resolution (07 §4.2): domain alias → exact address (principal or alias) → a list's command address
- * (`team-subscribe@`) → the address without its subaddress → the domain's catch-all. Relay and unknown domains are
- * `unknown`: relaying is the SMTP layer's call. Groups and lists expand to their members' primary addresses, nested
- * ones included.
+ * (`team-subscribe@`, `team+subscribe@`) → the address without its subaddress → the domain's catch-all. Relay and
+ * unknown domains are `unknown`: relaying is the SMTP layer's call. Groups and lists expand to their members' primary
+ * addresses, nested ones included.
  */
 export async function resolveAddress(
   source: ResolveSource,
@@ -55,6 +71,7 @@ export async function resolveAddress(
 ): Promise<AddressResolution> {
   const parts = splitAddress(address)
   if (!parts) return { type: 'unknown' }
+  const { local } = parts
   let { domain } = parts
   let info: DomainInfo | null = null
   for (let hop = 0; hop <= MAX_DOMAIN_HOPS; hop++) {
@@ -63,23 +80,48 @@ export async function resolveAddress(
     domain = info.aliasOf
   }
   if (info?.kind !== 'local') return { type: 'unknown' }
+  const separators = info.separators ?? options.separators
 
-  const exact = await lookupLocal(source, `${parts.local}@${domain}`, null, signal)
+  const exact = await lookupLocal(source, `${local}@${domain}`, null, signal)
   if (exact) return exact
-  // before the subaddress: with `-` among the separators, team-join@ would otherwise be a post with detail `join`
-  const dash = parts.local.lastIndexOf('-')
-  const command = dash > 0 ? LIST_COMMANDS.get(parts.local.slice(dash + 1)) : undefined
-  if (command) {
-    const list = await source.byEmail(`${parts.local.slice(0, dash)}@${domain}`, signal)
-    if (list?.kind === 'list') return { ...(await listOf(source, list, command, signal)), commandAddress: true }
-  }
-  const cut = [...parts.local].findIndex((c) => options.separators.includes(c))
-  if (cut > 0) {
-    const base = await lookupLocal(source, `${parts.local.slice(0, cut)}@${domain}`, parts.local.slice(cut + 1), signal)
+  const list = await listCommand(source, local, domain, separators, signal)
+  if (list) return list
+  // the longest base first: with `+-`, mary-jane+news@ is mary-jane@ before mary@
+  for (let cut = lastSeparator(local, separators, local.length); cut > 0; cut = lastSeparator(local, separators, cut)) {
+    const base = await lookupLocal(source, `${local.slice(0, cut)}@${domain}`, local.slice(cut + 1), signal)
     if (base) return base
   }
   const catchAll = info.catchAll ? await source.principal(info.catchAll, signal) : null
   return catchAll ? classify(source, catchAll, null, signal) : { type: 'unknown' }
+}
+
+/**
+ * A mailing list's command address, whatever the domain's separators: `team-join@` (before the subaddress cut, which
+ * with `-` would make it a post with detail `join`), and the `team+…@` addresses the list sends from and puts in its
+ * mail (VERP, `+unsubscribe-<mac>`, `+confirm-<token>`), which subscribers' clients and other servers' bounce queues
+ * keep when a domain's separators change.
+ */
+async function listCommand(
+  source: ResolveSource,
+  local: string,
+  domain: string,
+  separators: string,
+  signal?: Cancellable,
+): Promise<AddressResolution | null> {
+  const dash = local.lastIndexOf('-')
+  const command = dash > 0 ? LIST_COMMANDS.get(local.slice(dash + 1)) : undefined
+  if (command) {
+    const list = await source.byEmail(`${local.slice(0, dash)}@${domain}`, signal)
+    if (list?.kind === 'list') return { ...(await listOf(source, list, command, signal)), commandAddress: true }
+  }
+  // with `+` a separator, the subaddress cut finds the list as it finds any address
+  if (separators.includes('+')) return null
+  for (let cut = local.lastIndexOf('+'); cut > 0; cut = local.lastIndexOf('+', cut - 1)) {
+    const list = await source.byEmail(`${local.slice(0, cut)}@${domain}`, signal)
+    if (list?.kind === 'list')
+      return { ...(await listOf(source, list, local.slice(cut + 1), signal)), commandAddress: true }
+  }
+  return null
 }
 
 async function lookupLocal(

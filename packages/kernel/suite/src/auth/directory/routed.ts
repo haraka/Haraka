@@ -41,6 +41,7 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
       scram: some((b) => b.capabilities.scram),
       appPasswords: some((b) => b.capabilities.appPasswords),
       groups: some((b) => b.capabilities.groups),
+      subaddress: all.every((b) => b.capabilities.subaddress === true),
     },
     async principal(id, signal) {
       const b = await owner(id, signal)

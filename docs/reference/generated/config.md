@@ -834,7 +834,7 @@ Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts)
 | `[main] server_secret` | `secret` | unset | Keys SCRAM decoy salts for unknown users; generated and kept in the KV store when unset. |
 | `[main] scram_iterations` | `int` (≥ 4096) | `16384` | PBKDF2 iterations of new SCRAM credentials. |
 | `[main] scrypt_cost` | `int` (≥ 10, ≤ 20) | `15` | log2 of scrypt's N for new password hashes. |
-| `[main] separators` | `string` | `+` | RFC 5233 subaddress separators. |
+| `[main] separators` | `string` | `+` | RFC 5233 subaddress separators of a domain that sets none (LDAP: every domain). |
 | `[directory] backend` | `sqlite` \| `postgres` \| `ldap` | `sqlite` | Where users, domains and aliases live; `ldap` is read-only. |
 | `[directory] path` | `path` | `data/directory.sqlite` | SQLite file; a relative path is relative to the working directory. |
 | `[directory] url` | `secret` | unset | Postgres connection string. |

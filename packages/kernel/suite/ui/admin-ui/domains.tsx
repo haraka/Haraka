@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { ApiError } from '../../src/admin-ui/api.ts'
 import { domainSeverity } from '../../src/admin-ui/dns-status.ts'
+import type { Domain } from '../../src/admin-ui/directory.ts'
 import { formatTime } from '../../src/admin-ui/format.ts'
 import { canManageDomains } from '../../src/admin-ui/nav.ts'
 import { type DkimAlgorithm, type DkimKey, type DoctorReport, sortKeys } from '../../src/admin-ui/onboard.ts'
@@ -189,6 +190,9 @@ export function DomainDetail({
         <ErrorText error={check.error ?? latest.error} />
         {report ? <DoctorTable report={report} highlight={focus} /> : null}
       </Card>
+      {domain.data?.kind === 'local' ? (
+        <SubaddressCard domain={domain.data} manage={manage} onSaved={domain.reload} />
+      ) : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
       <Card title="DNS records">
@@ -196,6 +200,67 @@ export function DomainDetail({
         {records.data ? <RecordsTable records={records.data} /> : <Loading what="records" />}
       </Card>
     </Page>
+  )
+}
+
+/** A local domain's subaddress separators: its own, or the server's (auth.ini `[main] separators`) when unset. */
+function SubaddressCard({
+  domain,
+  manage,
+  onSaved,
+}: {
+  domain: Domain
+  manage: boolean
+  onSaved: () => void
+}): JSX.Element {
+  const { session, notify } = useApp()
+  const action = useAction()
+  const [serverDefault, setServerDefault] = useState(domain.separators === undefined)
+  const save = (e: Event) => {
+    const typed = formValues(e).separators ?? ''
+    const separators = serverDefault ? undefined : typed
+    void action.run(async () => {
+      await session.directory.putDomain({ ...domain, separators })
+      notify(`Saved the subaddress separators of ${domain.name}`)
+      onSaved()
+    })
+  }
+  return (
+    <Card title="Subaddresses">
+      <ErrorText error={action.error} />
+      <form class="form" onSubmit={save}>
+        <label>
+          Subaddress separators
+          <input
+            name="separators"
+            class="mono"
+            maxLength={5}
+            autocomplete="off"
+            spellcheck={false}
+            defaultValue={domain.separators ?? ''}
+            disabled={!manage || serverDefault}
+          />
+        </label>
+        <p class="muted">
+          Characters that start a tag: with + and -, matt+news@ and matt-news@ reach matt@. Empty: none. Unset: the
+          server default (auth.ini).
+        </p>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={serverDefault}
+            disabled={!manage}
+            onChange={(e) => setServerDefault(e.currentTarget.checked)}
+          />{' '}
+          Unset (server default)
+        </label>
+        {manage ? (
+          <button class="primary" type="submit" disabled={action.busy}>
+            Save
+          </button>
+        ) : null}
+      </form>
+    </Card>
   )
 }
 

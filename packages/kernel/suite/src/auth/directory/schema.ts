@@ -80,5 +80,8 @@ export const SCHEMA_V2: readonly string[] = [
   'CREATE INDEX webauthn_principal ON webauthn_credentials(principal)',
 ]
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2]
+/** v3: a domain's own subaddress separators; NULL is the server's. */
+export const SCHEMA_V3: readonly string[] = ['ALTER TABLE domains ADD COLUMN separators TEXT']
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
 export const SCHEMA_VERSION = MIGRATIONS.length
