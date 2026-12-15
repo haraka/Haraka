@@ -1349,14 +1349,19 @@ export class PostgresQueueStore implements QueueStore {
            FOR UPDATE OF i SKIP LOCKED`,
           q.params,
         )
-        for (const row of held.rows) {
-          const { quarantined: _q, ...item } = decodeItem(row)
-          await tx.query(`UPDATE items SET state = ${READY}, next_at = $1, data = $2 WHERE id = $3`, [
-            now,
-            encodeData(dataOf(item)),
-            row.id,
-          ])
-        }
+        if (held.rows.length)
+          await tx.query(
+            `UPDATE items i SET state = ${READY}, next_at = $1, data = u.data
+             FROM unnest($2::text[], $3::text[]) AS u(id, data) WHERE i.id = u.id`,
+            [
+              now,
+              held.rows.map((row) => row.id),
+              held.rows.map((row) => {
+                const { quarantined: _q, ...item } = decodeItem(row)
+                return encodeData(dataOf(item))
+              }),
+            ],
+          )
         return [...waiting.rows, ...held.rows]
       })
       for (const r of rows) this.#log.child({ queue_id: r.id as QueueId }).info('retry now')
@@ -1488,7 +1493,7 @@ export class PostgresQueueStore implements QueueStore {
                FOR UPDATE OF i SKIP LOCKED`,
               [batch],
             )
-            const out: { id: string; dest: number }[] = []
+            const out: { id: string; dest: number; state: number; at: number }[] = []
             const ids = new Map<number, number | null>()
             for (const row of rows) {
               if (!ids.has(row.dest_id)) {
@@ -1498,14 +1503,15 @@ export class PostgresQueueStore implements QueueStore {
               const dest = ids.get(row.dest_id) as number | null
               if (dest === null) continue
               const at = due ? Math.min(row.next_at, now) : row.next_at
-              await tx.query('UPDATE items SET dest_id = $1, state = $2, next_at = $3 WHERE id = $4', [
-                dest,
-                at <= now ? READY : WAITING,
-                at,
-                row.id,
-              ])
-              out.push({ id: row.id, dest })
+              out.push({ id: row.id, dest, state: at <= now ? READY : WAITING, at })
             }
+            if (out.length)
+              await tx.query(
+                `UPDATE items i SET dest_id = u.dest, state = u.state, next_at = u.at
+                 FROM unnest($1::text[], $2::bigint[], $3::smallint[], $4::bigint[]) AS u(id, dest, state, at)
+                 WHERE i.id = u.id`,
+                [out.map((m) => m.id), out.map((m) => m.dest), out.map((m) => m.state), out.map((m) => m.at)],
+              )
             return out
           })),
         )

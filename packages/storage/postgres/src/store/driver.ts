@@ -1179,13 +1179,25 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
         if (r.status === 'expired') return r
         const mine = r.changes.filter((c) => readableBy(c, user))
         if (!user?.seen) return { ...r, changes: mine }
-        const out: Change[] = []
-        for (const c of mine) {
-          const seen =
-            c.type === 'append' && (await seenRows(pool, BigInt(mailboxKey(c.mailbox)), [c.uid]))[0]?.seen === true
-          out.push(changeSeenAs(c, seen))
+        const appends = mine.flatMap((c) => (c.type === 'append' ? [c] : []))
+        const seenAppends =
+          appends.length === 0
+            ? []
+            : await query<{ mailbox: bigint; uid: bigint }>(
+                pool,
+                `SELECT u.mailbox, u.uid FROM user_seen u JOIN unnest($3::int8[], $4::int8[]) AS c(mailbox, uid)
+                   ON u.mailbox = c.mailbox AND u.uid = c.uid
+                 WHERE u.aid = $1 AND u.principal = $2 AND u.seen`,
+                [aid, user.principal, appends.map((c) => mailboxKey(c.mailbox)), appends.map((c) => c.uid)],
+                signal,
+              )
+        const seen = new Set(seenAppends.map((s) => `${s.mailbox}/${s.uid}`))
+        return {
+          ...r,
+          changes: mine.map((c) =>
+            changeSeenAs(c, c.type === 'append' && seen.has(`${mailboxKey(c.mailbox)}/${c.uid}`)),
+          ),
         }
-        return { ...r, changes: out }
       },
       async highestModseq(signal) {
         signal?.throwIfAborted()
