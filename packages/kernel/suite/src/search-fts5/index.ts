@@ -9,11 +9,13 @@ export { searchShardOf, startFts5Process, type Fts5Process, type Fts5ProcessOpti
 export interface Fts5Options {
   /** One index file per account under it. */
   readonly dir: string
+  /** Account files held open at once (default 256); the least recently used one closes past it. */
+  readonly maxOpen?: number
 }
 
 export const PAGE_SIZE = 500
 
-/** A synchronous SearchIndex over one FTS5 file per account, held open once used. */
+/** A synchronous SearchIndex over one FTS5 file per account; the recently used files stay open. */
 export interface Fts5SearchIndex extends SearchIndex {
   /** Bytes on disk for one account (0 before its first use). */
   size(account: AccountId): Promise<number>
@@ -25,12 +27,18 @@ export interface Fts5SearchIndex extends SearchIndex {
  * event loop; `startFts5Process` runs the same index in a separate process.
  */
 export function createFts5SearchIndex(opts: Fts5Options): Fts5SearchIndex {
+  const maxOpen = opts.maxOpen ?? 256
+  /** In use order, oldest first. */
   const open = new Map<AccountId, AccountIndex>()
   const of = (account: AccountId) => {
     let a = open.get(account)
-    if (!a) {
-      a = new AccountIndex(accountFile(opts.dir, account))
-      open.set(account, a)
+    if (a) open.delete(account)
+    else a = new AccountIndex(accountFile(opts.dir, account))
+    open.set(account, a)
+    if (open.size > maxOpen) {
+      const [oldest, index] = open.entries().next().value as [AccountId, AccountIndex]
+      index.close()
+      open.delete(oldest)
     }
     return a
   }
@@ -56,7 +64,14 @@ export function createFts5SearchIndex(opts: Fts5Options): Fts5SearchIndex {
       const file = accountFile(opts.dir, account)
       for (const f of [file, `${file}-wal`, `${file}-shm`]) await fs.rm(f, { force: true })
     },
-    size: async (account) => (open.has(account) ? of(account).size() : 0),
+    async size(account) {
+      try {
+        await fs.access(accountFile(opts.dir, account))
+      } catch {
+        return 0
+      }
+      return of(account).size()
+    },
     async close() {
       for (const a of open.values()) a.close()
       open.clear()

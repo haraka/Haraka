@@ -4,7 +4,7 @@ import type { MessageRow } from './core/tables.ts'
 import { StoreError } from './errors.ts'
 import { hasFlag } from './flags.ts'
 import type { SearchKeyName } from './driver.ts'
-import type { SearchQuery, SortKey } from './model.ts'
+import type { MessageMeta, MetaField, SearchQuery, SortKey } from './model.ts'
 import { hasUid } from './uidset.ts'
 
 const DAY_MS = 86_400_000
@@ -34,6 +34,15 @@ const someLeaf = (q: SearchQuery, test: (leaf: Exclude<SearchQuery, { op: unknow
 export function needsIndex(q: SearchQuery): boolean {
   return someLeaf(q, (l) => l.key === 'text' || l.key === 'header' || (l.key === 'date' && l.field === 'sentDate'))
 }
+
+const ROW_FIELDS = ['flags', 'modseq', 'internalDate', 'saveDate', 'size', 'blob', 'ids'] as const satisfies MetaField[]
+const ROW_FIELDS_INDEX = [...ROW_FIELDS, 'index'] as const satisfies MetaField[]
+
+/** The fields `matchesQuery` reads for `q`: the message index only when one of its keys does. */
+export const rowFields = (q: SearchQuery): readonly MetaField[] => (needsIndex(q) ? ROW_FIELDS_INDEX : ROW_FIELDS)
+
+/** Meta read with `rowFields` is a row for the query evaluator. */
+export const toRow = (m: MessageMeta): MessageRow => m as unknown as MessageRow
 
 /** Keys that read the body text, the largest part of the index. */
 export function needsBody(q: SearchQuery): boolean {

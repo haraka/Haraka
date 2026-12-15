@@ -1,7 +1,7 @@
 import { type ChildProcess, fork } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { AccountId, MailboxId } from 'haraka/core'
+import type { AccountId, Cancellable, MailboxId } from 'haraka/core'
 import { type Located, type SearchIndex, StoreError, type TextQuery } from '#store'
 import { narrows } from './account-index.ts'
 import type { Fts5Options } from './index.ts'
@@ -50,19 +50,33 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
       if (m.error !== undefined) call?.reject(new StoreError('SEARCH_UNAVAILABLE', m.error))
       else call?.resolve(m.value)
     })
-    c.once('exit', (code, signal) => {
+    const fail = (reason: string) => {
       if (child === c) child = null
-      for (const call of pending.values())
-        call.reject(new StoreError('SEARCH_UNAVAILABLE', `search process exited (${code ?? signal})`))
+      for (const call of pending.values()) call.reject(new StoreError('SEARCH_UNAVAILABLE', reason))
       pending.clear()
-    })
+    }
+    c.once('exit', (code, signal) => fail(`search process exited (${code ?? signal})`))
+    // a fork that fails late (EMFILE, EAGAIN) reports it here; unheard, it would crash this process
+    c.on('error', (err) => fail(`search process failed: ${err.message}`))
     return c
   }
 
-  const send = <T>(c: ChildProcess, method: string, args: unknown[]): Promise<T> => {
+  const send = <T>(c: ChildProcess, method: string, args: unknown[], signal?: Cancellable): Promise<T> => {
+    if (!c.connected) return Promise.reject(new StoreError('SEARCH_UNAVAILABLE', 'search process is not connected'))
     const id = ++seq
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
+      const aborted = () => {
+        pending.delete(id)
+        reject(signal?.reason)
+      }
+      signal?.addEventListener('abort', aborted, { once: true })
+      const settle =
+        <V>(fn: (v: V) => void) =>
+        (v: V) => {
+          signal?.removeEventListener('abort', aborted)
+          fn(v)
+        }
+      pending.set(id, { resolve: settle(resolve as (v: unknown) => void), reject: settle(reject) })
       // with a callback, a closed channel (the process just exited) rejects this call instead of throwing
       // ERR_IPC_CHANNEL_CLOSED as an uncaught exception
       c.send({ id, method, args }, (err) => {
@@ -73,10 +87,10 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
     })
   }
 
-  const call = <T>(method: string, ...args: unknown[]): Promise<T> => {
+  const call = <T>(method: string, args: unknown[], signal?: Cancellable): Promise<T> => {
     if (closed) return Promise.reject(new StoreError('SEARCH_UNAVAILABLE', 'search process is closed'))
     child ??= spawn()
-    return send<T>(child, method, args)
+    return send<T>(child, method, args, signal)
   }
 
   return {
@@ -85,16 +99,17 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
     narrows,
     async apply(account, batch, signal) {
       signal?.throwIfAborted()
-      return call('apply', account, batch)
+      return call('apply', [account, batch], signal)
     },
     async *candidates(account: AccountId, mailbox: MailboxId | null, q: TextQuery, signal) {
-      for (const page of await call<Located[][]>('candidates', account, mailbox, q)) {
+      signal?.throwIfAborted()
+      for (const page of await call<Located[][]>('candidates', [account, mailbox, q], signal)) {
         signal?.throwIfAborted()
         yield page
       }
     },
-    watermark: (account) => call('watermark', account),
-    reset: (account) => call('reset', account),
+    watermark: (account, signal) => call('watermark', [account], signal),
+    reset: (account, signal) => call('reset', [account], signal),
     pid: () => child?.pid ?? null,
     pids: () => [child?.pid ?? null],
     async close() {
@@ -103,7 +118,7 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
       if (!c) return
       child = null
       const exited =
-        c.exitCode !== null || c.signalCode !== null
+        c.pid === undefined || c.exitCode !== null || c.signalCode !== null
           ? Promise.resolve()
           : new Promise<void>((resolve) => c.once('exit', () => resolve()))
       await send(c, 'close', []).catch(() => undefined)

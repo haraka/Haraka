@@ -473,7 +473,13 @@ export async function storeService(
         name,
         specialUse: specialUse.get(name.toLowerCase()) ?? [],
       })),
-      ...(search === null ? {} : { search }),
+      ...(search === null
+        ? {}
+        : {
+            search,
+            onSearchError: (account: string, err: unknown) =>
+              ctx.log.warn(`search index of ${account}: ${(err as Error).message}`),
+          }),
       ...(retention ? { hold: retention.retention.hold } : {}),
       ...(shared && supervisorIndexes(cfg) ? { indexInBackground: false } : {}),
       ...(ctx.kernel

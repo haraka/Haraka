@@ -3,12 +3,16 @@ import { describe, it } from 'node:test'
 import type { AccountId, BlobId, MailboxId, MessageId, ThreadId, Uid } from 'haraka/core'
 import {
   backupAccount,
+  type BlobStore,
   createMemoryBlobStore,
+  createInProcessNotifier,
   createMemoryDriver,
   type MailStoreDriver,
   MemoryTables,
+  type Notifier,
   restoreAccount,
   StoreEngine,
+  type StoreEvent,
   StoreError,
   uidRange,
   uidSet,
@@ -99,6 +103,40 @@ describe('StoreEngine.verify', () => {
     assert.throws(() => e.append(inbox, [msg(1), msg(2)]), code('STORE_LIMIT'))
     tables.setAccount({ ...tables.account(), uidValidity: 0xffff_ffff })
     assert.throws(() => e.createMailbox('more', {}), code('STORE_LIMIT'))
+  })
+})
+
+describe('StoreEngine.vanished', () => {
+  it('reports the UIDs below UIDNEXT that do not exist as ranges once tombstones are trimmed', () => {
+    const { tables, e, inbox, msg } = engine()
+    e.append(inbox, [msg(1), msg(2), msg(3), msg(4)])
+    e.setFlags(inbox, uidSet([2]), { op: 'add', flags: ['\\Deleted'] }, null)
+    e.expunge(inbox, null)
+    tables.putMailbox({
+      ...(tables.mailbox(inbox) as NonNullable<ReturnType<typeof tables.mailbox>>),
+      uidNext: 20_000_000,
+    })
+    e.trimTombstones(e.highestModseq() + 1n)
+    assert.deepEqual(e.vanished(inbox, 0n).ranges, [
+      [2, 2],
+      [5, 19_999_999],
+    ])
+    assert.deepEqual(
+      e.vanished(inbox, 0n, {
+        ranges: [
+          [1, 3],
+          [6, 6],
+          [9, 12],
+        ],
+      }).ranges,
+      [
+        [2, 2],
+        [6, 6],
+        [9, 12],
+      ],
+    )
+    tables.putMailbox({ ...(tables.mailbox(inbox) as NonNullable<ReturnType<typeof tables.mailbox>>), uidNext: 5 })
+    assert.deepEqual(e.vanished(inbox, 0n).ranges, [[2, 2]])
   })
 })
 
@@ -195,6 +233,27 @@ describe('createStoreService', () => {
     assert.deepEqual(await base.open(ALICE).then((d) => d.query(inbox, { key: 'size', larger: 0 })), uidRange(1, 3))
   })
 
+  it('evaluates keys without the message index when the query reads none', async () => {
+    const base = createMemoryDriver()
+    const driver: MailStoreDriver = {
+      ...base,
+      capabilities: { ...base.capabilities, queryKeys: ['all'] },
+      async open(account, signal, o) {
+        const d = await base.open(account, signal, o)
+        return {
+          ...d,
+          meta: (mailbox, uids, fields, s) => {
+            if (fields.includes('index')) throw new Error('index read')
+            return d.meta(mailbox, uids, fields, s)
+          },
+        }
+      },
+    }
+    const { store, inbox } = await setup(driver)
+    await store.append(inbox, [await input(store, message(1), ['\\Flagged']), await input(store, message(2))], ORIGIN)
+    assert.deepEqual(await store.search(inbox, { key: 'flag', flag: '\\Flagged', present: true }), uidSet([1]))
+  })
+
   it('rebuilds an index for a blob written elsewhere, limits size, and forgets old pending writers', async () => {
     const { blobs, store, inbox } = await setup(createMemoryDriver(), { maxMessageSize: 400 })
     const w = blobs.writer()
@@ -209,6 +268,47 @@ describe('createStoreService', () => {
     const aborted = store.blobWriter()
     await aborted.write(Buffer.from('never'))
     await aborted.abort()
+  })
+
+  it('forgets a pending index after a minute: the append then reads the stored bytes', async () => {
+    let clock = 0
+    let readable = true
+    const memory = createMemoryBlobStore()
+    const blobs: BlobStore = {
+      ...memory,
+      get: (id, range, signal) =>
+        readable ? memory.get(id, range, signal) : Promise.reject(new StoreError('BLOB_IO', 'unreadable')),
+    }
+    const svc = service({ driver: createMemoryDriver(), blobs }, { now: () => clock })
+    await svc.ensureAccount(ALICE)
+    const store = await svc.open(ALICE)
+    const inbox = await boxId(store, 'INBOX')
+    const late = await putBlob(store, message('late'))
+    clock = 60_001
+    const fresh = await putBlob(store, message('fresh'))
+    readable = false
+    await assert.rejects(store.append(inbox, [{ blob: late, flags: [], internalDate: 1 }], ORIGIN), code('BLOB_IO'))
+    await store.append(inbox, [{ blob: fresh, flags: [], internalDate: 1 }], ORIGIN)
+  })
+
+  it('a committed change resolves though its signal aborts before its observe hooks fire', async () => {
+    const ac = new AbortController()
+    const inner = createInProcessNotifier()
+    const notifier: Notifier = {
+      ...inner,
+      async publish(beacon) {
+        ac.abort()
+        await inner.publish(beacon)
+      },
+    }
+    const hooks: string[] = []
+    const { store, inbox } = await setup(createMemoryDriver(), {
+      notifier,
+      onEvent: (e: StoreEvent) => hooks.push(e.hook),
+    })
+    const r = await store.append(inbox, [await input(store, message(1))], ORIGIN, ac.signal)
+    assert.deepEqual(r.uids, [1])
+    assert.deepEqual(hooks, ['message_appended'])
   })
 
   it('pages queries, CHANGEDSINCE and decoding without a known encoding', async () => {
