@@ -2841,6 +2841,7 @@ export class ImapSession {
     if (cmd.name === 'SETMETADATA') {
       if (cmd.entries.some((e) => isInternalMetadata(e.name)))
         no('Server-internal metadata cannot be modified', 'NOPERM')
+      await this.#metadataRoom(view, mailbox, cmd.entries)
       await view.setMetadata(mailbox, cmd.entries, this.#conn.signal)
       return { responses: [tagged(cmd.tag, 'OK', 'Setmetadata completed')] }
     }
@@ -2867,6 +2868,34 @@ export class ImapSession {
       ),
     )
     return { responses: out }
+  }
+
+  /**
+   * RFC 5464 §4.3 limits: entries are outside the message quota, and a sharee with `l` writes its private ones into
+   * the owner's account.
+   */
+  async #metadataRoom(
+    view: MailView,
+    mailbox: MailboxId | null,
+    entries: readonly { readonly name: string; readonly value: Uint8Array | null }[],
+  ): Promise<void> {
+    const largest = Math.max(0, ...entries.map((e) => e.value?.length ?? 0))
+    if (largest > METADATA_MAXSIZE)
+      throw new Failure('NO', 'Metadata value too large', {
+        code: 'METADATA',
+        problem: 'MAXSIZE',
+        value: METADATA_MAXSIZE,
+      })
+    const held = hideKeys(
+      await view.getMetadata(mailbox, ['/private', '/shared'], { depth: 'infinity' }, this.#conn.signal),
+    )
+    const names = new Set(held.map((e) => e.name.toLowerCase()))
+    for (const e of entries) {
+      if (e.value === null) names.delete(e.name.toLowerCase())
+      else names.add(e.name.toLowerCase())
+    }
+    if (names.size > METADATA_MAX_ENTRIES)
+      throw new Failure('NO', 'Too many metadata entries', { code: 'METADATA', problem: 'TOOMANY' })
   }
 
   // URLAUTH (RFC 4467)
@@ -3123,6 +3152,12 @@ function parseSection(spec: string): Section | null {
 }
 
 const INTERNAL_METADATA_ROOT = '/private/vendor/haraka'
+
+/** The largest metadata value, in octets; also the most a client must send to learn it. */
+const METADATA_MAXSIZE = 64 * 1024
+
+/** Metadata entries the actor may see on one mailbox, or on the server. */
+const METADATA_MAX_ENTRIES = 256
 
 /** Server-internal metadata (URLAUTH keys, JMAP identities/vacation, Sieve scripts) is never client-accessible. */
 function isInternalMetadata(name: string): boolean {

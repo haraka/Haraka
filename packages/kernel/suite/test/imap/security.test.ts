@@ -93,3 +93,32 @@ describe('IMAP security hardening', () => {
     assert.equal(parseUrlauth('imap://alice@example.com/INBOX/;UID=1;EXPIRE=%E0%A4%A;URLAUTH=authuser'), null)
   })
 })
+
+describe('IMAP METADATA limits (RFC 5464 §4.3)', () => {
+  let server: TestServer
+  let client: RawImap
+  before(async () => {
+    server = await startImap()
+    client = await login(server)
+  })
+  after(async () => {
+    client.close()
+    await server.close()
+  })
+
+  it('refuses a value over MAXSIZE', async () => {
+    const big = 'v'.repeat(64 * 1024 + 1)
+    const r = await client.run(`SETMETADATA INBOX (/private/big {${big.length}+}\r\n${big})`)
+    assert.match(last(r), /NO \[METADATA MAXSIZE 65536\]/)
+    assert.match(last(await client.run(`SETMETADATA INBOX (/private/ok {10}\r\n${'v'.repeat(10)})`)), /OK/)
+  })
+
+  it('refuses entries past the per-mailbox count, and counts deletions', async () => {
+    const entries = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => `/shared/e${from + i} "x"`).join(' ')
+    assert.match(last(await client.run(`SETMETADATA "" (${entries(0, 255)})`)), /OK/)
+    assert.match(last(await client.run('SETMETADATA "" (/shared/e0 "again")')), /OK/)
+    assert.match(last(await client.run(`SETMETADATA "" (${entries(255, 2)})`)), /NO \[METADATA TOOMANY\]/)
+    assert.match(last(await client.run('SETMETADATA "" (/shared/e1 NIL /shared/e255 "y")')), /OK/)
+  })
+})
