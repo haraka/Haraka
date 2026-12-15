@@ -21,6 +21,7 @@ import {
   type MaybePromise,
   metricsServiceRef,
   type PluginBinding,
+  PluginError,
   type PluginName,
   reject,
   resolveScope,
@@ -280,6 +281,20 @@ describe('decide', () => {
       assert.equal(out.decision?.action, 'tempfail')
       assert.equal(out.decidedBy?.reason, 'error')
       assert.match(records.find((r) => r.level === 'crit')?.err?.message ?? '', /returned .*big: 1n/)
+    }
+  })
+
+  it("a thrown PluginError keeps its failure kind, as a wrapped v3 plugin's timeout", async () => {
+    for (const helo of [
+      () => {
+        throw new PluginError('v3', 'helo', 'timeout')
+      },
+      async () => Promise.reject(new PluginError('v3', 'helo', 'timeout')),
+    ]) {
+      const { kernel, session, records } = setup([definePlugin({ name: 'v3', hooks: { helo } })])
+      const out = await kernel.decide('helo', session, 'h')
+      assert.equal(out.decidedBy?.reason, 'timeout')
+      assert.match(records.find((r) => r.level === 'crit')?.msg ?? '', /plugin v3 timeout in hook helo/)
     }
   })
 

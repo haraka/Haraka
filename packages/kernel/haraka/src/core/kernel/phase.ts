@@ -304,9 +304,11 @@ export abstract class Phase<O = unknown> implements ContextPhase {
 
   /** on_error (00 §9.1): `continue` logs and moves on; `tempfail` ends the phase with the crash reply. */
   crash(entry: Entry, failure: PluginFailure, error: unknown): Step<O> {
-    this.host.failed(entry, this.hook, failure, error, this.view)
+    // a wrapped v3 plugin throws a PluginError naming how its own runner saw it fail (a timeout, say)
+    const kind = error instanceof PluginError ? error.failure : failure
+    this.host.failed(entry, this.hook, kind, error, this.view)
     if (entry.onError === 'continue') return NEXT
-    return this.failedOutcome(entry, failure, error)
+    return this.failedOutcome(entry, kind, error)
   }
 
   abstract failedOutcome(entry: Entry, failure: PluginFailure, error: unknown): O
