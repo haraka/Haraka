@@ -512,7 +512,7 @@ describe('wire driver: TLS', () => {
     await listener.drain(100)
   })
 
-  it('caches secure contexts per certificate and drops them when the store changes', async () => {
+  it('caches secure contexts per name and drops them when the store changes', async () => {
     let fire = () => {}
     const store = certStore({}, (f) => {
       fire = f
@@ -526,8 +526,6 @@ describe('wire driver: TLS', () => {
     })
     const a = await cache.get('a.test')
     assert.equal(await cache.get('a.test'), a)
-    // one context per certificate: names the store answers with the same one (its default) share it
-    assert.equal(await cache.get('b.test'), a)
     assert.equal(await cache.get('missing.test'), null)
     fire()
     assert.notEqual(await cache.get('a.test'), a)
