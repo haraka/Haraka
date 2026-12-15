@@ -79,6 +79,9 @@ export interface SmimeOptions {
 
 const lib = (): Promise<typeof Lib> => import('../smime/index.ts')
 
+/** How many messages' results are kept (decrypted content included); the oldest opened goes first. */
+export const OPENED_LIMIT = 100
+
 /** An S/MIME signature or envelope part, by its type or, for senders that label it octet-stream, by its name. */
 export const isSmimePart = (type: string, name: string | null): boolean =>
   /^application\/(x-)?pkcs7-(mime|signature)$/.test(type) || /\.p7[ms]$/i.test(name ?? '')
@@ -234,6 +237,11 @@ export class SmimeModel {
     if (known !== undefined) return known
     const run = this.#open(email, client)
     this.#results.set(email.id, run)
+    for (const id of this.#results.keys()) {
+      if (this.#results.size <= OPENED_LIMIT) break
+      this.#results.delete(id)
+      this.#opened.delete(id)
+    }
     run.then(
       (r) => {
         if (this.#results.get(email.id) !== run) return
@@ -263,11 +271,14 @@ export class SmimeModel {
     const have = new Set((await this.#o.storage.certs.all()).map((c) => c.fingerprint))
     let added = false
     for (const s of signatures) {
-      const [cert, ...chain] = s.certificates
-      if (s.status === 'invalid' || s.signer === null || cert === undefined || !s.signer.canEncrypt) continue
-      if (have.has(s.signer.fingerprint)) continue
+      // only a certificate that chains to an anchor can be encrypted to; storing any other lets every sender add rows
+      if (s.status !== 'valid' && s.status !== 'mismatch') continue
+      // a chained signature always names its signer and carries its certificate first
+      const signer = s.signer as Lib.CertInfo
+      const [cert, ...chain] = s.certificates as [Uint8Array, ...Uint8Array[]]
+      if (!signer.canEncrypt || have.has(signer.fingerprint)) continue
       await this.#o.storage.certs.put({
-        fingerprint: s.signer.fingerprint,
+        fingerprint: signer.fingerprint,
         cert,
         chain,
         kind: 'collected',
