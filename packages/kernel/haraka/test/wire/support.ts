@@ -51,7 +51,10 @@ export class LineEngine implements Engine<string, LineEvent> {
   #hold = false
   /** State of the last ENDLESS source. */
   endless = { pulls: 0, cancelled: false }
-  /** HANG (once per engine): its source waiting for data, and the cancels of that source and the one queued behind it. */
+  /**
+   * HANG (once per engine): its source waiting for data, and the cancels of that source and the one queued behind it
+   * (both sources then fail to cancel).
+   */
   hung = {
     waiting: Promise.withResolvers<void>(),
     cancelled: [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()] as const,
@@ -162,16 +165,36 @@ export class LineEngine implements Engine<string, LineEvent> {
                 state.waiting.resolve()
                 return new Promise<void>(() => {})
               },
-              cancel: (reason) => state.cancelled[0].resolve(reason),
+              cancel: (reason) => {
+                state.cancelled[0].resolve(reason)
+                // a source that fails to close: its cancel rejects, which the driver must swallow
+                throw new Error('source already gone')
+              },
             }),
           },
           w('QUEUED'),
           {
             type: 'write-stream',
-            source: new ReadableStream({ cancel: (reason) => state.cancelled[1].resolve(reason) }),
+            source: new ReadableStream({
+              cancel: (reason) => {
+                state.cancelled[1].resolve(reason)
+                throw new Error('source already gone')
+              },
+            }),
           },
         ]
       }
+      case 'BADSTREAM':
+        return [
+          {
+            type: 'write-stream',
+            source: new ReadableStream({
+              pull(c) {
+                c.error(new Error('blob store down'))
+              },
+            }),
+          },
+        ]
       case 'BIG':
         return [w('x'.repeat(Number(arg)))]
       case 'CLOSE':
