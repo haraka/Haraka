@@ -7,7 +7,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { type AuthService, canonicalResource, createAuthService, oauthServiceRef, validRedirectUri } from '#auth'
 import { createConfigLoader } from '@haraka/config/schema'
-import { ServiceRegistry, type TenantId } from 'haraka/core'
+import { type PrincipalId, ServiceRegistry, type TenantId } from 'haraka/core'
 import { testLog } from './support.ts'
 
 const BASE = 'https://mail.example.com'
@@ -335,6 +335,25 @@ describe('OAuth 2.1 authorization server', () => {
     assert.equal(await oauth.verifyAccessToken(t2.access_token, RESOURCE), null)
     assert.equal((await tokensOf(await refresh(t2.refresh_token))).error, 'invalid_grant')
     assert.equal((await tokensOf(await refresh('hkr_never-issued'))).error, 'invalid_grant')
+  })
+
+  it('lists every grant when two consents finish at the same time', async () => {
+    const oauth = svc.oauth
+    assert.ok(oauth)
+    const cookie = await login('alice@example.com', 'alice-password')
+    const flows = await Promise.all(
+      [await register(), await register()].map(async (clientId) => {
+        const { verifier, challenge } = pkce()
+        const code = (await approve(clientId, cookie, challenge, ['mail:read'])).searchParams.get('code') as string
+        return { clientId, code, verifier }
+      }),
+    )
+    const principal = (await svc.directory.lookup('alice@example.com'))?.id as PrincipalId
+    const before = (await oauth.listGrants(principal)).length
+    await Promise.all(flows.map((f) => exchange(f.clientId, f.code, f.verifier)))
+    const listed = (await oauth.listGrants(principal)).map((g) => g.clientId)
+    assert.equal(listed.length, before + 2)
+    for (const f of flows) assert.ok(listed.includes(f.clientId))
   })
 
   it('a credential change ends the grant: access, refresh and the connected-apps list', async () => {

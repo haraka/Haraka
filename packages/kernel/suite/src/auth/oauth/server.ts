@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   type Cancellable,
   hostTitle,
@@ -127,6 +128,8 @@ const CIMD_FETCHES_PER_MINUTE = 10
 const DCR_TTL = 90 * 86_400
 const MAX_GRANTS = 100
 const REGISTRATIONS_PER_HOUR = 20
+/** A worker that died holding a principal's grant-index lock frees it after this long. */
+const INDEX_LOCK_SECONDS = 5
 
 const sha = (s: string) => createHash('sha256').update(s).digest('base64url')
 const token = (prefix: string) => `${prefix}_${randomBytes(32).toString('base64url')}`
@@ -625,6 +628,16 @@ export class OAuthServer {
     scopes: readonly string[],
     signal?: Cancellable,
   ): Promise<OAuthGrant> {
+    return this.#locked(principal, () => this.#upsertGrant(principal, client, resource, scopes, signal), signal)
+  }
+
+  async #upsertGrant(
+    principal: PrincipalId,
+    client: OAuthClient,
+    resource: string,
+    scopes: readonly string[],
+    signal?: Cancellable,
+  ): Promise<OAuthGrant> {
     const index = await this.#index(principal, signal)
     let existing: OAuthGrant | null = null
     const live: string[] = []
@@ -655,6 +668,20 @@ export class OAuthServer {
     if (!existing) live.push(grant.id)
     await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(live), undefined, signal)
     return grant
+  }
+
+  /**
+   * Runs `fn` holding the principal's grant-index lock: the index is read, changed and written back, and two workers
+   * doing that at once would drop one's grant from it (a live grant missing from connected applications).
+   */
+  async #locked<T>(principal: PrincipalId, fn: () => Promise<T>, signal?: Cancellable): Promise<T> {
+    const key = `oauth:grants-lock:${principal}`
+    while ((await this.#o.kv.incr(key, 1, INDEX_LOCK_SECONDS, signal)) !== 1) await sleep(10)
+    try {
+      return await fn()
+    } finally {
+      await this.#o.kv.delete(key, signal)
+    }
   }
 
   /** RFC 7009: a refresh token ends its grant; an access token ends itself. Always 200. */
@@ -707,8 +734,14 @@ export class OAuthServer {
     const grant = await this.#grant(grantId, signal)
     if (!grant || grant.principal !== principal) return false
     await this.#o.kv.delete(`oauth:grant:${grantId}`, signal)
-    const index = (await this.#index(principal, signal)).filter((id) => id !== grantId)
-    await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(index), undefined, signal)
+    await this.#locked(
+      principal,
+      async () => {
+        const index = (await this.#index(principal, signal)).filter((id) => id !== grantId)
+        await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(index), undefined, signal)
+      },
+      signal,
+    )
     this.#o.log.info(`oauth grant revoked principal=${principal} client=${grant.clientId}`)
     return true
   }
