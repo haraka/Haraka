@@ -10,6 +10,7 @@ import {
   createMemoryShareIndex,
   createSharingService,
   DEFAULT_GROUPWARE_DEFAULTS,
+  type GroupwareDriver,
   groupwareSharingDriver,
   type MailView,
   MAX_DEAD_PROPERTIES,
@@ -648,6 +649,37 @@ describe('sharing service details', () => {
     } finally {
       await off.close()
     }
+  })
+})
+
+describe('account preparation', () => {
+  it('applies the free/busy template again on the next open after it failed', async () => {
+    let failAcl = true
+    const memory = createMemoryGroupwareDriver()
+    const groupware: GroupwareDriver = {
+      ...memory,
+      async open(account, defaults, signal) {
+        const d = await memory.open(account, defaults, signal)
+        return {
+          ...d,
+          putSharing(rows, touch, s) {
+            if (failAcl && rows.some((r) => r.key.startsWith('acl'))) {
+              failAcl = false
+              return Promise.reject(new Error('disk full'))
+            }
+            return d.putSharing(rows, touch, s)
+          },
+        }
+      },
+    }
+    const flaky = { name: 'flaky', open: async () => ({ ...(await memorySharingHarness.open()), groupware }) }
+    const w = await openWorld(flaky, { freebusy: 'tenant' })
+    const alice = await w.actor('alice')
+    await assert.rejects(w.sharing.openGroupware(alice, ALICE), /disk full/)
+    const gw = await w.sharing.openGroupware(alice, ALICE)
+    const cal = (await gw.collections('calendar')).find((c) => c.role === 'default') as { id: CollectionId }
+    assert.deepEqual(await gw.getAcl(cal.id), [{ identifier: 'anyone', rights: '0' }])
+    await w.close()
   })
 })
 
