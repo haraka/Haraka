@@ -23,7 +23,8 @@ export function unseal(key: Uint8Array | null, stored: string): string {
     .split('.')
     .map((p) => Buffer.from(p, 'base64url'))
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, iv as Buffer)
+    // without a length, GCM takes any tag from 4 bytes up: a forged short tag needs far fewer tries
+    const decipher = createDecipheriv('aes-256-gcm', key, iv as Buffer, { authTagLength: 16 })
     decipher.setAuthTag(tag as Buffer)
     return Buffer.concat([decipher.update(ct as Buffer), decipher.final()]).toString('utf8')
   } catch (err) {

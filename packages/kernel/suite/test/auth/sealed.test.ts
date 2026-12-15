@@ -13,6 +13,9 @@ test('seal/unseal round trip; wrong key, tampering and a missing key fail; plain
   assert.throws(() => unseal(null, sealed), /secret_key/)
   const tail = sealed.endsWith('AA') ? 'BB' : 'AA'
   assert.throws(() => unseal(key, `${sealed.slice(0, -2)}${tail}`), DirectoryError)
+  const [iv, tag, ct] = sealed.slice('enc1:'.length).split('.') as [string, string, string]
+  const shortTag = Buffer.from(tag, 'base64url').subarray(0, 4).toString('base64url')
+  assert.throws(() => unseal(key, `enc1:${iv}.${shortTag}.${ct}`), DirectoryError)
 })
 
 test('the SQL directory stores TOTP secrets sealed when it has a key', async () => {
