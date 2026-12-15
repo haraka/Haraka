@@ -6,6 +6,7 @@ import { storeServiceRef } from '#store'
 import { createQueueForward, createQueueSender, type ForwardSeal } from './forward.ts'
 import { createImapSieveRunner, type ImapSieveRunner } from './imapsieve.ts'
 import { createNotifyLimiter } from './notify-limit.ts'
+import { metadataTrackingStore } from './tracking.ts'
 import { createSieveRunner, type SieveRunnerOptions } from './runner.ts'
 import type { SrsOptions } from 'haraka/queue'
 import { metadataScriptStore, sieveScriptStoreRef } from './storage.ts'
@@ -53,6 +54,8 @@ export function sieveDeliverySeams(opts: {
   const addresses = async (account: string, signal?: Parameters<NonNullable<SieveRunnerOptions['addresses']>>[1]) =>
     (await directory?.principal(account as PrincipalId, signal))?.emails ?? []
   const notifyLimiter = opts.runner?.notifyLimiter ?? createNotifyLimiter({}, clock ? () => clock.now() : Date.now)
+  // one store for both runners: each serialises its own writes, two would lose each other's
+  const tracking = opts.runner?.tracking ?? metadataTrackingStore(store, now)
   const sieve = createSieveRunner({
     scripts,
     store,
@@ -60,9 +63,11 @@ export function sieveDeliverySeams(opts: {
     send,
     addresses,
     notifyLimiter,
+    tracking,
     ...now,
     ...opts.runner,
   })
+  const r = opts.runner
   const imapsieve = createImapSieveRunner({
     scripts,
     store,
@@ -71,9 +76,12 @@ export function sieveDeliverySeams(opts: {
     send,
     addresses,
     notifyLimiter,
+    tracking,
     ...now,
-    ...(opts.runner?.listValues && { listValues: opts.runner.listValues }),
-    ...(opts.runner?.notifyMethods && { notifyMethods: opts.runner.notifyMethods }),
+    ...(r?.globalScript && { globalScript: r.globalScript }),
+    ...(r?.limits && { limits: r.limits }),
+    ...(r?.listValues && { listValues: r.listValues }),
+    ...(r?.notifyMethods && { notifyMethods: r.notifyMethods }),
   })
   const forward = createQueueForward({
     queue,

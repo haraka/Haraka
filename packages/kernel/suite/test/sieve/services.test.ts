@@ -5,11 +5,17 @@ import type { AccountId } from 'haraka/core'
 import { clockServiceRef, type QueueId, ServiceRegistry } from 'haraka/core'
 import { createDeliverService, type RecipientOutcome } from '#deliver'
 import { queueStoreRef } from 'haraka/queue'
-import { storeServiceRef } from '#store'
+import { type MailboxInfo, storeServiceRef, uidSet } from '#store'
 import { memoryDirectory } from '../deliver/support/directory.ts'
 import { logger, makeItem, memoryStore } from '../deliver/support/harness.ts'
 import { memoryQueue } from '../deliver/support/memory-queue.ts'
-import { metadataScriptStore, sieveDeliverySeams, sieveScriptStoreRef } from '#sieve'
+import {
+  IMAPSIEVE_SHARED_ENTRY,
+  metadataScriptStore,
+  metadataTrackingStore,
+  sieveDeliverySeams,
+  sieveScriptStoreRef,
+} from '#sieve'
 import { srsReverse } from 'haraka/queue'
 
 const body = (text: string) =>
@@ -127,4 +133,47 @@ test('sieveDeliverySeams works without a directory or SRS', async () => {
   const { log } = logger()
   const seams = sieveDeliverySeams({ services, me: 'mx', log })
   assert.equal(await seams.sieve.script('nobody' as AccountId), null)
+})
+
+test('sieveDeliverySeams gives imapsieve the runner options: one tracking store and the global scripts', async () => {
+  const services = new ServiceRegistry()
+  const store = memoryStore()
+  services.provide(storeServiceRef, store)
+  const alice = 'alice' as AccountId
+  await store.ensureAccount(alice)
+  const seen: string[] = []
+  const tracking = metadataTrackingStore(store)
+  const { log } = logger()
+  const seams = sieveDeliverySeams({
+    services,
+    me: 'mx.example.com',
+    log,
+    runner: {
+      tracking: {
+        ...tracking,
+        seen: (a, id, sig) => {
+          seen.push(id)
+          return tracking.seen(a, id, sig)
+        },
+      },
+      globalScript: async (name) =>
+        name === 'shared'
+          ? 'require ["imapsieve", "duplicate", "imap4flags"]; if not duplicate { addflag "$G"; }'
+          : null,
+    },
+  })
+  const s = await store.open(alice)
+  const inbox = (await s.mailboxes()).find((b) => b.name === 'INBOX') as MailboxInfo
+  await s.setMetadata(inbox.id, [{ name: IMAPSIEVE_SHARED_ENTRY, value: new TextEncoder().encode('shared') }])
+  const w = s.blobWriter()
+  await w.write(new TextEncoder().encode('Message-ID: <g@example.com>\r\nSubject: g\r\n\r\nx\r\n'))
+  const blob = await w.commit()
+  const { uids } = await s.append(inbox.id, [{ blob, flags: [], internalDate: 0 }], { protocol: 'imap', session: null })
+  await seams.imapsieve.handle({ account: alice, user: 'alice', email: null, mailbox: inbox, uids, cause: 'APPEND' })
+  const flags: string[] = []
+  for await (const page of s.fetchMeta(inbox.id, uidSet(uids), ['flags'], {}))
+    for (const m of page) flags.push(...(m.flags ?? []))
+  assert.deepEqual(flags, ['$G'])
+  assert.equal(seen.length, 1)
+  await s.close()
 })
