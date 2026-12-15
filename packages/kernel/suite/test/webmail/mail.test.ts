@@ -129,6 +129,26 @@ describe('MailModel', () => {
     assert.equal(m.state.open, null)
   })
 
+  test('bodies stay cached only for the open thread', async () => {
+    const withBodies = () => [...m.emails.values()].filter((e) => e.bodyValues !== undefined).map((e) => e.threadId)
+    const [a, b] = m.state.list.ids as string[]
+    await m.openThread(a as string)
+    const threadA = m.state.open?.threadId
+    assert.ok(withBodies().length > 0 && withBodies().every((t) => t === threadA))
+    await m.latestMessage(b as string)
+    await m.openThread(b as string)
+    const threadB = m.state.open?.threadId
+    assert.notEqual(threadB, threadA)
+    assert.ok(withBodies().length > 0 && withBodies().every((t) => t === threadB))
+    assert.equal(m.emails.get(a as string)?.subject !== undefined, true, 'the list properties stay')
+    m.closeThread()
+    assert.deepEqual(withBodies(), [])
+    await m.openThread(a as string)
+    await m.destroy([a as string])
+    await m.setView({ mailboxId: box('trash'), search: '' })
+    assert.deepEqual(withBodies(), [])
+  })
+
   test('list options: tabs, sort and grouping reload the list; actions follow the grouping', async () => {
     await m.setOptions({ tab: 'unread' })
     await m.ensureRange(0, m.state.list.total)

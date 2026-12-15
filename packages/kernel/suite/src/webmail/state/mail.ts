@@ -213,6 +213,8 @@ export class MailModel {
   readonly emails = new Map<Id, Email>()
   readonly threads = new Map<Id, readonly Id[]>()
   readonly snippets = new Map<Id, Snippet>()
+  /** Emails cached with their bodies (`bodyValues` and the part lists). */
+  readonly #bodies = new Set<Id>()
   #emailState: string | null = null
   #key = 0
   #toastSeq = 0
@@ -428,6 +430,7 @@ export class MailModel {
     this.#key += 1
     this.#pages.clear()
     this.snippets.clear()
+    this.#keepBodies([])
     const { filter, errors } = this.filterFor(view)
     this.store.set({
       view,
@@ -511,8 +514,28 @@ export class MailModel {
 
   #cache(emails: GetResponse<Email>, threads?: readonly Thread[]): void {
     if (this.#emailState === null) this.#emailState = emails.state
-    for (const e of emails.list) this.emails.set(e.id, { ...this.emails.get(e.id), ...e })
+    for (const e of emails.list) {
+      this.emails.set(e.id, { ...this.emails.get(e.id), ...e })
+      if (e.bodyValues !== undefined) this.#bodies.add(e.id)
+    }
     for (const t of threads ?? []) this.threads.set(t.id, t.emailIds)
+  }
+
+  /**
+   * Drops the bodies of every cached email but `keep`'s. A body part may be up to `maxBodyValueBytes`, and a session
+   * reads many threads; opening one fetches its bodies again.
+   */
+  #keepBodies(keep: readonly Id[]): void {
+    const kept = new Set(keep)
+    for (const id of this.#bodies) {
+      if (kept.has(id)) continue
+      const e = this.emails.get(id)
+      if (e !== undefined) {
+        const { textBody: _t, htmlBody: _h, attachments: _a, bodyValues: _b, ...rest } = e
+        this.emails.set(id, rest)
+      }
+      this.#bodies.delete(id)
+    }
   }
 
   /** The row for a list position, or `undefined` while its page loads. */
@@ -658,6 +681,7 @@ export class MailModel {
       this.#cache(er, tr.list)
       if (this.state.open?.threadId !== threadId) return
       const ids = tr.list[0]?.emailIds ?? []
+      this.#keepBodies(ids)
       this.store.set((s) => ({ open: { threadId, emailIds: ids, loading: false }, version: s.version + 1 }))
       const unread = ids.filter((id) => !this.emails.get(id)?.keywords.$seen)
       if (unread.length) await this.setKeyword(unread, '$seen', true, { undoable: false })
@@ -722,6 +746,7 @@ export class MailModel {
   }
 
   closeThread(): void {
+    this.#keepBodies([])
     this.store.set({ open: null })
   }
 
