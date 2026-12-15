@@ -2707,11 +2707,26 @@ export class ImapSession {
       this.#conn.signal,
     )
     type Node = { readonly uid: number | null; readonly children: readonly Node[] }
-    const map = (n: Node): Node => ({
+    type Copy = { readonly uid: number | null; readonly children: Copy[] }
+    const copy = (n: Node): Copy => ({
       uid: n.uid === null ? null : cmd.uid ? n.uid : (view.uidToSeq(n.uid) ?? null),
-      children: n.children.map(map),
+      children: [],
     })
-    return { responses: [{ type: 'THREAD', threads: tree.map(map) }, tagged(cmd.tag, 'OK', 'Thread completed')] }
+    // a work stack, not recursion: a reply chain is as deep as the mail that built it
+    const threads = tree.map((root) => {
+      const top = copy(root)
+      const stack: [Node, Copy][] = [[root, top]]
+      while (stack.length) {
+        const [from, to] = stack.pop() as [Node, Copy]
+        for (const child of from.children) {
+          const c = copy(child)
+          to.children.push(c)
+          stack.push([child, c])
+        }
+      }
+      return top
+    })
+    return { responses: [{ type: 'THREAD', threads }, tagged(cmd.tag, 'OK', 'Thread completed')] }
   }
 
   /**
