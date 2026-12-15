@@ -50,6 +50,8 @@ export interface StoreServiceOptions {
   readonly indexInBackground?: boolean
   /** A background indexing failure; the next commit retries from the watermark. */
   readonly onSearchError?: (account: AccountId, err: unknown) => void
+  /** A beacon that failed to publish after its commit; the call that made the change still resolves. */
+  readonly onPublishError?: (account: AccountId, err: unknown) => void
   readonly pageSize?: number
   readonly maxMessageSize?: number
   /**
@@ -239,7 +241,13 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
 
   function accountStore(account: AccountId, d: AccountDriver): AccountStore {
     const publish = async (mailbox: MailboxId | null, modseq: Modseq, types: readonly ChangeType[]) => {
-      await notifier.publish({ account, mailbox, modseq, types })
+      try {
+        await notifier.publish({ account, mailbox, modseq, types })
+      } catch (err) {
+        // the change is committed: telling the caller it failed would invite a retry, and subscribers catch up from
+        // the change log at their next beacon or resync
+        opts.onPublishError?.(account, err)
+      }
       searchIndexer?.kick(account)
     }
     const emit = (e: StoreEvent) => opts.onEvent?.(e)

@@ -218,6 +218,30 @@ describe('memory groupware driver', () => {
     await svc.close()
   })
 
+  it('a committed write resolves though its beacon fails to publish, and reports the failure', async () => {
+    const failures: [AccountId, string][] = []
+    const svc = createGroupwareService({
+      driver: createMemoryGroupwareDriver(),
+      notifier: {
+        ...createInProcessNotifier(),
+        publish: async () => {
+          throw new Error('bus down')
+        },
+      },
+      onPublishError: (account, err) => failures.push([account, (err as Error).message]),
+    })
+    const store = await svc.open(ALICE)
+    const cal = (await store.collectionByName('calendar', 'default')) as { id: CollectionId }
+    const e = event({ uid: 'x' })
+    const r = await store.put(cal.id, 'x.ics', e.bytes, e.parsed, {
+      ...PUT,
+      origin: { via: 'jmap', session: null, principal: null },
+    })
+    assert.equal(r.created, true)
+    assert.deepEqual(failures, [[ALICE, 'bus down']])
+    await svc.close()
+  })
+
   it('the service ensures the mail account before it opens the groupware one', async () => {
     const ensured: AccountId[] = []
     const svc = createGroupwareService({

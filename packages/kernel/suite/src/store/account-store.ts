@@ -62,7 +62,8 @@ export interface ChangeOrigin {
 
 /**
  * The store API shared by IMAP, POP3, JMAP and the delivery step (08 §6.5). Built from the four drivers; protocol
- * code never talks to a driver. Every mutating call resolves after commit and after the beacon was published.
+ * code never talks to a driver. Every mutating call resolves after commit and after publishing its beacon; a failed
+ * publish is reported to `StoreServiceOptions.onPublishError`, not to the caller.
  * Every method rejects with `StoreError`; reads stop on `signal`.
  */
 export interface AccountStore {

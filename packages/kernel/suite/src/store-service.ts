@@ -459,10 +459,13 @@ export async function storeService(
     closers.push(() => notifier.close())
     const retention = await openRetention(ctx, { s3: cfg.s3, pageSize, fsync: cfg.main.fsync }, base)
     const specialUse = new Map(DEFAULT_MAILBOXES.map((m) => [m.name.toLowerCase(), m.specialUse]))
+    const publishFailed = (account: string, err: unknown) =>
+      ctx.log.warn(`change beacon of ${account}: ${(err as Error).message}`)
     const service = createStoreService({
       driver,
       blobs,
       notifier,
+      onPublishError: publishFailed,
       indexer: messageIndexer,
       maxMessageSize: cfg.main.max_message_size,
       pageSize,
@@ -510,6 +513,7 @@ export async function storeService(
       driver: groupwareDriver,
       // groupwareBeaconAccount keeps groupware beacons apart from mail's on a shared notifier
       notifier,
+      onPublishError: publishFailed,
       ensureAccount: (account, signal) => service.ensureAccount(account, signal),
       // `haraka store verify` re-derives each index the way DAV and JMAP wrote it
       parse: (kind, bytes, name, window) =>

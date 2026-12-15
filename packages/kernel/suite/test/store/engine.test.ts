@@ -311,6 +311,26 @@ describe('createStoreService', () => {
     assert.deepEqual(hooks, ['message_appended'])
   })
 
+  it('a committed change resolves though its beacon fails to publish, and reports the failure', async () => {
+    const failures: [AccountId, string][] = []
+    const notifier: Notifier = {
+      ...createInProcessNotifier(),
+      publish: async () => {
+        throw new Error('bus down')
+      },
+    }
+    const hooks: string[] = []
+    const { store, inbox } = await setup(createMemoryDriver(), {
+      notifier,
+      onEvent: (e: StoreEvent) => hooks.push(e.hook),
+      onPublishError: (account: AccountId, err: unknown) => failures.push([account, (err as Error).message]),
+    })
+    const r = await store.append(inbox, [await input(store, message(1))], ORIGIN)
+    assert.deepEqual(r.uids, [1])
+    assert.deepEqual(failures, [[ALICE, 'bus down']])
+    assert.deepEqual(hooks, ['message_appended'])
+  })
+
   it('pages queries, CHANGEDSINCE and decoding without a known encoding', async () => {
     const driver = createMemoryDriver({ pageSize: 2 })
     const { store, inbox } = await setup(driver)
