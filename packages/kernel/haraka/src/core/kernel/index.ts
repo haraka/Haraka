@@ -1,6 +1,5 @@
-import diagnostics_channel from 'node:diagnostics_channel'
-
 import { type RecordedDecision, type Tempfail, tempfail } from '../decision.ts'
+import { diagnosticChannel } from '../diagnostics-publish.ts'
 import { type AbortCode, AbortError, type PluginFailure } from '../errors.ts'
 import type {
   DecideHookName,
@@ -94,7 +93,7 @@ export const defaultCrashReply = (_hook: string, closes: boolean): Tempfail =>
     ? tempfail(421, '4.3.0', 'Temporary failure, closing connection', { disconnect: true })
     : tempfail(451, '4.3.0', 'Temporary failure, try again later')
 
-const errorChannel = diagnostics_channel.channel('haraka:plugin:error')
+const errorChannel = diagnosticChannel('haraka:plugin:error')
 
 function findingsStore(): FindingsStore {
   const map = new Map<PluginName, Findings>()

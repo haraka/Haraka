@@ -1,4 +1,3 @@
-import diagnostics_channel from 'node:diagnostics_channel'
 import { inspect } from 'node:util'
 
 import {
@@ -12,6 +11,7 @@ import {
   type Tempfail,
 } from '../decision.ts'
 import type { DiagnosticIds } from '../diagnostics.ts'
+import { diagnosticChannel } from '../diagnostics-publish.ts'
 import { AbortError, PluginError, type PluginFailure } from '../errors.ts'
 import type { HookKind } from '../hooks.ts'
 import type { PluginName } from '../ids.ts'
@@ -68,9 +68,9 @@ function call(fn: Entry['fn'], ctx: unknown, args: readonly unknown[]): unknown 
   }
 }
 
-const hookChannel = diagnostics_channel.channel('haraka:hook')
-const decisionChannel = diagnostics_channel.channel('haraka:decision')
-const checkChannel = diagnostics_channel.channel('haraka:check')
+const hookChannel = diagnosticChannel('haraka:hook')
+const decisionChannel = diagnosticChannel('haraka:decision')
+const checkChannel = diagnosticChannel('haraka:check')
 
 function allowed(decision: Decision, permitted: readonly Action[] | undefined): boolean {
   if (permitted !== undefined && !permitted.includes(decision.action)) return false
