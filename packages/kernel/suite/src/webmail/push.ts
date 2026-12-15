@@ -1,6 +1,16 @@
 import type { JmapClient } from './jmap/client.ts'
 import { JmapError } from './jmap/client.ts'
-import type { Id, SetResponse, StateChange } from './jmap/types.ts'
+import type {
+  EmailAddress,
+  GetResponse,
+  Id,
+  Mailbox,
+  QueryResponse,
+  SetResponse,
+  StateChange,
+  UTCDate,
+} from './jmap/types.ts'
+import { formatRoute } from './routes.ts'
 
 /** RFC 9749: the server's VAPID public key, base64url, or null when it offers none. */
 export function vapidKey(client: JmapClient): string | null {
@@ -15,13 +25,19 @@ export interface BrowserSubscription {
   readonly keys: { readonly p256dh: string; readonly auth: string }
 }
 
+/**
+ * The types the webmail subscribes to. EmailDelivery changes only when mail is delivered (RFC 8621 §1.5); Email also
+ * changes on every read or move, and iOS needs a notification for every push.
+ */
+export const PUSH_TYPES: readonly string[] = ['EmailDelivery']
+
 /** Registers the browser's push endpoint with the JMAP server (RFC 8620 §7.2); returns the PushSubscription id. */
 export async function registerPush(client: JmapClient, sub: BrowserSubscription, deviceClientId: string): Promise<Id> {
   // PushSubscription is not per account (RFC 8620 §7.2): a present-but-undefined accountId stops the client adding
   // one and is dropped from the JSON.
   const res = await client.call<SetResponse<{ id: Id }>>('PushSubscription/set', {
     accountId: undefined,
-    create: { p: { deviceClientId, url: sub.endpoint, keys: sub.keys, types: ['Email'] } },
+    create: { p: { deviceClientId, url: sub.endpoint, keys: sub.keys, types: PUSH_TYPES } },
   })
   const created = res.created?.p
   if (!created) {
@@ -41,13 +57,29 @@ export async function verifyPush(client: JmapClient, id: Id, code: string): Prom
   if (err !== undefined) throw new JmapError(err.type, err.description ?? err.type)
 }
 
+/** Moves this device's subscriptions made with other types (`['Email']` before PUSH_TYPES) to PUSH_TYPES. */
+export async function updatePushTypes(client: JmapClient, deviceClientId: string): Promise<void> {
+  const res = await client.call<GetResponse<{ id: Id; deviceClientId: string; types: readonly string[] | null }>>(
+    'PushSubscription/get',
+    { accountId: undefined, ids: null },
+  )
+  const current = JSON.stringify(PUSH_TYPES)
+  const stale = res.list.filter((s) => s.deviceClientId === deviceClientId && JSON.stringify(s.types) !== current)
+  if (!stale.length) return
+  await client.call('PushSubscription/set', {
+    accountId: undefined,
+    update: Object.fromEntries(stale.map((s) => [s.id, { types: PUSH_TYPES }])),
+  })
+}
+
 export type PushAction =
   | { readonly kind: 'verify'; readonly id: Id; readonly code: string }
-  | { readonly kind: 'notify'; readonly title: string; readonly body: string; readonly url: string }
+  | ({ readonly kind: 'notify'; readonly accounts: readonly Id[] } & MailNotice)
 
 /**
  * What the service worker does with a push payload: a PushVerification goes to an open page to finish the
- * subscription; a StateChange with Email changes becomes a "New mail" notification that opens the inbox.
+ * subscription; a StateChange with new mail names the accounts to look in, and the generic "New mail" notification
+ * to show when the worker cannot tell more. Email is still accepted from subscriptions made before PUSH_TYPES.
  */
 export function pushAction(payload: string, appUrl: string): PushAction | null {
   let data: unknown
@@ -65,7 +97,150 @@ export function pushAction(payload: string, appUrl: string): PushAction | null {
   }
   if (d['@type'] === 'PushVerification' && d.pushSubscriptionId && d.verificationCode)
     return { kind: 'verify', id: d.pushSubscriptionId, code: d.verificationCode }
-  if (d['@type'] === 'StateChange' && Object.values(d.changed ?? {}).some((types) => 'Email' in types))
-    return { kind: 'notify', title: 'New mail', body: 'You have new messages', url: `${appUrl}#/` }
-  return null
+  if (d['@type'] !== 'StateChange') return null
+  const accounts = Object.entries(d.changed ?? {})
+    .filter(([, types]) => 'EmailDelivery' in types || 'Email' in types)
+    .map(([id]) => id)
+  if (!accounts.length) return null
+  return {
+    kind: 'notify',
+    title: 'New mail',
+    body: 'You have new messages',
+    tag: 'new-mail',
+    url: `${appUrl}#/`,
+    accounts,
+  }
+}
+
+/** A notification: plain text, `tag` replaces an earlier one with the same tag, `url` opens on click. */
+export interface MailNotice {
+  readonly title: string
+  readonly body: string
+  readonly tag: string
+  readonly url: string
+}
+
+export interface PushEmail {
+  readonly id: Id
+  readonly from: readonly EmailAddress[] | null
+  readonly subject: string | null
+  readonly preview: string
+  readonly receivedAt: UTCDate
+  readonly keywords: Readonly<Record<string, boolean>>
+  readonly mailboxIds: Readonly<Record<Id, boolean>>
+}
+
+/** The newest message a notification was shown for, per account: later pushes notify only for newer ones. */
+export interface PushMark {
+  readonly id: Id
+  readonly receivedAt: UTCDate
+}
+
+export interface NewMail {
+  readonly mailboxes: readonly Pick<Mailbox, 'id' | 'role'>[]
+  /** Newest first. */
+  readonly emails: readonly PushEmail[]
+}
+
+/** Unread mail fetched per push: Junk, Trash, Sent and Drafts messages are dropped after the query and take slots. */
+const LOOKUP_LIMIT = 10
+const PUSH_PROPERTIES = ['id', 'from', 'subject', 'preview', 'receivedAt', 'keywords', 'mailboxIds']
+
+/** The mailboxes and the newest unread messages, in one request. */
+export async function fetchNewMail(client: JmapClient, signal: AbortSignal): Promise<NewMail> {
+  const b = client.batch()
+  const boxes = b.call<GetResponse<Pick<Mailbox, 'id' | 'role'>>>('Mailbox/get', { ids: null, properties: ['role'] })
+  const query = b.call<QueryResponse>('Email/query', {
+    filter: { operator: 'AND', conditions: [{ notKeyword: '$seen' }, { notKeyword: '$draft' }] },
+    sort: [{ property: 'receivedAt', isAscending: false }],
+    limit: LOOKUP_LIMIT,
+  })
+  const got = b.call<GetResponse<PushEmail>>('Email/get', { '#ids': query.ref('/ids'), properties: PUSH_PROPERTIES })
+  await b.send(signal)
+  const [mailboxes, ids, emails] = await Promise.all([boxes.result, query.result, got.result])
+  // RFC 8620 §5.1 leaves the order of Email/get's list open
+  const byId = new Map(emails.list.map((e) => [e.id, e]))
+  return { mailboxes: mailboxes.list, emails: ids.ids.flatMap((id) => byId.get(id) ?? []) }
+}
+
+/** Mail in these is not worth a notification. */
+const QUIET_ROLES = new Set(['junk', 'trash', 'sent', 'drafts'])
+const PREVIEW_CHARS = 120
+const LISTED = 3
+
+/**
+ * The notification for the mail that arrived since `mark`, and the mark to keep: one message names its sender,
+ * subject and the start of its preview and opens it; several are counted and open the Inbox. Only the newest message
+ * counts on the first push (no mark). A null notice: nothing new.
+ */
+export function newMailNotice(
+  mail: NewMail,
+  mark: PushMark | null,
+  appUrl: string,
+): { readonly notice: MailNotice | null; readonly mark: PushMark | null } {
+  const quiet = new Set(mail.mailboxes.filter((m) => QUIET_ROLES.has(m.role ?? '')).map((m) => m.id))
+  const folderOf = (e: PushEmail) => Object.keys(e.mailboxIds).find((id) => !quiet.has(id))
+  const wanted = (e: PushEmail) => !e.keywords.$seen && folderOf(e) !== undefined
+  let fresh: PushEmail[]
+  if (mark === null) fresh = mail.emails.filter(wanted).slice(0, 1)
+  else {
+    const markedAt = Date.parse(mark.receivedAt)
+    // the marked message itself may be gone from the list (read since); then only later mail is new
+    const listed = mail.emails.some((e) => e.id === mark.id)
+    fresh = []
+    for (const e of mail.emails) {
+      if (e.id === mark.id) break
+      const at = Date.parse(e.receivedAt)
+      if (wanted(e) && (at > markedAt || (at === markedAt && listed))) fresh.push(e)
+    }
+  }
+  const [newest] = fresh
+  if (newest === undefined) return { notice: null, mark }
+  const next = { id: newest.id, receivedAt: newest.receivedAt }
+  if (fresh.length > 1)
+    return {
+      notice: {
+        title: `${fresh.length} new messages`,
+        body: fresh
+          .slice(0, LISTED)
+          .map((e) => `${sender(e)}: ${subject(e)}`)
+          .join('\n'),
+        tag: 'new-mail',
+        url: `${appUrl}#/`,
+      },
+      mark: next,
+    }
+  const preview = clip(plain(newest.preview), PREVIEW_CHARS)
+  const route = formatRoute({ kind: 'mail', mailboxId: folderOf(newest) as Id, search: '', thread: newest.id })
+  return {
+    notice: {
+      title: sender(newest),
+      body: preview ? `${subject(newest)}\n${preview}` : subject(newest),
+      tag: newest.id,
+      url: `${appUrl}${route}`,
+    },
+    mark: next,
+  }
+}
+
+function sender(e: PushEmail): string {
+  const a = e.from?.[0]
+  return plain(a?.name ?? '') || plain(a?.email ?? '') || 'Unknown sender'
+}
+
+function subject(e: PushEmail): string {
+  return plain(e.subject ?? '') || '(no subject)'
+}
+
+/** One line of text: control characters and bidi overrides (which could reverse how a name reads) become spaces. */
+function plain(s: string): string {
+  return s
+    .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function clip(s: string, max: number): string {
+  const chars = [...s]
+  return chars.length <= max ? s : `${chars.slice(0, max).join('').trimEnd()}…`
 }

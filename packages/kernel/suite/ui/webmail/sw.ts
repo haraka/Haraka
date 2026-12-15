@@ -1,5 +1,9 @@
 /// <reference lib="webworker" />
-import { pushAction } from '../../src/webmail/push.ts'
+import { AuthClient } from '../../src/webmail/auth.ts'
+import { JmapClient } from '../../src/webmail/jmap/client.ts'
+import type { Id } from '../../src/webmail/jmap/types.ts'
+import { fetchNewMail, type MailNotice, newMailNotice, type PushMark, pushAction } from '../../src/webmail/push.ts'
+import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 
 /**
  * The webmail's service worker: keeps the app shell for offline starts and turns Web Push messages (RFC 8030, JMAP
@@ -68,10 +72,69 @@ sw.addEventListener('push', (e) => {
     )
     return
   }
+  // iOS revokes the subscription of a web app that receives a push without showing a notification
+  // (userVisibleOnly), so every failure still shows the generic one.
   e.waitUntil(
-    sw.registration.showNotification(action.title, { body: action.body, tag: 'new-mail', data: { url: action.url } }),
+    lookUp(action.accounts)
+      .catch(() => null)
+      .then((n) => {
+        const shown = n ?? action
+        return sw.registration.showNotification(shown.title, {
+          body: shown.body,
+          tag: shown.tag,
+          data: { url: shown.url },
+        })
+      }),
   )
 })
+
+/** The whole lookup's budget, well inside the push event's lifetime. */
+const LOOKUP_MS = 4000
+
+/**
+ * The notification for the new mail in the signed-in account, null when there is none to tell. Signs in as the page
+ * does: the session cookie, and the CSRF token `GET <authUrl>/session` returns for it.
+ */
+async function lookUp(accounts: readonly Id[]): Promise<MailNotice | null> {
+  const signal = AbortSignal.timeout(LOOKUP_MS)
+  const config = (await (
+    (await caches.match('./config.json')) ?? (await fetch('./config.json', { signal }))
+  ).json()) as RuntimeConfig
+  // Basic sign-in keeps its credentials in the page's memory only.
+  if (config.auth !== 'cookie') return null
+  const auth = new AuthClient(config.authUrl, { fetch: (url, init) => fetch(url, { ...init, signal }) })
+  const client = new JmapClient({ sessionUrl: config.sessionUrl, headers: auth.headers })
+  const [user] = await Promise.all([auth.session(signal), client.connect(signal)])
+  if (user === null || !accounts.includes(client.accountId)) return null
+  const account = client.accountId
+  const [mail, mark] = await Promise.all([fetchNewMail(client, signal), marks('readonly', (s) => s.get(account))])
+  const next = newMailNotice(mail, (mark as PushMark | undefined) ?? null, scope.href)
+  if (next.mark !== null && next.mark.id !== (mark as PushMark | undefined)?.id)
+    await marks('readwrite', (s) => s.put(next.mark, account))
+  return next.notice
+}
+
+/** One request on the IndexedDB store of push marks (PushMark by account id), settled when its transaction is. */
+function marks(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('webmail-push', 1)
+    open.onupgradeneeded = () => open.result.createObjectStore('marks')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const tx = db.transaction('marks', mode)
+      const req = run(tx.objectStore('marks'))
+      tx.oncomplete = () => {
+        db.close()
+        resolve(req.result)
+      }
+      tx.onerror = tx.onabort = () => {
+        db.close()
+        reject(tx.error)
+      }
+    }
+  })
+}
 
 sw.addEventListener('notificationclick', (e) => {
   e.notification.close()

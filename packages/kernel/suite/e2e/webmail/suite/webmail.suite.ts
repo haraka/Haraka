@@ -173,6 +173,74 @@ test('installable app: manifest, service worker, offline start, notification opt
   await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible()
 })
 
+test('a push names the new message: sender, subject and preview; with nothing new, the generic text', async ({
+  playwright,
+  baseURL,
+}) => {
+  // The headless shell refuses notification permission; the full Chromium in headless mode grants it.
+  const browser = await playwright.chromium.launch({ channel: 'chromium' })
+  try {
+    const context = await browser.newContext({ baseURL })
+    await context.grantPermissions(['notifications'])
+    const page = await context.newPage()
+    await login(page)
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    const cdp = await context.newCDPSession(page)
+    const registrations: { registrationId: string; scopeURL: string }[] = []
+    cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => registrations.push(...e.registrations))
+    await cdp.send('ServiceWorker.enable')
+    await expect.poll(() => registrations.find((r) => r.scopeURL.endsWith('/webmail/'))).toBeTruthy()
+    const registrationId = registrations.find((r) => r.scopeURL.endsWith('/webmail/'))?.registrationId as string
+    const account = await page.evaluate(
+      async () =>
+        ((await (await fetch('/.well-known/jmap')).json()) as { primaryAccounts: Record<string, string> })
+          .primaryAccounts['urn:ietf:params:jmap:mail'] as string,
+    )
+
+    await page.keyboard.press('c')
+    const compose = page.getByRole('region', { name: 'Compose' })
+    await compose.locator('input[name=to]').fill(ALICE.username)
+    await compose.locator('input[name=subject]').fill('Lunch on Friday?')
+    await compose.getByLabel('Message').fill('Shall we try the new place by the station?')
+    await compose.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect(page.getByRole('status')).toContainText('Message sent', { timeout: 20_000 })
+    await expect(rows(page).filter({ hasText: 'Lunch on Friday?' })).toHaveCount(1, { timeout: 30_000 })
+
+    const push = () =>
+      cdp.send('ServiceWorker.deliverPushMessage', {
+        origin: new URL(page.url()).origin,
+        registrationId,
+        data: JSON.stringify({ '@type': 'StateChange', changed: { [account]: { EmailDelivery: String(Date.now()) } } }),
+      })
+    const shown = () =>
+      page.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({
+          title: n.title,
+          body: n.body,
+          tag: n.tag,
+          url: (n.data as { url?: string } | null)?.url,
+        })),
+      )
+    await push()
+    await expect
+      .poll(async () => (await shown()).find((n) => n.body.startsWith('Lunch on Friday?')))
+      .toMatchObject({
+        title: expect.stringMatching(/alice/i),
+        body: 'Lunch on Friday?\nShall we try the new place by the station?',
+        url: expect.stringMatching(/\/webmail\/#\/mailbox\/[^/]+\/thread\/[^/]+$/),
+      })
+    await push()
+    await expect
+      .poll(async () => (await shown()).find((n) => n.tag === 'new-mail'))
+      .toMatchObject({
+        title: 'New mail',
+        body: 'You have new messages',
+      })
+  } finally {
+    await browser.close()
+  }
+})
+
 test('attachment previews: an image thumbnail opens larger', async ({ page }) => {
   await login(page)
   await page.getByLabel('Search mail').fill('subject:"With a picture"')

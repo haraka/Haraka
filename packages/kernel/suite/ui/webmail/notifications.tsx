@@ -1,6 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { registerPush, vapidKey, verifyPush } from '../../src/webmail/push.ts'
+import type { JmapClient } from '../../src/webmail/jmap/client.ts'
+import { registerPush, updatePushTypes, vapidKey, verifyPush } from '../../src/webmail/push.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp } from './hooks.ts'
 
@@ -14,6 +15,13 @@ function deviceId(): string {
     localStorage.setItem(DEVICE_KEY, id)
   }
   return id
+}
+
+/** Moves this browser's push subscriptions to the current types; a failure waits for the next load. */
+export function refreshPush(client: JmapClient): void {
+  const id = localStorage.getItem(DEVICE_KEY)
+  if (id === null || !('Notification' in window) || Notification.permission !== 'granted') return
+  updatePushTypes(client, id).catch(() => {})
 }
 
 function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
@@ -70,7 +78,7 @@ export function Notifications(): JSX.Element {
       {supported && key !== null ? (
         <>
           <p>
-            Get a notification when new mail arrives, even when the webmail is closed. Clicking it opens your inbox.
+            Get a notification when new mail arrives, even when the webmail is closed. Clicking it opens the message.
           </p>
           <div class="form-foot">
             <button type="button" class="primary" disabled={permission === 'denied'} onClick={() => enable()}>
