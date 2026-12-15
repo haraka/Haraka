@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { after, before, describe, it } from 'node:test'
 import { dnsServiceRef, type QueueId, type TraceId } from '#core'
-import { outbound, registry } from '#v3'
+import { outbound, registry, toShape } from '#v3'
 import { waitFor } from '@haraka/testing'
 import { Address } from '@haraka/email-address'
 import { definePlugin } from 'haraka'
@@ -318,6 +318,12 @@ describe('outbound.send_email takes the addresses the server accepted', () => {
     assert.equal(accepted.user.length, 100)
   })
 
+  it('an address in the address-rfc2821 shape, whose address() is a method', async () => {
+    const legacy = toShape(accepted, 'rfc2821')
+    assert.equal(typeof (legacy as { address: unknown }).address, 'function')
+    assert.deepEqual(await items(legacy, legacy), [[SRS, SRS]])
+  })
+
   it('an address that is none is still refused', async () => {
     await assert.rejects(items('not an address', 'b@far.test'), /expected "@"/)
   })
@@ -376,6 +382,14 @@ describe('outbound.send_email queues the message in the form an SMTP client woul
       (await queued('Subject: x\r\n\r\nfirst\r.\rnext\r\r\nend\n')).toString(),
       'Subject: x\r\n\r\nfirst\r\n.\r\nnext\r\nend\r\n',
     )
+  })
+
+  it('an LF-only body is split in linear time', async () => {
+    const body = 'x'.repeat(48).concat('\n').repeat(160_000)
+    const started = performance.now()
+    const queuedBody = await queued(`Subject: x\n\n${body}`)
+    assert.ok(performance.now() - started < 2000, 'an 8 MB LF-only body took over 2 s')
+    assert.equal(queuedBody.length, 'Subject: x\r\n\r\n'.length + 50 * 160_000)
   })
 
   it('dot_stuffed contents are unstuffed once; a dot after a bare CR was never stuffed', async () => {

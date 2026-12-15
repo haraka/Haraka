@@ -64,16 +64,25 @@ export class LegacyHeader {
     return this.lines()
   }
 
+  #values(key: string): string[] {
+    const name = key.toLowerCase()
+    const out: string[] = []
+    for (const f of this.#headers().fields()) if (f.name.toLowerCase() === name) out.push(v3Value(f.raw))
+    return out
+  }
+
   get(key: string): string {
-    return (this.headers[key.toLowerCase()] ?? []).join('\n')
+    return this.#values(key).join('\n')
   }
 
   get_all(key: string): readonly string[] {
-    return Object.freeze([...(this.headers[key.toLowerCase()] ?? [])])
+    return Object.freeze(this.#values(key))
   }
 
   get_decoded(key: string): string {
-    return (this.headers_decoded[key.toLowerCase()] ?? []).join('\n')
+    return this.#values(key)
+      .map((v) => v3Decoded(v))
+      .join('\n')
   }
 
   lines(): string[] {
