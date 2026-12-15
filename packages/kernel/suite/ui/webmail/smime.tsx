@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { formatSize, fullDate } from '../../src/webmail/format.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
+import { inertType } from '../../src/webmail/preview.ts'
 import { parseEntity, type Part, readable } from '../../src/webmail/smime/mime.ts'
 import { type CertView, isSmimePart, LockedError, SmimeModel, type SmimeState } from '../../src/webmail/state/smime.ts'
 import { Store } from '../../src/webmail/state/store.ts'
@@ -247,7 +248,8 @@ export function DecryptedBody({
   )
 }
 
-const blobOf = (p: Part): Blob => new Blob([p.body as Uint8Array<ArrayBuffer>], { type: p.type })
+// the sender chose the type: as for downloads, nothing it names may open as a page of the webmail
+const blobOf = (p: Part): Blob => new Blob([p.body as Uint8Array<ArrayBuffer>], { type: inertType(p.type) })
 
 function save(p: Part): void {
   const url = URL.createObjectURL(blobOf(p))
