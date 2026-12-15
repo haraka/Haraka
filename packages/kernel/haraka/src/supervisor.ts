@@ -208,6 +208,8 @@ export function supervise(opts: SupervisorOptions): Supervisor {
   const children = new Map<number, Child>()
   const crashes = new Map<number, number>()
   const restarting = new Set<number>()
+  // not unref'd: with the only worker gone, a pending restart is what keeps the supervisor (and its unit) running
+  const pendingRestarts = new Set<ReturnType<typeof setTimeout>>()
   const ready = new Set<Child>()
   const reloadWhenReady = new Set<Child>()
   const scrapes = new Map<
@@ -298,9 +300,11 @@ export function supervise(opts: SupervisorOptions): Supervisor {
       crashes.set(n, crashed)
       const delay = Math.min(30_000, baseDelay * 2 ** (crashed - 1))
       log.error(`worker ${n} exited code=${code} signal=${signal}; restarting in ${delay} ms`)
-      setTimeout(() => {
-        if (!stopping) start(n)
-      }, delay).unref()
+      const timer = setTimeout(() => {
+        pendingRestarts.delete(timer)
+        start(n)
+      }, delay)
+      pendingRestarts.add(timer)
     })
   }
   for (let n = 1; n <= opts.workers; n++) start(n)
@@ -323,6 +327,8 @@ export function supervise(opts: SupervisorOptions): Supervisor {
     },
     async stop() {
       stopping = true
+      for (const timer of pendingRestarts) clearTimeout(timer)
+      pendingRestarts.clear()
       shaping.close()
       for (const s of scrapes.values()) clearTimeout(s.timer)
       scrapes.clear()

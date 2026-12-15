@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createConfigLoader } from '@haraka/config/schema'
-import { createLogger, parsePluginsFile, resolvePlugin } from '#core'
+import { createLogger, HarakaError, parsePluginsFile, resolvePlugin } from '#core'
 import { bundledPluginsDir, renameV3Plugins, v3Fallbacks } from '#v3'
 import { adminClient } from './admin-client.ts'
 import { runPluginCli } from './cli-plugin.ts'
@@ -25,7 +25,8 @@ const rootOf = (dir: string) => (path.basename(dir) === 'config' ? path.dirname(
 export async function admin(dir: string, io: V3Io, route: string, method = 'GET', body?: unknown): Promise<unknown> {
   const client = await adminClient(dir, io.fetch)
   try {
-    if (!client.enabled) throw new Error('the admin API is off: set http.ini [main] enabled=true')
+    if (!client.enabled)
+      throw new HarakaError('CONFIG_INVALID', 'the admin API is off: set http.ini [main] enabled=true')
     const headers: Record<string, string> = client.token ? { authorization: `Bearer ${client.token}` } : {}
     if (body !== undefined) headers['content-type'] = 'application/json'
     const url = `${client.url}/api/v1${route}`

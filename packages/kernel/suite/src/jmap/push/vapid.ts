@@ -1,4 +1,14 @@
-import { createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, sign, verify } from 'node:crypto'
+import {
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  type KeyObject,
+  randomBytes,
+  sign,
+  verify,
+} from 'node:crypto'
+import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 
 import { fromBase64url, toBase64url } from './base64url.ts'
 
@@ -42,6 +52,45 @@ export function generateVapidKeys(): VapidKeys {
   return {
     publicKey: new Uint8Array([4, ...fromBase64url(jwk.x as string), ...fromBase64url(jwk.y as string)]),
     privateKey: fromBase64url(jwk.d as string),
+  }
+}
+
+/**
+ * The pair in `file` (`{"publicKey","privateKey"}`, base64url), made and saved there (0600) when there is none. A
+ * browser's PushSubscription names the public key it was made for, so a new pair would orphan every subscription.
+ * Workers of one install start together: the file is written under a private name and linked into place, and a
+ * worker that loses the race reads the winner's.
+ */
+export function persistentVapidKeys(file: string): VapidKeys {
+  const read = (): VapidKeys | null => {
+    try {
+      const saved = JSON.parse(readFileSync(file, 'utf8')) as { publicKey: string; privateKey: string }
+      return { publicKey: fromBase64url(saved.publicKey), privateKey: fromBase64url(saved.privateKey) }
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw err
+    }
+  }
+  const existing = read()
+  if (existing) return existing
+  const keys = generateVapidKeys()
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o750 })
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}`
+  writeFileSync(
+    tmp,
+    `${JSON.stringify({ publicKey: toBase64url(keys.publicKey), privateKey: toBase64url(keys.privateKey) })}\n`,
+    {
+      mode: 0o600,
+    },
+  )
+  try {
+    linkSync(tmp, file)
+    return keys
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+    return read() as VapidKeys
+  } finally {
+    rmSync(tmp, { force: true })
   }
 }
 

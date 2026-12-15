@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '#auth'
 import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } from 'haraka/core'
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan } from '#dav'
@@ -19,7 +20,7 @@ import { jmapConfigShape } from './config.ts'
 import type { JmapPrincipal } from './protocol.ts'
 import { directoryRoute, type SubmissionRoute } from './mail/submission.ts'
 import { fromBase64url } from './push/base64url.ts'
-import { generateVapidKeys } from './push/vapid.ts'
+import { generateVapidKeys, persistentVapidKeys } from './push/vapid.ts'
 import { createJmapServer, type JmapServer, PATHS } from './server.ts'
 
 /** A JMAP user as the scheduler names it. */
@@ -154,14 +155,16 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       ...(ctx.ownHost ? { ownHost: ctx.ownHost } : {}),
       hostname: cfg.main.hostname,
       maxPingSeconds: cfg.push.max_ping,
-      // RFC 9749: without a configured pair, a new one per start (subscriptions made before a restart stop verifying).
+      // RFC 9749: without a configured pair, the install's saved one (library mode: a new one per start)
       vapid: {
         ...(cfg.push.vapid_public_key && cfg.push.vapid_private_key
           ? {
               publicKey: fromBase64url(cfg.push.vapid_public_key),
               privateKey: fromBase64url(cfg.push.vapid_private_key),
             }
-          : generateVapidKeys()),
+          : ctx.root === null
+            ? generateVapidKeys()
+            : persistentVapidKeys(path.join(ctx.root, 'data', 'vapid.json'))),
         subject: cfg.push.vapid_subject,
       },
       allowHttpPush: cfg.push.allow_http_push,

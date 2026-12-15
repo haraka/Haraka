@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { createLogger, textSink } from '#core'
@@ -9,8 +10,10 @@ import { suite } from 'haraka-suite'
 import { checkConfig, configDir, guardProcess, main, runDaemon, stopOnSignals, unreadable } from '../src/cli.ts'
 import { SUITE_COMMANDS } from '../src/extension.ts'
 import { processTitle, supervise, WORKER_READY, WORKER_SEMI_SPACE_MB, workerExecArgv } from '../src/supervisor.ts'
-import { Client } from './support.ts'
+import { createServer } from '../src/create-server.ts'
+import { Client, recordSink } from './support.ts'
 
+const user = os.userInfo().username
 const versionOf = (dir: string): string => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version
 const work = path.join(import.meta.dirname, '..', '..', '..', '..', '.work')
 const lines: string[] = []
@@ -133,7 +136,7 @@ describe('the haraka CLI', () => {
     fs.writeFileSync(path.join(root, 'config', 'plugins'), 'present\nmissing_plugin\n[bogus:x]\n')
     const b = io()
     assert.equal(await main(['config', 'check', '-c', root], b.io), 1)
-    assert.match(b.err.join(''), /plugins: config\/plugins line 3/)
+    assert.match(b.out.join(''), /^error: plugins: config\/plugins line 3/m)
     fs.writeFileSync(path.join(root, 'config', 'plugins'), 'present\nmissing_plugin\nmax_unrecognized_commands\n')
     const missing = (await checkConfig(path.join(root, 'config'))).problems.join('\n')
     assert.match(missing, /plugin missing_plugin: .*not found/)
@@ -168,8 +171,8 @@ describe('the haraka CLI', () => {
     const a = io()
     const missing = path.join(root, 'nowhere')
     assert.equal(await main(['config', 'check', '-c', missing], a.io), 1)
-    assert.match(a.err.join(''), new RegExp(`${missing}.*does not exist`))
-    assert.equal(a.out.join(''), '')
+    assert.match(a.out.join(''), new RegExp(`^error: config directory ${missing} does not exist`))
+    assert.equal(a.err.join(''), '')
   })
 
   it('config check on a directory without any config file says so, instead of OK', async () => {
@@ -177,8 +180,11 @@ describe('the haraka CLI', () => {
     const empty = fs.mkdtempSync(path.join(work, 'empty-'))
     try {
       assert.equal(await main(['config', 'check', '-c', empty], a.io), 1)
-      assert.equal(a.err.join(''), `config directory ${empty} has no config files (haraka -i ${empty} writes one)\n`)
-      assert.equal(a.out.join(''), '')
+      assert.equal(
+        a.out.join(''),
+        `error: config directory ${empty} has no config files (haraka -i ${empty} writes one)\n`,
+      )
+      assert.equal(a.err.join(''), '')
       fs.writeFileSync(path.join(empty, '.DS_Store'), '')
       fs.mkdirSync(path.join(empty, 'dkim'))
       assert.equal(await main(['config', 'check', '-c', empty], a.io), 1, 'a dot file or a directory is no config')
@@ -207,7 +213,8 @@ describe('the haraka CLI', () => {
     const locked = fs.mkdtempSync(path.join(work, 'locked-'))
     fs.mkdirSync(path.join(locked, 'config'))
     fs.writeFileSync(path.join(locked, 'config', 'me'), 'x\n')
-    const denied = (p: string) => `cannot read ${p}: permission denied (run as the service user, e.g. sudo -u haraka)\n`
+    const denied = (p: string) =>
+      `cannot read ${p}: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${locked})\n`
     try {
       // the install root unreadable (mode 750, another user): config/ cannot even be seen
       fs.chmodSync(locked, 0o000)
@@ -230,6 +237,107 @@ describe('the haraka CLI', () => {
       fs.chmodSync(locked, 0o755)
       fs.chmodSync(path.join(locked, 'config'), 0o755)
       fs.rmSync(locked, { recursive: true, force: true })
+    }
+  })
+
+  it('an install dir the server may not write: one line naming the write and the owner fix, exit 1', {
+    skip: process.getuid?.() === 0 && 'root writes anywhere',
+  }, async () => {
+    const locked = fs.mkdtempSync(path.join(work, 'readonly-'))
+    fs.mkdirSync(path.join(locked, 'config'))
+    fs.mkdirSync(path.join(locked, 'queue'))
+    fs.writeFileSync(path.join(locked, 'config', 'smtp.ini'), '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n')
+    fs.writeFileSync(path.join(locked, 'config', 'http.ini'), '[main]\nenabled=true\nhost=127.0.0.1\nport=0\n')
+    fs.writeFileSync(path.join(locked, 'config', 'log.ini'), '[main]\nlevel=emerg\n')
+    fs.chmodSync(locked, 0o555)
+    try {
+      // its own process: a boot that fails part-way leaves the legacy plugin loader's state behind
+      const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts')
+      const started = spawnSync(process.execPath, [cli, '-c', locked], { encoding: 'utf8' })
+      assert.equal(started.status, 1)
+      assert.equal(
+        started.stderr.replace(/admin\.token\.\d+\.[0-9a-f]+/, 'admin.token.<tmp>'),
+        `cannot write ${locked}/admin.token.<tmp>: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${locked})\n`,
+      )
+    } finally {
+      fs.chmodSync(locked, 0o755)
+      fs.rmSync(locked, { recursive: true, force: true })
+    }
+  })
+
+  it('unreadable names the operation: read, write, or access when it is unknown', {
+    skip: process.getuid?.() === 0 && 'root reads anywhere',
+  }, () => {
+    const dir = fs.mkdtempSync(path.join(work, 'ops-'))
+    const errorOf = (fn: () => unknown) => {
+      try {
+        fn()
+      } catch (err) {
+        return err
+      }
+      assert.fail('no error')
+    }
+    const hint = (owned: string) => `(Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${owned})`
+    try {
+      const secret = path.join(dir, 'key.pem')
+      fs.writeFileSync(secret, 'k', { mode: 0o000 })
+      const hidden = path.join(dir, 'hidden')
+      fs.mkdirSync(hidden, { mode: 0o000 })
+      fs.chmodSync(dir, 0o555)
+      const read = errorOf(() => fs.readFileSync(secret))
+      assert.equal(unreadable(read, undefined, '/srv/x'), `cannot read ${secret}: permission denied ${hint('/srv/x')}`)
+      assert.equal(unreadable(read, undefined, null), `cannot read ${secret}: permission denied ${hint(secret)}`)
+      const created = path.join(dir, 'new')
+      assert.equal(
+        unreadable(
+          errorOf(() => fs.writeFileSync(created, 'x')),
+          undefined,
+          null,
+        ),
+        `cannot write ${created}: permission denied ${hint(dir)}`,
+      )
+      assert.equal(
+        unreadable(
+          errorOf(() => fs.mkdirSync(created)),
+          undefined,
+          null,
+        ),
+        `cannot write ${created}: permission denied ${hint(dir)}`,
+      )
+      const readOnly = path.join(dir, 'read-only')
+      fs.chmodSync(dir, 0o755)
+      fs.writeFileSync(readOnly, 'x', { mode: 0o444 })
+      fs.chmodSync(dir, 0o555)
+      assert.equal(
+        unreadable(
+          errorOf(() => fs.writeFileSync(readOnly, 'y')),
+          undefined,
+          null,
+        ),
+        `cannot write ${readOnly}: permission denied ${hint(dir)}`,
+      )
+      const inside = path.join(hidden, 'file')
+      assert.equal(
+        unreadable(
+          errorOf(() => fs.openSync(inside, 'r')),
+          undefined,
+          null,
+        ),
+        `cannot access ${inside}: permission denied ${hint(inside)}`,
+      )
+      // the caller knows: an access(W_OK) probe is a write
+      assert.equal(
+        unreadable(
+          errorOf(() => fs.accessSync(dir, fs.constants.W_OK)),
+          'write',
+          null,
+        ),
+        `cannot write ${dir}: permission denied ${hint(dir)}`,
+      )
+    } finally {
+      fs.chmodSync(dir, 0o755)
+      fs.chmodSync(path.join(dir, 'hidden'), 0o755)
+      fs.rmSync(dir, { recursive: true, force: true })
     }
   })
 
@@ -288,6 +396,23 @@ describe('the haraka CLI', () => {
     await daemon.stop()
     for (const sig of ['SIGHUP', 'SIGUSR2'] as const)
       for (const l of process.listeners(sig)) if (!before.has(l)) process.off(sig, l)
+  })
+
+  it('logs the listening line with single spaces when only the http.ini listener runs', async () => {
+    const dir = fs.mkdtempSync(path.join(work, 'outbound-only-'))
+    fs.writeFileSync(path.join(dir, 'services'), 'outbound\n')
+    fs.writeFileSync(path.join(dir, 'http.ini'), '[main]\nenabled=true\nhost=127.0.0.1\nport=0\n')
+    fs.writeFileSync(path.join(dir, 'outbound.ini'), '[main]\nenabled=false\n')
+    const sink = recordSink()
+    const server = await createServer({ config: { dir, watch: false }, log: { sinks: [sink] } })
+    try {
+      await server.listen()
+      const line = sink.records.map((r) => r.msg).find((m) => m.startsWith('listening:'))
+      assert.equal(line, `listening: http=127.0.0.1:${server.http?.port}`)
+    } finally {
+      await server.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 
@@ -466,6 +591,8 @@ process.send(${JSON.stringify(WORKER_READY)})
       const a = io()
       const daemon = await main(['-c', dir], a.io)
       assert.notEqual(typeof daemon, 'number')
+      // the token is for the admin API's clients: with http.ini off there are none
+      assert.equal(fs.existsSync(path.join(dir, 'admin.token')), false)
       const exited = new Promise<number>((resolve) => stopOnSignals(daemon as never, resolve))
       process.emit('SIGTERM')
       assert.equal(await exited, 0)
@@ -514,6 +641,67 @@ process.send(${JSON.stringify(WORKER_READY)})
       await daemon.stop()
       process.title = title
       fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('a pending restart keeps the supervisor running: the only worker failing at boot is restarted', async () => {
+    const tag = `lone-${process.pid}`
+    const worker = path.join(work, `${tag}-worker.mjs`)
+    const driver = path.join(work, `${tag}-supervisor.mjs`)
+    const flag = path.join(work, `${tag}.flag`)
+    fs.writeFileSync(
+      worker,
+      `import fs from 'node:fs'
+const [flag, crashes] = process.argv.slice(2)
+if (fs.readFileSync(flag, { flag: 'a+' }).length < Number(crashes)) { fs.appendFileSync(flag, 'x'); process.exit(1) }
+fs.appendFileSync(flag, 'up')
+process.on('SIGTERM', () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+    )
+    fs.writeFileSync(
+      driver,
+      `import { supervise } from ${JSON.stringify(new URL('../src/supervisor.ts', import.meta.url).href)}
+const [worker, flag, crashes, delay] = process.argv.slice(2)
+const say = (m) => void process.stdout.write(m + '\\n')
+const log = { child: () => log, info: say, error: say }
+const sup = supervise({ workers: 1, exec: worker, args: [flag, crashes], drainMs: 100, log, restartDelayMs: Number(delay), platform: 'linux' })
+process.on('SIGTERM', () => void sup.stop().then(() => say('stopped')))
+`,
+    )
+    const run = (crashes: number, delayMs: number) => {
+      fs.rmSync(flag, { force: true })
+      const child = spawn(process.execPath, [driver, worker, flag, String(crashes), String(delayMs)])
+      let out = ''
+      child.stdout.on('data', (d: Buffer) => {
+        out += d.toString()
+      })
+      const exited = new Promise<number | null>((resolve) => child.once('exit', (code) => resolve(code)))
+      return { child, output: () => out, exited }
+    }
+    try {
+      // fails once, then runs: the supervisor must outlive the failed worker and start it again
+      const once = run(1, 20)
+      await until(
+        () => fs.readFileSync(flag, { flag: 'a+' }).toString() === 'xup' || once.child.exitCode !== null,
+        'a restart',
+      )
+      assert.equal(once.child.exitCode, null, `the supervisor exited: ${once.output()}`)
+      assert.equal(fs.readFileSync(flag, 'utf8'), 'xup')
+      once.child.kill('SIGTERM')
+      assert.equal(await once.exited, 0)
+      // a restart still pending at stop: the supervisor exits at once, before the timer would have fired
+      const pending = run(100, 30_000)
+      await until(() => /restarting in 30000 ms/.test(pending.output()) || pending.child.exitCode !== null, 'a crash')
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      assert.equal(pending.child.exitCode, null, `the supervisor exited: ${pending.output()}`)
+      const started = Date.now()
+      pending.child.kill('SIGTERM')
+      assert.equal(await pending.exited, 0)
+      assert.ok(Date.now() - started < 10_000)
+      assert.match(pending.output(), /stopped\n$/)
+    } finally {
+      for (const f of [worker, driver, flag]) fs.rmSync(f, { force: true })
     }
   })
 

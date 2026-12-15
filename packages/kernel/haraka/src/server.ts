@@ -82,8 +82,8 @@ export interface Server {
   /** The plain-HTTP redirect listener (`http.ini [redirect]`) once `listen()` opened it; null when off. */
   readonly httpRedirect: { readonly host: string; readonly port: number } | null
   /**
-   * The bearer token of `operator` routes: http.ini `[admin] token`, else `<root>/admin.token` (created at first
-   * start), else (library mode) one made for this process.
+   * The bearer token of `operator` routes: http.ini `[admin] token`, else `<root>/admin.token` (created at the first
+   * start with the http.ini listener on), else (library mode, or the listener off) one made for this process.
    */
   readonly adminToken: string
   /** The shared services (store, directory, queue store, ...), for embedders and the test kit. */

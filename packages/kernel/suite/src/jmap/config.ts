@@ -43,7 +43,10 @@ export const jmapConfigShape = {
     max_ping: 'int=300',
     /** PushSubscription lifetime cap (RFC 8620 §7.2). */
     max_subscription_age: 'duration=7d',
-    /** VAPID (RFC 8292, RFC 9749) P-256 key pair, base64url raw. Empty = a new pair at every start. */
+    /**
+     * VAPID (RFC 8292, RFC 9749) P-256 key pair, base64url raw. Empty: the install's `data/vapid.json` (made at first
+     * start, mode 0600), so browsers' push subscriptions survive a restart.
+     */
     vapid_public_key: 'string=',
     /** The private half of the VAPID key pair. */
     vapid_private_key: 'secret?',

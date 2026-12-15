@@ -102,8 +102,8 @@ describe('upgrade from Haraka v3', { skip: problem, timeout: 180_000 }, () => {
     // the line numbers follow the connection.ini of the v3 release installed
     const notes = r.out
       .split('\n')
-      .filter((l) => /^(\S+\.ini: |keys not checked)/.test(l))
-      .map((l) => l.replace(/ \(line \d+\)/, ''))
+      .filter((l) => /^note: (\S+\.ini: |keys not checked)/.test(l))
+      .map((l) => l.slice('note: '.length).replace(/ \(line \d+\)/, ''))
     assert.deepEqual(notes, [
       'connection.ini: [haproxy] hosts: v3 setting, not used by v4: smtp.ini `[listener:<name>] proxy` and `proxy_trusted`',
       'connection.ini: [headers] max_lines: v3 setting, not used by v4: at most 1 MiB of header block is parsed, the rest is body',

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { renameV3Plugins, v3Fallbacks } from '#v3'
-import { createConfigLoader, type ConfigLoader } from '@haraka/config/schema'
+import { createConfigLoader, type ConfigLoader, schema } from '@haraka/config/schema'
 import {
   type AnyPluginDefinition,
   createLogger,
@@ -17,9 +18,28 @@ import {
   ServiceRegistry,
   textSink,
 } from '#core'
+import { dkimSignConfigShape } from '#outbound'
+import { BUILT_IN_NOTICES, builtInNotices } from '#plugin-bundled'
 import { adminClient } from './admin-client.ts'
-import { configDirOf, readListeners, readServices, readSmtpConfig, workerCount } from './config.ts'
-import { describeUnknown, invalidValues, readFiles, unchecked, unknownKeys, v3Notes } from './config-check.ts'
+import {
+  configDirOf,
+  queueSchema,
+  readListeners,
+  readServices,
+  readSmtpConfig,
+  tlsSchema,
+  workerCount,
+} from './config.ts'
+import {
+  describeUnknown,
+  inPlaceOrder,
+  invalidValues,
+  pluginLine,
+  readFiles,
+  unchecked,
+  unknownKeys,
+  v3Notes,
+} from './config-check.ts'
 import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
 import type { HarakaExtension } from './extension.ts'
 import { SUITE_COMMANDS, SUITE_HINT } from './suite-names.ts'
@@ -70,16 +90,67 @@ export function configDir(dir: string): string {
   return configDirOf(dir)
 }
 
-/** One line for a file or directory the CLI may not read or cannot find, or null for any other error. */
-export function unreadable(err: unknown): string | null {
-  const { code, path: file } = err as NodeJS.ErrnoException
-  const reason =
-    code === 'EACCES'
-      ? 'permission denied (run as the service user, e.g. sudo -u haraka)'
-      : code === 'ENOENT'
-        ? 'no such file or directory'
-        : null
-  return reason && file ? `cannot read ${file}: ${reason}` : null
+const WRITES = new Set([
+  'mkdir',
+  'mkdtemp',
+  'rename',
+  'link',
+  'symlink',
+  'unlink',
+  'rmdir',
+  'write',
+  'copyfile',
+  'chmod',
+])
+
+/**
+ * What a denied syscall was doing. `open` says nothing of its mode: a missing file was being created; an existing one
+ * this process may read was opened for writing; a path whose directory may not be searched is unknown.
+ */
+function operationOf(syscall: string | undefined, file: string): 'read' | 'write' | 'access' {
+  if (syscall !== undefined && WRITES.has(syscall)) return 'write'
+  if (syscall !== 'open') return 'read'
+  try {
+    fs.lstatSync(file)
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'write' : 'access'
+  }
+  try {
+    fs.accessSync(file, fs.constants.R_OK)
+    return 'write'
+  } catch {
+    return 'read'
+  }
+}
+
+const userName = () => {
+  try {
+    return os.userInfo().username
+  } catch {
+    // a uid with no passwd entry (a container's --user)
+    return `uid ${process.getuid?.()}`
+  }
+}
+
+/**
+ * One line for a file or directory the CLI may not read or write, or cannot find; null for any other error. The hint
+ * names the user this process runs as: v3 read its files as root before it switched user, so a v3 install's often
+ * belong to root. `root` is the install the owner fix names (`HARAKA`, which every command sets).
+ */
+export function unreadable(
+  err: unknown,
+  operation?: 'read' | 'write',
+  root: string | null = process.env.HARAKA ?? null,
+): string | null {
+  const { code, path: file, syscall } = err as NodeJS.ErrnoException
+  if (!file) return null
+  if (code === 'ENOENT') return `cannot ${operation ?? 'read'} ${file}: no such file or directory`
+  if (code !== 'EACCES') return null
+  const op = operation ?? operationOf(syscall, file)
+  const user = userName()
+  // a denied create or rename is the directory's; an access() probe names the path it probed
+  const owned = root ?? (op === 'write' && syscall !== 'access' ? path.dirname(file) : file)
+  return `cannot ${op} ${file}: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${owned})`
 }
 
 // ../package.json from src/ in the workspace and from dist/ in the published package
@@ -142,9 +213,11 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   })
   const plugins: AnyPluginDefinition[] = []
   const v3Plugins: string[] = []
+  const notices: string[] = []
   await step('plugins', async () => {
     const raw = (await loader.raw('plugins', 'binary')) as Buffer | null | undefined
-    const file = renameV3Plugins(parsePluginsFile(raw ? raw.toString('utf8') : ''), () => undefined)
+    const text = raw ? raw.toString('utf8') : ''
+    const file = renameV3Plugins(parsePluginsFile(text), () => undefined)
     const builtins = await builtinPlugins(dir, new Set(file.bindings.map((b) => b.plugin)), extensions)
     for (const binding of file.bindings)
       await step(`plugin ${binding.plugin}`, async () => {
@@ -153,8 +226,13 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
           builtins,
           ...v3Fallbacks,
         })
-        if (source.kind === 'native') plugins.push(source.definition)
-        else v3Plugins.push(binding.plugin)
+        if (source.kind !== 'native') return void v3Plugins.push(binding.plugin)
+        plugins.push(source.definition)
+        if ((builtInNotices as readonly AnyPluginDefinition[]).includes(source.definition)) {
+          const line = pluginLine(text, binding.plugin)
+          const where = `plugins${line === undefined ? '' : ` line ${line}`}`
+          notices.push(`${where}: ${binding.plugin}: ${BUILT_IN_NOTICES.get(source.definition.name)}`)
+        }
       })
   })
   const read = await readFiles({ services, plugins }, root)
@@ -162,8 +240,61 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   problems.push(...(await invalidValues(dir, loader, new Map([...read].filter(([file]) => file !== 'smtp.ini')))))
   const found = unknownKeys(dir, read)
   problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))
+  problems.push(...(await deniedFiles(dir, loader)))
   await loader.close()
-  return { problems, notes: [...v3Notes(found), ...unchecked(dir, read, v3Plugins)] }
+  return {
+    problems: inPlaceOrder(problems),
+    notes: [...inPlaceOrder([...v3Notes(found), ...notices]), ...unchecked(dir, read, v3Plugins)],
+  }
+}
+
+/**
+ * The files the server opens at start that this user may not read (tls.ini's key and certificate, the DKIM keys), and
+ * the install and queue directories if it may not write them. A missing one is the server's to make or do without.
+ */
+async function deniedFiles(dir: string, loader: ConfigLoader): Promise<string[]> {
+  const root = rootOf(dir)
+  const denied: string[] = []
+  const probe = (target: string, operation: 'read' | 'write') => {
+    try {
+      if (operation === 'read') fs.closeSync(fs.openSync(target, 'r'))
+      else fs.accessSync(target, fs.constants.W_OK)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
+      denied.push(unreadable(err, operation, root) ?? `${target}: ${(err as Error).message}`)
+    }
+  }
+  // a file whose values do not load is already a problem of its own
+  const settled = <T>(loaded: Promise<{ current(): { readonly value: T } }>) =>
+    loaded.then(
+      (c) => c.current().value,
+      () => null,
+    )
+  const tls = await settled(loader.load('tls.ini', tlsSchema))
+  for (const pem of tls ? [tls.main.key, tls.main.cert] : [])
+    if (!pem.startsWith('-----BEGIN')) probe(path.resolve(dir, pem), 'read')
+  const dkim = await settled(loader.load('dkim_sign.ini', schema(dkimSignConfigShape)))
+  // native keys are <domain>/<selector>.pem, v3's haraka-plugin-dkim reads <domain>/private
+  const keysDir = path.resolve(dir, dkim?.main.keys_dir ?? 'dkim')
+  const domains = fs.statSync(keysDir, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(keysDir) : []
+  for (const domain of domains) {
+    const domainDir = path.join(keysDir, domain)
+    if (!fs.statSync(domainDir).isDirectory()) continue
+    for (const name of fs.readdirSync(domainDir))
+      if (name.endsWith('.pem') || name === 'private') probe(path.join(domainDir, name), 'read')
+  }
+  probe(root, 'write')
+  const queue = await settled(loader.load('queue.ini', queueSchema))
+  const queueDir =
+    queue?.main.store === 'sqlite'
+      ? queue.sqlite.dir
+      : queue?.main.store === 'postgres'
+        ? queue.bodies.store === 'fs'
+          ? queue.bodies.dir
+          : null
+        : (queue?.main.dir ?? 'queue')
+  if (queueDir !== null) probe(path.resolve(root, queueDir), 'write')
+  return denied
 }
 
 /** Asks the running server's admin API (http.ini) for one id. */
@@ -377,9 +508,10 @@ async function dispatch(
   if (values.qunstick) return v3.qunstick(dir, cmd, io)
   if (cmd === 'config' && sub === 'check') {
     const { problems, notes } = await checkConfig(dir, extensions)
-    for (const p of problems) io.err(`${p}\n`)
+    // one stream: stdout and stderr interleave differently in each terminal, pipe and ssh session
+    for (const p of problems) io.out(`error: ${p}\n`)
     if (problems.length === 0) io.out(`config OK (${dir})\n`)
-    for (const n of notes) io.out(`${n}\n`)
+    for (const n of notes) io.out(`note: ${n}\n`)
     return problems.length ? 1 : 0
   }
   if (cmd === 'explain' && sub !== undefined) return explainId(dir, sub, io)

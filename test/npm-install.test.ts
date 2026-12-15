@@ -387,7 +387,7 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
     assert.equal(check.code, 1, check.out)
     assert.match(
       check.out,
-      /^plugin syslog: plugin syslog not found in \S+ or node_modules: run npm install haraka-plugin-syslog in the install directory$/m,
+      /^error: plugin syslog: plugin syslog not found in \S+ or node_modules: run npm install haraka-plugin-syslog in the install directory$/m,
     )
   })
 
