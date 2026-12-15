@@ -445,6 +445,24 @@ describe('objects', () => {
     assert.equal(lists, 4)
   })
 
+  it("lists the user's shared accounts once for a principal's proxy properties", async () => {
+    const world = davWorld()
+    let listings = 0
+    const sharing = world.sharing as { accounts: SharingService['accounts'] }
+    const accounts = sharing.accounts.bind(world.sharing)
+    sharing.accounts = async (...args) => {
+      listings++
+      return accounts(...args)
+    }
+    const f = davFixture({ world })
+    const body = `<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/"><d:prop><d:group-membership/><cs:calendar-proxy-read-for/><cs:calendar-proxy-write-for/></d:prop></d:propfind>`
+    assert.equal(
+      (await f.request('PROPFIND', '/dav/principals/acct-alice/', { body, headers: { depth: '0' } })).status,
+      207,
+    )
+    assert.equal(listings, 1)
+  })
+
   it('streams a collection GET page by page', async () => {
     const world = davWorld()
     let pages = 0

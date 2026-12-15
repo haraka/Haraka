@@ -38,15 +38,29 @@ export async function proxyMembers(r: Resource, req: DavRequest): Promise<XmlEle
   return out
 }
 
+/** The user's proxy level on each shared account, once per request: a principal's PROPFIND reads it three times. */
+const levels = new WeakMap<DavRequest, Promise<readonly [AccountId, ProxyAccess | null][]>>()
+
+function levelsOf(req: DavRequest): Promise<readonly [AccountId, ProxyAccess | null][]> {
+  let found = levels.get(req)
+  if (!found) {
+    found = (async () => {
+      const out: [AccountId, ProxyAccess | null][] = []
+      for (const a of await req.sharing.accounts(await req.actor(), req.signal)) {
+        if (a.namespace === 'personal') continue
+        const view = await req.store(a.account).catch(() => null)
+        if (view) out.push([a.account, proxyLevel(await view.accountRights('calendar', req.signal))])
+      }
+      return out
+    })()
+    levels.set(req, found)
+  }
+  return found
+}
+
 /** The owners whose `access` proxy group the user is in: CS:calendar-proxy-read-for / -write-for. */
 export async function proxyFor(req: DavRequest, access: ProxyAccess): Promise<AccountId[]> {
-  const out: AccountId[] = []
-  for (const a of await req.sharing.accounts(await req.actor(), req.signal)) {
-    if (a.namespace === 'personal') continue
-    const view = await req.store(a.account).catch(() => null)
-    if (view && proxyLevel(await view.accountRights('calendar', req.signal)) === access) out.push(a.account)
-  }
-  return out
+  return (await levelsOf(req)).filter(([, level]) => level === access).map(([account]) => account)
 }
 
 /** The user's own principal: the owners it is a delegate of. */
