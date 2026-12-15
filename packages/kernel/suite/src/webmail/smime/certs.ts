@@ -112,7 +112,8 @@ function keyUsage(cert: pkijs.Certificate): ((bit: number) => boolean) | null {
   return (bit) => (((view[bit >> 3] ?? 0) >> (7 - (bit & 7))) & 1) === 1
 }
 
-function forEmail(cert: pkijs.Certificate): boolean {
+/** RFC 8550 §4.4.4: no extKeyUsage, or one that includes emailProtection (or anyExtendedKeyUsage). */
+export function forEmail(cert: pkijs.Certificate): boolean {
   const eku = extension(cert, OID.extKeyUsage)?.parsedValue as pkijs.ExtKeyUsage | undefined
   return eku === undefined || eku.keyPurposes.some((p) => p === OID.emailProtection || p === OID.anyExtendedKeyUsage)
 }

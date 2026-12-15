@@ -65,6 +65,18 @@ test('the certificate names another address: mismatch', async () => {
   assert.equal(v.status, 'mismatch')
 })
 
+test('a signer certificate whose extKeyUsage leaves out emailProtection: untrusted', async () => {
+  const tls = await makeUser(inter, 'tls@example.test', { eku: ['1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.2'] })
+  const der = await sign(content, { cert: tls.cert, chain: [inter.cert], key: tls.key })
+  const v = await verify(der, content, { anchors: [root.cert], at: now(), from: ['tls@example.test'] })
+  assert.equal(v.status, 'untrusted')
+  assert.match(v.reason ?? '', /email/)
+  const any = await makeUser(inter, 'any@example.test', { eku: ['2.5.29.37.0'] })
+  const anyDer = await sign(content, { cert: any.cert, chain: [inter.cert], key: any.key })
+  const anyV = await verify(anyDer, content, { anchors: [root.cert], at: now(), from: ['any@example.test'] })
+  assert.equal(anyV.status, 'valid', anyV.reason ?? '')
+})
+
 test('ECDSA signer verifies', async () => {
   const ec = await makeUser(inter, 'ec@example.test', { ec: true })
   const der = await sign(content, { cert: ec.cert, chain: [inter.cert], key: ec.key })
