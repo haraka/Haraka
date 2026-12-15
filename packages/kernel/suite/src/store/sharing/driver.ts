@@ -1,7 +1,7 @@
 import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
 import type { CollectionId, ObjectId } from '#groupware'
 import type { GroupwareAccountDriver, GroupwareDriver } from '../groupware/driver.ts'
-import type { GroupwareDefaults } from '../groupware/engine.ts'
+import type { GroupwareDefaults, SharingRowWrite } from '../groupware/engine.ts'
 import type { AclEntry } from '../model.ts'
 import type {
   AccountShare,
@@ -59,32 +59,28 @@ export function accountSharingDriver(account: AccountId, gw: GroupwareAccountDri
     setSettings: (settings, signal) =>
       gw.putSharing([{ key: 'settings', value: JSON.stringify(settings) }], NOTHING, signal),
     collectionAcl: acl,
-    async setCollectionAcl(collection, entry, signal) {
-      const entries = (await acl(collection, signal)).filter((e) => e.identifier !== entry.identifier)
-      if (entry.rights !== null) entries.push({ identifier: entry.identifier, rights: entry.rights })
-      entries.sort((a, b) => (a.identifier < b.identifier ? -1 : 1))
-      return gw.putSharing(
-        [{ key: key('acl', collection), value: entries.length ? JSON.stringify(entries) : null }],
+    setCollectionAcl: (collection, entry, signal) =>
+      gw.putSharing(
+        [{ key: key('acl', collection), acl: { identifier: entry.identifier, rights: entry.rights } }],
         { collections: [collection], objects: [] },
         signal,
-      )
-    },
+      ),
     async perUserCollections(principal, signal) {
       return new Map(parse<PerUserCollection>(await rows(COLLECTION(principal), signal), COLLECTION(principal))) as Map<
         CollectionId,
         PerUserCollection
       >
     },
-    async setPerUserCollection(principal, collection, patch, signal) {
-      const k = key('col', principal, collection)
-      const current = await one<PerUserCollection>(k, signal)
-      const next = patch === null ? null : { ...current, ...patch }
-      return gw.putSharing(
-        [{ key: k, value: next && JSON.stringify(next) }],
+    setPerUserCollection: (principal, collection, patch, signal) =>
+      gw.putSharing(
+        [
+          patch === null
+            ? { key: key('col', principal, collection), value: null }
+            : { key: key('col', principal, collection), patch },
+        ],
         { collections: [collection], objects: [] },
         signal,
-      )
-    },
+      ),
     async perUserEvents(principal, ids, signal) {
       const wanted = new Set<string>(ids)
       return new Map(
@@ -98,12 +94,11 @@ export function accountSharingDriver(account: AccountId, gw: GroupwareAccountDri
         signal,
       ),
     async forget(principal, signal) {
-      const removed: { key: string; value: string | null }[] = [{ key: key('share', principal), value: null }]
+      const removed: SharingRowWrite[] = [{ key: key('share', principal), value: null }]
       const touched: CollectionId[] = []
       for (const [id, entries] of parse<AclEntry[]>(await rows(ACL, signal), ACL)) {
         if (!entries.some((e) => e.identifier === principal)) continue
-        const kept = entries.filter((e) => e.identifier !== principal)
-        removed.push({ key: key('acl', id), value: kept.length ? JSON.stringify(kept) : null })
+        removed.push({ key: key('acl', id), acl: { identifier: principal, rights: null } })
         touched.push(id as CollectionId)
       }
       for (const prefix of [COLLECTION(principal), EVENT(principal)])

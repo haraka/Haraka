@@ -27,6 +27,7 @@ import {
   UidConflictError,
 } from '#groupware'
 import type { CollectionRow, GroupwareChangeRow, ObjectRow } from '../core/groupware-tables.ts'
+import type { AclEntry } from '../model.ts'
 import { matchObject } from './match.ts'
 import { type Step, tables as t } from './steps.ts'
 
@@ -64,6 +65,16 @@ export const DEFAULT_GROUPWARE_DEFAULTS: GroupwareDefaults = {
 }
 
 export type EnginePutOptions = Omit<PutOptions, 'origin'>
+
+/**
+ * One write of `GroupwareEngine.putSharing`. `value` replaces the row (null removes it). `acl` sets one entry of the
+ * row's `AclEntry` list and `patch` spreads into the row's object, both read inside the commit, so concurrent writes
+ * to one row all land (an emptied ACL removes the row).
+ */
+export type SharingRowWrite =
+  | { readonly key: string; readonly value: string | null }
+  | { readonly key: string; readonly acl: { readonly identifier: string; readonly rights: string | null } }
+  | { readonly key: string; readonly patch: object }
 
 export interface GroupwareEngineOptions {
   /** Opaque collection, object and Schedule-Tag values; random by default so restored ids never collide with new ones. */
@@ -445,14 +456,14 @@ export class GroupwareEngine {
    * touched.
    */
   *putSharing(
-    rows: readonly { readonly key: string; readonly value: string | null }[],
+    rows: readonly SharingRowWrite[],
     touch: { readonly collections: readonly CollectionId[]; readonly objects: readonly ObjectId[] },
   ): Step<SyncToken> {
     const collections: CollectionRow[] = []
     for (const id of touch.collections) collections.push(yield* this.#collection(id))
     const objects = yield* t.objectsById(touch.objects)
     if (objects.length < new Set(touch.objects).size) throw fail('GW_NO_OBJECT', 'object does not exist')
-    for (const r of rows) yield* t.putSharingRow(r.key, r.value)
+    for (const r of rows) yield* t.putSharingRow(r.key, 'value' in r ? r.value : yield* this.#merged(r))
     if (!collections.length && !objects.length) return (yield* t.account()).token
     const token = yield* this.#allocate()
     for (const c of collections) {
@@ -466,6 +477,16 @@ export class GroupwareEngine {
       yield* this.#logObject(o, coll.kind, token, false)
     }
     return token
+  }
+
+  /** The row `r` merges into, as it stands in this commit. */
+  *#merged(r: Exclude<SharingRowWrite, { readonly value: unknown }>): Step<string | null> {
+    const stored = (yield* t.sharingRows(r.key)).find((row) => row.key === r.key)?.value
+    if ('patch' in r) return JSON.stringify({ ...(stored && JSON.parse(stored)), ...r.patch })
+    const entries = (stored ? (JSON.parse(stored) as AclEntry[]) : []).filter((e) => e.identifier !== r.acl.identifier)
+    if (r.acl.rights !== null) entries.push({ identifier: r.acl.identifier, rights: r.acl.rights })
+    entries.sort((a, b) => (a.identifier < b.identifier ? -1 : 1))
+    return entries.length ? JSON.stringify(entries) : null
   }
 
   *getPage(

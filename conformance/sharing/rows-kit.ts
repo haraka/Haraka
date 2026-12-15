@@ -66,5 +66,37 @@ export function sharingRowsTests(
         await destroy()
       }
     })
+
+    it('concurrent grants, revokes and per-user patches of one collection all land', async () => {
+      const { groupware, destroy } = await open()
+      try {
+        const sd = await groupwareSharingDriver({
+          groupware,
+          index: createMemoryShareIndex(),
+          defaults: DEFAULT_GROUPWARE_DEFAULTS,
+        }).open(ALICE)
+        const [cal] = await (await groupware.open(ALICE, null)).collections('calendar')
+        const id = (cal as { id: CollectionId }).id
+        const carol = CAST.carol.id
+        await sd.setCollectionAcl(id, { identifier: BOB, rights: 'lr' })
+        await Promise.all([
+          sd.setCollectionAcl(id, { identifier: BOB, rights: null }),
+          sd.setCollectionAcl(id, { identifier: carol, rights: 'lr' }),
+        ])
+        assert.deepEqual(await sd.collectionAcl(id), [{ identifier: carol, rights: 'lr' }])
+        await sd.setCollectionAcl(id, { identifier: BOB, rights: 'l' })
+        assert.deepEqual(
+          (await sd.collectionAcl(id)).map((e) => e.identifier),
+          [BOB, carol].toSorted(),
+        )
+        await Promise.all([
+          sd.setPerUserCollection(BOB, id, { color: 'red' }),
+          sd.setPerUserCollection(BOB, id, { sortOrder: 2 }),
+        ])
+        assert.deepEqual(Object.fromEntries(await sd.perUserCollections(BOB)), { [id]: { color: 'red', sortOrder: 2 } })
+      } finally {
+        await destroy()
+      }
+    })
   })
 }

@@ -24,6 +24,7 @@ import {
   type GroupwareDefaults,
   type GroupwareEngineOptions,
   type Page,
+  type SharingRowWrite,
   type WriteLimits,
 } from './engine.ts'
 import { MemoryGroupwareTables } from './memory-tables.ts'
@@ -92,7 +93,7 @@ export interface GroupwareAccountDriver {
   ): Promise<readonly { readonly key: string; readonly value: string }[]>
   /** One commit of sharing rows, moving the tokens of what they touch (`GroupwareEngine.putSharing`). */
   putSharing(
-    rows: readonly { readonly key: string; readonly value: string | null }[],
+    rows: readonly SharingRowWrite[],
     touch: { readonly collections: readonly CollectionId[]; readonly objects: readonly ObjectId[] },
     signal?: Cancellable,
   ): Promise<SyncToken>
