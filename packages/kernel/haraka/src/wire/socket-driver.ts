@@ -159,9 +159,13 @@ export function offersPqKeyExchange(openssl = process.versions.openssl): boolean
   return major > 3 || (major === 3 && minor >= 5)
 }
 
+/** A subject attribute with one value: a repeated one (Node gives an array) names nobody. */
+const single = (value: unknown): string => (typeof value === 'string' ? value : '')
+
 export function tlsInfo(socket: tls.TLSSocket): TlsInfo {
   const cert = socket.getPeerCertificate(true)
   const authErr = socket.authorizationError as Error | string | null | undefined
+  const email = single((cert?.subject as Record<string, unknown> | undefined)?.emailAddress)
   return {
     version: socket.getProtocol() as string,
     cipher: socket.getCipher().standardName,
@@ -171,7 +175,11 @@ export function tlsInfo(socket: tls.TLSSocket): TlsInfo {
     verified: socket.authorized,
     verifyError: authErr ? String(authErr) : null,
     peer: cert?.fingerprint256
-      ? { subject: String(cert.subject?.CN ?? ''), fingerprint256: cert.fingerprint256 }
+      ? {
+          subject: single(cert.subject?.CN),
+          fingerprint256: cert.fingerprint256,
+          ...(email && { emailAddress: email }),
+        }
       : null,
     peerChain: peerChain(cert),
     // RFC 9266 tls-exporter: 32 bytes and this label; TLS 1.3 treats an empty context as none
@@ -1149,10 +1157,14 @@ export function createWireDriver(driverOpts: WireDriverOptions = {}): WireDriver
         signal?.addEventListener('abort', onAbort, { once: true })
         socket.once('connect', () => {
           signal?.removeEventListener('abort', onAbort)
-          socket.off('error', reject)
+          socket.off('error', onError)
           resolve(socket)
         })
-        socket.once('error', reject)
+        const onError = (err: Error) => {
+          signal?.removeEventListener('abort', onAbort)
+          reject(err)
+        }
+        socket.once('error', onError)
       })
       let s: net.Socket = raw
       let tlsState: TlsInfo | null = null
@@ -1176,7 +1188,10 @@ export function createWireDriver(driverOpts: WireDriverOptions = {}): WireDriver
         logProtocol: false,
       }
       const conn = new SocketConnection(s, info, handler, options, side, log, newId())
-      signal?.addEventListener('abort', () => conn.destroy('ABORT_SHUTDOWN'), { once: true })
+      const onAbort = () => conn.destroy('ABORT_SHUTDOWN')
+      signal?.addEventListener('abort', onAbort, { once: true })
+      // the caller's signal can outlive this connection, and its listener would hold it
+      void conn.closed.then(() => signal?.removeEventListener('abort', onAbort))
       conn.log.info(`connected to ${target.host}:${target.port}`)
       await conn.open()
       return conn

@@ -412,6 +412,15 @@ describe('client body framing', () => {
     assert.equal(await run('a\r\n\0.\r\nMAIL FROM:<x>\r\n'), 'a\r\n.\0.\r\nMAIL FROM:<x>\r\n.\r\n')
   })
 
+  it('stuffs a chunk of many bare-LF or bare-CR lines in linear time', async () => {
+    const run = (...chunks: string[]) => bytesOf(streamOf(...chunks).pipeThrough(dotStuffer()))
+    assert.equal(await run('a\rb\rc\nd\ne\r\nf\r.g\n.h'), 'a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n..g\r\n..h\r\n.\r\n')
+    assert.equal(await run('a\nb\rc\r.d'), 'a\r\nb\r\nc\r\n..d\r\n.\r\n')
+    // quadratic before: each line searched the rest of the chunk for a CR, minutes for these 6 MB (past the timeout)
+    const lines = 'abcdefghi\n'.repeat(600_000)
+    assert.equal(await run(lines), `${lines.replaceAll('\n', '\r\n')}.\r\n`)
+  })
+
   it('frames BDAT and tells the engine about each chunk', async () => {
     const seen: boolean[] = []
     const out = await bytesOf(streamOf('ab', '').pipeThrough(bdatFramer((last) => seen.push(last))))

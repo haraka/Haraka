@@ -1,4 +1,5 @@
 import type { JsonValue, QueueId, Recipient, Reply, TraceId } from '#core'
+import { mailDsn } from '@haraka/smtp'
 import type { Destination, DirectDeliverHandle, EnqueueRequest, LocalOutcome, QueueItem, QueueStore } from '#queue'
 import type { QueueReceipt } from './smtp/hooks.ts'
 import type { DeliveryRules } from './smtp/session.ts'
@@ -29,8 +30,6 @@ export function jsonNotes(notes: Record<string, unknown>): Record<string, JsonVa
   })
   return JSON.parse(text) as Record<string, JsonValue>
 }
-
-const param = (v: string | true | undefined) => (typeof v === 'string' ? v : undefined)
 
 /** Result of attempting direct-local delivery at end of DATA without touching the FS queue. */
 export type DirectLocalResult =
@@ -105,8 +104,6 @@ export async function tryDirectLocal(
   const rcpts = txn.rcpts
   if (rcpts.some(wantsSuccessDsn)) return { kind: 'fallback', remaining: null }
   if (!(await allLocalRecipients(rcpts, rules, signal))) return { kind: 'fallback', remaining: null }
-  const ret = param(txn.mailParams.RET)
-  const envid = param(txn.mailParams.ENVID)
   const body = txn.body as NonNullable<SmtpTransaction['body']>
   const now = Date.now()
   const firstDomain = String(rcpts[0]?.address.host ?? '').toLowerCase()
@@ -126,10 +123,7 @@ export async function tryDirectLocal(
     attempts: 0,
     tlsPolicy: null,
     tlsAttempts: [],
-    dsn: {
-      ...(ret === 'FULL' || ret === 'HDRS' ? { ret } : {}),
-      ...(envid === undefined ? {} : { envid }),
-    },
+    dsn: mailDsn(txn.mailParams),
     priority: 0,
   }
   let outcomes: ReadonlyMap<string, LocalOutcome>
@@ -193,8 +187,6 @@ export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'do
           : { class: 'remote', domain, transport: 'smtp', relay: null }
       return { address: rcpt.address, params: rcpt.params, destination }
     })
-    const ret = param(txn.mailParams.RET)
-    const envid = param(txn.mailParams.ENVID)
     const body = txn.body as NonNullable<SmtpTransaction['body']>
     const items = await queue.enqueue(
       {
@@ -205,10 +197,7 @@ export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'do
         rcpts,
         notes: jsonNotes(txn.notes.legacy),
         origin: { session: session.id, txn: txn.id, remoteIp: session.remote.ip, auth: session.auth },
-        dsn: {
-          ...(ret === 'FULL' || ret === 'HDRS' ? { ret } : {}),
-          ...(envid === undefined ? {} : { envid }),
-        },
+        dsn: mailDsn(txn.mailParams),
         body: body.stream(),
       },
       signal,

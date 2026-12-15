@@ -629,8 +629,11 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
         this.#authResult(r.code)
         break
       case 'UNKNOWN':
-        // XCLIENT (and its kin) restart the session as a new client: the transaction is gone
-        if (ok && /^XCLIENT$/i.test(c.name)) this.#txn = null
+        // XCLIENT (and its kin) restart the session as a new client: its transaction and login are gone
+        if (ok && /^XCLIENT$/i.test(c.name)) {
+          this.#txn = null
+          this.#authenticated = false
+        }
         break
     }
     this.#write(r)

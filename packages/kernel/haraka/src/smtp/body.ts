@@ -324,6 +324,9 @@ export class MessageBody implements MimeBody {
     this.#chunks.push(all)
     this.#size = all.length
     this.#tree = null
+    this.#budget?.release(this.#held)
+    // the replacement is in memory already: one over the budget cannot be refused, only left uncounted
+    this.#held = this.#budget?.take(all.length) ? all.length : 0
   }
 
   mime(signal?: Cancellable): Promise<MimeTree> {

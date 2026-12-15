@@ -17,14 +17,34 @@ export const authResultsConfigShape = {
 
 export type AuthResultsConfig = Infer<typeof authResultsConfigShape>
 
-/** The authserv-id of an Authentication-Results value (RFC 8601 §2.2): comments, CFWS, a version and quotes dropped. */
+/**
+ * The authserv-id of an Authentication-Results value (RFC 8601 §2.2): comments, CFWS, a version and quotes dropped.
+ * One pass with a nesting depth: the value is sender-controlled, and stripping comments level by level is quadratic.
+ */
 export function authservId(value: string): string {
-  let v = value
-  for (let prev = ''; prev !== v; ) {
-    prev = v
-    v = v.replace(/\([^()]*\)/g, ' ')
+  let depth = 0
+  let start = -1
+  let end = value.length
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i] as string
+    if (depth > 0) {
+      // RFC 5322 §3.2.2: a quoted-pair in a comment
+      if (c === '\\') i++
+      else if (c === '(') depth++
+      else if (c === ')') depth--
+      continue
+    }
+    const separator = c === '(' || c === ';' || /\s/.test(c)
+    if (separator && start >= 0) {
+      end = i
+      break
+    }
+    if (c === '(') depth = 1
+    else if (!separator && start < 0) start = i
   }
-  return (v.trim().split(/[\s;]/)[0] as string).replace(/^"(.*)"$/, '$1').toLowerCase()
+  const token = start < 0 ? '' : value.slice(start, end)
+  const quoted = token.length > 1 && token.startsWith('"') && token.endsWith('"')
+  return (quoted ? token.slice(1, -1) : token).toLowerCase()
 }
 const oneLine = (s: string) => s.replace(/(?<!\s)\s*\r?\n\s*/g, ' ').trim()
 

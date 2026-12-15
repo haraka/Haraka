@@ -177,6 +177,16 @@ describe('server engine: session', () => {
     h.push('RCPT TO:<x@y>\r\n')
     assert.deepEqual(h.codes, [220, 503])
   })
+
+  it('forgets the login after XCLIENT is accepted: AUTH reaches the session again', () => {
+    const h = ready().push('AUTH PLAIN AGFAYg==\r\n')
+    h.responder = (ev) =>
+      ev.type === 'command' && ev.command.verb === 'UNKNOWN' ? { type: 'reply', reply: r(220, 'new client') } : null
+    h.push('XCLIENT ADDR=1.2.3.4\r\n')
+    h.push('AUTH PLAIN AGFAYg==\r\n')
+    assert.deepEqual(h.codes, [235, 220])
+    assert.equal(h.commands.at(-1), 'AUTH')
+  })
 })
 
 describe('server engine: sequence and parameters', () => {
