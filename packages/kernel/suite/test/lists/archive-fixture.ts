@@ -33,6 +33,20 @@ export async function archiveFixture(settings: Partial<Record<keyof ListSettings
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
   })
+  const counts = { fetchMeta: 0 }
+  const counted: StoreService = {
+    ...mail_,
+    async open(account, signal, o) {
+      const s = await mail_.open(account, signal, o)
+      return {
+        ...s,
+        fetchMeta(...a) {
+          counts.fetchMeta++
+          return s.fetchMeta(...a)
+        },
+      }
+    },
+  }
   await mail_.ensureAccount(TEAM.account as AccountId)
   const directory = {
     async principal(id: PrincipalId) {
@@ -50,7 +64,7 @@ export async function archiveFixture(settings: Partial<Record<keyof ListSettings
     engine: { member: async (_list, addresses) => addresses.some((a) => members.has(a)) },
     store,
     directory,
-    mail: mail_,
+    mail: counted,
     viewer: async () => {
       viewers.push(viewer)
       return viewer
@@ -91,6 +105,7 @@ export async function archiveFixture(settings: Partial<Record<keyof ListSettings
       viewer = v
     },
     viewers,
+    counts,
     async close() {
       await mail_.close()
       await db.close()

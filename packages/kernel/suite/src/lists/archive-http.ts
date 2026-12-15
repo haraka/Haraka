@@ -91,6 +91,20 @@ async function* mbox(box: ArchiveMailbox, month: string, obscured: boolean, sign
  * it sanitised in place of its text. Each page's ETag follows the mailbox's MODSEQ.
  */
 export function listsArchiveHandler(o: ListsArchiveOptions) {
+  // counting the months reads every post: once per change of the mailbox, as its status tells. One entry per list
+  // with a web archive, so the operator's list count bounds it.
+  const monthCounts = new Map<
+    string,
+    { readonly at: string; readonly months: Awaited<ReturnType<ArchiveMailbox['months']>> }
+  >()
+  const monthsOf = async (account: string, box: ArchiveMailbox, signal: Cancellable) => {
+    const at = `${box.status.uidValidity}-${box.status.highestModseq}`
+    const hit = monthCounts.get(account)
+    if (hit?.at === at) return hit.months
+    const counted = await box.months(signal)
+    monthCounts.set(account, { at, months: counted })
+    return counted
+  }
   let script: Promise<{ body: Uint8Array<ArrayBuffer>; etag: string }> | undefined
   const serveScript = async (request: Request) => {
     script ??= (o.script ?? archiveScript)().then((body) => ({
@@ -157,7 +171,7 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
       }
       const [first = '', second] = rest
       if (first === '' && rest.length === 1) {
-        const months = await box.months(signal)
+        const months = await monthsOf(account as string, box, signal)
         const description = settings.description ? `<p>${html(settings.description)}</p>` : ''
         return ok(
           title,
