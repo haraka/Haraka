@@ -42,7 +42,9 @@ export function collectProcessMetrics(registry: Registry): () => void {
       timer = setInterval(() => {
         const now = performance.now()
         lag.observe(Math.max(0, now - expected) / 1000)
-        expected += 1000
+        // from this tick, not the previous schedule: a late tick also moves the next one, so a fixed schedule would
+        // count one stall again in every later sample
+        expected = now + 1000
       }, 1000)
       timer.unref()
     }
