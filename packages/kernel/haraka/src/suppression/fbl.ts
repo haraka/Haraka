@@ -1,6 +1,7 @@
 import diagnostics_channel from 'node:diagnostics_channel'
 import {
   definePluginFor,
+  HarakaError,
   type MessageBody,
   metricsServiceRef,
   type SessionId,
@@ -46,15 +47,16 @@ async function head(body: MessageBody): Promise<string> {
   return Buffer.concat(chunks).subarray(0, MAX_REPORT_BYTES).toString('utf8')
 }
 
-/**
- * Feedback-loop reports (RFC 5965 ARF) to suppression.ini `[fbl] addresses`: the plugin's `queue` hook takes a message
- * with such a recipient in the session, with every other recipient, as any queue hook takes a message. It adds a `complaint` entry for each complaining recipient (feedback types in `[fbl] types`),
- * and publishes `haraka:fbl:report`. The report is accepted whatever it holds: a refusal would only make the reporter
- * retry or stop sending reports.
- */
 const isFblAddress = (config: SuppressionConfig, address: string) =>
   config.fbl.addresses.some((a) => a.toLowerCase() === address.toLowerCase())
 
+/**
+ * Feedback-loop reports (RFC 5965 ARF) to suppression.ini `[fbl] addresses`: the plugin's `queue` hook takes a message
+ * with such a recipient in the session, with every other recipient, as any queue hook takes a message. It adds a
+ * `complaint` entry for each complaining recipient (feedback types in `[fbl] types`) that is an address, and publishes
+ * `haraka:fbl:report`. The report is accepted whatever it holds: a refusal would only make the reporter retry or stop
+ * sending reports.
+ */
 export const fblPlugin = definePluginFor<SmtpHooks<MessageBody>>()<SuppressionConfig>({
   name: 'fbl',
   config: { file: 'suppression.ini', schema: suppressionSchema },
@@ -78,8 +80,14 @@ export const fblPlugin = definePluginFor<SmtpHooks<MessageBody>>()<SuppressionCo
         if (list === undefined)
           ctx.log.warn('feedback-loop report not added: the suppression service is not in config/services')
         else
-          for (const address of report.recipients)
-            await list.add({ tenant: txn.tenant, target: address, reason: 'complaint', source: 'fbl' }, ctx.signal)
+          for (const address of report.recipients) {
+            try {
+              await list.add({ tenant: txn.tenant, target: address, reason: 'complaint', source: 'fbl' }, ctx.signal)
+            } catch (err) {
+              if (!(err instanceof HarakaError && err.code === 'SUPPRESSION_INVALID')) throw err
+              ctx.log.warn(`complaint for ${address} not added: ${err.message}`)
+            }
+          }
       }
       ctx.log.info(
         `feedback report ${report.feedbackType} from ${report.userAgent ?? 'unknown agent'}: ` +
