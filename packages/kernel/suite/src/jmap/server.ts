@@ -400,13 +400,15 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         () => {},
       )
   }
+  // a sweep per request would cost every request a walk of every open account and user
+  const evictTimer = setInterval(evictIdle, Math.max(idleMs / 4, 10))
+  evictTimer.unref()
 
   /**
    * The user's view of an account: its own, or one `accessible` lists (subscribed or not, RFC 9670 §1.4). Mail and
    * groupware open through the sharing views; an account without mail for the user has no mail store.
    */
   async function openAccount(principal: JmapPrincipal, id: AccountId = principal.accountId): Promise<JmapAccount> {
-    evictIdle()
     const key = viewKey(principal, id)
     const found = accounts.get(key)
     if (found) {
@@ -1226,6 +1228,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     async close() {
       if (closed) return
       closed = true
+      clearInterval(evictTimer)
       for (const end of [...channels]) end()
       webPush.close()
       hub.close()

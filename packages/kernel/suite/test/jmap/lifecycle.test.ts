@@ -278,12 +278,24 @@ describe('expired push subscriptions', () => {
 })
 
 describe('idle accounts', () => {
+  it('are dropped from memory without waiting for another request', async () => {
+    const h = await harness({ server: { accountIdleMs: 40 } })
+    try {
+      await h.call([['Mailbox/get', { accountId: 'acc-alice' }, 'm']])
+      assert.equal(h.jmap.stats().accounts, 1)
+      await waitFor(() => h.jmap.stats().accounts === 0, 'the idle account to be dropped')
+    } finally {
+      await h.close()
+    }
+  })
+
   it('are dropped from memory and reopened on the next request', async () => {
     let clock = 1_000_000
     const h = await harness({ now: () => clock, server: { accountIdleMs: 1000 } })
     await h.call([['Mailbox/get', { accountId: 'acc-alice' }, 'm']])
     assert.equal(h.jmap.stats().accounts, 1)
     clock += 5000
+    await waitFor(() => h.jmap.stats().accounts === 0, 'the idle account to be dropped')
     await h.call([['Mailbox/get', { accountId: 'acc-bob' }, 'm']], { token: 'bob-token' })
     assert.equal(h.jmap.stats().accounts, 1)
     const again = only(await h.call([['Mailbox/get', { accountId: 'acc-alice' }, 'm']]))
