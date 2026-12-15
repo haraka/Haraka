@@ -1,3 +1,4 @@
+import { AUTH_RESULTS } from '../cal/invite.ts'
 import { LIST_UNSUBSCRIBE } from '../compose.ts'
 import { type JmapClient, JmapError } from '../jmap/client.ts'
 import {
@@ -54,6 +55,7 @@ export const READ_PROPERTIES = [
   'attachments',
   'bodyValues',
   LIST_UNSUBSCRIBE,
+  AUTH_RESULTS,
 ] as const
 
 export const PAGE = 50

@@ -292,12 +292,19 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
     assert.equal(parsed.method, 'request')
     assert.equal(await m.findUid('invite-1@x.test'), null)
     // the mail view adds invitations before the calendar screen has loaded anything
-    const id = await new CalendarModel(client, { zone: BERLIN }).addParsed(parsed)
+    const bob = { from: 'bob@x.test', authenticated: true }
+    const id = await new CalendarModel(client, { zone: BERLIN }).addParsed(parsed, bob)
     await m.load()
     assert.equal(await m.findUid('invite-1@x.test'), id)
     assert.deepEqual(titles(), ['2026-12-17T15:00 Planning'])
-    assert.equal(await m.addParsed({ ...parsed, title: 'Planning (moved)' }), id)
+    assert.equal(await m.addParsed({ ...parsed, title: 'Planning (moved)' }, bob), id)
     assert.deepEqual(titles(), ['2026-12-17T15:00 Planning (moved)'])
+    // the same UID from anyone but its organizer is a separate event: the stored one is never overwritten
+    const forged = await m.addParsed({ ...parsed, title: 'Planning (forged)' }, { ...bob, authenticated: false })
+    assert.notEqual(forged, id)
+    assert.deepEqual(titles().toSorted(), ['2026-12-17T15:00 Planning (forged)', '2026-12-17T15:00 Planning (moved)'])
+    assert.notEqual((await m.event(forged)).uid, 'invite-1@x.test')
+    await m.remove(m.state.occurrences.find((o) => o.id === forged) as (typeof m.state.occurrences)[number])
     const e = await m.event(id)
     assert.equal(e.isOrigin, false)
     assert.deepEqual(await m.parse('Gnonexistent'), [])
@@ -364,22 +371,35 @@ describe('CalendarModel against the real server (JMAP Calendars on the groupware
       const { blobId } = await client.upload(new Blob([text], { type: 'text/calendar' }))
       return (await m.parse(blobId))[0] as CalendarEvent
     }
+    const olga = { from: 'olga@x.test', authenticated: true }
     const request = await parse(ics('REQUEST', 0))
-    assert.equal((await m.invitation(request)).state, 'new')
-    const id = await m.answer(request, 'tentative')
+    assert.equal((await m.invitation(request, olga)).state, 'new')
+    const id = await m.answer(request, 'tentative', olga)
     const stored = await m.event(id)
     assert.equal(myParticipant(stored, await m.identities())?.[1].participationStatus, 'tentative')
-    assert.equal((await m.invitation(request)).state, 'current')
-    assert.equal(await m.answer(request, 'accepted'), id)
+    assert.equal((await m.invitation(request, olga)).state, 'current')
+    assert.equal(await m.answer(request, 'accepted', olga), id)
     const update = await parse(ics('REQUEST', 2))
-    assert.equal((await m.invitation(update)).state, 'updated')
-    assert.equal(await m.answer(update, 'declined'), id)
-    assert.equal(myParticipant(await m.event(id), await m.identities())?.[1].participationStatus, 'declined')
-    assert.equal((await m.invitation(request)).state, 'outdated')
     const cancel = await parse(ics('CANCEL', 3))
-    assert.equal((await m.invitation(cancel)).state, 'cancelled')
+    // an update or a cancel not from the organizer, or unauthenticated, is a new invitation beside the stored event
+    for (const sender of [
+      { ...olga, authenticated: false },
+      { from: 'mallory@x.test', authenticated: true },
+    ]) {
+      assert.deepEqual(await m.invitation(update, sender), { stored: null, state: 'new' })
+      assert.deepEqual(await m.invitation(cancel, sender), { stored: null, state: 'cancelled' })
+    }
+    const copy = await m.answer(update, 'declined', { from: 'mallory@x.test', authenticated: true })
+    assert.notEqual(copy, id)
+    assert.equal(myParticipant(await m.event(id), await m.identities())?.[1].participationStatus, 'accepted')
+    await m.removeCancelled(copy)
+    assert.equal((await m.invitation(update, olga)).state, 'updated')
+    assert.equal(await m.answer(update, 'declined', olga), id)
+    assert.equal(myParticipant(await m.event(id), await m.identities())?.[1].participationStatus, 'declined')
+    assert.equal((await m.invitation(request, olga)).state, 'outdated')
+    assert.equal((await m.invitation(cancel, olga)).state, 'cancelled')
     await m.removeCancelled(id)
-    assert.equal((await m.invitation(request)).stored, null)
+    assert.equal((await m.invitation(request, olga)).stored, null)
   })
 
   it('turns a CalendarAlert into a notification and acknowledges it on dismiss (draft-35 §6)', async () => {

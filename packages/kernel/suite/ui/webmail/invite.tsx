@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
-import { useCallback, useEffect, useState } from 'preact/hooks'
-import { calendarParts, eventSpan, organizerOf } from '../../src/webmail/cal/invite.ts'
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
+import { calendarParts, eventSpan, type InviteSender, inviteSender, organizerOf } from '../../src/webmail/cal/invite.ts'
 import { describeRule } from '../../src/webmail/cal/recurrence.ts'
 import { inviteState, myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { localMs, toDate } from '../../src/webmail/cal/time.ts'
@@ -26,10 +26,11 @@ export function InviteCards({ email }: { email: Email }): JSX.Element | null {
   const { calendar } = useApp()
   const parts = calendar.available ? calendarParts(email) : []
   if (parts.length === 0) return null
+  const { from, authenticated } = inviteSender(email)
   return (
     <>
       {parts.map((p) => (
-        <InviteCard key={p.blobId} blobId={p.blobId as string} />
+        <InviteCard key={p.blobId} blobId={p.blobId as string} from={from} authenticated={authenticated} />
       ))}
     </>
   )
@@ -41,8 +42,9 @@ interface Loaded {
   readonly identities: readonly ParticipantIdentity[]
 }
 
-function InviteCard({ blobId }: { blobId: string }): JSX.Element | null {
+function InviteCard({ blobId, from, authenticated }: { blobId: string } & InviteSender): JSX.Element | null {
   const { calendar, model, navigate } = useApp()
+  const sender = useMemo(() => ({ from, authenticated }), [from, authenticated])
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [busy, setBusy] = useState(false)
   const load = useCallback(async (): Promise<Loaded | null> => {
@@ -50,9 +52,9 @@ function InviteCard({ blobId }: { blobId: string }): JSX.Element | null {
     // the main event of a series comes first; overrides of single occurrences travel with it
     const event = list.find((x) => !x.recurrenceId) ?? list[0]
     if (event === undefined) return null
-    const [{ stored }, identities] = await Promise.all([calendar.invitation(event), calendar.identities()])
+    const [{ stored }, identities] = await Promise.all([calendar.invitation(event, sender), calendar.identities()])
     return { event, stored, identities }
-  }, [calendar, blobId])
+  }, [calendar, blobId, sender])
   useEffect(() => {
     let live = true
     load().then(
@@ -116,7 +118,7 @@ function InviteCard({ blobId }: { blobId: string }): JSX.Element | null {
                   class={state !== 'updated' && answer === status ? 'current' : ''}
                   disabled={busy}
                   onClick={() =>
-                    act(() => calendar.answer(e, status as Partstat), `Reply sent: ${statusWords(status)}`)
+                    act(() => calendar.answer(e, status as Partstat, sender), `Reply sent: ${statusWords(status)}`)
                   }
                 >
                   {text}
@@ -131,7 +133,7 @@ function InviteCard({ blobId }: { blobId: string }): JSX.Element | null {
               disabled={busy}
               onClick={() =>
                 act(
-                  () => calendar.addParsed(e),
+                  () => calendar.addParsed(e, sender),
                   state === 'new' ? 'Added to your calendar' : 'Updated in your calendar',
                 )
               }

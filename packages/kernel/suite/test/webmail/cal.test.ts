@@ -54,7 +54,7 @@ import {
   zoneList,
 } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
-import { calendarParts, eventSpan, organizerOf } from '../../src/webmail/cal/invite.ts'
+import { calendarParts, eventSpan, fromOrganizer, inviteSender, organizerOf } from '../../src/webmail/cal/invite.ts'
 import type { Email, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
 
 const L = localMs
@@ -463,4 +463,25 @@ test('invitations: the calendar parts of a message, when and who', () => {
   )
   assert.equal(organizerOf(event({ organizerCalendarAddress: 'mailto:bob@x.test' })), 'bob@x.test')
   assert.equal(organizerOf(event({})), null)
+})
+
+test('an invitation may change the stored event only from its organizer, authenticated (RFC 6047 §3)', () => {
+  const mail = (from: string | null, ar: readonly string[] | null | undefined) =>
+    ({
+      from: from === null ? null : [{ name: 'Bob', email: from }],
+      'header:Authentication-Results:all': ar,
+    }) as unknown as Email
+  const ours = ' mx.test;\r\n\tdkim=pass header.d=x.test;\r\n\tdmarc=pass header.from=x.test'
+  const sender = inviteSender(mail('Bob@X.test', [ours, ' other.test; dmarc=fail header.from=x.test']))
+  assert.deepEqual(sender, { from: 'bob@x.test', authenticated: true })
+  // only the first field is this server's: one below it is the sender's own claim
+  assert.equal(inviteSender(mail('bob@x.test', [' mx.test; spf=pass', ours])).authenticated, false)
+  assert.equal(inviteSender(mail('bob@x.test', [' mx.test; dmarc=pass header.from=evil.test'])).authenticated, false)
+  assert.equal(inviteSender(mail('bob@x.test', null)).authenticated, false)
+  assert.deepEqual(inviteSender(mail(null, [ours])), { from: '', authenticated: false })
+  const stored = event({ organizerCalendarAddress: 'MAILTO:bob@x.test' })
+  assert.equal(fromOrganizer(stored, sender), true)
+  assert.equal(fromOrganizer(stored, { from: 'bob@x.test', authenticated: false }), false)
+  assert.equal(fromOrganizer(stored, { from: 'mallory@x.test', authenticated: true }), false)
+  assert.equal(fromOrganizer(event({}), { from: '', authenticated: true }), false)
 })

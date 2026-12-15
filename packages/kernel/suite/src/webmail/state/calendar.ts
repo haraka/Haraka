@@ -8,6 +8,7 @@ import {
   type CalendarView,
 } from '../cal/layout.ts'
 import { endBefore, shiftOverrides, splitOverrides } from '../cal/recurrence.ts'
+import { fromOrganizer, type InviteSender } from '../cal/invite.ts'
 import { inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
 import { DAY_MS, localMs, localZone, startOfDay, toLocal, toUtcDate, utcOf, wallOf } from '../cal/time.ts'
 import type { Calendar, CalendarAlert, CalendarEvent, ParticipantIdentity, RecurrenceRule } from '../cal/types.ts'
@@ -500,9 +501,10 @@ export class CalendarModel {
 
   /**
    * Adds a parsed invitation's event to a calendar as it is (organizer and participants kept); no scheduling message
-   * is sent. An event with the same uid already there is updated instead.
+   * is sent. An event with the same uid already there is updated instead when its organizer sent the invitation; an
+   * invitation from anyone else is added beside it under a uid of its own.
    */
-  async addParsed(event: CalendarEvent, calendarId?: Id): Promise<Id> {
+  async addParsed(event: CalendarEvent, sender: InviteSender, calendarId?: Id): Promise<Id> {
     if (calendarId === undefined && this.state.calendars.length === 0) await this.loadCalendars()
     const props = Object.fromEntries(
       Object.entries(without(event, ['id', 'baseEventId', 'calendarIds', 'isOrigin', 'isDraft', 'method'])).filter(
@@ -511,9 +513,12 @@ export class CalendarModel {
     )
     const existing = event.uid === undefined ? null : await this.findUid(event.uid)
     if (existing !== null) {
-      const { uid: _u, ...rest } = props
-      await this.#after(this.#set({ update: { [existing]: rest } }, false))
-      return existing
+      if (fromOrganizer(await this.event(existing), sender)) {
+        const { uid: _u, ...rest } = props
+        await this.#after(this.#set({ update: { [existing]: rest } }, false))
+        return existing
+      }
+      props.uid = crypto.randomUUID()
     }
     const target = calendarId ?? this.defaultCalendar()?.id ?? ''
     const res = await this.#after(this.#set({ create: { e: { ...props, calendarIds: { [target]: true } } } }, false))
@@ -536,19 +541,26 @@ export class CalendarModel {
     await this.#after(this.#set({ update: { [id]: { [`participants/${me[0]}/participationStatus`]: status } } }))
   }
 
-  /** The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. */
+  /**
+   * The copy in the calendar of a parsed invitation, if any, and how the invitation compares to it. An update or a
+   * cancel its organizer did not send is shown as an invitation of its own, never against the stored event.
+   */
   async invitation(
     parsed: CalendarEvent,
+    sender: InviteSender,
   ): Promise<{ stored: CalendarEvent | null; state: ReturnType<typeof inviteState> }> {
     const id = parsed.uid === undefined ? null : await this.findUid(parsed.uid)
     const stored = id === null ? null : await this.event(id)
-    return { stored, state: inviteState(parsed, stored) }
+    const state = inviteState(parsed, stored)
+    if (stored !== null && (state === 'updated' || state === 'cancelled') && !fromOrganizer(stored, sender))
+      return { stored: null, state: inviteState(parsed, null) }
+    return { stored, state }
   }
 
   /** Accepts, declines or says maybe to an invitation from a message, adding it to the calendar first if needed. */
-  async answer(parsed: CalendarEvent, status: Partstat): Promise<Id> {
-    const { stored, state } = await this.invitation(parsed)
-    const id = stored === null || state === 'updated' ? await this.addParsed(parsed) : stored.id
+  async answer(parsed: CalendarEvent, status: Partstat, sender: InviteSender): Promise<Id> {
+    const { stored, state } = await this.invitation(parsed, sender)
+    const id = stored === null || state === 'updated' ? await this.addParsed(parsed, sender) : stored.id
     await this.rsvp(id, status)
     return id
   }

@@ -1,3 +1,4 @@
+import { authenticates } from '../../dav/scheduling/auth-results.ts'
 import type { Email, EmailBodyPart } from '../jmap/types.ts'
 import { endOf } from './event-form.ts'
 import { DAY_MS, localMs, utcOf, wallOf } from './time.ts'
@@ -36,4 +37,33 @@ export function organizerOf(e: CalendarEvent): string | null {
   )
   if (p?.name && address) return `${p.name} <${address}>`
   return address ?? null
+}
+
+/** Every Authentication-Results field of a message, topmost first (RFC 8621 §4.1.3). */
+export const AUTH_RESULTS = 'header:Authentication-Results:all'
+
+/** Who sent an invitation: the From address, lower-cased, and whether this server authenticated its domain. */
+export interface InviteSender {
+  readonly from: string
+  readonly authenticated: boolean
+}
+
+/**
+ * The sender of the message an invitation came in. Only the first Authentication-Results field counts: this server
+ * prepends it and removes any that claim its authserv-id.
+ */
+export function inviteSender(email: Email): InviteSender {
+  const from = email.from?.[0]?.email.toLowerCase() ?? ''
+  const ours = email[AUTH_RESULTS]?.[0]
+  const domain = from.slice(from.lastIndexOf('@') + 1)
+  return { from, authenticated: from.includes('@') && ours !== undefined && authenticates(ours, domain) }
+}
+
+/**
+ * Whether an invitation may change or cancel the stored copy of its event: it comes from that event's organizer, and
+ * the sender is authenticated (RFC 5546 §6.1, RFC 6047 §3). Anyone else who knows the UID could rewrite it.
+ */
+export function fromOrganizer(stored: CalendarEvent, sender: InviteSender): boolean {
+  const organizer = stored.organizerCalendarAddress?.replace(/^mailto:/i, '').toLowerCase()
+  return sender.authenticated && organizer !== undefined && organizer === sender.from
 }
