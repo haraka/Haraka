@@ -88,6 +88,13 @@ describe('imap session: more', () => {
     assert.match(last(f), /OK Fetch completed/)
   })
 
+  it('a PARTIAL range past the start selects nothing in SORT, as in SEARCH (RFC 9394)', async () => {
+    const search = await c.run('SEARCH RETURN (PARTIAL -10:-5) ALL')
+    assert.match(search[0] as string, /PARTIAL \(-10:-5 NIL\)/)
+    const sort = await c.run('SORT RETURN (PARTIAL -10:-5) (ARRIVAL) UTF-8 ALL')
+    assert.match(sort[0] as string, /PARTIAL \(-10:-5 NIL\)/)
+  })
+
   it('reports quota limits from the directory', async () => {
     const q = await c.run('GETQUOTA ""')
     assert.match(q[0] as string, /^\* QUOTA "" \(STORAGE \d+ 10 MESSAGE 3 100\)$/)

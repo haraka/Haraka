@@ -339,3 +339,21 @@ describe('ManageSieve encoding', () => {
     )
   })
 })
+
+describe('a literal read in small pieces', () => {
+  it('copies each octet once: re-copying what was read on every piece takes minutes for 2 MiB', () => {
+    const size = 2 << 20
+    const e = new ManageSieveEngine({ maxLiteralBytes: size })
+    e.submit(OK)
+    e.push(b('AUTHENTICATE "PLAIN" "x"\r\n'))
+    e.submit(OK)
+    e.push(b(`PUTSCRIPT "s" {${size}+}\r\n`))
+    const one = b('a')
+    for (let i = 1; i < size; i++) e.push(one)
+    assert.equal(e.buffered, size - 1, 'read-pressure accounting still sees the held octets')
+    e.push(one)
+    const [ev] = events(e.push(b('\r\n')))
+    assert.equal(ev?.type === 'command' && (ev.command.args[1] as { value: Uint8Array }).value.length, size)
+    assert.equal(e.buffered, 0)
+  })
+})

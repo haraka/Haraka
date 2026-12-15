@@ -31,6 +31,8 @@ export class SessionAccounts {
   readonly #signal: Cancellable
   readonly #views = new Map<AccountId, MailView>()
   #list: readonly AccessibleAccount[] | null = null
+  /** Grant changes seen; a list read across one is not kept. */
+  #changes = 0
   #unwatch: (() => void) | null = null
   #onAccess: (() => void) | null = null
 
@@ -50,6 +52,7 @@ export class SessionAccounts {
     this.#unwatch ??= this.#sharing.watchAccess(
       this.#actor,
       () => {
+        this.#changes++
         this.#list = null
         this.#onAccess?.()
       },
@@ -74,11 +77,13 @@ export class SessionAccounts {
   /** Other users' and shared accounts with mail, by owner name; `fresh` re-reads the share index. */
   async others(fresh = false): Promise<readonly AccessibleAccount[]> {
     this.#watch()
-    if (fresh || this.#list === null)
-      this.#list = (await this.#sharing.accounts(this.#actor, this.#signal)).filter(
-        (a) => a.namespace !== 'personal' && (a.kinds.includes('mailbox') || a.mayCreate.mailbox),
-      )
-    return this.#list
+    if (!fresh && this.#list !== null) return this.#list
+    const changes = this.#changes
+    const list = (await this.#sharing.accounts(this.#actor, this.#signal)).filter(
+      (a) => a.namespace !== 'personal' && (a.kinds.includes('mailbox') || a.mayCreate.mailbox),
+    )
+    if (changes === this.#changes) this.#list = list
+    return list
   }
 
   prefixOf(a: AccessibleAccount): string {
@@ -123,7 +128,7 @@ export class SessionAccounts {
     const out: { view: MailView; prefix: string; account: AccessibleAccount | null }[] = [
       { view: this.own, prefix: '', account: null },
     ]
-    for (const a of await this.others(true)) {
+    for (const a of await this.others()) {
       const view = await this.view(a.account)
       if (view) out.push({ view, prefix: this.prefixOf(a), account: a })
     }

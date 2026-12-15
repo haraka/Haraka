@@ -103,7 +103,7 @@ export async function main(argv: string[], out: Writer = process.stdout): Promis
   const handler = createImapHandler({
     store,
     sasl: fixtureSasl(users, { plaintext: true }),
-    settings: { loginRequiresTls: false },
+    settings: { loginRequiresTls: false, urlauth: true },
   })
   const listener = await whileBusy(() =>
     createWireDriver().listen(

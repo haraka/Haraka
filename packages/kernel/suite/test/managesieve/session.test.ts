@@ -56,6 +56,15 @@ describe('ManageSieve over TCP', () => {
     await c.closed
   })
 
+  it('closes with BYE after max_bad_commands unknown or malformed commands', async () => {
+    const s = await server({ maxBadCommands: 3 })
+    const c = await Client.connect(s.port)
+    assert.equal(await c.command('FROB'), 'NO "Unknown command"\r\n')
+    assert.equal(await c.command('NOOP 12'), 'NO "NOOP: expected a string"\r\n')
+    assert.equal(await c.command('"x'), 'BYE "Too many bad commands"\r\n')
+    await c.closed
+  })
+
   it('manages scripts end to end (RFC 5804 §2.5–2.12)', async () => {
     const s = await server()
     const c = await login(s.port)

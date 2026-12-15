@@ -73,6 +73,33 @@ export function setsSeen(items: readonly FetchItem[]): boolean {
   )
 }
 
+const BODY_ITEMS = new Set<FetchItem['item']>([
+  'BODY[]',
+  'BINARY[]',
+  'BINARY.SIZE',
+  'RFC822',
+  'RFC822.HEADER',
+  'RFC822.TEXT',
+])
+
+/** Body items one FETCH may name: each one reads a section of every message it covers. */
+export const MAX_BODY_ITEMS = 64
+
+/** The items with exact repeats dropped, and how many of them read message bodies. */
+export function distinctItems(items: readonly FetchItem[]): { items: FetchItem[]; bodies: number } {
+  const seen = new Set<string>()
+  const out: FetchItem[] = []
+  let bodies = 0
+  for (const i of items) {
+    const key = JSON.stringify(i)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(i)
+    if (BODY_ITEMS.has(i.item)) bodies++
+  }
+  return { items: out, bodies }
+}
+
 /** BINARY[] of a part whose Content-Transfer-Encoding is not known (RFC 3516 §4.2): NO [UNKNOWN-CTE]. */
 export class UnknownCte extends Error {}
 
@@ -106,42 +133,229 @@ export function resolveSection(root: MimePart, s: Section): { start: number; end
   }
 }
 
-/** RFC 2045 §6.7, including rule 3: trailing whitespace on a line is not part of the data. */
-export function decodeQp(input: Uint8Array): Uint8Array {
-  const text = Buffer.from(input).toString('latin1')
-  const out: number[] = []
-  for (const raw of text.split(/(?<=\n)/)) {
-    const eol = raw.endsWith('\r\n') ? 2 : raw.endsWith('\n') ? 1 : 0
-    const line = raw.slice(0, raw.length - eol).replace(/(?<![ \t])[ \t]+$/, '')
-    const soft = line.endsWith('=')
-    const body = soft ? line.slice(0, -1) : line
-    for (let i = 0; i < body.length; i++) {
-      const c = body[i] as string
-      const hex = c === '=' ? body.slice(i + 1, i + 3) : ''
-      if (c === '=' && /^[0-9A-Fa-f]{2}$/.test(hex)) {
-        out.push(Number.parseInt(hex, 16))
-        i += 2
-      } else out.push(c.charCodeAt(0))
+/** A transfer decoder fed one chunk at a time; `end` flushes what the last chunk left undecided. */
+export interface PartDecoder {
+  push(chunk: Uint8Array): Uint8Array
+  end(): Uint8Array
+}
+
+const EQ = 0x3d
+const CR = 0x0d
+const LF = 0x0a
+const isWs = (b: number) => b === 0x20 || b === 0x09
+const hexValue = (b: number) =>
+  b >= 0x30 && b <= 0x39 ? b - 0x30 : b >= 0x41 && b <= 0x46 ? b - 0x37 : b >= 0x61 && b <= 0x66 ? b - 0x57 : -1
+
+/**
+ * RFC 2045 §6.7, including rule 3: trailing whitespace on a line is not part of the data. A byte state machine, so a
+ * chunk boundary anywhere gives the same output and only an undecided `=`, whitespace run or CR is held back.
+ */
+function qpDecoder(): PartDecoder {
+  let state: 'text' | 'eq' | 'run' = 'text'
+  /** The first hex digit after `=`, as sent; -1 before it arrives. */
+  let hex = -1
+  /** The run follows an `=`: a line end after it is a soft break. */
+  let soft = false
+  /** The run ends in a CR that may start the line end. */
+  let cr = false
+  /** Whitespace of the run carried over from earlier chunks. */
+  let held: Uint8Array[] = []
+  let heldBytes = 0
+  const decode = (chunk: Uint8Array, last: boolean): Uint8Array => {
+    const out = Buffer.allocUnsafe(heldBytes + 4 + 2 * chunk.length)
+    let n = 0
+    /** This chunk's part of the run's whitespace. */
+    let from = 0
+    let to = 0
+    const endRun = (keep: boolean, eol: boolean) => {
+      if (keep) {
+        if (soft) out[n++] = EQ
+        for (const piece of held) {
+          out.set(piece, n)
+          n += piece.length
+        }
+        out.set(chunk.subarray(from, to), n)
+        n += to - from
+        if (cr) out[n++] = CR
+      } else if (eol && !soft) {
+        out[n++] = CR
+        out[n++] = LF
+      }
+      held = []
+      heldBytes = 0
+      soft = false
+      cr = false
+      state = 'text'
     }
-    if (!soft && eol) out.push(0x0d, 0x0a)
+    for (let i = 0; i < chunk.length; i++) {
+      const b = chunk[i] as number
+      if (state === 'eq') {
+        if (hex >= 0) {
+          state = 'text'
+          const low = hexValue(b)
+          if (low >= 0) {
+            out[n++] = (hexValue(hex) << 4) | low
+            continue
+          }
+          out[n++] = EQ
+          out[n++] = hex
+        } else if (hexValue(b) >= 0) {
+          hex = b
+          continue
+        } else if (b === LF) {
+          state = 'text'
+          continue
+        } else if (isWs(b) || b === CR) {
+          state = 'run'
+          soft = true
+          cr = b === CR
+          from = i
+          to = cr ? i : i + 1
+          continue
+        } else {
+          state = 'text'
+          out[n++] = EQ
+        }
+      }
+      if (state === 'run') {
+        if (b === LF) {
+          endRun(false, true)
+          continue
+        }
+        if (!cr && isWs(b)) {
+          to = i + 1
+          continue
+        }
+        if (!cr && b === CR) {
+          cr = true
+          continue
+        }
+        endRun(true, false)
+      }
+      if (b === EQ) {
+        state = 'eq'
+        hex = -1
+      } else if (isWs(b) || b === CR) {
+        state = 'run'
+        cr = b === CR
+        from = i
+        to = cr ? i : i + 1
+      } else if (b === LF) {
+        out[n++] = CR
+        out[n++] = LF
+      } else out[n++] = b
+    }
+    if (last) {
+      if (state === 'eq' && hex >= 0) {
+        out[n++] = EQ
+        out[n++] = hex
+      }
+      if (state === 'run') endRun(cr, false)
+      state = 'text'
+    } else if (state === 'run' && to > from) {
+      held.push(Uint8Array.prototype.slice.call(chunk, from, to))
+      heldBytes += to - from
+    }
+    return out.subarray(0, n)
   }
-  return Uint8Array.from(out)
+  return { push: (chunk) => decode(chunk, false), end: () => decode(new Uint8Array(0), true) }
+}
+
+/** Node's base64 alphabet (standard and URL-safe); other octets are skipped, and the first `=` ends the data. */
+const BASE64 = new Uint8Array(256)
+for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_') BASE64[c.charCodeAt(0)] = 1
+
+function base64Decoder(): PartDecoder {
+  let carry = new Uint8Array(0)
+  let done = false
+  const decode = (chunk: Uint8Array, last: boolean): Uint8Array => {
+    const chars = new Uint8Array(carry.length + chunk.length)
+    chars.set(carry)
+    let n = carry.length
+    for (let i = 0; i < chunk.length && !done; i++) {
+      const c = chunk[i] as number
+      if (c === EQ) done = true
+      else if (BASE64[c]) chars[n++] = c
+    }
+    const whole = last ? n : n - (n % 4)
+    carry = chars.slice(whole, n)
+    return Buffer.from(Buffer.from(chars.buffer, 0, whole).toString('latin1'), 'base64')
+  }
+  return { push: (chunk) => decode(chunk, false), end: () => decode(new Uint8Array(0), true) }
+}
+
+const identityDecoder = (): PartDecoder => ({ push: (chunk) => chunk, end: () => new Uint8Array(0) })
+
+const IDENTITY = new Set(['7bit', '8bit', 'binary'])
+
+/** The decoder for a Content-Transfer-Encoding; an unknown one is NO [UNKNOWN-CTE] (RFC 3516 §4.2). */
+export function partDecoder(encoding: string): PartDecoder {
+  const name = encoding.toLowerCase()
+  if (IDENTITY.has(name)) return identityDecoder()
+  if (name === 'base64') return base64Decoder()
+  if (name === 'quoted-printable') return qpDecoder()
+  throw new UnknownCte(`Unknown Content-Transfer-Encoding ${encoding}`)
+}
+
+function decodeAll(decoder: PartDecoder, bytes: Uint8Array): Uint8Array {
+  const head = decoder.push(bytes)
+  const tail = decoder.end()
+  return tail.length ? Buffer.concat([head, tail]) : head
+}
+
+export function decodeQp(input: Uint8Array): Uint8Array {
+  return decodeAll(qpDecoder(), input)
 }
 
 /** BINARY[]: the part with its transfer encoding removed (RFC 3516). */
 export function decodePart(bytes: Uint8Array, encoding: string): Uint8Array {
-  switch (encoding.toLowerCase()) {
-    case '7bit':
-    case '8bit':
-    case 'binary':
-      return bytes
-    case 'base64':
-      return Buffer.from(Buffer.from(bytes).toString('latin1'), 'base64')
-    case 'quoted-printable':
-      return decodeQp(bytes)
-    default:
-      throw new UnknownCte(`Unknown Content-Transfer-Encoding ${encoding}`)
+  return decodeAll(partDecoder(encoding), bytes)
+}
+
+/** Decoded octets of `source`, counted up to `limit`; the source is cancelled once that many are seen. */
+async function decodedLength(source: ReadableStream<Uint8Array>, decoder: PartDecoder, limit: number): Promise<number> {
+  const reader = source.getReader()
+  let n = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    n += (done ? decoder.end() : decoder.push(value)).length
+    if (done) return n
+    if (n >= limit) {
+      await reader.cancel()
+      return n
+    }
   }
+}
+
+/** Decoded octets [skip, skip + take) of `source`, decoded as they are read; the source is cancelled after them. */
+function decodedRange(
+  source: ReadableStream<Uint8Array>,
+  decoder: PartDecoder,
+  skip: number,
+  take: number,
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader()
+  const end = skip + take
+  let pos = 0
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (;;) {
+        const { done, value } = await reader.read()
+        const piece = done ? decoder.end() : decoder.push(value)
+        const lo = Math.max(0, skip - pos)
+        const hi = Math.min(piece.length, end - pos)
+        pos += piece.length
+        if (hi > lo) controller.enqueue(piece.subarray(lo, hi))
+        if (done || pos >= end) {
+          if (!done) await reader.cancel()
+          controller.close()
+          return
+        }
+        if (hi > lo) return
+      }
+    },
+    cancel: (reason) => reader.cancel(reason),
+  })
 }
 
 export async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
@@ -175,6 +389,59 @@ function clip(size: number, partial: { offset: number; length: number } | undefi
   return [start, Math.min(size, start + partial.length)]
 }
 
+/**
+ * BINARY[] and BINARY.SIZE (RFC 3516). A part above `INLINE_SECTION` is decoded as it streams, twice: once to count
+ * the literal's size (stopping at the end of a partial range), once to send the range.
+ */
+async function binary(
+  store: AccountStore,
+  blob: NonNullable<MessageMeta['blob']>,
+  range: { start: number; end: number; part: MimePart | null },
+  section: Section,
+  item: 'BINARY[]' | 'BINARY.SIZE',
+  partial: { offset: number; length: number } | undefined,
+  signal: Cancellable,
+): Promise<FetchResponseItem> {
+  const multipart = range.part !== null && range.part.children.length > 0
+  const encoding = multipart ? 'binary' : (range.part?.transferEncoding ?? '7bit')
+  const decoder = partDecoder(encoding)
+  const encoded = range.end - range.start
+  const open = () => store.openPart({ blob, start: range.start, end: range.end }, signal)
+  if (encoded <= INLINE_SECTION) {
+    const decoded = encoded > 0 ? decodeAll(decoder, await readAll(await open())) : new Uint8Array(0)
+    if (item === 'BINARY.SIZE') return { item, section, size: decoded.length }
+    const [from, to] = clip(decoded.length, partial)
+    return { item, section, origin: partial ? from : null, size: to - from, data: decoded.subarray(from, to) }
+  }
+  const identity = IDENTITY.has(encoding.toLowerCase())
+  const limit = partial ? partial.offset + partial.length : Number.POSITIVE_INFINITY
+  const size = identity ? encoded : await decodedLength(await open(), decoder, limit)
+  if (item === 'BINARY.SIZE') return { item, section, size }
+  const [from, to] = clip(size, partial)
+  const origin = partial ? from : null
+  if (to === from) return { item, section, origin, size: 0, data: new Uint8Array(0) }
+  const data = identity
+    ? await store.openPart({ blob, start: range.start + from, end: range.start + to }, signal)
+    : decodedRange(await open(), partDecoder(encoding), from, to - from)
+  return { item, section, origin, size: to - from, data }
+}
+
+/**
+ * A literal is `*CHAR8` (RFC 9051 §9), so BODY[] sends NUL as 0x80, as Dovecot does: the size stays known without
+ * reading the section first, and BINARY[] has the exact octets.
+ */
+function withoutNul(bytes: Uint8Array): Uint8Array {
+  if (!bytes.includes(0)) return bytes
+  const out = Uint8Array.from(bytes)
+  for (let i = out.indexOf(0); i >= 0; i = out.indexOf(0, i + 1)) out[i] = 0x80
+  return out
+}
+
+const nulTo80 = () =>
+  new TransformStream<Uint8Array, Uint8Array>({
+    transform: (chunk, controller) => controller.enqueue(withoutNul(chunk)),
+  })
+
 /** One BODY[]/BINARY[]/BINARY.SIZE item of one message. */
 async function body(
   store: AccountStore,
@@ -198,23 +465,8 @@ async function body(
   const partial = 'partial' in item ? item.partial : undefined
   const named = item.item === 'RFC822' || item.item === 'RFC822.HEADER' || item.item === 'RFC822.TEXT'
   const respSection = named ? null : section
-  if (item.item === 'BINARY[]' || item.item === 'BINARY.SIZE') {
-    const raw =
-      range.end > range.start
-        ? await readAll(await store.openPart({ blob, start: range.start, end: range.end }, signal))
-        : new Uint8Array(0)
-    const multipart = range.part !== null && range.part.children.length > 0
-    const decoded = multipart ? raw : decodePart(raw, range.part?.transferEncoding ?? '7bit')
-    if (item.item === 'BINARY.SIZE') return { item: 'BINARY.SIZE', section, size: decoded.length }
-    const [from, to] = clip(decoded.length, partial)
-    return {
-      item: 'BINARY[]',
-      section,
-      origin: partial ? from : null,
-      size: to - from,
-      data: decoded.subarray(from, to),
-    }
-  }
+  if (item.item === 'BINARY[]' || item.item === 'BINARY.SIZE')
+    return binary(store, blob, range, section, item.item, partial, signal)
   const out = named ? (item.item as 'RFC822' | 'RFC822.HEADER' | 'RFC822.TEXT') : 'BODY[]'
   if (section.fields) {
     const header = await readAll(await store.openPart({ blob, start: range.start, end: range.end }, signal))
@@ -228,17 +480,11 @@ async function body(
     return { item: out, section: respSection, origin: partial ? from : null, size: 0, data: new Uint8Array(0) }
   const stream = await store.openPart({ blob, start: range.start + from, end: range.start + to }, signal)
   if (size > INLINE_SECTION)
-    return { item: out, section: respSection, origin: partial ? from : null, size, data: stream }
-  let data = await readAll(stream)
-  // RFC 3516 §4.3: NUL cannot go in a literal; the client gets it as base64 and can ask for BINARY[]
-  if (data.includes(0)) data = Buffer.from(Buffer.from(data).toString('base64'))
-  return { item: out, section: respSection, origin: partial ? from : null, size: data.length, data }
+    return { item: out, section: respSection, origin: partial ? from : null, size, data: stream.pipeThrough(nulTo80()) }
+  const data = withoutNul(await readAll(stream))
+  return { item: out, section: respSection, origin: partial ? from : null, size, data }
 }
 
-/**
- * The FETCH data items of one message in the order asked, UID first for UID FETCH, MODSEQ when CONDSTORE applies,
- * and FLAGS when this FETCH set `\Seen` without asking for them (RFC 9051 §6.4.5).
- */
 /** Precomputed per-FETCH flags so 100k-message FETCH loops avoid rescanning `items` and allocating promises. */
 export interface FetchPlan {
   readonly hasUid: boolean
@@ -330,6 +576,10 @@ export function fetchMetaResponse(
   return out
 }
 
+/**
+ * The FETCH data items of one message in the order asked, UID first for UID FETCH, MODSEQ when CONDSTORE applies,
+ * and FLAGS when this FETCH set `\Seen` without asking for them (RFC 9051 §6.4.5).
+ */
 export async function fetchResponse(
   store: AccountStore,
   meta: MessageMeta,

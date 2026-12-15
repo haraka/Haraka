@@ -668,6 +668,7 @@ Keys from [`imapConfigShape`](../../../packages/kernel/suite/src/imap/config.ts)
 | `[limits] max_nesting` | `int` (≥ 1, ≤ 256) | `32` | Parenthesis nesting depth of a command. |
 | `[limits] max_sequence_ranges` | `int` (≥ 1, ≤ 100000) | `10000` | Ranges in one sequence set. |
 | `[limits] max_search_keys` | `int` (≥ 1, ≤ 10000) | `1000` | Keys in one SEARCH. |
+| `[limits] max_auth_failures` | `int` | `3` | Failed logins before the session is closed. |
 | `[limits] sessions_per_account` | `int` | `50` | Open sessions per account. |
 | `[limits] sessions_per_ip` | `int` | `20` | Open sessions per client address. |
 | `[limits] step_budget` | `duration` (≥ 1ms, ≤ 1s) | `5ms` | A FETCH yields to other sessions after this much work, or after one page of responses. |
@@ -758,7 +759,9 @@ Keys from [`managesieveConfigShape`](../../../packages/kernel/suite/src/managesi
 | `[main] implementation` | `string` | `Haraka` | The IMPLEMENTATION capability. |
 | `[main] max_line` | `bytes` | `8KB` | Octets of one command line, literals not counted. |
 | `[main] max_auth_failures` | `int` | `3` | Failed AUTHENTICATE commands before BYE. |
-| `[main] auth_idle` | `duration` | `30m` | RFC 5804 §1.2: at least 30 minutes once authenticated. Before that the listener's idle timeout applies. |
+| `[main] max_bad_commands` | `int` | `10` | Unknown or malformed commands before BYE. |
+| `[main] pre_auth` | `duration` | `60s` | A session not authenticated within this is closed; commands do not extend it. |
+| `[main] auth_idle` | `duration` | `30m` | RFC 5804 §1.2: at least 30 minutes once authenticated. |
 | `[main] max_pipelined` | `int` | `64` | Unanswered pipelined commands before the server stops reading. |
 | `[main] max_redirects` | `int` | `4` | The MAXREDIRECTS capability; keep it equal to the delivery runner's limit. |
 | `[main] extensions` | `list` | empty | The SIEVE capability; empty = every extension @haraka/sieve implements. |

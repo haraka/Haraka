@@ -42,9 +42,11 @@ export const managesieveService: ServiceFactory = async (ctx): Promise<HarakaSer
     extensions: extensions.length ? extensions : EXTENSIONS,
     maxRedirects: cfg.main.max_redirects,
     maxAuthFailures: cfg.main.max_auth_failures,
+    maxBadCommands: cfg.main.max_bad_commands,
     engine: {
       maxLineBytes: cfg.main.max_line,
       maxLiteralBytes: scripts.limits.maxScriptBytes + LITERAL_SLACK,
+      preAuthMs: cfg.main.pre_auth,
       authIdleMs: cfg.main.auth_idle,
       maxPipelined: cfg.main.max_pipelined,
     },

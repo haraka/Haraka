@@ -141,14 +141,15 @@ export class ManageSieveEngine implements Engine<ManageSieveInput, ManageSieveEv
   /** Literal octets of the command being read: they count against one budget, not one literal each. */
   #literalBytes = 0
   #error: { error: ProtocolError; message: string } | null = null
-  #literal: { size: number; skip: boolean } | null = null
+  /** The literal being read; a kept one gathers its pieces in `parts` so each pushed byte is copied once. */
+  #literal: { size: number; skip: boolean; parts: Uint8Array[]; held: number } | null = null
 
   constructor(opts: Partial<EngineOptions> = {}) {
     this.#opts = { ...DEFAULT_ENGINE_OPTIONS, ...opts }
   }
 
   get buffered(): number {
-    return this.#buf.length
+    return this.#buf.length + (this.#literal?.held ?? 0)
   }
 
   push(bytes: Uint8Array): readonly EngineAction<ManageSieveEvent>[] {
@@ -246,9 +247,13 @@ export class ManageSieveEngine implements Engine<ManageSieveInput, ManageSieveEv
           lit.size -= n
           if (lit.size > 0) break
         } else {
-          if (this.#buf.length < lit.size) break
-          this.#tokens.push({ type: 'string', value: Uint8Array.from(this.#buf.subarray(0, lit.size)), literal: true })
-          this.#buf = this.#buf.subarray(lit.size)
+          const n = Math.min(lit.size, this.#buf.length)
+          if (n) lit.parts.push(this.#buf.subarray(0, n))
+          lit.held += n
+          this.#buf = this.#buf.subarray(n)
+          lit.size -= n
+          if (lit.size > 0) break
+          this.#tokens.push({ type: 'string', value: Uint8Array.from(Buffer.concat(lit.parts)), literal: true })
         }
         this.#literal = null
         continue
@@ -275,7 +280,7 @@ export class ManageSieveEngine implements Engine<ManageSieveInput, ManageSieveEv
   #segment(seg: Buffer): void {
     if (this.#error) {
       const size = trailingLiteral(seg)
-      if (size !== null) this.#literal = { size, skip: true }
+      if (size !== null) this.#literal = { size, skip: true, parts: [], held: 0 }
       return
     }
     let tokens: Token[]
@@ -284,7 +289,7 @@ export class ManageSieveEngine implements Engine<ManageSieveInput, ManageSieveEv
     } catch (err) {
       this.#error = { error: 'syntax', message: (err as SyntaxProblem).message }
       const size = trailingLiteral(seg)
-      if (size !== null) this.#literal = { size, skip: true }
+      if (size !== null) this.#literal = { size, skip: true, parts: [], held: 0 }
       return
     }
     for (const t of tokens) {
@@ -303,10 +308,10 @@ export class ManageSieveEngine implements Engine<ManageSieveInput, ManageSieveEv
             ? `literals of ${this.#literalBytes + t.size} octets in one command are more than ${max}`
             : `literal of ${t.size} octets is larger than ${max}`,
         }
-        this.#literal = { size: t.size, skip: true }
+        this.#literal = { size: t.size, skip: true, parts: [], held: 0 }
       } else {
         this.#literalBytes += t.size
-        this.#literal = { size: t.size, skip: false }
+        this.#literal = { size: t.size, skip: false, parts: [], held: 0 }
       }
     }
   }

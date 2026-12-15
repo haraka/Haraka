@@ -27,6 +27,8 @@ export interface SessionOptions {
   readonly maxRedirects: number
   /** Failed AUTHENTICATE commands before BYE. */
   readonly maxAuthFailures: number
+  /** Unknown or malformed commands before BYE. */
+  readonly maxBadCommands: number
   readonly engine?: Partial<EngineOptions>
 }
 
@@ -114,6 +116,7 @@ export class ManageSieveSession {
   #identity: AuthIdentity | null = null
   #exchange: Exchange | null = null
   #failures = 0
+  #bad = 0
   #commands = 0
   #busy = false
   #draining = false
@@ -184,7 +187,8 @@ export class ManageSieveSession {
         const response = await this.#command(ev.command)
         publishDiagnostic('haraka:command', {
           protocol: 'managesieve',
-          command: ev.command.name,
+          // an unknown name is the client's own text, which the command metric must not take as a label
+          command: Object.hasOwn(COMMANDS, ev.command.name) ? ev.command.name : 'other',
           status: response.status.toLowerCase(),
           durationMs: performance.now() - started,
           session: this.#conn.id,
@@ -198,9 +202,8 @@ export class ManageSieveSession {
         this.#log.info(`protocol error ${ev.error}: ${ev.message}`)
         if (ev.error === 'line-too-long') return this.#respond(bye('Line too long'))
         if (this.#exchange) return this.#finish(this.#failure('malformed'))
-        return this.#respond(
-          ev.error === 'literal-too-large' ? no(ev.message, { name: 'QUOTA/MAXSIZE' }) : no(`Syntax: ${ev.message}`),
-        )
+        if (ev.error === 'literal-too-large') return this.#respond(no(ev.message, { name: 'QUOTA/MAXSIZE' }))
+        return this.#respond(this.#badCommand(`Syntax: ${ev.message}`))
       case 'tls':
         this.#tls = ev.tls
         return this.#respond(ok('TLS negotiation successful', undefined, this.#capabilities()))
@@ -237,19 +240,26 @@ export class ManageSieveSession {
   }
 
   async #command(c: Command): Promise<Response> {
-    const spec = COMMANDS[c.name]
-    if (!spec) return no('Unknown command')
+    const spec = Object.hasOwn(COMMANDS, c.name) ? COMMANDS[c.name] : undefined
+    if (!spec) return this.#badCommand('Unknown command')
     if (spec.state === 'auth' && !this.#identity) return no('Authenticate first')
     if (spec.state === 'nonauth' && this.#identity) return no('Already authenticated')
     try {
       const args = argsOf(spec.args, c.args)
       return await this.#run(c.name, args)
     } catch (err) {
-      if (err instanceof BadArgs) return no(`${c.name}: ${err.message}`)
+      if (err instanceof BadArgs) return this.#badCommand(`${c.name}: ${err.message}`)
       if (err instanceof ScriptError) return no(err.message, { name: err.code })
       this.#log.error(`${c.name} failed`, err instanceof Error ? err : new Error(String(err)))
       return no('Temporary failure, try again later', { name: 'TRYLATER' })
     }
+  }
+
+  #badCommand(text: string): Response {
+    this.#bad++
+    if (this.#bad < this.#opts.maxBadCommands) return no(text)
+    this.#log.notice(`closing after ${this.#bad} bad commands`)
+    return bye('Too many bad commands')
   }
 
   async #run(name: string, args: (Uint8Array | number | undefined)[]): Promise<Response> {
