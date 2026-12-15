@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import type { Card, VCardDocument } from '#groupware'
 import { fromJSContact, parseVCard, serializeVCard, toJSContact } from '#groupware'
 import { contains, dec, sameTree, vcard } from './support/codec.ts'
+import { assertLinear } from './support/linear.ts'
 
 const card = (...lines: string[]) => toJSContact(parseVCard(vcard('4.0', ...lines)))
 const text = (doc: VCardDocument) => dec(serializeVCard(doc)).replaceAll('\r\n ', '')
@@ -339,6 +340,16 @@ describe('vCard → JSContact → vCard (RFC 9555), property by property', () =>
 })
 
 describe('JSContact edge cases', () => {
+  it('reads a group of many MEMBER and CATEGORIES lines in linear time', () => {
+    const group = (n: number) => {
+      const lines = Array.from({ length: n }, (_, i) => [`MEMBER:urn:uuid:m${i}`, `CATEGORIES:c${i}`]).flat()
+      const c = card('KIND:group', 'FN:g', ...lines)
+      assert.equal(Object.keys(c.members ?? {}).length, n)
+      assert.equal(Object.keys(c.keywords ?? {}).length, n)
+    }
+    assertLinear(group, 2000, 'each line does not copy the members and keywords so far')
+  })
+
   const doc = (...props: unknown[]): VCardDocument =>
     ({ version: '4.0', card: ['vcard', [['version', {}, 'text', '4.0'], ...props]] }) as unknown as VCardDocument
 

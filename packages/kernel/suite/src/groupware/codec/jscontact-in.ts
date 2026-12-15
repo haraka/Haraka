@@ -265,6 +265,9 @@ export function toJSContact(doc: VCardDocument): Card {
   const jsprops: [string, unknown][] = []
   const orgByGroup = new Map<string, string[]>()
   const titlesByGroup: [Obj, string][] = []
+  // collected and set once: copying the set per MEMBER or CATEGORIES line is quadratic
+  const members: string[] = []
+  const keywords: string[] = []
   let haveN = false
   let haveKind = false
   for (const prop of props) {
@@ -411,7 +414,7 @@ export function toJSContact(doc: VCardDocument): Card {
         break
       }
       case 'member':
-        b.card.members = { ...((b.card.members as Obj | undefined) ?? {}), [text]: true }
+        members.push(text)
         if (Object.keys(params).length > 0) keep()
         break
       case 'related': {
@@ -421,7 +424,7 @@ export function toJSContact(doc: VCardDocument): Card {
         break
       }
       case 'categories':
-        b.card.keywords = { ...((b.card.keywords as Obj | undefined) ?? {}), ...setOf(prop.slice(3).map(String)) }
+        for (const v of prop.slice(3)) keywords.push(String(v))
         if (Object.keys(params).length > 0) keep()
         break
       case 'note': {
@@ -516,6 +519,8 @@ export function toJSContact(doc: VCardDocument): Card {
     const orgs = orgByGroup.get(group)
     if (orgs?.length === 1) title.organizationId = orgs[0]
   }
+  if (members.length > 0) b.card.members = setOf(members)
+  if (keywords.length > 0) b.card.keywords = setOf(keywords)
   if (b.vCardProps.length > 0) b.card.vCardProps = b.vCardProps
   for (const [ptr, v] of jsprops) setIfAbsent(b.card, ptr, v)
   return b.card as unknown as Card
