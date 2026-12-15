@@ -8,7 +8,7 @@ import { promisify } from 'node:util'
 
 import { signedProfile } from '#suite/autoconfig/index'
 import { extension, generateCertKey, OID, oid, sequence } from '#suite/onboard/index'
-import { localCert, repo, target, tailnet, verifyProfile, writeConfig } from '../examples/clients/lib.ts'
+import { localCert, logins, repo, target, tailnet, verifyProfile, writeConfig } from '../examples/clients/lib.ts'
 import { watchListening } from '../examples/clients/dev.ts'
 import { testChain } from '../packages/kernel/suite/test/autoconfig/support/chain.ts'
 
@@ -36,8 +36,8 @@ test('tailnet: neither set names both variables and local.env', () => {
 
 test('the generated tailnet config carries the given name and addresses and passes config check', async (t) => {
   const dir = tmp(t)
-  const cfg = { ...target(false, NET), configDir: path.join(dir, 'config') }
-  writeConfig(cfg)
+  const cfg = { ...target(false, NET), work: dir, configDir: path.join(dir, 'config') }
+  writeConfig(cfg, logins(cfg))
   const read = (file: string) => fs.readFileSync(path.join(cfg.configDir, file), 'utf8')
   assert.equal(read('me').trim(), NET.host)
   assert.match(read('http.ini'), new RegExp(`^host=${NET.addrs}$`, 'm'))
@@ -55,8 +55,9 @@ test('the generated tailnet config carries the given name and addresses and pass
 })
 
 test('the generated local config binds loopback and its own work directory', (t) => {
-  const cfg = { ...target(true), configDir: path.join(tmp(t), 'config') }
-  writeConfig(cfg)
+  const dir = tmp(t)
+  const cfg = { ...target(true), work: dir, configDir: path.join(dir, 'config') }
+  writeConfig(cfg, logins(cfg))
   const read = (file: string) => fs.readFileSync(path.join(cfg.configDir, file), 'utf8')
   assert.match(read('smtp.ini'), /^host=127\.0\.0\.1,::1$/m)
   assert.match(read('queue.ini'), /^dir=\.\.\/\.\.\/\.work\/clients-local\/queue$/m)
@@ -77,7 +78,7 @@ test('verifyProfile: a profile signed by a TLS server certificate verifies to it
   await assert.rejects(verifyProfile({ mode: 'local', caFile: root }, file), /Verification failure/)
 })
 
-test('localCert: a profile signed by the --local certificate verifies to the local CA, as LibreSSL needs', async (t) => {
+test('localCert: a profile signed by the local certificate verifies to the local CA, as LibreSSL needs', async (t) => {
   const dir = tmp(t)
   const local = {
     ...target(true),
@@ -112,4 +113,41 @@ test('watchListening: fires once on `listening: ` split across chunks and keeps 
   for (let i = 0; i < 20_000; i++) quiet(`${'x'.repeat(1000)}\n`)
   assert.equal(late, 0)
   assert.ok(performance.now() - started < 5000, 'each chunk is checked against a short tail, not all output so far')
+})
+
+test('target binds loopback unless the tailnet is asked for', () => {
+  assert.equal(target().mode, 'local')
+  assert.equal(target().addrs, '127.0.0.1,::1')
+})
+
+test('logins: generated at the first start, kept 0600 in the work directory, written into the config', (t) => {
+  const dir = tmp(t)
+  const cfg = { ...target(true), work: dir, configDir: path.join(dir, 'config') }
+  const users = logins(cfg)
+  assert.deepEqual(logins(cfg), users)
+  assert.equal(fs.statSync(path.join(dir, 'logins.json')).mode & 0o777, 0o600)
+  const other = tmp(t)
+  assert.notEqual(logins({ work: other }).alice.pass, users.alice.pass)
+  writeConfig(cfg, users)
+  const accounts = JSON.parse(fs.readFileSync(path.join(cfg.configDir, 'accounts.json'), 'utf8'))
+  assert.deepEqual(
+    accounts.accounts.map((a: { login: string; password: string }) => [a.login, a.password]),
+    [
+      [users.alice.user, users.alice.pass],
+      [users.bob.user, users.bob.pass],
+    ],
+  )
+  const auth = fs.readFileSync(path.join(cfg.configDir, 'auth.ini'), 'utf8')
+  assert.match(auth, new RegExp(`^operator=${users.operator.user}$`, 'm'))
+  assert.ok(auth.includes(`\npassword=${users.operator.pass}\n`))
+  for (const file of fs.readdirSync(path.join(repo, 'examples/clients/config'))) {
+    const tracked = fs.readFileSync(path.join(repo, 'examples/clients/config', file), 'utf8')
+    assert.doesNotMatch(tracked, /dev-password/, file)
+  }
+})
+
+test('logins: a directory seeded without them is not given new passwords it does not have', (t) => {
+  const dir = tmp(t)
+  fs.writeFileSync(path.join(dir, 'directory.sqlite'), '')
+  assert.throws(() => logins({ work: dir }), /directory\.sqlite/)
 })

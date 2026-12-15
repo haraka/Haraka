@@ -12,10 +12,11 @@ import {
   ports,
   repo,
   sendMail,
+  type Logins,
+  logins,
   type Target,
   target,
   trustLocalCert,
-  USERS,
   advertisedPorts,
   writeConfig,
 } from './lib.ts'
@@ -23,10 +24,11 @@ import {
 const run = promisify(execFile)
 const TAILSCALE = process.env.TAILSCALE ?? '/Applications/Tailscale.app/Contents/MacOS/Tailscale'
 
-const USAGE = `npm run dev:clients [-- --local] [-- --no-mailpit]
+const USAGE = `npm run dev:clients [-- --tailnet] [-- --no-mailpit]
 
-Runs examples/clients for real mail, calendar and contacts clients over Tailscale (docs/guide/real-clients.md).
-  --local       bind loopback with a certificate from a local CA instead (no Tailscale needed; for scripted checks)
+Runs examples/clients for real mail, calendar and contacts clients (docs/guide/real-clients.md). It binds loopback with
+a certificate from a local CA; the passwords it generates at the first start are in .work/clients*/logins.json.
+  --tailnet     bind this Mac's Tailscale addresses with its Tailscale certificate, for clients on other devices
   --no-mailpit  do not start Mailpit (outbound mail then waits in the queue)`
 
 const say = (line: string): void => {
@@ -63,7 +65,7 @@ async function tailscaleCert(t: Target): Promise<void> {
     fail(`cannot run ${TAILSCALE} status: ${(err as Error).message}`)
   }
   if (status.BackendState !== 'Running')
-    fail(`Tailscale is ${status.BackendState ?? 'not running'}: connect it, or run with --local`)
+    fail(`Tailscale is ${status.BackendState ?? 'not running'}: connect it, or run without --tailnet`)
   const name = status.Self?.DNSName?.replace(/\.$/, '')
   if (name !== t.host) fail(`this Mac is ${name} on the tailnet; HARAKA_CLIENTS_HOST is ${t.host}`)
   const mine = status.Self?.TailscaleIPs ?? []
@@ -205,11 +207,11 @@ const day = (offset: number, hhmm: string) => {
  * First start only (no support@ yet): the shared support@ account both users work in, a few events and contacts for
  * alice, and some mail to reply to, move and flag.
  */
-async function seed(t: Target): Promise<void> {
+async function seed(t: Target, users: Logins): Promise<void> {
   const login = await fetch(`${t.base}/auth/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: USERS.operator.user, password: USERS.operator.pass }),
+    body: JSON.stringify({ username: users.operator.user, password: users.operator.pass }),
   })
   const { access_token: token } = (await login.json()) as Json
   if ((await api(t, token, 'GET', '/directory/principals?search=support%40suite.test')).items.length > 0) return
@@ -220,7 +222,7 @@ async function seed(t: Target): Promise<void> {
     displayName: 'Helpdesk',
   })
   const members: string[] = []
-  for (const u of [USERS.alice, USERS.bob])
+  for (const u of [users.alice, users.bob])
     members.push((await api(t, token, 'GET', `/directory/principals?search=${encodeURIComponent(u.user)}`)).items[0].id)
   await api(t, token, 'PATCH', `/directory/principals/${helpdesk.id}`, { members })
   const support = await api(t, token, 'POST', '/directory/principals', {
@@ -237,7 +239,7 @@ async function seed(t: Target): Promise<void> {
 
   const dav = await createDAVClient({
     serverUrl: `${t.base}/dav/`,
-    credentials: { username: USERS.alice.user, password: USERS.alice.pass },
+    credentials: { username: users.alice.user, password: users.alice.pass },
     authMethod: 'Basic',
     defaultAccountType: 'caldav',
   })
@@ -273,7 +275,7 @@ async function seed(t: Target): Promise<void> {
   }
   const carddav = await createDAVClient({
     serverUrl: `${t.base}/dav/`,
-    credentials: { username: USERS.alice.user, password: USERS.alice.pass },
+    credentials: { username: users.alice.user, password: users.alice.pass },
     authMethod: 'Basic',
     defaultAccountType: 'carddav',
   })
@@ -304,12 +306,12 @@ async function seed(t: Target): Promise<void> {
   say('added two events and two contacts for alice')
 
   await sendMail(t, {
-    from: USERS.bob.user,
-    to: [USERS.alice.user],
-    login: USERS.bob,
+    from: users.bob.user,
+    to: [users.alice.user],
+    login: users.bob,
     raw: message({
-      from: `Bob <${USERS.bob.user}>`,
-      to: `Alice <${USERS.alice.user}>`,
+      from: `Bob <${users.bob.user}>`,
+      to: `Alice <${users.alice.user}>`,
       subject: 'Welcome to Haraka v4 (with an attachment)',
       extra: 'Content-Type: multipart/mixed; boundary="b1"',
       body: [
@@ -330,7 +332,7 @@ async function seed(t: Target): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 2000))
   await sendMail(t, {
     from: 'carol@example.test',
-    to: [USERS.alice.user, 'support@suite.test'],
+    to: [users.alice.user, 'support@suite.test'],
     port: ports.mx,
     raw: message({
       from: 'Carol Danvers <carol@example.test>',
@@ -342,14 +344,14 @@ async function seed(t: Target): Promise<void> {
   say('delivered two messages to alice (one also to support@)')
 }
 
-function urls(t: Target, mail: ReturnType<typeof advertisedPorts>): string {
+function urls(t: Target, users: Logins, mail: ReturnType<typeof advertisedPorts>): string {
   const b = t.base
   const lines = [
     '',
     `Haraka v4 for real clients (${t.mode === 'local' ? `LOCAL: loopback, CA ${path.relative(process.cwd(), t.caFile)}` : `Tailscale ${t.addrs}`})`,
     '',
-    `  Webmail         ${b}/webmail/      alice@suite.test / alice-dev-password, bob@suite.test / bob-dev-password`,
-    `  Admin           ${b}/admin/        admin@suite.test / admin-dev-password`,
+    `  Webmail         ${b}/webmail/      ${users.alice.user} / ${users.alice.pass}, ${users.bob.user} / ${users.bob.pass}`,
+    `  Admin           ${b}/admin/        ${users.operator.user} / ${users.operator.pass}`,
     `  Apple profile   ${b}/mobileconfig?email=alice@suite.test`,
     `                  ${b}/mobileconfig?email=bob@suite.test`,
     `  CalDAV/CardDAV  ${b}/dav/          (DAVx5: "Login with URL and user name")`,
@@ -375,16 +377,22 @@ function urls(t: Target, mail: ReturnType<typeof advertisedPorts>): string {
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { local: { type: 'boolean' }, 'no-mailpit': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+    options: { tailnet: { type: 'boolean' }, 'no-mailpit': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   })
   if (values.help) return void process.stdout.write(`${USAGE}\n`)
   let t: Target
   try {
-    t = target(values.local === true)
+    t = target(values.tailnet !== true)
   } catch (err) {
     fail(`${(err as Error).message}${await localEnvHint()}`)
   }
-  writeConfig(t)
+  let users: Logins
+  try {
+    users = logins(t)
+  } catch (err) {
+    fail((err as Error).message)
+  }
+  writeConfig(t, users)
   if (t.mode === 'local') localCert(t)
   else await tailscaleCert(t)
   if (!values['no-mailpit']) await mailpit()
@@ -401,8 +409,8 @@ async function main(): Promise<void> {
   child.removeAllListeners('exit')
   child.once('exit', (code) => process.exit(code ?? 0))
   trustLocalCert(t)
-  await seed(t).catch((err: Error) => say(`seeding failed: ${err.message}`))
-  process.stdout.write(urls(t, mail))
+  await seed(t, users).catch((err: Error) => say(`seeding failed: ${err.message}`))
+  process.stdout.write(urls(t, users, mail))
 }
 
 if (import.meta.main) await main()

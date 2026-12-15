@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
@@ -22,12 +23,27 @@ import {
 export const repo = path.resolve(import.meta.dirname, '../..')
 export const exampleConfig = path.join(import.meta.dirname, 'config')
 
-export const USERS = {
-  alice: { user: 'alice@suite.test', pass: 'alice-dev-password' },
-  bob: { user: 'bob@suite.test', pass: 'bob-dev-password' },
-  operator: { user: 'admin@suite.test', pass: 'admin-dev-password' },
-} as const
+const ADDRESSES = { alice: 'alice@suite.test', bob: 'bob@suite.test', operator: 'admin@suite.test' } as const
 export type Login = { readonly user: string; readonly pass: string }
+export type Logins = Readonly<Record<keyof typeof ADDRESSES, Login>>
+
+/**
+ * The example's logins. Passwords are generated at the first start and kept in `<work>/logins.json` (0600); the
+ * tracked config holds `generated:<name>` in their place, so no running example has a published password.
+ */
+export function logins(t: Pick<Target, 'work'>): Logins {
+  const file = path.join(t.work, 'logins.json')
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8')) as Logins
+  // the directory is seeded once: new passwords would not match the ones it holds
+  if (fs.existsSync(path.join(t.work, 'directory.sqlite')))
+    throw new Error(`${t.work} has a directory.sqlite seeded without logins.json: remove ${t.work}/*.sqlite* to reseed`)
+  const users = Object.fromEntries(
+    Object.entries(ADDRESSES).map(([name, user]) => [name, { user, pass: randomBytes(18).toString('base64url') }]),
+  ) as Logins
+  fs.mkdirSync(t.work, { recursive: true })
+  fs.writeFileSync(file, `${JSON.stringify(users, null, 2)}\n`, { mode: 0o600 })
+  return users
+}
 
 /** The standard ports `standard-ports.sh on` redirects to the 58xxx listeners (iOS Mail syncs IMAPS only on 993). */
 const STANDARD = { imaps: 993, submissions: 465, submission: 587, pop3s: 995, managesieve: 4190 } as const
@@ -92,8 +108,8 @@ export const ports = {
 }
 
 /**
- * Where the scripts reach the server. `tailnet`: the Tailscale name and its real certificate. `local`: the same config
- * bound to loopback (`--local`) with a certificate for the name and `localhost` from a local CA.
+ * Where the scripts reach the server. `tailnet`: the Tailscale name and its real certificate. `local` (the default): the same
+ * config bound to loopback with a certificate for the name and `localhost` from a local CA.
  */
 export interface Target extends Tailnet {
   readonly mode: 'tailnet' | 'local'
@@ -112,7 +128,7 @@ export interface Target extends Tailnet {
 }
 
 export function target(
-  local: boolean,
+  local = true,
   mac: Tailnet = local ? { ...template, addrs: '127.0.0.1,::1' } : tailnet(),
 ): Target {
   const work = path.join(repo, '.work', local ? 'clients-local' : 'clients')
@@ -131,12 +147,13 @@ export function target(
   }
 }
 
-/** The example config with the target's name and addresses (and, for `local`, its work directory). */
-export function writeConfig(t: Target): void {
+/** The example config with the target's name, addresses and passwords (and, for `local`, its work directory). */
+export function writeConfig(t: Target, users: Logins): void {
   fs.mkdirSync(t.configDir, { recursive: true })
   for (const file of fs.readdirSync(exampleConfig)) {
     let text = fs.readFileSync(path.join(exampleConfig, file), 'utf8')
     text = text.replaceAll(template.addrs, t.addrs).replaceAll(template.host, t.host)
+    for (const [name, login] of Object.entries(users)) text = text.replaceAll(`generated:${name}`, login.pass)
     if (t.mode === 'local') text = text.replaceAll('.work/clients/', '.work/clients-local/')
     fs.writeFileSync(path.join(t.configDir, file), text)
   }
@@ -145,7 +162,7 @@ export function writeConfig(t: Target): void {
 const DAY = 86_400_000
 
 /**
- * --local: a local CA and a leaf it signs for the name and `localhost`. LibreSSL (macOS `/usr/bin/openssl`) takes no
+ * A local run: a local CA and a leaf it signs for the name and `localhost`. LibreSSL (macOS `/usr/bin/openssl`) takes no
  * CA:false self-signed certificate as a trust anchor. The CA key is discarded: a device that trusts `ca.crt` trusts
  * this leaf and nothing else. Both are made again when either is missing.
  */
