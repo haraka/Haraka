@@ -243,15 +243,11 @@ function invalidState(
     const why = rawProblem(after.rawMessage)
     if (why !== null) return `rawMessage ${why}`
   }
-  const sent = before.message?.headers ?? []
+  const sent = new Set((before.message?.headers ?? []).map((s) => JSON.stringify([s.name, s.value])))
   for (const h of after.message?.headers ?? []) {
-    if (sent.some((s) => isDeepStrictEqual(s, h))) continue
-    if (
-      typeof h?.name !== 'string' ||
-      !HEADER_NAME.test(h.name) ||
-      typeof h.value !== 'string' ||
-      !HEADER_VALUE.test(h.value)
-    )
+    const strings = typeof h?.name === 'string' && typeof h.value === 'string'
+    if (strings && sent.has(JSON.stringify([h.name, h.value]))) continue
+    if (!strings || !HEADER_NAME.test(h.name) || !HEADER_VALUE.test(h.value))
       return `header field '${String(h?.name)}' is malformed`
   }
   return null
