@@ -10,11 +10,63 @@ import {
   createStoreService,
   type StoreService,
 } from '#store'
-import { createSieveRunner, JMAP_VACATION_ENTRY, metadataScriptStore } from '#sieve'
+import { createSieveRunner, JMAP_VACATION_ENTRY, metadataScriptStore, metadataTrackingStore } from '#sieve'
+import { METADATA_SCRIPT_STORE } from '#sieve/storage'
 
 const ALICE = 'alice@example.com' as AccountId
 
 describe('SieveRunner per-account metadata cache and ChangeBeacon invalidation', () => {
+  it('keeps the cached script across tracking writes, and never reads the tracking entry with the scripts', async () => {
+    const driver = createMemoryDriver()
+    const blobs = createMemoryBlobStore()
+    const notifier = createInProcessNotifier()
+    const real = createStoreService({ driver, blobs, notifier, indexer: messageIndexer })
+    const reads: { names: readonly string[]; depth: unknown; got: string[] }[] = []
+    const spy: StoreService = {
+      ...real,
+      async open(account, signal, opts) {
+        const inner = await real.open(account, signal, opts)
+        return {
+          ...inner,
+          async getMetadata(mb, names, o, s) {
+            const got = await inner.getMetadata(mb, names, o, s)
+            reads.push({ names, depth: o.depth, got: got.map((e) => e.name) })
+            return got
+          },
+        }
+      },
+    }
+    const scripts = metadataScriptStore(spy)
+    const runner = createSieveRunner({ scripts, store: spy, me: 'mail.example.com' })
+    try {
+      await real.ensureAccount(ALICE)
+      const s1 = await scripts.put(ALICE, 'main', 'keep;')
+      await scripts.activate(ALICE, s1.id)
+      assert.equal((await runner.script(ALICE))?.id, s1.id)
+      const tracking = metadataTrackingStore(real)
+      await tracking.record(ALICE, [{ id: 'vacation:x', expiresAt: Date.now() + 60_000, refresh: true }])
+      reads.length = 0
+      assert.equal((await runner.script(ALICE))?.id, s1.id)
+      assert.ok(
+        reads.every((r) => r.depth === 0),
+        `a tracking write made the runner load every script again: ${JSON.stringify(reads)}`,
+      )
+      reads.length = 0
+      assert.equal((await scripts.active(ALICE))?.id, s1.id)
+      assert.ok(
+        reads.every((r) => r.got.every((name) => !name.includes('tracking'))),
+        JSON.stringify(reads),
+      )
+      assert.equal(await tracking.seen(ALICE, 'vacation:x'), true)
+    } finally {
+      await runner.close?.()
+      await real.close()
+      await notifier.close()
+      await blobs.close()
+      await driver.close()
+    }
+  })
+
   it('caches active script and JMAP vacation presence and invalidates immediately on metadata beacons', async () => {
     const driver = createMemoryDriver()
     const blobs = createMemoryBlobStore()
@@ -109,11 +161,12 @@ describe('SieveRunner per-account metadata cache and ChangeBeacon invalidation',
       assert.equal(b2, null)
 
       // Custom non-metadata ScriptStore bypasses script caching cleanly
+      const { [METADATA_SCRIPT_STORE]: _, ...custom } = {
+        ...scripts,
+        active: async () => ({ id: 'c1', name: 'main', source: 'keep;', active: true }),
+      }
       const customRunner = createSieveRunner({
-        scripts: {
-          ...scripts,
-          active: async () => ({ id: 'c1', name: 'main', source: 'keep;', active: true }),
-        },
+        scripts: custom,
         store: spy,
         me: 'mail.example.com',
       })

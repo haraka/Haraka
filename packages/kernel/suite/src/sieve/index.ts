@@ -18,6 +18,7 @@ export {
   type PeriodLimits,
   type SieveRunnerOptions,
 } from './runner.ts'
+export { createNotifyLimiter, DEFAULT_NOTIFY_LIMITS, type NotifyLimiter, type NotifyLimits } from './notify-limit.ts'
 export { metadataTrackingStore, type TrackingOptions, type TrackingStore } from './tracking.ts'
 export {
   createQueueForward,

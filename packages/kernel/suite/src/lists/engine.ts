@@ -67,6 +67,8 @@ export interface ListEngineOptions {
   readonly confirmCooldownMs?: number
   /** Posts a list holds at most; more are refused. Default 1000. */
   readonly maxHeld?: number
+  /** How long a post waits for a moderator before it is dropped. Default 14 days. */
+  readonly heldTtlMs?: number
   /** Bounds the `+subscribe`, `+unsubscribe` and `+help` replies; without it only the per-address cooldown holds. */
   readonly limiter?: RequestLimiter
   readonly now?: () => number
@@ -142,6 +144,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
   const confirmTtl = o.confirmTtlMs ?? 7 * DAY
   const cooldown = o.confirmCooldownMs ?? 3_600_000
   const maxHeld = o.maxHeld ?? 1000
+  const heldTtl = o.heldTtlMs ?? 14 * DAY
   let url = o.url
   while (url.endsWith('/')) url = url.slice(0, -1)
 
@@ -348,7 +351,11 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     msg: ListMessage,
     signal?: Cancellable,
   ): Promise<RecipientOutcome> {
-    if ((await o.store.held(d.list.id, signal)).length >= maxHeld) {
+    // a hold mails every moderator: a stranger's flood counts against the request limits
+    if (o.limiter && !(await o.limiter.admit({ ip: d.item.origin.remoteIp, address: author }, signal, d.log)))
+      return discarded('request limit')
+    await o.store.expireHeld(d.list.id, now() - heldTtl, signal)
+    if ((await o.store.heldIn(d.list.id, signal)) >= maxHeld) {
       d.log.warn(`${parts(d.list).primary}: moderation queue full, post from ${author} refused`)
       return {
         outcome: 'deferred',
@@ -428,6 +435,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     if (action === 'subscribe' && s.subscription === 'closed') return false
     const member = (await roster(list, null, signal)).includes(address)
     if ((action === 'subscribe') === member) return false
+    await o.store.expireConfirmations(list.id, now() - confirmTtl, signal)
     const token = await o.store.confirmation(list.id, address, action, cooldown, signal)
     if (token === null) return false
     const { primary } = parts(list)

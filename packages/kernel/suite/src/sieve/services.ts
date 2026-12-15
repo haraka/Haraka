@@ -5,6 +5,7 @@ import { type Destination, queueStoreRef } from 'haraka/queue'
 import { storeServiceRef } from '#store'
 import { createQueueForward, createQueueSender, type ForwardSeal } from './forward.ts'
 import { createImapSieveRunner, type ImapSieveRunner } from './imapsieve.ts'
+import { createNotifyLimiter } from './notify-limit.ts'
 import { createSieveRunner, type SieveRunnerOptions } from './runner.ts'
 import type { SrsOptions } from 'haraka/queue'
 import { metadataScriptStore, sieveScriptStoreRef } from './storage.ts'
@@ -51,12 +52,14 @@ export function sieveDeliverySeams(opts: {
   const send = createQueueSender({ queue, route })
   const addresses = async (account: string, signal?: Parameters<NonNullable<SieveRunnerOptions['addresses']>>[1]) =>
     (await directory?.principal(account as PrincipalId, signal))?.emails ?? []
+  const notifyLimiter = opts.runner?.notifyLimiter ?? createNotifyLimiter({}, clock ? () => clock.now() : Date.now)
   const sieve = createSieveRunner({
     scripts,
     store,
     me: opts.me,
     send,
     addresses,
+    notifyLimiter,
     ...now,
     ...opts.runner,
   })
@@ -67,6 +70,7 @@ export function sieveDeliverySeams(opts: {
     log: opts.log,
     send,
     addresses,
+    notifyLimiter,
     ...now,
     ...(opts.runner?.listValues && { listValues: opts.runner.listValues }),
     ...(opts.runner?.notifyMethods && { notifyMethods: opts.runner.notifyMethods }),
