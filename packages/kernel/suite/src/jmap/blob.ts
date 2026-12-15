@@ -206,20 +206,26 @@ export function blobMethods(
       if (!BLOB_PROPERTIES.includes(p)) throw new MethodError('invalidArguments', `unknown property ${p}`)
     const offset = optUint(args, 'offset') ?? 0
     const length = optUint(args, 'length')
+    const wantsData = properties.some((p) => p.startsWith('data'))
+    const wantsOctets = properties.some((p) => p !== 'size')
     const list: Record<string, unknown>[] = []
     const notFound: string[] = []
-    for (const raw of ids) {
-      const id = ctx.resolveId(raw) ?? raw
-      const bytes = await blobBytes(account, id, ctx)
-      if (!bytes) {
+    // RFC 8620 §5.1: a repeated id is answered once
+    for (const raw of new Set(ids)) {
+      const id = ctx.resolveId(raw)
+      const blob = await resolveBlob(account, id, ctx)
+      if (!blob) {
         notFound.push(raw)
         continue
       }
       const o: Record<string, unknown> = { id }
-      const slice = bytes.subarray(offset, length === null ? undefined : offset + length)
-      const truncated = offset + (length ?? 0) > bytes.length || offset > bytes.length
+      const start = Math.min(offset, blob.size)
+      const end = length === null ? blob.size : Math.min(offset + length, blob.size)
+      if (wantsData) ctx.spend(end - start)
+      const slice = wantsOctets ? await blob.read(start, end, ctx.signal) : new Uint8Array(0)
+      const truncated = offset + (length ?? 0) > blob.size || offset > blob.size
       for (const p of properties) {
-        if (p === 'size') o.size = bytes.length
+        if (p === 'size') o.size = blob.size
         else if (p === 'data:asText' || p === 'data') {
           const text = utf8(slice)
           // RFC 9404 §4.2: `data` answers as data:asText when the octets are UTF-8, else as data:asBase64

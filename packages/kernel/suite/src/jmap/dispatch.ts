@@ -18,6 +18,8 @@ export interface MethodContext {
    * call id. Null when it failed.
    */
   invoke(name: string, args: Args): Promise<Record<string, unknown> | null>
+  /** Counts blob and body octets toward the response; `requestTooLarge` once the request's total passes `maxSizeRequest`. */
+  spend(octets: number): void
 }
 
 export type MethodHandler = (args: Args, ctx: MethodContext) => Promise<Record<string, unknown>>
@@ -181,6 +183,15 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
   const createdIds = new Map(Object.entries(request.createdIds ?? {}))
   const using = new Set(request.using)
   const session = (opts.log.context.conn_id as SessionId | undefined) ?? null
+  let spent = 0
+  const spend = (octets: number) => {
+    spent += octets
+    if (spent > opts.limits.maxSizeRequest)
+      throw new MethodError(
+        'requestTooLarge',
+        `the response is over ${opts.limits.maxSizeRequest} octets (maxSizeRequest)`,
+      )
+  }
 
   const run = async (name: string, args: Args, callId: string): Promise<Record<string, unknown>> => {
     const spec = opts.methods.get(name)
@@ -195,6 +206,7 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
       signal: opts.signal,
       createdIds,
       resolveId: (id) => (id.startsWith('#') ? (createdIds.get(id.slice(1)) ?? id) : id),
+      spend,
       async invoke(next, nextArgs) {
         try {
           const result = await run(next, nextArgs, callId)

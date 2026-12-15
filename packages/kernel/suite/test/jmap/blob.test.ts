@@ -194,13 +194,30 @@ describe('blobs over HTTP (RFC 8620 §6)', () => {
   })
 })
 
-/** A memory blob store that counts the octets it serves. */
+/** A memory blob store that serves 1 KiB chunks on demand and counts the octets read from it. */
 function countingBlobs() {
   const blobs = createMemoryBlobStore()
   const counter = { served: 0 }
   const get: typeof blobs.get = async (id, range, signal) => {
-    counter.served += range ? range.end - range.start : ((await blobs.size(id)) ?? 0)
-    return blobs.get(id, range, signal)
+    const reader = (await blobs.get(id, range, signal)).getReader()
+    let pending: Uint8Array = new Uint8Array(0)
+    return new ReadableStream<Uint8Array>(
+      {
+        async pull(c) {
+          if (!pending.length) {
+            const { done, value } = await reader.read()
+            if (done) return c.close()
+            pending = value
+          }
+          const piece = pending.subarray(0, 1024)
+          pending = pending.subarray(1024)
+          counter.served += piece.length
+          c.enqueue(piece)
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    )
   }
   return { blobs: { ...blobs, get }, counter }
 }
@@ -221,6 +238,41 @@ describe('Blob/upload data sources read only their ranges (RFC 9404 §4.1)', () 
       const [over] = await l.api([['Blob/upload', { accountId: A, create: { b: { data: big } } }, 'u']])
       assert.equal(over?.[1].notCreated.b.type, 'tooLarge')
       assert.equal(counter.served, 600)
+    } finally {
+      await l.close()
+    }
+  })
+})
+
+describe('body values read only what maxBodyValueBytes keeps (RFC 8621 §4.2)', () => {
+  it('reads a bounded prefix of the part, not the whole body', async () => {
+    const { blobs, counter } = countingBlobs()
+    const l = await limited({}, blobs)
+    try {
+      const raw = message({ subject: 'long', body: 'x'.repeat(50_000) })
+      const up = (await (await l.upload(raw, { headers: { authorization: 'Bearer alice-token' } })).json()) as Json
+      const [boxes] = await l.api([['Mailbox/query', { accountId: A, filter: { role: 'inbox' } }, 'm']])
+      const inbox = boxes?.[1].ids[0]
+      const [imp] = await l.api([
+        ['Email/import', { accountId: A, emails: { e: { blobId: up.blobId, mailboxIds: { [inbox]: true } } } }, 'i'],
+      ])
+      counter.served = 0
+      const [got] = await l.api([
+        [
+          'Email/get',
+          {
+            accountId: A,
+            ids: [imp?.[1].created.e.id],
+            properties: ['bodyValues'],
+            fetchTextBodyValues: true,
+            maxBodyValueBytes: 10,
+          },
+          'g',
+        ],
+      ])
+      const [value] = Object.values(got?.[1].list[0].bodyValues) as Json[]
+      assert.deepEqual(value, { value: 'xxxxxxxxxx', isEncodingProblem: false, isTruncated: true })
+      assert.ok(counter.served < 5000, `served ${counter.served}`)
     } finally {
       await l.close()
     }

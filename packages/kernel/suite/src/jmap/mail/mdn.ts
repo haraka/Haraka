@@ -227,7 +227,7 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
         : err
     })
     await account.view.sync(ctx.signal)
-    const blobIds = optStrList(args, 'blobIds') ?? []
+    const blobIds = [...new Set(optStrList(args, 'blobIds') ?? [])]
     if (blobIds.length > ctx.limits.maxObjectsInGet) throw new MethodError('requestTooLarge')
     const parsed: Record<string, unknown> = {}
     const notParsable: string[] = []

@@ -31,7 +31,8 @@ export async function getArgs(
   }
   return {
     account,
-    ids: ids ? ids.map((id) => ctx.resolveId(id)) : null,
+    // RFC 8620 §5.1: a repeated id is answered once
+    ids: ids ? [...new Set(ids.map((id) => ctx.resolveId(id)))] : null,
     properties,
   }
 }
@@ -159,12 +160,12 @@ function toSetError(err: unknown, ctx: MethodContext): SetError {
   throw err
 }
 
+const FORBIDDEN_PATCH_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
 /**
  * RFC 8620 §5.3 PatchObject: each key is a JSON pointer (implicit leading `/`) into the object; null removes. A patch
  * may not reach into a path another key of the same patch sets, nor through a missing parent.
  */
-const FORBIDDEN_PATCH_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
-
 export function applyPatch(target: Readonly<Record<string, unknown>>, patch: Readonly<Record<string, unknown>>) {
   const out = structuredClone(target) as Record<string, unknown>
   const paths = Object.keys(patch)
