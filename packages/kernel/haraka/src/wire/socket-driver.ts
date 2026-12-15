@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { EventEmitter } from 'node:events'
 import net from 'node:net'
@@ -117,7 +117,7 @@ const MAX_CONTEXTS = 1000
 export class ContextCache {
   readonly #store: CertStore
   readonly #opts: TlsOptions
-  readonly #byCert = new Lru<string | Uint8Array, tls.SecureContext>(MAX_CONTEXTS)
+  readonly #byCert = new Lru<string, tls.SecureContext>(MAX_CONTEXTS)
 
   constructor(opts: TlsOptions) {
     this.#store = opts.certStore
@@ -128,7 +128,9 @@ export class ContextCache {
   async get(servername: string | null): Promise<tls.SecureContext | null> {
     const c = await this.#store.lookup(servername)
     if (c === null) return null
-    let ctx = this.#byCert.get(c.cert)
+    // by content: a store may hand out the same certificate in a new buffer on every lookup
+    const id = createHash('sha256').update(c.key).update('\0').update(c.cert).digest('base64')
+    let ctx = this.#byCert.get(id)
     if (ctx === undefined) {
       ctx = tls.createSecureContext({
         key: typeof c.key === 'string' ? c.key : Buffer.from(c.key),
@@ -137,7 +139,7 @@ export class ContextCache {
         ...(this.#opts.ciphers && { ciphers: this.#opts.ciphers }),
         ...(this.#opts.ca && { ca: this.#opts.ca as (string | Buffer)[] }),
       })
-      this.#byCert.set(c.cert, ctx)
+      this.#byCert.set(id, ctx)
     }
     return ctx
   }

@@ -6,7 +6,7 @@ import tls from 'node:tls'
 import v8 from 'node:v8'
 import vm from 'node:vm'
 import { describe, it } from 'node:test'
-import type { SessionId } from '#core'
+import type { CertStore, SessionId } from '#core'
 import { closedPort, waitFor } from '@haraka/testing'
 import { assertLogIds, LogCapture, writerSource } from '../../../../../tools/log-ids/index.ts'
 import { textLogger } from '../../../../../conformance/smtp/log.ts'
@@ -549,6 +549,17 @@ describe('wire driver: TLS', () => {
     const cache = new ContextCache({ mode: 'implicit', certStore: certStore() })
     const first = await cache.get('a1.test')
     for (let i = 2; i < 50; i++) assert.equal(await cache.get(`a${i}.test`), first)
+    assert.equal(await cache.get(null), first)
+  })
+
+  it('shares one context when a store hands out the same certificate in a new buffer each time', async () => {
+    const fresh: CertStore = {
+      name: 'fresh',
+      lookup: async () => ({ key: Buffer.from(key), cert: Buffer.from(cert), names: ['localhost'], notAfter: 0 }),
+    }
+    const cache = new ContextCache({ mode: 'implicit', certStore: fresh })
+    const first = await cache.get('a.test')
+    assert.equal(await cache.get('b.test'), first)
     assert.equal(await cache.get(null), first)
   })
 })
