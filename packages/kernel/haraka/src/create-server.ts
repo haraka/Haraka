@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
-import { type ConfigLoader, createConfigLoader } from '@haraka/config/schema'
+import { type ConfigLoader, type ConfigSchema, createConfigLoader } from '@haraka/config/schema'
 import type { BlobStore } from '#core/blob'
 import {
   type AnyPluginDefinition,
@@ -27,6 +27,7 @@ import {
   type LogSink,
   loadPlugins,
   logfmtSink,
+  type MaybePromise,
   metricsServiceRef,
   parsePluginsFile,
   type QueueId,
@@ -100,7 +101,7 @@ import { queueSender, sendTransEmail } from './legacy/outbound.ts'
 import { isLegacyAuth, type LegacyAuthPlugin } from './legacy/auth.ts'
 import { bindLegacy, legacyPluginDefinition, loadLegacyPlugin } from './legacy/plugins.ts'
 import { Registry, subscribeMetrics } from './metrics.ts'
-import { pluginConfig } from './plugin-config.ts'
+import { followConfig, pluginConfig } from './plugin-config.ts'
 import { skipExpanders } from './smtp/expansion.ts'
 import { defaultEnqueue } from './queue-default.ts'
 import {
@@ -424,7 +425,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     () => legacyOutbound.useSender(null),
     () => drain.abort(),
   )
-  await setupPlugins(loaded.plugins, registry, boot, drain.signal, teardown)
+  await setupPlugins(loaded.plugins, registry, boot, drain.signal, teardown, loader)
   const kernel: Kernel<HarakaHooks> = createKernel<HarakaHooks>({
     hooks: table,
     plugins: skipExpanders(loaded.plugins),
@@ -1105,7 +1106,8 @@ export async function resolveFactory(
 
 /**
  * Native `setup()` (00 §4.3): modules before the plugins they extend, each with its config, the services, its
- * extension points and shutdown steps.
+ * extension points, shutdown steps and reload steps. Every binding then follows its config file, so a reload reaches
+ * the next handler call.
  */
 async function setupPlugins(
   plugins: readonly KernelPlugin[],
@@ -1113,6 +1115,7 @@ async function setupPlugins(
   log: Logger,
   signal: AbortSignal,
   shutdown: (() => unknown)[],
+  loader: ConfigLoader,
 ): Promise<void> {
   const defs = plugins.map((p) => p.definition).filter((d, i, all) => all.findIndex((x) => x.name === d.name) === i)
   for (const def of defs) for (const b of def.provides ?? []) registry.publish(def.name, b.point, b.api)
@@ -1120,15 +1123,31 @@ async function setupPlugins(
   for (const def of order) {
     if (def.setup === undefined) continue
     const binding = plugins.find((p) => p.definition === def) as KernelPlugin
+    const pluginLog = log.child({ scope: 'boot', origin: def.name })
+    const reloads: ((config: never) => MaybePromise<void>)[] = []
     await def.setup({
-      log: log.child({ scope: 'boot', origin: def.name }),
+      log: pluginLog,
       config: binding.config as never,
       services: registry,
       signal,
       provideService: (ref, impl) => registry.provide(ref, impl),
       extensionPoint: (point) => registry.extensionPoint(def.name, def.extends ?? [], point),
       onShutdown: (step) => void shutdown.push(step),
-      onReload: () => undefined,
+      onReload: (step) => void reloads.push(step),
     })
+    if (reloads.length === 0 || def.config === undefined) continue
+    const handle = await loader.load(def.config.file, def.config.schema as ConfigSchema<unknown>)
+    shutdown.push(
+      handle.subscribe(async (next) => {
+        for (const step of reloads) {
+          try {
+            await step(next.value as never)
+          } catch (err) {
+            pluginLog.error(`reload of ${def.config?.file} failed: ${(err as Error).message}`, err as Error)
+          }
+        }
+      }),
+    )
   }
+  for (const plugin of plugins) shutdown.push(await followConfig(loader, plugin))
 }
