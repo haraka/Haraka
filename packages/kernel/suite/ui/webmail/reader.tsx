@@ -555,9 +555,11 @@ function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Eleme
     [html, allowRemote, cids, sanitise],
   )
 
+  const resize = useRef<ResizeObserver | null>(null)
   useEffect(
     () => () => {
       for (const u of urls.current) URL.revokeObjectURL(u)
+      resize.current?.disconnect()
     },
     [],
   )
@@ -590,7 +592,10 @@ function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Eleme
       frame.style.height = `${doc.documentElement.scrollHeight + 2}px`
     }
     fit()
-    new ResizeObserver(fit).observe(doc.documentElement)
+    // each load is a new document: the observer of the last one would keep it alive
+    resize.current?.disconnect()
+    resize.current = new ResizeObserver(fit)
+    resize.current.observe(doc.documentElement)
     for (const img of Array.from(doc.images)) img.addEventListener('load', fit)
     doc.addEventListener('click', (e) => {
       const a = (e.target as Element | null)?.closest?.('a')
@@ -685,8 +690,9 @@ function ImagePreview({ blobId, name, type }: { blobId: string; name: string; ty
     let alive = true
     model.client.download(blobId, name, type).then(
       (blob) => {
+        if (!alive) return
         made = URL.createObjectURL(blob)
-        if (alive) setUrl(made)
+        setUrl(made)
       },
       () => {},
     )

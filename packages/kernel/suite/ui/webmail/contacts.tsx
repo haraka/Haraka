@@ -40,14 +40,17 @@ export function Avatar({ card, size = 36 }: { card: Card; size?: number }): JSX.
     if (photo?.uri) return setSrc(photo.uri)
     if (!photo?.blobId) return setSrc(null)
     let url: string | null = null
+    let alive = true
     model.client.download(photo.blobId, 'photo', photo.type).then(
       (b) => {
+        if (!alive) return
         url = URL.createObjectURL(b)
         setSrc(url)
       },
-      () => setSrc(null),
+      () => alive && setSrc(null),
     )
     return () => {
+      alive = false
       if (url) URL.revokeObjectURL(url)
     }
   }, [photo?.uri, photo?.blobId, photo?.type, model])
