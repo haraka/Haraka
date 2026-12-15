@@ -227,6 +227,7 @@ const SPECIAL_USE = new Set([
 ])
 /** RFC 4314 §3.7 / DESIGN §5.1: no right is tied to another. */
 const LISTRIGHTS_OPTIONAL = ['l', 'r', 's', 'w', 'i', 'p', 'k', 'x', 't', 'e', 'a', 'c', 'd']
+const PASSWORD_MECHANISMS = new Set(['PLAIN', 'LOGIN'])
 const NO_EXPUNGE = new Set<CommandName>(['FETCH', 'STORE', 'SEARCH', 'SORT', 'THREAD'])
 
 /** A resolved mailbox: its account's view, the mailbox as that account names it, and its wire name. */
@@ -475,6 +476,12 @@ export class ImapSession {
     return this.#s.loginRequiresTls && !this.#tls
   }
 
+  /** LOGINDISABLED covers the SASL password mechanisms too: the same password crosses in the clear. */
+  #mechanisms(): readonly string[] {
+    const all = this.#deps.sasl.mechanisms(this.#saslContext())
+    return this.#loginDisabled ? all.filter((m) => !PASSWORD_MECHANISMS.has(m.toUpperCase())) : all
+  }
+
   open(): Promise<void> | void {
     const ip = this.#conn.info.remote.ip
     if (ImapShared.count(this.#deps.shared.perIp, ip, 1) > this.#s.sessionsPerIp) {
@@ -538,7 +545,7 @@ export class ImapSession {
     if (this.#state === 'not-authenticated') {
       caps.push('SASL-IR', 'ID', 'ENABLE', 'IDLE', this.#s.literalPlus ? 'LITERAL+' : 'LITERAL-')
       if (this.#s.starttls && !this.#tls) caps.push('STARTTLS')
-      for (const m of this.#deps.sasl.mechanisms(this.#saslContext())) caps.push(`AUTH=${m}`)
+      for (const m of this.#mechanisms()) caps.push(`AUTH=${m}`)
       if (this.#loginDisabled) caps.push('LOGINDISABLED')
       return caps
     }
@@ -1003,6 +1010,8 @@ export class ImapSession {
   async #authenticate(cmd: Cmd<'AUTHENTICATE'>): Promise<Reply> {
     const mechanism = cmd.mechanism.toUpperCase()
     const ctx = this.#saslContext()
+    if (this.#loginDisabled && PASSWORD_MECHANISMS.has(mechanism))
+      no(`${mechanism} is disabled before STARTTLS`, 'PRIVACYREQUIRED')
     if (!this.#deps.sasl.mechanisms(ctx).includes(mechanism)) no('Unsupported authentication mechanism', 'CANNOT')
     const exchange = this.#deps.sasl.start(mechanism, ctx)
     if (!exchange) return no('Unsupported authentication mechanism', 'CANNOT')

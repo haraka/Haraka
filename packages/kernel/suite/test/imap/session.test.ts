@@ -109,6 +109,17 @@ describe('imap session: login policy', () => {
     await server.close()
   })
 
+  it('withholds the password mechanisms too while LOGIN is disabled (as POP3 does)', async () => {
+    const server = await startImap({ settings: { loginRequiresTls: true } })
+    const c = new RawImap(server.port)
+    assert.doesNotMatch(await c.greeting, /AUTH=PLAIN|AUTH=LOGIN/)
+    const ir = Buffer.from('\0alice\0pw').toString('base64')
+    assert.match(last(await c.run(`AUTHENTICATE PLAIN ${ir}`)), /NO \[PRIVACYREQUIRED\]/)
+    assert.match(last(await c.run('AUTHENTICATE LOGIN')), /NO \[PRIVACYREQUIRED\]/)
+    c.close()
+    await server.close()
+  })
+
   it('limits sessions per IP and per account', async () => {
     const shared = new ImapShared()
     const server = await startImap({ shared, settings: { sessionsPerIp: 1, sessionsPerAccount: 1 } })
