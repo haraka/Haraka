@@ -827,6 +827,28 @@ describe('scanner runner', () => {
     )
   })
 
+  it("gives the scanner its socket and the basic environment, none of the server's secrets", async () => {
+    process.env.HARAKA_TEST_SECRET = 'hunter2'
+    cleanup.push(() => delete process.env.HARAKA_TEST_SECRET)
+    const lines: string[] = []
+    const log = { info: (l: string) => lines.push(l), warn: () => undefined, error: () => undefined } as never
+    const r = spawnScanner(
+      {
+        type: 'spawn',
+        command: ['node', '-e', 'console.log(Object.keys(process.env).sort().join(","))'],
+        restart: 'never',
+      },
+      'env',
+      log,
+    )
+    await waitFor(() => lines.length > 0, 'the scanner to print its environment')
+    await r.stop()
+    const names = (lines[0] as string).replace(/^mtahooks env: /, '').split(',')
+    assert.ok(names.includes('HARAKA_MTAHOOKS_SOCKET'))
+    assert.ok(names.includes('PATH'))
+    assert.ok(!names.includes('HARAKA_TEST_SECRET'))
+  })
+
   it('times out waiting for a socket that never appears', async () => {
     const log = { info: () => undefined, warn: () => undefined, error: () => undefined } as never
     const r = spawnScanner(

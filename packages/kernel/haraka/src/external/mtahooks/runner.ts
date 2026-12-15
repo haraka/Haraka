@@ -10,6 +10,15 @@ type SpawnSpec = Extract<ExternalTransport, { type: 'spawn' }>
 /** The scanner's unix socket path, in its environment. */
 const SOCKET_ENV = 'HARAKA_MTAHOOKS_SOCKET'
 
+/** What a scanner inherits from the server: the server's other variables (database, S3, OIDC secrets) stay out. */
+const INHERITED_ENV = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR', 'SYSTEMROOT']
+
+function scannerEnv(socket: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { [SOCKET_ENV]: socket }
+  for (const name of INHERITED_ENV) if (process.env[name] !== undefined) env[name] = process.env[name]
+  return env
+}
+
 const isNode = (cmd: string) => cmd === 'node' || cmd === process.execPath
 
 /**
@@ -82,7 +91,7 @@ export function spawnScanner(spec: SpawnSpec, label: string, log: Logger): Runni
   function start(): void {
     fs.rmSync(socket, { force: true })
     const c = spawn(argv[0] as string, argv.slice(1), {
-      env: { ...process.env, [SOCKET_ENV]: socket },
+      env: scannerEnv(socket),
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     child = c
