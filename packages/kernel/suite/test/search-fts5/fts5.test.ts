@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
+import { promisify } from 'node:util'
 import type { AccountId, MailboxId, MessageId } from 'haraka/core'
 import { accountFile, createFts5SearchIndex, matchExpression, narrows, startFts5Process } from '#search-fts5'
 import { type Located, type SearchIndex, StoreError } from '#store'
@@ -153,6 +155,43 @@ describe('fts5 search process', () => {
       (e: StoreError) => e instanceof StoreError && /NOT NULL|constraint/i.test(e.message),
     )
     await index.close()
+  })
+})
+
+describe('fts5 search process failures', () => {
+  it('rejects a call whose signal aborts while the process works on it, and serves the next one', async () => {
+    const proc = startFts5Process({ dir: dir() })
+    assert.equal(await proc.watermark(A), 0n)
+    const ac = new AbortController()
+    const applying = proc.apply(A, batch(0n, 1n, 'aborted'), ac.signal)
+    ac.abort()
+    await assert.rejects(applying, { name: 'AbortError' })
+    assert.equal(await proc.watermark(A), 1n)
+    await proc.close()
+  })
+
+  it('a fork that fails for lack of file descriptors rejects the call instead of crashing', {
+    skip: process.platform === 'win32',
+  }, async () => {
+    const script = `
+      import fs from 'node:fs'
+      const { startFts5Process } = await import(process.argv[1])
+      const held = []
+      try { for (;;) held.push(fs.openSync('/dev/null', 'r')) } catch {}
+      const proc = startFts5Process({ dir: process.argv[2] })
+      let out
+      try { out = 'resolved ' + (await proc.watermark('a')) } catch (err) { out = 'rejected ' + err.code }
+      for (const fd of held) fs.closeSync(fd)
+      await proc.close()
+      console.log(out)
+    `
+    const src = path.join(import.meta.dirname, '../../src/search-fts5/index.ts')
+    const { stdout } = await promisify(execFile)(
+      'sh',
+      ['-c', 'ulimit -n 256 && exec "$0" "$@"', process.execPath, '--input-type=module', '-e', script, src, dir()],
+      { env: process.env },
+    )
+    assert.equal(stdout.trim(), 'rejected SEARCH_UNAVAILABLE')
   })
 })
 
