@@ -141,6 +141,15 @@ describe('web archive pages', () => {
   })
 })
 
+describe('web archive links', () => {
+  it('escapes the Message-ID in the whole-thread link', async () => {
+    const a = await setup()
+    await a.post(mail({ From: 'eve@example.com', Subject: 'amp', 'Message-ID': '<a&b@example.com>' }, 'x'), DEC)
+    const { text } = await a.get('/lists/team@example.com/archive/msg/a&b@example.com')
+    assert.match(text, /href="\/lists\/team@example\.com\/archive\/thread\/a%26b@example\.com">Whole thread/)
+  })
+})
+
 describe('web archive months', () => {
   it('counts the posts per month once per mailbox change, not on every request', async () => {
     const a = await setup()

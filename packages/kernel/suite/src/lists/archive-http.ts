@@ -6,7 +6,7 @@ import { type ArchivedMessage, ArchiveMailbox, type ArchiveThread, monthOf } fro
 import { bodyHtml } from './archive-html.ts'
 import { archiveScript } from './archive-script.ts'
 import { article, type Frame, html, monthName, obscure, page, searchResults, threadList } from './archive-render.ts'
-import { archiveUrl } from './archive-url.ts'
+import { archiveSegment, archiveUrl } from './archive-url.ts'
 import type { ListEngine } from './engine.ts'
 import type { ListSettings } from './settings.ts'
 import type { ListStore } from './store.ts'
@@ -237,7 +237,7 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
           return ok(
             subjectOf(message),
             `${article(f, message, await render(message.uid), 0, false)}` +
-              `<p class="meta"><a href="${base}thread/${second}">Whole thread</a> · ` +
+              `<p class="meta"><a href="${html(`${base}thread/${archiveSegment(id)}`)}">Whole thread</a> · ` +
               `<a href="${base}${month}">${monthName(month)}</a></p>`,
           )
         const threads = await box.thread(message, signal)

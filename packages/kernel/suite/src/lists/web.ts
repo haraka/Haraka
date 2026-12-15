@@ -203,9 +203,9 @@ export function listsAdminHandler(o: ListsHttpOptions) {
   while (origin.endsWith('/')) origin = origin.slice(0, -1)
   return async (request: Request, signal: Cancellable): Promise<Response> => {
     const path = new URL(request.url).pathname.replace(/^\/api\/v1\/lists\/?/, '')
-    const [rawId, sub, key, action] = path.split('/').map(decodeURIComponent)
     const m = request.method
     try {
+      const [rawId, sub, key, action] = path.split('/').map(decodeURIComponent)
       if (!rawId) {
         if (m !== 'GET') return problem(405, 'GET only')
         const [all, held] = await Promise.all([o.store.lists(signal), o.store.heldCounts(signal)])
@@ -288,6 +288,7 @@ export function listsAdminHandler(o: ListsHttpOptions) {
     } catch (err) {
       if (err instanceof HarakaError && err.code === 'LIST_INVALID') return problem(400, err.message)
       if (err instanceof SyntaxError) return problem(400, 'the body is not JSON')
+      if (err instanceof URIError) return problem(400, 'a malformed escape in the path')
       throw err
     }
   }
