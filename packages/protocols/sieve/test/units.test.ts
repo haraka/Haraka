@@ -351,6 +351,25 @@ describe('interpreter details', () => {
     })
     assert.match(r.error?.message ?? '', /instruction limit/)
   })
+  it('charges each comparison by the size of the value: a long body costs more steps under a slower match', async () => {
+    const body = 'Lorem ipsum dolor sit amet. '.repeat(1 << 15)
+    const m = message('Content-Type: text/plain', '', body)
+    const steps = async (test: string) => {
+      const r = await sieve(`require ["body", "regex"]; if body ${test} { keep; }`, m)
+      assert.equal(r.error, null)
+      return r.steps
+    }
+    const contains = await steps(':contains ["x1", "x2"]')
+    const regex = await steps(':regex ["x1", "x2"]')
+    assert.ok(contains > 20 && contains < 100, `contains: ${contains}`)
+    assert.ok(regex > 10_000, `regex: ${regex}`)
+    assert.ok((await steps(':is ["x1", "x2"]')) > 1000)
+    const keys = Array.from({ length: 50 }, (_, i) => `"x${i}"`).join(', ')
+    const r = await sieve(`require ["body", "regex"]; if body :regex [${keys}] { keep; }`, m, {
+      limits: { maxSteps: 30_000 },
+    })
+    assert.match(r.error?.message ?? '', /instruction limit/)
+  })
   it('limits redirects and actions', async () => {
     const r = await sieve('redirect "a@x.example"; redirect "a@X.example"; redirect "b@x.example";', undefined, {
       limits: { maxRedirects: 1 },

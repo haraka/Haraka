@@ -362,15 +362,29 @@ class Run {
         }
       return false
     }
-    const capture = this.has('variables') && (m.match.type === 'matches' || m.match.type === 'regex')
-    const captures: string[] = []
-    for (const v of values)
-      for (const k of expanded) {
-        this.step(pos)
+    if (m.match.type === 'contains') {
+      const folded = expanded.map((k) => fold(m.comparator, k))
+      for (const v of values) {
         if (typeof v !== 'string') {
-          if (await containsIn(m.comparator, v, k)) return true
+          if (await containsAny(m.comparator, v, folded, (n) => this.step(pos, folded.length * stepsFor(n, 16))))
+            return true
           continue
         }
+        const text = fold(m.comparator, v)
+        for (const k of folded) {
+          this.step(pos, stepsFor(text.length, 16))
+          if (text.includes(k)) return true
+        }
+      }
+      return false
+    }
+    // RE2 in JavaScript scans about 8 MB/s, folding about 50 MB/s: a step buys roughly the same time either way
+    const shift = m.match.type === 'matches' || m.match.type === 'regex' ? 7 : 10
+    const capture = this.has('variables') && (m.match.type === 'matches' || m.match.type === 'regex')
+    const captures: string[] = []
+    for (const v of values as string[])
+      for (const k of expanded) {
+        this.step(pos, stepsFor(v.length, shift))
         let hit: boolean
         try {
           hit = matchOne(m, v, k, capture ? captures : undefined)
@@ -1236,15 +1250,27 @@ function validMailboxName(name: string): boolean {
   return name.length > 0 && name.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(name)
 }
 
-/** `:contains` over a value read in windows: each window searched with the key's length - 1 of the one before. */
-async function containsIn(comparator: ComparatorName, value: LargeText, key: string): Promise<boolean> {
-  const k = fold(comparator, key)
-  if (k === '') return true
+/** Steps a comparison over `length` characters costs: one, and one more per 2^`shift` characters. */
+const stepsFor = (length: number, shift: number) => 1 + (length >> shift)
+
+/**
+ * `:contains` of any key over a value read in windows, in one pass: each window is searched with the longest key's
+ * length - 1 of the one before. `charge` is told each window's length.
+ */
+async function containsAny(
+  comparator: ComparatorName,
+  value: LargeText,
+  keys: readonly string[],
+  charge: (length: number) => void,
+): Promise<boolean> {
+  if (keys.includes('')) return true
+  const keep = Math.max(0, ...keys.map((k) => k.length - 1))
   let tail = ''
   for await (const piece of value.pieces()) {
+    charge(piece.length)
     const text = tail + fold(comparator, piece)
-    if (text.includes(k)) return true
-    tail = text.slice(Math.max(0, text.length - k.length + 1))
+    if (keys.some((k) => text.includes(k))) return true
+    tail = text.slice(Math.max(0, text.length - keep))
   }
   return false
 }
