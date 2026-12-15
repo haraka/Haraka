@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { MailboxInfo } from '#store'
+import type { Actor, MailView, MailboxInfo, SharingService } from '#store'
+import { SessionAccounts } from '../../src/imap/session/accounts.ts'
 import { listEntries } from '../../src/imap/session/list.ts'
 import { compileSearch, UnsupportedKey, usesModseq } from '../../src/imap/session/search.ts'
 import { View } from '../../src/imap/session/view.ts'
+import { DEFAULT_NAMESPACES } from '../../src/imap/namespace.ts'
 
 const view = new View({ id: 'm', name: 'INBOX' } as unknown as MailboxInfo, false, Uint32Array.from([1, 2, 3]), 4, 1n)
 view.recent.add(3)
@@ -54,5 +56,52 @@ describe('LIST entries', () => {
       ],
     )
     assert.equal(listEntries([mb('b')], []).length, 1)
+  })
+
+  it('stays linear in the number of mailboxes', () => {
+    const boxes = Array.from({ length: 20_000 }, (_, i) => ({ name: `F${i % 50}/S${i}` }) as unknown as MailboxInfo)
+    const started = performance.now()
+    const e = listEntries(
+      boxes,
+      boxes.map((b) => b.name),
+    )
+    assert.equal(e.length, 20_050)
+    assert.equal(e.filter((x) => x.hasChildren && x.childSubscribed).length, 50)
+    assert.ok(performance.now() - started < 500)
+  })
+})
+
+describe('the accounts a session sees', () => {
+  it('reads the share index once until a grant changes', async () => {
+    let reads = 0
+    let changed: () => void = () => {}
+    const sharing = {
+      watchAccess: (_: Actor, listener: () => void) => {
+        changed = listener
+        return () => {}
+      },
+      accounts: async () => {
+        reads++
+        if (reads === 3) changed()
+        return []
+      },
+    } as unknown as SharingService
+    const accounts = new SessionAccounts(
+      sharing,
+      {} as Actor,
+      {} as MailView,
+      DEFAULT_NAMESPACES,
+      AbortSignal.timeout(5000),
+    )
+    await accounts.all()
+    await accounts.all()
+    assert.equal(reads, 1)
+    changed()
+    await accounts.all()
+    assert.equal(reads, 2)
+    changed()
+    await accounts.all()
+    await accounts.all()
+    assert.equal(reads, 4, 'a list read while a grant changed is read again')
   })
 })
