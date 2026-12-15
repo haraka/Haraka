@@ -221,7 +221,10 @@ export function autoconfigSections(host: string, ports: PortPlan = 'standard'): 
 }
 
 /** The config files of a suite install (path relative to the root → content). Absolute paths keep it location-proof. */
-export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | 'dir' | 'host'>> & QuickstartOptions) {
+export function quickstartFiles(
+  o: Required<Pick<QuickstartOptions, 'domain' | 'dir' | 'host'>> & QuickstartOptions,
+  authSecret = randomBytes(32).toString('hex'),
+) {
   const root = path.resolve(o.dir)
   const data = (p: string) => path.join(root, 'data', p)
   const ports = portsOf(o.ports ?? 'standard')
@@ -272,7 +275,7 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
       'listener:managesieve': { host: listen, port: ports.managesieve, tls: 'starttls' },
     }),
     'config/auth.ini': ini({
-      main: { secret_key: randomBytes(32).toString('hex') },
+      main: { secret_key: authSecret },
       directory: { backend: 'sqlite', path: data('directory.sqlite') },
       web: { origins: url },
     }),
@@ -322,7 +325,8 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   )
   if (exists && !options.force) throw new Error(`quickstart: ${root} already has an install (use --force to overwrite)`)
   const password = options.password ?? generatedPassword()
-  const files = quickstartFiles({ ...options, domain, host, dir: root })
+  const authSecret = randomBytes(32).toString('hex')
+  const files = quickstartFiles({ ...options, domain, host, dir: root }, authSecret)
 
   for (const d of ['config', 'data', 'queue']) await fs.mkdir(path.join(root, d), { recursive: true, mode: 0o750 })
   for (const [name, content] of Object.entries(files)) {
@@ -336,7 +340,7 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   // the first operator, written straight into the directory so no password sits in a config file
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   const authCfg = parse<AuthConfig>(authConfigSchema, {
-    main: { secret_key: /secret_key=(\w+)/.exec(files['config/auth.ini'] as string)?.[1] },
+    main: { secret_key: authSecret },
     directory: { backend: 'sqlite', path: path.join(root, 'data', 'directory.sqlite') },
   })
   const dir = await openDirectory(authCfg, root, log, {})
