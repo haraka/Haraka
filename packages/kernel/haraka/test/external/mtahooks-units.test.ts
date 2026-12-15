@@ -894,6 +894,28 @@ describe('scanner runner', () => {
   })
 })
 
+describe('filters on a large message', () => {
+  it('decode the raw message at most once per request, and only for a body or text condition', () => {
+    const raw = Buffer.alloc(20 << 20, 'a')
+    raw.write('Subject: x\r\n\r\nneedle')
+    const state = {
+      stage: 'data',
+      rawMessage: raw.toString('base64'),
+      envelope: { from: { address: 'a@x.test' }, to: [] },
+      message: { headers: [{ name: 'Subject', value: ' x' }], size: raw.length },
+    } as unknown as HookRequest
+    const senders = Array.from({ length: 200 }, (_, i) => ({ envelopeFrom: `n${i}@x.test` }))
+    const started = performance.now()
+    assert.equal(matches({ operator: 'OR', conditions: senders } as never, state), false)
+    assert.equal(
+      matches({ operator: 'OR', conditions: [...senders, { body: 'needle' }, { text: 'needle' }] } as never, state),
+      true,
+    )
+    const ms = performance.now() - started
+    assert.ok(ms < 500, `${ms} ms`)
+  })
+})
+
 describe('header lists of a large message', () => {
   type Field = { readonly name: string; readonly value: string }
   const list = (n: number): Field[] => Array.from({ length: n }, (_, i) => ({ name: `X-H${i}`, value: ` v${i}` }))
