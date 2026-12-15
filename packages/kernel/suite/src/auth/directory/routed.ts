@@ -1,5 +1,6 @@
 import type { AccountId, Cancellable, PrincipalId } from 'haraka/core'
-import type { DirectoryBackend } from 'haraka/sasl'
+import type { DirectoryBackend, WebAuthnStore } from 'haraka/sasl'
+import { DirectoryError } from './errors.ts'
 import { splitAddress } from './resolve.ts'
 
 export interface DirectoryRouteSpec {
@@ -89,20 +90,55 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
       const b = login.includes('@') ? forAddress(login) : fallback
       await b.decoyPassword?.(login, password, signal)
     },
-    async verifyToken(token, kind, signal) {
-      for (const b of all) {
-        const id = await b.verifyToken?.(token, kind, signal)
-        if (id) {
-          owners.set(id, b)
-          return id
+    ...(some((b) => b.verifyToken !== undefined)
+      ? {
+          async verifyToken(token: string, kind: 'oauthbearer' | 'xoauth2', signal?: Cancellable) {
+            for (const b of all) {
+              const id = await b.verifyToken?.(token, kind, signal)
+              if (id) {
+                owners.set(id, b)
+                return id
+              }
+            }
+            return null
+          },
         }
-      }
-      return null
-    },
+      : {}),
+    ...(some((b) => b.webauthn !== undefined) ? { webauthn: webauthn(all, owner, owners) } : {}),
     totp: {
       secret: async (id, signal) => (await (await owner(id, signal))?.totp?.secret(id, signal)) ?? null,
       consume: async (id, step, signal) => (await (await owner(id, signal))?.totp?.consume(id, step, signal)) ?? false,
     },
     ...(fallback.admin ? { admin: fallback.admin } : {}),
+  }
+}
+
+/** Passkeys in the backend of their principal; a sign-in finds the credential in whichever backend has it. */
+function webauthn(
+  all: readonly DirectoryBackend[],
+  owner: (id: PrincipalId, signal?: Cancellable) => Promise<DirectoryBackend | null>,
+  owners: Map<PrincipalId, DirectoryBackend>,
+): WebAuthnStore {
+  return {
+    async find(credentialId, signal) {
+      for (const b of all) {
+        const found = await b.webauthn?.find(credentialId, signal)
+        if (found) {
+          owners.set(found.principal, b)
+          return found
+        }
+      }
+      return null
+    },
+    list: async (id, signal) => (await (await owner(id, signal))?.webauthn?.list(id, signal)) ?? [],
+    async add(credential, signal) {
+      const store = (await owner(credential.principal, signal))?.webauthn
+      if (!store) throw new DirectoryError('DIRECTORY_READ_ONLY', `no passkeys for ${credential.principal}`)
+      await store.add(credential, signal)
+    },
+    async used(credentialId, signCount, at, signal) {
+      for (const b of all) if (await b.webauthn?.used(credentialId, signCount, at, signal)) return true
+      return false
+    },
   }
 }

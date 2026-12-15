@@ -293,10 +293,23 @@ describe('operator', () => {
       new Request(`${ORIGIN}/api/v1/directory/tenants/audit`, { method: 'PUT', headers: h, body: '{}' }),
     )
     await logged.handle(new Request(`${ORIGIN}/api/v1/directory/tenants`, { headers: h }))
+    await logged.handle(
+      new Request(
+        `${ORIGIN}/api/v1/directory/aliases/x%0aadmin%20root%20DELETE%20%2Fapi%2Fv1%2Fbans%2Fx%20-%3E%20204`,
+        {
+          method: 'DELETE',
+          headers: h,
+        },
+      ),
+    )
     assert.deepEqual(
       records.map((r) => r.msg),
-      ['admin root PUT /api/v1/directory/tenants/audit -> 200'],
+      [
+        'admin root PUT "/api/v1/directory/tenants/audit" -> 200',
+        'admin root DELETE "/api/v1/directory/aliases/x\\nadmin root DELETE /api/v1/bans/x -> 204" -> 400',
+      ],
     )
+    assert.ok(records.every((r) => !r.msg.includes('\n')))
   })
 })
 

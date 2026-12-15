@@ -227,6 +227,23 @@ describe('WebAuthn verification (W3C WebAuthn §7.1, §7.2)', () => {
     )
   })
 
+  test('a credential public key that is not a usable key is a WebAuthnError', () => {
+    const k = new SoftKey()
+    k.cose.set(-2, Buffer.alloc(1))
+    const reg = k.register('c1', 'https://mail.example.com', 'mail.example.com')
+    assert.throws(
+      () =>
+        verifyRegistration(
+          {
+            clientDataJSON: bytes(reg.response.clientDataJSON),
+            attestationObject: bytes(reg.response.attestationObject),
+          },
+          expected('webauthn.create', 'c1'),
+        ),
+      WebAuthnError,
+    )
+  })
+
   test('CBOR and authenticator data parsers', () => {
     assert.deepEqual(decodeCbor(cbor([1, -2, 'é', true, false, null, 300, 70000]))[0], [
       1,
@@ -333,6 +350,26 @@ describe('passkey endpoints', () => {
       }),
     )
   const json = async (r: Response) => (await r.json()) as Record<string, unknown>
+
+  test('login challenges are budgeted per client address (IPv6: per /64)', async () => {
+    const options = (ip?: string) =>
+      web.handle(
+        new Request(`${ORIGIN}/auth/webauthn/login/options`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: ORIGIN },
+          body: '{}',
+        }),
+        undefined,
+        ip === undefined ? undefined : { ip, secure: true },
+      )
+    for (let i = 0; i < 30; i++) assert.equal((await options('2001:db8:5::1')).status, 200)
+    const refused = await options('2001:db8:5::2')
+    assert.equal(refused.status, 429)
+    assert.equal(refused.headers.get('retry-after'), '60')
+    assert.equal((await options('2001:db8:6::1')).status, 200)
+    assert.equal((await options('203.0.113.5')).status, 200)
+    assert.equal((await options()).status, 200)
+  })
 
   test('register a passkey, then sign in with it; replays and clones are refused', async () => {
     const login = await post('/login', { username: 'alice', password: 'pencil' })

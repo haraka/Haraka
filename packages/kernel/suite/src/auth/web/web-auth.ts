@@ -19,6 +19,7 @@ import {
   readBody,
   SAFE_METHODS,
   stringField,
+  withinBudget,
 } from './http.ts'
 import type { SessionStore, WebSession } from './sessions.ts'
 
@@ -509,6 +510,8 @@ export class WebAuth {
     }
     const code = stringField(await readBody(request), 'code', true)
     const ctx = this.#ctx(request, info, 'http')
+    const refused = await this.#auth.throttled(ctx, auth.principal.name, signal, 'TOTP')
+    if (refused) return statusOf(refused as AuthResult & { ok: false })
     if (path === '/totp/confirm') {
       const pending = await this.#kv.get(pendingKey, signal)
       if (!pending) throw new HttpError(409, 'totp-not-pending', 'call /auth/totp/setup first')
@@ -564,6 +567,8 @@ export class WebAuth {
     if (path === '/webauthn/login/options') {
       if (!this.#sameOrigin(request)) return problem(403, 'csrf', 'cross-origin login')
       await readBody(request)
+      if (!(await withinBudget(this.#kv, 'auth:webauthn:budget', info, WEBAUTHN_CHALLENGES_PER_MINUTE, 60, signal)))
+        return problem(429, 'too-many-attempts', undefined, { 'retry-after': '60' })
       const challenge = randomBytes(32).toString('base64url')
       await this.#kv.set(`auth:webauthn:login:${challenge}`, '1', WEBAUTHN_CHALLENGE_SECONDS, signal)
       // Never by username: a list for a name would tell anyone which accounts exist and have passkeys. Passkeys are
@@ -677,6 +682,8 @@ export class WebAuth {
 }
 
 const WEBAUTHN_CHALLENGE_SECONDS = 300
+/** Unauthenticated, and each one is stored for `WEBAUTHN_CHALLENGE_SECONDS`. */
+const WEBAUTHN_CHALLENGES_PER_MINUTE = 30
 
 interface CredentialBody {
   readonly id: string

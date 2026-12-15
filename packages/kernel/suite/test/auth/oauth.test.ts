@@ -7,7 +7,7 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { type AuthService, canonicalResource, createAuthService, oauthServiceRef, validRedirectUri } from '#auth'
 import { createConfigLoader } from '@haraka/config/schema'
-import { ServiceRegistry, type TenantId } from 'haraka/core'
+import { type PrincipalId, ServiceRegistry, type TenantId } from 'haraka/core'
 import { testLog } from './support.ts'
 
 const BASE = 'https://mail.example.com'
@@ -335,6 +335,25 @@ describe('OAuth 2.1 authorization server', () => {
     assert.equal(await oauth.verifyAccessToken(t2.access_token, RESOURCE), null)
     assert.equal((await tokensOf(await refresh(t2.refresh_token))).error, 'invalid_grant')
     assert.equal((await tokensOf(await refresh('hkr_never-issued'))).error, 'invalid_grant')
+  })
+
+  it('lists every grant when two consents finish at the same time', async () => {
+    const oauth = svc.oauth
+    assert.ok(oauth)
+    const cookie = await login('alice@example.com', 'alice-password')
+    const flows = await Promise.all(
+      [await register(), await register()].map(async (clientId) => {
+        const { verifier, challenge } = pkce()
+        const code = (await approve(clientId, cookie, challenge, ['mail:read'])).searchParams.get('code') as string
+        return { clientId, code, verifier }
+      }),
+    )
+    const principal = (await svc.directory.lookup('alice@example.com'))?.id as PrincipalId
+    const before = (await oauth.listGrants(principal)).length
+    await Promise.all(flows.map((f) => exchange(f.clientId, f.code, f.verifier)))
+    const listed = (await oauth.listGrants(principal)).map((g) => g.clientId)
+    assert.equal(listed.length, before + 2)
+    for (const f of flows) assert.ok(listed.includes(f.clientId))
   })
 
   it('a credential change ends the grant: access, refresh and the connected-apps list', async () => {
@@ -907,5 +926,49 @@ describe('OAuth pages name the server after the request’s host', () => {
     assert.match(consent, /<h1>Test Client wants to use mail\.example\.com mail<\/h1>/)
     const elsewhere = await (await send(new Request(authorizeUrlFor(OTHER, clientId), { headers: { cookie } }))).text()
     assert.match(elsewhere, /<h1>Test Client wants to use Haraka MCP<\/h1>/)
+  })
+})
+
+describe('OAuth client ID metadata document fetches', () => {
+  it('are budgeted per client address', async () => {
+    const { log } = testLog()
+    const dir = fs.mkdtempSync(path.join(tmp, 'cimd-budget-'))
+    const config = createConfigLoader(
+      { kind: 'objects', objects: { auth: { main: { scrypt_cost: 10, scram_iterations: 4096 } } }, env: false },
+      log,
+    )
+    let now = Date.parse('2026-11-30T12:00:00Z')
+    let fetches = 0
+    const svc = await createAuthService(
+      { config, log, services: new ServiceRegistry() },
+      {
+        cwd: dir,
+        now: () => now,
+        fetch: async () => {
+          fetches++
+          return new Response('no', { status: 404 })
+        },
+      },
+    )
+    try {
+      const oauth = svc.oauth
+      assert.ok(oauth)
+      let n = 0
+      const authorize = (ip: string) =>
+        oauth.handle(
+          new Request(`${BASE}/oauth/authorize?client_id=${encodeURIComponent(`https://c${n++}.example/x.json`)}`),
+          undefined,
+          { ip, secure: true },
+        )
+      for (let i = 0; i < 25; i++) assert.equal((await authorize('198.51.100.1')).status, 400)
+      assert.equal(fetches, 10)
+      await authorize('198.51.100.2')
+      assert.equal(fetches, 11)
+      now += 61_000
+      await authorize('198.51.100.1')
+      assert.equal(fetches, 12)
+    } finally {
+      await svc.close()
+    }
   })
 })

@@ -1,7 +1,8 @@
 import { type ApiClient, seg } from './api.ts'
 import type { PasswordChangeOptions } from './auth.ts'
 
-/** The shapes of s-auth's admin API (`packages/kernel/suite/src/auth/directory.ts`), as JSON. */
+// The shapes of s-auth's admin API (`packages/kernel/suite/src/auth/web/admin.ts`), as JSON.
+
 export type PrincipalKind = 'individual' | 'group' | 'list' | 'shared' | 'resource' | 'domain' | 'tenant'
 export type Role = 'operator' | 'tenant-admin'
 
