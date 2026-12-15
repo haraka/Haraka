@@ -506,4 +506,15 @@ describe('SessionStore', () => {
     await store.revokeAll(f.alice.id)
     assert.equal(await hit?.live?.(), false, 'a login made with the token ends with its session')
   })
+
+  test('two credential changes at once each end the session the other kept', async () => {
+    const kv = new SqlKeyValueStore(f.db, () => now)
+    const store = new SessionStore({ kv, idleMs: 60_000, absoluteMs: 60_000, now: () => now })
+    const open = () =>
+      store.create({ principal: f.bob.id, username: 'bob', credential: 'password', mechanism: 'PASSWORD' }, 'bearer')
+    const [a, b] = await Promise.all([open(), open()])
+    await Promise.all([store.revokeAll(f.bob.id, a.token), store.revokeAll(f.bob.id, b.token)])
+    const alive = [await store.get(a.token), await store.get(b.token)].filter(Boolean)
+    assert.equal(alive.length, 1)
+  })
 })

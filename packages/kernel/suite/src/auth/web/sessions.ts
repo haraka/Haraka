@@ -113,8 +113,8 @@ export class SessionStore {
    */
   async revokeAll(principal: PrincipalId, keep?: string | null, signal?: Cancellable): Promise<void> {
     // No TTL: a generation that expired would revive what it ended (OAuth grants and protocol logins outlive sessions).
-    const next = (await this.generation(principal, signal)) + 1
-    await this.#kv.set(generationKey(principal), String(next), undefined, signal)
+    // incr, not get + set: two changes at once must each start their own generation, or both kept sessions stay
+    const next = await this.#kv.incr(generationKey(principal), 1, undefined, signal)
     if (!keep || !TOKEN.test(keep)) return
     const raw = await this.#kv.get(tokenKey(keep), signal)
     const session = raw ? (JSON.parse(raw) as WebSession) : null
