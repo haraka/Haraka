@@ -23,6 +23,9 @@ import { fromBase64url } from './push/base64url.ts'
 import { generateVapidKeys, persistentVapidKeys } from './push/vapid.ts'
 import { createJmapServer, type JmapServer, PATHS } from './server.ts'
 
+/** RFC 8292 `sub`: jmap.ini's, else this server's postmaster (Apple's push service refuses a localhost contact). */
+export const vapidSubject = (configured: string, me: string): string => configured || `mailto:postmaster@${me}`
+
 /** A JMAP user as the scheduler names it. */
 const davPrincipal = (p: JmapPrincipal) => ({
   id: p.principalId ?? (p.username as never),
@@ -165,7 +168,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
           : ctx.root === null
             ? generateVapidKeys()
             : persistentVapidKeys(path.join(ctx.root, 'data', 'vapid.json'))),
-        subject: cfg.push.vapid_subject,
+        subject: vapidSubject(cfg.push.vapid_subject, ctx.me),
       },
       allowHttpPush: cfg.push.allow_http_push,
       pushAllow: cfg.push.allow,

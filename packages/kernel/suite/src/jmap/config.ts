@@ -50,8 +50,8 @@ export const jmapConfigShape = {
     vapid_public_key: 'string=',
     /** The private half of the VAPID key pair. */
     vapid_private_key: 'secret?',
-    /** VAPID `sub` claim: a `mailto:` or `https:` contact for push services. */
-    vapid_subject: 'string=mailto:postmaster@localhost',
+    /** VAPID `sub` claim: a `mailto:` or `https:` contact for push services. Empty: `mailto:postmaster@<me>`. */
+    vapid_subject: 'string=',
     /** Push endpoints over plain http (tests and private push services only). */
     allow_http_push: 'bool=false',
     /** CIDRs a push endpoint may resolve to although not public (a private push relay); empty: public addresses only. */

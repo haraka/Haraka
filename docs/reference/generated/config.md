@@ -741,7 +741,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[push] max_subscription_age` | `duration` | `7d` | PushSubscription lifetime cap (RFC 8620 §7.2). |
 | `[push] vapid_public_key` | `string` | empty | VAPID (RFC 8292, RFC 9749) P-256 key pair, base64url raw. Empty: the install's `data/vapid.json` (made at first start, mode 0600), so browsers' push subscriptions survive a restart. |
 | `[push] vapid_private_key` | `secret` | unset | The private half of the VAPID key pair. |
-| `[push] vapid_subject` | `string` | `mailto:postmaster@localhost` | VAPID `sub` claim: a `mailto:` or `https:` contact for push services. |
+| `[push] vapid_subject` | `string` | empty | VAPID `sub` claim: a `mailto:` or `https:` contact for push services. Empty: `mailto:postmaster@<me>`. |
 | `[push] allow_http_push` | `bool` | `false` | Push endpoints over plain http (tests and private push services only). |
 | `[push] allow` | `list` | empty | CIDRs a push endpoint may resolve to although not public (a private push relay); empty: public addresses only. |
 
