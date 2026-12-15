@@ -9,6 +9,8 @@ import type { HookRequest, Registration, RegistrationRequest, Subscription } fro
 import { bounded, waitFor } from '@haraka/testing'
 import { startReferenceScanner } from '../../../../../conformance/external/reference-scanner.ts'
 import { externalConfigSchema } from '../../src/external/config.ts'
+import { applyHeaders } from '../../src/external/mtahooks/plugin.ts'
+import { Headers } from '../../src/smtp/headers.ts'
 import { matches } from '../../src/external/mtahooks/filter.ts'
 import { applyPatch, parsePointer } from '../../src/external/mtahooks/patch.ts'
 import { permissionArgs, shouldRestart, spawnScanner } from '../../src/external/mtahooks/runner.ts'
@@ -505,6 +507,25 @@ describe('transports', () => {
     await assert.rejects(t.hook(reg, ids, {} as HookRequest, 5000), /too large/)
   })
 
+  it('rejects a hook whose response the scanner cuts off, at once', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-length': '100' })
+      res.write('[')
+      setTimeout(() => res.socket?.destroy(), 20)
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    cleanup.push(() => server.close())
+    const url = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`
+    const t = httpTransport(
+      { type: 'http', registration: `${url}/r`, auth: { type: 'bearer', token: 'x' } },
+      { userAgent: 'test' },
+    )
+    cleanup.push(() => t.close())
+    const reg = { registration: { id: 'r' } as Registration, url: `${url}/r`, hookEndpoint: `${url}/h` }
+    const hook = t.hook(reg, { requestId: 'q', context: 'c' }, {} as HookRequest, 60_000)
+    await bounded(assert.rejects(hook, /cut off/), 'the hook to reject', 2000)
+  })
+
   it('NDJSON: errors, timeouts, a dead socket and a broken line', async () => {
     const sock = path.join(dir, 'nd.sock')
     let mode = ''
@@ -848,5 +869,79 @@ describe('scanner runner', () => {
       t.register({ name: 'x', version: '1.0', timeoutMs: 1000, subscriptions: [] } as unknown as RegistrationRequest),
       /too large/i,
     )
+  })
+})
+
+describe('header lists of a large message', () => {
+  type Field = { readonly name: string; readonly value: string }
+  const list = (n: number): Field[] => Array.from({ length: n }, (_, i) => ({ name: `X-H${i}`, value: ` v${i}` }))
+  const top = { name: 'X-Top', value: ' t' }
+  const end = { name: 'X-End', value: ' e' }
+
+  function diff(before: readonly Field[], after: readonly Field[]) {
+    const changes: string[] = []
+    const h = new Headers(
+      before.map((f) => ({ name: f.name, raw: f.value })),
+      (c) => changes.push(`${c.op} ${c.field.name}`),
+    )
+    const started = performance.now()
+    applyHeaders(h, before, after)
+    const ms = performance.now() - started
+    return { ms, changes, fields: h.fields().map((f) => ({ name: f.name, value: f.raw })) }
+  }
+
+  it('turns a patched header list into the edits that changed, in linear time', () => {
+    const before = list(20_000).with(6, { name: 'X-H5', value: ' v5' })
+    const cases: [Field[], string[]][] = [
+      [before, []],
+      [[top, ...before], ['add X-Top']],
+      [before.with(10_000, { name: 'X-H10000', value: ' new' }), ['add X-H10000', 'remove X-H10000']],
+      [
+        [top, ...before, end],
+        ['add X-Top', 'add X-End'],
+      ],
+      [
+        [...before.slice(1), end],
+        ['remove X-H0', 'add X-End'],
+      ],
+      [
+        [top, ...before.slice(0, -1)],
+        ['add X-Top', 'remove X-H19999'],
+      ],
+    ]
+    for (const [after, changes] of cases) {
+      const out = diff(before, after)
+      assert.deepEqual(out.fields, after)
+      assert.deepEqual(out.changes, changes)
+      assert.ok(out.ms < 1000, `${out.ms} ms for ${changes.join(', ') || 'no change'}`)
+    }
+    const small = list(3)
+    const reordered = [small[2], top, small[0]] as Field[]
+    assert.deepEqual(diff(small, reordered).fields, reordered)
+  })
+
+  it('checks a patched header list against the one sent, in linear time', () => {
+    const headers = list(20_000)
+    const before = {
+      stage: 'data',
+      action: 'accept',
+      response: { code: 250, enhancedCode: '2.0.0', message: 'OK', delayMs: null },
+      message: { size: 1, headers },
+    } as unknown as HookRequest
+    const s = {
+      stages: ['data'],
+      filter: null,
+      properties: ['/message'],
+      grants: [{ path: '/message/headers' }],
+      onFailure: 'continue',
+    } as unknown as Subscription
+    const adding = (field: unknown) =>
+      ({ ...before, message: { size: 1, headers: [...headers, field] } }) as unknown as HookRequest
+    const started = performance.now()
+    assert.equal(invalidPatch(before, adding({ name: 'X-New', value: ' y' }), s, 'scan'), null)
+    assert.match(invalidPatch(before, adding({ name: 'Bad Name', value: ' y' }), s, 'scan') ?? '', /malformed/)
+    assert.match(invalidPatch(before, adding({ name: ['X-H0'], value: ' v0' }), s, 'scan') ?? '', /malformed/)
+    const ms = performance.now() - started
+    assert.ok(ms < 1000, `${ms} ms`)
   })
 })

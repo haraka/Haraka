@@ -100,8 +100,14 @@ function removeAt(headers: HeaderEditor, pos: number): void {
 type Field = { readonly name: string; readonly value: string }
 const sameField = (a: Field, b: Field) => a.name === b.name && a.value === b.value
 
-/** Turns the header list a patch produced into edits: a longest common subsequence keeps the untouched fields. */
-function applyHeaders(headers: HeaderEditor, before: readonly Field[], after: readonly Field[]): void {
+/** Cells of the LCS table above which the diff matches greedily: the sender decides how many fields there are. */
+const MAX_LCS_CELLS = 1 << 20
+
+const fieldKey = (f: Field) => JSON.stringify([f.name, f.value])
+
+type InsertFirst = (i: number, j: number) => boolean
+
+function lcsChoice(before: readonly Field[], after: readonly Field[]): InsertFirst {
   const n = before.length
   const m = after.length
   const lcs = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
@@ -110,19 +116,56 @@ function applyHeaders(headers: HeaderEditor, before: readonly Field[], after: re
       (lcs[i] as number[])[j] = sameField(before[i] as Field, after[j] as Field)
         ? ((lcs[i + 1] as number[])[j + 1] as number) + 1
         : Math.max((lcs[i + 1] as number[])[j] as number, (lcs[i] as number[])[j + 1] as number)
+  return (i, j) => ((lcs[i] as number[])[j + 1] as number) >= ((lcs[i + 1] as number[])[j] as number)
+}
+
+/** Keeps an old field while the new list still holds an equal one further on; inserts a new field otherwise. */
+function greedyChoice(before: readonly Field[], after: readonly Field[]): InsertFirst {
+  const left = new Map<string, number>()
+  for (const f of before) left.set(fieldKey(f), (left.get(fieldKey(f)) ?? 0) + 1)
+  let consumed = 0
+  return (i, j) => {
+    for (; consumed < i; consumed++) {
+      const key = fieldKey(before[consumed] as Field)
+      left.set(key, (left.get(key) as number) - 1)
+    }
+    return !left.get(fieldKey(after[j] as Field))
+  }
+}
+
+/**
+ * Turns the header list a patch produced into edits. The common head and tail stay as they are; between them a
+ * longest common subsequence keeps the untouched fields, or a greedy match when that table would be too large.
+ */
+export function applyHeaders(headers: HeaderEditor, before: readonly Field[], after: readonly Field[]): void {
+  let start = 0
+  while (start < before.length && start < after.length && sameField(before[start] as Field, after[start] as Field))
+    start++
+  let endBefore = before.length
+  let endAfter = after.length
+  while (
+    endBefore > start &&
+    endAfter > start &&
+    sameField(before[endBefore - 1] as Field, after[endAfter - 1] as Field)
+  ) {
+    endBefore--
+    endAfter--
+  }
+  const old = before.slice(start, endBefore)
+  const next = after.slice(start, endAfter)
+  const n = old.length
+  const m = next.length
+  const insertFirst = (n + 1) * (m + 1) <= MAX_LCS_CELLS ? lcsChoice(old, next) : greedyChoice(old, next)
   let i = 0
   let j = 0
-  let pos = 0
+  let pos = start
   while (i < n || j < m) {
-    if (i < n && j < m && sameField(before[i] as Field, after[j] as Field)) {
+    if (i < n && j < m && sameField(old[i] as Field, next[j] as Field)) {
       i++
       j++
       pos++
-    } else if (
-      j < m &&
-      (i === n || ((lcs[i] as number[])[j + 1] as number) >= ((lcs[i + 1] as number[])[j] as number))
-    ) {
-      const f = after[j++] as Field
+    } else if (j < m && (i === n || insertFirst(i, j))) {
+      const f = next[j++] as Field
       headers.insert(pos++, f.name, f.value.replace(/^ /, ''))
     } else {
       removeAt(headers, pos)
