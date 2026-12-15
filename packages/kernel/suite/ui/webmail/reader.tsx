@@ -14,7 +14,7 @@ import {
   safeDecode,
 } from '../../src/webmail/format.ts'
 import type { Email, EmailAddress, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
-import { previewKind } from '../../src/webmail/preview.ts'
+import { inlineParts, previewKind } from '../../src/webmail/preview.ts'
 import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
@@ -493,19 +493,17 @@ function partText(email: Email, parts: readonly EmailBodyPart[] | undefined, typ
 function Body({ email }: { email: Email }): JSX.Element {
   const { model } = useApp()
   const html = partText(email, email.htmlBody, 'text/html')
-  // the parts `cid:` URLs name, fetched through the client
+  // the parts the HTML's `cid:` URLs name, fetched through the client
   const inline = useMemo(
-    () => () =>
+    () => (wanted: readonly string[]) =>
       Promise.all(
-        [...(email.attachments ?? []), ...(email.htmlBody ?? [])]
-          .filter((p) => p.cid && p.blobId)
-          .map(
-            async (p) =>
-              [
-                (p.cid as string).replace(/^<|>$/g, ''),
-                await model.client.download(p.blobId as string, p.name ?? 'inline', p.type),
-              ] as const,
-          ),
+        inlineParts([...(email.attachments ?? []), ...(email.htmlBody ?? [])], wanted).map(
+          async (p) =>
+            [
+              (p.cid as string).replace(/^<|>$/g, ''),
+              await model.client.download(p.blobId as string, p.name ?? 'inline', p.type),
+            ] as const,
+        ),
       ),
     [email, model],
   )
@@ -513,6 +511,9 @@ function Body({ email }: { email: Email }): JSX.Element {
   const text = partText(email, email.textBody, 'text/plain') ?? ''
   return <PlainBody text={text} />
 }
+
+/** Fetches the parts behind the given `cid:` URLs (Content-IDs without angle brackets), as Content-ID and bytes. */
+export type Inline = (cids: readonly string[]) => Promise<(readonly [string, Blob])[]>
 
 export function PlainBody({ text }: { text: string }): JSX.Element {
   const blocks = useMemo(() => quoteBlocks(text), [text])
@@ -540,38 +541,46 @@ export function PlainBody({ text }: { text: string }): JSX.Element {
   )
 }
 
-/** `inline` fetches the parts the HTML's `cid:` URLs name, as Content-ID and bytes. */
-function HtmlBody({ html, inline }: { html: string; inline: () => Promise<(readonly [string, Blob])[]> }): JSX.Element {
+/** `inline` fetches the parts behind the given `cid:` URLs, as Content-ID and bytes. */
+function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Element {
   const { model, sanitise, compose } = useApp()
   const identities = useStore(model.store, (s) => s.identities)
   const [allowRemote, setAllowRemote] = useState(false)
   const [cids, setCids] = useState<ReadonlyMap<string, string>>(new Map())
+  const urls = useRef<string[]>([])
   const ref = useRef<HTMLIFrameElement>(null)
-
-  useEffect(() => {
-    let alive = true
-    const urls: string[] = []
-    inline()
-      .then((parts) => {
-        if (parts.length === 0) return
-        const pairs = parts.map(([cid, blob]) => {
-          const url = URL.createObjectURL(blob)
-          urls.push(url)
-          return [cid, url] as const
-        })
-        if (alive) setCids(new Map(pairs))
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-      for (const u of urls) URL.revokeObjectURL(u)
-    }
-  }, [inline])
 
   const result = useMemo(
     () => sanitise(html, { allowRemote, cid: (id) => cids.get(id) }),
     [html, allowRemote, cids, sanitise],
   )
+
+  useEffect(
+    () => () => {
+      for (const u of urls.current) URL.revokeObjectURL(u)
+    },
+    [],
+  )
+  const missing = result.missingCids.join('\n')
+  useEffect(() => {
+    if (missing === '') return
+    let alive = true
+    inline(missing.split('\n')).then(
+      (parts) => {
+        if (!alive || parts.length === 0) return
+        const pairs = parts.map(([cid, blob]) => {
+          const url = URL.createObjectURL(blob)
+          urls.current.push(url)
+          return [cid, url] as const
+        })
+        setCids((m) => new Map([...m, ...pairs]))
+      },
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+  }, [missing, inline])
 
   const onLoad = (): void => {
     const frame = ref.current

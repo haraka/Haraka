@@ -9,6 +9,7 @@ import { errorText } from '../../src/webmail/state/mail.ts'
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
+import type { Inline } from './reader.tsx'
 
 type Opened = NonNullable<ReturnType<SmimeModel['opened']>>
 type Signature = Opened['signatures'][number]
@@ -217,12 +218,13 @@ export function DecryptedBody({
   text,
 }: {
   content: Uint8Array
-  html: (html: string, inline: () => Promise<(readonly [string, Blob])[]>) => JSX.Element
+  html: (html: string, inline: Inline) => JSX.Element
   text: (text: string) => JSX.Element
 }): JSX.Element {
   const shown = useMemo(() => readable(parseEntity(content)), [content])
-  const inline = useMemo(
-    () => async () => shown.attachments.flatMap((p) => (p.cid ? [[p.cid, blobOf(p)] as const] : [])),
+  const inline = useMemo<Inline>(
+    () => async (wanted) =>
+      shown.attachments.flatMap((p) => (p.cid !== null && wanted.includes(p.cid) ? [[p.cid, blobOf(p)] as const] : [])),
     [shown],
   )
   const listed = shown.attachments.filter((p) => p.cid === null || p.disposition === 'attachment')
