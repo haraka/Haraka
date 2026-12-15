@@ -41,6 +41,42 @@ describe('codeOnly', () => {
   })
 })
 
+describe('codeOnly edge cases', () => {
+  it('handles escapes, regex classes and unterminated comments and templates', () => {
+    assert.equal(codeOnly("x('a\\'b') + /[/]\\//g"), "x('    ') + /     /g")
+    assert.equal(codeOnly('a /* open'), 'a        ')
+    assert.equal(codeOnly('a // end'), 'a       ')
+    assert.equal(codeOnly('a `open'), 'a `    ')
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: TypeScript source under test
+    assert.equal(codeOnly('`a${`b`}c` + `\\``'), '` ${` `} ` + `  `')
+  })
+
+  it('reads callees and declarations around a spread', () => {
+    const source = [
+      'function f(...rest) {}',
+      'g<T>(...xs)',
+      'h()(...ys)',
+      'arr[0](...zs)',
+      'while (x) {',
+      '  acc = [...acc, x]',
+      '}',
+      'const n = (a, ...more): number => 1',
+      'new Set(...sets)',
+      'k(...[...a, b])',
+    ].join('\n')
+    assert.deepEqual(
+      scan(source, 'y.ts').map((h) => [h.line, h.kind]),
+      [
+        [2, 'spread-call'],
+        [3, 'spread-call'],
+        [4, 'spread-call'],
+        [6, 'copy-in-loop'],
+        [9, 'spread-call'],
+      ],
+    )
+  })
+})
+
 describe('spread gates', () => {
   it('flags accumulate-by-copy in loops and non-literal spreads into calls', () => {
     const hits = scan(SOURCE, 'x.ts')
