@@ -75,12 +75,15 @@ function queueLines(bytes: Buffer, dotStuffed: boolean): Buffer[] {
     const next = lf < 0 ? bytes.length : lf + 1
     let end = lf < 0 ? bytes.length : lf
     while (end > start && bytes[end - 1] === CR) end--
-    let from = dotStuffed && bytes[start] === DOT ? start + 1 : start
-    for (let cr = bytes.indexOf(CR, from); cr >= 0 && cr < end; cr = bytes.indexOf(CR, from)) {
-      lines.push(bytes.subarray(from, cr))
-      from = cr + 1
+    const from = dotStuffed && bytes[start] === DOT ? start + 1 : start
+    // searched within the line: searching the rest of the buffer makes a body without CRs quadratic
+    const line = bytes.subarray(from, end)
+    let at = 0
+    for (let cr = line.indexOf(CR); cr >= 0; cr = line.indexOf(CR, at)) {
+      lines.push(line.subarray(at, cr))
+      at = cr + 1
     }
-    lines.push(bytes.subarray(from, end))
+    lines.push(line.subarray(at))
     start = next
   }
   return lines
