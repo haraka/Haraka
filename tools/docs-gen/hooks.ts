@@ -34,6 +34,7 @@ export function interfaceOf(text: string, name: string): { extends: string[]; me
     if (depth === 0 && current === null) {
       if (text.startsWith('/**', i)) {
         const end = text.indexOf('*/', i)
+        if (end < 0) throw new Error(`${name}: unterminated comment`)
         doc = jsdoc(text.slice(i + 3, end))
         i = end + 1
         continue

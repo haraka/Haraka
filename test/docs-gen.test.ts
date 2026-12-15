@@ -93,6 +93,8 @@ export const shape = schema({
   assert.equal(comments.has('main.z'), false)
   assert.throws(() => literalComments(text, 'missing'), /no object literal assigned to missing/)
   assert.throws(() => literalComments('const shape = { a: {', 'shape'), /unterminated/)
+  assert.throws(() => literalComments('const shape = { /** a', 'shape'), /unterminated comment/)
+  assert.throws(() => literalComments('const shape = { // a', 'shape'), /unterminated object literal/)
 })
 
 test('parses the field forms of the config DSL', () => {
@@ -171,6 +173,7 @@ export interface Both extends Hooks<Y>, Other {}`
   })
   assert.equal(hookDoc(members[2] as never).value, 'string')
   assert.throws(() => interfaceOf(text, 'Missing'), /no interface Missing/)
+  assert.throws(() => interfaceOf('export interface H {\n  /** doc', 'H'), /unterminated comment/)
 })
 
 test('v3 codes follow the hook: the generic mapping where it may decide, its own answer elsewhere', () => {

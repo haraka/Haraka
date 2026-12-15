@@ -32,6 +32,7 @@ export function parseBlocks(md: string): Block[] {
       i++
     } else if (line.startsWith('```')) {
       const end = lines.indexOf('```', i + 1)
+      if (end < 0) throw new Error(`unterminated code fence at line ${i + 1}`)
       blocks.push({ type: 'code', text: lines.slice(i + 1, end).join('\n') })
       i = end + 1
     } else if (heading) {

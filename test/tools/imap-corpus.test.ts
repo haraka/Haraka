@@ -151,7 +151,8 @@ describe('ABNF', () => {
     })
     assert.deepEqual(parseNode('[a]'), { k: 'rep', min: 0, max: 1, of: { k: 'rule', name: 'a' } })
     assert.deepEqual(parseNode('%b101'), { k: 'range', lo: 5, hi: 5 })
-    for (const bad of ['(a', '[a', '%q1', '!', 'a )', '/']) assert.throws(() => parseNode(bad), Error, bad)
+    for (const bad of ['(a', '[a', '%q1', '!', 'a )', '/', 'a "b', 'a <b'])
+      assert.throws(() => parseNode(bad), Error, bad)
   })
 
   test('the generator follows the grammar and bottoms out past maxDepth', () => {

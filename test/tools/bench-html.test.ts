@@ -62,6 +62,7 @@ test('parses fences, images, lists with continuation lines, and paragraphs that 
     { type: 'table', head: ['a'], rows: [['1']] },
   ])
   assert.equal(inline('**[`a<b`](x.md)** & c'), '<strong><a href="x.md"><code>a&#60;b</code></a></strong> &#38; c')
+  assert.throws(() => parseBlocks('a\n\n```text\ncode\n'), /unterminated code fence at line 3/)
 })
 
 test('main writes every page; ids stay unique and a table outside a section gets the legend first', () => {

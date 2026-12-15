@@ -114,12 +114,14 @@ export function parseNode(source: string): Node {
     }
     if (c === '"') {
       const end = s.indexOf('"', i + 1)
+      if (end < 0) throw new Error(`unterminated string in ${s}`)
       const v = s.slice(i + 1, end)
       i = end + 1
       return { k: 'str', v }
     }
     if (c === '<') {
       const end = s.indexOf('>', i)
+      if (end < 0) throw new Error(`unterminated prose in ${s}`)
       const v = s.slice(i + 1, end)
       i = end + 1
       return { k: 'prose', v }
