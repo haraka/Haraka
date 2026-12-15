@@ -17,7 +17,10 @@ export interface RedisNotifierOptions extends RedisEndpointOptions, RetryOptions
   readonly channelPrefix?: string
   /** PUBLISH commands kept while Redis is unreachable (default 10 000) */
   readonly queueLimit?: number
-  /** error replies (a failed AUTH) and protocol violations, after which the connection is dropped and retried */
+  /**
+   * error replies (a failed AUTH) and protocol violations, after which the connection is dropped and retried, and
+   * malformed or misrouted beacons, which are skipped
+   */
   readonly onError?: (err: Error) => void
   /** each connection sends PING this often, and is dropped and retried when the last one has no reply (default 10 000) */
   readonly pingMs?: number
@@ -55,14 +58,17 @@ export function createRedisNotifier(opts: RedisNotifierOptions = {}): Notifier {
     }
   }
 
-  /** RESP replies of one connection; a protocol violation drops the connection */
+  /** RESP replies of one connection; an error reply or a protocol violation drops the connection */
   const replies = (socket: net.Socket, onReply: (value: RespValue) => void) => {
     const parse = createRespParser()
     return (chunk: Buffer) => {
       try {
         for (const value of parse(chunk)) {
-          if (value instanceof RespError) onError(value)
-          else onReply(value)
+          if (value instanceof RespError) {
+            onError(value)
+            return void socket.destroy()
+          }
+          onReply(value)
         }
       } catch (err) {
         onError(err as Error)
@@ -105,7 +111,16 @@ export function createRedisNotifier(opts: RedisNotifierOptions = {}): Notifier {
     const [kind, ch, payload] = value as string[]
     const account = (ch as string).slice(prefix.length) as AccountId
     if (kind === 'subscribe') subs.resync(account)
-    else if (kind === 'message') subs.deliver(fromWire(JSON.parse(payload as string) as WireBeacon))
+    if (kind !== 'message') return
+    // a shared Redis lets any client publish here: a bad payload is reported, the subscription kept
+    let beacon: ChangeBeacon
+    try {
+      beacon = fromWire(JSON.parse(payload as string) as WireBeacon)
+    } catch (err) {
+      return onError(err as Error)
+    }
+    if (beacon.account !== account) return onError(new Error(`beacon for ${beacon.account} on ${ch}`))
+    subs.deliver(beacon)
   }
   subscriber = keepConnected(
     connect,

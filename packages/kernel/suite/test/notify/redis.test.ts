@@ -66,6 +66,65 @@ describe('redis notifier', () => {
     await new Promise((resolve) => server.close(resolve))
   })
 
+  it('drops and retries a connection on an error reply', async () => {
+    const connections: net.Socket[] = []
+    const server = net.createServer((socket) => {
+      connections.push(socket)
+      socket.on('error', () => {})
+      socket.on('data', () => socket.write('-LOADING Redis is loading the dataset in memory\r\n'))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const errors: Error[] = []
+    const n = createRedisNotifier({
+      port: (server.address() as net.AddressInfo).port,
+      ...fast,
+      onError: (e) => errors.push(e),
+    })
+    await waitFor(() => connections.length >= 4, 'reconnects')
+    assert.match(String(errors[0]), /LOADING/)
+    await n.close()
+    for (const s of connections) s.destroy()
+    await new Promise((resolve) => server.close(resolve))
+  })
+
+  it('reports and skips a malformed or misrouted message, keeping the subscription', async () => {
+    const connections: net.Socket[] = []
+    const bulk = (s: string) => `$${Buffer.byteLength(s)}\r\n${s}\r\n`
+    const push = (...parts: string[]) => `*${parts.length}\r\n${parts.map(bulk).join('')}`
+    const beacon = (account: string) =>
+      JSON.stringify(toWire({ account: account as AccountId, mailbox: null, modseq: 7n, types: ['append'] }))
+    const server = net.createServer((socket) => {
+      connections.push(socket)
+      socket.on('error', () => {})
+      socket.on('data', (chunk) => {
+        if (!chunk.toString().includes('SUBSCRIBE')) return void socket.write('+PONG\r\n')
+        socket.write(
+          `*3\r\n${bulk('subscribe')}${bulk('kit:alice')}:1\r\n` +
+            push('message', 'kit:alice', 'not json') +
+            push('message', 'kit:alice', beacon('mallory')) +
+            push('message', 'kit:alice', beacon('alice')),
+        )
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const errors: Error[] = []
+    const n = createRedisNotifier({
+      port: (server.address() as net.AddressInfo).port,
+      channelPrefix: 'kit:',
+      ...fast,
+      onError: (e) => errors.push(e),
+    })
+    const got: ChangeBeacon[] = []
+    n.subscribe(alice, { type: 'account' }, (b) => void (isResyncBeacon(b) || got.push(b)))
+    await waitFor(() => got.length === 1, 'the good beacon')
+    assert.equal(got[0]?.modseq, 7n)
+    assert.equal(errors.length, 2)
+    assert.equal(connections.length, 2)
+    await n.close()
+    for (const s of connections) s.destroy()
+    await new Promise((resolve) => server.close(resolve))
+  })
+
   it('holds a PUBLISH until Redis answers AUTH: a port forward accepts connections while Redis is down', async () => {
     let up = false
     const early = new Set<net.Socket>()
