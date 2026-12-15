@@ -46,12 +46,15 @@ export function createICalendarCodec(options: CodecOptions = {}): ICalendarCodec
   const expander = options.expander === undefined ? recurrenceExpander : options.expander
   const isRuleInstance = expander
     ? (event: JSCalendarEvent, rid: string) => {
-        const t = localMs(rid)
+        const timeZones = withVTimezones(['vcalendar', [], event.iCalendar?.components ?? []], intlTimeZones)
+        // The instance starts at the UTC instant of `rid`: an hour either side absorbs a DST gap, and the search
+        // needs no instance limit, which a minutely rule would pass in a wider range.
+        const at = (event.timeZone === undefined ? null : timeZones.toUtc(event.timeZone, rid)) ?? localMs(rid)
         const { recurrenceOverrides: _o, ...ruleOnly } = event
         for (const inst of expander.expand(
           ruleOnly,
-          { start: t - 86400_000, end: t + 86400_000 },
-          { floatingTimeZone: 'Etc/UTC', limit: 1000 },
+          { start: at - 3600_000, end: at + 3600_000 },
+          { floatingTimeZone: 'Etc/UTC', limit: Number.POSITIVE_INFINITY, timeZones },
         ))
           if (inst.recurrenceId === rid) return true
         return false

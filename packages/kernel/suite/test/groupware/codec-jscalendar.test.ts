@@ -4,6 +4,7 @@ import type { JCal, JSCalendarEvent, TimeZoneSource } from '#groupware'
 import {
   fromJSCalendar,
   GroupwareError,
+  icalendarCodec,
   parseICalendar,
   serializeICalendar,
   toJSCalendar,
@@ -619,6 +620,26 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     start: '2024-06-01T10:00:00',
     timeZone: 'Europe/Berlin',
   } as JSCalendarEvent
+
+  it('tells the instances of a minutely series from RDATEs', () => {
+    const series = {
+      ...base,
+      recurrenceRule: { frequency: 'minutely' },
+      recurrenceOverrides: { '2024-06-01T10:05:00': { title: 'moved' }, '2024-06-01T10:05:30': {} },
+    } as JSCalendarEvent
+    const [main, ...overrides] = icalendarCodec.fromJSCalendar([series])[2].filter((c) => c[0] === 'vevent')
+    assert.deepEqual(
+      main?.[1].filter((p) => p[0] === 'rdate').map((p) => p[3]),
+      ['2024-06-01T10:05:30'],
+    )
+    assert.deepEqual(
+      overrides.map((c) => c[1].find((p) => p[0] === 'recurrence-id')?.[3]),
+      ['2024-06-01T10:05:00'],
+    )
+    const { timeZone: _z, ...floating } = series
+    const [, ...floatingOverrides] = icalendarCodec.fromJSCalendar([floating])[2].filter((c) => c[0] === 'vevent')
+    assert.equal(floatingOverrides.length, 1)
+  })
 
   it('builds the VTIMEZONE of a series over years 1 to 9999 from the years time zones change in', () => {
     const series = {
