@@ -50,6 +50,8 @@ export interface Attendee {
   /** SCHEDULE-AGENT (RFC 6638 §7.1); SERVER when absent. */
   readonly agent: string
   readonly forceSend: string | undefined
+  /** The ATTENDEE parameters but the server-only ones: what SCHEDULE-FORCE-SEND compares. */
+  readonly participation: string
 }
 
 /** The attendees of each component, by RECURRENCE-ID (`''` for the master). */
@@ -64,6 +66,11 @@ export function attendeesByComponent(ical: JCal): Map<string, Map<string, Attend
         partstat: param(a, 'partstat') ?? 'NEEDS-ACTION',
         agent: param(a, 'schedule-agent') ?? 'SERVER',
         forceSend: param(a, 'schedule-force-send'),
+        participation: JSON.stringify(
+          Object.entries(a[1])
+            .filter(([k]) => !SERVER_PARAMS.includes(k))
+            .sort(([x], [y]) => (x < y ? -1 : 1)),
+        ),
       })
     }
     out.set(ridOf(c), m)
@@ -195,7 +202,13 @@ export function planChange(
     const current = [...attendeesOf(after).values()].filter(served)
     const removed = [...old.values()].filter((a) => served(a) && !current.some((c) => c.address === a.address))
     const changed = before === null || significant(before) !== significant(after)
-    const told = current.filter((a) => changed || !old.has(a.address) || a.forceSend === 'REQUEST')
+    // a forced resend of an unchanged invitation is a free mail per PUT: it needs a changed participation
+    const told = current.filter(
+      (a) =>
+        changed ||
+        !old.has(a.address) ||
+        (a.forceSend === 'REQUEST' && old.get(a.address)?.participation !== a.participation),
+    )
     const messages: SchedulingMessage[] = []
     if (told.length)
       messages.push({ method: 'REQUEST', recipients: told.map((a) => a.address), ical: requestFor(after) })
@@ -210,9 +223,13 @@ export function planChange(
   })
   if (after === null) return reply(before as JCal, 'DECLINED')
   const was = before ? attendeesByComponent(before) : new Map<string, Map<string, Attendee>>()
+  const changed = before === null || significant(before) !== significant(after)
   const moved = [...attendeesByComponent(after)].some(([rid, m]) => {
     const a = m.get(self.address)
-    return a !== undefined && (a.forceSend === 'REPLY' || was.get(rid)?.get(self.address)?.partstat !== a.partstat)
+    const prior = was.get(rid)?.get(self.address)
+    if (a === undefined) return false
+    if (prior?.partstat !== a.partstat) return true
+    return a.forceSend === 'REPLY' && (changed || prior?.participation !== a.participation)
   })
   return moved ? reply(after) : { role: 'attendee', messages: [] }
 }
