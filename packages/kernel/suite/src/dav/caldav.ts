@@ -354,11 +354,14 @@ export type Busy = Map<BusyType, [number, number][]>
 export function viewBusy(periods: readonly { start: number; end: number; freeBusy: string }[]): Busy {
   const busy: Busy = new Map()
   // the view leaves FREE time out
-  for (const p of periods) {
-    const type = p.freeBusy as BusyType
-    busy.set(type, [...(busy.get(type) ?? []), [p.start, p.end]])
-  }
+  for (const p of periods) addBusy(busy, p.freeBusy as BusyType, p.start, p.end)
   return busy
+}
+
+function addBusy(busy: Busy, type: BusyType, start: number, end: number): void {
+  const list = busy.get(type)
+  if (list) list.push([start, end])
+  else busy.set(type, [[start, end]])
 }
 
 /** The busy periods of `calendars` in `range`, per FBTYPE (RFC 4791 §7.10), without the event `maskUid`. */
@@ -373,7 +376,7 @@ export async function busyPeriods(
   const add = (type: BusyType, start: number, end: number) => {
     const s = Math.max(start, range.start)
     const e = Math.min(end, range.end)
-    if (e > s) busy.set(type, [...(busy.get(type) ?? []), [s, e]])
+    if (e > s) addBusy(busy, type, s, e)
   }
   for (const collection of calendars)
     for await (const page of store.query(

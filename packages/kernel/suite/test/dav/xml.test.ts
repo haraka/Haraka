@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { child, elements, MAX_XML_NODES, parseXml, serializeXml, textOf, XmlError, x } from '#dav'
+import {
+  child,
+  elements,
+  MAX_XML_ATTRIBUTES,
+  MAX_XML_NODES,
+  parseXml,
+  serializeXml,
+  textOf,
+  type XmlElement,
+  XmlError,
+  x,
+} from '#dav'
 
 describe('parseXml', () => {
   it('resolves prefixes, default namespaces and attributes', () => {
@@ -61,9 +72,46 @@ describe('parseXml', () => {
   ] as const)
     it(`refuses ${name}`, () => assert.throws(() => parseXml(doc), XmlError))
 
-  it('checks duplicate attributes in linear time (one tag with 100,000 attributes)', () => {
-    const attrs = Array.from({ length: 100_000 }, (_, i) => ` a${i}=""`).join('')
-    assert.equal(Object.keys(parseXml(`<x${attrs}/>`).attrs).length, 100_000)
+  it('refuses more than MAX_XML_ATTRIBUTES attributes and namespace declarations on one tag', () => {
+    const attrs = (n: number) => Array.from({ length: n }, (_, i) => ` a${i}=""`).join('')
+    assert.equal(Object.keys(parseXml(`<x${attrs(MAX_XML_ATTRIBUTES)}/>`).attrs).length, MAX_XML_ATTRIBUTES)
+    assert.throws(() => parseXml(`<x${attrs(MAX_XML_ATTRIBUTES + 1)}/>`), /too many attributes/)
+    const declarations = Array.from({ length: MAX_XML_ATTRIBUTES + 1 }, (_, i) => ` xmlns:p${i}="u"`).join('')
+    assert.throws(() => parseXml(`<x${declarations}/>`), /too many attributes/)
+  })
+
+  it('counts attributes against MAX_XML_NODES', () => {
+    assert.throws(() => parseXml(`<r>${'<e a="1"/>'.repeat(MAX_XML_NODES / 2)}</r>`), /too many nodes/)
+  })
+
+  it('resolves prefixes through the ancestors without copying their scopes', () => {
+    const decl = (level: number, n: number) =>
+      Array.from({ length: n }, (_, i) => ` xmlns:p${level}x${i}="urn:${level}:${i}"`).join('')
+    const nest = (levels: number, n: number, inner: string) =>
+      `<d:propfind xmlns:d="DAV:">${Array.from({ length: levels }, (_, l) => `<n${decl(l, n)}>`).join('')}${inner}${'</n>'.repeat(levels)}</d:propfind>`
+    let el = parseXml(nest(3, 4, '<d:prop xmlns:z="urn:z"><z:a/><p1x3:b/></d:prop><p0x1:c/>'))
+    for (let l = 0; l < 3; l++) el = elements(el).at(-1) as XmlElement
+    const [first] = elements(el, '{DAV:}prop')
+    assert.deepEqual(
+      elements(first as XmlElement).map((e) => e.name),
+      ['{urn:z}a', '{urn:1:3}b'],
+    )
+    assert.equal(elements(el).at(-1)?.name, '{urn:0:1}c')
+    // the same declarations, in scope for 20,000 children or closed before them: a copied scope costs the difference
+    const open = Array.from({ length: 60 }, (_, l) => `<n${decl(l, MAX_XML_ATTRIBUTES)}>`).join('')
+    const children = '<d:prop xmlns:z="urn:z"/>'.repeat(20_000)
+    const fastest = (doc: string) => {
+      let best = Number.POSITIVE_INFINITY
+      for (let run = 0; run < 3; run++) {
+        const started = performance.now()
+        parseXml(doc)
+        best = Math.min(best, performance.now() - started)
+      }
+      return best
+    }
+    const outside = fastest(`<d:propfind xmlns:d="DAV:">${open}${'</n>'.repeat(60)}${children}</d:propfind>`)
+    const inside = fastest(`<d:propfind xmlns:d="DAV:">${open}${children}${'</n>'.repeat(60)}</d:propfind>`)
+    assert.ok(inside / outside < 10, `${inside.toFixed(0)} ms in scope against ${outside.toFixed(0)} ms`)
   })
 
   it('refuses deep nesting', () => {

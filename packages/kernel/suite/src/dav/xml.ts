@@ -26,6 +26,8 @@ const MAX_DEPTH = 64
  * hold 50 times its size. A multiget of `max_results` (5000) hrefs needs about 15,000.
  */
 export const MAX_XML_NODES = 100_000
+/** Attributes and namespace declarations per tag; DAV clients write a handful, a root a few more. */
+export const MAX_XML_ATTRIBUTES = 256
 const NAME =
   /^[A-Za-z_\u00C0-\uFFFF][\w.\-\u00B7\u00C0-\uFFFF]*(?::[A-Za-z_\u00C0-\uFFFF][\w.\-\u00B7\u00C0-\uFFFF]*)?$/
 const PREDEFINED: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }
@@ -54,9 +56,25 @@ const validChar = (c: number) =>
   (c >= 0xe000 && c <= 0xfffd) ||
   (c >= 0x10000 && c <= 0x10ffff)
 
+/** The namespace declarations of an element, chained to its parent's: copying a scope per element is quadratic. */
+interface Scope {
+  readonly declared: ReadonlyMap<string, string>
+  readonly parent: Scope | null
+}
+
+function lookup(scope: Scope | null, prefix: string): string | undefined {
+  for (let s = scope; s !== null; s = s.parent) {
+    const ns = s.declared.get(prefix)
+    if (ns !== undefined) return ns
+  }
+  return undefined
+}
+
+const XML_SCOPE: Scope = { declared: new Map([['xml', XML_NS]]), parent: null }
+
 interface Open {
   readonly qname: string
-  readonly scope: ReadonlyMap<string, string>
+  readonly scope: Scope
   readonly attrs: Record<string, string>
   readonly children: XmlNode[]
   readonly prefixed: Record<string, string>
@@ -159,6 +177,8 @@ export function parseXml(input: string | Uint8Array): XmlElement {
       if (value.includes('<')) throw new XmlError('"<" in an attribute value')
       if (seen.has(name)) throw new XmlError(`duplicate attribute ${name}`)
       seen.add(name)
+      if (seen.size > MAX_XML_ATTRIBUTES) throw new XmlError('too many attributes')
+      counted()
       // XML 1.0 §3.3.3: white space characters in attribute values become spaces
       raw.push([name, decodeEntities(value.replace(/[\t\n]/g, ' '))])
       j = end + 1
@@ -167,20 +187,20 @@ export function parseXml(input: string | Uint8Array): XmlElement {
     j += selfClosing ? 2 : 1
     if (stack.length >= MAX_DEPTH) throw new XmlError('elements nested too deeply')
     counted()
-    const parentScope = top()?.scope ?? new Map([['xml', XML_NS]])
-    let scope = parentScope
+    const declared = new Map<string, string>()
     const attrs: Record<string, string> = {}
     const prefixed: Record<string, string> = {}
     for (const [name, value] of raw) {
       if (name === 'xmlns' || name.startsWith('xmlns:')) {
-        if (scope === parentScope) scope = new Map(parentScope)
         const prefix = name === 'xmlns' ? '' : name.slice(6)
         if (prefix === 'xmlns' || (prefix === 'xml') !== (value === XML_NS) || (prefix !== '' && value === ''))
           throw new XmlError(`bad namespace declaration ${name}`)
-        ;(scope as Map<string, string>).set(prefix, value)
+        declared.set(prefix, value)
       } else if (name.includes(':')) prefixed[name] = value
       else attrs[name] = value
     }
+    const parent = top()?.scope ?? XML_SCOPE
+    const scope = declared.size ? { declared, parent } : parent
     const open: Open = { qname, scope, attrs, children: [], prefixed }
     if (selfClosing) {
       const el = finish(open)
@@ -194,9 +214,9 @@ export function parseXml(input: string | Uint8Array): XmlElement {
   function finish(o: Open): XmlElement {
     const resolve = (qname: string, element: boolean): [string, string] => {
       const colon = qname.indexOf(':')
-      if (colon === -1) return [element ? (o.scope.get('') ?? '') : '', qname]
+      if (colon === -1) return [element ? (lookup(o.scope, '') ?? '') : '', qname]
       const prefix = qname.slice(0, colon)
-      const ns = o.scope.get(prefix)
+      const ns = lookup(o.scope, prefix)
       if (ns === undefined) throw new XmlError(`undeclared prefix ${prefix}`)
       return [ns, qname.slice(colon + 1)]
     }

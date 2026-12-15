@@ -140,8 +140,6 @@ export function checkCalendarData(el: XmlElement): void {
 function selectComponent(comp: JCalComponent, sel: XmlElement): JCalComponent {
   // an empty CALDAV:comp asks for the whole component, as RFC 4791 §7.8.3's examples read it
   if (elements(sel).length === 0) return comp
-  // an empty CALDAV:comp asks for the whole component, as RFC 4791 §7.8.3's examples read it
-  if (elements(sel).length === 0) return comp
   const allprop = child(sel, CAL('allprop')) !== undefined
   const wanted = new Map(
     elements(sel, CAL('prop')).map((p) => [(p.attrs.name ?? '').toLowerCase(), p.attrs.novalue === 'yes']),
@@ -316,7 +314,7 @@ export function calendarBytes(
   o: StoredObject,
   requested: XmlElement | null,
   zone: string | null = null,
-): { text: string; type: string } {
+): { text: string; type: string; stored: boolean } {
   const data = o.data as Uint8Array
   const parsed = o.parsed as ParsedCalendar | undefined
   const sel = requested && child(requested, CAL('comp'))
@@ -326,7 +324,7 @@ export function calendarBytes(
   const json = requested?.attrs['content-type'] === JCAL_TYPE
   const zones = req.request.headers.get('caldav-timezones')?.trim().toUpperCase() === 'T'
   if ((!sel && !json && !zones && !expand && !recurrence && !freebusy) || parsed === undefined)
-    return { text: decoder.decode(data), type: o.contentType }
+    return { text: decoder.decode(data), type: o.contentType, stored: true }
   let ical = parsed.ical
   if (expand) ical = expandCalendar(req, parsed, timeRange(expand), zone)
   else if (recurrence || freebusy) ical = limitCalendar(ical, recurrence, freebusy, zone)
@@ -336,8 +334,8 @@ export function calendarBytes(
       end: parsed.index.end ?? parsed.index.window.end,
     })
   if (sel) ical = selectComponent(ical, sel)
-  if (json) return { text: JSON.stringify(ical), type: JCAL_TYPE }
-  return { text: decoder.decode(icalendarCodec.serialize(ical)), type: 'text/calendar; charset=utf-8' }
+  if (json) return { text: JSON.stringify(ical), type: JCAL_TYPE, stored: false }
+  return { text: decoder.decode(icalendarCodec.serialize(ical)), type: 'text/calendar; charset=utf-8', stored: false }
 }
 
 /** RFC 4791 §9.6 CALDAV:calendar-data in a REPORT's DAV:prop. */
@@ -372,6 +370,10 @@ export function zoneOfVtimezone(text: string): string {
 /** GET of a calendar object: `Accept: application/calendar+json` gives jCal (RFC 7265); CalDAV-Timezones applies. */
 export function getCalendarObject(req: DavRequest, o: StoredObject): { body: Uint8Array; contentType: string } {
   const json = req.request.headers.get('accept')?.includes(JCAL_TYPE) === true
-  const { text, type } = calendarBytes(req, o, json ? x(CAL('calendar-data'), { 'content-type': JCAL_TYPE }) : null)
-  return { body: type === o.contentType ? (o.data as Uint8Array) : new TextEncoder().encode(text), contentType: type }
+  const { text, type, stored } = calendarBytes(
+    req,
+    o,
+    json ? x(CAL('calendar-data'), { 'content-type': JCAL_TYPE }) : null,
+  )
+  return { body: stored ? (o.data as Uint8Array) : new TextEncoder().encode(text), contentType: type }
 }

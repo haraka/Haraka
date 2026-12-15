@@ -485,6 +485,12 @@ const deadProperty = (r: Resource, name: string): XmlElement | null => {
   return stored === undefined ? null : parseXml(stored)
 }
 
+/**
+ * A live property's serialised size: the store limits dead properties only. A CALDAV:calendar-timezone with a zone's
+ * full history stays below it.
+ */
+export const MAX_PROPERTY_BYTES = 16 * 1024
+
 /** Serialises a dead property for storage: the element with its own namespace declarations. */
 export const storeDeadProperty = (el: XmlElement): string => serializeXml(el, false)
 

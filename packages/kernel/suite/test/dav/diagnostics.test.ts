@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { it } from 'node:test'
-import { card, davFixture, PROPFIND } from './support.ts'
+import { createLogger } from 'haraka/core'
+import { createDavHandler } from '#dav'
+import { card, davConfig, davFixture, PROPFIND, USERS } from './support.ts'
 
 it('publishes each authenticated request as a session and as a command with its status', async () => {
   const seen: { name: string; message: Record<string, unknown> }[] = []
@@ -60,4 +62,28 @@ it('publishes each authenticated request as a session and as a command with its 
       ['dav', 'DELETE', '404', null, true, true],
     ],
   )
+})
+
+it('ends the session of a request that fails before it reaches a method', async () => {
+  const ends: unknown[] = []
+  const fn = (message: unknown) => void ends.push(message)
+  diagnostics_channel.subscribe('haraka:session:end', fn)
+  const handler = createDavHandler({
+    sharing: () => {
+      throw new Error('no groupware store')
+    },
+    authenticate: async () => ({ ok: true, principal: USERS.alice as never }),
+    config: () => davConfig(),
+    log: createLogger({ sinks: [] }, { scope: 'boot' }),
+  })
+  try {
+    const res = await handler(
+      new Request('http://dav.test/dav/calendars/acct-alice/', { method: 'PROPFIND', headers: { depth: '0' } }),
+      undefined as never,
+    )
+    assert.equal(res.status, 500)
+  } finally {
+    diagnostics_channel.unsubscribe('haraka:session:end', fn)
+  }
+  assert.equal(ends.length, 1)
 })

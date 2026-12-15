@@ -12,6 +12,7 @@ import {
   imipMail,
   imipPlugin,
   itipMessage,
+  MAX_SCHEDULE_RECIPIENTS,
   planChange,
   replyFor,
   uidOf,
@@ -59,7 +60,39 @@ describe('iTIP building (RFC 5546)', () => {
     assert.deepEqual(planChange(null, base('ACCEPTED'), ['mailto:z@x'], NOW), { role: null, messages: [] })
     assert.deepEqual(planChange(null, cal(event([uid])), ['mailto:z@x'], NOW), { role: null, messages: [] })
     const forced = cal(event([uid, org('mailto:a@x'), att('mailto:b@x', { 'schedule-force-send': 'REPLY' })]))
-    assert.equal(planChange(forced, forced, ['mailto:b@x'], NOW).messages[0]?.method, 'REPLY')
+    assert.equal(planChange(base('NEEDS-ACTION'), forced, ['mailto:b@x'], NOW).messages[0]?.method, 'REPLY')
+  })
+
+  it('honours SCHEDULE-FORCE-SEND only for a changed participation or event', () => {
+    const replying = (params: Record<string, string>) =>
+      cal(event([uid, org('mailto:a@x'), att('mailto:b@x', { partstat: 'ACCEPTED', ...params })]))
+    const force = { 'schedule-force-send': 'REPLY' }
+    assert.deepEqual(planChange(replying({}), replying(force), ['mailto:b@x'], NOW).messages, [])
+    assert.equal(
+      planChange(replying({}), replying({ ...force, role: 'OPT-PARTICIPANT' }), ['mailto:b@x'], NOW).messages[0]
+        ?.method,
+      'REPLY',
+    )
+    const moved = cal(
+      event([
+        uid,
+        ['summary', {}, 'text', 'moved'],
+        org('mailto:a@x'),
+        att('mailto:b@x', { partstat: 'ACCEPTED', ...force }),
+      ]),
+    )
+    assert.equal(planChange(replying({}), moved, ['mailto:b@x'], NOW).messages[0]?.method, 'REPLY')
+    const inviting = (params: Record<string, string>) =>
+      cal(event([uid, org('mailto:a@x'), att('mailto:b@x', params), att('mailto:c@x')]))
+    const request = { 'schedule-force-send': 'REQUEST' }
+    assert.deepEqual(planChange(inviting({}), inviting(request), ['mailto:a@x'], NOW).messages, [])
+    assert.deepEqual(
+      planChange(inviting({}), inviting({ ...request, role: 'CHAIR' }), ['mailto:a@x'], NOW).messages.map((m) => [
+        m.method,
+        m.recipients,
+      ]),
+      [['REQUEST', ['mailto:b@x']]],
+    )
   })
 
   it('builds CANCEL and REPLY bodies', () => {
@@ -270,6 +303,11 @@ describe('the scheduler edges', () => {
       { calendarAddress: 'mailto:alice@example.com', status: '2.0' },
       { calendarAddress: 'mailto:bob@example.com', status: '5.1' },
     ])
+    const many = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `mailto:r${i}@remote.test`)
+    const capped = await f.scheduler.send({ ...out, to: many })
+    assert.deepEqual(new Set(capped.map((r) => r.status)), new Set(['5.3']))
+    assert.equal(capped.length, many.length)
+    assert.equal((await f.queue.list({}, { limit: 10 })).items.length, 0)
     const broken = schedulingFixture()
     ;(broken.queue as { enqueue: unknown }).enqueue = async () => {
       throw new Error('queue down')

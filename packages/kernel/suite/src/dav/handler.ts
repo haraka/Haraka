@@ -10,12 +10,12 @@ import {
   type GroupwareParser,
   icalendarCodec,
   type JCal,
-  type JCalComponent,
   type ObjectFields,
   type ParsedCalendar,
   type ParsedObject,
   type RecurrenceExpander,
   type Precondition,
+  type ScheduleTag,
   type StoredObject,
   UidConflictError,
   type VCardCodec,
@@ -32,7 +32,7 @@ import type { HttpClient } from 'haraka'
 import { calendarQuery, freeBusyQuery } from './caldav.ts'
 import { addressbookQuery } from './carddav.ts'
 import { multiget } from './reports.ts'
-import { myAddresses, type SchedulingAs, sendPlan } from './scheduling/implicit.ts'
+import { myAddresses, overRecipientCap, type SchedulingAs, sendPlan } from './scheduling/implicit.ts'
 import { outboxPost } from './scheduling/outbox.ts'
 import { hasForceSend, organizerOf, planChange, type SchedulingPlan, withScheduleStatus } from './scheduling/itip.ts'
 import { newScheduleTag, type Scheduler } from './scheduling/scheduler.ts'
@@ -62,6 +62,7 @@ import { type DavPath, davHref, parseDavPath, parseSyncToken, SCHEDULE_OUTBOX, s
 import {
   fieldsFor,
   liveProperty,
+  MAX_PROPERTY_BYTES,
   type PropRequest,
   propRequestIn,
   propRequestOf,
@@ -69,7 +70,13 @@ import {
   SUPPORTED_REPORTS,
   storeDeadProperty,
 } from './props.ts'
-import { type DirectoryEntry, directoryOverlay } from './directory-book.ts'
+import {
+  DIRECTORY_BOOK_TTL,
+  type DirectoryBook,
+  type DirectoryEntry,
+  directoryBook,
+  directoryOverlay,
+} from './directory-book.ts'
 import { expandProperty } from './expand.ts'
 import {
   calendarserverPrincipalSearch,
@@ -78,7 +85,7 @@ import {
   principalPropertySearch,
   principalSearchPropertySet,
 } from './principal-search.ts'
-import { mountsOf } from './mounts.ts'
+import { MOUNT_PREFIX, mountsOf } from './mounts.ts'
 import { notificationPath, notificationRequest } from './notifications.ts'
 import { proxyGroups, setProxyMembers } from './proxy.ts'
 import { inviteReply, shareResource } from './sharing.ts'
@@ -172,6 +179,11 @@ function allowFor(path: DavPath | null): string {
       return 'OPTIONS, PROPFIND, PROPPATCH, REPORT'
   }
 }
+
+/** The codec's framing of a VCALENDAR, cut off to stream one object's components inside the export's. */
+const VCALENDAR_BEGIN = 'BEGIN:VCALENDAR\r\n'.length
+const VCALENDAR_CLOSE = new TextEncoder().encode('END:VCALENDAR\r\n')
+const VCALENDAR_END = VCALENDAR_CLOSE.byteLength
 
 const stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
@@ -386,6 +398,12 @@ function collectionChanges(
       continue
     }
     const live = liveProperty(el.name)
+    // dead properties are the store's to limit (GW_LIMIT); live values have no limit there
+    if (live !== undefined && value !== null && Buffer.byteLength(storeDeadProperty(value)) > MAX_PROPERTY_BYTES) {
+      failed = true
+      results.push([el, 507])
+      continue
+    }
     if (live === undefined) {
       dead[el.name] = value === null ? null : storeDeadProperty(value)
       results.push([el, 200])
@@ -431,6 +449,19 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       store.then((st) => st.close()).catch(() => undefined)
     }
     return s
+  }
+
+  /** One entry per tenant: the directory's tenants bound it. */
+  const books = new Map<TenantId | null, { readonly at: number; readonly book: Promise<DirectoryBook> }>()
+
+  /** A tenant's directory book, reused for DIRECTORY_BOOK_TTL; a failed listing is not kept. */
+  function bookOf(list: () => Promise<readonly DirectoryEntry[]>, tenant: TenantId | null): Promise<DirectoryBook> {
+    const hit = books.get(tenant)
+    if (hit && now() - hit.at < DIRECTORY_BOOK_TTL) return hit.book
+    const book = list().then((entries) => directoryBook(entries, opts.parser))
+    book.catch(() => books.delete(tenant))
+    books.set(tenant, { at: now(), book })
+    return book
   }
 
   const methods: Readonly<Record<string, (req: DavRequest, path: DavPath) => Promise<Response>>> = {
@@ -505,7 +536,10 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
           return viewOf(principal.id, actor, account, signal)
         const directory = opts.directory
         own ??= viewOf(principal.id, actor, account, signal).then((v) =>
-          directoryOverlay(v, async () => directory.list((await actor()).tenant, signal), opts.parser),
+          directoryOverlay(v, async () => {
+            const { tenant } = await actor()
+            return bookOf(() => directory.list(tenant, signal), tenant)
+          }),
         )
         return own
       },
@@ -516,7 +550,10 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       },
       mounts: (kind) => (mounts[kind] ??= mountsOf(req, opts.sharing(), actor, kind)),
       actor,
-      sharing: opts.sharing(),
+      // looked up on use: a missing store service is the request's 500, not a throw out of the handler
+      get sharing() {
+        return opts.sharing()
+      },
       directoryPrincipal: async (id) => (await opts.directoryPrincipal?.(id, signal)) ?? null,
     }
     let response: Response
@@ -560,13 +597,15 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       const kind = path !== null && 'kind' in path ? path.kind : 'addressbook'
       let conflict: string | null = null
       if (err instanceof UidConflictError) {
-        const store = await req.store(req.principal.account)
-        const c = await store.collection(err.existing.collection, req.signal).catch(() => null)
+        // the conflict is in the account written to; through a mount the user's own view cannot name it
+        const account = path !== null && 'account' in path ? path.account : req.principal.account
+        const store = await req.store(account).catch(() => null)
+        const c = await store?.collection(err.existing.collection, req.signal).catch(() => null)
         if (c)
           conflict = davHref({
             type: 'object',
             kind: c.kind,
-            account: req.principal.account,
+            account,
             collection: c.name,
             name: err.existing.name,
           })
@@ -622,11 +661,19 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     const r = found(await resolve(req, path, fields))
     requirePrivilege(r, READ)
     const responses = [propstatResponse(r.href, await propstats(r, req, pr))]
-    if (depth === '1')
-      for await (const m of members(req, r, fields))
+    if (depth === '1') {
+      let count = 0
+      for await (const m of members(req, r, fields)) {
+        // RFC 4918 §9.1 allows a partial listing; past the limit it says so as REPORTs do (RFC 6578 §3.6)
+        if (count++ === req.config.limits.max_results) {
+          responses.push(statusResponse(r.href, 507, x(D('number-of-matches-within-limits'))))
+          break
+        }
         responses.push(
           propstatResponse(m.href, m.privileges.has(READ) ? await propstats(m, req, pr) : await listed(m, req, pr)),
         )
+      }
+    }
     return multistatus(responses)
   }
 
@@ -648,13 +695,27 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     const refused = await store
       .updateCollection((r.collection as NonNullable<Resource['collection']>).id, result.patch, req.origin, req.signal)
       .then(
-        () => false,
+        () => null,
         (err: unknown) => {
-          if (err instanceof GroupwareError && err.code === 'GW_NO_PERMISSION') return true
+          if (err instanceof GroupwareError && (err.code === 'GW_NO_PERMISSION' || err.code === 'GW_LIMIT'))
+            return err.code
           throw err
         },
       )
-    if (!refused) return multistatus([propstatResponse(r.href, grouped(changes.map(([el]) => [el, 200] as const)))])
+    if (refused === null)
+      return multistatus([propstatResponse(r.href, grouped(changes.map(([el]) => [el, 200] as const)))])
+    // RFC 4918 §9.2.1: no room to record the dead properties set is 507 for them
+    if (refused === 'GW_LIMIT')
+      return multistatus([
+        propstatResponse(
+          r.href,
+          grouped(
+            changes.map(
+              ([el, value]) => [el, value !== null && liveProperty(el.name) === undefined ? 507 : 424] as const,
+            ),
+          ),
+        ),
+      ])
     const need = needPrivileges(r.href, '{DAV:}write-properties').condition as XmlElement
     return multistatus([
       propstatResponse(
@@ -700,6 +761,8 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     // only collections in a home: no collections inside collections
     if (path.type !== 'collection') throw new DavError(path.type === 'object' && r.collection === null ? 409 : 403)
     if (calendar && path.kind !== 'calendar') throw new DavError(403, CAL('calendar-collection-location-ok'))
+    if (path.name.startsWith(MOUNT_PREFIX))
+      throw new DavError(403, calendar ? CAL('calendar-collection-location-ok') : null)
     requireParentPrivilege(r, '{DAV:}bind')
     const body = await xmlBody(req).catch((err: unknown) => {
       throw err instanceof DavError && err.status === 400 ? new DavError(415) : err
@@ -744,9 +807,8 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
   }
 
   async function get(req: DavRequest, path: DavPath, head: boolean): Promise<Response> {
-    const r = found(
-      await resolve(req, path, { data: true, parsed: path.type === 'object' && path.kind === 'addressbook' }),
-    )
+    // a calendar's jCal and CalDAV-Timezones answers are built from the parsed object
+    const r = found(await resolve(req, path, { data: true, parsed: path.type === 'object' }))
     if (isStoredCollection(r)) return exportCollection(req, r, head)
     if (!isObject(r)) throw new DavError(405, null, { allow: 'OPTIONS, PROPFIND, PROPPATCH, REPORT' })
     requirePrivilege(r, READ)
@@ -768,44 +830,58 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
   }
 
   /**
-   * GET on a calendar or address book: every object in one iCalendar stream (VTIMEZONEs once per TZID) or one vCard
-   * stream, for export and calendar subscription.
+   * GET on a calendar or address book: every object in one iCalendar stream (VTIMEZONEs once per TZID, before the
+   * first object naming them) or one vCard stream, for export and calendar subscription. Streamed page by page: a
+   * collection may hold `max_objects_per_collection` objects.
    */
   async function exportCollection(req: DavRequest, r: Resource, head: boolean): Promise<Response> {
     requirePrivilege(r, READ)
     const collection = r.collection as NonNullable<Resource['collection']>
     const store = await req.store(r.account as AccountId)
-    const zones = new Map<string, JCalComponent>()
-    const comps: JCalComponent[] = []
-    const cards: Uint8Array[] = []
-    for await (const page of store.get(collection.id, null, { data: true, parsed: true }, req.signal))
+    const headers = {
+      'content-type': collection.kind === 'addressbook' ? 'text/vcard; charset=utf-8' : 'text/calendar; charset=utf-8',
+    }
+    if (head) return new Response(null, { status: 200, headers })
+    return new Response(ReadableStream.from(exported(store, collection, req.signal)), { status: 200, headers })
+  }
+
+  async function* exported(
+    store: GroupwareView,
+    collection: NonNullable<Resource['collection']>,
+    signal: Cancellable,
+  ): AsyncGenerator<Uint8Array> {
+    const calendar = collection.kind === 'calendar'
+    if (calendar) {
+      const head = icalendarCodec.serialize([
+        'vcalendar',
+        [
+          ['version', {}, 'text', '2.0'],
+          ['prodid', {}, 'text', '-//Haraka//DAV//EN'],
+          ['x-wr-calname', {}, 'unknown', collection.displayName],
+        ],
+        [],
+      ])
+      yield head.subarray(0, head.byteLength - VCALENDAR_END)
+    }
+    const zones = new Set<string>()
+    for await (const page of store.get(collection.id, null, { data: true, parsed: true }, signal))
       for (const o of page) {
         const parsed = o.parsed as ParsedObject
         if (parsed.kind === 'addressbook') {
-          cards.push(o.data as Uint8Array)
+          yield o.data as Uint8Array
           continue
         }
-        for (const c of parsed.ical[2])
-          if (c[0] !== 'vtimezone') comps.push(c)
-          else zones.set(String(c[1].find((p) => p[0] === 'tzid')?.[3]), c)
+        const comps = parsed.ical[2].filter((c) => {
+          if (c[0] !== 'vtimezone') return true
+          const tzid = String(c[1].find((p) => p[0] === 'tzid')?.[3])
+          if (zones.has(tzid)) return false
+          zones.add(tzid)
+          return true
+        })
+        const body = icalendarCodec.serialize(['vcalendar', [], comps])
+        yield body.subarray(VCALENDAR_BEGIN, body.byteLength - VCALENDAR_END)
       }
-    const body =
-      collection.kind === 'addressbook'
-        ? Buffer.concat(cards)
-        : icalendarCodec.serialize([
-            'vcalendar',
-            [
-              ['version', {}, 'text', '2.0'],
-              ['prodid', {}, 'text', '-//Haraka//DAV//EN'],
-              ['x-wr-calname', {}, 'unknown', collection.displayName],
-            ],
-            [...zones.values(), ...comps],
-          ])
-    const headers = {
-      'content-type': collection.kind === 'addressbook' ? 'text/vcard; charset=utf-8' : 'text/calendar; charset=utf-8',
-      'content-length': String(body.byteLength),
-    }
-    return new Response(head ? null : (body as Uint8Array<ArrayBuffer>), { status: 200, headers })
+    if (calendar) yield VCALENDAR_CLOSE
   }
 
   async function put(req: DavRequest, path: DavPath): Promise<Response> {
@@ -861,6 +937,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         ? planChange(before, parsed.ical, myAddresses(as.principal), stampOf(req.now))
         : null
     if (as && plan) await mayScheduleAs(req, r, as, plan)
+    if (plan && overRecipientCap(plan)) throw new DavError(403, CAL('max-attendees-per-instance'))
     let result = await store
       .put(
         r.collection.id,
@@ -871,7 +948,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
           precondition,
           contentType,
           origin: req.origin,
-          ...(ifScheduleTag ? { ifScheduleTagMatch: ifScheduleTag as never } : {}),
+          ...(ifScheduleTag ? { ifScheduleTagMatch: ifScheduleTag as ScheduleTag } : {}),
           // RFC 6638 §3.2.10: the organizer's changes move the Schedule-Tag; an attendee's own changes keep it
           ...(plan?.role === 'organizer' && r.object && { scheduleTag: newScheduleTag() }),
         },
