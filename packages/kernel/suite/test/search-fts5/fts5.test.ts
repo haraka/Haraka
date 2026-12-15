@@ -79,6 +79,21 @@ describe('fts5 files', () => {
     await reopened.close()
   })
 
+  it('closes the least recently used account file past maxOpen, and reopens it on its next use', async () => {
+    const d = dir()
+    const B = 'bob' as AccountId
+    const index = createFts5SearchIndex({ dir: d, maxOpen: 1 })
+    await index.apply(A, batch(0n, 1n, 'first account'))
+    assert.ok(fs.existsSync(`${accountFile(d, A)}-wal`))
+    await index.apply(B, batch(0n, 1n, 'second account'))
+    // SQLite removes the WAL when the last connection closes
+    assert.equal(fs.existsSync(`${accountFile(d, A)}-wal`), false)
+    assert.ok((await index.size(A)) > 0)
+    assert.equal((await found(index, 'first')).length, 1)
+    assert.equal(fs.existsSync(`${accountFile(d, B)}-wal`), false)
+    await index.close()
+  })
+
   it('stops on an aborted signal', async () => {
     const index = createFts5SearchIndex({ dir: dir() })
     await index.apply(A, batch(0n, 1n, 'abort me'))
