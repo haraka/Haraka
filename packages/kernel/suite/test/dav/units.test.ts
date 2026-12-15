@@ -3,7 +3,15 @@ import { describe, it } from 'node:test'
 import type { DirectoryBackend, Principal } from '#auth'
 import { type AccountId, createLogger, type PrincipalId } from 'haraka/core'
 import { GroupwareError, type GroupwareErrorCode, type GroupwareService } from '#groupware'
-import { DavError, davPrincipal, directoryDavAuthenticator, fromGroupwareError, parseDepth, readBody } from '#dav'
+import {
+  DavError,
+  davPrincipal,
+  directoryDavAuthenticator,
+  fromGroupwareError,
+  parseDepth,
+  readBody,
+  viewBusy,
+} from '#dav'
 import type { SharingService } from '#store'
 import { davFixture } from './support.ts'
 
@@ -130,5 +138,20 @@ describe('authentication', () => {
     assert.equal((await auth(basic('alice:pw'), plain, undefined)).ok, false)
     insecure = true
     assert.equal((await auth(basic('alice:pw'), plain, undefined)).ok, true)
+  })
+})
+
+describe('viewBusy', () => {
+  it('groups periods by FBTYPE in linear time (30,000 periods)', () => {
+    const periods = Array.from({ length: 30_000 }, (_, i) => ({
+      start: i * 1000,
+      end: i * 1000 + 500,
+      freeBusy: i % 2 ? 'BUSY' : 'BUSY-TENTATIVE',
+    }))
+    const started = performance.now()
+    const busy = viewBusy(periods)
+    assert.ok(performance.now() - started < 500, 'quadratic accumulation')
+    assert.equal(busy.get('BUSY')?.length, 15_000)
+    assert.deepEqual(busy.get('BUSY-TENTATIVE')?.[1], [2000, 2500])
   })
 })
