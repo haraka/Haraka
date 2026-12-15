@@ -72,6 +72,11 @@ export class DnsMonitor {
    * the negative answers cached before the publish have expired.
    */
   async record(report: DoctorReport, recheckInMs?: number): Promise<void> {
+    this.#keep(report, recheckInMs)
+    await this.#persist()
+  }
+
+  #keep(report: DoctorReport, recheckInMs?: number): void {
     const before = this.#reports.get(report.domain)
     this.#reports.set(report.domain, report)
     const pendingMs = report.negativeTtl === undefined ? Infinity : report.negativeTtl * 1000
@@ -92,6 +97,9 @@ export class DnsMonitor {
       )
     else if (report.ok && before?.ok === false)
       this.#o.log?.info(`dns: ${report.domain}: every required DNS check passes`)
+  }
+
+  async #persist(): Promise<void> {
     this.#count()
     await this.#o.persist?.save(this.reports())
   }
@@ -99,10 +107,11 @@ export class DnsMonitor {
   /** Checks the domains that are due, one at a time; answers the time until the next is due. */
   async tick(signal: Cancellable): Promise<number> {
     const domains = new Set(await this.#o.domains(signal))
-    let dropped = false
+    // one save per round: each save writes every domain's report
+    let changed = false
     for (const d of [...this.#reports.keys(), ...this.#due.keys()])
       if (!domains.has(d)) {
-        dropped = this.#reports.delete(d) || dropped
+        changed = this.#reports.delete(d) || changed
         this.#due.delete(d)
       }
     // first checks land in the second half of the jitter window: the persisted reports cover a restart meanwhile
@@ -112,16 +121,14 @@ export class DnsMonitor {
     for (const [domain, due] of this.#due) {
       if (due > this.#o.now()) continue
       try {
-        await this.record(await this.#o.check(domain, signal))
+        this.#keep(await this.#o.check(domain, signal))
+        changed = true
       } catch (err) {
         this.#o.log?.warn(`dns: ${domain}: the DNS check failed: ${(err as Error).message}`)
         this.#due.set(domain, this.#next())
       }
     }
-    if (dropped) {
-      this.#count()
-      await this.#o.persist?.save(this.reports())
-    }
+    if (changed) await this.#persist()
     const next = Math.min(...this.#due.values())
     return Number.isFinite(next) ? Math.max(next - this.#o.now(), 1000) : this.#o.intervalMs
   }
