@@ -153,19 +153,23 @@ export function SmimeBanner({ email, result }: { email: Email; result: Opened | 
         </button>
       ) : null}
       {result.error ? <span class="smime-error">{result.error}</span> : null}
-      {details && sig ? <SignatureDetails sig={sig} /> : null}
+      {details && sig ? (
+        <SignatureDetails sig={sig} from={(email.from ?? []).map((a) => a.email.toLowerCase())} />
+      ) : null}
     </div>
   )
 }
 
-function SignatureDetails({ sig }: { sig: Signature }): JSX.Element {
+function SignatureDetails({ sig, from }: { sig: Signature; from: readonly string[] }): JSX.Element {
   const { smime, model } = useApp()
   const s = sig.signer
+  // the sender's own certificate, for this sender only: trusting it as an anchor would let it vouch for anyone
+  const address = s?.emails.find((e) => from.includes(e))
   const trust = async (): Promise<void> => {
     const cert = sig.certificates[0]
-    if (smime === null || cert === undefined) return
-    await smime.trust(cert)
-    model.notify(`You now trust ${s?.name ?? 'this certificate'}`)
+    if (smime === null || cert === undefined || address === undefined) return
+    await smime.pin(cert, address)
+    model.notify(`You now trust ${s?.name ?? 'this certificate'} for mail from ${address}`)
   }
   return (
     <dl class="details smime-details">
@@ -195,10 +199,10 @@ function SignatureDetails({ sig }: { sig: Signature }): JSX.Element {
           <dd>{fullDate(new Date(sig.signedAt).toISOString())}</dd>
         </>
       ) : null}
-      {sig.status === 'untrusted' ? (
+      {sig.status === 'untrusted' && address !== undefined ? (
         <dd>
           <button type="button" onClick={() => void trust().catch((err) => model.notify(errorText(err), true))}>
-            Trust this certificate
+            Trust this certificate for {address}
           </button>
         </dd>
       ) : null}
@@ -452,6 +456,7 @@ function CertRow({ cert, onRemove }: { cert: CertView; onRemove: () => void }): 
       <span>
         <strong>{cert.emails.join(', ') || cert.name}</strong>
         {cert.kind === 'trusted' ? <span class="chip">Trusted</span> : null}
+        {cert.kind === 'pinned' ? <span class="chip">Trusted for {cert.address}</span> : null}
         <span class="muted">
           {' '}
           {cert.name} · issued by {cert.issuer} · {expired ? 'expired' : 'until'}{' '}
