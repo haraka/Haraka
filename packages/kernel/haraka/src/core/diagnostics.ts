@@ -48,6 +48,8 @@ export interface DiagnosticChannels {
   }
   /** A listener cap or a ban refused a connection before the greeting: the cap's name, or `banned`. */
   'haraka:listener:refused': { readonly protocol: Protocol; readonly reason: string }
+  /** A connection's reader stopped while its spool's backlog waits for the disk. */
+  'haraka:spool:pause': { readonly session: string }
   /** A check's findings once known, or `skip` with why it did not run (its `when`, a missing need). */
   'haraka:check': {
     readonly plugin: PluginName

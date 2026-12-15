@@ -1,8 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto'
-import diagnostics_channel from 'node:diagnostics_channel'
 import type { FileHandle } from 'node:fs/promises'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { diagnosticChannel } from './diagnostics-publish.ts'
 
 /** Plaintext bytes every open spool of this process holds on disk; the `haraka_spool_bytes` gauge reads it. */
 let openBytes = 0
@@ -17,7 +17,7 @@ const BATCH = 16
 /** Plaintext bytes waiting for the disk past which a reader of the network stops reading; it reads again below half. */
 export const SPOOL_WINDOW = 1 << 20
 
-const pauseChannel = diagnostics_channel.channel('haraka:spool:pause')
+const pauseChannel = diagnosticChannel('haraka:spool:pause')
 
 /** Creates the file and unlinks it at once: from then on only this descriptor reaches the bytes. */
 async function openAnonymous(dir: string): Promise<FileHandle> {

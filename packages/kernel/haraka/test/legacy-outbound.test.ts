@@ -385,11 +385,18 @@ describe('outbound.send_email queues the message in the form an SMTP client woul
   })
 
   it('an LF-only body is split in linear time', async () => {
-    const body = 'x'.repeat(48).concat('\n').repeat(160_000)
-    const started = performance.now()
-    const queuedBody = await queued(`Subject: x\n\n${body}`)
-    assert.ok(performance.now() - started < 2000, 'an 8 MB LF-only body took over 2 s')
-    assert.equal(queuedBody.length, 'Subject: x\r\n\r\n'.length + 50 * 160_000)
+    // quadratic before: every line searched the rest of the buffer for a CR (22 s for 8 MB, minutes for 32 MB, past the
+    // test timeout)
+    const lines = 640_000
+    const queuedBody = await queued(`Subject: x\n\n${'x'.repeat(48).concat('\n').repeat(lines)}`)
+    assert.equal(queuedBody.length, 'Subject: x\r\n\r\n'.length + 50 * lines)
+  })
+
+  it('reads a message_stream through get_data; a read that fails fails the send', async () => {
+    const unreadable = { get_data: () => Promise.reject(new Error('spool gone')) }
+    await assert.rejects(queued(unreadable), /spool gone/)
+    const callbackOnly = { get_data: (_o: object, cb: (b: Buffer) => void) => cb(Buffer.from('Subject: x\n\nb\n')) }
+    assert.equal((await queued(callbackOnly)).toString(), 'Subject: x\r\n\r\nb\r\n')
   })
 
   it('dot_stuffed contents are unstuffed once; a dot after a bare CR was never stuffed', async () => {

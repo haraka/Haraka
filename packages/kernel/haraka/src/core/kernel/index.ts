@@ -1,6 +1,5 @@
-import diagnostics_channel from 'node:diagnostics_channel'
-
 import { type RecordedDecision, type Tempfail, tempfail } from '../decision.ts'
+import { diagnosticChannel } from '../diagnostics-publish.ts'
 import { type AbortCode, AbortError, type PluginFailure } from '../errors.ts'
 import type {
   DecideHookName,
@@ -42,7 +41,7 @@ import {
   planChain,
   toChainPlan,
 } from './plan.ts'
-import { resolveScope, SERVER_SCOPE, scopeKey } from './scope.ts'
+import { bindingApplies, resolveScope, SERVER_SCOPE } from './scope.ts'
 
 export type { ContextSpec, ContextView } from './context.ts'
 export { HookContext, serverContext, sessionContext, transactionContext } from './context.ts'
@@ -94,7 +93,7 @@ export const defaultCrashReply = (_hook: string, closes: boolean): Tempfail =>
     ? tempfail(421, '4.3.0', 'Temporary failure, closing connection', { disconnect: true })
     : tempfail(451, '4.3.0', 'Temporary failure, try again later')
 
-const errorChannel = diagnostics_channel.channel('haraka:plugin:error')
+const errorChannel = diagnosticChannel('haraka:plugin:error')
 
 function findingsStore(): FindingsStore {
   const map = new Map<PluginName, Findings>()
@@ -175,7 +174,11 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
   #plan(hook: string, scope: ResolvedScope): Plan {
     let entry = this.#byScope.get(scope)
     if (entry === undefined) {
-      const key = scopeKey(scope)
+      // keyed by the bindings that apply, not the scope: one entry per account or domain would grow without bound
+      const key = this.#plugins
+        .filter((p) => bindingApplies(p.binding, scope))
+        .map((p) => p.binding.position)
+        .join(',')
       entry = this.#byKey.get(key)
       if (entry === undefined) {
         entry = { scope, plans: new Map() }
