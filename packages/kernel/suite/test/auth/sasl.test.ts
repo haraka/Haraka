@@ -632,57 +632,63 @@ describe('CRAM-MD5 (RFC 2195)', () => {
 })
 
 describe('EXTERNAL (RFC 4422 Appendix A) over a verified client certificate', () => {
-  const certCtx = (subject: string | null, verified = true) =>
-    ctx({ tls: { ...tlsInfo(), verified, peer: subject === null ? null : { subject, fingerprint256: 'AA' } } })
+  const certCtx = (subject: string | null, verified = true, emailAddress?: string) =>
+    ctx({
+      tls: {
+        ...tlsInfo(),
+        verified,
+        peer: subject === null ? null : { subject, fingerprint256: 'AA', ...(emailAddress && { emailAddress }) },
+      },
+    })
 
   test('the certificate names the login; authzid rules apply', async () => {
     const { auth } = authenticator(f.dir)
     const m = externalMechanism(auth)
-    const [ok] = await drive(m.start(certCtx('C=NL\nCN=Alice\nemailAddress=alice@example.com')), '')
+    const [ok] = await drive(m.start(certCtx('Alice', true, 'alice@example.com')), '')
     assert.equal(ok?.type === 'success' && ok.identity.credential, 'certificate')
-    const steps = await drive(m.start(certCtx('CN=alice')), null, ['alice@example.com'])
+    const steps = await drive(m.start(certCtx('alice')), null, ['alice@example.com'])
     assert.equal(steps[0]?.type, 'challenge')
     assert.equal(
       last(steps).type === 'success' && (last(steps) as { identity: { authzid: string } }).identity.authzid,
       'alice@example.com',
     )
-    assert.deepEqual(last(await drive(m.start(certCtx('CN=alice')), 'bob')), {
+    assert.deepEqual(last(await drive(m.start(certCtx('alice')), 'bob')), {
       type: 'failure',
       reason: 'bad-credentials',
     })
-    assert.deepEqual(last(await drive(m.start(certCtx('CN=nobody')), '')), { type: 'failure', reason: 'unknown-user' })
-    assert.deepEqual(last(await drive(m.start(certCtx('CN=alice', false)), '')), {
+    assert.deepEqual(last(await drive(m.start(certCtx('nobody')), '')), { type: 'failure', reason: 'unknown-user' })
+    assert.deepEqual(last(await drive(m.start(certCtx('alice', false)), '')), {
       type: 'failure',
       reason: 'bad-credentials',
     })
-    assert.deepEqual(last(await drive(m.start(certCtx('O=none')), '')), { type: 'failure', reason: 'bad-credentials' })
-    assert.deepEqual(await m.start(certCtx('CN=alice')).step(new Uint8Array([0xff])), {
+    assert.deepEqual(last(await drive(m.start(certCtx('')), '')), { type: 'failure', reason: 'bad-credentials' })
+    assert.deepEqual(await m.start(certCtx('alice')).step(new Uint8Array([0xff])), {
       type: 'failure',
       reason: 'malformed',
     })
     const { auth: blockedAuth, blocked } = authenticator(f.dir)
     blocked.add('alice')
-    assert.deepEqual(last(await drive(externalMechanism(blockedAuth).start(certCtx('CN=alice')), '')), {
+    assert.deepEqual(last(await drive(externalMechanism(blockedAuth).start(certCtx('alice')), '')), {
       type: 'failure',
       reason: 'too-many-attempts',
     })
     const broken = view(f.dir, { lookup: async () => Promise.reject(new Error('down')) })
-    const temp = last(await drive(externalMechanism(authenticator(broken).auth).start(certCtx('CN=alice')), ''))
+    const temp = last(await drive(externalMechanism(authenticator(broken).auth).start(certCtx('alice')), ''))
     assert.equal((temp as { reason: string }).reason, 'temporary')
   })
 
   test('offered only with a verified peer certificate', () => {
     const { auth } = authenticator(f.dir)
     const s = createSaslService({ authenticator: auth, mechanisms: [externalMechanism(auth)] })
-    assert.deepEqual(s.mechanisms(certCtx('CN=alice')), ['EXTERNAL'])
-    assert.deepEqual(s.mechanisms(certCtx('CN=alice', false)), [])
+    assert.deepEqual(s.mechanisms(certCtx('alice')), ['EXTERNAL'])
+    assert.deepEqual(s.mechanisms(certCtx('alice', false)), [])
     assert.deepEqual(s.mechanisms(certCtx(null)), [])
   })
 
   test('certificateLogin', () => {
-    assert.equal(certificateLogin('CN=a\nemailAddress=a@b.example'), 'a@b.example')
-    assert.equal(certificateLogin('C=NL, CN=bob'), 'bob')
-    assert.equal(certificateLogin('O=x'), null)
+    assert.equal(certificateLogin({ subject: 'a', emailAddress: 'a@b.example', fingerprint256: 'AA' }), 'a@b.example')
+    assert.equal(certificateLogin({ subject: 'bob', fingerprint256: 'AA' }), 'bob')
+    assert.equal(certificateLogin({ subject: '', fingerprint256: 'AA' }), null)
   })
 })
 
@@ -691,7 +697,7 @@ describe('control characters (RFC 4013 §2.3)', () => {
 
   test('every mechanism fails a login, password or authzid with one as malformed, counted for the IP only', async () => {
     const { auth, failures } = authenticator(f.dir, { tokens: [verifier] })
-    const certCtx = ctx({ tls: { ...tlsInfo(), verified: true, peer: { subject: 'CN=alice', fingerprint256: 'AA' } } })
+    const certCtx = ctx({ tls: { ...tlsInfo(), verified: true, peer: { subject: 'alice', fingerprint256: 'AA' } } })
     const exchanges: [ReturnType<typeof plainMechanism>, ReturnType<typeof ctx>, string | null, string[]][] = [
       [plainMechanism(auth), ctx(), '\0alice\0pencil\r\nx', []],
       [plainMechanism(auth), ctx(), '\0alice\r\n\0pencil', []],

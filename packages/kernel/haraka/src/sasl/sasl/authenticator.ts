@@ -10,6 +10,7 @@ import {
   type PrincipalId,
   type Protocol,
   type SessionId,
+  type TlsInfo,
 } from '#core'
 import type {
   AuthFailureSink,
@@ -118,14 +119,9 @@ const domainOf = (p: Principal): DomainName | null => {
   return at > 0 ? ((email as string).slice(at + 1).toLowerCase() as DomainName) : null
 }
 
-/** `emailAddress`, else `CN`, from a subject as Node prints it (`C=NL\nCN=alice\nemailAddress=a@b`). */
-export function certificateLogin(subject: string): string | null {
-  const fields = new Map<string, string>()
-  for (const part of subject.split(/\n|,(?=\s*[A-Za-z]+=)/)) {
-    const eq = part.indexOf('=')
-    if (eq > 0) fields.set(part.slice(0, eq).trim(), part.slice(eq + 1).trim())
-  }
-  return fields.get('emailAddress') || fields.get('CN') || null
+/** The login a verified client certificate names: its subject `emailAddress`, else its `CN`. */
+export function certificateLogin(peer: NonNullable<TlsInfo['peer']>): string | null {
+  return peer.emailAddress || peer.subject || null
 }
 
 export function identityOf(
@@ -401,7 +397,7 @@ export class Authenticator {
    */
   async certificate(ctx: SaslContext, authzid: string | null, signal?: Cancellable): Promise<AuthResult> {
     const peer = ctx.tls?.verified ? ctx.tls.peer : null
-    const login = peer ? certificateLogin(peer.subject) : null
+    const login = peer ? certificateLogin(peer) : null
     const label = login ?? ''
     const malformed = this.refuseControls(ctx, 'EXTERNAL', authzid)
     if (malformed) return malformed

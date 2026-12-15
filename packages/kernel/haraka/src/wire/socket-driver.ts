@@ -154,9 +154,13 @@ export function offersPqKeyExchange(openssl = process.versions.openssl): boolean
   return major > 3 || (major === 3 && minor >= 5)
 }
 
+/** A subject attribute with one value: a repeated one (Node gives an array) names nobody. */
+const single = (value: unknown): string => (typeof value === 'string' ? value : '')
+
 export function tlsInfo(socket: tls.TLSSocket): TlsInfo {
   const cert = socket.getPeerCertificate(true)
   const authErr = socket.authorizationError as Error | string | null | undefined
+  const email = single((cert?.subject as Record<string, unknown> | undefined)?.emailAddress)
   return {
     version: socket.getProtocol() as string,
     cipher: socket.getCipher().standardName,
@@ -166,7 +170,11 @@ export function tlsInfo(socket: tls.TLSSocket): TlsInfo {
     verified: socket.authorized,
     verifyError: authErr ? String(authErr) : null,
     peer: cert?.fingerprint256
-      ? { subject: String(cert.subject?.CN ?? ''), fingerprint256: cert.fingerprint256 }
+      ? {
+          subject: single(cert.subject?.CN),
+          fingerprint256: cert.fingerprint256,
+          ...(email && { emailAddress: email }),
+        }
       : null,
     peerChain: peerChain(cert),
     // RFC 9266 tls-exporter: 32 bytes and this label; TLS 1.3 treats an empty context as none
