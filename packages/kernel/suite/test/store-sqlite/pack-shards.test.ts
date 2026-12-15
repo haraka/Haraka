@@ -8,9 +8,11 @@ import type { AccountId, BlobId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { type BlobStore, createInProcessNotifier, createStoreService, StoreError } from '#store'
 import { waitFor } from '@haraka/testing'
+import { createPackBlobStore } from '#blob-pack'
 import {
   createSqliteDriver,
   createStoreClient,
+  FrameReader,
   parseStoreProcessArgs,
   serveDriver,
   shardOf,
@@ -336,6 +338,64 @@ describe('per-store-process blob-pack shards', () => {
     } finally {
       diagnostics_channel.unsubscribe('haraka:store:rpc', note)
       await procs.close()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('sends sweep victims a page at a time, so no frame grows with the shard', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'h4-pack-sweep-'))
+    const driver = createSqliteDriver({ dir: path.join(root, 'accounts') })
+    const pack = await createPackBlobStore({ dir: path.join(root, 'pack'), pageSize: 50, fsync: false })
+    const sock = path.join(root, 'store.sock')
+    const relaySock = path.join(root, 'relay.sock')
+    const server = await serveDriver(driver, sock, { blobs: pack })
+    let largest = 0
+    const net = await import('node:net')
+    const relay = net.createServer((inbound) => {
+      const outbound = net.connect(sock)
+      const frames = new FrameReader()
+      inbound.on('data', (chunk: Buffer) => {
+        frames.push(chunk, (header) => {
+          largest = Math.max(largest, Buffer.byteLength(header))
+        })
+        outbound.write(chunk)
+      })
+      outbound.pipe(inbound)
+      inbound.on('close', () => outbound.destroy())
+    })
+    await new Promise<void>((r) => relay.listen(relaySock, r))
+    const client = createStoreClient({ sockets: [relaySock], capabilities: SQLITE_CAPABILITIES, blobs: true })
+    try {
+      const blobs = client.blobs as BlobStore
+      const ids: BlobId[] = []
+      for (let i = 0; i < 600; i++) {
+        const w = blobs.writer()
+        await w.write(Buffer.from(`blob ${i}`))
+        ids.push((await w.commit()).id)
+      }
+      const kept = new Set(ids.slice(0, 10))
+      assert.deepEqual(await blobs.sweep((id) => kept.has(id), { graceMs: -1000 }), {
+        removed: 590,
+        bytes: ids.slice(10).reduce((n, _, i) => n + `blob ${i + 10}`.length, 0),
+      })
+      assert.equal(await pack.has(ids[0] as BlobId), true)
+      assert.equal(await pack.has(ids[599] as BlobId), false)
+      // 590 ids of 64 hex digits in one frame would be about 40 KB
+      assert.ok(largest < 8 * 1024, `largest request frame ${largest} bytes`)
+      assert.deepEqual(await blobs.sweep(() => true, { graceMs: -1000 }), { removed: 0, bytes: 0 })
+      const stop = new AbortController()
+      stop.abort(new Error('stopped'))
+      await assert.rejects(
+        blobs.sweep(() => false, { graceMs: -1000 }, stop.signal),
+        /stopped/,
+      )
+      assert.equal(await pack.has(ids[9] as BlobId), true)
+    } finally {
+      await client.close()
+      await new Promise((r) => relay.close(r))
+      await new Promise((r) => server.close(r))
+      await pack.close()
+      await driver.close()
       fs.rmSync(root, { recursive: true, force: true })
     }
   })

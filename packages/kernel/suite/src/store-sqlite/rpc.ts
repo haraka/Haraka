@@ -217,11 +217,6 @@ export interface ServeDriverOptions {
   readonly maxMessageSize?: number
 }
 
-/**
- * Serves a MailStoreDriver (and optional shard BlobStore) on a unix socket: one connection per protocol process,
- * requests multiplexed by id. Paged reads and blob streams are pulled chunk by chunk (`$next`), so a slow reader
- * never makes the store process buffer a mailbox or large attachment.
- */
 interface WireRawMeta {
   readonly flags: readonly Flag[]
   readonly internalDate: number
@@ -231,6 +226,11 @@ interface WireRawMeta {
   readonly delivered?: boolean
 }
 
+/**
+ * Serves a MailStoreDriver (and optional shard BlobStore) on a unix socket: one connection per protocol process,
+ * requests multiplexed by id. Paged reads and blob streams are pulled chunk by chunk (`$next`), so a slow reader
+ * never makes the store process buffer a mailbox or large attachment.
+ */
 export function serveDriver(
   driver: MailStoreDriver & { readonly groupware?: GroupwareDriver },
   socketPath: string,
@@ -260,6 +260,8 @@ export function serveDriver(
     const streams = new Map<number, AsyncIterator<unknown>>()
     const binStreams = new Map<number, AsyncIterator<Uint8Array>>()
     const writers = new Map<number, BlobWriter>()
+    /** Victims of a sweep in progress, by its id: they arrive a page per `blob.drop`. */
+    const drops = new Map<number, Set<BlobId>>()
     const write = frameWriter(socket)
     const send = (r: Reply, bin?: Uint8Array | null) => write(encodeFrame(encode(r), bin))
     const pull = async (id: number) => {
@@ -323,6 +325,7 @@ export function serveDriver(
           const wid = req.p[0] as number
           const w = writers.get(wid)
           writers.delete(wid)
+          drops.delete(wid)
           await w?.abort()
           return send({ id: req.id, ok: null })
         }
@@ -342,11 +345,21 @@ export function serveDriver(
         case 'list':
           streams.set(req.id, b.list()[Symbol.asyncIterator]())
           return pull(req.id)
-        default: {
-          const [victims, graceMs] = req.p as [readonly BlobId[], number]
-          const drop = new Set(victims)
+        case 'drop': {
+          const [sweep, victims] = req.p as [number, readonly BlobId[]]
+          const drop = drops.get(sweep) ?? new Set<BlobId>()
+          for (const id of victims) drop.add(id)
+          drops.set(sweep, drop)
+          return send({ id: req.id, ok: null })
+        }
+        case 'sweep': {
+          const [sweep, graceMs] = req.p as [number, number]
+          const drop = drops.get(sweep) ?? new Set<BlobId>()
+          drops.delete(sweep)
           return send({ id: req.id, ok: await b.sweep((id) => !drop.has(id), { graceMs }) })
         }
+        default:
+          throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
       }
     }
     const handle = async (req: Request, bin: Buffer | null) => {
@@ -475,6 +488,7 @@ export function serveDriver(
       binStreams.clear()
       for (const w of writers.values()) void w.abort().catch(() => undefined)
       writers.clear()
+      drops.clear()
     })
   })
   fs.rmSync(socketPath, { force: true })
@@ -910,10 +924,17 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
     },
     list: (signal) => stream(conn, null, 'blob.list', [], signal) as AsyncIterable<readonly BlobId[]>,
     async sweep(referenced, { graceMs }, signal) {
-      const victims: BlobId[] = []
-      for await (const page of stream(conn, null, 'blob.list', [], signal) as AsyncIterable<readonly BlobId[]>)
-        for (const id of page) if (!referenced(id)) victims.push(id)
-      return call(conn, null, 'blob.sweep', [victims, graceMs], signal)
+      const sweep = conn.newId()
+      try {
+        for await (const page of stream(conn, null, 'blob.list', [], signal) as AsyncIterable<readonly BlobId[]>) {
+          const victims = page.filter((id) => !referenced(id))
+          if (victims.length) await call(conn, null, 'blob.drop', [sweep, victims], signal)
+        }
+      } catch (err) {
+        await call(conn, null, 'blob.abort', [sweep]).catch(() => undefined)
+        throw err
+      }
+      return call(conn, null, 'blob.sweep', [sweep, graceMs], signal)
     },
     close: async () => {},
   })
