@@ -1,6 +1,6 @@
 import type { TimeZoneSource } from '../codec.ts'
 import { invalid } from '../codec/lines.ts'
-import { ianaZoneFor } from '../codec/timezones.ts'
+import { ianaZoneFor, wallToUtc } from '../codec/timezones.ts'
 import type { JCal, JCalComponent, JCalProperty, JCalValue } from '../content-line.ts'
 import type { TimeZoneId } from '../jscalendar.ts'
 import { DAY_MS, parseLocal } from './calendar.ts'
@@ -16,18 +16,8 @@ export interface Zone {
   readonly fixed: boolean
 }
 
-const HOURS_26 = 26 * 3600_000
-
-/**
- * `toUtc` from an offset function: the offsets either side of the wall time are the only candidates. An overlap fits
- * both and takes the earlier instant; a gap fits neither and uses the offset before it.
- */
-function toUtcBy(offset: (utc: number) => number, wall: number): number {
-  const before = offset(wall - HOURS_26)
-  const after = offset(wall + HOURS_26)
-  const fits = [before, after].map((o) => wall - o).filter((t) => offset(t) === wall - t)
-  return fits.length > 0 ? Math.min(...fits) : wall - before
-}
+/** A VTIMEZONE offset may reach ±24 hours (RFC 5545 §3.3.14), past the IANA range. */
+const VTIMEZONE_REACH = 26 * 3600_000
 
 export const UTC: Zone = { toUtc: (l) => l, toLocal: (u) => u, fixed: true }
 
@@ -57,7 +47,11 @@ export function sourceZone(source: TimeZoneSource, name: TimeZoneId): Zone | nul
     const o = atHour(h)
     return o === atHour(h + 1) ? o : (source.offset(name, utc) as number)
   }
-  return { toUtc: (local) => toUtcBy(offset, local), toLocal: (utc) => utc + offset(utc), fixed: false }
+  return {
+    toUtc: (local) => wallToUtc(offset, local, VTIMEZONE_REACH),
+    toLocal: (utc) => utc + offset(utc),
+    fixed: false,
+  }
 }
 
 const prop = (c: JCalComponent, name: string): JCalProperty | undefined => c[1].find((p) => p[0] === name)
@@ -145,7 +139,11 @@ export function vtimezoneZone(vtz: JCalComponent): Zone | null {
     }
     return lo === 0 ? (onsets[0] as Onset).from : (onsets[lo - 1] as Onset).to
   }
-  return { toUtc: (local) => toUtcBy(offset, local), toLocal: (utc) => utc + offset(utc), fixed: false }
+  return {
+    toUtc: (local) => wallToUtc(offset, local, VTIMEZONE_REACH),
+    toLocal: (utc) => utc + offset(utc),
+    fixed: false,
+  }
 }
 
 /**

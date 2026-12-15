@@ -837,6 +837,9 @@ describe('time helpers', () => {
 
   it('resolves wall-clock times in IANA zones (RFC 5545 §3.3.5)', () => {
     assert.ok(Number.isNaN(localMs('soon')))
+    assert.equal(localMs('0050-06-01T12:00:00'), Date.parse('0050-06-01T12:00:00Z'))
+    // Berlin local mean time, +0:53:28, also in the years Date.UTC reads as 1900–1999
+    assert.equal(intlTimeZones.offset('Europe/Berlin', Date.parse('0050-06-01T12:00:00Z')), 3208_000)
     assert.equal(intlTimeZones.toUtc('Nowhere/Zone', '2024-01-01T00:00:00'), null)
     assert.equal(intlTimeZones.toUtc('Europe/Berlin', 'soon'), null)
     assert.equal(intlTimeZones.offset('+01:00', 0), null)
