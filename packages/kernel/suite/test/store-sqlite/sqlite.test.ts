@@ -433,6 +433,43 @@ describe('RPC', () => {
     }
   })
 
+  it('refuses an unknown gw.* or blob.* method instead of deleting or sweeping', async () => {
+    const dir = tmp()
+    const socket = path.join(dir, 's.sock')
+    const driver = createSqliteDriver({ dir })
+    const blobs = createMemoryBlobStore()
+    const server = await serveDriver(driver, socket, { blobs })
+    const net = await import('node:net')
+    const { FrameReader } = await import('../../src/store-sqlite/rpc.ts')
+    const ask = (json: string) =>
+      new Promise<string>((resolve, reject) => {
+        const c = net.connect(socket)
+        const frames = new FrameReader()
+        c.on('data', (chunk: Buffer) =>
+          frames.push(chunk, (h) => {
+            c.destroy()
+            resolve(h)
+          }),
+        )
+        c.once('error', reject)
+        const head = Buffer.alloc(8)
+        head.writeUInt32BE(Buffer.byteLength(json), 0)
+        c.write(Buffer.concat([head, Buffer.from(json)]))
+      })
+    try {
+      await driver.createAccount(ALICE, INIT)
+      const gw = await driver.groupware.open(ALICE, DEFAULT_GROUPWARE_DEFAULTS)
+      const before = await gw.collections('calendar')
+      assert.match(await ask(`{"id":1,"a":null,"m":"gw.deleteAcount","p":["${ALICE}"]}`), /unknown RPC method/)
+      assert.deepEqual(await gw.collections('calendar'), before)
+      assert.match(await ask('{"id":2,"a":null,"m":"blob.sweeep","p":[[],0]}'), /unknown RPC method/)
+    } finally {
+      await new Promise((r) => server.close(r))
+      await driver.close()
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
   it('fails only the request or reply that cannot be decoded, not the connection', async () => {
     const dir = tmp()
     const socket = path.join(dir, 's.sock')

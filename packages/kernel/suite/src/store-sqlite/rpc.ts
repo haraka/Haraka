@@ -386,6 +386,7 @@ export function serveDriver(
             await groupware(acct, req.p[1] as Parameters<GroupwareDriver['open']>[1])
             return send({ id: req.id, ok: null })
           }
+          if (req.m !== 'gw.deleteAccount') throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
           gwAccounts.delete(acct)
           await g.deleteAccount(acct)
           return send({ id: req.id, ok: null })
