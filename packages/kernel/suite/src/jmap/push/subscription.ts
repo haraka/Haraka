@@ -21,6 +21,9 @@ export const PUSH_PROPERTIES = ['id', 'deviceClientId', 'verificationCode', 'exp
 const TYPE = 'PushSubscription'
 /** Default per-account cap on live PushSubscriptions to prevent outbound HTTP push amplification. */
 export const DEFAULT_MAX_PUSH_SUBSCRIPTIONS = 20
+/** Subscriptions an account may create per hour: each create sends a verification to a URL the client chose. */
+export const MAX_SUBSCRIPTIONS_PER_HOUR = 3 * DEFAULT_MAX_PUSH_SUBSCRIPTIONS
+const HOUR_MS = 3_600_000
 /** setTimeout's longest delay; a later expiry re-arms on the way. */
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -64,6 +67,8 @@ export class WebPush {
   readonly #opts: WebPushOptions
   readonly #active = new Map<AccountId, () => void>()
   readonly #expiry = new Map<AccountId, NodeJS.Timeout>()
+  /** Creation times within the last hour, per account. */
+  readonly #created = new Map<AccountId, number[]>()
 
   constructor(opts: WebPushOptions) {
     this.#opts = opts
@@ -132,6 +137,18 @@ export class WebPush {
     }
   }
 
+  /** The account's creation times within the last hour; accounts with none are forgotten. */
+  #recentCreates(account: AccountId, now: number): number[] {
+    for (const [id, times] of this.#created) {
+      const kept = times.filter((t) => t > now - HOUR_MS)
+      if (kept.length) this.#created.set(id, kept)
+      else this.#created.delete(id)
+    }
+    const times = this.#created.get(account) ?? []
+    this.#created.set(account, times)
+    return times
+  }
+
   close(): void {
     for (const stop of this.#active.values()) stop()
     this.#active.clear()
@@ -194,10 +211,13 @@ export class WebPush {
           const destroyed = new Set(destroy.map((rawId) => ctx.resolveId(rawId)))
           let activeCount = 0
           for (const [id, s] of live) if (!destroyed.has(id) && Date.parse(s.expires as string) > nowMs) activeCount++
+          const recent = this.#recentCreates(account.id, nowMs)
           for (const [cid, obj] of Object.entries(create))
             await result.each('create', cid, ctx, async () => {
               if (activeCount >= maxSubs)
                 throw new SetError('overQuota', `at most ${maxSubs} push subscriptions per account`)
+              if (recent.length >= MAX_SUBSCRIPTIONS_PER_HOUR)
+                throw new SetError('rateLimit', `at most ${MAX_SUBSCRIPTIONS_PER_HOUR} new push subscriptions per hour`)
               const unknown = Object.keys(obj).filter(
                 (k) => !['deviceClientId', 'url', 'keys', 'expires', 'types'].includes(k),
               )
@@ -227,6 +247,7 @@ export class WebPush {
                 expectedCode: code,
               })
               activeCount++
+              recent.push(nowMs)
               ctx.createdIds.set(cid, id)
               verify.push({ id, target: { url: url.href, ...(keys ? { keys } : {}) }, code })
               result.created[cid] = { id, expires: iso(expires) }
