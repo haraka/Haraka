@@ -17,7 +17,7 @@ import {
   setArgs,
 } from '../standard.ts'
 import type { Copy, EmailRec } from '../view.ts'
-import { decodeTransfer, mimePart } from './body.ts'
+import { decodeTransfer, mimePart, readAll } from './body.ts'
 import { composeEmail } from './compose.ts'
 import {
   bodyOptions,
@@ -261,8 +261,11 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
             throw invalidProperties([p], 'unknown property')
         const bytes = await composeEmail(
           message,
-          (blobId) => blobBytes(account, ctx.resolveId(blobId) ?? blobId, ctx),
-          opts,
+          async (blobId) => {
+            const blob = await resolveBlob(account, ctx.resolveId(blobId), ctx)
+            return blob && { size: blob.size, bytes: async () => readAll(await blob.open(ctx.signal)) }
+          },
+          { ...opts, maxAttachmentBytes: ctx.limits.maxSizeUpload },
         )
         const blob = await writeBlob(account, bytes, ctx)
         const rec = await place(account, blob, mailboxes, flags, receivedAt, ctx)

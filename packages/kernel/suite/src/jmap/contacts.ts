@@ -14,7 +14,7 @@ import type { Card } from '#groupware'
 import type { VisibleCollection } from '#store'
 import { type Args, isObject, optBool, optInt, optObject, optStr, optStrList, optUint, str } from './args.ts'
 import { type JmapAccount, METADATA_ROOT } from './account.ts'
-import { blobBytes, resolveBlob } from './blob.ts'
+import { resolveBlob } from './blob.ts'
 import {
   type Groupware,
   groupwareOf,
@@ -36,6 +36,7 @@ import {
   writeCollectionShares,
 } from './share.ts'
 import { invalidProperties, MethodError, SetError } from './errors.ts'
+import { readAll } from './mail/body.ts'
 import { utcDate } from './mail/headers.ts'
 import { CAP } from './protocol.ts'
 import {
@@ -604,6 +605,7 @@ export function contactMethods(resolve: AccountResolver, gw: Groupware): [string
   async function checkMedia(account: JmapAccount, c: Readonly<Record<string, unknown>>, ctx: MethodContext) {
     const media = isObject(c.media) ? { ...(c.media as Record<string, Record<string, unknown>>) } : null
     if (!media) return c
+    let embedded = 0
     for (const [key, m] of Object.entries(media)) {
       if (typeof m.blobId !== 'string') continue
       const blob = await resolveBlob(account, ctx.resolveId(m.blobId), ctx)
@@ -611,14 +613,17 @@ export function contactMethods(resolve: AccountResolver, gw: Groupware): [string
       if (m.kind === 'photo' && !blob.type.startsWith('image/'))
         throw invalidProperties(['media'], 'a photo must be an image')
       if (m.uri !== undefined) continue
+      embedded += blob.size
+      if (embedded > ctx.limits.maxSizeUpload)
+        throw new SetError('tooLarge', `the media are over ${ctx.limits.maxSizeUpload} bytes`)
       // CardDAV clients cannot fetch JMAP blobs: the vCard carries the bytes (RFC 9610 §3)
-      const bytes = (await blobBytes(account, blob.id, ctx)) as Uint8Array
+      const bytes = await readAll(await blob.open(ctx.signal))
       const type = typeof m.mediaType === 'string' ? m.mediaType : blob.type
       media[key] = {
         ...m,
         blobId: blob.id,
         mediaType: type,
-        uri: `data:${type};base64,${Buffer.from(bytes).toString('base64')}`,
+        uri: `data:${type};base64,${bytes.toString('base64')}`,
       }
     }
     return { ...c, media }
