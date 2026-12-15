@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { MAX_XML_NODES } from '#dav'
 import { GroupwareError } from '#groupware'
 import { card, davFixture, event, find, PROPFIND, props, statuses, text, USERS } from './support.ts'
 
@@ -96,6 +97,13 @@ describe('WebDAV core', () => {
       assert.match(await res.text(), /propfind-finite-depth/)
     }
     assert.equal((await f.request('PROPFIND', '/dav/', { headers: { depth: '2' } })).status, 400)
+  })
+
+  it('refuses a body of more XML nodes than the parser keeps', async () => {
+    const f = davFixture()
+    const body = `<d:propfind xmlns:d="DAV:"><d:prop>${'<d:x/>'.repeat(MAX_XML_NODES)}</d:prop></d:propfind>`
+    const res = await f.request('PROPFIND', '/dav/', { body, headers: { depth: '0' } })
+    assert.equal(res.status, 400)
   })
 
   it("shows other users' principals read-only when the directory knows them", async () => {
