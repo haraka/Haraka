@@ -1,3 +1,4 @@
+import { v3True } from '@haraka/config/schema'
 import {
   definePluginFor,
   type Address,
@@ -43,8 +44,7 @@ export interface ForwardConfig {
   readonly routes: ReadonlyMap<string, ForwardRoute>
 }
 
-const bool = (v: unknown, fallback: boolean) =>
-  v === undefined || v === '' ? fallback : /^(true|yes|ok|enabled|on|1)$/i.test(String(v))
+const bool = (v: unknown, fallback: boolean) => (v === undefined || v === '' ? fallback : v3True(v))
 const str = (v: unknown) => (v === undefined || v === '' ? undefined : String(v))
 const list = (v: unknown): readonly string[] => (Array.isArray(v) ? v.map(String) : v === undefined ? [] : [String(v)])
 

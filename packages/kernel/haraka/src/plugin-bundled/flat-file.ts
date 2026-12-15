@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto'
+import { v3True } from '@haraka/config/schema'
 import {
   Authenticator,
   authPolicyRef,
@@ -34,8 +35,7 @@ export const flatFileSchema: StandardSchemaV1<unknown, FlatFileConfig> = {
         .split(',')
         .map((m) => m.trim().toUpperCase())
         .filter(Boolean)
-      const constrain =
-        core.constrain_sender === undefined || /^(true|yes|ok|enabled|on|1)$/i.test(String(core.constrain_sender))
+      const constrain = core.constrain_sender === undefined || v3True(core.constrain_sender)
       const users = new Map(Object.entries(ini.users ?? {}).map(([u, p]) => [u, String(p)]))
       return { value: { methods, constrainSender: constrain, users } }
     },

@@ -226,6 +226,9 @@ describe('auth_proxy tls= (credentials only over TLS)', () => {
     assert.equal(tlsMode({ tls: 'none', enable_tls: 'true' }), 'none')
     assert.equal(tlsMode({ enable_tls: 'true' }), 'opportunistic')
     assert.equal(tlsMode({ enable_tls: 'false' }), 'none')
+    // v3's yes/no words, as smtp_forward and every other v3 boolean reads them
+    assert.equal(tlsMode({ enable_tls: 'enabled' }), 'opportunistic')
+    assert.equal(tlsMode({ enable_tls: 'OK' }), 'opportunistic')
   })
 
   // v3 #3676: an opportunistic STARTTLS refusal no longer rejects the message
