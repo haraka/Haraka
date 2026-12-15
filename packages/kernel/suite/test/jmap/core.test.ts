@@ -74,6 +74,16 @@ describe('result references (RFC 8620 §3.7)', () => {
     )
     throwsType(() => resolveReferences({ ids: [], '#ids': {} }, responses), 'invalidArguments')
     throwsType(() => resolveReferences({ '#ids': 'x' }, responses), 'invalidResultReference')
+    // JSON gives `__proto__` as an own key; copied with `=`, it would replace the arguments' prototype
+    throwsType(() => resolveReferences(JSON.parse('{"__proto__": {"ids": ["x"]}}'), responses), 'invalidArguments')
+    throwsType(
+      () =>
+        resolveReferences(
+          JSON.parse('{"#__proto__": {"resultOf": "c0", "name": "Foo/get", "path": "/list/0"}}'),
+          responses,
+        ),
+      'invalidArguments',
+    )
     throwsType(
       () => resolveReferences({ '#ids': { resultOf: 'c0', name: 'Bar/get', path: '' } }, responses),
       'invalidResultReference',
