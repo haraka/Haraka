@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { afterGroup, compareKeys, groupCursor, summarize } from '../../src/queue/index.ts'
+import { afterGroup, afterItem, compareKeys, groupCursor, itemCursor, summarize } from '../../src/queue/index.ts'
 
 test('summary cursors: a round trip, and anything else is a RangeError', () => {
   assert.deepEqual(afterGroup(groupCursor(null)), { key: null })
@@ -9,6 +9,14 @@ test('summary cursors: a round trip, and anything else is a RangeError', () => {
   const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
   for (const bad of ['%%%', b64({ key: 'x' }), b64([1]), b64(['a', 'b']), b64([])])
     assert.throws(() => afterGroup(bad), RangeError, bad)
+})
+
+test('list cursors: a round trip, and anything else is a RangeError', () => {
+  assert.deepEqual(afterItem(itemCursor({ queuedAt: 5, id: 'a.1' })), { queuedAt: 5, id: 'a.1' })
+  assert.equal(afterItem(undefined), null)
+  const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
+  for (const bad of ['%%%', b64({ at: 1 }), b64([1]), b64(['1', 'a']), b64([Number.NaN, 'a']), b64([1, 2])])
+    assert.throws(() => afterItem(bad), RangeError, bad)
 })
 
 test('keys order null first, then by code unit', () => {

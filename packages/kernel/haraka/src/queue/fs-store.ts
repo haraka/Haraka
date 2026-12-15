@@ -26,7 +26,7 @@ import {
   suspendKey,
   suspendKeysOf,
 } from './store.ts'
-import { deferredCategories, groupKey, groupMatches, summarize } from './summary.ts'
+import { afterItem, deferredCategories, groupKey, groupMatches, itemCursor, summarize } from './summary.ts'
 import type { AttemptEnd } from './outbound.ts'
 import { queuedEvents } from './events.ts'
 import {
@@ -1549,23 +1549,20 @@ export class FsQueueStore implements QueueStore {
     page: { readonly cursor?: string; readonly limit: number },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
+    const after = afterItem(page.cursor || undefined)
     await this.#ready(signal)
     await this.#scan(true)
     const now = this.#clock.now()
-    const after = page.cursor
-      ? (JSON.parse(Buffer.from(page.cursor, 'base64url').toString()) as [number, string])
-      : null
     const rows = [...this.#entries.values()]
       .filter((e) => this.#matches(e, filter, now))
       .sort((a, b) => a.item.queuedAt - b.item.queuedAt || cmp(a.item.id, b.item.id))
-      .filter((e) => !after || e.item.queuedAt > after[0] || (e.item.queuedAt === after[0] && e.item.id > after[1]))
+      .filter(
+        (e) =>
+          !after || e.item.queuedAt > after.queuedAt || (e.item.queuedAt === after.queuedAt && e.item.id > after.id),
+      )
     const items = rows.slice(0, page.limit).map((e) => this.#itemOf(e))
     const last = items.at(-1)
-    const cursor =
-      rows.length > page.limit && last
-        ? Buffer.from(JSON.stringify([last.queuedAt, last.id])).toString('base64url')
-        : null
-    return { items, cursor }
+    return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
   }
 
   async retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number> {

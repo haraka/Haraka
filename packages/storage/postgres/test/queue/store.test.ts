@@ -335,6 +335,16 @@ test('a lease call aborted after its claim gives the items back at once', async 
     }
   }))
 
+test('list: a cursor the store did not make is a RangeError', async () =>
+  withQueue(async (ref) => {
+    const store = await open(ref)
+    try {
+      await assert.rejects(store.list({}, { limit: 10, cursor: 'not-a-cursor' }), RangeError)
+    } finally {
+      await store.close()
+    }
+  }))
+
 test('ready() reports a busy destination as having ready items without counting them', async () =>
   withQueue(async (ref) => {
     const store = await open(ref)

@@ -18,12 +18,14 @@ import {
 import {
   type AttemptEnd,
   afterGroup,
+  afterItem,
   bounceDestination,
   checkBounceReason,
   type Destination,
   type EnqueueRequest,
   groupCursor,
   holderGone,
+  itemCursor,
   LEASE_HOLDER,
   type Lease,
   makeAddress,
@@ -1142,18 +1144,19 @@ export class SqliteQueueStore implements QueueStore {
     })
   }
 
-  list(
+  async list(
     filter: QueueFilter,
     page: { readonly cursor?: string; readonly limit: number },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
+    // a bad cursor is the caller's error: a RangeError, not a store failure
+    const from = afterItem(page.cursor || undefined)
     return this.#call(signal, async () => {
       const { where, params } = filterSql(filter, this.#clock.now(), this.#destIdsOf(filter))
       let after = ''
-      if (page.cursor) {
-        const [at, id] = JSON.parse(Buffer.from(page.cursor, 'base64url').toString()) as [number, string]
+      if (from) {
         after = 'AND (i.queued_at > ? OR (i.queued_at = ? AND i.id > ?))'
-        params.push(at, at, id)
+        params.push(from.queuedAt, from.queuedAt, from.id)
       }
       params.push(page.limit + 1)
       const rows = (this.#db as DatabaseSync)
@@ -1164,11 +1167,7 @@ export class SqliteQueueStore implements QueueStore {
         .all(...params) as unknown as ItemRow[]
       const items = rows.slice(0, page.limit).map(decodeItem)
       const last = items.at(-1)
-      const cursor =
-        rows.length > page.limit && last
-          ? Buffer.from(JSON.stringify([last.queuedAt, last.id])).toString('base64url')
-          : null
-      return { items, cursor }
+      return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
     })
   }
 

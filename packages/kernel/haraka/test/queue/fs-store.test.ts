@@ -758,6 +758,12 @@ test('a lease call aborted after its claim gives the items back at once', () =>
     }
   }))
 
+test('list: a cursor the store did not make is a RangeError', () =>
+  withDir(async ({ open }) => {
+    const store = await open()
+    await assert.rejects(store.list({}, { limit: 10, cursor: 'not-a-cursor' }), RangeError)
+  }))
+
 test('a watching store does not re-read the files it wrote or removed itself, exclusive or not', () =>
   withDir(async ({ dir, open }) => {
     const stat = fs.stat

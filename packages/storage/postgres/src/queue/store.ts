@@ -16,12 +16,14 @@ import type { BlobStore } from 'haraka/core/blob'
 import {
   type AttemptEnd,
   afterGroup,
+  afterItem,
   bounceDestination,
   checkBounceReason,
   type Destination,
   type EnqueueRequest,
   groupCursor,
   holderGone,
+  itemCursor,
   LEASE_HOLDER,
   LEASE_HOST_PREFIX,
   type Lease,
@@ -1300,17 +1302,18 @@ export class PostgresQueueStore implements QueueStore {
     })
   }
 
-  list(
+  async list(
     filter: QueueFilter,
     page: { readonly cursor?: string; readonly limit: number },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
+    // a bad cursor is the caller's error: a RangeError, not a store failure
+    const from = afterItem(page.cursor || undefined)
     return this.#call(signal, async () => {
       const { where, params } = filterSql(filter, this.#clock.now(), await this.#destIdsOf(filter))
       let after = ''
-      if (page.cursor) {
-        const [at, id] = JSON.parse(Buffer.from(page.cursor, 'base64url').toString()) as [number, string]
-        params.push(at, id)
+      if (from) {
+        params.push(from.queuedAt, from.id)
         after = `AND (i.queued_at, i.id) > ($${params.length - 1}::bigint, $${params.length}::text)`
       }
       params.push(page.limit + 1)
@@ -1321,11 +1324,7 @@ export class PostgresQueueStore implements QueueStore {
       )
       const items = rows.slice(0, page.limit).map(decodeItem)
       const last = items.at(-1)
-      const cursor =
-        rows.length > page.limit && last
-          ? Buffer.from(JSON.stringify([last.queuedAt, last.id])).toString('base64url')
-          : null
-      return { items, cursor }
+      return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
     })
   }
 

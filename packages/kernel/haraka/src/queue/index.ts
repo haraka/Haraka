@@ -9,12 +9,14 @@ export type * from './store.ts'
 export { suspendKey, suspendKeysOf } from './store.ts'
 export {
   afterGroup,
+  afterItem,
   compareKeys,
   deferredCategories,
   GROUP_BY,
   groupCursor,
   groupKey,
   groupMatches,
+  itemCursor,
   summarize,
 } from './summary.ts'
 export type * from './outbound.ts'
