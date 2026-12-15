@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import type { SieveAction, SieveInput } from '#deliver'
+import { type SieveAction, type SieveInput, toAddress } from '#deliver'
 import { messageIndexer } from '@haraka/message-index'
 import { logger, memoryStore } from '../deliver/support/harness.ts'
 import { memoryQueue } from '../deliver/support/memory-queue.ts'
@@ -16,7 +16,6 @@ import {
   metadataTrackingStore,
 } from '#sieve'
 import { srsForward, srsLookup, srsReverse } from 'haraka/queue'
-import { toAddress } from '#sieve/forward'
 import { quotedPrintable, textEntity, vacationRefusal } from '../../../../protocols/sieve/src/vacation.ts'
 
 const ALICE = 'alice' as AccountId
@@ -422,8 +421,8 @@ describe('queue sender', () => {
     })
     await routed(
       {
-        from: 'alice@example.com',
-        to: ['x@example.com'],
+        from: 'Alice@Example.com',
+        to: ['X@Example.COM'],
         bytes: new TextEncoder().encode('X: 1\r\n\r\n'),
         kind: 'notify',
       },
@@ -432,8 +431,8 @@ describe('queue sender', () => {
     const [item] = (await queue.list({}, { limit: 5 })).items
     assert.equal(item?.destination.class, 'local')
     assert.deepEqual(item?.rcpts[0]?.params, {})
-    assert.equal(toAddress('nodomain').host, null)
-    assert.equal(toAddress('').isNull(), true)
-    assert.equal(toAddress('a@B.example').format(), '<a@B.example>')
+    // as every other queue item: the domain lower-cased, the local part kept
+    assert.equal(item?.rcpts[0]?.address.format(), '<X@example.com>')
+    assert.equal(item?.mailFrom.address, 'Alice@example.com')
   })
 })

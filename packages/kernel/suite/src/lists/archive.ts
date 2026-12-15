@@ -1,5 +1,6 @@
 import type { AccountId, Cancellable, MailboxId, Uid } from 'haraka/core'
 import { decodeText, decodeWords, type JmapBodyPart, type MessageIndex, type MimePart } from '@haraka/message-index'
+import { jmapParts, mimePart } from '../jmap/mail/body.ts'
 import {
   type AccountStore,
   type MailboxStatus,
@@ -80,23 +81,6 @@ const archived = (meta: MessageMeta): ArchivedMessage => ({
   from: person(meta),
   date: meta.internalDate as number,
 })
-
-/** The MIME part a JMAP partId names (`1` is the root of a single-part message). */
-function mimePart(root: MimePart, partId: string): MimePart | null {
-  if (partId === '1' && root.children.length === 0) return root
-  for (const c of root.children) {
-    if (c.section === partId) return c
-    const found = mimePart(c, partId)
-    if (found) return found
-  }
-  return null
-}
-
-function jmapParts(root: JmapBodyPart, out = new Map<string, JmapBodyPart>()): Map<string, JmapBodyPart> {
-  if (root.partId !== null) out.set(root.partId, root)
-  for (const c of root.subParts ?? []) jmapParts(c, out)
-  return out
-}
 
 async function bytesOf(stream: ReadableStream<Uint8Array>, max: number): Promise<{ bytes: Buffer; cut: boolean }> {
   const chunks: Uint8Array[] = []
