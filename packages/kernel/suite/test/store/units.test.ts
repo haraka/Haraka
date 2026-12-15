@@ -100,6 +100,17 @@ describe('beacons and the in-process notifier', () => {
     await new Promise((r) => setImmediate(r))
     assert.equal(got.length, 3)
   })
+  it("a second unsubscribe of a gone subscriber leaves the account's later subscribers alone", async () => {
+    const n = createInProcessNotifier()
+    const got: string[] = []
+    const off = n.subscribe('a' as AccountId, { type: 'account' }, () => got.push('first'))
+    off()
+    n.subscribe('a' as AccountId, { type: 'account' }, () => got.push('second'))
+    off()
+    await n.publish(b('m1'))
+    await new Promise((r) => setImmediate(r))
+    assert.deepEqual(got, ['second'])
+  })
 })
 
 describe('memory blob store', () => {
