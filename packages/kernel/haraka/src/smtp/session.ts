@@ -310,23 +310,32 @@ export class SessionDriver implements CompatHost {
     }
     const init = await kernel.lifecycle('connect_init', s)
     if (init.decision) return this.#banner(init.decision, true)
-    const rdns = await kernel.provide('lookup_rdns', s)
-    if (rdns.decision) {
-      const m = mapReply('lookup_rdns', rdns.decision)
-      this.#record('lookup_rdns', rdns.decision, rdns.decidedBy, m.reply)
-      return this.#bannerReply(m.reply as Reply, m.close)
+    const greet = await this.#greet(true)
+    if (greet.reply.code === 220) return this.#conn.submit({ type: 'banner', reply: greet.reply })
+    return this.#bannerReply(greet.reply, greet.close)
+  }
+
+  /** lookup_rdns (with `rdns`) → connect: the greeting, or the refusal and whether it closes. */
+  async #greet(rdns: boolean): Promise<{ reply: Reply; close: boolean }> {
+    const { kernel } = this.#rt
+    const s = this.session
+    if (rdns) {
+      const out = await kernel.provide('lookup_rdns', s)
+      if (out.decision) {
+        const m = mapReply('lookup_rdns', out.decision)
+        this.#record('lookup_rdns', out.decision, out.decidedBy, m.reply)
+        return { reply: m.reply as Reply, close: m.close }
+      }
+      s.remote.host = this.#rdnsHost(typeof out.value === 'string' ? out.value : await this.#reverse())
+      s.remote.info ??= s.remote.host
     }
-    s.remote.host = this.#rdnsHost(typeof rdns.value === 'string' ? rdns.value : await this.#reverse())
-    s.remote.info ??= s.remote.host
     const out = await kernel.decide('connect', s)
     const m = mapReply('connect', out.decision)
     this.#record('connect', out.decision, out.decidedBy, m.reply)
     const reply = m.reply as Reply
-    if (reply.code === 220) {
-      const lines = reply.lines.length && reply.lines[0] !== '' ? reply.lines : this.#greeting()
-      return this.#conn.submit({ type: 'banner', reply: { code: 220, lines } })
-    }
-    return this.#bannerReply(reply, m.close)
+    if (reply.code !== 220) return { reply, close: m.close }
+    const lines = reply.lines.length && reply.lines[0] !== '' ? reply.lines : this.#greeting()
+    return { reply: { code: 220, lines }, close: false }
   }
 
   #greeting(): string[] {
@@ -1256,6 +1265,13 @@ export class SessionDriver implements CompatHost {
     if ('error' in parsed) return this.#submit(r(501, '5.5.4', `XCLIENT ${parsed.error}`))
     const a = parsed.attributes
     await this.#resetTransaction()
+    // what the proxy's own session earned (a relay ACL, its AUTH) is not the client's
+    s.setRelaying(false)
+    s.auth = null
+    s.credentials = null
+    this.#submitter = null
+    delete s.notes.legacy.auth_user
+    delete s.notes.legacy.auth_method
     if (a.addr !== undefined) {
       s.state.proxy = { allowed: true, ip: s.remote.ip, type: 'xclient', timer: null }
       s.remote.ip = a.addr
@@ -1277,6 +1293,10 @@ export class SessionDriver implements CompatHost {
         .map(([k, v]) => `${k}=${v}`)
         .join(' ')}`,
     )
-    this.#submit(r(220, undefined, ...this.#greeting()))
+    // v3 xclient: the client's own rDNS (unless NAME gave it) and connect checks, as for a new connection
+    const greet = await this.#greet(a.addr !== undefined && a.name === undefined)
+    if (greet.reply.code === 220) return this.#submit(greet.reply)
+    if (greet.reply.code !== 421 && !greet.close) this.#loop = greet.reply
+    this.#submit(greet.reply, greet.close ? 'close' : undefined)
   }
 }

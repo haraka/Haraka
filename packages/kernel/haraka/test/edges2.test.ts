@@ -119,7 +119,8 @@ describe('more session edges', () => {
     c.write('XCLIENT ADDR=IPV6:2001:db8::5 HELO=old.helo PROTO=SMTP\r\n')
     assert.match((await c.read()).toString(), /^220 /)
     c.write('HELO old.helo\r\n')
-    assert.match((await c.read()).toString(), /Hello Unknown \[2001:db8::5\]/)
+    // without NAME the client's own rDNS runs: NXDOMAIN, or DNSERROR offline
+    assert.match((await c.read()).toString(), /Hello (?:NXDOMAIN|DNSERROR) \[2001:db8::5\]/)
     c.write('MAIL FROM:<a@b.test>\r\nRCPT TO:<postmaster>\r\nRCPT TO:<x@example.com>\r\nDATA\r\n')
     const out = (await c.read()).toString()
     assert.match(out, /250 2.1.5 <postmaster@example\.com> OK/)
