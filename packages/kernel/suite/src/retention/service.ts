@@ -212,7 +212,7 @@ export function createRetention(o: RetentionOptions): Retention {
         lastRun: last ?? null,
         nextRunAt: real ? real.startedAt + o.intervalMs : null,
         policies: (await state.policies()).length,
-        activeHolds: (await state.holds()).filter((h) => h.releasedAt === null).length,
+        activeHolds: (await state.activeHolds()).filter((h) => h.releasedAt === null).length,
       }
     },
   })

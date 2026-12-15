@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { type AuditAction, createMemoryArchive, createRetentionState, type RunReport } from '#retention'
+import {
+  type AuditAction,
+  createMemoryArchive,
+  createRetentionState,
+  type Hold,
+  listAll,
+  type RunReport,
+} from '#retention'
 
 it('lists audit events and runs of one millisecond in the order they were written', async () => {
   const state = createRetentionState(createMemoryArchive())
@@ -16,4 +23,26 @@ it('lists audit events and runs of one millisecond in the order they were writte
     (await state.runs(10)).map((r) => r.id),
     ids.toReversed(),
   )
+})
+
+it('keeps released holds apart: the active list reads only the holds still in force', async () => {
+  const archive = createMemoryArchive()
+  const state = createRetentionState(archive)
+  const hold = (id: string, releasedAt: number | null): Hold => ({
+    id,
+    scope: { type: 'tenant', tenant: 't1' } as Hold['scope'],
+    reason: 'r',
+    createdAt: 0,
+    createdBy: 'a',
+    releasedAt,
+    releasedBy: releasedAt === null ? null : 'a',
+  })
+  for (const id of ['h1', 'h2', 'h3']) await state.putHold(hold(id, null))
+  for (const id of ['h1', 'h3']) await state.putHold(hold(id, 5))
+  assert.deepEqual(
+    (await state.activeHolds()).map((h) => h.id),
+    ['h2'],
+  )
+  assert.deepEqual(await listAll(archive, 'state/holds/'), ['state/holds/h2.json'])
+  assert.deepEqual((await state.holds()).map((h) => `${h.id}:${h.releasedAt}`).sort(), ['h1:5', 'h2:null', 'h3:5'])
 })

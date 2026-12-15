@@ -60,7 +60,7 @@ export function createHoldGuard(o: HoldGuardOptions): HoldGuard {
 
   function refresh(signal?: Cancellable): Promise<readonly Hold[]> {
     loading ??= o.state
-      .holds(signal)
+      .activeHolds(signal)
       .then((list) => {
         holds = list.filter((h) => h.releasedAt === null)
         loadedAt = o.now()

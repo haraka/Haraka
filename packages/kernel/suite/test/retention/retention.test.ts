@@ -352,7 +352,7 @@ describe('hold guard', () => {
   it('fails a removal while the holds were never read, and keeps a stale list when a re-read fails', async () => {
     const state = createRetentionState(createMemoryArchive())
     const unread = createHoldGuard({
-      state: { ...state, holds: async () => Promise.reject(new Error('archive away')) },
+      state: { ...state, activeHolds: async () => Promise.reject(new Error('archive away')) },
       archive: createMemoryArchive(),
       owner: async () => null,
       refreshMs: 1000,
@@ -365,8 +365,8 @@ describe('hold guard', () => {
       const alice = await t.open(ALICE)
       await t.append(alice, 'INBOX', 1)
       await t.api('POST', '/holds', { scope: { type: 'principal', principal: 'alice@one.test' }, reason: 'r' })
-      const holds = t.retention.state.holds
-      t.retention.state.holds = async () => {
+      const holds = t.retention.state.activeHolds
+      t.retention.state.activeHolds = async () => {
         throw new Error('archive away')
       }
       const inbox = await t.box(alice, 'INBOX')
@@ -376,7 +376,7 @@ describe('hold guard', () => {
       })
       await alice.expunge(inbox, null, { protocol: 'imap', session: null })
       assert.equal((await listAll(t.archive, 'held/alice/')).length, 2, 'the stale list still holds alice')
-      t.retention.state.holds = holds
+      t.retention.state.activeHolds = holds
     } finally {
       await t.close()
     }

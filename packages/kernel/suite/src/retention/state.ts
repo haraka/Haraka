@@ -48,8 +48,17 @@ export function createRetentionState(archive: ArchiveStore) {
     policies: (signal?: Cancellable) => all<Policy>('state/policies/', signal),
     putPolicy: (p: Policy, signal?: Cancellable) => writeJson(archive, `state/policies/${p.id}.json`, p, signal),
     deletePolicy: (id: string, signal?: Cancellable) => archive.delete(`state/policies/${segment(id)}.json`, signal),
-    holds: (signal?: Cancellable) => all<Hold>('state/holds/', signal),
-    putHold: (h: Hold, signal?: Cancellable) => writeJson(archive, `state/holds/${h.id}.json`, h, signal),
+    holds: async (signal?: Cancellable) => [
+      ...(await all<Hold>('state/holds/', signal)),
+      ...(await all<Hold>('state/released-holds/', signal)),
+    ],
+    /** The holds in force: what the hold guard re-reads every few seconds, so released ones live apart. */
+    activeHolds: (signal?: Cancellable) => all<Hold>('state/holds/', signal),
+    async putHold(h: Hold, signal?: Cancellable) {
+      if (h.releasedAt === null) return writeJson(archive, `state/holds/${h.id}.json`, h, signal)
+      await writeJson(archive, `state/released-holds/${h.id}.json`, h, signal)
+      await archive.delete(`state/holds/${h.id}.json`, signal)
+    },
     async audit(e: Omit<AuditEvent, 'id'>, signal?: Cancellable): Promise<AuditEvent> {
       const event = { id: newId(), ...e }
       await writeJson(archive, `state/audit/${timeKey(e.at, event.id)}.json`, event, signal)
