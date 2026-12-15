@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { child, elements, parseXml, serializeXml, textOf, XmlError, x } from '#dav'
+import { child, elements, MAX_XML_NODES, parseXml, serializeXml, textOf, XmlError, x } from '#dav'
 
 describe('parseXml', () => {
   it('resolves prefixes, default namespaces and attributes', () => {
@@ -68,6 +68,14 @@ describe('parseXml', () => {
 
   it('refuses deep nesting', () => {
     assert.throws(() => parseXml(`${'<a>'.repeat(100)}${'</a>'.repeat(100)}`), /nested/)
+  })
+
+  it('refuses more than MAX_XML_NODES elements and text nodes', () => {
+    const flat = (n: number, member: string) => `<r>${member.repeat(n)}</r>`
+    assert.equal(parseXml(flat(MAX_XML_NODES - 1, '<a/>')).children.length, MAX_XML_NODES - 1)
+    assert.throws(() => parseXml(flat(MAX_XML_NODES, '<a/>')), /too many nodes/)
+    assert.throws(() => parseXml(flat(MAX_XML_NODES / 2, '<a/> ')), /too many nodes/)
+    assert.throws(() => parseXml(flat(MAX_XML_NODES, '<!---->x')), /too many nodes/)
   })
 
   it('refuses invalid UTF-8', () => {

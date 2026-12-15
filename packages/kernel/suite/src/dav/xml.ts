@@ -21,6 +21,11 @@ export type XmlNode = XmlElement | string
 export class XmlError extends Error {}
 
 const MAX_DEPTH = 64
+/**
+ * Elements and text nodes per document: each costs about 200 bytes of heap, so a body of `<a/>` runs would otherwise
+ * hold 50 times its size. A multiget of `max_results` (5000) hrefs needs about 15,000.
+ */
+export const MAX_XML_NODES = 100_000
 const NAME =
   /^[A-Za-z_\u00C0-\uFFFF][\w.\-\u00B7\u00C0-\uFFFF]*(?::[A-Za-z_\u00C0-\uFFFF][\w.\-\u00B7\u00C0-\uFFFF]*)?$/
 const PREDEFINED: Readonly<Record<string, string>> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }
@@ -68,11 +73,17 @@ export function parseXml(input: string | Uint8Array): XmlElement {
   const stack: Open[] = []
   let root: XmlElement | null = null
   let i = 0
+  let nodes = 0
+  const counted = () => {
+    if (++nodes > MAX_XML_NODES) throw new XmlError('too many nodes')
+  }
   const top = () => stack.at(-1)
   const addText = (t: string) => {
     const o = top()
-    if (o) o.children.push(t)
-    else if (t.trim() !== '') throw new XmlError('text outside the root element')
+    if (o) {
+      counted()
+      o.children.push(t)
+    } else if (t.trim() !== '') throw new XmlError('text outside the root element')
   }
   while (i < s.length) {
     const lt = s.indexOf('<', i)
@@ -155,6 +166,7 @@ export function parseXml(input: string | Uint8Array): XmlElement {
     const selfClosing = s[j] === '/'
     j += selfClosing ? 2 : 1
     if (stack.length >= MAX_DEPTH) throw new XmlError('elements nested too deeply')
+    counted()
     const parentScope = top()?.scope ?? new Map([['xml', XML_NS]])
     let scope = parentScope
     const attrs: Record<string, string> = {}
