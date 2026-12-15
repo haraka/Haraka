@@ -244,3 +244,20 @@ function clip(s: string, max: number): string {
   const chars = [...s]
   return chars.length <= max ? s : `${chars.slice(0, max).join('').trimEnd()}…`
 }
+
+/** What the page knows about where it runs: `navigator.standalone` and `(display-mode: standalone)`. */
+export interface PageEnv {
+  readonly userAgent: string
+  readonly maxTouchPoints: number
+  readonly standalone: boolean
+  readonly displayStandalone: boolean
+}
+
+/**
+ * iPhone and iPad Safari offer Web Push only to a web app opened from the Home Screen. iPadOS asks for the desktop
+ * site, so an iPad reads as a Mac with a touch screen.
+ */
+export function needsHomeScreen(env: PageEnv): boolean {
+  const ios = /iPhone|iPad|iPod/.test(env.userAgent) || (env.userAgent.includes('Macintosh') && env.maxTouchPoints > 1)
+  return ios && !env.standalone && !env.displayStandalone
+}

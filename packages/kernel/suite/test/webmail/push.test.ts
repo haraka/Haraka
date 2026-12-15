@@ -4,6 +4,7 @@ import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import {
   fetchNewMail,
   type NewMail,
+  needsHomeScreen,
   newMailNotice,
   type PushEmail,
   pushAction,
@@ -302,4 +303,27 @@ test('newMailNotice: plain text without control characters, and fallbacks for mi
   assert.equal(bare.notice?.body, '(no subject)')
   const none = newMailNotice({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP)
   assert.equal(none.notice?.title, 'Unknown sender')
+})
+
+test('needsHomeScreen: iPhone and iPad Safari outside a home-screen web app', () => {
+  const iphone =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
+  const ipad =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15'
+  const tab = { standalone: false, displayStandalone: false }
+  assert.equal(needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, ...tab }), true)
+  assert.equal(needsHomeScreen({ userAgent: ipad, maxTouchPoints: 5, ...tab }), true, 'iPadOS asks for the Mac site')
+  assert.equal(needsHomeScreen({ userAgent: ipad, maxTouchPoints: 0, ...tab }), false, 'a Mac')
+  assert.equal(
+    needsHomeScreen({ userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/131', maxTouchPoints: 5, ...tab }),
+    false,
+  )
+  assert.equal(
+    needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, standalone: true, displayStandalone: false }),
+    false,
+  )
+  assert.equal(
+    needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, standalone: false, displayStandalone: true }),
+    false,
+  )
 })

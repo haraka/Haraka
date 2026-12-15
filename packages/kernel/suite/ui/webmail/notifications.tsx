@@ -1,7 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
-import { registerPush, updatePushTypes, vapidKey, verifyPush } from '../../src/webmail/push.ts'
+import { needsHomeScreen, registerPush, updatePushTypes, vapidKey, verifyPush } from '../../src/webmail/push.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp } from './hooks.ts'
 
@@ -73,7 +73,7 @@ export function Notifications(): JSX.Element {
   return (
     <div class="card">
       <h2>Notifications</h2>
-      {!supported ? <p>This browser cannot show push notifications.</p> : null}
+      {!supported ? <p>{unsupported()}</p> : null}
       {supported && key === null ? <p>This server does not offer Web Push.</p> : null}
       {supported && key !== null ? (
         <>
@@ -92,4 +92,16 @@ export function Notifications(): JSX.Element {
       ) : null}
     </div>
   )
+}
+
+function unsupported(): string {
+  const env = {
+    userAgent: navigator.userAgent,
+    maxTouchPoints: navigator.maxTouchPoints,
+    standalone: (navigator as { standalone?: boolean }).standalone === true,
+    displayStandalone: matchMedia('(display-mode: standalone)').matches,
+  }
+  return needsHomeScreen(env)
+    ? 'On iPhone and iPad, add this page to your Home Screen (Share → Add to Home Screen) and open it from there to get notifications.'
+    : 'This browser cannot show push notifications.'
 }
