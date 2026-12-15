@@ -142,16 +142,15 @@ describe('authentication', () => {
 })
 
 describe('viewBusy', () => {
-  it('groups periods by FBTYPE in linear time (30,000 periods)', () => {
-    const periods = Array.from({ length: 30_000 }, (_, i) => ({
+  it('groups periods by FBTYPE in linear time (300,000 periods)', () => {
+    // copying the list per period would take minutes here: the test timeout catches it
+    const periods = Array.from({ length: 300_000 }, (_, i) => ({
       start: i * 1000,
       end: i * 1000 + 500,
       freeBusy: i % 2 ? 'BUSY' : 'BUSY-TENTATIVE',
     }))
-    const started = performance.now()
     const busy = viewBusy(periods)
-    assert.ok(performance.now() - started < 500, 'quadratic accumulation')
-    assert.equal(busy.get('BUSY')?.length, 15_000)
+    assert.equal(busy.get('BUSY')?.length, 150_000)
     assert.deepEqual(busy.get('BUSY-TENTATIVE')?.[1], [2000, 2500])
   })
 })
