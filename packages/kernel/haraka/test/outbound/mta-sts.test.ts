@@ -16,6 +16,16 @@ import {
   StsResolver,
 } from '../../src/outbound/index.ts'
 
+/** A resolver answering after `ms`, or rejecting with the signal's reason when it fires first. */
+const slowly = <T>(ms: number, answer: () => T, signal?: AbortSignal): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(answer()), ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    })
+  })
+
 const POLICY = 'version: STSv1\r\nmode: enforce\r\nmx: mx.example.test\r\nmx: *.backup.test\r\nmax_age: 86400\r\n'
 
 describe('MTA-STS parsing (RFC 8461)', () => {
@@ -66,6 +76,21 @@ describe('MTA-STS parsing (RFC 8461)', () => {
 })
 
 describe('StsResolver', () => {
+  it("a caller that gives up does not end another caller's lookup of the same domain", async () => {
+    const dns = {
+      resolve: (_name: string, _type: string, signal?: AbortSignal) =>
+        slowly(30, () => ({ records: ['v=STSv1; id=one'], authenticated: false, ttl: 60, nxdomain: false }), signal),
+    } as unknown as ConstructorParameters<typeof StsResolver>[0]['dns']
+    const sts = new StsResolver({ dns, fetch: async () => POLICY })
+    const ac = new AbortController()
+    const quitter = sts.lookup('example.test', ac.signal)
+    const other = sts.lookup('example.test')
+    ac.abort(new Error('gave up'))
+    await assert.rejects(quitter, /gave up/)
+    assert.equal((await other).policy?.id, 'one')
+    await assert.rejects(sts.lookup('example.test', ac.signal), /gave up/)
+  })
+
   const zone = {
     '_mta-sts.example.test': { TXT: ['v=STSv1; id=one'] },
     '_mta-sts.broken.test': { fail: { code: 'DNS_SERVFAIL' as const } },
