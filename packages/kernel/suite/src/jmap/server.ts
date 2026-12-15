@@ -17,7 +17,7 @@ import {
 import { createGroupwareParser, type GroupwareService, type GroupwareStore, type RecurrenceExpander } from '#groupware'
 import { JmapAccount } from './account.ts'
 import { DELEGATION_CAPABILITY, delegationMethods } from './delegation.ts'
-import { type DirectoryBookSource, directoryBook } from './directory-book.ts'
+import { type DirectoryBookSource, directoryBooks } from './directory-book.ts'
 import { AVAILABILITY_CAPABILITY, MAX_AVAILABILITY_DAYS, principalMethods } from './principals.ts'
 import { shareNotificationMethods, shareNotificationStates } from './share-notification.ts'
 import { JMAP_SHARING_CAPABILITIES, jmapPrincipalId } from './sharing.ts'
@@ -306,6 +306,16 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
   })
 
+  let directoryBookOver: ReturnType<typeof directoryBooks> | undefined
+  /** One directory book cache for the server, made on first use: the groupware parser exists by then. */
+  const directoryBookOf = () => {
+    directoryBookOver ??= directoryBooks(
+      opts.directoryBook as DirectoryBookSource,
+      (groupware as Groupware).parser,
+      now,
+    )
+    return directoryBookOver
+  }
   const groupware: Groupware | null = opts.groupware
     ? new Groupware({
         service: opts.groupware,
@@ -319,13 +329,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         },
         ...(opts.directoryBook && {
           overlay: (account: JmapAccount, store: GroupwareStore): GroupwareStore =>
-            directoryBook(
-              store,
-              account.access?.actor.tenant ?? null,
-              opts.directoryBook as DirectoryBookSource,
-              (groupware as Groupware).parser,
-              now,
-            ),
+            directoryBookOf()(store, account.access?.actor.tenant ?? null),
         }),
       })
     : null

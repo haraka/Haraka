@@ -214,14 +214,13 @@ const CONDITIONS = new Set([
   ...STRING_CONDITIONS,
 ])
 
-function matches(c: CardJson, f: Readonly<Record<string, unknown>>): boolean {
+function matches(c: CardJson, f: Readonly<Record<string, unknown>>, f2: Record<string, string[]>): boolean {
   if ('operator' in f) {
     const conds = f.conditions as Record<string, unknown>[]
-    if (f.operator === 'AND') return conds.every((x) => matches(c, x))
-    if (f.operator === 'OR') return conds.some((x) => matches(c, x))
-    return !conds.some((x) => matches(c, x))
+    if (f.operator === 'AND') return conds.every((x) => matches(c, x, f2))
+    if (f.operator === 'OR') return conds.some((x) => matches(c, x, f2))
+    return !conds.some((x) => matches(c, x, f2))
   }
-  const f2 = fields(c)
   for (const [k, v] of Object.entries(f)) {
     const ok = (() => {
       switch (k) {
@@ -742,7 +741,7 @@ export function contactMethods(resolve: AccountResolver, gw: Groupware): [string
       if (!isObject(s) || !SORTS.includes(s.property as string))
         throw new MethodError('unsupportedSort', `cannot sort by ${String((s as Record<string, unknown>)?.property)}`)
     return (await allCards(store, ctx.signal))
-      .filter((c) => !filter || matches(c, filter))
+      .filter((c) => !filter || matches(c, filter, fields(c)))
       .toSorted((a, b) => {
         for (const s of sort as { property: string; isAscending?: boolean }[]) {
           const x = sortValue(a, s.property)
