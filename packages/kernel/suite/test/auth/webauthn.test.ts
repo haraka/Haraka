@@ -227,6 +227,23 @@ describe('WebAuthn verification (W3C WebAuthn §7.1, §7.2)', () => {
     )
   })
 
+  test('a credential public key that is not a usable key is a WebAuthnError', () => {
+    const k = new SoftKey()
+    k.cose.set(-2, Buffer.alloc(1))
+    const reg = k.register('c1', 'https://mail.example.com', 'mail.example.com')
+    assert.throws(
+      () =>
+        verifyRegistration(
+          {
+            clientDataJSON: bytes(reg.response.clientDataJSON),
+            attestationObject: bytes(reg.response.attestationObject),
+          },
+          expected('webauthn.create', 'c1'),
+        ),
+      WebAuthnError,
+    )
+  })
+
   test('CBOR and authenticator data parsers', () => {
     assert.deepEqual(decodeCbor(cbor([1, -2, 'é', true, false, null, 300, 70000]))[0], [
       1,

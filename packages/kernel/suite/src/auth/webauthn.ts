@@ -185,7 +185,11 @@ export function verifyRegistration(
   checkAuthData(auth, expected)
   if (!auth.credential) return fail('no attested credential data')
   const { jwk, alg } = coseToJwk(auth.credential.publicKey)
-  createPublicKey({ key: jwk, format: 'jwk' })
+  try {
+    createPublicKey({ key: jwk, format: 'jwk' })
+  } catch {
+    fail('credential public key is not a valid key')
+  }
   return { id: b64url(auth.credential.id), publicKey: jwk, alg, signCount: auth.signCount }
 }
 
