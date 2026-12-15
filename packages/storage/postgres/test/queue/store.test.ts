@@ -311,6 +311,20 @@ test('hint(): a hint source wakes the scheduler for work another process queued'
     }
   }))
 
+test('ready() reports a busy destination as having ready items without counting them', async () =>
+  withQueue(async (ref) => {
+    const store = await open(ref)
+    try {
+      await store.enqueueMany(Array.from({ length: 3 }, (_, i) => request({ rcpts: [`u${i}@x.example`] })))
+      assert.deepEqual(
+        (await store.ready()).map((r) => [r.destination.domain, r.count]),
+        [['x.example', 1]],
+      )
+    } finally {
+      await store.close()
+    }
+  }))
+
 test('without any hint, a deferred item another process queued is promoted by the timer and the poll', async () =>
   withQueue(async (ref) => {
     const clock = frozenClock()

@@ -82,8 +82,11 @@ export interface PostgresQueueStoreOptions {
 
 /** Rows one promotion or expiry pass changes in one transaction; a larger backlog continues on the next tick. */
 const BATCH = 5000
-/** `ready()` counts at most this many ready items per destination: the scheduler only needs to know there are some. */
-const READY_COUNT_CAP = 10_000
+/**
+ * `ready()` counts at most this many ready items per destination: the schedulers read only whether there are some, and
+ * each item counted is an index probe plus a lease lookup per destination per poll.
+ */
+const READY_COUNT_CAP = 1
 /**
  * The longest the store sleeps without looking at the tables. Other processes and hosts change the next due time
  * without telling this one (writers send no NOTIFY), so the timer is also the slow poll.
