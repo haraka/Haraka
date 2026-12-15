@@ -841,7 +841,7 @@ export class SessionDriver implements CompatHost {
     }
   }
 
-  /** True when `direct_local` is enabled and can handle delivery + synchronous refusal in one pass. */
+  /** True when a `queue` hook has a handler: it takes the message, not direct local delivery. */
   #hasQueuePlugin(): boolean {
     const k = this.#rt.kernel
     return typeof k.plans === 'function' && k.plans().some((p) => p.hook === 'queue' && p.entries.length > 0)
