@@ -204,11 +204,9 @@ export function retentionHandler(api: RetentionApi) {
 
   return async (request: Request, signal?: Cancellable, client?: unknown): Promise<Response> => {
     const url = new URL(request.url)
-    const [section, ...rest] = url.pathname
-      .replace(/^\/api\/v1\/retention\/?/, '')
-      .split('/')
-      .filter(Boolean)
-      .map(decodeURIComponent)
+    const segments = pathSegments(url.pathname)
+    if (!segments) return problem(400, 'invalid', 'malformed percent-encoding')
+    const [section, ...rest] = segments
     try {
       const actor = request.method === 'GET' ? '' : await api.actor(request, client, signal)
       switch (section) {
@@ -231,6 +229,19 @@ export function retentionHandler(api: RetentionApi) {
       if (err instanceof InvalidInput) return problem(400, 'invalid', err.message)
       throw err
     }
+  }
+}
+
+/** The decoded segments below `/api/v1/retention`; null for a malformed escape. */
+function pathSegments(pathname: string): string[] | null {
+  try {
+    return pathname
+      .replace(/^\/api\/v1\/retention\/?/, '')
+      .split('/')
+      .filter(Boolean)
+      .map(decodeURIComponent)
+  } catch {
+    return null
   }
 }
 

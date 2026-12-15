@@ -16,6 +16,7 @@ describe('retention API', () => {
       }
       const ok = { scope: { type: 'install' }, mailbox: { type: 'all' }, days: 30 }
       await bad('POST', '/policies', 'not json', /must be JSON/)
+      await bad('GET', '/policies/%E0', undefined, /malformed percent-encoding/)
       await bad('POST', '/policies', [], /JSON object/)
       await bad('POST', '/policies', { ...ok, scope: 1 }, /scope: an object/)
       await bad('POST', '/policies', { ...ok, scope: { type: 'galaxy' } }, /install, tenant or principal/)
