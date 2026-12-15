@@ -28,11 +28,31 @@ export interface Asset {
   readonly immutable: boolean
 }
 
-/** The web app manifest with the installed app's name set to `title`, as the tab's title is. */
-export function namedManifest(base: Uint8Array, title: string): Uint8Array {
-  const manifest = JSON.parse(new TextDecoder().decode(base)) as { name: string }
+/** The web app manifest with the installed app's name set to `title`, as the tab's title is, and its home-screen name. */
+export function namedManifest(base: Uint8Array, title: string, short: string): Uint8Array {
+  const manifest = JSON.parse(new TextDecoder().decode(base)) as { name: string; short_name: string }
   manifest.name = title
+  manifest.short_name = short
   return new TextEncoder().encode(JSON.stringify(manifest))
+}
+
+/**
+ * The name under the home-screen icon: the server's own `host` without a leading `mail.` or `webmail.` label, so two
+ * servers' apps on one phone differ and neither is Apple Mail's "Mail"; that for a host the server does not serve.
+ */
+export function homeScreenName(host: string | null): string {
+  if (host === null) return 'Mail'
+  const rest = host.replace(/^(?:web)?mail\./, '')
+  return rest.includes('.') ? rest : host
+}
+
+/** The app's page with the name iOS prefills in Add to Home Screen (`apple-mobile-web-app-title`). */
+export function homeScreenTitle(page: Uint8Array, name: string): Uint8Array {
+  const html = new TextDecoder().decode(page)
+  const escaped = name.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+  const at = html.indexOf('</head>')
+  const meta = `<meta name="apple-mobile-web-app-title" content="${escaped}">\n`
+  return new TextEncoder().encode(at < 0 ? html : `${html.slice(0, at)}${meta}${html.slice(at)}`)
 }
 
 export function asset(name: string, body: Uint8Array): Asset {

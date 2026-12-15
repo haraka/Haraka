@@ -69,6 +69,11 @@ export interface SieveEnvelope {
   readonly from: string
   readonly to: string
   readonly auth?: string | null
+  /**
+   * RFC 5233: `to` split into user and detail as the server's address resolution split it (null detail: none).
+   * Absent: `to` splits like any other address.
+   */
+  readonly toSubaddress?: { readonly user: string; readonly detail: string | null }
 }
 
 /** Everything a script may ask about the world. Each seam is optional; a missing one answers "no". */
@@ -99,6 +104,10 @@ export interface SieveEnvironment {
   readonly notifyMethods?: Readonly<Record<string, NotifyMethodHandler>>
   /** RFC 5183 items (`domain`, `host`, `name`, `version`, `location`, `phase`, `remote-host`, `remote-ip`). */
   readonly environment?: Readonly<Record<string, string>>
+  /**
+   * RFC 5233: the subaddress separators of `domain` (lower-case), each of which starts a detail; undefined: `+`.
+   */
+  readonly separators?: (domain: string) => string | undefined
   /** Initial internal IMAP flags (RFC 6785 §3.5: in imapsieve, scripts start with the message's current flags). */
   readonly initialFlags?: readonly string[]
   readonly limits?: Partial<RunLimits>
@@ -406,7 +415,7 @@ class Run {
       if (!ADDRESS_HEADERS.has(h.toLowerCase())) continue
       for (const f of fieldsIn(source, h, index))
         for (const a of addressesOf(fieldValue(f))) {
-          const v = addressPartOf(a, part, this.detailSeparator())
+          const v = addressPartOf(a, part, this.separatorsOf(a.domain))
           if (v !== null) out.push(v)
         }
     }
@@ -417,8 +426,8 @@ class Run {
     return this.addressValuesIn(this.headers, headers, part, index)
   }
 
-  detailSeparator(): string {
-    return '+'
+  separatorsOf(domain: string | null): string {
+    return (domain === null ? undefined : this.env.separators?.(domain.toLowerCase())) ?? '+'
   }
 
   // --- tests
@@ -491,7 +500,12 @@ class Run {
             values.push('')
             continue
           }
-          const v = addressPartOf(splitAddress(raw), t.part, this.detailSeparator())
+          const split = which === 'to' ? this.env.envelope.toSubaddress : undefined
+          const a = splitAddress(raw)
+          const v =
+            split && (t.part === 'user' || t.part === 'detail')
+              ? split[t.part]
+              : addressPartOf(a, t.part, this.separatorsOf(a.domain))
           if (v !== null) values.push(v)
         }
         return this.matchAny(t.match, values, t.keys, t.pos)
@@ -1044,7 +1058,12 @@ function fieldsIn(headers: readonly HeaderField[], name: string, index: IndexSpe
   return f ? [f] : []
 }
 
-function addressPartOf(a: ParsedAddress, part: AddressPart, separator: string): string | null {
+function firstSeparator(localpart: string, separators: string): number {
+  for (let i = 0; i < localpart.length; i++) if (separators.includes(localpart[i] as string)) return i
+  return -1
+}
+
+function addressPartOf(a: ParsedAddress, part: AddressPart, separators: string): string | null {
   switch (part) {
     case 'all':
       return a.address
@@ -1053,13 +1072,13 @@ function addressPartOf(a: ParsedAddress, part: AddressPart, separator: string): 
     case 'domain':
       return a.domain
     case 'user': {
-      const i = a.localpart.indexOf(separator)
+      const i = firstSeparator(a.localpart, separators)
       return i < 0 ? a.localpart : a.localpart.slice(0, i)
     }
     case 'detail': {
       // RFC 5233 §4: no separator means no detail, which matches nothing
-      const i = a.localpart.indexOf(separator)
-      return i < 0 ? null : a.localpart.slice(i + separator.length)
+      const i = firstSeparator(a.localpart, separators)
+      return i < 0 ? null : a.localpart.slice(i + 1)
     }
   }
 }

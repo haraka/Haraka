@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { DirectoryError, migrate, openSqliteDb, SCHEMA_V1, SCHEMA_VERSION } from '#auth'
-import { directoryKit } from '../../../../../conformance/auth/directory-kit.ts'
+import { directoryKit, v2UpgradeChecks } from '../../../../../conformance/auth/directory-kit.ts'
 import { fixture, principalByAccountChecks } from './support.ts'
 
 directoryKit('sqlite', {
@@ -130,6 +130,15 @@ test('sqlite: a v1 directory upgrades in place', async () => {
   assert.equal((await db.all('SELECT name FROM tenants'))[0]?.name, 'Kept')
   assert.deepEqual(await db.all('SELECT * FROM webauthn_credentials'), [])
   await db.close()
+})
+
+test('sqlite: a v2 directory upgrades in place', async () => {
+  const db = openSqliteDb(':memory:')
+  try {
+    await v2UpgradeChecks(db)
+  } finally {
+    await db.close()
+  }
 })
 
 test('sqlite: principalByAccount', async () => {

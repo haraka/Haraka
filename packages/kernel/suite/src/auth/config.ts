@@ -27,7 +27,7 @@ export const authConfigShape = {
     scram_iterations: { type: 'int', default: 16384, min: 4096 },
     /** log2 of scrypt's N for new password hashes. */
     scrypt_cost: { type: 'int', default: 15, min: 10, max: 20 },
-    /** RFC 5233 subaddress separators. */
+    /** RFC 5233 subaddress separators of a domain that sets none (LDAP: every domain). */
     separators: 'string=+',
   },
   directory: {

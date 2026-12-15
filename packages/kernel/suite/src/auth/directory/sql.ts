@@ -31,7 +31,7 @@ import { DEFAULT_SCRAM_ITERATIONS, scramSecrets } from 'haraka/sasl'
 import { base32Encode } from '../totp.ts'
 import { DirectoryError } from './errors.ts'
 import { seal, unseal } from './sealed.ts'
-import { type ResolveSource, resolveAddress, splitAddress } from './resolve.ts'
+import { domainSeparators, type ResolveSource, resolveAddress, separatorsProblem, splitAddress } from './resolve.ts'
 import { MIGRATIONS, SCHEMA_VERSION } from './schema.ts'
 import type { SqlDb, SqlRow, SqlValue } from './sql-db.ts'
 
@@ -117,7 +117,7 @@ export async function migrate(db: SqlDb, signal?: Cancellable): Promise<{ from: 
  */
 export class SqlDirectory implements DirectoryBackend, ResolveSource {
   readonly name: string
-  readonly capabilities = { write: true, scram: true, appPasswords: true, groups: true } as const
+  readonly capabilities = { write: true, scram: true, appPasswords: true, groups: true, subaddress: true } as const
   readonly admin: DirectoryAdmin
   readonly totp: NonNullable<DirectoryBackend['totp']>
   readonly webauthn: WebAuthnStore
@@ -255,6 +255,10 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
     return resolveAddress(this, address, { separators: this.#separators }, signal)
   }
 
+  separators(domain: string, signal?: Cancellable): Promise<string | null> {
+    return domainSeparators(this, domain, { separators: this.#separators }, signal)
+  }
+
   async domain(name: string, signal?: Cancellable): Promise<DomainInfo | null> {
     const rows = await this.db.all('SELECT * FROM domains WHERE name = $1', [name.toLowerCase()], signal)
     return rows[0] ? domainFrom(rows[0]) : null
@@ -383,6 +387,7 @@ function domainFrom(row: SqlRow): DomainInfo {
     kind: str(row.kind) as DomainInfo['kind'],
     ...(row.alias_of === null ? {} : { aliasOf: str(row.alias_of) as DomainName }),
     ...(row.catch_all === null ? {} : { catchAll: str(row.catch_all) as PrincipalId }),
+    ...(row.separators === null ? {} : { separators: str(row.separators) }),
   }
 }
 
@@ -611,11 +616,23 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
     if (!DOMAIN_KINDS.includes(d.kind)) throw new DirectoryError('DIRECTORY_INVALID', `unknown domain kind: ${d.kind}`)
     const aliasOf = d.kind === 'alias' ? normalizeDomain(d.aliasOf ?? '') : null
     if (aliasOf === name) throw new DirectoryError('DIRECTORY_INVALID', 'a domain cannot alias itself')
+    const local = d.kind === 'local'
+    const problem = local && d.separators !== undefined ? separatorsProblem(d.separators) : null
+    if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem)
     await this.#db.run(
-      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (name) DO UPDATE SET tenant = excluded.tenant, kind = excluded.kind, alias_of = excluded.alias_of,
-       catch_all = excluded.catch_all`,
-      [name, d.tenant, d.kind, aliasOf, d.kind === 'local' ? (d.catchAll ?? null) : null, this.#now()],
+       catch_all = excluded.catch_all, separators = excluded.separators`,
+      [
+        name,
+        d.tenant,
+        d.kind,
+        aliasOf,
+        local ? (d.catchAll ?? null) : null,
+        local ? (d.separators ?? null) : null,
+        this.#now(),
+      ],
       signal,
     )
   }

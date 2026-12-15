@@ -17,6 +17,9 @@ script storage, forwarding, IMAP Sieve and the JMAP Sieve methods are its `sieve
   `NotifyMethodHandler`), extlists (incl. `redirect :list`), redirect-dsn (`:notify`, `:ret`), ihave, environment,
   foreverypart, mime, replace, enclose, extracttext, imapsieve, and the comparators `i;octet`, `i;ascii-casemap`,
   `i;ascii-numeric`, `i;unicode-casemap`.
+- Subaddress (RFC 5233): `:user` and `:detail` of the envelope recipient are `SieveEnvelope.toSubaddress` when the
+  caller passes the split its address resolution made; other addresses split at the first of their domain's
+  `separators`, `+` when the caller names none.
 - Limits on script bytes, nesting, tokens, steps, redirects, actions, include depth, variable/string length, and the
   bytes an edit adds (`maxEditedBytes`); `:regex` and `:matches` run on RE2 (`re2js`) in linear time.
 - Large messages: the runner reads a message up to `maxInMemory` (1 MiB; the server passes
@@ -30,7 +33,7 @@ script storage, forwarding, IMAP Sieve and the JMAP Sieve methods are its `sieve
 - Language: `tokenize`, `parseScript`, `compile`, `run`, `matchOne`, `compare`, `SieveMessage`, `EXTENSIONS`,
   `validScriptName`, `DEFAULT_PARSE_LIMITS`, `DEFAULT_COMPILE_LIMITS`, `DEFAULT_RUN_LIMITS`, `SieveSyntaxError`,
   `SieveRuntimeError`; types `SieveEnvironment` (the seams: duplicate, mailbox checks, metadata, include, spam/virus,
-  lists, `listValues`, `notifyMethods`, environment), `SieveResult`, `NotifyMethodHandler`, `NotifyContext`.
+  lists, `listValues`, `notifyMethods`, environment, `separators`), `SieveResult`, `NotifyMethodHandler`, `NotifyContext`.
 - Static checks: `sendingCommands(script)` (every `redirect`, `vacation`, mailto `notify`, `reject` and `ereject`, in
   every branch, with its position) and `includedScripts(script)`; `haraka-suite/mcp` refuses such scripts without
   `mail:send`.

@@ -1246,7 +1246,9 @@ the server process and, when configured, an LMTP listener for an external MTA.
   redirect (through the `forward` seam), reject/ereject (550 5.7.1), and editheader edits. With the `shared` option,
   fileinto `Other Users/<owner>/<folder>` or `Shared Folders/<account>/<folder>` (the IMAP namespaces) posts into that
   account through the script owner's `MailView` and needs `p` there; without it, or when the target is full or
-  missing, the message is kept. Such names never create a mailbox.
+  missing, the message is kept. Such names never create a mailbox. Sieve `:user` and `:detail` (RFC 5233) of the
+  recipient are its resolved base and detail (`SieveInput.subaddress`: the domain's separators, longest match); header
+  addresses in the recipient's domain split at its separators, others at `+`.
 - Classify: the `deliver_classify` hook decides (Inbox, Junk or another mailbox, reject, tempfail, discard); without a
   decision a spam verdict in the notes (`spam`, SpamAssassin, Rspamd) files the copy in Junk (`\Junk`, else `Junk`,
   created if missing).
@@ -1373,7 +1375,7 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
 - Passwords: scrypt PHC strings (`$scrypt$ln=15,r=8,p=1$…`), OpaqueString normalisation, rehash on new parameters;
   setting a password also stores SCRAM-SHA-256 keys.
 - Directory: principals (individual, group, list, shared, resource), domains (local, relay, alias, catch-all),
-  aliases, RFC 5233 subaddressing, list command addresses (`team-subscribe@` is list `team@`, see `haraka-suite/lists`), tenants, quotas, roles, app passwords, TOTP secrets (sealed with AES-256-GCM when
+  aliases, RFC 5233 subaddressing (each local domain's separators, else auth.ini's; the longest existing base wins: with `+-`, `mary-jane+news@` is `mary-jane@`), list command addresses (`team-subscribe@` is list `team@`, see `haraka-suite/lists`), tenants, quotas, roles, app passwords, TOTP secrets (sealed with AES-256-GCM when
   `secret_key` is set), SCRAM keys. SQLite and Postgres share one SQL schema and implementation.
 - Role addresses: a local domain created by any path (quickstart, the admin UI and `PUT /directory/domains/:name`,
   `haraka auth domain add`, `[bootstrap]`) gets `postmaster@` (RFC 5321 §4.5.1) and `abuse@` (RFC 2142) as aliases of
@@ -1385,7 +1387,7 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   tenant's principals); shared principals (support@) never authenticate, with any mechanism. Admin API
   `/api/v1/accounts/:account/shares[/:grantee]` and `/sharing-settings` manage account shares (owners, admins).
 - Read-only LDAP directory (users, groups, addresses), routable beside the internal directory by domain
-  (`routedDirectory`).
+  (`routedDirectory`). Its domains take auth.ini `separators`.
 - OIDC: verifies JWTs from one issuer (discovery, JWKS, `iss`/`aud`/`exp`, scope) for OAUTHBEARER, XOAUTH2 and
   Bearer requests.
 - Web sessions at `/auth` (`login`, `token`, `logout`, `session`, `password`, `sign-out-everywhere`, `totp/*`,
@@ -1466,7 +1468,7 @@ principals/:id` first deletes its store data (`SharingService.deletePrincipal`: 
 ```sh
 node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user add alice@example.com --password-stdin --operator
 node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user role bob@example.com --add operator --remove tenant-admin
-# user passwd|enable|disable|del|sign-out-everywhere|list, domain add|list, alias add|del, app-password, resolve
+# user passwd|enable|disable|del|sign-out-everywhere|list, domain add|set|list, alias add|del, app-password, resolve
 # (a new local domain gets its postmaster@ and abuse@; haraka roles ensure adds missing ones)
 # user list: name, kind, status, addresses, then the roles when it has any
 # (passwd, disable, del and sign-out-everywhere end the running server's sessions through the shared KV;
@@ -1480,7 +1482,7 @@ node packages/kernel/suite/src/auth/cli.ts -c <config-dir> user role bob@example
 
 | Section       | Keys (defaults)                                                                                                                                                                                                                                                                                    |
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[main]`      | `mechanisms` (`SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN OAUTHBEARER XOAUTH2`), `secret_key`, `cram_md5` (false), `plaintext_without_tls` (false), `totp_blocks_passwords` (true), `impersonation` (false), `server_secret`, `scram_iterations` (16384), `scrypt_cost` (15), `separators` (`+`) |
+| `[main]`      | `mechanisms` (`SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN OAUTHBEARER XOAUTH2`), `secret_key`, `cram_md5` (false), `plaintext_without_tls` (false), `totp_blocks_passwords` (true), `impersonation` (false), `server_secret`, `scram_iterations` (16384), `scrypt_cost` (15), `separators` (`+`, unless the domain sets its own) |
 | `[directory]` | `backend` (`sqlite`, or `postgres` with `@haraka/postgres` installed, `ldap`), `path` (`data/directory.sqlite`), `url`, `schema` (`haraka_directory`)                                                                                                                                              |
 | `[ldap]`      | `url`, `start_tls` (false), `ca`, `bind_dn`, `bind_password`, `base_dn`, `domains`, `user_filter`, `address_filter`, `group_filter`, `principal_filter`, `disabled_filter`, `email_attributes`, `timeout` (5s), `cache_ttl` (60s)                                                                  |
 | `[kv]`        | `backend` (`auto`, or `sql`, `memory`, `redis`), `redis_url` (`redis://` only)                                                                                                                                                                                                                     |
@@ -1787,7 +1789,8 @@ bulk|junk|list`) and a bounce (null sender) to the list address are dropped.
   (`+subscribe`), `team-unsubscribe@`, `team-leave@` (`+unsubscribe`), `team-request@`, `team-help@`
   (`+help`) and `team-owner@` (`+owner`). The directory resolves them, so RCPT TO takes them; an account or alias at
   such an address keeps its mail. A plain distribution list has none: RCPT TO refuses them (550 5.1.1). Headers and
-  notices name the `+` forms.
+  notices name the `+` forms, which reach the list whatever its domain's subaddress separators (subscribers' clients
+  and other servers' bounce queues keep them).
 - Request limits (`createRequestLimiter`, lists.ini `[limits]`): confirmation requests and `+help` replies mail an
   address a stranger chose, so they are counted per client IP (IPv6 per /64), per address and in all over a window, in
   the lists database for every worker. Over a bound the form answers 429 and a mail command is dropped; the first

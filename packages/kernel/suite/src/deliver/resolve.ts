@@ -173,7 +173,8 @@ export class Resolver {
     const dir = this.#o.directory
     const found = await dir.resolveAddress(address.address, this.#signal)
     if (found.type !== 'unknown') return { resolution: found, detail: null }
-    const split = splitDetail(address.address, this.#o.detailSeparator)
+    // a directory that cuts with each domain's separators has refused this subaddress already
+    const split = dir.capabilities.subaddress ? null : splitDetail(address.address, this.#o.detailSeparator)
     if (split) {
       const base = await dir.resolveAddress(split.base, this.#signal)
       if (base.type !== 'unknown') return { resolution: base, detail: split.detail }

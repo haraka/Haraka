@@ -12,7 +12,7 @@ import type {
   PrincipalQuery,
 } from 'haraka/sasl'
 import { DirectoryError } from './errors.ts'
-import { type ResolveSource, resolveAddress } from './resolve.ts'
+import { domainSeparators, type ResolveSource, resolveAddress } from './resolve.ts'
 import { normalizeAddress, normalizeLogin } from './sql.ts'
 
 export interface LdapAttributeMap {
@@ -57,7 +57,7 @@ export interface LdapDirectoryOptions {
   readonly attributes?: Partial<LdapAttributeMap>
   /** LDAP rarely holds the mail domains, so they are configured here; all are `local`. */
   readonly domains: readonly (string | LdapDomain)[]
-  /** RFC 5233 subaddress separators. Default `+`. */
+  /** RFC 5233 subaddress separators of every domain here (LDAP holds no per-domain ones). Default `+`. */
   readonly separators?: string
   /** Per operation and per TCP connect. */
   readonly timeoutMs?: number
@@ -150,7 +150,7 @@ function addresses(entry: Entry, attributes: readonly string[]): string[] {
  */
 class LdapDirectory implements DirectoryBackend, ResolveSource {
   readonly name: string
-  readonly capabilities = { write: false, scram: false, appPasswords: false, groups: true } as const
+  readonly capabilities = { write: false, scram: false, appPasswords: false, groups: true, subaddress: true } as const
   readonly #o: LdapDirectoryOptions
   readonly #attrs: LdapAttributeMap
   readonly #filters: { principal: string; user: string; address: string; group: string; disabled: string | null }
@@ -424,6 +424,10 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
 
   resolveAddress(address: string, signal?: Cancellable): Promise<AddressResolution> {
     return resolveAddress(this, address, { separators: this.#o.separators ?? '+' }, signal)
+  }
+
+  separators(domain: string, signal?: Cancellable): Promise<string | null> {
+    return domainSeparators(this, domain, { separators: this.#o.separators ?? '+' }, signal)
   }
 
   async firstDomain(): Promise<DomainName | null> {

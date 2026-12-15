@@ -20,7 +20,8 @@ export const AUTH_USAGE = `usage: haraka auth -c <dir> <command>
   user enable|disable|del <login>
   user sign-out-everywhere <login>
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
-  domain add <name> [--tenant <t>] [--alias-of <domain>]
+  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>]
+  domain set <name> --separators <chars>|default   subaddress separators, some of +-_=.; empty: none
   domain list
   alias add <address> <target>...
   alias del <address>
@@ -123,6 +124,7 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
       'display-name': { type: 'string' },
       tenant: { type: 'string' },
       'alias-of': { type: 'string' },
+      separators: { type: 'string' },
       label: { type: 'string' },
       add: { type: 'string', multiple: true, default: [] },
       remove: { type: 'string', multiple: true, default: [] },
@@ -151,7 +153,7 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
         await credentials.changed(principal, change, { revokeAppPasswords })
       }
       const deleteStoreData = async (p: PrincipalId) => io.deleteStoreData?.(dir, p)
-      await command(directory, positionals, values, io, changed, deleteStoreData)
+      await command(directory, positionals, values, io, changed, deleteStoreData, cfg.main.separators)
     } finally {
       await store.close()
     }
@@ -228,6 +230,7 @@ type Values = {
   'display-name'?: string | undefined
   tenant?: string | undefined
   'alias-of'?: string | undefined
+  separators?: string | undefined
   label?: string | undefined
   add: string[]
   remove: string[]
@@ -260,6 +263,7 @@ const ARITY: Readonly<Record<string, number>> = {
   'user del': 3,
   'user list': 2,
   'domain add': 3,
+  'domain set': 3,
   'domain list': 2,
   'alias add': 4,
   'alias del': 3,
@@ -281,6 +285,7 @@ function usageProblem(args: readonly string[], v: Values): string | null {
   if (args.length < least) return `${args.slice(0, 2).join(' ') || 'command'}: missing arguments`
   if (key === 'user role') return roleProblem(v.add, v.remove)
   if (key === 'user passwd' && !v['password-stdin']) return '--password-stdin is required'
+  if (key === 'domain set' && v.separators === undefined) return 'domain set: --separators is required'
   return null
 }
 
@@ -291,8 +296,13 @@ async function command(
   io: AuthCliIo,
   changed: (principal: PrincipalId, change: CredentialChange, revokeAppPasswords?: boolean) => Promise<void>,
   deleteStoreData: (principal: PrincipalId) => Promise<void>,
+  serverSeparators: string,
 ): Promise<void> {
   const admin = directory.admin
+  const separators = (d: DomainInfo) =>
+    d.separators === undefined
+      ? `separators ${serverSeparators || 'none'} (default)`
+      : `separators ${d.separators || 'none'}`
   const writable = (): DirectoryAdmin => {
     if (!admin) throw new Error(`${directory.name} is read-only`)
     return admin
@@ -393,9 +403,14 @@ async function command(
         tenant,
         kind: aliasOf ? 'alias' : 'local',
         ...(aliasOf ? { aliasOf: aliasOf as DomainName } : {}),
+        ...(v.separators === undefined || v.separators === 'default' ? {} : { separators: v.separators }),
       })
       const stored = (await directory.domain(name)) as DomainInfo
-      const of = stored.aliasOf ? ` (alias of ${stored.aliasOf})` : ''
+      const of = stored.aliasOf
+        ? ` (alias of ${stored.aliasOf})`
+        : stored.separators === undefined
+          ? ''
+          : ` (${separators(stored)})`
       io.out(`${existing ? 'updated' : 'added'} domain ${stored.name}${of}\n`)
       // made once, with the domain: whatever an admin later does to them is not undone
       if (existing === null && stored.kind === 'local') {
@@ -405,9 +420,15 @@ async function command(
       }
       return
     }
+    case 'domain set': {
+      const found = await directory.domain(arg as string)
+      if (!found) throw new Error(`no domain ${arg}`)
+      await writable().upsertDomain({ ...found, separators: v.separators === 'default' ? undefined : v.separators })
+      return io.out(`${found.name}: ${separators((await directory.domain(found.name)) as DomainInfo)}\n`)
+    }
     case 'domain list':
       for (const d of await writable().listDomains({}))
-        io.out(`${d.name}\t${d.kind}${d.aliasOf ? `\t${d.aliasOf}` : ''}\n`)
+        io.out(`${d.name}\t${d.kind}${d.kind === 'local' ? `\t${separators(d)}` : d.aliasOf ? `\t${d.aliasOf}` : ''}\n`)
       return
     case 'alias add':
       await writable().upsertAlias({ address: arg as string, targets: rest, tenant })

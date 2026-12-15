@@ -47,6 +47,8 @@ export interface Domain {
   readonly kind: 'local' | 'relay' | 'alias'
   readonly aliasOf?: string
   readonly catchAll?: string
+  /** Absent: the server's (auth.ini). */
+  readonly separators?: string
 }
 
 export interface Alias {

@@ -177,6 +177,11 @@ Sign in to `https://<host>/admin/` as the operator.
   A new domain comes with `postmaster@` and `abuse@` (RFC 5321 §4.5.1, RFC 2142), aliases of its first admin. Repoint
   or delete them under **Aliases** as you like. `npx haraka roles ensure -c <dir>` adds the missing ones to every local
   domain (an install from before this release) and prints what it added.
+- **Subaddresses**: `matt+news@` reaches `matt@` (RFC 5233). A domain's page sets which characters start a tag: with
+  `+-`, `matt-news@` does too. Empty means none; unset follows auth.ini `[main] separators` (default `+`). The longest
+  existing address wins: `mary-jane+news@` reaches `mary-jane@` before `mary@`. Mailing-list addresses
+  (`team+subscribe@`, the bounce and unsubscribe addresses in list mail) reach the list whatever the setting. From the
+  shell: `haraka auth domain set <domain> --separators <chars>|default`. LDAP domains use auth.ini's.
 - **Accounts**: add users (with a password, quota and roles, so an operator or tenant admin in one step), aliases and
   groups.
 - **App passwords**: each user can create them under their own settings. Use one per client; scopes limit it to

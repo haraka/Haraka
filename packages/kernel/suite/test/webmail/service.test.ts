@@ -204,12 +204,12 @@ describe('webmail service', () => {
     // a Host the server does not serve (a forged one) shows the configured title
     assert.equal(await title('mail.example'), 'Configured Mail')
     assert.equal(await title('sub.tenant.example'), 'Configured Mail')
-    // the installed app is named like the tab; its short name stays short
+    // the installed app is named like the tab
     const manifest = async (host: string) =>
       (await (await get(host, 'manifest.webmanifest')).json()) as { name: string; short_name: string }
     assert.equal((await manifest('tenant.example')).name, 'tenant.example mail')
     assert.equal((await manifest('mail.example')).name, 'Configured Mail')
-    assert.equal((await manifest('tenant.example')).short_name, 'Mail')
+    assert.equal((await manifest('tenant.example')).short_name, 'tenant.example')
     // each host's answer revalidates against its own ETag
     const etag = async (host: string) => (await get(host)).headers.get('etag')
     const tenant = (await etag('tenant.example')) as string
@@ -217,6 +217,38 @@ describe('webmail service', () => {
     const inm = (host: string) => get(host, 'config.json', { headers: { 'if-none-match': tenant } })
     assert.equal((await inm('tenant.example')).status, 304)
     assert.equal((await inm('mail.example')).status, 200)
+  })
+
+  test('the home-screen name is the host without its mail. or webmail. label, in the manifest and for iOS', async () => {
+    const own = new Set([
+      'mail.baudehlo.com',
+      'harakamail.com',
+      'mail.sergeant.org',
+      'webmail.tenant.example',
+      'mail.com',
+    ])
+    const { svc, mount } = await service(built, {}, 'title=Configured Mail\n', async (host) => own.has(host))
+    await svc.start?.()
+    const get = (host: string, file = '') => mount.handle(new Request(`http://${host}/webmail/${file}`), undefined)
+    const names = async (host: string) => {
+      const manifest = (await (await get(host, 'manifest.webmanifest')).json()) as { short_name: string }
+      const html = await (await get(host)).text()
+      const apple = /<meta name="apple-mobile-web-app-title" content="([^"]*)">/.exec(html)?.[1]
+      return [manifest.short_name, apple]
+    }
+    assert.deepEqual(await names('mail.baudehlo.com'), ['baudehlo.com', 'baudehlo.com'])
+    assert.deepEqual(await names('harakamail.com'), ['harakamail.com', 'harakamail.com'])
+    assert.deepEqual(await names('mail.sergeant.org'), ['sergeant.org', 'sergeant.org'])
+    assert.deepEqual(await names('webmail.tenant.example'), ['tenant.example', 'tenant.example'])
+    assert.deepEqual(await names('mail.com'), ['mail.com', 'mail.com'])
+    // a Host the server does not serve names nothing
+    assert.deepEqual(await names('forged.example'), ['Mail', 'Mail'])
+    const html = await (await get('mail.sergeant.org')).text()
+    assert.equal(html.match(/apple-mobile-web-app-title/g)?.length, 1)
+    assert.notEqual(
+      (await get('mail.sergeant.org')).headers.get('etag'),
+      (await get('harakamail.com')).headers.get('etag'),
+    )
   })
 
   test('the S/MIME trust roots are served only when [smime] is enabled', async () => {

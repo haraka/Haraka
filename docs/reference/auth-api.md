@@ -53,7 +53,7 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`. Empty = all.
 | `DELETE /tenants/:id` | operator | — | `204`; `409 in-use` |
 | `GET /domains` | tenant | — | `{ items: DomainInfo[] }` |
 | `GET /domains/:name` | tenant | — | `DomainInfo` |
-| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll? }`; tenant admin: `{ catchAll }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below) |
+| `PUT /domains/:name` | tenant | operator: `{ kind: local\|relay\|alias, tenant?, aliasOf?, catchAll?, separators? }`; tenant admin: `{ catchAll?, separators? }` on its own domains | `DomainInfo`; a new local domain also gets its role addresses (below); `400` for `separators` other than some of `+-_=.`, each once |
 | `DELETE /domains/:name` | operator | — | `204`, the domain's role addresses with it; `409 in-use` while other addresses use it |
 | `GET /principals` | tenant | `?tenant=&kind=&search=&limit=&after=` | `{ items: Principal[], next }` (pass `next` as `after`) |
 | `POST /principals` | tenant | `{ name, kind?, emails?, displayName?, disabled?, quota?: { storage, messages, mailboxes }, members?, roles?, tenant?, password? }` | `201 Principal` |
@@ -93,6 +93,7 @@ repoints under `/aliases` stays as it is. `DELETE /domains/:name` takes the doma
 ## Types
 
 `Principal`: `{ id, kind: individual|group|list|shared|resource, name, tenant, account, emails, displayName?, disabled,
-quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll? }`.
+quota?, members?, memberOf, roles? }`. `DomainInfo`: `{ name, tenant, kind, aliasOf?, catchAll?, separators? }`;
+`separators` (local domains): the subaddress separators, `""` for none, absent for auth.ini `[main] separators`.
 `StoredCredential`: `{ id, kind: password-hash|scram-sha-256|cram-md5|app-password|totp|webauthn, label?, scopes?, createdAt,
 lastUsedAt? }`. Definitions: `packages/kernel/suite/src/auth/directory.ts`.

@@ -41,6 +41,7 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
       scram: some((b) => b.capabilities.scram),
       appPasswords: some((b) => b.capabilities.appPasswords),
       groups: some((b) => b.capabilities.groups),
+      subaddress: all.every((b) => b.capabilities.subaddress === true),
     },
     async principal(id, signal) {
       const b = await owner(id, signal)
@@ -62,6 +63,10 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
         }
       : {}),
     resolveAddress: (address, signal) => forAddress(address).resolveAddress(address, signal),
+    separators: async (name, signal) => {
+      const key = name.toLowerCase().replace(/\.$/, '')
+      return (await forDomain(key).separators?.(key, signal)) ?? null
+    },
     domain: (name, signal) => {
       const key = name.toLowerCase().replace(/\.$/, '')
       return forDomain(key).domain(key, signal)

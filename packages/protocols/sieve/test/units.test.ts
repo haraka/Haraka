@@ -457,6 +457,64 @@ describe('interpreter details', () => {
       ['keep(implicit)'],
     )
   })
+  it("RFC 5233 :user and :detail: the recipient split the caller made, else each domain's separators, else +", async () => {
+    const parts =
+      'require ["envelope", "subaddress", "fileinto", "variables"];' +
+      ' if envelope :matches :user "to" "*" { set "u" "${1}"; }' +
+      ' if envelope :matches :detail "to" "*" { fileinto "${u}/${1}"; }'
+    // the address resolution's longest match: mary-jane+news is mary-jane with detail news, though - comes first
+    assert.deepEqual(
+      await actions(parts, undefined, {
+        envelope: {
+          from: 'a@b.example',
+          to: 'Mary-Jane+News@x.example',
+          toSubaddress: { user: 'Mary-Jane', detail: 'News' },
+        },
+      }),
+      ['fileinto:Mary-Jane/News'],
+    )
+    assert.deepEqual(
+      await actions(parts, undefined, {
+        envelope: { from: 'a@b.example', to: 'matt-news@x.example', toSubaddress: { user: 'matt', detail: 'news' } },
+      }),
+      ['fileinto:matt/news'],
+    )
+    // no detail (an exact address): :detail matches nothing
+    assert.deepEqual(
+      await actions(parts, undefined, {
+        envelope: { from: 'a@b.example', to: 'mary-jane@x.example', toSubaddress: { user: 'mary-jane', detail: null } },
+      }),
+      ['keep(implicit)'],
+    )
+    // without a split from the caller: the domain's separators, the first one splits
+    const dash = (d: string) => (d === 'x.example' ? '-' : undefined)
+    assert.deepEqual(
+      await actions(parts, undefined, {
+        envelope: { from: 'a@b.example', to: 'matt-news@x.example' },
+        separators: dash,
+      }),
+      ['fileinto:matt/news'],
+    )
+    assert.deepEqual(
+      await actions(parts, undefined, { envelope: { from: 'a@b.example', to: 'matt+news@y.example' } }),
+      ['fileinto:matt/news'],
+    )
+    const none = () => ''
+    assert.deepEqual(
+      await actions(parts, undefined, {
+        envelope: { from: 'a@b.example', to: 'matt+news@x.example' },
+        separators: none,
+      }),
+      ['keep(implicit)'],
+    )
+    // header addresses: their domain's separators when the caller knows them, else +
+    const m = message('To: matt-news@x.example, ann+list@remote.example, bob-x@remote.example', '', 'b')
+    const headers =
+      'require ["subaddress", "fileinto"]; if address :detail "to" "news" { fileinto "n"; }' +
+      ' if address :detail "to" "list" { fileinto "l"; } if address :user "to" "bob-x" { fileinto "b"; }'
+    assert.deepEqual(await actions(headers, m, { separators: dash }), ['fileinto:n', 'fileinto:l', 'fileinto:b'])
+    assert.deepEqual(await actions(headers, m), ['fileinto:l', 'fileinto:b'])
+  })
   it('list match, valid_ext_list and missing seams', async () => {
     const lists = {
       list: (name: string, v: string) => name === ':addrbook:personal' && v === 'coyote@desert.example.org',

@@ -292,20 +292,25 @@ export class AdminApi {
         const b = await body(ctx)
         const name = ctx.params.name as DomainName
         const existing = await this.#dir.domain(name, ctx.signal)
-        // A tenant-admin may change its own domains' catch-all only: claiming a domain decides where its mail goes.
+        // A tenant-admin may change its own domains' catch-all and separators only: claiming a domain decides where
+        // its mail goes.
         if (!ctx.caller.operator && (!existing || existing.tenant !== ctx.caller.tenant)) throw forbidden()
-        const domain: DomainInfo = ctx.caller.operator
+        const separators = optionalString(b.separators, 'separators')
+        const { tenant, kind, aliasOf } = ctx.caller.operator
           ? {
-              name,
               tenant: optionalString(b.tenant, 'tenant') as TenantId | null,
               kind: (optionalString(b.kind, 'kind') ?? 'local') as DomainInfo['kind'],
-              ...(b.aliasOf ? { aliasOf: optionalString(b.aliasOf, 'aliasOf') as DomainName } : {}),
-              ...(b.catchAll ? { catchAll: optionalString(b.catchAll, 'catchAll') as PrincipalId } : {}),
+              aliasOf: (b.aliasOf ? optionalString(b.aliasOf, 'aliasOf') : null) as DomainName | null,
             }
-          : {
-              ...(existing as DomainInfo),
-              catchAll: (optionalString(b.catchAll, 'catchAll') ?? undefined) as PrincipalId | undefined,
-            }
+          : { ...(existing as DomainInfo), aliasOf: (existing as DomainInfo).aliasOf ?? null }
+        const domain: DomainInfo = {
+          name,
+          tenant,
+          kind,
+          ...(aliasOf ? { aliasOf } : {}),
+          ...(b.catchAll ? { catchAll: optionalString(b.catchAll, 'catchAll') as PrincipalId } : {}),
+          ...(separators === null ? {} : { separators }),
+        }
         if (domain.catchAll) await this.#managed(ctx.caller, domain.catchAll, ctx.signal)
         await this.#admin.upsertDomain(domain, ctx.signal)
         const stored = (await this.#dir.domain(name, ctx.signal)) as DomainInfo

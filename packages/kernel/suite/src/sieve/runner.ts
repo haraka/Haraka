@@ -295,7 +295,12 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
       input.index.size <= maxInMemory
         ? new SieveMessage(await readAll(await input.body(signal)), input.index)
         : await SieveMessage.stream(() => input.body(signal), input.index)
-    const envelope: SieveEnvelope = { from: input.envelope.from.address, to: input.envelope.to.address }
+    const to = input.envelope.to
+    const envelope: SieveEnvelope = {
+      from: input.envelope.from.address,
+      to: to.address,
+      ...(input.subaddress && { toSubaddress: splitRecipient(to.user ?? '', input.subaddress.detail) }),
+    }
     const own = [...new Set([envelope.to, ...((await opts.addresses?.(account, signal)) ?? [])].filter(Boolean))]
     let result: SieveResult = { actions: [], error: null, duplicates: [], edited: null, steps: 0 }
     if (source !== null) {
@@ -304,9 +309,11 @@ export function createSieveRunner(opts: SieveRunnerOptions): Required<SieveRunne
         boxes ??= await mailboxes(account, signal)
         return boxes
       }
+      const sub = input.subaddress
       result = await run(compiled(source), {
         message,
         envelope,
+        ...(sub && { separators: (domain: string) => (domain === to.host ? sub.separators : undefined) }),
         now,
         limits,
         duplicate: (id) => tracking.seen(account, `dup:${id}`, signal),
@@ -547,4 +554,13 @@ function toDeliver(
     }
   }
   return out
+}
+
+/** `local` as RFC 5233 user and detail, `detail` being the end of `local` address resolution cut off. */
+function splitRecipient(
+  local: string,
+  detail: string | null,
+): { readonly user: string; readonly detail: string | null } {
+  if (detail === null) return { user: local, detail: null }
+  return { user: local.slice(0, local.length - detail.length - 1), detail: local.slice(local.length - detail.length) }
 }

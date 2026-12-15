@@ -61,7 +61,16 @@ describe('lookup and principal', () => {
   it('reads a user by uid or by mail, case-insensitively', async () => {
     const dir = open()
     assert.equal(dir.name, 'ldap')
-    assert.deepEqual(dir.capabilities, { write: false, scram: false, appPasswords: false, groups: true })
+    assert.deepEqual(dir.capabilities, {
+      write: false,
+      scram: false,
+      appPasswords: false,
+      groups: true,
+      subaddress: true,
+    })
+    assert.equal(await dir.separators?.('Example.org'), '+')
+    assert.equal(await open({ separators: '-' }).separators?.('example.com'), '-')
+    assert.equal(await dir.separators?.('elsewhere.example'), null)
     const alice = await dir.lookup(' Alice ')
     assert.ok(alice)
     assert.match(alice.id, /^ldap:[0-9a-f-]{36}$/)

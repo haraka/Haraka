@@ -93,7 +93,8 @@ usage: haraka auth -c <dir> <command>
   user enable|disable|del <login>
   user sign-out-everywhere <login>
   user list [--tenant <t>]   name, kind, status, addresses, then the roles when it has any
-  domain add <name> [--tenant <t>] [--alias-of <domain>]
+  domain add <name> [--tenant <t>] [--alias-of <domain>] [--separators <chars>]
+  domain set <name> --separators <chars>|default   subaddress separators, some of +-_=.; empty: none
   domain list
   alias add <address> <target>...
   alias del <address>
