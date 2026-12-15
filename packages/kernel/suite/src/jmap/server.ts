@@ -772,6 +772,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         .then(async () => {
           if (stopped) return
           const next = await ids()
+          if (stopped) return
           const known = Object.fromEntries(sub.last)
           sub()
           current = next
@@ -782,6 +783,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
             send,
             Object.fromEntries(next.map((id) => [id, known[id] ?? {}])),
           )
+          // a stop while this subscribed would otherwise leave the new subscription running
+          if (stopped) sub()
         })
         .catch((err) => opts.log.warn('following an access change failed', err as Error))
     }
