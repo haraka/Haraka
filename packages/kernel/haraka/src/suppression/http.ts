@@ -97,7 +97,13 @@ export function suppressionAdminHandler(list: SuppressionList) {
       return json({ url: list.unsubscribeUrl(tenant, address) })
     }
     if (sub.startsWith('/') && method === 'DELETE') {
-      const removed = await list.remove(tenant, decodeURIComponent(sub.slice(1)))
+      let target: string
+      try {
+        target = decodeURIComponent(sub.slice(1))
+      } catch {
+        throw new BadRequest('the target is not percent-encoded UTF-8')
+      }
+      const removed = await list.remove(tenant, target)
       return removed ? new Response(null, { status: 204 }) : problem(404, 'no such entry')
     }
     return problem(404, 'not found')
