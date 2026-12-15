@@ -146,3 +146,24 @@ test('a key the profile cannot be signed with, or that does not match the certif
     signedProfile(PROFILE, { ...creds, key: '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----' }),
   )
 })
+
+test('reads and checks the key and the chain once per credentials object', () => {
+  const chain = testChain()
+  const reads = { key: 0, cert: 0 }
+  const creds = {
+    get key() {
+      reads.key++
+      return chain.keyPem
+    },
+    get cert() {
+      reads.cert++
+      return chain.chainPem
+    },
+    names: ['mail.example.test'],
+    notAfter: 0,
+  }
+  const first = signedProfile(PROFILE, creds)
+  const second = signedProfile(`${PROFILE}\n`, creds)
+  assert.deepEqual(reads, { key: 1, cert: 1 })
+  assert.notDeepEqual(first, second)
+})

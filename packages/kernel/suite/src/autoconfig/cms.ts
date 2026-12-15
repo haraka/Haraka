@@ -128,12 +128,19 @@ function schemeFor(key: KeyObject): SignatureScheme {
   throw new Error(`mobileconfig: cannot sign with a ${type} key; RSA or ECDSA only`)
 }
 
-/**
- * `profile` wrapped in a DER CMS SignedData (RFC 5652) under `creds`, carrying the whole chain so the device can build
- * the path to its trust anchor. Throws when the key or the certificate cannot sign: an encrypted or malformed key, a
- * key of another type, or a key that does not match the first certificate.
- */
-export function signedProfile(profile: string, creds: TlsCredentials): Uint8Array {
+interface Signer {
+  readonly key: KeyObject
+  readonly chain: readonly Uint8Array[]
+  readonly signerId: Uint8Array
+  readonly scheme: SignatureScheme
+}
+
+/** Parsed and checked credentials: the profile is served unauthenticated, and certificate stores hand out the same object. */
+const signers = new WeakMap<TlsCredentials, Signer>()
+
+function signerOf(creds: TlsCredentials): Signer {
+  const known = signers.get(creds)
+  if (known) return known
   const key = createPrivateKey(creds.key)
   const chain = chainDer(creds.cert)
   const leaf = chain[0]
@@ -142,6 +149,18 @@ export function signedProfile(profile: string, creds: TlsCredentials): Uint8Arra
   const spki = (k: KeyObject): Buffer => k.export({ type: 'spki', format: 'der' })
   if (!spki(createPublicKey(key)).equals(spki(new X509Certificate(leaf).publicKey)))
     throw new Error('mobileconfig: the TLS key does not match the first certificate in the chain')
+  const signer = { key, chain, signerId: issuerAndSerial(leaf), scheme }
+  signers.set(creds, signer)
+  return signer
+}
+
+/**
+ * `profile` wrapped in a DER CMS SignedData (RFC 5652) under `creds`, carrying the whole chain so the device can build
+ * the path to its trust anchor. Throws when the key or the certificate cannot sign: an encrypted or malformed key, a
+ * key of another type, or a key that does not match the first certificate.
+ */
+export function signedProfile(profile: string, creds: TlsCredentials): Uint8Array {
+  const { key, chain, signerId, scheme } = signerOf(creds)
   const content = Buffer.from(profile, 'utf8')
   const digest = createHash(scheme.digest).update(content).digest()
   const signedAttrs = set(
@@ -150,7 +169,7 @@ export function signedProfile(profile: string, creds: TlsCredentials): Uint8Arra
   )
   const signerInfo = sequence(
     integer(1),
-    issuerAndSerial(leaf),
+    signerId,
     sequence(oid(scheme.digestOid), nul()),
     implicit(0, signedAttrs),
     scheme.algorithm,
