@@ -412,8 +412,10 @@ export function serveDriver(
           }
           if (!DRIVER_ALLOWED.has(req.m)) throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
           const fn = (driver as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[req.m]
-          if (req.m === 'deleteAccount')
+          if (req.m === 'deleteAccount') {
             for (const key of accounts.keys()) if (scopeOf(key).account === req.p[0]) accounts.delete(key)
+            gwAccounts.delete(req.p[0] as AccountId)
+          }
           return send({
             id: req.id,
             ok: await (fn as (...a: unknown[]) => Promise<unknown>).apply(driver, req.p as unknown[]),

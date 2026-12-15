@@ -6,7 +6,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
 import type { AccountId, MailboxId } from 'haraka/core'
-import { createMemoryBlobStore, StoreError } from '#store'
+import { createMemoryBlobStore, DEFAULT_GROUPWARE_DEFAULTS, StoreError } from '#store'
 import {
   accountFile,
   createSqliteDriver,
@@ -410,6 +410,27 @@ describe('RPC', () => {
       list: [{ $m: [1] }],
     }
     assert.deepEqual(decode(encode(v)), v)
+  })
+
+  it('a mail deleteAccount also forgets the groupware driver of the closed file', async () => {
+    const dir = tmp()
+    const socket = path.join(dir, 's.sock')
+    const driver = createSqliteDriver({ dir })
+    const server = await serveDriver(driver, socket)
+    const client = createStoreClient({ sockets: [socket], capabilities: SQLITE_CAPABILITIES })
+    try {
+      await client.createAccount(ALICE, INIT)
+      await client.groupware.open(ALICE, DEFAULT_GROUPWARE_DEFAULTS)
+      await client.deleteAccount(ALICE)
+      await client.createAccount(ALICE, INIT)
+      const gw = await client.groupware.open(ALICE, null)
+      assert.deepEqual(await gw.collections('calendar'), [])
+    } finally {
+      await client.close()
+      await new Promise((r) => server.close(r))
+      await driver.close()
+      fs.rmSync(dir, { recursive: true })
+    }
   })
 
   it('fails only the request or reply that cannot be decoded, not the connection', async () => {
