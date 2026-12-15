@@ -430,6 +430,28 @@ describe('sharing service details', () => {
     await v.close()
   })
 
+  it('a sharee may MOVE over an existing object only with w on the destination', async () => {
+    const gw = await w.sharing.openGroupware(alice, ALICE)
+    const from = await gw.createCollection({ kind: 'calendar', name: 'mv-from' }, GW)
+    const to = await gw.createCollection({ kind: 'calendar', name: 'mv-to' }, GW)
+    for (const [coll, title] of [
+      [from.id, 'mover'],
+      [to.id, 'victim'],
+    ] as const) {
+      const e = put(title)
+      await gw.put(coll, `${title}.ics`, e.bytes, e.parsed, PUT())
+    }
+    await gw.setAcl(from.id, { identifier: BOB, rights: 'lrte' }, GW)
+    await gw.setAcl(to.id, { identifier: BOB, rights: 'lri' }, GW)
+    const v = await w.sharing.openGroupware(bob, ALICE)
+    const over = { precondition: { type: 'none' }, overwrite: true, origin: GW } as const
+    await assert.rejects(v.move(from.id, 'mover.ics', to.id, 'victim.ics', over), code('GW_PRECONDITION'))
+    assert.equal((await collect(gw.get(to.id, ['victim.ics'], {}))).length, 1)
+    await gw.setAcl(to.id, { identifier: BOB, rights: 'lriw' }, GW)
+    await v.move(from.id, 'mover.ics', to.id, 'victim.ics', over)
+    await v.close()
+  })
+
   it("a sharee's dead properties are its own, over the owner's; null removes the sharee's value", async () => {
     const gw = await w.sharing.openGroupware(alice, ALICE)
     const cal = await gw.createCollection(

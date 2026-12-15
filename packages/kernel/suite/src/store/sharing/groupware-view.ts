@@ -342,8 +342,9 @@ export function groupwareView(
     },
     async move(from, name, to, toName, opts, signal) {
       await need(from, 'te', signal)
-      await need(to, 'i', signal)
-      return inner.move(from, name, to, toName, opts, signal)
+      const { rights } = await need(to, 'i', signal)
+      // replacing an object needs `w`, as in `put`; without it the store refuses an existing target in the same commit
+      return inner.move(from, name, to, toName, { ...opts, overwrite: opts.overwrite && rights.includes('w') }, signal)
     },
     async *query(q, fields, signal) {
       if (isOwner) {
