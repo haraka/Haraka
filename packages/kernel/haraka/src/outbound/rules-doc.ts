@@ -1,7 +1,11 @@
 import { RE2JS } from 're2js'
 
-/** Validation shared by the rule documents (shaping rules, bounce rule packs): YAML or JSON, checked key by key. */
+// Validation shared by the rule documents (shaping rules, bounce rule packs): YAML or JSON, checked key by key.
 
+/**
+ * A rule document (shaping rules, a bounce rule pack) or an operator's shaping override that does not validate; `path`
+ * names the bad key.
+ */
 export class ShapingError extends Error {
   readonly path: readonly string[]
   constructor(path: readonly string[], message: string) {
