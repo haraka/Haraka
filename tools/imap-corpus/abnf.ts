@@ -1,8 +1,6 @@
-/**
- * RFC 5234 ABNF: rules read from RFC text, and a random generator over them (08 §8 "ABNF generator"). Prose rules
- * (`<any CHAR except ...>`) and rules whose values must agree (a literal's size and its bytes) get hand-written
- * generators through `overrides`.
- */
+// RFC 5234 ABNF: rules read from RFC text, and a random generator over them (08 §8 "ABNF generator"). Prose rules
+// (`<any CHAR except ...>`) and rules whose values must agree (a literal's size and its bytes) get hand-written
+// generators through `overrides`.
 
 export type Node =
   | { readonly k: 'alt'; readonly of: readonly Node[] }

@@ -20,7 +20,7 @@ import {
 } from '../../packages/kernel/suite/src/onboard/index.ts'
 import { parseLogLine } from '../../tools/log-ids/index.ts'
 
-/** Settings of the clients example, read from its config so the scripts and the server never disagree. */
+// Settings of the clients example, read from its config so the scripts and the server never disagree.
 export const repo = path.resolve(import.meta.dirname, '../..')
 export const exampleConfig = path.join(import.meta.dirname, 'config')
 

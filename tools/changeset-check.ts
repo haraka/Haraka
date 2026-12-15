@@ -3,10 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { workspaceDirs } from './lib/workspaces.ts'
 
-/**
- * CI's changeset check (docs/dev/publishing.md): every published package whose `src/` changed since a base commit has a
- * release coming, so no change reaches the branch that no release would publish.
- */
+// CI's changeset check (docs/dev/publishing.md): every published package whose `src/` changed since a base commit has a
+// release coming, so no change reaches the branch that no release would publish.
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n?---/
 const RELEASE = /^\s*(["']?)(.+?)\1\s*:\s*(?:major|minor|patch|none)\s*$/gm

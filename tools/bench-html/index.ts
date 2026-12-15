@@ -3,10 +3,8 @@ import path from 'node:path'
 import { barChart, type ChartSpec, parseValue, type Row, type Series, seriesOf } from './chart.ts'
 import { type Block, escapeHtml, inline, parseBlocks, plain, slug } from './markdown.ts'
 
-/**
- * Writes the HTML twin of docs/BENCHMARKS.md and docs/BENCHMARKS-BULK.md: `npm run bench:html`.
- * test/tools/bench-html.test.ts fails when a committed page is stale.
- */
+// Writes the HTML twin of docs/BENCHMARKS.md and docs/BENCHMARKS-BULK.md: `npm run bench:html`.
+// test/tools/bench-html.test.ts fails when a committed page is stale.
 
 export interface Page {
   md: string

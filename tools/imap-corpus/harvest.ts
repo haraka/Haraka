@@ -2,12 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
-/**
- * RFC example harvester (08 §8): every `C:`/`S:` exchange in the RFC texts becomes a golden-file entry. Example
- * lines are reassembled into whole commands and responses: literals (`{n}`) take the following lines (RFC authors
- * miscount them, so the marker is rewritten to the real size and the entry says so), lines wrapped inside an open
- * parenthesis are joined with one space, and `S: + ...` continuations inside a command are dropped.
- */
+// RFC example harvester (08 §8): every `C:`/`S:` exchange in the RFC texts becomes a golden-file entry. Example
+// lines are reassembled into whole commands and responses: literals (`{n}`) take the following lines (RFC authors
+// miscount them, so the marker is rewritten to the real size and the entry says so), lines wrapped inside an open
+// parenthesis are joined with one space, and `S: + ...` continuations inside a command are dropped.
 
 export interface CorpusEntry {
   /** `rfc<n>:<line>` of the first example line. */

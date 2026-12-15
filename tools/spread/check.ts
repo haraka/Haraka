@@ -1,17 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-/**
- * Two grep gates over package sources, next to tools/redos:
- * - `copy-in-loop`: an accumulator rebuilt by copy inside a loop (`acc = [...acc, v]`, `o = { ...o, [k]: v }`,
- *   `m.set(k, [...(m.get(k) ?? []), v])`, a `reduce` callback that spreads its accumulator). Each step copies
- *   everything so far, so the loop is quadratic in its input.
- * - `spread-call`: a non-literal array spread into call arguments (`Math.max(...xs)`, `out.push(...xs)`). V8 puts each
- *   element on the stack and throws RangeError past about 120k of them. Forwarding a rest parameter is not flagged: its
- *   length is the caller's argument count, and the caller's own spread is checked.
- * A reviewed hit is listed in allowed.json by file and line text, never by line number, so the list survives edits
- * around it and a fixed hit leaves a stale entry that fails the gate.
- */
+// Two grep gates over package sources, next to tools/redos:
+// - `copy-in-loop`: an accumulator rebuilt by copy inside a loop (`acc = [...acc, v]`, `o = { ...o, [k]: v }`,
+//   `m.set(k, [...(m.get(k) ?? []), v])`, a `reduce` callback that spreads its accumulator). Each step copies
+//   everything so far, so the loop is quadratic in its input.
+// - `spread-call`: a non-literal array spread into call arguments (`Math.max(...xs)`, `out.push(...xs)`). V8 puts each
+//   element on the stack and throws RangeError past about 120k of them. Forwarding a rest parameter is not flagged: its
+//   length is the caller's argument count, and the caller's own spread is checked.
+// A reviewed hit is listed in allowed.json by file and line text, never by line number, so the list survives edits
+// around it and a fixed hit leaves a stale entry that fails the gate.
 
 export type Kind = 'copy-in-loop' | 'spread-call'
 

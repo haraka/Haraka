@@ -24,10 +24,8 @@ import {
   verifyProfile,
 } from './lib.ts'
 
-/**
- * End-to-end checks against a running `npm run dev:clients` (add `--tailnet` for a `--tailnet` server): every protocol a
- * real client uses, the Apple profile and the logs. Run: node examples/clients/check.ts [--tailnet]
- */
+// End-to-end checks against a running `npm run dev:clients` (add `--tailnet` for a `--tailnet` server): every protocol a
+// real client uses, the Apple profile and the logs. Run: node examples/clients/check.ts [--tailnet]
 const run = promisify(execFile)
 // biome-ignore lint/suspicious/noExplicitAny: protocol answers, read loosely
 type Json = Record<string, any>
