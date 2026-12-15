@@ -70,10 +70,6 @@ function queueOf(opts: QueueSendOptions): QueueStore {
   return q
 }
 
-/**
- * Deliver's `forward` seam: Sieve redirects and directory forwards go to the outbound queue, with an SRS-rewritten
- * envelope sender when `srs` is set (RFC 5228 §4.2 leaves the sender to the implementation; SPF needs a rewrite).
- */
 /** Backscatter rule: an unverified sender must never get `NOTIFY=SUCCESS` or `RET=FULL`. */
 function effectiveRedirectDsn(
   req: ForwardRequest,
@@ -94,6 +90,10 @@ function effectiveRedirectDsn(
   return { ...(notify !== undefined && { notify }), ...(ret !== undefined && { ret }) }
 }
 
+/**
+ * Deliver's `forward` seam: Sieve redirects and directory forwards go to the outbound queue, with an SRS-rewritten
+ * envelope sender when `srs` is set (RFC 5228 §4.2 leaves the sender to the implementation; SPF needs a rewrite).
+ */
 export function createQueueForward(
   opts: QueueSendOptions,
 ): (req: ForwardRequest, signal?: Cancellable) => Promise<readonly QueueId[]> {

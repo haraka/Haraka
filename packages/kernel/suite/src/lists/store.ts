@@ -132,10 +132,10 @@ export async function migrateLists(db: SqlDb, signal?: Cancellable): Promise<voi
   }, signal)
 }
 
-/** Mailing list state on a `SqlDb`: settings, subscribers, pending confirmations, held posts. Addresses lower-case. */
 /** Told after a subscriber's status changed or it was removed (`ListArchive.subscriber`). */
 export type SubscriberListener = (list: PrincipalId, address: string, signal?: Cancellable) => Promise<void>
 
+/** Mailing list state on a `SqlDb`: settings, subscribers, pending confirmations, held posts. Addresses lower-case. */
 export class ListStore {
   readonly #db: SqlDb
   readonly #now: () => number

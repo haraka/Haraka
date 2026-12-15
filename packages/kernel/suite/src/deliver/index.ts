@@ -131,7 +131,7 @@ export interface LmtpStoreTarget {
   readonly host: string
   readonly port: number
   readonly tls: boolean
-  /** Per-recipient LMTP replies map back to RecipientOutcome. */
+  /** Send MAIL and every RCPT in one batch (RFC 2920) instead of waiting for each reply. */
   readonly pipelining: boolean
 }
 
