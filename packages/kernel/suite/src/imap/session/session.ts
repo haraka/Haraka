@@ -712,6 +712,8 @@ export class ImapSession {
     const started = performance.now()
     this.#cmdId = id
     this.#busy = true
+    // NOTIFY work already past its busy check may still sync the view and send EXPUNGE: it must end first
+    await this.#notifyWork
     let reply: Reply
     try {
       reply = (await this.#commandHook(cmd)) ?? (await this.#dispatch(cmd))
