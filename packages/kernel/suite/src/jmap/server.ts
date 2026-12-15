@@ -215,10 +215,10 @@ async function readBody(request: Request, limit: number): Promise<Uint8Array | n
   return new Uint8Array(Buffer.concat(chunks))
 }
 
-/** Takes one of `limit` slots for `key`; null when all are taken. */
 const sameAccounts = (a: readonly AccountId[], b: readonly AccountId[]) =>
   a.length === b.length && a.every((id) => b.includes(id))
 
+/** Takes one of `limit` slots for `key`; null when all are taken. */
 function acquire(counts: Map<string, number>, key: string, limit: number): (() => void) | null {
   const n = counts.get(key) ?? 0
   if (n >= limit) return null
@@ -848,7 +848,6 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     })
   }
 
-  /** RFC 8620 §7.3 EventSource. */
   /**
    * CalendarAlerts of the user's own account and of each shared account with a subscribed calendar, following
    * the user's access.
@@ -939,6 +938,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     }
   }
 
+  /** RFC 8620 §7.3 EventSource. */
   async function eventSource(
     request: Request,
     principal: JmapPrincipal,
