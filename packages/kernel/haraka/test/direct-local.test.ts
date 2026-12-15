@@ -386,6 +386,18 @@ describe('Lever 4: deliver.ini [main] direct_local', () => {
     assert.equal(Object.hasOwn(clean.ok as object, '__proto__'), false)
   })
 
+  it('jsonNotes keeps an object two keys share and drops only a cycle', () => {
+    const shared = { domain: 'example.com' }
+    const loop: Record<string, unknown> = { name: 'loop' }
+    loop.self = loop
+    assert.deepEqual(jsonNotes({ a: shared, b: shared, list: [shared, shared], loop }), {
+      a: shared,
+      b: shared,
+      list: [shared, shared],
+      loop: { name: 'loop' },
+    })
+  })
+
   it('prevents backscatter on partial multi-rcpt failure from an unverified sender and handles duplicate rcpts without double delivery', async () => {
     const queue = memoryQueue()
     const s = await start(

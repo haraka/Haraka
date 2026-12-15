@@ -14,13 +14,16 @@ export function jsonNotes(notes: Record<string, unknown>): Record<string, JsonVa
     break
   }
   if (!hasKey) return {}
-  const seen = new WeakSet<object>()
-  const text = JSON.stringify(notes, (k, v: unknown) => {
+  // the objects on the path from the root to the value being written: only a value already on it is a cycle, so an
+  // object two keys share is written twice
+  const path: unknown[] = []
+  const text = JSON.stringify(notes, function (this: unknown, k, v: unknown) {
     if (FORBIDDEN_NOTE_KEYS.has(k)) return undefined
     if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') return undefined
+    while (path.length > 0 && path.at(-1) !== this) path.pop()
     if (typeof v === 'object' && v !== null) {
-      if (seen.has(v)) return undefined
-      seen.add(v)
+      if (path.includes(v)) return undefined
+      path.push(v)
     }
     return v
   })
