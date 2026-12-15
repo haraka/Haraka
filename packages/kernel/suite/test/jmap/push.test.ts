@@ -383,6 +383,25 @@ describe('PushSubscription verification rate', () => {
   })
 })
 
+describe('PushSubscription updates and the creation rate', () => {
+  it('counts only creates: updating a subscription (the webmail changes its types) never hits rateLimit', async () => {
+    const h = await harness({ server: { allowHttpPush: true } })
+    const set = async (args: Record<string, unknown>) => only(await h.call([['PushSubscription/set', args, 'p']]))
+    try {
+      const made = await set({ create: { s: { deviceClientId: 'd', url: 'https://push.example/s' } } })
+      const id = made.created.s.id
+      for (let i = 0; i <= MAX_SUBSCRIPTIONS_PER_HOUR; i++) {
+        const u = await set({ update: { [id]: { types: i % 2 ? ['Email'] : ['Mailbox'] } } })
+        assert.ok(Object.hasOwn(u.updated, id))
+      }
+      const again = await set({ create: { t: { deviceClientId: 't', url: 'https://push.example/t' } } })
+      assert.ok(again.created.t.id)
+    } finally {
+      await h.close()
+    }
+  })
+})
+
 describe('push endpoints and SSRF', () => {
   it('never sends to a non-public address unless push.allow lists it', async () => {
     const push = await PushService.start()
