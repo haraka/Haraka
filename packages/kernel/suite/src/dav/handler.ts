@@ -794,9 +794,8 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
   }
 
   async function get(req: DavRequest, path: DavPath, head: boolean): Promise<Response> {
-    const r = found(
-      await resolve(req, path, { data: true, parsed: path.type === 'object' && path.kind === 'addressbook' }),
-    )
+    // a calendar's jCal and CalDAV-Timezones answers are built from the parsed object
+    const r = found(await resolve(req, path, { data: true, parsed: path.type === 'object' }))
     if (isStoredCollection(r)) return exportCollection(req, r, head)
     if (!isObject(r)) throw new DavError(405, null, { allow: 'OPTIONS, PROPFIND, PROPPATCH, REPORT' })
     requirePrivilege(r, READ)
