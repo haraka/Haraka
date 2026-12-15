@@ -94,6 +94,10 @@ export function dotStuffer(): TransformStream<Uint8Array, Uint8Array> {
       const len = b.length
       let i = 0
       let seg = 0
+      // the next LF and CR at or after `i`, -1 for none left: each found once per chunk, as a chunk can hold a whole
+      // message of bare-LF lines
+      let nl = -2
+      let cr = -2
       const flush = (end: number) => {
         if (end > seg) controller.enqueue(b.subarray(seg, end))
       }
@@ -112,8 +116,8 @@ export function dotStuffer(): TransformStream<Uint8Array, Uint8Array> {
             seg = i
           }
         }
-        const nl = b.indexOf(LF, i)
-        const cr = b.indexOf(CR, i)
+        if (nl !== -1 && nl < i) nl = b.indexOf(LF, i)
+        if (cr !== -1 && cr < i) cr = b.indexOf(CR, i)
         if (cr >= 0 && (nl < 0 || cr < nl)) {
           if (cr === len - 1) {
             pendingCr = true
