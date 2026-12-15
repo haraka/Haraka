@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import fsSync from 'node:fs'
 import fs from 'node:fs/promises'
+import { syncBuiltinESMExports } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -61,6 +63,9 @@ async function withDir(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
 }
 
 const files = async (dir: string) => (await fs.readdir(dir)).sort()
+/** Every file under `dir`, as `p<n>/<name>` inside a partition directory. */
+const tree = async (dir: string) => (await fs.readdir(dir, { recursive: true })).filter((f) => !/^p\d+$/.test(f)).sort()
+const queued = async (dir: string) => (await tree(dir)).filter((f) => parseName(path.basename(f)) !== null)
 
 /** A signal that is aborted at its second `throwIfAborted`: after the store has claimed, before it returns. */
 function abortedAfterClaim(): AbortSignal {
@@ -495,7 +500,11 @@ test('the conformance host serves its ops over a channel', async () =>
         deliver = l
       },
     }
-    const store = await serveQueueHost(path.join(import.meta.dirname, 'fixtures', 'fs-host.ts'), dir, channel)
+    const store = await serveQueueHost(
+      path.join(import.meta.dirname, 'fixtures', 'fs-host.ts'),
+      JSON.stringify({ dir }),
+      channel,
+    )
     try {
       assert.deepEqual(sent.shift(), { ready: true })
       const call = async (id: number, op: string, ...args: unknown[]) => {
@@ -690,8 +699,14 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     const lb = await b.lease(remote('x.example'), 100, 60_000)
     assert.deepEqual(la.map((l) => l.item.id).sort(), mine.a.map((i) => i.id).sort())
     assert.deepEqual(lb.map((l) => l.item.id).sort(), mine.b.map((i) => i.id).sort())
-    // the leases are renames, which an admin call through the other store sees
-    assert.ok((await files(dir)).every((f) => parseName(f)?.kind !== 'native' || f.includes('_L_')))
+    // each item is in its owner's directory, and its lease is a rename there, which an admin call elsewhere sees
+    const names = await queued(dir)
+    assert.equal(names.length, items.length)
+    for (const f of names) {
+      const p = parseName(path.basename(f))
+      assert.equal(path.dirname(f), `p${partitionOf(p?.kind === 'native' ? p.name.id : '', 2)}`)
+      assert.ok(f.includes('_L_'))
+    }
     for (const l of lb) await b.complete(l, l.item.rcpts.map(delivered))
     // admin calls see the whole directory, whichever store answers
     assert.equal((await a.stats()).items, mine.a.length)
@@ -723,6 +738,190 @@ test('partitioned stores: an admin change made through another store leaves a le
       [['deferred', 1]],
     )
     assert.equal((await b.list({}, { limit: 100 })).items.length, all.length - 2)
+  }))
+
+test('partitioned stores: each watches its own directory, and the root for suspensions only', () =>
+  withDir(async ({ dir, open }) => {
+    const watched: { dir: string; events: string[] }[] = []
+    const watch = fsSync.watch
+    fsSync.watch = ((p: string, listener: (event: string, name: string | null) => void) => {
+      const w = { dir: p, events: [] as string[] }
+      watched.push(w)
+      return watch(p, (event, name) => {
+        if (!name?.startsWith('__tmp__.')) w.events.push(String(name))
+        listener(event, name)
+      })
+    }) as typeof watch
+    syncBuiltinESMExports()
+    let a: FsQueueStore
+    let b: FsQueueStore
+    try {
+      a = await open({ partition: { index: 0, count: 2 } })
+      b = await open({ partition: { index: 1, count: 2 } })
+    } finally {
+      fsSync.watch = watch
+      syncBuiltinESMExports()
+    }
+    assert.deepEqual((await fs.readdir(dir)).sort(), ['p0', 'p1'])
+    assert.deepEqual(watched.map((w) => path.relative(dir, w.dir)).sort(), ['', '', 'p0', 'p1'])
+    const items: QueueItem[] = []
+    while (items.length < 4) {
+      const [item] = await a.enqueue(request({ rcpts: ['r@x.example'] }))
+      if (partitionOf((item as QueueItem).id, 2) === 0) items.push(item as QueueItem)
+      else await a.remove((item as QueueItem).id)
+    }
+    const leases = await a.lease(remote('x.example'), 10, 60_000)
+    assert.equal(leases.length, items.length)
+    for (const l of leases) await a.complete(l, l.item.rcpts.map(delivered))
+    await sleep(300)
+    // a's own items: no event anywhere but its own directory's watch
+    const named = (w: (typeof watched)[number]) => w.events.filter((e) => items.some((i) => e.includes(i.id)))
+    for (const w of watched) if (path.relative(dir, w.dir) !== 'p0') assert.deepEqual(named(w), [], w.dir)
+    await a.suspend({ class: 'remote', domain: 'y.example' }, null)
+    await waitFor(async () => (await b.suspension({ class: 'remote', domain: 'y.example' })) !== null, 'the suspension')
+  }))
+
+test('an enqueue is durable in the directory of the worker that took it; a scan finishes a move cut short', () =>
+  withDir(async ({ dir, open, records }) => {
+    const a = await open({ partition: { index: 0, count: 2 }, rescanMs: 50 })
+    const b = await open({ partition: { index: 1, count: 2 }, rescanMs: 50 })
+    // the owner's directory is gone for a moment: the move fails, the enqueue does not
+    await fs.rename(path.join(dir, 'p1'), path.join(dir, 'p1.away'))
+    let item: QueueItem | undefined
+    try {
+      while (!item) {
+        const [i] = await a.enqueue(request({ rcpts: ['r@x.example'] }))
+        if (partitionOf((i as QueueItem).id, 2) === 1) item = i
+      }
+      assert.ok((await queued(dir)).some((f) => f.startsWith('p0/') && f.includes(item?.id as string)))
+      assert.ok(records.some((r) => r.queue_id === item?.id && String(r.msg).startsWith('left in p0/')))
+    } finally {
+      await fs.rename(path.join(dir, 'p1.away'), path.join(dir, 'p1'))
+    }
+    await waitFor(async () => (await b.ready())[0]?.count !== undefined, "the item in b's directory")
+    const leases = await b.lease(remote('x.example'), 100, 60_000)
+    assert.ok(leases.some((l) => l.item.id === item?.id))
+    assert.ok((await queued(dir)).every((f) => !f.includes(item?.id as string) || f.startsWith('p1/')))
+  }))
+
+test('partitioned stores move a flat queue into their directories, finishing a move cut short', () =>
+  withDir(async ({ dir, open, log }) => {
+    const flat = await open({ exclusive: true, watch: false })
+    const items: QueueItem[] = []
+    for (let i = 0; i < 12; i++) items.push(...(await flat.enqueue(request({ rcpts: [`r${i}@x.example`] }))))
+    await flat.close()
+    const owner = (f: string) => {
+      const p = parseName(path.basename(f))
+      return partitionOf(p?.kind === 'native' ? p.name.id : '', 2)
+    }
+    // a start cut short: one file already moved
+    const [first, held, abandoned] = await files(dir)
+    await fs.mkdir(path.join(dir, `p${owner(first as string)}`))
+    await fs.rename(path.join(dir, first as string), path.join(dir, `p${owner(first as string)}`, first as string))
+    // a lease of a process still running stays where its holder finds it; an expired one moves and is retried
+    const leased = (f: string, expires: number) => {
+      const p = parseName(f)
+      return formatNative({ ...(p?.kind === 'native' ? p.name : ({} as never)), state: 'L', expires, token: 'old' })
+    }
+    const live = leased(held as string, Date.now() + 60_000)
+    await fs.rename(path.join(dir, held as string), path.join(dir, live))
+    await fs.rename(path.join(dir, abandoned as string), path.join(dir, leased(abandoned as string, 1)))
+    const stores = [
+      await open({ partition: { index: 0, count: 2 } }),
+      await open({ partition: { index: 1, count: 2 } }),
+    ]
+    assert.deepEqual(
+      (await queued(dir)).filter((f) => !f.includes('/')),
+      [live],
+    )
+    for (const f of await queued(dir)) if (f.includes('/')) assert.equal(path.dirname(f), `p${owner(f)}`)
+    const leases = [
+      ...(await (stores[0] as FsQueueStore).lease(remote('x.example'), 100, 60_000)),
+      ...(await (stores[1] as FsQueueStore).lease(remote('x.example'), 100, 60_000)),
+    ]
+    assert.equal(leases.length, items.length - 1)
+    assert.equal(new Set(leases.map((l) => l.item.id)).size, items.length - 1)
+    const abandonedId = (parseName(abandoned as string) as { name: { id: string } }).name.id
+    assert.deepEqual(
+      log.events.map((e) => [e.id, e.end.event]),
+      [[abandonedId, 'deferred']],
+    )
+    // the running holder ends its attempt in place
+    await fs.unlink(path.join(dir, live))
+    assert.equal((await (stores[0] as FsQueueStore).stats()).items, items.length - 1)
+  }))
+
+test('a change of worker count moves each item to its new partition, none lost or leased twice', () =>
+  withDir(async ({ dir, open }) => {
+    const ids: QueueId[] = []
+    const first = [await open({ partition: { index: 0, count: 2 } }), await open({ partition: { index: 1, count: 2 } })]
+    for (let i = 0; i < 30; i++)
+      for (const item of await (first[i % 2] as FsQueueStore).enqueue(request({ rcpts: [`r${i}@x.example`] })))
+        ids.push(item.id)
+    for (const s of first) await s.close()
+    for (const count of [3, 2, 1]) {
+      const stores: FsQueueStore[] = []
+      for (let index = 0; index < count; index++) stores.push(await open({ partition: { index, count } }))
+      for (const f of await queued(dir)) {
+        const p = parseName(path.basename(f))
+        assert.equal(path.dirname(f), `p${partitionOf(p?.kind === 'native' ? p.name.id : '', count)}`, f)
+      }
+      const leased: QueueId[] = []
+      for (const [index, s] of stores.entries()) {
+        const leases = await s.lease(remote('x.example'), 100, 60_000)
+        assert.ok(leases.every((l) => partitionOf(l.item.id, count) === index))
+        leased.push(...leases.map((l) => l.item.id))
+        for (const l of leases) await s.release(l)
+      }
+      assert.deepEqual(leased.sort(), [...ids].sort())
+      for (const s of stores) await s.close()
+    }
+  }))
+
+test('v3 queue files move into the partitions with their names and are delivered from there', () =>
+  withDir(async ({ dir, open }) => {
+    const v3 = await makeV3Queue(dir)
+    const stores = [
+      await open({ partition: { index: 0, count: 2 } }),
+      await open({ partition: { index: 1, count: 2 } }),
+    ]
+    const moved = await queued(dir)
+    assert.deepEqual(moved.map((f) => path.basename(f)).sort(), [...v3].sort())
+    assert.ok(moved.every((f) => /^p[01]\//.test(f)))
+    assert.equal((await (stores[1] as FsQueueStore).list({}, { limit: 10 })).items.length, v3.length)
+    let delivered1 = 0
+    for (const s of stores) {
+      const [l] = await s.lease(remote('example.com'), 1, 60_000)
+      if (!l) continue
+      assert.equal(await readBody(await s.body(l.item.id)), SAMPLE_MESSAGE)
+      await s.complete(l, l.item.rcpts.map(delivered))
+      delivered1++
+    }
+    assert.equal(delivered1, 1)
+    assert.equal((await queued(dir)).length, v3.length - 1)
+  }))
+
+test('switching between exclusive or shared and partitioned moves the queue both ways', () =>
+  withDir(async ({ dir, open }) => {
+    let total = 0
+    for (const flat of [{ exclusive: true, watch: false }, {}]) {
+      const parts = [
+        await open({ partition: { index: 0, count: 2 } }),
+        await open({ partition: { index: 1, count: 2 } }),
+      ]
+      assert.equal((await queued(dir)).filter((f) => !f.includes('/')).length, 0)
+      for (let i = 0; i < 8; i++) await (parts[0] as FsQueueStore).enqueue(request({ rcpts: [`r${i}@x.example`] }))
+      total += 8
+      for (const s of parts) await s.close()
+      const store = await open(flat)
+      assert.equal((await queued(dir)).filter((f) => !f.includes('/')).length, total)
+      const leases = await store.lease(remote('x.example'), 100, 60_000)
+      assert.equal(leases.length, total)
+      // exclusive leases stay in memory; shared ones are renames
+      assert.equal((await files(dir)).filter((f) => f.includes('_L_')).length, 'exclusive' in flat ? 0 : total)
+      for (const l of leases) await store.release(l)
+      await store.close()
+    }
   }))
 
 test('partitioned stores: an admin read keeps what it read, so the next one opens only what changed', () =>

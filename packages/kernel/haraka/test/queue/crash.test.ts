@@ -34,7 +34,7 @@ test(`fs queue: kill -9 under enqueue and delivery load loses no acknowledged it
   try {
     const result = await runQueueCrashLoop({
       module: HOST_MODULE,
-      ref: dir,
+      ref: JSON.stringify({ dir }),
       iterations: ITERATIONS,
       async inspect() {
         const store = createFsQueueStore({ dir, watch: false, rescanMs: 0 })
@@ -89,7 +89,7 @@ test('fs queue: one kill without a store-specific check', async () => {
   try {
     const result = await runQueueCrashLoop({
       module: HOST_MODULE,
-      ref: dir,
+      ref: JSON.stringify({ dir }),
       iterations: 1,
       inspect: async () => createFsQueueStore({ dir, watch: false }),
     })
