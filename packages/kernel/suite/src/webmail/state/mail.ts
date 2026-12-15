@@ -739,11 +739,7 @@ export class MailModel {
       version: s.version + 1,
       ...(removed.size
         ? {
-            list: {
-              ...s.list,
-              ids: s.list.ids.filter((x) => x === undefined || !removed.has(x)),
-              total: s.list.total - [...removed].filter((x) => s.list.ids.includes(x)).length,
-            },
+            list: withoutRows(s.list, removed),
             selected: new Set([...s.selected].filter((x) => !removed.has(x))),
           }
         : {}),
@@ -838,10 +834,7 @@ export class MailModel {
 
   /** `s`: flags the threads unless every one is flagged, then unflags. */
   toggleFlag(reps = this.targets()): Promise<void> {
-    const rows = reps.flatMap((id) => {
-      const i = this.indexOf(id)
-      return i === -1 ? [] : [this.row(i)]
-    })
+    const rows = this.#listedRows(reps)
     const allFlagged = rows.length > 0 && rows.every((r) => r?.flagged)
     if (allFlagged) return this.setKeyword(reps, '$flagged', false)
     // Fastmail flags the latest message of a conversation.
@@ -859,11 +852,17 @@ export class MailModel {
   }
 
   toggleRead(reps = this.targets()): Promise<void> {
-    const unread = reps.some((id) => {
-      const i = this.indexOf(id)
-      return i !== -1 && this.row(i)?.unread
-    })
+    const unread = this.#listedRows(reps).some((r) => r?.unread)
     return this.setKeyword(reps, '$seen', unread)
+  }
+
+  /** The rows of those of `reps` in the list (`undefined` while uncached), in one pass over a large selection. */
+  #listedRows(reps: readonly Id[]): (Row | undefined)[] {
+    const at = new Map(this.state.list.ids.map((id, i) => [id, i]))
+    return reps.flatMap((id) => {
+      const i = at.get(id)
+      return i === undefined ? [] : [this.row(i)]
+    })
   }
 
   /** Moves the threads' emails in the current folder (every email, in a search) to `to`. */
@@ -893,7 +892,7 @@ export class MailModel {
     const open = s.open
     if (open === null && s.cursor === null) return
     const gone = new Set(reps)
-    const at = Math.max(...reps.map((r) => this.indexOf(r)))
+    const at = s.list.ids.findLastIndex((x) => x !== undefined && gone.has(x))
     const next =
       s.list.ids.slice(at + 1).find((x) => x !== undefined && !gone.has(x)) ??
       s.list.ids
@@ -1138,6 +1137,16 @@ export class MailModel {
 }
 
 const count = (n: number): string => (n === 1 ? '1 conversation' : `${n} conversations`)
+
+function withoutRows(list: ListState, removed: ReadonlySet<Id>): ListState {
+  let gone = 0
+  const ids = list.ids.filter((x) => {
+    const keep = x === undefined || !removed.has(x)
+    if (!keep) gone++
+    return keep
+  })
+  return { ...list, ids, total: list.total - gone }
+}
 
 export function errorText(err: unknown): string {
   if (err instanceof JmapError) {

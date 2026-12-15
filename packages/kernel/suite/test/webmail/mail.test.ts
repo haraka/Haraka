@@ -586,6 +586,34 @@ test('a server without folders or identities', async () => {
   }
 })
 
+test('bulk actions on a selection too large for an argument list: archive, flag and read in linear time', async () => {
+  const n = 150_000
+  const client = { accountId: 'a', ownAccountId: 'a', call: async () => ({}), hasCapability: () => false }
+  const m = new MailModel(client as unknown as ConstructorParameters<typeof MailModel>[0])
+  const ids = Array.from({ length: n }, (_, i) => `e${i}`)
+  for (const id of ids) {
+    m.emails.set(id, { id, threadId: `t${id}`, mailboxIds: { inbox: true }, keywords: {}, receivedAt: '' } as never)
+    m.threads.set(`t${id}`, [id])
+  }
+  m.store.set({
+    mailboxes: [
+      { id: 'inbox', role: 'inbox', name: 'Inbox' },
+      { id: 'archive', role: 'archive', name: 'Archive' },
+    ] as never,
+    view: { mailboxId: 'inbox', search: '' },
+    list: { key: 1, filter: null, total: n + 1, ids: [...ids, undefined], queryState: 'q', loaded: true, errors: [] },
+    cursor: 'e0',
+  })
+  m.selectAll()
+  await m.toggleFlag()
+  assert.equal(m.emails.get(`e${n - 1}`)?.keywords.$flagged, true)
+  await m.toggleRead()
+  assert.equal(m.emails.get('e0')?.keywords.$seen, true)
+  await m.archive()
+  assert.deepEqual([m.state.list.total, m.state.list.ids, m.state.cursor], [1, [undefined], null])
+  assert.equal(m.emails.get('e0')?.mailboxIds.archive, true)
+})
+
 test('applyQueryChanges', () => {
   const base = { accountId: 'a', oldQueryState: '1', newQueryState: '2' }
   assert.deepEqual(
