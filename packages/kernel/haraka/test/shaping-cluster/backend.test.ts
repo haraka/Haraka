@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { waitFor } from '@haraka/testing'
 import { ClusterShapingBackend, type ShapingStore } from '../../src/shaping-cluster/index.ts'
 
 test('a poll waits for the one before it while the store is slow', async () => {
@@ -19,8 +20,7 @@ test('a poll waits for the one before it while the store is slow', async () => {
   assert.equal(polls, 1)
   answer?.()
   await backend.ready
-  await new Promise((r) => setTimeout(r, 30))
-  assert.ok(polls > 1, `${polls} polls`)
+  await waitFor(() => polls > 1, 'the next poll')
   backend.close()
   answer?.()
   await backend.ended
