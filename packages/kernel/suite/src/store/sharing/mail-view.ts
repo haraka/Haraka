@@ -1,5 +1,6 @@
 import type { BlobId, Cancellable, MailboxId, Rights, Uid } from 'haraka/core'
 import { hasAnyRight, hasRights, KNOWN_RIGHTS, normalizeRights, SUPPORTED_RIGHTS } from 'haraka/core'
+import { Lru } from 'haraka/core/lru'
 import type { AccountStore, AppendInput } from '../account-store.ts'
 import type { Change, ChangeBeacon } from '../changes.ts'
 import { StoreError } from '../errors.ts'
@@ -42,12 +43,6 @@ const STATE = Symbol('mail view state')
 
 const READ_BLOBS = 4096
 
-function remember(v: View, blob: BlobId, mailbox: MailboxId): void {
-  v.readBlobs.delete(blob)
-  v.readBlobs.set(blob, mailbox)
-  if (v.readBlobs.size > READ_BLOBS) v.readBlobs.delete(v.readBlobs.keys().next().value as BlobId)
-}
-
 /** What one view holds; its methods live once, on `methods`. */
 interface View {
   readonly core: SharingCore
@@ -60,7 +55,7 @@ interface View {
    * Blobs this view read, by a mailbox holding them; still checked against that mailbox's current rights. The most
    * recent `READ_BLOBS` only: a forgotten one is looked up again.
    */
-  readonly readBlobs: Map<BlobId, MailboxId>
+  readonly readBlobs: Lru<BlobId, MailboxId>
   /** Per mailbox: the ACL as of the mailbox's `modseq`, which every ACL change moves. */
   readonly acls: Map<MailboxId, { readonly modseq: bigint; readonly acl: readonly AclEntry[] }>
 }
@@ -258,7 +253,7 @@ const methods: Methods & ThisType<MailView & Viewed> = {
     const v = this[STATE]
     await need(v, mailbox, 'r', undefined, signal)
     for await (const page of v.inner.fetchMeta(mailbox, uids, fields, opts, signal)) {
-      for (const m of page) if (m.blob) remember(v, m.blob, mailbox)
+      for (const m of page) if (m.blob) v.readBlobs.set(m.blob, mailbox)
       yield page
     }
   },
@@ -272,9 +267,10 @@ const methods: Methods & ThisType<MailView & Viewed> = {
       for (const [id, { rights }] of await rightsMap(v, signal)) {
         if (!rights.includes('r')) continue
         for (const m of await collect(v.inner.fetchMeta(id, ALL, ['blob'], {}, signal)))
-          if (m.blob === range.blob) remember(v, range.blob, id)
+          if (m.blob === range.blob) v.readBlobs.set(range.blob, id)
       }
-      if (!v.readBlobs.has(range.blob)) throw new StoreError('BLOB_NOT_FOUND', `blob ${range.blob} is not readable`)
+      if (v.readBlobs.get(range.blob) === undefined)
+        throw new StoreError('BLOB_NOT_FOUND', `blob ${range.blob} is not readable`)
     }
     return v.inner.openPart(range, signal)
   },
@@ -282,7 +278,7 @@ const methods: Methods & ThisType<MailView & Viewed> = {
     const v = this[STATE]
     await need(v, ref.mailbox, 'r', undefined, signal)
     const range = await v.inner.resolvePart(ref, signal)
-    remember(v, range.blob, ref.mailbox)
+    v.readBlobs.set(range.blob, ref.mailbox)
     return range
   },
   async search(mailbox, query, signal) {
@@ -551,7 +547,15 @@ export function mailView(
   /** The owner's own store, for writes the actor makes as the system (ACLs it may not read itself). */
   system: () => Promise<AccountStore>,
 ): MailView {
-  const state: View = { core, ctx, inner, isOwner: ctx.isOwner, system, readBlobs: new Map(), acls: new Map() }
+  const state: View = {
+    core,
+    ctx,
+    inner,
+    isOwner: ctx.isOwner,
+    system,
+    readBlobs: new Lru(READ_BLOBS),
+    acls: new Map(),
+  }
   return Object.assign(Object.create(methods) as Methods, {
     account: ctx.account,
     actor: ctx.actor,

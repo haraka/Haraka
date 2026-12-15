@@ -213,8 +213,20 @@ describe('sharing service details', () => {
     const first = metas[0] as { blob: BlobId; size: number }
     const bytes = await readAll(await v.openPart({ blob: first.blob, start: 0, end: first.size }))
     assert.match(Buffer.from(bytes).toString(), /blob 0/)
+    // a blob the view could not read is not remembered: once shared, it reads
+    const hidden = await owner.createMailbox('HiddenBlob', {}, ORIGIN)
+    await owner.append(hidden.id, [await input(owner, message('hidden'))], ORIGIN)
+    const [secret] = (await collect(owner.fetchMeta(hidden.id, uidRange(1, 1), ['blob', 'size'], {}))) as {
+      blob: BlobId
+      size: number
+    }[]
+    const part = { blob: secret?.blob as BlobId, start: 0, end: secret?.size as number }
+    await assert.rejects(v.openPart(part), { code: 'BLOB_NOT_FOUND' })
+    await owner.setAcl(hidden.id, { identifier: BOB, rights: 'lr' })
+    assert.match(Buffer.from(await readAll(await v.openPart(part))).toString(), /hidden/)
     await v.close()
     await owner.deleteMailbox(box.id, ORIGIN)
+    await owner.deleteMailbox(hidden.id, ORIGIN)
   })
 
   it('a sharee reads, searches, sorts, threads, replaces and copies within its rights', async () => {
