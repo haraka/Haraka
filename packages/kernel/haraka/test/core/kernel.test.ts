@@ -466,6 +466,19 @@ describe('on_error', () => {
     assert.equal((await kernel.decide('mail', txn, 'f')).decidedBy?.plugin, 'next')
   })
 
+  it('a timeout_ms past the longest timer Node can arm waits, not 1 ms', async () => {
+    const { kernel, txn } = setup([
+      definePlugin({
+        name: 'patient',
+        timeout_ms: 3_000_000_000,
+        hooks: { mail: () => new Promise<undefined>((r) => setTimeout(() => r(undefined), 20)) },
+      }),
+      definePlugin({ name: 'next', hooks: { mail: async () => accept() } }),
+    ])
+    const out = await kernel.decide('mail', txn, 'f')
+    assert.equal(out.decidedBy?.plugin, 'next')
+  })
+
   it('a per-plugin timeout under tempfail ends the phase', async () => {
     const { kernel, txn } = setup([
       definePlugin({ name: 'slow', timeout_ms: 5, hooks: { rcpt: () => new Promise(() => {}) } }),

@@ -49,6 +49,8 @@ export const NEXT: unique symbol = Symbol('next')
 export const ASYNC: unique symbol = Symbol('async')
 type Step<O> = O | typeof NEXT | typeof ASYNC
 
+const MAX_TIMER_MS = 2 ** 31 - 1
+
 const isThenable = (v: unknown): v is PromiseLike<unknown> =>
   typeof v === 'object' && v !== null && typeof (v as { then?: unknown }).then === 'function'
 
@@ -236,7 +238,8 @@ export abstract class Phase<O = unknown> implements ContextPhase {
     if (this.timer !== undefined && this.timerAt === at) return
     clearTimeout(this.timer)
     this.timerAt = at
-    this.timer = setTimeout(() => this.fire(), at - now)
+    // Node fires a longer delay after 1 ms
+    this.timer = setTimeout(() => this.fire(), Math.min(at - now, MAX_TIMER_MS))
   }
 
   fire(): void {
