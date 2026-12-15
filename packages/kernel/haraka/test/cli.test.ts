@@ -512,6 +512,43 @@ process.send(${JSON.stringify(WORKER_READY)})
     assert.deepEqual(workerExecArgv(['--max-semi-space-size=2']), ['--max-semi-space-size=2'])
   })
 
+  it('a worker that ran a while before crashing restarts after the base delay again', async () => {
+    const stable = path.join(work, `stable-${process.pid}.mjs`)
+    const runs = path.join(work, `stable-${process.pid}.runs`)
+    fs.writeFileSync(
+      stable,
+      `import fs from 'node:fs'
+const runs = process.argv[2]
+const before = fs.readFileSync(runs, { flag: 'a+' }).length
+fs.appendFileSync(runs, 'x')
+if (before === 0) process.exit(3)
+if (before === 1) setTimeout(() => process.exit(3), 900)
+process.on('SIGTERM', () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+    )
+    const sup = supervise({
+      workers: 1,
+      exec: stable,
+      args: [runs],
+      drainMs: 100,
+      log,
+      restartDelayMs: 20,
+      platform: 'linux',
+    })
+    try {
+      await until(() => fs.readFileSync(runs, { flag: 'a+' }).length === 3, 'a third start')
+      const restarts = lines.filter((l) => l.includes(`exited code=3`) && l.includes('restarting in'))
+      assert.deepEqual(
+        restarts.slice(-2).map((l) => /restarting in (\d+) ms/.exec(l)?.[1]),
+        ['20', '20'],
+      )
+    } finally {
+      await sup.stop()
+      for (const f of [stable, runs]) fs.rmSync(f, { force: true })
+    }
+  })
+
   it('holds a reload for a starting worker until it is ready', async () => {
     fs.writeFileSync(flag, 'xx')
     fs.rmSync(`${flag}.hup`, { force: true })

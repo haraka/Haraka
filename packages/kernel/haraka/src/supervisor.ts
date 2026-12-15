@@ -16,7 +16,10 @@ export interface SupervisorOptions {
   readonly log: Logger
   /** `reuseport`: independent processes, the kernel balances accepts (Linux); `cluster`: round-robin via the primary. */
   readonly mode?: 'reuseport' | 'cluster'
-  /** Restart a worker that exits on its own after this delay, doubling with each crash of that worker (max 30 s). */
+  /**
+   * Restart a worker that exits on its own after this delay, doubling with each crash of that worker (max 30 s); a
+   * worker that ran 30 times this long starts again from it.
+   */
   readonly restartDelayMs?: number
   readonly platform?: NodeJS.Platform
   /** The automated-backoff coordinator every worker reports to: a cluster backend, or one in this process. */
@@ -207,6 +210,10 @@ export function supervise(opts: SupervisorOptions): Supervisor {
   const log = opts.log.child({ scope: 'supervisor', origin: 'supervisor' })
   const children = new Map<number, Child>()
   const crashes = new Map<number, number>()
+  const startedAt = new Map<number, number>()
+  // as long as the longest backoff at the default delay: a worker that stayed up that long is not crash-looping, so its
+  // next crash starts the backoff over
+  const stableMs = 30 * baseDelay
   const restarting = new Set<number>()
   // not unref'd: with the only worker gone, a pending restart is what keeps the supervisor (and its unit) running
   const pendingRestarts = new Set<ReturnType<typeof setTimeout>>()
@@ -262,6 +269,7 @@ export function supervise(opts: SupervisorOptions): Supervisor {
         ? wrap(cluster.fork(env) as unknown as { process: ChildProcess; kill(sig?: string): void })
         : wrap(fork(opts.exec, [...opts.args], { env, execArgv, stdio: 'inherit' }))
     children.set(n, child)
+    startedAt.set(n, Date.now())
     log.info(`worker ${n} started pid=${child.pid}`)
     child.onMessage((msg) => {
       if (msg === WORKER_READY) {
@@ -296,7 +304,8 @@ export function supervise(opts: SupervisorOptions): Supervisor {
       }
       if (stopping) return
       if (restarting.delete(n)) return start(n)
-      const crashed = (crashes.get(n) ?? 0) + 1
+      const stable = Date.now() - (startedAt.get(n) as number) >= stableMs
+      const crashed = (stable ? 0 : (crashes.get(n) ?? 0)) + 1
       crashes.set(n, crashed)
       const delay = Math.min(30_000, baseDelay * 2 ** (crashed - 1))
       log.error(`worker ${n} exited code=${code} signal=${signal}; restarting in ${delay} ms`)
