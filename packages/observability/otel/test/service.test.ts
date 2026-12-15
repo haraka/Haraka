@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
+import http from 'node:http'
+import type net from 'node:net'
 import { afterEach, describe, it } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger, ServiceRegistry, textTraceIds } from 'haraka/core'
@@ -84,6 +86,27 @@ describe('otelService', () => {
     await service.drain?.(0)
     assert.equal(exported.spans.length, 0)
     assert.deepEqual(Object.keys(otelConfigShape.main), ['sample_ratio'])
+  })
+
+  it('exports to the endpoint it is given, as OTEL_EXPORTER_OTLP_ENDPOINT would', async () => {
+    delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT
+    const paths: string[] = []
+    const collector = http.createServer((req, res) => {
+      paths.push(`${req.method} ${req.url}`)
+      req.resume()
+      req.on('end', () => res.writeHead(200, { 'content-type': 'application/json' }).end('{}'))
+    })
+    await new Promise<void>((resolve) => collector.listen(0, '127.0.0.1', resolve))
+    try {
+      const { port } = collector.address() as net.AddressInfo
+      const service = await otelService({ endpoint: `http://127.0.0.1:${port}/` })(context())
+      diagnostics_channel.channel('haraka:session:start').publish({ session: 'S1', protocol: 'smtp' })
+      diagnostics_channel.channel('haraka:session:end').publish({ session: 'S1', protocol: 'smtp', durationMs: 1 })
+      await service.drain?.(0)
+      assert.deepEqual(paths, ['POST /v1/traces'])
+    } finally {
+      collector.close()
+    }
   })
 
   it('reads the endpoint from the environment and names the service after OTEL_SERVICE_NAME', async () => {

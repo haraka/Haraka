@@ -41,7 +41,9 @@ export function otelService(opts: OtelOptions = {}): ServiceFactory {
         health: () => [{ name: 'otel', ok: true, detail: 'off: OTEL_EXPORTER_OTLP_ENDPOINT unset' }],
       }
     }
-    const exporter = opts.exporter ?? new OTLPTraceExporter()
+    // `url` is the full traces URL; the environment's endpoint is a base the exporter appends `v1/traces` to
+    const url = opts.endpoint && `${opts.endpoint.replace(/\/$/, '')}/v1/traces`
+    const exporter = opts.exporter ?? new OTLPTraceExporter(url ? { url } : {})
     const provider = new TracerProvider({
       resource: resourceFromAttributes({
         'service.name': opts.serviceName ?? process.env.OTEL_SERVICE_NAME ?? 'haraka',
