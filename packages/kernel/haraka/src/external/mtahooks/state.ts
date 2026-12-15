@@ -192,7 +192,8 @@ const ALWAYS = ['stage', 'action', 'decidedBy', 'response', 'timestamp', 'timeou
 
 /** The subtree of `src` the pointer selects (`*` selects every member), with its ancestors. */
 function pick(src: Json, tokens: readonly string[]): Json {
-  if (tokens.length === 0) return structuredClone(src)
+  // a string is immutable: copying a base64 rawMessage would cost its full size per scanner
+  if (tokens.length === 0) return typeof src === 'object' && src !== null ? structuredClone(src) : src
   if (typeof src !== 'object' || src === null) return undefined
   const [t, ...rest] = tokens as [string, ...string[]]
   if (Array.isArray(src)) {

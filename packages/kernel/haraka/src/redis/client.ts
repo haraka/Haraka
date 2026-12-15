@@ -18,6 +18,11 @@ export interface RedisClientOptions extends RedisEndpointOptions {
   /** Gets connects, drops and their causes; each line starts with `logPrefix` (default `redis`). */
   readonly logger?: RedisLog
   readonly logPrefix?: string
+  /**
+   * A connect, or a command without a reply, may take this long (default 5000); then the connection is dropped and
+   * its commands fail. An idle connection stays.
+   */
+  readonly timeoutMs?: number
 }
 
 /**
@@ -55,6 +60,7 @@ export function createRedisClient(opts: RedisClientOptions = {}): RedisClient {
   const { reconnect, logger } = opts
   const prefix = opts.logPrefix ?? 'redis'
   const where = `${host}:${port}`
+  const timeoutMs = opts.timeoutMs ?? 5000
   const handshake: string[][] = []
   if (password !== undefined) handshake.push(username ? ['AUTH', username, password] : ['AUTH', password])
   if (db !== undefined) handshake.push(['SELECT', String(db)])
@@ -82,6 +88,11 @@ export function createRedisClient(opts: RedisClientOptions = {}): RedisClient {
     // a connection failure rejects as a plain Error, so a RespError always means the command's own error reply
     const fail = (message: string, cause: Error) => socket.destroy(new Error(`redis: ${message}`, { cause }))
     socket.setNoDelay(true)
+    // replies come in order, so one late reply holds up every command behind it on this connection
+    socket.setTimeout(timeoutMs, () => {
+      if (conn.ready && waiters.length === 0) return
+      fail(`timed out after ${timeoutMs} ms`, new Error('redis timeout'))
+    })
     socket.on('data', (chunk) => {
       try {
         for (const value of parse(chunk)) {

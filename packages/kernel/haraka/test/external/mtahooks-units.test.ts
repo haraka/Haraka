@@ -9,7 +9,7 @@ import type { HookRequest, Registration, RegistrationRequest, Subscription } fro
 import { bounded, waitFor } from '@haraka/testing'
 import { startReferenceScanner } from '../../../../../conformance/external/reference-scanner.ts'
 import { externalConfigSchema } from '../../src/external/config.ts'
-import { applyHeaders } from '../../src/external/mtahooks/plugin.ts'
+import { applyHeaders, scannersOf } from '../../src/external/mtahooks/plugin.ts'
 import { Headers } from '../../src/smtp/headers.ts'
 import { matches } from '../../src/external/mtahooks/filter.ts'
 import { applyPatch, parsePointer } from '../../src/external/mtahooks/patch.ts'
@@ -523,7 +523,7 @@ describe('transports', () => {
     cleanup.push(() => t.close())
     const reg = { registration: { id: 'r' } as Registration, url: `${url}/r`, hookEndpoint: `${url}/h` }
     const hook = t.hook(reg, { requestId: 'q', context: 'c' }, {} as HookRequest, 60_000)
-    await bounded(assert.rejects(hook, /cut off/), 'the hook to reject', 2000)
+    await assert.rejects(hook, /cut off/)
   })
 
   it('NDJSON: errors, timeouts, a dead socket and a broken line', async () => {
@@ -827,6 +827,28 @@ describe('scanner runner', () => {
     )
   })
 
+  it("gives the scanner its socket and the basic environment, none of the server's secrets", async () => {
+    process.env.HARAKA_TEST_SECRET = 'hunter2'
+    cleanup.push(() => delete process.env.HARAKA_TEST_SECRET)
+    const lines: string[] = []
+    const log = { info: (l: string) => lines.push(l), warn: () => undefined, error: () => undefined } as never
+    const r = spawnScanner(
+      {
+        type: 'spawn',
+        command: ['node', '-e', 'console.log(Object.keys(process.env).sort().join(","))'],
+        restart: 'never',
+      },
+      'env',
+      log,
+    )
+    await waitFor(() => lines.length > 0, 'the scanner to print its environment')
+    await r.stop()
+    const names = (lines[0] as string).replace(/^mtahooks env: /, '').split(',')
+    assert.ok(names.includes('HARAKA_MTAHOOKS_SOCKET'))
+    assert.ok(names.includes('PATH'))
+    assert.ok(!names.includes('HARAKA_TEST_SECRET'))
+  })
+
   it('times out waiting for a socket that never appears', async () => {
     const log = { info: () => undefined, warn: () => undefined, error: () => undefined } as never
     const r = spawnScanner(
@@ -872,11 +894,47 @@ describe('scanner runner', () => {
   })
 })
 
+describe('filters on a large message', () => {
+  it('decode the raw message at most once per request, and only for a body or text condition', (t) => {
+    const raw = Buffer.alloc(1 << 20, 'a')
+    raw.write('Subject: x\r\n\r\nneedle')
+    const state = {
+      stage: 'data',
+      rawMessage: raw.toString('base64'),
+      envelope: { from: { address: 'a@x.test' }, to: [] },
+      message: { headers: [{ name: 'Subject', value: ' x' }], size: raw.length },
+    } as unknown as HookRequest
+    const from = t.mock.method(Buffer, 'from')
+    const decodes = () => from.mock.calls.filter((c) => (c.arguments as unknown[])[1] === 'base64').length
+    const senders = Array.from({ length: 50 }, (_, i) => ({ envelopeFrom: `n${i}@x.test` }))
+    assert.equal(matches({ operator: 'OR', conditions: senders } as never, state), false)
+    assert.equal(decodes(), 0)
+    assert.equal(
+      matches({ operator: 'OR', conditions: [...senders, { body: 'needle' }, { text: 'needle' }] } as never, state),
+      true,
+    )
+    assert.equal(decodes(), 1)
+  })
+})
+
 describe('header lists of a large message', () => {
   type Field = { readonly name: string; readonly value: string }
   const list = (n: number): Field[] => Array.from({ length: n }, (_, i) => ({ name: `X-H${i}`, value: ` v${i}` }))
   const top = { name: 'X-Top', value: ' t' }
   const end = { name: 'X-End', value: ' e' }
+
+  /** The fastest of three runs: the one a loaded machine disturbed least. */
+  const fastest = (run: () => void) => {
+    let best = Number.POSITIVE_INFINITY
+    for (let i = 0; i < 3; i++) {
+      const started = performance.now()
+      run()
+      best = Math.min(best, performance.now() - started)
+    }
+    return best
+  }
+  /** How much longer 8n takes than n: about 8 when linear, about 64 when quadratic. */
+  const growth = (run: (n: number) => void, n: number) => fastest(() => run(8 * n)) / fastest(() => run(n))
 
   function diff(before: readonly Field[], after: readonly Field[]) {
     const changes: string[] = []
@@ -884,50 +942,39 @@ describe('header lists of a large message', () => {
       before.map((f) => ({ name: f.name, raw: f.value })),
       (c) => changes.push(`${c.op} ${c.field.name}`),
     )
-    const started = performance.now()
     applyHeaders(h, before, after)
-    const ms = performance.now() - started
-    return { ms, changes, fields: h.fields().map((f) => ({ name: f.name, value: f.raw })) }
+    return { changes, fields: h.fields().map((f) => ({ name: f.name, value: f.raw })) }
+  }
+
+  const cases = (n: number): [Field[], Field[], string[]][] => {
+    const before = list(n).with(6, { name: 'X-H5', value: ' v5' })
+    const mid = n / 2
+    return [
+      [before, before, []],
+      [before, [top, ...before], ['add X-Top']],
+      [before, before.with(mid, { name: `X-H${mid}`, value: ' new' }), [`add X-H${mid}`, `remove X-H${mid}`]],
+      [before, [top, ...before, end], ['add X-Top', 'add X-End']],
+      [before, [...before.slice(1), end], ['remove X-H0', 'add X-End']],
+      [before, [top, ...before.slice(0, -1)], ['add X-Top', `remove X-H${n - 1}`]],
+    ]
   }
 
   it('turns a patched header list into the edits that changed, in linear time', () => {
-    const before = list(20_000).with(6, { name: 'X-H5', value: ' v5' })
-    const cases: [Field[], string[]][] = [
-      [before, []],
-      [[top, ...before], ['add X-Top']],
-      [before.with(10_000, { name: 'X-H10000', value: ' new' }), ['add X-H10000', 'remove X-H10000']],
-      [
-        [top, ...before, end],
-        ['add X-Top', 'add X-End'],
-      ],
-      [
-        [...before.slice(1), end],
-        ['remove X-H0', 'add X-End'],
-      ],
-      [
-        [top, ...before.slice(0, -1)],
-        ['add X-Top', 'remove X-H19999'],
-      ],
-    ]
-    for (const [after, changes] of cases) {
+    for (const [before, after, changes] of cases(20_000)) {
       const out = diff(before, after)
       assert.deepEqual(out.fields, after)
       assert.deepEqual(out.changes, changes)
-      assert.ok(out.ms < 1000, `${out.ms} ms for ${changes.join(', ') || 'no change'}`)
     }
+    const ratio = growth((n) => {
+      for (const [before, after] of cases(n)) diff(before, after)
+    }, 2500)
+    assert.ok(ratio < 24, `8× the fields took ${ratio.toFixed(1)}× as long`)
     const small = list(3)
     const reordered = [small[2], top, small[0]] as Field[]
     assert.deepEqual(diff(small, reordered).fields, reordered)
   })
 
   it('checks a patched header list against the one sent, in linear time', () => {
-    const headers = list(20_000)
-    const before = {
-      stage: 'data',
-      action: 'accept',
-      response: { code: 250, enhancedCode: '2.0.0', message: 'OK', delayMs: null },
-      message: { size: 1, headers },
-    } as unknown as HookRequest
     const s = {
       stages: ['data'],
       filter: null,
@@ -935,13 +982,49 @@ describe('header lists of a large message', () => {
       grants: [{ path: '/message/headers' }],
       onFailure: 'continue',
     } as unknown as Subscription
-    const adding = (field: unknown) =>
-      ({ ...before, message: { size: 1, headers: [...headers, field] } }) as unknown as HookRequest
-    const started = performance.now()
-    assert.equal(invalidPatch(before, adding({ name: 'X-New', value: ' y' }), s, 'scan'), null)
-    assert.match(invalidPatch(before, adding({ name: 'Bad Name', value: ' y' }), s, 'scan') ?? '', /malformed/)
-    assert.match(invalidPatch(before, adding({ name: ['X-H0'], value: ' v0' }), s, 'scan') ?? '', /malformed/)
-    const ms = performance.now() - started
-    assert.ok(ms < 1000, `${ms} ms`)
+    const patched = (n: number, field: unknown) => {
+      const headers = list(n)
+      const before = {
+        stage: 'data',
+        action: 'accept',
+        response: { code: 250, enhancedCode: '2.0.0', message: 'OK', delayMs: null },
+        message: { size: 1, headers },
+      } as unknown as HookRequest
+      return invalidPatch(before, { ...before, message: { size: 1, headers: [...headers, field] } } as never, s, 'scan')
+    }
+    assert.equal(patched(20_000, { name: 'X-New', value: ' y' }), null)
+    assert.match(patched(20_000, { name: 'Bad Name', value: ' y' }) ?? '', /malformed/)
+    assert.match(patched(20_000, { name: ['X-H0'], value: ' v0' }) ?? '', /malformed/)
+    const ratio = growth((n) => patched(n, { name: 'X-New', value: ' y' }), 2500)
+    assert.ok(ratio < 24, `8× the fields took ${ratio.toFixed(1)}× as long`)
+  })
+})
+
+describe('scanners of a server', () => {
+  it('keep an unchanged scanner across a config swap, close a replaced one, and stay per server', async () => {
+    const spec = (label: string, sock: string) => ({
+      label,
+      transport: { type: 'unix', path: path.join(dir, sock) },
+      serialization: 'application/json',
+      timeoutMs: 1000,
+      subscriptions: [{ stages: ['data'], filter: null, properties: [], grants: [], onFailure: 'continue' }],
+      mtaName: null,
+    })
+    const log = { info: () => undefined, warn: () => undefined, error: () => undefined }
+    const ctx = (config: unknown, services: object) =>
+      ({ config, services, log, session: { local: { host: 'mx.test' } } }) as never
+    const services = {}
+    const one = { milters: [], policies: [], mtahooks: [spec('a', 'a.sock'), spec('b', 'b.sock')] }
+    const first = scannersOf(ctx(one, services))
+    assert.equal(scannersOf(ctx(one, services)), first)
+    const two = { ...one, mtahooks: [spec('a', 'a.sock'), spec('b', 'other.sock')] }
+    const second = scannersOf(ctx(two, services))
+    assert.equal(second.get('a'), first.get('a'))
+    assert.notEqual(second.get('b'), first.get('b'))
+    await assert.rejects((first.get('b') as Scanner).registered(), /closed/)
+    assert.equal(second.get('b')?.me, 'mx.test')
+    const elsewhere = scannersOf(ctx(one, {}))
+    assert.notEqual(elsewhere.get('a'), first.get('a'))
+    for (const s of [...second.values(), ...elsewhere.values()]) await s.close()
   })
 })

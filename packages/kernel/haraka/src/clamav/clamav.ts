@@ -25,12 +25,12 @@ export type ScanResult =
   | { readonly result: 'virus'; readonly name: string }
   | { readonly result: 'error'; readonly error: string }
 
+const MAX_REPLY_BYTES = 64 * 1024
+
 /**
  * clamd's INSTREAM command (clamd(8)): `zINSTREAM\0`, then chunks each prefixed by a 4-byte big-endian length, then a
  * zero length; the reply is `stream: OK`, `stream: <name> FOUND` or `<text> ERROR`, NUL-terminated.
  */
-const MAX_REPLY_BYTES = 64 * 1024
-
 export function instream(
   target: { readonly host: string; readonly port: number } | { readonly path: string },
   body: ReadableStream<Uint8Array>,
@@ -41,15 +41,30 @@ export function instream(
     const socket = net.connect(target as net.NetConnectOpts)
     let reply = ''
     let done = false
+    const abortable = signal as AbortSignal | undefined
     const finish = (r: ScanResult) => {
       if (done) return
       done = true
       clearTimeout(timer)
+      abortable?.removeEventListener('abort', onAbort)
       socket.destroy()
       resolve(r)
     }
+    const onAbort = () => finish({ result: 'error', error: 'aborted' })
     const timer = setTimeout(() => finish({ result: 'error', error: 'clamd timeout' }), timeoutMs)
-    ;(signal as AbortSignal | undefined)?.addEventListener('abort', () => finish({ result: 'error', error: 'aborted' }))
+    if (abortable?.aborted) onAbort()
+    else abortable?.addEventListener('abort', onAbort, { once: true })
+    // a destroyed socket never drains, so the wait ends on close too
+    const writable = () =>
+      new Promise<void>((resolve) => {
+        const go = () => {
+          socket.off('drain', go)
+          socket.off('close', go)
+          resolve()
+        }
+        socket.on('drain', go)
+        socket.on('close', go)
+      })
     socket.on('error', (err) => finish({ result: 'error', error: err.message }))
     socket.on('data', (d) => {
       if (reply.length + d.length > MAX_REPLY_BYTES) return finish({ result: 'error', error: 'clamd reply too large' })
@@ -68,7 +83,7 @@ export function instream(
         for await (const chunk of body) {
           const len = Buffer.alloc(4)
           len.writeUInt32BE(chunk.byteLength)
-          if (!socket.write(Buffer.concat([len, chunk]))) await new Promise((r) => socket.once('drain', r))
+          if (!socket.write(Buffer.concat([len, chunk]))) await writable()
           if (done) return
         }
         socket.write(Buffer.alloc(4))

@@ -1,5 +1,10 @@
 import { Address } from '@haraka/email-address'
 
+/**
+ * Address shape per plugin (02 §5.4). `modern`: `@haraka/email-address` (`.address` a string). `rfc2821`:
+ * `address()` a method, `host` a string. Chosen by a source scan, overridable in config/plugins (`shape=rfc2821`) or in
+ * package.json (`"haraka": {"address": "rfc2821"}`).
+ */
 export type AddressShape = 'modern' | 'rfc2821'
 
 /** address-rfc2821's shape: `address()` is a method; `host` stays a string, as it was there. */
