@@ -272,4 +272,24 @@ describe('spans from the diagnostics channels', () => {
       ['helo', 'transaction', 'local delivery', 'session', 'imap session', 'imap session'],
     )
   })
+
+  it('caps a finding at 256 characters, a list or an object too', async () => {
+    h = harness()
+    publish('haraka:session:start', { session: 'S9', protocol: 'smtp' })
+    publish('haraka:transaction:start', { session: 'S9', txn: 'S9.1' })
+    publish('haraka:check', {
+      plugin: 'rspamd',
+      hook: 'data_post',
+      findings: { symbols: Array.from({ length: 100 }, (_, i) => `SYMBOL_${i}`), long: 'x'.repeat(300), score: 3 },
+      session: 'S9',
+      txn: 'S9.1',
+    })
+    publish('haraka:transaction:end', { txn: 'S9.1', outcome: 'accepted' })
+    publish('haraka:session:end', { session: 'S9', protocol: 'smtp', durationMs: 1 })
+    const txn = cast(h.spans().find((s) => s.name === 'transaction'))
+    const check = txn.events.find((e) => e.name === 'check')
+    assert.equal(String(check?.attributes?.['haraka.finding.symbols']).length, 256)
+    assert.equal(String(check?.attributes?.['haraka.finding.long']).length, 256)
+    assert.equal(check?.attributes?.['haraka.finding.score'], 3)
+  })
 })

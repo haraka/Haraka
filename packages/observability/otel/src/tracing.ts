@@ -54,9 +54,9 @@ export function tracesSampler(ratio: number): Sampler {
 
 /** A compact attribute value for findings (arrays join, long values cut). */
 const attributeOf = (value: unknown): string | number | boolean => {
-  if (typeof value === 'string') return value.length > 256 ? value.slice(0, 256) : value
   if (typeof value === 'number' || typeof value === 'boolean') return value
-  return JSON.stringify(value) ?? ''
+  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? '')
+  return text.length > 256 ? text.slice(0, 256) : text
 }
 
 export interface TracingOptions {
@@ -158,13 +158,14 @@ export function subscribeTraces(options: TracingOptions): () => void {
       'haraka:transaction:end',
       (m) => {
         const { txn, outcome } = m as DiagnosticChannels['haraka:transaction:end']
-        // kept after its end: a queued message's delivery span continues this one
         const span = txns.get(txn)
         if (!span) return
         span.setAttribute('haraka.txn.outcome', outcome)
         if (outcome === 'tempfailed' || outcome === 'aborted')
           span.setStatus({ code: SpanStatusCode.ERROR, message: outcome })
         span.end(Date.now())
+        // kept after its end, as its context only: a queued message's delivery span continues this one
+        txns.set(txn, trace.wrapSpanContext(span.spanContext()))
       },
     ],
     [
