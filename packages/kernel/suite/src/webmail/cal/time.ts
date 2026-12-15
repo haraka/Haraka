@@ -34,8 +34,7 @@ const formatters = new Map<string, Intl.DateTimeFormat>()
 function partsFormatter(zone: string): Intl.DateTimeFormat {
   let f = formatters.get(zone)
   if (f === undefined) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
+    const options = {
       hourCycle: 'h23',
       year: 'numeric',
       month: '2-digit',
@@ -43,7 +42,13 @@ function partsFormatter(zone: string): Intl.DateTimeFormat {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
-    })
+    } as const
+    try {
+      f = new Intl.DateTimeFormat('en-US', { ...options, timeZone: zone })
+    } catch {
+      // an invitation's TZID need not be an IANA name (Outlook's "Customized Time Zone"); the server reads those as UTC
+      f = new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'Etc/UTC' })
+    }
     formatters.set(zone, f)
   }
   return f

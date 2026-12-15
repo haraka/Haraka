@@ -74,6 +74,16 @@ test('wall-clock times of a zone and back, through DST', () => {
   assert.ok(zoneList().includes(NY))
 })
 
+test('a zone Intl does not know (an Outlook TZID) reads as UTC, as the server reads it', () => {
+  assert.equal(toLocal(wallOf(Date.parse('2026-07-01T12:00:00Z'), 'Customized Time Zone')), '2026-07-01T12:00:00')
+  assert.equal(toUtcDate(utcOf(L('2026-07-01T08:00:00'), 'Customized Time Zone')), '2026-07-01T08:00:00Z')
+  const span = eventSpan(
+    event({ start: '2026-12-17T09:00:00', timeZone: 'Customized Time Zone', duration: 'PT1H' }),
+    'Europe/London',
+  )
+  assert.deepEqual([toLocal(span.start), toLocal(span.end)], ['2026-12-17T09:00:00', '2026-12-17T10:00:00'])
+})
+
 test('local ms, dates and durations', () => {
   assert.equal(L('2026-12-01'), Date.UTC(2026, 11, 1))
   assert.equal(L('2026-12-01T10:30'), Date.UTC(2026, 11, 1, 10, 30))
