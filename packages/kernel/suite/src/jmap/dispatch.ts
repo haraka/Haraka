@@ -217,12 +217,14 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
     opts.signal?.throwIfAborted()
     pendingExtra = []
     const started = performance.now()
+    // an unknown method name is the client's own text, which the command metric must not take as a label
+    const command = opts.methods.has(name) ? name : 'other'
     try {
       const result = await run(name, resolveReferences(rawArgs, responses), callId)
       responses.push([name, result, callId], ...pendingExtra)
       publishDiagnostic('haraka:command', {
         protocol: 'jmap',
-        command: name,
+        command,
         status: 'ok',
         durationMs: performance.now() - started,
         session,
@@ -231,7 +233,7 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
     } catch (err) {
       publishDiagnostic('haraka:command', {
         protocol: 'jmap',
-        command: name,
+        command,
         status: 'error',
         durationMs: performance.now() - started,
         session,
