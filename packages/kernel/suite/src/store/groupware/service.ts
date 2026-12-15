@@ -48,6 +48,8 @@ export interface GroupwareServiceOptions {
   readonly parse?: (kind: CollectionKind, bytes: Uint8Array, name: string, window: Span | null) => ParsedObject
   /** Legal hold: deleting an object or a collection of a held account keeps the objects first. */
   readonly hold?: LegalHold
+  /** A beacon that failed to publish after its commit; the write that made the change still resolves. */
+  readonly onPublishError?: (account: AccountId, err: unknown) => void
 }
 
 /** The notifier account key of an account's groupware beacons: never a mail account's key. */
@@ -89,7 +91,12 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
       storage: opts.storageQuota ? await opts.storageQuota(account, signal) : null,
     })
     const publish = async (token: SyncToken, kinds: readonly CollectionKind[]) => {
-      await notifier.publish(toChangeBeacon({ account, token, kinds }))
+      try {
+        await notifier.publish(toChangeBeacon({ account, token, kinds }))
+      } catch (err) {
+        // the write is committed: watchers catch up from their sync token at their next beacon or resync
+        opts.onPublishError?.(account, err)
+      }
       return token
     }
     const kindOf = async (collection: Parameters<typeof d.collection>[0], signal?: Cancellable) =>

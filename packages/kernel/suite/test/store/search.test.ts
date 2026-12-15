@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from 'haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountDriver,
@@ -9,6 +9,7 @@ import {
   createMemorySearchIndex,
   createSearchIndexer,
   type MailStoreDriver,
+  MAX_TERM_CANDIDATES,
   type SearchIndex,
   type SearchQuery,
   StoreError,
@@ -230,6 +231,41 @@ describe('createSearchIndexer', () => {
       found.push(...page)
     assert.deepEqual(found, [])
     await store.close()
+  })
+})
+
+describe('a text term with more candidates than the planner keeps', () => {
+  it('is evaluated by scanning: the planner stops reading its candidates past MAX_TERM_CANDIDATES', async () => {
+    const driver = createMemoryDriver()
+    const inner = createMemorySearchIndex()
+    let closedEarly = false
+    const index: SearchIndex = {
+      ...inner,
+      async *candidates(_account, mailbox) {
+        let done = false
+        try {
+          const page = Array.from({ length: 1000 }, (_, i) => ({ mailbox: mailbox as MailboxId, uid: i + 1000 }))
+          for (let n = 0; n <= MAX_TERM_CANDIDATES; n += page.length) yield page
+          done = true
+        } finally {
+          closedEarly = !done
+        }
+      },
+    }
+    const svc = service({ driver, blobs: createMemoryBlobStore() }, { indexer: messageIndexer, search: index })
+    await svc.ensureAccount(ALICE)
+    const store = await svc.open(ALICE)
+    const inbox = await boxId(store, 'INBOX')
+    const r = await store.append(
+      inbox,
+      [await input(store, message('wanted')), await input(store, message('other'))],
+      ORIGIN,
+    )
+    await createSearchIndexer({ driver, index }).catchUp(ALICE)
+    assert.deepEqual([...uidsOf(await store.search(inbox, subject('wanted')))], [r.uids[0]])
+    assert.equal(closedEarly, true)
+    await store.close()
+    await svc.close()
   })
 })
 

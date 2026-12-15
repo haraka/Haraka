@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import { hasAnyRight, KNOWN_RIGHTS } from 'haraka/core'
 import type { Grantee, Rights } from 'haraka/core'
 import type { CollectionKind } from '#groupware'
-import { expandMatrix, type MatrixCase, type MatrixRow } from '#store'
+import { expandMatrix, type MatrixCase, type MatrixRow } from '../../../../../conformance/sharing/matrix.ts'
 import { email, ics, sharingServer, type SharingServer, type Who } from './sharing-server.ts'
 import { find, props, text } from './support.ts'
 

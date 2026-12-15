@@ -7,6 +7,12 @@ import type { SearchIndex, TextTerm } from './search.ts'
 import { exactTerm } from './search-text.ts'
 import { uidSet } from './uidset.ts'
 
+/**
+ * Candidates the planner keeps for one text term: a term matching more is evaluated as one the index does not narrow
+ * (verify reads the rows), so its candidates never fill memory.
+ */
+export const MAX_TERM_CANDIDATES = 100_000
+
 /** Candidate UIDs per mailbox. */
 type Hits = Map<MailboxId, Set<Uid>>
 
@@ -65,12 +71,16 @@ async function planText(
     if (term) {
       if (!index.narrows(term)) return null
       const hits: Hits = new Map()
-      for await (const page of index.candidates(account, mailbox, { op: 'and', terms: [term] }, signal))
+      let count = 0
+      for await (const page of index.candidates(account, mailbox, { op: 'and', terms: [term] }, signal)) {
+        count += page.length
+        if (count > MAX_TERM_CANDIDATES) return null
         for (const { mailbox: box, uid } of page) {
           const held = hits.get(box) ?? new Set<Uid>()
           held.add(uid)
           hits.set(box, held)
         }
+      }
       found = { hits, exact: substring && exactTerm(term) }
     } else if ('op' in q && q.op === 'not') {
       // the complement is not a candidate set, but an exact inner node still spares verify the text

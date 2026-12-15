@@ -311,6 +311,13 @@ describe('THREAD', () => {
       [12, [13]],
     ])
   })
+  it('REFERENCES links a parent stored after its reply under the parent it names itself', () => {
+    const tree = references([
+      t(1, { messageId: '<x>', references: ['<a>'], baseSubject: 'x', date: 1 }),
+      t(2, { messageId: '<a>', references: ['<p>'], baseSubject: 'a', date: 2 }),
+    ])
+    assert.deepEqual(shape(tree), [[2, [1]]])
+  })
   it('REFERENCES threads a reply chain deeper than the call stack', () => {
     const n = 20_000
     const chain = Array.from({ length: n }, (_, i) =>

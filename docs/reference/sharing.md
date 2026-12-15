@@ -13,7 +13,7 @@ The types:
 | --- | --- |
 | `packages/kernel/haraka/src/core/rights.ts` | the rights model: letters, kinds, presets, parse/normalise/grant rules, JMAP mapping |
 | `packages/kernel/suite/src/store/sharing/contract.ts` | `SharingService` (the access layer), `MailView`, `GroupwareView`, `Actor`, `AccountShare`, `ShareEvent`, the driver interfaces, `sharingServiceRef` |
-| `packages/kernel/suite/src/store/sharing/matrix.ts` | `ENFORCEMENT_MATRIX`, `expandMatrix`, `matrixMarkdown` |
+| `conformance/sharing/matrix.ts` | `ENFORCEMENT_MATRIX`, `expandMatrix`, `matrixMarkdown` (test kit, not published) |
 | `packages/kernel/suite/src/store/driver.ts` | `MailStoreDriver.open(account, signal, { perUser })` |
 | `packages/kernel/suite/src/groupware/errors.ts` | `GW_NO_PERMISSION` |
 | `packages/kernel/suite/src/jmap/sharing.ts` | RFC 9670 / mail-sharing capabilities, methods and objects; principal id encoding |
@@ -279,10 +279,10 @@ SharingService ── openMail(actor, account) → MailView       (AccountStore 
 
 ## 6. Enforcement matrix (the security test)
 
-`ENFORCEMENT_MATRIX` (`packages/kernel/suite/src/store/sharing/matrix.ts`) is the source; `expandMatrix()` turns each row into
+`ENFORCEMENT_MATRIX` (`conformance/sharing/matrix.ts`) is the source; `expandMatrix()` turns each row into
 cases (owner, grantee, each missing letter, none, group, anyone, other tenant, revoked; see the file header). `conformance/sharing/` and each protocol's `sharing-matrix.test.ts` run every case against a
 real server. The table below is rendered by
-`node -e "import('haraka-suite/store').then(m=>process.stdout.write(m.matrixMarkdown()))"`.
+`node -e "import('./conformance/sharing/matrix.ts').then(m=>process.stdout.write(m.matrixMarkdown()))"` from the repo root.
 
 | id | object | operation | needs | setup | refused | hidden |
 | --- | --- | --- | --- | --- | --- | --- |

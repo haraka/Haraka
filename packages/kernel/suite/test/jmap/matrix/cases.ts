@@ -1,7 +1,8 @@
 import type { Principal } from '#auth'
 import type { AccountId, Grantee, MailboxId, PrincipalId, Rights, ShareKind } from 'haraka/core'
 import { hasAnyRight, KNOWN_RIGHTS } from 'haraka/core'
-import type { Actor, MatrixCase, MatrixRow } from '#store'
+import type { Actor } from '#store'
+import type { MatrixCase, MatrixRow } from '../../../../../../conformance/sharing/matrix.ts'
 import { jmapPrincipalId } from '../../../src/jmap/index.ts'
 import { CAST, type Json, type MatrixWorld, person, T1 } from './world.ts'
 

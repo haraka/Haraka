@@ -13,14 +13,13 @@ import {
 import {
   type Actor,
   type ChangeOrigin,
-  expandMatrix,
   type GroupwareView,
   type MailView,
   ACCOUNT_OPENS,
-  type MatrixCase,
   StoreError,
   uidSet,
 } from 'haraka-suite/store'
+import { expandMatrix, type MatrixCase } from './matrix.ts'
 import { card, event } from '../store/groupware-fixture.ts'
 import { collect, input, message } from '../store/kit.ts'
 import { CAST } from './principals.ts'
