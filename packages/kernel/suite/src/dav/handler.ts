@@ -602,13 +602,15 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       const kind = path !== null && 'kind' in path ? path.kind : 'addressbook'
       let conflict: string | null = null
       if (err instanceof UidConflictError) {
-        const store = await req.store(req.principal.account)
+        // the conflict is in the account written to; through a mount the user's own view cannot name it
+        const account = path !== null && 'account' in path ? path.account : req.principal.account
+        const store = await req.store(account)
         const c = await store.collection(err.existing.collection, req.signal).catch(() => null)
         if (c)
           conflict = davHref({
             type: 'object',
             kind: c.kind,
-            account: req.principal.account,
+            account,
             collection: c.name,
             name: err.existing.name,
           })

@@ -269,6 +269,12 @@ describe('sharing a collection', () => {
     assert.ok(events.some((e) => e.name === 'team' && e.newRights?.includes('w')))
   })
 
+  it("names the owner's resource holding a UID when a sharee writes by the owner URL", async () => {
+    const res = await x.dav('bob', 'PUT', `${CAL}/alice/team/again.ics`, ics('t1'), ICS)
+    assert.equal(res.status, 403)
+    assert.match(await res.text(), /no-uid-conflict.*\/dav\/calendars\/alice\/team\/t1\.ics/s)
+  })
+
   it('works through the mount with the owner URL hrefs kept apart: GET, multiget, sync', async () => {
     const get = await x.dav('bob', 'GET', `${CAL}/bob/shared-alice-team/t1.ics`)
     assert.equal(get.status, 200)
