@@ -185,6 +185,7 @@ test('unreadable files move to error.<name>; unknown names are skipped with one 
       })
     await fs.writeFile(path.join(dir, native('badjson')), encodeHeader('{"v":1,'))
     await fs.writeFile(path.join(dir, native('badversion')), encodeHeader('{"v":9}'))
+    await fs.writeFile(path.join(dir, native('badshape')), encodeHeader('{"v":1,"id":"badshape"}'))
     const store = await open()
     const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
     const good = await fs.readFile(
@@ -197,8 +198,9 @@ test('unreadable files move to error.<name>; unknown names are skipped with one 
     assert.equal((await again.stats()).items, 1)
     await again.stats()
     const errors = (await files(dir)).filter((f) => f.startsWith('error.'))
-    assert.equal(errors.length, 6)
+    assert.equal(errors.length, 7)
     assert.ok(records.some((r) => r.msg.startsWith('cannot read queue file q4_4_dir_1_R')))
+    assert.ok(!records.some((r) => r.msg.startsWith('cannot read queue file q4_4_badshape')))
     assert.equal(records.filter((r) => r.msg.includes('README')).length, 1)
   }))
 

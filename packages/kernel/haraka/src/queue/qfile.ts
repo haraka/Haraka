@@ -172,9 +172,30 @@ export function encodeNative(item: StoredItem): string {
 
 export class CorruptFileError extends Error {}
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+/**
+ * The fields the store and the scheduler read before anything else: without them a header is corrupt, or it would
+ * fail every scan as an I/O error and stay in the directory.
+ */
+function isItemShape(raw: Record<string, unknown>): boolean {
+  const d = raw.destination
+  return (
+    isRecord(d) &&
+    typeof d.class === 'string' &&
+    typeof d.domain === 'string' &&
+    isRecord(raw.mailFrom) &&
+    Array.isArray(raw.rcpts) &&
+    raw.rcpts.every((r) => isRecord(r) && isRecord(r.address))
+  )
+}
+
 export function decodeNative(json: string, size: number): StoredItem {
-  const raw = JSON.parse(json) as StoredItem & { v?: number; mailFrom: PlainAddress }
+  const parsed: unknown = JSON.parse(json)
+  if (!isRecord(parsed)) throw new CorruptFileError('queue file header is not an object')
+  const raw = parsed as StoredItem & { v?: number; mailFrom: PlainAddress }
   if (raw.v !== NATIVE_VERSION) throw new CorruptFileError(`unknown queue file version ${raw.v}`)
+  if (!isItemShape(parsed)) throw new CorruptFileError('queue file header is not a queue item')
   const { v: _v, ...item } = raw
   return {
     ...item,

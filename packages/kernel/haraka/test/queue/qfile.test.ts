@@ -115,3 +115,21 @@ test('native header: version is checked', () => {
   assert.equal(back.mailFrom.format(), '<b@x.org>')
   assert.equal(back.rcpts[0]?.address.address, 'a@x.org')
 })
+
+test('native header: one that is JSON but not a queue item is corrupt, not an I/O error', () => {
+  const item = JSON.parse(
+    encodeNative(decodeV3('{"domain":"x.org","rcpt_to":["a@x.org"]}', 5, 'v3.1' as QueueId, v3)),
+  ) as Record<string, unknown>
+  const without = (k: string) => JSON.stringify({ ...item, [k]: undefined })
+  for (const bad of [
+    without('rcpts'),
+    without('mailFrom'),
+    without('destination'),
+    JSON.stringify({ ...item, rcpts: [null] }),
+    JSON.stringify({ ...item, rcpts: [{ status: 'pending' }] }),
+    JSON.stringify({ ...item, destination: { class: 'remote' } }),
+    '[1]',
+    'null',
+  ])
+    assert.throws(() => decodeNative(bad, 0), CorruptFileError, bad)
+})
