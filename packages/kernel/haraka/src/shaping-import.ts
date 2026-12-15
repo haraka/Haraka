@@ -10,12 +10,6 @@ const SHAPING_USAGE = `usage: haraka shaping import kumo <shaping.toml>... > con
        ${CLASSIFY_SYNOPSIS}
 `
 
-/**
- * `haraka shaping import kumo <shaping.toml>...`: KumoMTA's traffic shaping files (its shipped one and the community
- * file) as Haraka shaping rules on stdout. KumoMTA is Apache-2.0; the output keeps its attribution. Only the
- * settings Haraka has are converted; every one left out is listed in the output's header comment.
- */
-
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -188,7 +182,12 @@ const header = (files: readonly string[], notes: readonly string[], today: strin
     '',
   ].join('\n')
 
-/** The converted files merged in order, with the attribution header; throws when the result is not valid. */
+/**
+ * `haraka shaping import kumo <shaping.toml>...`: KumoMTA's traffic shaping files (its shipped one and the community
+ * file) as Haraka shaping rules on stdout, merged in order. KumoMTA is Apache-2.0; the output keeps its attribution.
+ * Only the settings Haraka has are converted; every one left out is listed in the output's header comment. Throws
+ * when the result is not valid.
+ */
 export async function importKumo(files: readonly string[], today = new Date().toISOString().slice(0, 10)) {
   // smol-toml and yaml are needed by this command only
   const { parse } = await import('smol-toml')

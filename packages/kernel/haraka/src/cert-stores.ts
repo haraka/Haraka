@@ -1,15 +1,15 @@
 import type { Cancellable, CertStore, TlsCredentials } from '#core'
 
-/**
- * The certificate source every TLS listener uses: stores registered through `certStoresExtensionPoint` (plugins) or
- * `HarakaService.certStores` (services, e.g. ACME), in registration order, then tls.ini's certificate. `watch`
- * subscribes to every registered store, so a renewed certificate replaces the cached SecureContext.
- */
 /** A certificate every TLS listener may serve: which store serves it, its names, when it expires. */
 export interface CertificateExpiry extends Pick<TlsCredentials, 'names' | 'notAfter'> {
   readonly store: string
 }
 
+/**
+ * The certificate source every TLS listener uses: stores registered through `certStoresExtensionPoint` (plugins) or
+ * `HarakaService.certStores` (services, e.g. ACME), in registration order, then tls.ini's certificate. `watch`
+ * subscribes to every registered store, so a renewed certificate replaces the cached SecureContext.
+ */
 export function layeredCertStore(
   stores: readonly CertStore[],
   fallback: TlsCredentials | null,

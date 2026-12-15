@@ -1073,10 +1073,10 @@ export const builtinPlugins = async (
   ...bundledPlugins(),
 ]
 
-/** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
 /** `host:port`, an IPv6 host in brackets (`[::]:25`). */
 export const endpoint = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
 
+/** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
 export const BUILTIN_SERVICES = ['smtp', 'outbound', 'suppression', 'otel'] as const
 type BuiltinService = (typeof BUILTIN_SERVICES)[number]
 
