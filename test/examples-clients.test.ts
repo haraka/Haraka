@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { signedProfile } from '#suite/autoconfig/index'
 import { extension, generateCertKey, OID, oid, sequence } from '#suite/onboard/index'
 import { localCert, repo, target, tailnet, verifyProfile, writeConfig } from '../examples/clients/lib.ts'
+import { watchListening } from '../examples/clients/dev.ts'
 import { testChain } from '../packages/kernel/suite/test/autoconfig/support/chain.ts'
 
 const run = promisify(execFile)
@@ -98,4 +99,17 @@ test('localCert: a profile signed by the --local certificate verifies to the loc
   assert(leaf.checkIssued(ca) && leaf.verify(ca.publicKey))
   assert.equal(leaf.checkHost(local.host), local.host)
   assert.equal(leaf.checkHost('localhost'), 'localhost')
+})
+
+test('watchListening: fires once on `listening: ` split across chunks and keeps no more than a marker of output', () => {
+  let ready = 0
+  const feed = watchListening(() => ready++)
+  for (const chunk of ['[boot] starting\nlist', 'ening: smtp 127.0.0.1:58025\n', 'listening: imap\n']) feed(chunk)
+  assert.equal(ready, 1)
+  let late = 0
+  const quiet = watchListening(() => late++)
+  const started = performance.now()
+  for (let i = 0; i < 20_000; i++) quiet(`${'x'.repeat(1000)}\n`)
+  assert.equal(late, 0)
+  assert.ok(performance.now() - started < 5000, 'each chunk is checked against a short tail, not all output so far')
 })

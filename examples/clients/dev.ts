@@ -131,6 +131,21 @@ async function mailpitBanner(): Promise<string> {
   return ''
 }
 
+const LISTENING = 'listening: '
+
+/** Calls `ready` once when the output carries `listening: `, which may arrive split across chunks. */
+export function watchListening(ready: () => void): (chunk: string) => void {
+  let tail: string | null = ''
+  return (chunk) => {
+    if (tail === null) return
+    const text = tail + chunk
+    if (text.includes(LISTENING)) {
+      tail = null
+      ready()
+    } else tail = text.slice(-(LISTENING.length - 1))
+  }
+}
+
 /** The server as `haraka -c <dir>`; its output goes to the terminal and to the log file. */
 function startServer(t: Target, env: Record<string, string>): Promise<ReturnType<typeof spawn>> {
   fs.mkdirSync(t.work, { recursive: true })
@@ -141,17 +156,11 @@ function startServer(t: Target, env: Record<string, string>): Promise<ReturnType
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   return new Promise((resolve, reject) => {
-    let seen = ''
+    const watch = watchListening(() => resolve(child))
     const onData = (chunk: Buffer) => {
       process.stdout.write(chunk)
       log.write(chunk)
-      if (seen !== null) {
-        seen += chunk.toString()
-        if (/listening: /.test(seen)) {
-          seen = ''
-          resolve(child)
-        }
-      }
+      watch(chunk.toString())
     }
     child.stdout.on('data', onData)
     child.stderr.on('data', onData)
