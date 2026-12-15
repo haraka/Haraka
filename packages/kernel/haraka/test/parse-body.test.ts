@@ -25,17 +25,15 @@ describe('parse_body: the v3 MIME body from the received message', () => {
     assert.equal(txn.legacy.body.bodytext, 'abc\ndefg\nend')
   })
 
-  it('takes linear time on a body without line ends (BDAT carries any)', async () => {
+  // quadratic before: each chunk re-joined the unfinished line, about 130 GB of copying here (past the test timeout)
+  it('joins an unfinished line once, however many chunks it spans (BDAT carries any)', async () => {
     const txn = transaction()
     const body = txn.startBody()
     body.push(Buffer.from('Subject: x\r\n\r\n'))
-    const chunk = Buffer.alloc(1 << 16, 0x61)
-    for (let i = 0; i < 512; i++) body.push(chunk)
+    const chunk = Buffer.alloc(64, 0x61)
+    for (let i = 0; i < 1 << 16; i++) body.push(chunk)
     txn.legacy.parse_body = true
-    const started = performance.now()
     await txn.finishBody()
-    const ms = performance.now() - started
-    assert.equal(txn.legacy.body.bodytext.length, 512 << 16)
-    assert.ok(ms < 6000, `${Math.round(ms)} ms for 32 MiB`)
+    assert.equal(txn.legacy.body.bodytext.length, 64 << 16)
   })
 })

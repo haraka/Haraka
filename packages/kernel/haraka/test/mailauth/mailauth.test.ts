@@ -392,11 +392,10 @@ describe('authservId (RFC 8601 §2.2)', () => {
     assert.equal(authservId('a)b; none'), 'a)b')
   })
 
-  it('takes linear time on deeply nested comments', () => {
-    const depth = 50_000
-    const started = performance.now()
+  // quadratic before: one pass per nesting level, minutes for this 1 MB value (past the test timeout)
+  it('reads a value of deeply nested comments in one pass', () => {
+    const depth = 500_000
     assert.equal(authservId(`${'('.repeat(depth)}x${')'.repeat(depth)} mx.test; spf=pass`), 'mx.test')
-    assert.ok(performance.now() - started < 500, `${Math.round(performance.now() - started)} ms`)
   })
 })
 

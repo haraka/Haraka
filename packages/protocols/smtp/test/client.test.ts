@@ -416,11 +416,9 @@ describe('client body framing', () => {
     const run = (...chunks: string[]) => bytesOf(streamOf(...chunks).pipeThrough(dotStuffer()))
     assert.equal(await run('a\rb\rc\nd\ne\r\nf\r.g\n.h'), 'a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n..g\r\n..h\r\n.\r\n')
     assert.equal(await run('a\nb\rc\r.d'), 'a\r\nb\r\nc\r\n..d\r\n.\r\n')
-    const lines = 'abcdefghi\n'.repeat(200_000)
-    const started = performance.now()
+    // quadratic before: each line searched the rest of the chunk for a CR, minutes for these 6 MB (past the timeout)
+    const lines = 'abcdefghi\n'.repeat(600_000)
     assert.equal(await run(lines), `${lines.replaceAll('\n', '\r\n')}.\r\n`)
-    const ms = performance.now() - started
-    assert.ok(ms < 5000, `${Math.round(ms)} ms for 2 MB of LF lines`)
   })
 
   it('frames BDAT and tells the engine about each chunk', async () => {
