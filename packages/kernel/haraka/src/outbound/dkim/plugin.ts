@@ -30,7 +30,8 @@ export function memoryKeyStore(keys: readonly DkimKey[]): DkimKeyStore {
  * `<dir>/<domain>/<selector>.pem`, one file per key; the key type picks the algorithm. RSA keys sort before Ed25519
  * ones, so receivers that ignore Ed25519 (RFC 8463 is not universal) still see a verifiable first signature.
  */
-export function fileKeyStore(dir: string, ttlMs = 60_000): DkimKeyStore {
+export function fileKeyStore(dir: string, ttlMs = 60_000, maxDomains = 10_000): DkimKeyStore {
+  // a domain without keys is cached too, and the From domains of relayed mail are the senders' choice
   const cache = new Map<string, { at: number; keys: readonly DkimKey[] }>()
   return {
     async keys(domain) {
@@ -45,6 +46,8 @@ export function fileKeyStore(dir: string, ttlMs = 60_000): DkimKeyStore {
         keys.push(dkimKey(d, name.slice(0, -4), await readFile(path.join(keyDir, name))))
       }
       keys.sort((a, b) => (a.algorithm === b.algorithm ? 0 : a.algorithm === 'rsa-sha256' ? -1 : 1))
+      cache.delete(d)
+      if (cache.size >= maxDomains) cache.delete(cache.keys().next().value as string)
       cache.set(d, { at: Date.now(), keys })
       return keys
     },
@@ -111,6 +114,16 @@ const publish = (message: DkimSignChannels['haraka:dkim:sign']) => {
  * domain (RSA and Ed25519 side by side). The body hash is computed while the body streams.
  */
 export function dkimSignPlugin(opts: DkimSignOptions = {}) {
+  // one per keys_dir, so its cache outlives a message
+  const fileStores = new Map<string, DkimKeyStore>()
+  const fileStore = (dir: string) => {
+    let store = fileStores.get(dir)
+    if (!store) {
+      store = fileKeyStore(dir)
+      fileStores.set(dir, store)
+    }
+    return store
+  }
   return definePluginFor<SmtpHooks<MessageBody>>()<DkimSignConfig>({
     name: 'dkim_sign',
     config: { file: 'dkim_sign.ini', schema: schema(dkimSignConfigShape) },
@@ -121,7 +134,7 @@ export function dkimSignPlugin(opts: DkimSignOptions = {}) {
         const store =
           opts.store ??
           ctx.services.find(dkimKeyStoreRef) ??
-          fileKeyStore(path.resolve(opts.configDir ?? 'config', ctx.config.main.keys_dir))
+          fileStore(path.resolve(opts.configDir ?? 'config', ctx.config.main.keys_dir))
         const domains = [domainOfHeader(txn.headers.first('From')), txn.mailFrom?.host?.toLowerCase() ?? null]
         let keys: readonly DkimKey[] = []
         for (const d of domains) {
