@@ -62,7 +62,13 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
   const allFlagged = rows.length > 0 && rows.every((r) => r.flagged)
   const email = row.email
   const from = email.from?.[0]
-  const link = formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: email.id })
+  const link = formatRoute({
+    kind: 'mail',
+    mailboxId: view.mailboxId,
+    search: view.search,
+    thread: email.id,
+    account: ctx.account ?? undefined,
+  })
   const isDraft = email.keywords.$draft === true
   const act = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))

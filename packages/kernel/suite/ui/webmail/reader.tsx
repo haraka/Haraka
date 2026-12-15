@@ -181,7 +181,13 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   const step = (delta: number) => () => {
     model.moveCursor(delta).catch(() => {})
   }
-  const link = formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: model.state.cursor })
+  const link = formatRoute({
+    kind: 'mail',
+    mailboxId: view.mailboxId,
+    search: view.search,
+    thread: model.state.cursor,
+    account: ctx.account ?? undefined,
+  })
   return (
     <article class="reader" aria-label="Conversation" ref={article} tabIndex={-1}>
       <div class="toolbar reader-bar" role="toolbar" aria-label="Conversation actions">
