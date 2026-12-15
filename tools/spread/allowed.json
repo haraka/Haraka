@@ -1070,7 +1070,7 @@
   {
     "file": "packages/kernel/testing/src/fixtures/invoke.ts",
     "kind": "spread-call",
-    "text": "fn.call(plugin, next, ...callArgs)",
+    "text": "const returned = fn.call(plugin, next, ...callArgs)",
     "why": "the hook arguments of one test call"
   },
   {

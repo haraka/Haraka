@@ -127,6 +127,9 @@ describe('haraka-test-fixtures surface', () => {
       throws: () => {
         throw new Error('sync')
       },
+      rejects: async (_next: Function, _c: unknown) => {
+        throw new Error('async')
+      },
     })
     p.hooks = { rcpt: ['custom'] }
     assert.deepEqual(await fixtures.callConnect(p, conn), { rc: OK, msg: 'hi' })
@@ -143,6 +146,8 @@ describe('haraka-test-fixtures surface', () => {
     assert.deepEqual(await fixtures.callDisconnect(p, conn), { rc: undefined, msg: undefined })
     assert.deepEqual(await fixtures.callHook(p, 'custom', conn), { rc: OK, msg: 'custom' })
     await assert.rejects(fixtures.callHook(p, 'throws', conn), /sync/)
+    const late = new Promise((_, reject) => setTimeout(() => reject(new Error('never settled')), 1000).unref())
+    await assert.rejects(Promise.race([fixtures.callHook(p, 'rejects', conn), late]), /async/)
     await assert.rejects(fixtures.callHook(p, 'missing', conn), /has no method 'missing'/)
     assert.throws(() => fixtures.hooks.resolveMethod({ name: 'x' }, 'helo'), /no method on plugin 'x' for hook 'helo'/)
     assert.equal(fixtures.hooks.toAddress(5), 5)
