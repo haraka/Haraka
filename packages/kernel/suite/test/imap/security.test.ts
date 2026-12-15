@@ -29,6 +29,13 @@ describe('IMAP security hardening', () => {
     await server.close()
   })
 
+  it('answers SETMETADATA with more entries than fit on the call stack as too many', async () => {
+    // under the 64 KiB line limit: 64 lines of 2,500 entries, each line ending in a non-synchronising literal
+    const line = (n: number) => Array.from({ length: 2500 }, (_, i) => `/private/e${n}x${i} "v"`).join(' ')
+    const entries = Array.from({ length: 64 }, (_, n) => `${line(n)} /private/v${n} {1+}\r\nv`).join(' ')
+    assert.match(last(await client.run(`SETMETADATA "" (${entries})`)), /NO \[METADATA TOOMANY\]/)
+  })
+
   it('refuses SETMETADATA and hides GETMETADATA for server-internal /private/vendor/haraka/* keys', async () => {
     // Seed an internal key directly in the store (simulating JMAP Identity / Sieve / URLAUTH key)
     const st = await server.store.open('alice' as AccountId)
