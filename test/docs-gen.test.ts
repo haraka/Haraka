@@ -241,6 +241,7 @@ test('the plugin directory: every built-in plugin with its package, and the scop
   assert.equal(scopes.get('@haraka/smtp'), 'mta')
   assert.equal(scopes.get('haraka-suite'), 'suite')
   assert.deepEqual(closure('nope', new Map()), new Set())
+  assert.equal(await directory(), await directory(), 'plugins.json and plugins.md share one scan of the sources')
 })
 
 test('markdown helpers', () => {
