@@ -15,7 +15,7 @@ export interface Fts5Options {
 
 export const PAGE_SIZE = 500
 
-/** A synchronous SearchIndex over one FTS5 file per account, held open once used. */
+/** A synchronous SearchIndex over one FTS5 file per account; the recently used files stay open. */
 export interface Fts5SearchIndex extends SearchIndex {
   /** Bytes on disk for one account (0 before its first use). */
   size(account: AccountId): Promise<number>
