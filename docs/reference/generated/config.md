@@ -237,7 +237,7 @@ Keys from [`httpShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[static] compress_min` | `bytes` | `1KB` | Smaller files go out uncompressed. |
 | `[redirect] enabled` | `bool` | unset | Unset: on when `[static] root` is set and `[main] tls` is on. |
 | `[redirect] port` | `int` | `80` | The redirect target is `[main] port`. |
-| `[admin] token` | `secret` | unset | Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at first start, mode 0600), which the CLI reads. No address is trusted without it. |
+| `[admin] token` | `secret` | unset | Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at the first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it. |
 
 v3, not used by v4: `[main] listen`: `[main] host`, `port`.
 
@@ -739,7 +739,7 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[calendars] enabled` | `bool` | `true` | Offer the JMAP calendars capability. |
 | `[push] max_ping` | `int` | `300` | Seconds between EventSource pings the server sends when the client asks for none. |
 | `[push] max_subscription_age` | `duration` | `7d` | PushSubscription lifetime cap (RFC 8620 §7.2). |
-| `[push] vapid_public_key` | `string` | empty | VAPID (RFC 8292, RFC 9749) P-256 key pair, base64url raw. Empty = a new pair at every start. |
+| `[push] vapid_public_key` | `string` | empty | VAPID (RFC 8292, RFC 9749) P-256 key pair, base64url raw. Empty: the install's `data/vapid.json` (made at first start, mode 0600), so browsers' push subscriptions survive a restart. |
 | `[push] vapid_private_key` | `secret` | unset | The private half of the VAPID key pair. |
 | `[push] vapid_subject` | `string` | `mailto:postmaster@localhost` | VAPID `sub` claim: a `mailto:` or `https:` contact for push services. |
 | `[push] allow_http_push` | `bool` | `false` | Push endpoints over plain http (tests and private push services only). |

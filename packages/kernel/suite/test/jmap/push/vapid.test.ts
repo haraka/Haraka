@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { webcrypto } from 'node:crypto'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import { fromBase64url, toBase64url } from '../../../src/jmap/push/base64url.ts'
-import { audienceOf, generateVapidKeys, vapidHeader, verifyVapidHeader } from '../../../src/jmap/push/vapid.ts'
+import {
+  audienceOf,
+  generateVapidKeys,
+  persistentVapidKeys,
+  vapidHeader,
+  verifyVapidHeader,
+} from '../../../src/jmap/push/vapid.ts'
 
 const endpoint = 'https://push.example.net:8443/push/JzLQ3raZJfFBR0aqvOMsLrt54w4rJUsV?x=1'
 const subject = 'mailto:postmaster@example.com'
@@ -128,5 +138,42 @@ describe('RFC 8292 VAPID', () => {
     ]
     for (const [header, err] of cases) assert.throws(() => verifyVapidHeader(header, endpoint, now), err, header)
     assert.throws(() => verifyVapidHeader(good, endpoint, () => NOW + 13 * 3600_000), /expired/)
+  })
+})
+
+describe('persistentVapidKeys', () => {
+  it('workers starting together agree on one pair, and leave no temporary file', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-vapid-'))
+    const file = path.join(dir, 'data', 'vapid.json')
+    const module = path.join(import.meta.dirname, '..', '..', '..', 'src', 'jmap', 'push', 'vapid.ts')
+    const script = `import { persistentVapidKeys } from ${JSON.stringify(module)}; process.stdout.write(Buffer.from(persistentVapidKeys(${JSON.stringify(file)}).publicKey).toString('hex'))`
+    const run = () =>
+      new Promise<string>((resolve, reject) => {
+        const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+          env: { ...process.env, NODE_V8_COVERAGE: '' },
+        })
+        let out = ''
+        child.stdout.on('data', (d) => (out += d))
+        child.on('error', reject)
+        child.on('close', () => resolve(out))
+      })
+    try {
+      const keys = await Promise.all([run(), run(), run(), run()])
+      assert.equal(new Set(keys).size, 1, keys.join(' '))
+      assert.equal(Buffer.from(persistentVapidKeys(file).publicKey).toString('hex'), keys[0])
+      assert.deepEqual(fs.readdirSync(path.dirname(file)), ['vapid.json'])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('an unreadable file is an error, not a reason for a new pair', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-vapid-'))
+    try {
+      fs.mkdirSync(path.join(dir, 'vapid.json'))
+      assert.throws(() => persistentVapidKeys(path.join(dir, 'vapid.json')), { code: 'EISDIR' })
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

@@ -1,7 +1,9 @@
 # Coming from Haraka v3
 
 Haraka v4 runs a v3 install directory as it is: the same `config/`, `plugins/` and `node_modules/`, and the v3 queue.
-v4 needs Node 24.22 or later, which v3 runs on too: upgrade Node first ([install it](mail-server.md#what-you-need)).
+v4 needs Node 24.22 or later, which v3 runs on too. v3 3.5.5 already requires Node 24 (its npm `engines`), so its
+installs have it unless `node -v` is older than 24.22. On v3 3.4 or older, upgrade Node first
+([install it](mail-server.md#what-you-need)).
 
 ## Run it beside v3 before you move traffic
 
@@ -13,18 +15,23 @@ npx -y haraka@next config check -c /etc/haraka
 ```
 
 `config check` finds every plugin in `config/plugins` and validates the config files of the configured services and
-plugins without starting anything. A v3 setting v4 does not use is a note naming the reason or its v4 replacement;
-any other key v4 does not define is an error (boot only warns). A v3 plugin's own ini has no schema and is listed as
-not checked.
+plugins without starting anything. A v3 setting v4 does not use is a `note:` line naming the reason or its v4
+replacement; any other key v4 does not define is an `error:` line (boot only warns). A v3 plugin's own ini has no
+schema and is listed as not checked.
 
 ## Switch
 
 ```sh
-sudo npm i -g haraka@4
-haraka config check -c /etc/haraka
+sudo npm i -g haraka@next
+sudo chown -R haraka: /etc/haraka
+sudo -u haraka haraka config check -c /etc/haraka
 ```
 
-Then run it from a systemd unit as the user v3 switched to, with `ExecStart=/usr/bin/env haraka -c /etc/haraka`
+From 4.0.0 the package is `haraka@4`. Make the user v3 switched to (here `haraka`) own the install dir, the queue
+dir and the key files, as v3 read them as root before it switched user. `config check` run as that user opens the
+key files and checks it can write the install and queue dirs.
+
+Then run it from a systemd unit as that user, with `ExecStart=/usr/bin/env haraka -c /etc/haraka`
 ([Run it as a service](mail-server.md#run-it-as-a-service)).
 
 ## What stays the same
@@ -34,7 +41,8 @@ Then run it from a systemd unit as the user v3 switched to, with `ExecStart=/usr
 - The config files and their keys. v4 reads each v3 key it replaces (`smtp.ini listen`, `connection.ini`,
   `outbound.ini`, `tls.ini`, …).
 - The queue directory, delivered in place, and the CLI flags `-l`, `-o`, `-t`, `--qlist`, `--qstat`, `--qunstick`.
-  The queue flags go through the admin API: set `http.ini [main] enabled=true`, which a v3 install leaves off.
+  The queue flags go through the admin API: set `http.ini [main] enabled=true`, which a v3 install leaves off. Run
+  them as the service user, which can read the admin token: `sudo -u haraka haraka --qstat -c /etc/haraka`.
 
 ## What changes
 
@@ -58,12 +66,16 @@ Each plugin checked against v3, with its result: [v3 plugin parity](../../refere
 ## Going back to v3
 
 v3 delivers only its own queue files. Each message v4 queues, and each v3 message it defers, is in v4's format, which
-v3 skips (`Unrecognized file in queue folder`). Drain v4's queue first:
+v3 skips: it logs `Unrecognized file in queue folder` and leaves the file there (`ls <queue dir>/q4_*` lists them).
+Drain v4's queue first:
 
 1. Write `config/services` with the one line `outbound` and restart v4. It stops listening for SMTP and keeps
    delivering; senders retry while port 25 is closed.
 2. Wait until `haraka --qstat` shows `"items":0`. `haraka --qunstick` retries deferred mail now.
-3. Stop v4, delete `config/services` and start v3. Running both at once can deliver v3's new queue files twice.
+3. Stop v4, delete `config/services`, reinstall v3 (`sudo npm i -g haraka@<your v3 version>`: the switch replaced the
+   `haraka` command) and start it. Running both at once can deliver v3's new queue files twice.
+
+Restoring `smtp.ini [main] user` and `group` is optional: v3 also runs as that user under v4's unit.
 
 ## Mailboxes too
 

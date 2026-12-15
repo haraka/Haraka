@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { createConfigLoader, schema } from '@haraka/config/schema'
@@ -56,11 +57,14 @@ describe('unknown config keys', () => {
 
     const a = io()
     assert.equal(await main(['config', 'check', '-c', dir], a.io), 1)
-    assert.equal(a.err.join(''), 'outbound.ini line 2: [retry] max_agee: unknown key; did you mean max_age?\n')
+    // one stream, so a terminal or an ssh session shows the lines in this order: errors, then notes
+    assert.equal(a.err.join(''), '')
     // the v3 plugin's ini has no schema, and no configured service reads pop3.ini
     assert.equal(
       a.out.join(''),
-      'keys not checked (no schema): legacy_one.ini\nnot checked (no configured service or plugin reads them): pop3.ini\n',
+      'error: outbound.ini line 2: [retry] max_agee: unknown key; did you mean max_age?\n' +
+        'note: keys not checked (no schema): legacy_one.ini\n' +
+        'note: not checked (no configured service or plugin reads them): pop3.ini\n',
     )
   })
 
@@ -92,7 +96,7 @@ describe('unknown config keys', () => {
     fs.writeFileSync(path.join(dir, 'outbound.ini'), '[main]\n')
     const a = io()
     assert.equal(await main(['config', 'check', '-c', dir], a.io), 0)
-    assert.match(a.out.join(''), /^config OK .*\nkeys not checked \(no schema\): legacy_one\.ini\n/)
+    assert.match(a.out.join(''), /^config OK .*\nnote: keys not checked \(no schema\): legacy_one\.ini\n/)
   })
 
   it("reads haraka-plugin-mailauth's YAML: v3 keys are notes, a typo an error, an unparsable file skipped", async () => {
@@ -155,25 +159,28 @@ describe('a v3 config', () => {
     const out = a.out.join('')
     assert.match(
       out,
-      /^smtp\.ini: \[main\] daemonize \(line 30\), \[main\] daemon_log_file \(line 31\), \[main\] daemon_pid_file \(line 32\): v3 setting, not used by v4: v4 runs in the foreground/m,
+      /^note: smtp\.ini: \[main\] daemonize \(line 30\), \[main\] daemon_log_file \(line 31\), \[main\] daemon_pid_file \(line 32\): v3 setting, not used by v4: v4 runs in the foreground/m,
     )
     assert.match(
       out,
-      /^tls\.ini: \[main\] minVersion \(line 16\): v3 setting, not used by v4: `\[main\] min_version`$/m,
+      /^note: tls\.ini: \[main\] minVersion \(line 16\): v3 setting, not used by v4: `\[main\] min_version`$/m,
     )
     assert.match(
       out,
-      /^spf\.ini: .*v3 setting, not used by v4: read by haraka-plugin-spf, which runs as in v3 when installed/m,
+      /^note: spf\.ini: .*v3 setting, not used by v4: read by haraka-plugin-spf, which runs as in v3 when installed/m,
     )
     assert.match(
       out,
-      /^arc\.ini: \[main\] enabled \(line 5\), .*\[main\] add_authentication_results \(line 32\): v3 setting, not used by v4: read by haraka-plugin-arc, which runs as in v3 when installed/m,
+      /^note: arc\.ini: \[main\] enabled \(line 5\), .*\[main\] add_authentication_results \(line 32\): v3 setting, not used by v4: read by haraka-plugin-arc, which runs as in v3 when installed/m,
     )
     assert.match(
       out,
-      /^mailauth\.yaml: \[dns\] maxLookups: v3 setting, not used by v4: read by haraka-plugin-mailauth, which runs as in v3 when installed; without it, .*10 DNS lookups$/m,
+      /^note: mailauth\.yaml: \[dns\] maxLookups: v3 setting, not used by v4: read by haraka-plugin-mailauth, which runs as in v3 when installed; without it, .*10 DNS lookups$/m,
     )
-    assert.match(out, /^mailauth\.yaml: \[main\] minBitLength: v3 setting, not used by v4: .*`\[main\] min_bits`/m)
+    assert.match(
+      out,
+      /^note: mailauth\.yaml: \[main\] minBitLength: v3 setting, not used by v4: .*`\[main\] min_bits`/m,
+    )
     assert.doesNotMatch(out, /not checked.*mailauth/)
 
     const log = recordSink()
@@ -224,6 +231,71 @@ describe('a v3 config', () => {
       await server.close()
     } finally {
       delete process.env.HARAKA
+    }
+  })
+})
+
+describe('config check output', () => {
+  it('errors first, then notes, each sorted by file and line and marked with its kind', async () => {
+    const dir = install({
+      'config/plugins': 'legacy_one\ntls\n',
+      'config/smtp.ini': '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n[main]\nuser=haraka\n',
+      'config/outbound.ini': '[retry]\nmax_agee=3\n\n[retyr]\nmax_age=3\n',
+      'config/connection.ini': '[max]\nmime_parts=1\nrcpts=-1\n[haproxy]\nhosts=1.2.3.4\n',
+    })
+    const a = io()
+    assert.equal(await main(['config', 'check', '-c', dir], a.io), 1)
+    assert.deepEqual(a.out.join('').split('\n'), [
+      'error: connection.ini line 3: [max] rcpts: must be at least 0',
+      'error: outbound.ini line 2: [retry] max_agee: unknown key; did you mean max_age?',
+      'error: outbound.ini line 4: [retyr]: unknown section; did you mean [retry]?',
+      'error: smtp.ini line 6: [main] user: v4 does not drop privileges; remove it and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)',
+      'note: connection.ini: [max] mime_parts (line 2): v3 setting, not used by v4: v4 does not count MIME parts',
+      'note: connection.ini: [haproxy] hosts (line 5): v3 setting, not used by v4: smtp.ini `[listener:<name>] proxy` and `proxy_trusted`',
+      'note: plugins line 2: tls: STARTTLS is built in (tls.ini, [listener:*] tls=); this config/plugins line is not needed',
+      'note: keys not checked (no schema): legacy_one.ini',
+      'note: not checked (no configured service or plugin reads them): pop3.ini',
+      '',
+    ])
+  })
+
+  it('opens the key files the server reads at start and checks the install and queue dirs are writable', {
+    skip: process.getuid?.() === 0 && 'root reads and writes anywhere',
+  }, async () => {
+    const tls = path.join(import.meta.dirname, '..', '..', '..', '..', 'test', 'fixtures', 'tls')
+    const dir = install({
+      'config/tls_key.pem': fs.readFileSync(path.join(tls, 'key.pem'), 'utf8'),
+      'config/tls_cert.pem': fs.readFileSync(path.join(tls, 'cert.pem'), 'utf8'),
+      'config/dkim/example.com/s1.pem': 'native key\n',
+      'config/dkim/example.com/private': 'v3 key\n',
+      'config/dkim/example.com/selector': 's1\n',
+      'queue/.keep': '',
+    })
+    const root = path.dirname(dir)
+    assert.deepEqual((await checkConfig(dir)).problems, [])
+    const locked = [
+      path.join(dir, 'tls_key.pem'),
+      path.join(dir, 'dkim', 'example.com', 's1.pem'),
+      path.join(dir, 'dkim', 'example.com', 'private'),
+    ]
+    for (const f of locked) fs.chmodSync(f, 0o000)
+    fs.chmodSync(path.join(root, 'queue'), 0o555)
+    fs.chmodSync(root, 0o555)
+    const user = os.userInfo().username
+    const fix = `(Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${root})`
+    try {
+      // sorted by path
+      assert.deepEqual((await checkConfig(dir)).problems, [
+        `cannot write ${root}: permission denied ${fix}`,
+        `cannot read ${locked[2]}: permission denied ${fix}`,
+        `cannot read ${locked[1]}: permission denied ${fix}`,
+        `cannot read ${locked[0]}: permission denied ${fix}`,
+        `cannot write ${path.join(root, 'queue')}: permission denied ${fix}`,
+      ])
+    } finally {
+      fs.chmodSync(root, 0o755)
+      fs.chmodSync(path.join(root, 'queue'), 0o755)
+      for (const f of locked) fs.chmodSync(f, 0o644)
     }
   })
 })

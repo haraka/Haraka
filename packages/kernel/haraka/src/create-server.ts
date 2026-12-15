@@ -761,9 +761,10 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   // the site before the services: of equally long prefixes the earlier mount wins (`matchMount`)
   const mounts = (): HttpMount[] => [adminMount(routes), ...site, ...services.flatMap((s) => s.http ?? [])]
   // Operator access always needs a credential: a peer's address says nothing (a same-host proxy, DNS rebinding).
-  // Local tools read the install's token file; library mode makes one per process (`Server.adminToken`).
+  // Local tools read the install's token file, and only over the http.ini listener; without it, and in library mode,
+  // the token is made per process (`Server.adminToken`).
   const adminToken =
-    httpCfg.admin.token || (root === null ? randomBytes(32).toString('base64url') : ensureAdminToken(root))
+    httpCfg.admin.token || (root === null || !httpOn ? randomBytes(32).toString('base64url') : ensureAdminToken(root))
   registry.provide(adminTokenRef, adminToken)
   const forbidden = () => new Response('operator role required\n', { status: 403 })
   const authorize = async (mount: HttpMount, request: Request, client: HttpClient): Promise<Response | null> => {
@@ -967,7 +968,11 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       }
       state = 'listening'
       boot.notice(
-        `listening: ${running.map((r) => `${r.listener.info.name}=${endpoint(r.listener.info.host, r.listener.info.port)}`).join(' ')}${http ? ` http=${endpoint(http.host, http.port)}` : ''}${httpRedirect ? ` http-redirect=${endpoint(httpRedirect.host, httpRedirect.port)}` : ''}`,
+        `listening: ${[
+          ...running.map((r) => `${r.listener.info.name}=${endpoint(r.listener.info.host, r.listener.info.port)}`),
+          ...(http ? [`http=${endpoint(http.host, http.port)}`] : []),
+          ...(httpRedirect ? [`http-redirect=${endpoint(httpRedirect.host, httpRedirect.port)}`] : []),
+        ].join(' ')}`,
       )
       return running.map((r) => r.listener)
     },

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { closedPort } from '@haraka/testing'
-import { main } from '../src/cli.ts'
+import { bootFailure, main } from '../src/cli.ts'
 import { createServer } from '../src/create-server.ts'
 import type { Server } from '../src/server.ts'
 import { Client, recordSink } from './support.ts'
@@ -101,7 +101,8 @@ describe('v3 CLI flags', () => {
     assert.equal((await run(['--qstat', '-c', root])).code, 0)
     // a v3 install has no admin API unless http.ini turns it on; the flags say so
     fs.writeFileSync(path.join(cfg(), 'http.ini'), http.replace('enabled=true\n', ''))
-    await assert.rejects(run(['--qlist', '-c', root]), /the admin API is off: set http\.ini \[main\] enabled=true/)
+    const off = await run(['--qlist', '-c', root]).catch((err: unknown) => err)
+    assert.equal(bootFailure(off), '[boot] the admin API is off: set http.ini [main] enabled=true\n')
     const closed = await closedPort()
     fs.writeFileSync(path.join(cfg(), 'http.ini'), http.replace(/port=\d+/, `port=${closed}`))
     await assert.rejects(

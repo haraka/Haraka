@@ -298,6 +298,33 @@ export async function invalidValues(
   return [...problems]
 }
 
+/** The file (or path) and line a finding names: `smtp.ini line 3: …`, `a.ini: [s] k (line 35): …`, `cannot read <path>: …`. */
+function placeOf(text: string): readonly [string, number] {
+  const file = /^cannot \w+ (\S+): /.exec(text)?.[1] ?? /^[^\s:]+/.exec(text)?.[0] ?? ''
+  return [file, Number(/\bline (\d+)/.exec(text)?.[1] ?? 0)]
+}
+
+/** `config check` lines by file, then line. */
+export function inPlaceOrder(lines: readonly string[]): string[] {
+  return lines.toSorted((a, b) => {
+    const [fileA, lineA] = placeOf(a)
+    const [fileB, lineB] = placeOf(b)
+    return fileA < fileB ? -1 : fileA > fileB ? 1 : lineA - lineB
+  })
+}
+
+/** The 1-based line of a config/plugins entry for `plugin`, ignoring comments. */
+export function pluginLine(text: string, plugin: string): number | undefined {
+  const i = text.split(/\r?\n/).findIndex(
+    (l) =>
+      l
+        .replace(/[#;].*$/, '')
+        .trim()
+        .split(/\s+/)[0] === plugin,
+  )
+  return i < 0 ? undefined : i + 1
+}
+
 const CONFIG_FILE = /\.(?:ini|json|ya?ml)$/
 
 /** The name a v3 plugin reads its config under: `haraka-plugin-dkim` and `queue/dkim` read `dkim.ini`. */

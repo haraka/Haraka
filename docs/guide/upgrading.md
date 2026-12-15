@@ -17,9 +17,10 @@ sudo systemctl restart haraka
 3. Run the new release's `config check` before you install it. It validates every file the services in
    `config/services` and the plugins in `config/plugins` read, against the new release's schemas. An invalid value
    or a key the release does not define is an error naming the file, line, section and key
-   (`outbound.ini line 4: [retry] max_agee: unknown key; did you mean max_age?`); fix each one, then run it again. At
-   start the same unknown key is only a warning in the log, and an invalid value stops the service that reads it.
-   Files without a schema (a v3 plugin's own ini) are listed as not checked.
+   (`error: outbound.ini line 4: [retry] max_agee: unknown key; did you mean max_age?`); fix each one, then run it
+   again. At start the same unknown key is only a warning in the log, and an invalid value stops the service that
+   reads it. Files without a schema (a v3 plugin's own ini) are `note:` lines, listed as not checked. It also opens the
+   TLS and DKIM key files and checks the install and queue directories are writable, as the user that runs it.
 4. Install the new version, then restart soon: the running server still has the old code loaded.
 5. A restart drains first: open sessions finish or get `421`, for up to `smtp.ini [main] drain_timeout` (quickstart
    sets 10 s). Senders retry; the queue stays on disk.

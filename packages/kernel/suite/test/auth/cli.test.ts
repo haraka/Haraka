@@ -5,6 +5,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { openSqliteDb, type Principal, runAuthCli, SessionStore, SqlDirectory, SqlKeyValueStore } from '#auth'
 
+const user = os.userInfo().username
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-auth-cli-'))
 fs.mkdirSync(path.join(root, 'config'))
 fs.writeFileSync(path.join(root, 'config', 'auth.ini'), '[main]\nscrypt_cost=10\nscram_iterations=4096\n')
@@ -93,7 +94,7 @@ test('an install the user may not read: one line naming config/auth.ini', {
     assert.deepEqual(await cli('user list'), {
       code: 1,
       out: '',
-      err: `cannot read ${path.join(root, 'config', 'auth.ini')}: permission denied (run as the service user, e.g. sudo -u haraka)\n`,
+      err: `cannot read ${path.join(root, 'config', 'auth.ini')}: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${root})\n`,
     })
   } finally {
     fs.chmodSync(root, 0o755)

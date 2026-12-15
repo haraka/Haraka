@@ -84,16 +84,16 @@ async function withDirectory(
   const dir = configDir(path.resolve(config))
   const log: Logger = createLogger({ sinks: [textSink((l) => io.err(`${l}\n`))], level: 'warn' }, { scope: 'admin' })
   const loader = createConfigLoader({ kind: 'directory', dir, watch: false }, log)
+  const root = path.basename(dir) === 'config' ? path.dirname(dir) : dir
   let opened: Awaited<ReturnType<typeof openDirectory>> | undefined
   try {
     // the loader's message for an unreadable file has no errno code
     accessIfPresent(path.join(dir, 'auth.ini'))
     const cfg = (await loader.load('auth.ini', authConfigSchema)).current().value as AuthConfig
-    const root = path.basename(path.resolve(dir)) === 'config' ? path.dirname(path.resolve(dir)) : dir
     opened = await openDirectory(cfg, root, log, {})
     return (await run({ cfg, log, dir, directory: opened.directory, db: opened.db })) ?? 0
   } catch (err) {
-    io.err(`${unreadable(err) ?? (err as Error).message}\n`)
+    io.err(`${unreadable(err, undefined, root) ?? (err as Error).message}\n`)
     return 1
   } finally {
     await opened?.close()

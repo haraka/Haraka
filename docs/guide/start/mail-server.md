@@ -18,7 +18,8 @@ sudo dnf module install nodejs:24
 ```
 
 Elsewhere, install the newest Node 24 from nodejs.org into `/usr/local` and check its SHA-256 sum (on arm64, write
-`linux-arm64` for `linux-x64`):
+`linux-arm64` for `linux-x64`). Over an older Node there, `sudo rm -rf /usr/local/lib/node_modules/npm` first, else
+npm breaks (`Class extends value undefined`):
 
 ```sh
 cd /tmp

@@ -39,7 +39,7 @@ describe('a config error', () => {
       (await checkConfig(other)).problems
         .filter((p) => /smtp\.ini|connection\.ini/.test(p))
         .map((p) => p.split(':')[0]),
-      ['smtp.ini [main] listen', 'connection.ini line 2'],
+      ['connection.ini line 2', 'smtp.ini [main] listen'],
     )
   })
 
@@ -52,7 +52,7 @@ describe('a config error', () => {
 
 describe("v3's smtp.ini [main] user and group", () => {
   const refusal = (keys: string) =>
-    `smtp.ini [main] ${keys}: v4 does not drop privileges; remove ${keys.includes(',') ? 'them' : 'it'} and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)`
+    `smtp.ini line 2: [main] ${keys}: v4 does not drop privileges; remove ${keys.includes(',') ? 'them' : 'it'} and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)`
 
   for (const [ini, keys] of [
     ['[main]\nuser=smtp\ngroup=smtp\n', 'user, group'],

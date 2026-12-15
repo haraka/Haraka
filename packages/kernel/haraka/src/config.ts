@@ -5,6 +5,7 @@ import path from 'node:path'
 import { type ConfigLoader, type Infer, preprocess, schema, v3True } from '@haraka/config/schema'
 import { HarakaError, type ListenerName, type LogFormat, type LogLevel } from '#core'
 import type { AuthPolicy } from '#sasl'
+import { lineOf } from './config-check.ts'
 import { DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_CONNECTIONS_PER_IP } from './service.ts'
 
 /**
@@ -111,7 +112,8 @@ function underV3(input: unknown, v3: Sections): Sections {
  * and `force_shutdown_timeout`, connection.ini and `config/plugin_timeout`.
  */
 export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> {
-  refuseV3User((await loader.raw('smtp.ini', 'ini')) as Sections | null | undefined)
+  const text = (await loader.raw('smtp.ini', 'binary')) as Buffer | null | undefined
+  refuseV3User((await loader.raw('smtp.ini', 'ini')) as Sections | null | undefined, text?.toString('utf8') ?? '')
   const conn = (await loader.load('connection.ini', connectionSchema)).current().value
   const pluginTimeout = await loader.raw('plugin_timeout', 'value')
   const withV3 = (input: unknown) => {
@@ -139,13 +141,14 @@ export async function readSmtpConfig(loader: ConfigLoader): Promise<SmtpConfig> 
 }
 
 /** v3 switched to `[main] user` and `group` after binding; v4 never does, so a v3 start as root would stay root. */
-function refuseV3User(sections: Sections | null | undefined): void {
+function refuseV3User(sections: Sections | null | undefined, text: string): void {
   const main = sections?.main ?? {}
   const keys = ['user', 'group'].filter((k) => Object.hasOwn(main, k))
   if (keys.length === 0) return
+  const line = lineOf(text, 'main', keys[0])
   throw new HarakaError(
     'CONFIG_INVALID',
-    `smtp.ini [main] ${keys.join(', ')}: v4 does not drop privileges; remove ${keys.length > 1 ? 'them' : 'it'} and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)`,
+    `smtp.ini${line === undefined ? '' : ` line ${line}`}: [main] ${keys.join(', ')}: v4 does not drop privileges; remove ${keys.length > 1 ? 'them' : 'it'} and run Haraka as that user (systemd User=, AmbientCapabilities=CAP_NET_BIND_SERVICE)`,
   )
 }
 
@@ -350,8 +353,8 @@ export const httpShape = {
   },
   admin: {
     /**
-     * Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at first
-     * start, mode 0600), which the CLI reads. No address is trusted without it.
+     * Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at the
+     * first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it.
      */
     token: 'secret?',
   },

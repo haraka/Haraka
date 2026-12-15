@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import { createServer, get as httpGet } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import type { DirectoryBackend, Principal } from '#auth'
 import { directoryServiceRef } from '#auth'
@@ -204,6 +207,53 @@ describe('jmap service factory', () => {
     )
     const session = (await res?.json()) as Json
     assert.equal(session.capabilities['urn:ietf:params:jmap:webpush-vapid'].applicationServerKey, push.vapid_public_key)
+  })
+
+  it("keeps the VAPID pair jmap.ini does not set in the install's data/vapid.json, so subscriptions survive a restart", async () => {
+    const log = createLogger({ sinks: [textSink(() => {})] }, { scope: 'boot' })
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-jmap-vapid-'))
+    const advertised = async (push: Record<string, string>) => {
+      const services = new ServiceRegistry()
+      const store = createStoreService({
+        driver: createMemoryDriver(),
+        blobs: createMemoryBlobStore(),
+        notifier: createInProcessNotifier(),
+        indexer: messageIndexer,
+      })
+      services.provide(storeServiceRef, store)
+      services.provide(directoryServiceRef, directory)
+      const config = createConfigLoader({ kind: 'objects', objects: { jmap: { push } }, env: false }, log)
+      const service = await jmapServiceFactory()({
+        config,
+        log,
+        services,
+        kernel: {} as never,
+        signal: undefined,
+        me: 'm',
+        root,
+      })
+      const res = (await service.http?.[0]?.handle(
+        new Request('http://internal/.well-known/jmap', { headers: { authorization: basic('carol', 'secret') } }),
+        undefined,
+        { ip: '192.0.2.1', secure: true },
+      )) as Response
+      await store.close()
+      return ((await res.json()) as Json).capabilities['urn:ietf:params:jmap:webpush-vapid'].applicationServerKey
+    }
+    try {
+      const first = await advertised({})
+      assert.match(first, /^B[\w-]{86}$/)
+      assert.equal(await advertised({}), first)
+      const file = path.join(root, 'data', 'vapid.json')
+      assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+      // a configured pair wins over the file
+      const keys = generateVapidKeys()
+      const push = { vapid_public_key: toBase64url(keys.publicKey), vapid_private_key: toBase64url(keys.privateKey) }
+      assert.equal(await advertised(push), push.vapid_public_key)
+      assert.equal(await advertised({}), first)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('builds mounts from jmap.ini and serves through the directory', async () => {
