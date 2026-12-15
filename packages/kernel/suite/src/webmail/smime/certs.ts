@@ -136,7 +136,7 @@ export async function certInfo(cert: pkijs.Certificate): Promise<CertInfo> {
   }
 }
 
-const sameDer = (a: pkijs.Certificate, b: pkijs.Certificate): boolean => {
+const sameTbs = (a: pkijs.Certificate, b: pkijs.Certificate): boolean => {
   const x = a.tbsView
   const y = b.tbsView
   return x.length === y.length && x.every((v, i) => v === y[i])
@@ -155,11 +155,11 @@ export async function verifyChain(
   anchors: readonly pkijs.Certificate[],
   at: Date,
 ): Promise<ChainResult> {
-  if (anchors.some((a) => sameDer(a, leaf))) return { trusted: true }
+  if (anchors.some((a) => sameTbs(a, leaf))) return { trusted: true }
   // PKI.js takes the last certificate as the end entity
   const engine = new pkijs.CertificateChainValidationEngine({
     trustedCerts: [...anchors],
-    certs: [...intermediates.filter((c) => !sameDer(c, leaf)), leaf],
+    certs: [...intermediates.filter((c) => !sameTbs(c, leaf)), leaf],
     checkDate: at,
   })
   const r = await engine.verify()

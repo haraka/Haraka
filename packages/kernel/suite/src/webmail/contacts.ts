@@ -9,7 +9,7 @@ export interface Contact {
 
 /**
  * Address-book candidates from mail the client has already loaded: people written to (weight 3) and people who
- * wrote (weight 1). No server address book is needed (JMAP Contacts is not offered yet).
+ * wrote (weight 1). `mergeCards` adds the address books.
  */
 export function collectContacts(emails: Iterable<Email>, own: ReadonlySet<string>): Contact[] {
   const byEmail = new Map<string, { name: string | null; email: string; score: number }>()
