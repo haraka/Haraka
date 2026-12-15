@@ -3,13 +3,8 @@ import { createCipheriv, createECDH, createHmac } from 'node:crypto'
 import { describe, it } from 'node:test'
 
 import { fromBase64url as b64, toBase64url } from '../../../src/jmap/push/base64url.ts'
-import {
-  decryptAes128gcm,
-  decryptWebPush,
-  encryptAes128gcm,
-  encryptWebPush,
-  parseContentHeader,
-} from '../../../src/jmap/push/ece.ts'
+import { encryptAes128gcm, encryptWebPush } from '../../../src/jmap/push/ece.ts'
+import { decryptAes128gcm, decryptWebPush, parseContentHeader } from './receiver.ts'
 
 const strip = (s: string) => s.replace(/\s+/g, '')
 const text = (b: Uint8Array) => new TextDecoder().decode(b)

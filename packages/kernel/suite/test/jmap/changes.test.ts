@@ -12,6 +12,7 @@ import {
   type MailboxInfo,
 } from '#store'
 import { createJmapServer, tokenAuthenticator } from '../../src/jmap/index.ts'
+import { MAX_CHANGE_WINDOW } from '../../src/jmap/view.ts'
 import { ALICE, type Harness, harness, type Json, only, track, USING } from './support.ts'
 
 const A = ALICE.accountId
@@ -595,6 +596,35 @@ describe('change replay against snapshots (property)', () => {
         }
     } finally {
       await st.close()
+    }
+  })
+})
+
+describe('changes from a state too far behind', () => {
+  it('answers cannotCalculateChanges instead of replaying more than MAX_CHANGE_WINDOW changes', async () => {
+    const h = await harness()
+    try {
+      const s = await h.account()
+      const inbox = await mailboxNamed(s, 'INBOX')
+      const call: Call = (calls) => h.call(calls)
+      const [e0, m0] = await Promise.all(['Email', 'Mailbox'].map((t) => stateOf(call, t)))
+      for (let i = 0; i <= MAX_CHANGE_WINDOW; i += 500)
+        await append(
+          s,
+          inbox,
+          Array.from({ length: 500 }, () => raw()),
+        )
+      for (const [type, since] of [
+        ['Email', e0],
+        ['Mailbox', m0],
+      ]) {
+        const [[name, r]] = await call([
+          [`${type}/changes`, { accountId: A, sinceState: since, maxChanges: 1000 }, 'c'],
+        ])
+        assert.deepEqual([name, r.type], ['error', 'cannotCalculateChanges'], type)
+      }
+    } finally {
+      await h.close()
     }
   })
 })

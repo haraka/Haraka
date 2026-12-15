@@ -11,6 +11,7 @@ import { flagOf, indexes } from './email.ts'
 
 /** Results are cut here when the client asks for more (RFC 8620 §5.5 lets the server limit). */
 export const MAX_QUERY_LIMIT = 1000
+const INDEX_PAGE = 500
 
 /** Sort keys are stored `i;unicode-casemap`-mapped (equal to `i;ascii-casemap` on ASCII); `i;octet` cannot be honoured. */
 export const COLLATIONS = ['i;ascii-casemap', 'i;unicode-casemap']
@@ -133,7 +134,10 @@ export async function evaluate(account: JmapAccount, args: Args, ctx: MethodCont
   const attachment = account.attachments
   if (filter && usesAttachment(filter)) {
     const missing = [...view.emails.values()].filter((r) => !attachment.has(r.id))
-    for (const [id, index] of await indexes(account, missing, ctx)) attachment.set(id, index.hasAttachment)
+    // a page at a time: an index carries the message's text, and only the flag is kept
+    for (let i = 0; i < missing.length; i += INDEX_PAGE)
+      for (const [id, index] of await indexes(account, missing.slice(i, i + INDEX_PAGE), ctx))
+        attachment.set(id, index.hasAttachment)
   }
   const compile = (f: Filter): ((rec: EmailRec) => boolean) => {
     if ('operator' in f) {

@@ -31,6 +31,18 @@ export function toRequest(req: IncomingMessage, base: string, signal: AbortSigna
   } as RequestInit)
 }
 
+/** A full socket either drains or closes; 'drain' alone never comes once the client is gone. */
+const drainOrClose = (res: ServerResponse) =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      res.off('drain', done)
+      res.off('close', done)
+      resolve()
+    }
+    res.on('drain', done)
+    res.on('close', done)
+  })
+
 export async function writeResponse(res: ServerResponse, response: Response): Promise<void> {
   res.writeHead(response.status, Object.fromEntries(response.headers))
   if (!response.body) {
@@ -39,7 +51,9 @@ export async function writeResponse(res: ServerResponse, response: Response): Pr
   }
   if (response.headers.get('content-type')?.startsWith('text/event-stream')) res.flushHeaders()
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-    if (!res.write(chunk)) await new Promise((r) => res.once('drain', r))
+    // leaving the loop cancels the body, so a gone client stops the stream behind it
+    if (res.destroyed) break
+    if (!res.write(chunk)) await drainOrClose(res)
   }
   res.end()
 }

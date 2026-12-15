@@ -109,6 +109,8 @@ export function evaluatePointer(value: unknown, pointer: string): unknown {
 export function resolveReferences(args: Record<string, unknown>, responses: readonly Invocation[]): Args {
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(args)) {
+    // JSON makes `__proto__` an own key; assigned below, it would replace the arguments' prototype instead
+    if (key === '__proto__' || key === '#__proto__') throw new MethodError('invalidArguments', `bad argument ${key}`)
     if (!key.startsWith('#')) {
       out[key] = value
       continue

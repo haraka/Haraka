@@ -17,7 +17,7 @@ import {
 import { createGroupwareParser, type GroupwareService, type GroupwareStore, type RecurrenceExpander } from '#groupware'
 import { JmapAccount } from './account.ts'
 import { DELEGATION_CAPABILITY, delegationMethods } from './delegation.ts'
-import { type DirectoryBookSource, directoryBook } from './directory-book.ts'
+import { type DirectoryBookSource, directoryBooks } from './directory-book.ts'
 import { AVAILABILITY_CAPABILITY, MAX_AVAILABILITY_DAYS, principalMethods } from './principals.ts'
 import { shareNotificationMethods, shareNotificationStates } from './share-notification.ts'
 import { JMAP_SHARING_CAPABILITIES, jmapPrincipalId } from './sharing.ts'
@@ -215,10 +215,10 @@ async function readBody(request: Request, limit: number): Promise<Uint8Array | n
   return new Uint8Array(Buffer.concat(chunks))
 }
 
-/** Takes one of `limit` slots for `key`; null when all are taken. */
 const sameAccounts = (a: readonly AccountId[], b: readonly AccountId[]) =>
   a.length === b.length && a.every((id) => b.includes(id))
 
+/** Takes one of `limit` slots for `key`; null when all are taken. */
 function acquire(counts: Map<string, number>, key: string, limit: number): (() => void) | null {
   const n = counts.get(key) ?? 0
   if (n >= limit) return null
@@ -306,6 +306,16 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
   })
 
+  let directoryBookOver: ReturnType<typeof directoryBooks> | undefined
+  /** One directory book cache for the server, made on first use: the groupware parser exists by then. */
+  const directoryBookOf = () => {
+    directoryBookOver ??= directoryBooks(
+      opts.directoryBook as DirectoryBookSource,
+      (groupware as Groupware).parser,
+      now,
+    )
+    return directoryBookOver
+  }
   const groupware: Groupware | null = opts.groupware
     ? new Groupware({
         service: opts.groupware,
@@ -319,13 +329,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         },
         ...(opts.directoryBook && {
           overlay: (account: JmapAccount, store: GroupwareStore): GroupwareStore =>
-            directoryBook(
-              store,
-              account.access?.actor.tenant ?? null,
-              opts.directoryBook as DirectoryBookSource,
-              (groupware as Groupware).parser,
-              now,
-            ),
+            directoryBookOf()(store, account.access?.actor.tenant ?? null),
         }),
       })
     : null
@@ -844,7 +848,6 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     })
   }
 
-  /** RFC 8620 §7.3 EventSource. */
   /**
    * CalendarAlerts of the user's own account and of each shared account with a subscribed calendar, following
    * the user's access.
@@ -935,6 +938,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     }
   }
 
+  /** RFC 8620 §7.3 EventSource. */
   async function eventSource(
     request: Request,
     principal: JmapPrincipal,

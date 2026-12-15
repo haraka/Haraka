@@ -41,6 +41,8 @@ export interface MailboxChanges extends Changes {
 const FIELDS: readonly MetaField[] = ['flags', 'internalDate', 'size', 'blob', 'ids', 'sort']
 const ALL = { ranges: [[1, 0xffff_ffff]] } as const
 const CHANGES_PAGE = 1000
+/** Changes one /changes call replays; a client further behind gets cannotCalculateChanges and reads afresh. */
+export const MAX_CHANGE_WINDOW = 10_000
 /** Expunged copies remembered so /changes can name the email a tombstone belonged to. */
 const GRAVEYARD_LIMIT = 200_000
 export const COUNT_PROPERTIES = ['totalEmails', 'unreadEmails', 'totalThreads', 'unreadThreads']
@@ -409,6 +411,8 @@ export class AccountView {
       const page = await this.store.changesSince(at, CHANGES_PAGE, signal)
       if (page.status === 'expired') throw new MethodError('cannotCalculateChanges', 'the change log was trimmed')
       for (const c of page.changes) if (c.modseq <= this.modseq) out.push(c)
+      if (out.length > MAX_CHANGE_WINDOW)
+        throw new MethodError('cannotCalculateChanges', 'too many changes since this state; get the objects again')
       if (!page.more) break
       at = (page.changes.at(-1) as Change).modseq
     }

@@ -7,13 +7,8 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 
 import { fromBase64url, toBase64url } from '../../../src/jmap/push/base64url.ts'
-import {
-  audienceOf,
-  generateVapidKeys,
-  persistentVapidKeys,
-  vapidHeader,
-  verifyVapidHeader,
-} from '../../../src/jmap/push/vapid.ts'
+import { audienceOf, generateVapidKeys, persistentVapidKeys, vapidHeader } from '../../../src/jmap/push/vapid.ts'
+import { verifyVapidHeader } from './receiver.ts'
 
 const endpoint = 'https://push.example.net:8443/push/JzLQ3raZJfFBR0aqvOMsLrt54w4rJUsV?x=1'
 const subject = 'mailto:postmaster@example.com'

@@ -109,9 +109,11 @@ export class CalendarAlerts {
       if (stopped) return
       clearTimeout(timer)
       const now = this.#now()
-      for (const d of await this.#due(account, from, now + 1)) if (!stopped) emit(d.alert)
+      // one read serves both: the alerts due by now (the clock may be fractional, so before now + 1) and the next one
+      const due = await this.#due(account, from, now + 1 + DAY)
       from = now + 1
-      const next = (await this.#due(account, from, from + DAY))[0]
+      for (const d of due) if (d.at < from && !stopped) emit(d.alert)
+      const next = due.find((d) => d.at >= from)
       if (!stopped) timer = setTimeout(arm, Math.max(0, Math.min((next?.at ?? from + HOUR) - this.#now(), HOUR)))
     }
     const arm = () => {

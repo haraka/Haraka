@@ -1,12 +1,4 @@
-import {
-  createPrivateKey,
-  createPublicKey,
-  generateKeyPairSync,
-  type KeyObject,
-  randomBytes,
-  sign,
-  verify,
-} from 'node:crypto'
+import { createPrivateKey, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto'
 import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -23,11 +15,6 @@ export interface VapidClaims {
   aud: string
   exp: number
   sub?: string
-}
-
-export interface VerifiedVapid extends VapidClaims {
-  /** The `k` parameter: the application server key the push service matches against the subscription. */
-  publicKey: Uint8Array
 }
 
 /** RFC 8292 §2: the expiry MUST NOT be more than 24 hours after the request. */
@@ -117,60 +104,4 @@ export function vapidHeader(
     dsaEncoding: 'ieee-p1363',
   })
   return `vapid t=${signingInput}.${toBase64url(signature)}, k=${toBase64url(keys.publicKey)}`
-}
-
-function parseParams(header: string): Map<string, string> {
-  const match = /^vapid\s+(.*)$/is.exec(header.trim())
-  if (!match) throw new Error('VAPID: not a vapid authorization')
-  const params = new Map<string, string>()
-  for (const part of (match[1] as string).split(',')) {
-    const eq = part.indexOf('=')
-    if (eq < 0) throw new Error('VAPID: malformed parameter')
-    params.set(
-      part.slice(0, eq).trim().toLowerCase(),
-      part
-        .slice(eq + 1)
-        .trim()
-        .replace(/^"(.*)"$/, '$1'),
-    )
-  }
-  return params
-}
-
-function decodeJson(segment: string): unknown {
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(fromBase64url(segment)))
-}
-
-/**
- * Verifies an RFC 8292 `Authorization` value as a push service would: ES256 signature by `k`, `aud` equal to the
- * endpoint origin, and `exp` in the future but at most 24 hours ahead. Throws on any failure.
- */
-export function verifyVapidHeader(header: string, endpoint: string, now: () => number = Date.now): VerifiedVapid {
-  const params = parseParams(header)
-  const token = params.get('t')
-  const k = params.get('k')
-  if (!token || !k) throw new Error('VAPID: missing t or k')
-  const segments = token.split('.')
-  if (segments.length !== 3) throw new Error('VAPID: malformed JWT')
-  const [head, body, sig] = segments as [string, string, string]
-  let jwtHeader: unknown
-  let claims: unknown
-  try {
-    jwtHeader = decodeJson(head)
-    claims = decodeJson(body)
-  } catch {
-    throw new Error('VAPID: malformed JWT')
-  }
-  if ((jwtHeader as { alg?: unknown } | null)?.alg !== 'ES256') throw new Error('VAPID: alg must be ES256')
-  const publicKey = fromBase64url(k)
-  const key = createPublicKey({ key: pointToJwk(publicKey), format: 'jwk' })
-  const valid = verify('sha256', Buffer.from(`${head}.${body}`), { key, dsaEncoding: 'ieee-p1363' }, fromBase64url(sig))
-  if (!valid) throw new Error('VAPID: bad signature')
-  const { aud, exp, sub } = (claims ?? {}) as { aud?: unknown; exp?: unknown; sub?: unknown }
-  if (aud !== audienceOf(endpoint)) throw new Error('VAPID: aud does not match the push resource origin')
-  const nowSeconds = Math.floor(now() / 1000)
-  if (typeof exp !== 'number' || exp <= nowSeconds) throw new Error('VAPID: expired')
-  if (exp > nowSeconds + MAX_EXPIRY_SECONDS) throw new Error('VAPID: exp more than 24 hours ahead')
-  if (sub !== undefined && typeof sub !== 'string') throw new Error('VAPID: sub must be a string')
-  return sub === undefined ? { aud, exp, publicKey } : { aud, exp, sub, publicKey }
 }

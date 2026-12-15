@@ -3,6 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
 import { generateVapidKeys } from '../../src/jmap/push/vapid.ts'
 import { toBase64url } from '../../src/jmap/push/base64url.ts'
+import { DEFAULT_MAX_PUSH_SUBSCRIPTIONS, MAX_SUBSCRIPTIONS_PER_HOUR } from '../../src/jmap/push/subscription.ts'
 import { PushService } from './push/push-service.ts'
 import type { MailboxId } from 'haraka/core'
 import { principalIdOf } from '../../src/jmap/index.ts'
@@ -348,6 +349,55 @@ describe('JMAP push', () => {
       assert.equal(Object.values(again.notCreated as Record<string, { type: string }>)[0]?.type, 'overQuota')
     } finally {
       await capHarness.close()
+    }
+  })
+})
+
+describe('PushSubscription verification rate', () => {
+  it('limits new subscriptions per hour, so destroying and recreating cannot send verifications without bound', async () => {
+    let t = Date.parse('2030-01-01T00:00:00Z')
+    const h = await harness({ now: () => t, server: { allowHttpPush: true } })
+    const set = async (args: Record<string, unknown>) => only(await h.call([['PushSubscription/set', args, 'p']]))
+    const subs = (n: number, prefix: string) =>
+      Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [
+          `${prefix}${i}`,
+          { deviceClientId: `${prefix}-${i}`, url: `https://push.example/${prefix}${i}` },
+        ]),
+      )
+    try {
+      let live: string[] = []
+      for (let round = 0; round < MAX_SUBSCRIPTIONS_PER_HOUR / DEFAULT_MAX_PUSH_SUBSCRIPTIONS; round++) {
+        const r = await set({ destroy: live, create: subs(DEFAULT_MAX_PUSH_SUBSCRIPTIONS, `r${round}-`) })
+        live = Object.values(r.created as Record<string, { id: string }>).map((c) => c.id)
+        assert.equal(live.length, DEFAULT_MAX_PUSH_SUBSCRIPTIONS)
+      }
+      const over = await set({ destroy: live, create: subs(1, 'over') })
+      assert.equal(over.notCreated.over0.type, 'rateLimit')
+      t += 3_600_000
+      const later = await set({ create: subs(1, 'later') })
+      assert.ok(later.created.later0.id)
+    } finally {
+      await h.close()
+    }
+  })
+})
+
+describe('PushSubscription updates and the creation rate', () => {
+  it('counts only creates: updating a subscription (the webmail changes its types) never hits rateLimit', async () => {
+    const h = await harness({ server: { allowHttpPush: true } })
+    const set = async (args: Record<string, unknown>) => only(await h.call([['PushSubscription/set', args, 'p']]))
+    try {
+      const made = await set({ create: { s: { deviceClientId: 'd', url: 'https://push.example/s' } } })
+      const id = made.created.s.id
+      for (let i = 0; i <= MAX_SUBSCRIPTIONS_PER_HOUR; i++) {
+        const u = await set({ update: { [id]: { types: i % 2 ? ['Email'] : ['Mailbox'] } } })
+        assert.ok(Object.hasOwn(u.updated, id))
+      }
+      const again = await set({ create: { t: { deviceClientId: 't', url: 'https://push.example/t' } } })
+      assert.ok(again.created.t.id)
+    } finally {
+      await h.close()
     }
   })
 })
