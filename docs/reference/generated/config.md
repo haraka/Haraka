@@ -603,10 +603,10 @@ Keys from [`bulkEventsShape`](../../../packages/kernel/haraka/src/bulk-events/co
 | `[webhook] allow` | `list` | empty | CIDRs reachable although not public (a collector on the LAN); everything else must be a public address. |
 | `[webhook] gzip` | `bool` | `false` | The body goes gzipped (`Content-Encoding: gzip`); the receiver must accept it. |
 | `[s3] bucket` | `string` | unset | Unset: no S3 sink. |
-| `[s3] endpoint` | `url` | unset | S3 endpoint URL; unset: AWS. |
+| `[s3] endpoint` | `url` | unset | S3 endpoint URL (AWS: `https://s3.<region>.amazonaws.com`); required with `bucket`. |
 | `[s3] region` | `string` | `us-east-1` | S3 region. |
-| `[s3] access_key_id` | `secret` | unset | S3 access key; unset: the AWS default credential chain. |
-| `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
+| `[s3] access_key_id` | `secret` | unset | S3 access key; required with `bucket`. |
+| `[s3] secret_access_key` | `secret` | unset | S3 secret key; required with `bucket`. |
 | `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
 | `[s3] prefix` | `string` | `events/` | Key prefix of the objects. |
 | `[s3] force_path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
