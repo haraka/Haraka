@@ -374,7 +374,7 @@ export function mailboxMethods(resolve: AccountResolver): [string, MethodSpec][]
           (k) => !['name', 'parentId', 'role', 'sortOrder', 'isSubscribed'].includes(k),
         )
         if (bad.length) throw invalidProperties(bad)
-        await writeShares(account, mb.id, shares, ctx)
+        // every property is checked before the first write, so a refused update changes nothing
         const mailboxPatch: { specialUse?: SpecialUse[]; sortOrder?: number } = {}
         if ('role' in patch && patch.role !== roleOf(mb)) {
           if (mb.name === 'INBOX' || patch.role === 'inbox')
@@ -390,7 +390,7 @@ export function mailboxMethods(resolve: AccountResolver): [string, MethodSpec][]
             throw invalidProperties(['sortOrder'], 'sortOrder must be an UnsignedInt')
           mailboxPatch.sortOrder = patch.sortOrder as number
         }
-        if (Object.keys(mailboxPatch).length) await account.store.updateMailbox(mb.id, mailboxPatch, origin, ctx.signal)
+        let rename: string | null = null
         if ('name' in patch || 'parentId' in patch) {
           if (mb.name === 'INBOX') throw new SetError('forbidden', 'the inbox cannot be renamed')
           const name = 'name' in patch ? checkName(patch.name) : leaf(mb)
@@ -403,13 +403,21 @@ export function mailboxMethods(resolve: AccountResolver): [string, MethodSpec][]
           const full = parent === null ? name : `${parent}/${name}`
           if (parent !== null && (parent === mb.name || parent.startsWith(`${mb.name}/`)))
             throw invalidProperties(['parentId'], 'a mailbox cannot move under itself')
-          if (full !== mb.name) await account.store.renameMailbox(mb.id, full, origin, ctx.signal)
+          if (full !== mb.name) rename = full
         }
+        if ('isSubscribed' in patch && typeof patch.isSubscribed !== 'boolean')
+          throw invalidProperties(['isSubscribed'])
+        await writeShares(account, mb.id, shares, ctx)
+        if (Object.keys(mailboxPatch).length) await account.store.updateMailbox(mb.id, mailboxPatch, origin, ctx.signal)
+        if (rename !== null) await account.store.renameMailbox(mb.id, rename, origin, ctx.signal)
         if ('isSubscribed' in patch) {
-          if (typeof patch.isSubscribed !== 'boolean') throw invalidProperties(['isSubscribed'])
           const current = view.mailboxes.get(id) as MailboxInfo
           await view.sync(ctx.signal)
-          await account.store.subscribe((view.mailboxes.get(id) ?? current).name, patch.isSubscribed, ctx.signal)
+          await account.store.subscribe(
+            (view.mailboxes.get(id) ?? current).name,
+            patch.isSubscribed as boolean,
+            ctx.signal,
+          )
           if (!account.isOwn) account.access?.subscriptionsChanged()
         }
         await view.sync(ctx.signal)
