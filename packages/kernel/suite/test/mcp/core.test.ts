@@ -297,6 +297,16 @@ describe('protocol helpers', () => {
     assert.deepEqual(validate(schema, null), ['arguments: expected object, got null'])
   })
 
+  it('names inherited properties as unknown, and never takes them as present', () => {
+    const closed = { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false } as const
+    assert.deepEqual(validate(closed, JSON.parse('{"a":"x","constructor":{},"toString":5,"__proto__":{}}')), [
+      'arguments.constructor: unknown property',
+      'arguments.toString: unknown property',
+      'arguments.__proto__: unknown property',
+    ])
+    assert.deepEqual(validate({ type: 'object', required: ['toString'] }, {}), ['arguments.toString: required'])
+  })
+
   it('expands scopes and decodes header values', () => {
     assert.deepEqual([...expandScopes(['mail:write', 'calendar:write', 'contacts:write', 'bogus'])].sort(), [
       'calendar:read',
