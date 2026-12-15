@@ -407,8 +407,8 @@ function encodeInto(w: Writer, r: Response): void {
       w.raw('* URLFETCH')
       for (const u of r.results) {
         w.raw(' ').string(u.url).raw(' ')
-        if (u.data instanceof Uint8Array || u.data === null) w.nstring(u.data)
-        else w.body(u.data, 0, false)
+        if ('size' in u) w.body(u.data, u.size, false)
+        else w.nstring(u.data)
       }
       break
     case 'UIDBATCHES':

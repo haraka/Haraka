@@ -24,7 +24,7 @@ describe('Later tier', () => {
   let server: TestServer
   let a: RawImap
   before(async () => {
-    server = await startImap()
+    server = await startImap({ settings: { urlauth: true } })
     a = await login(server)
     await a.run('CREATE Work')
     await a.run('CREATE Work/Deep')
@@ -102,6 +102,8 @@ describe('Later tier', () => {
       /BAD No such mailbox/,
     )
     assert.match(last(await a.run('GENURLAUTH "nonsense" INTERNAL')), /BAD Invalid URLAUTH URL/)
+    const many = Array.from({ length: 65 }, () => `"${urls[0]}"`).join(' ')
+    assert.match(last(await a.run(`URLFETCH ${many}`)), /BAD At most 64 URLs per URLFETCH/)
     b.close()
     await a.run('UNSELECT')
   })
@@ -111,8 +113,9 @@ describe('Later tier', () => {
     const open = async () => server.store.open('alice' as never)
     const submit = await generateUrlauth(store, 'imap://alice@h/INBOX/;UID=1/;PARTIAL=0.6;URLAUTH=submit+alice')
     assert.ok(submit)
-    const bytes = await fetchUrlauth(submit as string, { user: 'alice', submit: true }, open, Date.now())
-    assert.equal(Buffer.from(bytes as Uint8Array).toString(), 'From: ')
+    const fetched = await fetchUrlauth(submit as string, { user: 'alice', submit: true }, open, Date.now())
+    assert.equal(fetched?.size, 6)
+    assert.equal(await new Response(fetched?.data).text(), 'From: ')
     assert.equal(await fetchUrlauth(submit as string, { user: 'alice', submit: false }, open, Date.now()), null)
     const expired = await generateUrlauth(
       store,
@@ -211,6 +214,14 @@ describe('Later tier switched off', () => {
     assert.doesNotMatch(caps, /NOTIFY|URLAUTH|MULTISEARCH/)
     assert.match(last(await c.run('NOTIFY NONE')), /BAD NOTIFY is not available/)
     assert.match(last(await c.run('RESETKEY')), /BAD URLAUTH is not available/)
+    c.close()
+    await server.close()
+  })
+
+  it('leaves URLAUTH off unless the settings turn it on', async () => {
+    const server = await startImap()
+    const c = await login(server)
+    assert.doesNotMatch((await c.run('CAPABILITY'))[0] as string, /URLAUTH/)
     c.close()
     await server.close()
   })

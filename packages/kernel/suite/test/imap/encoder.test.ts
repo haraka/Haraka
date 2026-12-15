@@ -53,7 +53,11 @@ describe('encoder', () => {
     assert.equal(Buffer.from(out[0] as Uint8Array).toString(), '* 1 FETCH (UID 7 BINARY[1] ~{9}\r\n')
     assert.equal(out[1], stream)
     assert.equal(Buffer.from(out[2] as Uint8Array).toString(), ' BODY[]<0> {3}\r\na\0b)\r\n')
-    const url = encoder.encode({ type: 'URLFETCH', results: [{ url: 'u', data: stream }] }, defaultEncoderOptions)
+    const url = encoder.encode(
+      { type: 'URLFETCH', results: [{ url: 'u', data: stream, size: 3 }] },
+      defaultEncoderOptions,
+    )
+    assert.equal(Buffer.from(url[0] as Uint8Array).toString(), '* URLFETCH "u" {3}\r\n')
     assert.equal(url[1], stream)
   })
 

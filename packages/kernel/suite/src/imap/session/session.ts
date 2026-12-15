@@ -146,7 +146,7 @@ export const defaultSettings: ImapSettings = {
   uidonly: false,
   multisearch: true,
   notify: true,
-  urlauth: true,
+  urlauth: false,
   disabled: [],
   jmapUrl: null,
   sieveUrl: null,
@@ -2893,10 +2893,11 @@ export class ImapSession {
 
   async #urlfetch(cmd: Cmd<'URLFETCH'>): Promise<Reply> {
     this.#urlauthOn()
+    if (cmd.urls.length > MAX_URLFETCH_URLS) bad(`At most ${MAX_URLFETCH_URLS} URLs per URLFETCH`)
     const me = this.#identity as AuthIdentity
-    const results: { url: string; data: Uint8Array | null }[] = []
+    const results: Extract<Response, { type: 'URLFETCH' }>['results'][number][] = []
     for (const url of cmd.urls) {
-      const data = await fetchUrlauth(
+      const found = await fetchUrlauth(
         url,
         { user: me.username, submit: false },
         (owner) => this.#openOwner(owner),
@@ -2906,7 +2907,7 @@ export class ImapSession {
         this.#log.warn(`urlfetch failed: ${(err as Error).message}`)
         return null
       })
-      results.push({ url, data })
+      results.push(found ? { url, ...found } : { url, data: null })
     }
     return { responses: [{ type: 'URLFETCH', results }, tagged(cmd.tag, 'OK', 'Urlfetch completed')] }
   }
@@ -3095,6 +3096,9 @@ function notifyMatches(a: NotifyAccount, own: boolean, g: NotifyGroup, mailbox: 
 
 /** RFC 7377 §2.4: a bound on one ESEARCH. */
 const MULTISEARCH_MAILBOXES = 1000
+
+/** Each URL opens a blob stream that stays open until the response is written. */
+const MAX_URLFETCH_URLS = 64
 
 const SORT_KEYS = {
   ARRIVAL: 'arrival',
