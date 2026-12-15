@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import type { AccountId, BlobId, MailboxId, MessageId, ThreadId, Uid } from 'haraka/core'
 import {
   backupAccount,
+  type BlobStore,
   createMemoryBlobStore,
   createMemoryDriver,
   type MailStoreDriver,
@@ -243,6 +244,27 @@ describe('createStoreService', () => {
     const aborted = store.blobWriter()
     await aborted.write(Buffer.from('never'))
     await aborted.abort()
+  })
+
+  it('forgets a pending index after a minute: the append then reads the stored bytes', async () => {
+    let clock = 0
+    let readable = true
+    const memory = createMemoryBlobStore()
+    const blobs: BlobStore = {
+      ...memory,
+      get: (id, range, signal) =>
+        readable ? memory.get(id, range, signal) : Promise.reject(new StoreError('BLOB_IO', 'unreadable')),
+    }
+    const svc = service({ driver: createMemoryDriver(), blobs }, { now: () => clock })
+    await svc.ensureAccount(ALICE)
+    const store = await svc.open(ALICE)
+    const inbox = await boxId(store, 'INBOX')
+    const late = await putBlob(store, message('late'))
+    clock = 60_001
+    const fresh = await putBlob(store, message('fresh'))
+    readable = false
+    await assert.rejects(store.append(inbox, [{ blob: late, flags: [], internalDate: 1 }], ORIGIN), code('BLOB_IO'))
+    await store.append(inbox, [{ blob: fresh, flags: [], internalDate: 1 }], ORIGIN)
   })
 
   it('pages queries, CHANGEDSINCE and decoding without a known encoding', async () => {

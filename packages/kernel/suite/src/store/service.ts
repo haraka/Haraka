@@ -176,8 +176,10 @@ interface Pending {
   readonly at: number
 }
 
-/** Index builders of committed blobs waiting for their append; bounded, oldest out. */
+/** Index builders of committed blobs waiting for their append: at most this many, oldest out, */
 const PENDING_LIMIT = 1024
+/** and none older than this; a later append rebuilds the index from the stored bytes. */
+const PENDING_TTL_MS = 60_000
 
 export function createStoreService(opts: StoreServiceOptions): StoreService {
   const { driver, blobs, notifier, indexer } = opts
@@ -392,9 +394,13 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
           },
           async commit(s) {
             const result = await writer.commit(s)
+            const at = now()
             pending.delete(result.id)
-            pending.set(result.id, { builder, at: now() })
-            if (pending.size > PENDING_LIMIT) pending.delete(pending.keys().next().value as BlobId)
+            pending.set(result.id, { builder, at })
+            for (const [id, p] of pending) {
+              if (pending.size <= PENDING_LIMIT && at - p.at <= PENDING_TTL_MS) break
+              pending.delete(id)
+            }
             return result
           },
           abort: () => writer.abort(),
