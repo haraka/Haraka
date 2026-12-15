@@ -17,6 +17,9 @@ type HubFrame = { readonly t: 'subbed'; readonly account: string } | { readonly 
 
 const frame = (f: ClientFrame | HubFrame) => `${JSON.stringify(f)}\n`
 
+/** Bytes the hub queues for one client: one that stops reading is dropped, and resyncs when it reconnects. */
+export const MAX_PEER_BUFFER = 1024 * 1024
+
 export interface IpcNotifierHub {
   readonly socketPath: string
   close(): Promise<void>
@@ -50,7 +53,9 @@ export async function createIpcNotifierHub(opts: {
   const handle = (socket: net.Socket, accounts: Set<string>, f: ClientFrame) => {
     if (f.t === 'pub') {
       const line = frame({ t: 'beacon', b: f.b })
-      for (const peer of byAccount.get(f.b.account) ?? []) peer.write(line)
+      for (const peer of byAccount.get(f.b.account) ?? [])
+        if (peer.writableLength > MAX_PEER_BUFFER) peer.destroy()
+        else peer.write(line)
       opts.onPublish?.(fromWire(f.b))
       return
     }

@@ -15,6 +15,7 @@ import {
   createIpcNotifier,
   createIpcNotifierHub,
   isResyncBeacon,
+  MAX_PEER_BUFFER,
 } from '../../src/notify/index.ts'
 import { startPeer } from './support.ts'
 
@@ -53,6 +54,31 @@ describe('ipc notifier', () => {
     await publisher.publish(beacon(5n))
     await waitFor(() => seen.length === 1, 'onPublish')
     assert.deepEqual(seen, [beacon(5n)])
+    await publisher.close()
+    await hub.close()
+  })
+
+  it('drops a subscriber that stops reading once MAX_PEER_BUFFER bytes wait for it', async () => {
+    const sock = await socketPath()
+    let published = 0
+    const hub = await createIpcNotifierHub({ socketPath: sock, onPublish: () => published++ })
+    const stalled = net.connect(sock)
+    await new Promise((resolve) => stalled.once('connect', resolve))
+    let closed = false
+    stalled.on('close', () => {
+      closed = true
+    })
+    stalled.write(`${JSON.stringify({ t: 'sub', account: alice })}\n`)
+    await sleep(20)
+    stalled.pause()
+    const publisher = createIpcNotifier({ socketPath: sock })
+    const big = { ...beacon(1n), types: ['x'.repeat(4096)] } as unknown as ChangeBeacon
+    const count = (2 * MAX_PEER_BUFFER) / 4096
+    for (let i = 0; i < count; i++) await publisher.publish(big)
+    await waitFor(() => published === count, 'the hub took every beacon')
+    // a paused socket sees the hub's close only after reading what was queued
+    stalled.resume()
+    await waitFor(() => closed, 'the stalled subscriber dropped')
     await publisher.close()
     await hub.close()
   })
