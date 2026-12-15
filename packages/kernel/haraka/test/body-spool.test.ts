@@ -114,6 +114,27 @@ describe('MessageBody spooled', () => {
     assert.equal(Buffer.from(await b.bytes()).toString(), 'Subject: spooled\r\nX-Two: a\r\n folded\r\n\r\nnew body\r\n')
   })
 
+  it('counts a replaced body against the process budget in place of the old one', async () => {
+    const budget = new BodyBudget(1000)
+    const b = new MessageBody(undefined, { after: 1 << 20, dir: dir(tmp) }, budget)
+    b.push(Buffer.from('Subject: x\r\n\r\nold\r\n'))
+    await b.end()
+    b.replaceBody(Buffer.from('n'.repeat(300)))
+    assert.equal(budget.used, 14 + 300)
+    await b.dispose()
+    assert.equal(budget.used, 0)
+    const spooled = new MessageBody(undefined, { after: 0, dir: dir(tmp) }, budget)
+    spooled.push(Buffer.from('Subject: x\r\n\r\nold\r\n'))
+    await spooled.end()
+    spooled.replaceBody(Buffer.from('n'.repeat(300)))
+    assert.equal(budget.used, 14 + 300)
+    // over the budget: nothing to refuse, so nothing counted
+    spooled.replaceBody(Buffer.from('n'.repeat(2000)))
+    assert.equal(budget.used, 0)
+    await spooled.dispose()
+    assert.equal(budget.used, 0)
+  })
+
   it('splits a header block without a blank line at 1 MiB, spooled or not', async () => {
     const line = Buffer.from(`X-Long: ${'x'.repeat(54)}\r\n`)
     const big = Buffer.concat([...Array.from({ length: (1 << 20) / 64 + 1 }, () => line), Buffer.from('end')])
