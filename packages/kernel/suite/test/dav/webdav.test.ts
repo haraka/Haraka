@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { DIRECTORY_BOOK_TTL, MAX_DEAD_PROPERTIES, MAX_PROPERTY_BYTES, MAX_XML_NODES } from '#dav'
+import { DIRECTORY_BOOK_TTL, MAX_PROPERTY_BYTES, MAX_XML_NODES } from '#dav'
 import type { PrincipalId } from 'haraka/core'
 import { GroupwareError } from '#groupware'
-import type { SharingService } from '#store'
+import { MAX_DEAD_PROPERTIES, MAX_DEAD_PROPERTY_BYTES, type SharingService } from '#store'
 import {
   card,
   davFixture,
@@ -696,7 +696,7 @@ describe('collections', () => {
     assert.equal((await f.request('MKCALENDAR', `${CALS}/sharedwork/`)).status, 201)
   })
 
-  it('refuses property values over MAX_PROPERTY_BYTES and dead properties over MAX_DEAD_PROPERTIES', async () => {
+  it('refuses live text over MAX_PROPERTY_BYTES, and dead properties past the store limit per property', async () => {
     const f = davFixture()
     const update = (body: string) =>
       f.multistatus(
@@ -712,19 +712,21 @@ describe('collections', () => {
       props(await update(`<x:big>${big}</x:big>`))
         .get(`${AB}/default/`)
         ?.get('{urn:x}big')?.status,
-      507,
+      200,
     )
     const dead = (from: number, n: number) =>
       Array.from({ length: n }, (_, i) => `<x:p${from + i}>v</x:p${from + i}>`).join('')
-    const filled = props(await update(dead(0, MAX_DEAD_PROPERTIES))).get(`${AB}/default/`)
-    assert.equal(filled?.get('{urn:x}p0')?.status, 200)
-    const over = props(await update(`${dead(0, 1)}${dead(MAX_DEAD_PROPERTIES, 1)}`)).get(`${AB}/default/`)
-    assert.equal(over?.get('{urn:x}p0')?.status, 424)
-    assert.equal(over?.get(`{urn:x}p${MAX_DEAD_PROPERTIES}`)?.status, 507)
+    const over = props(await update(`<d:displayname>Mine</d:displayname>${dead(0, MAX_DEAD_PROPERTIES)}`)).get(
+      `${AB}/default/`,
+    )
+    assert.equal(over?.get('{urn:x}p0')?.status, 507)
+    assert.equal(over?.get('{DAV:}displayname')?.status, 424)
+    const huge = props(await update(`<x:huge>${'a'.repeat(MAX_DEAD_PROPERTY_BYTES)}</x:huge>`)).get(`${AB}/default/`)
+    assert.equal(huge?.get('{urn:x}huge')?.status, 507)
     const mkcol = await f.request('MKCOL', `${AB}/many/`, {
       body: `<d:mkcol xmlns:d="DAV:" xmlns:x="urn:x"><d:set><d:prop>${dead(0, MAX_DEAD_PROPERTIES + 1)}</d:prop></d:set></d:mkcol>`,
     })
-    assert.equal(mkcol.status, 403)
+    assert.equal(mkcol.status, 507)
   })
 
   it('answers 403 per property on objects, homes and principals', async () => {

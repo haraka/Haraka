@@ -62,7 +62,6 @@ import { type DavPath, davHref, parseDavPath, parseSyncToken, SCHEDULE_OUTBOX, s
 import {
   fieldsFor,
   liveProperty,
-  MAX_DEAD_PROPERTIES,
   MAX_PROPERTY_BYTES,
   type PropRequest,
   propRequestIn,
@@ -398,15 +397,15 @@ function collectionChanges(
       results.push(ok ? [el, 200] : [el, 403, x(D('valid-resourcetype'))])
       continue
     }
-    const stored = value === null ? null : storeDeadProperty(value)
-    if (stored !== null && Buffer.byteLength(stored) > MAX_PROPERTY_BYTES) {
+    const live = liveProperty(el.name)
+    // dead properties are the store's to limit (GW_LIMIT); live values have no limit there
+    if (live !== undefined && value !== null && Buffer.byteLength(storeDeadProperty(value)) > MAX_PROPERTY_BYTES) {
       failed = true
       results.push([el, 507])
       continue
     }
-    const live = liveProperty(el.name)
     if (live === undefined) {
-      dead[el.name] = stored
+      dead[el.name] = value === null ? null : storeDeadProperty(value)
       results.push([el, 200])
     } else if (live.patch && live.applies(r) && (creating || !live.createOnly)) {
       try {
@@ -421,14 +420,6 @@ function collectionChanges(
       failed = true
       results.push([el, 403, PROTECTED()])
     }
-  }
-  const had = new Set(Object.keys(r.collection?.deadProperties ?? {}))
-  const names = new Set(had)
-  for (const [name, value] of Object.entries(dead)) value === null ? names.delete(name) : names.add(name)
-  if (names.size > MAX_DEAD_PROPERTIES) {
-    failed = true
-    for (const result of results)
-      if (typeof dead[result[0].name] === 'string' && !had.has(result[0].name)) result[1] = 507
   }
   if (failed) return { ok: false, results: results.map(([el, s, e]) => (s === 200 ? [el, 424] : [el, s, e])) }
   return { ok: true, patch: Object.keys(dead).length ? { ...patch, deadProperties: dead } : patch }
@@ -704,13 +695,27 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     const refused = await store
       .updateCollection((r.collection as NonNullable<Resource['collection']>).id, result.patch, req.origin, req.signal)
       .then(
-        () => false,
+        () => null,
         (err: unknown) => {
-          if (err instanceof GroupwareError && err.code === 'GW_NO_PERMISSION') return true
+          if (err instanceof GroupwareError && (err.code === 'GW_NO_PERMISSION' || err.code === 'GW_LIMIT'))
+            return err.code
           throw err
         },
       )
-    if (!refused) return multistatus([propstatResponse(r.href, grouped(changes.map(([el]) => [el, 200] as const)))])
+    if (refused === null)
+      return multistatus([propstatResponse(r.href, grouped(changes.map(([el]) => [el, 200] as const)))])
+    // RFC 4918 §9.2.1: no room to record the dead properties set is 507 for them
+    if (refused === 'GW_LIMIT')
+      return multistatus([
+        propstatResponse(
+          r.href,
+          grouped(
+            changes.map(
+              ([el, value]) => [el, value !== null && liveProperty(el.name) === undefined ? 507 : 424] as const,
+            ),
+          ),
+        ),
+      ])
     const need = needPrivileges(r.href, '{DAV:}write-properties').condition as XmlElement
     return multistatus([
       propstatResponse(
