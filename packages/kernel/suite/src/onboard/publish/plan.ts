@@ -201,7 +201,7 @@ export function planChanges(
 
 const spfTerms = (v: string) => v.trim().split(/\s+/).slice(1)
 /** A ledger key for one SPF term this server added: a merged record also holds the domain's own terms. */
-const spfTermKey = (name: string, term: string) => `SPF ${lower(name)} ${term.toLowerCase()}`
+export const spfTermKey = (name: string, term: string) => `SPF ${lower(name)} ${term.toLowerCase()}`
 const sameTerms = (a: string, b: string) =>
   spfTerms(a)
     .map((t) => t.toLowerCase())

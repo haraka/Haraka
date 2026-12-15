@@ -254,7 +254,8 @@ describe('rspamd learning from Junk moves (message_moved)', () => {
         junk,
         res.mapping,
       )
-      if (learnOn) await waitFor(() => k.lines.some((l) => l.includes('learnspam failed')), 'the learnspam failure')
+      if (learnOn)
+        await waitFor(() => k.lines.some((l) => l.includes('rspamd learn spam failed')), 'the learn spam failure')
       else {
         await new Promise((r) => setTimeout(r, 30))
         assert.equal(k.lines.filter((l) => l.includes('rspamd')).length, 0)

@@ -6,7 +6,7 @@ import type { ArchiveStore } from './archive.ts'
 import { exportAccount, exportBase } from './export.ts'
 import { createHoldGuard, type HoldGuard } from './hold.ts'
 import { runRetention } from './job.ts'
-import type { ExportRecord, RunReport } from './model.ts'
+import type { ExportRecord, RunReport, RunStarted, RunState } from './model.ts'
 import type { Owner } from './resolve.ts'
 import { createScheduler } from './scheduler.ts'
 import { createRetentionState, newId, type RetentionState } from './state.ts'
@@ -85,6 +85,8 @@ export function createRetention(o: RetentionOptions): Retention {
   })
   let parts: RetentionParts | null = null
   let running: Promise<RunReport> | null = null
+  let current: RunStarted | null = null
+  let lastFailure: { id: string; error: string } | null = null
   const exporting = new Set<Promise<unknown>>()
   const stopping = new AbortController()
 
@@ -93,10 +95,21 @@ export function createRetention(o: RetentionOptions): Retention {
     return parts
   }
 
-  function run(opts: { trigger: RunReport['trigger']; dryRun: boolean; actor: string }, signal?: AbortSignal) {
+  function start(
+    opts: { trigger: RunReport['trigger']; dryRun: boolean; actor: string },
+    signal?: AbortSignal,
+  ): { started: RunStarted; done: Promise<RunReport> } | null {
     if (running) return null
     const p = attached()
     const mode = opts.dryRun ? 'dry-run' : 'run'
+    const started: RunStarted = {
+      id: newId(),
+      status: 'running',
+      trigger: opts.trigger,
+      dryRun: opts.dryRun,
+      startedAt: now(),
+    }
+    current = started
     running = runRetention(
       {
         ...p,
@@ -114,7 +127,13 @@ export function createRetention(o: RetentionOptions): Retention {
         onArchived: (n) => archived?.inc({}, n),
         onTrimmed: (n) => trimmed?.inc({}, n),
       },
-      { trigger: opts.trigger, dryRun: opts.dryRun, signal: signal ?? stopping.signal },
+      {
+        trigger: opts.trigger,
+        dryRun: opts.dryRun,
+        signal: signal ?? stopping.signal,
+        id: started.id,
+        startedAt: started.startedAt,
+      },
     )
       .then(async (report) => {
         runsTotal?.inc({ mode, result: report.errors.length ? 'error' : 'ok' })
@@ -132,12 +151,25 @@ export function createRetention(o: RetentionOptions): Retention {
       })
       .catch((err: unknown) => {
         runsTotal?.inc({ mode, result: 'error' })
+        lastFailure = { id: started.id, error: (err as Error).message }
         throw err
       })
       .finally(() => {
         running = null
+        current = null
       })
-    return running
+    return { started, done: running }
+  }
+
+  const run = (opts: { trigger: RunReport['trigger']; dryRun: boolean; actor: string }, signal?: AbortSignal) =>
+    start(opts, signal)?.done ?? null
+
+  /** Running until its report and audit line are written; then the kept report, or this process's last failure. */
+  async function runState(id: string): Promise<RunState | null> {
+    if (current?.id === id) return current
+    const report = await state.run(id)
+    if (report) return { ...report, status: 'done' }
+    return lastFailure?.id === id ? { ...lastFailure, status: 'failed' } : null
   }
 
   async function startExport(p: PrincipalRef & { account: string }, actor: string): Promise<ExportRecord> {
@@ -198,7 +230,13 @@ export function createRetention(o: RetentionOptions): Retention {
     principal: o.principal,
     tenantExists: o.tenantExists,
     actor: o.actor,
-    run: (dryRun, actor) => run({ trigger: 'admin', dryRun, actor }),
+    run(dryRun, actor) {
+      const s = start({ trigger: 'admin', dryRun, actor })
+      if (!s) return null
+      s.done.catch((err: unknown) => o.log.error(`retention run ${s.started.id} failed: ${(err as Error).message}`))
+      return s.started
+    },
+    runState,
     startExport,
     status: async () => {
       const [last] = await state.runs(1)
@@ -212,7 +250,7 @@ export function createRetention(o: RetentionOptions): Retention {
         lastRun: last ?? null,
         nextRunAt: real ? real.startedAt + o.intervalMs : null,
         policies: (await state.policies()).length,
-        activeHolds: (await state.holds()).filter((h) => h.releasedAt === null).length,
+        activeHolds: (await state.activeHolds()).filter((h) => h.releasedAt === null).length,
       }
     },
   })

@@ -3,7 +3,7 @@ import { HttpError, json, noContent, problem, readBody } from '#auth'
 import { type Cancellable, HarakaError, type Logger } from 'haraka/core'
 import type { HttpMount } from 'haraka'
 import type { AcmeManagerLike } from './certificates.ts'
-import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile } from './dkim.ts'
+import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile, dkimRecordValue } from './dkim.ts'
 import type { DnsHost } from './dns-host.ts'
 import type { DoctorReport } from './doctor.ts'
 import type { HostCertificate } from './host-certificates.ts'
@@ -91,7 +91,7 @@ const keyInfo = (k: DkimKeyFile, records: readonly DnsRecord[], domain: string) 
       id: `dkim:${k.selector}`,
       type: 'TXT',
       name: `${k.selector}._domainkey.${domain}`,
-      value: `v=DKIM1; k=${k.algorithm === 'ed25519-sha256' ? 'ed25519' : 'rsa'}; p=${k.publicKey}`,
+      value: dkimRecordValue(k.algorithm, k.publicKey),
       ttl: records[0]?.ttl ?? 3600,
       purpose: 'DKIM public key of a retired key: no longer needed',
       required: false,
@@ -132,11 +132,13 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
     route('GET', '/domains/:domain/publish', 'tenant', async ({ params, signal }) =>
       json(await o.publisher.info(params.domain as string, signal)),
     ),
-    route('PUT', '/domains/:domain/publish/credentials', 'tenant', async ({ request, params, signal }) =>
-      json({
-        credentials: await o.publisher.saveCredentials(params.domain as string, await readBody(request), signal),
-      }),
-    ),
+    route('PUT', '/domains/:domain/publish/credentials', 'tenant', async ({ request, params, caller, signal }) => {
+      const body = await readBody(request)
+      // `role` publishes as the server's own AWS identity, which may reach zones beyond the tenant's
+      if (body.mode === 'role' && !caller.operator)
+        throw new HttpError(403, 'forbidden', "the server's own AWS identity is the operator's: give an access key")
+      return json({ credentials: await o.publisher.saveCredentials(params.domain as string, body, signal) })
+    }),
     route('DELETE', '/domains/:domain/publish/credentials', 'tenant', async ({ params, signal }) => {
       await o.publisher.removeCredentials(params.domain as string, signal)
       return noContent()

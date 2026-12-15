@@ -650,6 +650,32 @@ test('retention forms and text', async () => {
     )
   assert.equal(await answer(404).status(), null)
   await assert.rejects(answer(500).status(), (e: ApiError) => e.status === 500)
+  const following = (...answers: unknown[]) => {
+    const asked: string[] = []
+    const api = new RetentionApi(
+      new ApiClient({
+        base: '/api/v1',
+        csrf: () => null,
+        fetch: async (input, init) => {
+          asked.push(`${init?.method} ${String(input)}`)
+          return Response.json(answers.shift())
+        },
+      }),
+    )
+    return { api, asked }
+  }
+  const running = { id: 'r1', status: 'running' }
+  const done = following(running, running, { ...r, id: 'r1', status: 'done' })
+  assert.equal((await done.api.run(false)).messages, 3)
+  assert.deepEqual(done.asked, [
+    'POST /api/v1/retention/runs',
+    'GET /api/v1/retention/runs/r1',
+    'GET /api/v1/retention/runs/r1',
+  ])
+  await assert.rejects(
+    following(running, { id: 'r1', status: 'failed', error: 'archive away' }).api.run(true),
+    /the retention run failed: archive away/,
+  )
 })
 
 test('egress and shaping text', () => {

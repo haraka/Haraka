@@ -16,6 +16,7 @@ describe('retention API', () => {
       }
       const ok = { scope: { type: 'install' }, mailbox: { type: 'all' }, days: 30 }
       await bad('POST', '/policies', 'not json', /must be JSON/)
+      await bad('GET', '/policies/%E0', undefined, /malformed percent-encoding/)
       await bad('POST', '/policies', [], /JSON object/)
       await bad('POST', '/policies', { ...ok, scope: 1 }, /scope: an object/)
       await bad('POST', '/policies', { ...ok, scope: { type: 'galaxy' } }, /install, tenant or principal/)
@@ -69,6 +70,8 @@ describe('retention API', () => {
 
       await bad('POST', '/runs', 'x', /must be JSON/)
       await bad('PUT', '/runs', {}, /method-not-allowed/, 405)
+      await bad('GET', '/runs/none', undefined, /no run none/, 404)
+      await bad('DELETE', '/runs/none', undefined, /method-not-allowed/, 405)
       await bad('GET', '/nowhere', undefined, /not-found/, 404)
       await bad('POST', '/exports', { principal: 'ghost' }, /no principal "ghost"/)
       await bad('POST', '/exports', {}, /no principal ""/)
@@ -77,6 +80,34 @@ describe('retention API', () => {
       await bad('DELETE', '/exports/x', undefined, /method-not-allowed/, 405)
       await bad('GET', '/exports/x', undefined, /no export x/, 404)
       assert.equal((await t.api('GET', '/audit?limit=nope')).status, 200)
+    } finally {
+      await t.close()
+    }
+  })
+
+  it('starts a run with 202 and reports it running, then done, or failed', async () => {
+    const t = await setup()
+    try {
+      const started = await t.api('POST', '/runs', { dryRun: true })
+      assert.equal(started.status, 202)
+      assert.deepEqual(Object.keys(started.body).sort(), ['dryRun', 'id', 'startedAt', 'status', 'trigger'])
+      assert.deepEqual([started.body.status, started.body.trigger, started.body.dryRun], ['running', 'admin', true])
+      assert.equal((await t.api('GET', `/runs/${started.body.id}`)).body.status, 'running')
+      const done = await waitFor(async () => {
+        const r = await t.api('GET', `/runs/${started.body.id}`)
+        return r.body.status === 'done' && r.body
+      }, 'the run')
+      assert.deepEqual([done.id, done.dryRun, typeof done.finishedAt], [started.body.id, true, 'number'])
+
+      const policies = t.retention.state.policies
+      t.retention.state.policies = async () => Promise.reject(new Error('archive away'))
+      const broken = await t.api('POST', '/runs', {})
+      const failed = await waitFor(async () => {
+        const r = await t.api('GET', `/runs/${broken.body.id}`)
+        return r.body.status === 'failed' && r.body
+      }, 'the failure')
+      assert.deepEqual(failed, { id: broken.body.id, status: 'failed', error: 'archive away' })
+      t.retention.state.policies = policies
     } finally {
       await t.close()
     }

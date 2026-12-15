@@ -199,6 +199,20 @@ describe('AcmeManager', () => {
     assert.deepEqual(await m.certificates(), [])
   })
 
+  it('keeps only the newest settled order of each set of names', async () => {
+    const m = manager()
+    await m.start()
+    env.acme.faults.rejectIdentifier = () => true
+    const ids: string[] = []
+    for (let i = 0; i < 3; i++) ids.push((await settledOrder(m, (await m.order(['again.example']))[0])).id)
+    env.acme.faults.rejectIdentifier = () => false
+    assert.deepEqual(
+      m.orders().map((o) => o.id),
+      [ids[2]],
+    )
+    assert.equal(m.getOrder(ids[0] as string), null)
+  })
+
   it('a watch with an aborted signal is never called; aborting later removes it', async () => {
     const m = manager()
     await m.start()

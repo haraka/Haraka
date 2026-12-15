@@ -109,7 +109,7 @@ async function calendarIds(jmap: Jmap): Promise<{ id: string; name: string; isDe
   return get(r, 'c').list as { id: string; name: string; isDefault?: boolean }[]
 }
 
-async function eventsIn(jmap: Jmap, args: Record<string, unknown>, limit: number) {
+async function eventsIn(jmap: Jmap, args: Record<string, unknown>, limit: number, properties = EVENT_PROPERTIES) {
   const timeZone = typeof args.timeZone === 'string' ? args.timeZone : 'Etc/UTC'
   const filter: Record<string, unknown> = {
     after: localDateTime(String(args.after)),
@@ -117,15 +117,14 @@ async function eventsIn(jmap: Jmap, args: Record<string, unknown>, limit: number
   }
   if (typeof args.calendarId === 'string') filter.inCalendar = args.calendarId
   if (typeof args.text === 'string') filter.text = args.text
-  const r = await jmap.run(USING.calendars, [
-    ['CalendarEvent/query', { filter, expandRecurrences: true, timeZone, limit, calculateTotal: true }, 'q'],
-    [
-      'CalendarEvent/get',
-      { '#ids': { resultOf: 'q', name: 'CalendarEvent/query', path: '/ids' }, properties: EVENT_PROPERTIES },
-      'g',
-    ],
-  ])
-  return { total: get(r, 'q').total as number, events: get(r, 'g').list as Record<string, unknown>[] }
+  const q = get(
+    await jmap.run(USING.calendars, [
+      ['CalendarEvent/query', { filter, expandRecurrences: true, timeZone, limit, calculateTotal: true }, 'q'],
+    ]),
+    'q',
+  )
+  const events = await jmap.get(USING.calendars, 'CalendarEvent/get', q.ids as string[], { properties })
+  return { total: q.total as number, events }
 }
 
 /**
@@ -213,7 +212,12 @@ export function calendarTools(backend: JmapBackend): Tool[] {
       annotations: read,
       inputSchema: { type: 'object', properties: RANGE, required: ['after', 'before'], additionalProperties: false },
       async run(args, ctx) {
-        const { events } = await eventsIn(open(ctx, args), args, 10_000)
+        const { events } = await eventsIn(open(ctx, args), args, 10_000, [
+          'utcStart',
+          'utcEnd',
+          'freeBusyStatus',
+          'status',
+        ])
         const spans = events
           .filter((e) => e.freeBusyStatus !== 'free' && e.status !== 'cancelled')
           .map((e) => ({ start: String(e.utcStart), end: String(e.utcEnd) }))
@@ -550,7 +554,8 @@ export function filterTools(backend: JmapBackend): Tool[] {
             'u',
           ],
         ])
-        const blobId = (get(u, 'u').created as Record<string, { id: string }>).b?.id as string
+        const blobId = (get(u, 'u').created as Record<string, { id: string }> | undefined)?.b?.id
+        if (!blobId) throw new ToolError(`not saved: ${setErrors(get(u, 'u'))}`)
         const set = target
           ? { update: { [target.id]: { blobId } }, onSuccessActivateScript: target.id }
           : { create: { s: { name, blobId } }, onSuccessActivateScript: '#s' }

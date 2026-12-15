@@ -10,7 +10,7 @@ import { mailTools } from './jmap/mail.ts'
 import { calendarTools, contactTools, filterTools } from './jmap/pim.ts'
 import { type AdminFetch, operatorTools } from './operator.ts'
 import { createMcpServer } from './server.ts'
-import { expandScopes, isScope, type Scope, SCOPES, type Tool, ToolError } from './tools.ts'
+import { expandScopes, isScope, type Scope, SCOPES, type Tool, type ToolContext, ToolError } from './tools.ts'
 import { VERSION } from './version.ts'
 
 const INSTRUCTIONS =
@@ -47,25 +47,42 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
         return server.session(principal, signal)
       },
     }
-    /** The admin API in process, as the caller: a bearer session for the call, so the API's own role checks apply. */
+    /** The bearer session of each tool call: opened by its first admin request, revoked when the call ends. */
+    const sessions = new WeakMap<ToolContext, Promise<{ token: string; revoke: () => Promise<unknown> }>>()
+    /** The admin API in process, as the caller: a bearer session, so the API's own role checks apply. */
     const admin: AdminFetch = async (path, init, toolCtx) => {
       const dispatch = ctx.services.find(httpDispatchRef)
       const web = ctx.services.find(webAuthServiceRef)
       const principal = toolCtx.caller.principal
       if (!dispatch || !web || !principal) throw new ToolError('the admin API is not available here')
-      const { token } = await web.sessions.create(
-        { principal: principal.id, username: principal.name, credential: 'token', mechanism: 'MCP' },
-        'bearer',
-        toolCtx.signal,
-      )
-      try {
-        const headers = new Headers(init.headers)
-        headers.set('authorization', `Bearer ${token}`)
-        return await dispatch(new Request(`http://in-process/api/v1${path}`, { ...init, headers }), toolCtx.signal)
-      } finally {
-        await web.sessions.revoke(token)
+      let session = sessions.get(toolCtx)
+      if (!session) {
+        session = web.sessions
+          .create(
+            { principal: principal.id, username: principal.name, credential: 'token', mechanism: 'MCP' },
+            'bearer',
+            toolCtx.signal,
+          )
+          .then(({ token }) => ({ token, revoke: () => web.sessions.revoke(token) }))
+        sessions.set(toolCtx, session)
       }
+      const headers = new Headers(init.headers)
+      headers.set('authorization', `Bearer ${(await session).token}`)
+      return dispatch(new Request(`http://in-process/api/v1${path}`, { ...init, headers }), toolCtx.signal)
     }
+    const adminTools = operatorTools(admin).map(
+      (t): Tool => ({
+        ...t,
+        async run(args, toolCtx) {
+          try {
+            return await t.run(args, toolCtx)
+          } finally {
+            await (await sessions.get(toolCtx))?.revoke()
+          }
+        },
+      }),
+    )
+
     const clock = ctx.services.find(clockServiceRef)
     const server = createMcpServer({
       ...(clock ? { now: () => clock.now() } : {}),
@@ -77,7 +94,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
         ...calendarTools(jmap),
         ...contactTools(jmap),
         ...filterTools(jmap),
-        ...operatorTools(admin),
+        ...adminTools,
         ...(options.tools ?? []),
       ],
       scopes: offered,

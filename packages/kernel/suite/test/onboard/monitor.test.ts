@@ -77,6 +77,16 @@ test('first checks are spread over the second half of the jitter window, then ev
   assert.equal(s.checked.length, 4)
 })
 
+test('a round saves the reports once, whatever the number of domains it checked', async () => {
+  const s = setup(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`d${i}.test`, ['ok' as const]])))
+  const signal = new AbortController().signal
+  s.advance(await s.monitor.tick(signal))
+  await s.monitor.tick(signal)
+  assert.equal(s.checked.length, 50)
+  assert.equal(s.saved.length, 1)
+  assert.equal(s.saved[0]?.length, 50)
+})
+
 test('a report from a manual check or a publish resets the schedule; one TTL later after a publish', async () => {
   const s = setup({ 'a.test': ['ok'] })
   const signal = new AbortController().signal

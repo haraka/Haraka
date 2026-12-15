@@ -221,7 +221,10 @@ export function autoconfigSections(host: string, ports: PortPlan = 'standard'): 
 }
 
 /** The config files of a suite install (path relative to the root → content). Absolute paths keep it location-proof. */
-export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | 'dir' | 'host'>> & QuickstartOptions) {
+export function quickstartFiles(
+  o: Required<Pick<QuickstartOptions, 'domain' | 'dir' | 'host'>> & QuickstartOptions,
+  authSecret = randomBytes(32).toString('hex'),
+) {
   const root = path.resolve(o.dir)
   const data = (p: string) => path.join(root, 'data', p)
   const ports = portsOf(o.ports ?? 'standard')
@@ -272,7 +275,7 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
       'listener:managesieve': { host: listen, port: ports.managesieve, tls: 'starttls' },
     }),
     'config/auth.ini': ini({
-      main: { secret_key: randomBytes(32).toString('hex') },
+      main: { secret_key: authSecret },
       directory: { backend: 'sqlite', path: data('directory.sqlite') },
       web: { origins: url },
     }),
@@ -293,8 +296,8 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
 }
 
 /** `writeFile`'s mode applies only to a new file (and the umask masks it), so the mode is set again after writing. */
-async function writePasswordFile(file: string, password: string): Promise<void> {
-  await fs.writeFile(file, `${password}\n`, { mode: 0o600 })
+async function writeSecret(file: string, content: string): Promise<void> {
+  await fs.writeFile(file, content, { mode: 0o600 })
   await fs.chmod(file, 0o600)
 }
 
@@ -322,21 +325,22 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   )
   if (exists && !options.force) throw new Error(`quickstart: ${root} already has an install (use --force to overwrite)`)
   const password = options.password ?? generatedPassword()
-  const files = quickstartFiles({ ...options, domain, host, dir: root })
+  const authSecret = randomBytes(32).toString('hex')
+  const files = quickstartFiles({ ...options, domain, host, dir: root }, authSecret)
 
   for (const d of ['config', 'data', 'queue']) await fs.mkdir(path.join(root, d), { recursive: true, mode: 0o750 })
   for (const [name, content] of Object.entries(files)) {
-    const secret = name === 'config/auth.ini' || name === 'config/deliver.ini'
-    await fs.writeFile(path.join(root, name), content, { mode: secret ? 0o600 : 0o644 })
+    if (name === 'config/auth.ini' || name === 'config/deliver.ini') await writeSecret(path.join(root, name), content)
+    else await fs.writeFile(path.join(root, name), content, { mode: 0o644 })
   }
   const tls = seams.certificate([host, `mta-sts.${domain}`, `autoconfig.${domain}`, `autodiscover.${domain}`])
-  await fs.writeFile(path.join(root, 'config', 'tls_key.pem'), tls.key, { mode: 0o600 })
+  await writeSecret(path.join(root, 'config', 'tls_key.pem'), tls.key)
   await fs.writeFile(path.join(root, 'config', 'tls_cert.pem'), tls.cert)
 
   // the first operator, written straight into the directory so no password sits in a config file
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
   const authCfg = parse<AuthConfig>(authConfigSchema, {
-    main: { secret_key: /secret_key=(\w+)/.exec(files['config/auth.ini'] as string)?.[1] },
+    main: { secret_key: authSecret },
     directory: { backend: 'sqlite', path: path.join(root, 'data', 'directory.sqlite') },
   })
   const dir = await openDirectory(authCfg, root, log, {})
@@ -384,7 +388,7 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   const out = seams.out
   out(`Haraka is set up in ${root}\n\n`)
   const passwordFile = options.passwordFile ? path.resolve(options.passwordFile) : undefined
-  if (passwordFile) await writePasswordFile(passwordFile, password)
+  if (passwordFile) await writeSecret(passwordFile, `${password}\n`)
   const shown = passwordFile ? `written to ${passwordFile}` : password
   const note = options.password ? '' : `   (generated: ${passwordFile ? '' : 'shown once, '}change it in the admin UI)`
   out(`  admin:     ${admin}\n  password:  ${shown}${note}\n`)

@@ -197,6 +197,16 @@ test("tenants: another tenant's domain is 404, and its credentials serve only it
   assert.equal((await beta('POST', '/domains/beta.test/publish/preview')).status, 409)
 })
 
+test("the server's own AWS identity (mode role) is the operator's: a tenant admin brings keys", async () => {
+  const role = { provider: 'route53', mode: 'role' }
+  const refused = await beta('PUT', '/domains/beta.test/publish/credentials', role)
+  assert.deepEqual([refused.status, refused.body.type], [403, 'forbidden'], refused.text)
+  assert.equal((await beta('GET', '/domains/beta.test/publish')).body.credentials, null)
+  // the operator may: this one is refused only because op.test is on Cloudflare
+  const operator = await op('PUT', '/domains/op.test/publish/credentials', role)
+  assert.deepEqual([operator.status, operator.body.type], [400, 'invalid-request'], operator.text)
+})
+
 test('preview, then publish: conflicts stay as they are unless accepted', async () => {
   const preview = await acme('POST', '/domains/acme.test/publish/preview')
   assert.equal(preview.status, 200, preview.text)

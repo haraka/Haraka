@@ -9,6 +9,7 @@ import { createLogger, dnsServiceRef, type QueueId } from 'haraka/core'
 import { createFsQueueStore, type FsQueueStore } from 'haraka/queue'
 import type { Server } from 'haraka'
 import { createServer } from 'haraka-suite'
+import { webAuthServiceRef } from '#auth'
 import { mcpCommand } from '../../src/commands.ts'
 import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
 import { request } from '../../../../../conformance/server/queue/kit.ts'
@@ -110,6 +111,33 @@ describe('operator tools over /mcp (admin scope, operator role)', () => {
     assert.equal(gone.structuredContent.removed, true)
     assert.match((await call('delivery_results', { id })).content[0]?.text ?? '', /no queued message/)
     assert.match((await call('queue_inspect', { id })).content[0]?.text ?? '', /404/)
+  })
+
+  it('runs each tool call on one admin session, revoked when the call ends, also when it fails', async () => {
+    const sessions = server.services.get(webAuthServiceRef).sessions
+    const { create, revoke } = sessions
+    const made: string[] = []
+    const revoked: string[] = []
+    sessions.create = async (...args) => {
+      const s = await create.apply(sessions, args)
+      made.push(s.token)
+      return s
+    }
+    sessions.revoke = async (token, ...rest) => {
+      revoked.push(token)
+      return revoke.call(sessions, token, ...rest)
+    }
+    try {
+      const health = await call('server_health')
+      assert.equal(health.isError, false, health.content[0]?.text)
+      const missing = await call('account_disable', { account: 'nobody-at-all@example.test' })
+      assert.equal(missing.isError, true)
+      assert.equal(made.length, 2, 'one session per tool call')
+      assert.deepEqual(revoked, made)
+    } finally {
+      sessions.create = create
+      sessions.revoke = revoke
+    }
   })
 
   it('reports health and key metrics, and runs the DNS doctor', async () => {

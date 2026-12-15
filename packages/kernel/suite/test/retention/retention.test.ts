@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { PrincipalId, TenantId } from 'haraka/core'
+import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
 import { type Collection, groupwareParser, indexWindow } from '#groupware'
 import {
   createHoldGuard,
   createMemoryArchive,
   createRetentionState,
+  type Hold,
+  holdsOn,
   listAll,
   type Policy,
   policyFor,
@@ -57,6 +59,31 @@ describe('policyFor', () => {
   })
 })
 
+describe('holdsOn', () => {
+  const hold = (id: string, scope: Hold['scope']): Hold => ({
+    id,
+    scope,
+    reason: 'r',
+    createdAt: 0,
+    createdBy: 'tester',
+    releasedAt: null,
+    releasedBy: null,
+  })
+  const holds = [
+    hold('tenant', { type: 'tenant', tenant: 't1' as TenantId }),
+    hold('alice', { type: 'principal', principal: 'p1' as PrincipalId, account: 'alice' as AccountId, name: 'a' }),
+  ]
+  const ids = (account: string, owner: Parameters<typeof holdsOn>[2]) =>
+    holdsOn(holds, account as AccountId, owner).map((h) => h.id)
+
+  it('a tenant hold covers its tenant’s accounts and, failing closed, every account without an owner', () => {
+    assert.deepEqual(ids('alice', { principal: 'p1' as PrincipalId, tenant: 't1' as TenantId }), ['tenant', 'alice'])
+    assert.deepEqual(ids('bob', { principal: 'p2' as PrincipalId, tenant: 't2' as TenantId }), [])
+    assert.deepEqual(ids('carol', { principal: 'p3' as PrincipalId, tenant: null }), [])
+    assert.deepEqual(ids('orphan', null), ['tenant'])
+  })
+})
+
 describe('retention runs', () => {
   it('deletes what policies say is old, archives first when asked, and reports a dry run', async () => {
     const t = await setup()
@@ -89,21 +116,21 @@ describe('retention runs', () => {
 
       t.advance(10 * DAY)
       await t.append(alice, 'Trash', 7)
-      const early = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const early = (await t.runNow({ dryRun: true })) as RunReport
       assert.deepEqual([early.dryRun, early.messages, early.accounts], [true, 1, 3])
       assert.deepEqual(early.items, [
         { account: BOB, mailbox: 'Junk', policy: junk.body.id, messages: 1, bytes: raw(5).length },
       ])
 
       t.advance(25 * DAY)
-      const dry = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const dry = (await t.runNow({ dryRun: true })) as RunReport
       assert.equal(dry.messages, 5)
       assert.equal(await uids(alice, await t.box(alice, 'Trash')), 4, 'a dry run deletes nothing')
       assert.equal((await listAll(t.archive, 'archive/')).length, 0)
       assert.equal((await t.api('GET', '/status')).body.nextRunAt, null, 'a dry run sets no next run')
 
       t.advance(1)
-      const report = (await t.api('POST', '/runs', {})).body as RunReport
+      const report = (await t.runNow({})) as RunReport
       assert.deepEqual(
         [report.dryRun, report.trigger, report.messages, report.archived, report.errors],
         [false, 'admin', 5, 4, []],
@@ -164,7 +191,7 @@ describe('retention runs', () => {
         if (key.startsWith('archive/alice/')) throw new Error('disk full')
         return put(key, bytes)
       }
-      const report = (await t.api('POST', '/runs', {})).body as RunReport
+      const report = (await t.runNow({})) as RunReport
       assert.deepEqual(report.errors, ['alice: disk full'])
       assert.equal(report.messages, 1)
       assert.equal(t.counts.get('retention_runs_total{"mode":"run","result":"error"}'), 1)
@@ -214,7 +241,7 @@ describe('legal hold', () => {
       assert.equal(t.counts.get('retention_held_copies_total{"kind":"message"}'), 1)
 
       t.advance(5 * DAY)
-      const r1 = (await t.api('POST', '/runs', {})).body as RunReport
+      const r1 = (await t.runNow({})) as RunReport
       assert.deepEqual([r1.held, r1.messages], [2, 0], 'alice and bob (tenant t2) are held; carol has nothing')
       assert.equal(await uids(bob, await t.box(bob, 'Trash')), 1)
       await assert.rejects(t.store.deleteAccount(ALICE), /legal hold/)
@@ -222,9 +249,9 @@ describe('legal hold', () => {
       assert.equal((await t.api('POST', `/holds/${hold.body.id}/release`)).status, 200)
       assert.equal((await t.api('POST', `/holds/${hold.body.id}/release`)).status, 409)
       await t.api('POST', `/holds/${tenantHold.body.id}/release`)
-      const dry = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const dry = (await t.runNow({ dryRun: true })) as RunReport
       assert.deepEqual([dry.heldCopiesPurged, (await listAll(t.archive, 'held/')).length], [1, 2])
-      const r2 = (await t.api('POST', '/runs', {})).body as RunReport
+      const r2 = (await t.runNow({})) as RunReport
       assert.deepEqual([r2.held, r2.messages, r2.heldCopiesPurged], [0, 2, 1])
       assert.deepEqual(await listAll(t.archive, 'held/'), [])
 
@@ -295,14 +322,14 @@ describe('tombstone trimming', () => {
       const mark = (await alice.changesSince(0n as never, 1000)) as { highest: bigint }
       const gwMark = await gw.token()
 
-      const first = (await t.api('POST', '/runs', {})).body as RunReport
+      const first = (await t.runNow({})) as RunReport
       assert.equal(first.tombstones, 0, 'the first run only records where the logs stand')
       t.advance(31 * DAY)
-      const dry = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const dry = (await t.runNow({ dryRun: true })) as RunReport
       assert.equal(dry.tombstones, 0)
       assert.equal((await alice.changesSince(0n as never, 1000)).status, 'ok')
       t.advance(1)
-      const second = (await t.api('POST', '/runs', {})).body as RunReport
+      const second = (await t.runNow({})) as RunReport
       assert.ok(second.tombstones > 0)
       assert.equal((await alice.changesSince(0n as never, 1000)).status, 'expired')
       assert.equal(
@@ -325,7 +352,7 @@ describe('hold guard', () => {
   it('fails a removal while the holds were never read, and keeps a stale list when a re-read fails', async () => {
     const state = createRetentionState(createMemoryArchive())
     const unread = createHoldGuard({
-      state: { ...state, holds: async () => Promise.reject(new Error('archive away')) },
+      state: { ...state, activeHolds: async () => Promise.reject(new Error('archive away')) },
       archive: createMemoryArchive(),
       owner: async () => null,
       refreshMs: 1000,
@@ -338,8 +365,8 @@ describe('hold guard', () => {
       const alice = await t.open(ALICE)
       await t.append(alice, 'INBOX', 1)
       await t.api('POST', '/holds', { scope: { type: 'principal', principal: 'alice@one.test' }, reason: 'r' })
-      const holds = t.retention.state.holds
-      t.retention.state.holds = async () => {
+      const holds = t.retention.state.activeHolds
+      t.retention.state.activeHolds = async () => {
         throw new Error('archive away')
       }
       const inbox = await t.box(alice, 'INBOX')
@@ -349,7 +376,7 @@ describe('hold guard', () => {
       })
       await alice.expunge(inbox, null, { protocol: 'imap', session: null })
       assert.equal((await listAll(t.archive, 'held/alice/')).length, 2, 'the stale list still holds alice')
-      t.retention.state.holds = holds
+      t.retention.state.activeHolds = holds
     } finally {
       await t.close()
     }
