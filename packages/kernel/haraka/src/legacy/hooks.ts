@@ -142,14 +142,15 @@ function routeAnswer(r: LegacyResult, dest: Destination): Decision | Destination
   return out
 }
 
-/**
- * Every hook v3.4.2 runs (`run_hooks` in connection.js, server.js, logger.js, plugins.js and outbound/), and v3's
- * outbound `route` (haraka/Haraka#3716), with v3's call shape. A v3 plugin's hook outside this table never ran in v3 and is not wrapped. Compat objects are built from
- * the v4 hook context: a session's Connection, the server, or an HMailItem over the delivery attempt.
- */
 export const v3FirstArg = (args: readonly unknown[]): unknown => args[0]
 export const v3NoParams = (): undefined => undefined
 
+/**
+ * Every hook v3.4.2 runs (`run_hooks` in connection.js, server.js, logger.js, plugins.js and outbound/), and v3's
+ * outbound `route` (haraka/Haraka#3716), with v3's call shape. A v3 plugin's hook outside this table never ran in v3
+ * and is not wrapped. Compat objects are built from the v4 hook context: a session's Connection, the server, or an
+ * HMailItem over the delivery attempt.
+ */
 export function v3Hooks(verdicts: WeakMap<object, LegacyResult>): Readonly<Record<string, V3Signature>> {
   const first = v3FirstArg
   const none = v3NoParams
