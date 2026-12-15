@@ -1,3 +1,4 @@
+import { v3True } from '@haraka/config/schema'
 import {
   Authenticator,
   authPolicyRef,
@@ -30,7 +31,7 @@ export function tlsMode(main: Record<string, unknown> = {}): TlsMode {
   const tls = String(main.tls ?? '').toLowerCase()
   if (TLS_MODES.includes(tls)) return tls as TlsMode
   if (main.enable_tls === undefined) return 'verified'
-  return /^(true|yes|on|1)$/i.test(String(main.enable_tls)) ? 'opportunistic' : 'none'
+  return v3True(main.enable_tls) ? 'opportunistic' : 'none'
 }
 
 /**

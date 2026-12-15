@@ -947,6 +947,7 @@ describe('metrics, dns, notes, routes, config helpers', () => {
       queue: () => undefined,
       egress: () => undefined,
       audit: () => {},
+      operator: () => false,
     })
     const mount = adminMount(() => routes)
     const call = (path: string, method = 'GET') =>
@@ -978,6 +979,7 @@ describe('metrics, dns, notes, routes, config helpers', () => {
         }) as never,
       egress: () => undefined,
       audit: () => {},
+      operator: () => false,
     })
     const m2 = adminMount(() => withQueue)
     await m2.handle(

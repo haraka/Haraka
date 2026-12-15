@@ -16,7 +16,7 @@ const GC_KINDS: Readonly<Record<number, string>> = {
  * second timer, GC runs and pauses from `PerformanceObserver`. The lag timer and the observer start at the first
  * scrape, so a process nobody scrapes pays nothing; lag and GC then cover the time since the previous scrape.
  */
-export function collectProcessMetrics(registry: Registry): () => void {
+export function collectProcessMetrics(registry: Registry, now = () => performance.now()): () => void {
   const rss = registry.gauge('node_memory_rss_bytes', 'Resident set size of this process')
   const heapUsed = registry.gauge('node_memory_heap_used_bytes', 'V8 heap in use')
   const heapTotal = registry.gauge('node_memory_heap_total_bytes', 'V8 heap allocated')
@@ -38,13 +38,13 @@ export function collectProcessMetrics(registry: Registry): () => void {
     heapTotal.set(m.heapTotal)
     external.set(m.external)
     if (timer === undefined) {
-      let expected = performance.now() + 1000
+      let expected = now() + 1000
       timer = setInterval(() => {
-        const now = performance.now()
-        lag.observe(Math.max(0, now - expected) / 1000)
+        const at = now()
+        lag.observe(Math.max(0, at - expected) / 1000)
         // from this tick, not the previous schedule: a late tick also moves the next one, so a fixed schedule would
         // count one stall again in every later sample
-        expected = now + 1000
+        expected = at + 1000
       }, 1000)
       timer.unref()
     }

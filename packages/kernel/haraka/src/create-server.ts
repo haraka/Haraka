@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
-import { type ConfigLoader, createConfigLoader } from '@haraka/config/schema'
+import { type ConfigLoader, type ConfigSchema, createConfigLoader } from '@haraka/config/schema'
 import type { BlobStore } from '#core/blob'
 import {
   type AnyPluginDefinition,
@@ -27,6 +27,7 @@ import {
   type LogSink,
   loadPlugins,
   logfmtSink,
+  type MaybePromise,
   metricsServiceRef,
   parsePluginsFile,
   type QueueId,
@@ -100,7 +101,7 @@ import { queueSender, sendTransEmail } from './legacy/outbound.ts'
 import { isLegacyAuth, type LegacyAuthPlugin } from './legacy/auth.ts'
 import { bindLegacy, legacyPluginDefinition, loadLegacyPlugin } from './legacy/plugins.ts'
 import { Registry, subscribeMetrics } from './metrics.ts'
-import { pluginConfig } from './plugin-config.ts'
+import { followConfig, pluginConfig } from './plugin-config.ts'
 import { skipExpanders } from './smtp/expansion.ts'
 import { defaultEnqueue } from './queue-default.ts'
 import {
@@ -424,7 +425,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     () => legacyOutbound.useSender(null),
     () => drain.abort(),
   )
-  await setupPlugins(loaded.plugins, registry, boot, drain.signal, teardown)
+  await setupPlugins(loaded.plugins, registry, boot, drain.signal, teardown, loader)
   const kernel: Kernel<HarakaHooks> = createKernel<HarakaHooks>({
     hooks: table,
     plugins: skipExpanders(loaded.plugins),
@@ -734,8 +735,10 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       actions.inc({ action })
       actionItems.inc({ action }, items)
     },
+    operator: (request) => actors.has(request),
   }
-  const routes = () => [...adminCoreRoutes(core), ...adminRoutes]
+  const coreRoutes = adminCoreRoutes(core)
+  const routes = () => [...coreRoutes, ...adminRoutes]
   const siteFor = (c: typeof httpCfg.static): HttpMount[] => {
     if (c.root === '') return []
     const dir = path.resolve(root ?? process.cwd(), c.root)
@@ -759,7 +762,9 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     site = siteFor(next.value.static)
   })
   // the site before the services: of equally long prefixes the earlier mount wins (`matchMount`)
-  const mounts = (): HttpMount[] => [adminMount(routes), ...site, ...services.flatMap((s) => s.http ?? [])]
+  // built once: the admin mount caches each route's compiled path
+  const admin = adminMount(routes)
+  const mounts = (): HttpMount[] => [admin, ...site, ...services.flatMap((s) => s.http ?? [])]
   // Operator access always needs a credential: a peer's address says nothing (a same-host proxy, DNS rebinding).
   // Local tools read the install's token file, and only over the http.ini listener; without it, and in library mode,
   // the token is made per process (`Server.adminToken`).
@@ -767,10 +772,8 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     httpCfg.admin.token || (root === null || !httpOn ? randomBytes(32).toString('base64url') : ensureAdminToken(root))
   registry.provide(adminTokenRef, adminToken)
   const forbidden = () => new Response('operator role required\n', { status: 403 })
-  const authorize = async (mount: HttpMount, request: Request, client: HttpClient): Promise<Response | null> => {
-    if (mount.auth !== 'operator') return null
-    const p = new URL(request.url).pathname
-    if (PROBES.has(p)) return null
+  /** Null when the request carries operator credentials, which it records for the audit line; else the refusal. */
+  const operatorCheck = async (request: Request, client: HttpClient): Promise<Response | null> => {
     const given = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
     if (sameSecret(given, adminToken)) {
       actors.set(request, 'token')
@@ -788,6 +791,13 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       if (verified.response.status !== 401) return verified.response
     }
     return new Response('operator credentials required\n', { status: 401, headers: { 'www-authenticate': 'Bearer' } })
+  }
+  const authorize = async (mount: HttpMount, request: Request, client: HttpClient): Promise<Response | null> => {
+    if (mount.auth !== 'operator') return null
+    if (!PROBES.has(new URL(request.url).pathname)) return operatorCheck(request, client)
+    // a probe answers anyone; credentials it carries only show an operator more (readyz's checks)
+    if (request.headers.has('authorization') || request.headers.has('cookie')) await operatorCheck(request, client)
+    return null
   }
   const IN_PROCESS: HttpClient = { ip: 'in-process', secure: true }
   registry.provide(httpDispatchRef, async (request, signal) => {
@@ -1063,10 +1073,10 @@ export const builtinPlugins = async (
   ...bundledPlugins(),
 ]
 
-/** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
 /** `host:port`, an IPv6 host in brackets (`[::]:25`). */
 export const endpoint = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)
 
+/** The `config/services` names `haraka` builds itself; an extension adds its own (`HarakaExtension.boot`). */
 export const BUILTIN_SERVICES = ['smtp', 'outbound', 'suppression', 'otel'] as const
 type BuiltinService = (typeof BUILTIN_SERVICES)[number]
 
@@ -1105,7 +1115,8 @@ export async function resolveFactory(
 
 /**
  * Native `setup()` (00 §4.3): modules before the plugins they extend, each with its config, the services, its
- * extension points and shutdown steps.
+ * extension points, shutdown steps and reload steps. Every binding then follows its config file, so a reload reaches
+ * the next handler call.
  */
 async function setupPlugins(
   plugins: readonly KernelPlugin[],
@@ -1113,22 +1124,52 @@ async function setupPlugins(
   log: Logger,
   signal: AbortSignal,
   shutdown: (() => unknown)[],
+  loader: ConfigLoader,
 ): Promise<void> {
   const defs = plugins.map((p) => p.definition).filter((d, i, all) => all.findIndex((x) => x.name === d.name) === i)
   for (const def of defs) for (const b of def.provides ?? []) registry.publish(def.name, b.point, b.api)
-  const order = [...defs].sort((a, b) => (b.extends?.length ?? 0) - (a.extends?.length ?? 0))
+  // in config/plugins order, except that the modules extending a definition run before it
+  const extenders = Map.groupBy(
+    defs.flatMap((d) => (d.extends ?? []).map((name) => [name, d] as const)),
+    ([name]) => name,
+  )
+  const order: AnyPluginDefinition[] = []
+  const seen = new Set<AnyPluginDefinition>()
+  const visit = (def: AnyPluginDefinition) => {
+    if (seen.has(def)) return
+    seen.add(def)
+    for (const [, extender] of extenders.get(def.name) ?? []) visit(extender)
+    order.push(def)
+  }
+  for (const def of defs) visit(def)
   for (const def of order) {
     if (def.setup === undefined) continue
     const binding = plugins.find((p) => p.definition === def) as KernelPlugin
+    const pluginLog = log.child({ scope: 'boot', origin: def.name })
+    const reloads: ((config: never) => MaybePromise<void>)[] = []
     await def.setup({
-      log: log.child({ scope: 'boot', origin: def.name }),
+      log: pluginLog,
       config: binding.config as never,
       services: registry,
       signal,
       provideService: (ref, impl) => registry.provide(ref, impl),
       extensionPoint: (point) => registry.extensionPoint(def.name, def.extends ?? [], point),
       onShutdown: (step) => void shutdown.push(step),
-      onReload: () => undefined,
+      onReload: (step) => void reloads.push(step),
     })
+    if (reloads.length === 0 || def.config === undefined) continue
+    const handle = await loader.load(def.config.file, def.config.schema as ConfigSchema<unknown>)
+    shutdown.push(
+      handle.subscribe(async (next) => {
+        for (const step of reloads) {
+          try {
+            await step(next.value as never)
+          } catch (err) {
+            pluginLog.error(`reload of ${def.config?.file} failed: ${(err as Error).message}`, err as Error)
+          }
+        }
+      }),
+    )
   }
+  for (const plugin of plugins) shutdown.push(await followConfig(loader, plugin))
 }
