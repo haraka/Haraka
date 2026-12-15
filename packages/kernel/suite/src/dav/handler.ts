@@ -558,7 +558,10 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       },
       mounts: (kind) => (mounts[kind] ??= mountsOf(req, opts.sharing(), actor, kind)),
       actor,
-      sharing: opts.sharing(),
+      // looked up on use: a missing store service is the request's 500, not a throw out of the handler
+      get sharing() {
+        return opts.sharing()
+      },
       directoryPrincipal: async (id) => (await opts.directoryPrincipal?.(id, signal)) ?? null,
     }
     let response: Response
@@ -604,8 +607,8 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
       if (err instanceof UidConflictError) {
         // the conflict is in the account written to; through a mount the user's own view cannot name it
         const account = path !== null && 'account' in path ? path.account : req.principal.account
-        const store = await req.store(account)
-        const c = await store.collection(err.existing.collection, req.signal).catch(() => null)
+        const store = await req.store(account).catch(() => null)
+        const c = await store?.collection(err.existing.collection, req.signal).catch(() => null)
         if (c)
           conflict = davHref({
             type: 'object',
