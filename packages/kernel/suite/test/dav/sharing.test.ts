@@ -947,3 +947,21 @@ describe("a sharee's own calendar properties, as Apple Calendar sets them", () =
     assert.equal((await values('bob', `${CAL}/bob/shared-alice-apple/`)).length, 3)
   })
 })
+
+describe('a share request with a refused sharee', () => {
+  it('changes nothing: the grants before the refusal are undone', async () => {
+    assert.equal((await x.dav('alice', 'MKCALENDAR', `${CAL}/alice/pair/`)).status, 201)
+    const sharee = (who: string) =>
+      `<d:sharee><d:href>mailto:${email(who)}</d:href><d:share-access><d:read/></d:share-access></d:sharee>`
+    const res = await x.dav(
+      'alice',
+      'POST',
+      `${CAL}/alice/pair/`,
+      `<d:share-resource xmlns:d="DAV:">${sharee('carol')}${sharee('alice')}</d:share-resource>`,
+      SHARING,
+    )
+    assert.equal(res.status, 403)
+    const acl = await x.multistatus('alice', 'PROPFIND', `${CAL}/alice/pair/`, propfind('<d:acl/>'), { depth: '0' })
+    assert.doesNotMatch(JSON.stringify(acl), /principals\/carol/)
+  })
+})

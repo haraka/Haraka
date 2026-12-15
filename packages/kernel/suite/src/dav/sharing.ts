@@ -1,4 +1,4 @@
-import type { Grantee, PrincipalId, Rights } from 'haraka/core'
+import type { AccountId, Grantee, PrincipalId, Rights } from 'haraka/core'
 import { hasRights, PRESETS } from 'haraka/core'
 import { GroupwareError } from '#groupware'
 import type { AclEntry, VisibleCollection } from '#store'
@@ -238,17 +238,25 @@ export async function shareResource(req: DavRequest, path: DavPath, bytes: Uint8
       rights: preset === null || held === null ? preset : [...preset].filter((l) => hasRights(held, l)).join(''),
     })
   }
-  const view = await req.store(r.account as never)
-  const id = (r.collection as VisibleCollection).id
-  for (const g of grants)
-    await view
-      .setAcl(id, { identifier: g.grantee, rights: g.rights || null } as never, req.origin, req.signal)
-      .catch((err: unknown) => {
-        // beyond what the store lets the user grant, or the owner named as a sharee
-        if (err instanceof GroupwareError && (err.code === 'GW_NO_PERMISSION' || err.code === 'GW_FORBIDDEN'))
-          throw new DavError(403)
-        throw err
-      })
+  const view = await req.store(r.account as AccountId)
+  const collection = r.collection as VisibleCollection
+  // the store checks each grant on its own: the ones before a refusal are put back
+  const before = new Map((collection.acl ?? []).map((e) => [e.identifier, e.rights]))
+  const set = (identifier: string, rights: Rights | null) =>
+    view.setAcl(collection.id, rights ? { identifier, rights } : { identifier, rights: null }, req.origin, req.signal)
+  const applied: Grantee[] = []
+  try {
+    for (const g of grants) {
+      await set(g.grantee, g.rights)
+      applied.push(g.grantee)
+    }
+  } catch (err) {
+    for (const grantee of applied.reverse()) await set(grantee, before.get(grantee) ?? null)
+    // beyond what the store lets the user grant, or the owner named as a sharee
+    if (err instanceof GroupwareError && (err.code === 'GW_NO_PERMISSION' || err.code === 'GW_FORBIDDEN'))
+      throw new DavError(403)
+    throw err
+  }
   return new Response(null, { status: 200 })
 }
 
