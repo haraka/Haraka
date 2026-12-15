@@ -693,6 +693,24 @@ describe('legacy header and message_stream views', () => {
     assert.equal(closed.writableEnded, true)
   })
 
+  it('stops reading the body when a full destination is destroyed', async () => {
+    let cancelled = false
+    const endless = {
+      stream: () =>
+        new ReadableStream<Uint8Array>({
+          pull: (c) => c.enqueue(new Uint8Array(1024)),
+          cancel: () => {
+            cancelled = true
+          },
+        }),
+    } as unknown as MessageBody
+    const stuck = new Writable({ highWaterMark: 16, write: () => undefined })
+    new LegacyMessageStream(() => endless).pipe(stuck)
+    await new Promise((resolve) => setImmediate(resolve))
+    stuck.destroy()
+    await waitFor(() => cancelled, 'the body reader to be cancelled', { timeoutMs: 2000 })
+  })
+
   // Haraka 3.5 (haraka/Haraka#3738): a plugin awaits get_data() or reads the stream with for await
   it('resolves get_data() and iterates the body, also with no body', async () => {
     const ms = new LegacyMessageStream(() => bodyOf('S: 1\r\n\r\nl1\r\n'))

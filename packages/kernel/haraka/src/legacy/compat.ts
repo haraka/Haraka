@@ -155,7 +155,22 @@ export class LegacyMessageStream {
           dest.write(len)
         }
         // only `false` means full (Node's pipe): old-style streams return undefined and never emit 'drain'
-        if (dest.write(chunk) === false) await new Promise((resolve) => dest.once('drain', resolve))
+        if (dest.write(chunk) === false) {
+          // a destination destroyed while full emits 'close', never 'drain'
+          await new Promise<void>((resolve) => {
+            const wake = () => {
+              dest.off('drain', wake)
+              dest.off('close', wake)
+              resolve()
+            }
+            dest.on('drain', wake)
+            dest.on('close', wake)
+          })
+          if (dest.destroyed) {
+            this.#piping.delete(dest)
+            return
+          }
+        }
       }
       this.#piping.delete(dest)
       if (options.clamd_style) dest.write(Buffer.alloc(4))

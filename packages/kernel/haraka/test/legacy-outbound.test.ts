@@ -392,6 +392,13 @@ describe('outbound.send_email queues the message in the form an SMTP client woul
     assert.equal(queuedBody.length, 'Subject: x\r\n\r\n'.length + 50 * 160_000)
   })
 
+  it('reads a message_stream through get_data; a read that fails fails the send', { timeout: 2000 }, async () => {
+    const unreadable = { get_data: () => Promise.reject(new Error('spool gone')) }
+    await assert.rejects(queued(unreadable), /spool gone/)
+    const callbackOnly = { get_data: (_o: object, cb: (b: Buffer) => void) => cb(Buffer.from('Subject: x\n\nb\n')) }
+    assert.equal((await queued(callbackOnly)).toString(), 'Subject: x\r\n\r\nb\r\n')
+  })
+
   it('dot_stuffed contents are unstuffed once; a dot after a bare CR was never stuffed', async () => {
     assert.equal(
       (await queued('Subject: x\n\n..one\r.two\n', { dot_stuffed: true })).toString(),

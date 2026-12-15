@@ -52,12 +52,16 @@ interface SendOptions {
 async function bytesOf(contents: unknown, dotStuffed: boolean): Promise<Buffer> {
   if (typeof contents === 'string') return Buffer.from(contents)
   if (contents instanceof Uint8Array) return Buffer.from(contents)
-  const stream = contents as { get_data?(o: object, cb: (b: Buffer) => void): void } & AsyncIterable<
+  const stream = contents as { get_data?(o: object, cb: (b: Buffer) => void): unknown } & AsyncIterable<
     Uint8Array | string
   >
   if (stream.get_data) {
     const get = stream.get_data.bind(stream)
-    return new Promise((resolve) => get({ dot_stuffed: !dotStuffed }, resolve))
+    return new Promise((resolve, reject) => {
+      // the callback never runs when the read fails; the promise a 3.5+ message_stream returns says so
+      const read = get({ dot_stuffed: !dotStuffed }, resolve)
+      if (read instanceof Promise) read.catch(reject)
+    })
   }
   const chunks: (Uint8Array | string)[] = []
   for await (const c of stream) chunks.push(c)
