@@ -228,6 +228,8 @@ export function createAcmeManager(o: AcmeManagerOptions): AcmeManager {
       const r = orders.get(id) as AcmeOrder
       if (sameNames(r.names, wanted)) return copy(r)
     }
+    // the new order supersedes the settled ones for these names, so retries and renewals do not grow the list
+    for (const [id, r] of orders) if (sameNames(r.names, wanted)) orders.delete(id)
     const record: AcmeOrder = {
       id: randomUUID(),
       names: wanted,
