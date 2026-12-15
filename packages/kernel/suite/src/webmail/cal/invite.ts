@@ -1,3 +1,4 @@
+import { alignedField } from '../../dav/scheduling/auth-results.ts'
 import type { Email, EmailBodyPart } from '../jmap/types.ts'
 import { endOf } from './event-form.ts'
 import { DAY_MS, localMs, utcOf, wallOf } from './time.ts'
@@ -36,4 +37,20 @@ export function organizerOf(e: CalendarEvent): string | null {
   )
   if (p?.name && address) return `${p.name} <${address}>`
   return address ?? null
+}
+
+/**
+ * Whether a message may update or cancel `stored`, the event with its UID in the calendar (RFC 5546 §3.2, RFC 6047
+ * §3): it is from the stored event's organizer, and this server authenticated that From domain. `authResults` are the
+ * message's Authentication-Results values top down; only the first is this server's own.
+ */
+export function fromOrganizer(
+  stored: CalendarEvent,
+  from: string | undefined,
+  authResults: readonly string[],
+): boolean {
+  const organizer = stored.organizerCalendarAddress?.replace(/^mailto:/i, '').toLowerCase()
+  const sender = from?.toLowerCase()
+  if (organizer === undefined || sender !== organizer) return false
+  return alignedField(authResults[0] ?? '', sender.slice(sender.indexOf('@') + 1))
 }
