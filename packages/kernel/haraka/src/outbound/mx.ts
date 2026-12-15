@@ -141,11 +141,21 @@ export function isLocalAddress(ip: string): boolean {
   return v6 === '::1' || v6 === '::' || /^fe[89ab]/.test(v6)
 }
 
+type Interfaces = ReturnType<typeof os.networkInterfaces>
+
+/** Read again after this: an address added to an interface is seen within it, without a system call per MX. */
+const INTERFACES_TTL_MS = 60_000
+let interfaceCache: { readonly at: number; readonly list: Interfaces } | null = null
+
+function localInterfaces(): Interfaces {
+  const now = Date.now()
+  if (interfaceCache === null || now - interfaceCache.at >= INTERFACES_TTL_MS)
+    interfaceCache = { at: now, list: os.networkInterfaces() }
+  return interfaceCache.list
+}
+
 /** This host: a local address, or one bound to one of its interfaces. */
-export function isSelfAddress(
-  ip: string,
-  interfaces: ReturnType<typeof os.networkInterfaces> = os.networkInterfaces(),
-): boolean {
+export function isSelfAddress(ip: string, interfaces: Interfaces = localInterfaces()): boolean {
   if (isLocalAddress(ip)) return true
   const v4 = unmapIpv4(ip).toLowerCase()
   return Object.values(interfaces).some((list) => list?.some((a) => unmapIpv4(a.address).toLowerCase() === v4))

@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
+import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
 import {
   retryBusy,
   type SuppressionEntry,
@@ -73,8 +73,17 @@ export function sqliteDb(file: string): Db {
   // workers open the file together; the WAL switch and the schema meet SQLITE_BUSY however long busy_timeout is
   retryBusy(() => db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL'))
   retryBusy(() => db.exec(SUPPRESSION_SCHEMA))
+  // the statements are this file's, so their texts are few: the IN lists of `check` have at most CHECK_CHUNK lengths
+  const statements = new Map<string, StatementSync>()
   return {
-    query: async (sql, params = []) => db.prepare(sql).all(...(params as SQLInputValue[])) as Row[],
+    query: async (sql, params = []) => {
+      let statement = statements.get(sql)
+      if (!statement) {
+        statement = db.prepare(sql)
+        statements.set(sql, statement)
+      }
+      return statement.all(...(params as SQLInputValue[])) as Row[]
+    },
     close: async () => db.close(),
   }
 }

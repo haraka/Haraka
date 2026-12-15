@@ -1,3 +1,4 @@
+import { isAscii } from 'node:buffer'
 import { randomBytes } from 'node:crypto'
 import type { AuthIdentity, Cancellable, KeyValueStore, Logger, PrincipalId, SuppressionList, TraceId } from '#core'
 import { Address, parseAddress, parseFrom } from '@haraka/email-address'
@@ -305,7 +306,7 @@ export function createInjector(deps: InjectorDeps) {
           traceId,
           tenant: token.tenant,
           mailFrom,
-          mailParams: bytes.some((b) => b > 0x7f) ? { BODY: '8BITMIME' } : {},
+          mailParams: isAscii(bytes) ? {} : { BODY: '8BITMIME' },
           rcpts: [{ address, params: {}, destination: await routeOf((address.host as string).toLowerCase()) }],
           ...(req.campaign !== null && { campaign: req.campaign }),
           ...(req.pool !== null && { pool: req.pool }),

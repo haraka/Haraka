@@ -1,20 +1,20 @@
 /** The header block of a message (up to the blank line), read from the start of a stream and capped. */
 export async function readHeaderBlock(stream: ReadableStream<Uint8Array>, max = 256 * 1024): Promise<string> {
   const reader = stream.getReader()
-  const chunks: Buffer[] = []
-  let size = 0
+  const blank = /\r?\n\r?\n/g
+  let text = ''
   try {
     for (;;) {
       const { value, done } = await reader.read()
       if (done) break
-      chunks.push(Buffer.from(value))
-      size += value.byteLength
-      const text = Buffer.concat(chunks).toString('latin1')
-      const end = text.search(/\r?\n\r?\n/)
-      if (end >= 0) return text.slice(0, end)
-      if (size >= max) return text
+      // a blank line may start in the 3 characters already searched
+      blank.lastIndex = Math.max(0, text.length - 3)
+      text += Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('latin1')
+      const end = blank.exec(text)
+      if (end) return text.slice(0, end.index)
+      if (text.length >= max) return text
     }
-    return Buffer.concat(chunks).toString('latin1')
+    return text
   } finally {
     await reader.cancel().catch(() => undefined)
   }
