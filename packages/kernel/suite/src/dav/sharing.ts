@@ -77,7 +77,7 @@ export async function aclProperty(r: Resource, req: DavRequest): Promise<XmlElem
   const owner = x(
     D('ace'),
     {},
-    x(D('principal'), {}, x(D('href'), {}, davHref({ type: 'principal', account: r.account as never }))),
+    x(D('principal'), {}, x(D('href'), {}, davHref({ type: 'principal', account: r.account as AccountId }))),
     grant([D('all')]),
     x(D('protected')),
   )
@@ -149,7 +149,7 @@ export function ownerUrl(r: Resource): string | null {
   return davHref({
     type: 'collection',
     kind: p.kind,
-    account: r.account as never,
+    account: r.account as AccountId,
     name: (r.collection as VisibleCollection).name,
   })
 }
@@ -210,7 +210,7 @@ export async function granteeText(req: DavRequest, href: string): Promise<string
   if (!m || /^mailto:/i.test(href)) return href
   const segment = decodeURIComponent(m[1] as string)
   if (segment.startsWith('$')) return segment
-  const p = await req.principalOf(segment as never)
+  const p = await req.principalOf(segment as AccountId)
   return p?.emails[0] ?? href
 }
 
@@ -279,7 +279,7 @@ export async function inviteReply(req: DavRequest, bytes: Uint8Array): Promise<R
   const r = await resolve(req, path)
   if (!r.exists || !isShareable(r)) throw new DavError(404)
   const accepted = child(body, CS('invite-accepted')) !== undefined
-  const view = await req.store(r.account as never)
+  const view = await req.store(r.account as AccountId)
   await view.updateCollection(
     (r.collection as VisibleCollection).id,
     { isSubscribed: accepted },

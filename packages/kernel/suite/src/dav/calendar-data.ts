@@ -140,8 +140,6 @@ export function checkCalendarData(el: XmlElement): void {
 function selectComponent(comp: JCalComponent, sel: XmlElement): JCalComponent {
   // an empty CALDAV:comp asks for the whole component, as RFC 4791 §7.8.3's examples read it
   if (elements(sel).length === 0) return comp
-  // an empty CALDAV:comp asks for the whole component, as RFC 4791 §7.8.3's examples read it
-  if (elements(sel).length === 0) return comp
   const allprop = child(sel, CAL('allprop')) !== undefined
   const wanted = new Map(
     elements(sel, CAL('prop')).map((p) => [(p.attrs.name ?? '').toLowerCase(), p.attrs.novalue === 'yes']),

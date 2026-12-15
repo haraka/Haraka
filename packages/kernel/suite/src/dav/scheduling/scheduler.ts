@@ -80,8 +80,6 @@ export const MAX_SCHEDULE_RECIPIENTS = 100
 
 export const newScheduleTag = (): ScheduleTag => `S${randomBytes(12).toString('base64url')}` as ScheduleTag
 
-const _stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
-
 const SUBJECT: Readonly<Record<string, string>> = {
   REQUEST: 'Invitation',
   CANCEL: 'Cancelled',

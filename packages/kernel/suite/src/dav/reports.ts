@@ -6,10 +6,10 @@ import { CAL, CARD, D, DavError, multistatus, propstatResponse, statusResponse }
 import { type DavPath, parseDavPath } from './paths.ts'
 import { fieldsFor, type PropRequest, propRequestIn, propRequestOf, propstats } from './props.ts'
 import { type DavRequest, memberResource, type Resource, resolve } from './resource.ts'
-
-const READ = '{DAV:}read' as const
 import { checkAddressData } from './vcard.ts'
 import { elements, textOf, type XmlElement } from './xml.ts'
+
+const READ = '{DAV:}read' as const
 
 /** A report's properties, with every address-data and calendar-data checked before any object is read. */
 export function reportProps(body: XmlElement): { request: PropRequest; fields: ObjectFields } {

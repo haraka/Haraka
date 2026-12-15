@@ -15,6 +15,7 @@ import {
   type ParsedObject,
   type RecurrenceExpander,
   type Precondition,
+  type ScheduleTag,
   type StoredObject,
   UidConflictError,
   type VCardCodec,
@@ -942,7 +943,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
           precondition,
           contentType,
           origin: req.origin,
-          ...(ifScheduleTag ? { ifScheduleTagMatch: ifScheduleTag as never } : {}),
+          ...(ifScheduleTag ? { ifScheduleTagMatch: ifScheduleTag as ScheduleTag } : {}),
           // RFC 6638 §3.2.10: the organizer's changes move the Schedule-Tag; an attendee's own changes keep it
           ...(plan?.role === 'organizer' && r.object && { scheduleTag: newScheduleTag() }),
         },

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { CollectionId } from '#groupware'
 import type { ShareEvent } from '#store'
 import { CAL, CS, D, DavError, multistatus, propstatResponse } from './http.ts'
 import { type DavPath, davHref, parseSyncToken, syncTokenUri } from './paths.ts'
@@ -25,7 +26,7 @@ export function notificationPath(req: DavRequest, path: DavPath): { readonly nam
   return null
 }
 
-const CALENDAR_TYPE = 'text/xml; charset=utf-8'
+const NOTIFICATION_TYPE = 'text/xml; charset=utf-8'
 const stamp = (t: number) => new Date(t).toISOString().replace(/[-:]|\.\d{3}/g, '')
 
 interface Notice {
@@ -49,7 +50,7 @@ async function notices(req: DavRequest): Promise<Notice[]> {
     // the calendar as the user sees it now, when it still may: its display name and components
     const shared = await req
       .store(e.account)
-      .then((v) => v.collection(e.object as never, req.signal))
+      .then((v) => v.collection(e.object as CollectionId, req.signal))
       .catch(() => null)
     const body = serializeXml(
       x(
@@ -113,7 +114,7 @@ function properties(
       case D('getetag'):
         return notice ? x(name, {}, `"${notice.etag}"`) : null
       case D('getcontenttype'):
-        return notice ? x(name, {}, CALENDAR_TYPE) : null
+        return notice ? x(name, {}, NOTIFICATION_TYPE) : null
       case CS('getctag'):
       case D('sync-token'):
         return notice ? null : x(name, {}, syncTokenUri(tokenOf(list)))
@@ -174,7 +175,7 @@ export async function notificationRequest(
   if ((method === 'GET' || method === 'HEAD') && notice)
     return new Response(method === 'HEAD' ? null : notice.body, {
       status: 200,
-      headers: { 'content-type': CALENDAR_TYPE, etag: `"${notice.etag}"` },
+      headers: { 'content-type': NOTIFICATION_TYPE, etag: `"${notice.etag}"` },
     })
   if (method === 'DELETE' && notice) {
     await req.sharing.dismissShareEvents(await req.actor(), [notice.event.id], req.signal)
