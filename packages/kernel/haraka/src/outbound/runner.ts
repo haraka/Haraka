@@ -88,7 +88,7 @@ export interface RunnerOptions {
   readonly transports: ReadonlyMap<string, OutboundTransport>
   readonly dns: DnsResolver
   readonly sts: StsResolver | null
-  readonly tlsReports: TlsReportCollector | null
+  readonly tlsReports: Pick<TlsReportCollector, 'record'> | null
   readonly settings: () => RunnerSettings
   /** Scope `worker:<n>`; attempts bind queue_id, trace_id and the original txn_id. */
   readonly log: Logger

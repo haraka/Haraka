@@ -124,6 +124,14 @@ describe('canonicalization', () => {
     assert.equal(canon('relaxed', ['x\r\n\r\ny\r\n']), 'x\r\n\r\ny\r\n')
   })
 
+  it('passes a line on before its end, holding back only trailing white space', () => {
+    const simple = new BodyCanonicalizer('simple')
+    assert.equal(Buffer.from(simple.update(Buffer.from('\r\nabc '))).toString(), '\r\nabc ')
+    const relaxed = new BodyCanonicalizer('relaxed')
+    assert.equal(Buffer.from(relaxed.update(Buffer.from(' a \t b  '))).toString(), ' a b')
+    assert.equal(Buffer.from(relaxed.update(Buffer.from('\tc\r\n'))).toString(), ' c\r\n')
+  })
+
   it('selects repeated headers bottom-up', () => {
     const fields = [
       { name: 'Received', raw: ' 1' },

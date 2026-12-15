@@ -296,7 +296,12 @@ export function outboundService(opts: OutboundServiceOptions = {}): ServiceFacto
       transports,
       dns,
       sts,
-      tlsReports: reports,
+      // read per event: a disabled collector is never reset by sending, so it must not collect
+      tlsReports: {
+        record: (event) => {
+          if (settings.tlsRpt.enabled) reports.record(event)
+        },
+      },
       settings: () => settings,
       log,
       ...(clock && { clock }),
@@ -322,6 +327,8 @@ export function outboundService(opts: OutboundServiceOptions = {}): ServiceFacto
         () => {
           if (settings.tlsRpt.enabled)
             void sendReports().catch((err: Error) => log.error('TLS-RPT sending failed', err))
+          // what was collected before a reload turned reporting off
+          else reports.reset((clock ?? Date).now())
           scheduleReports()
         },
         untilUtcMidnight((clock ?? Date).now()),
