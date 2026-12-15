@@ -49,6 +49,14 @@ test('parameters: quoted, RFC 2231 continuations and charsets', () => {
   assert.equal(parseParams('x; name*1=b').params.get('name'), 'b')
 })
 
+test('parameters: a __proto__ continuation is a parameter, never a write to Object.prototype', () => {
+  const ct = parseParams('application/pkcs7-mime; __proto__*0=a; __proto__*5*=%41; constructor*0=c')
+  assert.equal(ct.params.get('__proto__'), 'aA')
+  assert.equal(ct.params.get('constructor'), 'c')
+  assert.equal(Object.hasOwn(Object.prototype, '0'), false)
+  assert.equal(Object.hasOwn(Object.prototype, '5'), false)
+})
+
 test('multipart parts are the bytes between delimiters; the CRLF before a delimiter is the delimiter’s', () => {
   const body = bytesOf('preamble\r\n--b\r\nA: 1\r\n\r\none\r\n--b\r\n\r\ntwo\r\n--b--\r\nepilogue')
   assert.deepEqual(parts(body, 'b').map(binary), ['A: 1\r\n\r\none', '\r\ntwo'])

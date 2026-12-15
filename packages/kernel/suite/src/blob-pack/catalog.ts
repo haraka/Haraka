@@ -47,12 +47,6 @@ CREATE TABLE IF NOT EXISTS blobs (
 CREATE INDEX IF NOT EXISTS blobs_segment ON blobs (segment, "offset");
 `
 
-/**
- * The blob index: id → (segment, offset, length) and each segment's durable end. Segment files are the truth: a row
- * is written only after its record is fsynced, so a lost commit (synchronous=NORMAL, power loss) is found again by
- * scanning the segment from `end`. Rows are inserted only in a transaction that sees their segment `active` with
- * the expected `end`, so a writer whose segment was sealed under it cannot add rows behind a compaction.
- */
 const buf = (u: unknown) => {
   const a = u as Uint8Array
   return Buffer.from(a.buffer, a.byteOffset, a.byteLength)
@@ -95,6 +89,7 @@ export class Catalog {
   readonly db: DatabaseSync
   readonly #s: ReturnType<typeof prepare>
   #busyTimeout = BUSY_TIMEOUT_MS
+  readonly #synchronous: 'OFF' | 'NORMAL'
   #dataVersion: StatementSync
   #seenVersion: number
 
@@ -103,6 +98,7 @@ export class Catalog {
     this.db = new DatabaseSync(file)
     // busy_timeout first: processes opening a new directory together race for the WAL switch and the schema.
     this.db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`)
+    this.#synchronous = opts.fsync === false ? 'OFF' : 'NORMAL'
     retryBusy(() => {
       this.db.exec(
         opts.fsync === false
@@ -321,7 +317,7 @@ export class Catalog {
         return true
       })
     } finally {
-      this.db.exec('PRAGMA synchronous = NORMAL; PRAGMA fullfsync = OFF')
+      this.db.exec(`PRAGMA synchronous = ${this.#synchronous}; PRAGMA fullfsync = OFF`)
     }
   }
 

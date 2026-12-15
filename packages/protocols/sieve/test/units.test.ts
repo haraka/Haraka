@@ -21,6 +21,7 @@ import {
   fieldValue,
   decodeBytes,
   headerEnd,
+  LargeText,
   splitAddress,
   transferDecode,
 } from '../src/message.ts'
@@ -243,6 +244,22 @@ describe('message', () => {
     assert.equal(qp('end='), 'end')
     assert.equal(new TextDecoder().decode(transferDecode(enc('aGk=\r\n!'), 'base64')), 'hi')
   })
+  it('streams a quoted-printable "=" and a long run of blanks after it in linear time', async () => {
+    const blanks = ' \t'.repeat(1 << 24)
+    const read = async (tail: string) => {
+      const head = 'Content-Transfer-Encoding: quoted-printable\r\n\r\n'
+      const bytes = enc(`${head}a=${blanks}${tail}`)
+      const value = new LargeText(new SieveMessage(bytes), head.length, bytes.length, 'quoted-printable', 'utf-8')
+      let out = ''
+      for await (const piece of value.pieces()) out += piece
+      return out
+    }
+    // quadratic before: each 64 KiB window re-joined and re-scanned every blank held so far (over a minute for each
+    // 32 MiB value, past the test timeout)
+    assert.equal(await read('\r\nb'), 'ab')
+    assert.equal(await read('x'), `a=${blanks}x`)
+    assert.equal(await read(''), 'a')
+  })
   it('parses addresses', () => {
     assert.deepEqual(
       addressesOf('Group: a@b.example, c;, "Q" <d@e.example>, @, broken').map((a) => a.address),
@@ -334,6 +351,25 @@ describe('interpreter details', () => {
     })
     assert.match(r.error?.message ?? '', /instruction limit/)
   })
+  it('charges each comparison by the size of the value: a long body costs more steps under a slower match', async () => {
+    const body = 'Lorem ipsum dolor sit amet. '.repeat(1 << 15)
+    const m = message('Content-Type: text/plain', '', body)
+    const steps = async (test: string) => {
+      const r = await sieve(`require ["body", "regex"]; if body ${test} { keep; }`, m)
+      assert.equal(r.error, null)
+      return r.steps
+    }
+    const contains = await steps(':contains ["x1", "x2"]')
+    const regex = await steps(':regex ["x1", "x2"]')
+    assert.ok(contains > 20 && contains < 100, `contains: ${contains}`)
+    assert.ok(regex > 10_000, `regex: ${regex}`)
+    assert.ok((await steps(':is ["x1", "x2"]')) > 1000)
+    const keys = Array.from({ length: 50 }, (_, i) => `"x${i}"`).join(', ')
+    const r = await sieve(`require ["body", "regex"]; if body :regex [${keys}] { keep; }`, m, {
+      limits: { maxSteps: 30_000 },
+    })
+    assert.match(r.error?.message ?? '', /instruction limit/)
+  })
   it('limits redirects and actions', async () => {
     const r = await sieve('redirect "a@x.example"; redirect "a@X.example"; redirect "b@x.example";', undefined, {
       limits: { maxRedirects: 1 },
@@ -343,6 +379,15 @@ describe('interpreter details', () => {
       limits: { maxActions: 1 },
     })
     assert.match(many.error?.message ?? '', /too many actions/)
+  })
+  it('caps the recipients of one mailto notification, To and Cc together', async () => {
+    const five = 'mailto:a@x.example,b@x.example?to=c@x.example&cc=d@x.example,Dee%20%3Ce@x.example%3E'
+    assert.deepEqual(await actions(`require "enotify"; notify "${five}";`), [`notify:${five}`, 'keep(implicit)'])
+    const six = `${five}&to=f@x.example`
+    const r = await sieve(`require "enotify"; notify "${six}";`)
+    assert.match(r.error?.message ?? '', /too many notification recipients/)
+    const one = await sieve(`require "enotify"; notify "${five}";`, undefined, { limits: { maxNotifyRecipients: 4 } })
+    assert.match(one.error?.message ?? '', /too many notification recipients/)
   })
   it('checks runtime values built from variables', async () => {
     const cases: [string, RegExp][] = [

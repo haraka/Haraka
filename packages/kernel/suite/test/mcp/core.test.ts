@@ -165,6 +165,17 @@ describe('server core', () => {
     assert.ok(logs.some((l) => l.includes('reason=rate')))
   })
 
+  it('keeps a caller limited while many other callers come and go', async () => {
+    const s = make({ callsPerMinute: 1 })
+    const call = (id: string) =>
+      s.handle(req('tools/call', { name: 'echo', arguments: {} }), caller(['mail:read'], undefined, id))
+    await call('busy')
+    for (let i = 0; i <= 10_000; i++) await call(`other-${i}`)
+    await assert.rejects(call('busy'), RateLimitError)
+    now += 60_000
+    await call('busy')
+  })
+
   it('refuses a confirmation while every redeemed slot is live, so no redeemed state can replay', async () => {
     const s = make()
     const ask = async (requestState?: string) =>
@@ -295,6 +306,16 @@ describe('protocol helpers', () => {
     assert.deepEqual(validate(schema, { n: 9 }), ['arguments.n: above 3'])
     assert.deepEqual(validate(schema, {}), ['arguments.n: required'])
     assert.deepEqual(validate(schema, null), ['arguments: expected object, got null'])
+  })
+
+  it('names inherited properties as unknown, and never takes them as present', () => {
+    const closed = { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false } as const
+    assert.deepEqual(validate(closed, JSON.parse('{"a":"x","constructor":{},"toString":5,"__proto__":{}}')), [
+      'arguments.constructor: unknown property',
+      'arguments.toString: unknown property',
+      'arguments.__proto__: unknown property',
+    ])
+    assert.deepEqual(validate({ type: 'object', required: ['toString'] }, {}), ['arguments.toString: required'])
   })
 
   it('expands scopes and decodes header values', () => {

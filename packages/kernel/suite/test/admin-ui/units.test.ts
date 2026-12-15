@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ApiClient, ApiError } from '../../src/admin-ui/api.ts'
+import { DirectoryApi, kindsPage, type Principal, type PrincipalQuery } from '../../src/admin-ui/directory.ts'
 import { describeError, formatTime, relativeTime } from '../../src/admin-ui/format.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import {
@@ -650,6 +651,32 @@ test('retention forms and text', async () => {
     )
   assert.equal(await answer(404).status(), null)
   await assert.rejects(answer(500).status(), (e: ApiError) => e.status === 500)
+  const following = (...answers: unknown[]) => {
+    const asked: string[] = []
+    const api = new RetentionApi(
+      new ApiClient({
+        base: '/api/v1',
+        csrf: () => null,
+        fetch: async (input, init) => {
+          asked.push(`${init?.method} ${String(input)}`)
+          return Response.json(answers.shift())
+        },
+      }),
+    )
+    return { api, asked }
+  }
+  const running = { id: 'r1', status: 'running' }
+  const done = following(running, running, { ...r, id: 'r1', status: 'done' })
+  assert.equal((await done.api.run(false)).messages, 3)
+  assert.deepEqual(done.asked, [
+    'POST /api/v1/retention/runs',
+    'GET /api/v1/retention/runs/r1',
+    'GET /api/v1/retention/runs/r1',
+  ])
+  await assert.rejects(
+    following(running, { id: 'r1', status: 'failed', error: 'archive away' }).api.run(true),
+    /the retention run failed: archive away/,
+  )
 })
 
 test('egress and shaping text', () => {
@@ -756,4 +783,45 @@ test('bulk queue: names, counts, actions and confirmations', () => {
   assert.equal(categoriesText(c.categories), 'rate_limit 7, dns 1')
   assert.equal(categoriesText(undefined), '—')
   assert.ok(CATEGORIES.includes('reputation'))
+})
+
+test('findAddress reads every page of the search for the exact name or address', async () => {
+  const p = (name: string, emails: string[] = []) => ({ id: name, name, emails }) as unknown as Principal
+  const pages: Record<string, { items: Principal[]; next: string | null }> = {
+    '': { items: [p('hal@x.test'), p('sal')], next: 'c1' },
+    c1: { items: [p('al', ['Al@x.test'])], next: null },
+  }
+  const asked: string[] = []
+  const api = new ApiClient({
+    base: 'https://admin.test/api/v1',
+    csrf: () => null,
+    fetch: async (url) => {
+      const q = new URL(url).searchParams
+      asked.push(q.get('after') ?? '')
+      return Response.json(pages[q.get('after') ?? ''])
+    },
+  })
+  const directory = new DirectoryApi(api)
+  assert.equal((await directory.findAddress('al@X.test'))?.id, 'al')
+  assert.deepEqual(asked, ['', 'c1'])
+  assert.equal((await directory.findAddress('hal@x.test'))?.id, 'hal@x.test')
+  assert.equal(await directory.findAddress('nobody@x.test'), undefined)
+})
+
+test('kindsPage: pages of several kinds at once, until each kind is done', async () => {
+  const p = (name: string) => ({ id: name, name, emails: [] }) as unknown as Principal
+  const asked: string[] = []
+  const principals = async (q: PrincipalQuery = {}) => {
+    asked.push(`${q.kind}:${q.after ?? ''}`)
+    if (q.kind === 'group') return q.after ? { items: [p('g2')], next: null } : { items: [p('g1')], next: 'g' }
+    return { items: [p('l1')], next: null }
+  }
+  const first = await kindsPage(principals, ['group', 'list'], 2, undefined)
+  assert.deepEqual(
+    first.items.map((x) => x.id),
+    ['g1', 'l1'],
+  )
+  const second = await kindsPage(principals, ['group', 'list'], 2, first.next ?? undefined)
+  assert.deepEqual([second.items.map((x) => x.id), second.next], [['g2'], null])
+  assert.deepEqual(asked, ['group:', 'list:', 'group:g'])
 })

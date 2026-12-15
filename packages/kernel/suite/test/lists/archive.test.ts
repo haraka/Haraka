@@ -141,6 +141,30 @@ describe('web archive pages', () => {
   })
 })
 
+describe('web archive links', () => {
+  it('escapes the Message-ID in the whole-thread link', async () => {
+    const a = await setup()
+    await a.post(mail({ From: 'eve@example.com', Subject: 'amp', 'Message-ID': '<a&b@example.com>' }, 'x'), DEC)
+    const { text } = await a.get('/lists/team@example.com/archive/msg/a&b@example.com')
+    assert.match(text, /href="\/lists\/team@example\.com\/archive\/thread\/a%26b@example\.com">Whole thread/)
+  })
+})
+
+describe('web archive months', () => {
+  it('counts the posts per month once per mailbox change, not on every request', async () => {
+    const a = await setup()
+    await a.post(OLD, NOV)
+    await a.post(ROOT, DEC)
+    assert.match((await a.get('/lists/team@example.com/archive/')).text, /December 2026<\/a><\/td><td class="n">1</)
+    const read = a.counts.fetchMeta
+    await a.get('/lists/team@example.com/archive/')
+    assert.equal(a.counts.fetchMeta, read)
+    await a.post(REPLY, DEC + 1000)
+    assert.match((await a.get('/lists/team@example.com/archive/')).text, /December 2026<\/a><\/td><td class="n">2</)
+    assert.ok(a.counts.fetchMeta > read)
+  })
+})
+
 describe('web archive access', () => {
   it('is off unless the list keeps an archive and turned the web archive on', async () => {
     // archiveAccess undefined: the default, so a list keeping an archive stays off the web until asked

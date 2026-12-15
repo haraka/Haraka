@@ -2,7 +2,7 @@ import type { Cancellable } from 'haraka/core'
 import type { DnsHost } from '../dns-host.ts'
 import type { DnsRecord } from '../records.ts'
 import { cloudflareProvider } from './cloudflare.ts'
-import { type AppliedPlan, applyPlan, ownedKey, type PlannedChange, planChanges } from './plan.ts'
+import { type AppliedPlan, applyPlan, ownedKey, type PlannedChange, planChanges, spfTermKey } from './plan.ts'
 import {
   type DnsProvider,
   type ProviderFactory,
@@ -79,6 +79,12 @@ export function createPublisher(o: PublisherOptions): Publisher {
     const credentials = await o.store.credentials(t.tenant, t.id)
     if (credentials === null)
       throw new PublishError('credentials-required', `Enter the ${t.host.provider?.name} credentials first`)
+    // the server's own AWS identity may reach zones beyond the tenant's, whoever stored the credentials and when
+    if (t.tenant !== null && credentials.provider === 'route53' && credentials.mode === 'role')
+      throw new PublishError(
+        'credentials-required',
+        `The server's own AWS identity does not publish a tenant's domain: save an access key for ${domain}`,
+      )
     const provider = o.providers(credentials)
     try {
       return await work(provider, t.zone, t.id)
@@ -146,10 +152,13 @@ export function createPublisher(o: PublisherOptions): Publisher {
             for (const s of applied.upserts) {
               await p.upsert(zone, s, signal)
               const keys = new Set(s.values.map((v) => ownedKey(s.type, s.name, v)))
+              // the SPF terms this server added live in the TXT set's ledger too: they are what a later merge drops
+              const terms = s.type === 'TXT' ? spfTermKey(s.name, '') : null
+              const ofTerms = (k: string) => terms !== null && k.startsWith(terms)
               await o.store.recordPublished(
                 domain,
-                applied.written.filter((k) => keys.has(k)),
-                applied.released.filter((k) => k.startsWith(`${s.type} ${s.name.toLowerCase()} `)),
+                applied.written.filter((k) => keys.has(k) || ofTerms(k)),
+                applied.released.filter((k) => k.startsWith(`${s.type} ${s.name.toLowerCase()} `) || ofTerms(k)),
               )
             }
           })

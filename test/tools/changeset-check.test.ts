@@ -67,10 +67,15 @@ describe('unreleasedChanges', () => {
     assert.deepEqual(unreleasedChanges(root, base), ['b'])
   })
 
-  it('an empty changeset states that the change needs no release', () => {
+  it('an empty changeset covers no package, also beside one that names another', () => {
     const { commit, check } = repo()
-    commit({ 'packages/p/a/src/index.ts': 'export const a = 1\n', '.changeset/none.md': '---\n---\n\nrefactor\n' })
-    assert.deepEqual(check(), [])
+    commit({
+      'packages/p/a/src/index.ts': 'export const a = 1\n',
+      'packages/p/b/src/index.ts': 'export const b = 1\n',
+      '.changeset/none.md': '---\n---\n\nrefactor\n',
+      '.changeset/one.md': '---\nb: patch\n---\n\nfix(b): one\n',
+    })
+    assert.deepEqual(check(), ['@x/a'])
   })
 
   it('a release commit covers the packages whose version it changed', () => {

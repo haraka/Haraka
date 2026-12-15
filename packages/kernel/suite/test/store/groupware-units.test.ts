@@ -15,6 +15,8 @@ import {
   groupwareError,
   MemoryGroupwareTables,
   matchObject,
+  MAX_DEAD_PROPERTIES,
+  MAX_DEAD_PROPERTY_BYTES,
   overlaps,
   type ObjectRow,
   runAsync,
@@ -216,6 +218,30 @@ describe('memory groupware driver', () => {
     await svc.close()
   })
 
+  it('a committed write resolves though its beacon fails to publish, and reports the failure', async () => {
+    const failures: [AccountId, string][] = []
+    const svc = createGroupwareService({
+      driver: createMemoryGroupwareDriver(),
+      notifier: {
+        ...createInProcessNotifier(),
+        publish: async () => {
+          throw new Error('bus down')
+        },
+      },
+      onPublishError: (account, err) => failures.push([account, (err as Error).message]),
+    })
+    const store = await svc.open(ALICE)
+    const cal = (await store.collectionByName('calendar', 'default')) as { id: CollectionId }
+    const e = event({ uid: 'x' })
+    const r = await store.put(cal.id, 'x.ics', e.bytes, e.parsed, {
+      ...PUT,
+      origin: { via: 'jmap', session: null, principal: null },
+    })
+    assert.equal(r.created, true)
+    assert.deepEqual(failures, [[ALICE, 'bus down']])
+    await svc.close()
+  })
+
   it('the service ensures the mail account before it opens the groupware one', async () => {
     const ensured: AccountId[] = []
     const svc = createGroupwareService({
@@ -279,6 +305,30 @@ describe('memory groupware tables', () => {
     const e = event({ uid: 'x' })
     const row = { collection: 'c' as CollectionId, uid: 'x', parsed: e.parsed } as ObjectRow
     assert.equal(matchObject({ kind: 'calendar', collections: [] }, row, new Set()), null)
+  })
+
+  it('dead properties past their count or size are GW_LIMIT, on create and on update', () => {
+    const { run, engine, calendar } = local()
+    const limit = (err: unknown) => err instanceof GroupwareError && err.code === 'GW_LIMIT'
+    const props = (n: number, value = '<p xmlns="x:"/>') =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`{x:}p${i}`, value]))
+    run(engine.updateCollection(calendar, { deadProperties: props(MAX_DEAD_PROPERTIES) }))
+    assert.throws(() => run(engine.updateCollection(calendar, { deadProperties: { '{x:}one-more': '<o/>' } })), limit)
+    assert.throws(
+      () =>
+        run(engine.updateCollection(calendar, { deadProperties: { '{x:}p0': 'x'.repeat(MAX_DEAD_PROPERTY_BYTES) } })),
+      limit,
+    )
+    assert.throws(
+      () =>
+        run(
+          engine.createCollection(
+            { kind: 'calendar', name: 'many', deadProperties: props(MAX_DEAD_PROPERTIES + 1) },
+            LIMITS,
+          ),
+        ),
+      limit,
+    )
   })
 
   it('a move into a full collection is GW_LIMIT; an aborted write never runs', async () => {

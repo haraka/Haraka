@@ -8,9 +8,11 @@ import type { AccountId, BlobId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import { type BlobStore, createInProcessNotifier, createStoreService, StoreError } from '#store'
 import { waitFor } from '@haraka/testing'
+import { createPackBlobStore } from '#blob-pack'
 import {
   createSqliteDriver,
   createStoreClient,
+  FrameReader,
   parseStoreProcessArgs,
   serveDriver,
   shardOf,
@@ -336,6 +338,112 @@ describe('per-store-process blob-pack shards', () => {
     } finally {
       diagnostics_channel.unsubscribe('haraka:store:rpc', note)
       await procs.close()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('sends sweep victims a page at a time, so no frame grows with the shard', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'h4-pack-sweep-'))
+    const driver = createSqliteDriver({ dir: path.join(root, 'accounts') })
+    const pack = await createPackBlobStore({ dir: path.join(root, 'pack'), pageSize: 50, fsync: false })
+    const sock = path.join(root, 'store.sock')
+    const relaySock = path.join(root, 'relay.sock')
+    const server = await serveDriver(driver, sock, { blobs: pack })
+    let largest = 0
+    const net = await import('node:net')
+    const relay = net.createServer((inbound) => {
+      const outbound = net.connect(sock)
+      const frames = new FrameReader()
+      inbound.on('data', (chunk: Buffer) => {
+        frames.push(chunk, (header) => {
+          largest = Math.max(largest, Buffer.byteLength(header))
+        })
+        outbound.write(chunk)
+      })
+      outbound.pipe(inbound)
+      inbound.on('close', () => outbound.destroy())
+    })
+    await new Promise<void>((r) => relay.listen(relaySock, r))
+    const client = createStoreClient({ sockets: [relaySock], capabilities: SQLITE_CAPABILITIES, blobs: true })
+    try {
+      const blobs = client.blobs as BlobStore
+      const ids: BlobId[] = []
+      for (let i = 0; i < 600; i++) {
+        const w = blobs.writer()
+        await w.write(Buffer.from(`blob ${i}`))
+        ids.push((await w.commit()).id)
+      }
+      const kept = new Set(ids.slice(0, 10))
+      assert.deepEqual(await blobs.sweep((id) => kept.has(id), { graceMs: -1000 }), {
+        removed: 590,
+        bytes: ids.slice(10).reduce((n, _, i) => n + `blob ${i + 10}`.length, 0),
+      })
+      assert.equal(await pack.has(ids[0] as BlobId), true)
+      assert.equal(await pack.has(ids[599] as BlobId), false)
+      // 590 ids of 64 hex digits in one frame would be about 40 KB
+      assert.ok(largest < 8 * 1024, `largest request frame ${largest} bytes`)
+      assert.deepEqual(await blobs.sweep(() => true, { graceMs: -1000 }), { removed: 0, bytes: 0 })
+      const stop = new AbortController()
+      stop.abort(new Error('stopped'))
+      await assert.rejects(
+        blobs.sweep(() => false, { graceMs: -1000 }, stop.signal),
+        /stopped/,
+      )
+      assert.equal(await pack.has(ids[9] as BlobId), true)
+    } finally {
+      await client.close()
+      await new Promise((r) => relay.close(r))
+      await new Promise((r) => server.close(r))
+      await pack.close()
+      await driver.close()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('lists the ids of every shard once each, in id order, without collecting them', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'h4-pack-list-'))
+    const sockets: string[] = []
+    const shards: Awaited<ReturnType<typeof createPackBlobStore>>[] = []
+    const servers: import('node:net').Server[] = []
+    const driver = createSqliteDriver({ dir: path.join(root, 'accounts') })
+    try {
+      for (const i of [0, 1]) {
+        const pack = await createPackBlobStore({ dir: path.join(root, `pack-${i}`), pageSize: 3, fsync: false })
+        shards.push(pack)
+        sockets.push(path.join(root, `s${i}.sock`))
+        servers.push(await serveDriver(driver, sockets[i] as string, { blobs: pack }))
+      }
+      const put = async (shard: number, text: string) => {
+        const w = (shards[shard] as BlobStore).writer()
+        await w.write(Buffer.from(text))
+        return (await w.commit()).id
+      }
+      const ids = new Set<BlobId>()
+      for (let i = 0; i < 8; i++) ids.add(await put(i % 2, `blob ${i}`))
+      await put(0, 'blob 1')
+      await put(1, 'blob 0')
+      const client = createStoreClient({ sockets, capabilities: SQLITE_CAPABILITIES, blobs: true })
+      try {
+        const blobs = client.blobs as BlobStore
+        const listed: BlobId[] = []
+        for await (const page of blobs.list()) listed.push(...page)
+        assert.deepEqual(listed, [...ids].sort())
+        for await (const page of blobs.list()) {
+          assert.equal(page.length > 0, true)
+          break
+        }
+        const id = [...ids][1] as BlobId
+        assert.equal(await blobs.size(id), 'blob 1'.length)
+        assert.equal(await blobs.size('f'.repeat(64) as BlobId), null)
+        assert.equal((await readAll(await blobs.get(id))).toString(), 'blob 1')
+        await assert.rejects(blobs.get('f'.repeat(64) as BlobId), (e: unknown) => e instanceof StoreError)
+      } finally {
+        await client.close()
+      }
+    } finally {
+      for (const s of servers) await new Promise((r) => s.close(r))
+      for (const p of shards) await p.close()
+      await driver.close()
       fs.rmSync(root, { recursive: true, force: true })
     }
   })

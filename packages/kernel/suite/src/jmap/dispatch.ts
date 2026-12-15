@@ -18,6 +18,8 @@ export interface MethodContext {
    * call id. Null when it failed.
    */
   invoke(name: string, args: Args): Promise<Record<string, unknown> | null>
+  /** Counts blob and body octets toward the response; `requestTooLarge` once the request's total passes `maxSizeRequest`. */
+  spend(octets: number): void
 }
 
 export type MethodHandler = (args: Args, ctx: MethodContext) => Promise<Record<string, unknown>>
@@ -152,7 +154,7 @@ function checkObjectLimits(name: string, args: Args, limits: CoreLimits): void {
   const verb = name.slice(name.indexOf('/') + 1)
   const keys = (v: unknown) => (isObject(v) ? Object.keys(v).length : 0)
   const list = (v: unknown) => (Array.isArray(v) ? v.length : 0)
-  const get = verb === 'get' ? list(args.ids) : verb === 'parse' ? list(args.blobIds) : 0
+  const get = verb === 'get' || verb === 'lookup' ? list(args.ids) : verb === 'parse' ? list(args.blobIds) : 0
   const set =
     verb === 'set'
       ? keys(args.create) + keys(args.update) + list(args.destroy)
@@ -181,6 +183,15 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
   const createdIds = new Map(Object.entries(request.createdIds ?? {}))
   const using = new Set(request.using)
   const session = (opts.log.context.conn_id as SessionId | undefined) ?? null
+  let spent = 0
+  const spend = (octets: number) => {
+    spent += octets
+    if (spent > opts.limits.maxSizeRequest)
+      throw new MethodError(
+        'requestTooLarge',
+        `the response is over ${opts.limits.maxSizeRequest} octets (maxSizeRequest)`,
+      )
+  }
 
   const run = async (name: string, args: Args, callId: string): Promise<Record<string, unknown>> => {
     const spec = opts.methods.get(name)
@@ -195,6 +206,7 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
       signal: opts.signal,
       createdIds,
       resolveId: (id) => (id.startsWith('#') ? (createdIds.get(id.slice(1)) ?? id) : id),
+      spend,
       async invoke(next, nextArgs) {
         try {
           const result = await run(next, nextArgs, callId)
@@ -217,12 +229,14 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
     opts.signal?.throwIfAborted()
     pendingExtra = []
     const started = performance.now()
+    // an unknown method name is the client's own text, which the command metric must not take as a label
+    const command = opts.methods.has(name) ? name : 'other'
     try {
       const result = await run(name, resolveReferences(rawArgs, responses), callId)
       responses.push([name, result, callId], ...pendingExtra)
       publishDiagnostic('haraka:command', {
         protocol: 'jmap',
-        command: name,
+        command,
         status: 'ok',
         durationMs: performance.now() - started,
         session,
@@ -231,7 +245,7 @@ export async function dispatch(request: JmapRequest, opts: DispatchOptions): Pro
     } catch (err) {
       publishDiagnostic('haraka:command', {
         protocol: 'jmap',
-        command: name,
+        command,
         status: 'error',
         durationMs: performance.now() - started,
         session,

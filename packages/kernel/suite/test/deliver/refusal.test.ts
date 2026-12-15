@@ -73,6 +73,34 @@ describe('refusal before acceptance (RCPT)', () => {
     assert.equal(await refusal('fullcount@example.com'), '552 5.2.2 Mailbox full')
   })
 
+  it('gives up early on a wide expansion: the check accepts, delivery decides', async () => {
+    const members = Array.from({ length: 500 }, (_, i) => ({
+      name: `m${i}`,
+      emails: [`m${i}@example.com`],
+      disabled: true,
+    }))
+    const wide = (maxExpansion?: number) => {
+      const dir = memoryDirectory({
+        principals: members,
+        aliases: { 'wide@example.com': members.map((m) => m.emails[0] as string) },
+        domains: [{ name: 'example.com' }],
+      })
+      let lookups = 0
+      const resolve = dir.resolveAddress.bind(dir)
+      dir.resolveAddress = async (a, sig) => {
+        lookups++
+        return resolve(a, sig)
+      }
+      return { ...setup({ directory: dir, ...(maxExpansion && { maxExpansion }) }), lookups: () => lookups }
+    }
+    const s = wide()
+    assert.equal(await s.refusal('wide@example.com'), null)
+    assert.ok(s.lookups() <= 110, `${s.lookups()} directory lookups for one RCPT`)
+    // past the limit delivery enforces anyway, the refusal is certain
+    const capped = wide(50)
+    assert.match((await capped.refusal('wide@example.com')) ?? '', /^550 5\.4\.6 .*expansion limit/)
+  })
+
   it('accepts what may still be delivered', async () => {
     const { refusal } = setup()
     for (const rcpt of [

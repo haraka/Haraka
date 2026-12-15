@@ -112,6 +112,23 @@ describe('MDN (RFC 9007)', () => {
     for (const line of head.split('\r\n')) assert.match(line, /^([!-9;-~]+:|[ \t])/, line)
   })
 
+  it('sends no report to a Disposition-Notification-To that is not one RFC 5321 mailbox', async () => {
+    for (const [i, dnt] of ['"x> NOTIFY=SUCCESS"@evil.example', 'postmaster'].entries()) {
+      const id = `dnt${i}@example.org`
+      await h.deliver(
+        message({ subject: 'bad dnt', id }).replace(
+          'MIME-Version: 1.0',
+          `Disposition-Notification-To: ${dnt}\nMIME-Version: 1.0`,
+        ),
+      )
+      const q = only(await call([['Email/query', { accountId: A, filter: { header: ['Message-ID', id] } }, 'q']]))
+      const queued = h.queue.items.length
+      const res = await sendFor(q.ids[0])
+      assert.equal(res[0][1].notSent?.k?.type, 'invalidRecipients', dnt)
+      assert.equal(h.queue.items.length, queued)
+    }
+  })
+
   it('refuses bad requests', async () => {
     const errs = await call([
       ['MDN/send', { accountId: A, identityId: 'nope', send: {} }, 'a'],

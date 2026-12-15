@@ -197,9 +197,11 @@ function RawEditor({
         </button>
         <button
           type="button"
-          onClick={async () => {
-            const err = await validateScript(model.client, source)
-            setCheck(err ?? 'The script is valid')
+          onClick={() => {
+            validateScript(model.client, source).then(
+              (err) => setCheck(err ?? 'The script is valid'),
+              (err) => setCheck(errorText(err)),
+            )
           }}
         >
           Check

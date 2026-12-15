@@ -457,6 +457,26 @@ describe('legacy header and message_stream views', () => {
     }
   })
 
+  it('reads one field without converting or decoding the others', () => {
+    let reads = 0
+    const field = (name: string, raw: string) => ({
+      name,
+      get raw() {
+        reads++
+        return raw
+      },
+    })
+    const fields = [field('Subject', ' hi')]
+    for (let i = 0; i < 1000; i++) fields.push(field('X-Word', ' =?UTF-8?B?aMOp?='))
+    const v3 = new LegacyHeader(() => new Headers(fields))
+    assert.equal(v3.get('subject'), 'hi\n')
+    assert.deepEqual(v3.get_all('subject'), ['hi\n'])
+    assert.equal(v3.get_decoded('subject'), 'hi')
+    // one value read per lookup: the other fields are matched by name only
+    assert.equal(reads, 3)
+    assert.equal(v3.get_decoded('x-word').split('\n').length, 1000)
+  })
+
   // v3 Header.add (trimNewlines, foldContinuations): the folds a plugin gives stay folds in the message as written,
   // trailing line breaks go, a line break that is not a fold becomes one, so the value stays one field
   it('keeps the folds of a header a v3 plugin adds, as v3 Header.add did', () => {
@@ -663,6 +683,24 @@ describe('legacy header and message_stream views', () => {
     const closed = new PassThrough()
     none.pipe(closed)
     assert.equal(closed.writableEnded, true)
+  })
+
+  it('stops reading the body when a full destination is destroyed', async () => {
+    let cancelled = false
+    const endless = {
+      stream: () =>
+        new ReadableStream<Uint8Array>({
+          pull: (c) => c.enqueue(new Uint8Array(1024)),
+          cancel: () => {
+            cancelled = true
+          },
+        }),
+    } as unknown as MessageBody
+    const stuck = new Writable({ highWaterMark: 16, write: () => undefined })
+    new LegacyMessageStream(() => endless).pipe(stuck)
+    await new Promise((resolve) => setImmediate(resolve))
+    stuck.destroy()
+    await waitFor(() => cancelled, 'the body reader to be cancelled')
   })
 
   // Haraka 3.5 (haraka/Haraka#3738): a plugin awaits get_data() or reads the stream with for await
@@ -909,6 +947,7 @@ describe('metrics, dns, notes, routes, config helpers', () => {
       queue: () => undefined,
       egress: () => undefined,
       audit: () => {},
+      operator: () => false,
     })
     const mount = adminMount(() => routes)
     const call = (path: string, method = 'GET') =>
@@ -940,6 +979,7 @@ describe('metrics, dns, notes, routes, config helpers', () => {
         }) as never,
       egress: () => undefined,
       audit: () => {},
+      operator: () => false,
     })
     const m2 = adminMount(() => withQueue)
     await m2.handle(
@@ -956,5 +996,25 @@ describe('metrics, dns, notes, routes, config helpers', () => {
       { limit: 100 },
     ])
     assert.equal((await mount.handle(new Request('http://x/api/v1'), new AbortController().signal)).status, 404)
+    const badCursor = adminCoreRoutes({
+      health: () => ({ live: true, ready: true, checks: [] }),
+      metrics: () => '',
+      explain: async () => null,
+      queue: () =>
+        ({
+          list: async () => {
+            throw new RangeError('bad list cursor')
+          },
+        }) as never,
+      egress: () => undefined,
+      audit: () => {},
+      operator: () => true,
+    })
+    const res = await adminMount(() => badCursor).handle(
+      new Request('http://x/api/v1/queue?cursor=x'),
+      new AbortController().signal,
+    )
+    assert.equal(res.status, 400)
+    assert.deepEqual(await res.json(), { error: 'bad list cursor' })
   })
 })

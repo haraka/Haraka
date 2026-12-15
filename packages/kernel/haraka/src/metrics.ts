@@ -25,6 +25,22 @@ const DEFAULT_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10
 const key = (labels: MetricLabels | undefined, names: readonly string[]) =>
   names.map((n) => labels?.[n] ?? '').join('\u0000')
 
+/**
+ * Series one family keeps. A label value a client chooses (a command verb, a method name) would otherwise add a
+ * series per value, held for the life of the process and rendered at every scrape; past the cap new label sets fold
+ * into one series whose every label is `other`.
+ */
+export const MAX_SERIES = 10_000
+
+const seriesKey = (
+  series: ReadonlyMap<string, unknown>,
+  labels: MetricLabels | undefined,
+  names: readonly string[],
+) => {
+  const k = key(labels, names)
+  return series.size < MAX_SERIES || series.has(k) ? k : names.map(() => 'other').join('\u0000')
+}
+
 const escapeLabel = (v: string) => v.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/"/g, '\\"')
 
 const labelText = (names: readonly string[], values: readonly string[], extra = '') => {
@@ -93,14 +109,14 @@ class CounterFamily implements Family, Counter, Gauge {
     this.#merge = merge
   }
   inc(labels?: MetricLabels, by = 1): void {
-    const k = key(labels, this.labels)
+    const k = seriesKey(this.values, labels, this.labels)
     this.values.set(k, (this.values.get(k) ?? 0) + by)
   }
   dec(labels?: MetricLabels, by = 1): void {
     this.inc(labels, -by)
   }
   set(value: number, labels?: MetricLabels): void {
-    this.values.set(key(labels, this.labels), value)
+    this.values.set(seriesKey(this.values, labels, this.labels), value)
   }
   reset(): void {
     this.values.clear()
@@ -131,7 +147,7 @@ class HistogramFamily implements Family, Histogram {
     this.labels = labels
   }
   observe(value: number, labels?: MetricLabels): void {
-    const k = key(labels, this.labels)
+    const k = seriesKey(this.series, labels, this.labels)
     let s = this.series.get(k)
     if (s === undefined) {
       s = { counts: this.buckets.map(() => 0), sum: 0, count: 0 }

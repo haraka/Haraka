@@ -1,41 +1,44 @@
 import type { TimeZoneSource } from '../codec.ts'
 import type { LocalDateTime, TimeZoneId } from '../jscalendar.ts'
+import { DAY_MS, dayNumber, parseLocal } from '../expand/calendar.ts'
+import { ownValue } from './patch.ts'
 
-const formats = new Map<string, Intl.DateTimeFormat | null>()
+/** Only zones Intl knows: TZIDs come from mail and clients, so caching misses would keep any string forever. */
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** IANA names and aliases are at most three segments of about 30 characters. */
+const MAX_ZONE_LENGTH = 64
 
 function format(zone: string): Intl.DateTimeFormat | null {
-  let f = formats.get(zone)
-  if (f !== undefined) return f
+  const cached = formats.get(zone)
+  if (cached !== undefined) return cached
+  // V8 also accepts offset strings such as "+01:00"; those are not zone names.
+  if (zone.length > MAX_ZONE_LENGTH || !/^[A-Za-z]/.test(zone)) return null
   try {
-    // V8 also accepts offset strings such as "+01:00"; those are not zone names.
-    f = /^[A-Za-z]/.test(zone)
-      ? new Intl.DateTimeFormat('en-US', {
-          timeZone: zone,
-          hourCycle: 'h23',
-          year: 'numeric',
-          month: 'numeric',
-          day: 'numeric',
-          hour: 'numeric',
-          minute: 'numeric',
-          second: 'numeric',
-        })
-      : null
+    const f = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    })
+    formats.set(zone, f)
+    return f
   } catch {
-    f = null
+    return null
   }
-  formats.set(zone, f)
-  return f
 }
 
 /** An IANA name (or alias) Node's ICU knows. */
 export const isIanaZone = (zone: string): boolean => format(zone) !== null
 
-/** `YYYY-MM-DDThh:mm:ss` read as if UTC, in ms. */
-export function localMs(local: LocalDateTime): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/.exec(local)
-  if (!m) return Number.NaN
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6]))
-}
+const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/
+
+/** `YYYY-MM-DDThh:mm:ss` read as if UTC, in ms; the arithmetic of `parseLocal`, as `Date.UTC` maps years 0–99 to 1900–1999. */
+export const localMs = (local: LocalDateTime): number => (LOCAL.test(local) ? parseLocal(local) : Number.NaN)
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
 
@@ -51,32 +54,34 @@ function offset(zone: TimeZoneId, utc: number): number | null {
   const t = Math.floor(utc / 1000) * 1000
   const parts: Record<string, number> = {}
   for (const p of f.formatToParts(t)) if (p.type !== 'literal') parts[p.type] = Number(p.value)
-  const local = Date.UTC(
-    parts.year as number,
-    (parts.month as number) - 1,
-    parts.day as number,
-    parts.hour as number,
-    parts.minute as number,
-    parts.second as number,
-  )
+  const day = dayNumber(parts.year as number, parts.month as number, parts.day as number)
+  const local =
+    day * DAY_MS + ((parts.hour as number) * 3600 + (parts.minute as number) * 60 + (parts.second as number)) * 1000
   return local - t
 }
 
-const HOURS_14 = 14 * 3600_000
+/**
+ * The UTC instant of a wall time from an offset function (RFC 5545 §3.3.5): the offsets `reach` either side of the wall
+ * time are the only candidates. An overlap fits both and takes the earlier instant; a gap fits neither and uses the
+ * offset before it, which moves the time past the gap. `reach` must exceed the zone's largest offset.
+ */
+export function wallToUtc(offset: (utc: number) => number, wall: number, reach: number): number {
+  const before = offset(wall - reach)
+  const after = offset(wall + reach)
+  const fits = [before, after].map((o) => wall - o).filter((t) => offset(t) === wall - t)
+  return fits.length > 0 ? Math.min(...fits) : wall - before
+}
+
+/** IANA offsets lie within ±14 hours (Pacific/Kiritimati, Etc/GMT+12). */
+const IANA_REACH = 14 * 3600_000
 
 /** IANA zones from Node's ICU data (`Intl`); RFC 5545 §3.3.5 gap and overlap rules. */
 export const intlTimeZones: TimeZoneSource = {
   offset,
   toUtc(zone, local) {
     const wall = localMs(local)
-    if (Number.isNaN(wall)) return null
-    const before = offset(zone, wall - HOURS_14)
-    const after = offset(zone, wall + HOURS_14)
-    if (before === null || after === null) return null
-    const fits = [before, after].map((o) => wall - o).filter((t) => offset(zone, t) === wall - t)
-    // An overlap matches both offsets: the first occurrence is the earlier instant. A gap matches neither: the
-    // offset from before the gap moves the time past it.
-    return fits.length > 0 ? Math.min(...fits) : wall - before
+    if (Number.isNaN(wall) || format(zone) === null) return null
+    return wallToUtc((t) => offset(zone, t) as number, wall, IANA_REACH)
   },
 }
 
@@ -122,9 +127,10 @@ const WINDOWS_ZONES: Readonly<Record<string, string>> = {
 export function ianaZoneFor(tzid: string): string | null {
   if (isIanaZone(tzid)) return tzid
   const parts = tzid.split('/').filter((p) => p !== '')
-  for (let i = 1; i < parts.length - 1; i++) {
+  // IANA names have at most three segments: only the last two or three can be one.
+  for (let i = Math.max(1, parts.length - 3); i < parts.length - 1; i++) {
     const tail = parts.slice(i).join('/')
     if (isIanaZone(tail)) return tail
   }
-  return WINDOWS_ZONES[tzid] ?? null
+  return ownValue(WINDOWS_ZONES, tzid) ?? null
 }

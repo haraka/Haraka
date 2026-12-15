@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { memoryQueue } from '../../../../../conformance/outbound/memory-queue.ts'
-import { holdUntilOf } from '../../src/jmap/mail/submission.ts'
+import { holdUntilOf, SUBMISSION_RETENTION_MS } from '../../src/jmap/mail/submission.ts'
 import { ALICE, type Harness, harness, type Json, only } from './support.ts'
 
 const A = ALICE.accountId
@@ -128,5 +128,13 @@ describe('delayed send', () => {
     }
     assert.equal(holdUntilOf({ holdfor: '0' }, 1000), undefined)
     assert.equal(holdUntilOf(null, 1000), undefined)
+  })
+
+  it('forgets final submissions after their retention, so the type does not grow without bound', async () => {
+    const old = (await submit(null)).created.s.id
+    clock += SUBMISSION_RETENTION_MS + 1000
+    const fresh = (await submit(null)).created.s.id
+    const got = only(await h.call([['EmailSubmission/get', { accountId: A, ids: [old, fresh] }, 'g']]))
+    assert.deepEqual([got.list.map((x: Json) => x.id), got.notFound], [[fresh], [old]])
   })
 })

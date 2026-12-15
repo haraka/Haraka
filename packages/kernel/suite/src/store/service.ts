@@ -19,7 +19,7 @@ import { hasFlag } from './flags.ts'
 import type { HeldMessage, LegalHold } from './hold.ts'
 import type { Flag, MailboxInfo, MessageMeta, QuotaRoot, SearchQuery, SpecialUse, UidSet } from './model.ts'
 import type { Notifier } from './notifier.ts'
-import { matchesQuery, queryKeys, sortRows } from './query.ts'
+import { matchesQuery, queryKeys, rowFields, sortRows, toRow } from './query.ts'
 import type { SearchIndex } from './search.ts'
 import { createSearchIndexer } from './search-indexer.ts'
 import { searchWithIndex } from './search-planner.ts'
@@ -50,6 +50,8 @@ export interface StoreServiceOptions {
   readonly indexInBackground?: boolean
   /** A background indexing failure; the next commit retries from the watermark. */
   readonly onSearchError?: (account: AccountId, err: unknown) => void
+  /** A beacon that failed to publish after its commit; the call that made the change still resolves. */
+  readonly onPublishError?: (account: AccountId, err: unknown) => void
   readonly pageSize?: number
   readonly maxMessageSize?: number
   /**
@@ -82,12 +84,10 @@ export const DEFAULT_MAILBOXES: readonly { readonly name: string; readonly speci
 /** RFC 4314 rights of the account owner. */
 export const OWNER_RIGHTS = 'acdeiklprstwx'
 
-const ROW_FIELDS = ['flags', 'modseq', 'internalDate', 'saveDate', 'size', 'blob', 'ids', 'index'] as const
+/** What `resolvePart` and `sortRows` read of a row. */
+const INDEXED = ['blob', 'index'] as const
 const HELD_FIELDS = ['flags', 'internalDate', 'size', 'blob', 'ids'] as const
 const ALL_UIDS: UidSet = { ranges: [[1, 0xffff_ffff]] }
-
-/** Meta with every ROW_FIELDS field is a row for the query evaluator. */
-const toRow = (m: MessageMeta): MessageRow => m as unknown as MessageRow
 
 /** Reads a whole stream; for rebuilding an index from a stored blob. */
 async function* chunks(stream: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
@@ -176,8 +176,10 @@ interface Pending {
   readonly at: number
 }
 
-/** Index builders of committed blobs waiting for their append; bounded, oldest out. */
+/** Index builders of committed blobs waiting for their append: at most this many, oldest out, */
 const PENDING_LIMIT = 1024
+/** and none older than this; a later append rebuilds the index from the stored bytes. */
+const PENDING_TTL_MS = 60_000
 
 export function createStoreService(opts: StoreServiceOptions): StoreService {
   const { driver, blobs, notifier, indexer } = opts
@@ -239,7 +241,13 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
 
   function accountStore(account: AccountId, d: AccountDriver): AccountStore {
     const publish = async (mailbox: MailboxId | null, modseq: Modseq, types: readonly ChangeType[]) => {
-      await notifier.publish({ account, mailbox, modseq, types })
+      try {
+        await notifier.publish({ account, mailbox, modseq, types })
+      } catch (err) {
+        // the change is committed: telling the caller it failed would invite a retry, and subscribers catch up from
+        // the change log at their next beacon or resync
+        opts.onPublishError?.(account, err)
+      }
       searchIndexer?.kick(account)
     }
     const emit = (e: StoreEvent) => opts.onEvent?.(e)
@@ -249,9 +257,14 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
       if (!found) throw new StoreError('STORE_NO_MAILBOX', `mailbox ${id} does not exist`)
       return found
     }
+    /**
+     * The mailbox an observe hook names, read before the commit: a read after it could fail (an aborted signal, the
+     * mailbox deleted meanwhile) and report a committed change as failed.
+     */
+    const eventInfo = async (mailbox: MailboxId, signal?: Cancellable) => (opts.onEvent ? info(mailbox, signal) : null)
     const rows = async (mailbox: MailboxId, uids: UidSet, signal?: Cancellable) => {
       const out: MessageRow[] = []
-      for await (const page of d.meta(mailbox, uids, ROW_FIELDS, signal)) out.push(...page.map(toRow))
+      for await (const page of d.meta(mailbox, uids, INDEXED, signal)) out.push(...page.map(toRow))
       return out
     }
     const all = async (mailbox: MailboxId, signal?: Cancellable) => uidSet(await d.uids(mailbox, signal))
@@ -305,11 +318,10 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
       if ([...keys].every((k) => driver.capabilities.queryKeys.includes(k)))
         return (await d.query(mailbox, query, signal)) as UidSet
       const t = now()
-      return uidSet(
-        (await rows(mailbox, await all(mailbox, signal), signal))
-          .filter((r) => matchesQuery(query, r, t))
-          .map((r) => r.uid),
-      )
+      const found: Uid[] = []
+      for await (const page of d.meta(mailbox, await all(mailbox, signal), rowFields(query), signal))
+        for (const m of page) if (matchesQuery(query, toRow(m), t)) found.push(m.uid)
+      return uidSet(found)
     }
 
     const search = async (mailbox: MailboxId, query: SearchQuery, signal?: Cancellable): Promise<UidSet> => {
@@ -392,9 +404,13 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
           },
           async commit(s) {
             const result = await writer.commit(s)
+            const at = now()
             pending.delete(result.id)
-            pending.set(result.id, { builder, at: now() })
-            if (pending.size > PENDING_LIMIT) pending.delete(pending.keys().next().value as BlobId)
+            pending.set(result.id, { builder, at })
+            for (const [id, p] of pending) {
+              if (pending.size <= PENDING_LIMIT && at - p.at <= PENDING_TTL_MS) break
+              pending.delete(id)
+            }
             return result
           },
           abort: () => writer.abort(),
@@ -409,14 +425,10 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
         const delivered = origin.protocol === 'deliver'
         const prepared: NewMessage[] = []
         for (const m of messages) prepared.push({ ...(await newMessage(account, m, signal)), delivered })
+        const mb = await eventInfo(mailbox, signal)
         const result = await d.append(mailbox, prepared, signal)
         await publish(mailbox, result.modseq, ['append'])
-        if (opts.onEvent)
-          emit({
-            hook: 'message_appended',
-            event: event(origin, result.modseq),
-            args: [await info(mailbox, signal), result.uids],
-          })
+        if (mb) emit({ hook: 'message_appended', event: event(origin, result.modseq), args: [mb, result.uids] })
         return result
       },
       ...(d.appendRaw
@@ -439,18 +451,14 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
               }
               await checkQuota(messages.length, totalBytes, signal)
               const delivered = origin.protocol === 'deliver'
+              const mb = await eventInfo(mailbox, signal)
               const result = await (d.appendRaw as NonNullable<AccountDriver['appendRaw']>)(
                 mailbox,
                 messages.map((m) => ({ ...m, delivered })),
                 signal,
               )
               await publish(mailbox, result.modseq, ['append'])
-              if (opts.onEvent)
-                emit({
-                  hook: 'message_appended',
-                  event: event(origin, result.modseq),
-                  args: [await info(mailbox, signal), result.uids],
-                })
+              if (mb) emit({ hook: 'message_appended', event: event(origin, result.modseq), args: [mb, result.uids] })
               return result
             },
           }
@@ -459,10 +467,11 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
         const [was] = await sizes(mailbox, uidSet([old]), signal)
         await checkQuota(was === undefined ? 1 : 0, message.blob.size - (was ?? 0), signal)
         if (await held(signal)) await keep(mailbox, uidSet([old]), false, signal)
-        const result = await d.replace(mailbox, old, await newMessage(account, message, signal), signal)
+        const prepared = await newMessage(account, message, signal)
+        const mb = await eventInfo(mailbox, signal)
+        const result = await d.replace(mailbox, old, prepared, signal)
         await publish(mailbox, result.modseq, ['append', 'expunge'])
-        if (opts.onEvent) {
-          const mb = await info(mailbox, signal)
+        if (mb) {
           emit({ hook: 'message_expunged', event: event(origin, result.modseq), args: [mb, uidSet([old])] })
           emit({ hook: 'message_appended', event: event(origin, result.modseq), args: [mb, [result.uid]] })
         }
@@ -472,18 +481,14 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
         const members = intersectSorted(uids, await d.uids(mailbox, signal))
         const modified: Uid[] = []
         const failed: Uid[] = []
+        const mb = await eventInfo(mailbox, signal)
         for (const page of pages(members, pageSize)) {
           const r = await d.setFlags(mailbox, uidSet(page), change, unchangedSince, signal)
           failed.push(...uidsOf(r.failed))
           if (r.modseq === null) continue
           modified.push(...uidsOf(r.modified))
           await publish(mailbox, r.modseq, ['flags'])
-          if (opts.onEvent)
-            emit({
-              hook: 'flags_changed',
-              event: event(origin, r.modseq),
-              args: [await info(mailbox, signal), r.modified, change],
-            })
+          if (mb) emit({ hook: 'flags_changed', event: event(origin, r.modseq), args: [mb, r.modified, change] })
         }
         return { modified: uidSet(modified), failed: uidSet(failed) }
       },
@@ -496,12 +501,13 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
             signal,
           )
         }
+        const src = await eventInfo(from, signal)
+        const dst = await eventInfo(to, signal)
         const result = await d.copy(from, uids, to, move, signal)
         if (!result.mapping.length) return result
         if (move) await publish(from, result.modseq, ['expunge'])
         await publish(to, result.modseq, ['append'])
-        if (opts.onEvent) {
-          const [src, dst] = [await info(from, signal), await info(to, signal)]
+        if (src && dst) {
           const ev = event(origin, result.modseq)
           if (move) emit({ hook: 'message_moved', event: ev, args: [src, dst, result.mapping] })
           else emit({ hook: 'message_appended', event: ev, args: [dst, result.mapping.map(([, u]) => u)] })
@@ -515,15 +521,11 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
           target = uidSet(await keep(mailbox, uids ?? ALL_UIDS, true, signal))
           if (!target.ranges.length) return { expunged: EMPTY_UID_SET, modseq: null }
         }
+        const mb = await eventInfo(mailbox, signal)
         const result = await d.expunge(mailbox, target, signal)
         if (result.modseq === null) return result
         await publish(mailbox, result.modseq, ['expunge'])
-        if (opts.onEvent)
-          emit({
-            hook: 'message_expunged',
-            event: event(origin, result.modseq),
-            args: [await info(mailbox, signal), result.expunged],
-          })
+        if (mb) emit({ hook: 'message_expunged', event: event(origin, result.modseq), args: [mb, result.expunged] })
         return result
       },
       async createMailbox(name, o, origin, signal) {

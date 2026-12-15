@@ -10,10 +10,10 @@ import { ALICE, BOB, type Harness, harness, type Json, message, only, track, USI
 const A = ALICE.accountId
 
 /** A JMAP server for alice with its own core limits. */
-async function limited(limits: Partial<CoreLimits>) {
+async function limited(limits: Partial<CoreLimits>, blobs = createMemoryBlobStore()) {
   const store = createStoreService({
     driver: createMemoryDriver(),
-    blobs: createMemoryBlobStore(),
+    blobs,
     notifier: createInProcessNotifier(),
     indexer: messageIndexer,
   })
@@ -194,6 +194,91 @@ describe('blobs over HTTP (RFC 8620 §6)', () => {
   })
 })
 
+/** A memory blob store that serves 1 KiB chunks on demand and counts the octets read from it. */
+function countingBlobs() {
+  const blobs = createMemoryBlobStore()
+  const counter = { served: 0 }
+  const get: typeof blobs.get = async (id, range, signal) => {
+    const reader = (await blobs.get(id, range, signal)).getReader()
+    let pending: Uint8Array = new Uint8Array(0)
+    return new ReadableStream<Uint8Array>(
+      {
+        async pull(c) {
+          if (!pending.length) {
+            const { done, value } = await reader.read()
+            if (done) return c.close()
+            pending = value
+          }
+          const piece = pending.subarray(0, 1024)
+          pending = pending.subarray(1024)
+          counter.served += piece.length
+          c.enqueue(piece)
+        },
+        cancel: (reason) => reader.cancel(reason),
+      },
+      { highWaterMark: 0 },
+    )
+  }
+  return { blobs: { ...blobs, get }, counter }
+}
+
+describe('Blob/upload data sources read only their ranges (RFC 9404 §4.1)', () => {
+  it('reads each source range, never the whole blob, and stops at maxSizeUpload before reading', async () => {
+    const { blobs, counter } = countingBlobs()
+    const l = await limited({ maxSizeUpload: 1000 }, blobs)
+    try {
+      const up = (await (await l.upload(new Uint8Array(1000).fill(97))).json()) as Json
+      counter.served = 0
+      const tail = Array.from({ length: 10 }, () => ({ blobId: up.blobId, offset: 990, length: 10 }))
+      const [ok] = await l.api([['Blob/upload', { accountId: A, create: { t: { data: tail } } }, 'u']])
+      assert.equal(ok?.[1].created.t.size, 100)
+      assert.equal(counter.served, 100)
+      counter.served = 0
+      const big = Array.from({ length: 3 }, () => ({ blobId: up.blobId, length: 600 }))
+      const [over] = await l.api([['Blob/upload', { accountId: A, create: { b: { data: big } } }, 'u']])
+      assert.equal(over?.[1].notCreated.b.type, 'tooLarge')
+      assert.equal(counter.served, 600)
+    } finally {
+      await l.close()
+    }
+  })
+})
+
+describe('body values read only what maxBodyValueBytes keeps (RFC 8621 §4.2)', () => {
+  it('reads a bounded prefix of the part, not the whole body', async () => {
+    const { blobs, counter } = countingBlobs()
+    const l = await limited({}, blobs)
+    try {
+      const raw = message({ subject: 'long', body: 'x'.repeat(50_000) })
+      const up = (await (await l.upload(raw, { headers: { authorization: 'Bearer alice-token' } })).json()) as Json
+      const [boxes] = await l.api([['Mailbox/query', { accountId: A, filter: { role: 'inbox' } }, 'm']])
+      const inbox = boxes?.[1].ids[0]
+      const [imp] = await l.api([
+        ['Email/import', { accountId: A, emails: { e: { blobId: up.blobId, mailboxIds: { [inbox]: true } } } }, 'i'],
+      ])
+      counter.served = 0
+      const [got] = await l.api([
+        [
+          'Email/get',
+          {
+            accountId: A,
+            ids: [imp?.[1].created.e.id],
+            properties: ['bodyValues'],
+            fetchTextBodyValues: true,
+            maxBodyValueBytes: 10,
+          },
+          'g',
+        ],
+      ])
+      const [value] = Object.values(got?.[1].list[0].bodyValues) as Json[]
+      assert.deepEqual(value, { value: 'xxxxxxxxxx', isEncodingProblem: false, isTruncated: true })
+      assert.ok(counter.served < 5000, `served ${counter.served}`)
+    } finally {
+      await l.close()
+    }
+  })
+})
+
 describe('Blob/upload, Blob/get, Blob/lookup (RFC 9404)', () => {
   let h: Harness
   before(async () => {
@@ -237,6 +322,22 @@ describe('Blob/upload, Blob/get, Blob/lookup (RFC 9404)', () => {
     assert.equal(s4?.[1].created.b4.type, 'application/octet-stream')
     assert.deepEqual(cat?.[1].created.cat.type, 'text/plain')
     assert.deepEqual(g4?.[1].list, [{ id: cat?.[1].created.cat.id, 'data:asText': 'How quick was that?', size: 19 }])
+  })
+
+  it('takes a range of a message part as a data source', async () => {
+    await h.deliver(message({ subject: 'part source', body: 'Hi Alice, how are you?' }))
+    const id = only(await h.call([['Email/query', { accountId: A, filter: { subject: 'part source' } }, 'q']])).ids[0]
+    const e = only(await h.call([['Email/get', { accountId: A, ids: [id], properties: ['blobId'] }, 'g']])).list[0]
+    const [up, got] = await h.call([
+      [
+        'Blob/upload',
+        { accountId: A, create: { p: { data: [{ blobId: `${e.blobId}:1`, offset: 3, length: 5 }] } } },
+        'u',
+      ],
+      ['Blob/get', { accountId: A, ids: ['#p'], properties: ['data:asText'] }, 'g'],
+    ])
+    assert.equal(up?.[1].created.p.size, 5)
+    assert.equal(got?.[1].list[0]['data:asText'], 'Alice')
   })
 
   it('refuses invalid data sources', async () => {
@@ -420,5 +521,52 @@ describe('Blob/upload, Blob/get, Blob/lookup (RFC 9404)', () => {
     assert.deepEqual([noMail?.[0], noMail?.[1].type], ['error', 'unknownDataType'])
     const none = only(await h.call([['Blob/lookup', { accountId: A }, 'l']]))
     assert.deepEqual([none.list, none.notFound], [[], []])
+  })
+
+  it('answers a repeated blob id and type name once', async () => {
+    await h.deliver(message({ subject: 'repeated lookup' }))
+    const id = only(await h.call([['Email/query', { accountId: A, filter: { subject: 'repeated lookup' } }, 'q']]))
+      .ids[0]
+    const e = only(await h.call([['Email/get', { accountId: A, ids: [id], properties: ['blobId'] }, 'g']])).list[0]
+    const r = only(
+      await h.call([
+        ['Blob/lookup', { accountId: A, typeNames: Array(200_000).fill('Email'), ids: Array(500).fill(e.blobId) }, 'l'],
+      ]),
+    )
+    assert.deepEqual(r.list, [{ id: e.blobId, matchedIds: { Email: [id] } }])
+  })
+
+  it('finds every email of one blob, and none once they are gone', async () => {
+    const blobId = only(
+      await h.call([
+        [
+          'Blob/upload',
+          { accountId: A, create: { m: { data: [{ 'data:asText': message({ subject: 'twice' }) }] } } },
+          'u',
+        ],
+      ]),
+    ).created.m.id
+    const inbox = only(await h.call([['Mailbox/query', { accountId: A, filter: { role: 'inbox' } }, 'm']])).ids[0]
+    const imported = only(
+      await h.call([
+        [
+          'Email/import',
+          {
+            accountId: A,
+            emails: Object.fromEntries(['a', 'b'].map((k) => [k, { blobId, mailboxIds: { [inbox]: true } }])),
+          },
+          'i',
+        ],
+      ]),
+    ).created
+    const lookup = async () =>
+      only(await h.call([['Blob/lookup', { accountId: A, typeNames: ['Email'], ids: [blobId] }, 'l']]))
+    const ids = [imported.a.id, imported.b.id]
+    assert.deepEqual((await lookup()).list[0].matchedIds.Email.toSorted(), ids.toSorted())
+    await h.call([['Email/set', { accountId: A, destroy: [ids[0]] }, 'd']])
+    assert.deepEqual((await lookup()).list[0].matchedIds.Email, [ids[1]])
+    await h.call([['Email/set', { accountId: A, destroy: [ids[1]] }, 'd']])
+    // still an upload of this account, so found, but no email holds it
+    assert.deepEqual((await lookup()).list, [{ id: blobId, matchedIds: { Email: [] } }])
   })
 })

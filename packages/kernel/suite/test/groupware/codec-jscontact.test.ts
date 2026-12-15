@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import type { Card, VCardDocument } from '#groupware'
 import { fromJSContact, parseVCard, serializeVCard, toJSContact } from '#groupware'
 import { contains, dec, sameTree, vcard } from './support/codec.ts'
+import { assertLinear } from './support/linear.ts'
 
 const card = (...lines: string[]) => toJSContact(parseVCard(vcard('4.0', ...lines)))
 const text = (doc: VCardDocument) => dec(serializeVCard(doc)).replaceAll('\r\n ', '')
@@ -339,6 +340,38 @@ describe('vCard → JSContact → vCard (RFC 9555), property by property', () =>
 })
 
 describe('JSContact edge cases', () => {
+  it('reads lookup tables and keys from the data as own properties only', () => {
+    const c = card('FN:a', 'EMAIL;TYPE=constructor;PROP-ID=__proto__:a@example.com', 'RELATED;TYPE=friend:__proto__')
+    const email = Object.getOwnPropertyDescriptor(c.emails ?? {}, '__proto__')?.value
+    assert.equal(email?.address, 'a@example.com')
+    assert.equal(email?.contexts, undefined)
+    assert.deepEqual(email?.vCardParams, { type: 'constructor' })
+    assert.ok(c.relatedTo && Object.hasOwn(c.relatedTo, '__proto__'))
+    const out = text(
+      fromJSContact(
+        {
+          '@type': 'Card',
+          version: '2.0',
+          phones: { p: { '@type': 'Phone', number: '1', contexts: { toString: true }, features: { valueOf: true } } },
+          personalInfo: { i: { '@type': 'PersonalInfo', kind: 'expertise', value: 'x', level: 'constructor' } },
+        } as Card,
+        '4.0',
+      ),
+    )
+    assert.ok(out.includes('TEL;PROP-ID=p;TYPE=toString,valueOf:1'), out)
+    assert.ok(out.includes('EXPERTISE;PROP-ID=i;LEVEL=constructor:x'), out)
+  })
+
+  it('reads a group of many MEMBER and CATEGORIES lines in linear time', () => {
+    const group = (n: number) => {
+      const lines = Array.from({ length: n }, (_, i) => [`MEMBER:urn:uuid:m${i}`, `CATEGORIES:c${i}`]).flat()
+      const c = card('KIND:group', 'FN:g', ...lines)
+      assert.equal(Object.keys(c.members ?? {}).length, n)
+      assert.equal(Object.keys(c.keywords ?? {}).length, n)
+    }
+    assertLinear(group, 2000, 'each line does not copy the members and keywords so far')
+  })
+
   const doc = (...props: unknown[]): VCardDocument =>
     ({ version: '4.0', card: ['vcard', [['version', {}, 'text', '4.0'], ...props]] }) as unknown as VCardDocument
 

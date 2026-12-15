@@ -17,6 +17,7 @@ import {
   type SyncToken,
   type TimeZoneId,
 } from '#groupware'
+import { checkDeadProperties } from '../groupware/engine.ts'
 import { toChangeBeacon } from '../groupware/service.ts'
 import type { AclEntry } from '../model.ts'
 import {
@@ -289,6 +290,7 @@ export function groupwareView(
         for (const [k, v] of Object.entries(own.deadProperties as CollectionPatch['deadProperties'] & object))
           if (v === null) delete dead[k]
           else dead[k] = v
+        checkDeadProperties(dead)
         own.deadProperties = dead
       }
       if (Object.keys(own).length) {
@@ -340,8 +342,9 @@ export function groupwareView(
     },
     async move(from, name, to, toName, opts, signal) {
       await need(from, 'te', signal)
-      await need(to, 'i', signal)
-      return inner.move(from, name, to, toName, opts, signal)
+      const { rights } = await need(to, 'i', signal)
+      // replacing an object needs `w`, as in `put`; without it the store refuses an existing target in the same commit
+      return inner.move(from, name, to, toName, { ...opts, overwrite: opts.overwrite && rights.includes('w') }, signal)
     },
     async *query(q, fields, signal) {
       if (isOwner) {

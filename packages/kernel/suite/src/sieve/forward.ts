@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { AccountId, Address, Cancellable, DomainName, PrincipalId, QueueId, TraceId } from 'haraka/core'
-import type { ForwardRequest } from '#deliver'
+import { type ForwardRequest, toAddress } from '#deliver'
 import { senderVerified } from 'haraka/queue'
 import type { Destination, QueueItem, QueueStore } from 'haraka/queue'
 import { type SrsOptions, srsForward } from 'haraka/queue'
@@ -34,20 +34,6 @@ export interface QueueSendOptions {
    * reads the body, so `body()` is called twice.
    */
   readonly seal?: ForwardSeal
-}
-
-export function toAddress(email: string): Address {
-  const at = email.lastIndexOf('@')
-  const user = at < 0 ? null : email.slice(0, at)
-  const host = at < 0 ? null : email.slice(at + 1).toLowerCase()
-  return {
-    address: email,
-    user,
-    host,
-    original: email,
-    isNull: () => email === '',
-    format: () => `<${email}>`,
-  }
 }
 
 const remote = (rcpt: Address): Destination => ({
@@ -84,10 +70,6 @@ function queueOf(opts: QueueSendOptions): QueueStore {
   return q
 }
 
-/**
- * Deliver's `forward` seam: Sieve redirects and directory forwards go to the outbound queue, with an SRS-rewritten
- * envelope sender when `srs` is set (RFC 5228 §4.2 leaves the sender to the implementation; SPF needs a rewrite).
- */
 /** Backscatter rule: an unverified sender must never get `NOTIFY=SUCCESS` or `RET=FULL`. */
 function effectiveRedirectDsn(
   req: ForwardRequest,
@@ -108,6 +90,10 @@ function effectiveRedirectDsn(
   return { ...(notify !== undefined && { notify }), ...(ret !== undefined && { ret }) }
 }
 
+/**
+ * Deliver's `forward` seam: Sieve redirects and directory forwards go to the outbound queue, with an SRS-rewritten
+ * envelope sender when `srs` is set (RFC 5228 §4.2 leaves the sender to the implementation; SPF needs a rewrite).
+ */
 export function createQueueForward(
   opts: QueueSendOptions,
 ): (req: ForwardRequest, signal?: Cancellable) => Promise<readonly QueueId[]> {

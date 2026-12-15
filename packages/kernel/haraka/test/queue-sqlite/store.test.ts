@@ -51,6 +51,18 @@ function sql(dir: string, statement: string, ...params: (string | number | null)
   }
 }
 
+/** A signal that is aborted at its second `throwIfAborted`: after the store has claimed, before it returns. */
+function abortedAfterClaim(): AbortSignal {
+  const ac = new AbortController()
+  let calls = 0
+  ac.signal.throwIfAborted = () => {
+    if (++calls < 2) return
+    ac.abort()
+    throw ac.signal.reason
+  }
+  return ac.signal
+}
+
 test('destKey: a field beyond the four of today is part of the identity', () => {
   const base = remote('x.example')
   assert.equal(destKey(base), 'remote|x.example|smtp|')
@@ -92,8 +104,8 @@ test('leases of a process that is gone are taken back at open, each ending as on
     await first.close()
     const [x, y] = items as [QueueItem, QueueItem, QueueItem]
     // a dead pid, and an earlier run of this pid; the third lease's holder is this process and stays
-    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', '2147483646@1', x.id)
-    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${process.pid}@1`, y.id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${os.hostname()}/2147483646@1`, x.id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${os.hostname()}/${process.pid}@1`, y.id)
     const again = await open({ dir, onAttemptEnd: log.onAttemptEnd })
     try {
       assert.deepEqual(log.events.map((e) => [e.id, e.end.event, e.end.attempt]).sort(), [
@@ -107,6 +119,28 @@ test('leases of a process that is gone are taken back at open, each ending as on
     }
   }))
 
+test('a lease call aborted after its claim gives the items back at once', async () =>
+  withDir(async (dir) => {
+    const store = await open({ dir })
+    try {
+      await store.enqueue(request({ rcpts: ['a@x.example'] }))
+      await assert.rejects(store.lease(remote('x.example'), 5, 3_600_000, abortedAfterClaim()), { name: 'AbortError' })
+      assert.equal((await store.lease(remote('x.example'), 5, 60_000)).length, 1)
+    } finally {
+      await store.close()
+    }
+  }))
+
+test('list: a cursor the store did not make is a RangeError', async () =>
+  withDir(async (dir) => {
+    const store = await open({ dir })
+    try {
+      await assert.rejects(store.list({}, { limit: 10, cursor: 'not-a-cursor' }), RangeError)
+    } finally {
+      await store.close()
+    }
+  }))
+
 test('a holder this process cannot signal (EPERM) is alive', async () =>
   withDir(async (dir) => {
     const first = await open({ dir })
@@ -114,10 +148,29 @@ test('a holder this process cannot signal (EPERM) is alive', async () =>
     await first.lease(remote('x.example'), 1, 3_600_000)
     await first.close()
     // pid 1 exists and belongs to another user
-    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', '1@1', (item as QueueItem).id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${os.hostname()}/1@1`, (item as QueueItem).id)
     const again = await open({ dir })
     try {
       assert.equal((await again.list({ state: 'leased' }, { limit: 10 })).items.length, 1)
+    } finally {
+      await again.close()
+    }
+  }))
+
+test('leases of another host, or of a holder that names none, are left to expire', async () =>
+  withDir(async (dir) => {
+    const first = await open({ dir })
+    const items = await first.enqueue(request({ rcpts: ['a@x.example', 'b@y.example'] }))
+    await first.lease(remote('x.example'), 1, 3_600_000)
+    await first.lease(remote('y.example'), 1, 3_600_000)
+    await first.close()
+    const [x, y] = items as [QueueItem, QueueItem]
+    // containers that share the file each see the other's pids as gone, or as their own pid 1
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', 'elsewhere/2147483646@1', x.id)
+    sql(dir, 'UPDATE items SET lease_holder = ? WHERE id = ?', `${process.pid}@1`, y.id)
+    const again = await open({ dir })
+    try {
+      assert.equal((await again.list({ state: 'leased' }, { limit: 10 })).items.length, 2)
     } finally {
       await again.close()
     }

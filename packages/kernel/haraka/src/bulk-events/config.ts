@@ -59,13 +59,13 @@ export const bulkEventsShape = {
   s3: {
     /** Unset: no S3 sink. */
     bucket: 'string?',
-    /** S3 endpoint URL; unset: AWS. */
+    /** S3 endpoint URL (AWS: `https://s3.<region>.amazonaws.com`); required with `bucket`. */
     endpoint: 'url?',
     /** S3 region. */
     region: 'string=us-east-1',
-    /** S3 access key; unset: the AWS default credential chain. */
+    /** S3 access key; required with `bucket`. */
     access_key_id: 'secret?',
-    /** S3 secret key. */
+    /** S3 secret key; required with `bucket`. */
     secret_access_key: 'secret?',
     /** S3 session token of temporary credentials. */
     session_token: 'secret?',

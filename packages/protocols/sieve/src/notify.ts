@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import type { SieveEnvelope, SieveResultAction } from './interpreter.ts'
-import { mailtoRecipients } from './interpreter.ts'
+import { mailtoCc, mailtoRecipients, uriHeaders } from './interpreter.ts'
 import { addressesOf, fieldValue, type SieveMessage } from './message.ts'
 import { encodeHeaderValue } from './mime-encode.ts'
 import { type OutgoingMessage, ownFrom, type ReplyOptions, rfcDate, textEntity } from './vacation.ts'
@@ -38,23 +38,6 @@ export function notifyRefusal(msg: SieveMessage): string | null {
   return null
 }
 
-/** URI headers of a mailto URI (RFC 6068), names lower-cased. */
-function uriHeaders(uri: string): Map<string, string> {
-  const out = new Map<string, string>()
-  const q = uri.indexOf('?')
-  if (q < 0) return out
-  for (const pair of uri.slice(q + 1).split('&')) {
-    const eq = pair.indexOf('=')
-    if (eq <= 0) continue
-    try {
-      out.set(decodeURIComponent(pair.slice(0, eq)).toLowerCase(), decodeURIComponent(pair.slice(eq + 1)))
-    } catch {
-      // a malformed escape: the header is ignored
-    }
-  }
-  return out
-}
-
 /** RFC 5436 §2.7: the notification message for a `mailto:` method. */
 export function notifyMessage(
   action: NotifyAction,
@@ -64,7 +47,7 @@ export function notifyMessage(
 ): OutgoingMessage {
   const headers = uriHeaders(action.method)
   const to = mailtoRecipients(action.method)
-  const cc = headers.has('cc') ? addressesOf(headers.get('cc') as string).map((a) => a.address) : []
+  const cc = mailtoCc(action.method)
   const from = ownFrom(action.from, opts)
   const original = msg.headers.find((h) => h.name.toLowerCase() === 'subject')
   const subject = action.message ?? headers.get('subject') ?? (original ? fieldValue(original) : 'New mail')

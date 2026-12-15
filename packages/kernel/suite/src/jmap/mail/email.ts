@@ -7,7 +7,7 @@ import type { MethodContext } from '../dispatch.ts'
 import { MethodError } from '../errors.ts'
 import { type AccountResolver, getArgs } from '../standard.ts'
 import type { EmailRec } from '../view.ts'
-import { bodyValue, jmapParts, mimePart, partBytes } from './body.ts'
+import { bodyValue, bodyValueOctets, jmapParts, mimePart, partBytes } from './body.ts'
 import { asAddresses, asDate, asMessageIds, asText, headerValue, parseHeaderProperty, utcDate } from './headers.ts'
 
 export const EMAIL_PROPERTIES = [
@@ -184,7 +184,8 @@ export async function parsedProperties(
   index: MessageIndex,
   properties: ReadonlySet<string>,
   body: BodyOptions,
-  read: (partId: string) => Promise<Uint8Array | null>,
+  read: (partId: string, limit: number | null) => Promise<Uint8Array | null>,
+  spend: (octets: number) => void,
 ): Promise<Record<string, unknown>> {
   const root = index.jmap.bodyStructure
   const out: Record<string, unknown> = {}
@@ -250,15 +251,20 @@ export async function parsedProperties(
   if (properties.has('attachments')) out.attachments = list(index.jmap.attachments)
   if (properties.has('bodyValues')) {
     const wanted = new Set<string>()
-    const textual = (id: string) => (parts.get(id) as JmapBodyPart).type.startsWith('text/')
     if (body.fetchTextBodyValues || body.fetchAllBodyValues) for (const id of index.jmap.textBody) wanted.add(id)
     if (body.fetchHTMLBodyValues || body.fetchAllBodyValues) for (const id of index.jmap.htmlBody) wanted.add(id)
     if (body.fetchAllBodyValues) for (const [id] of parts) wanted.add(id)
     const values: Record<string, unknown> = {}
+    const keep = body.maxBodyValueBytes === null ? null : bodyValueOctets(body.maxBodyValueBytes)
     for (const id of wanted) {
-      if (!textual(id)) continue
-      const bytes = await read(id)
-      if (bytes) values[id] = bodyValue(bytes, (parts.get(id) as JmapBodyPart).charset, body.maxBodyValueBytes)
+      const part = parts.get(id) as JmapBodyPart
+      if (!part.type.startsWith('text/')) continue
+      spend(keep === null ? part.size : Math.min(part.size, keep))
+      // one octet past what is kept tells whether the part goes on
+      const bytes = await read(id, keep === null ? null : keep + 1)
+      if (!bytes) continue
+      const complete = keep === null || bytes.length <= keep
+      values[id] = bodyValue(complete ? bytes : bytes.subarray(0, keep), part.charset, body.maxBodyValueBytes, complete)
     }
     out.bodyValues = values
   }
@@ -319,11 +325,11 @@ export function emailMethods(resolve: AccountResolver) {
         }
       const index = idx.get(rec.id)
       if (index) {
-        const read = async (partId: string) => {
+        const read = async (partId: string, limit: number | null) => {
           const part = mimePart(index.root, partId)
-          return part ? partBytes(account.store, index, part, ctx.signal) : null
+          return part ? partBytes(account.store, index, part, ctx.signal, limit) : null
         }
-        Object.assign(o, await parsedProperties(index, props, body, read))
+        Object.assign(o, await parsedProperties(index, props, body, read, ctx.spend))
       } else if (needIndex) {
         notFound.push(rec.id)
         continue

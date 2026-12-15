@@ -454,3 +454,26 @@ test('an [ldap] url next to the internal directory routes its domains to LDAP', 
   assert.equal(await svc.directory.lookup('x@example.com'), null)
   await svc.close()
 })
+
+test('workers starting together on a new KV store key their SCRAM decoys alike', async () => {
+  const shared = createMemoryKv()
+  const services = new ServiceRegistry()
+  services.provide(kvServiceRef, shared)
+  const directory = async () => {
+    const db = openSqliteDb(':memory:')
+    await migrate(db)
+    return new SqlDirectory({ db, scrypt: { ln: 4, r: 8, p: 1 } })
+  }
+  const start = () => createAuthService(context({ auth: { main: fast } }, services).ctx, { directory })
+  const workers = await Promise.all([start(), start(), start()])
+  const salts = await Promise.all(
+    workers.map(async (svc) => {
+      const step = await svc.sasl.start('SCRAM-SHA-256', saslCtx())?.step(new TextEncoder().encode('n,,n=ghost,r=abc'))
+      return step?.type === 'challenge' ? new TextDecoder().decode(step.data).split(',')[1] : null
+    }),
+  )
+  assert.ok(salts[0]?.startsWith('s='))
+  assert.deepEqual(salts, [salts[0], salts[0], salts[0]])
+  for (const svc of workers) await svc.close()
+  shared.close()
+})

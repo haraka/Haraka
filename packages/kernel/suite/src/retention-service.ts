@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { createS3Client } from 'haraka/blob-s3'
 import { directoryServiceRef } from '#auth'
@@ -14,6 +15,8 @@ import {
 } from '#retention'
 import { adminTokenRef, type HttpClient, type HttpMount, operatorAuthRef, type ServiceContext } from 'haraka'
 import { firstProcess } from 'haraka/extension'
+
+const digest = (s: string) => createHash('sha256').update(s).digest()
 
 /** What retention reads of store.ini: the S3 connection, the page size and fsync. */
 export interface RetentionStoreSettings {
@@ -82,8 +85,8 @@ export async function openRetention(
       ? async (tenant, signal) => ((await directory()?.admin?.listTenants(signal)) ?? []).some((t) => t.id === tenant)
       : null,
     async actor(request, client) {
-      const given = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
-      if (given === ctx.services.find(adminTokenRef)) return 'admin-token'
+      const given = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
+      if (timingSafeEqual(digest(given), digest(ctx.services.get(adminTokenRef)))) return 'admin-token'
       // the server let the request through as an operator: without the token, that is an operator's session
       const verified = await ctx.services.get(operatorAuthRef).verifyRequest(request, client as HttpClient)
       return ((verified as { principal?: object }).principal as { name: string }).name

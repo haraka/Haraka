@@ -40,10 +40,10 @@ export class PublishStore {
     return JSON.parse(text) as T
   }
 
-  #update<T extends object>(file: string, change: (data: T) => void): Promise<void> {
+  /** Writes are serialized: each writer reads what the one before it wrote. */
+  #write(file: string, content: () => Promise<object>): Promise<void> {
     const run = this.#writes.then(async () => {
-      const data = await this.#read<T>(file)
-      change(data)
+      const data = await content()
       await mkdir(this.#dir, { recursive: true, mode: 0o700 })
       const target = path.join(this.#dir, file)
       await writeFile(`${target}.tmp`, JSON.stringify(data, null, 2), { mode: 0o600 })
@@ -51,6 +51,14 @@ export class PublishStore {
     })
     this.#writes = run.catch(() => {})
     return run
+  }
+
+  #update<T extends object>(file: string, change: (data: T) => void): Promise<void> {
+    return this.#write(file, async () => {
+      const data = await this.#read<T>(file)
+      change(data)
+      return data
+    })
   }
 
   async credentials(tenant: string | null, provider: ProviderId): Promise<ProviderCredentials | null> {
@@ -98,9 +106,7 @@ export class PublishStore {
   }
 
   async saveReports(reports: readonly DoctorReport[]): Promise<void> {
-    await this.#update<{ reports?: readonly DoctorReport[] }>('reports.json', (data) => {
-      data.reports = reports
-    })
+    await this.#write('reports.json', async () => ({ reports }))
   }
 
   async owned(domain: string): Promise<Set<string>> {

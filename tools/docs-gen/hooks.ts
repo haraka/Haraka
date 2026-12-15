@@ -6,7 +6,7 @@ import { legacyDecision, type LegacyResult } from 'haraka/v3'
 import { suite } from 'haraka-suite'
 import { createHookTable } from '../../packages/kernel/haraka/src/hook-table.ts'
 import { type V3Signature, v3FirstArg, v3Hooks, v3NoParams } from '../../packages/kernel/haraka/src/legacy/hooks.ts'
-import { sourceFiles, packageOf } from './config.ts'
+import { packageOf, sourceFiles, sourceText } from './config.ts'
 import { code, GENERATED, jsdoc } from './markdown.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -34,6 +34,7 @@ export function interfaceOf(text: string, name: string): { extends: string[]; me
     if (depth === 0 && current === null) {
       if (text.startsWith('/**', i)) {
         const end = text.indexOf('*/', i)
+        if (end < 0) throw new Error(`${name}: unterminated comment`)
         doc = jsdoc(text.slice(i + 3, end))
         i = end + 1
         continue
@@ -106,14 +107,14 @@ export function hookDoc(member: Member): HookDoc {
 function interfaces(): Map<string, string> {
   const out = new Map<string, string>()
   for (const file of sourceFiles())
-    for (const m of fs.readFileSync(file, 'utf8').matchAll(/export interface (\w+)/g)) out.set(m[1] as string, file)
+    for (const m of sourceText(file).matchAll(/export interface (\w+)/g)) out.set(m[1] as string, file)
   return out
 }
 
 /** The hook maps a composed interface extends, depth first: `SuiteHooks` → `CoreHooks`, `SmtpHooks`, …. */
 export function hookMaps(root: string, where = interfaces()): { map: string; source: string; hooks: HookDoc[] }[] {
   const source = where.get(root) as string
-  const parsed = interfaceOf(fs.readFileSync(source, 'utf8'), root)
+  const parsed = interfaceOf(sourceText(source), root)
   if (parsed.extends.length === 0) return [{ map: root, source, hooks: parsed.members.map(hookDoc) }]
   return parsed.extends.flatMap((parent) => hookMaps(parent, where))
 }

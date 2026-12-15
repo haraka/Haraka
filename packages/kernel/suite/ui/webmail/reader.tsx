@@ -14,7 +14,7 @@ import {
   safeDecode,
 } from '../../src/webmail/format.ts'
 import type { Email, EmailAddress, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
-import { previewKind } from '../../src/webmail/preview.ts'
+import { inlineParts, previewKind } from '../../src/webmail/preview.ts'
 import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
@@ -181,7 +181,13 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   const step = (delta: number) => () => {
     model.moveCursor(delta).catch(() => {})
   }
-  const link = formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: model.state.cursor })
+  const link = formatRoute({
+    kind: 'mail',
+    mailboxId: view.mailboxId,
+    search: view.search,
+    thread: model.state.cursor,
+    account: ctx.account ?? undefined,
+  })
   return (
     <article class="reader" aria-label="Conversation" ref={article} tabIndex={-1}>
       <div class="toolbar reader-bar" role="toolbar" aria-label="Conversation actions">
@@ -493,19 +499,17 @@ function partText(email: Email, parts: readonly EmailBodyPart[] | undefined, typ
 function Body({ email }: { email: Email }): JSX.Element {
   const { model } = useApp()
   const html = partText(email, email.htmlBody, 'text/html')
-  // the parts `cid:` URLs name, fetched through the client
+  // the parts the HTML's `cid:` URLs name, fetched through the client
   const inline = useMemo(
-    () => () =>
+    () => (wanted: readonly string[]) =>
       Promise.all(
-        [...(email.attachments ?? []), ...(email.htmlBody ?? [])]
-          .filter((p) => p.cid && p.blobId)
-          .map(
-            async (p) =>
-              [
-                (p.cid as string).replace(/^<|>$/g, ''),
-                await model.client.download(p.blobId as string, p.name ?? 'inline', p.type),
-              ] as const,
-          ),
+        inlineParts([...(email.attachments ?? []), ...(email.htmlBody ?? [])], wanted).map(
+          async (p) =>
+            [
+              (p.cid as string).replace(/^<|>$/g, ''),
+              await model.client.download(p.blobId as string, p.name ?? 'inline', p.type),
+            ] as const,
+        ),
       ),
     [email, model],
   )
@@ -513,6 +517,9 @@ function Body({ email }: { email: Email }): JSX.Element {
   const text = partText(email, email.textBody, 'text/plain') ?? ''
   return <PlainBody text={text} />
 }
+
+/** Fetches the parts behind the given `cid:` URLs (Content-IDs without angle brackets), as Content-ID and bytes. */
+export type Inline = (cids: readonly string[]) => Promise<(readonly [string, Blob])[]>
 
 export function PlainBody({ text }: { text: string }): JSX.Element {
   const blocks = useMemo(() => quoteBlocks(text), [text])
@@ -540,38 +547,48 @@ export function PlainBody({ text }: { text: string }): JSX.Element {
   )
 }
 
-/** `inline` fetches the parts the HTML's `cid:` URLs name, as Content-ID and bytes. */
-function HtmlBody({ html, inline }: { html: string; inline: () => Promise<(readonly [string, Blob])[]> }): JSX.Element {
+/** `inline` fetches the parts behind the given `cid:` URLs, as Content-ID and bytes. */
+function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Element {
   const { model, sanitise, compose } = useApp()
   const identities = useStore(model.store, (s) => s.identities)
   const [allowRemote, setAllowRemote] = useState(false)
   const [cids, setCids] = useState<ReadonlyMap<string, string>>(new Map())
+  const urls = useRef<string[]>([])
   const ref = useRef<HTMLIFrameElement>(null)
-
-  useEffect(() => {
-    let alive = true
-    const urls: string[] = []
-    inline()
-      .then((parts) => {
-        if (parts.length === 0) return
-        const pairs = parts.map(([cid, blob]) => {
-          const url = URL.createObjectURL(blob)
-          urls.push(url)
-          return [cid, url] as const
-        })
-        if (alive) setCids(new Map(pairs))
-      })
-      .catch(() => {})
-    return () => {
-      alive = false
-      for (const u of urls) URL.revokeObjectURL(u)
-    }
-  }, [inline])
 
   const result = useMemo(
     () => sanitise(html, { allowRemote, cid: (id) => cids.get(id) }),
     [html, allowRemote, cids, sanitise],
   )
+
+  const resize = useRef<ResizeObserver | null>(null)
+  useEffect(
+    () => () => {
+      for (const u of urls.current) URL.revokeObjectURL(u)
+      resize.current?.disconnect()
+    },
+    [],
+  )
+  const missing = result.missingCids.join('\n')
+  useEffect(() => {
+    if (missing === '') return
+    let alive = true
+    inline(missing.split('\n')).then(
+      (parts) => {
+        if (!alive || parts.length === 0) return
+        const pairs = parts.map(([cid, blob]) => {
+          const url = URL.createObjectURL(blob)
+          urls.current.push(url)
+          return [cid, url] as const
+        })
+        setCids((m) => new Map([...m, ...pairs]))
+      },
+      () => {},
+    )
+    return () => {
+      alive = false
+    }
+  }, [missing, inline])
 
   const onLoad = (): void => {
     const frame = ref.current
@@ -581,7 +598,10 @@ function HtmlBody({ html, inline }: { html: string; inline: () => Promise<(reado
       frame.style.height = `${doc.documentElement.scrollHeight + 2}px`
     }
     fit()
-    new ResizeObserver(fit).observe(doc.documentElement)
+    // each load is a new document: the observer of the last one would keep it alive
+    resize.current?.disconnect()
+    resize.current = new ResizeObserver(fit)
+    resize.current.observe(doc.documentElement)
     for (const img of Array.from(doc.images)) img.addEventListener('load', fit)
     doc.addEventListener('click', (e) => {
       const a = (e.target as Element | null)?.closest?.('a')
@@ -676,8 +696,9 @@ function ImagePreview({ blobId, name, type }: { blobId: string; name: string; ty
     let alive = true
     model.client.download(blobId, name, type).then(
       (blob) => {
+        if (!alive) return
         made = URL.createObjectURL(blob)
-        if (alive) setUrl(made)
+        setUrl(made)
       },
       () => {},
     )

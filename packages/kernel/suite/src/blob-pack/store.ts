@@ -66,6 +66,10 @@ export interface PackProblem {
     | 'blob-unreadable'
     | 'blob-lost'
   readonly detail: string
+  /** The blob a `blob-*` problem is about. */
+  readonly blob?: BlobId
+  /** The segment a problem is in. */
+  readonly segment?: number
 }
 
 export interface PackVerifyReport {
@@ -109,6 +113,13 @@ const io = (err: unknown) =>
     : new StoreError('BLOB_IO', `blob store: ${(err as Error).message}`, { cause: err, temporary: true })
 const missing = (id: BlobId) => new StoreError('BLOB_NOT_FOUND', `blob ${id} not found`)
 const codeOf = (err: unknown) => (err as NodeJS.ErrnoException).code
+/** A segment shorter than its index says (`segment-short`): fewer bytes than the size the caller announced. */
+const cutShort = (id: BlobId, where: string) =>
+  new StoreError('BLOB_IO', `blob ${id}: the record at ${where} is cut short`)
+const whole = (bytes: Buffer, want: number, id: BlobId, where: string) => {
+  if (bytes.length < want) throw cutShort(id, where)
+  return bytes
+}
 const hexOf = (id: Buffer) => id.toString('hex') as BlobId
 
 async function fsyncDir(dir: string): Promise<void> {
@@ -469,13 +480,13 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
             const header = decodeHeader(combined.subarray(0, HEADER_BYTES))
             if (!header?.id.equals(key) || header.length !== loc.length)
               throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
-            return bytesStream(combined.subarray(HEADER_BYTES))
+            return bytesStream(whole(combined.subarray(HEADER_BYTES), want, id, where))
           }
           const header = decodeHeader(await readAt(entry.handle, loc.offset, HEADER_BYTES))
           if (!header?.id.equals(key) || header.length !== loc.length)
             throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
           if (want === 0) return bytesStream(new Uint8Array(0))
-          return bytesStream(await readAt(entry.handle, loc.offset + HEADER_BYTES + from, want))
+          return bytesStream(whole(await readAt(entry.handle, loc.offset + HEADER_BYTES + from, want), want, id, where))
         } finally {
           releaseRead(entry)
         }
@@ -487,12 +498,16 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
         last = where
         continue
       }
-      const header = decodeHeader(await readAt(handle, loc.offset, HEADER_BYTES))
-      if (!header?.id.equals(key) || header.length !== loc.length) {
-        await handle.close()
-        throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
-      }
       const start = loc.offset + HEADER_BYTES
+      try {
+        const header = decodeHeader(await readAt(handle, loc.offset, HEADER_BYTES))
+        if (!header?.id.equals(key) || header.length !== loc.length)
+          throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
+        if ((await handle.stat()).size < start + to) throw cutShort(id, where)
+      } catch (err) {
+        await handle.close()
+        throw err
+      }
       const stream = handle.createReadStream({ start: start + from, end: start + to - 1, signal })
       return Readable.toWeb(stream) as ReadableStream<Uint8Array>
     }
@@ -681,21 +696,30 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
     for (const name of await fsp.readdir(segDir)) {
       const m = SEGMENT_FILE.exec(name)
       if (m && !rows.has(Number(m[1])))
-        problems.push({ code: 'segment-unindexed', detail: `${name} has no index row (repair adopts it)` })
+        problems.push({
+          code: 'segment-unindexed',
+          detail: `${name} has no index row (repair adopts it)`,
+          segment: Number(m[1]),
+        })
     }
     for (const id of new Set([...rows.keys(), ...referenced.keys()])) {
       const row = rows.get(id)
       if (row?.state === 'dead') continue
       const handle = await openIfExists(segPath(id), 'r')
       if (!handle) {
-        if (referenced.has(id)) problems.push({ code: 'segment-missing', detail: `segment ${id} is missing` })
+        if (referenced.has(id))
+          problems.push({ code: 'segment-missing', detail: `segment ${id} is missing`, segment: id })
         continue
       }
       try {
         const size = (await handle.stat()).size
         fileBytes += size
         if (row && size < row.end)
-          problems.push({ code: 'segment-short', detail: `segment ${id} is ${size} bytes, indexed to ${row.end}` })
+          problems.push({
+            code: 'segment-short',
+            detail: `segment ${id} is ${size} bytes, indexed to ${row.end}`,
+            segment: id,
+          })
         for (let after = -1; ; ) {
           signal?.throwIfAborted()
           const page = catalog.rowsIn(id, after, 256)
@@ -705,11 +729,22 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
             blobs++
             liveBytes += r.length
             const header = decodeHeader(await readAt(handle, r.offset, HEADER_BYTES))
-            const where = `${hexOf(r.id)} at segment ${id} offset ${r.offset}`
+            const blob = hexOf(r.id)
+            const where = `${blob} at segment ${id} offset ${r.offset}`
             if (!header?.id.equals(r.id) || header.length !== r.length)
-              problems.push({ code: 'blob-unreadable', detail: `${where}: no matching record header` })
+              problems.push({
+                code: 'blob-unreadable',
+                detail: `${where}: no matching record header`,
+                blob,
+                segment: id,
+              })
             else if (!(await hashAt(handle, r.offset + HEADER_BYTES, r.length))?.equals(r.id))
-              problems.push({ code: 'blob-corrupt', detail: `${where}: bytes do not hash to the id` })
+              problems.push({
+                code: 'blob-corrupt',
+                detail: `${where}: bytes do not hash to the id`,
+                blob,
+                segment: id,
+              })
           }
         }
       } finally {
@@ -743,13 +778,9 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
     const before = await verify(signal)
     const damaged = new Set<string>()
     for (const p of before.problems) {
-      const id = /^[0-9a-f]{64}/.exec(p.detail)?.[0]
-      if (id) damaged.add(id)
-    }
-    for (const p of before.problems) {
-      if (p.code !== 'segment-missing') continue
-      const seg = Number(/segment (\d+)/.exec(p.detail)?.[1])
-      for (const r of catalog.rowsIn(seg, -1, Number.MAX_SAFE_INTEGER)) damaged.add(hexOf(r.id))
+      if (p.blob) damaged.add(p.blob)
+      if (p.code === 'segment-missing')
+        for (const r of catalog.rowsIn(p.segment as number, -1, Number.MAX_SAFE_INTEGER)) damaged.add(hexOf(r.id))
     }
     const copies = await findCopies(damaged)
     const dropped: BlobId[] = []
@@ -770,7 +801,7 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
         ...after,
         problems: [
           ...after.problems,
-          ...dropped.map((id) => ({ code: 'blob-lost' as const, detail: `${id}: no intact copy` })),
+          ...dropped.map((blob) => ({ code: 'blob-lost' as const, detail: `${blob}: no intact copy`, blob })),
         ],
       },
     }

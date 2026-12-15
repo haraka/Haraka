@@ -20,14 +20,18 @@ export const simpleHeader = (name: string, raw: string): string => `${name}:${ra
 
 /**
  * A streaming body canonicalizer (§3.4.3/§3.4.4): chunks in, canonical bytes out, so the body hash is computed while
- * the message streams (06 M11). Trailing empty lines are held back until a non-empty line proves them inner; at the end
- * an empty body becomes CRLF for `simple` and nothing for `relaxed`.
+ * the message streams (06 M11). A line passes on as it arrives; only what may still turn out to be its end is held:
+ * a CR that may start a CRLF, relaxed white space that may trail, and empty lines until a non-empty one proves them
+ * inner. At the end an empty body becomes CRLF for `simple` and nothing for `relaxed`.
  */
 export class BodyCanonicalizer {
   readonly #relaxed: boolean
   /** Empty lines seen and not yet written. */
   #blank = 0
-  #line: number[] = []
+  /** The current line has content written. */
+  #started = false
+  /** Relaxed: white space seen since the last content of the line. */
+  #space = false
   #pendingCr = false
   #wrote = false
 
@@ -37,58 +41,109 @@ export class BodyCanonicalizer {
 
   /** Feeds a chunk; returns the canonical bytes that are final. Bare LF counts as a line end. */
   update(chunk: Uint8Array): Uint8Array {
-    const out: number[] = []
-    for (const b of chunk) {
-      if (this.#pendingCr) {
-        this.#pendingCr = false
-        if (b === LF) {
-          this.#endLine(out)
-          continue
-        }
-        this.#line.push(CR)
-      }
-      if (b === CR) this.#pendingCr = true
-      else if (b === LF) this.#endLine(out)
-      else this.#line.push(b)
+    const b = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+    // a line end becomes CRLF, every other byte at most itself, and the held empty lines come out ahead of content
+    const out = new Output(2 * b.length + 2 * this.#blank + 4)
+    let start = 0
+    if (this.#pendingCr) {
+      this.#pendingCr = false
+      if (b[0] === LF) {
+        this.#endLine(out)
+        start = 1
+      } else this.#text(out, CR_BYTE, 0, 1)
     }
-    return Uint8Array.from(out)
+    for (let lf = b.indexOf(LF, start); lf >= 0; lf = b.indexOf(LF, start)) {
+      this.#text(out, b, start, lf > start && b[lf - 1] === CR ? lf - 1 : lf)
+      this.#endLine(out)
+      start = lf + 1
+    }
+    let end = b.length
+    if (end > start && b[end - 1] === CR) {
+      this.#pendingCr = true
+      end--
+    }
+    this.#text(out, b, start, end)
+    return out.bytes()
   }
 
   /** The rest of the canonical body. */
   final(): Uint8Array {
-    if (this.#pendingCr) this.#line.push(CR)
-    const out: number[] = []
-    if (this.#line.length) this.#endLine(out)
-    if (!this.#wrote && !this.#relaxed) out.push(CR, LF)
-    return Uint8Array.from(out)
+    const out = new Output(2 * this.#blank + 5)
+    if (this.#pendingCr) this.#text(out, CR_BYTE, 0, 1)
+    this.#pendingCr = false
+    if (this.#started) this.#endLine(out)
+    if (!this.#wrote && !this.#relaxed) out.crlf()
+    return out.bytes()
   }
 
-  #endLine(out: number[]): void {
-    let line = this.#line
-    this.#line = []
-    if (this.#relaxed) line = reduceWsp(line)
-    if (line.length === 0) {
-      this.#blank++
+  /** Line content without a line end. */
+  #text(out: Output, b: Buffer, start: number, end: number): void {
+    if (!this.#relaxed) {
+      if (end > start) {
+        this.#content(out)
+        out.copy(b, start, end)
+      }
       return
     }
-    for (; this.#blank > 0; this.#blank--) out.push(CR, LF)
-    for (const b of line) out.push(b)
-    out.push(CR, LF)
-    this.#wrote = true
+    let i = start
+    while (i < end) {
+      if (b[i] === SP || b[i] === HT) {
+        this.#space = true
+        i++
+        continue
+      }
+      let j = i + 1
+      while (j < end && b[j] !== SP && b[j] !== HT) j++
+      this.#content(out)
+      if (this.#space) out.byte(SP)
+      this.#space = false
+      out.copy(b, i, j)
+      i = j
+    }
+  }
+
+  /** The line has content: the empty lines before it were inner. */
+  #content(out: Output): void {
+    if (this.#started) return
+    for (; this.#blank > 0; this.#blank--) out.crlf()
+    this.#started = true
+  }
+
+  #endLine(out: Output): void {
+    if (this.#started) {
+      out.crlf()
+      this.#wrote = true
+    } else this.#blank++
+    this.#started = false
+    this.#space = false
   }
 }
 
-function reduceWsp(line: number[]): number[] {
-  const out: number[] = []
-  let ws = false
-  for (const b of line) {
-    if (b === SP || b === HT) {
-      ws = true
-      continue
-    }
-    if (ws) out.push(SP)
-    ws = false
-    out.push(b)
+const CR_BYTE = Buffer.from([CR])
+
+/** Canonical bytes written into one buffer sized for the worst case. */
+class Output {
+  readonly #buf: Buffer
+  #at = 0
+
+  constructor(size: number) {
+    this.#buf = Buffer.allocUnsafe(size)
   }
-  return out
+
+  copy(b: Buffer, start: number, end: number): void {
+    this.#at += b.copy(this.#buf, this.#at, start, end)
+  }
+
+  byte(b: number): void {
+    this.#buf[this.#at++] = b
+  }
+
+  crlf(): void {
+    this.#buf[this.#at++] = CR
+    this.#buf[this.#at++] = LF
+  }
+
+  bytes(): Uint8Array {
+    return this.#buf.subarray(0, this.#at)
+  }
 }

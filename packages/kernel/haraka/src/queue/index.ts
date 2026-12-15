@@ -9,16 +9,19 @@ export type * from './store.ts'
 export { suspendKey, suspendKeysOf } from './store.ts'
 export {
   afterGroup,
+  afterItem,
   compareKeys,
   deferredCategories,
   GROUP_BY,
   groupCursor,
   groupKey,
   groupMatches,
+  itemCursor,
   summarize,
 } from './summary.ts'
 export type * from './outbound.ts'
 export { hintQueue, isQueueHint, QUEUE_HINT, type QueueHintMessage } from './hint.ts'
+export { holderGone, LEASE_HOLDER, LEASE_HOST_PREFIX } from './holder.ts'
 export { junkNote } from './junk.ts'
 export { messageIdOf, type QueueChannels, queuedEvents, readMessageId, watchMessageId } from './events.ts'
 export { type BodyPart, NONCE_BYTES, writeBodies } from './bodies.ts'

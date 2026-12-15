@@ -112,7 +112,8 @@ function keyUsage(cert: pkijs.Certificate): ((bit: number) => boolean) | null {
   return (bit) => (((view[bit >> 3] ?? 0) >> (7 - (bit & 7))) & 1) === 1
 }
 
-function forEmail(cert: pkijs.Certificate): boolean {
+/** RFC 8550 §4.4.4: no extKeyUsage, or one that includes emailProtection (or anyExtendedKeyUsage). */
+export function forEmail(cert: pkijs.Certificate): boolean {
   const eku = extension(cert, OID.extKeyUsage)?.parsedValue as pkijs.ExtKeyUsage | undefined
   return eku === undefined || eku.keyPurposes.some((p) => p === OID.emailProtection || p === OID.anyExtendedKeyUsage)
 }
@@ -135,7 +136,7 @@ export async function certInfo(cert: pkijs.Certificate): Promise<CertInfo> {
   }
 }
 
-const sameDer = (a: pkijs.Certificate, b: pkijs.Certificate): boolean => {
+const sameTbs = (a: pkijs.Certificate, b: pkijs.Certificate): boolean => {
   const x = a.tbsView
   const y = b.tbsView
   return x.length === y.length && x.every((v, i) => v === y[i])
@@ -154,11 +155,11 @@ export async function verifyChain(
   anchors: readonly pkijs.Certificate[],
   at: Date,
 ): Promise<ChainResult> {
-  if (anchors.some((a) => sameDer(a, leaf))) return { trusted: true }
+  if (anchors.some((a) => sameTbs(a, leaf))) return { trusted: true }
   // PKI.js takes the last certificate as the end entity
   const engine = new pkijs.CertificateChainValidationEngine({
     trustedCerts: [...anchors],
-    certs: [...intermediates.filter((c) => !sameDer(c, leaf)), leaf],
+    certs: [...intermediates.filter((c) => !sameTbs(c, leaf)), leaf],
     checkDate: at,
   })
   const r = await engine.verify()

@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { hasRights, normalizeRights, SUPPORTED_RIGHTS } from 'haraka/core'
+import * as store from '#store'
+import { PER_USER_COLLECTION_FIELDS, sharingServiceRef } from '#store'
 import {
   ENFORCEMENT_MATRIX,
   expandMatrix,
   type MatrixRow,
   matrixMarkdown,
-  PER_USER_COLLECTION_FIELDS,
-  sharingServiceRef,
-} from '#store'
+} from '../../../../../conformance/sharing/matrix.ts'
 
 describe('enforcement matrix', () => {
+  it('lives in the test kit, not in the published store API', () => {
+    for (const name of ['ENFORCEMENT_MATRIX', 'expandMatrix', 'matrixMarkdown'])
+      assert.equal(name in store, false, name)
+  })
+
   it('has unique ids and only rights the kind supports', () => {
     const ids = new Set<string>()
     for (const row of ENFORCEMENT_MATRIX) {

@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import fsp from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
 import { createFsBlobStore } from 'haraka/blob-fs'
 import {
@@ -17,11 +16,16 @@ import type { BlobStore } from 'haraka/core/blob'
 import {
   type AttemptEnd,
   afterGroup,
+  afterItem,
   bounceDestination,
   checkBounceReason,
   type Destination,
   type EnqueueRequest,
   groupCursor,
+  holderGone,
+  itemCursor,
+  LEASE_HOLDER,
+  LEASE_HOST_PREFIX,
   type Lease,
   makeAddress,
   type QueueErrorCode,
@@ -46,6 +50,7 @@ import {
   type BodyPart,
 } from 'haraka/queue'
 import pg from 'pg'
+import { inTransaction } from '../tx.ts'
 import { migrateQueueSchema, QUARANTINED, READY, SAFE_NAME, WAITING } from './schema.ts'
 
 export interface PostgresQueueStoreOptions {
@@ -80,8 +85,11 @@ export interface PostgresQueueStoreOptions {
 
 /** Rows one promotion or expiry pass changes in one transaction; a larger backlog continues on the next tick. */
 const BATCH = 5000
-/** `ready()` counts at most this many ready items per destination: the scheduler only needs to know there are some. */
-const READY_COUNT_CAP = 10_000
+/**
+ * `ready()` counts at most this many ready items per destination: the schedulers read only whether there are some, and
+ * each item counted is an index probe plus a lease lookup per destination per poll.
+ */
+const READY_COUNT_CAP = 1
 /**
  * The longest the store sleeps without looking at the tables. Other processes and hosts change the next due time
  * without telling this one (writers send no NOTIFY), so the timer is also the slow poll.
@@ -93,8 +101,6 @@ const SWEEP_EVERY_MS = 6 * 3_600_000
 /** Destination ids cached per process; rows are never deleted, so an entry never goes stale. */
 const DEST_CACHE = 50_000
 const SAFE_ID = /^[A-Za-z0-9.-]+$/
-/** Serialization failures and deadlocks: the transaction did nothing and runs again. */
-const RETRY = new Set(['40001', '40P01'])
 const RETRIES = 5
 const INT8 = 20
 
@@ -232,26 +238,6 @@ export function destKey(d: Destination): string {
     .filter(([k, v]) => !KEY_FIELDS.has(k) && v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return extra.length ? `${base}|${JSON.stringify(extra)}` : base
-}
-
-const HOST = os.hostname()
-/**
- * `host/pid@process start`: at open, a lease whose holder process on this host is gone is taken back before it
- * expires. Holders on other hosts cannot be checked from here; their leases end at expiry.
- */
-const HOLDER = `${HOST}/${process.pid}@${Math.round(performance.timeOrigin)}`
-
-function holderGone(holder: string): boolean {
-  const [pidText, origin] = holder.slice(HOST.length + 1).split('@')
-  const pid = Number(pidText)
-  // the same pid with another start time is an earlier run of this process (a container restarts as pid 1)
-  if (pid === process.pid) return holder !== HOLDER && origin !== undefined
-  try {
-    process.kill(pid, 0)
-    return false
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== 'EPERM'
-  }
 }
 
 interface PlainAddress {
@@ -538,7 +524,7 @@ export class PostgresQueueStore implements QueueStore {
     let n = 0
     const { rows } = await this.#pool.query<{ holder: string }>(
       'SELECT DISTINCT holder FROM leases WHERE starts_with(holder, $1)',
-      [`${HOST}/`],
+      [LEASE_HOST_PREFIX],
     )
     for (const { holder } of rows) {
       if (holderGone(holder))
@@ -574,25 +560,8 @@ export class PostgresQueueStore implements QueueStore {
   }
 
   /** A Read Committed transaction, run again after a serialization failure or deadlock. */
-  async #tx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-      const client = await this.#pool.connect()
-      let broken: Error | undefined
-      try {
-        await client.query('BEGIN')
-        const out = await fn(client)
-        await client.query('COMMIT')
-        return out
-      } catch (err) {
-        await client.query('ROLLBACK').catch((e: Error) => {
-          broken = e
-        })
-        if (attempt >= RETRIES || !RETRY.has(String((err as { code?: unknown }).code))) throw err
-        await new Promise((r) => setTimeout(r, Math.random() * 5 * 2 ** attempt))
-      } finally {
-        client.release(broken)
-      }
-    }
+  #tx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return inTransaction(this.#pool, { retries: RETRIES }, fn)
   }
 
   /** Runs `fn` as a tracked call, so close() waits for it. */
@@ -1036,7 +1005,7 @@ export class PostgresQueueStore implements QueueStore {
             now,
             destination.class,
             destination.domain.toLowerCase(),
-            HOLDER,
+            LEASE_HOLDER,
           ],
         )
         return claimed.rows
@@ -1050,7 +1019,13 @@ export class PostgresQueueStore implements QueueStore {
       if (rows.length) this.#armAt(expiresAt)
       if (destId !== undefined) a.announce.delete(destId)
       await this.#settle(a)
-      signal?.throwIfAborted()
+      try {
+        signal?.throwIfAborted()
+      } catch (err) {
+        // a caller that gave up after the claim never sees its leases: they go back now, not when they expire
+        await Promise.all(leases.map((l) => this.release(l).catch(ignore)))
+        throw err
+      }
       return leases.sort((x, y) => leaseOrder(x.item, y.item))
     })
   }
@@ -1327,17 +1302,18 @@ export class PostgresQueueStore implements QueueStore {
     })
   }
 
-  list(
+  async list(
     filter: QueueFilter,
     page: { readonly cursor?: string; readonly limit: number },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
+    // a bad cursor is the caller's error: a RangeError, not a store failure
+    const from = afterItem(page.cursor || undefined)
     return this.#call(signal, async () => {
       const { where, params } = filterSql(filter, this.#clock.now(), await this.#destIdsOf(filter))
       let after = ''
-      if (page.cursor) {
-        const [at, id] = JSON.parse(Buffer.from(page.cursor, 'base64url').toString()) as [number, string]
-        params.push(at, id)
+      if (from) {
+        params.push(from.queuedAt, from.id)
         after = `AND (i.queued_at, i.id) > ($${params.length - 1}::bigint, $${params.length}::text)`
       }
       params.push(page.limit + 1)
@@ -1348,11 +1324,7 @@ export class PostgresQueueStore implements QueueStore {
       )
       const items = rows.slice(0, page.limit).map(decodeItem)
       const last = items.at(-1)
-      const cursor =
-        rows.length > page.limit && last
-          ? Buffer.from(JSON.stringify([last.queuedAt, last.id])).toString('base64url')
-          : null
-      return { items, cursor }
+      return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
     })
   }
 
@@ -1377,14 +1349,19 @@ export class PostgresQueueStore implements QueueStore {
            FOR UPDATE OF i SKIP LOCKED`,
           q.params,
         )
-        for (const row of held.rows) {
-          const { quarantined: _q, ...item } = decodeItem(row)
-          await tx.query(`UPDATE items SET state = ${READY}, next_at = $1, data = $2 WHERE id = $3`, [
-            now,
-            encodeData(dataOf(item)),
-            row.id,
-          ])
-        }
+        if (held.rows.length)
+          await tx.query(
+            `UPDATE items i SET state = ${READY}, next_at = $1, data = u.data
+             FROM unnest($2::text[], $3::text[]) AS u(id, data) WHERE i.id = u.id`,
+            [
+              now,
+              held.rows.map((row) => row.id),
+              held.rows.map((row) => {
+                const { quarantined: _q, ...item } = decodeItem(row)
+                return encodeData(dataOf(item))
+              }),
+            ],
+          )
         return [...waiting.rows, ...held.rows]
       })
       for (const r of rows) this.#log.child({ queue_id: r.id as QueueId }).info('retry now')
@@ -1516,7 +1493,7 @@ export class PostgresQueueStore implements QueueStore {
                FOR UPDATE OF i SKIP LOCKED`,
               [batch],
             )
-            const out: { id: string; dest: number }[] = []
+            const out: { id: string; dest: number; state: number; at: number }[] = []
             const ids = new Map<number, number | null>()
             for (const row of rows) {
               if (!ids.has(row.dest_id)) {
@@ -1526,14 +1503,15 @@ export class PostgresQueueStore implements QueueStore {
               const dest = ids.get(row.dest_id) as number | null
               if (dest === null) continue
               const at = due ? Math.min(row.next_at, now) : row.next_at
-              await tx.query('UPDATE items SET dest_id = $1, state = $2, next_at = $3 WHERE id = $4', [
-                dest,
-                at <= now ? READY : WAITING,
-                at,
-                row.id,
-              ])
-              out.push({ id: row.id, dest })
+              out.push({ id: row.id, dest, state: at <= now ? READY : WAITING, at })
             }
+            if (out.length)
+              await tx.query(
+                `UPDATE items i SET dest_id = u.dest, state = u.state, next_at = u.at
+                 FROM unnest($1::text[], $2::bigint[], $3::smallint[], $4::bigint[]) AS u(id, dest, state, at)
+                 WHERE i.id = u.id`,
+                [out.map((m) => m.id), out.map((m) => m.dest), out.map((m) => m.state), out.map((m) => m.at)],
+              )
             return out
           })),
         )

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import {
   type Decision,
   definePluginFor,
@@ -12,6 +14,7 @@ import {
   type MessageBody,
   type MtaHooksAction,
   type MtaHooksInboundStage,
+  type Services,
   type Session,
   type SessionCtx,
   type Transaction,
@@ -33,16 +36,44 @@ type Ext = Record<string, Record<string, unknown>>
 /** The MTA caps `response.delayMs` (§5.9) below the 30 s phase deadline. */
 const MAX_DELAY_MS = 25_000
 
-/** Per config snapshot, so a reload registers the new configuration (§4.4) and two servers never share one. */
-const registry = new WeakMap<ExternalConfig, Map<string, Scanner>>()
+interface Live {
+  config: ExternalConfig
+  /** The server's name, from its first session; '' until then. */
+  me: string
+  scanners: Map<string, Scanner>
+}
 
-function scannersOf(config: ExternalConfig, me: string, log: Logger): Map<string, Scanner> {
-  let map = registry.get(config)
-  if (map === undefined) {
-    map = new Map(config.mtahooks.map((spec) => [spec.label, new Scanner(spec, me, log)]))
-    registry.set(config, map)
+/** Per server (its service registry), so two servers in one process never share a scanner. */
+const live = new WeakMap<Services, Live>()
+
+/**
+ * The scanners of `config`. A reload keeps a scanner whose spec did not change and closes the others; their
+ * replacements register on first use (§4.4).
+ */
+function reconcile(state: Live, config: ExternalConfig, log: Logger): void {
+  const scanners = new Map<string, Scanner>()
+  for (const spec of config.mtahooks) {
+    const kept = state.scanners.get(spec.label)
+    scanners.set(spec.label, kept && isDeepStrictEqual(kept.spec, spec) ? kept : new Scanner(spec, state.me, log))
   }
-  return map
+  for (const [label, s] of state.scanners) if (scanners.get(label) !== s) s.close().catch(() => undefined)
+  state.config = config
+  state.scanners = scanners
+}
+
+export function scannersOf(ctx: Ctx): Map<string, Scanner> {
+  let state = live.get(ctx.services)
+  if (state === undefined) {
+    state = { config: ctx.config, me: '', scanners: new Map() }
+    live.set(ctx.services, state)
+    reconcile(state, ctx.config, ctx.log)
+  }
+  if (state.me === '') {
+    state.me = ctx.session.local.host
+    for (const s of state.scanners.values()) s.me = state.me
+  }
+  if (state.config !== ctx.config) reconcile(state, ctx.config, ctx.log)
+  return state.scanners
 }
 
 /** What a transaction carries from stage to stage (§5.8, §6.4). */
@@ -100,8 +131,14 @@ function removeAt(headers: HeaderEditor, pos: number): void {
 type Field = { readonly name: string; readonly value: string }
 const sameField = (a: Field, b: Field) => a.name === b.name && a.value === b.value
 
-/** Turns the header list a patch produced into edits: a longest common subsequence keeps the untouched fields. */
-function applyHeaders(headers: HeaderEditor, before: readonly Field[], after: readonly Field[]): void {
+/** Cells of the LCS table above which the diff matches greedily: the sender decides how many fields there are. */
+const MAX_LCS_CELLS = 1 << 20
+
+const fieldKey = (f: Field) => JSON.stringify([f.name, f.value])
+
+type InsertFirst = (i: number, j: number) => boolean
+
+function lcsChoice(before: readonly Field[], after: readonly Field[]): InsertFirst {
   const n = before.length
   const m = after.length
   const lcs = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
@@ -110,19 +147,56 @@ function applyHeaders(headers: HeaderEditor, before: readonly Field[], after: re
       (lcs[i] as number[])[j] = sameField(before[i] as Field, after[j] as Field)
         ? ((lcs[i + 1] as number[])[j + 1] as number) + 1
         : Math.max((lcs[i + 1] as number[])[j] as number, (lcs[i] as number[])[j + 1] as number)
+  return (i, j) => ((lcs[i] as number[])[j + 1] as number) >= ((lcs[i + 1] as number[])[j] as number)
+}
+
+/** Keeps an old field while the new list still holds an equal one further on; inserts a new field otherwise. */
+function greedyChoice(before: readonly Field[], after: readonly Field[]): InsertFirst {
+  const left = new Map<string, number>()
+  for (const f of before) left.set(fieldKey(f), (left.get(fieldKey(f)) ?? 0) + 1)
+  let consumed = 0
+  return (i, j) => {
+    for (; consumed < i; consumed++) {
+      const key = fieldKey(before[consumed] as Field)
+      left.set(key, (left.get(key) as number) - 1)
+    }
+    return !left.get(fieldKey(after[j] as Field))
+  }
+}
+
+/**
+ * Turns the header list a patch produced into edits. The common head and tail stay as they are; between them a
+ * longest common subsequence keeps the untouched fields, or a greedy match when that table would be too large.
+ */
+export function applyHeaders(headers: HeaderEditor, before: readonly Field[], after: readonly Field[]): void {
+  let start = 0
+  while (start < before.length && start < after.length && sameField(before[start] as Field, after[start] as Field))
+    start++
+  let endBefore = before.length
+  let endAfter = after.length
+  while (
+    endBefore > start &&
+    endAfter > start &&
+    sameField(before[endBefore - 1] as Field, after[endAfter - 1] as Field)
+  ) {
+    endBefore--
+    endAfter--
+  }
+  const old = before.slice(start, endBefore)
+  const next = after.slice(start, endAfter)
+  const n = old.length
+  const m = next.length
+  const insertFirst = (n + 1) * (m + 1) <= MAX_LCS_CELLS ? lcsChoice(old, next) : greedyChoice(old, next)
   let i = 0
   let j = 0
-  let pos = 0
+  let pos = start
   while (i < n || j < m) {
-    if (i < n && j < m && sameField(before[i] as Field, after[j] as Field)) {
+    if (i < n && j < m && sameField(old[i] as Field, next[j] as Field)) {
       i++
       j++
       pos++
-    } else if (
-      j < m &&
-      (i === n || ((lcs[i] as number[])[j + 1] as number) >= ((lcs[i + 1] as number[])[j] as number))
-    ) {
-      const f = after[j++] as Field
+    } else if (j < m && (i === n || insertFirst(i, j))) {
+      const f = next[j++] as Field
       headers.insert(pos++, f.name, f.value.replace(/^ /, ''))
     } else {
       removeAt(headers, pos)
@@ -196,7 +270,9 @@ async function apply(ctx: Ctx, stage: MtaHooksInboundStage, before: HookRequest,
   if (stage === 'data' && typeof after.rawMessage === 'string' && after.rawMessage !== before.rawMessage)
     replaceMessage(ctx as TxnCtx, Buffer.from(after.rawMessage, 'base64'))
   const delay = Math.min(after.response?.delayMs ?? 0, MAX_DELAY_MS)
-  if (delay > 0 && delay !== before.response?.delayMs) await new Promise((r) => setTimeout(r, delay))
+  // a session that went away ends the wait; the decision is then dropped
+  if (delay > 0 && delay !== before.response?.delayMs)
+    await sleep(delay, undefined, { signal: ctx.signal }).catch(() => undefined)
   const action = after.action as MtaHooksAction
   if (c !== null && (action === 'quarantine' || action === 'discard') && stage !== 'data') {
     if (stage === 'rcpt' && action === 'discard') c.discarded.add(after.envelope?.to.at(-1)?.address as string)
@@ -221,7 +297,7 @@ function finish(ctx: Ctx, action: 'quarantine' | 'discard' | 'accept', by: strin
 }
 
 async function runStage(ctx: Ctx, stage: MtaHooksInboundStage): Promise<Decision | undefined> {
-  const scanners = [...scannersOf(ctx.config, ctx.session.local.host, ctx.log).values()].filter((s) =>
+  const scanners = [...scannersOf(ctx).values()].filter((s) =>
     s.spec.subscriptions.some((sub) => sub.stages.includes(stage)),
   )
   const c = carriedOf(ctx)
@@ -236,7 +312,6 @@ async function runStage(ctx: Ctx, stage: MtaHooksInboundStage): Promise<Decision
     ext: c?.ext ?? sessionExt.get(ctx.session) ?? {},
     raw,
   })
-  const startAction = initial.action
   let state: HookRequest = { ...initial, decidedBy: c !== null && c.action !== 'accept' ? c.by : 'mta' }
   const before = state
   for (const scanner of scanners) {
@@ -276,7 +351,6 @@ async function runStage(ctx: Ctx, stage: MtaHooksInboundStage): Promise<Decision
       if (sub.onFailure === 'tempfail') return failure(stage)
     }
   }
-  void startAction
   return apply(ctx, stage, before, state)
 }
 
@@ -290,10 +364,12 @@ export const mtaHooksPlugin = definePluginFor<H>()<ExternalConfig>({
   name: 'mtahooks',
   config: { file: EXTERNAL_INI, schema: externalConfigSchema },
   setup(env) {
-    const scanners = scannersOf(env.config, 'localhost', env.log)
-    for (const s of scanners.values()) s.registered().catch(() => undefined)
+    // built at boot so a `command` scanner starts now; it registers on first use, once a session names the server
+    const state: Live = { config: env.config, me: '', scanners: new Map() }
+    reconcile(state, env.config, env.log)
+    live.set(env.services, state)
     env.onShutdown(async () => {
-      for (const s of scanners.values()) await s.close()
+      for (const s of live.get(env.services)?.scanners.values() ?? []) await s.close()
     })
   },
   hooks: {

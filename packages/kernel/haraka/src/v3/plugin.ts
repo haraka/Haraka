@@ -331,7 +331,8 @@ export class Plugin {
     }
     constants.import(scope)
     const names = Object.keys(scope)
-    const fn = vm.compileFunction(`"use strict";\n${source}`, names, { filename: pp })
+    // on the source's first line, so stack traces and coverage keep the file's line numbers
+    const fn = vm.compileFunction(`"use strict";${source}`, names, { filename: pp })
     fn.apply(
       scope,
       names.map((n) => scope[n]),
@@ -339,9 +340,7 @@ export class Plugin {
   }
 }
 
+/** The constructor compiles the plugin: it throws when none is found. */
 export function loadAndCompile(name: string) {
-  const plugin = new Plugin(name)
-  if (!plugin.plugin_path) throw `Loading plugin ${plugin.name} failed: No plugin with this name found`
-  plugin._compile()
-  return plugin
+  return new Plugin(name)
 }

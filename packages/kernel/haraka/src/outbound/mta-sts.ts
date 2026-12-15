@@ -3,6 +3,7 @@ import type net from 'node:net'
 import tls from 'node:tls'
 import type { Cancellable, Clock, DnsResolver, KeyValueStore } from '#core'
 import { publicOnly } from '#core/public-net'
+import { untilAborted } from './abort.ts'
 import type { TlsFailureType } from '#queue'
 
 /** RFC 8461 §3.2. `mx` patterns are lower-case; `*.` matches exactly one leftmost label. */
@@ -230,19 +231,20 @@ export class StsResolver {
     const key = domain.toLowerCase()
     let p = this.#inflight.get(key)
     if (!p) {
-      p = this.#lookup(key, signal).finally(() => this.#inflight.delete(key))
+      p = this.#lookup(key).finally(() => this.#inflight.delete(key))
       this.#inflight.set(key, p)
     }
-    return p
+    return untilAborted(p, signal)
   }
 
-  async #lookup(domain: string, signal?: Cancellable): Promise<StsLookup> {
+  /** Shared by every caller of the domain, so no caller's signal ends it: the DNS and fetch timeouts do. */
+  async #lookup(domain: string): Promise<StsLookup> {
     const now = (this.#opts.clock ?? Date).now()
-    const cached = await this.#cache.get(domain, signal).catch(() => null)
+    const cached = await this.#cache.get(domain).catch(() => null)
     const live = cached && cached.fetchedAt + cached.maxAge * 1000 > now ? cached : null
     let id: string | null
     try {
-      const txt = await this.#opts.dns.resolve(`_mta-sts.${domain}`, 'TXT', signal)
+      const txt = await this.#opts.dns.resolve(`_mta-sts.${domain}`, 'TXT')
       id = parseStsRecord(txt.records)
     } catch {
       return { policy: live }
@@ -258,7 +260,7 @@ export class StsResolver {
     const parsed = parseStsPolicy(text)
     if ('error' in parsed) return { policy: live, failure: 'sts-policy-invalid', detail: parsed.error }
     const policy: StsPolicy = { id, fetchedAt: now, ...parsed }
-    await this.#cache.set(domain, policy, signal).catch(() => undefined)
+    await this.#cache.set(domain, policy).catch(() => undefined)
     return { policy }
   }
 }

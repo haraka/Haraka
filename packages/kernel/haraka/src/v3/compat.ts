@@ -1,12 +1,8 @@
 import type { Session, Transaction as V4Transaction, Address } from '#core'
 import type { QueueItem } from '#queue'
+import type { AddressShape } from './address.ts'
 
-/**
- * Address shape per plugin (02 §5.4). `modern`: `@haraka/email-address` (`.address` a string). `rfc2821`:
- * `address()` a method, `host` a string. Chosen by a source scan, overridable in config/plugins (`shape=rfc2821`) or in
- * package.json (`"haraka": {"address": "rfc2821"}`).
- */
-export type AddressShape = 'modern' | 'rfc2821'
+export type { AddressShape } from './address.ts'
 
 export interface LegacyAddressRfc2821 extends Omit<Address, 'address'> {
   address(): string

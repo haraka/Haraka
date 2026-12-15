@@ -96,7 +96,7 @@
   "dependencies": {
     "@aws-sdk/client-route-53": "^3.1185.0",
     "@haraka/config": "^2.2.0",
-    "@haraka/email-address": "3.1.7",
+    "@haraka/email-address": "^3.1.7",
     "@haraka/message-index": "4.0.0-alpha.3",
     "@haraka/sieve": "4.0.0-alpha.4",
     "@haraka/smtp": "4.0.0-alpha.4",
@@ -108,7 +108,6 @@
     "jose": "^6.2.18",
     "ldapts": "^9.3.6",
     "pkijs": "^4.0.1",
-    "preact": "^11.2.0",
     "re2js": "^2.10.0",
     "uqr": "^0.1.3"
   },
@@ -139,6 +138,7 @@
     "node-ical": "^0.27.7",
     "pg": "^8.23.1",
     "plist": "^3.1.1",
+    "preact": "^11.2.0",
     "rrule": "^2.8.1",
     "tsdav": "^2.5.2"
   },

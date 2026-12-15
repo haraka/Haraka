@@ -927,8 +927,8 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
           const mb = await mailboxRow(tx, mailbox, 'FOR UPDATE')
           const moved = await rows<{ id: bigint; name: string }>(
             tx,
-            `SELECT id, name FROM mailboxes WHERE aid = $1 AND (id = $2 OR left(name, $3) = $4) ORDER BY id FOR UPDATE`,
-            [aid, mb.id, mb.name.length + 1, mb.name + DELIMITER],
+            `SELECT id, name FROM mailboxes WHERE aid = $1 AND (id = $2 OR starts_with(name, $3)) ORDER BY id FOR UPDATE`,
+            [aid, mb.id, mb.name + DELIMITER],
           )
           const to = normalizeMailboxName(name)
           if (await byName(tx, to)) throw new StoreError('STORE_EXISTS', `mailbox ${to} exists`)
@@ -948,8 +948,10 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
           }
           const modseq = await allocate(tx)
           await tx.query(
-            `UPDATE mailboxes SET name = $3 || substr(name, $4), modseq = $5 WHERE aid = $1 AND id = ANY($2::int8[])`,
-            [aid, moved.map((r) => r.id), to, mb.name.length + 1, modseq],
+            // SQL counts characters, JS UTF-16 units: the old name's length is taken in SQL
+            `UPDATE mailboxes SET name = $3 || substr(name, char_length($4::text) + 1), modseq = $5
+             WHERE aid = $1 AND id = ANY($2::int8[])`,
+            [aid, moved.map((r) => r.id), to, mb.name, modseq],
           )
           await addChanges(
             tx,
@@ -967,9 +969,8 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
         write(async (tx) => {
           const mb = await mailboxRow(tx, mailbox, 'FOR UPDATE')
           if (mb.name === 'INBOX') throw new StoreError('STORE_CANNOT', 'INBOX cannot be deleted')
-          const child = await row(tx, 'SELECT 1 FROM mailboxes WHERE aid = $1 AND left(name, $2) = $3 LIMIT 1', [
+          const child = await row(tx, 'SELECT 1 FROM mailboxes WHERE aid = $1 AND starts_with(name, $2) LIMIT 1', [
             aid,
-            mb.name.length + 1,
             mb.name + DELIMITER,
           ])
           if (child) throw new StoreError('STORE_CANNOT', `mailbox ${mb.name} has children`)
@@ -1178,13 +1179,25 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
         if (r.status === 'expired') return r
         const mine = r.changes.filter((c) => readableBy(c, user))
         if (!user?.seen) return { ...r, changes: mine }
-        const out: Change[] = []
-        for (const c of mine) {
-          const seen =
-            c.type === 'append' && (await seenRows(pool, BigInt(mailboxKey(c.mailbox)), [c.uid]))[0]?.seen === true
-          out.push(changeSeenAs(c, seen))
+        const appends = mine.flatMap((c) => (c.type === 'append' ? [c] : []))
+        const seenAppends =
+          appends.length === 0
+            ? []
+            : await query<{ mailbox: bigint; uid: bigint }>(
+                pool,
+                `SELECT u.mailbox, u.uid FROM user_seen u JOIN unnest($3::int8[], $4::int8[]) AS c(mailbox, uid)
+                   ON u.mailbox = c.mailbox AND u.uid = c.uid
+                 WHERE u.aid = $1 AND u.principal = $2 AND u.seen`,
+                [aid, user.principal, appends.map((c) => mailboxKey(c.mailbox)), appends.map((c) => c.uid)],
+                signal,
+              )
+        const seen = new Set(seenAppends.map((s) => `${s.mailbox}/${s.uid}`))
+        return {
+          ...r,
+          changes: mine.map((c) =>
+            changeSeenAs(c, c.type === 'append' && seen.has(`${mailboxKey(c.mailbox)}/${c.uid}`)),
+          ),
         }
-        return { ...r, changes: out }
       },
       async highestModseq(signal) {
         signal?.throwIfAborted()

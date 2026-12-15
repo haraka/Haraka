@@ -172,6 +172,21 @@ foreverypart { if header :mime :type "Content-Type" "text" { extracttext :first 
     assert.deepEqual(headerEnd(Buffer.from('Subject: x\r\nX: y')), { header: 16, body: 16 })
   })
 
+  it(':contains reads a large value once for all its keys', async () => {
+    const bytes = latin1(`Subject: big\n\n${'a quoted line of text\n'.repeat(1 << 16)}needle\n`)
+    let opened = 0
+    const open = chunked(bytes, 4096)
+    const counted = () => {
+      opened++
+      return open()
+    }
+    const keys = Array.from({ length: 20 }, (_, i) => `"miss${i}"`).join(', ')
+    const msg = await SieveMessage.stream(counted, indexOf(bytes))
+    const at = opened
+    const r = await sieve(`require "body"; if body :raw :contains [${keys}, "needle"] { discard; }`, msg)
+    assert.deepEqual(summary(r), ['discard'])
+    assert.ok(opened - at <= 2, `opened ${opened - at} times`)
+  })
   it('a part header past the limit keeps its complete lines', async () => {
     const field = `X-Long: ${'l'.repeat(70)}\r\n`
     const bytes = Buffer.from(

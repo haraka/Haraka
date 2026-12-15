@@ -84,6 +84,8 @@ const GW = 'gw.'
 const BLOB = 'blob.'
 /** Blobs up to this size travel in one `blob.put` frame; larger ones stream chunk by chunk. */
 const STREAM_THRESHOLD = 512 * 1024
+/** Ids per page of the sharded `list`. */
+const LIST_PAGE = 1000
 /** Upper bound on a single RPC frame (header + binary); guards against a corrupted or hostile length prefix. */
 export const MAX_FRAME_BYTES = 128 * 1024 * 1024
 /** Room for the request header next to a message of `max_message_size` in one `appendRaw` frame. */
@@ -121,6 +123,20 @@ function encodeFrame(header: string, bin?: Uint8Array | null): Buffer {
   frame.write(header, 8, jsonLen, 'utf8')
   if (binLen > 0) frame.set(bin as Uint8Array, 8 + jsonLen)
   return frame
+}
+
+/**
+ * A frame whose JSON parses but whose tags do not answers its own id with an error: the stream is still framed, so the
+ * connection and every other call on it stay up. JSON that does not parse throws: the caller drops the connection.
+ */
+function decodeFrame<T extends { readonly id: number }>(
+  header: string,
+): T | { readonly id: number; readonly err: WireError } {
+  try {
+    return decode(header) as T
+  } catch (err) {
+    return { id: (JSON.parse(header) as { id: number }).id, err: toWire(err) }
+  }
 }
 
 /** Splits a socket byte stream into `(headerJson, optionalBinary)` frames. */
@@ -203,11 +219,6 @@ export interface ServeDriverOptions {
   readonly maxMessageSize?: number
 }
 
-/**
- * Serves a MailStoreDriver (and optional shard BlobStore) on a unix socket: one connection per protocol process,
- * requests multiplexed by id. Paged reads and blob streams are pulled chunk by chunk (`$next`), so a slow reader
- * never makes the store process buffer a mailbox or large attachment.
- */
 interface WireRawMeta {
   readonly flags: readonly Flag[]
   readonly internalDate: number
@@ -217,6 +228,11 @@ interface WireRawMeta {
   readonly delivered?: boolean
 }
 
+/**
+ * Serves a MailStoreDriver (and optional shard BlobStore) on a unix socket: one connection per protocol process,
+ * requests multiplexed by id. Paged reads and blob streams are pulled chunk by chunk (`$next`), so a slow reader
+ * never makes the store process buffer a mailbox or large attachment.
+ */
 export function serveDriver(
   driver: MailStoreDriver & { readonly groupware?: GroupwareDriver },
   socketPath: string,
@@ -246,6 +262,8 @@ export function serveDriver(
     const streams = new Map<number, AsyncIterator<unknown>>()
     const binStreams = new Map<number, AsyncIterator<Uint8Array>>()
     const writers = new Map<number, BlobWriter>()
+    /** Victims of a sweep in progress, by its id: they arrive a page per `blob.drop`. */
+    const drops = new Map<number, Set<BlobId>>()
     const write = frameWriter(socket)
     const send = (r: Reply, bin?: Uint8Array | null) => write(encodeFrame(encode(r), bin))
     const pull = async (id: number) => {
@@ -309,6 +327,7 @@ export function serveDriver(
           const wid = req.p[0] as number
           const w = writers.get(wid)
           writers.delete(wid)
+          drops.delete(wid)
           await w?.abort()
           return send({ id: req.id, ok: null })
         }
@@ -328,11 +347,21 @@ export function serveDriver(
         case 'list':
           streams.set(req.id, b.list()[Symbol.asyncIterator]())
           return pull(req.id)
-        default: {
-          const [victims, graceMs] = req.p as [readonly BlobId[], number]
-          const drop = new Set(victims)
+        case 'drop': {
+          const [sweep, victims] = req.p as [number, readonly BlobId[]]
+          const drop = drops.get(sweep) ?? new Set<BlobId>()
+          for (const id of victims) drop.add(id)
+          drops.set(sweep, drop)
+          return send({ id: req.id, ok: null })
+        }
+        case 'sweep': {
+          const [sweep, graceMs] = req.p as [number, number]
+          const drop = drops.get(sweep) ?? new Set<BlobId>()
+          drops.delete(sweep)
           return send({ id: req.id, ok: await b.sweep((id) => !drop.has(id), { graceMs }) })
         }
+        default:
+          throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
       }
     }
     const handle = async (req: Request, bin: Buffer | null) => {
@@ -359,6 +388,7 @@ export function serveDriver(
             await groupware(acct, req.p[1] as Parameters<GroupwareDriver['open']>[1])
             return send({ id: req.id, ok: null })
           }
+          if (req.m !== 'gw.deleteAccount') throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
           gwAccounts.delete(acct)
           await g.deleteAccount(acct)
           return send({ id: req.id, ok: null })
@@ -385,8 +415,10 @@ export function serveDriver(
           }
           if (!DRIVER_ALLOWED.has(req.m)) throw new StoreError('STORE_UNAVAILABLE', `unknown RPC method ${req.m}`)
           const fn = (driver as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[req.m]
-          if (req.m === 'deleteAccount')
+          if (req.m === 'deleteAccount') {
             for (const key of accounts.keys()) if (scopeOf(key).account === req.p[0]) accounts.delete(key)
+            gwAccounts.delete(req.p[0] as AccountId)
+          }
           return send({
             id: req.id,
             ok: await (fn as (...a: unknown[]) => Promise<unknown>).apply(driver, req.p as unknown[]),
@@ -444,7 +476,11 @@ export function serveDriver(
     const frames = new FrameReader(Math.max(MAX_FRAME_BYTES, (opts.maxMessageSize ?? 0) + FRAME_HEADROOM))
     socket.on('data', (chunk: Buffer) => {
       try {
-        frames.push(chunk, (header, bin) => void handle(decode(header) as Request, bin))
+        frames.push(chunk, (header, bin) => {
+          const req = decodeFrame<Request>(header)
+          if ('err' in req) send(req)
+          else void handle(req, bin)
+        })
       } catch {
         socket.destroy()
       }
@@ -457,6 +493,7 @@ export function serveDriver(
       binStreams.clear()
       for (const w of writers.values()) void w.abort().catch(() => undefined)
       writers.clear()
+      drops.clear()
     })
   })
   fs.rmSync(socketPath, { force: true })
@@ -568,7 +605,7 @@ class Connection {
       s.on('data', (chunk: Buffer) => {
         try {
           frames.push(chunk, (header, bin) => {
-            const reply = decode(header) as Reply
+            const reply = decodeFrame<Reply>(header)
             const p = this.#pending.get(reply.id)
             this.#pending.delete(reply.id)
             p?.resolve({ reply, bin })
@@ -892,10 +929,17 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
     },
     list: (signal) => stream(conn, null, 'blob.list', [], signal) as AsyncIterable<readonly BlobId[]>,
     async sweep(referenced, { graceMs }, signal) {
-      const victims: BlobId[] = []
-      for await (const page of stream(conn, null, 'blob.list', [], signal) as AsyncIterable<readonly BlobId[]>)
-        for (const id of page) if (!referenced(id)) victims.push(id)
-      return call(conn, null, 'blob.sweep', [victims, graceMs], signal)
+      const sweep = conn.newId()
+      try {
+        for await (const page of stream(conn, null, 'blob.list', [], signal) as AsyncIterable<readonly BlobId[]>) {
+          const victims = page.filter((id) => !referenced(id))
+          if (victims.length) await call(conn, null, 'blob.drop', [sweep, victims], signal)
+        }
+      } catch (err) {
+        await call(conn, null, 'blob.abort', [sweep]).catch(() => undefined)
+        throw err
+      }
+      return call(conn, null, 'blob.sweep', [sweep, graceMs], signal)
     },
     close: async () => {},
   })
@@ -907,30 +951,55 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
         forAccount: (account) => shardBlobs[shardOf(account, shardBlobs.length)] as BlobStore,
         writer: (signal) => (shardBlobs[0] as BlobStore).writer(signal),
         async get(id, range, signal) {
-          for (const s of shardBlobs) if (await s.has(id, signal)) return s.get(id, range, signal)
-          throw new StoreError('BLOB_NOT_FOUND', `blob ${id} not found`)
+          const held = await Promise.all(shardBlobs.map((s) => s.has(id, signal)))
+          const s = shardBlobs[held.indexOf(true)]
+          if (!s) throw new StoreError('BLOB_NOT_FOUND', `blob ${id} not found`)
+          return s.get(id, range, signal)
         },
         async has(id, signal) {
           return (await Promise.all(shardBlobs.map((s) => s.has(id, signal)))).some(Boolean)
         },
         async size(id, signal) {
-          for (const s of shardBlobs) {
-            const n = await s.size(id, signal)
-            if (n !== null) return n
-          }
-          return null
+          return (await Promise.all(shardBlobs.map((s) => s.size(id, signal)))).find((n) => n !== null) ?? null
         },
         async delete(id, signal) {
           await Promise.all(shardBlobs.map((s) => s.delete(id, signal)))
         },
+        // each shard lists in id order, so a merge drops an id two shards hold without remembering what went by
         async *list(signal) {
-          const seen = new Set<BlobId>()
-          for (const s of shardBlobs) {
-            for await (const page of s.list(signal)) {
-              const fresh = page.filter((id) => !seen.has(id))
-              for (const id of fresh) seen.add(id)
-              if (fresh.length) yield fresh
+          const heads = shardBlobs.map((s) => ({
+            it: s.list(signal)[Symbol.asyncIterator](),
+            page: [] as readonly BlobId[],
+            at: 0,
+          }))
+          const peek = async (h: (typeof heads)[number]): Promise<BlobId | undefined> => {
+            while (h.at >= h.page.length) {
+              const step = await h.it.next()
+              if (step.done) return undefined
+              h.page = step.value
+              h.at = 0
             }
+            return h.page[h.at]
+          }
+          try {
+            let out: BlobId[] = []
+            for (;;) {
+              let min: BlobId | undefined
+              for (const h of heads) {
+                const id = await peek(h)
+                if (id !== undefined && (min === undefined || id < min)) min = id
+              }
+              if (min === undefined) break
+              for (const h of heads) if (h.page[h.at] === min) h.at++
+              out.push(min)
+              if (out.length === LIST_PAGE) {
+                yield out
+                out = []
+              }
+            }
+            if (out.length) yield out
+          } finally {
+            await Promise.all(heads.map((h) => h.it.return?.()))
           }
         },
         async sweep(referenced, sweepOpts, signal) {

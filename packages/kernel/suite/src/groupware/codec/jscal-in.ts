@@ -16,7 +16,7 @@ import type {
   Weekday,
 } from '../jscalendar.ts'
 import { icalValueText } from './icalendar.ts'
-import { pointer, setIfAbsent } from './patch.ts'
+import { pointer, setIfAbsent, setOwn } from './patch.ts'
 import { formatDuration, uuidV5 } from './time.ts'
 import { ianaZoneFor, intlTimeZones, localMs, toLocal } from './timezones.ts'
 
@@ -303,7 +303,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
     if (known) return participants[known] as Obj
     byAddress.set(address.toLowerCase(), key)
     const p: Obj = { '@type': 'Participant', calendarAddress: address }
-    participants[key] = p
+    setOwn(participants, key, p)
     return p
   }
 
@@ -509,7 +509,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
         break
       case 'related-to': {
         const relation = paramList(params, 'reltype').map((r) => r.toLowerCase())
-        relatedTo[String(value)] = { '@type': 'Relation', relation: set(relation) } as Relation
+        setOwn(relatedTo, String(value), { '@type': 'Relation', relation: set(relation) })
         ical.converted_(`relatedTo/${String(value)}`, prop, ['reltype'])
         break
       }
@@ -522,7 +522,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
         if (haveLocation === null) {
           haveLocation = uuidKey(prop)
           const loc: Obj = { '@type': 'Location', name: String(value) }
-          locations[haveLocation] = loc
+          setOwn(locations, haveLocation, loc)
           ical.converted_(`locations/${haveLocation}`, prop, ['jsid'])
         } else ical.keep(prop)
         break
@@ -535,7 +535,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
         const vl: Obj = { '@type': 'VirtualLocation', uri: String(value) }
         if (params.label !== undefined) vl.name = param(params, 'label')
         if (params.feature !== undefined) vl.features = set(paramList(params, 'feature').map((f) => f.toLowerCase()))
-        virtual[id] = vl as unknown as VirtualLocation
+        setOwn(virtual, id, vl)
         ical.converted_(`virtualLocations/${id}`, prop, ['jsid', 'label', 'feature'])
         break
       }
@@ -544,7 +544,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
       case 'url':
       case 'link': {
         const l = convertLink(prop, ical, '')
-        if (l) links[l[0]] = l[1]
+        if (l) setOwn(links, l[0], l[1])
         else ical.keep(prop)
         break
       }
@@ -565,7 +565,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
       ical.converted_(`locations/${haveLocation}/coordinates`, geo, ['jsid'], true)
     } else {
       const id = uuidKey(geo)
-      locations[id] = { '@type': 'Location', coordinates: coords }
+      setOwn(locations, id, { '@type': 'Location', coordinates: coords })
       ical.converted_(`locations/${id}/coordinates`, geo, ['jsid'], true)
     }
   }
@@ -585,7 +585,7 @@ function convertEvent(comp: JCalComponent, ctx: Ctx): EventParts {
     }
     if (sub[0] === 'vlocation') {
       const [id, loc] = convertVLocation(sub)
-      locations[id] = loc as unknown as Obj
+      setOwn(locations, id, loc)
       continue
     }
     ical.components.push(sub)
@@ -729,10 +729,10 @@ function convertAlarms(alarms: readonly JCalComponent[]): Record<string, Alert> 
         ical.converted_('acknowledged', prop, [])
       } else if (name === 'related-to') {
         const key = uidToKey.get(String(value)) ?? String(value)
-        relatedTo[key] = {
+        setOwn(relatedTo, key, {
           '@type': 'Relation',
           relation: set(paramList(params, 'reltype').map((r) => r.toLowerCase())),
-        } as Relation
+        })
         ical.converted_(`relatedTo/${key}`, prop, ['reltype'])
       } else if (name === 'jsprop') jsprop(prop, ical, jsprops)
       else if (name !== 'jsid') ical.keep(prop)
@@ -743,7 +743,7 @@ function convertAlarms(alarms: readonly JCalComponent[]): Record<string, Alert> 
     if (ic) alert.iCalendar = ic
     alert.trigger ??= { '@type': 'OffsetTrigger', offset: 'PT0S' }
     for (const [ptr, v] of jsprops) setIfAbsent(alert, ptr, v)
-    out[keyOf(c)] = alert as unknown as Alert
+    setOwn(out, keyOf(c), alert)
   }
   return out
 }
@@ -769,8 +769,8 @@ function convertParticipantComponent(
         : uid
           ? String(uid[3])
           : uuidV5(JSCALENDAR_NS, alarmText(c)))
-  const p: Obj = participants[key] ?? { '@type': 'Participant' }
-  participants[key] = p
+  const p: Obj = (Object.hasOwn(participants, key) ? participants[key] : undefined) ?? { '@type': 'Participant' }
+  setOwn(participants, key, p)
   const ical = new IcalCollector('participant')
   const links: Record<string, Link> = {}
   for (const pr of c[1]) {
@@ -789,7 +789,7 @@ function convertParticipantComponent(
       else ical.keep(pr)
     } else if (name === 'attach' || name === 'image' || name === 'url' || name === 'link') {
       const l = convertLink(pr, ical, '')
-      if (l) links[l[0]] = l[1]
+      if (l) setOwn(links, l[0], l[1])
       else ical.keep(pr)
     } else if (name !== 'jsid') ical.keep(pr)
   }
@@ -818,7 +818,7 @@ function convertVLocation(c: JCalComponent): [string, Location] {
       ical.converted_('coordinates', pr, [], true)
     } else if (name === 'attach' || name === 'image' || name === 'url' || name === 'link') {
       const l = convertLink(pr, ical, '')
-      if (l) links[l[0]] = l[1]
+      if (l) setOwn(links, l[0], l[1])
       else ical.keep(pr)
     } else if (name !== 'jsid') ical.keep(pr)
   }
@@ -920,27 +920,35 @@ export function toJSCalendar(
     if (method) out.method = method.toLowerCase()
     return out as unknown as JSCalendarEvent
   }
+  const isSeries = (c: JCalComponent) => hasProp(c, 'rrule') || hasProp(c, 'rdate')
+  const seriesUids = new Set<string>()
+  const overridesByUid = new Map<string, JCalComponent[]>()
+  for (const c of vevents) {
+    if (!hasProp(c, 'recurrence-id')) {
+      if (isSeries(c)) seriesUids.add(uidOf(c))
+      continue
+    }
+    const list = overridesByUid.get(uidOf(c))
+    if (list) list.push(c)
+    else overridesByUid.set(uidOf(c), [c])
+  }
   for (const c of vevents) {
     if (hasProp(c, 'recurrence-id')) {
-      const main = vevents.find(
-        (m) => !hasProp(m, 'recurrence-id') && uidOf(m) === uidOf(c) && (hasProp(m, 'rrule') || hasProp(m, 'rdate')),
-      )
-      if (!main) events.push(finish(convertEvent(c, ctx).event))
+      if (!seriesUids.has(uidOf(c))) events.push(finish(convertEvent(c, ctx).event))
       continue
     }
     const { event } = convertEvent(c, ctx)
     const overrides = (event.recurrenceOverrides ?? {}) as Record<string, PatchObject>
-    if (hasProp(c, 'rrule') || hasProp(c, 'rdate')) {
-      for (const o of vevents) {
-        if (!hasProp(o, 'recurrence-id') || uidOf(o) !== uidOf(c)) continue
+    if (isSeries(c)) {
+      const mainOnly = stripConverted(
+        event.iCalendar,
+        (k) => k === 'recurrenceRule' || k.startsWith('recurrenceOverrides/'),
+      )
+      for (const o of overridesByUid.get(uidOf(c)) ?? []) {
         const oe = convertEvent(o, ctx).event
         const rid = o[1].find((p) => p[0] === 'recurrence-id') as JCalProperty
         const key = inZone(dateValue(rid[3] as JCalValue, rid[2], rid[1]), event.timeZone as string | undefined, zones)
         const base: Obj = { ...event, start: key }
-        const mainOnly = stripConverted(
-          event.iCalendar,
-          (k) => k === 'recurrenceRule' || k.startsWith('recurrenceOverrides/'),
-        )
         if (mainOnly) base.iCalendar = mainOnly
         else delete base.iCalendar
         const patch = diffPatch(base, oe)

@@ -64,16 +64,25 @@ export class LegacyHeader {
     return this.lines()
   }
 
+  #values(key: string): string[] {
+    const name = key.toLowerCase()
+    const out: string[] = []
+    for (const f of this.#headers().fields()) if (f.name.toLowerCase() === name) out.push(v3Value(f.raw))
+    return out
+  }
+
   get(key: string): string {
-    return (this.headers[key.toLowerCase()] ?? []).join('\n')
+    return this.#values(key).join('\n')
   }
 
   get_all(key: string): readonly string[] {
-    return Object.freeze([...(this.headers[key.toLowerCase()] ?? [])])
+    return Object.freeze(this.#values(key))
   }
 
   get_decoded(key: string): string {
-    return (this.headers_decoded[key.toLowerCase()] ?? []).join('\n')
+    return this.#values(key)
+      .map((v) => v3Decoded(v))
+      .join('\n')
   }
 
   lines(): string[] {
@@ -146,7 +155,22 @@ export class LegacyMessageStream {
           dest.write(len)
         }
         // only `false` means full (Node's pipe): old-style streams return undefined and never emit 'drain'
-        if (dest.write(chunk) === false) await new Promise((resolve) => dest.once('drain', resolve))
+        if (dest.write(chunk) === false) {
+          // a destination destroyed while full emits 'close', never 'drain'
+          await new Promise<void>((resolve) => {
+            const wake = () => {
+              dest.off('drain', wake)
+              dest.off('close', wake)
+              resolve()
+            }
+            dest.on('drain', wake)
+            dest.on('close', wake)
+          })
+          if (dest.destroyed) {
+            this.#piping.delete(dest)
+            return
+          }
+        }
       }
       this.#piping.delete(dest)
       if (options.clamd_style) dest.write(Buffer.alloc(4))
@@ -194,14 +218,14 @@ export interface CompatState {
   readonly [field: string]: any
 }
 
+/** v3 connection.ini values the compat class reads at construction (`headers.show_version`); one shared copy. */
+const COMPAT_CFG = { headers: {}, main: {} }
+
 /**
  * The v3 `Connection` (02 §5.3) as a view over a v4 session: every field the prototype accessors read lives in the
  * v4 session's state object, so legacy and native plugins see one set of values. Only the protocol entry points
  * (`respond`, `disconnect`, transactions) are rerouted to the v4 session.
  */
-/** v3 connection.ini values the compat class reads at construction (`headers.show_version`); one shared copy. */
-const COMPAT_CFG = { headers: {}, main: {} }
-
 // Named Connection: plugins.js and logger.js identify a connection by constructor name (01 §10 C2).
 export class Connection extends LegacyConnection {
   readonly #host: CompatHost

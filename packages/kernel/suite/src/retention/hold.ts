@@ -5,14 +5,17 @@ import type { Hold } from './model.ts'
 import type { Owner } from './resolve.ts'
 import { newId, type RetentionState, stamp } from './state.ts'
 
-/** The active holds that cover an account. */
+/**
+ * The active holds that cover an account. A tenant hold also covers an account without an owner (an orphan, or no
+ * directory to ask): its tenant is unknown, and a hold must not lose what it may cover.
+ */
 export function holdsOn(holds: readonly Hold[], account: AccountId, owner: Owner | null): Hold[] {
   return holds.filter(
     (h) =>
       h.releasedAt === null &&
       (h.scope.type === 'principal'
         ? h.scope.account === account
-        : owner !== null && owner.tenant !== null && h.scope.tenant === owner.tenant),
+        : owner === null || (owner.tenant !== null && h.scope.tenant === owner.tenant)),
   )
 }
 
@@ -57,7 +60,7 @@ export function createHoldGuard(o: HoldGuardOptions): HoldGuard {
 
   function refresh(signal?: Cancellable): Promise<readonly Hold[]> {
     loading ??= o.state
-      .holds(signal)
+      .activeHolds(signal)
       .then((list) => {
         holds = list.filter((h) => h.releasedAt === null)
         loadedAt = o.now()

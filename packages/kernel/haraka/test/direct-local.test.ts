@@ -12,7 +12,7 @@ import { assertLogIds, LogCapture, marksFromChannels, writerSource } from '../..
 import { memoryDirectory, quota } from '../../suite/test/deliver/support/directory.ts'
 import { memoryQueue } from '../../suite/test/deliver/support/memory-queue.ts'
 import { definePlugin } from '../src/define.ts'
-import { jsonNotes } from '../src/queue-default.ts'
+import { allLocalRecipients, defaultEnqueue, jsonNotes } from '../src/queue-default.ts'
 import { Client, type Started, start } from './support.ts'
 
 async function mailboxMessages(s: Started, account: string, mailboxName = 'INBOX'): Promise<string[]> {
@@ -384,6 +384,56 @@ describe('Lever 4: deliver.ini [main] direct_local', () => {
     assert.equal(Object.hasOwn(clean, 'prototype'), false)
     assert.deepEqual(clean.ok, { keep: true })
     assert.equal(Object.hasOwn(clean.ok as object, '__proto__'), false)
+  })
+
+  it('looks up each recipient domain once, and the lookups run together', async () => {
+    const asked: string[] = []
+    let inFlight = 0
+    let most = 0
+    const rules = {
+      localDelivery: true,
+      domain: async (domain: string) => {
+        asked.push(domain)
+        most = Math.max(most, ++inFlight)
+        await new Promise((r) => setImmediate(r))
+        inFlight--
+        return domain === 'local.test' ? ('local' as const) : null
+      },
+    }
+    const rcpt = (host: string) => ({ address: { host, address: `u@${host}` }, params: {} })
+    const rcpts = [rcpt('local.test'), rcpt('Local.test'), rcpt('far.test'), rcpt('local.test'), rcpt('far.test')]
+    const signal = new AbortController().signal
+    assert.equal(await allLocalRecipients(rcpts as never, rules, signal), false)
+    assert.deepEqual(asked.toSorted(), ['far.test', 'local.test'])
+    assert.equal(most, 2)
+    asked.length = 0
+    let enqueued: { rcpts: { destination: { class: string; domain: string } }[] } | undefined
+    const queue = {
+      enqueue: async (req: typeof enqueued) => {
+        enqueued = req
+        return [{ id: 'q1' }]
+      },
+    }
+    const txn = { rcpts, mailParams: {}, notes: { legacy: {} }, body: { stream: () => null } }
+    const session = { id: 's1', remote: { ip: '192.0.2.1' }, auth: null }
+    await defaultEnqueue(queue as never, rules)(session as never, txn as never, signal)
+    assert.deepEqual(asked.toSorted(), ['far.test', 'local.test'])
+    assert.deepEqual(
+      enqueued?.rcpts.map((r) => r.destination.class),
+      ['local', 'local', 'remote', 'local', 'remote'],
+    )
+  })
+
+  it('jsonNotes keeps an object two keys share and drops only a cycle', () => {
+    const shared = { domain: 'example.com' }
+    const loop: Record<string, unknown> = { name: 'loop' }
+    loop.self = loop
+    assert.deepEqual(jsonNotes({ a: shared, b: shared, list: [shared, shared], loop }), {
+      a: shared,
+      b: shared,
+      list: [shared, shared],
+      loop: { name: 'loop' },
+    })
   })
 
   it('prevents backscatter on partial multi-rcpt failure from an unverified sender and handles duplicate rcpts without double delivery', async () => {

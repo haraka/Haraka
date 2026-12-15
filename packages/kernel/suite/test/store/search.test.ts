@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId } from 'haraka/core'
+import type { AccountId, MailboxId } from 'haraka/core'
 import { messageIndexer } from '@haraka/message-index'
 import {
   type AccountDriver,
@@ -9,9 +9,11 @@ import {
   createMemorySearchIndex,
   createSearchIndexer,
   type MailStoreDriver,
+  MAX_TERM_CANDIDATES,
   type SearchIndex,
   type SearchQuery,
   StoreError,
+  uidSet,
   uidsOf,
 } from '#store'
 import { waitFor } from '@haraka/testing'
@@ -161,6 +163,109 @@ describe('createSearchIndexer', () => {
     assert.equal(await createSearchIndexer({ driver, index: racing }).catchUp(ALICE), 3n)
     await d.close()
     await store.close()
+  })
+
+  it('applies a commit larger than a batch in batches that move the watermark only at its end', async () => {
+    const { driver, store, inbox } = await setup()
+    const index = createMemorySearchIndex()
+    const sizes: number[] = []
+    const watermarks: bigint[] = []
+    const recording: SearchIndex = {
+      ...index,
+      async apply(account, batch, signal) {
+        sizes.push(batch.placements.length, batch.docs.length)
+        const at = await index.apply(account, batch, signal)
+        watermarks.push(at)
+        return at
+      },
+    }
+    const indexer = createSearchIndexer({ driver, index: recording, batchSize: 2 })
+    const before = await indexer.catchUp(ALICE)
+    sizes.length = 0
+    watermarks.length = 0
+    const inputs = []
+    for (let i = 0; i < 5; i++) inputs.push(await input(store, message(`bulk ${i}`)))
+    const r = await store.append(inbox, inputs, ORIGIN)
+    assert.equal(await indexer.catchUp(ALICE), r.modseq)
+    assert.ok(Math.max(...sizes) <= 2)
+    assert.deepEqual(watermarks, [before, before, r.modseq])
+    assert.deepEqual([...uidsOf(await store.search(inbox, subject('bulk')))], r.uids)
+    const found = []
+    for await (const page of index.candidates(ALICE, inbox, {
+      op: 'and',
+      terms: [{ field: 'subject', value: 'bulk' }],
+    }))
+      found.push(...page.map((l) => l.uid))
+    assert.deepEqual(found, r.uids)
+    // a step of flag changes alone places nothing and still moves the watermark
+    const flagged = await store.store(inbox, uidSet(r.uids), { op: 'add', flags: ['\\Flagged'] }, null, ORIGIN)
+    assert.deepEqual([...uidsOf(flagged.modified)], r.uids)
+    assert.equal(await indexer.catchUp(ALICE), await store.status(inbox).then((s) => s.highestModseq))
+    await store.close()
+  })
+
+  it('stops paging a large commit once another indexer moved the watermark', async () => {
+    const { driver, store, inbox } = await setup()
+    const index = createMemorySearchIndex()
+    await createSearchIndexer({ driver, index }).catchUp(ALICE)
+    const inputs = []
+    for (let i = 0; i < 5; i++) inputs.push(await input(store, message(`raced ${i}`)))
+    const r = await store.append(inbox, inputs, ORIGIN)
+    let first = true
+    const racing: SearchIndex = {
+      ...index,
+      async apply(account, batch, signal) {
+        if (first) {
+          first = false
+          await index.apply(account, { since: batch.since, through: r.modseq, docs: [], placements: [] })
+        }
+        return index.apply(account, batch, signal)
+      },
+    }
+    assert.equal(await createSearchIndexer({ driver, index: racing, batchSize: 2 }).catchUp(ALICE), r.modseq)
+    const found = []
+    for await (const page of index.candidates(ALICE, inbox, {
+      op: 'and',
+      terms: [{ field: 'subject', value: 'raced' }],
+    }))
+      found.push(...page)
+    assert.deepEqual(found, [])
+    await store.close()
+  })
+})
+
+describe('a text term with more candidates than the planner keeps', () => {
+  it('is evaluated by scanning: the planner stops reading its candidates past MAX_TERM_CANDIDATES', async () => {
+    const driver = createMemoryDriver()
+    const inner = createMemorySearchIndex()
+    let closedEarly = false
+    const index: SearchIndex = {
+      ...inner,
+      async *candidates(_account, mailbox) {
+        let done = false
+        try {
+          const page = Array.from({ length: 1000 }, (_, i) => ({ mailbox: mailbox as MailboxId, uid: i + 1000 }))
+          for (let n = 0; n <= MAX_TERM_CANDIDATES; n += page.length) yield page
+          done = true
+        } finally {
+          closedEarly = !done
+        }
+      },
+    }
+    const svc = service({ driver, blobs: createMemoryBlobStore() }, { indexer: messageIndexer, search: index })
+    await svc.ensureAccount(ALICE)
+    const store = await svc.open(ALICE)
+    const inbox = await boxId(store, 'INBOX')
+    const r = await store.append(
+      inbox,
+      [await input(store, message('wanted')), await input(store, message('other'))],
+      ORIGIN,
+    )
+    await createSearchIndexer({ driver, index }).catchUp(ALICE)
+    assert.deepEqual([...uidsOf(await store.search(inbox, subject('wanted')))], [r.uids[0]])
+    assert.equal(closedEarly, true)
+    await store.close()
+    await svc.close()
   })
 })
 

@@ -67,8 +67,10 @@ function transportFor(spec: MtaHooksSpec, log: Logger): Transport {
 /** One `[mtahooks.<label>]`: its registration (registered on first use, renewed, deregistered on close) and calls. */
 export class Scanner {
   readonly spec: MtaHooksSpec
+  /** The MTA name registered when the spec names none (§4.1 `name`): the server's, known once a session runs. */
+  me: string
   readonly #transport: Transport
-  readonly #request: RegistrationRequest
+  readonly #request: Omit<RegistrationRequest, 'name'>
   readonly #log: Logger
   #reg: Registered | null = null
   #registering: Promise<Registered> | null = null
@@ -79,10 +81,10 @@ export class Scanner {
 
   constructor(spec: MtaHooksSpec, me: string, log: Logger, transport?: Transport) {
     this.spec = spec
+    this.me = me
     this.#log = log
     this.#transport = transport ?? transportFor(spec, log)
     this.#request = {
-      name: spec.mtaName ?? me,
       label: spec.label,
       softwareVersion: SOFTWARE_VERSION,
       timeoutMs: spec.timeoutMs,
@@ -109,8 +111,9 @@ export class Scanner {
 
   async #register(signal?: AbortSignal): Promise<Registered> {
     try {
-      const reg = await this.#transport.register(this.#request, signal)
-      const widened = checkConfirmed(this.#request, reg.registration)
+      const request = { ...this.#request, name: this.spec.mtaName ?? this.me }
+      const reg = await this.#transport.register(request, signal)
+      const widened = checkConfirmed(request, reg.registration)
       if (widened !== null) {
         await this.#transport.deregister(reg).catch(() => undefined)
         throw new TransportError(`the scanner ${widened}`)

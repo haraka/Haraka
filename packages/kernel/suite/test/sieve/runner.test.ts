@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
-import type { SieveAction, SieveInput } from '#deliver'
+import { type SieveAction, type SieveInput, toAddress } from '#deliver'
 import { messageIndexer } from '@haraka/message-index'
 import { logger, memoryStore } from '../deliver/support/harness.ts'
 import { memoryQueue } from '../deliver/support/memory-queue.ts'
 import { notifyMessage, type OutgoingMessage, SieveMessage, vacationReply } from '@haraka/sieve'
 import {
+  createNotifyLimiter,
   createQueueSender,
   createSieveRunner,
   defaultSpam,
@@ -15,7 +16,6 @@ import {
   metadataTrackingStore,
 } from '#sieve'
 import { srsForward, srsLookup, srsReverse } from 'haraka/queue'
-import { toAddress } from '#sieve/forward'
 import { quotedPrintable, textEntity, vacationRefusal } from '../../../../protocols/sieve/src/vacation.ts'
 
 const ALICE = 'alice' as AccountId
@@ -162,6 +162,23 @@ include :global :optional "missing";`,
     assert.equal(await r.script(ALICE), null)
     await store.ensureAccount(ALICE)
     assert.equal(await r.script(ALICE), null)
+  })
+  it('rate-limits the notifications of each account', async () => {
+    let clock = 0
+    const notifyLimiter = createNotifyLimiter({ perAccount: 2, windowMs: 1000 }, () => clock)
+    const { r, sent, lines } = runner({ notifyLimiter, jmapVacation: false })
+    const notify = 'require "enotify"; notify "mailto:a@b.example";'
+    for (let i = 0; i < 3; i++) await r.evaluate(notify, input(MAIL))
+    assert.equal(sent.length, 2)
+    assert.ok(lines.some((l) => l.includes('notify mailto:a@b.example: not sent (rate limit)')))
+    clock = 1000
+    await r.evaluate(notify, input(MAIL))
+    assert.equal(sent.length, 3)
+    const bob = 'bob' as AccountId
+    assert.deepEqual([notifyLimiter(bob), notifyLimiter(bob), notifyLimiter(bob)], [true, true, false])
+    // the oldest windows go once 10 000 accounts have one: bob's starts over
+    for (let i = 0; i < 10_000; i++) notifyLimiter(`a${i}` as AccountId)
+    assert.equal(notifyLimiter(bob), true)
   })
   it('JMAP vacation dates, disabled and empty objects', async () => {
     let clock = Date.parse('2026-11-29T00:00:00Z')
@@ -404,8 +421,8 @@ describe('queue sender', () => {
     })
     await routed(
       {
-        from: 'alice@example.com',
-        to: ['x@example.com'],
+        from: 'Alice@Example.com',
+        to: ['X@Example.COM'],
         bytes: new TextEncoder().encode('X: 1\r\n\r\n'),
         kind: 'notify',
       },
@@ -414,8 +431,8 @@ describe('queue sender', () => {
     const [item] = (await queue.list({}, { limit: 5 })).items
     assert.equal(item?.destination.class, 'local')
     assert.deepEqual(item?.rcpts[0]?.params, {})
-    assert.equal(toAddress('nodomain').host, null)
-    assert.equal(toAddress('').isNull(), true)
-    assert.equal(toAddress('a@B.example').format(), '<a@B.example>')
+    // as every other queue item: the domain lower-cased, the local part kept
+    assert.equal(item?.rcpts[0]?.address.format(), '<X@example.com>')
+    assert.equal(item?.mailFrom.address, 'Alice@example.com')
   })
 })

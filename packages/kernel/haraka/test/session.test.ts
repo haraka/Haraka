@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import type { AccountId, AuthIdentity, DomainName, PrincipalId } from '#core'
 import { type DirectoryBackend, directoryServiceRef, type SaslService, saslServiceRef } from 'haraka-suite/auth'
 import { banServiceRef } from '#ban'
-import { definePlugin, reject } from 'haraka'
+import { definePlugin, disconnect, reject } from 'haraka'
 import { Client, memoryQueue, recordSink, type Started, start, tlsCert, tlsKey } from './support.ts'
 
 const identity = (username: string): AuthIdentity => ({
@@ -79,6 +79,21 @@ const relayAcl = definePlugin({
   hooks: { ehlo: (ctx, host) => void (host === 'acl.test' && ctx.session.setRelaying(true)) },
 })
 
+// connect checks by client address, also for the client an XCLIENT names
+const connectAcl = definePlugin({
+  name: 'connect_acl',
+  hooks: {
+    connect: (ctx) =>
+      ctx.remote.ip === '192.0.2.66'
+        ? reject(554, '5.7.1', 'listed')
+        : ctx.remote.ip === '192.0.2.67'
+          ? reject(554, '5.7.1', 'go away', { disconnect: true })
+          : ctx.remote.ip === '192.0.2.68'
+            ? disconnect()
+            : undefined,
+  },
+})
+
 const b64 = (s: string) => Buffer.from(s).toString('base64')
 const pem = (b: Buffer) => b.toString()
 
@@ -102,10 +117,10 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
           },
         },
         tls: { main: { key: pem(tlsKey), cert: pem(tlsCert) } },
-        plugins: ['auth_policy', 'relay_acl'],
+        plugins: ['auth_policy', 'relay_acl', 'connect_acl'],
       },
       {
-        plugins: [authPolicy, relayAcl],
+        plugins: [authPolicy, relayAcl, connectAcl],
         queue,
         services: [
           { ref: saslServiceRef, impl: sasl },
@@ -156,6 +171,21 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     const classes = [...queue.items.values()].map((x) => `${x.item.destination.class}:${x.item.destination.domain}`)
     assert.deepEqual(classes.sort(), ['local:local.test', 'remote:relay.test'])
     c.close()
+  })
+
+  it('queues ENVID with its xtext decoded, as the next hop and the DSN take it (RFC 3461 §4.4, §6.3)', async () => {
+    queue.items.clear()
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO c.test')
+    assert.match(await c.send('MAIL FROM:<a@b.test> RET=hdrs ENVID=a+2Bb+3Dc'), /^250 /)
+    await c.send('RCPT TO:<alice@local.test>')
+    await c.send('DATA')
+    c.write('Subject: e\r\n\r\nb\r\n.\r\n')
+    assert.match(await c.read(), /^250 2\.0\.0 Message Queued/)
+    c.close()
+    const [entry] = queue.items.values()
+    assert.deepEqual(entry?.item.dsn, { ret: 'HDRS', envid: 'a+b=c' })
   })
 
   it('no open relay through source routes, percent hacks, quoting, literals or a trailing dot', async () => {
@@ -221,6 +251,17 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     c.close()
   })
 
+  it('a new AUTH never completes an exchange the engine left at its server-final 334', async () => {
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO c.test')
+    assert.equal(await c.send('AUTH FINAL'), `334 ${b64('v=server-final')}`)
+    assert.equal(await c.send('x'.repeat(13_000)), '500 5.5.6 Authentication exchange line is too long')
+    assert.equal(await c.send('AUTH PLAIN'), '334')
+    assert.equal(await c.send(''), '535 5.7.8 Authentication failed')
+    c.close()
+  })
+
   // v3 #3718: RFC 3207 §4.2 would discard the login, so TLS cannot start after one
   it('GHSA-m54g-2g8g-m4f3: refuses STARTTLS after AUTH', async () => {
     const c = await Client.connect(s.port)
@@ -251,6 +292,50 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     )
     assert.match(await c.send('EHLO real.helo'), /Hello client\.example \[192\.0\.2\.9\]/)
     c.close()
+  })
+
+  it('XCLIENT drops the relaying and the login of the proxy’s own session (v3 xclient)', async () => {
+    const c = await Client.connect(s.port)
+    await c.read()
+    await c.send('EHLO acl.test')
+    assert.match(await c.send('XCLIENT ADDR=192.0.2.9 NAME=client.example'), /^220 mx\.test /)
+    await c.send('EHLO client.example')
+    await c.send('MAIL FROM:<a@b.test>')
+    assert.equal(await c.send('RCPT TO:<x@far.test>'), '550 5.7.1 I cannot deliver mail for <x@far.test>')
+    c.close()
+    const authed = await Client.connect(s.port)
+    await authed.read()
+    await authed.send('EHLO proxy.test')
+    assert.equal(await authed.send(`AUTH PLAIN ${b64('\0alice\0secret')}`), '235 2.7.0 Authentication successful')
+    assert.match(await authed.send('XCLIENT ADDR=192.0.2.10 NAME=other.example'), /^220 /)
+    await authed.send('EHLO other.example')
+    await authed.send('MAIL FROM:<a@b.test>')
+    assert.equal(await authed.send('RCPT TO:<x@far.test>'), '550 5.7.1 I cannot deliver mail for <x@far.test>')
+    await authed.send('RSET')
+    assert.equal(await authed.send(`AUTH PLAIN ${b64('\0bob\0secret')}`), '235 2.7.0 Authentication successful')
+    authed.close()
+  })
+
+  it('XCLIENT runs the connect checks for the client it names', async () => {
+    const refused = await Client.connect(s.port)
+    await refused.read()
+    assert.equal(await refused.send('XCLIENT ADDR=192.0.2.66 NAME=listed.example'), '554 5.7.1 listed')
+    assert.equal(await refused.send('NOOP'), '503 5.5.1 listed')
+    refused.close()
+    for (const [ip, reply] of [
+      ['192.0.2.67', '554 5.7.1 go away'],
+      ['192.0.2.68', '421 4.3.2 Service closing transmission channel'],
+    ] as const) {
+      const c = await Client.connect(s.port)
+      await c.read()
+      assert.equal(await c.send(`XCLIENT ADDR=${ip} NAME=x.example`), reply)
+      await c.closed
+    }
+    const rdns = await Client.connect(s.port)
+    await rdns.read()
+    assert.match(await rdns.send('XCLIENT ADDR=192.0.2.11'), /^220 /)
+    assert.doesNotMatch(await rdns.send('EHLO c.test'), /Hello Unknown /)
+    rdns.close()
   })
 })
 

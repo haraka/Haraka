@@ -6,7 +6,7 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 import { openSpoolBytes, Spool } from '#core/spool'
 import { definePlugin, metricsServiceRef, reject } from 'haraka'
-import { Registry, renderSnapshot, subscribeMetrics } from '../src/metrics.ts'
+import { MAX_SERIES, Registry, renderSnapshot, subscribeMetrics } from '../src/metrics.ts'
 import { collectProcessMetrics } from '../src/process-metrics.ts'
 import { Client, memoryQueue, start, tlsCert, tlsKey } from './support.ts'
 
@@ -56,6 +56,28 @@ describe('metrics through the server', () => {
       assert.match(text, /haraka_node_memory_rss_bytes [1-9]/)
     } finally {
       await s.stop()
+    }
+  })
+
+  it('event-loop lag: a stall shows in the sample that waited for it, not in every later one', async (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] })
+    let clock = 0
+    const registry = new Registry()
+    const stop = collectProcessMetrics(registry, () => clock)
+    try {
+      await registry.collect()
+      // the first tick runs 1.5 s late, the next three on time after it
+      for (const at of [2500, 3500, 4500, 5500]) {
+        clock = at
+        t.mock.timers.tick(1000)
+      }
+      const lag = registry.snapshot().find((f) => f.name === 'haraka_node_event_loop_lag_seconds')
+      assert.equal(lag?.type, 'histogram')
+      if (lag?.type !== 'histogram') return
+      const [, s] = lag.series[0] as (typeof lag.series)[number]
+      assert.deepEqual([s.count, s.sum], [4, 1.5])
+    } finally {
+      stop()
     }
   })
 
@@ -372,6 +394,33 @@ describe('metrics through the server', () => {
     } finally {
       stop()
     }
+  })
+
+  it('keeps at most MAX_SERIES series per family; label sets past it fold into an `other` series', () => {
+    const registry = new Registry()
+    const counter = registry.counter('cap_test_total', 'capped', ['command'])
+    const gauge = registry.gauge('cap_test_gauge', 'capped', ['command'])
+    const histogram = registry.histogram('cap_test_seconds', 'capped', [1], ['command'])
+    for (let i = 0; i < MAX_SERIES + 5; i++) {
+      counter.inc({ command: `X${i}` })
+      gauge.set(i, { command: `X${i}` })
+      histogram.observe(0.5, { command: `X${i}` })
+    }
+    counter.inc({ command: 'X0' }, 2)
+    const families = new Map(registry.snapshot().map((f) => [f.name, f]))
+    const values = (name: string) => {
+      const f = families.get(name)
+      return new Map(f?.type === 'histogram' ? f.series.map(([k, s]) => [k, s.count]) : f?.values)
+    }
+    const counts = values('haraka_cap_test_total')
+    assert.equal(counts.size, MAX_SERIES + 1)
+    assert.equal(counts.get('X0'), 3)
+    assert.equal(counts.get('other'), 5)
+    assert.equal(counts.has(`X${MAX_SERIES}`), false)
+    assert.equal(values('haraka_cap_test_gauge').size, MAX_SERIES + 1)
+    assert.equal(values('haraka_cap_test_gauge').get('other'), MAX_SERIES + 4)
+    assert.equal(values('haraka_cap_test_seconds').size, MAX_SERIES + 1)
+    assert.equal(values('haraka_cap_test_seconds').get('other'), 5)
   })
 
   it('counts store RPC calls by method and result with their time', async () => {

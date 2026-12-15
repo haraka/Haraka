@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
+import { getEventListeners } from 'node:events'
 import net from 'node:net'
 import tls from 'node:tls'
 import v8 from 'node:v8'
@@ -543,6 +544,13 @@ describe('wire driver: TLS', () => {
     })
     await assert.rejects(bin.get(null))
   })
+
+  it('shares one context among the names a store answers with the same certificate, so random SNI adds none', async () => {
+    const cache = new ContextCache({ mode: 'implicit', certStore: certStore() })
+    const first = await cache.get('a1.test')
+    for (let i = 2; i < 50; i++) assert.equal(await cache.get(`a${i}.test`), first)
+    assert.equal(await cache.get(null), first)
+  })
 })
 
 describe('wire driver: outbound connect and STARTTLS', () => {
@@ -583,6 +591,24 @@ describe('wire driver: outbound connect and STARTTLS', () => {
     assert.equal(plain.info.tls, null)
     plain.close('done')
     await other.listener.drain(100)
+  })
+
+  it('leaves no abort listener on the caller’s signal once a connect failed or its connection closed', async () => {
+    const { log } = captureLog()
+    const ac = new AbortController()
+    const refused = { host: '127.0.0.1', port: await closedPort() }
+    await assert.rejects(createWireDriver().connect(refused, lineHandler(), log, ac.signal), /ECONNREFUSED/)
+    assert.equal(getEventListeners(ac.signal, 'abort').length, 0)
+    const { listener, port } = await listen(lineHandler())
+    const conn = await createWireDriver().connect(
+      { host: '127.0.0.1', port },
+      lineHandler({ onOpen: () => {} }),
+      log,
+      ac.signal,
+    )
+    conn.close('done')
+    await waitFor(() => getEventListeners(ac.signal, 'abort').length === 0, 'the abort listener to go')
+    await listener.drain(100)
   })
 
   it('rejects an aborted or refused connect', async () => {

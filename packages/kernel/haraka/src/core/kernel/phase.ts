@@ -1,4 +1,4 @@
-import diagnostics_channel from 'node:diagnostics_channel'
+import { inspect } from 'node:util'
 
 import {
   type Action,
@@ -11,6 +11,7 @@ import {
   type Tempfail,
 } from '../decision.ts'
 import type { DiagnosticIds } from '../diagnostics.ts'
+import { diagnosticChannel } from '../diagnostics-publish.ts'
 import { AbortError, PluginError, type PluginFailure } from '../errors.ts'
 import type { HookKind } from '../hooks.ts'
 import type { PluginName } from '../ids.ts'
@@ -48,6 +49,8 @@ export const NEXT: unique symbol = Symbol('next')
 export const ASYNC: unique symbol = Symbol('async')
 type Step<O> = O | typeof NEXT | typeof ASYNC
 
+const MAX_TIMER_MS = 2 ** 31 - 1
+
 const isThenable = (v: unknown): v is PromiseLike<unknown> =>
   typeof v === 'object' && v !== null && typeof (v as { then?: unknown }).then === 'function'
 
@@ -65,9 +68,9 @@ function call(fn: Entry['fn'], ctx: unknown, args: readonly unknown[]): unknown 
   }
 }
 
-const hookChannel = diagnostics_channel.channel('haraka:hook')
-const decisionChannel = diagnostics_channel.channel('haraka:decision')
-const checkChannel = diagnostics_channel.channel('haraka:check')
+const hookChannel = diagnosticChannel('haraka:hook')
+const decisionChannel = diagnosticChannel('haraka:decision')
+const checkChannel = diagnosticChannel('haraka:check')
 
 function allowed(decision: Decision, permitted: readonly Action[] | undefined): boolean {
   if (permitted !== undefined && !permitted.includes(decision.action)) return false
@@ -235,7 +238,8 @@ export abstract class Phase<O = unknown> implements ContextPhase {
     if (this.timer !== undefined && this.timerAt === at) return
     clearTimeout(this.timer)
     this.timerAt = at
-    this.timer = setTimeout(() => this.fire(), at - now)
+    // Node fires a longer delay after 1 ms
+    this.timer = setTimeout(() => this.fire(), Math.min(at - now, MAX_TIMER_MS))
   }
 
   fire(): void {
@@ -303,9 +307,11 @@ export abstract class Phase<O = unknown> implements ContextPhase {
 
   /** on_error (00 §9.1): `continue` logs and moves on; `tempfail` ends the phase with the crash reply. */
   crash(entry: Entry, failure: PluginFailure, error: unknown): Step<O> {
-    this.host.failed(entry, this.hook, failure, error, this.view)
+    // a wrapped v3 plugin throws a PluginError naming how its own runner saw it fail (a timeout, say)
+    const kind = error instanceof PluginError ? error.failure : failure
+    this.host.failed(entry, this.hook, kind, error, this.view)
     if (entry.onError === 'continue') return NEXT
-    return this.failedOutcome(entry, failure, error)
+    return this.failedOutcome(entry, kind, error)
   }
 
   abstract failedOutcome(entry: Entry, failure: PluginFailure, error: unknown): O
@@ -316,7 +322,9 @@ export abstract class Phase<O = unknown> implements ContextPhase {
 
   /** A returned value that is neither nothing, `continue` nor an allowed decision. */
   invalid(entry: Entry, value: unknown): Step<O> {
-    return this.crash(entry, 'invalid-return', new TypeError(`returned ${JSON.stringify(value)}`))
+    // inspect, as JSON.stringify throws on a cycle or a BigInt and would escape the phase
+    const shown = inspect(value, { depth: 2, maxArrayLength: 10, maxStringLength: 200, breakLength: Infinity })
+    return this.crash(entry, 'invalid-return', new TypeError(`returned ${shown}`))
   }
 
   accepts(decision: Decision): boolean {

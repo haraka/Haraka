@@ -2,13 +2,16 @@ import type { JSX } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { formatSize, fullDate } from '../../src/webmail/format.ts'
 import type { Email } from '../../src/webmail/jmap/types.ts'
+import { inertType } from '../../src/webmail/preview.ts'
 import { parseEntity, type Part, readable } from '../../src/webmail/smime/mime.ts'
 import { type CertView, isSmimePart, LockedError, SmimeModel, type SmimeState } from '../../src/webmail/state/smime.ts'
 import { Store } from '../../src/webmail/state/store.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
+import { saveFile } from '../shared/save-file.ts'
 import { Icon } from './icons.tsx'
+import type { Inline } from './reader.tsx'
 
 type Opened = NonNullable<ReturnType<SmimeModel['opened']>>
 type Signature = Opened['signatures'][number]
@@ -153,19 +156,23 @@ export function SmimeBanner({ email, result }: { email: Email; result: Opened | 
         </button>
       ) : null}
       {result.error ? <span class="smime-error">{result.error}</span> : null}
-      {details && sig ? <SignatureDetails sig={sig} /> : null}
+      {details && sig ? (
+        <SignatureDetails sig={sig} from={(email.from ?? []).map((a) => a.email.toLowerCase())} />
+      ) : null}
     </div>
   )
 }
 
-function SignatureDetails({ sig }: { sig: Signature }): JSX.Element {
+function SignatureDetails({ sig, from }: { sig: Signature; from: readonly string[] }): JSX.Element {
   const { smime, model } = useApp()
   const s = sig.signer
+  // the sender's own certificate, for this sender only: trusting it as an anchor would let it vouch for anyone
+  const address = s?.emails.find((e) => from.includes(e))
   const trust = async (): Promise<void> => {
     const cert = sig.certificates[0]
-    if (smime === null || cert === undefined) return
-    await smime.trust(cert)
-    model.notify(`You now trust ${s?.name ?? 'this certificate'}`)
+    if (smime === null || cert === undefined || address === undefined) return
+    await smime.pin(cert, address)
+    model.notify(`You now trust ${s?.name ?? 'this certificate'} for mail from ${address}`)
   }
   return (
     <dl class="details smime-details">
@@ -195,10 +202,10 @@ function SignatureDetails({ sig }: { sig: Signature }): JSX.Element {
           <dd>{fullDate(new Date(sig.signedAt).toISOString())}</dd>
         </>
       ) : null}
-      {sig.status === 'untrusted' ? (
+      {sig.status === 'untrusted' && address !== undefined ? (
         <dd>
           <button type="button" onClick={() => void trust().catch((err) => model.notify(errorText(err), true))}>
-            Trust this certificate
+            Trust this certificate for {address}
           </button>
         </dd>
       ) : null}
@@ -213,12 +220,13 @@ export function DecryptedBody({
   text,
 }: {
   content: Uint8Array
-  html: (html: string, inline: () => Promise<(readonly [string, Blob])[]>) => JSX.Element
+  html: (html: string, inline: Inline) => JSX.Element
   text: (text: string) => JSX.Element
 }): JSX.Element {
   const shown = useMemo(() => readable(parseEntity(content)), [content])
-  const inline = useMemo(
-    () => async () => shown.attachments.flatMap((p) => (p.cid ? [[p.cid, blobOf(p)] as const] : [])),
+  const inline = useMemo<Inline>(
+    () => async (wanted) =>
+      shown.attachments.flatMap((p) => (p.cid !== null && wanted.includes(p.cid) ? [[p.cid, blobOf(p)] as const] : [])),
     [shown],
   )
   const listed = shown.attachments.filter((p) => p.cid === null || p.disposition === 'attachment')
@@ -229,7 +237,7 @@ export function DecryptedBody({
         <ul class="attachments" aria-label="Attachments">
           {listed.map((p, i) => (
             <li key={i}>
-              <button type="button" class="attachment" onClick={() => save(p)}>
+              <button type="button" class="attachment" onClick={() => saveFile(blobOf(p), p.name ?? 'attachment')}>
                 <Icon name="attach" /> <span class="att-name">{p.name ?? 'attachment'}</span>{' '}
                 <span class="muted">{formatSize(p.body.length)}</span>
               </button>
@@ -241,19 +249,8 @@ export function DecryptedBody({
   )
 }
 
-const blobOf = (p: Part): Blob => new Blob([p.body as Uint8Array<ArrayBuffer>], { type: p.type })
-
-function save(p: Part): void {
-  const url = URL.createObjectURL(blobOf(p))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = p.name ?? 'attachment'
-  a.rel = 'noopener'
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
+// the sender chose the type: as for downloads, nothing it names may open as a page of the webmail
+const blobOf = (p: Part): Blob => new Blob([p.body as Uint8Array<ArrayBuffer>], { type: inertType(p.type) })
 
 /**
  * The message as a reply or forward sees it: without its S/MIME parts, and with the decrypted text when the server
@@ -452,6 +449,7 @@ function CertRow({ cert, onRemove }: { cert: CertView; onRemove: () => void }): 
       <span>
         <strong>{cert.emails.join(', ') || cert.name}</strong>
         {cert.kind === 'trusted' ? <span class="chip">Trusted</span> : null}
+        {cert.kind === 'pinned' ? <span class="chip">Trusted for {cert.address}</span> : null}
         <span class="muted">
           {' '}
           {cert.name} · issued by {cert.issuer} · {expired ? 'expired' : 'until'}{' '}

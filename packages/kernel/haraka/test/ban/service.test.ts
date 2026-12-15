@@ -248,6 +248,31 @@ describe('manual bans', () => {
     assert.equal(((await ban.isBanned('192.0.2.1')).until as number) - clock.now(), 15 * MIN)
   })
 
+  test('a ban costs the same however many are listed; the list keeps the newest 10 000', async () => {
+    const banMany = async (n: number) => {
+      const { ban } = setup()
+      for (let i = 0; i < n; i++) await ban.ban(`10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`, HOUR, 'flood')
+      return ban
+    }
+    const timed = async (n: number) => {
+      let best = Number.POSITIVE_INFINITY
+      for (let run = 0; run < 3; run++) {
+        const started = performance.now()
+        await banMany(n)
+        best = Math.min(best, performance.now() - started)
+      }
+      return best
+    }
+    const ratio = (await timed(2000)) / (await timed(250))
+    assert.ok(ratio < 24, `8× the bans took ${ratio.toFixed(1)}× as long`)
+    const ban = await banMany(10_002)
+    const listed = (await ban.list()).map((e) => e.target)
+    assert.equal(listed.length, 10_000)
+    assert.deepEqual([listed[0], listed.at(-1)], ['10.0.0.2', '10.0.39.17'])
+    assert.equal(await ban.unban('10.0.39.17'), true)
+    assert.equal((await ban.list()).length, 9999)
+  })
+
   test('list drops expired entries', async () => {
     const { ban, clock } = setup()
     await ban.ban('192.0.2.1', MIN, 'short')

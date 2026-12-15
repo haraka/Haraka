@@ -218,20 +218,22 @@ export class SharingCore {
     return (await (await this.sharing(account, signal)).shares(signal)).settings as AccountSharingSettings
   }
 
-  /** Once per account: the settings row and, with `freebusy = tenant`, free/busy for the tenant. */
+  /**
+   * Once per account: free/busy for the tenant with `freebusy = tenant`, then the settings row. The row goes last: an
+   * account without it is prepared again, and every step before it may run twice.
+   */
   async prepare(account: AccountId, owner: SharingPrincipal, signal?: Cancellable): Promise<void> {
     if (this.#prepared.has(account)) return
     const sd = await this.sharing(account, signal)
     if ((await sd.shares(signal)).settings === null) {
-      await sd.setSettings(this.defaultSettings(owner), signal)
       if (this.config.freebusy === 'tenant') {
         const share: AccountShare = { grantee: 'anyone', rights: { calendar: '0' }, send: null }
         await sd.setShare(share, signal)
         const ctx = { actor: systemActor(owner), account, owner, isOwner: true, self: owner, groups: [] }
-        this.#prepared.add(account)
         await this.hooks.applyTemplate(ctx, 'anyone', 'calendar', '0', signal)
         await this.indexShares(account, owner.tenant, signal)
       }
+      await sd.setSettings(this.defaultSettings(owner), signal)
     }
     this.#prepared.add(account)
   }

@@ -62,7 +62,8 @@ it('publishes each authenticated request as a session and each method call as a 
       }),
     [
       ['jmap', 'Mailbox/get', 'ok', null, true, true],
-      ['jmap', 'Unknown/Method', 'error', null, true, true],
+      // an unknown method name is the client's own text: as a metric label it could grow without bound
+      ['jmap', 'other', 'error', null, true, true],
     ],
   )
 })

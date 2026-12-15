@@ -7,6 +7,7 @@ import {
   type SuppressionEntry,
   type SuppressionReason,
 } from '../../src/admin-ui/suppression.ts'
+import { saveFile } from '../shared/save-file.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
 import { Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
@@ -15,15 +16,6 @@ const REASON_LABEL: Readonly<Record<SuppressionReason, string>> = {
   complaint: 'Complaint',
   unsubscribe: 'Unsubscribed',
   manual: 'Added by hand',
-}
-
-function save(name: string, csv: string): void {
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function Suppression(): JSX.Element {
@@ -103,7 +95,7 @@ export function Suppression(): JSX.Element {
   const download = () =>
     action.run(async () => {
       const csv = await session.api.text(session.suppression.exportPath(filter.tenant))
-      save(`suppression${filter.tenant ? `-${filter.tenant}` : ''}.csv`, csv)
+      saveFile(new Blob([csv], { type: 'text/csv' }), `suppression${filter.tenant ? `-${filter.tenant}` : ''}.csv`)
     })
   return (
     <Page

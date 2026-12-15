@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { after, before, describe, it } from 'node:test'
 import { dnsServiceRef, type QueueId, type TraceId } from '#core'
-import { outbound, registry } from '#v3'
+import { outbound, registry, toShape } from '#v3'
 import { waitFor } from '@haraka/testing'
 import { Address } from '@haraka/email-address'
 import { definePlugin } from 'haraka'
@@ -318,6 +318,12 @@ describe('outbound.send_email takes the addresses the server accepted', () => {
     assert.equal(accepted.user.length, 100)
   })
 
+  it('an address in the address-rfc2821 shape, whose address() is a method', async () => {
+    const legacy = toShape(accepted, 'rfc2821')
+    assert.equal(typeof (legacy as { address: unknown }).address, 'function')
+    assert.deepEqual(await items(legacy, legacy), [[SRS, SRS]])
+  })
+
   it('an address that is none is still refused', async () => {
     await assert.rejects(items('not an address', 'b@far.test'), /expected "@"/)
   })
@@ -376,6 +382,21 @@ describe('outbound.send_email queues the message in the form an SMTP client woul
       (await queued('Subject: x\r\n\r\nfirst\r.\rnext\r\r\nend\n')).toString(),
       'Subject: x\r\n\r\nfirst\r\n.\r\nnext\r\nend\r\n',
     )
+  })
+
+  it('an LF-only body is split in linear time', async () => {
+    // quadratic before: every line searched the rest of the buffer for a CR (22 s for 8 MB, minutes for 32 MB, past the
+    // test timeout)
+    const lines = 640_000
+    const queuedBody = await queued(`Subject: x\n\n${'x'.repeat(48).concat('\n').repeat(lines)}`)
+    assert.equal(queuedBody.length, 'Subject: x\r\n\r\n'.length + 50 * lines)
+  })
+
+  it('reads a message_stream through get_data; a read that fails fails the send', async () => {
+    const unreadable = { get_data: () => Promise.reject(new Error('spool gone')) }
+    await assert.rejects(queued(unreadable), /spool gone/)
+    const callbackOnly = { get_data: (_o: object, cb: (b: Buffer) => void) => cb(Buffer.from('Subject: x\n\nb\n')) }
+    assert.equal((await queued(callbackOnly)).toString(), 'Subject: x\r\n\r\nb\r\n')
   })
 
   it('dot_stuffed contents are unstuffed once; a dot after a bare CR was never stuffed', async () => {

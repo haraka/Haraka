@@ -1,7 +1,8 @@
 import { type ApiClient, seg } from './api.ts'
 import type { PasswordChangeOptions } from './auth.ts'
 
-/** The shapes of s-auth's admin API (`packages/kernel/suite/src/auth/directory.ts`), as JSON. */
+// The shapes of s-auth's admin API (`packages/kernel/suite/src/auth/web/admin.ts`), as JSON.
+
 export type PrincipalKind = 'individual' | 'group' | 'list' | 'shared' | 'resource' | 'domain' | 'tenant'
 export type Role = 'operator' | 'tenant-admin'
 
@@ -103,6 +104,30 @@ const query = (q: Readonly<Record<string, string | number | undefined>>): string
   return s ? `?${s}` : ''
 }
 
+/**
+ * One page of several kinds at once, the way a page lists groups and mailing lists together. The cursor it returns
+ * carries one per kind (null once that kind is done); pass it back as `after`.
+ */
+export async function kindsPage(
+  principals: (q: PrincipalQuery) => Promise<Page<Principal>>,
+  kinds: readonly PrincipalKind[],
+  limit: number,
+  after: string | undefined,
+): Promise<Page<Principal>> {
+  const cursors = (after === undefined ? {} : JSON.parse(after)) as Partial<Record<PrincipalKind, string | null>>
+  const todo = kinds.filter((k) => cursors[k] !== null)
+  const pages = await Promise.all(
+    todo.map(async (kind) => [kind, await principals({ kind, limit, after: cursors[kind] ?? undefined })] as const),
+  )
+  const next: Partial<Record<PrincipalKind, string | null>> = {}
+  for (const k of kinds) next[k] = null
+  for (const [k, page] of pages) next[k] = page.next
+  return {
+    items: pages.flatMap(([, page]) => page.items),
+    next: Object.values(next).some((c) => c !== null) ? JSON.stringify(next) : null,
+  }
+}
+
 /** `/api/v1/directory/*`: operators see everything, tenant admins their tenant (the server filters). */
 export class DirectoryApi {
   readonly #api: ApiClient
@@ -129,6 +154,19 @@ export class DirectoryApi {
       `/directory/principals${query({ kind: q.kind, search: q.search, tenant: q.tenant, limit: q.limit, after: q.after })}`,
     )
   principal = (id: string): Promise<Principal> => this.#api.get(`/directory/principals/${seg(id)}`)
+  /** The principal with `address` as its name or one of its addresses; the search matches substrings, so every page. */
+  findAddress = async (address: string): Promise<Principal | undefined> => {
+    const a = address.toLowerCase()
+    for (let after: string | undefined; ; ) {
+      const page = await this.principals({ search: address, limit: 100, after })
+      const found = page.items.find((p) => p.name.toLowerCase() === a || p.emails.some((m) => m.toLowerCase() === a))
+      if (found !== undefined || page.next === null) return found
+      after = page.next
+    }
+  }
+  /** A group's members; one the caller may not manage has only its id, as `name` too. */
+  members = async (id: string): Promise<readonly Principal[]> =>
+    (await this.#api.get<{ items: Principal[] }>(`/directory/principals/${seg(id)}/members`)).items
   createPrincipal = (p: PrincipalInput): Promise<Principal> => this.#api.post('/directory/principals', p)
   updatePrincipal = (id: string, p: PrincipalInput): Promise<Principal> =>
     this.#api.patch(`/directory/principals/${seg(id)}`, p)

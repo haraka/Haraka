@@ -40,6 +40,8 @@ export interface Expansion {
   readonly failures: RecipientOutcome[]
   /** Set when the recipient itself is an address no `deliver_resolve` plugin may take: refused at RCPT TO. */
   refused: Reply | null
+  /** The expansion reached `maxExpanded` and stopped: only `failures` says so. */
+  exceeded: boolean
 }
 
 const UNKNOWN: AddressResolution = { type: 'unknown' }
@@ -65,11 +67,19 @@ export class Resolver {
   }
 
   async expand(rcpt: Address): Promise<Expansion> {
-    const out: Expansion = { locals: new Map(), forwards: new Set(), lists: new Map(), failures: [], refused: null }
+    const out: Expansion = {
+      locals: new Map(),
+      forwards: new Set(),
+      lists: new Map(),
+      failures: [],
+      refused: null,
+      exceeded: false,
+    }
     const limit = this.#o.maxExpanded ?? DEFAULT_MAX_EXPANDED
     const state = { visited: new Set<string>(), exceeded: false, limit }
     await this.#address(rcpt.address, 0, state, out)
     if (state.exceeded) {
+      out.exceeded = true
       out.locals.clear()
       out.forwards.clear()
       out.lists.clear()

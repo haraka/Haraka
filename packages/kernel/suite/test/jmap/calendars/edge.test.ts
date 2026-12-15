@@ -7,6 +7,7 @@ import { inRange, occurrence } from '../../../src/jmap/calendars/event.ts'
 import { Groupware } from '../../../src/jmap/calendars/gw.ts'
 import { migrateMetadataContacts } from '../../../src/jmap/contacts.ts'
 import { recordCalendarEventNotification } from '../../../src/jmap/calendars/index.ts'
+import { MAX_NOTIFICATIONS } from '../../../src/jmap/calendars/notification.ts'
 import {
   formatDuration,
   localMs,
@@ -199,5 +200,28 @@ describe('JMAP Calendars edge cases', () => {
       (await one('CalendarEventNotification/query', { sort: [{ property: 'created', isAscending: true }] })).ids,
       [first, second],
     )
+  })
+
+  it('keeps the newest MAX_NOTIFICATIONS notifications, so senders cannot grow the account without bound', async () => {
+    let t = Date.parse('2026-02-01T00:00:00Z')
+    const account = new JmapAccount(await h.account(), ALICE, () => t)
+    const person = { name: 'x', email: null, principalId: null, calendarAddress: null }
+    const made: string[] = []
+    const already = (await one('CalendarEventNotification/query', { calculateTotal: true })).total
+    for (let i = already; i <= MAX_NOTIFICATIONS; i++) {
+      t += 1000
+      made.push(
+        await recordCalendarEventNotification(account, {
+          changedBy: person,
+          comment: null,
+          type: 'created',
+          calendarEventId: 'O',
+          event: {},
+        }),
+      )
+    }
+    const q = await one('CalendarEventNotification/query', { calculateTotal: true })
+    assert.equal(q.total, MAX_NOTIFICATIONS)
+    assert.equal(q.ids[0], made.at(-1))
   })
 })

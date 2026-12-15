@@ -188,6 +188,70 @@ describe('DNS wire format and the stub resolver', () => {
     assert.deepEqual(hostPort('[bad', 53), { host: '[bad', port: 53 })
   })
 
+  it('takes a UDP answer only from the resolver it asked, and only to its question', async () => {
+    const forged = (q: Buffer, name: string) => {
+      const query = decodeMessage(q)
+      return encodeResponse({
+        id: query.id,
+        flags: { ad: true, ra: true },
+        question: { name, type: query.question?.type ?? 1 },
+        answers: [{ name, ttl: 5, data: { type: 'A', address: '192.0.2.66' } }],
+      })
+    }
+    const open = async (fn: (msg: Buffer, from: dgram.RemoteInfo, sock: dgram.Socket) => void) => {
+      const sock = dgram.createSocket('udp4')
+      sock.on('message', (msg, from) => fn(msg, from, sock))
+      await new Promise<void>((r) => sock.bind(0, '127.0.0.1', r))
+      closers.push(() => new Promise((r) => sock.close(() => r())))
+      return sock
+    }
+    // the answer comes from another port than the one asked
+    const other = await open(() => undefined)
+    const server = await open((msg, from) => other.send(forged(msg, 'a.test'), from.port, from.address))
+    await assert.rejects(
+      stubResolver({ host: '127.0.0.1', port: server.address().port, timeoutMs: 200 }).resolve('a.test', 'A'),
+      /no answer/,
+    )
+    // not a DNS message at all
+    const garbage = await open((_msg, from, sock) => sock.send(Buffer.from([1]), from.port, from.address))
+    await assert.rejects(
+      stubResolver({ host: '127.0.0.1', port: garbage.address().port, timeoutMs: 200 }).resolve('a.test', 'A'),
+      /no answer/,
+    )
+    // the right resolver, the right id, another question
+    const elsewhere = await open((msg, from, sock) => sock.send(forged(msg, 'b.test'), from.port, from.address))
+    await assert.rejects(
+      stubResolver({ host: '127.0.0.1', port: elsewhere.address().port, timeoutMs: 200 }).resolve('a.test', 'A'),
+      /no answer/,
+    )
+    // truncated over UDP, then another question over TCP from the same port
+    const net = await import('node:net')
+    const tcp = net.createServer((c) =>
+      c.once('data', (d: Buffer) => {
+        const reply = forged(d.subarray(2), 'b.test')
+        c.end(Buffer.concat([Buffer.from([reply.length >> 8, reply.length & 0xff]), reply]))
+      }),
+    )
+    await new Promise<void>((r) => tcp.listen(0, '127.0.0.1', r))
+    closers.push(() => new Promise((r) => tcp.close(() => r())))
+    const port = (tcp.address() as { port: number }).port
+    const udp = dgram.createSocket('udp4')
+    udp.on('message', (msg, from) => {
+      const query = decodeMessage(msg)
+      udp.send(
+        encodeResponse({ id: query.id, flags: { tc: true }, question: query.question, answers: [] }),
+        from.port,
+        from.address,
+      )
+    })
+    await new Promise<void>((r) => udp.bind(port, '127.0.0.1', r))
+    closers.push(() => new Promise((r) => udp.close(() => r())))
+    await assert.rejects(
+      stubResolver({ host: '127.0.0.1', port }).resolve('a.test', 'A'),
+      (e: Error & { code?: string }) => e.code === 'DNS_SERVFAIL' && /another question/.test(e.message),
+    )
+  })
+
   it('tells TCP timeouts, closes and aborts apart', async () => {
     const tc = await startDnsServer({}, { truncateUdp: true })
     closers.push(tc.close)

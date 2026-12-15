@@ -42,8 +42,12 @@ function hash(secret: string, ...parts: string[]): string {
   return createHmac('sha1', secret).update(parts.join('').toLowerCase()).digest('base64').slice(0, 4)
 }
 
-const same = (a: string, b: string) =>
-  a.length === b.length && timingSafeEqual(Buffer.from(a.toLowerCase()), Buffer.from(b.toLowerCase()))
+/** Byte lengths, not string lengths: a non-ASCII hash field differs in bytes, and timingSafeEqual throws on that. */
+function same(a: string, b: string): boolean {
+  const x = Buffer.from(a.toLowerCase())
+  const y = Buffer.from(b.toLowerCase())
+  return x.length === y.length && timingSafeEqual(x, y)
+}
 
 /** `verified`: whether the forwarded message's envelope sender was verified; bounces to it are relayed only then. */
 export function srsForward(sender: string, opts: SrsOptions, verified = true): string {

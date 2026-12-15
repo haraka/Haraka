@@ -103,7 +103,9 @@ export interface World {
 }
 
 /** A real JMAP server over the in-memory store and groupware drivers, and a logger the tests read. */
-export async function world(opts: { schedule?: SchedulingSender } = {}): Promise<World> {
+export async function world(
+  opts: { schedule?: SchedulingSender; limits?: { maxObjectsInGet: number } } = {},
+): Promise<World> {
   const store = createStoreService({
     driver: createMemoryDriver(),
     blobs: createMemoryBlobStore(),
@@ -129,6 +131,7 @@ export async function world(opts: { schedule?: SchedulingSender } = {}): Promise
     groupware,
     expander: recurrenceExpander,
     ...(opts.schedule && { schedule: opts.schedule }),
+    ...(opts.limits && { limits: opts.limits }),
   })
   let account: AccountStore | null = null
   return {

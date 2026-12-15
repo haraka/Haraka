@@ -1,4 +1,5 @@
 import type { JsonValue, QueueId, Recipient, Reply, TraceId } from '#core'
+import { mailDsn } from '@haraka/smtp'
 import type { Destination, DirectDeliverHandle, EnqueueRequest, LocalOutcome, QueueItem, QueueStore } from '#queue'
 import type { QueueReceipt } from './smtp/hooks.ts'
 import type { DeliveryRules } from './smtp/session.ts'
@@ -14,20 +15,21 @@ export function jsonNotes(notes: Record<string, unknown>): Record<string, JsonVa
     break
   }
   if (!hasKey) return {}
-  const seen = new WeakSet<object>()
-  const text = JSON.stringify(notes, (k, v: unknown) => {
+  // the objects on the path from the root to the value being written: only a value already on it is a cycle, so an
+  // object two keys share is written twice
+  const path: unknown[] = []
+  const text = JSON.stringify(notes, function (this: unknown, k, v: unknown) {
     if (FORBIDDEN_NOTE_KEYS.has(k)) return undefined
     if (typeof v === 'function' || typeof v === 'symbol' || typeof v === 'bigint') return undefined
+    while (path.length > 0 && path.at(-1) !== this) path.pop()
     if (typeof v === 'object' && v !== null) {
-      if (seen.has(v)) return undefined
-      seen.add(v)
+      if (path.includes(v)) return undefined
+      path.push(v)
     }
     return v
   })
   return JSON.parse(text) as Record<string, JsonValue>
 }
-
-const param = (v: string | true | undefined) => (typeof v === 'string' ? v : undefined)
 
 /** Result of attempting direct-local delivery at end of DATA without touching the FS queue. */
 export type DirectLocalResult =
@@ -56,20 +58,29 @@ function smtpSafeReply(r: Reply): Reply {
   return ascii ? { ...r, lines } : { ...r, lines: ['Rejected by the recipient'] }
 }
 
-/**
- * Checks whether every accepted recipient belongs to a local domain.
- */
+type DomainKind = Awaited<ReturnType<DeliveryRules['domain']>>
+
+const domainOf = (rcpt: Recipient) => String(rcpt.address.host).toLowerCase()
+
+/** The kind of each distinct recipient domain, looked up together: a transaction has up to `max_recipients`. */
+async function domainKinds(
+  rcpts: readonly Recipient[],
+  rules: Pick<DeliveryRules, 'domain'>,
+  signal: AbortSignal,
+): Promise<Map<string, DomainKind>> {
+  const domains = [...new Set(rcpts.map(domainOf))]
+  const kinds = await Promise.all(domains.map((d) => rules.domain(d, signal)))
+  return new Map(domains.map((d, i) => [d, kinds[i] as DomainKind]))
+}
+
+/** Whether every accepted recipient belongs to a local domain. */
 export async function allLocalRecipients(
   rcpts: readonly Recipient[],
   rules: Pick<DeliveryRules, 'domain'>,
   signal: AbortSignal,
 ): Promise<boolean> {
   if (rcpts.length === 0) return false
-  for (const rcpt of rcpts) {
-    const domain = String(rcpt.address.host).toLowerCase()
-    if ((await rules.domain(domain, signal)) !== 'local') return false
-  }
-  return true
+  return [...(await domainKinds(rcpts, rules, signal)).values()].every((kind) => kind === 'local')
 }
 
 /**
@@ -93,8 +104,6 @@ export async function tryDirectLocal(
   const rcpts = txn.rcpts
   if (rcpts.some(wantsSuccessDsn)) return { kind: 'fallback', remaining: null }
   if (!(await allLocalRecipients(rcpts, rules, signal))) return { kind: 'fallback', remaining: null }
-  const ret = param(txn.mailParams.RET)
-  const envid = param(txn.mailParams.ENVID)
   const body = txn.body as NonNullable<SmtpTransaction['body']>
   const now = Date.now()
   const firstDomain = String(rcpts[0]?.address.host ?? '').toLowerCase()
@@ -114,10 +123,7 @@ export async function tryDirectLocal(
     attempts: 0,
     tlsPolicy: null,
     tlsAttempts: [],
-    dsn: {
-      ...(ret === 'FULL' || ret === 'HDRS' ? { ret } : {}),
-      ...(envid === undefined ? {} : { envid }),
-    },
+    dsn: mailDsn(txn.mailParams),
     priority: 0,
   }
   let outcomes: ReadonlyMap<string, LocalOutcome>
@@ -171,17 +177,16 @@ export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'do
     signal: AbortSignal,
     onlyRcpts?: readonly Recipient[],
   ): Promise<QueueReceipt> => {
-    const rcpts: EnqueueRequest['rcpts'][number][] = []
-    for (const rcpt of onlyRcpts ?? txn.rcpts) {
-      const domain = String(rcpt.address.host).toLowerCase()
+    const accepted = onlyRcpts ?? txn.rcpts
+    const kinds = rules.localDelivery ? await domainKinds(accepted, rules, signal) : null
+    const rcpts: EnqueueRequest['rcpts'][number][] = accepted.map((rcpt) => {
+      const domain = domainOf(rcpt)
       const destination: Destination =
-        rules.localDelivery && (await rules.domain(domain, signal)) === 'local'
+        kinds?.get(domain) === 'local'
           ? { class: 'local', domain, transport: 'store', relay: null }
           : { class: 'remote', domain, transport: 'smtp', relay: null }
-      rcpts.push({ address: rcpt.address, params: rcpt.params, destination })
-    }
-    const ret = param(txn.mailParams.RET)
-    const envid = param(txn.mailParams.ENVID)
+      return { address: rcpt.address, params: rcpt.params, destination }
+    })
     const body = txn.body as NonNullable<SmtpTransaction['body']>
     const items = await queue.enqueue(
       {
@@ -192,10 +197,7 @@ export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'do
         rcpts,
         notes: jsonNotes(txn.notes.legacy),
         origin: { session: session.id, txn: txn.id, remoteIp: session.remote.ip, auth: session.auth },
-        dsn: {
-          ...(ret === 'FULL' || ret === 'HDRS' ? { ret } : {}),
-          ...(envid === undefined ? {} : { envid }),
-        },
+        dsn: mailDsn(txn.mailParams),
         body: body.stream(),
       },
       signal,

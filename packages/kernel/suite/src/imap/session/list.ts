@@ -50,18 +50,22 @@ export function listEntries(mailboxes: readonly MailboxInfo[], subscriptions: re
   const byName = new Map(mailboxes.map((m) => [m.name, m]))
   const subscribed = new Set(subscriptions)
   const names = new Set<string>([...byName.keys(), ...subscribed])
-  for (const name of [...names]) {
-    const parts = name.split(DELIMITER)
-    for (let i = 1; i < parts.length; i++) names.add(parts.slice(0, i).join(DELIMITER))
+  const parents = (list: Iterable<string>): Set<string> => {
+    const out = new Set<string>()
+    for (const name of list)
+      for (let at = name.indexOf(DELIMITER); at >= 0; at = name.indexOf(DELIMITER, at + 1)) out.add(name.slice(0, at))
+    return out
   }
+  const mailboxParents = parents(byName.keys())
+  const subscribedParents = parents(subscribed)
+  for (const name of [...mailboxParents, ...subscribedParents]) names.add(name)
   const sorted = [...names].filter((n) => n !== 'INBOX').sort()
   if (names.has('INBOX')) sorted.unshift('INBOX')
-  return sorted.map((name) => {
-    const prefix = name + DELIMITER
-    let hasChildren = false
-    let childSubscribed = false
-    for (const other of byName.keys()) if (other.startsWith(prefix)) hasChildren = true
-    for (const s of subscribed) if (s.startsWith(prefix)) childSubscribed = true
-    return { name, mailbox: byName.get(name) ?? null, hasChildren, subscribed: subscribed.has(name), childSubscribed }
-  })
+  return sorted.map((name) => ({
+    name,
+    mailbox: byName.get(name) ?? null,
+    hasChildren: mailboxParents.has(name),
+    subscribed: subscribed.has(name),
+    childSubscribed: subscribedParents.has(name),
+  }))
 }

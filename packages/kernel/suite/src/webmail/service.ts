@@ -65,8 +65,12 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     let rootsAsset: Asset | undefined
     const smimeRoots = (): Asset | undefined => {
       if (!config.smime.enabled) return undefined
-      const roots = new Set([...getCACertificates('default'), ...getCACertificates('system')])
-      rootsAsset ??= asset(ROOTS, new TextEncoder().encode([...roots].join('\n')))
+      rootsAsset ??= asset(
+        ROOTS,
+        new TextEncoder().encode(
+          [...new Set([...getCACertificates('default'), ...getCACertificates('system')])].join('\n'),
+        ),
+      )
       return rootsAsset
     }
 

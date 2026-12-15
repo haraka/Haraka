@@ -1,7 +1,7 @@
 import { type ChildProcess, fork } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import type { AccountId, MailboxId } from 'haraka/core'
+import type { AccountId, Cancellable, MailboxId } from 'haraka/core'
 import { type Located, type SearchIndex, StoreError, type TextQuery } from '#store'
 import { narrows } from './account-index.ts'
 import type { Fts5Options } from './index.ts'
@@ -22,6 +22,8 @@ export interface Fts5ProcessOptions extends Fts5Options {
   readonly execArgv?: readonly string[]
   /** The search process's environment; default this process's. */
   readonly env?: NodeJS.ProcessEnv
+  /** A call unanswered this long fails, and the process is restarted (default 60 s). */
+  readonly callTimeoutMs?: number
 }
 
 type Reply = { readonly id: number; readonly value?: unknown; readonly error?: string }
@@ -35,7 +37,11 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
   let child: ChildProcess | null = null
   let closed = false
   let seq = 0
-  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+  const callTimeoutMs = opts.callTimeoutMs ?? 60_000
+  const pending = new Map<
+    number,
+    { readonly child: ChildProcess; resolve: (v: unknown) => void; reject: (e: Error) => void }
+  >()
 
   const spawn = (): ChildProcess => {
     const c = fork(HOST, [opts.dir], {
@@ -50,33 +56,66 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
       if (m.error !== undefined) call?.reject(new StoreError('SEARCH_UNAVAILABLE', m.error))
       else call?.resolve(m.value)
     })
-    c.once('exit', (code, signal) => {
+    const fail = (reason: string) => {
       if (child === c) child = null
-      for (const call of pending.values())
-        call.reject(new StoreError('SEARCH_UNAVAILABLE', `search process exited (${code ?? signal})`))
-      pending.clear()
-    })
+      for (const [id, call] of pending)
+        if (call.child === c) {
+          pending.delete(id)
+          call.reject(new StoreError('SEARCH_UNAVAILABLE', reason))
+        }
+    }
+    c.once('exit', (code, signal) => fail(`search process exited (${code ?? signal})`))
+    // a fork that fails late (EMFILE, EAGAIN) reports it here; unheard, it would crash this process
+    c.on('error', (err) => fail(`search process failed: ${err.message}`))
     return c
   }
 
-  const send = <T>(c: ChildProcess, method: string, args: unknown[]): Promise<T> => {
+  const send = <T>(c: ChildProcess, method: string, args: unknown[], signal?: Cancellable): Promise<T> => {
+    if (!c.connected) return Promise.reject(new StoreError('SEARCH_UNAVAILABLE', 'search process is not connected'))
     const id = ++seq
     return new Promise<T>((resolve, reject) => {
-      pending.set(id, { resolve: resolve as (v: unknown) => void, reject })
+      const done = () => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', aborted)
+        pending.delete(id)
+      }
+      const aborted = () => {
+        done()
+        reject(signal?.reason)
+      }
+      // a call stuck in the process (a runaway query) would hold every later one: fail it, start a fresh process
+      const timer = setTimeout(() => {
+        done()
+        reject(new StoreError('SEARCH_UNAVAILABLE', `search call ${method} timed out after ${callTimeoutMs} ms`))
+        if (child === c) child = null
+        c.kill('SIGKILL')
+      }, callTimeoutMs)
+      signal?.addEventListener('abort', aborted, { once: true })
+      pending.set(id, {
+        child: c,
+        resolve(v) {
+          done()
+          resolve(v as T)
+        },
+        reject(e) {
+          done()
+          reject(e)
+        },
+      })
       // with a callback, a closed channel (the process just exited) rejects this call instead of throwing
       // ERR_IPC_CHANNEL_CLOSED as an uncaught exception
       c.send({ id, method, args }, (err) => {
         if (!err) return
-        pending.delete(id)
+        done()
         reject(new StoreError('SEARCH_UNAVAILABLE', err.message))
       })
     })
   }
 
-  const call = <T>(method: string, ...args: unknown[]): Promise<T> => {
+  const call = <T>(method: string, args: unknown[], signal?: Cancellable): Promise<T> => {
     if (closed) return Promise.reject(new StoreError('SEARCH_UNAVAILABLE', 'search process is closed'))
     child ??= spawn()
-    return send<T>(child, method, args)
+    return send<T>(child, method, args, signal)
   }
 
   return {
@@ -85,16 +124,17 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
     narrows,
     async apply(account, batch, signal) {
       signal?.throwIfAborted()
-      return call('apply', account, batch)
+      return call('apply', [account, batch], signal)
     },
     async *candidates(account: AccountId, mailbox: MailboxId | null, q: TextQuery, signal) {
-      for (const page of await call<Located[][]>('candidates', account, mailbox, q)) {
+      signal?.throwIfAborted()
+      for (const page of await call<Located[][]>('candidates', [account, mailbox, q], signal)) {
         signal?.throwIfAborted()
         yield page
       }
     },
-    watermark: (account) => call('watermark', account),
-    reset: (account) => call('reset', account),
+    watermark: (account, signal) => call('watermark', [account], signal),
+    reset: (account, signal) => call('reset', [account], signal),
     pid: () => child?.pid ?? null,
     pids: () => [child?.pid ?? null],
     async close() {
@@ -103,7 +143,7 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
       if (!c) return
       child = null
       const exited =
-        c.exitCode !== null || c.signalCode !== null
+        c.pid === undefined || c.exitCode !== null || c.signalCode !== null
           ? Promise.resolve()
           : new Promise<void>((resolve) => c.once('exit', () => resolve()))
       await send(c, 'close', []).catch(() => undefined)

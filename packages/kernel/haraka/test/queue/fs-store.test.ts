@@ -20,6 +20,7 @@ import {
   createFsQueueStore,
   type FsQueueStore,
   type FsQueueStoreOptions,
+  type Lease,
   type QueueItem,
 } from '../../src/queue/index.ts'
 import { Heap, partitionOf } from '../../src/queue/fs-store.ts'
@@ -60,6 +61,18 @@ async function withDir(fn: (ctx: Ctx) => Promise<void>): Promise<void> {
 }
 
 const files = async (dir: string) => (await fs.readdir(dir)).sort()
+
+/** A signal that is aborted at its second `throwIfAborted`: after the store has claimed, before it returns. */
+function abortedAfterClaim(): AbortSignal {
+  const ac = new AbortController()
+  let calls = 0
+  ac.signal.throwIfAborted = () => {
+    if (++calls < 2) return
+    ac.abort()
+    throw ac.signal.reason
+  }
+  return ac.signal
+}
 
 test('v3 queue in place: indexed as remote items with v3 fields; bodies are the bytes after the todo', () =>
   withDir(async ({ dir, open }) => {
@@ -172,6 +185,7 @@ test('unreadable files move to error.<name>; unknown names are skipped with one 
       })
     await fs.writeFile(path.join(dir, native('badjson')), encodeHeader('{"v":1,'))
     await fs.writeFile(path.join(dir, native('badversion')), encodeHeader('{"v":9}'))
+    await fs.writeFile(path.join(dir, native('badshape')), encodeHeader('{"v":1,"id":"badshape"}'))
     const store = await open()
     const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
     const good = await fs.readFile(
@@ -184,8 +198,9 @@ test('unreadable files move to error.<name>; unknown names are skipped with one 
     assert.equal((await again.stats()).items, 1)
     await again.stats()
     const errors = (await files(dir)).filter((f) => f.startsWith('error.'))
-    assert.equal(errors.length, 6)
+    assert.equal(errors.length, 7)
     assert.ok(records.some((r) => r.msg.startsWith('cannot read queue file q4_4_dir_1_R')))
+    assert.ok(!records.some((r) => r.msg.startsWith('cannot read queue file q4_4_badshape')))
     assert.equal(records.filter((r) => r.msg.includes('README')).length, 1)
   }))
 
@@ -675,8 +690,8 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     const lb = await b.lease(remote('x.example'), 100, 60_000)
     assert.deepEqual(la.map((l) => l.item.id).sort(), mine.a.map((i) => i.id).sort())
     assert.deepEqual(lb.map((l) => l.item.id).sort(), mine.b.map((i) => i.id).sort())
-    // no other store leases a partition's items: leases stay in memory, the files keep their ready names
-    assert.ok((await files(dir)).every((f) => parseName(f)?.kind !== 'native' || f.includes('_R_')))
+    // the leases are renames, which an admin call through the other store sees
+    assert.ok((await files(dir)).every((f) => parseName(f)?.kind !== 'native' || f.includes('_L_')))
     for (const l of lb) await b.complete(l, l.item.rcpts.map(delivered))
     // admin calls see the whole directory, whichever store answers
     assert.equal((await a.stats()).items, mine.a.length)
@@ -687,6 +702,68 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     // its owner learns of the removal through the watch
     await waitFor(async () => (await a.get(other.id)) === null, 'the removal in a')
     assert.equal(await a.get(other.id), null)
+  }))
+
+test('partitioned stores: an admin change made through another store leaves a leased item to its holder', () =>
+  withDir(async ({ open, log }) => {
+    const a = await open({ partition: { index: 0, count: 2 } })
+    const b = await open({ partition: { index: 1, count: 2 } })
+    const all: QueueItem[] = []
+    while (all.filter((i) => partitionOf(i.id, 2) === 0).length < 2)
+      all.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
+    const leases = await a.lease(remote('x.example'), 2, 60_000)
+    assert.equal(leases.length, 2)
+    const [kept, removed] = leases as [Lease, Lease]
+    // the delivery is under way in a: b's rebind must not move it, or a's outcome is lost and it is sent again
+    assert.equal(await b.rebind({ domain: 'x.example' }, 'bulk'), all.length - 2)
+    await a.complete(kept, kept.item.rcpts.map(delivered))
+    assert.equal(await b.remove(removed.item.id), true)
+    assert.deepEqual(
+      log.events.filter((e) => e.id === removed.item.id).map((e) => [e.end.event, e.end.attempt]),
+      [['deferred', 1]],
+    )
+    assert.equal((await b.list({}, { limit: 100 })).items.length, all.length - 2)
+  }))
+
+test('partitioned stores: an admin read keeps what it read, so the next one opens only what changed', () =>
+  withDir(async ({ dir, open }) => {
+    const a = await open({ partition: { index: 0, count: 2 } })
+    const b = await open({ partition: { index: 1, count: 2 }, rescanMs: 20 })
+    for (let i = 0; i < 20; i++) await a.enqueue(request({ rcpts: ['r@x.example'] }))
+    assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
+    // b's own rescans run in between
+    await sleep(100)
+    const opened = fs.open
+    let opens = 0
+    fs.open = ((p: Parameters<typeof opened>[0], ...rest: unknown[]) => {
+      if (String(p).startsWith(dir) && !String(p).endsWith(dir)) opens++
+      return (opened as (...a: unknown[]) => unknown)(p, ...rest)
+    }) as typeof opened
+    try {
+      assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
+      assert.equal((await b.stats()).items, 20)
+    } finally {
+      fs.open = opened
+    }
+    assert.equal(opens, 0)
+  }))
+
+test('a lease call aborted after its claim gives the items back at once', () =>
+  withDir(async ({ open }) => {
+    for (const extra of [{}, { exclusive: true }]) {
+      const store = await open(extra)
+      const domain = `abort-${Object.keys(extra).length}.example`
+      await store.enqueue(request({ rcpts: [`a@${domain}`, `b@${domain}`] }))
+      await assert.rejects(store.lease(remote(domain), 5, 3_600_000, abortedAfterClaim()), { name: 'AbortError' })
+      assert.equal((await store.lease(remote(domain), 5, 60_000)).length, 1)
+      await store.close()
+    }
+  }))
+
+test('list: a cursor the store did not make is a RangeError', () =>
+  withDir(async ({ open }) => {
+    const store = await open()
+    await assert.rejects(store.list({}, { limit: 10, cursor: 'not-a-cursor' }), RangeError)
   }))
 
 test('a watching store does not re-read the files it wrote or removed itself, exclusive or not', () =>

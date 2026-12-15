@@ -10,8 +10,10 @@ import {
 } from '../../src/groupware/index.ts'
 import { ical } from './support/codec.ts'
 import { eventOf, ids, iso, spans, take } from './support/expand.ts'
+import { assertLinear } from './support/linear.ts'
 
 const NY = 'America/New_York'
+const HOUR = 3600_000
 const base = { '@type': 'Event' as const, uid: 'u', start: '2024-01-01T09:00:00', duration: 'PT1H' }
 
 const limitError = (e: unknown) => e instanceof GroupwareError && e.code === 'GW_LIMIT'
@@ -62,6 +64,33 @@ describe('RDATE, EXDATE and overrides', () => {
     assert.equal(plain.title, 'x')
     assert.equal(plain.iCalendar, undefined, 'RDATE markers stay with the series')
     assert.equal(got[3]?.event.duration, 'PT3H')
+  })
+
+  it('a THISANDFUTURE override that moves later instances before earlier ones still yields them in order', () => {
+    const b = ical(
+      'BEGIN:VEVENT',
+      'UID:g',
+      'DTSTAMP:20240101T000000Z',
+      'DTSTART:20240101T090000Z',
+      'DURATION:PT1H',
+      'RRULE:FREQ=DAILY;COUNT=5',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:g',
+      'DTSTAMP:20240101T000000Z',
+      'RECURRENCE-ID;RANGE=THISANDFUTURE:20240103T090000Z',
+      'DTSTART:20240101T080000Z',
+      'DURATION:PT1H',
+      'END:VEVENT',
+    )
+    const event = icalendarCodec.toJSCalendar(icalendarCodec.parse(b)).events[0] as JSCalendarEvent
+    assert.deepEqual(spans(take(event)), [
+      '2024-01-03T09:00:00 2024-01-01T08:00:00Z/2024-01-01T09:00:00Z',
+      '2024-01-01T09:00:00 2024-01-01T09:00:00Z/2024-01-01T10:00:00Z',
+      '2024-01-04T09:00:00 2024-01-02T08:00:00Z/2024-01-02T09:00:00Z',
+      '2024-01-02T09:00:00 2024-01-02T09:00:00Z/2024-01-02T10:00:00Z',
+      '2024-01-05T09:00:00 2024-01-03T08:00:00Z/2024-01-03T09:00:00Z',
+    ])
   })
 
   it('RANGE=THISANDFUTURE changes every later instance; a later override replaces it for its own instance', () => {
@@ -358,6 +387,21 @@ describe('rules', () => {
 })
 
 describe('laziness and limits', () => {
+  it('merges many overrides with the rule instances in linear time, in order', () => {
+    const first = Date.UTC(2024, 0, 1, 9)
+    const expand = (n: number) => {
+      const overrides: Record<string, { title: string }> = {}
+      for (let i = n - 1; i >= 0; i--) overrides[iso(first + i * HOUR + HOUR / 2).slice(0, 19)] = { title: `o${i}` }
+      const event: JSCalendarEvent = { ...base, recurrenceRule: { frequency: 'daily' }, recurrenceOverrides: overrides }
+      const range = { start: first, end: first + n * HOUR }
+      return [...recurrenceExpander.expand(event, range, { floatingTimeZone: 'Etc/UTC', limit: 100_000 })]
+    }
+    assertLinear(expand, 10_000, 'overrides are not inserted one by one into a sorted list')
+    const all = expand(240)
+    assert.equal(all.length, 240 + 10)
+    assert.ok(all.every((x, i) => i === 0 || (all[i - 1] as (typeof all)[number]).utcStart <= x.utcStart))
+  })
+
   it('yields lazily: an unbounded secondly rule gives its first instances at once', () => {
     const event: JSCalendarEvent = { ...base, recurrenceRule: { frequency: 'secondly' } }
     assert.equal(take(event, 3).length, 3)

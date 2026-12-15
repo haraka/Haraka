@@ -6,7 +6,7 @@ import { type ArchivedMessage, ArchiveMailbox, type ArchiveThread, monthOf } fro
 import { bodyHtml } from './archive-html.ts'
 import { archiveScript } from './archive-script.ts'
 import { article, type Frame, html, monthName, obscure, page, searchResults, threadList } from './archive-render.ts'
-import { archiveUrl } from './archive-url.ts'
+import { archiveSegment, archiveUrl } from './archive-url.ts'
 import type { ListEngine } from './engine.ts'
 import type { ListSettings } from './settings.ts'
 import type { ListStore } from './store.ts'
@@ -91,6 +91,20 @@ async function* mbox(box: ArchiveMailbox, month: string, obscured: boolean, sign
  * it sanitised in place of its text. Each page's ETag follows the mailbox's MODSEQ.
  */
 export function listsArchiveHandler(o: ListsArchiveOptions) {
+  // counting the months reads every post: once per change of the mailbox, as its status tells. One entry per list
+  // with a web archive, so the operator's list count bounds it.
+  const monthCounts = new Map<
+    string,
+    { readonly at: string; readonly months: Awaited<ReturnType<ArchiveMailbox['months']>> }
+  >()
+  const monthsOf = async (account: string, box: ArchiveMailbox, signal: Cancellable) => {
+    const at = `${box.status.uidValidity}-${box.status.highestModseq}`
+    const hit = monthCounts.get(account)
+    if (hit?.at === at) return hit.months
+    const counted = await box.months(signal)
+    monthCounts.set(account, { at, months: counted })
+    return counted
+  }
   let script: Promise<{ body: Uint8Array<ArrayBuffer>; etag: string }> | undefined
   const serveScript = async (request: Request) => {
     script ??= (o.script ?? archiveScript)().then((body) => ({
@@ -157,7 +171,7 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
       }
       const [first = '', second] = rest
       if (first === '' && rest.length === 1) {
-        const months = await box.months(signal)
+        const months = await monthsOf(account as string, box, signal)
         const description = settings.description ? `<p>${html(settings.description)}</p>` : ''
         return ok(
           title,
@@ -223,7 +237,7 @@ export function listsArchiveHandler(o: ListsArchiveOptions) {
           return ok(
             subjectOf(message),
             `${article(f, message, await render(message.uid), 0, false)}` +
-              `<p class="meta"><a href="${base}thread/${second}">Whole thread</a> · ` +
+              `<p class="meta"><a href="${html(`${base}thread/${archiveSegment(id)}`)}">Whole thread</a> · ` +
               `<a href="${base}${month}">${monthName(month)}</a></p>`,
           )
         const threads = await box.thread(message, signal)

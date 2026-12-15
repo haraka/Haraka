@@ -3,10 +3,8 @@ import path from 'node:path'
 import { barChart, type ChartSpec, parseValue, type Row, type Series, seriesOf } from './chart.ts'
 import { type Block, escapeHtml, inline, parseBlocks, plain, slug } from './markdown.ts'
 
-/**
- * Writes the HTML twin of docs/BENCHMARKS.md and docs/BENCHMARKS-BULK.md: `npm run bench:html`.
- * test/tools/bench-html.test.ts fails when a committed page is stale.
- */
+// Writes the HTML twin of docs/BENCHMARKS.md and docs/BENCHMARKS-BULK.md: `npm run bench:html`.
+// test/tools/bench-html.test.ts fails when a committed page is stale.
 
 export interface Page {
   md: string
@@ -140,11 +138,9 @@ class Renderer {
   cardStart = 0
 
   readonly page: Page
-  readonly docs: string
 
-  constructor(page: Page, docs: string) {
+  constructor(page: Page) {
     this.page = page
-    this.docs = docs
   }
 
   href = (target: string): string => PAGES.find((p) => p.md === target)?.html ?? target
@@ -255,7 +251,7 @@ class Renderer {
 
 export function renderPage(docs: string, page: Page): string {
   const blocks = parseBlocks(fs.readFileSync(path.join(docs, page.md), 'utf8'))
-  const r = new Renderer(page, docs)
+  const r = new Renderer(page)
   const h1 = blocks.find((b) => b.type === 'heading' && b.level === 1) as { text: string }
   const h2s = blocks.filter((b) => b.type === 'heading' && b.level === 2) as { text: string }[]
   let nav = ''

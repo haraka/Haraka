@@ -2,6 +2,7 @@ import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { describeError } from '../../src/admin-ui/format.ts'
 import type { DomainStatus } from '../../src/admin-ui/dns-status.ts'
+import type { Page } from '../../src/admin-ui/directory.ts'
 import type { Access } from '../../src/admin-ui/nav.ts'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
 import type { Store } from '../../src/admin-ui/store.ts'
@@ -73,6 +74,38 @@ export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[]): Lo
   }, [...deps, tick])
   const reload = useCallback(() => setTick((n) => n + 1), [])
   return { ...state, reload }
+}
+
+/**
+ * `useLoad` over a paged list: the first page when `deps` change, then `more()` appends the next one. A reload of the
+ * first page drops the appended pages.
+ */
+export function usePaged<T>(
+  load: (after: string | undefined) => Promise<Page<T>>,
+  deps: readonly unknown[],
+): Loaded<readonly T[]> & { readonly next: string | null; more(): Promise<void> } {
+  const first = useLoad(() => load(undefined), deps)
+  const [extra, setExtra] = useState<{ of: Page<T>; items: readonly T[]; next: string | null } | null>(null)
+  const page = first.data
+  const added = extra !== null && extra.of === page ? extra : null
+  const next = added === null ? (page?.next ?? null) : added.next
+  const more = async (): Promise<void> => {
+    if (page === undefined || next === null) return
+    const got = await load(next)
+    setExtra({ of: page, items: [...(added?.items ?? []), ...got.items], next: got.next })
+  }
+  const data = page === undefined ? undefined : [...page.items, ...(added?.items ?? [])]
+  return { data, error: first.error, loading: first.loading, reload: first.reload, next, more }
+}
+
+/** `value` once it has stayed the same for `ms`: a search box asks the server once per pause, not per key. */
+export function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return settled
 }
 
 /** An action with a busy flag and an error message; `run` resolves true when it succeeded. */

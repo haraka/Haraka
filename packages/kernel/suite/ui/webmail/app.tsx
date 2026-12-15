@@ -98,7 +98,11 @@ export function App({
             client: model.client,
             // read when first used, after the session has loaded
             storage: indexedDbStorage(() => model.client.session.username),
-            roots: async () => new Uint8Array(await (await fetch('./smime-roots.pem')).arrayBuffer()),
+            roots: async () => {
+              const res = await fetch('./smime-roots.pem')
+              if (!res.ok) throw new Error(`The S/MIME trust roots did not load (${res.status})`)
+              return new Uint8Array(await res.arrayBuffer())
+            },
             // a server without JMAP Contacts answers with an error, which means no certificates from contacts
             contacts: model.client,
           })

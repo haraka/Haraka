@@ -27,13 +27,23 @@ function inCidr(cidr: string, ip: string | undefined): boolean {
 
 const contains = (haystack: string, needle: string) => haystack.toLowerCase().includes(needle.toLowerCase())
 
+/** Each request's decoded body: a filter of many conditions decodes a large message once. */
+const bodies = new WeakMap<HookRequest, string | null>()
+
+function bodyOf(s: HookRequest): string | null {
+  if (bodies.has(s)) return bodies.get(s) as string | null
+  const raw = typeof s.rawMessage === 'string' ? Buffer.from(s.rawMessage, 'base64').toString('utf8') : null
+  const body = raw === null ? null : raw.slice(raw.search(/\r?\n\r?\n/) + 1)
+  bodies.set(s, body)
+  return body
+}
+
 /** Every condition present must hold (RFC 8620 FilterCondition); information the stage lacks evaluates to false. */
 function condition(c: MtaHooksFilterCondition, s: HookRequest): boolean {
   const headers = s.message?.headers
   const header = (name: string) =>
     (headers ?? []).filter((h) => h.name.toLowerCase() === name).map((h) => h.value.trim())
-  const raw = typeof s.rawMessage === 'string' ? Buffer.from(s.rawMessage, 'base64').toString('utf8') : null
-  const body = raw === null ? null : raw.slice(raw.search(/\r?\n\r?\n/) + 1)
+  const body = c.body === undefined && c.text === undefined ? null : bodyOf(s)
   const checks: boolean[] = []
   const text = (field: string | undefined, values: string[] | null) => {
     if (field !== undefined) checks.push(values?.some((v) => contains(v, field)) === true)

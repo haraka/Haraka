@@ -33,7 +33,7 @@ import type {
 import type { PendingMessage } from 'haraka/queue'
 import { hold, indexOfChunks, indexOfStream, type MessageBytes, pendingBytes, streamOf } from './message.ts'
 import { deferred, failedDsn, fromRefusal, rejected, reply, smtpRefusal } from './replies.ts'
-import { directoryFailure, type ListRecipient, Resolver } from './resolve.ts'
+import { DEFAULT_MAX_EXPANDED, directoryFailure, type ListRecipient, Resolver } from './resolve.ts'
 import { mayReply, type UnverifiedPolicy } from 'haraka/queue'
 import type { PostTarget, SharedFolders } from './shared.ts'
 
@@ -174,6 +174,9 @@ const exceeds = (quota: Quota, usage: { storage: number; messages: number }, siz
     (quota.messages !== null && usage.messages >= quota.messages))
 
 const hasQuota = (quota: Quota) => !!quota && (quota.storage !== null || quota.messages !== null)
+
+/** Addresses the RCPT-time check visits at most: it runs for each RCPT TO, before anything is accepted. */
+const RCPT_CHECK_EXPANSION = 100
 
 const MAILBOX_FULL = reply(552, '5.2.2', 'Mailbox full')
 const STORED = reply(250, '2.0.0', 'Delivered to the mail store')
@@ -594,8 +597,6 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
             const r = smtpRefusal(a.reason || 'Rejected by the recipient')
             return { outcome: 'rejected', reply: r, dsn: failedDsn(r) }
           }
-          default:
-            alog.info(`sieve ${a.action} is not supported yet; ignored`)
         }
       }
       // the runner applies implicit keep; an empty list cancelled nothing
@@ -828,12 +829,16 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
   return {
     async refusal({ rcpt, message, size: givenSize, log, signal }) {
       const lists = opts.lists?.()
+      const limit = resolveOptions.maxExpanded ?? DEFAULT_MAX_EXPANDED
+      const budget = Math.min(limit, RCPT_CHECK_EXPANSION)
       const x = await new Resolver(
-        lists ? { ...resolveOptions, lists } : resolveOptions,
+        { ...resolveOptions, maxExpanded: budget, ...(lists && { lists }) },
         log,
         null,
         signal ?? new AbortController().signal,
       ).expand(rcpt)
+      // short of delivery's own limit, a wide expansion is not a certain refusal
+      if (x.exceeded && budget < limit) return null
       if (x.refused) return x.refused
       // a mailing list decides at delivery: it may hold or refuse a post, and a refusal then is a bounce to the sender
       if (x.forwards.size || x.lists.size) return null

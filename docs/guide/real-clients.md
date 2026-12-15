@@ -25,14 +25,14 @@ HARAKA_CLIENTS_ADDRS=100.x.y.z,fd7a:115c:a1e0::…
 EOF
 ```
 
-Without them `npm run dev:clients` stops and, when Tailscale answers, prints these two lines with this Mac's values.
+Without them `npm run dev:clients -- --tailnet` stops and, when Tailscale answers, prints these two lines with this Mac's values.
 `tailscale cert` issues the certificate for `HARAKA_CLIENTS_HOST`. The tracked config in `examples/clients/config`
 holds the placeholders `yourmac.tailnet.ts.net` and `100.64.0.1,fd7a:115c:a1e0::1`; each start writes it to
 `.work/clients/config` with the real values, so edit `examples/clients/config` and restart.
 
 ```sh
-npm run dev:clients            # Ctrl-C stops the server; Mailpit keeps running
-node examples/clients/check.ts # in a second terminal: 11 end-to-end checks against the running server
+npm run dev:clients -- --tailnet         # Ctrl-C stops the server; Mailpit keeps running
+node examples/clients/check.ts --tailnet # in a second terminal: 11 end-to-end checks against the running server
 ```
 
 The script checks that Tailscale is up with that name and those addresses, runs `tailscale cert` into
@@ -41,9 +41,9 @@ The script checks that Tailscale is up with that name and those addresses, runs 
 
 - Reset everything: stop, `rm -rf .work/clients/{accounts,blobs-pack,search,queue,dkim} .work/clients/*.sqlite*`, start.
 - Remove Mailpit: `docker rm -f c-clients-mailpit`.
-- Without Tailscale: `npm run dev:clients -- --local` binds loopback with a certificate for the placeholder name and
+- Without `--tailnet`, `npm run dev:clients` binds loopback with a certificate for the placeholder name and
   `localhost`, issued by a local CA in `.work/clients-local/tls/ca.crt`, and needs neither variable (for the scripted
-  checks only: `node examples/clients/check.ts --local`, which trusts that CA). A browser on this Mac trusts it once
+  checks only: `node examples/clients/check.ts`, which trusts that CA). A browser on this Mac trusts it once
   `ca.crt` is added to the keychain; the CA key is not kept, so the CA vouches for that one certificate only.
 
 ### Ports
@@ -60,7 +60,7 @@ profile:
 
 ```sh
 examples/clients/standard-ports.sh on      # 993 465 587 995 4190 443 → 58993 58465 58587 58995 58190 58443
-npm run dev:clients                        # now hands out 993/465/587/995 in the profile and autoconfig
+npm run dev:clients -- --tailnet           # now hands out 993/465/587/995 in the profile and autoconfig
 examples/clients/standard-ports.sh off     # undo; status shows the rules
 ```
 
@@ -82,12 +82,15 @@ Logins are the full address with the normal password. Plaintext PLAIN/LOGIN is o
 
 ### Accounts
 
-| Login                | Password             | Notes                                                                          |
-| -------------------- | -------------------- | ------------------------------------------------------------------------------ |
-| `alice@suite.test`   | `alice-dev-password` | alias `postmaster@suite.test`; 2 events, 2 contacts, 2 messages at first start |
-| `bob@suite.test`     | `bob-dev-password`   |                                                                                |
-| `support@suite.test` | none (shared)        | alice and bob through the `helpdesk@` group: read, write, delete, send as      |
-| `admin@suite.test`   | `admin-dev-password` | operator, for `https://yourmac.tailnet.ts.net:58443/admin/`                    |
+The first start generates the passwords into `.work/clients/logins.json` (`.work/clients-local/` without
+`--tailnet`), and each start prints them.
+
+| Login                | Notes                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------- |
+| `alice@suite.test`   | alias `postmaster@suite.test`; 2 events, 2 contacts, 2 messages at first start                 |
+| `bob@suite.test`     |                                                                                                |
+| `support@suite.test` | shared, no password: alice and bob through the `helpdesk@` group: read, write, delete, send as |
+| `admin@suite.test`   | operator, for `https://yourmac.tailnet.ts.net:58443/admin/`                                    |
 
 Mail to any other domain goes to Mailpit (<http://127.0.0.1:58825/>). Simulate mail from outside:
 `swaks --server 127.0.0.1:58025 --from carol@example.test --to alice@suite.test`.
@@ -120,7 +123,7 @@ timestamp and the connection id in the second bracket:
 
 1. In Safari open `https://yourmac.tailnet.ts.net:58443/mobileconfig?email=alice@suite.test`, allow the download.
 2. Settings → Profile Downloaded → Install. The profile is signed with the Tailscale HTTPS certificate ("Signed by"
-   its name; "Verified" before iOS 18). Enter `alice-dev-password` when asked (mail, CalDAV, CardDAV).
+   its name; "Verified" before iOS 18). Enter alice's password when asked (mail, CalDAV, CardDAV).
 3. Look for: a "Haraka v4 (clients)" mail account, a Calendar account with "Calendar", a Contacts account with
    "Contacts" and alice's two sample events and contacts.
 4. Fails: `grep 'mobileconfig' …` for the download; `auth failed` for a wrong password; for "Cannot verify

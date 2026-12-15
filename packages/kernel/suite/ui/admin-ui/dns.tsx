@@ -4,6 +4,7 @@ import { formatTime } from '../../src/admin-ui/format.ts'
 import { type DnsHost, type DnsRecord, type DoctorReport, recordLabel, zoneFile } from '../../src/admin-ui/onboard.ts'
 import { severityOf } from '../../src/admin-ui/dns-status.ts'
 import { reportCounts } from '../../src/admin-ui/wizard.ts'
+import { saveFile } from '../shared/save-file.ts'
 import { Badge, CopyButton, Table } from './widgets.tsx'
 
 export function DnsHostNote({ host, domain }: { host: DnsHost; domain: string }): JSX.Element {
@@ -30,12 +31,7 @@ export function DnsHostNote({ host, domain }: { host: DnsHost; domain: string })
 }
 
 function download(records: readonly DnsRecord[]): void {
-  const url = URL.createObjectURL(new Blob([`${zoneFile(records)}\n`], { type: 'text/dns' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${records[0]?.name ?? 'records'}.zone`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  saveFile(new Blob([`${zoneFile(records)}\n`], { type: 'text/dns' }), `${records[0]?.name ?? 'records'}.zone`)
 }
 
 export function RecordsTable({ records }: { records: readonly DnsRecord[] }): JSX.Element {

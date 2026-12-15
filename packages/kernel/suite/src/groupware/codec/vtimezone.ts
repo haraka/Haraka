@@ -85,12 +85,21 @@ function observance(zone: string, tr: Transition, other: number, rule: YearlyRul
 }
 
 /**
+ * The IANA data has no transition before 1844, and its last irregular one (Africa/Casablanca) is in 2087: past these
+ * years a zone keeps its first offset or its yearly rule, so the client's range only adds weeks to walk.
+ */
+const FIRST_YEAR = 1800
+const LAST_YEAR = 2100
+
+const clampedYear = (t: number): number => Math.min(Math.max(new Date(t).getUTCFullYear(), FIRST_YEAR), LAST_YEAR)
+
+/**
  * A VTIMEZONE (RFC 5545 §3.6.5) for an IANA zone from Node's ICU data, covering `[from, to]` (UTC ms): observances
  * for irregular transitions, then a yearly RRULE pair once the rule repeats to the end of the range.
  */
 export function vtimezone(zone: string, from: number, to: number): JCalComponent {
-  const start = Date.UTC(new Date(from).getUTCFullYear(), 0, 1)
-  const end = Date.UTC(new Date(to).getUTCFullYear() + 2, 0, 1)
+  const start = Date.UTC(clampedYear(from), 0, 1)
+  const end = Date.UTC(clampedYear(to) + 2, 0, 1)
   const trs = transitions(zone, start, end)
   const observances: JCalComponent[] = []
   if (trs.length === 0) {

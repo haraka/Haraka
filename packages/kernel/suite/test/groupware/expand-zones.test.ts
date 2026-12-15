@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  GroupwareError,
   groupwareParser,
   icalendarCodec,
   intlTimeZones,
@@ -226,6 +227,31 @@ describe('VTIMEZONE evaluation (RFC 5545 §3.6.5, RFC 7809)', () => {
     const t = Date.UTC(1899, 0, 1)
     assert.equal(zone.toLocal(t) - t, (17 * 60 + 30) * 1000)
     assert.equal(zone.toLocal(Date.UTC(2000, 0, 1)) - Date.UTC(2000, 0, 1), HOUR)
+  })
+
+  it('refuses a VTIMEZONE whose rules make more onsets than a zone needs', () => {
+    const secondly = [
+      'BEGIN:DAYLIGHT',
+      'DTSTART:19700101T000000',
+      'TZOFFSETFROM:+0100',
+      'TZOFFSETTO:+0200',
+      'RRULE:FREQ=SECONDLY',
+      'END:DAYLIGHT',
+    ]
+    const vtz = ['BEGIN:VTIMEZONE', 'TZID:Busy', ...secondly, ...secondly, 'END:VTIMEZONE']
+    const zone = vtimezoneZone(vtimezoneOf(vtz)) as NonNullable<ReturnType<typeof vtimezoneZone>>
+    const timezone = (e: unknown) => e instanceof GroupwareError && e.reason === 'timezone'
+    assert.throws(() => zone.toLocal(Date.UTC(2024, 0, 1)), timezone)
+    const b = ical(
+      'METHOD:REQUEST',
+      ...vtz,
+      'BEGIN:VEVENT',
+      'UID:b',
+      'DTSTAMP:20240101T000000Z',
+      'DTSTART;TZID=Busy:20240101T000000',
+      'END:VEVENT',
+    )
+    assert.throws(() => groupwareParser.parseItip(b, { window: { start: 0, end: Date.UTC(2030, 0, 1) } }), timezone)
   })
 
   it('an event in a custom zone expands through its own VTIMEZONE, also without the codec wrapper', () => {

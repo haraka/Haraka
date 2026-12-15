@@ -318,13 +318,13 @@ export async function explainId(dir: string, id: string, io: CliIo): Promise<num
   }
 }
 
-/** The daemon: a single process (`nodes=0`), or a supervisor with N workers (00 §3.2.6). */
 /** The running daemon: the server when single-process, null under a supervisor. */
 export interface Daemon {
   readonly server: Server | null
   stop(): Promise<void>
 }
 
+/** The daemon: a single process (`nodes=0`), or a supervisor with N workers (00 §3.2.6). */
 export async function runDaemon(
   dir: string,
   log: Logger,

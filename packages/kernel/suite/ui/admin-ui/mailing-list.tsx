@@ -186,7 +186,7 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
             </a>
           </p>
         )}
-        <SettingsForm settings={settings} onSubmit={save} busy={action.busy} />
+        <SettingsForm key={JSON.stringify(settings)} settings={settings} onSubmit={save} busy={action.busy} />
       </Card>
       <Card title="Stop being a mailing list">
         <ConfirmButton
@@ -295,55 +295,75 @@ function SettingsForm({
     <form class="form" onSubmit={onSubmit}>
       <label>
         Who may post
-        <select name="post" value={s.post}>
-          <option value="members">Members (others are held)</option>
-          <option value="anyone">Anyone</option>
-          <option value="moderated">Moderated (every post is held)</option>
+        <select name="post">
+          <option value="members" selected={s.post === 'members'}>
+            Members (others are held)
+          </option>
+          <option value="anyone" selected={s.post === 'anyone'}>
+            Anyone
+          </option>
+          <option value="moderated" selected={s.post === 'moderated'}>
+            Moderated (every post is held)
+          </option>
         </select>
       </label>
       <label>
         Replies go to
-        <select name="replyTo" value={s.replyTo}>
-          <option value="list">The list</option>
-          <option value="sender">The author</option>
+        <select name="replyTo">
+          <option value="list" selected={s.replyTo === 'list'}>
+            The list
+          </option>
+          <option value="sender" selected={s.replyTo === 'sender'}>
+            The author
+          </option>
         </select>
       </label>
       <label>
         Subscription
-        <select name="subscription" value={s.subscription}>
-          <option value="open">Open (confirmed by mail)</option>
-          <option value="closed">Closed (owners add members)</option>
+        <select name="subscription">
+          <option value="open" selected={s.subscription === 'open'}>
+            Open (confirmed by mail)
+          </option>
+          <option value="closed" selected={s.subscription === 'closed'}>
+            Closed (owners add members)
+          </option>
         </select>
       </label>
       <label>
         Subject prefix
-        <input name="subjectPrefix" value={s.subjectPrefix} maxLength={64} autocomplete="off" />
+        <input name="subjectPrefix" defaultValue={s.subjectPrefix} maxLength={64} autocomplete="off" />
       </label>
       <label>
         Description
-        <input name="description" value={s.description} maxLength={200} autocomplete="off" />
+        <input name="description" defaultValue={s.description} maxLength={200} autocomplete="off" />
       </label>
       <label>
         Largest post (MB)
-        <input name="maxSizeMb" type="number" min="0.001" step="any" value={String(s.maxSize / 1024 / 1024)} />
+        <input name="maxSizeMb" type="number" min="0.001" step="any" defaultValue={String(s.maxSize / 1024 / 1024)} />
       </label>
       <label>
         Owners
-        <textarea name="owners" rows={2} value={s.owners.join('\n')} />
+        <textarea name="owners" rows={2} defaultValue={s.owners.join('\n')} />
       </label>
       <label>
         Moderators
-        <textarea name="moderators" rows={2} value={s.moderators.join('\n')} />
+        <textarea name="moderators" rows={2} defaultValue={s.moderators.join('\n')} />
       </label>
       <label class="check">
         <input name="archive" type="checkbox" defaultChecked={s.archive} /> Archive posts
       </label>
       <label>
         Web archive
-        <select name="archiveAccess" value={s.archiveAccess}>
-          <option value="off">Off</option>
-          <option value="members">Members only (signed in)</option>
-          <option value="public">Public, with a homepage</option>
+        <select name="archiveAccess">
+          <option value="off" selected={s.archiveAccess === 'off'}>
+            Off
+          </option>
+          <option value="members" selected={s.archiveAccess === 'members'}>
+            Members only (signed in)
+          </option>
+          <option value="public" selected={s.archiveAccess === 'public'}>
+            Public, with a homepage
+          </option>
         </select>
       </label>
       <button class="primary" type="submit" disabled={busy}>

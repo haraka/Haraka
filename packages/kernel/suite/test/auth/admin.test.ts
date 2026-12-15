@@ -293,10 +293,23 @@ describe('operator', () => {
       new Request(`${ORIGIN}/api/v1/directory/tenants/audit`, { method: 'PUT', headers: h, body: '{}' }),
     )
     await logged.handle(new Request(`${ORIGIN}/api/v1/directory/tenants`, { headers: h }))
+    await logged.handle(
+      new Request(
+        `${ORIGIN}/api/v1/directory/aliases/x%0aadmin%20root%20DELETE%20%2Fapi%2Fv1%2Fbans%2Fx%20-%3E%20204`,
+        {
+          method: 'DELETE',
+          headers: h,
+        },
+      ),
+    )
     assert.deepEqual(
       records.map((r) => r.msg),
-      ['admin root PUT /api/v1/directory/tenants/audit -> 200'],
+      [
+        'admin root PUT "/api/v1/directory/tenants/audit" -> 200',
+        'admin root DELETE "/api/v1/directory/aliases/x\\nadmin root DELETE /api/v1/bans/x -> 204" -> 400',
+      ],
     )
+    assert.ok(records.every((r) => !r.msg.includes('\n')))
   })
 })
 
@@ -397,6 +410,30 @@ describe('tenant admin', () => {
     assert.deepEqual((await f.dir.principal(erin as PrincipalId))?.emails, ['erin@acme.example'])
     assert.equal((await post({ name: 'ok@acme.example', emails: ['ok@acme.example', '*@acme.example'] })).status, 201)
     assert.equal((await post({ name: 'team', kind: 'group', members: [erin] })).status, 201)
+  })
+
+  test("a group's members in one request; those out of reach only by id", async () => {
+    const user = (await f.dir.lookup('user'))?.id as string
+    const stranger = (await f.dir.lookup('stranger'))?.id as string
+    const group = { name: 'mixed', kind: 'group', tenant: 'acme', members: [user, stranger] }
+    const id = (await call('root', 'POST', 'directory/principals', group)).json?.id as string
+    const names = async (who: string) =>
+      new Map((await call(who, 'GET', `directory/principals/${id}/members`)).json?.items?.map((m) => [m.id, m.name]))
+    assert.deepEqual(
+      await names('root'),
+      new Map([
+        [user, 'user'],
+        [stranger, 'stranger'],
+      ]),
+    )
+    assert.deepEqual(
+      await names('ta'),
+      new Map([
+        [user, 'user'],
+        [stranger, stranger],
+      ]),
+    )
+    assert.equal((await call('ta', 'GET', 'directory/principals/p-none/members')).status, 404)
   })
 })
 

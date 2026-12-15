@@ -3,12 +3,12 @@
   "accounts": [
     {
       "login": "alice@suite.test",
-      "password": "alice-dev-password",
+      "password": "generated:alice",
       "aliases": ["postmaster@suite.test"]
     },
     {
       "login": "bob@suite.test",
-      "password": "bob-dev-password"
+      "password": "generated:bob"
     }
   ]
 }

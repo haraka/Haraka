@@ -8,7 +8,18 @@ import { promisify } from 'node:util'
 
 import { signedProfile } from '#suite/autoconfig/index'
 import { extension, generateCertKey, OID, oid, sequence } from '#suite/onboard/index'
-import { localCert, repo, target, tailnet, verifyProfile, writeConfig } from '../examples/clients/lib.ts'
+import {
+  localCert,
+  logins,
+  logSince,
+  repo,
+  target,
+  tailnet,
+  unscopedLines,
+  verifyProfile,
+  writeConfig,
+} from '../examples/clients/lib.ts'
+import { watchListening } from '../examples/clients/dev.ts'
 import { testChain } from '../packages/kernel/suite/test/autoconfig/support/chain.ts'
 
 const run = promisify(execFile)
@@ -35,8 +46,8 @@ test('tailnet: neither set names both variables and local.env', () => {
 
 test('the generated tailnet config carries the given name and addresses and passes config check', async (t) => {
   const dir = tmp(t)
-  const cfg = { ...target(false, NET), configDir: path.join(dir, 'config') }
-  writeConfig(cfg)
+  const cfg = { ...target(false, NET), work: dir, configDir: path.join(dir, 'config') }
+  writeConfig(cfg, logins(cfg))
   const read = (file: string) => fs.readFileSync(path.join(cfg.configDir, file), 'utf8')
   assert.equal(read('me').trim(), NET.host)
   assert.match(read('http.ini'), new RegExp(`^host=${NET.addrs}$`, 'm'))
@@ -54,8 +65,9 @@ test('the generated tailnet config carries the given name and addresses and pass
 })
 
 test('the generated local config binds loopback and its own work directory', (t) => {
-  const cfg = { ...target(true), configDir: path.join(tmp(t), 'config') }
-  writeConfig(cfg)
+  const dir = tmp(t)
+  const cfg = { ...target(true), work: dir, configDir: path.join(dir, 'config') }
+  writeConfig(cfg, logins(cfg))
   const read = (file: string) => fs.readFileSync(path.join(cfg.configDir, file), 'utf8')
   assert.match(read('smtp.ini'), /^host=127\.0\.0\.1,::1$/m)
   assert.match(read('queue.ini'), /^dir=\.\.\/\.\.\/\.work\/clients-local\/queue$/m)
@@ -76,7 +88,7 @@ test('verifyProfile: a profile signed by a TLS server certificate verifies to it
   await assert.rejects(verifyProfile({ mode: 'local', caFile: root }, file), /Verification failure/)
 })
 
-test('localCert: a profile signed by the --local certificate verifies to the local CA, as LibreSSL needs', async (t) => {
+test('localCert: a profile signed by the local certificate verifies to the local CA, as LibreSSL needs', async (t) => {
   const dir = tmp(t)
   const local = {
     ...target(true),
@@ -98,4 +110,73 @@ test('localCert: a profile signed by the --local certificate verifies to the loc
   assert(leaf.checkIssued(ca) && leaf.verify(ca.publicKey))
   assert.equal(leaf.checkHost(local.host), local.host)
   assert.equal(leaf.checkHost('localhost'), 'localhost')
+})
+
+test('watchListening: fires once on `listening: ` split across chunks and keeps no more than a marker of output', () => {
+  let ready = 0
+  const feed = watchListening(() => ready++)
+  for (const chunk of ['[boot] starting\nlist', 'ening: smtp 127.0.0.1:58025\n', 'listening: imap\n']) feed(chunk)
+  assert.equal(ready, 1)
+  let late = 0
+  const quiet = watchListening(() => late++)
+  // 100 MB of output: rescanning all output so far on each chunk would outlast the test timeout
+  const chunk = `${'x'.repeat(1000)}\n`
+  for (let i = 0; i < 100_000; i++) quiet(chunk)
+  assert.equal(late, 0)
+})
+
+test('target binds loopback unless the tailnet is asked for', () => {
+  assert.equal(target().mode, 'local')
+  assert.equal(target().addrs, '127.0.0.1,::1')
+})
+
+test('logins: generated at the first start, kept 0600 in the work directory, written into the config', (t) => {
+  const dir = tmp(t)
+  const cfg = { ...target(true), work: dir, configDir: path.join(dir, 'config') }
+  const users = logins(cfg)
+  assert.deepEqual(logins(cfg), users)
+  assert.equal(fs.statSync(path.join(dir, 'logins.json')).mode & 0o777, 0o600)
+  const other = tmp(t)
+  assert.notEqual(logins({ work: other }).alice.pass, users.alice.pass)
+  writeConfig(cfg, users)
+  const accounts = JSON.parse(fs.readFileSync(path.join(cfg.configDir, 'accounts.json'), 'utf8'))
+  assert.deepEqual(
+    accounts.accounts.map((a: { login: string; password: string }) => [a.login, a.password]),
+    [
+      [users.alice.user, users.alice.pass],
+      [users.bob.user, users.bob.pass],
+    ],
+  )
+  const auth = fs.readFileSync(path.join(cfg.configDir, 'auth.ini'), 'utf8')
+  assert.match(auth, new RegExp(`^operator=${users.operator.user}$`, 'm'))
+  assert.ok(auth.includes(`\npassword=${users.operator.pass}\n`))
+  for (const file of fs.readdirSync(path.join(repo, 'examples/clients/config'))) {
+    const tracked = fs.readFileSync(path.join(repo, 'examples/clients/config', file), 'utf8')
+    assert.doesNotMatch(tracked, /dev-password/, file)
+  }
+})
+
+test('logins: a directory seeded without them is not given new passwords it does not have', (t) => {
+  const dir = tmp(t)
+  fs.writeFileSync(path.join(dir, 'directory.sqlite'), '')
+  assert.throws(() => logins({ work: dir }), /directory\.sqlite/)
+})
+
+test('logSince reads from a byte offset, also past multi-byte characters', (t) => {
+  const file = path.join(tmp(t), 'haraka.log')
+  fs.writeFileSync(file, 'é→ before\n')
+  const start = fs.statSync(file).size
+  fs.appendFileSync(file, 'after\n')
+  assert.equal(logSince(file, start), 'after\n')
+})
+
+test('unscopedLines: a log line with neither a connection id nor a scope marker', () => {
+  const text = [
+    '2026-12-15T10:00:00.000Z [INFO] [8839642F-AAAA-4BBB-8CCC-DDDDDDDDDDDD] [imap] SELECT tag=c OK ms=0.4',
+    '2026-12-15T10:00:00.000Z [INFO] [8839642F-AAAA-4BBB-8CCC-DDDDDDDDDDDD.1] [smtp] queued',
+    '2026-12-15T10:00:00.000Z [NOTICE] [worker:0] [store] compacted',
+    '2026-12-15T10:00:00.000Z [WARN] [-] [http] no id',
+    'not a log line',
+  ].join('\n')
+  assert.deepEqual(unscopedLines(text), ['2026-12-15T10:00:00.000Z [WARN] [-] [http] no id'])
 })

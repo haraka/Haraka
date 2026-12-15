@@ -154,6 +154,34 @@ describe('TLS-RPT sending (RFC 8460 §5)', () => {
     await store.close()
   })
 
+  it('keeps what is recorded while the reports go out, and looks the domains up side by side', async () => {
+    const collector = new TlsReportCollector(Date.UTC(2026, 10, 28))
+    for (const d of ['a.test', 'b.test', 'c.test'])
+      collector.record({ domain: d, policy: null, attempt: attempt('success') })
+    let open = 0
+    let most = 0
+    const dns = {
+      async resolve() {
+        most = Math.max(most, ++open)
+        await new Promise((r) => setTimeout(r, 20))
+        // a delivery finishing while the reports are sent belongs to the new period
+        collector.record({ domain: 'late.test', policy: null, attempt: attempt('success') })
+        open--
+        return { records: [], authenticated: false, ttl: 0, nxdomain: true }
+      },
+    } as unknown as Parameters<typeof sendTlsReports>[1]['dns']
+    const options = {
+      dns,
+      store: memoryQueue(),
+      org: { name: 'H', contact: 'p@out.test' },
+      from: 'f@out.test',
+      me: 'out.test',
+    }
+    await sendTlsReports(collector, options, Date.UTC(2026, 10, 29))
+    assert.deepEqual(collector.domains(), ['late.test'])
+    assert.ok(most > 1, `${most} lookup(s) at once`)
+  })
+
   it('waits until the next UTC midnight', () => {
     assert.equal(untilUtcMidnight(Date.UTC(2026, 10, 29, 23, 59, 59)), 1000)
     assert.equal(untilUtcMidnight(Date.UTC(2026, 10, 29)), 86_400_000)

@@ -138,6 +138,12 @@ export function httpTransport(
             clearTimeout(timer)
             resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) })
           })
+          // a reset after the response started emits no 'error' on req, and the timer's destroy is then a no-op
+          res.on('close', () => {
+            if (res.complete) return
+            clearTimeout(timer)
+            reject(new TransportError('the scanner cut off its response'))
+          })
         },
       )
       const timer = setTimeout(() => req.destroy(new TransportError(`timed out after ${timeoutMs} ms`)), timeoutMs)

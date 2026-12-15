@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { migrate, openSqliteDb, routedDirectory, SqlDirectory } from '#auth'
+import { DirectoryError, migrate, openSqliteDb, routedDirectory, SqlDirectory } from '#auth'
 import type { AccountId, DomainName, PrincipalId } from 'haraka/core'
 
 async function directory(domain: string, user: string, password: string) {
@@ -98,6 +98,56 @@ test("an unknown login's decoy runs at the backend its domain routes to", async 
   await r.decoyPassword?.('nobody@example.com', 'x')
   await r.decoyPassword?.('nobody', 'x')
   assert.deepEqual(decoys, ['corp:nobody@corp.example', 'main:nobody@example.com', 'main:nobody'])
+  await corp.db.close()
+  await main.db.close()
+})
+
+test('passkeys go to the backend that holds their principal; no token check without a backend that has one', async () => {
+  const corp = await directory('corp.example', 'carol', 'carol-pw')
+  const main = await directory('example.com', 'alice', 'alice-pw')
+  const r = routedDirectory([{ backend: corp.dir, domains: ['corp.example'] }], main.dir)
+  assert.equal(r.verifyToken, undefined)
+  const store = r.webauthn
+  assert.ok(store)
+  const passkey = (principal: PrincipalId, id: string) => ({
+    id,
+    principal,
+    publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'AA' },
+    signCount: 0,
+    createdAt: 1,
+  })
+  await store.add(passkey(corp.p.id, 'c1'))
+  await store.add(passkey(main.p.id, 'm1'))
+  assert.equal((await corp.dir.webauthn.find('c1'))?.principal, corp.p.id)
+  assert.equal(await main.dir.webauthn.find('c1'), null)
+  assert.equal((await store.find('m1'))?.principal, main.p.id)
+  assert.equal(await store.find('nope'), null)
+  assert.deepEqual(
+    (await store.list(corp.p.id)).map((c) => c.id),
+    ['c1'],
+  )
+  assert.deepEqual(await store.list('p-nobody' as PrincipalId), [])
+  assert.equal(await store.used('c1', 5, 2), true)
+  assert.equal(await store.used('c1', 5, 3), false)
+  assert.equal(await store.used('nope', 1, 1), false)
+  await assert.rejects(
+    store.add(passkey('p-nobody' as PrincipalId, 'x')),
+    (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_READ_ONLY',
+  )
+  const ldapLike = Object.assign(Object.create(null), {
+    ...main.dir,
+    principal: (id: PrincipalId) => main.dir.principal(id),
+    webauthn: undefined,
+  })
+  assert.equal(routedDirectory([], ldapLike).webauthn, undefined)
+  const mixed = routedDirectory([{ backend: corp.dir, domains: ['corp.example'] }], ldapLike).webauthn
+  assert.equal((await mixed?.find('c1'))?.principal, corp.p.id)
+  assert.equal(await mixed?.find('nope'), null)
+  assert.equal(await mixed?.used('nope', 9, 4), false)
+  await assert.rejects(
+    mixed?.add(passkey(main.p.id, 'm2')) as Promise<void>,
+    (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_READ_ONLY',
+  )
   await corp.db.close()
   await main.db.close()
 })

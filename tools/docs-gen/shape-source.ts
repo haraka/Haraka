@@ -25,10 +25,12 @@ export function literalComments(text: string, name: string): Map<string, string>
     const top = stack.at(-1) as { open: string }
     if (text.startsWith('/*', i)) {
       const end = text.indexOf('*/', i + 2)
+      if (end < 0) throw new Error(`${name}: unterminated comment`)
       comment = jsdoc(text.slice(i + 2, end))
       i = end + 2
     } else if (text.startsWith('//', i)) {
-      i = text.indexOf('\n', i)
+      const nl = text.indexOf('\n', i)
+      i = nl < 0 ? text.length : nl
     } else if (expectKey && top.open === '{' && /[\w'"]/.test(ch)) {
       const m = /^(?:(\w+)|'([^']*)'|"([^"]*)")\s*:/.exec(text.slice(i, i + 200))
       if (m === null) {

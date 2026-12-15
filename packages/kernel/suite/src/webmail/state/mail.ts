@@ -1,3 +1,4 @@
+import { AUTH_RESULTS } from '../cal/invite.ts'
 import { LIST_UNSUBSCRIBE } from '../compose.ts'
 import { type JmapClient, JmapError } from '../jmap/client.ts'
 import {
@@ -54,6 +55,7 @@ export const READ_PROPERTIES = [
   'attachments',
   'bodyValues',
   LIST_UNSUBSCRIBE,
+  AUTH_RESULTS,
 ] as const
 
 export const PAGE = 50
@@ -184,6 +186,12 @@ export interface MailState {
 
 type Patch = Record<string, unknown>
 
+/** What the server applied of a batch of patches: their inverses for undo, and what it refused (null for none). */
+interface Applied {
+  readonly inverse: Map<Id, Patch>
+  readonly refused: string | null
+}
+
 const emptyList = (key: number): ListState => ({
   key,
   filter: null,
@@ -205,6 +213,8 @@ export class MailModel {
   readonly emails = new Map<Id, Email>()
   readonly threads = new Map<Id, readonly Id[]>()
   readonly snippets = new Map<Id, Snippet>()
+  /** Emails cached with their bodies (`bodyValues` and the part lists). */
+  readonly #bodies = new Set<Id>()
   #emailState: string | null = null
   #key = 0
   #toastSeq = 0
@@ -420,6 +430,7 @@ export class MailModel {
     this.#key += 1
     this.#pages.clear()
     this.snippets.clear()
+    this.#keepBodies([])
     const { filter, errors } = this.filterFor(view)
     this.store.set({
       view,
@@ -503,8 +514,28 @@ export class MailModel {
 
   #cache(emails: GetResponse<Email>, threads?: readonly Thread[]): void {
     if (this.#emailState === null) this.#emailState = emails.state
-    for (const e of emails.list) this.emails.set(e.id, { ...this.emails.get(e.id), ...e })
+    for (const e of emails.list) {
+      this.emails.set(e.id, { ...this.emails.get(e.id), ...e })
+      if (e.bodyValues !== undefined) this.#bodies.add(e.id)
+    }
     for (const t of threads ?? []) this.threads.set(t.id, t.emailIds)
+  }
+
+  /**
+   * Drops the bodies of every cached email but `keep`'s. A body part may be up to `maxBodyValueBytes`, and a session
+   * reads many threads; opening one fetches its bodies again.
+   */
+  #keepBodies(keep: readonly Id[]): void {
+    const kept = new Set(keep)
+    for (const id of this.#bodies) {
+      if (kept.has(id)) continue
+      const e = this.emails.get(id)
+      if (e !== undefined) {
+        const { textBody: _t, htmlBody: _h, attachments: _a, bodyValues: _b, ...rest } = e
+        this.emails.set(id, rest)
+      }
+      this.#bodies.delete(id)
+    }
   }
 
   /** The row for a list position, or `undefined` while its page loads. */
@@ -650,6 +681,7 @@ export class MailModel {
       this.#cache(er, tr.list)
       if (this.state.open?.threadId !== threadId) return
       const ids = tr.list[0]?.emailIds ?? []
+      this.#keepBodies(ids)
       this.store.set((s) => ({ open: { threadId, emailIds: ids, loading: false }, version: s.version + 1 }))
       const unread = ids.filter((id) => !this.emails.get(id)?.keywords.$seen)
       if (unread.length) await this.setKeyword(unread, '$seen', true, { undoable: false })
@@ -714,16 +746,16 @@ export class MailModel {
   }
 
   closeThread(): void {
+    this.#keepBodies([])
     this.store.set({ open: null })
   }
 
   // Mutations
 
   /**
-   * Applies per-email patches locally, then sends them; on failure the local change is reverted. Returns the
-   * inverse patches for undo.
+   * Applies per-email patches locally, then sends them; what fails or the server refuses is reverted locally.
    */
-  async #update(patches: ReadonlyMap<Id, Patch>, opts: { removeRows?: readonly Id[] } = {}): Promise<Map<Id, Patch>> {
+  async #update(patches: ReadonlyMap<Id, Patch>, opts: { removeRows?: readonly Id[] } = {}): Promise<Applied> {
     const inverse = new Map<Id, Patch>()
     const before = new Map<Id, Email>()
     for (const [id, patch] of patches) {
@@ -739,21 +771,15 @@ export class MailModel {
       version: s.version + 1,
       ...(removed.size
         ? {
-            list: {
-              ...s.list,
-              ids: s.list.ids.filter((x) => x === undefined || !removed.has(x)),
-              total: s.list.total - [...removed].filter((x) => s.list.ids.includes(x)).length,
-            },
+            list: withoutRows(s.list, removed),
             selected: new Set([...s.selected].filter((x) => !removed.has(x))),
           }
         : {}),
     }))
     if (removed.size) this.#repage()
+    let res: SetResponse<Email>
     try {
-      const res = await this.client.call<SetResponse<Email>>('Email/set', { update: Object.fromEntries(patches) })
-      const failed = Object.keys(res.notUpdated ?? {})
-      if (failed.length)
-        throw new JmapError(res.notUpdated?.[failed[0] as Id]?.type ?? 'serverFail', `${failed.length} not updated`)
+      res = await this.client.call<SetResponse<Email>>('Email/set', { update: Object.fromEntries(patches) })
     } catch (err) {
       for (const [id, e] of before) this.emails.set(id, e)
       this.store.set((s) => ({
@@ -762,7 +788,17 @@ export class MailModel {
       }))
       throw err
     }
-    return inverse
+    // RFC 8620 §5.3: each update stands alone, so the rest of a partly refused batch is on the server
+    const failed = new Set(Object.keys(res.notUpdated ?? {}))
+    if (failed.size === 0) return { inverse, refused: null }
+    for (const [id, e] of before) {
+      if (!failed.has(id)) continue
+      this.emails.set(id, e)
+      inverse.delete(id)
+    }
+    this.store.set((s) => ({ version: s.version + 1 }))
+    if (removed.size) await this.#reload()
+    return { inverse, refused: `${failed.size} not updated` }
   }
 
   /** Rows were removed locally: page boundaries moved, so loaded-page bookkeeping restarts. */
@@ -781,29 +817,35 @@ export class MailModel {
     opts: { undoable?: boolean } = {},
   ): Promise<void> {
     if (patches.size === 0) return
-    let inverse: Map<Id, Patch>
+    let done: Applied
     try {
-      inverse = await this.#update(patches, { removeRows })
+      done = await this.#update(patches, { removeRows })
     } catch (err) {
       this.notify(errorText(err), true)
       return
     }
-    if (opts.undoable === false) return
+    const { inverse, refused } = done
+    const message = refused === null ? label : `${label}; ${refused}`
+    if (opts.undoable === false || (refused !== null && inverse.size === 0)) {
+      if (refused !== null) this.notify(message, true)
+      return
+    }
     const undo = async (): Promise<void> => {
       this.#lastUndo = undefined
       this.store.set({ canUndo: false })
+      let undone: string | null
       try {
-        await this.#update(inverse)
+        undone = (await this.#update(inverse)).refused
       } catch (err) {
         this.notify(errorText(err), true)
         return
       }
       if (removeRows.length) await this.#reload()
-      this.notify('Undone')
+      this.notify(undone ?? 'Undone', undone !== null)
     }
     this.#lastUndo = undo
     this.store.set({ canUndo: true })
-    this.notify(label, false, undo)
+    this.notify(message, refused !== null, undo)
   }
 
   async undo(): Promise<void> {
@@ -838,10 +880,7 @@ export class MailModel {
 
   /** `s`: flags the threads unless every one is flagged, then unflags. */
   toggleFlag(reps = this.targets()): Promise<void> {
-    const rows = reps.flatMap((id) => {
-      const i = this.indexOf(id)
-      return i === -1 ? [] : [this.row(i)]
-    })
+    const rows = this.#listedRows(reps)
     const allFlagged = rows.length > 0 && rows.every((r) => r?.flagged)
     if (allFlagged) return this.setKeyword(reps, '$flagged', false)
     // Fastmail flags the latest message of a conversation.
@@ -859,11 +898,17 @@ export class MailModel {
   }
 
   toggleRead(reps = this.targets()): Promise<void> {
-    const unread = reps.some((id) => {
-      const i = this.indexOf(id)
-      return i !== -1 && this.row(i)?.unread
-    })
+    const unread = this.#listedRows(reps).some((r) => r?.unread)
     return this.setKeyword(reps, '$seen', unread)
+  }
+
+  /** The rows of those of `reps` in the list (`undefined` while uncached), in one pass over a large selection. */
+  #listedRows(reps: readonly Id[]): (Row | undefined)[] {
+    const at = new Map(this.state.list.ids.map((id, i) => [id, i]))
+    return reps.flatMap((id) => {
+      const i = at.get(id)
+      return i === undefined ? [] : [this.row(i)]
+    })
   }
 
   /** Moves the threads' emails in the current folder (every email, in a search) to `to`. */
@@ -893,7 +938,7 @@ export class MailModel {
     const open = s.open
     if (open === null && s.cursor === null) return
     const gone = new Set(reps)
-    const at = Math.max(...reps.map((r) => this.indexOf(r)))
+    const at = s.list.ids.findLastIndex((x) => x !== undefined && gone.has(x))
     const next =
       s.list.ids.slice(at + 1).find((x) => x !== undefined && !gone.has(x)) ??
       s.list.ids
@@ -1138,6 +1183,16 @@ export class MailModel {
 }
 
 const count = (n: number): string => (n === 1 ? '1 conversation' : `${n} conversations`)
+
+function withoutRows(list: ListState, removed: ReadonlySet<Id>): ListState {
+  let gone = 0
+  const ids = list.ids.filter((x) => {
+    const keep = x === undefined || !removed.has(x)
+    if (!keep) gone++
+    return keep
+  })
+  return { ...list, ids, total: list.total - gone }
+}
 
 export function errorText(err: unknown): string {
   if (err instanceof JmapError) {

@@ -102,17 +102,8 @@ async function withDirectory(
   }
 }
 
-/**
- * Offline directory management for operators without the admin UI: runs one command on the directory auth.ini names.
- * Returns the exit code.
- */
-export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaultIo): Promise<number> {
-  const usage = AUTH_USAGE.replace(/^usage: haraka/, `usage: ${io.command ?? 'haraka'}`)
-  if (argv.includes('-h') || argv.includes('--help')) {
-    io.out(`${usage}\n`)
-    return 0
-  }
-  const { values, positionals } = parseArgs({
+const parseAuthArgs = (argv: readonly string[]) =>
+  parseArgs({
     args: [...argv],
     allowPositionals: true,
     options: {
@@ -132,6 +123,26 @@ export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaul
       'tenant-admin': { type: 'boolean', default: false },
     },
   })
+
+/**
+ * Offline directory management for operators without the admin UI: runs one command on the directory auth.ini names.
+ * Returns the exit code.
+ */
+export async function runAuthCli(argv: readonly string[], io: AuthCliIo = defaultIo): Promise<number> {
+  const usage = AUTH_USAGE.replace(/^usage: haraka/, `usage: ${io.command ?? 'haraka'}`)
+  if (argv.includes('-h') || argv.includes('--help')) {
+    io.out(`${usage}\n`)
+    return 0
+  }
+  let args: ReturnType<typeof parseAuthArgs>
+  try {
+    args = parseAuthArgs(argv)
+  } catch (err) {
+    io.err(`${(err as Error).message}\n${usage}`)
+    return 2
+  }
+  const { values, positionals } = args
+
   // checked before anything is opened: a bad command touches no config, directory or database
   if (positionals[0] === 'help') {
     io.out(`${usage}\n`)

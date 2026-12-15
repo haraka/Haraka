@@ -16,6 +16,7 @@ import { fieldValue, SieveMessage } from '@haraka/sieve'
 import { readSieveMetadata } from './metadata.ts'
 import { type NotifyMethodHandler, notifyMessage, notifyRefusal } from '@haraka/sieve'
 import type { ScriptStore } from './storage.ts'
+import { createNotifyLimiter, type NotifyLimiter } from './notify-limit.ts'
 import { metadataTrackingStore, type TrackingStore } from './tracking.ts'
 import type { OutgoingMessage } from '@haraka/sieve'
 
@@ -80,6 +81,8 @@ export interface ImapSieveOptions {
   readonly listValues?: (name: string, account: AccountId, signal?: Cancellable) => Promise<readonly string[] | null>
   /** RFC 5435: pluggable non-`mailto` notification handlers keyed by lowercase scheme. */
   readonly notifyMethods?: Readonly<Record<string, NotifyMethodHandler>>
+  /** Bounds the notifications each account's scripts send; default `DEFAULT_NOTIFY_LIMITS`. */
+  readonly notifyLimiter?: NotifyLimiter
   /** Capabilities offered to imapsieve scripts; defaults to `IMAPSIEVE_EXTENSIONS` (RFC 6785 §3.5). */
   readonly extensions?: Iterable<string>
   readonly limits?: Partial<ImapSieveLimits>
@@ -146,6 +149,7 @@ async function resolveScriptName(
 export function createImapSieveRunner(opts: ImapSieveOptions): ImapSieveRunner {
   const tracking = opts.tracking ?? metadataTrackingStore(opts.store, { now: opts.now })
   const now = opts.now ?? Date.now
+  const notifyAllowed = opts.notifyLimiter ?? createNotifyLimiter({}, now)
   const extensions = [...(opts.extensions ?? IMAPSIEVE_EXTENSIONS)]
   const limits: ImapSieveLimits = { ...DEFAULT_IMAPSIEVE_LIMITS, ...opts.limits }
   const cache = new Map<string, CompileResult>()
@@ -408,7 +412,11 @@ export function createImapSieveRunner(opts: ImapSieveOptions): ImapSieveRunner {
               } else if (a.action === 'notify') {
                 if (!isOwner) {
                   opts.log.warn('imapsieve: notify refused on non-owner trigger')
-                } else if (!notifyRefusal(message)) {
+                } else if (notifyRefusal(message)) {
+                  // RFC 5436 §2.7: no notification about an automatic message
+                } else if (!notifyAllowed(event.account)) {
+                  opts.log.info(`imapsieve: notify ${a.method} not sent (rate limit)`)
+                } else {
                   const scheme = notifyScheme(a.method)
                   const custom =
                     scheme && scheme !== 'mailto' ? lookupNotifyMethod(opts.notifyMethods, scheme) : undefined

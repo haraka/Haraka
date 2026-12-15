@@ -96,7 +96,7 @@ export const storeShape = {
     bucket: 'string?',
     /** S3 region. */
     region: 'string=us-east-1',
-    /** S3 access key; unset: the AWS default credential chain. */
+    /** S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. */
     access_key_id: 'string?',
     /** S3 secret key. */
     secret_access_key: 'secret?',
@@ -459,10 +459,13 @@ export async function storeService(
     closers.push(() => notifier.close())
     const retention = await openRetention(ctx, { s3: cfg.s3, pageSize, fsync: cfg.main.fsync }, base)
     const specialUse = new Map(DEFAULT_MAILBOXES.map((m) => [m.name.toLowerCase(), m.specialUse]))
+    const publishFailed = (account: string, err: unknown) =>
+      ctx.log.warn(`change beacon of ${account}: ${(err as Error).message}`)
     const service = createStoreService({
       driver,
       blobs,
       notifier,
+      onPublishError: publishFailed,
       indexer: messageIndexer,
       maxMessageSize: cfg.main.max_message_size,
       pageSize,
@@ -473,7 +476,13 @@ export async function storeService(
         name,
         specialUse: specialUse.get(name.toLowerCase()) ?? [],
       })),
-      ...(search === null ? {} : { search }),
+      ...(search === null
+        ? {}
+        : {
+            search,
+            onSearchError: (account: string, err: unknown) =>
+              ctx.log.warn(`search index of ${account}: ${(err as Error).message}`),
+          }),
       ...(retention ? { hold: retention.retention.hold } : {}),
       ...(shared && supervisorIndexes(cfg) ? { indexInBackground: false } : {}),
       ...(ctx.kernel
@@ -504,6 +513,7 @@ export async function storeService(
       driver: groupwareDriver,
       // groupwareBeaconAccount keeps groupware beacons apart from mail's on a shared notifier
       notifier,
+      onPublishError: publishFailed,
       ensureAccount: (account, signal) => service.ensureAccount(account, signal),
       // `haraka store verify` re-derives each index the way DAV and JMAP wrote it
       parse: (kind, bytes, name, window) =>

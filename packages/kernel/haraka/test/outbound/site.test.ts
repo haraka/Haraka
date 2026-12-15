@@ -11,6 +11,16 @@ const dest = (domain: string, relay: Destination['relay'] = null): Destination =
   relay,
 })
 
+/** A resolver answering after `ms`, or rejecting with the signal's reason when it fires first. */
+const slowly = <T>(ms: number, answer: () => T, signal?: AbortSignal): Promise<T> =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(answer()), ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    })
+  })
+
 const zone = {
   'a.test': {
     MX: [
@@ -50,6 +60,30 @@ function resolver(now = { t: 0 }, max?: number) {
 }
 
 describe('SiteResolver', () => {
+  it("a caller that gives up does not end another caller's lookup of the same domain", async () => {
+    const dns = {
+      resolve: (_name: string, _type: string, signal?: AbortSignal) =>
+        slowly(
+          30,
+          () => ({
+            records: [{ exchange: 'aspmx.l.g.test', priority: 1 }],
+            authenticated: false,
+            ttl: 60,
+            nxdomain: false,
+          }),
+          signal,
+        ),
+    } as unknown as ConstructorParameters<typeof SiteResolver>[0]['dns']
+    const sites = new SiteResolver({ dns, shaping: () => rules, now: () => 0 })
+    const ac = new AbortController()
+    const quitter = sites.resolve(dest('slow.test'), ac.signal)
+    const other = sites.resolve(dest('slow.test'))
+    ac.abort(new Error('gave up'))
+    await assert.rejects(quitter, /gave up/)
+    assert.equal((await other).id, 'g')
+    assert.equal(sites.peek(dest('slow.test'))?.id, 'g')
+  })
+
   it('groups domains with the same MX host set into one site', async () => {
     const { sites } = resolver()
     const a = await sites.resolve(dest('A.test'))

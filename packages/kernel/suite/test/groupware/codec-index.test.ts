@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ExpandedInstance, JSCalendarEvent, RecurrenceExpander } from '#groupware'
+import type { ExpandedInstance, JSCalendarEvent, RecurrenceExpander, TimeZoneSource } from '#groupware'
 import {
   createGroupwareParser,
   createICalendarCodec,
   GroupwareError,
   groupwareParser,
   icalendarCodec,
+  intlTimeZones,
   vcardCodec,
 } from '#groupware'
 import { enc, ical, vcard, vevent } from './support/codec.ts'
@@ -573,6 +574,106 @@ describe('calendar index edge cases', () => {
       ],
     )
     assert.equal(codec.fromJSCalendar(codec.toJSCalendar(codec.parse(b)).events)[0], 'vcalendar')
+  })
+
+  it('finds the override of each instance without converting every override per instance', () => {
+    let calls = 0
+    const counting: TimeZoneSource = {
+      offset: (zone, t) => {
+        calls++
+        return intlTimeZones.offset(zone, t)
+      },
+      toUtc: (zone, local) => {
+        calls++
+        return intlTimeZones.toUtc(zone, local)
+      },
+    }
+    const overrides = (n: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const rid = `202401${String(i + 2).padStart(2, '0')}T090000Z`
+        return ['BEGIN:VEVENT', 'UID:o', `RECURRENCE-ID:${rid}`, `DTSTART:${rid}`, 'END:VEVENT']
+      }).flat()
+    const work = (n: number) => {
+      calls = 0
+      const b = ical(
+        'BEGIN:VEVENT',
+        'UID:o',
+        'DTSTART;TZID=Europe/Berlin:20240101T100000',
+        'RRULE:FREQ=DAILY',
+        'END:VEVENT',
+        ...overrides(n),
+      )
+      const ix = icalendarCodec.index(icalendarCodec.parse(b), { window, timeZones: counting })
+      assert.equal(ix.instances.filter((i) => i.overridden).length, n)
+      return calls
+    }
+    const none = work(0)
+    assert.ok(work(25) - none < 25 * 20, 'zone lookups grow with the overrides, not overrides times instances')
+  })
+
+  it('parses an object with one JSCalendar conversion, as the index alone does', () => {
+    let calls = 0
+    const counting: TimeZoneSource = {
+      offset: (zone, t) => {
+        calls++
+        return intlTimeZones.offset(zone, t)
+      },
+      toUtc: (zone, local) => {
+        calls++
+        return intlTimeZones.toUtc(zone, local)
+      },
+    }
+    const o = { window, timeZones: counting }
+    const lookups = (parse: () => unknown) => {
+      calls = 0
+      parse()
+      return calls
+    }
+    const times = ['DTSTART;TZID=Europe/Berlin:20240601T100000', 'DTEND;TZID=America/New_York:20240601T120000']
+    const b = vevent(...times)
+    const itip = ical('METHOD:REQUEST', 'BEGIN:VEVENT', 'UID:u1', 'DTSTAMP:20240101T000000Z', ...times, 'END:VEVENT')
+    const index = lookups(() => icalendarCodec.index(icalendarCodec.parse(b), o))
+    assert.equal(
+      lookups(() => groupwareParser.parseObject('calendar', b, 'a.ics', o)),
+      index,
+    )
+    assert.equal(
+      lookups(() => groupwareParser.parseItip(itip, o)),
+      index,
+    )
+  })
+
+  it('indexes an absolute trigger once per component, a relative one per instance', () => {
+    const ix = index(
+      vevent(
+        'DTSTART:20240601T100000Z',
+        'RRULE:FREQ=DAILY;COUNT=5',
+        'BEGIN:VALARM',
+        'UID:abs',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:x',
+        'TRIGGER;VALUE=DATE-TIME:20240601T080000Z',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'UID:rel',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:x',
+        'TRIGGER:-PT15M',
+        'END:VALARM',
+      ),
+    )
+    assert.deepEqual(
+      ix.alarms.filter((a) => a.alertId === 'abs').map((a) => a.at),
+      [utc('2024-06-01T08:00:00Z')],
+    )
+    assert.equal(ix.alarms.filter((a) => a.alertId === 'rel').length, 5)
+  })
+
+  it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {
+    const alarm = ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:x', 'TRIGGER:-PT1M', 'REPEAT:1000', 'DURATION:PT1S']
+    const b = vevent('DTSTART:20240101T000000Z', 'RRULE:FREQ=HOURLY;COUNT=200', ...alarm, 'END:VALARM')
+    rejects(() => index(b), 'GW_LIMIT')
+    rejects(() => groupwareParser.parseObject('calendar', b, 'a.ics', opts), 'GW_LIMIT')
   })
 })
 

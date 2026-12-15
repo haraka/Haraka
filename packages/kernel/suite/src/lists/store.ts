@@ -132,10 +132,10 @@ export async function migrateLists(db: SqlDb, signal?: Cancellable): Promise<voi
   }, signal)
 }
 
-/** Mailing list state on a `SqlDb`: settings, subscribers, pending confirmations, held posts. Addresses lower-case. */
 /** Told after a subscriber's status changed or it was removed (`ListArchive.subscriber`). */
 export type SubscriberListener = (list: PrincipalId, address: string, signal?: Cancellable) => Promise<void>
 
+/** Mailing list state on a `SqlDb`: settings, subscribers, pending confirmations, held posts. Addresses lower-case. */
 export class ListStore {
   readonly #db: SqlDb
   readonly #now: () => number
@@ -269,6 +269,11 @@ export class ListStore {
     }, signal)
   }
 
+  /** Forgets the list's confirmation requests made at or before `before` (ms): they can no longer be confirmed. */
+  async expireConfirmations(list: PrincipalId, before: number, signal?: Cancellable): Promise<void> {
+    await this.#db.run('DELETE FROM list_confirmations WHERE list = $1 AND created_at <= $2', [list, before], signal)
+  }
+
   /** Spends a token younger than `maxAgeMs`; null for an unknown, spent or expired one. */
   async confirm(
     token: string,
@@ -321,6 +326,16 @@ export class ListStore {
       signal,
     )
     return rows.map(heldOf)
+  }
+
+  async heldIn(list: PrincipalId, signal?: Cancellable): Promise<number> {
+    const rows = await this.#db.all('SELECT COUNT(*) AS n FROM list_held WHERE list = $1', [list], signal)
+    return num(rows[0]?.n ?? 0)
+  }
+
+  /** Drops the list's posts held since `before` (ms) or longer, undecided. */
+  async expireHeld(list: PrincipalId, before: number, signal?: Cancellable): Promise<void> {
+    await this.#db.run('DELETE FROM list_held WHERE list = $1 AND received_at <= $2', [list, before], signal)
   }
 
   /** Held posts of every list: the admin UI's to-do count. */

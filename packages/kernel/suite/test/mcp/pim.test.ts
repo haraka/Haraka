@@ -2,10 +2,32 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { calendarTools, contactTools, filterTools, localDateTime } from '../../src/mcp/jmap/pim.ts'
 import { ToolError } from '../../src/mcp/tools.ts'
-import { principalFromDirectory } from '#jmap'
+import { type JmapResponse, principalFromDirectory } from '#jmap'
+import type { JmapBackend } from '../../src/mcp/jmap/backend.ts'
 import { ALICE, call, caller, type World, world } from './support.ts'
 
 const principal = principalFromDirectory(ALICE) as NonNullable<ReturnType<typeof principalFromDirectory>>
+
+describe('calendar tools over a JMAP server with a small maxObjectsInGet', () => {
+  let w: World
+  before(async () => {
+    w = await world({ limits: { maxObjectsInGet: 2 } })
+  })
+  after(() => w.close())
+
+  it('reports free/busy over more events than one /get', async () => {
+    const s = w.server(calendarTools(w.jmap))
+    const rw = caller(['calendar:write'])
+    for (const hour of ['09', '11', '13', '15', '17'])
+      await call(s, rw, 'calendar_create_event', { title: 't', start: `2026-12-01T${hour}:00`, duration: 'PT30M' })
+    const fb = await call(s, rw, 'calendar_free_busy', { after: '2026-12-01', before: '2026-12-02' })
+    assert.equal(fb.isError, false, fb.content[0]?.text)
+    assert.deepEqual(
+      fb.structuredContent.busy.map((b: { start: string }) => b.start),
+      ['09', '11', '13', '15', '17'].map((h) => `2026-12-01T${h}:00:00Z`),
+    )
+  })
+})
 
 describe('calendar tools', () => {
   let w: World
@@ -224,6 +246,27 @@ describe('filter tools', () => {
     w = await world()
   })
   after(() => w.close())
+
+  it('reports a refused upload as a tool error', async () => {
+    const full: JmapBackend = {
+      session: (principal, signal) => w.jmap.session(principal, signal),
+      async call(principal, request, signal) {
+        const [[method, , id]] = (request as { methodCalls: [string, unknown, string][] }).methodCalls as [
+          [string, unknown, string],
+        ]
+        if (method !== 'Blob/upload') return w.jmap.call(principal, request, signal)
+        return {
+          methodResponses: [[method, { notCreated: { b: { type: 'overQuota', description: 'full' } } }, id]],
+          sessionState: '0',
+        } as unknown as JmapResponse
+      },
+    }
+    const r = await call(w.server(filterTools(full)), caller(['filters:write']), 'filters_update', {
+      source: 'keep;\n',
+    })
+    assert.equal(r.isError, true)
+    assert.equal(r.content[0]?.text, 'not saved: b: overQuota (full)')
+  })
 
   it('creates, reads and replaces the active Sieve script, refusing invalid source', async () => {
     const s = w.server(filterTools(w.jmap))

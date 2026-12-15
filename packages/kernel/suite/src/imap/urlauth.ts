@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Cancellable, MailboxId } from 'haraka/core'
 import type { AccountStore, MailboxInfo } from '#store'
 import type { Section } from './ast.ts'
-import { readAll, resolveSection } from './session/fetch.ts'
+import { resolveSection } from './session/fetch.ts'
 
 /**
  * RFC 4467 URLAUTH with the INTERNAL mechanism, for IMAP GENURLAUTH/URLFETCH and for submission's BURL (RFC 4468):
@@ -119,6 +119,12 @@ export interface UrlauthRequester {
   readonly submit: boolean
 }
 
+/** The octets a URL names, streamed from the blob store: a whole message need not fit in memory. */
+export interface UrlauthData {
+  readonly size: number
+  readonly data: ReadableStream<Uint8Array>
+}
+
 /**
  * URLFETCH validation (RFC 4467 §6): access identifier, expiry, the owner's key, the token; then the data with the
  * owner's access. Null (NIL on the wire) for anything that does not validate, without saying why.
@@ -129,7 +135,7 @@ export async function fetchUrlauth(
   openOwner: (owner: string) => Promise<AccountStore | null>,
   now: number,
   signal?: Cancellable,
-): Promise<Uint8Array | null> {
+): Promise<UrlauthData | null> {
   const u = parseUrlauth(url)
   if (u?.mechanism !== 'INTERNAL' || u.token === null) return null
   if (u.expire !== null && u.expire <= now) return null
@@ -155,7 +161,7 @@ export async function fetchUrlauth(
     if (!range) return null
     const start = Math.min(range.end, range.start + (u.partial?.offset ?? 0))
     const end = u.partial?.length == null ? range.end : Math.min(range.end, start + u.partial.length)
-    return readAll(await store.openPart({ blob: meta.blob as never, start, end }, signal))
+    return { size: end - start, data: await store.openPart({ blob: meta.blob as never, start, end }, signal) }
   } finally {
     await store.close()
   }

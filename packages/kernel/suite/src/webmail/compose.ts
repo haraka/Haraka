@@ -348,7 +348,12 @@ export function unsubscribeOf(email: Email, opts: ReplyOptions): Unsubscribe | n
   for (const raw of urls) {
     if (!/^mailto:/i.test(raw.trim())) continue
     const [path = '', query = ''] = raw.trim().slice(7).split('?')
-    const to = decodeURIComponent(path)
+    let to: string
+    try {
+      to = decodeURIComponent(path)
+    } catch {
+      continue
+    }
     if (!/^[^\s@]+@[^\s@]+$/.test(to)) continue
     const params = new URLSearchParams(query)
     return {

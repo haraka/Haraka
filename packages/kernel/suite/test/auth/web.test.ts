@@ -406,6 +406,24 @@ describe('TOTP and password change', () => {
     assert.equal((await web.handle(req('POST', '/auth/totp/setup'))).status, 401)
   })
 
+  test('TOTP codes are not checked while the account is throttled', async () => {
+    const { web, blocked } = setup()
+    const { cookie, json } = await login(web)
+    const h = { cookie, origin: ORIGIN, 'x-csrf-token': json.csrfToken as string }
+    const totp = (path: string, code: string) =>
+      web.handle(req('POST', path, { headers: h, body: { code } }), undefined, info)
+    const secret = (await body(await web.handle(req('POST', '/auth/totp/setup', { headers: h })))).secret as string
+    blocked.add('alice')
+    assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 429)
+    blocked.delete('alice')
+    assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 204)
+    now += 30_000
+    blocked.add('alice')
+    assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 429)
+    blocked.delete('alice')
+    assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 204)
+  })
+
   test('password change: checks the current one, enforces length, logs out other sessions', async () => {
     const { web } = setup({ minPasswordLength: 10 })
     const other = await login(web)
@@ -487,5 +505,16 @@ describe('SessionStore', () => {
     assert.equal(await hit?.live?.(), true)
     await store.revokeAll(f.alice.id)
     assert.equal(await hit?.live?.(), false, 'a login made with the token ends with its session')
+  })
+
+  test('two credential changes at once each end the session the other kept', async () => {
+    const kv = new SqlKeyValueStore(f.db, () => now)
+    const store = new SessionStore({ kv, idleMs: 60_000, absoluteMs: 60_000, now: () => now })
+    const open = () =>
+      store.create({ principal: f.bob.id, username: 'bob', credential: 'password', mechanism: 'PASSWORD' }, 'bearer')
+    const [a, b] = await Promise.all([open(), open()])
+    await Promise.all([store.revokeAll(f.bob.id, a.token), store.revokeAll(f.bob.id, b.token)])
+    const alive = [await store.get(a.token), await store.get(b.token)].filter(Boolean)
+    assert.equal(alive.length, 1)
   })
 })

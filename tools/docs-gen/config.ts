@@ -22,11 +22,23 @@ export const sourceFiles = (dir = ROOT): string[] =>
     .filter((f) => f !== REGISTRY)
     .map((f) => path.join(dir, f))
 
+const texts = new Map<string, string>()
+
+/** A source file's text, read once per run: each page scans the same files. */
+export function sourceText(file: string): string {
+  let text = texts.get(file)
+  if (text === undefined) {
+    text = fs.readFileSync(file, 'utf8')
+    texts.set(file, text)
+  }
+  return text
+}
+
 /** The config file names each source file reads, as `source → names`. */
 export function configReads(files: readonly string[]): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>()
   for (const file of files)
-    for (const m of fs.readFileSync(file, 'utf8').matchAll(READ)) {
+    for (const m of sourceText(file).matchAll(READ)) {
       const name = (m[2] ?? m[4] ?? m[6]) as string
       if (!out.has(file)) out.set(file, new Set())
       out.get(file)?.add(name)
@@ -38,7 +50,7 @@ export function configReads(files: readonly string[]): Map<string, Set<string>> 
 export function packageOf(file: string): string {
   for (let dir = path.dirname(path.resolve(ROOT, file)); dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const pkg = path.join(dir, 'package.json')
-    if (fs.existsSync(pkg)) return (JSON.parse(fs.readFileSync(pkg, 'utf8')) as { name: string }).name
+    if (fs.existsSync(pkg)) return (JSON.parse(sourceText(pkg)) as { name: string }).name
   }
   throw new Error(`${file} is in no package`)
 }
@@ -79,15 +91,27 @@ async function shapeOf(ref: ShapeRef): Promise<Shape> {
   return value.shape ?? value
 }
 
+const sources = new Map<string, string>()
+
 /** The source file of the package `ref.module` that assigns the literal of `ref.name`. */
 export function sourceOf(ref: ShapeRef): string {
+  const key = `${ref.module}\0${ref.name}`
+  let file = sources.get(key)
+  if (file === undefined) {
+    file = findSource(ref)
+    sources.set(key, file)
+  }
+  return file
+}
+
+function findSource(ref: ShapeRef): string {
   let dir = path.dirname(fileURLToPath(import.meta.resolve(ref.module)))
   while (!fs.existsSync(path.join(dir, 'package.json'))) dir = path.dirname(dir)
   const assigns = new RegExp(`\\bconst ${ref.name}\\b`)
   const file = fs
     .globSync('src/**/*.ts', { cwd: dir })
     .map((f) => path.join(dir, f))
-    .find((f) => assigns.test(fs.readFileSync(f, 'utf8')))
+    .find((f) => assigns.test(sourceText(f)))
   if (file === undefined) throw new Error(`${ref.module} assigns no ${ref.name}`)
   return path.relative(ROOT, file)
 }
@@ -108,7 +132,7 @@ export async function rowsOf(entry: ConfigFile): Promise<{ rows: Row[]; sections
     const at = ref.at === undefined ? [] : [ref.at]
     const shape = await shapeOf(ref)
     const source = sourceOf(ref)
-    const comments = literalComments(fs.readFileSync(path.join(ROOT, source), 'utf8'), ref.name)
+    const comments = literalComments(sourceText(path.join(ROOT, source)), ref.name)
     const pkg = packageOf(source)
     for (const { path: p, field } of fieldsOf(shape)) {
       const key = [...at, ...p].join('.')

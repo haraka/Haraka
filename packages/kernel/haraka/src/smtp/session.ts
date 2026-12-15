@@ -310,23 +310,32 @@ export class SessionDriver implements CompatHost {
     }
     const init = await kernel.lifecycle('connect_init', s)
     if (init.decision) return this.#banner(init.decision, true)
-    const rdns = await kernel.provide('lookup_rdns', s)
-    if (rdns.decision) {
-      const m = mapReply('lookup_rdns', rdns.decision)
-      this.#record('lookup_rdns', rdns.decision, rdns.decidedBy, m.reply)
-      return this.#bannerReply(m.reply as Reply, m.close)
+    const greet = await this.#greet(true)
+    if (greet.reply.code === 220) return this.#conn.submit({ type: 'banner', reply: greet.reply })
+    return this.#bannerReply(greet.reply, greet.close)
+  }
+
+  /** lookup_rdns (with `rdns`) → connect: the greeting, or the refusal and whether it closes. */
+  async #greet(rdns: boolean): Promise<{ reply: Reply; close: boolean }> {
+    const { kernel } = this.#rt
+    const s = this.session
+    if (rdns) {
+      const out = await kernel.provide('lookup_rdns', s)
+      if (out.decision) {
+        const m = mapReply('lookup_rdns', out.decision)
+        this.#record('lookup_rdns', out.decision, out.decidedBy, m.reply)
+        return { reply: m.reply as Reply, close: m.close }
+      }
+      s.remote.host = this.#rdnsHost(typeof out.value === 'string' ? out.value : await this.#reverse())
+      s.remote.info ??= s.remote.host
     }
-    s.remote.host = this.#rdnsHost(typeof rdns.value === 'string' ? rdns.value : await this.#reverse())
-    s.remote.info ??= s.remote.host
     const out = await kernel.decide('connect', s)
     const m = mapReply('connect', out.decision)
     this.#record('connect', out.decision, out.decidedBy, m.reply)
     const reply = m.reply as Reply
-    if (reply.code === 220) {
-      const lines = reply.lines.length && reply.lines[0] !== '' ? reply.lines : this.#greeting()
-      return this.#conn.submit({ type: 'banner', reply: { code: 220, lines } })
-    }
-    return this.#bannerReply(reply, m.close)
+    if (reply.code !== 220) return { reply, close: m.close }
+    const lines = reply.lines.length && reply.lines[0] !== '' ? reply.lines : this.#greeting()
+    return { reply: { code: 220, lines }, close: false }
   }
 
   #greeting(): string[] {
@@ -554,7 +563,9 @@ export class SessionDriver implements CompatHost {
   }
 
   #endTransaction(outcome: 'queued' | 'rejected' | 'tempfailed' | 'reset' | 'aborted'): void {
-    const txn = this.session.transaction as SmtpTransaction
+    const txn = this.session.transaction
+    // a disconnect ended it already (`closed`)
+    if (txn === null) return
     void txn.body?.dispose()
     this.#noRoom = false
     this.#rt.explained(txn.id, { decisions: txn.decisions, changes: txn.changes.entries })
@@ -830,7 +841,7 @@ export class SessionDriver implements CompatHost {
     }
   }
 
-  /** True when `direct_local` is enabled and can handle delivery + synchronous refusal in one pass. */
+  /** True when a `queue` hook has a handler: it takes the message, not direct local delivery. */
   #hasQueuePlugin(): boolean {
     const k = this.#rt.kernel
     return typeof k.plans === 'function' && k.plans().some((p) => p.hook === 'queue' && p.entries.length > 0)
@@ -985,6 +996,9 @@ export class SessionDriver implements CompatHost {
 
   /** The queue step: a queue hook that takes the message takes every recipient but those suppression dropped. */
   async #queue(txn: SmtpTransaction): Promise<void> {
+    // RFC 5321 §6.1: the message is ours only once the client has our 250; one that left before it sends it again, and
+    // a check its disconnect cut short has decided nothing
+    if (this.#closed) return
     const { kernel } = this.#rt
     const rcpts = txn.legacy.rcpt_to as Address[]
     if (rcpts.some((a) => txn.dropped.has(a))) {
@@ -1003,6 +1017,7 @@ export class SessionDriver implements CompatHost {
     }
     const hook = txn.relaying ? 'queue_outbound' : 'queue'
     const out = hook === 'queue' ? await kernel.provide('queue', txn) : await kernel.provide('queue_outbound', txn)
+    if (this.#closed) return
     let receipt: QueueReceipt | undefined = out.value
     if (out.decision !== undefined && receipt === undefined) {
       if (out.decision.action === 'discard' || out.decision.action === 'quarantine') {
@@ -1049,6 +1064,7 @@ export class SessionDriver implements CompatHost {
             return this.#finish(m.reply !== null && m.reply.code < 500 ? 'tempfailed' : 'rejected')
           }
         }
+        if (this.#closed) return
         try {
           receipt = await enqueue(this.session, txn, this.#conn.signal, onlyRcpts)
         } catch (err) {
@@ -1170,6 +1186,8 @@ export class SessionDriver implements CompatHost {
     const sasl = this.#rt.sasl ?? this.#legacyAuth()
     const exchange = sasl?.start(mechanism.toUpperCase(), this.#saslContext()) ?? null
     if (exchange === null) return this.#submit(r(504, '5.5.4', 'Unrecognized authentication type'))
+    // an exchange the engine ended at its server-final 334 (a refused line) must not complete through this one
+    this.#saslDone = null
     this.#sasl = exchange
     this.#authMechanism = mechanism.toUpperCase()
     this.#authResponses = []
@@ -1249,6 +1267,13 @@ export class SessionDriver implements CompatHost {
     if ('error' in parsed) return this.#submit(r(501, '5.5.4', `XCLIENT ${parsed.error}`))
     const a = parsed.attributes
     await this.#resetTransaction()
+    // what the proxy's own session earned (a relay ACL, its AUTH) is not the client's
+    s.setRelaying(false)
+    s.auth = null
+    s.credentials = null
+    this.#submitter = null
+    delete s.notes.legacy.auth_user
+    delete s.notes.legacy.auth_method
     if (a.addr !== undefined) {
       s.state.proxy = { allowed: true, ip: s.remote.ip, type: 'xclient', timer: null }
       s.remote.ip = a.addr
@@ -1270,6 +1295,10 @@ export class SessionDriver implements CompatHost {
         .map(([k, v]) => `${k}=${v}`)
         .join(' ')}`,
     )
-    this.#submit(r(220, undefined, ...this.#greeting()))
+    // v3 xclient: the client's own rDNS (unless NAME gave it) and connect checks, as for a new connection
+    const greet = await this.#greet(a.addr !== undefined && a.name === undefined)
+    if (greet.reply.code === 220) return this.#submit(greet.reply)
+    if (greet.reply.code !== 421 && !greet.close) this.#loop = greet.reply
+    this.#submit(greet.reply, greet.close ? 'close' : undefined)
   }
 }

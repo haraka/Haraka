@@ -157,6 +157,22 @@ function parseLine(raw: string, line: number, checkControl: boolean): ContentLin
 
 const NEEDS_QUOTES = /[:;,]/
 
+/** iana-token and x-name (RFC 5545 §3.1, RFC 6350 §3.3): any other character in a name changes how the line parses. */
+const TOKEN = /^[A-Za-z0-9-]+$/
+
+/** A property, parameter, component or group name to write; names from JMAP clients are not checked before. */
+export function checkName(name: string): string {
+  if (!TOKEN.test(name)) throw invalid('syntax', `bad name ${JSON.stringify(name)}`)
+  return name
+}
+
+/** A property name to write, upper-cased; BEGIN and END would open or close a component. */
+export function propertyName(name: string): string {
+  const upper = checkName(name).toUpperCase()
+  if (upper === 'BEGIN' || upper === 'END') throw invalid('syntax', `${upper} is not a property`)
+  return upper
+}
+
 /** One parameter value: caret-encoded, quoted when it holds `:`, `;` or `,` (RFC 5545 §3.2, RFC 6868). */
 export const formatParamValue = (v: string): string => {
   const enc = encodeCaret(v)

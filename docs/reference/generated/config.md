@@ -506,7 +506,7 @@ Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [
 | `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). |
 | `[s3] bucket` | `string` | unset | S3 bucket. |
 | `[s3] region` | `string` | `us-east-1` | S3 region. |
-| `[s3] access_key_id` | `string` | unset | S3 access key; unset: the AWS default credential chain. |
+| `[s3] access_key_id` | `string` | unset | S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. |
 | `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
 | `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
 | `[s3] prefix` | `string` | empty | Key prefix in the bucket. |
@@ -603,10 +603,10 @@ Keys from [`bulkEventsShape`](../../../packages/kernel/haraka/src/bulk-events/co
 | `[webhook] allow` | `list` | empty | CIDRs reachable although not public (a collector on the LAN); everything else must be a public address. |
 | `[webhook] gzip` | `bool` | `false` | The body goes gzipped (`Content-Encoding: gzip`); the receiver must accept it. |
 | `[s3] bucket` | `string` | unset | Unset: no S3 sink. |
-| `[s3] endpoint` | `url` | unset | S3 endpoint URL; unset: AWS. |
+| `[s3] endpoint` | `url` | unset | S3 endpoint URL (AWS: `https://s3.<region>.amazonaws.com`); required with `bucket`. |
 | `[s3] region` | `string` | `us-east-1` | S3 region. |
-| `[s3] access_key_id` | `secret` | unset | S3 access key; unset: the AWS default credential chain. |
-| `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
+| `[s3] access_key_id` | `secret` | unset | S3 access key; required with `bucket`. |
+| `[s3] secret_access_key` | `secret` | unset | S3 secret key; required with `bucket`. |
 | `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
 | `[s3] prefix` | `string` | `events/` | Key prefix of the objects. |
 | `[s3] force_path_style` | `bool` | `false` | `<endpoint>/<bucket>/<key>` URLs, which most S3-compatible servers other than AWS need. |
@@ -668,6 +668,7 @@ Keys from [`imapConfigShape`](../../../packages/kernel/suite/src/imap/config.ts)
 | `[limits] max_nesting` | `int` (≥ 1, ≤ 256) | `32` | Parenthesis nesting depth of a command. |
 | `[limits] max_sequence_ranges` | `int` (≥ 1, ≤ 100000) | `10000` | Ranges in one sequence set. |
 | `[limits] max_search_keys` | `int` (≥ 1, ≤ 10000) | `1000` | Keys in one SEARCH. |
+| `[limits] max_auth_failures` | `int` | `3` | Failed logins before the session is closed. |
 | `[limits] sessions_per_account` | `int` | `50` | Open sessions per account. |
 | `[limits] sessions_per_ip` | `int` | `20` | Open sessions per client address. |
 | `[limits] step_budget` | `duration` (≥ 1ms, ≤ 1s) | `5ms` | A FETCH yields to other sessions after this much work, or after one page of responses. |
@@ -758,7 +759,9 @@ Keys from [`managesieveConfigShape`](../../../packages/kernel/suite/src/managesi
 | `[main] implementation` | `string` | `Haraka` | The IMPLEMENTATION capability. |
 | `[main] max_line` | `bytes` | `8KB` | Octets of one command line, literals not counted. |
 | `[main] max_auth_failures` | `int` | `3` | Failed AUTHENTICATE commands before BYE. |
-| `[main] auth_idle` | `duration` | `30m` | RFC 5804 §1.2: at least 30 minutes once authenticated. Before that the listener's idle timeout applies. |
+| `[main] max_bad_commands` | `int` | `10` | Unknown or malformed commands before BYE. |
+| `[main] pre_auth` | `duration` | `60s` | A session not authenticated within this is closed; commands do not extend it. |
+| `[main] auth_idle` | `duration` | `30m` | RFC 5804 §1.2: at least 30 minutes once authenticated. |
 | `[main] max_pipelined` | `int` | `64` | Unanswered pipelined commands before the server stops reading. |
 | `[main] max_redirects` | `int` | `4` | The MAXREDIRECTS capability; keep it equal to the delivery runner's limit. |
 | `[main] extensions` | `list` | empty | The SIEVE capability; empty = every extension @haraka/sieve implements. |

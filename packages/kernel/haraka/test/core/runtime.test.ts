@@ -95,13 +95,14 @@ describe('logger', () => {
     assert.match(l.lines[0] as string, /msg="helo evil\?\[2J\?31m\?\?x\tend" f=a\?b$/)
   })
 
-  it('levels: threshold, isLevelEnabled, setLevel shared with children', () => {
+  it('levels: threshold, isLevelEnabled, setLevel for a logger and its children', () => {
     const records: LogRecord[] = []
     const log = createLogger({ sinks: [{ format: 'json', write: (r) => records.push(r) }] }, { scope: 'boot' })
     const child = log.child({ origin: 'x' })
+    const sibling = log.child({ origin: 'y' })
     log.debug('hidden')
     assert.equal(log.isLevelEnabled('debug'), false)
-    child.setLevel('data')
+    log.setLevel('data')
     for (const m of [
       'data',
       'protocol',
@@ -117,6 +118,17 @@ describe('logger', () => {
       log[m](m)
     }
     assert.equal(records.length, 10)
+    assert.equal(child.isLevelEnabled('data'), true)
+    // a per-plugin level: the plugin's logger and its children only
+    child.setLevel('warn')
+    const grandchild = child.child({ conn_id: 'C1' as never })
+    assert.equal(child.isLevelEnabled('info'), false)
+    assert.equal(grandchild.isLevelEnabled('info'), false)
+    assert.equal(log.isLevelEnabled('data'), true)
+    assert.equal(sibling.isLevelEnabled('data'), true)
+    log.setLevel('error')
+    assert.equal(sibling.isLevelEnabled('warn'), false)
+    assert.equal(child.isLevelEnabled('warn'), true)
     assert.equal(isLogLevel('info'), true)
     assert.equal(isLogLevel('loud'), false)
   })

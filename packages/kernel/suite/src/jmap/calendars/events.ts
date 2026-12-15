@@ -822,7 +822,7 @@ export function eventMethods(
   /** draft-35 §5.13: iCalendar blobs to JSCalendar Events, `method` lower-cased as in its Figure 19. */
   async function parse(args: Args, ctx: MethodContext) {
     const account: JmapAccount = await resolve(ctx, str(args, 'accountId'))
-    const blobIds = optStrList(args, 'blobIds') ?? []
+    const blobIds = [...new Set(optStrList(args, 'blobIds') ?? [])]
     if (blobIds.length > ctx.limits.maxObjectsInGet) throw new MethodError('requestTooLarge')
     const properties = optStrList(args, 'properties')
     const parsed: Record<string, Record<string, unknown>[]> = {}

@@ -28,7 +28,8 @@ export function createInProcessNotifier(name = 'in-process'): Notifier {
       subs.add(sub)
       const off = () => {
         subs.delete(sub)
-        if (!subs.size) byAccount.delete(account)
+        // a repeated call finds a newer set for the account, which is not its own
+        if (!subs.size && byAccount.get(account) === subs) byAccount.delete(account)
         signal?.removeEventListener('abort', off)
       }
       if (signal?.aborted) off()

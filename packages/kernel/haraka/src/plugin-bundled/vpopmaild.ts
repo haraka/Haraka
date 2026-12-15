@@ -1,4 +1,5 @@
 import net from 'node:net'
+import { v3True } from '@haraka/config/schema'
 import {
   Authenticator,
   authPolicyRef,
@@ -38,8 +39,7 @@ export const vpopmaildSchema: StandardSchemaV1<unknown, VpopmaildConfig> = {
       const main = target(m, { host: '127.0.0.1', port: 89 })
       const domains = new Map<string, VpopmaildTarget>()
       for (const [name, s] of Object.entries(ini)) if (name !== 'main') domains.set(name.toLowerCase(), target(s, main))
-      const constrain =
-        m.constrain_sender === undefined || /^(true|yes|ok|enabled|on|1)$/i.test(String(m.constrain_sender))
+      const constrain = m.constrain_sender === undefined || v3True(m.constrain_sender)
       return { value: { main, domains, constrainSender: constrain } }
     },
   },

@@ -202,10 +202,16 @@ async function purgeAccount(
  */
 export async function runRetention(
   o: RetentionJobOptions,
-  opts: { readonly trigger: RunReport['trigger']; readonly dryRun: boolean; readonly signal?: Cancellable },
+  opts: {
+    readonly trigger: RunReport['trigger']
+    readonly dryRun: boolean
+    readonly signal?: Cancellable
+    readonly id?: string
+    readonly startedAt?: number
+  },
 ): Promise<RunReport> {
   const { dryRun, signal } = opts
-  const run = { id: newId(), startedAt: o.now(), dryRun }
+  const run = { id: opts.id ?? newId(), startedAt: opts.startedAt ?? o.now(), dryRun }
   const t: Tally = {
     messages: 0,
     bytes: 0,

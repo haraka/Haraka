@@ -7,6 +7,7 @@ import { hasFlag } from '../flags.ts'
 import type { AclEntry, Flag, FlagChange, MailboxInfo, MetadataEntry } from '../model.ts'
 import { parentName } from '../names.ts'
 import { uidSet, uidsOf } from '../uidset.ts'
+import { isPrivate } from '../core/engine.ts'
 import type { AccountSharingSettings, MailView, VisibleMailbox } from './contract.ts'
 import type { Ctx, GrantTarget, Refusals, SharingCore } from './core.ts'
 
@@ -28,7 +29,6 @@ export const mayFlag = (rights: Rights, flag: Flag): boolean => {
   return rights.includes(lower === '\\seen' ? 's' : lower === '\\deleted' ? 't' : 'w')
 }
 
-const isPrivate = (name: string) => /^\/private(\/|$)/i.test(name)
 const isSharedImapSieve = (name: string) => /^\/shared\/imapsieve(\/|$)/i.test(name)
 const isPrivateImapSieve = (name: string) => /^\/private\/imapsieve(\/|$)/i.test(name)
 
@@ -40,6 +40,14 @@ async function collect<T>(pages: AsyncIterable<readonly T[]>): Promise<T[]> {
 
 const STATE = Symbol('mail view state')
 
+const READ_BLOBS = 4096
+
+function remember(v: View, blob: BlobId, mailbox: MailboxId): void {
+  v.readBlobs.delete(blob)
+  v.readBlobs.set(blob, mailbox)
+  if (v.readBlobs.size > READ_BLOBS) v.readBlobs.delete(v.readBlobs.keys().next().value as BlobId)
+}
+
 /** What one view holds; its methods live once, on `methods`. */
 interface View {
   readonly core: SharingCore
@@ -48,7 +56,10 @@ interface View {
   readonly isOwner: boolean
   /** The owner's own store, for writes the actor makes as the system (ACLs it may not read itself). */
   readonly system: () => Promise<AccountStore>
-  /** Blobs this view read, by a mailbox holding them; still checked against that mailbox's current rights. */
+  /**
+   * Blobs this view read, by a mailbox holding them; still checked against that mailbox's current rights. The most
+   * recent `READ_BLOBS` only: a forgotten one is looked up again.
+   */
   readonly readBlobs: Map<BlobId, MailboxId>
   /** Per mailbox: the ACL as of the mailbox's `modseq`, which every ACL change moves. */
   readonly acls: Map<MailboxId, { readonly modseq: bigint; readonly acl: readonly AclEntry[] }>
@@ -247,7 +258,7 @@ const methods: Methods & ThisType<MailView & Viewed> = {
     const v = this[STATE]
     await need(v, mailbox, 'r', undefined, signal)
     for await (const page of v.inner.fetchMeta(mailbox, uids, fields, opts, signal)) {
-      for (const m of page) if (m.blob) v.readBlobs.set(m.blob, mailbox)
+      for (const m of page) if (m.blob) remember(v, m.blob, mailbox)
       yield page
     }
   },
@@ -261,7 +272,7 @@ const methods: Methods & ThisType<MailView & Viewed> = {
       for (const [id, { rights }] of await rightsMap(v, signal)) {
         if (!rights.includes('r')) continue
         for (const m of await collect(v.inner.fetchMeta(id, ALL, ['blob'], {}, signal)))
-          if (m.blob === range.blob) v.readBlobs.set(range.blob, id)
+          if (m.blob === range.blob) remember(v, range.blob, id)
       }
       if (!v.readBlobs.has(range.blob)) throw new StoreError('BLOB_NOT_FOUND', `blob ${range.blob} is not readable`)
     }
@@ -271,7 +282,7 @@ const methods: Methods & ThisType<MailView & Viewed> = {
     const v = this[STATE]
     await need(v, ref.mailbox, 'r', undefined, signal)
     const range = await v.inner.resolvePart(ref, signal)
-    v.readBlobs.set(range.blob, ref.mailbox)
+    remember(v, range.blob, ref.mailbox)
     return range
   },
   async search(mailbox, query, signal) {

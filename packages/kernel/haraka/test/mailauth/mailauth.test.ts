@@ -8,6 +8,7 @@ import { sealMessage } from 'mailauth'
 import {
   arcCheck,
   authResultsPolicy,
+  authservId,
   dkimCheck,
   dmarcCheck,
   junkPolicy,
@@ -377,6 +378,24 @@ describe('the DNS adapter', () => {
     }
     const broken = mailauthResolver({ resolve: () => Promise.reject(new Error('boom')) })
     await assert.rejects(broken('x.test', 'A'), (e: NodeJS.ErrnoException) => e.code === 'ESERVFAIL')
+  })
+})
+
+describe('authservId (RFC 8601 §2.2)', () => {
+  it('reads the first token past comments, CFWS and quotes', () => {
+    assert.equal(authservId(' (a (b) \\) c) MX.Test (x) 1; spf=pass'), 'mx.test')
+    assert.equal(authservId('"mx.test"; none'), 'mx.test')
+    assert.equal(authservId('mx(c).test;'), 'mx')
+    assert.equal(authservId('mx.test;spf=pass'), 'mx.test')
+    assert.equal(authservId('\t\r\n'), '')
+    assert.equal(authservId('(unclosed mx.test; spf=pass'), '')
+    assert.equal(authservId('a)b; none'), 'a)b')
+  })
+
+  // quadratic before: one pass per nesting level, minutes for this 1 MB value (past the test timeout)
+  it('reads a value of deeply nested comments in one pass', () => {
+    const depth = 500_000
+    assert.equal(authservId(`${'('.repeat(depth)}x${')'.repeat(depth)} mx.test; spf=pass`), 'mx.test')
   })
 })
 

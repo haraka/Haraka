@@ -16,7 +16,7 @@ import { icalValueText } from './icalendar.ts'
 import { dateValue, inZone, utcOf } from './jscal-in.ts'
 import { durationParts, durationSeconds } from './time.ts'
 import { intlTimeZones } from './timezones.ts'
-import { alarmTriggers } from '../freebusy.ts'
+import { alarmTriggers, MAX_ALARM_TRIGGERS } from '../freebusy.ts'
 
 const DAY = 86400_000
 /** Expansion bound for COUNT rules when the end of the last instance is asked for. */
@@ -105,8 +105,10 @@ function alarmsOf(
   inst: InstanceSpan,
   out: AlarmTrigger[],
   window: { start: number; end: number },
+  absolute: boolean,
 ): void {
-  for (const a of alarmTriggers(c, inst)) if (a.at >= window.start && a.at < window.end) out.push(a)
+  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length, absolute))
+    if (a.at >= window.start && a.at < window.end) out.push(a)
 }
 
 /** RDATE instances of the master: UTC start, recurrence id in the master's zone, length. */
@@ -169,10 +171,15 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
   let end: number | null = span ? span.end : null
   let start: number | null = span ? span.start : null
   const overrideIds = overrides.map(ridOf)
+  // reversed: of two overrides with one recurrence id, the first wins
+  const overrideById = new Map(overrides.map((c, i) => [overrideIds[i] as string, c] as const).reverse())
+  // An absolute trigger fires once (RFC 5545 §3.8.6.3 names a time, not an offset): only the first instance takes it.
+  const absoluteTaken = new Set<JCalComponent>()
   const push = (c: JCalComponent, inst: InstanceSpan) => {
     if (!overlaps(inst.start, inst.end, window)) return
     instances.push(inst)
-    alarmsOf(c, inst, alarms, window)
+    alarmsOf(c, inst, alarms, window, !absoluteTaken.has(c))
+    absoluteTaken.add(c)
   }
 
   if (!recurring) {
@@ -205,7 +212,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
         limit: COUNT_LIMIT,
         timeZones: zones,
       })) {
-        const o = inst.recurrenceId === null ? undefined : overrides.find((c) => ridOf(c) === inst.recurrenceId)
+        const o = inst.recurrenceId === null ? undefined : overrideById.get(inst.recurrenceId)
         const patch = inst.recurrenceId === null ? undefined : event.recurrenceOverrides?.[inst.recurrenceId]
         push(o ?? master, {
           start: inst.utcStart,
@@ -222,7 +229,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
       const seeds: { utc: number; rid: string | null; len: number }[] = [{ utc: span.start, rid: firstId, len: length }]
       seeds.push(...rdateSpans(master, masterTz, length, zones))
       for (const seed of seeds) {
-        if (excluded.has(seed.utc) || (seed.rid !== null && overrideIds.includes(seed.rid))) continue
+        if (excluded.has(seed.utc) || (seed.rid !== null && overrideById.has(seed.rid))) continue
         push(master, {
           start: seed.utc,
           end: seed.utc + seed.len,

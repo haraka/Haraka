@@ -50,9 +50,10 @@ export function validate(schema: JsonSchema, value: unknown, path = 'arguments')
     if (schema.items) for (const [i, v] of value.entries()) out.push(...validate(schema.items, v, `${path}[${i}]`))
   }
   if (isObject(value)) {
-    for (const key of schema.required ?? []) if (!(key in value)) out.push(`${path}.${key}: required`)
+    // own properties only: an inherited name (`toString`, `__proto__`) is neither present nor a declared property
+    for (const key of schema.required ?? []) if (!Object.hasOwn(value, key)) out.push(`${path}.${key}: required`)
     for (const [key, v] of Object.entries(value)) {
-      const sub = schema.properties?.[key]
+      const sub = schema.properties && Object.hasOwn(schema.properties, key) ? schema.properties[key] : undefined
       if (sub) out.push(...validate(sub, v, `${path}.${key}`))
       else if (schema.additionalProperties === false) out.push(`${path}.${key}: unknown property`)
       else if (isObject(schema.additionalProperties))

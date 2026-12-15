@@ -13,14 +13,16 @@ export interface StoredIdentity {
   readonly key: Lib.Sealed
 }
 
-/** Someone else's certificate: one the user trusts as an anchor, or one collected from signed mail. */
-export interface StoredCert {
+/**
+ * Someone else's certificate: one the user trusts as an anchor, one pinned for mail from `address` only, or one
+ * collected from signed mail.
+ */
+export type StoredCert = {
   readonly fingerprint: string
   readonly cert: Uint8Array
   readonly chain: readonly Uint8Array[]
-  readonly kind: 'trusted' | 'collected'
   readonly added: number
-}
+} & ({ readonly kind: 'trusted' | 'collected' } | { readonly kind: 'pinned'; readonly address: string })
 
 export interface Table<T> {
   all(): Promise<T[]>
@@ -47,6 +49,7 @@ export const memoryStorage = (): SmimeStorage => ({ identities: memoryTable(), c
 
 export interface CertView extends Lib.CertInfo {
   readonly kind?: StoredCert['kind']
+  readonly address?: string
   readonly added?: number
 }
 
@@ -78,6 +81,9 @@ export interface SmimeOptions {
 }
 
 const lib = (): Promise<typeof Lib> => import('../smime/index.ts')
+
+/** How many messages' results are kept (decrypted content included); the oldest opened goes first. */
+export const OPENED_LIMIT = 100
 
 /** An S/MIME signature or envelope part, by its type or, for senders that label it octet-stream, by its name. */
 export const isSmimePart = (type: string, name: string | null): boolean =>
@@ -115,7 +121,12 @@ export class SmimeModel {
       identities: await Promise.all(ids.map((i) => certInfo(parseCertificate(i.cert)))),
       unlocked: ids.length > 0 && ids.every((i) => this.#keys.has(i.fingerprint)),
       certs: await Promise.all(
-        certs.map(async (c) => ({ ...(await certInfo(parseCertificate(c.cert))), kind: c.kind, added: c.added })),
+        certs.map(async (c) => ({
+          ...(await certInfo(parseCertificate(c.cert))),
+          kind: c.kind,
+          ...(c.kind === 'pinned' ? { address: c.address } : {}),
+          added: c.added,
+        })),
       ),
     })
   }
@@ -184,6 +195,23 @@ export class SmimeModel {
     return ders.length
   }
 
+  /** Trusts a signer's certificate (DER) for mail from `address` only; it never vouches for another certificate. */
+  async pin(cert: Uint8Array, address: string): Promise<void> {
+    const { certInfo, parseCertificate } = await lib()
+    const { fingerprint } = await certInfo(parseCertificate(cert))
+    const row = {
+      fingerprint,
+      cert,
+      chain: [],
+      kind: 'pinned',
+      address: address.toLowerCase(),
+      added: this.#now(),
+    } as const
+    await this.#o.storage.certs.put(row)
+    this.#forget()
+    await this.load()
+  }
+
   async removeCert(fingerprint: string): Promise<void> {
     await this.#o.storage.certs.delete(fingerprint)
     this.#forgetTrust()
@@ -234,6 +262,11 @@ export class SmimeModel {
     if (known !== undefined) return known
     const run = this.#open(email, client)
     this.#results.set(email.id, run)
+    for (const id of this.#results.keys()) {
+      if (this.#results.size <= OPENED_LIMIT) break
+      this.#results.delete(id)
+      this.#opened.delete(id)
+    }
     run.then(
       (r) => {
         if (this.#results.get(email.id) !== run) return
@@ -249,8 +282,12 @@ export class SmimeModel {
     const { open } = await lib()
     const blob = await client.download(email.blobId, 'message.eml', 'message/rfc822')
     const raw = new Uint8Array(await blob.arrayBuffer())
+    const pinned = (await this.#o.storage.certs.all()).flatMap((c) =>
+      c.kind === 'pinned' ? [{ cert: c.cert, address: c.address }] : [],
+    )
     const opened = await open(raw, {
       anchors: await this.#anchors(),
+      pinned,
       at: new Date(email.receivedAt),
       from: (email.from ?? []).map((a) => a.email),
       mine: this.#keys.size === 0 ? null : await this.#mine(),
@@ -263,11 +300,14 @@ export class SmimeModel {
     const have = new Set((await this.#o.storage.certs.all()).map((c) => c.fingerprint))
     let added = false
     for (const s of signatures) {
-      const [cert, ...chain] = s.certificates
-      if (s.status === 'invalid' || s.signer === null || cert === undefined || !s.signer.canEncrypt) continue
-      if (have.has(s.signer.fingerprint)) continue
+      // only a certificate that chains to an anchor can be encrypted to; storing any other lets every sender add rows
+      if (s.status !== 'valid' && s.status !== 'mismatch') continue
+      // a chained signature always names its signer and carries its certificate first
+      const signer = s.signer as Lib.CertInfo
+      const [cert, ...chain] = s.certificates as [Uint8Array, ...Uint8Array[]]
+      if (!signer.canEncrypt || have.has(signer.fingerprint)) continue
       await this.#o.storage.certs.put({
-        fingerprint: s.signer.fingerprint,
+        fingerprint: signer.fingerprint,
         cert,
         chain,
         kind: 'collected',

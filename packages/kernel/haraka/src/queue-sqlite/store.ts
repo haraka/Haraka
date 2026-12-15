@@ -18,11 +18,15 @@ import {
 import {
   type AttemptEnd,
   afterGroup,
+  afterItem,
   bounceDestination,
   checkBounceReason,
   type Destination,
   type EnqueueRequest,
   groupCursor,
+  holderGone,
+  itemCursor,
+  LEASE_HOLDER,
   type Lease,
   makeAddress,
   NONCE_BYTES,
@@ -119,22 +123,6 @@ export function destKey(d: Destination): string {
     .filter(([k, v]) => !KEY_FIELDS.has(k) && v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1))
   return extra.length ? `${base}|${JSON.stringify(extra)}` : base
-}
-
-/** `pid@process start`: a lease whose holder process is gone is taken back at open, before it expires. */
-const HOLDER = `${process.pid}@${Math.round(performance.timeOrigin)}`
-
-function holderGone(holder: string): boolean {
-  const [pidText, origin] = holder.split('@')
-  const pid = Number(pidText)
-  // the same pid with another start time is an earlier run of this process (a container restarts as pid 1)
-  if (pid === process.pid) return holder !== HOLDER && origin !== undefined
-  try {
-    process.kill(pid, 0)
-    return false
-  } catch (err) {
-    return (err as NodeJS.ErrnoException).code !== 'EPERM'
-  }
 }
 
 interface PlainAddress {
@@ -913,7 +901,7 @@ export class SqliteQueueStore implements QueueStore {
         const expiresAt = now + leaseMs
         const token = randomBytes(9).toString('base64url')
         const rows = (await this.#tx(() =>
-          s.lease.all(token, expiresAt, HOLDER, dest.id, limit),
+          s.lease.all(token, expiresAt, LEASE_HOLDER, dest.id, limit),
         )) as unknown as ItemRow[]
         for (const row of rows) {
           const item = decodeItem(row)
@@ -927,7 +915,13 @@ export class SqliteQueueStore implements QueueStore {
         a.announce.delete(dest.id)
       }
       await this.#settle(a)
-      signal?.throwIfAborted()
+      try {
+        signal?.throwIfAborted()
+      } catch (err) {
+        // a caller that gave up after the claim never sees its leases: they go back now, not when they expire
+        await Promise.all(leases.map((l) => this.release(l).catch(ignore)))
+        throw err
+      }
       return leases.sort((x, y) => leaseOrder(x.item, y.item))
     })
   }
@@ -1150,18 +1144,19 @@ export class SqliteQueueStore implements QueueStore {
     })
   }
 
-  list(
+  async list(
     filter: QueueFilter,
     page: { readonly cursor?: string; readonly limit: number },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
+    // a bad cursor is the caller's error: a RangeError, not a store failure
+    const from = afterItem(page.cursor || undefined)
     return this.#call(signal, async () => {
       const { where, params } = filterSql(filter, this.#clock.now(), this.#destIdsOf(filter))
       let after = ''
-      if (page.cursor) {
-        const [at, id] = JSON.parse(Buffer.from(page.cursor, 'base64url').toString()) as [number, string]
+      if (from) {
         after = 'AND (i.queued_at > ? OR (i.queued_at = ? AND i.id > ?))'
-        params.push(at, at, id)
+        params.push(from.queuedAt, from.queuedAt, from.id)
       }
       params.push(page.limit + 1)
       const rows = (this.#db as DatabaseSync)
@@ -1172,11 +1167,7 @@ export class SqliteQueueStore implements QueueStore {
         .all(...params) as unknown as ItemRow[]
       const items = rows.slice(0, page.limit).map(decodeItem)
       const last = items.at(-1)
-      const cursor =
-        rows.length > page.limit && last
-          ? Buffer.from(JSON.stringify([last.queuedAt, last.id])).toString('base64url')
-          : null
-      return { items, cursor }
+      return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
     })
   }
 
@@ -1506,7 +1497,6 @@ function prepare(db: DatabaseSync) {
     destByKey: q('SELECT id, wait_next FROM dests WHERE key = ?'),
     destById: q('SELECT data, n_ready FROM dests WHERE id = ?'),
     destsOf: q('SELECT id FROM dests WHERE class = ? AND domain = ?'),
-    destsOfDomain: q('SELECT id FROM dests WHERE domain = ?'),
     destOfSeq: q('SELECT dest_id FROM items WHERE seq = ?'),
     insertDest: q(
       'INSERT INTO dests (key, class, domain, campaign, pool, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',

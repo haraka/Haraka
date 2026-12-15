@@ -23,6 +23,7 @@ export function settingsFromConfig(c: ImapConfig, starttls: boolean, hostname: s
     starttls,
     literalPlus: !x.disabled.some((cap) => cap.toUpperCase() === 'LITERAL+'),
     appendLimit: c.limits.append_limit,
+    maxAuthFailures: c.limits.max_auth_failures,
     sessionsPerAccount: c.limits.sessions_per_account,
     sessionsPerIp: c.limits.sessions_per_ip,
     stepBudgetMs: c.limits.step_budget,
@@ -37,6 +38,7 @@ export function settingsFromConfig(c: ImapConfig, starttls: boolean, hostname: s
       maxSequenceRanges: c.limits.max_sequence_ranges,
       maxSearchKeys: c.limits.max_search_keys,
     },
+    preAuthMs: c.timeouts.pre_auth,
     idleMs: c.timeouts.idle,
     compress: x.compress,
     condstore: x.condstore,
@@ -92,16 +94,8 @@ export const createImapService: ServiceFactory = async (ctx): Promise<HarakaServ
   }
   const settings = (starttls: boolean) => () => settingsFromConfig(handle.current().value, starttls, ctx.me)
   const cfg = handle.current().value
-  const imap = createImapHandler({
-    ...common,
-    settings: settings(true),
-    preAuthMs: handle.current().value.timeouts.pre_auth,
-  })
-  const imaps = createImapHandler({
-    ...common,
-    settings: settings(false),
-    preAuthMs: handle.current().value.timeouts.pre_auth,
-  })
+  const imap = createImapHandler({ ...common, settings: settings(true) })
+  const imaps = createImapHandler({ ...common, settings: settings(false) })
   return {
     name: 'imap',
     tcp: [

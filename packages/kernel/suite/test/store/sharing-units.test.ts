@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId } from 'haraka/core'
+import type { AccountId, BlobId, MailboxId, PrincipalId } from 'haraka/core'
 import { type CollectionId, GroupwareError, type GroupwareOrigin, groupwareParser } from '#groupware'
 import {
   type Actor,
@@ -10,11 +10,14 @@ import {
   createMemoryShareIndex,
   createSharingService,
   DEFAULT_GROUPWARE_DEFAULTS,
+  type GroupwareDriver,
   groupwareSharingDriver,
   type MailView,
+  MAX_DEAD_PROPERTIES,
   MemoryTables,
   onlyReplies,
   StoreError,
+  uidRange,
   uidSet,
 } from '#store'
 import { waitFor } from '@haraka/testing'
@@ -196,6 +199,21 @@ describe('sharing service details', () => {
     } finally {
       w.principals.down(false)
     }
+    await owner.deleteMailbox(box.id, ORIGIN)
+  })
+
+  it('a sharee reads a blob it saw long ago: the view remembers recent blobs only and looks older ones up', async () => {
+    const box = await owner.createMailbox('ManyBlobs', {}, ORIGIN)
+    const inputs = []
+    for (let i = 0; i < 4097; i++) inputs.push(await input(owner, message(`blob ${i}`)))
+    await owner.append(box.id, inputs, ORIGIN)
+    await owner.setAcl(box.id, { identifier: BOB, rights: 'lr' })
+    const v = await w.sharing.openMail(bob, ALICE)
+    const metas = await collect(v.fetchMeta(box.id, uidRange(1, 4097), ['blob', 'size'], {}))
+    const first = metas[0] as { blob: BlobId; size: number }
+    const bytes = await readAll(await v.openPart({ blob: first.blob, start: 0, end: first.size }))
+    assert.match(Buffer.from(bytes).toString(), /blob 0/)
+    await v.close()
     await owner.deleteMailbox(box.id, ORIGIN)
   })
 
@@ -429,6 +447,28 @@ describe('sharing service details', () => {
     await v.close()
   })
 
+  it('a sharee may MOVE over an existing object only with w on the destination', async () => {
+    const gw = await w.sharing.openGroupware(alice, ALICE)
+    const from = await gw.createCollection({ kind: 'calendar', name: 'mv-from' }, GW)
+    const to = await gw.createCollection({ kind: 'calendar', name: 'mv-to' }, GW)
+    for (const [coll, title] of [
+      [from.id, 'mover'],
+      [to.id, 'victim'],
+    ] as const) {
+      const e = put(title)
+      await gw.put(coll, `${title}.ics`, e.bytes, e.parsed, PUT())
+    }
+    await gw.setAcl(from.id, { identifier: BOB, rights: 'lrte' }, GW)
+    await gw.setAcl(to.id, { identifier: BOB, rights: 'lri' }, GW)
+    const v = await w.sharing.openGroupware(bob, ALICE)
+    const over = { precondition: { type: 'none' }, overwrite: true, origin: GW } as const
+    await assert.rejects(v.move(from.id, 'mover.ics', to.id, 'victim.ics', over), code('GW_PRECONDITION'))
+    assert.equal((await collect(gw.get(to.id, ['victim.ics'], {}))).length, 1)
+    await gw.setAcl(to.id, { identifier: BOB, rights: 'lriw' }, GW)
+    await v.move(from.id, 'mover.ics', to.id, 'victim.ics', over)
+    await v.close()
+  })
+
   it("a sharee's dead properties are its own, over the owner's; null removes the sharee's value", async () => {
     const gw = await w.sharing.openGroupware(alice, ALICE)
     const cal = await gw.createCollection(
@@ -452,6 +492,8 @@ describe('sharing service details', () => {
       '{x:}b': '<b xmlns="x:">b</b>',
     })
     assert.equal((await gw.collection(cal.id)).deadProperties['{x:}a'], '<a xmlns="x:">owner</a>')
+    const many = Object.fromEntries(Array.from({ length: MAX_DEAD_PROPERTIES }, (_, i) => [`{x:}m${i}`, '<m/>']))
+    await assert.rejects(v.updateCollection(cal.id, { deadProperties: many }, GW), code('GW_LIMIT'))
   })
 
   it('find: a known mailbox by name, listed or not; nothing for an unknown or missing one', async () => {
@@ -607,6 +649,37 @@ describe('sharing service details', () => {
     } finally {
       await off.close()
     }
+  })
+})
+
+describe('account preparation', () => {
+  it('applies the free/busy template again on the next open after it failed', async () => {
+    let failAcl = true
+    const memory = createMemoryGroupwareDriver()
+    const groupware: GroupwareDriver = {
+      ...memory,
+      async open(account, defaults, signal) {
+        const d = await memory.open(account, defaults, signal)
+        return {
+          ...d,
+          putSharing(rows, touch, s) {
+            if (failAcl && rows.some((r) => r.key.startsWith('acl'))) {
+              failAcl = false
+              return Promise.reject(new Error('disk full'))
+            }
+            return d.putSharing(rows, touch, s)
+          },
+        }
+      },
+    }
+    const flaky = { name: 'flaky', open: async () => ({ ...(await memorySharingHarness.open()), groupware }) }
+    const w = await openWorld(flaky, { freebusy: 'tenant' })
+    const alice = await w.actor('alice')
+    await assert.rejects(w.sharing.openGroupware(alice, ALICE), /disk full/)
+    const gw = await w.sharing.openGroupware(alice, ALICE)
+    const cal = (await gw.collections('calendar')).find((c) => c.role === 'default') as { id: CollectionId }
+    assert.deepEqual(await gw.getAcl(cal.id), [{ identifier: 'anyone', rights: '0' }])
+    await w.close()
   })
 })
 

@@ -13,7 +13,7 @@ import { encodeText, fold, formatAddress, rfc5322Date } from './compose.ts'
 import { indexes, keywordsObject } from './email.ts'
 import { asAddresses, asMessageIds, asText } from './headers.ts'
 import { maySendAs, usableIn } from './identity.ts'
-import { enqueueMessage, type SubmissionOptions } from './submission.ts'
+import { enqueueMessage, isMailbox, type SubmissionOptions } from './submission.ts'
 
 const ACTION = ['manual-action', 'automatic-action']
 const SENDING = ['mdn-sent-manually', 'mdn-sent-automatically']
@@ -128,6 +128,11 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
         const dnt = header(root, 'disposition-notification-to')
         const to = dnt === null ? undefined : asAddresses(dnt)[0]
         if (!to) throw new SetError('notFound', 'the email asks for no MDN (Disposition-Notification-To)')
+        // the sender wrote this address and it becomes an SMTP RCPT line, which needs a domain to route by
+        if (!isMailbox(to.email) || !to.email.includes('@'))
+          throw new SetError('invalidRecipients', 'Disposition-Notification-To is not one mailbox', {
+            invalidRecipients: [to.email],
+          })
         const finalRecipient = (mdn.finalRecipient as string | undefined) ?? `rfc822; ${identity.email as string}`
         const finalAddress = finalRecipient.replace(/^rfc822;\s*/i, '')
         if (!maySendAs(account, finalAddress)) throw new SetError('forbiddenFrom', `cannot report as ${finalAddress}`)
@@ -227,7 +232,7 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
         : err
     })
     await account.view.sync(ctx.signal)
-    const blobIds = optStrList(args, 'blobIds') ?? []
+    const blobIds = [...new Set(optStrList(args, 'blobIds') ?? [])]
     if (blobIds.length > ctx.limits.maxObjectsInGet) throw new MethodError('requestTooLarge')
     const parsed: Record<string, unknown> = {}
     const notParsable: string[] = []

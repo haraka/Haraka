@@ -135,6 +135,7 @@ export async function startServer(
     extensions: ['fileinto', 'vacation', 'enotify'],
     maxRedirects: 4,
     maxAuthFailures: 3,
+    maxBadCommands: 10,
     ...extra,
   })
   const listener = await createWireDriver({

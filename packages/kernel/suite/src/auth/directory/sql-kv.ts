@@ -37,12 +37,10 @@ export class SqlKeyValueStore implements KeyValueStore {
   }
 
   async get(key: string, signal?: Cancellable): Promise<string | null> {
-    const rows = await this.#db.all(
-      `SELECT value FROM ${this.#table} WHERE key = $1 AND (expires_at IS NULL OR expires_at > $2)`,
-      [key, this.#now()],
-      signal,
-    )
-    return rows.length ? String(rows[0]?.value) : null
+    // expiry is checked here, not in SQL: a clock parameter would make every read a new SQLite read-cache entry
+    const [row] = await this.#db.all(`SELECT value, expires_at FROM ${this.#table} WHERE key = $1`, [key], signal)
+    if (!row || (row.expires_at !== null && Number(row.expires_at) <= this.#now())) return null
+    return String(row.value)
   }
 
   async set(key: string, value: string, ttlSeconds?: number, signal?: Cancellable): Promise<void> {

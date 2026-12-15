@@ -21,7 +21,7 @@ import type {
 } from '../model.ts'
 import { ancestorNames, DELIMITER, isWithin, normalizeMailboxName, parentName } from '../names.ts'
 import { matchesQuery, sortRows } from '../query.ts'
-import { EMPTY_UID_SET, hasUid, intersectSorted, uidSet } from '../uidset.ts'
+import { EMPTY_UID_SET, hasUid, intersectSorted, intersectUidSets, uidSet } from '../uidset.ts'
 import type { MailboxRow, MessageRow, Tables, UserSeenRow } from './tables.ts'
 
 const MAX_UID = 0xffff_ffff
@@ -284,14 +284,20 @@ export class StoreEngine {
 
   vanished(id: MailboxId, since: Modseq, within?: UidSet): UidSet {
     const row = this.#mailbox(id)
-    let gone: Uid[]
-    if (since < this.tables.account().trimmedBelow - 1n) {
-      // tombstones are gone: RFC 7162 §3.2.5.1 lets the server report every UID that does not exist (a superset)
-      const present = new Set(this.tables.uids(id))
-      gone = []
-      for (let uid = 1; uid < row.uidNext; uid++) if (!present.has(uid)) gone.push(uid)
-    } else gone = this.tables.expungedSince(id, since)
-    return uidSet(within ? gone.filter((u) => hasUid(within, u)) : gone)
+    if (since >= this.tables.account().trimmedBelow - 1n) {
+      const gone = this.tables.expungedSince(id, since)
+      return uidSet(within ? gone.filter((u) => hasUid(within, u)) : gone)
+    }
+    // tombstones are gone: RFC 7162 §3.2.5.1 lets the server report every UID that does not exist (a superset), and
+    // UIDNEXT may be in the millions, so the gaps stay ranges
+    const gaps: [Uid, Uid][] = []
+    let next = 1
+    for (const uid of this.tables.uids(id)) {
+      if (uid > next) gaps.push([next, uid - 1])
+      next = uid + 1
+    }
+    if (next < row.uidNext) gaps.push([next, row.uidNext - 1])
+    return within ? intersectUidSets({ ranges: gaps }, within) : { ranges: gaps }
   }
 
   #insert(mb: MailboxRow, msg: NewMessage | MessageRow, uid: Uid, modseq: Modseq, saveDate: number): MessageRow {
@@ -435,9 +441,12 @@ export class StoreEngine {
       const modseq = this.#allocate()
       const now = this.#now()
       // every sharee's own \Seen travels with the message; a move's delete drops the source rows
-      const seenBy = this.tables.everyUserSeen(
-        from,
-        rows.map((r) => r.uid),
+      const seenBy = Map.groupBy(
+        this.tables.everyUserSeen(
+          from,
+          rows.map((r) => r.uid),
+        ),
+        (s) => s.uid,
       )
       if (move) {
         this.#remove(src, rows, modseq)
@@ -446,7 +455,7 @@ export class StoreEngine {
       const target = this.#mailbox(to)
       const mapping = rows.map((r, i) => {
         const uid = this.#insert(target, r, target.uidNext + i, modseq, now).uid
-        for (const s of seenBy) if (s.uid === r.uid) this.tables.setUserSeen(s.principal, to, uid, s.seen, modseq)
+        for (const s of seenBy.get(r.uid) ?? []) this.tables.setUserSeen(s.principal, to, uid, s.seen, modseq)
         return [r.uid, uid] as const
       })
       this.tables.putMailbox({ ...target, uidNext: target.uidNext + rows.length, highestModseq: modseq })
@@ -829,7 +838,11 @@ export class StoreEngine {
   }
 }
 
-export const isPrivate = (name: string) => name === '/private' || name.startsWith('/private/')
+/** RFC 5464 entry names are case-insensitive: a client's `/PRIVATE/x` is private too. */
+export function isPrivate(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower === '/private' || lower.startsWith('/private/')
+}
 
 /** RFC 5464 entry names are case-insensitive and live under `/private` or `/shared`. */
 export function metadataName(name: string): string {

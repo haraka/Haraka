@@ -264,6 +264,28 @@ describe('outboundService', () => {
     await config.close()
   })
 
+  it('collects TLS-RPT results only while [tls_rpt] is enabled', async () => {
+    const s = await startSink({ tls: { key: testCerts.key, cert: testCerts.cert } })
+    sinks.push(s)
+    const ini = (enabled: boolean) =>
+      `[main]\nme=out.test\nlocal_mx_ok=true\npoll=20ms\n[pool]\nmax_messages=1\n[tls]\nca=$DIR/ca.pem\n[tls_rpt]\nenabled=${enabled}\n[relay]\nhost=relay.test\nport=${s.port}\n`
+    const dir = configDir(ini(false))
+    const { ctx, store, config } = context(dir)
+    const svc = await outboundService()(ctx)
+    const collector = svc.provides?.[0]?.impl as TlsReportCollector
+    await svc.start?.()
+    await enqueue(store, { to: ['x@off.test'] })
+    await waitFor(() => store.size === 0, 'delivery while off')
+    assert.deepEqual(collector.domains(), [])
+    fs.writeFileSync(path.join(dir, 'outbound.ini'), ini(true).replaceAll('$DIR', dir))
+    await config.reload('outbound.ini')
+    await enqueue(store, { to: ['x@on.test'] })
+    await waitFor(() => store.size === 0, 'delivery while on')
+    assert.deepEqual(collector.domains(), ['on.test'])
+    await svc.drain?.(100)
+    await config.close()
+  })
+
   it('outbound.ini enabled=false on reload stops new deliveries, lets one in flight finish, and true resumes', async () => {
     const s = await startSink({})
     sinks.push(s)
@@ -403,6 +425,26 @@ describe('outboundService', () => {
     now = midnight + 1
     await waitFor(() => store.size === 1, 'the report mail')
     assert.ok(lines.some((l) => l.includes('TLS-RPT for a.test to mailto:rpt@a.test: queued as')))
+    await svc.drain?.(10)
+    await config.close()
+  })
+
+  it('drops the TLS-RPT results at the UTC day boundary when disabled', async () => {
+    const dir = configDir('[main]\nenabled=false\nme=out.test\n')
+    const midnight = Date.UTC(2026, 10, 30)
+    let now = midnight - 40
+    const { ctx, store, config } = context(dir, { now: () => now })
+    const svc = await outboundService()(ctx)
+    const collector = svc.provides?.[0]?.impl as TlsReportCollector
+    collector.record({
+      domain: 'a.test',
+      policy: null,
+      attempt: { at: 1, mx: 'mx.a.test', ip: '192.0.2.1', policy: 'opportunistic', result: 'success' },
+    })
+    await svc.start?.()
+    now = midnight + 1
+    await waitFor(() => collector.domains().length === 0, 'the reset')
+    assert.equal(store.size, 0)
     await svc.drain?.(10)
     await config.close()
   })

@@ -121,7 +121,8 @@ export function createArcSealer(o: ArcSealerOptions): ArcSealer {
   const domain = o.domain.toLowerCase()
   const timeoutMs = o.timeoutMs ?? DEFAULT_SEAL_TIMEOUT_MS
 
-  async function prepare(item: QueueItem, signal: Cancellable | undefined) {
+  /** `stop` aborts with the timeout: the DNS of a check given up on is not left running. */
+  async function prepare(item: QueueItem, signal: Cancellable, stop: AbortController) {
     const log = o.log.child({ ...deliveryLogContext(item), origin: 'arc' })
     let key: ArcKey | undefined
     try {
@@ -139,20 +140,28 @@ export function createArcSealer(o: ArcSealerOptions): ArcSealer {
       ip: item.origin.remoteIp ?? undefined,
       sender: item.mailFrom.address,
       mta: o.me,
-      resolver: mailauthResolver(o.dns, signal),
+      resolver: mailauthResolver(o.dns, signal ? AbortSignal.any([signal, stop.signal]) : stop.signal),
       // BIMI fetches logos over HTTPS and is no part of an ARC set
       disableBimi: true,
     }
     return { log, seal, options }
   }
 
-  async function checked(log: Logger, verify: Promise<AuthenticateResult>): Promise<AuthenticateResult | null> {
+  async function checked(
+    log: Logger,
+    verify: Promise<AuthenticateResult>,
+    stop: AbortController,
+  ): Promise<AuthenticateResult | null> {
     let timer: NodeJS.Timeout | undefined
     try {
       return await Promise.race([
         verify,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error(`timed out after ${timeoutMs} ms`)), timeoutMs)
+          timer = setTimeout(() => {
+            const err = new Error(`timed out after ${timeoutMs} ms`)
+            stop.abort(err)
+            reject(err)
+          }, timeoutMs)
         }),
       ])
     } catch (err) {
@@ -182,16 +191,19 @@ export function createArcSealer(o: ArcSealerOptions): ArcSealer {
   }
 
   const sealer = async ({ item, body, signal }: ArcSealInput): Promise<string | null> => {
-    const p = await prepare(item, signal)
+    const stop = new AbortController()
+    const p = await prepare(item, signal, stop)
     if (!p) return null
-    const result = await checked(p.log, authenticate(Readable.fromWeb(body as never), { ...p.options, seal: p.seal }))
+    const verify = authenticate(Readable.fromWeb(body as never), { ...p.options, seal: p.seal })
+    const result = await checked(p.log, verify, stop)
     return result && block(p.log, result, result.headers)
   }
   return Object.assign(sealer, {
     async changed({ item, received, signal }: Parameters<ArcSealer['changed']>[0]): Promise<ChangedSealer | null> {
-      const p = await prepare(item, signal)
+      const stop = new AbortController()
+      const p = await prepare(item, signal, stop)
       if (!p) return null
-      const result = await checked(p.log, authenticate(Readable.fromWeb(received as never), p.options))
+      const result = await checked(p.log, authenticate(Readable.fromWeb(received as never), p.options), stop)
       if (!result) return null
       const arc = arcOf(result)
       return async (body) => {

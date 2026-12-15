@@ -1,29 +1,23 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
-import type { Principal, PrincipalKind } from '../../src/admin-ui/directory.ts'
+import { kindsPage, type PrincipalKind } from '../../src/admin-ui/directory.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { readOnlyPrincipal } from '../../src/admin-ui/sharing.ts'
 import { emailAddress } from '../../src/admin-ui/validate.ts'
-import { PrincipalTable } from './accounts.tsx'
+import { MoreButton, PrincipalTable } from './accounts.tsx'
 import { MailingList } from './mailing-list.tsx'
-import { formValues, useAction, useApp, useLoad } from './hooks.ts'
+import { formValues, useAction, useApp, useLoad, usePaged } from './hooks.ts'
 import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 export function Groups(): JSX.Element {
   const { session, access, navigate, notify } = useApp()
   const [heldOnly, setHeldOnly] = useState(false)
-  const list = useLoad(async () => {
-    const [groups, lists, held] = await Promise.all([
-      session.directory.principals({ kind: 'group', limit: 500 }),
-      session.directory.principals({ kind: 'list', limit: 500 }),
-      // the lists API is the operator's; without its counts the groups still show
-      access.operator ? session.lists.heldCounts().catch(() => null) : Promise.resolve(null),
-    ])
-    return {
-      items: [...groups.items, ...lists.items].sort((a, b) => a.name.localeCompare(b.name)),
-      held: held ?? new Map<string, number>(),
-    }
-  }, [access, session])
+  const list = usePaged((after) => kindsPage(session.directory.principals, ['group', 'list'], 500, after), [session])
+  // the lists API is the operator's; without its counts the groups still show
+  const heldCounts = useLoad(
+    () => (access.operator ? session.lists.heldCounts().catch(() => null) : Promise.resolve(null)),
+    [access, session],
+  )
   const create = useAction()
   const [problem, setProblem] = useState<string | null>(null)
   const submit = (e: Event) => {
@@ -42,8 +36,9 @@ export function Groups(): JSX.Element {
       navigate(formatRoute({ view: 'groups', id: p.id }))
     })
   }
-  const data = list.data
-  const heldTotal = data === undefined ? 0 : [...data.held.values()].reduce((sum, n) => sum + n, 0)
+  const held = heldCounts.data ?? new Map<string, number>()
+  const items = list.data?.toSorted((a, b) => a.name.localeCompare(b.name))
+  const heldTotal = [...held.values()].reduce((sum, n) => sum + n, 0)
   return (
     <Page
       title="Groups & lists"
@@ -60,15 +55,16 @@ export function Groups(): JSX.Element {
         mailing list adds List headers, subscriptions, moderation and bounce handling.
       </p>
       <ErrorText error={list.error} />
-      {data === undefined ? (
+      {items === undefined ? (
         <Loading what="groups" />
       ) : (
         <PrincipalTable
-          items={heldOnly ? data.items.filter((p) => (data.held.get(p.id) ?? 0) > 0) : data.items}
+          items={heldOnly ? items.filter((p) => (held.get(p.id) ?? 0) > 0) : items}
           view="groups"
-          held={data.held}
+          held={held}
         />
       )}
+      <MoreButton list={list} />
       <Card title="New group or list">
         <form class="form" onSubmit={submit}>
           <label>
@@ -99,10 +95,7 @@ export function Groups(): JSX.Element {
 export function GroupDetail({ id }: { id: string }): JSX.Element {
   const { session, navigate, notify, access } = useApp()
   const group = useLoad(async () => {
-    const g = await session.directory.principal(id)
-    const members = await Promise.all(
-      (g.members ?? []).map((m) => session.directory.principal(m).catch(() => ({ id: m, name: m }) as Principal)),
-    )
+    const [g, members] = await Promise.all([session.directory.principal(id), session.directory.members(id)])
     return { g, members }
   }, [id])
   const action = useAction()
@@ -123,11 +116,7 @@ export function GroupDetail({ id }: { id: string }): JSX.Element {
     if (address === null) return setProblem('Enter the member’s email address.')
     setProblem(null)
     void action.run(async () => {
-      const found = (await session.directory.principals({ search: address, limit: 50 })).items.find(
-        (p) =>
-          p.name.toLowerCase() === address.toLowerCase() ||
-          p.emails.some((m) => m.toLowerCase() === address.toLowerCase()),
-      )
+      const found = await session.directory.findAddress(address)
       if (found === undefined) throw new Error(`No account has the address ${address}.`)
       if (g.members?.includes(found.id)) throw new Error(`${address} is already a member.`)
       await session.directory.updatePrincipal(g.id, { members: [...(g.members ?? []), found.id] })

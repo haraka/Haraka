@@ -1,11 +1,17 @@
 import type { AccountId, Cancellable, MailboxId, Uid } from 'haraka/core'
 import type { MessageRow } from './core/tables.ts'
 import type { AccountDriver } from './driver.ts'
-import type { MessageMeta, MetaField, SearchQuery, UidSet } from './model.ts'
-import { matchesQuery, needsIndex, queryKeys } from './query.ts'
+import type { SearchQuery, UidSet } from './model.ts'
+import { matchesQuery, queryKeys, rowFields, toRow } from './query.ts'
 import type { SearchIndex, TextTerm } from './search.ts'
 import { exactTerm } from './search-text.ts'
 import { uidSet } from './uidset.ts'
+
+/**
+ * Candidates the planner keeps for one text term: a term matching more is evaluated as one the index does not narrow
+ * (verify reads the rows), so its candidates never fill memory.
+ */
+export const MAX_TERM_CANDIDATES = 100_000
 
 /** Candidate UIDs per mailbox. */
 type Hits = Map<MailboxId, Set<Uid>>
@@ -21,12 +27,6 @@ interface TextPlan {
   /** Exact nodes and their hits: verify replaces them by a UID set and need not read the stored text. */
   readonly exact: ReadonlyMap<SearchQuery, Hits>
 }
-
-const ROW_FIELDS = ['flags', 'modseq', 'internalDate', 'saveDate', 'size', 'blob', 'ids'] as const satisfies MetaField[]
-const ROW_FIELDS_TEXT = [...ROW_FIELDS, 'index'] as const satisfies MetaField[]
-
-/** Meta with every ROW_FIELDS field is a row for the query evaluator. */
-const toRow = (m: MessageMeta): MessageRow => m as unknown as MessageRow
 
 function termOf(q: SearchQuery): TextTerm | null {
   if ('op' in q) return null
@@ -71,12 +71,16 @@ async function planText(
     if (term) {
       if (!index.narrows(term)) return null
       const hits: Hits = new Map()
-      for await (const page of index.candidates(account, mailbox, { op: 'and', terms: [term] }, signal))
+      let count = 0
+      for await (const page of index.candidates(account, mailbox, { op: 'and', terms: [term] }, signal)) {
+        count += page.length
+        if (count > MAX_TERM_CANDIDATES) return null
         for (const { mailbox: box, uid } of page) {
           const held = hits.get(box) ?? new Set<Uid>()
           held.add(uid)
           hits.set(box, held)
         }
+      }
       found = { hits, exact: substring && exactTerm(term) }
     } else if ('op' in q && q.op === 'not') {
       // the complement is not a candidate set, but an exact inner node still spares verify the text
@@ -122,8 +126,7 @@ async function matching(
     return uids.filter((uid) => existing.has(uid) && matchesQuery(q, { uid } as MessageRow, now))
   }
   const out: Uid[] = []
-  const fields = needsIndex(q) ? ROW_FIELDS_TEXT : ROW_FIELDS
-  for await (const page of d.meta(mailbox, uidSet(uids), fields, signal))
+  for await (const page of d.meta(mailbox, uidSet(uids), rowFields(q), signal))
     for (const m of page) if (matchesQuery(q, toRow(m), now)) out.push(m.uid)
   return out
 }

@@ -148,6 +148,7 @@ export function start(zones: Record<string, any> = {}, opts: { port?: number } =
     for (const [name, cfg] of Object.entries(zones)) setZone(name, cfg)
 
     const sock = dgram.createSocket('udp4')
+    const pending = new Set<NodeJS.Timeout>()
 
     sock.on('message', (msg, rinfo) => {
       let q
@@ -170,8 +171,12 @@ export function start(zones: Record<string, any> = {}, opts: { port?: number } =
         sock.send(resp, rinfo.port, rinfo.address)
       }
 
-      if (zone?.delayMs) setTimeout(send, zone.delayMs)
-      else send()
+      if (!zone?.delayMs) return send()
+      const timer = setTimeout(() => {
+        pending.delete(timer)
+        send()
+      }, zone.delayMs)
+      pending.add(timer)
     })
 
     sock.once('error', reject)
@@ -182,7 +187,11 @@ export function start(zones: Record<string, any> = {}, opts: { port?: number } =
         address,
         setZone,
         clearZones: () => map.clear(),
-        close: () => new Promise<void>((r) => sock.close(() => r())),
+        close: () => {
+          for (const timer of pending) clearTimeout(timer)
+          pending.clear()
+          return new Promise<void>((r) => sock.close(() => r()))
+        },
         // A fresh node:dns Resolver already pointed at this server. The default timeout is long: a loaded machine answers
         // late, and a test that wants a timeout passes its own.
         resolver: ({ timeout = 10_000, tries = 1 } = {}) => {

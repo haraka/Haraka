@@ -1,5 +1,6 @@
 import { StoreError } from 'haraka-suite/store'
 import pg from 'pg'
+import { inTransaction, type TxOptions } from '../tx.ts'
 
 /** Postgres SQLSTATEs the driver retries: the transaction did nothing and may succeed when run again. */
 const RETRY = new Set(['40001', '40P01'])
@@ -20,10 +21,18 @@ function escapeUnits(s: string): string {
   return out
 }
 
+/** Units per `fromCharCode` call: one argument per unit, and a call takes about 120k at most. */
+const UNITS_PER_CALL = 8192
+
 function unescapeUnits(s: string): string {
-  const units: number[] = []
-  for (let i = MARK.length; i < s.length; i += 4) units.push(Number.parseInt(s.slice(i, i + 4), 16))
-  return String.fromCharCode(...units)
+  const parts: string[] = []
+  for (let at = MARK.length; at < s.length; at += 4 * UNITS_PER_CALL) {
+    const units: number[] = []
+    const end = Math.min(s.length, at + 4 * UNITS_PER_CALL)
+    for (let i = at; i < end; i += 4) units.push(Number.parseInt(s.slice(i, i + 4), 16))
+    parts.push(String.fromCharCode(...units))
+  }
+  return parts.join('')
 }
 
 /** JSON text for a jsonb parameter; `fromJsonb` undoes the string escape. */
@@ -89,12 +98,6 @@ export async function row<R>(db: Tx, text: string, values: readonly unknown[] = 
   return (await rows<R>(db, text, values))[0]
 }
 
-export interface TxOptions {
-  /** Attempts after a serialization failure or deadlock. */
-  readonly retries: number
-  readonly readOnly?: boolean
-}
-
 /**
  * Runs `fn` in one transaction and retries it on 40001/40P01. Writers run READ COMMITTED and serialise on row locks
  * (mailbox rows, then the account row); readers get one REPEATABLE READ snapshot.
@@ -105,35 +108,11 @@ export async function transaction<T>(
   fn: (tx: pg.PoolClient) => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    signal?.throwIfAborted()
-    let client: pg.PoolClient | undefined
-    try {
-      client = await pool.connect()
-      // a checked-out client whose server goes away emits 'error' besides failing the query; unheard, it would crash
-      client.on('error', ignore)
-      await client.query(opts.readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN')
-      const result = await fn(client)
-      await client.query('COMMIT')
-      release(client)
-      return result
-    } catch (err) {
-      if (client)
-        await client.query('ROLLBACK').then(
-          () => release(client as pg.PoolClient),
-          (broken: Error) => release(client as pg.PoolClient, broken),
-        )
-      const state = sqlState(err instanceof StoreError ? err.cause : err)
-      if (!RETRY.has(state ?? '') || attempt >= opts.retries) throw storeError(err)
-      await new Promise((r) => setTimeout(r, Math.random() * 10 * 2 ** attempt))
-    }
+  try {
+    return await inTransaction(pool, opts, fn, signal)
+  } catch (err) {
+    throw storeError(err)
   }
-}
-
-/** Back to the pool; a client that failed ROLLBACK is destroyed. */
-function release(client: pg.PoolClient, broken?: Error): void {
-  client.off('error', ignore)
-  client.release(broken)
 }
 
 /** A single statement outside a transaction. */

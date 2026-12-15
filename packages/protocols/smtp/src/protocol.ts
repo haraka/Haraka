@@ -33,7 +33,12 @@ export interface TlsInfo {
   /** Client certificate verified against the configured CAs. */
   readonly verified: boolean
   readonly verifyError: string | null
-  readonly peer: { readonly subject: string; readonly fingerprint256: string } | null
+  /** `subject`: the certificate subject's CN; `emailAddress`: its emailAddress attribute, when it has one. */
+  readonly peer: {
+    readonly subject: string
+    readonly fingerprint256: string
+    readonly emailAddress?: string
+  } | null
   /** The certificates the peer sent (DER), leaf first: DANE matches TLSA records against them (RFC 7672). */
   readonly peerChain?: readonly Uint8Array[]
   /** RFC 9266 tls-exporter channel binding, for SCRAM-*-PLUS. */

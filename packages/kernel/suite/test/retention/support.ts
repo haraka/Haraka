@@ -107,6 +107,16 @@ export async function setup(extra: Partial<RetentionOptions> = {}) {
     const text = await res.text()
     return { status: res.status, body: text ? JSON.parse(text) : null }
   }
+  /** POST /runs, then GET /runs/<id> until the run ended: its final state (the report, or the failure). */
+  const runNow = async (body: unknown = {}) => {
+    const started = await api('POST', '/runs', body)
+    if (started.status !== 202) throw new Error(`POST /runs: ${started.status} ${JSON.stringify(started.body)}`)
+    for (;;) {
+      const state = await api('GET', `/runs/${started.body.id}`)
+      if (state.body.status !== 'running') return state.body
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
   return {
     retention,
     store,
@@ -119,6 +129,7 @@ export async function setup(extra: Partial<RetentionOptions> = {}) {
     box,
     append,
     api,
+    runNow,
     advance: (ms: number) => {
       clock += ms
     },

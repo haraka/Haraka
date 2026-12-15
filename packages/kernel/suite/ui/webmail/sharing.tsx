@@ -22,7 +22,7 @@ import { type Delegation, ownerLabel, type SharedAccount } from '../../src/webma
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon, roleIcon } from './icons.tsx'
-import { contextMenu, copyText, openInNewTab } from './menu.tsx'
+import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
 import { Store } from '../../src/webmail/state/store.ts'
 
 const NOUN: Readonly<Record<ShareKind, string>> = {
@@ -175,7 +175,6 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   )
 }
 
-/** A Share button for an object the user may share (`myRights.mayShare`). */
 const asked = new Store<{ target: ShareTarget | null }>({ target: null })
 
 /** Opens the Share dialog for `target` (from a context menu, whose item is gone by the time it shows). */
@@ -190,6 +189,7 @@ export function ShareHost(): JSX.Element | null {
   )
 }
 
+/** A Share button for an object the user may share (`myRights.mayShare`). */
 export function ShareButton({ target }: { target: ShareTarget }): JSX.Element {
   const [open, setOpen] = useState(false)
   return (
@@ -262,7 +262,7 @@ function SharedGroups<T extends Item>({
                     { label: 'Open in new tab', run: () => openInNewTab(link(a, x)) },
                     {
                       label: 'Copy link',
-                      run: () => copyText(new URL(link(a, x), location.href).href, own.notify.bind(own), 'Link'),
+                      run: () => copyText(linkTo(link(a, x)), own.notify.bind(own), 'Link'),
                     },
                     '-',
                     {

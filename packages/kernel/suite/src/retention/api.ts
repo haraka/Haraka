@@ -10,7 +10,8 @@ import {
   parseSelector,
   type Policy,
   type PolicyScope,
-  type RunReport,
+  type RunStarted,
+  type RunState,
   sameScope,
   sameSelector,
 } from './model.ts'
@@ -34,8 +35,10 @@ export interface RetentionApi {
   readonly tenantExists: ((tenant: string, signal?: Cancellable) => Promise<boolean>) | null
   /** Who made the request, for the audit trail; `client` is what the HTTP mount was given with it. */
   readonly actor: (request: Request, client: unknown, signal?: Cancellable) => Promise<string>
-  /** Null while a run of this process is in progress. */
-  readonly run: (dryRun: boolean, actor: string) => Promise<RunReport> | null
+  /** Starts a run in the background; null while a run of this process is in progress. */
+  readonly run: (dryRun: boolean, actor: string) => RunStarted | null
+  /** A run by id: running, its report, or how it failed; null for an unknown id. */
+  readonly runState: (id: string) => Promise<RunState | null>
   readonly startExport: (principal: PrincipalRef & { account: string }, actor: string) => Promise<ExportRecord>
   readonly status: () => Promise<Record<string, unknown>>
 }
@@ -194,21 +197,25 @@ export function retentionHandler(api: RetentionApi) {
     return json(await api.startExport({ ...p, account: p.account }, actor), 202)
   }
 
-  async function runs(request: Request, url: URL, actor: string, signal?: Cancellable) {
+  async function runs(request: Request, rest: string[], url: URL, actor: string, signal?: Cancellable) {
+    const [id] = rest
+    if (id !== undefined) {
+      if (request.method !== 'GET') return problem(405, 'method-not-allowed')
+      const run = await api.runState(id)
+      return run ? json(run) : problem(404, 'not-found', `no run ${id}`)
+    }
     if (request.method === 'GET') return json({ items: await state.runs(limit(url, 20), signal) })
     if (request.method !== 'POST') return problem(405, 'method-not-allowed')
     const input = await body(request)
-    const running = api.run(isObject(input) && input.dryRun === true, actor)
-    return running ? json(await running) : problem(409, 'running', 'a retention run is in progress')
+    const started = api.run(isObject(input) && input.dryRun === true, actor)
+    return started ? json(started, 202) : problem(409, 'running', 'a retention run is in progress')
   }
 
   return async (request: Request, signal?: Cancellable, client?: unknown): Promise<Response> => {
     const url = new URL(request.url)
-    const [section, ...rest] = url.pathname
-      .replace(/^\/api\/v1\/retention\/?/, '')
-      .split('/')
-      .filter(Boolean)
-      .map(decodeURIComponent)
+    const segments = pathSegments(url.pathname)
+    if (!segments) return problem(400, 'invalid', 'malformed percent-encoding')
+    const [section, ...rest] = segments
     try {
       const actor = request.method === 'GET' ? '' : await api.actor(request, client, signal)
       switch (section) {
@@ -221,7 +228,7 @@ export function retentionHandler(api: RetentionApi) {
         case 'exports':
           return await exports(request, rest, actor, signal)
         case 'runs':
-          return await runs(request, url, actor, signal)
+          return await runs(request, rest, url, actor, signal)
         case 'audit':
           return json({ items: await state.auditTrail(limit(url, 100), signal) })
         default:
@@ -231,6 +238,19 @@ export function retentionHandler(api: RetentionApi) {
       if (err instanceof InvalidInput) return problem(400, 'invalid', err.message)
       throw err
     }
+  }
+}
+
+/** The decoded segments below `/api/v1/retention`; null for a malformed escape. */
+function pathSegments(pathname: string): string[] | null {
+  try {
+    return pathname
+      .replace(/^\/api\/v1\/retention\/?/, '')
+      .split('/')
+      .filter(Boolean)
+      .map(decodeURIComponent)
+  } catch {
+    return null
   }
 }
 

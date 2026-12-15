@@ -14,6 +14,7 @@ import {
   termColumns,
 } from 'haraka-suite/store'
 import pg from 'pg'
+import { inTransaction } from '../tx.ts'
 import { DOC_COLUMNS, type Extensions, migrate, type Ranking, rankText } from './schema.ts'
 
 export { MIGRATIONS, type Ranking, SCHEMA_VERSION } from './schema.ts'
@@ -117,20 +118,7 @@ export async function createPostgresSearchIndex(opts: PostgresSearchOptions = {}
   }
   const S = schema
 
-  async function transaction<T>(fn: (db: pg.PoolClient) => Promise<T>): Promise<T> {
-    const db = await pool.connect()
-    try {
-      await db.query('BEGIN')
-      const result = await fn(db)
-      await db.query('COMMIT')
-      return result
-    } catch (err) {
-      await db.query('ROLLBACK')
-      throw err
-    } finally {
-      db.release()
-    }
-  }
+  const transaction = <T>(fn: (db: pg.PoolClient) => Promise<T>): Promise<T> => inTransaction(pool, { retries: 0 }, fn)
 
   const watermarkOf = async (db: pg.Pool | pg.PoolClient, account: AccountId, lock = ''): Promise<Modseq> => {
     const { rows } = await db.query(`SELECT modseq FROM ${S}.watermark WHERE account = $1 ${lock}`, [account])

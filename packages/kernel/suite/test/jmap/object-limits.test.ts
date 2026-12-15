@@ -12,6 +12,7 @@ function oversized(name: string, n: number): Record<string, unknown> | null {
   if (verb === 'set') return { accountId, destroy: ids }
   if (verb === 'copy') return { fromAccountId: BOB.accountId, accountId, create: map }
   if (verb === 'parse') return { accountId, blobIds: ids }
+  if (verb === 'lookup') return { accountId, typeNames: [], ids }
   if (name === 'Email/import') return { accountId, emails: map }
   return null
 }
@@ -31,7 +32,14 @@ describe('object limits for every method (maxObjectsInGet, maxObjectsInSet)', ()
       assert.deepEqual([name, res[0], res[1].type], [name, 'error', 'requestTooLarge'])
       checked.push(name)
     }
-    for (const name of ['SieveScript/get', 'SieveScript/set', 'PushSubscription/get', 'Email/copy', 'Email/import'])
+    for (const name of [
+      'SieveScript/get',
+      'SieveScript/set',
+      'PushSubscription/get',
+      'Email/copy',
+      'Email/import',
+      'Blob/lookup',
+    ])
       assert.ok(checked.includes(name), name)
   })
 })

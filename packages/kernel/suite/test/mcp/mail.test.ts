@@ -247,3 +247,26 @@ describe('mail helpers', () => {
     assert.equal(htmlToText('a<br>b&#65;&#x42;&bogus;&lt;'), 'a\nbAB&bogus;<')
   })
 })
+
+describe('mail tools over a JMAP server with a small maxObjectsInGet', () => {
+  let w: World
+  before(async () => {
+    w = await world({ limits: { maxObjectsInGet: 2 } })
+    const date = Date.parse('2026-11-02T18:00:00Z')
+    await w.deliver(message({ subject: 'Plan', body: 'm0', id: 'plan@x' }), { date })
+    for (const n of [1, 2, 3, 4])
+      await w.deliver(message({ subject: 'Re: Plan', body: `m${n}`, refs: 'plan@x' }), { date: date + n * 60_000 })
+  })
+  after(() => w.close())
+
+  it('reads the newest messages of a thread larger than one /get', async () => {
+    const s = w.server(mailTools(w.jmap), { limits: { maxResults: 3, maxBodyChars: 2000 } })
+    const found = await call(s, caller(['mail:read']), 'mail_search', { subject: 'Plan', limit: 1 })
+    const r = await call(s, caller(['mail:read']), 'mail_get_thread', { emailId: found.structuredContent.emails[0].id })
+    assert.equal(r.isError, false, r.content[0]?.text)
+    assert.deepEqual(
+      r.structuredContent.emails.map((e: { body: string }) => e.body.trim()),
+      ['m2', 'm3', 'm4'],
+    )
+  })
+})

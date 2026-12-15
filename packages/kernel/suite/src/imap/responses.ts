@@ -192,10 +192,10 @@ export type Response =
   | { readonly type: 'GENURLAUTH'; readonly urls: readonly string[] }
   | {
       readonly type: 'URLFETCH'
-      readonly results: readonly {
-        readonly url: string
-        readonly data: ReadableStream<Uint8Array> | Uint8Array | null
-      }[]
+      readonly results: readonly (
+        | { readonly url: string; readonly data: Uint8Array | null }
+        | { readonly url: string; readonly data: ReadableStream<Uint8Array>; readonly size: number }
+      )[]
     }
   | { readonly type: 'UIDBATCHES'; readonly tag: string; readonly batches: readonly (readonly [Uid, Uid])[] }
   | { readonly type: 'XAPPLEPUSHSERVICE'; readonly params: ReadonlyMap<string, string> }

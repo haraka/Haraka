@@ -33,6 +33,28 @@ interface Payload {
 }
 
 /**
+ * The beacon a NOTIFY carries; null for anything else. Any session with database access can NOTIFY the channel, and
+ * the payload is parsed inside pg's socket handler, where a throw ends the process.
+ */
+function beaconOf(payload: string | undefined): ChangeBeacon | null {
+  let p: Partial<Payload> | null
+  try {
+    p = JSON.parse(payload ?? '')
+  } catch {
+    return null
+  }
+  if (
+    typeof p?.a !== 'string' ||
+    (p.m !== null && typeof p.m !== 'string') ||
+    typeof p.s !== 'string' ||
+    !/^\d+$/.test(p.s) ||
+    !Array.isArray(p.t)
+  )
+    return null
+  return { account: p.a, mailbox: p.m, modseq: BigInt(p.s), types: p.t }
+}
+
+/**
  * Beacons over LISTEN/NOTIFY, one channel for every account. Publishing is `pg_notify` on a small pool; one dedicated
  * connection, opened by the first subscribe, LISTENs and fans out with `beaconMatches`. NOTIFYs sent while that
  * connection is not listening are lost, so each time it starts listening (first connect and every reconnect) each
@@ -60,8 +82,8 @@ export function createPostgresNotifier(opts: PostgresNotifierOptions = {}): Noti
   }
 
   const onNotification = (msg: pg.Notification) => {
-    const p = JSON.parse(msg.payload as string) as Payload
-    deliver({ account: p.a, mailbox: p.m, modseq: BigInt(p.s), types: p.t })
+    const beacon = beaconOf(msg.payload)
+    if (beacon) deliver(beacon)
   }
 
   const lost = (client: pg.Client) => {

@@ -389,23 +389,31 @@ function transferDecoder(encoding: string): (raw: Uint8Array, last: boolean) => 
     }
   }
   if (encoding === 'quoted-printable') {
-    let carry: Uint8Array = EMPTY
+    let held: Uint8Array[] = []
     return (raw, last) => {
-      const bytes = carry.length ? Buffer.concat([carry, raw]) : raw
+      // a run of blanks after a held "=" stays held: only what ends it decides between soft break and literal, and
+      // joining it again for each chunk would cost quadratic time
+      if (!last && held.length && blanks(raw)) {
+        held.push(raw)
+        return EMPTY
+      }
+      const bytes = held.length ? Buffer.concat([...held, raw]) : raw
       const cut = last ? bytes.length : qpSafeEnd(bytes)
-      carry = bytes.slice(cut)
+      held = cut < bytes.length ? [bytes.subarray(cut)] : []
       return qpDecode(bytes.subarray(0, cut))
     }
   }
   return (raw) => raw
 }
 
+const blanks = (bytes: Uint8Array) => bytes.every((b) => b === 0x20 || b === 0x09 || b === 0x0d)
+
 /** Where QP-encoded bytes can be cut: before a last "=" that more bytes may still complete (hex pair, soft break). */
 function qpSafeEnd(bytes: Uint8Array): number {
   const eq = bytes.lastIndexOf(0x3d)
   if (eq < 0) return bytes.length
   const tail = bytes.subarray(eq + 1)
-  return tail.length < 2 || tail.every((b) => b === 0x20 || b === 0x09 || b === 0x0d) ? eq : bytes.length
+  return tail.length < 2 || blanks(tail) ? eq : bytes.length
 }
 
 export function transferDecode(raw: Uint8Array, encoding: string): Uint8Array {

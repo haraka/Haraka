@@ -31,4 +31,27 @@ describe('RESP2', () => {
     assert.throws(() => parse(Buffer.alloc(17 * 1024 * 1024, 0x41)), /too large|limit/i)
     assert.throws(() => createRespParser()(Buffer.from('$1x\r\n')), RespError)
   })
+
+  it('reads a large reply in linear time, however many chunks it comes in', () => {
+    const fastest = (run: () => void) => {
+      let best = Number.POSITIVE_INFINITY
+      for (let i = 0; i < 3; i++) {
+        const started = performance.now()
+        run()
+        best = Math.min(best, performance.now() - started)
+      }
+      return best
+    }
+    const feed = (mib: number) => {
+      const body = Buffer.alloc(mib << 20, 0x61)
+      const wire = Buffer.concat([Buffer.from(`*2\r\n$${body.length}\r\n`), body, Buffer.from('\r\n:7\r\n')])
+      const parse = createRespParser()
+      const values = []
+      for (let i = 0; i < wire.length; i += 1 << 16) values.push(...parse(wire.subarray(i, i + (1 << 16))))
+      assert.equal(values.length, 1)
+      assert.equal((values[0] as [string, number])[1], 7)
+    }
+    const ratio = fastest(() => feed(8)) / fastest(() => feed(1))
+    assert.ok(ratio < 24, `8× the bytes took ${ratio.toFixed(1)}× as long`)
+  })
 })

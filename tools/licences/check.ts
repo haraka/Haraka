@@ -28,6 +28,7 @@ export function loadPolicy(policyFile: string, exceptionsFile: string): Policy {
 export type LicenceRecord = Record<string, string[]>
 
 export interface Finding {
+  kind: 'disallowed' | 'new' | 'changed' | 'stale-record' | 'stale-exception'
   level: 'error' | 'warn'
   package: string
   message: string
@@ -49,17 +50,24 @@ export function check(packages: InstalledPackage[], policy: Policy, record: Lice
   for (const pkg of packages) {
     const id = `${pkg.name}@${pkg.version}${pkg.dev ? ' (dev)' : ''}`
     if (!allowedFor(pkg, policy)) {
-      findings.push({ level: 'error', package: id, message: `licence "${pkg.licence}" is not allowed (${pkg.path})` })
+      findings.push({
+        kind: 'disallowed',
+        level: 'error',
+        package: id,
+        message: `licence "${pkg.licence}" is not allowed (${pkg.path})`,
+      })
     }
     const seen = record[pkg.name]
     if (!seen) {
       findings.push({
+        kind: 'new',
         level: 'error',
         package: id,
         message: 'new package: review it, then run npm run licences:update',
       })
     } else if (!seen.includes(pkg.licence)) {
       findings.push({
+        kind: 'changed',
         level: 'error',
         package: id,
         message: `licence changed from ${seen.join(' | ')} to "${pkg.licence}": review it, then run npm run licences:update`,
@@ -69,11 +77,17 @@ export function check(packages: InstalledPackage[], policy: Policy, record: Lice
   const installed = new Set(packages.map((p) => p.name))
   for (const name of Object.keys(record)) {
     if (!installed.has(name))
-      findings.push({ level: 'warn', package: name, message: 'recorded but not installed (npm run licences:update)' })
+      findings.push({
+        kind: 'stale-record',
+        level: 'warn',
+        package: name,
+        message: 'recorded but not installed (npm run licences:update)',
+      })
   }
   for (const e of policy.exceptions) {
     if (!packages.some((p) => p.name === e.name && p.licence === e.licence)) {
       findings.push({
+        kind: 'stale-exception',
         level: 'warn',
         package: e.name,
         message: `exception for "${e.licence}" matches nothing installed`,
@@ -106,7 +120,7 @@ export function main(argv: string[], out: Writer = process.stdout): number {
     : {}
   const packages = installedPackages(values.root)
   const findings = check(packages, policy, record)
-  const disallowed = findings.filter((f) => f.level === 'error' && f.message.includes('not allowed'))
+  const disallowed = findings.filter((f) => f.kind === 'disallowed')
   if (values.update && !disallowed.length) {
     fs.writeFileSync(values.record, `${JSON.stringify(buildRecord(packages), null, 2)}\n`)
     out.write(`licences: recorded ${packages.length} packages in ${values.record}\n`)

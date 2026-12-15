@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
+import { promisify } from 'node:util'
 import type { AccountId, MailboxId, MessageId } from 'haraka/core'
 import { accountFile, createFts5SearchIndex, matchExpression, narrows, startFts5Process } from '#search-fts5'
 import { type Located, type SearchIndex, StoreError } from '#store'
@@ -79,6 +81,21 @@ describe('fts5 files', () => {
     await reopened.close()
   })
 
+  it('closes the least recently used account file past maxOpen, and reopens it on its next use', async () => {
+    const d = dir()
+    const B = 'bob' as AccountId
+    const index = createFts5SearchIndex({ dir: d, maxOpen: 1 })
+    await index.apply(A, batch(0n, 1n, 'first account'))
+    assert.ok(fs.existsSync(`${accountFile(d, A)}-wal`))
+    await index.apply(B, batch(0n, 1n, 'second account'))
+    // SQLite removes the WAL when the last connection closes
+    assert.equal(fs.existsSync(`${accountFile(d, A)}-wal`), false)
+    assert.ok((await index.size(A)) > 0)
+    assert.equal((await found(index, 'first')).length, 1)
+    assert.equal(fs.existsSync(`${accountFile(d, B)}-wal`), false)
+    await index.close()
+  })
+
   it('stops on an aborted signal', async () => {
     const index = createFts5SearchIndex({ dir: dir() })
     await index.apply(A, batch(0n, 1n, 'abort me'))
@@ -138,6 +155,62 @@ describe('fts5 search process', () => {
       (e: StoreError) => e instanceof StoreError && /NOT NULL|constraint/i.test(e.message),
     )
     await index.close()
+  })
+})
+
+describe('fts5 search process failures', () => {
+  it('rejects a call whose signal aborts while the process works on it, and serves the next one', async () => {
+    const proc = startFts5Process({ dir: dir() })
+    assert.equal(await proc.watermark(A), 0n)
+    const ac = new AbortController()
+    const applying = proc.apply(A, batch(0n, 1n, 'aborted'), ac.signal)
+    ac.abort()
+    await assert.rejects(applying, { name: 'AbortError' })
+    assert.equal(await proc.watermark(A), 1n)
+    await proc.close()
+  })
+
+  it('fails a call past its deadline and restarts the search process', async () => {
+    const marker = path.join(root, `stall-${n++}`)
+    fs.writeFileSync(marker, '')
+    // the first process to start stalls before it reads any call; the restarted one finds no marker
+    const stall = `import fs from 'node:fs'; if (fs.existsSync(${JSON.stringify(marker)})) { fs.rmSync(${JSON.stringify(marker)}); for (;;); }`
+    const proc = startFts5Process({
+      dir: dir(),
+      callTimeoutMs: 10_000,
+      execArgv: ['--import', `data:text/javascript,${encodeURIComponent(stall)}`],
+      env: withoutCoverage(process.env),
+    })
+    await assert.rejects(
+      proc.watermark(A),
+      (err: unknown) => err instanceof StoreError && err.code === 'SEARCH_UNAVAILABLE' && /timed out/.test(err.message),
+    )
+    assert.equal(await proc.watermark(A), 0n)
+    await proc.close()
+  })
+
+  it('a fork that fails for lack of file descriptors rejects the call instead of crashing', {
+    skip: process.platform === 'win32',
+  }, async () => {
+    const script = `
+      import fs from 'node:fs'
+      const { startFts5Process } = await import(process.argv[1])
+      const held = []
+      try { for (;;) held.push(fs.openSync('/dev/null', 'r')) } catch {}
+      const proc = startFts5Process({ dir: process.argv[2] })
+      let out
+      try { out = 'resolved ' + (await proc.watermark('a')) } catch (err) { out = 'rejected ' + err.code }
+      for (const fd of held) fs.closeSync(fd)
+      await proc.close()
+      console.log(out)
+    `
+    const src = path.join(import.meta.dirname, '../../src/search-fts5/index.ts')
+    const { stdout } = await promisify(execFile)(
+      'sh',
+      ['-c', 'ulimit -n 256 && exec "$0" "$@"', process.execPath, '--input-type=module', '-e', script, src, dir()],
+      { env: process.env },
+    )
+    assert.equal(stdout.trim(), 'rejected SEARCH_UNAVAILABLE')
   })
 })
 

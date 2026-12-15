@@ -13,6 +13,8 @@ export interface AdminCore {
   egress(): EgressAdmin | undefined
   /** An operator's change: one audit log line (who, what, how many) and the `admin_actions_total` metric. */
   audit(request: Request, action: string, detail: string, items?: number): void
+  /** The request carried operator credentials (probes are answered without them). */
+  operator(request: Request): boolean
 }
 
 const json = (body: unknown, status = 200) =>
@@ -55,7 +57,7 @@ function compile(path: string): (p: string) => Record<string, string> | null {
 /**
  * The admin API core under /api/v1 (00 §3.2.9, §7): health, Prometheus metrics, queue operations and `explain`.
  * Plugins and services add routes through `adminRoutesExtensionPoint`; livez/readyz and metrics skip the operator
- * check so probes and scrapers need no token.
+ * check so probes and scrapers need no token, and readyz names its checks only to an operator.
  */
 export function adminCoreRoutes(core: AdminCore): AdminRoute[] {
   const queue = () => core.queue()
@@ -84,9 +86,10 @@ export function adminCoreRoutes(core: AdminCore): AdminRoute[] {
       method: 'GET',
       path: '/readyz',
       scope: 'operator',
-      handle: () => {
+      handle: (req) => {
         const h = core.health()
-        return json(h, h.ready ? 200 : 503)
+        // a probe needs no credentials, so only an operator sees which service failed and why
+        return json(core.operator(req) ? h : { ready: h.ready }, h.ready ? 200 : 503)
       },
     },
     {
@@ -120,7 +123,13 @@ export function adminCoreRoutes(core: AdminCore): AdminRoute[] {
           } catch (err) {
             return json({ error: (err as Error).message }, 400)
           }
-          return json(await q.list(filter, cursor === null ? { limit } : { limit, cursor }))
+          try {
+            return json(await q.list(filter, cursor === null ? { limit } : { limit, cursor }))
+          } catch (err) {
+            // a cursor the store did not make
+            if (err instanceof RangeError) return json({ error: err.message }, 400)
+            throw err
+          }
         })(),
     },
     {

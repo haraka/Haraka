@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
-import { certInfo, readCertificates, verifyChain } from '../../src/webmail/smime/certs.ts'
+import { certificateDer, certInfo, readCertificates, verifyChain } from '../../src/webmail/smime/certs.ts'
 import { generateKeyPairSync } from 'node:crypto'
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
@@ -48,6 +48,23 @@ test('no path to an anchor: untrusted; a directly trusted leaf: valid', async ()
   assert.equal((await verify(der, content, { ...opts, anchors: [alice.cert] })).status, 'valid')
 })
 
+test('a pinned certificate: valid for mail from its address only, and never an issuer', async () => {
+  const der = await sign(content, { cert: alice.cert, chain: [], key: alice.key })
+  const pin = { cert: certificateDer(alice.cert), address: 'alice@example.test' }
+  const opts = { anchors: [root.cert], at: now(), from: ['Alice@example.test'] }
+  assert.equal((await verify(der, content, { ...opts, pinned: [pin] })).status, 'valid')
+  const elsewhere = { ...opts, pinned: [{ ...pin, address: 'bob@example.test' }] }
+  assert.equal((await verify(der, content, elsewhere)).status, 'untrusted')
+  const mallory = await makeCa('Mallory')
+  const ceo = await makeUser(mallory, 'ceo@example.test')
+  const forged = await sign(content, { cert: ceo.cert, chain: [mallory.cert], key: ceo.key })
+  const pinned = [{ cert: certificateDer(mallory.cert), address: 'ceo@example.test' }]
+  assert.equal(
+    (await verify(forged, content, { anchors: [], at: now(), from: ['ceo@example.test'], pinned })).status,
+    'untrusted',
+  )
+})
+
 test('expired at delivery time: expired; valid when checked at a time inside its validity', async () => {
   const old = await makeUser(inter, 'old@example.test', {
     notBefore: Date.now() - 400 * DAY,
@@ -63,6 +80,18 @@ test('the certificate names another address: mismatch', async () => {
   const der = await sign(content, { cert: alice.cert, chain: [inter.cert], key: alice.key })
   const v = await verify(der, content, { anchors: [root.cert], at: now(), from: ['mallory@example.test'] })
   assert.equal(v.status, 'mismatch')
+})
+
+test('a signer certificate whose extKeyUsage leaves out emailProtection: untrusted', async () => {
+  const tls = await makeUser(inter, 'tls@example.test', { eku: ['1.3.6.1.5.5.7.3.1', '1.3.6.1.5.5.7.3.2'] })
+  const der = await sign(content, { cert: tls.cert, chain: [inter.cert], key: tls.key })
+  const v = await verify(der, content, { anchors: [root.cert], at: now(), from: ['tls@example.test'] })
+  assert.equal(v.status, 'untrusted')
+  assert.match(v.reason ?? '', /email/)
+  const any = await makeUser(inter, 'any@example.test', { eku: ['2.5.29.37.0'] })
+  const anyDer = await sign(content, { cert: any.cert, chain: [inter.cert], key: any.key })
+  const anyV = await verify(anyDer, content, { anchors: [root.cert], at: now(), from: ['any@example.test'] })
+  assert.equal(anyV.status, 'valid', anyV.reason ?? '')
 })
 
 test('ECDSA signer verifies', async () => {

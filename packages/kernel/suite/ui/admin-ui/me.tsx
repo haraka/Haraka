@@ -42,8 +42,8 @@ export function Me(): JSX.Element {
         </div>
       ) : null}
       <ChangePassword creds={creds} />
-      <TwoStep />
-      <Passkeys />
+      <TwoStep creds={creds} />
+      <Passkeys creds={creds} />
       <AppPasswords
         creds={creds}
         create={(label, scopes) => session.me.createAppPassword({ label, scopes })}
@@ -121,9 +121,8 @@ function ChangePassword({ creds }: { creds: Loaded<readonly Credential[]> }): JS
   )
 }
 
-function TwoStep(): JSX.Element {
+function TwoStep({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Element {
   const { session, notify } = useApp()
-  const creds = useLoad(() => session.me.credentials(), [])
   const action = useAction()
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null)
   const enrolled = (creds.data ?? []).some((c) => c.kind === 'totp')
@@ -221,9 +220,8 @@ function QrCode({ text, label }: { text: string; label: string }): JSX.Element {
   )
 }
 
-function Passkeys(): JSX.Element {
+function Passkeys({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Element {
   const { session, notify } = useApp()
-  const creds = useLoad(() => session.me.credentials(), [])
   const action = useAction()
   const keys = (creds.data ?? []).filter((c) => c.kind === 'webauthn')
   const add = (e: Event) => {

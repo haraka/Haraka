@@ -20,6 +20,8 @@ const PROPERTIES = [
   'eventPatch',
 ]
 const KINDS = ['created', 'updated', 'destroyed']
+/** Notifications kept per account: anyone can send iTIP messages, so the oldest go past this many. */
+export const MAX_NOTIFICATIONS = 500
 
 export interface NotificationInput {
   readonly changedBy: {
@@ -42,7 +44,13 @@ export interface NotificationInput {
  */
 export async function recordCalendarEventNotification(account: JmapAccount, n: NotificationInput): Promise<string> {
   const id = newObjectId('n')
-  await account.updateObjects(TYPE, () => new Map([[id, { ...n, created: toUtcDate(account.now()) }]]))
+  await account.updateObjects(TYPE, (live) => {
+    const out = new Map<string, Record<string, unknown> | null>()
+    const oldest = [...live.values()].toSorted((a, b) => String(a.created).localeCompare(String(b.created)))
+    for (const o of oldest.slice(0, Math.max(live.size + 1 - MAX_NOTIFICATIONS, 0))) out.set(o.id, null)
+    out.set(id, { ...n, created: toUtcDate(account.now()) })
+    return out
+  })
   return id
 }
 

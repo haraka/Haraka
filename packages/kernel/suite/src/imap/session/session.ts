@@ -66,8 +66,10 @@ import type { ImapSieveCause, ImapSieveOutcome, ImapSieveRunner } from '../imaps
 import { normalName, type Place, SessionAccounts } from './accounts.ts'
 import { storeFailure } from './errors.ts'
 import {
+  distinctItems,
   fetchFields,
   fetchMetaResponse,
+  MAX_BODY_ITEMS,
   fetchResponse,
   planFetch,
   resolveSection,
@@ -80,10 +82,10 @@ import { compileSearch, SEARCH_CHARSETS, SearchRefused, UnsupportedKey, usesMods
 import { fetchUrlauth, generateUrlauth, parseUrlauth, resetUrlauthKeys } from '../urlauth.ts'
 import { formatSet, sortedUidSet, View } from './view.ts'
 
-/** Resolved `imap.ini` values a session needs (08 §7). */
 /** The largest literal a client may send before it authenticates (a long password, a SASL token). */
 export const PRE_AUTH_LITERAL_MAX = 8192
 
+/** Resolved `imap.ini` values a session needs (08 §7). */
 export interface ImapSettings {
   readonly hostname: string
   readonly greeting: string
@@ -93,6 +95,8 @@ export interface ImapSettings {
   readonly starttls: boolean
   readonly appendLimit: number
   readonly literalPlus: boolean
+  /** Failed logins before BYE. */
+  readonly maxAuthFailures: number
   readonly sessionsPerAccount: number
   readonly sessionsPerIp: number
   readonly compress: boolean
@@ -118,6 +122,8 @@ export interface ImapSettings {
   /** The framer limits from `imap.ini [limits]`; `maxLiteral` is `appendLimit`. */
   readonly framer: Omit<FramerLimits, 'maxLiteral' | 'maxCommandBytes'>
   readonly parser: ParserLimits
+  /** A session not authenticated within this is closed (RFC 9051 §5.4 leaves it to the server). */
+  readonly preAuthMs: number
   /** An IDLE command running this long ends with BYE. */
   readonly idleMs: number
   /** RFC 2342 prefixes of other users' and shared accounts (`imap.ini [namespace]`). */
@@ -132,6 +138,7 @@ export const defaultSettings: ImapSettings = {
   starttls: false,
   appendLimit: 50 * 1024 * 1024,
   literalPlus: true,
+  maxAuthFailures: 3,
   sessionsPerAccount: 50,
   sessionsPerIp: 20,
   compress: true,
@@ -144,7 +151,7 @@ export const defaultSettings: ImapSettings = {
   uidonly: false,
   multisearch: true,
   notify: true,
-  urlauth: true,
+  urlauth: false,
   disabled: [],
   jmapUrl: null,
   sieveUrl: null,
@@ -152,6 +159,7 @@ export const defaultSettings: ImapSettings = {
   stepBudgetMs: 5,
   framer: defaultFramerLimits,
   parser: defaultParserLimits,
+  preAuthMs: 60_000,
   idleMs: 30 * 60_000,
   namespaces: DEFAULT_NAMESPACES,
 }
@@ -225,6 +233,9 @@ const SPECIAL_USE = new Set([
 ])
 /** RFC 4314 §3.7 / DESIGN §5.1: no right is tied to another. */
 const LISTRIGHTS_OPTIONAL = ['l', 'r', 's', 'w', 'i', 'p', 'k', 'x', 't', 'e', 'a', 'c', 'd']
+const PASSWORD_MECHANISMS = new Set(['PLAIN', 'LOGIN'])
+/** RFC 4648 base64, padded: the AUTHENTICATE continuation is held to what SASL-IR is (`parser/commands.ts`). */
+const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const NO_EXPUNGE = new Set<CommandName>(['FETCH', 'STORE', 'SEARCH', 'SORT', 'THREAD'])
 
 /** A resolved mailbox: its account's view, the mailbox as that account names it, and its wire name. */
@@ -332,9 +343,11 @@ export class ImapSession {
   #log: Logger
   #state: ImapState = 'not-authenticated'
   #tls = false
+  #tlsInfo: SaslContext['tls'] = null
   #compressed = false
   #account: AccountId | null = null
   #principal: AuthIdentity['principal'] | null = null
+  #identity: AuthIdentity | null = null
   #accounts: SessionAccounts | null = null
   #view: View | null = null
   #sel: Selection | null = null
@@ -401,8 +414,6 @@ export class ImapSession {
     } as unknown as ImapSessionState & Record<string, unknown>
   }
 
-  #identity: AuthIdentity | null = null
-
   get state(): ImapState {
     return this.#state
   }
@@ -467,10 +478,14 @@ export class ImapSession {
     }
   }
 
-  #tlsInfo: SaslContext['tls'] = null
-
   get #loginDisabled(): boolean {
     return this.#s.loginRequiresTls && !this.#tls
+  }
+
+  /** LOGINDISABLED covers the SASL password mechanisms too: the same password crosses in the clear. */
+  #mechanisms(): readonly string[] {
+    const all = this.#deps.sasl.mechanisms(this.#saslContext())
+    return this.#loginDisabled ? all.filter((m) => !PASSWORD_MECHANISMS.has(m.toUpperCase())) : all
   }
 
   open(): Promise<void> | void {
@@ -536,7 +551,7 @@ export class ImapSession {
     if (this.#state === 'not-authenticated') {
       caps.push('SASL-IR', 'ID', 'ENABLE', 'IDLE', this.#s.literalPlus ? 'LITERAL+' : 'LITERAL-')
       if (this.#s.starttls && !this.#tls) caps.push('STARTTLS')
-      for (const m of this.#deps.sasl.mechanisms(this.#saslContext())) caps.push(`AUTH=${m}`)
+      for (const m of this.#mechanisms()) caps.push(`AUTH=${m}`)
       if (this.#loginDisabled) caps.push('LOGINDISABLED')
       return caps
     }
@@ -710,6 +725,8 @@ export class ImapSession {
     const started = performance.now()
     this.#cmdId = id
     this.#busy = true
+    // NOTIFY work already past its busy check may still sync the view and send EXPUNGE: it must end first
+    await this.#notifyWork
     let reply: Reply
     try {
       reply = (await this.#commandHook(cmd)) ?? (await this.#dispatch(cmd))
@@ -988,7 +1005,7 @@ export class ImapSession {
         : tagged(tag, 'NO', temporary ? 'Temporary authentication failure' : 'Authentication failed', {
             code: temporary ? 'UNAVAILABLE' : 'AUTHENTICATIONFAILED',
           })
-    if (this.#authFailures < 3) return { responses: [response] }
+    if (this.#authFailures < this.#s.maxAuthFailures) return { responses: [response] }
     this.#closed = true
     return {
       responses: [response, { type: 'status', status: 'BYE', text: 'Too many authentication failures' }],
@@ -999,6 +1016,8 @@ export class ImapSession {
   async #authenticate(cmd: Cmd<'AUTHENTICATE'>): Promise<Reply> {
     const mechanism = cmd.mechanism.toUpperCase()
     const ctx = this.#saslContext()
+    if (this.#loginDisabled && PASSWORD_MECHANISMS.has(mechanism))
+      no(`${mechanism} is disabled before STARTTLS`, 'PRIVACYREQUIRED')
     if (!this.#deps.sasl.mechanisms(ctx).includes(mechanism)) no('Unsupported authentication mechanism', 'CANNOT')
     const exchange = this.#deps.sasl.start(mechanism, ctx)
     if (!exchange) return no('Unsupported authentication mechanism', 'CANNOT')
@@ -1038,7 +1057,7 @@ export class ImapSession {
       this.#sasl = null
       this.#conn.submit({ type: 'mode', mode: 'command' })
       reply = { responses: [tagged(sasl.tag, 'BAD', 'Authentication aborted')] }
-    } else if (!/^[A-Za-z0-9+/]*={0,2}$/.test(line)) {
+    } else if (!BASE64.test(line)) {
       sasl.exchange.abort()
       this.#sasl = null
       this.#conn.submit({ type: 'mode', mode: 'command' })
@@ -2193,11 +2212,7 @@ export class ImapSession {
     if (all && numbers.length) data.all = formatSet(sorted)
     const partial = options.find((o) => o.option === 'PARTIAL') as { range: readonly [number, number] } | undefined
     if (partial) {
-      const [x, y] = partial.range
-      const n = numbers.length
-      const lo = x < 0 ? n + x + 1 : x
-      const hi = y < 0 ? n + y + 1 : y
-      const picked = numbers.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(0, Math.max(lo, hi)))
+      const picked = partialOf(numbers, partial.range)
       data.partial = { range: ordered(partial.range), set: formatSet([...picked].sort((a, b) => a - b)) }
     }
     if (modseq !== undefined && numbers.length) data.modseq = modseq
@@ -2205,6 +2220,8 @@ export class ImapSession {
   }
 
   async #fetch(cmd: Cmd<'FETCH'>): Promise<Reply> {
+    const { items, bodies } = distinctItems(cmd.items)
+    if (bodies > MAX_BODY_ITEMS) bad(`At most ${MAX_BODY_ITEMS} body items per FETCH`)
     const view = this.#v
     const mailbox = view.mailbox.id
     let uids = resolveSet(cmd.set, cmd.uid, view, this.#saved, !cmd.uid)
@@ -2212,13 +2229,12 @@ export class ImapSession {
     if (cmd.modifiers.vanished && (!cmd.uid || !this.#qresync || changedSince === undefined))
       bad('VANISHED needs UID FETCH with CHANGEDSINCE and QRESYNC enabled')
     const out: Response[] = []
-    if (changedSince !== undefined || cmd.items.some((i) => i.item === 'MODSEQ')) this.#enableCondstore(out)
+    if (changedSince !== undefined || items.some((i) => i.item === 'MODSEQ')) this.#enableCondstore(out)
     if (cmd.modifiers.vanished && changedSince !== undefined) {
       const gone = await this.#vanishedSince(mailbox, changedSince, cmd.set)
       if (gone.length) out.push({ type: 'VANISHED', earlier: true, uids: formatSet(gone) })
     }
     if (cmd.modifiers.partial) uids = partialOf(uids, cmd.modifiers.partial)
-    const items = cmd.items
     const modseq = this.#condstore && (changedSince !== undefined || items.some((i) => i.item === 'MODSEQ'))
     const opts = { uid: cmd.uid, modseq, condstore: this.#condstore }
     const seen = setsSeen(items) && !view.readOnly
@@ -2669,16 +2685,8 @@ export class ImapSession {
         if (names.has('MIN') && numbers.length) ordered.min = numbers[0] as number
         if (names.has('MAX') && numbers.length) ordered.max = numbers.at(-1) as number
         if (all && numbers.length) ordered.all = formatList(numbers)
-        if (data.partial) {
-          const [x, y] = data.partial.range
-          const n = numbers.length
-          const lo = x < 0 ? n + x + 1 : x
-          const hi = y < 0 ? n + y + 1 : y
-          ordered.partial = {
-            range: data.partial.range,
-            set: formatList(numbers.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(lo, hi))),
-          }
-        }
+        if (data.partial)
+          ordered.partial = { range: data.partial.range, set: formatList(partialOf(numbers, data.partial.range)) }
         out.push({ type: 'ESEARCH', data: ordered })
       }
     }
@@ -2838,6 +2846,7 @@ export class ImapSession {
     if (cmd.name === 'SETMETADATA') {
       if (cmd.entries.some((e) => isInternalMetadata(e.name)))
         no('Server-internal metadata cannot be modified', 'NOPERM')
+      await this.#metadataRoom(view, mailbox, cmd.entries)
       await view.setMetadata(mailbox, cmd.entries, this.#conn.signal)
       return { responses: [tagged(cmd.tag, 'OK', 'Setmetadata completed')] }
     }
@@ -2866,6 +2875,35 @@ export class ImapSession {
     return { responses: out }
   }
 
+  /**
+   * RFC 5464 §4.3 limits: entries are outside the message quota, and a sharee with `l` writes its private ones into
+   * the owner's account.
+   */
+  async #metadataRoom(
+    view: MailView,
+    mailbox: MailboxId | null,
+    entries: readonly { readonly name: string; readonly value: Uint8Array | null }[],
+  ): Promise<void> {
+    let largest = 0
+    for (const e of entries) largest = Math.max(largest, e.value?.length ?? 0)
+    if (largest > METADATA_MAXSIZE)
+      throw new Failure('NO', 'Metadata value too large', {
+        code: 'METADATA',
+        problem: 'MAXSIZE',
+        value: METADATA_MAXSIZE,
+      })
+    const held = hideKeys(
+      await view.getMetadata(mailbox, ['/private', '/shared'], { depth: 'infinity' }, this.#conn.signal),
+    )
+    const names = new Set(held.map((e) => e.name.toLowerCase()))
+    for (const e of entries) {
+      if (e.value === null) names.delete(e.name.toLowerCase())
+      else names.add(e.name.toLowerCase())
+    }
+    if (names.size > METADATA_MAX_ENTRIES)
+      throw new Failure('NO', 'Too many metadata entries', { code: 'METADATA', problem: 'TOOMANY' })
+  }
+
   // URLAUTH (RFC 4467)
 
   #urlauthOn(): void {
@@ -2890,10 +2928,11 @@ export class ImapSession {
 
   async #urlfetch(cmd: Cmd<'URLFETCH'>): Promise<Reply> {
     this.#urlauthOn()
+    if (cmd.urls.length > MAX_URLFETCH_URLS) bad(`At most ${MAX_URLFETCH_URLS} URLs per URLFETCH`)
     const me = this.#identity as AuthIdentity
-    const results: { url: string; data: Uint8Array | null }[] = []
+    const results: Extract<Response, { type: 'URLFETCH' }>['results'][number][] = []
     for (const url of cmd.urls) {
-      const data = await fetchUrlauth(
+      const found = await fetchUrlauth(
         url,
         { user: me.username, submit: false },
         (owner) => this.#openOwner(owner),
@@ -2903,12 +2942,11 @@ export class ImapSession {
         this.#log.warn(`urlfetch failed: ${(err as Error).message}`)
         return null
       })
-      results.push({ url, data })
+      results.push(found ? { url, ...found } : { url, data: null })
     }
     return { responses: [{ type: 'URLFETCH', results }, tagged(cmd.tag, 'OK', 'Urlfetch completed')] }
   }
 
-  /** The URL owner's store, by login: the directory maps it; without one the login is the account (tests, dev). */
   /**
    * The URL owner's account (RFC 4467 §7: the URL's token carries its owner's authority), opened through sharing as
    * that owner; owners are logins of the actor's tenant.
@@ -3093,6 +3131,9 @@ function notifyMatches(a: NotifyAccount, own: boolean, g: NotifyGroup, mailbox: 
 /** RFC 7377 §2.4: a bound on one ESEARCH. */
 const MULTISEARCH_MAILBOXES = 1000
 
+/** Each URL opens a blob stream that stays open until the response is written. */
+const MAX_URLFETCH_URLS = 64
+
 const SORT_KEYS = {
   ARRIVAL: 'arrival',
   CC: 'cc',
@@ -3116,6 +3157,12 @@ function parseSection(spec: string): Section | null {
 }
 
 const INTERNAL_METADATA_ROOT = '/private/vendor/haraka'
+
+/** The largest metadata value, in octets; also the most a client must send to learn it. */
+const METADATA_MAXSIZE = 64 * 1024
+
+/** Metadata entries the actor may see on one mailbox, or on the server. */
+const METADATA_MAX_ENTRIES = 256
 
 /** Server-internal metadata (URLAUTH keys, JMAP identities/vacation, Sieve scripts) is never client-accessible. */
 function isInternalMetadata(name: string): boolean {
@@ -3163,12 +3210,12 @@ function formatList(list: readonly number[]): string {
   return parts.join(',')
 }
 
-/** RFC 9394 PARTIAL on FETCH: a 1-based range of the matched messages, negative from the end. */
-function partialOf(uids: Uid[], [x, y]: readonly [number, number]): Uid[] {
-  const n = uids.length
+/** RFC 9394 PARTIAL (FETCH, SEARCH, SORT): a 1-based range of the matches, negative from the end. */
+function partialOf<T>(list: readonly T[], [x, y]: readonly [number, number]): T[] {
+  const n = list.length
   const lo = x < 0 ? n + x + 1 : x
   const hi = y < 0 ? n + y + 1 : y
-  return uids.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(0, Math.max(lo, hi)))
+  return list.slice(Math.max(0, Math.min(lo, hi) - 1), Math.max(0, Math.max(lo, hi)))
 }
 
 function unionRanges(ranges: [number, number][]): { ranges: [number, number][] } {

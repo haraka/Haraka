@@ -99,6 +99,26 @@ describe('rspamd check (/checkv2)', () => {
     assert.deepEqual(out.body.headers.get('X-Rspamd-Score'), ['20'])
   })
 
+  it('sends a UTF-8 envelope (SMTPUTF8) as UTF-8 header bytes and still scans', async () => {
+    const r = await fakeRspamd(() => ({ json: { action: 'reject', score: 20, required_score: 15 } }))
+    const k = kit({}, [{ definition: rspamdCheck, config: cfg(r.url) }])
+    const out = await deliver(k, {
+      ip: '198.51.100.7',
+      from: 'jörg@x.test',
+      raw: MSG,
+      rcpts: ['ж@y.test'],
+      user: 'сергей',
+    })
+    assert.equal(out.dataPost.decision?.action, 'reject')
+    const req = r.seen[0] as Seen
+    const utf8 = (v: unknown) => Buffer.from(String(v), 'latin1').toString('utf8')
+    assert.deepEqual([req.headers.from, req.headers.rcpt, req.headers.user].map(utf8), [
+      'jörg@x.test',
+      'ж@y.test',
+      'сергей',
+    ])
+  })
+
   it('add header files the message in Junk through the junk policy', async () => {
     const r = await fakeRspamd(() => ({ json: { action: 'add header', score: 7, required_score: 15 } }))
     const k = kit({}, [
@@ -234,7 +254,8 @@ describe('rspamd learning from Junk moves (message_moved)', () => {
         junk,
         res.mapping,
       )
-      if (learnOn) await waitFor(() => k.lines.some((l) => l.includes('learnspam failed')), 'the learnspam failure')
+      if (learnOn)
+        await waitFor(() => k.lines.some((l) => l.includes('rspamd learn spam failed')), 'the learn spam failure')
       else {
         await new Promise((r) => setTimeout(r, 30))
         assert.equal(k.lines.filter((l) => l.includes('rspamd')).length, 0)

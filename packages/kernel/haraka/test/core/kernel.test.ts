@@ -21,6 +21,7 @@ import {
   type MaybePromise,
   metricsServiceRef,
   type PluginBinding,
+  PluginError,
   type PluginName,
   reject,
   resolveScope,
@@ -271,6 +272,32 @@ describe('decide', () => {
     assert.match(records.find((r) => r.level === 'crit')?.msg ?? '', /bad invalid-return in hook helo/)
   })
 
+  it('treats an invalid return that JSON cannot hold as a crash, sync or async', async () => {
+    const circular: Record<string, unknown> = { big: 1n }
+    circular.self = circular
+    for (const helo of [() => circular as never, async () => circular as never]) {
+      const { kernel, session, records } = setup([definePlugin({ name: 'bad', hooks: { helo } })])
+      const out = await kernel.decide('helo', session, 'h')
+      assert.equal(out.decision?.action, 'tempfail')
+      assert.equal(out.decidedBy?.reason, 'error')
+      assert.match(records.find((r) => r.level === 'crit')?.err?.message ?? '', /returned .*big: 1n/)
+    }
+  })
+
+  it("a thrown PluginError keeps its failure kind, as a wrapped v3 plugin's timeout", async () => {
+    for (const helo of [
+      () => {
+        throw new PluginError('v3', 'helo', 'timeout')
+      },
+      async () => Promise.reject(new PluginError('v3', 'helo', 'timeout')),
+    ]) {
+      const { kernel, session, records } = setup([definePlugin({ name: 'v3', hooks: { helo } })])
+      const out = await kernel.decide('helo', session, 'h')
+      assert.equal(out.decidedBy?.reason, 'timeout')
+      assert.match(records.find((r) => r.level === 'crit')?.msg ?? '', /plugin v3 timeout in hook helo/)
+    }
+  })
+
   it('rejects decisions the hook does not allow and codes of the wrong class', () => {
     for (const d of [discard(), reject(450, '4.7.1', 'x'), tempfail(550, '5.7.1', 'x')]) {
       const { kernel, session } = setup([definePlugin({ name: 'bad', hooks: { helo: () => d as never } })])
@@ -437,6 +464,19 @@ describe('on_error', () => {
       { deadlineMs: 5 },
     )
     assert.equal((await kernel.decide('mail', txn, 'f')).decidedBy?.plugin, 'next')
+  })
+
+  it('a timeout_ms past the longest timer Node can arm waits, not 1 ms', async () => {
+    const { kernel, txn } = setup([
+      definePlugin({
+        name: 'patient',
+        timeout_ms: 3_000_000_000,
+        hooks: { mail: () => new Promise<undefined>((r) => setTimeout(() => r(undefined), 20)) },
+      }),
+      definePlugin({ name: 'next', hooks: { mail: async () => accept() } }),
+    ])
+    const out = await kernel.decide('mail', txn, 'f')
+    assert.equal(out.decidedBy?.plugin, 'next')
   })
 
   it('a per-plugin timeout under tempfail ends the phase', async () => {
@@ -1098,6 +1138,25 @@ describe('scopes and plans', () => {
     const plans = kernel.plans()
     assert.ok(plans.some((pl) => pl.hook === 'helo' && pl.entries.length === 4))
     assert.ok(plans.every((pl) => pl.entries.length > 0))
+  })
+
+  it('scopes the same bindings apply to share one plan, however many accounts run', () => {
+    const ran: string[] = []
+    const { kernel, log } = setup([
+      definePlugin({ name: 'all', hooks: { helo: () => undefined } }),
+      {
+        def: definePlugin({ name: 'one', hooks: { helo: (_ctx, host) => void ran.push(host) } }),
+        binding: { scope: { kind: 'account', name: 'acc1' } },
+      },
+    ])
+    const helo = () => kernel.plans().filter((pl) => pl.hook === 'helo').length
+    const booted = helo()
+    for (let i = 0; i < 50; i++) {
+      const session = makeSession(log, { scope: resolveScope({ listener: 'smtp', account: `acc${i}` }) })
+      kernel.decide('helo', session, `h${i}`)
+    }
+    assert.deepEqual(ran, ['h1'])
+    assert.equal(helo(), booted)
   })
 
   it('sameChains tells recipient groups apart (6C)', () => {

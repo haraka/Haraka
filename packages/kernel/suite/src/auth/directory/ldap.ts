@@ -91,6 +91,7 @@ const NO_SUCH_OBJECT = 32
 const INVALID_DN_SYNTAX = 34
 const INVALID_CREDENTIALS = 49
 const PREFIX = 'ldap:'
+const MAX_SEARCH_PAGE = 500
 
 /** RFC 4515 §3: a filter assertion value escapes `*`, `(`, `)`, `\` and NUL as `\XX`. */
 export const escapeFilterValue = (value: string) =>
@@ -390,7 +391,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
 
   /**
    * Share dialogs (`directoryPrincipals`): principals whose login, address or display name contain `search`, in id
-   * order, `limit` at a time after `after`. LDAP principals have no tenant.
+   * order, `limit` (at most 500) at a time after `after`. LDAP principals have no tenant.
    */
   async search(query: PrincipalQuery, signal?: Cancellable): Promise<{ items: Principal[]; next: string | null }> {
     if (query.tenant) return { items: [], next: null }
@@ -399,23 +400,27 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     const like = text
       ? `(|${[...a.name, ...a.emails, ...a.displayName].map((attr) => `(${attr}=*${escapeFilterValue(text)}*)`).join('')})`
       : ''
+    // Only ids (and, to tell groups, the member attributes) for the whole directory; the page alone is read in full.
+    const attributes = query.kind
+      ? [...this.#idAttributes, ...a.members].filter((x) => x !== '1.1')
+      : this.#idAttributes
     const entries = await this.#search(
       this.#o.baseDn,
       'sub',
       `(&${this.#filters.principal}${like})`,
-      this.#entryAttributes,
+      attributes,
       signal,
       true,
     )
-    const all: Principal[] = []
-    for (const entry of entries) {
-      const p = await this.#toPrincipal(entry, signal)
-      if (!query.kind || p.kind === query.kind) all.push(p)
-    }
-    const after = all.sort((x, y) => (x.id < y.id ? -1 : 1)).filter((p) => !query.after || p.id > query.after)
-    const limit = query.limit ?? 100
-    const items = after.slice(0, limit)
-    return { items, next: after.length > limit ? (items.at(-1) as Principal).id : null }
+    const ids = entries
+      .filter((e) => !query.kind || (this.#memberDns(e).length > 0 ? 'group' : 'individual') === query.kind)
+      .map((e) => this.#idOf(e))
+      .filter((id) => !query.after || id > query.after)
+      .sort()
+    const limit = Math.min(Math.max(query.limit ?? 100, 1), MAX_SEARCH_PAGE)
+    const page = ids.slice(0, limit)
+    const items = (await Promise.all(page.map((id) => this.principal(id, signal)))).filter((p) => p !== null)
+    return { items, next: ids.length > limit ? (page.at(-1) as string) : null }
   }
 
   async alias(): Promise<readonly string[] | null> {

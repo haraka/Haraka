@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import readline from 'node:readline'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import {
   admin,
@@ -174,9 +175,18 @@ export async function storeOrphans(dir: string, del: boolean, yes: boolean, io: 
   return failed ? 1 : 0
 }
 
-/** `haraka store retention [--dry-run]`: one run now, reported per account and mailbox. Exit 1 on errors. */
+/** How often `haraka store retention` asks whether its run has ended. */
+const RUN_POLL_MS = 250
+
+/**
+ * `haraka store retention [--dry-run]`: starts one run now, follows it to its end, and reports it per account and
+ * mailbox. Exit 1 on errors.
+ */
 export async function storeRetention(dir: string, dryRun: boolean, io: CliIo): Promise<number> {
-  const r = (await admin(dir, io, '/retention/runs', 'POST', { dryRun })) as {
+  const { id } = (await admin(dir, io, '/retention/runs', 'POST', { dryRun })) as { id: string }
+  let r: {
+    status: 'running' | 'done' | 'failed'
+    error?: string
     accounts: number
     messages: number
     bytes: number
@@ -185,6 +195,15 @@ export async function storeRetention(dir: string, dryRun: boolean, io: CliIo): P
     tombstones: number
     items: { account: string; mailbox: string; messages: number }[]
     errors: string[]
+  }
+  for (;;) {
+    r = (await admin(dir, io, `/retention/runs/${encodeURIComponent(id)}`)) as typeof r
+    if (r.status !== 'running') break
+    await sleep(RUN_POLL_MS)
+  }
+  if (r.status === 'failed') {
+    io.err(`retention run ${id} failed: ${r.error}\n`)
+    return 1
   }
   for (const i of r.items) io.out(`${i.account} ${i.mailbox}: ${i.messages}\n`)
   for (const e of r.errors) io.out(`error ${e}\n`)

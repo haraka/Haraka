@@ -129,6 +129,26 @@ describe('MailModel', () => {
     assert.equal(m.state.open, null)
   })
 
+  test('bodies stay cached only for the open thread', async () => {
+    const withBodies = () => [...m.emails.values()].filter((e) => e.bodyValues !== undefined).map((e) => e.threadId)
+    const [a, b] = m.state.list.ids as string[]
+    await m.openThread(a as string)
+    const threadA = m.state.open?.threadId
+    assert.ok(withBodies().length > 0 && withBodies().every((t) => t === threadA))
+    await m.latestMessage(b as string)
+    await m.openThread(b as string)
+    const threadB = m.state.open?.threadId
+    assert.notEqual(threadB, threadA)
+    assert.ok(withBodies().length > 0 && withBodies().every((t) => t === threadB))
+    assert.equal(m.emails.get(a as string)?.subject !== undefined, true, 'the list properties stay')
+    m.closeThread()
+    assert.deepEqual(withBodies(), [])
+    await m.openThread(a as string)
+    await m.destroy([a as string])
+    await m.setView({ mailboxId: box('trash'), search: '' })
+    assert.deepEqual(withBodies(), [])
+  })
+
   test('list options: tabs, sort and grouping reload the list; actions follow the grouping', async () => {
     await m.setOptions({ tab: 'unread' })
     await m.ensureRange(0, m.state.list.total)
@@ -327,6 +347,37 @@ describe('MailModel', () => {
     await m.setKeyword([rep], '$seen', !m.emails.get(rep)?.keywords.$seen, { thread: false })
     assert.equal(m.state.toast?.error, true)
     assert.match(m.state.toast?.message ?? '', /not updated/)
+  })
+
+  test('a partly refused update keeps what the server applied and can undo it', async () => {
+    const [gone, kept] = m.state.list.ids as string[]
+    const flagged = (id: string) => m.emails.get(id)?.keywords.$flagged === true
+    const [goneBefore, keptBefore] = [flagged(gone as string), flagged(kept as string)]
+    f.fake.account().emails.delete(gone as string)
+    await m.setKeyword([gone as string, kept as string], '$flagged', true, { thread: false })
+    assert.deepEqual([flagged(gone as string), flagged(kept as string)], [goneBefore, true])
+    assert.equal(f.fake.account().emails.get(kept as string)?.keywords.$flagged, true)
+    assert.equal(m.state.toast?.error, true)
+    assert.match(m.state.toast?.message ?? '', /1 not updated/)
+    assert.equal(m.state.canUndo, true)
+    await m.undo()
+    assert.equal(flagged(kept as string), keptBefore)
+    assert.equal(f.fake.account().emails.get(kept as string)?.keywords.$flagged === true, keptBefore)
+    // an undo the server refuses says so
+    await m.setKeyword([kept as string], '$flagged', !keptBefore, { thread: false })
+    f.fake.account().emails.delete(kept as string)
+    await m.undo()
+    assert.deepEqual([m.state.toast?.message, m.state.toast?.error], ['1 not updated', true])
+  })
+
+  test('a partly refused move reloads the list from the server', async () => {
+    const [gone, kept] = m.state.list.ids as string[]
+    const total = m.state.list.total
+    f.fake.account().emails.delete(gone as string)
+    await m.move([gone as string, kept as string], box('trash'))
+    assert.match(m.state.toast?.message ?? '', /1 not updated/)
+    assert.equal(m.state.list.ids.includes(kept), false)
+    assert.equal(m.state.list.total, total - 2)
   })
 
   test('undo that fails is reported', async () => {
@@ -584,6 +635,34 @@ test('a server without folders or identities', async () => {
   } finally {
     await f.close()
   }
+})
+
+test('bulk actions on a selection too large for an argument list: archive, flag and read in linear time', async () => {
+  const n = 150_000
+  const client = { accountId: 'a', ownAccountId: 'a', call: async () => ({}), hasCapability: () => false }
+  const m = new MailModel(client as unknown as ConstructorParameters<typeof MailModel>[0])
+  const ids = Array.from({ length: n }, (_, i) => `e${i}`)
+  for (const id of ids) {
+    m.emails.set(id, { id, threadId: `t${id}`, mailboxIds: { inbox: true }, keywords: {}, receivedAt: '' } as never)
+    m.threads.set(`t${id}`, [id])
+  }
+  m.store.set({
+    mailboxes: [
+      { id: 'inbox', role: 'inbox', name: 'Inbox' },
+      { id: 'archive', role: 'archive', name: 'Archive' },
+    ] as never,
+    view: { mailboxId: 'inbox', search: '' },
+    list: { key: 1, filter: null, total: n + 1, ids: [...ids, undefined], queryState: 'q', loaded: true, errors: [] },
+    cursor: 'e0',
+  })
+  m.selectAll()
+  await m.toggleFlag()
+  assert.equal(m.emails.get(`e${n - 1}`)?.keywords.$flagged, true)
+  await m.toggleRead()
+  assert.equal(m.emails.get('e0')?.keywords.$seen, true)
+  await m.archive()
+  assert.deepEqual([m.state.list.total, m.state.list.ids, m.state.cursor], [1, [undefined], null])
+  assert.equal(m.emails.get('e0')?.mailboxIds.archive, true)
 })
 
 test('applyQueryChanges', () => {

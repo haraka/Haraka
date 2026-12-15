@@ -297,22 +297,15 @@ export function mailTools(
       }
       if (!threadId) throw new ToolError('give threadId or an existing emailId')
       const perEmail = Math.max(500, Math.floor(ctx.limits.maxBodyChars / 4))
-      const r = await jmap.run(USING.mail, [
-        ['Thread/get', { ids: [threadId] }, 't'],
-        [
-          'Email/get',
-          {
-            '#ids': { resultOf: 't', name: 'Thread/get', path: '/list/*/emailIds' },
-            properties: [...SUMMARY, ...BODY],
-            fetchTextBodyValues: true,
-            fetchHTMLBodyValues: true,
-            maxBodyValueBytes: perEmail * 4,
-          },
-          'g',
-        ],
-      ])
-      if (!(get(r, 't').list as unknown[]).length) throw new ToolError(`no thread ${threadId}`)
-      const emails = (get(r, 'g').list as Record<string, unknown>[]).slice(-ctx.limits.maxResults)
+      const t = await jmap.run(USING.mail, [['Thread/get', { ids: [threadId] }, 't']])
+      const thread = (get(t, 't').list as { emailIds: string[] }[])[0]
+      if (!thread) throw new ToolError(`no thread ${threadId}`)
+      const emails = await jmap.get(USING.mail, 'Email/get', thread.emailIds.slice(-ctx.limits.maxResults), {
+        properties: [...SUMMARY, ...BODY],
+        fetchTextBodyValues: true,
+        fetchHTMLBodyValues: true,
+        maxBodyValueBytes: perEmail * 4,
+      })
       return untrusted({ threadId, emails: emails.map((e) => full(e, perEmail, false)) })
     },
   }

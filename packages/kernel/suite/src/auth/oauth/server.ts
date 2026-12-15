@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   type Cancellable,
   hostTitle,
@@ -10,7 +11,7 @@ import {
 import { publicFetch } from 'haraka/core/public-net'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
-import { type ClientInfo, HttpError, json, noContent, readBody, stringField } from '../web/http.ts'
+import { type ClientInfo, HttpError, json, noContent, readBody, stringField, withinBudget } from '../web/http.ts'
 import type { WebAuth } from '../web/web-auth.ts'
 import { consentPage, errorPage, loginPage, pageHeaders } from './page.ts'
 
@@ -123,9 +124,12 @@ const CODE_TTL = 60
 const CIMD_MISS_TTL = 300
 const PENDING_TTL = 600
 const CIMD_TTL = 3600
+const CIMD_FETCHES_PER_MINUTE = 10
 const DCR_TTL = 90 * 86_400
 const MAX_GRANTS = 100
 const REGISTRATIONS_PER_HOUR = 20
+/** A worker that died holding a principal's grant-index lock frees it after this long. */
+const INDEX_LOCK_SECONDS = 5
 
 const sha = (s: string) => createHash('sha256').update(s).digest('base64url')
 const token = (prefix: string) => `${prefix}_${randomBytes(32).toString('base64url')}`
@@ -271,7 +275,7 @@ export class OAuthServer {
         case 'POST /oauth/authorize':
           return await this.#authorizePost(request, signal, info)
         case 'POST /oauth/token':
-          return await this.#token(request, signal)
+          return await this.#token(request, signal, info)
         case 'POST /oauth/register':
           return await this.#register(request, signal, info)
         case 'POST /oauth/revoke':
@@ -282,22 +286,25 @@ export class OAuthServer {
     } catch (err) {
       if (err instanceof HttpError) return oauthError('invalid_request', err.message)
       if (signal?.aborted) throw err
-      this.#o.log.error(`oauth ${route(request)} failed`, err as Error)
+      this.#o.log.error(`oauth ${requestLine(request)} failed`, err as Error)
       return oauthError('server_error', 'temporarily unavailable', 503)
     }
   }
 
-  async #client(clientId: string, signal?: Cancellable): Promise<OAuthClient | null> {
-    if (clientId.startsWith('https://')) return this.#o.clientMetadataDocuments ? this.#cimd(clientId, signal) : null
+  async #client(clientId: string, info: ClientInfo | undefined, signal?: Cancellable): Promise<OAuthClient | null> {
+    if (clientId.startsWith('https://'))
+      return this.#o.clientMetadataDocuments ? this.#cimd(clientId, info, signal) : null
     const raw = await this.#o.kv.get(`oauth:client:${clientId}`, signal)
     return raw ? (JSON.parse(raw) as OAuthClient) : null
   }
 
   /** draft-ietf-oauth-client-id-metadata-document: fetch, check `client_id` equals the URL, cache an hour. */
-  async #cimd(url: string, signal?: Cancellable): Promise<OAuthClient | null> {
+  async #cimd(url: string, info: ClientInfo | undefined, signal?: Cancellable): Promise<OAuthClient | null> {
     const key = `oauth:cimd:${sha(url)}`
     const cached = await this.#o.kv.get(key, signal)
     if (cached) return JSON.parse(cached) as OAuthClient | null
+    // each URL is a new fetch and a new key: the miss cache alone does not bound them
+    if (!(await withinBudget(this.#o.kv, 'oauth:cimd-budget', info, CIMD_FETCHES_PER_MINUTE, 60, signal))) return null
     const client = await this.#fetchClient(url)
     // a miss is remembered too: an unauthenticated authorize request must not make this server fetch on every hit
     await this.#o.kv.set(key, JSON.stringify(client), client ? CIMD_TTL : CIMD_MISS_TTL, signal)
@@ -415,7 +422,7 @@ export class OAuthServer {
     const q = new URL(request.url).searchParams
     const clientId = q.get('client_id') ?? ''
     const redirectUri = q.get('redirect_uri') ?? ''
-    const client = clientId ? await this.#client(clientId, signal) : null
+    const client = clientId ? await this.#client(clientId, info, signal) : null
     // OAuth 2.1 §4.1.2.1: without a known client and an exact redirect URI, never redirect
     if (!client) return this.#page((n) => errorPage(n, 'Unknown client.'), 400)
     if (!redirectMatches(client.redirect_uris, redirectUri))
@@ -517,7 +524,7 @@ export class OAuthServer {
     return this.#redirect(request, pending.redirectUri, { code, state: pending.state })
   }
 
-  async #token(request: Request, signal?: Cancellable): Promise<Response> {
+  async #token(request: Request, signal?: Cancellable, info?: ClientInfo): Promise<Response> {
     const body = await readBody(request)
     const grantType = stringField(body, 'grant_type', true)
     const clientId = stringField(body, 'client_id', true)
@@ -540,7 +547,7 @@ export class OAuthServer {
       const resource = stringField(body, 'resource')
       if (resource !== undefined && canonicalResource(resource) !== c.resource)
         return oauthError('invalid_target', 'resource does not match the authorization')
-      const client = await this.#client(clientId, signal)
+      const client = await this.#client(clientId, info, signal)
       if (!client) return oauthError('invalid_client', 'unknown client', 401)
       const grant = await this.#saveGrant(c.principal, client, c.resource, c.scopes, signal)
       await this.#used(code, grant.id, CODE_TTL * 10, signal)
@@ -621,6 +628,16 @@ export class OAuthServer {
     scopes: readonly string[],
     signal?: Cancellable,
   ): Promise<OAuthGrant> {
+    return this.#locked(principal, () => this.#upsertGrant(principal, client, resource, scopes, signal), signal)
+  }
+
+  async #upsertGrant(
+    principal: PrincipalId,
+    client: OAuthClient,
+    resource: string,
+    scopes: readonly string[],
+    signal?: Cancellable,
+  ): Promise<OAuthGrant> {
     const index = await this.#index(principal, signal)
     let existing: OAuthGrant | null = null
     const live: string[] = []
@@ -651,6 +668,20 @@ export class OAuthServer {
     if (!existing) live.push(grant.id)
     await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(live), undefined, signal)
     return grant
+  }
+
+  /**
+   * Runs `fn` holding the principal's grant-index lock: the index is read, changed and written back, and two workers
+   * doing that at once would drop one's grant from it (a live grant missing from connected applications).
+   */
+  async #locked<T>(principal: PrincipalId, fn: () => Promise<T>, signal?: Cancellable): Promise<T> {
+    const key = `oauth:grants-lock:${principal}`
+    while ((await this.#o.kv.incr(key, 1, INDEX_LOCK_SECONDS, signal)) !== 1) await sleep(10)
+    try {
+      return await fn()
+    } finally {
+      await this.#o.kv.delete(key, signal)
+    }
   }
 
   /** RFC 7009: a refresh token ends its grant; an access token ends itself. Always 200. */
@@ -703,8 +734,14 @@ export class OAuthServer {
     const grant = await this.#grant(grantId, signal)
     if (!grant || grant.principal !== principal) return false
     await this.#o.kv.delete(`oauth:grant:${grantId}`, signal)
-    const index = (await this.#index(principal, signal)).filter((id) => id !== grantId)
-    await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(index), undefined, signal)
+    await this.#locked(
+      principal,
+      async () => {
+        const index = (await this.#index(principal, signal)).filter((id) => id !== grantId)
+        await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(index), undefined, signal)
+      },
+      signal,
+    )
     this.#o.log.info(`oauth grant revoked principal=${principal} client=${grant.clientId}`)
     return true
   }
@@ -750,4 +787,4 @@ export class OAuthServer {
   }
 }
 
-const route = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
+const requestLine = (request: Request) => `${request.method} ${new URL(request.url).pathname}`

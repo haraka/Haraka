@@ -135,6 +135,8 @@ test('usage errors exit 2', async () => {
     'user role carol --remove superuser',
     'alias del',
     'app-password',
+    'user list --frobnicate',
+    'user add carol --email',
   ]) {
     const r = await cli(bad)
     assert.equal(r.code, 2, bad)

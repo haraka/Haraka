@@ -69,7 +69,11 @@ export class AccountView {
   readonly byCopy = new Map<string, MessageId>()
   /** Emails having at least one copy in each mailbox, kept in sync by `#add` and `#remove`. */
   readonly byMailbox = new Map<MailboxId, Set<MessageId>>()
+  /** Emails per message blob: blob ids are content hashes, so imports and appends of the same bytes share one. */
+  readonly byBlob = new Map<BlobId, Set<MessageId>>()
   mailboxes = new Map<MailboxId, MailboxInfo>()
+  /** The last change to account-level metadata (the JMAP-only objects) the view has seen. */
+  metadataAt: Modseq = 0n
   readonly states: Record<ViewType, Modseq> = { Mailbox: 0n, Email: 0n, Thread: 0n, EmailDelivery: 0n }
   readonly #graveyard = new Map<string, Tomb>()
   readonly #countsCache = new Map<
@@ -120,6 +124,9 @@ export class AccountView {
     const members = this.threads.get(thread) ?? new Set()
     members.add(id)
     this.threads.set(thread, members)
+    const sharing = this.byBlob.get(meta.blob as BlobId) ?? new Set()
+    sharing.add(id)
+    this.byBlob.set(meta.blob as BlobId, sharing)
   }
 
   #remove(mailbox: MailboxId, uid: Uid, modseq: Modseq): void {
@@ -146,6 +153,9 @@ export class AccountView {
     const members = this.threads.get(rec.threadId) as Set<MessageId>
     members.delete(id)
     if (!members.size) this.threads.delete(rec.threadId)
+    const sharing = this.byBlob.get(rec.blobId) as Set<MessageId>
+    sharing.delete(id)
+    if (!sharing.size) this.byBlob.delete(rec.blobId)
   }
 
   /** Junk and Trash: a delivery there is mail the user does not want to be woken for. */
@@ -182,6 +192,8 @@ export class AccountView {
       if (readable(mb)) await this.#load(mb.id, null, signal)
     }
     for (const t of Object.keys(this.states) as ViewType[]) this.states[t] = this.modseq
+    // metadata may have changed before the log position the view starts at
+    this.metadataAt = this.modseq
     this.#builtAt = this.modseq
     this.#built = true
   }
@@ -214,6 +226,7 @@ export class AccountView {
     this.threads.clear()
     this.byCopy.clear()
     this.byMailbox.clear()
+    this.byBlob.clear()
     this.#countsCache.clear()
     this.mailboxes.clear()
     this.#built = false
@@ -282,6 +295,7 @@ export class AccountView {
           break
         case 'metadata':
           if (c.mailbox !== null) mark(['Mailbox'], c.modseq)
+          else this.metadataAt = c.modseq
           break
         default:
           mailboxesChanged = true

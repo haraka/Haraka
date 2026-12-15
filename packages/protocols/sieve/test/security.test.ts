@@ -42,6 +42,19 @@ describe('Sieve security hardening', () => {
     assert.match(res.error.message, /string|limit|large|length/i)
   })
 
+  it('a windowed body :contains test takes more keys than fit on the call stack', async () => {
+    const keys = Array.from({ length: 150_000 }, () => '"a"').join(',')
+    const c = compile(`require "body";\nif body :raw :contains [${keys}] { discard; }`)
+    assert.equal(c.ok, true)
+    if (!c.ok) return
+    const res = await run(c.script, {
+      message: raw(`From: a@example.com\r\n\r\n${'x'.repeat(64)}`),
+      envelope: env,
+      limits: { maxSteps: Number.MAX_SAFE_INTEGER, maxBodyValue: 16 },
+    })
+    assert.equal(res.error, null)
+  })
+
   it('counts every foreverypart iteration against maxSteps (stops empty loops)', async () => {
     const c = compile(['require ["foreverypart"];', 'foreverypart { }'].join('\n'))
     assert.equal(c.ok, true)

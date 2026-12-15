@@ -4,7 +4,7 @@ import type { Change } from './changes.ts'
 import type { AccountDriver, MailStoreDriver } from './driver.ts'
 import { StoreError } from './errors.ts'
 import type { IndexBatch, Placement, SearchIndex } from './search.ts'
-import { uidSet } from './uidset.ts'
+import { pages, uidSet } from './uidset.ts'
 
 export interface SearchIndexerOptions {
   readonly driver: MailStoreDriver
@@ -33,7 +33,11 @@ async function read(
   signal?: Cancellable,
 ): Promise<{ docs: IndexBatch['docs']; adds: Placement[] }> {
   const byBox = new Map<MailboxId, Uid[]>()
-  for (const p of places) byBox.set(p.mailbox, [...(byBox.get(p.mailbox) ?? []), p.uid])
+  for (const p of places) {
+    const uids = byBox.get(p.mailbox)
+    if (uids) uids.push(p.uid)
+    else byBox.set(p.mailbox, [p.uid])
+  }
   const docs: { id: MessageId; text: IndexedText }[] = []
   const adds: Placement[] = []
   for (const [mailbox, uids] of byBox) {
@@ -103,12 +107,32 @@ export function createSearchIndexer(opts: SearchIndexerOptions): SearchIndexer {
     const r = await d.changesSince(since, batchSize, signal)
     if (r.status === 'expired') return { at: await rebuild(index, d, signal), done: true }
     if (!r.changes.length) return { at: since, done: true }
-    const placements = placementsOf(r.changes)
-    const added = placements.filter((p) => p.op === 'add')
-    const { docs } = await read(d, added, signal)
+    // a commit larger than `batchSize` comes whole: its leading batches keep the watermark, so one re-applied after a
+    // failure is harmless (adds and removes are idempotent), and only the last moves it
+    const batches = pages(placementsOf(r.changes), batchSize)
+    const last = batches.pop() ?? []
+    for (const placements of batches) {
+      const at = await apply(d, since, since, placements, signal)
+      // another indexer moved the watermark: continue from where it got to
+      if (at !== since) return { at, done: false }
+    }
     // a page ends on a whole MODSEQ and `highest` is its last one (ChangesResult), so `through` splits no commit
-    const at = await index.apply(d.account, { since, through: r.highest, docs, placements }, signal)
-    return { at, done: !r.more }
+    return { at: await apply(d, since, r.highest, last, signal), done: !r.more }
+  }
+
+  async function apply(
+    d: AccountDriver,
+    since: Modseq,
+    through: Modseq,
+    placements: Placement[],
+    signal?: Cancellable,
+  ): Promise<Modseq> {
+    const { docs } = await read(
+      d,
+      placements.filter((p) => p.op === 'add'),
+      signal,
+    )
+    return index.apply(d.account, { since, through, docs, placements }, signal)
   }
 
   async function catchUp(account: AccountId, signal?: Cancellable): Promise<Modseq> {

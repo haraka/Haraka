@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import http from 'node:http'
 import https from 'node:https'
-import tls from 'node:tls'
+import type tls from 'node:tls'
 import { type Duplex, Readable } from 'node:stream'
 import { type CertStore, type Logger, publishDiagnostic, type SessionId } from '#core'
-import { addressKey, listenTcp, normaliseIp, ocspListener } from '#wire'
+import { addressKey, ContextCache, listenTcp, normaliseIp, ocspListener } from '#wire'
 import { clientAddress, isTrustedProxy, type ProxyTrust } from './client-address.ts'
 import type { OcspStapler } from './ocsp.ts'
 import type { HttpClient, HttpMount } from './service.ts'
@@ -179,6 +179,9 @@ export async function sendResponse(res: http.ServerResponse, response: Response)
   res.end()
 }
 
+/** A request target without its query, which may carry a token or an address (log lines only). */
+const pathOf = (req: http.IncomingMessage) => (req.url ?? '').split('?')[0]
+
 const text = (status: number, body: string) =>
   new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
 
@@ -186,30 +189,18 @@ const text = (status: number, body: string) =>
 function sniCallback(
   store: CertStore,
   log: Logger,
-  minVersion: tls.SecureVersion | undefined,
+  minVersion: 'TLSv1.2' | 'TLSv1.3' | undefined,
 ): tls.TlsOptions['SNICallback'] {
-  const cache = new Map<string, Promise<tls.SecureContext | undefined>>()
-  store.watch?.(() => cache.clear())
-  const pem = (v: string | Uint8Array) => (typeof v === 'string' ? v : Buffer.from(v))
+  const contexts = new ContextCache({ mode: 'implicit', certStore: store, ...(minVersion && { minVersion }) })
   return (servername, cb) => {
     const name = servername.toLowerCase()
-    let ctx = cache.get(name)
-    if (ctx === undefined) {
-      ctx = store
-        .lookup(name)
-        .then((c) =>
-          c
-            ? tls.createSecureContext({ key: pem(c.key), cert: pem(c.cert), ...(minVersion && { minVersion }) })
-            : undefined,
-        )
-        .catch((err: unknown) => {
-          cache.delete(name)
-          log.warn(`certificate for ${name}: ${(err as Error).message}`)
-          return undefined
-        })
-      cache.set(name, ctx)
-    }
-    void ctx.then((c) => cb(null, c))
+    contexts.get(name).then(
+      (c) => cb(null, c ?? undefined),
+      (err: unknown) => {
+        log.warn(`certificate for ${name}: ${(err as Error).message}`)
+        cb(null, undefined)
+      },
+    )
   }
 }
 
@@ -260,7 +251,7 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
       if (!opts.accessLog) return
       const user = basicUser(req.headers.authorization)
       connLog(req.socket).info(
-        `${req.method} ${(req.url ?? '').split('?')[0]} ${res.writableFinished ? res.statusCode : 'aborted'} ms=${(performance.now() - started).toFixed(1)}${user === null ? '' : ` user=${JSON.stringify(user)}`} ip=${client.ip}`,
+        `${req.method} ${pathOf(req)} ${res.writableFinished ? res.statusCode : 'aborted'} ms=${(performance.now() - started).toFixed(1)}${user === null ? '' : ` user=${JSON.stringify(user)}`} ip=${client.ip}`,
       )
     })
     let mount: HttpMount | undefined
@@ -288,12 +279,12 @@ export async function startHttp(opts: HttpListenerOptions): Promise<RunningHttp>
     }
     run().catch((err: unknown) => {
       if (err instanceof BodyTooLarge || (err as Error).cause instanceof BodyTooLarge) {
-        connLog(socket).info(`${req.method} ${(req.url ?? '').split('?')[0]}: ${(err as Error).message}`)
+        connLog(socket).info(`${req.method} ${pathOf(req)}: ${(err as Error).message}`)
         res.shouldKeepAlive = false
         if (!res.headersSent) sendResponse(res, text(413, 'request body too large\n')).catch(() => res.destroy())
         return
       }
-      log.error(`${req.method} ${req.url} failed: ${(err as Error).message}`, err as Error)
+      log.error(`${req.method} ${pathOf(req)} failed: ${(err as Error).message}`, err as Error)
       if (!res.headersSent) {
         res.writeHead(500, { ...BASELINE, 'content-type': 'text/plain' })
         res.end('internal error\n')

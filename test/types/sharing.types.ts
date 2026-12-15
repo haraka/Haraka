@@ -8,10 +8,10 @@ import type {
   AccountStore,
   GroupwareView,
   MailView,
-  MatrixRow,
   PrincipalResolver,
   SharingPrincipal,
 } from 'haraka-suite/store'
+import type { MatrixRow } from '../../conformance/sharing/matrix.ts'
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 const yes = <T extends true>(t: T) => t

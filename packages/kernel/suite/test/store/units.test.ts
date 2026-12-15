@@ -13,6 +13,7 @@ import {
   hasUid,
   intersectSorted,
   isEmptyUidSet,
+  isPrivate,
   type MessageRow,
   matchesQuery,
   needsIndex,
@@ -99,6 +100,17 @@ describe('beacons and the in-process notifier', () => {
     await n.publish(b('m1'))
     await new Promise((r) => setImmediate(r))
     assert.equal(got.length, 3)
+  })
+  it("a second unsubscribe of a gone subscriber leaves the account's later subscribers alone", async () => {
+    const n = createInProcessNotifier()
+    const got: string[] = []
+    const off = n.subscribe('a' as AccountId, { type: 'account' }, () => got.push('first'))
+    off()
+    n.subscribe('a' as AccountId, { type: 'account' }, () => got.push('second'))
+    off()
+    await n.publish(b('m1'))
+    await new Promise((r) => setImmediate(r))
+    assert.deepEqual(got, ['second'])
   })
 })
 
@@ -299,6 +311,35 @@ describe('THREAD', () => {
       [12, [13]],
     ])
   })
+  it('REFERENCES links a parent stored after its reply under the parent it names itself', () => {
+    const tree = references([
+      t(1, { messageId: '<x>', references: ['<a>'], baseSubject: 'x', date: 1 }),
+      t(2, { messageId: '<a>', references: ['<p>'], baseSubject: 'a', date: 2 }),
+    ])
+    assert.deepEqual(shape(tree), [[2, [1]]])
+  })
+  it('REFERENCES threads a reply chain deeper than the call stack', () => {
+    const n = 20_000
+    const chain = Array.from({ length: n }, (_, i) =>
+      t(i + 1, {
+        messageId: `<${i + 1}>`,
+        inReplyTo: i ? `<${i}>` : null,
+        baseSubject: 'long',
+        isReply: i > 0,
+        date: i + 1,
+      }),
+    )
+    const tree = references(chain)
+    const uids: (Uid | null)[] = []
+    for (let level = tree; level.length; level = (level[0] as (typeof tree)[0]).children) {
+      assert.equal(level.length, 1)
+      uids.push((level[0] as (typeof tree)[0]).uid)
+    }
+    assert.deepEqual(
+      uids,
+      chain.map((m) => m.uid),
+    )
+  })
 })
 
 const row = (uid: number, extra: Partial<MessageRow> = {}): MessageRow =>
@@ -313,6 +354,14 @@ const row = (uid: number, extra: Partial<MessageRow> = {}): MessageRow =>
     threadId: 't',
     ...extra,
   }) as MessageRow
+
+describe('METADATA entry names', () => {
+  it('a /private entry is private whatever its case (RFC 5464 names are case-insensitive)', () => {
+    for (const name of ['/private', '/private/comment', '/PRIVATE/Comment', '/Private'])
+      assert.equal(isPrivate(name), true, name)
+    for (const name of ['/shared/comment', '/privately', '/SHARED/private']) assert.equal(isPrivate(name), false, name)
+  })
+})
 
 describe('query helpers', () => {
   it('needs the index only for text, header and sent-date keys', () => {

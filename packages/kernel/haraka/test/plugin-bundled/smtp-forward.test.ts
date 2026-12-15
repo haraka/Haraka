@@ -242,6 +242,25 @@ describe('queue/smtp_forward tls= (v3 #3676)', () => {
     assert.equal(peer.messages.length, 3)
   })
 
+  it('unset tls is opportunistic, and AUTH goes in cleartext only with an explicit tls=none', async () => {
+    const peer = await tlsPeer()
+    const plainAuth = await sink({ auth: { user: 'fwd', pass: 'secret' } })
+    const at = (p: Sink) => `host=127.0.0.1\nport=${p.port}\n`
+    const creds = 'auth_user=fwd\nauth_pass=secret\n'
+    assert.match(await forwardVia(at(peer)), /^250 /)
+    assert.deepEqual(
+      peer.messages.map((m) => m.tls),
+      [true],
+    )
+    assert.equal(await forwardVia(`${at(plainAuth)}${creds}`), '451 4.7.4 AUTH refused: the session is not encrypted')
+    assert.equal(plainAuth.messages.length, 0)
+    assert.match(await forwardVia(`${at(plainAuth)}${creds}tls=none\n`), /^250 /)
+    assert.deepEqual(
+      plainAuth.messages.map((m) => [m.tls, m.authUser]),
+      [[false, 'fwd']],
+    )
+  })
+
   it('a route section takes its own tls or enable_tls, else [main]', async () => {
     const plain = await sink()
     const peer = await tlsPeer()
@@ -431,7 +450,7 @@ describe('smtp_forward.ini', () => {
     assert.equal(c.tls.rejectUnauthorized, false)
     assert.throws(() => parse({ main: { port: '99999' } }), /bad port/)
     assert.throws(() => parse({ main: { port: '0' } }), /bad port/)
-    assert.equal(parse({}).main.tls, 'none')
+    assert.equal(parse({}).main.tls, 'opportunistic')
     const t = parse({ main: { enable_tls: 'false' }, 'a.test': { tls: 'Required', enable_tls: 'true' } })
     assert.deepEqual([t.main.tls, t.routes.get('a.test')?.tls], ['none', 'required'])
     assert.throws(() => parse({ 'a.test': { tls: 'requierd' } }), /bad tls=requierd in \[a.test\]/)

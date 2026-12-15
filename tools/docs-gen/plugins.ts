@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { AnyPluginDefinition } from 'haraka/core'
 import { suite } from 'haraka-suite'
 import { builtinPlugins } from '../../packages/kernel/haraka/src/create-server.ts'
-import { packageOf, sourceFiles } from './config.ts'
+import { packageOf, sourceFiles, sourceText } from './config.ts'
 import { code, GENERATED, slug, table } from './markdown.ts'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
@@ -82,7 +82,7 @@ function definedIn(name: string, files: readonly string[]): { readonly pkg: stri
   const literal = new RegExp(`(?:\\bname: |\\bnotice\\()'${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}'`)
   const defines = /\bdefine(?:Plugin|Check|Policy)(?:For)?\b/
   const sources = files.filter((f) => {
-    const text = fs.readFileSync(f, 'utf8')
+    const text = sourceText(f)
     return defines.test(text) && literal.test(text)
   })
   const pkgs = new Set(sources.map(packageOf))
@@ -108,7 +108,17 @@ export function readmeSection(
   return { text: rest.slice(0, end?.index), anchor: slug(heading[1] as string) }
 }
 
-export async function directory(): Promise<{ plugins: PluginEntry[]; packages: PackageEntry[] }> {
+type Directory = { plugins: PluginEntry[]; packages: PackageEntry[] }
+
+let built: Promise<Directory> | undefined
+
+/** The plugins and packages, built once per run: plugins.json and plugins.md show the same data. */
+export function directory(): Promise<Directory> {
+  built ??= buildDirectory()
+  return built
+}
+
+async function buildDirectory(): Promise<Directory> {
   const pkgs = workspace()
   const mta = closure('haraka', pkgs)
   const suiteDeps = closure('haraka-suite', pkgs)

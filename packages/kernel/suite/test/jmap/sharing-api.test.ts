@@ -557,6 +557,25 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
     assert.equal(r.created.n.shareWith[pid(bob)].mayReadItems, true)
   })
 
+  it('writes nothing of a Mailbox/set update that is refused (RFC 8620 §5.3)', async () => {
+    const { o, account, mailbox } = await owner()
+    const r = one(
+      await w.call(o, [
+        [
+          'Mailbox/set',
+          {
+            accountId: account,
+            update: { [mailbox]: { [`shareWith/${pid(bob)}`]: { mayReadItems: true }, sortOrder: 7, name: '' } },
+          },
+          's',
+        ],
+      ]),
+    )
+    assert.deepEqual(r.notUpdated[mailbox].properties, ['name'])
+    const got = one(await w.call(o, [['Mailbox/get', { accountId: account, ids: [mailbox] }, 'g']])).list[0]
+    assert.deepEqual([got.shareWith, got.sortOrder, got.name], [{}, 0, 'Shared'])
+  })
+
   it('answers the edges of Principal/getAvailability, Principal/query and shareWith', async () => {
     const { o, account, mailbox } = await owner()
     // a tentative and a confirmed event, free/busy for bob

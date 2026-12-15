@@ -28,28 +28,47 @@ export interface StubResolverOptions {
 
 const fail = (code: string, text: string, temporary: boolean) => new HarakaError(code, text, { temporary })
 
-function udp(o: Required<StubResolverOptions>, query: Buffer, id: number, signal?: Cancellable): Promise<Buffer> {
+/** RFC 5452 §9.1: a reply answers the query only with its id and its question. */
+function answer(msg: Buffer, id: number, name: string, type: TypeName): WireMessage | null {
+  let m: WireMessage
+  try {
+    m = decodeMessage(msg)
+  } catch {
+    return null
+  }
+  const q = m.question
+  return m.id === id && q?.type === DNS_TYPES[type] && q.name === name.toLowerCase().replace(/\.$/, '') ? m : null
+}
+
+function udp(
+  o: Required<StubResolverOptions>,
+  query: Buffer,
+  question: { id: number; name: string; type: TypeName },
+  signal?: Cancellable,
+): Promise<WireMessage> {
   return new Promise((resolve, reject) => {
     const sock = dgram.createSocket(net.isIPv6(o.host) ? 'udp6' : 'udp4')
     let settled = false
     const onAbort = () => done(fail('DNS_TIMEOUT', 'aborted', true))
-    const done = (err: Error | null, msg?: Buffer) => {
+    const done = (err: Error | null, msg?: WireMessage) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       ;(signal as AbortSignal | undefined)?.removeEventListener('abort', onAbort)
       sock.close()
       if (err) reject(err)
-      else resolve(msg as Buffer)
+      else resolve(msg as WireMessage)
     }
     const timer = setTimeout(() => done(fail('DNS_TIMEOUT', `no answer from ${o.host}`, true)), o.timeoutMs)
     ;(signal as AbortSignal | undefined)?.addEventListener('abort', onAbort, { once: true })
     sock.on('error', (err) => done(fail('DNS_SERVFAIL', err.message, true)))
     sock.on('message', (msg) => {
-      // a reply to another query (or a spoof attempt) is ignored
-      if (msg.length >= 2 && msg.readUInt16BE(0) === id) done(null, msg)
+      // a reply to another query, or a spoof attempt, is ignored; the connected socket takes datagrams from the
+      // resolver's address and port only
+      const m = answer(msg, question.id, question.name, question.type)
+      if (m) done(null, m)
     })
-    sock.send(query, o.port, o.host)
+    sock.connect(o.port, o.host, () => sock.send(query))
   })
 }
 
@@ -133,8 +152,13 @@ export function stubResolver(opts: StubResolverOptions): DnsResolver {
       if (!(type in DNS_TYPES)) throw fail('DNS_UNSUPPORTED', `type ${type}`, false)
       const id = randomInt(0, 0x10000)
       const query = encodeQuery(id, name, type as TypeName)
-      let m = decodeMessage(await udp(o, query, id, signal))
-      if (m.flags.tc) m = decodeMessage(await tcp(o, query, signal))
+      const question = { id, name, type: type as TypeName }
+      let m = await udp(o, query, question, signal)
+      if (m.flags.tc) {
+        const viaTcp = answer(await tcp(o, query, signal), id, name, question.type)
+        if (viaTcp === null) throw fail('DNS_SERVFAIL', `${type} ${name}: the TCP answer is to another question`, true)
+        m = viaTcp
+      }
       if (m.flags.rcode === DNS_RCODE.NXDOMAIN)
         return { records: [], authenticated: m.flags.ad, ttl: 0, nxdomain: true }
       if (m.flags.rcode !== DNS_RCODE.NOERROR) {

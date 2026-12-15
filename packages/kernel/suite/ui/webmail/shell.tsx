@@ -7,7 +7,7 @@ import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import { calendarQuery } from './calendar.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
-import { contextMenu, copyText, type MenuEntry, openInNewTab, openMenu } from './menu.tsx'
+import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab, openMenu } from './menu.tsx'
 import { ShareNotifications } from './sharing.tsx'
 import { getTheme, setTheme, type Theme } from './theme.ts'
 
@@ -68,7 +68,7 @@ export function Rail({
               { label: 'Open in new tab', run: () => openInNewTab(a.hash) },
               {
                 label: 'Copy link',
-                run: () => copyText(new URL(a.hash, location.href).href, own.notify.bind(own), 'Link'),
+                run: () => copyText(linkTo(a.hash), own.notify.bind(own), 'Link'),
               },
             ])}
           >

@@ -4,21 +4,37 @@ import type { QueueGroup, QueueGroupBy, QueueGroupFilter, QueueState } from './s
 
 export const GROUP_BY: readonly QueueGroupBy[] = ['domain', 'tenant', 'campaign', 'pool']
 
+function decodeCursor(cursor: string): unknown {
+  try {
+    return JSON.parse(Buffer.from(cursor, 'base64url').toString())
+  } catch {
+    return undefined
+  }
+}
+
 /** The `summary` cursor after the group `key`. */
 export const groupCursor = (key: string | null): string => Buffer.from(JSON.stringify([key])).toString('base64url')
 
 /** The key a `summary` cursor points after; a cursor this module did not make is a RangeError. */
 export function afterGroup(cursor: string | undefined): { readonly key: string | null } | null {
   if (cursor === undefined) return null
-  let v: unknown
-  try {
-    v = JSON.parse(Buffer.from(cursor, 'base64url').toString())
-  } catch {
-    v = undefined
-  }
+  const v = decodeCursor(cursor)
   if (!Array.isArray(v) || v.length !== 1 || (v[0] !== null && typeof v[0] !== 'string'))
     throw new RangeError('bad summary cursor')
   return { key: v[0] }
+}
+
+/** The `list` cursor after `item`: the list's order is queue time, then id. */
+export const itemCursor = (item: { readonly queuedAt: number; readonly id: string }): string =>
+  Buffer.from(JSON.stringify([item.queuedAt, item.id])).toString('base64url')
+
+/** The item a `list` cursor points after; a cursor this module did not make is a RangeError. */
+export function afterItem(cursor: string | undefined): { readonly queuedAt: number; readonly id: string } | null {
+  if (cursor === undefined) return null
+  const v = decodeCursor(cursor)
+  if (!Array.isArray(v) || v.length !== 2 || !Number.isFinite(v[0]) || typeof v[1] !== 'string')
+    throw new RangeError('bad list cursor')
+  return { queuedAt: v[0], id: v[1] }
 }
 
 /** Null first, then by code unit; the SQL stores order the same way. */

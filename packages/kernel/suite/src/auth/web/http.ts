@@ -1,4 +1,5 @@
-import { HarakaError } from 'haraka/core'
+import { banKey, parseAddress } from 'haraka/ban'
+import { type Cancellable, HarakaError, type KeyValueStore } from 'haraka/core'
 
 /** Connection facts the HTTP listener knows and a WHATWG Request does not carry. */
 export interface ClientInfo {
@@ -89,3 +90,20 @@ export function cookies(request: Request): Map<string, string> {
 }
 
 export const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/**
+ * Spends one of `max` requests per `windowSeconds` for the client's address, counted as auto-ban counts it (IPv6: its
+ * /64). False once the budget is spent: for unauthenticated requests that store or fetch something.
+ */
+export async function withinBudget(
+  kv: KeyValueStore,
+  name: string,
+  info: ClientInfo | undefined,
+  max: number,
+  windowSeconds: number,
+  signal?: Cancellable,
+): Promise<boolean> {
+  const address = parseAddress(info?.ip ?? '')
+  const who = address ? banKey(address) : 'unknown'
+  return (await kv.incr(`${name}:${who}`, 1, windowSeconds, signal)) <= max
+}

@@ -3,8 +3,8 @@
 # connections never send a ClientHello. macOS lets only root bind ports below 1024 on a specific address, so this
 # redirects the standard ports on the Tailscale addresses to the 58xxx listeners with pf (needs sudo).
 #   examples/clients/standard-ports.sh on|off|status|test
-# `on` also writes .work/clients/standard-ports: `npm run dev:clients` then hands out the standard ports (Apple
-# profile, Thunderbird autoconfig). Restart dev:clients after switching.
+# `on` also writes .work/clients/standard-ports: `npm run dev:clients -- --tailnet` then hands out the standard ports
+# (Apple profile, Thunderbird autoconfig). Restart dev:clients after switching.
 set -eu
 ANCHOR=com.apple/250.HarakaClients
 TAILSCALE=${TAILSCALE:-/Applications/Tailscale.app/Contents/MacOS/Tailscale}
@@ -33,13 +33,13 @@ rdr pass on $ON inet6 proto tcp from any to $V6 port $FROM -> $V6 port $TO"
   mkdir -p .work/clients
   touch "$MARKER"
   sudo pfctl -a "$ANCHOR" -s nat
-  echo "standard ports on ($IF). Restart npm run dev:clients, then reinstall the Apple profile."
+  echo "standard ports on ($IF). Restart npm run dev:clients -- --tailnet, then reinstall the Apple profile."
   echo "This Mac's own clients: use the standard ports too (with pf on, a direct connection to a redirected 58xxx port times out). Check with: $0 test"
   ;;
 off)
   sudo pfctl -a "$ANCHOR" -F all
   rm -f "$MARKER"
-  echo "standard ports off. Restart npm run dev:clients, then reinstall the Apple profile."
+  echo "standard ports off. Restart npm run dev:clients -- --tailnet, then reinstall the Apple profile."
   ;;
 test)
   # every port, as this Mac's own clients reach it (the phone path is not testable from here)

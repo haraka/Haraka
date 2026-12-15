@@ -4,13 +4,13 @@ import { hasAnyRight, KNOWN_RIGHTS } from 'haraka/core'
 import {
   type Actor,
   type MailView,
-  type MatrixCase,
   type SharingService,
   sharingServiceRef,
   type StoreService,
   storeServiceRef,
   uidSet,
 } from '#store'
+import type { MatrixCase } from '../../../../../../conformance/sharing/matrix.ts'
 import { RawImap } from '../../../../../../conformance/clients/imap-raw.ts'
 import { memoryDirectory } from '../../deliver/support/directory.ts'
 import { type Started, start, tlsCert, tlsKey } from '../../../../haraka/test/support.ts'

@@ -4,6 +4,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, it } from 'node:test'
+import { waitFor } from '@haraka/testing'
 import { deliver, kit } from '../mailauth/support/kit.ts'
 import { clamavCheck, instream } from '../../src/clamav/index.ts'
 
@@ -130,6 +131,30 @@ describe('clamav check (clamd INSTREAM)', () => {
       result: 'error',
       error: 'read failed',
     })
+  })
+
+  it('releases the body when a scan ends while clamd is not reading, and honours an aborted signal at once', async () => {
+    const stalled = net.createServer((socket) => {
+      socket.pause()
+      socket.on('error', () => undefined)
+    })
+    servers.push(stalled)
+    await new Promise<void>((resolve) => stalled.listen(0, '127.0.0.1', resolve))
+    const port = (stalled.address() as net.AddressInfo).port
+    let cancelled = false
+    const endless = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(1 << 20))
+      },
+      cancel() {
+        cancelled = true
+      },
+    })
+    assert.equal((await instream({ host: '127.0.0.1', port }, endless, 100)).result, 'error')
+    await waitFor(() => cancelled, 'the body stream to be cancelled')
+    // past the test timeout: an ignored abort fails the test there
+    const r = await instream({ host: '127.0.0.1', port }, new Blob(['x']).stream(), 600_000, AbortSignal.abort())
+    assert.deepEqual(r, { result: 'error', error: 'aborted' })
   })
 
   it('rejects an oversized reply from clamd without buffering unboundedly', async () => {

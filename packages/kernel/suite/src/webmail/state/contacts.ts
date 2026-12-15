@@ -1,6 +1,6 @@
 import { type AddressBook, type Card, type CardForm, cardProps, senderForm, sortKey, VIP } from '../card.ts'
 import { diff } from '../cal/event-form.ts'
-import { type JmapClient, JmapError } from '../jmap/client.ts'
+import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
 import {
   CAPABILITY,
   type GetResponse,
@@ -25,17 +25,6 @@ export interface ContactsState {
 
 /** What the list shows of each card. */
 export const LIST_PROPERTIES = ['addressBookIds', 'name', 'emails', 'organizations', 'media', 'kind', 'keywords']
-
-function setError(res: SetResponse<unknown>): JmapError | null {
-  const err = [
-    ...Object.values(res.notCreated ?? {}),
-    ...Object.values(res.notUpdated ?? {}),
-    ...Object.values(res.notDestroyed ?? {}),
-  ][0]
-  if (err === undefined) return null
-  const props = err.properties?.length ? ` (${err.properties.join(', ')})` : ''
-  return new JmapError(err.type, `${err.description ?? err.type}${props}`)
-}
 
 /**
  * "All contacts": the user's own books. The read-only ones (the company directory) are browsed on their own;
@@ -137,7 +126,7 @@ export class ContactsModel {
   async #set(args: Record<string, unknown>): Promise<SetResponse<{ id: Id }>> {
     try {
       const res = await this.client.call<SetResponse<{ id: Id }>>('ContactCard/set', args)
-      const err = setError(res)
+      const err = setResponseError(res)
       if (err !== null) throw err
       return res
     } finally {
@@ -214,7 +203,7 @@ export class ContactsModel {
   async #setBooks(args: Record<string, unknown>): Promise<SetResponse<{ id: Id }>> {
     try {
       const res = await this.client.call<SetResponse<{ id: Id }>>('AddressBook/set', args)
-      const err = setError(res)
+      const err = setResponseError(res)
       if (err !== null) throw err
       return res
     } finally {

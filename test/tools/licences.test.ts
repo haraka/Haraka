@@ -111,13 +111,13 @@ describe('policy', () => {
       old: ['MIT'],
     })
     assert.deepEqual(
-      findings.map((f) => [f.level, f.package, f.message.split(':')[0]]),
+      findings.map((f) => [f.kind, f.level, f.package, f.message.split(':')[0]]),
       [
-        ['error', 'b@1.0.0', 'licence "GPL-3.0" is not allowed (node_modules/b)'],
-        ['error', 'c@1.0.0', 'new package'],
-        ['error', 'd@1.0.0 (dev)', 'licence changed from ISC to "MIT"'],
-        ['warn', 'old', 'recorded but not installed (npm run licences'],
-        ['warn', 'odd', 'exception for "SEE LICENSE IN LICENSE" matches nothing installed'],
+        ['disallowed', 'error', 'b@1.0.0', 'licence "GPL-3.0" is not allowed (node_modules/b)'],
+        ['new', 'error', 'c@1.0.0', 'new package'],
+        ['changed', 'error', 'd@1.0.0 (dev)', 'licence changed from ISC to "MIT"'],
+        ['stale-record', 'warn', 'old', 'recorded but not installed (npm run licences'],
+        ['stale-exception', 'warn', 'odd', 'exception for "SEE LICENSE IN LICENSE" matches nothing installed'],
       ],
     )
   })

@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { JCal, JSCalendarEvent, TimeZoneSource } from '#groupware'
-import { fromJSCalendar, GroupwareError, parseICalendar, serializeICalendar, toJSCalendar } from '#groupware'
+import {
+  fromJSCalendar,
+  GroupwareError,
+  icalendarCodec,
+  parseICalendar,
+  serializeICalendar,
+  toJSCalendar,
+  vtimezoneZone,
+} from '#groupware'
 import { applyPatch } from '../../src/groupware/codec/patch.ts'
 import { durationParts, formatDuration } from '../../src/groupware/codec/time.ts'
 import { ianaZoneFor, intlTimeZones, localMs } from '../../src/groupware/codec/timezones.ts'
 import { contains, dec, deepEqual, ical, vevent } from './support/codec.ts'
+import { assertLinear } from './support/linear.ts'
 
 const convert = (b: Uint8Array) => toJSCalendar(parseICalendar(b)).events
 const back = (events: readonly JSCalendarEvent[], opts = {}) => fromJSCalendar(events, opts)
@@ -590,6 +599,12 @@ describe('iCalendar → JSCalendar → iCalendar, property by property', () => {
     assert.equal(ianaZoneFor('/freeassociation.sourceforge.net/Tzfile/Europe/London'), 'Europe/London')
     assert.equal(ianaZoneFor('Eastern Standard Time'), 'America/New_York')
     assert.equal(ianaZoneFor('Nowhere'), null)
+    assert.equal(ianaZoneFor(`${'/x'.repeat(100)}/America/Argentina/Buenos_Aires`), 'America/Argentina/Buenos_Aires')
+    assertLinear(
+      (n) => assert.equal(ianaZoneFor(`${'a/'.repeat(n)}x`), null),
+      5000,
+      'a TZID of many segments is looked up in linear time',
+    )
     const [win] = convert(vevent('DTSTART;TZID=W. Europe Standard Time:20240101T100000'))
     assert.equal(win?.timeZone, 'Europe/Berlin')
     assert.throws(
@@ -607,6 +622,78 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     start: '2024-06-01T10:00:00',
     timeZone: 'Europe/Berlin',
   } as JSCalendarEvent
+
+  it('tells the instances of a minutely series from RDATEs', () => {
+    const series = {
+      ...base,
+      recurrenceRule: { frequency: 'minutely' },
+      recurrenceOverrides: { '2024-06-01T10:05:00': { title: 'moved' }, '2024-06-01T10:05:30': {} },
+    } as JSCalendarEvent
+    const [main, ...overrides] = icalendarCodec.fromJSCalendar([series])[2].filter((c) => c[0] === 'vevent')
+    assert.deepEqual(
+      main?.[1].filter((p) => p[0] === 'rdate').map((p) => p[3]),
+      ['2024-06-01T10:05:30'],
+    )
+    assert.deepEqual(
+      overrides.map((c) => c[1].find((p) => p[0] === 'recurrence-id')?.[3]),
+      ['2024-06-01T10:05:00'],
+    )
+    const custom = icalendarCodec.toJSCalendar(
+      parseICalendar(
+        ical(
+          'BEGIN:VTIMEZONE',
+          'TZID:Plus Three',
+          'BEGIN:STANDARD',
+          'DTSTART:19700101T000000',
+          'TZOFFSETFROM:+0300',
+          'TZOFFSETTO:+0300',
+          'END:STANDARD',
+          'END:VTIMEZONE',
+          'BEGIN:VEVENT',
+          'UID:c',
+          'DTSTAMP:20240101T000000Z',
+          'DTSTART;TZID=Plus Three:20240601T100000',
+          'RRULE:FREQ=MINUTELY',
+          'END:VEVENT',
+          'BEGIN:VEVENT',
+          'UID:c',
+          'DTSTAMP:20240101T000000Z',
+          'RECURRENCE-ID;TZID=Plus Three:20240601T100500',
+          'DTSTART;TZID=Plus Three:20240601T100500',
+          'SUMMARY:moved',
+          'END:VEVENT',
+        ),
+      ),
+    ).events
+    const [customMain, ...customOverrides] = icalendarCodec.fromJSCalendar(custom)[2].filter((c) => c[0] === 'vevent')
+    assert.equal(customOverrides.length, 1)
+    assert.equal(
+      customMain?.[1].find((p) => p[0] === 'rdate'),
+      undefined,
+      'the instance is found in its own zone',
+    )
+    const { timeZone: _z, ...floating } = series
+    const [, ...floatingOverrides] = icalendarCodec.fromJSCalendar([floating])[2].filter((c) => c[0] === 'vevent')
+    assert.equal(floatingOverrides.length, 1)
+  })
+
+  it('builds the VTIMEZONE of a series over years 1 to 9999 from the years time zones change in', () => {
+    const series = {
+      ...base,
+      start: '0001-01-01T09:00:00',
+      recurrenceRule: { frequency: 'yearly', until: '9999-01-01T09:00:00' },
+    } as JSCalendarEvent
+    const vtz = back([series])[2].find((c) => c[0] === 'vtimezone')
+    assert.ok(vtz)
+    const starts = vtz[2].map((o) => String(o[1].find((p) => p[0] === 'dtstart')?.[3]))
+    assert.ok(
+      starts.every((s) => s >= '1799' && s < '2102'),
+      starts.join(' '),
+    )
+    const zone = vtimezoneZone(vtz)
+    for (const local of ['1950-07-01T09:00:00', '2026-07-01T09:00:00', '2026-12-01T09:00:00', '2500-07-01T09:00:00'])
+      assert.equal(zone?.toUtc(localMs(local)), intlTimeZones.toUtc('Europe/Berlin', local), local)
+  })
 
   it('writes a valid VALARM for a new alert and the PRODID, METHOD and DTSTAMP it needs', () => {
     const j = back(
@@ -784,6 +871,9 @@ describe('time helpers', () => {
 
   it('resolves wall-clock times in IANA zones (RFC 5545 §3.3.5)', () => {
     assert.ok(Number.isNaN(localMs('soon')))
+    assert.equal(localMs('0050-06-01T12:00:00'), Date.parse('0050-06-01T12:00:00Z'))
+    // Berlin local mean time, +0:53:28, also in the years Date.UTC reads as 1900–1999
+    assert.equal(intlTimeZones.offset('Europe/Berlin', Date.parse('0050-06-01T12:00:00Z')), 3208_000)
     assert.equal(intlTimeZones.toUtc('Nowhere/Zone', '2024-01-01T00:00:00'), null)
     assert.equal(intlTimeZones.toUtc('Europe/Berlin', 'soon'), null)
     assert.equal(intlTimeZones.offset('+01:00', 0), null)
@@ -807,6 +897,76 @@ describe('time helpers', () => {
 })
 
 describe('conversion edge cases', () => {
+  it('reads lookup tables and keys from the data as own properties only', () => {
+    const [ev] = convert(
+      vevent(
+        'DTSTART:20240601T100000Z',
+        'ATTENDEE;JSID=__proto__:mailto:a@example.com',
+        'RELATED-TO:__proto__',
+        'RELATED-TO:constructor',
+      ),
+    )
+    assert.ok(ev?.participants && Object.hasOwn(ev.participants, '__proto__'))
+    assert.equal(
+      Object.getOwnPropertyDescriptor(ev.participants, '__proto__')?.value.calendarAddress,
+      'mailto:a@example.com',
+    )
+    assert.deepEqual(Object.keys(ev.relatedTo ?? {}), ['__proto__', 'constructor'])
+    const out = text(
+      back([
+        {
+          ...base,
+          privacy: 'toString',
+          participants: {
+            p: {
+              calendarAddress: 'mailto:b@example.com',
+              kind: 'constructor',
+              participationStatus: 'valueOf',
+              role: 'hasOwnProperty',
+            },
+          },
+        },
+      ]),
+    )
+    assert.ok(out.includes('CLASS:PRIVATE'), out)
+    assert.ok(out.includes('CUTYPE=CONSTRUCTOR;PARTSTAT=VALUEOF;ROLE=HASOWNPROPERTY'), out)
+    assert.equal(ianaZoneFor('constructor'), null)
+  })
+
+  it('pairs RECURRENCE-ID components with their main component in linear time', () => {
+    const at = (i: number) => new Date(Date.UTC(2024, 0, 1) + i * 3600_000).toISOString().slice(0, 19)
+    const instance = (i: number): JCal => [
+      'vevent',
+      [
+        ['uid', {}, 'text', 'u'],
+        ['recurrence-id', {}, 'date-time', at(i)],
+        ['dtstart', {}, 'date-time', at(i)],
+      ],
+      [],
+    ]
+    const convert = (n: number) => {
+      const comps = Array.from({ length: n }, (_, i) => instance(i))
+      assert.equal(toJSCalendar(['vcalendar', [], comps]).events.length, n)
+    }
+    assertLinear(convert, 4000, 'stand-alone instances do not each scan every component')
+    const noUid: JCal = [
+      'vcalendar',
+      [],
+      [
+        [
+          'vevent',
+          [
+            ['dtstart', {}, 'date-time', at(0)],
+            ['rrule', {}, 'recur', { freq: 'DAILY' }],
+          ],
+          [],
+        ],
+        ['vevent', [['recurrence-id', {}, 'date-time', at(24)]], []],
+      ],
+    ]
+    assert.deepEqual(Object.keys(toJSCalendar(noUid).events[0]?.recurrenceOverrides ?? {}), [at(24)])
+  })
+
   const base = {
     '@type': 'Event',
     uid: 'e',

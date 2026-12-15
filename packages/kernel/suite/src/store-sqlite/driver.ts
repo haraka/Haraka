@@ -50,6 +50,11 @@ export interface SqliteDriverOptions extends EngineOptions {
   readonly fsync?: boolean
   /** A store process serves only the accounts it owns (sharding by account hash). */
   readonly owns?: (account: AccountId) => boolean
+  /**
+   * Account files with an open connection (each holds four descriptors and its page cache); past it the least recently
+   * used idle one closes, and its next call opens it again. Default 256.
+   */
+  readonly maxOpenAccounts?: number
 }
 
 export interface SqliteDriver extends MailStoreDriver {
@@ -81,16 +86,38 @@ export function accountHash(account: AccountId): string {
   return createHash('sha256').update(account).digest('hex')
 }
 
-/** `<dir>/<2 hex of sha256>/<hex of the name>.sqlite`: reversible and safe on case-insensitive file systems. */
+/** Longest name whose hex, with `.sqlite.tmp`, still fits NAME_MAX (255 bytes). */
+const HEX_NAME_BYTES = 120
+const LONG = '.long.sqlite'
+
+/**
+ * `<dir>/<2 hex of sha256>/<hex of the name>.sqlite`: reversible and safe on case-insensitive file systems. A longer
+ * name (an address may run to 254 octets) is `<sha256>.long.sqlite`, and `accounts` reads it back from the file.
+ */
 export function accountFile(dir: string, account: AccountId): string {
-  return path.join(dir, accountHash(account).slice(0, 2), `${Buffer.from(account).toString('hex')}.sqlite`)
+  const hash = accountHash(account)
+  const name = Buffer.from(account)
+  const base = name.length <= HEX_NAME_BYTES ? `${name.toString('hex')}.sqlite` : `${hash}${LONG}`
+  return path.join(dir, hash.slice(0, 2), base)
 }
 
+function storedName(file: string): AccountId {
+  const db = new DatabaseSync(file, { readOnly: true })
+  try {
+    return (db.prepare('SELECT name FROM account WHERE id = 1').get() as { name: AccountId }).name
+  } finally {
+    db.close()
+  }
+}
+
+/** An account's engine and tables live as long as the driver; only the connection closes and opens again. */
 interface Open {
-  readonly db: DatabaseSync
   readonly gc: GroupCommit
   readonly engine: StoreEngine
   readonly gw: SqliteGroupwareTables
+  connected: boolean
+  disconnect(): void
+  reconnect(): void
   close(): Promise<void>
 }
 
@@ -103,21 +130,6 @@ export function openAccountDb(file: string, opts: Pick<SqliteDriverOptions, 'fsy
   retryBusy(() => db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = ${synchronous}; PRAGMA foreign_keys = ON`))
   if (opts.fullfsync && opts.fsync !== false) db.exec('PRAGMA fullfsync = ON; PRAGMA checkpoint_fullfsync = ON')
   return db
-}
-
-/** fsync of an account's WAL on libuv's thread pool (F_FULLFSYNC on macOS). The WAL exists while the file is open. */
-function walSyncer(file: string): { sync(): Promise<void>; close(): Promise<void> } {
-  let handle: fs.promises.FileHandle | null = null
-  return {
-    async sync() {
-      handle ??= await fs.promises.open(`${file}-wal`, 'r+')
-      await handle.sync()
-    },
-    async close() {
-      await handle?.close()
-      handle = null
-    },
-  }
 }
 
 const versionOf = (db: DatabaseSync) =>
@@ -157,7 +169,7 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
   const fsync = opts.fsync ?? true
   const rounds = opts.fullfsync && fsync ? new CommitRounds() : null
   const owns = opts.owns ?? (() => true)
-  // one open per blob batch: microseconds next to the F_FULLFSYNC, and no handle outlives its segment
+  // one open per blob batch or WAL sync: microseconds next to the F_FULLFSYNC, and no handle outlives its file
   const fsyncFile = async (file: string) => {
     if (!fsync) return
     const handle = await fs.promises.open(file, 'r')
@@ -172,43 +184,80 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     if (!owns(account)) throw new StoreError('STORE_UNAVAILABLE', `account ${account} belongs to another store process`)
   }
 
+  const maxOpen = opts.maxOpenAccounts ?? 256
+  /** Connected accounts, least recently used first. */
+  const connected = new Map<AccountId, Open>()
+
+  const use = (account: AccountId, o: Open): Open => {
+    // a failed sync may have lost a commit: a new connection reads what the file holds
+    if (o.gc.failed && o.gc.idle) o.disconnect()
+    if (!o.connected) o.reconnect()
+    connected.delete(account)
+    for (const [a, c] of connected) {
+      if (connected.size < maxOpen) break
+      if (!c.gc.idle) continue
+      c.disconnect()
+      connected.delete(a)
+    }
+    connected.set(account, o)
+    return o
+  }
+
   const get = (account: AccountId): Open => {
     const cached = open.get(account)
-    if (cached) return cached
+    if (cached) return use(account, cached)
     const file = accountFile(opts.dir, account)
     if (!fs.existsSync(file)) throw new StoreError('STORE_NO_MAILBOX', `account ${account} does not exist`)
-    const db = openAccountDb(file, opts)
-    migrateDb(db)
-    // checkpoint_fullfsync stays on: a checkpoint must reach the platter before the WAL it copied is reused.
-    // NORMAL: COMMIT only writes the WAL; GroupCommit fsyncs it before any call of the group resolves.
-    const wal = rounds ? walSyncer(file) : null
-    if (wal) db.exec('PRAGMA synchronous = NORMAL')
+    // the WAL is there to open: a sync follows its COMMIT, and a connection with a sync in flight is not idle
+    const syncWal = rounds ? () => fsyncFile(`${file}-wal`) : null
+    const connect = () => {
+      const db = openAccountDb(file, opts)
+      migrateDb(db)
+      // checkpoint_fullfsync stays on: a checkpoint must reach the platter before the WAL it copied is reused.
+      // NORMAL: COMMIT only writes the WAL; GroupCommit fsyncs it before any call of the group resolves.
+      if (syncWal) db.exec('PRAGMA synchronous = NORMAL')
+      return db
+    }
+    const db = connect()
     const gc = new GroupCommit(
       db,
       opts.groupCommitMs ?? 2,
-      wal ? { rounds: rounds as CommitRounds, sync: wal.sync } : undefined,
+      syncWal ? { rounds: rounds as CommitRounds, sync: syncWal } : undefined,
     )
     const tables = new SqliteTables(db)
+    const gw = new SqliteGroupwareTables(db)
     const entry: Open = {
-      db,
       gc,
       engine: new StoreEngine(account, tables, opts),
-      gw: new SqliteGroupwareTables(db),
+      gw,
+      connected: true,
+      disconnect() {
+        entry.connected = false
+        tables.clearCache()
+        gc.db.close()
+      },
+      reconnect() {
+        const next = connect()
+        gc.reconnect(next)
+        tables.reconnect(next)
+        gw.reconnect(next)
+        entry.connected = true
+      },
       async close() {
         await gc.drain()
-        await wal?.close()
+        if (!entry.connected) return
         tables.clearCache()
-        db.close()
+        gc.db.close()
       },
     }
     open.set(account, entry)
-    return entry
+    return use(account, entry)
   }
 
   const accountDriver = (account: AccountId, o: Open, scope?: AccountOpenOptions): AccountDriver => {
     const base = engineDriver(o.engine, {
-      run: (fn, signal) => o.gc.run(fn, signal),
-      runRead: (fn, signal) => o.gc.read(fn, signal),
+      run: (fn, signal) => use(account, o).gc.run(fn, signal),
+      runRead: (fn, signal) => use(account, o).gc.read(fn, signal),
       pageSize,
       ...userScope(scope),
     })
@@ -217,14 +266,14 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
       async verify(signal) {
         const report = await base.verify(signal)
         const problems: VerifyReport['problems'][number][] = [...report.problems]
-        const integrity = await o.gc.read(
-          () => o.db.prepare('PRAGMA integrity_check').all() as { integrity_check: string }[],
+        const integrity = await use(account, o).gc.read(
+          () => o.gc.db.prepare('PRAGMA integrity_check').all() as { integrity_check: string }[],
           signal,
         )
         for (const r of integrity)
           if (r.integrity_check !== 'ok')
             problems.push({ code: 'sqlite-integrity', detail: `${account}: ${r.integrity_check}` })
-        const fk = await o.gc.read(() => o.db.prepare('PRAGMA foreign_key_check').all(), signal)
+        const fk = await use(account, o).gc.read(() => o.gc.db.prepare('PRAGMA foreign_key_check').all(), signal)
         if (fk.length) problems.push({ code: 'sqlite-foreign-key', detail: `${account}: ${JSON.stringify(fk)}` })
         return { ok: problems.length === 0, problems }
       },
@@ -235,6 +284,7 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     const o = open.get(account)
     if (!o) return
     open.delete(account)
+    connected.delete(account)
     await o.close()
   }
 
@@ -243,10 +293,13 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     for (const shard of (await fs.promises.readdir(opts.dir)).sort()) {
       if (!/^[0-9a-f]{2}$/.test(shard)) continue
       for (const name of (await fs.promises.readdir(path.join(opts.dir, shard))).sort()) {
+        const file = path.join(opts.dir, shard, name)
         const m = /^([0-9a-f]*)\.sqlite$/.exec(name)
-        if (!m) continue
-        const account = Buffer.from(m[1] as string, 'hex').toString() as AccountId
-        if (owns(account)) yield { account, file: path.join(opts.dir, shard, name) }
+        let account: AccountId
+        if (m) account = Buffer.from(m[1] as string, 'hex').toString() as AccountId
+        else if (name.endsWith(LONG)) account = storedName(file)
+        else continue
+        if (owns(account)) yield { account, file }
       }
     }
   }
@@ -263,11 +316,11 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     }
   }
   const gwRunner =
-    (o: Open): GroupwareRunner =>
+    (account: AccountId, o: Open): GroupwareRunner =>
     (step, mode, signal) =>
       (mode === 'read'
-        ? o.gc.read(() => runSync(step(), o.gw), signal)
-        : o.gc.run(() => o.gw.atomic(() => runSync(step(), o.gw)), signal)
+        ? use(account, o).gc.read(() => runSync(step(), o.gw), signal)
+        : use(account, o).gc.run(() => o.gw.atomic(() => runSync(step(), o.gw)), signal)
       ).catch((err: unknown) => {
         throw groupwareError(err)
       })
@@ -275,7 +328,7 @@ export function createSqliteDriver(opts: SqliteDriverOptions): SqliteDriver {
     name: 'sqlite',
     async open(account, defaults, signal) {
       signal?.throwIfAborted()
-      const run = gwRunner(gwOpen(account))
+      const run = gwRunner(account, gwOpen(account))
       if (defaults) await run(() => gwEngine.seed(defaults), 'write')
       return engineGroupwareDriver(account, gwEngine, run, pageSize)
     },

@@ -37,6 +37,8 @@ export interface RunLimits {
   readonly maxSteps: number
   /** Distinct redirect addresses per message. */
   readonly maxRedirects: number
+  /** Recipients (To and Cc) of one `mailto:` notification (RFC 5436 §3.2 lets implementations limit them). */
+  readonly maxNotifyRecipients: number
   /** Nesting of include. */
   readonly maxIncludeDepth: number
   /** Value length of one variable (RFC 5229 §6 lets it be truncated). */
@@ -56,6 +58,7 @@ export interface RunLimits {
 export const DEFAULT_RUN_LIMITS: RunLimits = {
   maxSteps: 250_000,
   maxRedirects: 4,
+  maxNotifyRecipients: 5,
   maxIncludeDepth: 8,
   maxVariableLength: 64 * 1024,
   maxStringLength: 256 * 1024,
@@ -359,15 +362,29 @@ class Run {
         }
       return false
     }
-    const capture = this.has('variables') && (m.match.type === 'matches' || m.match.type === 'regex')
-    const captures: string[] = []
-    for (const v of values)
-      for (const k of expanded) {
-        this.step(pos)
+    if (m.match.type === 'contains') {
+      const folded = expanded.map((k) => fold(m.comparator, k))
+      for (const v of values) {
         if (typeof v !== 'string') {
-          if (await containsIn(m.comparator, v, k)) return true
+          if (await containsAny(m.comparator, v, folded, (n) => this.step(pos, folded.length * stepsFor(n, 16))))
+            return true
           continue
         }
+        const text = fold(m.comparator, v)
+        for (const k of folded) {
+          this.step(pos, stepsFor(text.length, 16))
+          if (text.includes(k)) return true
+        }
+      }
+      return false
+    }
+    // RE2 in JavaScript scans about 8 MB/s, folding about 50 MB/s: a step buys roughly the same time either way
+    const shift = m.match.type === 'matches' || m.match.type === 'regex' ? 7 : 10
+    const capture = this.has('variables') && (m.match.type === 'matches' || m.match.type === 'regex')
+    const captures: string[] = []
+    for (const v of values as string[])
+      for (const k of expanded) {
+        this.step(pos, stepsFor(v.length, shift))
         let hit: boolean
         try {
           hit = matchOne(m, v, k, capture ? captures : undefined)
@@ -876,6 +893,11 @@ class Run {
         const method = this.str(c.method)
         if (!validNotifyMethod(method, this.env.notifyMethods))
           this.fail(`unsupported notification method "${method}"`, c.pos)
+        if (
+          notifyScheme(method) === 'mailto' &&
+          mailtoRecipients(method).length + mailtoCc(method).length > this.limits.maxNotifyRecipients
+        )
+          this.fail('too many notification recipients', c.pos)
         const importance = c.importance === null ? '2' : this.str(c.importance)
         if (!['1', '2', '3'].includes(importance)) this.fail(':importance must be 1, 2 or 3', c.pos)
         // RFC 5435 §3.8: duplicate notifications to one method are sent once
@@ -1199,21 +1221,57 @@ export function mailtoRecipients(uri: string): string[] {
   return out
 }
 
+/** URI headers of a mailto URI (RFC 6068), names lower-cased. */
+export function uriHeaders(uri: string): Map<string, string> {
+  const out = new Map<string, string>()
+  const q = uri.indexOf('?')
+  if (q < 0) return out
+  for (const pair of uri.slice(q + 1).split('&')) {
+    const eq = pair.indexOf('=')
+    if (eq <= 0) continue
+    try {
+      out.set(decodeURIComponent(pair.slice(0, eq)).toLowerCase(), decodeURIComponent(pair.slice(eq + 1)))
+    } catch {
+      // a malformed escape: the header is ignored
+    }
+  }
+  return out
+}
+
+/** The Cc addresses of a mailto URI, as the notification is sent to them. */
+export function mailtoCc(uri: string): string[] {
+  const cc = uriHeaders(uri).get('cc')
+  return cc === undefined ? [] : addressesOf(cc).map((a) => a.address)
+}
+
 /** RFC 5490 / RFC 3501: a mailbox name must be non-empty UTF-8 without control characters. */
 function validMailboxName(name: string): boolean {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: mailbox names exclude exactly these
   return name.length > 0 && name.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(name)
 }
 
-/** `:contains` over a value read in windows: each window searched with the key's length - 1 of the one before. */
-async function containsIn(comparator: ComparatorName, value: LargeText, key: string): Promise<boolean> {
-  const k = fold(comparator, key)
-  if (k === '') return true
+/** Steps a comparison over `length` characters costs: one, and one more per 2^`shift` characters. */
+const stepsFor = (length: number, shift: number) => 1 + (length >> shift)
+
+/**
+ * `:contains` of any key over a value read in windows, in one pass: each window is searched with the longest key's
+ * length - 1 of the one before. `charge` is told each window's length.
+ */
+async function containsAny(
+  comparator: ComparatorName,
+  value: LargeText,
+  keys: readonly string[],
+  charge: (length: number) => void,
+): Promise<boolean> {
+  if (keys.includes('')) return true
+  let keep = 0
+  for (const k of keys) keep = Math.max(keep, k.length - 1)
   let tail = ''
   for await (const piece of value.pieces()) {
+    charge(piece.length)
     const text = tail + fold(comparator, piece)
-    if (text.includes(k)) return true
-    tail = text.slice(Math.max(0, text.length - k.length + 1))
+    if (keys.some((k) => text.includes(k))) return true
+    tail = text.slice(Math.max(0, text.length - keep))
   }
   return false
 }

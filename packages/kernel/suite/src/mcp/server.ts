@@ -59,6 +59,7 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
   const tools = [...opts.tools].filter((t) => opts.scopes.has(t.scope)).sort((a, b) => a.name.localeCompare(b.name))
   const byName = new Map(tools.map((t) => [t.name, t]))
   const windows = new Map<string, { start: number; count: number }>()
+  let sweepAt = 0
   /** requestState already redeemed (send confirmation must not replay), until it expires. */
   const redeemed = new Map<string, number>()
   const serverInfo = { name: opts.name, version: opts.version }
@@ -70,7 +71,11 @@ export function createMcpServer(opts: McpServerOptions): McpServer {
     const t = now()
     const w = windows.get(caller.id)
     if (!w || t - w.start >= 60_000) {
-      if (windows.size > 10_000) windows.clear()
+      // only ended windows go (dropping a live one would give its caller a fresh minute), in a sweep at most a minute
+      if (windows.size > 10_000 && t >= sweepAt) {
+        for (const [id, open] of windows) if (t - open.start >= 60_000) windows.delete(id)
+        sweepAt = t + 60_000
+      }
       windows.set(caller.id, { start: t, count: 1 })
       return
     }

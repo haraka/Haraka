@@ -6,6 +6,7 @@ import { toBase64url } from '../../src/jmap/push/base64url.ts'
 import { PushService } from './push/push-service.ts'
 import type { MailboxId } from 'haraka/core'
 import { principalIdOf } from '../../src/jmap/index.ts'
+import { JmapAccount } from '../../src/jmap/account.ts'
 import { ALICE, BOB, type Harness, harness, type Json, message, only, USING } from './support.ts'
 
 const A = ALICE.accountId
@@ -79,6 +80,21 @@ describe('JMAP push', () => {
     const states = once.got.filter((e) => e.event === 'state')
     assert.equal(states.length, 1)
     assert.ok(states[0]?.data.changed[A].EmailDelivery)
+  })
+
+  it('pushes an object type written by another process', async () => {
+    const ev = events(await h.fetch('/jmap/eventsource?types=Email,VacationResponse&closeafter=no&ping=0'))
+    await ev.ready
+    await h.deliver(message({ subject: 'states read' }))
+    await waitFor(() => ev.got.find((e) => e.event === 'state'), 'a StateChange')
+    const other = new JmapAccount(await h.account(), ALICE)
+    await other.updateObjects('VacationResponse', () => new Map([['singleton', { isEnabled: true }]]))
+    const change = await waitFor(
+      () => ev.got.find((e) => e.event === 'state' && e.data.changed[A].VacationResponse),
+      'a VacationResponse StateChange',
+    )
+    assert.deepEqual(Object.keys(change.data.changed[A]), ['VacationResponse'])
+    await ev.cancel()
   })
 
   it('runs requests and pushes over a WebSocket (RFC 8887)', async () => {

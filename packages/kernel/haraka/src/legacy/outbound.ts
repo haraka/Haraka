@@ -27,7 +27,9 @@ import { bindLegacy } from './plugins.ts'
 
 /** In postel mode: an address the server accepted (an `Address` a v3 plugin hands back) is not refused again here. */
 const address = (a: unknown): CoreAddress => {
-  const text = typeof a === 'string' ? a : String((a as { address?: unknown }).address ?? a)
+  // address-rfc2821's shape (a plugin with address_shape = rfc2821) has `address()` as a method
+  const field = typeof a === 'string' ? a : (a as { address?: unknown }).address
+  const text = typeof field === 'function' ? String(field.call(a)) : String(field ?? a)
   return new Address(text.startsWith('<') ? text : `<${text}>`, { postel: true }) as unknown as CoreAddress
 }
 
@@ -50,12 +52,16 @@ interface SendOptions {
 async function bytesOf(contents: unknown, dotStuffed: boolean): Promise<Buffer> {
   if (typeof contents === 'string') return Buffer.from(contents)
   if (contents instanceof Uint8Array) return Buffer.from(contents)
-  const stream = contents as { get_data?(o: object, cb: (b: Buffer) => void): void } & AsyncIterable<
+  const stream = contents as { get_data?(o: object, cb: (b: Buffer) => void): unknown } & AsyncIterable<
     Uint8Array | string
   >
   if (stream.get_data) {
     const get = stream.get_data.bind(stream)
-    return new Promise((resolve) => get({ dot_stuffed: !dotStuffed }, resolve))
+    return new Promise((resolve, reject) => {
+      // the callback never runs when the read fails; the promise a 3.5+ message_stream returns says so
+      const read = get({ dot_stuffed: !dotStuffed }, resolve)
+      if (read instanceof Promise) read.catch(reject)
+    })
   }
   const chunks: (Uint8Array | string)[] = []
   for await (const c of stream) chunks.push(c)
@@ -75,12 +81,15 @@ function queueLines(bytes: Buffer, dotStuffed: boolean): Buffer[] {
     const next = lf < 0 ? bytes.length : lf + 1
     let end = lf < 0 ? bytes.length : lf
     while (end > start && bytes[end - 1] === CR) end--
-    let from = dotStuffed && bytes[start] === DOT ? start + 1 : start
-    for (let cr = bytes.indexOf(CR, from); cr >= 0 && cr < end; cr = bytes.indexOf(CR, from)) {
-      lines.push(bytes.subarray(from, cr))
-      from = cr + 1
+    const from = dotStuffed && bytes[start] === DOT ? start + 1 : start
+    // searched within the line: searching the rest of the buffer makes a body without CRs quadratic
+    const line = bytes.subarray(from, end)
+    let at = 0
+    for (let cr = line.indexOf(CR); cr >= 0; cr = line.indexOf(CR, at)) {
+      lines.push(line.subarray(at, cr))
+      at = cr + 1
     }
-    lines.push(bytes.subarray(from, end))
+    lines.push(line.subarray(at))
     start = next
   }
   return lines

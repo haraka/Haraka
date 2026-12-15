@@ -14,7 +14,7 @@ import { heldPostsLabel } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { addressList, emailAddress, formatBytes, passwordProblem, quotaFrom } from '../../src/admin-ui/validate.ts'
 import { ConnectedApps } from './connected.tsx'
-import { formValues, type Loaded, useAction, useApp, useLoad } from './hooks.ts'
+import { formValues, type Loaded, useAction, useApp, useDebounced, useLoad, usePaged } from './hooks.ts'
 import { AccountSharingCard } from './sharing.tsx'
 import {
   Badge,
@@ -50,7 +50,11 @@ export function Accounts(): JSX.Element {
   const { session, access, navigate, notify } = useApp()
   const [kind, setKind] = useState<PrincipalKind>('individual')
   const [search, setSearch] = useState('')
-  const list = useLoad(() => session.directory.principals({ kind, search, limit: 200 }), [kind, search])
+  const query = useDebounced(search, 250)
+  const list = usePaged(
+    (after) => session.directory.principals({ kind, search: query, limit: 200, after }),
+    [kind, query],
+  )
   const tenants = useLoad(() => (access.operator ? session.directory.tenants() : Promise.resolve([])), [])
   const create = useAction()
   const [newKind, setNewKind] = useState<PrincipalKind>('individual')
@@ -107,11 +111,8 @@ export function Accounts(): JSX.Element {
         </label>
       </search>
       <ErrorText error={list.error} />
-      {list.data === undefined ? (
-        <Loading what="accounts" />
-      ) : (
-        <PrincipalTable items={list.data.items} view="accounts" />
-      )}
+      {list.data === undefined ? <Loading what="accounts" /> : <PrincipalTable items={list.data} view="accounts" />}
+      <MoreButton list={list} />
       <Card title="New account">
         <form class="form" onSubmit={submit}>
           <label>
@@ -226,6 +227,20 @@ export function PrincipalTable({
         ))}
       </tbody>
     </Table>
+  )
+}
+
+/** The next page of a paged list, appended. */
+export function MoreButton({ list }: { list: { next: string | null; more(): Promise<void> } }): JSX.Element | null {
+  const action = useAction()
+  if (list.next === null) return null
+  return (
+    <p class="buttons">
+      <button type="button" class="ghost" disabled={action.busy} onClick={() => void action.run(list.more)}>
+        More
+      </button>
+      <ErrorText error={action.error} />
+    </p>
   )
 }
 

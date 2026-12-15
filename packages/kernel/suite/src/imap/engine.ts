@@ -64,6 +64,8 @@ class Engine implements BindableImapEngine {
   #lines: Uint8Array[] = []
   #literals: LiteralData[] = []
   #literal: { readonly binary: boolean; readonly size: number } | null = null
+  /** The literal waiting for a decision is synchronizing: accepting it writes the `+` continuation. */
+  #syncPending = false
   /** A command, literal announcement or chunk is waiting for the session. */
   #waiting: 'command' | 'decide' | 'ack' | 'hold' | null = null
   #last: CommandName | null = null
@@ -233,8 +235,6 @@ class Engine implements BindableImapEngine {
     this.#framer.acceptLiteral()
     if (this.#syncPending) out.push({ type: 'write', bytes: CONTINUE })
   }
-
-  #syncPending = false
 
   #run(out: Action[]): Action[] {
     let chunk: Uint8Array[] = []

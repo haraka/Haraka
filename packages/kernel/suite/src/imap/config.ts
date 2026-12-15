@@ -43,6 +43,8 @@ export const imapConfigShape = {
     max_sequence_ranges: { type: 'int', default: 10_000, min: 1, max: 100_000 },
     /** Keys in one SEARCH. */
     max_search_keys: { type: 'int', default: 1000, min: 1, max: 10_000 },
+    /** Failed logins before the session is closed. */
+    max_auth_failures: 'int=3',
     /** Open sessions per account. */
     sessions_per_account: 'int=50',
     /** Open sessions per client address. */

@@ -5,8 +5,9 @@ import type { JmapClient } from '../../src/webmail/jmap/client.ts'
 import type { Email, GetResponse, Id } from '../../src/webmail/jmap/types.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { MailModel, READ_PROPERTIES } from '../../src/webmail/state/mail.ts'
-import { LockedError, memoryStorage, SmimeModel } from '../../src/webmail/state/smime.ts'
-import { toPem } from '../../src/webmail/smime/certs.ts'
+import { LockedError, memoryStorage, OPENED_LIMIT, SmimeModel } from '../../src/webmail/state/smime.ts'
+import { certificateDer, toPem } from '../../src/webmail/smime/certs.ts'
+import { seal } from '../../src/webmail/smime/message.ts'
 import { bytesOf, parseEntity, readable, toBase64 } from '../../src/webmail/smime/mime.ts'
 import { BOB, type GroupwareServer, startGroupware, USER } from './support/groupware-server.ts'
 import { makeCa, makeUser, p12, type TestCa, type TestUser } from './support/pki.ts'
@@ -233,4 +234,79 @@ describe('S/MIME between two accounts', () => {
     await alice.smime.removeIdentity(alice.smime.state.identities[0]?.fingerprint as string)
     assert.deepEqual([alice.smime.state.identities.length, alice.smime.state.unlocked], [0, false])
   })
+})
+
+test('only a trusted signer’s certificate is collected; message results are kept for the latest opened', async () => {
+  const root = await makeCa()
+  const known = await makeUser(root, 'known@x.test')
+  const stranger = await makeUser(await makeCa('Stranger Root'), 'stranger@x.test')
+  const signed = (u: TestUser) =>
+    seal(bytesOf(`From: ${u.email}\r\nSubject: s\r\nContent-Type: text/plain\r\n\r\nhi\r\n`), {
+      sign: { cert: u.cert, chain: [], key: u.key },
+    })
+  const raws = new Map([
+    ['known', await signed(known)],
+    ['stranger', await signed(stranger)],
+  ])
+  // the download is all SmimeModel asks of the server
+  const client = {
+    download: async (blobId: string) => new Blob([raws.get(blobId) as Uint8Array<ArrayBuffer>]),
+  } as unknown as JmapClient
+  const storage = memoryStorage()
+  const m = new SmimeModel({ client, storage, roots: async () => bytesOf(root.pem) })
+  const email = (id: string, u: TestUser) =>
+    ({
+      id,
+      blobId: u === known ? 'known' : 'stranger',
+      receivedAt: new Date().toISOString(),
+      from: [{ name: null, email: u.email }],
+    }) as unknown as Email
+  assert.equal((await m.open(email('s', stranger))).signatures[0]?.status, 'untrusted')
+  assert.deepEqual(await storage.certs.all(), [])
+  assert.equal((await m.open(email('k', known))).signatures[0]?.status, 'valid')
+  assert.equal((await storage.certs.all()).length, 1)
+  for (let i = 0; i < OPENED_LIMIT - 1; i++) await m.open(email(`n${i}`, known))
+  assert.equal(m.opened(email('s', stranger)), undefined)
+  assert.ok(m.opened(email('k', known)) !== undefined)
+  await m.open(email('n-last', known))
+  assert.equal(m.opened(email('k', known)), undefined)
+  assert.ok(m.opened(email('n-last', known)) !== undefined)
+})
+
+test('trusting a signer pins its certificate for that address; it never becomes an anchor', async () => {
+  const root = await makeCa('Pin Root')
+  const mallory = await makeCa('Mallory')
+  const mal = await makeUser(mallory, 'mal@evil.test')
+  const ceo = await makeUser(mallory, 'ceo@corp.test')
+  const signed = (u: TestUser, chain: TestCa[]) =>
+    seal(bytesOf(`From: ${u.email}\r\nContent-Type: text/plain\r\n\r\nhi\r\n`), {
+      sign: { cert: u.cert, chain: chain.map((c) => c.cert), key: u.key },
+    })
+  const raw = new Map<string, Uint8Array>([
+    ['mal', await signed(mal, [])],
+    ['ceo', await signed(ceo, [mallory])],
+  ])
+  const client = { download: async (blobId: string) => new Blob([raw.get(blobId) as Uint8Array<ArrayBuffer>]) }
+  const smime = new SmimeModel({
+    client: client as unknown as JmapClient,
+    storage: memoryStorage(),
+    roots: async () => bytesOf(root.pem),
+    iterations: 1000,
+  })
+  const email = (id: string, from: string) =>
+    ({
+      id: `${id}:${from}`,
+      blobId: id,
+      receivedAt: new Date().toISOString(),
+      from: [{ name: null, email: from }],
+    }) as unknown as Email
+  assert.equal((await smime.open(email('mal', 'mal@evil.test'))).signatures[0]?.status, 'untrusted')
+  await smime.pin(certificateDer(mal.cert), 'MAL@evil.test')
+  assert.deepEqual(
+    smime.state.certs.map((c) => [c.kind, c.address]),
+    [['pinned', 'mal@evil.test']],
+  )
+  assert.equal((await smime.open(email('mal', 'mal@evil.test'))).signatures[0]?.status, 'valid')
+  await smime.pin(certificateDer(mallory.cert), 'ceo@corp.test')
+  assert.equal((await smime.open(email('ceo', 'ceo@corp.test'))).signatures[0]?.status, 'untrusted')
 })

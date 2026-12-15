@@ -610,4 +610,19 @@ describe('body values', () => {
       isTruncated: false,
     })
   })
+
+  it('reads a long part only up to what maxBodyValueBytes keeps, cutting no character', async () => {
+    const raw = MSG('text/plain; charset=utf-8', '8bit', 'é'.repeat(100))
+    assert.deepEqual(await values(raw, { maxBodyValueBytes: 5 }), {
+      value: 'éé',
+      isEncodingProblem: false,
+      isTruncated: true,
+    })
+    const ascii = MSG('text/plain; charset=us-ascii', '8bit', 'é'.repeat(100))
+    assert.deepEqual(await values(ascii, { maxBodyValueBytes: 5 }), {
+      value: 'éé',
+      isEncodingProblem: false,
+      isTruncated: true,
+    })
+  })
 })

@@ -3,10 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { workspaceDirs } from './lib/workspaces.ts'
 
-/**
- * CI's changeset check (docs/dev/publishing.md): every published package whose `src/` changed since a base commit has a
- * release coming, so no change reaches the branch that no release would publish.
- */
+// CI's changeset check (docs/dev/publishing.md): every published package whose `src/` changed since a base commit has a
+// release coming, so no change reaches the branch that no release would publish.
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n?---/
 const RELEASE = /^\s*(["']?)(.+?)\1\s*:\s*(?:major|minor|patch|none)\s*$/gm
@@ -20,8 +18,7 @@ export function changesetReleases(text: string): string[] | undefined {
 
 /**
  * The published workspaces whose `src/` changed since `base` with no release coming: no changeset added since `base`
- * names them and their version did not change. An empty changeset (`npx changeset add --empty`) states that the
- * changes need no release.
+ * names them and their version did not change. An empty changeset names no package, so it covers none.
  */
 export function unreleasedChanges(root: string, base: string): string[] {
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
@@ -31,9 +28,7 @@ export function unreleasedChanges(root: string, base: string): string[] {
   const named = new Set<string>()
   for (const file of lines(git('diff', '--name-only', '--diff-filter=A', since, '--', '.changeset/'))) {
     if (!file.endsWith('.md')) continue
-    const releases = changesetReleases(fs.readFileSync(path.join(root, file), 'utf8'))
-    if (releases?.length === 0) return []
-    for (const name of releases ?? []) named.add(name)
+    for (const name of changesetReleases(fs.readFileSync(path.join(root, file), 'utf8')) ?? []) named.add(name)
   }
   const versionAt = (file: string): string | undefined => {
     try {
