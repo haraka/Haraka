@@ -8,7 +8,17 @@ import { promisify } from 'node:util'
 
 import { signedProfile } from '#suite/autoconfig/index'
 import { extension, generateCertKey, OID, oid, sequence } from '#suite/onboard/index'
-import { localCert, logins, repo, target, tailnet, verifyProfile, writeConfig } from '../examples/clients/lib.ts'
+import {
+  localCert,
+  logins,
+  logSince,
+  repo,
+  target,
+  tailnet,
+  unscopedLines,
+  verifyProfile,
+  writeConfig,
+} from '../examples/clients/lib.ts'
 import { watchListening } from '../examples/clients/dev.ts'
 import { testChain } from '../packages/kernel/suite/test/autoconfig/support/chain.ts'
 
@@ -150,4 +160,23 @@ test('logins: a directory seeded without them is not given new passwords it does
   const dir = tmp(t)
   fs.writeFileSync(path.join(dir, 'directory.sqlite'), '')
   assert.throws(() => logins({ work: dir }), /directory\.sqlite/)
+})
+
+test('logSince reads from a byte offset, also past multi-byte characters', (t) => {
+  const file = path.join(tmp(t), 'haraka.log')
+  fs.writeFileSync(file, 'é→ before\n')
+  const start = fs.statSync(file).size
+  fs.appendFileSync(file, 'after\n')
+  assert.equal(logSince(file, start), 'after\n')
+})
+
+test('unscopedLines: a log line with neither a connection id nor a scope marker', () => {
+  const text = [
+    '2026-12-15T10:00:00.000Z [INFO] [8839642F-AAAA-4BBB-8CCC-DDDDDDDDDDDD] [imap] SELECT tag=c OK ms=0.4',
+    '2026-12-15T10:00:00.000Z [INFO] [8839642F-AAAA-4BBB-8CCC-DDDDDDDDDDDD.1] [smtp] queued',
+    '2026-12-15T10:00:00.000Z [NOTICE] [worker:0] [store] compacted',
+    '2026-12-15T10:00:00.000Z [WARN] [-] [http] no id',
+    'not a log line',
+  ].join('\n')
+  assert.deepEqual(unscopedLines(text), ['2026-12-15T10:00:00.000Z [WARN] [-] [http] no id'])
 })

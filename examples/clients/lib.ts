@@ -18,6 +18,7 @@ import {
   subjectAltNameExtension,
   toPem,
 } from '../../packages/kernel/suite/src/onboard/index.ts'
+import { parseLogLine } from '../../tools/log-ids/index.ts'
 
 /** Settings of the clients example, read from its config so the scripts and the server never disagree. */
 export const repo = path.resolve(import.meta.dirname, '../..')
@@ -354,4 +355,24 @@ export function message(opts: { from: string; to: string; subject: string; body:
     '',
     opts.body,
   ].join('\r\n')
+}
+
+/** The text written to `file` since it was `offset` bytes long. */
+export function logSince(file: string, offset: number): string {
+  const fd = fs.openSync(file, 'r')
+  try {
+    const bytes = Buffer.alloc(Math.max(0, fs.fstatSync(fd).size - offset))
+    fs.readSync(fd, bytes, 0, bytes.length, offset)
+    return bytes.toString('utf8')
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+/** The log lines of `text` that carry neither a connection (or transaction) id nor a process scope marker. */
+export function unscopedLines(text: string): string[] {
+  return text.split('\n').filter((line) => {
+    const parsed = parseLogLine(line)
+    return parsed.format === 'text' && parsed.ids === undefined && parsed.scope === undefined
+  })
 }

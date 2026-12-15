@@ -12,6 +12,7 @@ import {
   LineClient,
   type Login,
   logins,
+  logSince,
   MAILPIT,
   message,
   ports,
@@ -19,6 +20,7 @@ import {
   type Target,
   target,
   trustLocalCert,
+  unscopedLines,
   verifyProfile,
 } from './lib.ts'
 
@@ -312,17 +314,18 @@ async function main(): Promise<void> {
     }
   })
 
-  await check('every log line of these sessions carries its connection id', async () => {
+  await check('every log line of these sessions carries its connection id or a scope marker', async () => {
     await new Promise((resolve) => setTimeout(resolve, 500))
-    const text = fs.readFileSync(t.logFile, 'utf8').slice(logStart)
-    const lines = text.split('\n').filter((l) => /^\S+ \[[A-Z]+\] \[/.test(l))
-    const ids = (l: string) => /^\S+ \[[A-Z]+\] \[([^\]]+)\]/.exec(l)?.[1] ?? '-'
-    const withoutId = lines.filter((l) => !/^[0-9A-F]{8}-/.test(ids(l)))
+    const lines = logSince(t.logFile, logStart)
+      .split('\n')
+      .filter((l) => /^\S+ \[[A-Z]+\] \[/.test(l))
+    const unscoped = unscopedLines(lines.join('\n'))
+    assert(unscoped.length === 0, `${unscoped.length} lines without an id, e.g. ${unscoped.slice(0, 3).join(' / ')}`)
     const imapCommands = lines.filter((l) => /\[imap\] (LOGIN|LIST|SELECT|SEARCH) tag=/.test(l))
     assert(imapCommands.length >= 3, 'no per-command IMAP lines')
     const http = lines.filter((l) => /\[http\] (GET|PUT|PROPFIND|REPORT|POST) /.test(l))
     assert(http.length > 0, 'no HTTP access lines (http.ini access_log)')
-    return `${lines.length} lines, ${imapCommands.length} IMAP command lines, ${http.length} HTTP; ${withoutId.length} without a connection id${withoutId.length ? `, e.g. ${withoutId.slice(0, 3).join(' / ')}` : ''}`
+    return `${lines.length} lines, ${imapCommands.length} IMAP command lines, ${http.length} HTTP`
   })
 
   const failed = results.filter((r) => !r.ok)
