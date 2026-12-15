@@ -14,7 +14,7 @@ import { heldPostsLabel } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { addressList, emailAddress, formatBytes, passwordProblem, quotaFrom } from '../../src/admin-ui/validate.ts'
 import { ConnectedApps } from './connected.tsx'
-import { formValues, type Loaded, usePaged, useAction, useApp, useLoad } from './hooks.ts'
+import { formValues, type Loaded, useAction, useApp, useDebounced, useLoad, usePaged } from './hooks.ts'
 import { AccountSharingCard } from './sharing.tsx'
 import {
   Badge,
@@ -50,7 +50,11 @@ export function Accounts(): JSX.Element {
   const { session, access, navigate, notify } = useApp()
   const [kind, setKind] = useState<PrincipalKind>('individual')
   const [search, setSearch] = useState('')
-  const list = usePaged((after) => session.directory.principals({ kind, search, limit: 200, after }), [kind, search])
+  const query = useDebounced(search, 250)
+  const list = usePaged(
+    (after) => session.directory.principals({ kind, search: query, limit: 200, after }),
+    [kind, query],
+  )
   const tenants = useLoad(() => (access.operator ? session.directory.tenants() : Promise.resolve([])), [])
   const create = useAction()
   const [newKind, setNewKind] = useState<PrincipalKind>('individual')

@@ -98,6 +98,16 @@ export function usePaged<T>(
   return { data, error: first.error, loading: first.loading, reload: first.reload, next, more }
 }
 
+/** `value` once it has stayed the same for `ms`: a search box asks the server once per pause, not per key. */
+export function useDebounced<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return settled
+}
+
 /** An action with a busy flag and an error message; `run` resolves true when it succeeded. */
 export function useAction(): {
   busy: boolean
