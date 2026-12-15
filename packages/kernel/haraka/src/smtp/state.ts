@@ -305,17 +305,20 @@ export class SmtpTransaction implements Transaction<MimeBody> {
     }
     if (!this.legacy.parse_body) return
     this.legacy.ensure_body()
-    let rest = Buffer.alloc(0)
+    // the unfinished line's pieces: joined once its LF comes, as a BDAT body may have no LF for megabytes
+    let partial: Buffer[] = []
     for await (const chunk of body.stream({ skipHeaders: true, edited: false, lineEndings: 'lf' })) {
-      const text = rest.length === 0 ? Buffer.from(chunk) : Buffer.concat([rest, chunk])
+      const text = Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength)
       let start = 0
       for (let nl = text.indexOf(0x0a); nl >= 0; nl = text.indexOf(0x0a, start)) {
-        this.legacy.body.parse_more(text.subarray(start, nl + 1))
+        const line = text.subarray(start, nl + 1)
+        this.legacy.body.parse_more(partial.length === 0 ? line : Buffer.concat([...partial, line]))
+        partial = []
         start = nl + 1
       }
-      rest = text.subarray(start)
+      if (start < text.length) partial.push(text.subarray(start))
     }
-    if (rest.length > 0) this.legacy.body.parse_more(rest)
+    if (partial.length > 0) this.legacy.body.parse_more(Buffer.concat(partial))
     this.legacy.body.parse_end()
   }
 
