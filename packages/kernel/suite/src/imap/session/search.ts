@@ -1,7 +1,7 @@
 import type { Flag, SearchQuery } from '#store'
 import type { MessageId, ThreadId, Uid } from 'haraka/core'
 import type { SearchKey, SequenceSet } from '../ast.ts'
-import { resolveSet } from './resolve.ts'
+import { resolveRanges, resolveSet } from './resolve.ts'
 import { sortedUidSet, type View } from './view.ts'
 
 export const SEARCH_CHARSETS = ['US-ASCII', 'UTF-8'] as const
@@ -95,9 +95,13 @@ export function compileSearch(key: SearchKey, ctx: SearchContext): SearchQuery {
     case 'SAVEDATESUPPORTED':
       return { key: 'all' }
     case 'SEQ':
-      return uids(resolveSet(key.set, false, needsView(ctx), ctx.saved, false))
-    case 'UID':
-      return ctx.view ? uids(resolveSet(key.set, true, ctx.view, ctx.saved, false)) : rawUids(key.set, ctx)
+    case 'UID': {
+      const uid = key.key === 'UID'
+      const view = uid ? ctx.view : needsView(ctx)
+      if (!view) return rawUids(key.set, ctx)
+      if (key.set.type === 'saved') return uids(resolveSet(key.set, uid, view, ctx.saved, false))
+      return { key: 'uid', set: resolveRanges(key.set, uid, view) }
+    }
     case 'RECENT':
       return uids(needsView(ctx).recentUids())
     case 'NEW':

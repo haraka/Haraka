@@ -40,6 +40,46 @@ describe('SEARCH keys to the store query', () => {
   })
 })
 
+describe('SEARCH sequence sets', () => {
+  const big = new View(
+    { id: 'm', name: 'INBOX' } as unknown as MailboxInfo,
+    false,
+    Uint32Array.from({ length: 1_000_000 }, (_, i) => 2 * i + 1),
+    2_000_001,
+    1n,
+  )
+
+  it('compiles a span of the view to one UID range', () => {
+    const gappy = new View({ id: 'm' } as unknown as MailboxInfo, false, Uint32Array.from([2, 5, 9, 12]), 13, 1n)
+    const g = { view: gappy, saved: null }
+    const set = (...ranges: [number | '*', number | '*'][]) => ({ type: 'set' as const, ranges })
+    assert.deepEqual(compileSearch({ key: 'SEQ', set: set([2, 3], ['*', 4], [9, 9]) }, g), {
+      key: 'uid',
+      set: { ranges: [[5, 12]] },
+    })
+    assert.deepEqual(compileSearch({ key: 'UID', set: set([1, 6], [10, '*']) }, g), {
+      key: 'uid',
+      set: {
+        ranges: [
+          [2, 5],
+          [12, 12],
+        ],
+      },
+    })
+    assert.deepEqual(compileSearch({ key: 'UID', set: set([6, 8]) }, g), { key: 'uid', set: { ranges: [] } })
+  })
+
+  it('does not list the UIDs of every key', () => {
+    const keys = Array.from({ length: 1000 }, () => ({
+      key: 'SEQ' as const,
+      set: { type: 'set' as const, ranges: [[1, '*'] as [number, '*']] },
+    }))
+    const started = performance.now()
+    compileSearch({ key: 'AND', of: keys }, { view: big, saved: null })
+    assert.ok(performance.now() - started < 500)
+  })
+})
+
 describe('LIST entries', () => {
   it('puts INBOX first and adds the parent levels of mailboxes and subscriptions', () => {
     const mb = (name: string) => ({ name }) as unknown as MailboxInfo
