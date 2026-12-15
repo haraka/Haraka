@@ -22,6 +22,8 @@ export interface Fts5ProcessOptions extends Fts5Options {
   readonly execArgv?: readonly string[]
   /** The search process's environment; default this process's. */
   readonly env?: NodeJS.ProcessEnv
+  /** A call unanswered this long fails, and the process is restarted (default 60 s). */
+  readonly callTimeoutMs?: number
 }
 
 type Reply = { readonly id: number; readonly value?: unknown; readonly error?: string }
@@ -35,7 +37,11 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
   let child: ChildProcess | null = null
   let closed = false
   let seq = 0
-  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+  const callTimeoutMs = opts.callTimeoutMs ?? 60_000
+  const pending = new Map<
+    number,
+    { readonly child: ChildProcess; resolve: (v: unknown) => void; reject: (e: Error) => void }
+  >()
 
   const spawn = (): ChildProcess => {
     const c = fork(HOST, [opts.dir], {
@@ -52,8 +58,11 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
     })
     const fail = (reason: string) => {
       if (child === c) child = null
-      for (const call of pending.values()) call.reject(new StoreError('SEARCH_UNAVAILABLE', reason))
-      pending.clear()
+      for (const [id, call] of pending)
+        if (call.child === c) {
+          pending.delete(id)
+          call.reject(new StoreError('SEARCH_UNAVAILABLE', reason))
+        }
     }
     c.once('exit', (code, signal) => fail(`search process exited (${code ?? signal})`))
     // a fork that fails late (EMFILE, EAGAIN) reports it here; unheard, it would crash this process
@@ -65,23 +74,39 @@ function startSingleFts5Process(opts: Fts5ProcessOptions): Fts5Process {
     if (!c.connected) return Promise.reject(new StoreError('SEARCH_UNAVAILABLE', 'search process is not connected'))
     const id = ++seq
     return new Promise<T>((resolve, reject) => {
-      const aborted = () => {
+      const done = () => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', aborted)
         pending.delete(id)
+      }
+      const aborted = () => {
+        done()
         reject(signal?.reason)
       }
+      // a call stuck in the process (a runaway query) would hold every later one: fail it, start a fresh process
+      const timer = setTimeout(() => {
+        done()
+        reject(new StoreError('SEARCH_UNAVAILABLE', `search call ${method} timed out after ${callTimeoutMs} ms`))
+        if (child === c) child = null
+        c.kill('SIGKILL')
+      }, callTimeoutMs)
       signal?.addEventListener('abort', aborted, { once: true })
-      const settle =
-        <V>(fn: (v: V) => void) =>
-        (v: V) => {
-          signal?.removeEventListener('abort', aborted)
-          fn(v)
-        }
-      pending.set(id, { resolve: settle(resolve as (v: unknown) => void), reject: settle(reject) })
+      pending.set(id, {
+        child: c,
+        resolve(v) {
+          done()
+          resolve(v as T)
+        },
+        reject(e) {
+          done()
+          reject(e)
+        },
+      })
       // with a callback, a closed channel (the process just exited) rejects this call instead of throwing
       // ERR_IPC_CHANNEL_CLOSED as an uncaught exception
       c.send({ id, method, args }, (err) => {
         if (!err) return
-        pending.delete(id)
+        done()
         reject(new StoreError('SEARCH_UNAVAILABLE', err.message))
       })
     })

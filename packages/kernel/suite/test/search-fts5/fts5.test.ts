@@ -170,6 +170,25 @@ describe('fts5 search process failures', () => {
     await proc.close()
   })
 
+  it('fails a call past its deadline and restarts the search process', async () => {
+    const marker = path.join(root, `stall-${n++}`)
+    fs.writeFileSync(marker, '')
+    // the first process to start stalls before it reads any call; the restarted one finds no marker
+    const stall = `import fs from 'node:fs'; if (fs.existsSync(${JSON.stringify(marker)})) { fs.rmSync(${JSON.stringify(marker)}); for (;;); }`
+    const proc = startFts5Process({
+      dir: dir(),
+      callTimeoutMs: 10_000,
+      execArgv: ['--import', `data:text/javascript,${encodeURIComponent(stall)}`],
+      env: withoutCoverage(process.env),
+    })
+    await assert.rejects(
+      proc.watermark(A),
+      (err: unknown) => err instanceof StoreError && err.code === 'SEARCH_UNAVAILABLE' && /timed out/.test(err.message),
+    )
+    assert.equal(await proc.watermark(A), 0n)
+    await proc.close()
+  })
+
   it('a fork that fails for lack of file descriptors rejects the call instead of crashing', {
     skip: process.platform === 'win32',
   }, async () => {
