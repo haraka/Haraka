@@ -1,4 +1,5 @@
 import type { TimeZoneSource } from '../codec.ts'
+import { invalid } from '../codec/lines.ts'
 import { ianaZoneFor } from '../codec/timezones.ts'
 import type { JCal, JCalComponent, JCalProperty, JCalValue } from '../content-line.ts'
 import type { TimeZoneId } from '../jscalendar.ts'
@@ -77,6 +78,8 @@ interface Onset {
 const HORIZON_STEP = 50 * 365 * DAY_MS
 /** Generation work per observance and step; a VTIMEZONE needs a few per year. */
 const OBSERVANCE_WORK = 100_000
+/** Onsets of one VTIMEZONE: a few a year to the year 9999 fit many times over. */
+const MAX_ONSETS = 100_000
 
 /**
  * A VTIMEZONE (RFC 5545 §3.6.5) as an offset function: each STANDARD/DAYLIGHT observance's DTSTART, RRULE and RDATE
@@ -86,19 +89,25 @@ const OBSERVANCE_WORK = 100_000
 export function vtimezoneZone(vtz: JCalComponent): Zone | null {
   const streams: { next: IteratorResult<number>; gen: Iterator<number>; from: number; to: number }[] = []
   const onsets: Onset[] = []
+  let latest = Number.NEGATIVE_INFINITY
+  const add = (onset: Onset) => {
+    if (onsets.length >= MAX_ONSETS) throw invalid('timezone', `a VTIMEZONE with more than ${MAX_ONSETS} onsets`)
+    onsets.push(onset)
+    latest = Math.max(latest, onset.utc)
+  }
   for (const o of vtz[2]) {
     if (o[0] !== 'standard' && o[0] !== 'daylight') continue
     const from = offsetMs(prop(o, 'tzoffsetfrom'))
     const to = offsetMs(prop(o, 'tzoffsetto'))
     const start = parseLocal(String(prop(o, 'dtstart')?.[3] ?? ''))
     if (from === null || to === null || Number.isNaN(start)) continue
-    onsets.push({ utc: start - from, from, to })
+    add({ utc: start - from, from, to })
     for (const p of o[1]) {
       if (p[0] === 'rdate')
         for (const v of p.slice(3)) {
           const s = String(Array.isArray(v) ? v[0] : v)
           const t = parseLocal(s)
-          if (!Number.isNaN(t)) onsets.push({ utc: s.endsWith('Z') ? t : t - from, from, to })
+          if (!Number.isNaN(t)) add({ utc: s.endsWith('Z') ? t : t - from, from, to })
         }
       if (p[0] !== 'rrule' || p[2] !== 'recur') continue
       const { rule, until } = recurRule(p[3] as { readonly [part: string]: JCalValue })
@@ -115,11 +124,11 @@ export function vtimezoneZone(vtz: JCalComponent): Zone | null {
   let horizon = Number.NEGATIVE_INFINITY
   const extend = (utc: number) => {
     if (utc < horizon) return
-    horizon = Math.max(utc, ...onsets.map((o) => o.utc)) + HORIZON_STEP
+    horizon = Math.max(utc, latest) + HORIZON_STEP
     for (const s of streams) {
       let work = OBSERVANCE_WORK
       while (!s.next.done && s.next.value - s.from <= horizon && work-- > 0) {
-        onsets.push({ utc: s.next.value - s.from, from: s.from, to: s.to })
+        add({ utc: s.next.value - s.from, from: s.from, to: s.to })
         s.next = s.gen.next()
       }
     }
