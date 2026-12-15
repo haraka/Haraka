@@ -109,6 +109,13 @@ const io = (err: unknown) =>
     : new StoreError('BLOB_IO', `blob store: ${(err as Error).message}`, { cause: err, temporary: true })
 const missing = (id: BlobId) => new StoreError('BLOB_NOT_FOUND', `blob ${id} not found`)
 const codeOf = (err: unknown) => (err as NodeJS.ErrnoException).code
+/** A segment shorter than its index says (`segment-short`): fewer bytes than the size the caller announced. */
+const cutShort = (id: BlobId, where: string) =>
+  new StoreError('BLOB_IO', `blob ${id}: the record at ${where} is cut short`)
+const whole = (bytes: Buffer, want: number, id: BlobId, where: string) => {
+  if (bytes.length < want) throw cutShort(id, where)
+  return bytes
+}
 const hexOf = (id: Buffer) => id.toString('hex') as BlobId
 
 async function fsyncDir(dir: string): Promise<void> {
@@ -469,13 +476,13 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
             const header = decodeHeader(combined.subarray(0, HEADER_BYTES))
             if (!header?.id.equals(key) || header.length !== loc.length)
               throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
-            return bytesStream(combined.subarray(HEADER_BYTES))
+            return bytesStream(whole(combined.subarray(HEADER_BYTES), want, id, where))
           }
           const header = decodeHeader(await readAt(entry.handle, loc.offset, HEADER_BYTES))
           if (!header?.id.equals(key) || header.length !== loc.length)
             throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
           if (want === 0) return bytesStream(new Uint8Array(0))
-          return bytesStream(await readAt(entry.handle, loc.offset + HEADER_BYTES + from, want))
+          return bytesStream(whole(await readAt(entry.handle, loc.offset + HEADER_BYTES + from, want), want, id, where))
         } finally {
           releaseRead(entry)
         }
@@ -493,6 +500,10 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
         throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
       }
       const start = loc.offset + HEADER_BYTES
+      if ((await handle.stat()).size < start + to) {
+        await handle.close()
+        throw cutShort(id, where)
+      }
       const stream = handle.createReadStream({ start: start + from, end: start + to - 1, signal })
       return Readable.toWeb(stream) as ReadableStream<Uint8Array>
     }

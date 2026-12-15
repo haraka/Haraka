@@ -332,6 +332,25 @@ describe('blob-pack', () => {
     await store.close()
   })
 
+  it('a read of a record its segment cuts short fails with BLOB_IO instead of returning fewer bytes', async () => {
+    const dir = await tmpDir()
+    const store = await open(dir, { segmentBytes: 1 })
+    const small = await put(store, bytesOf('small', 200))
+    const large = await put(store, bytesOf('large', 100 * 1024))
+    const d = db(dir)
+    for (const id of [small.id, large.id]) {
+      const row = rowOf(d, id)
+      await fs.truncate(segFile(dir, row.segment), row.offset + HEADER_BYTES + Math.floor(row.length / 2))
+    }
+    d.close()
+    const short = (e: unknown) => e instanceof StoreError && e.code === 'BLOB_IO'
+    await assert.rejects(async () => readAll(await store.get(small.id)), short)
+    await assert.rejects(async () => readAll(await store.get(small.id, { start: 10, end: 190 })), short)
+    await assert.rejects(async () => readAll(await store.get(large.id)), short)
+    assert.equal((await readAll(await store.get(small.id, { start: 10, end: 20 }))).length, 10)
+    await store.close()
+  })
+
   it('verify reports a missing, a short and an unindexed segment file', async () => {
     const dir = await tmpDir()
     let store = await open(dir, { segmentBytes: 1 })
