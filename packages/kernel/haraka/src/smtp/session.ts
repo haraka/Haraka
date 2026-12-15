@@ -554,7 +554,9 @@ export class SessionDriver implements CompatHost {
   }
 
   #endTransaction(outcome: 'queued' | 'rejected' | 'tempfailed' | 'reset' | 'aborted'): void {
-    const txn = this.session.transaction as SmtpTransaction
+    const txn = this.session.transaction
+    // a disconnect ended it already (`closed`)
+    if (txn === null) return
     void txn.body?.dispose()
     this.#noRoom = false
     this.#rt.explained(txn.id, { decisions: txn.decisions, changes: txn.changes.entries })
@@ -985,6 +987,9 @@ export class SessionDriver implements CompatHost {
 
   /** The queue step: a queue hook that takes the message takes every recipient but those suppression dropped. */
   async #queue(txn: SmtpTransaction): Promise<void> {
+    // RFC 5321 §6.1: the message is ours only once the client has our 250; one that left before it sends it again, and
+    // a check its disconnect cut short has decided nothing
+    if (this.#closed) return
     const { kernel } = this.#rt
     const rcpts = txn.legacy.rcpt_to as Address[]
     if (rcpts.some((a) => txn.dropped.has(a))) {
@@ -1003,6 +1008,7 @@ export class SessionDriver implements CompatHost {
     }
     const hook = txn.relaying ? 'queue_outbound' : 'queue'
     const out = hook === 'queue' ? await kernel.provide('queue', txn) : await kernel.provide('queue_outbound', txn)
+    if (this.#closed) return
     let receipt: QueueReceipt | undefined = out.value
     if (out.decision !== undefined && receipt === undefined) {
       if (out.decision.action === 'discard' || out.decision.action === 'quarantine') {
@@ -1049,6 +1055,7 @@ export class SessionDriver implements CompatHost {
             return this.#finish(m.reply !== null && m.reply.code < 500 ? 'tempfailed' : 'rejected')
           }
         }
+        if (this.#closed) return
         try {
           receipt = await enqueue(this.session, txn, this.#conn.signal, onlyRcpts)
         } catch (err) {
