@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { MAX_XML_NODES } from '#dav'
 import { GroupwareError } from '#groupware'
-import { card, davFixture, event, find, PROPFIND, props, statuses, text, USERS } from './support.ts'
+import type { SharingService } from '#store'
+import { card, davFixture, davWorld, event, find, PROPFIND, props, statuses, text, USERS } from './support.ts'
 
 const AB = '/dav/addressbooks/acct-alice'
 const CALS = '/dav/calendars/acct-alice'
@@ -391,6 +392,43 @@ describe('objects', () => {
     assert.equal(outbox.status, 405)
     assert.match(outbox.headers.get('allow') ?? '', /PROPFIND/)
     assert.equal((await f.request('GET', `${CALS}/default/none.ics`)).status, 404)
+  })
+
+  it('streams a collection GET page by page', async () => {
+    const world = davWorld()
+    let pages = 0
+    const sharing = world.sharing as { openGroupware: SharingService['openGroupware'] }
+    const open = sharing.openGroupware.bind(world.sharing)
+    sharing.openGroupware = async (...args) => {
+      const view = await open(...args)
+      return {
+        ...view,
+        async *get(collection, names, fields, signal) {
+          for await (const page of view.get(collection, names, fields, signal))
+            for (const o of page) {
+              pages++
+              yield [o]
+            }
+        },
+      }
+    }
+    const f = davFixture({ world })
+    for (const uid of ['a', 'b', 'c']) await f.request('PUT', `${CALS}/default/${uid}.ics`, { body: event(uid) })
+    pages = 0
+    const res = await f.request('GET', `${CALS}/default/`)
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+    await reader.read()
+    assert.ok(pages < 3, `${pages} pages read before the first chunk`)
+    await reader.cancel()
+  })
+
+  it('answers PROPFIND Depth 1 with at most max_results members, then a 507', async () => {
+    const f = davFixture({ config: { limits: { max_results: '2' } } })
+    for (const uid of ['a', 'b', 'c']) await f.request('PUT', `${CALS}/default/${uid}.ics`, { body: event(uid) })
+    const ms = await f.multistatus('PROPFIND', `${CALS}/default/`, PROPFIND('d:getetag'), { depth: '1' })
+    assert.equal([...props(ms).keys()].filter((h) => h.endsWith('.ics')).length, 2)
+    assert.equal(statuses(ms).get(`${CALS}/default/`), 507)
+    assert.match(JSON.stringify(ms), /number-of-matches-within-limits/)
   })
 
   it('moves and copies objects within the home (RFC 4918 §9.8, §9.9)', async () => {

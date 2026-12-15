@@ -10,7 +10,6 @@ import {
   type GroupwareParser,
   icalendarCodec,
   type JCal,
-  type JCalComponent,
   type ObjectFields,
   type ParsedCalendar,
   type ParsedObject,
@@ -172,6 +171,11 @@ function allowFor(path: DavPath | null): string {
       return 'OPTIONS, PROPFIND, PROPPATCH, REPORT'
   }
 }
+
+/** The codec's framing of a VCALENDAR, cut off to stream one object's components inside the export's. */
+const VCALENDAR_BEGIN = 'BEGIN:VCALENDAR\r\n'.length
+const VCALENDAR_CLOSE = new TextEncoder().encode('END:VCALENDAR\r\n')
+const VCALENDAR_END = VCALENDAR_CLOSE.byteLength
 
 const stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
@@ -622,11 +626,19 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     const r = found(await resolve(req, path, fields))
     requirePrivilege(r, READ)
     const responses = [propstatResponse(r.href, await propstats(r, req, pr))]
-    if (depth === '1')
-      for await (const m of members(req, r, fields))
+    if (depth === '1') {
+      let count = 0
+      for await (const m of members(req, r, fields)) {
+        // RFC 4918 §9.1 allows a partial listing; past the limit it says so as REPORTs do (RFC 6578 §3.6)
+        if (count++ === req.config.limits.max_results) {
+          responses.push(statusResponse(r.href, 507, x(D('number-of-matches-within-limits'))))
+          break
+        }
         responses.push(
           propstatResponse(m.href, m.privileges.has(READ) ? await propstats(m, req, pr) : await listed(m, req, pr)),
         )
+      }
+    }
     return multistatus(responses)
   }
 
@@ -768,44 +780,58 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
   }
 
   /**
-   * GET on a calendar or address book: every object in one iCalendar stream (VTIMEZONEs once per TZID) or one vCard
-   * stream, for export and calendar subscription.
+   * GET on a calendar or address book: every object in one iCalendar stream (VTIMEZONEs once per TZID, before the
+   * first object naming them) or one vCard stream, for export and calendar subscription. Streamed page by page: a
+   * collection may hold `max_objects_per_collection` objects.
    */
   async function exportCollection(req: DavRequest, r: Resource, head: boolean): Promise<Response> {
     requirePrivilege(r, READ)
     const collection = r.collection as NonNullable<Resource['collection']>
     const store = await req.store(r.account as AccountId)
-    const zones = new Map<string, JCalComponent>()
-    const comps: JCalComponent[] = []
-    const cards: Uint8Array[] = []
-    for await (const page of store.get(collection.id, null, { data: true, parsed: true }, req.signal))
+    const headers = {
+      'content-type': collection.kind === 'addressbook' ? 'text/vcard; charset=utf-8' : 'text/calendar; charset=utf-8',
+    }
+    if (head) return new Response(null, { status: 200, headers })
+    return new Response(ReadableStream.from(exported(store, collection, req.signal)), { status: 200, headers })
+  }
+
+  async function* exported(
+    store: GroupwareView,
+    collection: NonNullable<Resource['collection']>,
+    signal: Cancellable,
+  ): AsyncGenerator<Uint8Array> {
+    const calendar = collection.kind === 'calendar'
+    if (calendar) {
+      const head = icalendarCodec.serialize([
+        'vcalendar',
+        [
+          ['version', {}, 'text', '2.0'],
+          ['prodid', {}, 'text', '-//Haraka//DAV//EN'],
+          ['x-wr-calname', {}, 'unknown', collection.displayName],
+        ],
+        [],
+      ])
+      yield head.subarray(0, head.byteLength - VCALENDAR_END)
+    }
+    const zones = new Set<string>()
+    for await (const page of store.get(collection.id, null, { data: true, parsed: true }, signal))
       for (const o of page) {
         const parsed = o.parsed as ParsedObject
         if (parsed.kind === 'addressbook') {
-          cards.push(o.data as Uint8Array)
+          yield o.data as Uint8Array
           continue
         }
-        for (const c of parsed.ical[2])
-          if (c[0] !== 'vtimezone') comps.push(c)
-          else zones.set(String(c[1].find((p) => p[0] === 'tzid')?.[3]), c)
+        const comps = parsed.ical[2].filter((c) => {
+          if (c[0] !== 'vtimezone') return true
+          const tzid = String(c[1].find((p) => p[0] === 'tzid')?.[3])
+          if (zones.has(tzid)) return false
+          zones.add(tzid)
+          return true
+        })
+        const body = icalendarCodec.serialize(['vcalendar', [], comps])
+        yield body.subarray(VCALENDAR_BEGIN, body.byteLength - VCALENDAR_END)
       }
-    const body =
-      collection.kind === 'addressbook'
-        ? Buffer.concat(cards)
-        : icalendarCodec.serialize([
-            'vcalendar',
-            [
-              ['version', {}, 'text', '2.0'],
-              ['prodid', {}, 'text', '-//Haraka//DAV//EN'],
-              ['x-wr-calname', {}, 'unknown', collection.displayName],
-            ],
-            [...zones.values(), ...comps],
-          ])
-    const headers = {
-      'content-type': collection.kind === 'addressbook' ? 'text/vcard; charset=utf-8' : 'text/calendar; charset=utf-8',
-      'content-length': String(body.byteLength),
-    }
-    return new Response(head ? null : (body as Uint8Array<ArrayBuffer>), { status: 200, headers })
+    if (calendar) yield VCALENDAR_CLOSE
   }
 
   async function put(req: DavRequest, path: DavPath): Promise<Response> {
