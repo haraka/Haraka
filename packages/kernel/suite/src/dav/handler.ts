@@ -61,6 +61,8 @@ import { type DavPath, davHref, parseDavPath, parseSyncToken, SCHEDULE_OUTBOX, s
 import {
   fieldsFor,
   liveProperty,
+  MAX_DEAD_PROPERTIES,
+  MAX_PROPERTY_BYTES,
   type PropRequest,
   propRequestIn,
   propRequestOf,
@@ -395,9 +397,15 @@ function collectionChanges(
       results.push(ok ? [el, 200] : [el, 403, x(D('valid-resourcetype'))])
       continue
     }
+    const stored = value === null ? null : storeDeadProperty(value)
+    if (stored !== null && Buffer.byteLength(stored) > MAX_PROPERTY_BYTES) {
+      failed = true
+      results.push([el, 507])
+      continue
+    }
     const live = liveProperty(el.name)
     if (live === undefined) {
-      dead[el.name] = value === null ? null : storeDeadProperty(value)
+      dead[el.name] = stored
       results.push([el, 200])
     } else if (live.patch && live.applies(r) && (creating || !live.createOnly)) {
       try {
@@ -412,6 +420,14 @@ function collectionChanges(
       failed = true
       results.push([el, 403, PROTECTED()])
     }
+  }
+  const had = new Set(Object.keys(r.collection?.deadProperties ?? {}))
+  const names = new Set(had)
+  for (const [name, value] of Object.entries(dead)) value === null ? names.delete(name) : names.add(name)
+  if (names.size > MAX_DEAD_PROPERTIES) {
+    failed = true
+    for (const result of results)
+      if (typeof dead[result[0].name] === 'string' && !had.has(result[0].name)) result[1] = 507
   }
   if (failed) return { ok: false, results: results.map(([el, s, e]) => (s === 200 ? [el, 424] : [el, s, e])) }
   return { ok: true, patch: Object.keys(dead).length ? { ...patch, deadProperties: dead } : patch }
