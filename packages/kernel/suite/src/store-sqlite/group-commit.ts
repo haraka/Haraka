@@ -18,7 +18,7 @@ interface Group {
 }
 
 interface RoundEntry {
-  /** COMMITs one group; false when the commit failed (its calls are already rejected). */
+  /** COMMITs one group; false when the commit failed (its calls are already rejected, and `join` resolves at once). */
   readonly commit: () => boolean
   /** Makes that commit durable, off the loop. */
   readonly sync: () => Promise<void>
@@ -56,7 +56,12 @@ export class CommitRounds {
   }
 
   #round(): void {
-    const committed = this.#due.splice(0).filter((e) => e.commit())
+    const committed: RoundEntry[] = []
+    for (const e of this.#due.splice(0)) {
+      if (e.commit()) committed.push(e)
+      // unsettled, its group would stay pending in `GroupCommit`, and every later read and `drain` would wait on it
+      else e.resolve()
+    }
     if (!committed.length) return
     this.#flushing = Promise.all(
       committed.map((e) =>

@@ -191,6 +191,22 @@ describe('group commit', () => {
     const failing = (gcs[0] as GroupCommit).run(() => bad.exec('INSERT INTO c VALUES (42)'))
     await assert.rejects(failing, code('STORE_UNAVAILABLE'))
   })
+  it('with rounds, a failed COMMIT leaves later reads and drain free to settle', async () => {
+    const d = db()
+    const gc = new GroupCommit(d, 0, { rounds: new CommitRounds(), sync: async () => {} })
+    await assert.rejects(
+      gc.run(() => d.exec('INSERT INTO c VALUES (42)')),
+      code('STORE_UNAVAILABLE'),
+    )
+    assert.equal(
+      await bounded(
+        gc.read(() => 3),
+        'a read after a failed COMMIT',
+      ),
+      3,
+    )
+    await bounded(gc.drain(), 'drain after a failed COMMIT')
+  })
   it('a failed sync rejects its group and every later call', async () => {
     const d = db()
     const gc = new GroupCommit(d, 0, { rounds: new CommitRounds(), sync: () => Promise.reject(new Error('EIO')) })
