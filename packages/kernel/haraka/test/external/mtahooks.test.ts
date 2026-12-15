@@ -372,7 +372,7 @@ describe('MTA Hooks chains, grants and actions', () => {
       results: { add: () => undefined },
       signal: ac.signal,
     }
-    const hook = (mtaHooksPlugin.hooks?.mail as (c: unknown) => Promise<unknown>)(ctx)
+    const hook = (mtaHooksPlugin.hooks as { mail: (c: unknown) => Promise<unknown> }).mail(ctx)
     await waitFor(() => sc.hooks.length > 0, 'the mail stage to reach the scanner')
     ac.abort()
     // a hang guard below the scanner's 20 s delay, not a speed limit
