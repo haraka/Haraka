@@ -6,6 +6,7 @@ import type { Server } from 'haraka'
 import { createServer } from 'haraka-suite'
 import { connectApp } from './oauth-app.ts'
 import { makeCa, makeUser, p12 } from './pki.ts'
+import { planningDay } from './suite-dates.ts'
 
 const repo = fileURLToPath(new URL('../../../../../../', import.meta.url))
 export const ALICE = { username: 'alice@suite.test', password: 'alice-dev-password' }
@@ -144,7 +145,7 @@ const invite = (method: string, sequence: number, hour: string) =>
     'UID:planning-2026@example.net',
     `SEQUENCE:${sequence}`,
     'DTSTAMP:20261001T100000Z',
-    `DTSTART;TZID=America/New_York:20261217T${hour}0000`,
+    `DTSTART;TZID=America/New_York:${planningDay().replaceAll('-', '')}T${hour}0000`,
     'DURATION:PT1H',
     'SUMMARY:Planning',
     'LOCATION:Room 4',
@@ -237,6 +238,8 @@ async function seed(base: string): Promise<void> {
       keywords: { $seen: true },
       from: [{ name: 'Dave Lister', email: 'dave@example.net' }],
       to: [{ name: 'Alice', email: ALICE.username }],
+      // the webmail applies an update or a cancel to the stored event only from its authenticated organizer
+      'header:Authentication-Results:asRaw': ' suite.test; dkim=pass header.d=example.net',
       subject,
       receivedAt: `2026-10-0${2 + i}T09:00:00Z`,
       textBody: [{ partId: 't', type: 'text/plain' }],

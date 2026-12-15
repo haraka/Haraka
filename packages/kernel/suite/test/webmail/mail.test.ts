@@ -665,6 +665,78 @@ test('bulk actions on a selection too large for an argument list: archive, flag 
   assert.equal(m.emails.get('e0')?.mailboxIds.archive, true)
 })
 
+describe('mark all as read', () => {
+  let f: Fixture
+  let m: MailModel
+  beforeEach(async () => {
+    // pages and batches smaller than the folder's unread mail
+    f = await fixture(60, { maxObjectsInGet: 7, maxObjectsInSet: 5 })
+    const inboxEmails = [...f.fake.account().emails.values()].filter(
+      (e) => f.fake.account().role('inbox').id in e.mailboxIds,
+    )
+    for (const [i, e] of inboxEmails.entries()) {
+      if (i < 3) e.keywords.$seen = true
+      else delete e.keywords.$seen
+    }
+    m = new MailModel(f.client)
+    await m.start()
+  })
+  afterEach(() => f.close())
+
+  const inbox = () => m.mailbox('inbox')?.id as string
+  const unreadOnServer = (box: string) =>
+    [...f.fake.account().emails.values()]
+      .filter((e) => box in e.mailboxIds && !e.keywords.$seen)
+      .map((e) => e.id)
+      .sort()
+
+  test('marks every unread message of the folder in pages and batches; the count drops at once; undo restores', async () => {
+    const before = unreadOnServer(inbox())
+    assert.ok(before.length > 7, 'more unread than one query page')
+    const read = [...f.fake.account().emails.values()].filter((e) => inbox() in e.mailboxIds && e.keywords.$seen)
+    assert.ok(read.length > 0)
+    const marking = m.markAllRead(inbox())
+    assert.deepEqual([m.mailbox('inbox')?.unreadThreads, m.mailbox('inbox')?.unreadEmails], [0, 0])
+    await marking
+    assert.deepEqual(unreadOnServer(inbox()), [])
+    for (let i = 0; i < m.state.list.total; i++) assert.equal(m.row(i)?.unread ?? false, false)
+    assert.equal(m.state.toast?.message, `Marked ${before.length} messages in Inbox read`)
+    assert.equal(m.state.toast?.error, undefined)
+    assert.ok(m.state.toast?.undo)
+    await m.undo()
+    assert.deepEqual(unreadOnServer(inbox()), before)
+    for (const e of read) assert.equal(f.fake.account().emails.get(e.id)?.keywords.$seen, true, 'read before: kept')
+    assert.equal(m.state.toast?.message, 'Undone')
+  })
+
+  test('a refused part stays unread: on the server, in the list and in the count; undo unmarks only the rest', async () => {
+    const before = unreadOnServer(inbox())
+    const [locked] = before as [string]
+    f.fake.account().locked.add(locked)
+    await m.markAllRead(inbox())
+    assert.deepEqual(unreadOnServer(inbox()), [locked])
+    assert.equal(m.emails.get(locked)?.keywords.$seen, undefined)
+    assert.equal(m.mailbox('inbox')?.unreadEmails, 1)
+    assert.match(m.state.toast?.message ?? '', /1 not updated/)
+    assert.equal(m.state.toast?.error, true)
+    f.fake.account().locked.clear()
+    await m.undo()
+    assert.deepEqual(unreadOnServer(inbox()), before)
+  })
+
+  test('a failed request restores the count; nothing unread says so', async () => {
+    const count = m.mailbox('inbox')?.unreadThreads
+    f.fake.failNext = 1
+    await m.markAllRead(inbox())
+    assert.equal(m.mailbox('inbox')?.unreadThreads, count)
+    assert.equal(m.state.toast?.error, true)
+    const sent = m.mailbox('sent')?.id as string
+    assert.deepEqual(unreadOnServer(sent), [])
+    await m.markAllRead(sent)
+    assert.equal(m.state.toast?.message, 'No unread messages in Sent')
+  })
+})
+
 test('applyQueryChanges', () => {
   const base = { accountId: 'a', oldQueryState: '1', newQueryState: '2' }
   assert.deepEqual(

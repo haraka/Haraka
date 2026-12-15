@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { daysAhead } from '../../../test/webmail/support/suite-dates.ts'
 import { ALICE } from './global-setup.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -51,12 +52,13 @@ test('contacts: letters, the VIPs group, a card with actions, recent mail and up
   await expect(page.locator('.thread-subject')).toHaveText('Suite message 22')
   await page.goBack()
 
+  const coffee = daysAhead(3)
   await card.getByRole('button', { name: 'Invite' }).click()
   const dialog = page.getByRole('dialog', { name: 'New event' })
   await expect(dialog.getByLabel('Participants', { exact: true })).toHaveValue(/carol@example\.org/)
   await dialog.getByLabel('Title').fill('Coffee with Carol')
-  await dialog.getByLabel('Starts').fill('2026-12-10')
-  await dialog.getByLabel('Ends', { exact: true }).fill('2026-12-10')
+  await dialog.getByLabel('Starts').fill(coffee)
+  await dialog.getByLabel('Ends', { exact: true }).fill(coffee)
   await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
   await page.getByRole('tab', { name: 'Contacts' }).click()
@@ -64,7 +66,7 @@ test('contacts: letters, the VIPs group, a card with actions, recent mail and up
   const events = card.getByRole('region', { name: 'Events with Carol Danvers' })
   await expect(events).toContainText('Coffee with Carol')
   await events.getByRole('button', { name: /Coffee with Carol/ }).click()
-  await expect(page).toHaveURL(/#\/calendar\/day\/2026-12-10$/)
+  await expect(page).toHaveURL(new RegExp(`#/calendar/day/${coffee}$`))
   await page.locator('.event-box[data-event="Coffee with Carol"]').click()
   page.once('dialog', (d) => d.accept())
   await page.locator('.event-popover').getByRole('button', { name: 'Delete' }).click()

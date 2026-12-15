@@ -7,6 +7,7 @@ test('single keys, prefixes, fields and modifiers', () => {
   assert.equal(k.command({ key: 'j' }), 'next')
   assert.equal(k.command({ key: '#' }), 'delete')
   assert.equal(k.command({ key: 'U' }), 'markUnread')
+  assert.equal(k.command({ key: 'C' }), 'markAllRead')
   assert.equal(k.command({ key: 'q' }), null)
   assert.equal(k.command({ key: 'g' }), null)
   assert.equal(k.command({ key: 'i' }), 'goInbox')

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { planningDay } from '../../../test/webmail/support/suite-dates.ts'
 import { ALICE } from './global-setup.ts'
 
 test.describe.configure({ mode: 'serial' })
@@ -113,10 +114,12 @@ test('invitation cards: answer, an update, a cancellation', async ({ page }) => 
       .click()
     return page.getByRole('region', { name: 'Invitation' })
   }
+  const day = planningDay()
+  const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(day))
   let invite = await open('Invitation: Planning')
   await expect(invite.getByRole('heading', { name: 'Planning' })).toBeVisible()
   // 09:00 in New York is 14:00 in London
-  await expect(invite).toContainText(/Thursday,? 17 December 2026, 14:00/)
+  await expect(invite).toContainText(new RegExp(`${weekday},? 17 December ${day.slice(0, 4)}, 14:00`))
   await expect(invite).toContainText('Room 4')
   await expect(invite).toContainText('Organiser: Dave Lister <dave@example.net>')
   await invite.getByRole('button', { name: 'Yes' }).click()
@@ -124,7 +127,7 @@ test('invitation cards: answer, an update, a cancellation', async ({ page }) => 
   await expect(invite).toContainText('Your reply: Accepted')
   await expect(invite.getByRole('button', { name: 'Yes' })).toHaveAttribute('aria-pressed', 'true')
   await invite.getByRole('button', { name: 'Show in calendar' }).click()
-  await expect(page).toHaveURL(/#\/calendar\/week\/2026-12-17$/)
+  await expect(page).toHaveURL(new RegExp(`#/calendar/week/${day}$`))
   await expect(page.locator('.event-box[data-event="Planning"]')).toHaveAttribute('aria-label', /14:00 to 15:00/)
 
   await page.goto('/webmail/#/')
@@ -145,6 +148,6 @@ test('invitation cards: answer, an update, a cancellation', async ({ page }) => 
   await invite.getByRole('button', { name: 'Remove from calendar' }).click()
   await expect(page.getByRole('status')).toContainText('Removed from your calendar')
   await expect(invite.getByRole('button', { name: 'Remove from calendar' })).toHaveCount(0)
-  await page.goto('/webmail/#/calendar/week/2026-12-17')
+  await page.goto(`/webmail/#/calendar/week/${day}`)
   await expect(page.locator('.event-box[data-event="Planning"]')).toHaveCount(0)
 })

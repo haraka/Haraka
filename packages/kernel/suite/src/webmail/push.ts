@@ -130,10 +130,15 @@ export interface PushEmail {
   readonly mailboxIds: Readonly<Record<Id, boolean>>
 }
 
-/** The newest message a notification was shown for, per account: later pushes notify only for newer ones. */
+/**
+ * The newest message a notification was shown for, per account: later pushes notify only for newer ones. A push with
+ * nothing new shows `notice` again.
+ */
 export interface PushMark {
   readonly id: Id
   readonly receivedAt: UTCDate
+  /** Absent from marks kept by earlier versions of the worker. */
+  readonly notice?: MailNotice
 }
 
 export interface NewMail {
@@ -222,6 +227,48 @@ export function newMailNotice(
     },
     mark: next,
   }
+}
+
+/** One account's new mail and its mark, as the service worker finds them; null for an account the user cannot read. */
+export interface AccountMail {
+  readonly mail: NewMail
+  readonly mark: PushMark | null
+  /** Shown before the title; null for the user's own account. */
+  readonly name: string | null
+}
+
+/** The service worker's I/O, a seam for tests. Either function throws when the lookup fails. */
+export interface PushIo {
+  lookUp(account: Id): Promise<AccountMail | null>
+  keep(account: Id, mark: PushMark): Promise<void>
+}
+
+/**
+ * The notifications for a StateChange: one per account with new mail. iOS demands a notification for every push
+ * (userVisibleOnly), so a push with nothing new shows the last notice again under its own tag, which replaces it
+ * instead of adding one (a burst of deliveries the first lookup already saw). The generic notice is left for a failed
+ * lookup, or when there is no notice to show again.
+ */
+export async function pushNotices(
+  action: Extract<PushAction, { kind: 'notify' }>,
+  io: PushIo,
+  appUrl: string,
+): Promise<MailNotice[]> {
+  const inAccount = async (account: Id): Promise<{ fresh: MailNotice | null; last: MailNotice | null }> => {
+    const got = await io.lookUp(account)
+    if (got === null) return { fresh: null, last: null }
+    const next = newMailNotice(got.mail, got.mark, appUrl)
+    if (next.notice === null || next.mark === null) return { fresh: null, last: got.mark?.notice ?? null }
+    const notice = got.name === null ? next.notice : { ...next.notice, title: `${got.name}: ${next.notice.title}` }
+    await io.keep(account, { ...next.mark, notice })
+    return { fresh: notice, last: null }
+  }
+  const found = await Promise.all(action.accounts.map((a) => inAccount(a).catch(() => null)))
+  const fresh = found.flatMap((f) => f?.fresh ?? [])
+  if (fresh.length) return fresh
+  const last = found.find((f) => f?.last)?.last ?? null
+  const generic = { title: action.title, body: action.body, tag: action.tag, url: action.url }
+  return found.includes(null) || last === null ? [generic] : [last]
 }
 
 function sender(e: PushEmail): string {

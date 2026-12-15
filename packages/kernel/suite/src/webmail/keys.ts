@@ -12,6 +12,7 @@ export type Command =
   | 'flag'
   | 'markRead'
   | 'markUnread'
+  | 'markAllRead'
   | 'spam'
   | 'search'
   | 'compose'
@@ -60,6 +61,7 @@ export const SHORTCUTS: readonly (readonly [keys: string, command: Command, labe
   ['s', 'flag', 'Flag or unflag'],
   ['Shift+I', 'markRead', 'Mark read'],
   ['Shift+U', 'markUnread', 'Mark unread'],
+  ['Shift+C', 'markAllRead', 'Mark all in the folder as read'],
   ['!', 'spam', 'Report spam'],
   ['x', 'select', 'Select conversation'],
   ['* a', 'selectAll', 'Select all'],
@@ -141,6 +143,7 @@ const SINGLE: Readonly<Record<string, Command>> = {
   s: 'flag',
   I: 'markRead',
   U: 'markUnread',
+  C: 'markAllRead',
   '!': 'spam',
   x: 'select',
   m: 'move',
