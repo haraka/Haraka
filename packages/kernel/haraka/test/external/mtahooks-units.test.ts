@@ -507,6 +507,25 @@ describe('transports', () => {
     await assert.rejects(t.hook(reg, ids, {} as HookRequest, 5000), /too large/)
   })
 
+  it('rejects a hook whose response the scanner cuts off, at once', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-length': '100' })
+      res.write('[')
+      setTimeout(() => res.socket?.destroy(), 20)
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    cleanup.push(() => server.close())
+    const url = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`
+    const t = httpTransport(
+      { type: 'http', registration: `${url}/r`, auth: { type: 'bearer', token: 'x' } },
+      { userAgent: 'test' },
+    )
+    cleanup.push(() => t.close())
+    const reg = { registration: { id: 'r' } as Registration, url: `${url}/r`, hookEndpoint: `${url}/h` }
+    const hook = t.hook(reg, { requestId: 'q', context: 'c' }, {} as HookRequest, 60_000)
+    await bounded(assert.rejects(hook, /cut off/), 'the hook to reject', 2000)
+  })
+
   it('NDJSON: errors, timeouts, a dead socket and a broken line', async () => {
     const sock = path.join(dir, 'nd.sock')
     let mode = ''
