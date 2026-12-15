@@ -82,10 +82,10 @@ import { compileSearch, SEARCH_CHARSETS, SearchRefused, UnsupportedKey, usesMods
 import { fetchUrlauth, generateUrlauth, parseUrlauth, resetUrlauthKeys } from '../urlauth.ts'
 import { formatSet, sortedUidSet, View } from './view.ts'
 
-/** Resolved `imap.ini` values a session needs (08 §7). */
 /** The largest literal a client may send before it authenticates (a long password, a SASL token). */
 export const PRE_AUTH_LITERAL_MAX = 8192
 
+/** Resolved `imap.ini` values a session needs (08 §7). */
 export interface ImapSettings {
   readonly hostname: string
   readonly greeting: string
@@ -343,9 +343,11 @@ export class ImapSession {
   #log: Logger
   #state: ImapState = 'not-authenticated'
   #tls = false
+  #tlsInfo: SaslContext['tls'] = null
   #compressed = false
   #account: AccountId | null = null
   #principal: AuthIdentity['principal'] | null = null
+  #identity: AuthIdentity | null = null
   #accounts: SessionAccounts | null = null
   #view: View | null = null
   #sel: Selection | null = null
@@ -412,8 +414,6 @@ export class ImapSession {
     } as unknown as ImapSessionState & Record<string, unknown>
   }
 
-  #identity: AuthIdentity | null = null
-
   get state(): ImapState {
     return this.#state
   }
@@ -477,8 +477,6 @@ export class ImapSession {
       sessionId: this.#conn.id,
     }
   }
-
-  #tlsInfo: SaslContext['tls'] = null
 
   get #loginDisabled(): boolean {
     return this.#s.loginRequiresTls && !this.#tls
@@ -2948,7 +2946,6 @@ export class ImapSession {
     return { responses: [{ type: 'URLFETCH', results }, tagged(cmd.tag, 'OK', 'Urlfetch completed')] }
   }
 
-  /** The URL owner's store, by login: the directory maps it; without one the login is the account (tests, dev). */
   /**
    * The URL owner's account (RFC 4467 §7: the URL's token carries its owner's authority), opened through sharing as
    * that owner; owners are logins of the actor's tenant.
