@@ -13,10 +13,16 @@ export async function publicBase(request: Request, publicUrl?: string, ownHost?:
   return publicUrl.replace(/\/$/, '')
 }
 
+/** The request's host when it is one of the server's own names, else null: a forged Host header never names a page. */
+export async function ownHostname(request: Request, ownHost: OwnHost | undefined): Promise<string | null> {
+  const host = new URL(request.url).hostname
+  return ownHost && (await ownHost(host)) ? host : null
+}
+
 /**
  * What a page calls this server in its answer to `request`: `<host> mail` (or `<host> admin`) when the request's host
  * is one of the server's own names, so each host of a server serving several domains shows its own; else `fallback`
- * (the configured title). A forged Host header never names a page.
+ * (the configured title).
  */
 export async function hostTitle(
   request: Request,
@@ -24,7 +30,6 @@ export async function hostTitle(
   fallback: string,
   kind = 'mail',
 ): Promise<string> {
-  const host = new URL(request.url).hostname
-  if (ownHost && (await ownHost(host))) return `${host} ${kind}`
-  return fallback
+  const host = await ownHostname(request, ownHost)
+  return host === null ? fallback : `${host} ${kind}`
 }

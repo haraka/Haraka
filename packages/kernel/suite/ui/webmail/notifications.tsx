@@ -78,7 +78,7 @@ export function Notifications(): JSX.Element {
       {supported && key !== null ? (
         <>
           <p>
-            Get a notification when new mail arrives, even when the webmail is closed. Clicking it opens the message.
+            Get a notification when new mail arrives, even when the webmail is closed. Selecting it opens the message.
           </p>
           <div class="form-foot">
             <button type="button" class="primary" disabled={permission === 'denied'} onClick={() => enable()}>

@@ -3,10 +3,19 @@ import path from 'node:path'
 import { getCACertificates } from 'node:tls'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
-import { hostTitle } from 'haraka/core'
+import { hostTitle, ownHostname } from 'haraka/core'
 import { DEFAULT_ASSETS } from './build.ts'
 import { appCsp, type RuntimeConfig, runtimeConfig, type WebmailConfig, webmailConfigShape } from './config.ts'
-import { type Asset, asset, assetName, loadAssets, namedManifest, pickEncoding } from './static.ts'
+import {
+  type Asset,
+  asset,
+  assetName,
+  homeScreenName,
+  homeScreenTitle,
+  loadAssets,
+  namedManifest,
+  pickEncoding,
+} from './static.ts'
 
 export { DEFAULT_ASSETS } from './build.ts'
 
@@ -41,7 +50,10 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     const log = ctx.log.child({ scope: 'boot', origin: 'webmail' })
     let config = handle.current().value as WebmailConfig
     /** `config.json` and the manifest by title, each built once: one per name the server goes by; a forged Host adds none. */
-    let byTitle = new Map<string, { readonly config: Asset; readonly manifest: Asset | undefined }>()
+    let byTitle = new Map<
+      string,
+      { readonly config: Asset; readonly manifest: Asset | undefined; readonly page: Asset | undefined }
+    >()
     handle.subscribe((next) => {
       config = next.value as WebmailConfig
       byTitle = new Map()
@@ -78,19 +90,25 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
       return new Headers({ ...SECURITY_HEADERS, 'content-security-policy': appCsp(config), ...extra })
     }
 
-    /** `config.json` and the manifest for this request: on a Host that is one of the server's names the app is named after it. */
+    /**
+     * `config.json`, the manifest and the page for this request: on a Host that is one of the server's names the app is
+     * named after it.
+     */
     async function namedAssets(request: Request) {
       const title = await hostTitle(request, ctx.ownHost, config.main.title)
-      let pair = byTitle.get(title)
-      if (pair === undefined) {
+      let named = byTitle.get(title)
+      if (named === undefined) {
         const manifest = assets.get(MANIFEST)
-        pair = {
+        const page = assets.get(INDEX)
+        const short = homeScreenName(await ownHostname(request, ctx.ownHost))
+        named = {
           config: asset('config.json', configBody(runtimeConfig(config, title))),
-          manifest: manifest && asset(MANIFEST, namedManifest(manifest.body, title)),
+          manifest: manifest && asset(MANIFEST, namedManifest(manifest.body, title, short)),
+          page: page && asset(INDEX, homeScreenTitle(page.body, short)),
         }
-        byTitle.set(title, pair)
+        byTitle.set(title, named)
       }
-      return pair
+      return named
     }
 
     async function serve(request: Request): Promise<Response> {
@@ -111,8 +129,8 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
           headers: headers({ 'content-type': 'text/plain; charset=utf-8', 'retry-after': '5' }),
         })
       const a =
-        name === 'config.json' || name === MANIFEST
-          ? (await namedAssets(request))[name === MANIFEST ? 'manifest' : 'config']
+        name === 'config.json' || name === MANIFEST || name === INDEX
+          ? (await namedAssets(request))[name === MANIFEST ? 'manifest' : name === INDEX ? 'page' : 'config']
           : name === ROOTS
             ? smimeRoots()
             : assets.get(name)
@@ -164,6 +182,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
           }
         }
         assets = await loadAssets(dir)
+        byTitle = new Map()
         problem = undefined
         log.info(`webmail: serving ${assets.size} files from ${dir} at ${prefix}/`)
       },
@@ -182,5 +201,6 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
  */
 const ROOTS = 'smime-roots.pem'
 const MANIFEST = 'manifest.webmanifest'
+const INDEX = 'index.html'
 
 const configBody = (c: RuntimeConfig): Uint8Array => new TextEncoder().encode(JSON.stringify(c))
