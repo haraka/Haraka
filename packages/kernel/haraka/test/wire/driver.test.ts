@@ -818,6 +818,21 @@ describe('wire driver: edges', () => {
     await listener.drain(100)
   })
 
+  it('cancels the write-stream waiting on its source and those queued behind it when the peer leaves', async () => {
+    let engine = new LineEngine()
+    const h = lineHandler({ createEngine: () => (engine = new LineEngine()) })
+    const { listener, port } = await listen(h)
+    const c = await Client.connect(port)
+    await c.until('HELLO')
+    c.send('HANG\r\n')
+    await engine.hung.waiting.promise
+    c.socket.destroy()
+    const [inFlight, queued] = await Promise.all(engine.hung.cancelled.map((d) => d.promise))
+    assert.equal((inFlight as { code?: string }).code, 'ABORT_DISCONNECT')
+    assert.equal((queued as { code?: string }).code, 'ABORT_DISCONNECT')
+    await listener.drain(100)
+  })
+
   it('reads a PROXY header that arrives in pieces', async () => {
     const h = lineHandler()
     const opts = driverOptions({

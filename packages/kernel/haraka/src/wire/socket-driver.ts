@@ -215,6 +215,8 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
   #corked = false
   #busy = false
   #queued: Queued[] = []
+  /** The write-stream being sent. */
+  #reader: ReadableStreamDefaultReader<Uint8Array> | null = null
   #inflate: zlib.InflateRaw | null = null
   #deflate: zlib.DeflateRaw | null = null
   #inflateLastBytes = 0
@@ -325,6 +327,7 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
     this.#inflate?.destroy()
     this.#deflate?.destroy()
     this.#abort.abort(new AbortError('ABORT_DISCONNECT', 'connection closed'))
+    this.#cancelStreams(this.#abort.signal.reason)
     this.#perform(this.#engine.transport(this.#error ? { type: 'eof', error: this.#error } : { type: 'eof' }))
     const by = this.#error
       ? `on error: ${this.#error.message}`
@@ -645,15 +648,29 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
 
   #stream(source: ReadableStream<Uint8Array>): void {
     this.#busy = true
+    const reader = source.getReader()
+    this.#reader = reader
     const run = async () => {
-      for await (const chunk of source) {
-        if (this.#closed || this.#socket.destroyed) return
-        if (!this.#out(chunk)) await this.#drainedOrClosed()
+      for (let r = await reader.read(); !r.done; r = await reader.read()) {
+        if (this.#closed || this.#socket.destroyed) return reader.cancel()
+        if (!this.#out(r.value)) await this.#drainedOrClosed()
       }
+      this.#reader = null
       this.#busy = false
       this.#release()
     }
     run().catch((err: unknown) => this.#crash(err))
+  }
+
+  /**
+   * A closed connection reads no more of its write-streams: the one in flight may wait on its source for ever, and
+   * those queued behind it never start. Each is cancelled, so its source (a blob or file) closes.
+   */
+  #cancelStreams(reason: unknown): void {
+    void this.#reader?.cancel(reason).catch(() => undefined)
+    this.#reader = null
+    for (const q of this.#queued) if (q instanceof ReadableStream) void q.cancel(reason).catch(() => undefined)
+    this.#queued = []
   }
 
   /** A socket destroyed mid-stream never emits 'drain'; returning from the loop cancels the source. */
