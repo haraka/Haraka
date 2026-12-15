@@ -186,6 +186,12 @@ export interface MailState {
 
 type Patch = Record<string, unknown>
 
+/** What the server applied of a batch of patches: their inverses for undo, and what it refused (null for none). */
+interface Applied {
+  readonly inverse: Map<Id, Patch>
+  readonly refused: string | null
+}
+
 const emptyList = (key: number): ListState => ({
   key,
   filter: null,
@@ -722,10 +728,9 @@ export class MailModel {
   // Mutations
 
   /**
-   * Applies per-email patches locally, then sends them; on failure the local change is reverted. Returns the
-   * inverse patches for undo.
+   * Applies per-email patches locally, then sends them; what fails or the server refuses is reverted locally.
    */
-  async #update(patches: ReadonlyMap<Id, Patch>, opts: { removeRows?: readonly Id[] } = {}): Promise<Map<Id, Patch>> {
+  async #update(patches: ReadonlyMap<Id, Patch>, opts: { removeRows?: readonly Id[] } = {}): Promise<Applied> {
     const inverse = new Map<Id, Patch>()
     const before = new Map<Id, Email>()
     for (const [id, patch] of patches) {
@@ -747,11 +752,9 @@ export class MailModel {
         : {}),
     }))
     if (removed.size) this.#repage()
+    let res: SetResponse<Email>
     try {
-      const res = await this.client.call<SetResponse<Email>>('Email/set', { update: Object.fromEntries(patches) })
-      const failed = Object.keys(res.notUpdated ?? {})
-      if (failed.length)
-        throw new JmapError(res.notUpdated?.[failed[0] as Id]?.type ?? 'serverFail', `${failed.length} not updated`)
+      res = await this.client.call<SetResponse<Email>>('Email/set', { update: Object.fromEntries(patches) })
     } catch (err) {
       for (const [id, e] of before) this.emails.set(id, e)
       this.store.set((s) => ({
@@ -760,7 +763,17 @@ export class MailModel {
       }))
       throw err
     }
-    return inverse
+    // RFC 8620 §5.3: each update stands alone, so the rest of a partly refused batch is on the server
+    const failed = new Set(Object.keys(res.notUpdated ?? {}))
+    if (failed.size === 0) return { inverse, refused: null }
+    for (const [id, e] of before) {
+      if (!failed.has(id)) continue
+      this.emails.set(id, e)
+      inverse.delete(id)
+    }
+    this.store.set((s) => ({ version: s.version + 1 }))
+    if (removed.size) await this.#reload()
+    return { inverse, refused: `${failed.size} not updated` }
   }
 
   /** Rows were removed locally: page boundaries moved, so loaded-page bookkeeping restarts. */
@@ -779,29 +792,35 @@ export class MailModel {
     opts: { undoable?: boolean } = {},
   ): Promise<void> {
     if (patches.size === 0) return
-    let inverse: Map<Id, Patch>
+    let done: Applied
     try {
-      inverse = await this.#update(patches, { removeRows })
+      done = await this.#update(patches, { removeRows })
     } catch (err) {
       this.notify(errorText(err), true)
       return
     }
-    if (opts.undoable === false) return
+    const { inverse, refused } = done
+    const message = refused === null ? label : `${label}; ${refused}`
+    if (opts.undoable === false || (refused !== null && inverse.size === 0)) {
+      if (refused !== null) this.notify(message, true)
+      return
+    }
     const undo = async (): Promise<void> => {
       this.#lastUndo = undefined
       this.store.set({ canUndo: false })
+      let undone: string | null
       try {
-        await this.#update(inverse)
+        undone = (await this.#update(inverse)).refused
       } catch (err) {
         this.notify(errorText(err), true)
         return
       }
       if (removeRows.length) await this.#reload()
-      this.notify('Undone')
+      this.notify(undone ?? 'Undone', undone !== null)
     }
     this.#lastUndo = undo
     this.store.set({ canUndo: true })
-    this.notify(label, false, undo)
+    this.notify(message, refused !== null, undo)
   }
 
   async undo(): Promise<void> {

@@ -329,6 +329,37 @@ describe('MailModel', () => {
     assert.match(m.state.toast?.message ?? '', /not updated/)
   })
 
+  test('a partly refused update keeps what the server applied and can undo it', async () => {
+    const [gone, kept] = m.state.list.ids as string[]
+    const flagged = (id: string) => m.emails.get(id)?.keywords.$flagged === true
+    const [goneBefore, keptBefore] = [flagged(gone as string), flagged(kept as string)]
+    f.fake.account().emails.delete(gone as string)
+    await m.setKeyword([gone as string, kept as string], '$flagged', true, { thread: false })
+    assert.deepEqual([flagged(gone as string), flagged(kept as string)], [goneBefore, true])
+    assert.equal(f.fake.account().emails.get(kept as string)?.keywords.$flagged, true)
+    assert.equal(m.state.toast?.error, true)
+    assert.match(m.state.toast?.message ?? '', /1 not updated/)
+    assert.equal(m.state.canUndo, true)
+    await m.undo()
+    assert.equal(flagged(kept as string), keptBefore)
+    assert.equal(f.fake.account().emails.get(kept as string)?.keywords.$flagged === true, keptBefore)
+    // an undo the server refuses says so
+    await m.setKeyword([kept as string], '$flagged', !keptBefore, { thread: false })
+    f.fake.account().emails.delete(kept as string)
+    await m.undo()
+    assert.deepEqual([m.state.toast?.message, m.state.toast?.error], ['1 not updated', true])
+  })
+
+  test('a partly refused move reloads the list from the server', async () => {
+    const [gone, kept] = m.state.list.ids as string[]
+    const total = m.state.list.total
+    f.fake.account().emails.delete(gone as string)
+    await m.move([gone as string, kept as string], box('trash'))
+    assert.match(m.state.toast?.message ?? '', /1 not updated/)
+    assert.equal(m.state.list.ids.includes(kept), false)
+    assert.equal(m.state.list.total, total - 2)
+  })
+
   test('undo that fails is reported', async () => {
     const rep = m.state.list.ids[0] as string
     await m.toggleFlag([rep])
