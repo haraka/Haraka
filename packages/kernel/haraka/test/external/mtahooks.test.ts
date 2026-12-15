@@ -97,6 +97,7 @@ describe('MTA Hooks client against the reference scanner', () => {
     const s = await server({ 'mtahooks.spam': section(sc) })
     assert.match((await send(s.port)).dot as string, /^250/)
     assert.equal(requests[0]?.softwareVersion, version)
+    assert.equal(requests[0]?.name, 'mx.test')
     assert.deepEqual([...sc.userAgents], [`Haraka/${version}`])
   })
 

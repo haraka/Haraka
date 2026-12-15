@@ -9,7 +9,7 @@ import type { HookRequest, Registration, RegistrationRequest, Subscription } fro
 import { bounded, waitFor } from '@haraka/testing'
 import { startReferenceScanner } from '../../../../../conformance/external/reference-scanner.ts'
 import { externalConfigSchema } from '../../src/external/config.ts'
-import { applyHeaders } from '../../src/external/mtahooks/plugin.ts'
+import { applyHeaders, scannersOf } from '../../src/external/mtahooks/plugin.ts'
 import { Headers } from '../../src/smtp/headers.ts'
 import { matches } from '../../src/external/mtahooks/filter.ts'
 import { applyPatch, parsePointer } from '../../src/external/mtahooks/patch.ts'
@@ -943,5 +943,34 @@ describe('header lists of a large message', () => {
     assert.match(invalidPatch(before, adding({ name: ['X-H0'], value: ' v0' }), s, 'scan') ?? '', /malformed/)
     const ms = performance.now() - started
     assert.ok(ms < 1000, `${ms} ms`)
+  })
+})
+
+describe('scanners of a server', () => {
+  it('keep an unchanged scanner across a config swap, close a replaced one, and stay per server', async () => {
+    const spec = (label: string, sock: string) => ({
+      label,
+      transport: { type: 'unix', path: path.join(dir, sock) },
+      serialization: 'application/json',
+      timeoutMs: 1000,
+      subscriptions: [{ stages: ['data'], filter: null, properties: [], grants: [], onFailure: 'continue' }],
+      mtaName: null,
+    })
+    const log = { info: () => undefined, warn: () => undefined, error: () => undefined }
+    const ctx = (config: unknown, services: object) =>
+      ({ config, services, log, session: { local: { host: 'mx.test' } } }) as never
+    const services = {}
+    const one = { milters: [], policies: [], mtahooks: [spec('a', 'a.sock'), spec('b', 'b.sock')] }
+    const first = scannersOf(ctx(one, services))
+    assert.equal(scannersOf(ctx(one, services)), first)
+    const two = { ...one, mtahooks: [spec('a', 'a.sock'), spec('b', 'other.sock')] }
+    const second = scannersOf(ctx(two, services))
+    assert.equal(second.get('a'), first.get('a'))
+    assert.notEqual(second.get('b'), first.get('b'))
+    await assert.rejects((first.get('b') as Scanner).registered(), /closed/)
+    assert.equal(second.get('b')?.me, 'mx.test')
+    const elsewhere = scannersOf(ctx(one, {}))
+    assert.notEqual(elsewhere.get('a'), first.get('a'))
+    for (const s of [...second.values(), ...elsewhere.values()]) await s.close()
   })
 })
