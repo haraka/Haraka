@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 
-import { acceptKey, handshakeHeaders } from '../../../src/jmap/push/websocket.ts'
+import { Duplex } from 'node:stream'
+import { acceptKey, handshakeHeaders, WebSocketConnection } from '../../../src/jmap/push/websocket.ts'
 import { closed, closePayload, encodeFrame, type Harness, KEY, RawClient, request, startServer } from './ws-helpers.ts'
 
 const TEXT = 0x1
@@ -378,5 +379,18 @@ describe('interop with the WHATWG WebSocket client', () => {
     const client = new WebSocket(`ws://127.0.0.1:${h.port}/jmap/ws`, ['chat'])
     const [ev] = (await once(client, 'close')) as [CloseEvent]
     assert.equal(ev.wasClean, false)
+  })
+})
+
+describe('write back-pressure', () => {
+  it('fails the connection when the peer leaves more than maxBufferedBytes unread', () => {
+    // a socket whose peer never reads: no write ever completes
+    const socket = new Duplex({ read() {}, write() {} })
+    const ws = new WebSocketConnection(socket, 'jmap', Buffer.alloc(0), { maxBufferedBytes: 1000 })
+    ws.send('x'.repeat(600))
+    assert.equal(ws.closed, false)
+    for (let i = 0; i < 5; i++) ws.send('x'.repeat(600))
+    assert.equal(ws.closed, true)
+    socket.destroy()
   })
 })

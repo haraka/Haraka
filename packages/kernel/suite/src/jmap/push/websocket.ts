@@ -41,6 +41,8 @@ export interface UpgradeOptions {
   requireProtocol?: boolean
   /** How long to wait for the peer to finish the closing handshake before destroying the socket. Default 5 s. */
   closeTimeoutMs?: number
+  /** Octets left unread by the peer past which a `send` fails the connection (1008). Default: no bound. */
+  maxBufferedBytes?: number
 }
 
 export type Handshake =
@@ -132,6 +134,12 @@ function sendableCode(code: number): boolean {
   return (code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1014) || (code >= 3000 && code <= 4999)
 }
 
+const intervalTimer = (tick: () => void, ms: number) => {
+  const timer = setInterval(tick, ms)
+  timer.unref()
+  return () => clearInterval(timer)
+}
+
 /**
  * Server end of an RFC 6455 connection carrying text messages only, as RFC 8887 §4.2 requires: a binary message
  * fails the connection with 1003. Client frames must be masked (§5.1).
@@ -139,12 +147,6 @@ function sendableCode(code: number): boolean {
  * `close` fires once, when the TCP connection is gone. Its code is the one from the peer's Close frame, else the one
  * this side sent, else 1006.
  */
-const intervalTimer = (tick: () => void, ms: number) => {
-  const timer = setInterval(tick, ms)
-  timer.unref()
-  return () => clearInterval(timer)
-}
-
 export class WebSocketConnection extends EventEmitter<{
   message: [text: string]
   close: [code: number, reason: string]
@@ -154,6 +156,7 @@ export class WebSocketConnection extends EventEmitter<{
   readonly #socket: Duplex
   readonly #maxMessageBytes: number
   readonly #closeTimeoutMs: number
+  readonly #maxBufferedBytes: number
   readonly #decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   #chunks: Buffer[] = []
   #buffered = 0
@@ -175,6 +178,7 @@ export class WebSocketConnection extends EventEmitter<{
     this.#socket = socket
     this.#maxMessageBytes = opts.maxMessageBytes ?? DEFAULT_MAX_MESSAGE_BYTES
     this.#closeTimeoutMs = opts.closeTimeoutMs ?? CLOSE_TIMEOUT_MS
+    this.#maxBufferedBytes = opts.maxBufferedBytes ?? Number.POSITIVE_INFINITY
     socket.on('data', (chunk: Buffer) => this.#receive(chunk))
     // node:http servers allow half-open sockets, so a peer's FIN alone would never produce 'close'.
     socket.on('end', () => socket.end())
@@ -199,6 +203,10 @@ export class WebSocketConnection extends EventEmitter<{
 
   send(text: string): void {
     if (this.closed) return
+    if (this.#socket.writableLength > this.#maxBufferedBytes) {
+      this.#fail(CloseCode.policyViolation)
+      return
+    }
     this.#frame(OP_TEXT, Buffer.from(text, 'utf8'))
   }
 

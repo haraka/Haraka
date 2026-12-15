@@ -85,6 +85,8 @@ export interface JmapServerOptions {
   readonly ownHost?: OwnHost
   readonly hostname?: string
   readonly maxPingSeconds?: number
+  /** How often an RFC 8887 WebSocket is pinged; a peer that has not answered the previous ping is dropped. */
+  readonly webSocketPingMs?: number
   /** `haraka-suite/auth`'s credential changes: an open push channel re-checks its credentials at once. */
   readonly credentialEvents?: { subscribe(listener: (principal: string) => void): () => void }
   /** How often an open push channel re-checks its credentials (a change in another process); default 60 s. */
@@ -132,6 +134,8 @@ export interface JmapServerOptions {
 const ACCOUNTS_TTL_MS = 10_000
 const MAX_PUSH_CHANNELS_PER_USER = 16
 const MAX_WS_PUSH_STATES = 256
+/** RFC 6455 §5.5.2 heartbeat: a peer gone without a FIN would otherwise hold its push slot until TCP gives up. */
+const WS_PING_MS = 60_000
 
 function safeDecode(s: string): string | null {
   try {
@@ -1087,6 +1091,9 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       protocols: ['jmap'],
       requireProtocol: true,
       maxMessageBytes: limits.maxSizeRequest,
+      // a client this far behind on reading its replies is dropped instead of buffered for
+      maxBufferedBytes: limits.maxSizeRequest,
+      pingIntervalMs: opts.webSocketPingMs ?? WS_PING_MS,
     })
     if (!ws) {
       releaseSlot()
@@ -1096,8 +1103,6 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     log.info('websocket open')
     let unsubscribe: (() => void) | null = null
     let release = () => {}
-    // messages run one at a time, so a request after WebSocketPushEnable sees the subscription in place
-    let queue: Promise<void> = Promise.resolve()
     let gone = false
     const end = () => ws.close(CloseCode.goingAway, 'server shutting down')
     channels.add(end)
@@ -1111,23 +1116,39 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       void queue.then(() => unsubscribe?.())
       log.info('websocket closed')
     })
-    try {
-      await openAccount(principal)
-    } catch (err) {
-      log.error('websocket setup failed', err as Error)
-      ws.close(CloseCode.internalError, 'internal error')
-      return
-    }
-    if (gone) return
-    release = holdCredentials(handshake, client, principal, log, () =>
-      ws.close(CloseCode.policyViolation, 'credentials changed'),
+    // messages run one at a time, after the setup, so a request sent right after the handshake is not lost and one
+    // after WebSocketPushEnable sees the subscription in place
+    let queue: Promise<void> = openAccount(principal).then(
+      () => {
+        if (!gone)
+          release = holdCredentials(handshake, client, principal, log, () =>
+            ws.close(CloseCode.policyViolation, 'credentials changed'),
+          )
+      },
+      (err) => {
+        log.error('websocket setup failed', err as Error)
+        ws.close(CloseCode.internalError, 'internal error')
+      },
     )
     const send = (o: unknown) => ws.send(JSON.stringify(o))
     const pushState = (states: Readonly<Record<string, TypeState>>) =>
       createHash('sha256').update(JSON.stringify(states)).digest('hex').slice(0, 16)
     const known = new Map<string, Readonly<Record<string, TypeState>>>()
     ws.on('message', (text: string) => {
+      // queued messages count as requests in flight, so a client cannot queue without bound
+      const slot = acquire(inFlight, principal.username, limits.maxConcurrentRequests)
+      if (!slot) {
+        send({
+          '@type': 'RequestError',
+          type: 'urn:ietf:params:jmap:error:limit',
+          status: 400,
+          limit: 'maxConcurrentRequests',
+          detail: 'too many concurrent requests',
+        })
+        return
+      }
       const handle = async () => {
+        if (ws.closed) return
         let msg: Record<string, unknown>
         try {
           msg = JSON.parse(text)
@@ -1183,7 +1204,10 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
             ...(requestId ? { requestId } : {}),
           })
       }
-      queue = queue.then(handle).catch((err) => log.error('websocket message failed', err as Error))
+      queue = queue
+        .then(handle)
+        .catch((err) => log.error('websocket message failed', err as Error))
+        .finally(slot)
     })
   }
 
