@@ -6,6 +6,7 @@ import type { JCal, JCalComponent, JCalProperty } from './content-line.ts'
 import type { JSCalendarEvent, TimeZoneId } from './jscalendar.ts'
 import type { AlarmTrigger, FreeBusyType, ParsedCalendar, Span } from './parsed.ts'
 import { withVTimezones } from './expand/zones.ts'
+import { GroupwareError } from './errors.ts'
 
 /** The UTC offset of `zone` at `utc`, 0 without a zone: floating times are read in the calendar's zone (RFC 4791 §9.9). */
 export const zoneOffset = (zone: TimeZoneId | null, utc: number): number =>
@@ -91,10 +92,20 @@ const durationMs = (p: JCalProperty | undefined): number | null => {
 /** RFC 5545 §3.8.6.3 caps REPEAT at 1000 in this server (the index and the expander alike). */
 const MAX_REPEAT = 1000
 
-/** The triggers of `comp`'s VALARMs for one instance (RFC 5545 §3.8.6.3): an absolute TRIGGER, or a relative one per REPEAT. */
+/**
+ * The most alarm triggers one object yields, as many as the instances the index takes: VALARMs times REPEAT times
+ * instances is otherwise unbounded, and a few hundred bytes would build millions of triggers.
+ */
+export const MAX_ALARM_TRIGGERS = 100_000
+
+/**
+ * The triggers of `comp`'s VALARMs for one instance (RFC 5545 §3.8.6.3): an absolute TRIGGER, or a relative one per
+ * REPEAT. Throws `GW_LIMIT` past `max` triggers.
+ */
 export function alarmTriggers(
   comp: JCalComponent,
   inst: { readonly start: number; readonly end: number; readonly recurrenceId: string | null },
+  max = MAX_ALARM_TRIGGERS,
 ): AlarmTrigger[] {
   const out: AlarmTrigger[] = []
   for (const alarm of comp[2]) {
@@ -112,8 +123,10 @@ export function alarmTriggers(
     const repeat = Number(alarm[1].find((p) => p[0] === 'repeat')?.[3] ?? 0)
     const every = durationMs(alarm[1].find((p) => p[0] === 'duration')) ?? 0
     const action = String(alarm[1].find((p) => p[0] === 'action')?.[3] ?? 'display').toLowerCase()
-    for (let i = 0; i <= (every > 0 ? Math.min(repeat, MAX_REPEAT) : 0); i++)
+    for (let i = 0; i <= (every > 0 ? Math.min(repeat, MAX_REPEAT) : 0); i++) {
+      if (out.length >= max) throw new GroupwareError('GW_LIMIT', `more than ${MAX_ALARM_TRIGGERS} alarm triggers`)
       out.push({ at: at + i * every, alertId: alarmKey(alarm), recurrenceId: inst.recurrenceId, action })
+    }
   }
   return out
 }

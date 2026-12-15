@@ -16,7 +16,7 @@ import { icalValueText } from './icalendar.ts'
 import { dateValue, inZone, utcOf } from './jscal-in.ts'
 import { durationParts, durationSeconds } from './time.ts'
 import { intlTimeZones } from './timezones.ts'
-import { alarmTriggers } from '../freebusy.ts'
+import { alarmTriggers, MAX_ALARM_TRIGGERS } from '../freebusy.ts'
 
 const DAY = 86400_000
 /** Expansion bound for COUNT rules when the end of the last instance is asked for. */
@@ -106,7 +106,8 @@ function alarmsOf(
   out: AlarmTrigger[],
   window: { start: number; end: number },
 ): void {
-  for (const a of alarmTriggers(c, inst)) if (a.at >= window.start && a.at < window.end) out.push(a)
+  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length))
+    if (a.at >= window.start && a.at < window.end) out.push(a)
 }
 
 /** RDATE instances of the master: UTC start, recurrence id in the master's zone, length. */

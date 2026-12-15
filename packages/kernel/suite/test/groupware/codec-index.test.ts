@@ -574,6 +574,13 @@ describe('calendar index edge cases', () => {
     )
     assert.equal(codec.fromJSCalendar(codec.toJSCalendar(codec.parse(b)).events)[0], 'vcalendar')
   })
+
+  it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {
+    const alarm = ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:x', 'TRIGGER:-PT1M', 'REPEAT:1000', 'DURATION:PT1S']
+    const b = vevent('DTSTART:20240101T000000Z', 'RRULE:FREQ=HOURLY;COUNT=200', ...alarm, 'END:VALARM')
+    rejects(() => index(b), 'GW_LIMIT')
+    rejects(() => groupwareParser.parseObject('calendar', b, 'a.ics', opts), 'GW_LIMIT')
+  })
 })
 
 describe('codec odds and ends', () => {
