@@ -112,6 +112,7 @@ interface Insert {
   readonly sentDate: number
   readonly flags: Flag[]
   readonly index: NonNullable<MessageRow['index']>
+  readonly delivered?: boolean
 }
 
 const MB = 'mb.id, mb.name, mb.special_use, mb.uid_validity, mb.uid_next, mb.highest_modseq, mb.modseq, mb.sort_order'
@@ -340,6 +341,7 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
           uid: m.uid,
           emailId: m.emailId,
           flags: m.flags,
+          ...(m.delivered && { delivered: true as const }),
         })),
       )
     }
@@ -354,6 +356,7 @@ export function createPostgresDriver(opts: PostgresDriverOptions = {}): Postgres
       sentDate: m.index.sort.date,
       flags: normalizeFlags(m.flags),
       index: m.index,
+      delivered: m.delivered,
     })
 
     const setMailbox = (tx: pg.PoolClient, mb: MailboxRow, set: string, values: readonly unknown[]) =>

@@ -406,8 +406,9 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
           messages.reduce((n, m) => n + m.blob.size, 0),
           signal,
         )
+        const delivered = origin.protocol === 'deliver'
         const prepared: NewMessage[] = []
-        for (const m of messages) prepared.push(await newMessage(account, m, signal))
+        for (const m of messages) prepared.push({ ...(await newMessage(account, m, signal)), delivered })
         const result = await d.append(mailbox, prepared, signal)
         await publish(mailbox, result.modseq, ['append'])
         if (opts.onEvent)
@@ -437,7 +438,12 @@ export function createStoreService(opts: StoreServiceOptions): StoreService {
                 totalBytes += m.raw.byteLength
               }
               await checkQuota(messages.length, totalBytes, signal)
-              const result = await (d.appendRaw as NonNullable<AccountDriver['appendRaw']>)(mailbox, messages, signal)
+              const delivered = origin.protocol === 'deliver'
+              const result = await (d.appendRaw as NonNullable<AccountDriver['appendRaw']>)(
+                mailbox,
+                messages.map((m) => ({ ...m, delivered })),
+                signal,
+              )
               await publish(mailbox, result.modseq, ['append'])
               if (opts.onEvent)
                 emit({

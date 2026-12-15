@@ -310,7 +310,15 @@ export class StoreEngine {
       index,
     }
     this.tables.insertMessage(row)
-    this.tables.addChange({ type: 'append', modseq, mailbox: mb.id, uid, emailId: row.emailId, flags: row.flags })
+    this.tables.addChange({
+      type: 'append',
+      modseq,
+      mailbox: mb.id,
+      uid,
+      emailId: row.emailId,
+      flags: row.flags,
+      ...((msg as NewMessage).delivered && { delivered: true }),
+    })
     return row
   }
 

@@ -511,6 +511,30 @@ export function contractTests(h: StoreHarness): void {
       }
     })
 
+    it('marks an append by the delivery step delivered; client appends, copies and REPLACE are not', async () => {
+      const c = await fresh(h)
+      try {
+        const deliver = { protocol: 'deliver', session: null } as const
+        const m0 = (await c.store.changesSince(0n, 1000)).highest
+        await c.store.append(c.inbox, [await input(c.store, message(1))], deliver)
+        await append(c, c.inbox, 2)
+        await c.store.copy(c.inbox, uidSet([1]), c.archive, false, ORIGIN)
+        await c.store.replace(c.inbox, 2, await input(c.store, message(3)), ORIGIN)
+        const raw = new TextEncoder().encode(message(4))
+        await c.store.appendRaw?.(c.inbox, [{ raw, flags: [], internalDate: Date.now() }], deliver)
+        await c.store.appendRaw?.(c.inbox, [{ raw, flags: [], internalDate: Date.now() }], ORIGIN)
+        const all = await c.store.changesSince(m0, 1000)
+        assert.ok(all.status === 'ok')
+        const appends = all.changes.flatMap((x) => (x.type === 'append' ? [x.delivered === true] : []))
+        assert.deepEqual(
+          appends,
+          c.store.appendRaw ? [true, false, false, false, true, false] : [true, false, false, false],
+        )
+      } finally {
+        await done(c)
+      }
+    })
+
     it('publishes a beacon after every commit and fires the store events', async () => {
       const inst = await h.open()
       const events: string[] = []
