@@ -79,4 +79,32 @@ describe('HTTP diagnostics', () => {
     )
     assert.deepEqual(refused, [{ protocol: 'http', reason: 'max_connections_per_ip' }])
   })
+
+  it('logs a failed request by its path, never its query string', async () => {
+    const lines: string[] = []
+    const failing = await startHttp({
+      host: '127.0.0.1',
+      port: 0,
+      mounts: () => [
+        {
+          prefix: '/api',
+          auth: 'none',
+          handle: async () => {
+            throw new Error('boom')
+          },
+        },
+      ],
+      authorize: async () => null,
+      log: createLogger({ sinks: [textSink((l) => void lines.push(l))], level: 'info' }, { scope: 'boot' }),
+    })
+    try {
+      assert.equal((await get(failing.port, '/api/unsubscribe?token=s3cret')).status, 500)
+    } finally {
+      await failing.close()
+    }
+    const failed = lines.filter((l) => l.includes('failed: boom'))
+    assert.equal(failed.length, 1)
+    assert.match(failed[0] as string, /GET \/api\/unsubscribe failed: boom/)
+    assert.doesNotMatch(lines.join('\n'), /s3cret/)
+  })
 })
