@@ -458,31 +458,23 @@ describe('legacy header and message_stream views', () => {
   })
 
   it('reads one field without converting or decoding the others', () => {
-    const fields = [{ name: 'Subject', raw: ' hi' }]
-    for (let i = 0; i < 100_000; i++) fields.push({ name: 'X-Word', raw: ' =?UTF-8?B?aMOp?=' })
-    const h = new Headers(fields)
-    const v3 = new LegacyHeader(() => h)
-    const best = (read: () => unknown) => {
-      read()
-      let fastest = Infinity
-      for (let run = 0; run < 3; run++) {
-        const started = performance.now()
-        read()
-        fastest = Math.min(fastest, performance.now() - started)
-      }
-      return fastest
-    }
-    // the v4 list's own lookup is the floor: a scan of every field by name
-    const scan = best(() => h.get('subject'))
-    for (const [name, read] of [
-      ['get', () => v3.get('subject')],
-      ['get_all', () => v3.get_all('subject')],
-      ['get_decoded', () => v3.get_decoded('subject')],
-    ] as const) {
-      const took = best(read)
-      assert.ok(took < scan * 4 + 1, `${name} ${took.toFixed(1)}ms, a scan ${scan.toFixed(1)}ms`)
-    }
-    assert.equal(v3.get_decoded('x-word').split('\n').length, 100_000)
+    let reads = 0
+    const field = (name: string, raw: string) => ({
+      name,
+      get raw() {
+        reads++
+        return raw
+      },
+    })
+    const fields = [field('Subject', ' hi')]
+    for (let i = 0; i < 1000; i++) fields.push(field('X-Word', ' =?UTF-8?B?aMOp?='))
+    const v3 = new LegacyHeader(() => new Headers(fields))
+    assert.equal(v3.get('subject'), 'hi\n')
+    assert.deepEqual(v3.get_all('subject'), ['hi\n'])
+    assert.equal(v3.get_decoded('subject'), 'hi')
+    // one value read per lookup: the other fields are matched by name only
+    assert.equal(reads, 3)
+    assert.equal(v3.get_decoded('x-word').split('\n').length, 1000)
   })
 
   // v3 Header.add (trimNewlines, foldContinuations): the folds a plugin gives stay folds in the message as written,
@@ -708,7 +700,7 @@ describe('legacy header and message_stream views', () => {
     new LegacyMessageStream(() => endless).pipe(stuck)
     await new Promise((resolve) => setImmediate(resolve))
     stuck.destroy()
-    await waitFor(() => cancelled, 'the body reader to be cancelled', { timeoutMs: 2000 })
+    await waitFor(() => cancelled, 'the body reader to be cancelled')
   })
 
   // Haraka 3.5 (haraka/Haraka#3738): a plugin awaits get_data() or reads the stream with for await
