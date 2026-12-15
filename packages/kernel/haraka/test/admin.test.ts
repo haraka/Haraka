@@ -160,6 +160,10 @@ describe('HTTP listener and the admin API core (/api/v1)', () => {
     const p = tokened.http
     assert.equal(tokened.server.adminToken, 'sekrit')
     assert.equal((await get('/api/v1/livez', undefined, p)).status, 200)
+    const anonymous = await fetch(`http://127.0.0.1:${p}/api/v1/readyz`)
+    assert.deepEqual(await anonymous.json(), { ready: true })
+    const operator = await get('/api/v1/readyz', { headers: { authorization: 'Bearer sekrit' } }, p)
+    assert.deepEqual(Object.keys((await operator.json()) as object), ['live', 'ready', 'checks'])
     assert.equal((await get('/api/v1/queue', undefined, p)).status, 401)
     const ok = await get('/api/v1/queue', { headers: { authorization: 'Bearer sekrit' } }, p)
     assert.equal(ok.status, 503)

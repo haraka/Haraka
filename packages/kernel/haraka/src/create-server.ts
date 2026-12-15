@@ -735,6 +735,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       actions.inc({ action })
       actionItems.inc({ action }, items)
     },
+    operator: (request) => actors.has(request),
   }
   const coreRoutes = adminCoreRoutes(core)
   const routes = () => [...coreRoutes, ...adminRoutes]
@@ -771,10 +772,8 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     httpCfg.admin.token || (root === null || !httpOn ? randomBytes(32).toString('base64url') : ensureAdminToken(root))
   registry.provide(adminTokenRef, adminToken)
   const forbidden = () => new Response('operator role required\n', { status: 403 })
-  const authorize = async (mount: HttpMount, request: Request, client: HttpClient): Promise<Response | null> => {
-    if (mount.auth !== 'operator') return null
-    const p = new URL(request.url).pathname
-    if (PROBES.has(p)) return null
+  /** Null when the request carries operator credentials, which it records for the audit line; else the refusal. */
+  const operatorCheck = async (request: Request, client: HttpClient): Promise<Response | null> => {
     const given = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? ''
     if (sameSecret(given, adminToken)) {
       actors.set(request, 'token')
@@ -792,6 +791,13 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       if (verified.response.status !== 401) return verified.response
     }
     return new Response('operator credentials required\n', { status: 401, headers: { 'www-authenticate': 'Bearer' } })
+  }
+  const authorize = async (mount: HttpMount, request: Request, client: HttpClient): Promise<Response | null> => {
+    if (mount.auth !== 'operator') return null
+    if (!PROBES.has(new URL(request.url).pathname)) return operatorCheck(request, client)
+    // a probe answers anyone; credentials it carries only show an operator more (readyz's checks)
+    if (request.headers.has('authorization') || request.headers.has('cookie')) await operatorCheck(request, client)
+    return null
   }
   const IN_PROCESS: HttpClient = { ip: 'in-process', secure: true }
   registry.provide(httpDispatchRef, async (request, signal) => {
