@@ -4,20 +4,24 @@ import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
 import { fetchNewMail, type MailNotice, newMailNotice, type PushMark, pushAction } from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
+import { cacheRule, SHELL } from '../../src/webmail/offline.ts'
+
+/** The app script of this build (`build.ts` defines it). */
+declare const BUILD: string
 
 /**
  * The webmail's service worker: keeps the app shell for offline starts and turns Web Push messages (RFC 8030, JMAP
- * PushSubscription) into notifications. JMAP and sign-in requests are never cached.
+ * PushSubscription) into notifications.
  */
 const sw = self as unknown as ServiceWorkerGlobalScope
-const CACHE = 'webmail-shell-v1'
+const CACHE = `webmail-shell-${BUILD}`
 const scope = new URL(sw.registration.scope)
 
 sw.addEventListener('install', (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(['./', './config.json', './manifest.webmanifest', './icon.svg']))
+      .then((c) => c.addAll(SHELL.map((f) => `./${f}`)))
       .then(() => sw.skipWaiting()),
   )
 })
@@ -33,9 +37,10 @@ sw.addEventListener('activate', (e) => {
 
 sw.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
-  if (e.request.method !== 'GET' || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return
-  // Content-hashed files never change: cache first. Everything else: network first, the cache when offline.
-  if (url.pathname.startsWith(`${scope.pathname}assets/`)) {
+  const rule = cacheRule(scope.pathname, url.pathname)
+  if (e.request.method !== 'GET' || url.origin !== scope.origin || rule === null) return
+  // Content-hashed files never change: cache first. The shell: network first, the cache when offline.
+  if (rule === 'asset') {
     e.respondWith(
       caches.match(e.request).then(
         (hit) =>

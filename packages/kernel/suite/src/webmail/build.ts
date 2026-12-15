@@ -120,6 +120,7 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
   ])
     await writeFile(path.join(staging, file), await readFile(path.join(UI, file)))
   // The service worker keeps a fixed name: its URL is its identity, and its scope is the folder it is served from.
+  // Its cache is named after the build: the new worker drops the last build's assets as it activates.
   await esbuild.build({
     entryPoints: [path.join(UI, 'sw.ts')],
     outfile: path.join(staging, 'sw.js'),
@@ -128,6 +129,7 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
     target: 'es2022',
     minify,
     logLevel: 'silent',
+    define: { BUILD: JSON.stringify(script) },
   })
   const bytes = Object.values(result.metafile.outputs)
     .filter((_, i) => !outputs[i]?.endsWith('.map'))
