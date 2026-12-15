@@ -20,6 +20,7 @@ import {
   createFsQueueStore,
   type FsQueueStore,
   type FsQueueStoreOptions,
+  type Lease,
   type QueueItem,
 } from '../../src/queue/index.ts'
 import { Heap, partitionOf } from '../../src/queue/fs-store.ts'
@@ -675,8 +676,8 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     const lb = await b.lease(remote('x.example'), 100, 60_000)
     assert.deepEqual(la.map((l) => l.item.id).sort(), mine.a.map((i) => i.id).sort())
     assert.deepEqual(lb.map((l) => l.item.id).sort(), mine.b.map((i) => i.id).sort())
-    // no other store leases a partition's items: leases stay in memory, the files keep their ready names
-    assert.ok((await files(dir)).every((f) => parseName(f)?.kind !== 'native' || f.includes('_R_')))
+    // the leases are renames, which an admin call through the other store sees
+    assert.ok((await files(dir)).every((f) => parseName(f)?.kind !== 'native' || f.includes('_L_')))
     for (const l of lb) await b.complete(l, l.item.rcpts.map(delivered))
     // admin calls see the whole directory, whichever store answers
     assert.equal((await a.stats()).items, mine.a.length)
@@ -687,6 +688,27 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     // its owner learns of the removal through the watch
     await waitFor(async () => (await a.get(other.id)) === null, 'the removal in a')
     assert.equal(await a.get(other.id), null)
+  }))
+
+test('partitioned stores: an admin change made through another store leaves a leased item to its holder', () =>
+  withDir(async ({ open, log }) => {
+    const a = await open({ partition: { index: 0, count: 2 } })
+    const b = await open({ partition: { index: 1, count: 2 } })
+    const all: QueueItem[] = []
+    while (all.filter((i) => partitionOf(i.id, 2) === 0).length < 2)
+      all.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
+    const leases = await a.lease(remote('x.example'), 2, 60_000)
+    assert.equal(leases.length, 2)
+    const [kept, removed] = leases as [Lease, Lease]
+    // the delivery is under way in a: b's rebind must not move it, or a's outcome is lost and it is sent again
+    assert.equal(await b.rebind({ domain: 'x.example' }, 'bulk'), all.length - 2)
+    await a.complete(kept, kept.item.rcpts.map(delivered))
+    assert.equal(await b.remove(removed.item.id), true)
+    assert.deepEqual(
+      log.events.filter((e) => e.id === removed.item.id).map((e) => [e.end.event, e.end.attempt]),
+      [['deferred', 1]],
+    )
+    assert.equal((await b.list({}, { limit: 100 })).items.length, all.length - 2)
   }))
 
 test('a watching store does not re-read the files it wrote or removed itself, exclusive or not', () =>
