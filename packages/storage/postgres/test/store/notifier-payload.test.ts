@@ -26,9 +26,22 @@ test('a NOTIFY on the channel that is not a beacon is ignored, and the next beac
   assert.ok(isResyncBeacon(got[0] as ChangeBeacon))
   const client = clients[0] as pg.Client
   const notify = (payload: string) => client.emit('notification', { channel: 'haraka_store', processId: 1, payload })
-  for (const bad of ['{not json', '{"a":"alice"}', 'null', '{"a":"alice","m":null,"s":"x","t":[]}']) notify(bad)
+  for (const bad of [
+    '{not json',
+    'null',
+    '{"a":"alice"}',
+    '{"a":"alice","m":1,"s":"7","t":[]}',
+    '{"a":"alice","m":null,"s":7,"t":[]}',
+    '{"a":"alice","m":null,"s":"x","t":[]}',
+    '{"a":"alice","m":null,"s":"7","t":"flags"}',
+  ])
+    notify(bad)
+  client.emit('notification', { channel: 'haraka_store', processId: 1 })
   notify(JSON.stringify({ a: 'alice', m: null, s: '7', t: ['flags'] }))
-  assert.deepEqual(got.at(-1), { account: 'alice', mailbox: null, modseq: 7n, types: ['flags'] })
-  assert.equal(got.length, 2)
+  notify(JSON.stringify({ a: 'alice', m: '1', s: '8', t: ['append'] }))
+  assert.deepEqual(got.slice(1), [
+    { account: 'alice', mailbox: null, modseq: 7n, types: ['flags'] },
+    { account: 'alice', mailbox: '1', modseq: 8n, types: ['append'] },
+  ])
   await n.close()
 })
