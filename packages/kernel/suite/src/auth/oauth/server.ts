@@ -286,7 +286,7 @@ export class OAuthServer {
     } catch (err) {
       if (err instanceof HttpError) return oauthError('invalid_request', err.message)
       if (signal?.aborted) throw err
-      this.#o.log.error(`oauth ${route(request)} failed`, err as Error)
+      this.#o.log.error(`oauth ${requestLine(request)} failed`, err as Error)
       return oauthError('server_error', 'temporarily unavailable', 503)
     }
   }
@@ -787,4 +787,4 @@ export class OAuthServer {
   }
 }
 
-const route = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
+const requestLine = (request: Request) => `${request.method} ${new URL(request.url).pathname}`
