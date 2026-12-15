@@ -68,10 +68,12 @@ export async function scan(
   body: ReadableStream<Uint8Array>,
   signal?: Cancellable,
 ): Promise<CheckReply> {
-  const headers = new Headers({ IP: env.ip, From: env.from, 'Queue-Id': env.queueId })
-  if (env.helo) headers.set('Helo', env.helo)
-  if (env.user) headers.set('User', env.user)
-  for (const r of env.rcpts) headers.append('Rcpt', r)
+  // Header values are byte strings: an SMTPUTF8 envelope goes as its UTF-8 bytes, where a wider character would throw
+  const bytes = (v: string) => Buffer.from(v, 'utf8').toString('latin1')
+  const headers = new Headers({ IP: env.ip, From: bytes(env.from), 'Queue-Id': env.queueId })
+  if (env.helo) headers.set('Helo', bytes(env.helo))
+  if (env.user) headers.set('User', bytes(env.user))
+  for (const r of env.rcpts) headers.append('Rcpt', bytes(r))
   const sig = AbortSignal.any([AbortSignal.timeout(cfg.timeout), ...(signal ? [signal as AbortSignal] : [])])
   const res = await fetch(new URL('/checkv2', cfg.url), {
     method: 'POST',
