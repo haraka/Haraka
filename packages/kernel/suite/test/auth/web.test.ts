@@ -406,6 +406,24 @@ describe('TOTP and password change', () => {
     assert.equal((await web.handle(req('POST', '/auth/totp/setup'))).status, 401)
   })
 
+  test('TOTP codes are not checked while the account is throttled', async () => {
+    const { web, blocked } = setup()
+    const { cookie, json } = await login(web)
+    const h = { cookie, origin: ORIGIN, 'x-csrf-token': json.csrfToken as string }
+    const totp = (path: string, code: string) =>
+      web.handle(req('POST', path, { headers: h, body: { code } }), undefined, info)
+    const secret = (await body(await web.handle(req('POST', '/auth/totp/setup', { headers: h })))).secret as string
+    blocked.add('alice')
+    assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 429)
+    blocked.delete('alice')
+    assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 204)
+    now += 30_000
+    blocked.add('alice')
+    assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 429)
+    blocked.delete('alice')
+    assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 204)
+  })
+
   test('password change: checks the current one, enforces length, logs out other sessions', async () => {
     const { web } = setup({ minPasswordLength: 10 })
     const other = await login(web)

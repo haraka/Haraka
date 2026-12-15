@@ -509,6 +509,8 @@ export class WebAuth {
     }
     const code = stringField(await readBody(request), 'code', true)
     const ctx = this.#ctx(request, info, 'http')
+    const refused = await this.#auth.throttled(ctx, auth.principal.name, signal, 'TOTP')
+    if (refused) return statusOf(refused as AuthResult & { ok: false })
     if (path === '/totp/confirm') {
       const pending = await this.#kv.get(pendingKey, signal)
       if (!pending) throw new HttpError(409, 'totp-not-pending', 'call /auth/totp/setup first')
