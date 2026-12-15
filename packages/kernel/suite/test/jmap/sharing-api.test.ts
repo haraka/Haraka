@@ -1011,6 +1011,70 @@ describe('JMAP sharing surface (RFC 9670, mail sharing, Delegation)', () => {
     }
   })
 
+  it("fires a sharee's own alert written after the watch started, with no change by the owner", async () => {
+    const { o, account } = await owner()
+    const start = new Date(w.now() + 3_600_000).toISOString().slice(0, 19)
+    const made = await w.call(o, [
+      ['Calendar/set', { accountId: account, create: { c: { name: 'Shared' } } }, 'c'],
+      [
+        'CalendarEvent/set',
+        { accountId: account, create: { e: { calendarIds: { '#c': true }, title: 'x', start, timeZone: 'Etc/UTC' } } },
+        'e',
+      ],
+    ])
+    const cal = made[0][1].created.c.id
+    const ev = made[1][1].created.e.id
+    one(
+      await w.call(o, [
+        [
+          'Calendar/set',
+          {
+            accountId: account,
+            update: { [cal]: { [`shareWith/${pid(bob)}`]: { mayReadItems: true, mayUpdatePrivate: true } } },
+          },
+          's',
+        ],
+      ]),
+    )
+    const res = await fetch(`${w.url}/jmap/eventsource?types=CalendarAlert&closeafter=no&ping=0`, {
+      headers: { authorization: `Basic ${Buffer.from(`${bob.name}:pw-${bob.id}`).toString('base64')}` },
+    })
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+    const alerts: Json[] = []
+    let buf = ''
+    let watching = false
+    const reading = (async () => {
+      for (;;) {
+        const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined }))
+        if (done) return
+        // the stream's first bytes follow the alert watch: alerts from now on fire
+        watching = true
+        buf += new TextDecoder().decode(value)
+        for (const m of buf.matchAll(/event: calendarAlert\ndata: (.*)\n\n/g)) alerts.push(JSON.parse(m[1] as string))
+        buf = buf.slice(buf.lastIndexOf('\n\n') + 2)
+      }
+    })()
+    try {
+      await waitFor(() => watching, 'the alert watch')
+      // whole seconds, rounded up, at least 2 s ahead: a trigger already past when the set lands never fires
+      const when = new Date(Math.ceil((w.now() + 2000) / 1000) * 1000).toISOString().replace(/\.\d+Z$/, 'Z')
+      const absolute = { '@type': 'Alert', action: 'display', trigger: { '@type': 'AbsoluteTrigger', when } }
+      one(
+        await w.call(bob, [
+          ['CalendarEvent/set', { accountId: account, update: { [ev]: { alerts: { bobs: absolute } } } }, 's'],
+        ]),
+      )
+      await waitFor(() => alerts.length > 0, 'a calendarAlert')
+      assert.deepEqual(
+        alerts.map((a) => [a.accountId, a.calendarEventId, a.alertId]),
+        [[account, ev, 'bobs']],
+      )
+    } finally {
+      await reader.cancel()
+      await reading
+    }
+  })
+
   it('Mailbox/get returns live sharee myRights and null shareWith after group membership revocation (no stale view cache)', async () => {
     const { createServer } = await import('haraka-suite')
     const { directoryServiceRef } = await import('#auth')
