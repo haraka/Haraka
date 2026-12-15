@@ -2,4 +2,4 @@
 haraka-suite: patch
 ---
 
-fix(store): drop groupware driver on deleteAccount
+fix(store): forget groupware on deleteAccount
