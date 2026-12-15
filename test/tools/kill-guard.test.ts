@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFile, fork, spawn } from 'node:child_process'
+import { execFile, execFileSync, fork, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -109,11 +109,16 @@ describe('kill guard', () => {
     const saved = process.env.NODE_OPTIONS
     process.env.NODE_OPTIONS = '--no-warnings'
     const seen = await withKillGuard('/tmp/r', async () => [process.env.NODE_OPTIONS, process.env.HARAKA_KILL_GUARD])
-    assert.match(seen[0] as string, /^--no-warnings --import=.*kill-guard\.ts$/)
+    assert.match(seen[0] as string, /^--no-warnings --import=".*\/kill-guard\.ts"$/)
     assert.equal(seen[1], '/tmp/r')
     assert.equal(process.env.NODE_OPTIONS, '--no-warnings')
     delete process.env.NODE_OPTIONS
-    await withKillGuard('/tmp/r', async () => assert.match(process.env.NODE_OPTIONS as string, /^--import=/))
+    const loaded = await withKillGuard('/tmp/r', async () =>
+      execFileSync(process.execPath, ['-p', "Boolean(globalThis[Symbol.for('haraka.killGuard')]?.installed)"], {
+        encoding: 'utf8',
+      }),
+    )
+    assert.equal(loaded.trim(), 'true')
     assert.equal(process.env.NODE_OPTIONS, undefined)
     if (saved !== undefined) process.env.NODE_OPTIONS = saved
   })

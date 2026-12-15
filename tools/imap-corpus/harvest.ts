@@ -59,7 +59,7 @@ export function exampleLines(rfcText: string): ExampleLine[] {
       LITERAL.test(prev.text) ||
       (prev.side === 'S' && prev.text.startsWith('+') && before !== undefined && LITERAL.test(before.text))
     const line: ExampleLine = literal
-      ? { ...prev, side: literal && prev.side === 'S' ? ('C' as const) : prev.side, text: piece, line: i + 1 }
+      ? { ...prev, side: prev.side === 'S' ? ('C' as const) : prev.side, text: piece, line: i + 1 }
       : { ...prev, text: join(prev.text, stripComment(piece)) }
     if (line.line === prev.line) {
       out[out.length - 1] = line

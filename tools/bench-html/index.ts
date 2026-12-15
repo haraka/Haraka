@@ -140,11 +140,9 @@ class Renderer {
   cardStart = 0
 
   readonly page: Page
-  readonly docs: string
 
-  constructor(page: Page, docs: string) {
+  constructor(page: Page) {
     this.page = page
-    this.docs = docs
   }
 
   href = (target: string): string => PAGES.find((p) => p.md === target)?.html ?? target
@@ -255,7 +253,7 @@ class Renderer {
 
 export function renderPage(docs: string, page: Page): string {
   const blocks = parseBlocks(fs.readFileSync(path.join(docs, page.md), 'utf8'))
-  const r = new Renderer(page, docs)
+  const r = new Renderer(page)
   const h1 = blocks.find((b) => b.type === 'heading' && b.level === 1) as { text: string }
   const h2s = blocks.filter((b) => b.type === 'heading' && b.level === 2) as { text: string }[]
   let nav = ''
