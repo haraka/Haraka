@@ -15,6 +15,15 @@ const segments = (ptr: string): string[] =>
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
+/** `table[key]` for its own keys only: a key from the data such as `constructor` would read Object.prototype. */
+export const ownValue = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(table, key) ? table[key] : undefined
+
+/** An own property also for the key `__proto__`, which an assignment would take as the prototype. */
+export function setOwn(target: Obj, key: string, value: unknown): void {
+  Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true })
+}
+
 /** The object holding the last segment, or null when a segment is unsafe or a parent is missing or not an object. */
 function parentOf(target: Obj, path: readonly string[]): Obj | null {
   if (path.some((seg) => UNSAFE_KEYS.has(seg))) return null

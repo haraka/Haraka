@@ -42,16 +42,29 @@ const ITIP_METHODS: ReadonlySet<string> = new Set([
   'DECLINECOUNTER',
 ])
 
+const expanderOf = (options: CodecOptions): RecurrenceExpander | null =>
+  options.expander === undefined ? recurrenceExpander : options.expander
+
+/** The JSCalendar events and the index of an object from one conversion: the index needs the events too. */
+function indexed(ical: JCal, opts: IndexOptions, expander: RecurrenceExpander | null) {
+  const o = zonesOf(ical, opts)
+  const events = toJSCalendar(ical, o.timeZones).events
+  return { events, index: calendarIndex(ical, o, { ...(expander ? { expander } : {}), events }) }
+}
+
 export function createICalendarCodec(options: CodecOptions = {}): ICalendarCodec {
-  const expander = options.expander === undefined ? recurrenceExpander : options.expander
+  const expander = expanderOf(options)
   const isRuleInstance = expander
     ? (event: JSCalendarEvent, rid: string) => {
-        const t = localMs(rid)
+        const timeZones = withVTimezones(['vcalendar', [], event.iCalendar?.components ?? []], intlTimeZones)
+        // The instance starts at the UTC instant of `rid`: an hour either side absorbs a DST gap, and the search
+        // needs no instance limit, which a minutely rule would pass in a wider range.
+        const at = (event.timeZone === undefined ? null : timeZones.toUtc(event.timeZone, rid)) ?? localMs(rid)
         const { recurrenceOverrides: _o, ...ruleOnly } = event
         for (const inst of expander.expand(
           ruleOnly,
-          { start: t - 86400_000, end: t + 86400_000 },
-          { floatingTimeZone: 'Etc/UTC', limit: 1000 },
+          { start: at - 3600_000, end: at + 3600_000 },
+          { floatingTimeZone: 'Etc/UTC', limit: Number.POSITIVE_INFINITY, timeZones },
         ))
           if (inst.recurrenceId === rid) return true
         return false
@@ -63,13 +76,7 @@ export function createICalendarCodec(options: CodecOptions = {}): ICalendarCodec
     toJSCalendar: (ical) => toJSCalendar(ical, withVTimezones(ical, intlTimeZones)),
     fromJSCalendar: (events, opts = {}) =>
       fromJSCalendar(events, { ...opts, ...(isRuleInstance ? { isRuleInstance } : {}) }),
-    index: (ical, opts) => {
-      const o = zonesOf(ical, opts)
-      return calendarIndex(ical, o, {
-        ...(expander ? { expander } : {}),
-        events: toJSCalendar(ical, o.timeZones).events,
-      })
-    },
+    index: (ical, opts) => indexed(ical, opts, expander).index,
   }
 }
 
@@ -126,7 +133,7 @@ function validateCalendar(ical: JCal, itip: boolean): JCalComponent[] {
 
 /** The parse-and-validate entry DAV and JMAP call before `GroupwareStore.put`. */
 export function createGroupwareParser(options: CodecOptions = {}): GroupwareParser {
-  const codec = createICalendarCodec(options)
+  const expander = expanderOf(options)
   function parseObject(kind: 'calendar', bytes: Uint8Array, name: string, opts: IndexOptions): ParsedCalendar
   function parseObject(kind: 'addressbook', bytes: Uint8Array, name: string, opts: IndexOptions): ParsedCard
   function parseObject(
@@ -143,8 +150,7 @@ export function createGroupwareParser(options: CodecOptions = {}): GroupwarePars
     const ical = parseICalendar(bytes)
     if (ical[1].some((p) => p[0] === 'method')) throw invalid('method', 'a stored calendar object has no METHOD')
     validateCalendar(ical, false)
-    const events = toJSCalendar(ical, zonesOf(ical, opts).timeZones).events
-    return { kind, index: codec.index(ical, opts), ical, events }
+    return { kind, ical, ...indexed(ical, opts, expander) }
   }
   return {
     parseObject,
@@ -155,8 +161,7 @@ export function createGroupwareParser(options: CodecOptions = {}): GroupwarePars
       if (!ITIP_METHODS.has(method))
         throw new GroupwareError('GW_UNSUPPORTED', `iTIP method ${method} is not supported`)
       validateCalendar(ical, true)
-      const events = toJSCalendar(ical, zonesOf(ical, opts).timeZones).events
-      return { method: method as ItipMethodName, ical, events, index: codec.index(ical, opts) }
+      return { method: method as ItipMethodName, ical, ...indexed(ical, opts, expander) }
     },
   }
 }

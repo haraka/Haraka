@@ -1,5 +1,5 @@
 import type { JCalValue, JCard, JCardProperty, VCardDocument, VCardVersion } from '../content-line.ts'
-import { type ContentLine, contentLines, foldLine, invalid } from './lines.ts'
+import { type ContentLine, checkName, contentLines, foldLine, invalid, propertyName } from './lines.ts'
 import { jcalParams, formatParams } from './icalendar.ts'
 import {
   escapeText,
@@ -324,14 +324,14 @@ function formatProperty(prop: JCardProperty, version: VCardVersion): string {
     defaults = DEFAULT3
   }
   const [name, params, type, ...vals] = p
-  const group = typeof params.group === 'string' ? `${params.group}.` : ''
+  const group = typeof params.group === 'string' ? `${checkName(params.group)}.` : ''
   const shownType = type3 ?? type
   const valueParam =
     shownType === 'unknown' || shownType === (defaults.get(name) ?? null)
       ? ''
       : `;VALUE=${version === '3.0' ? valueName3(shownType, vals[0]) : shownType}`
   const text = version === '3.0' && EXTENDED_3.has(type) ? vals.map(String).join(',') : formatValues(type, vals)
-  return foldLine(`${group}${name.toUpperCase()}${formatParams(params, 'group')}${valueParam}:${text}`)
+  return foldLine(`${group}${propertyName(name)}${formatParams(params, 'group')}${valueParam}:${text}`)
 }
 
 /** vCard 3.0 has DATE and DATE-TIME where 4.0 has DATE-AND-OR-TIME and TIMESTAMP (RFC 2426 §4). */
@@ -341,9 +341,9 @@ const valueName3 = (type: string, v: JCalValue | undefined): string =>
 /** vCard 3.0 clients write and expect the ISO 8601 extended form (RFC 2426 §3.1.5 examples). */
 const EXTENDED_3 = new Set(['date', 'date-time', 'date-and-or-time', 'timestamp', 'utc-offset'])
 
-/** Writes `version`, defaulting to the document's own (RFC 6352 §5.1.1 lets a client ask for 3.0). */
 const vcardEncoder = new TextEncoder()
 
+/** Writes `version`, defaulting to the document's own (RFC 6352 §5.1.1 lets a client ask for 3.0). */
 export function serializeVCard(doc: VCardDocument, version: VCardVersion = doc.version): Uint8Array {
   const out = ['BEGIN:VCARD\r\n', `VERSION:${version}\r\n`]
   for (const prop of (doc.card as JCard)[1]) if (prop[0] !== 'version') out.push(formatProperty(prop, version))
