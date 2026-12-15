@@ -623,6 +623,21 @@ describe('blob-pack', () => {
     c.close()
   })
 
+  it('catalog: a retirement restores the synchronous mode the catalog was opened with', async () => {
+    const mode = (c: Catalog) => (c.db.prepare('PRAGMA synchronous').get() as { synchronous: number }).synchronous
+    for (const [fsync, expected] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const c = new Catalog(path.join(await tmpDir(), 'index.sqlite'), { fsync })
+      const seg = c.newSegment('1:0:x')
+      c.seal(seg)
+      assert.equal(c.retire(seg), true)
+      assert.equal(mode(c), expected)
+      c.close()
+    }
+  })
+
   it("catalog: a batch waits for another process's write lock without blocking the event loop", async () => {
     const dir = await tmpDir()
     const c = new Catalog(path.join(dir, 'index.sqlite'))
