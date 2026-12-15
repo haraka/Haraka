@@ -838,7 +838,11 @@ export class StoreEngine {
   }
 }
 
-export const isPrivate = (name: string) => name === '/private' || name.startsWith('/private/')
+/** RFC 5464 entry names are case-insensitive: a client's `/PRIVATE/x` is private too. */
+export function isPrivate(name: string): boolean {
+  const lower = name.toLowerCase()
+  return lower === '/private' || lower.startsWith('/private/')
+}
 
 /** RFC 5464 entry names are case-insensitive and live under `/private` or `/shared`. */
 export function metadataName(name: string): string {

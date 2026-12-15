@@ -13,6 +13,7 @@ import {
   hasUid,
   intersectSorted,
   isEmptyUidSet,
+  isPrivate,
   type MessageRow,
   matchesQuery,
   needsIndex,
@@ -346,6 +347,14 @@ const row = (uid: number, extra: Partial<MessageRow> = {}): MessageRow =>
     threadId: 't',
     ...extra,
   }) as MessageRow
+
+describe('METADATA entry names', () => {
+  it('a /private entry is private whatever its case (RFC 5464 names are case-insensitive)', () => {
+    for (const name of ['/private', '/private/comment', '/PRIVATE/Comment', '/Private'])
+      assert.equal(isPrivate(name), true, name)
+    for (const name of ['/shared/comment', '/privately', '/SHARED/private']) assert.equal(isPrivate(name), false, name)
+  })
+})
 
 describe('query helpers', () => {
   it('needs the index only for text, header and sent-date keys', () => {

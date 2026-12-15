@@ -7,6 +7,7 @@ import { hasFlag } from '../flags.ts'
 import type { AclEntry, Flag, FlagChange, MailboxInfo, MetadataEntry } from '../model.ts'
 import { parentName } from '../names.ts'
 import { uidSet, uidsOf } from '../uidset.ts'
+import { isPrivate } from '../core/engine.ts'
 import type { AccountSharingSettings, MailView, VisibleMailbox } from './contract.ts'
 import type { Ctx, GrantTarget, Refusals, SharingCore } from './core.ts'
 
@@ -28,7 +29,6 @@ export const mayFlag = (rights: Rights, flag: Flag): boolean => {
   return rights.includes(lower === '\\seen' ? 's' : lower === '\\deleted' ? 't' : 'w')
 }
 
-const isPrivate = (name: string) => /^\/private(\/|$)/i.test(name)
 const isSharedImapSieve = (name: string) => /^\/shared\/imapsieve(\/|$)/i.test(name)
 const isPrivateImapSieve = (name: string) => /^\/private\/imapsieve(\/|$)/i.test(name)
 
