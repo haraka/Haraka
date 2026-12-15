@@ -102,6 +102,40 @@ describe('StoreEngine.verify', () => {
   })
 })
 
+describe('StoreEngine.vanished', () => {
+  it('reports the UIDs below UIDNEXT that do not exist as ranges once tombstones are trimmed', () => {
+    const { tables, e, inbox, msg } = engine()
+    e.append(inbox, [msg(1), msg(2), msg(3), msg(4)])
+    e.setFlags(inbox, uidSet([2]), { op: 'add', flags: ['\\Deleted'] }, null)
+    e.expunge(inbox, null)
+    tables.putMailbox({
+      ...(tables.mailbox(inbox) as NonNullable<ReturnType<typeof tables.mailbox>>),
+      uidNext: 20_000_000,
+    })
+    e.trimTombstones(e.highestModseq() + 1n)
+    assert.deepEqual(e.vanished(inbox, 0n).ranges, [
+      [2, 2],
+      [5, 19_999_999],
+    ])
+    assert.deepEqual(
+      e.vanished(inbox, 0n, {
+        ranges: [
+          [1, 3],
+          [6, 6],
+          [9, 12],
+        ],
+      }).ranges,
+      [
+        [2, 2],
+        [6, 6],
+        [9, 12],
+      ],
+    )
+    tables.putMailbox({ ...(tables.mailbox(inbox) as NonNullable<ReturnType<typeof tables.mailbox>>), uidNext: 5 })
+    assert.deepEqual(e.vanished(inbox, 0n).ranges, [[2, 2]])
+  })
+})
+
 describe('MemoryTables.atomic', () => {
   it('undoes every write of a unit that throws, deleted rows back in UID order', () => {
     const { tables, e, inbox, msg } = engine()

@@ -46,6 +46,23 @@ export function hasUid(set: UidSet, uid: Uid): boolean {
   return false
 }
 
+/** The UIDs in both sets, as ranges. */
+export function intersectUidSets(a: UidSet, b: UidSet): UidSet {
+  const out: [Uid, Uid][] = []
+  let i = 0
+  let j = 0
+  while (i < a.ranges.length && j < b.ranges.length) {
+    const [a1, a2] = a.ranges[i] as UidRange
+    const [b1, b2] = b.ranges[j] as UidRange
+    const first = Math.max(a1, b1)
+    const last = Math.min(a2, b2)
+    if (first <= last) out.push([first, last])
+    if (a2 < b2) i++
+    else j++
+  }
+  return { ranges: out }
+}
+
 export function uidCount(set: UidSet): number {
   let n = 0
   for (const [first, last] of set.ranges) n += last - first + 1

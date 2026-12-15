@@ -21,7 +21,7 @@ import type {
 } from '../model.ts'
 import { ancestorNames, DELIMITER, isWithin, normalizeMailboxName, parentName } from '../names.ts'
 import { matchesQuery, sortRows } from '../query.ts'
-import { EMPTY_UID_SET, hasUid, intersectSorted, uidSet } from '../uidset.ts'
+import { EMPTY_UID_SET, hasUid, intersectSorted, intersectUidSets, uidSet } from '../uidset.ts'
 import type { MailboxRow, MessageRow, Tables, UserSeenRow } from './tables.ts'
 
 const MAX_UID = 0xffff_ffff
@@ -284,14 +284,20 @@ export class StoreEngine {
 
   vanished(id: MailboxId, since: Modseq, within?: UidSet): UidSet {
     const row = this.#mailbox(id)
-    let gone: Uid[]
-    if (since < this.tables.account().trimmedBelow - 1n) {
-      // tombstones are gone: RFC 7162 §3.2.5.1 lets the server report every UID that does not exist (a superset)
-      const present = new Set(this.tables.uids(id))
-      gone = []
-      for (let uid = 1; uid < row.uidNext; uid++) if (!present.has(uid)) gone.push(uid)
-    } else gone = this.tables.expungedSince(id, since)
-    return uidSet(within ? gone.filter((u) => hasUid(within, u)) : gone)
+    if (since >= this.tables.account().trimmedBelow - 1n) {
+      const gone = this.tables.expungedSince(id, since)
+      return uidSet(within ? gone.filter((u) => hasUid(within, u)) : gone)
+    }
+    // tombstones are gone: RFC 7162 §3.2.5.1 lets the server report every UID that does not exist (a superset), and
+    // UIDNEXT may be in the millions, so the gaps stay ranges
+    const gaps: [Uid, Uid][] = []
+    let next = 1
+    for (const uid of this.tables.uids(id)) {
+      if (uid > next) gaps.push([next, uid - 1])
+      next = uid + 1
+    }
+    if (next < row.uidNext) gaps.push([next, row.uidNext - 1])
+    return within ? intersectUidSets({ ranges: gaps }, within) : { ranges: gaps }
   }
 
   #insert(mb: MailboxRow, msg: NewMessage | MessageRow, uid: Uid, modseq: Modseq, saveDate: number): MessageRow {
