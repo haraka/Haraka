@@ -170,6 +170,8 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
   let end: number | null = span ? span.end : null
   let start: number | null = span ? span.start : null
   const overrideIds = overrides.map(ridOf)
+  // reversed: of two overrides with one recurrence id, the first wins
+  const overrideById = new Map(overrides.map((c, i) => [overrideIds[i] as string, c] as const).reverse())
   const push = (c: JCalComponent, inst: InstanceSpan) => {
     if (!overlaps(inst.start, inst.end, window)) return
     instances.push(inst)
@@ -206,7 +208,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
         limit: COUNT_LIMIT,
         timeZones: zones,
       })) {
-        const o = inst.recurrenceId === null ? undefined : overrides.find((c) => ridOf(c) === inst.recurrenceId)
+        const o = inst.recurrenceId === null ? undefined : overrideById.get(inst.recurrenceId)
         const patch = inst.recurrenceId === null ? undefined : event.recurrenceOverrides?.[inst.recurrenceId]
         push(o ?? master, {
           start: inst.utcStart,
@@ -223,7 +225,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
       const seeds: { utc: number; rid: string | null; len: number }[] = [{ utc: span.start, rid: firstId, len: length }]
       seeds.push(...rdateSpans(master, masterTz, length, zones))
       for (const seed of seeds) {
-        if (excluded.has(seed.utc) || (seed.rid !== null && overrideIds.includes(seed.rid))) continue
+        if (excluded.has(seed.utc) || (seed.rid !== null && overrideById.has(seed.rid))) continue
         push(master, {
           start: seed.utc,
           end: seed.utc + seed.len,

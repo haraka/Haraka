@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ExpandedInstance, JSCalendarEvent, RecurrenceExpander } from '#groupware'
+import type { ExpandedInstance, JSCalendarEvent, RecurrenceExpander, TimeZoneSource } from '#groupware'
 import {
   createGroupwareParser,
   createICalendarCodec,
   GroupwareError,
   groupwareParser,
   icalendarCodec,
+  intlTimeZones,
   vcardCodec,
 } from '#groupware'
 import { enc, ical, vcard, vevent } from './support/codec.ts'
@@ -573,6 +574,41 @@ describe('calendar index edge cases', () => {
       ],
     )
     assert.equal(codec.fromJSCalendar(codec.toJSCalendar(codec.parse(b)).events)[0], 'vcalendar')
+  })
+
+  it('finds the override of each instance without converting every override per instance', () => {
+    let calls = 0
+    const counting: TimeZoneSource = {
+      offset: (zone, t) => {
+        calls++
+        return intlTimeZones.offset(zone, t)
+      },
+      toUtc: (zone, local) => {
+        calls++
+        return intlTimeZones.toUtc(zone, local)
+      },
+    }
+    const overrides = (n: number) =>
+      Array.from({ length: n }, (_, i) => {
+        const rid = `202401${String(i + 2).padStart(2, '0')}T090000Z`
+        return ['BEGIN:VEVENT', 'UID:o', `RECURRENCE-ID:${rid}`, `DTSTART:${rid}`, 'END:VEVENT']
+      }).flat()
+    const work = (n: number) => {
+      calls = 0
+      const b = ical(
+        'BEGIN:VEVENT',
+        'UID:o',
+        'DTSTART;TZID=Europe/Berlin:20240101T100000',
+        'RRULE:FREQ=DAILY',
+        'END:VEVENT',
+        ...overrides(n),
+      )
+      const ix = icalendarCodec.index(icalendarCodec.parse(b), { window, timeZones: counting })
+      assert.equal(ix.instances.filter((i) => i.overridden).length, n)
+      return calls
+    }
+    const none = work(0)
+    assert.ok(work(25) - none < 25 * 20, 'zone lookups grow with the overrides, not overrides times instances')
   })
 
   it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {

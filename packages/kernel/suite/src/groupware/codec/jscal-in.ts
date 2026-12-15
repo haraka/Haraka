@@ -920,27 +920,35 @@ export function toJSCalendar(
     if (method) out.method = method.toLowerCase()
     return out as unknown as JSCalendarEvent
   }
+  const isSeries = (c: JCalComponent) => hasProp(c, 'rrule') || hasProp(c, 'rdate')
+  const seriesUids = new Set<string>()
+  const overridesByUid = new Map<string, JCalComponent[]>()
+  for (const c of vevents) {
+    if (!hasProp(c, 'recurrence-id')) {
+      if (isSeries(c)) seriesUids.add(uidOf(c))
+      continue
+    }
+    const list = overridesByUid.get(uidOf(c))
+    if (list) list.push(c)
+    else overridesByUid.set(uidOf(c), [c])
+  }
   for (const c of vevents) {
     if (hasProp(c, 'recurrence-id')) {
-      const main = vevents.find(
-        (m) => !hasProp(m, 'recurrence-id') && uidOf(m) === uidOf(c) && (hasProp(m, 'rrule') || hasProp(m, 'rdate')),
-      )
-      if (!main) events.push(finish(convertEvent(c, ctx).event))
+      if (!seriesUids.has(uidOf(c))) events.push(finish(convertEvent(c, ctx).event))
       continue
     }
     const { event } = convertEvent(c, ctx)
     const overrides = (event.recurrenceOverrides ?? {}) as Record<string, PatchObject>
-    if (hasProp(c, 'rrule') || hasProp(c, 'rdate')) {
-      for (const o of vevents) {
-        if (!hasProp(o, 'recurrence-id') || uidOf(o) !== uidOf(c)) continue
+    if (isSeries(c)) {
+      const mainOnly = stripConverted(
+        event.iCalendar,
+        (k) => k === 'recurrenceRule' || k.startsWith('recurrenceOverrides/'),
+      )
+      for (const o of overridesByUid.get(uidOf(c)) ?? []) {
         const oe = convertEvent(o, ctx).event
         const rid = o[1].find((p) => p[0] === 'recurrence-id') as JCalProperty
         const key = inZone(dateValue(rid[3] as JCalValue, rid[2], rid[1]), event.timeZone as string | undefined, zones)
         const base: Obj = { ...event, start: key }
-        const mainOnly = stripConverted(
-          event.iCalendar,
-          (k) => k === 'recurrenceRule' || k.startsWith('recurrenceOverrides/'),
-        )
         if (mainOnly) base.iCalendar = mainOnly
         else delete base.iCalendar
         const patch = diffPatch(base, oe)

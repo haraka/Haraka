@@ -194,7 +194,12 @@ function* expandEvent(
       shift: (typeof patch.start === 'string' ? parseLocal(patch.start) : rid) - rid,
     }))
     .sort((a, b) => a.rid - b.rid)
-  const futureOf = (rid: number) => futures.findLast((f) => f.rid <= rid)
+  let future = -1
+  /** The last THISANDFUTURE override at or before `rid`; called with ascending `rid`. */
+  const futureOf = (rid: number) => {
+    while (future + 1 < futures.length && (futures[future + 1] as (typeof futures)[number]).rid <= rid) future++
+    return futures[future]
+  }
 
   const instance = (rid: number, localStart: number, patch: PatchObject | undefined, own: boolean): Pending => {
     const z = patch && 'timeZone' in patch ? zoneFor(patch.timeZone) : zone
@@ -214,6 +219,15 @@ function* expandEvent(
     }
   }
 
+  // Overrides are sorted once and merged with the rule instances: inserting each into one sorted list is quadratic.
+  const own = [...patches]
+    .map(([rid, patch]) => {
+      const s = typeof patch.start === 'string' ? parseLocal(patch.start) : rid
+      return instance(rid, Number.isNaN(s) ? rid : s, patch, true)
+    })
+    .filter((p) => overlaps(p.utcStart, p.utcEnd, range))
+    .sort((a, b) => a.utcStart - b.utcStart)
+  let nextOwn = 0
   const pending: Pending[] = []
   const push = (p: Pending) => {
     if (!overlaps(p.utcStart, p.utcEnd, range)) return
@@ -221,18 +235,25 @@ function* expandEvent(
     while (i > 0 && (pending[i - 1] as Pending).utcStart > p.utcStart) i--
     pending.splice(i, 0, p)
   }
-  for (const [rid, patch] of patches) {
-    const s = typeof patch.start === 'string' ? parseLocal(patch.start) : rid
-    push(instance(rid, Number.isNaN(s) ? rid : s, patch, true))
+  /** The earliest instance not yet yielded; an override before a rule instance with the same start. */
+  const head = (): Pending | undefined => {
+    const o = own[nextOwn]
+    const r = pending[0]
+    return o !== undefined && (r === undefined || o.utcStart <= r.utcStart) ? o : r
+  }
+  const take = (p: Pending): ExpandedInstance => {
+    if (p === own[nextOwn]) nextOwn++
+    else pending.shift()
+    return out(p)
   }
 
   // Later rule instances start no earlier than `lowest`: exact in a fixed-offset zone; elsewhere wall time and UTC
   // differ by less than a day and a gap only moves a time forward.
   const fixed = zone.fixed && futures.every((f) => !('timeZone' in f.patch))
-  const shifts = futures.map((f) => f.shift)
-  const minShift = Math.min(0, ...shifts)
-  const maxShift = Math.max(0, ...shifts)
-  const longest = Math.max(durationBound(master.duration), ...futures.map((f) => durationBound(f.patch.duration)))
+  // reduce, not a spread: a spread of many overrides overflows the stack
+  const minShift = futures.reduce((m, f) => Math.min(m, f.shift), 0)
+  const maxShift = futures.reduce((m, f) => Math.max(m, f.shift), 0)
+  const longest = futures.reduce((m, f) => Math.max(m, durationBound(f.patch.duration)), durationBound(master.duration))
   // Wall time and UTC differ by less than a day; a gap moves a time by at most a day.
   const from = (fixed ? zone.toLocal(range.start) : range.start - 3 * DAY_MS) - maxShift - longest
   const rules = rulesOf(master, zone)
@@ -241,10 +262,10 @@ function* expandEvent(
   for (const rid of ids) {
     if (excluded.has(rid) || patches.has(rid)) continue
     const lowest = (fixed ? zone.toUtc(rid) : rid - DAY_MS) + minShift
-    while (pending.length > 0 && (pending[0] as Pending).utcStart < lowest) yield out(pending.shift() as Pending)
+    for (let p = head(); p !== undefined && p.utcStart < lowest; p = head()) yield take(p)
     if (lowest >= range.end) break
     const f = futureOf(rid)
     push(instance(rid, rid + (f?.shift ?? 0), f?.patch, false))
   }
-  for (const p of pending) yield out(p)
+  for (let p = head(); p !== undefined; p = head()) yield take(p)
 }

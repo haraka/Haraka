@@ -6,6 +6,7 @@ import { applyPatch } from '../../src/groupware/codec/patch.ts'
 import { durationParts, formatDuration } from '../../src/groupware/codec/time.ts'
 import { ianaZoneFor, intlTimeZones, localMs } from '../../src/groupware/codec/timezones.ts'
 import { contains, dec, deepEqual, ical, vevent } from './support/codec.ts'
+import { assertLinear } from './support/linear.ts'
 
 const convert = (b: Uint8Array) => toJSCalendar(parseICalendar(b)).events
 const back = (events: readonly JSCalendarEvent[], opts = {}) => fromJSCalendar(events, opts)
@@ -811,6 +812,40 @@ describe('time helpers', () => {
 })
 
 describe('conversion edge cases', () => {
+  it('pairs RECURRENCE-ID components with their main component in linear time', () => {
+    const at = (i: number) => new Date(Date.UTC(2024, 0, 1) + i * 3600_000).toISOString().slice(0, 19)
+    const instance = (i: number): JCal => [
+      'vevent',
+      [
+        ['uid', {}, 'text', 'u'],
+        ['recurrence-id', {}, 'date-time', at(i)],
+        ['dtstart', {}, 'date-time', at(i)],
+      ],
+      [],
+    ]
+    const convert = (n: number) => {
+      const comps = Array.from({ length: n }, (_, i) => instance(i))
+      assert.equal(toJSCalendar(['vcalendar', [], comps]).events.length, n)
+    }
+    assertLinear(convert, 4000, 'stand-alone instances do not each scan every component')
+    const noUid: JCal = [
+      'vcalendar',
+      [],
+      [
+        [
+          'vevent',
+          [
+            ['dtstart', {}, 'date-time', at(0)],
+            ['rrule', {}, 'recur', { freq: 'DAILY' }],
+          ],
+          [],
+        ],
+        ['vevent', [['recurrence-id', {}, 'date-time', at(24)]], []],
+      ],
+    ]
+    assert.deepEqual(Object.keys(toJSCalendar(noUid).events[0]?.recurrenceOverrides ?? {}), [at(24)])
+  })
+
   const base = {
     '@type': 'Event',
     uid: 'e',
