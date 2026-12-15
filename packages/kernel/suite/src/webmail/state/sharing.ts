@@ -285,8 +285,17 @@ export class SharingModel {
   /** Push: a shared account's objects or the user's notifications changed. */
   async applyChange(change: StateChange): Promise<void> {
     const own = this.client.ownAccountId
-    const shared = Object.keys(change.changed).some((id) => id !== own && this.account(id) !== undefined)
-    if (shared || change.changed[own]?.ShareNotification !== undefined) await this.load()
+    if (change.changed[own]?.ShareNotification !== undefined) return this.load()
+    // new mail and flags in a shared account change only its lists: refetching the directory per push does not scale
+    const changed = this.state.accounts.filter((a) => a.accountId !== own && a.accountId in change.changed)
+    if (changed.length === 0) return
+    const fresh = new Map(
+      (await Promise.all(changed.map((a) => this.#loadAccount(a.accountId, a.name, a.owner, a.inSession)))).map((a) => [
+        a.accountId,
+        a,
+      ]),
+    )
+    this.store.set((s) => ({ accounts: s.accounts.map((a) => fresh.get(a.accountId) ?? a) }))
   }
 }
 

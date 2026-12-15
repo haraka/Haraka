@@ -30,10 +30,11 @@ before(async () => {
 })
 after(() => stop?.())
 
-const client = (who: { username: string; password: string }) =>
+const client = (who: { username: string; password: string }, fetchImpl?: typeof fetch) =>
   new JmapClient({
     sessionUrl: `${base}/.well-known/jmap`,
     headers: () => ({ authorization: `Basic ${Buffer.from(`${who.username}:${who.password}`).toString('base64')}` }),
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
   })
 
 async function admin(method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
@@ -199,6 +200,31 @@ describe('sharing against the suite server', () => {
       b.account(shared.accountId)?.mailboxes.some((m) => m.id === projects),
       false,
     )
+
+    // mail moving in a shared account costs that account's lists, not the whole directory and the notifications
+    const methods: string[] = []
+    const counted = new SharingModel(
+      client(BOB, async (url, init) => {
+        if (typeof init?.body === 'string')
+          for (const [name] of (JSON.parse(init.body) as { methodCalls: [string][] }).methodCalls) methods.push(name)
+        return fetch(url, init)
+      }),
+    )
+    await counted.load()
+    methods.length = 0
+    await counted.applyChange({ '@type': 'StateChange', changed: { [shared.accountId]: { Email: 'y' } } })
+    assert.deepEqual(methods.toSorted(), ['AddressBook/get', 'Calendar/get', 'Mailbox/get'])
+    const ids = (a: ReturnType<SharingModel['account']>) => [
+      a?.mailboxes.map((m) => m.id),
+      a?.calendars.map((c) => c.id),
+    ]
+    assert.deepEqual(ids(counted.account(shared.accountId)), ids(b.account(shared.accountId)))
+    methods.length = 0
+    await counted.applyChange({
+      '@type': 'StateChange',
+      changed: { [counted.client.ownAccountId]: { ShareNotification: 'z' } },
+    })
+    assert.ok(methods.includes('Principal/get'), methods.join())
   })
 
   it('alice delegates to bob; bob sends on her behalf from the From picker', async () => {
