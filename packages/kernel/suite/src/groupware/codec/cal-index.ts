@@ -105,8 +105,9 @@ function alarmsOf(
   inst: InstanceSpan,
   out: AlarmTrigger[],
   window: { start: number; end: number },
+  absolute: boolean,
 ): void {
-  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length))
+  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length, absolute))
     if (a.at >= window.start && a.at < window.end) out.push(a)
 }
 
@@ -172,10 +173,13 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
   const overrideIds = overrides.map(ridOf)
   // reversed: of two overrides with one recurrence id, the first wins
   const overrideById = new Map(overrides.map((c, i) => [overrideIds[i] as string, c] as const).reverse())
+  // An absolute trigger fires once (RFC 5545 §3.8.6.3 names a time, not an offset): only the first instance takes it.
+  const absoluteTaken = new Set<JCalComponent>()
   const push = (c: JCalComponent, inst: InstanceSpan) => {
     if (!overlaps(inst.start, inst.end, window)) return
     instances.push(inst)
-    alarmsOf(c, inst, alarms, window)
+    alarmsOf(c, inst, alarms, window, !absoluteTaken.has(c))
+    absoluteTaken.add(c)
   }
 
   if (!recurring) {

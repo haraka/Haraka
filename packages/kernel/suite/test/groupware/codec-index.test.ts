@@ -643,6 +643,32 @@ describe('calendar index edge cases', () => {
     )
   })
 
+  it('indexes an absolute trigger once per component, a relative one per instance', () => {
+    const ix = index(
+      vevent(
+        'DTSTART:20240601T100000Z',
+        'RRULE:FREQ=DAILY;COUNT=5',
+        'BEGIN:VALARM',
+        'UID:abs',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:x',
+        'TRIGGER;VALUE=DATE-TIME:20240601T080000Z',
+        'END:VALARM',
+        'BEGIN:VALARM',
+        'UID:rel',
+        'ACTION:DISPLAY',
+        'DESCRIPTION:x',
+        'TRIGGER:-PT15M',
+        'END:VALARM',
+      ),
+    )
+    assert.deepEqual(
+      ix.alarms.filter((a) => a.alertId === 'abs').map((a) => a.at),
+      [utc('2024-06-01T08:00:00Z')],
+    )
+    assert.equal(ix.alarms.filter((a) => a.alertId === 'rel').length, 5)
+  })
+
   it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {
     const alarm = ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:x', 'TRIGGER:-PT1M', 'REPEAT:1000', 'DURATION:PT1S']
     const b = vevent('DTSTART:20240101T000000Z', 'RRULE:FREQ=HOURLY;COUNT=200', ...alarm, 'END:VALARM')

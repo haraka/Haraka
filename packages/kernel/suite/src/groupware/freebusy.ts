@@ -99,13 +99,14 @@ const MAX_REPEAT = 1000
 export const MAX_ALARM_TRIGGERS = 100_000
 
 /**
- * The triggers of `comp`'s VALARMs for one instance (RFC 5545 §3.8.6.3): an absolute TRIGGER, or a relative one per
- * REPEAT. Throws `GW_LIMIT` past `max` triggers.
+ * The triggers of `comp`'s VALARMs for one instance (RFC 5545 §3.8.6.3): an absolute TRIGGER unless `absolute` is
+ * false, or a relative one per REPEAT. Throws `GW_LIMIT` past `max` triggers.
  */
 export function alarmTriggers(
   comp: JCalComponent,
   inst: { readonly start: number; readonly end: number; readonly recurrenceId: string | null },
   max = MAX_ALARM_TRIGGERS,
+  absolute = true,
 ): AlarmTrigger[] {
   const out: AlarmTrigger[] = []
   for (const alarm of comp[2]) {
@@ -113,8 +114,10 @@ export function alarmTriggers(
     const trigger = alarm[1].find((p) => p[0] === 'trigger')
     if (!trigger) continue
     let at: number
-    if (trigger[2] === 'date-time') at = Date.parse(`${String(trigger[3]).replace(/Z?$/, 'Z')}`)
-    else {
+    if (trigger[2] === 'date-time') {
+      if (!absolute) continue
+      at = Date.parse(`${String(trigger[3]).replace(/Z?$/, 'Z')}`)
+    } else {
       const d = durationMs(trigger)
       if (d === null) continue
       const related = String(trigger[1].related ?? 'START').toUpperCase()
