@@ -378,7 +378,8 @@ export class FsQueueStore implements QueueStore {
 
   /**
    * One scan at a time; a request during a scan runs one more after it. A partitioned store indexes its own items, or
-   * every item with `all` (admin calls); the next scan of its own drops the others again.
+   * every item with `all` (admin calls). It keeps the others it read: the next admin call then reads only the files
+   * whose revision changed, not every other worker's item again.
    */
   #scan(all = false): Promise<void> {
     this.#scanAll ||= all
@@ -445,7 +446,7 @@ export class FsQueueStore implements QueueStore {
       if (entry && this.#entries.get(id)?.file === known) this.#put(id, entry)
     }
     for (const [id, file] of before) {
-      if (!best.has(id) && this.#entries.get(id)?.file === file) this.#remove(id)
+      if ((all || this.#owns(id)) && !best.has(id) && this.#entries.get(id)?.file === file) this.#remove(id)
     }
   }
 

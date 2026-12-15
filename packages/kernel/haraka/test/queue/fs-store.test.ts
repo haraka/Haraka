@@ -711,6 +711,29 @@ test('partitioned stores: an admin change made through another store leaves a le
     assert.equal((await b.list({}, { limit: 100 })).items.length, all.length - 2)
   }))
 
+test('partitioned stores: an admin read keeps what it read, so the next one opens only what changed', () =>
+  withDir(async ({ dir, open }) => {
+    const a = await open({ partition: { index: 0, count: 2 } })
+    const b = await open({ partition: { index: 1, count: 2 }, rescanMs: 20 })
+    for (let i = 0; i < 20; i++) await a.enqueue(request({ rcpts: ['r@x.example'] }))
+    assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
+    // b's own rescans run in between
+    await sleep(100)
+    const opened = fs.open
+    let opens = 0
+    fs.open = ((p: Parameters<typeof opened>[0], ...rest: unknown[]) => {
+      if (String(p).startsWith(dir) && !String(p).endsWith(dir)) opens++
+      return (opened as (...a: unknown[]) => unknown)(p, ...rest)
+    }) as typeof opened
+    try {
+      assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
+      assert.equal((await b.stats()).items, 20)
+    } finally {
+      fs.open = opened
+    }
+    assert.equal(opens, 0)
+  }))
+
 test('a watching store does not re-read the files it wrote or removed itself, exclusive or not', () =>
   withDir(async ({ dir, open }) => {
     const stat = fs.stat
