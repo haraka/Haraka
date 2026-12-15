@@ -66,6 +66,10 @@ export interface PackProblem {
     | 'blob-unreadable'
     | 'blob-lost'
   readonly detail: string
+  /** The blob a `blob-*` problem is about. */
+  readonly blob?: BlobId
+  /** The segment a problem is in. */
+  readonly segment?: number
 }
 
 export interface PackVerifyReport {
@@ -692,21 +696,30 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
     for (const name of await fsp.readdir(segDir)) {
       const m = SEGMENT_FILE.exec(name)
       if (m && !rows.has(Number(m[1])))
-        problems.push({ code: 'segment-unindexed', detail: `${name} has no index row (repair adopts it)` })
+        problems.push({
+          code: 'segment-unindexed',
+          detail: `${name} has no index row (repair adopts it)`,
+          segment: Number(m[1]),
+        })
     }
     for (const id of new Set([...rows.keys(), ...referenced.keys()])) {
       const row = rows.get(id)
       if (row?.state === 'dead') continue
       const handle = await openIfExists(segPath(id), 'r')
       if (!handle) {
-        if (referenced.has(id)) problems.push({ code: 'segment-missing', detail: `segment ${id} is missing` })
+        if (referenced.has(id))
+          problems.push({ code: 'segment-missing', detail: `segment ${id} is missing`, segment: id })
         continue
       }
       try {
         const size = (await handle.stat()).size
         fileBytes += size
         if (row && size < row.end)
-          problems.push({ code: 'segment-short', detail: `segment ${id} is ${size} bytes, indexed to ${row.end}` })
+          problems.push({
+            code: 'segment-short',
+            detail: `segment ${id} is ${size} bytes, indexed to ${row.end}`,
+            segment: id,
+          })
         for (let after = -1; ; ) {
           signal?.throwIfAborted()
           const page = catalog.rowsIn(id, after, 256)
@@ -716,11 +729,22 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
             blobs++
             liveBytes += r.length
             const header = decodeHeader(await readAt(handle, r.offset, HEADER_BYTES))
-            const where = `${hexOf(r.id)} at segment ${id} offset ${r.offset}`
+            const blob = hexOf(r.id)
+            const where = `${blob} at segment ${id} offset ${r.offset}`
             if (!header?.id.equals(r.id) || header.length !== r.length)
-              problems.push({ code: 'blob-unreadable', detail: `${where}: no matching record header` })
+              problems.push({
+                code: 'blob-unreadable',
+                detail: `${where}: no matching record header`,
+                blob,
+                segment: id,
+              })
             else if (!(await hashAt(handle, r.offset + HEADER_BYTES, r.length))?.equals(r.id))
-              problems.push({ code: 'blob-corrupt', detail: `${where}: bytes do not hash to the id` })
+              problems.push({
+                code: 'blob-corrupt',
+                detail: `${where}: bytes do not hash to the id`,
+                blob,
+                segment: id,
+              })
           }
         }
       } finally {
@@ -754,13 +778,9 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
     const before = await verify(signal)
     const damaged = new Set<string>()
     for (const p of before.problems) {
-      const id = /^[0-9a-f]{64}/.exec(p.detail)?.[0]
-      if (id) damaged.add(id)
-    }
-    for (const p of before.problems) {
-      if (p.code !== 'segment-missing') continue
-      const seg = Number(/segment (\d+)/.exec(p.detail)?.[1])
-      for (const r of catalog.rowsIn(seg, -1, Number.MAX_SAFE_INTEGER)) damaged.add(hexOf(r.id))
+      if (p.blob) damaged.add(p.blob)
+      if (p.code === 'segment-missing')
+        for (const r of catalog.rowsIn(p.segment as number, -1, Number.MAX_SAFE_INTEGER)) damaged.add(hexOf(r.id))
     }
     const copies = await findCopies(damaged)
     const dropped: BlobId[] = []
@@ -781,7 +801,7 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
         ...after,
         problems: [
           ...after.problems,
-          ...dropped.map((id) => ({ code: 'blob-lost' as const, detail: `${id}: no intact copy` })),
+          ...dropped.map((blob) => ({ code: 'blob-lost' as const, detail: `${blob}: no intact copy`, blob })),
         ],
       },
     }

@@ -367,15 +367,19 @@ describe('blob-pack', () => {
     await fs.writeFile(segFile(dir, 500), '')
     await assert.rejects(store.get(x.id), (e) => e instanceof StoreError && e.code === 'BLOB_IO')
     const report = await store.verify()
-    assert.deepEqual(report.problems.map((p) => p.code).sort(), [
-      'blob-unreadable',
-      'segment-missing',
-      'segment-short',
-      'segment-unindexed',
+    assert.deepEqual(report.problems.map((p) => [p.code, p.blob ?? null, p.segment ?? null]).sort(), [
+      ['blob-unreadable', y.id, sy],
+      ['segment-missing', null, sx],
+      ['segment-short', null, sy],
+      ['segment-unindexed', null, 500],
     ])
     const repaired = await store.repair()
     assert.deepEqual(new Set(repaired.dropped), new Set([x.id, y.id]))
     assert.deepEqual(repaired.after.problems.map((p) => p.code).sort(), ['blob-lost', 'blob-lost', 'segment-short'])
+    assert.deepEqual(
+      new Set(repaired.after.problems.flatMap((p) => (p.code === 'blob-lost' ? [p.blob] : []))),
+      new Set([x.id, y.id]),
+    )
     await store.close()
   })
 
