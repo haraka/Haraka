@@ -611,6 +611,38 @@ describe('calendar index edge cases', () => {
     assert.ok(work(25) - none < 25 * 20, 'zone lookups grow with the overrides, not overrides times instances')
   })
 
+  it('parses an object with one JSCalendar conversion, as the index alone does', () => {
+    let calls = 0
+    const counting: TimeZoneSource = {
+      offset: (zone, t) => {
+        calls++
+        return intlTimeZones.offset(zone, t)
+      },
+      toUtc: (zone, local) => {
+        calls++
+        return intlTimeZones.toUtc(zone, local)
+      },
+    }
+    const o = { window, timeZones: counting }
+    const lookups = (parse: () => unknown) => {
+      calls = 0
+      parse()
+      return calls
+    }
+    const times = ['DTSTART;TZID=Europe/Berlin:20240601T100000', 'DTEND;TZID=America/New_York:20240601T120000']
+    const b = vevent(...times)
+    const itip = ical('METHOD:REQUEST', 'BEGIN:VEVENT', 'UID:u1', 'DTSTAMP:20240101T000000Z', ...times, 'END:VEVENT')
+    const index = lookups(() => icalendarCodec.index(icalendarCodec.parse(b), o))
+    assert.equal(
+      lookups(() => groupwareParser.parseObject('calendar', b, 'a.ics', o)),
+      index,
+    )
+    assert.equal(
+      lookups(() => groupwareParser.parseItip(itip, o)),
+      index,
+    )
+  })
+
   it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {
     const alarm = ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:x', 'TRIGGER:-PT1M', 'REPEAT:1000', 'DURATION:PT1S']
     const b = vevent('DTSTART:20240101T000000Z', 'RRULE:FREQ=HOURLY;COUNT=200', ...alarm, 'END:VALARM')
