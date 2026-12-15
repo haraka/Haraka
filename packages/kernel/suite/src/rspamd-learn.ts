@@ -28,7 +28,7 @@ export const rspamdLearn = definePluginFor<StoreHooks>()<RspamdConfig>({
               await learn(ctx.config.main, kind, body, ctx.signal)
               ctx.log.info(`rspamd learned uid ${m.uid} as ${kind}`)
             } catch (err) {
-              ctx.log.warn(`rspamd learn${kind} failed for uid ${m.uid}: ${(err as Error).message}`)
+              ctx.log.warn(`rspamd learn ${kind} failed for uid ${m.uid}: ${(err as Error).message}`)
             }
           }
         }
