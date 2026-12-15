@@ -34,17 +34,27 @@ interface Part {
 
 const first = (p: Part, name: string) => p.headers.get(name)?.[0] ?? null
 
+/**
+ * Header lines read per part. A report has a few dozen fields and a reported header a few hundred; the rest of a
+ * stranger's 1 MiB is not worth the work.
+ */
+export const MAX_HEADER_FIELDS = 1000
+
 /** RFC 5322 §2.2.3 unfolding; field names lower-cased; the header ends at the first empty line. */
 export function parsePart(text: string): Part {
   const end = /\r?\n\r?\n/.exec(text)
   const head = end === null ? text : text.slice(0, end.index)
   const body = end === null ? '' : text.slice(end.index + end[0].length)
   const headers = new Map<string, string[]>()
-  for (const line of head.replace(/\r?\n(?=[ \t])/g, '').split(/\r?\n/)) {
+  const lines = head.replace(/\r?\n(?=[ \t])/g, '').split(/\r?\n/, MAX_HEADER_FIELDS)
+  for (const line of lines) {
     const colon = line.indexOf(':')
     if (colon <= 0) continue
     const name = line.slice(0, colon).trim().toLowerCase()
-    headers.set(name, [...(headers.get(name) ?? []), line.slice(colon + 1).trim()])
+    const value = line.slice(colon + 1).trim()
+    const seen = headers.get(name)
+    if (seen) seen.push(value)
+    else headers.set(name, [value])
   }
   return { headers, body }
 }
