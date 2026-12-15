@@ -412,6 +412,11 @@ export function App({
         flag: () => model.toggleFlag(),
         markRead: () => model.setKeyword(model.targets(), '$seen', true),
         markUnread: () => model.setKeyword(model.targets(), '$seen', false),
+        markAllRead: () => {
+          const folder = s.mailboxes.find((m) => m.id === s.view.mailboxId)
+          if (s.view.search === '' && folder !== undefined && folder.myRights?.maySetSeen !== false)
+            return model.markAllRead(folder.id)
+        },
         spam: () => model.markSpam(),
         search: () => search.current?.focus(),
         compose: () => openCompose(emptyDraft(s.identities[0])),
