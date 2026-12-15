@@ -413,11 +413,10 @@ const STEP_LABEL: Readonly<Record<Step, string>> = {
 
 export function DomainWizard({ domain }: { domain: string | null }): JSX.Element {
   const { session, access, notify } = useApp()
-  const wizard = useMemo(() => {
-    const w = new OnboardingWizard(session.directory, session.onboard)
-    if (domain !== null) void w.resume(domain)
-    return w
-  }, [session, domain])
+  const wizard = useMemo(() => new OnboardingWizard(session.directory, session.onboard), [session])
+  useEffect(() => {
+    if (domain !== null) void wizard.resume(domain)
+  }, [wizard, domain])
   const state = useStore(wizard.store, (s) => s)
   const tenants = useLoad(() => (access.operator ? session.directory.tenants() : Promise.resolve([])), [])
   const create = async (e: Event) => {

@@ -175,7 +175,6 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
   )
 }
 
-/** A Share button for an object the user may share (`myRights.mayShare`). */
 const asked = new Store<{ target: ShareTarget | null }>({ target: null })
 
 /** Opens the Share dialog for `target` (from a context menu, whose item is gone by the time it shows). */
@@ -190,6 +189,7 @@ export function ShareHost(): JSX.Element | null {
   )
 }
 
+/** A Share button for an object the user may share (`myRights.mayShare`). */
 export function ShareButton({ target }: { target: ShareTarget }): JSX.Element {
   const [open, setOpen] = useState(false)
   return (

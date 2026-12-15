@@ -21,21 +21,26 @@ export function Loading({ what }: { what: string }): JSX.Element {
 
 /** Copies `text` and says so; `label` names what is copied for screen readers. */
 export function CopyButton({ text, label }: { text: string; label: string }): JSX.Element {
-  const [done, setDone] = useState(false)
-  const copy = async (): Promise<void> => {
-    await navigator.clipboard.writeText(text)
-    setDone(true)
-    setTimeout(() => setDone(false), 1500)
+  const [done, setDone] = useState<'copied' | 'failed' | null>(null)
+  const copy = (): void => {
+    const show = (result: 'copied' | 'failed') => {
+      setDone(result)
+      setTimeout(() => setDone(null), 1500)
+    }
+    navigator.clipboard.writeText(text).then(
+      () => show('copied'),
+      () => show('failed'),
+    )
   }
   return (
     <button
       type="button"
-      class={done ? 'ghost small copy-btn copied' : 'ghost small copy-btn'}
+      class={done === 'copied' ? 'ghost small copy-btn copied' : 'ghost small copy-btn'}
       aria-label={`Copy ${label}`}
       onClick={copy}
     >
-      <Icon name={done ? 'check' : 'copy'} />
-      <span>{done ? 'Copied' : 'Copy'}</span>
+      <Icon name={done === 'copied' ? 'check' : 'copy'} />
+      <span>{done === 'copied' ? 'Copied' : done === 'failed' ? 'Not copied' : 'Copy'}</span>
     </button>
   )
 }
