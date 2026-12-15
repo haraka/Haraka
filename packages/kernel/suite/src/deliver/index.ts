@@ -57,16 +57,6 @@ export type SieveAction =
     }
   | { readonly action: 'discard' }
   | { readonly action: 'reject' | 'ereject'; readonly reason: string }
-  | {
-      readonly action: 'vacation'
-      readonly subject?: string
-      readonly from?: string
-      readonly body: string
-      readonly days: number
-      readonly handle?: string
-      readonly mime: boolean
-    }
-  | { readonly action: 'notify'; readonly method: string; readonly message?: string; readonly importance?: 1 | 2 | 3 }
   /** RFC 5293 editheader: this account's stored copies and redirects carry this message instead of the original. */
   | { readonly action: 'edit'; readonly size: number; readonly open: () => Promise<ReadableStream<Uint8Array>> }
 

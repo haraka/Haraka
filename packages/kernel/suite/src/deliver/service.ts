@@ -597,8 +597,6 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
             const r = smtpRefusal(a.reason || 'Rejected by the recipient')
             return { outcome: 'rejected', reply: r, dsn: failedDsn(r) }
           }
-          default:
-            alog.info(`sieve ${a.action} is not supported yet; ignored`)
         }
       }
       // the runner applies implicit keep; an empty list cancelled nothing
