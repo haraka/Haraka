@@ -165,6 +165,17 @@ describe('server core', () => {
     assert.ok(logs.some((l) => l.includes('reason=rate')))
   })
 
+  it('keeps a caller limited while many other callers come and go', async () => {
+    const s = make({ callsPerMinute: 1 })
+    const call = (id: string) =>
+      s.handle(req('tools/call', { name: 'echo', arguments: {} }), caller(['mail:read'], undefined, id))
+    await call('busy')
+    for (let i = 0; i <= 10_000; i++) await call(`other-${i}`)
+    await assert.rejects(call('busy'), RateLimitError)
+    now += 60_000
+    await call('busy')
+  })
+
   it('refuses a confirmation while every redeemed slot is live, so no redeemed state can replay', async () => {
     const s = make()
     const ask = async (requestState?: string) =>
