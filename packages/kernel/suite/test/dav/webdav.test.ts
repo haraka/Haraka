@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { MAX_XML_NODES } from '#dav'
+import { DIRECTORY_BOOK_TTL, MAX_XML_NODES } from '#dav'
+import type { PrincipalId } from 'haraka/core'
 import { GroupwareError } from '#groupware'
 import type { SharingService } from '#store'
-import { card, davFixture, davWorld, event, find, PROPFIND, props, statuses, text, USERS } from './support.ts'
+import {
+  card,
+  davFixture,
+  davWorld,
+  event,
+  FIXED_NOW,
+  find,
+  PROPFIND,
+  props,
+  statuses,
+  text,
+  USERS,
+} from './support.ts'
 
 const AB = '/dav/addressbooks/acct-alice'
 const CALS = '/dav/calendars/acct-alice'
@@ -392,6 +405,44 @@ describe('objects', () => {
     assert.equal(outbox.status, 405)
     assert.match(outbox.headers.get('allow') ?? '', /PROPFIND/)
     assert.equal((await f.request('GET', `${CALS}/default/none.ics`)).status, 404)
+  })
+
+  it('builds the directory book once per tenant for DIRECTORY_BOOK_TTL', async () => {
+    let at = FIXED_NOW
+    let lists = 0
+    let down = false
+    const directory = {
+      enabled: () => true,
+      list: async () => {
+        lists++
+        if (down) throw new Error('directory down')
+        return [
+          {
+            id: 'p-bob' as PrincipalId,
+            kind: 'individual' as const,
+            name: 'bob',
+            displayName: 'Bob',
+            emails: ['bob@example.com'],
+          },
+        ]
+      },
+    }
+    const f = davFixture({ directory, now: () => at })
+    const listing = async () => [
+      ...props(await f.multistatus('PROPFIND', `${AB}/directory/`, PROPFIND('d:getetag'), { depth: '1' })).keys(),
+    ]
+    assert.deepEqual(await listing(), [`${AB}/directory/`, `${AB}/directory/p-bob.vcf`])
+    await listing()
+    assert.equal(lists, 1)
+    at += DIRECTORY_BOOK_TTL
+    await listing()
+    assert.equal(lists, 2)
+    at += DIRECTORY_BOOK_TTL
+    down = true
+    assert.equal((await f.request('PROPFIND', `${AB}/directory/`, { headers: { depth: '0' } })).status, 500)
+    down = false
+    await listing()
+    assert.equal(lists, 4)
   })
 
   it('streams a collection GET page by page', async () => {

@@ -68,7 +68,13 @@ import {
   SUPPORTED_REPORTS,
   storeDeadProperty,
 } from './props.ts'
-import { type DirectoryEntry, directoryOverlay } from './directory-book.ts'
+import {
+  DIRECTORY_BOOK_TTL,
+  type DirectoryBook,
+  type DirectoryEntry,
+  directoryBook,
+  directoryOverlay,
+} from './directory-book.ts'
 import { expandProperty } from './expand.ts'
 import {
   calendarserverPrincipalSearch,
@@ -437,6 +443,19 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
     return s
   }
 
+  /** One entry per tenant: the directory's tenants bound it. */
+  const books = new Map<TenantId | null, { readonly at: number; readonly book: Promise<DirectoryBook> }>()
+
+  /** A tenant's directory book, reused for DIRECTORY_BOOK_TTL; a failed listing is not kept. */
+  function bookOf(list: () => Promise<readonly DirectoryEntry[]>, tenant: TenantId | null): Promise<DirectoryBook> {
+    const hit = books.get(tenant)
+    if (hit && now() - hit.at < DIRECTORY_BOOK_TTL) return hit.book
+    const book = list().then((entries) => directoryBook(entries, opts.parser))
+    book.catch(() => books.delete(tenant))
+    books.set(tenant, { at: now(), book })
+    return book
+  }
+
   const methods: Readonly<Record<string, (req: DavRequest, path: DavPath) => Promise<Response>>> = {
     PROPFIND: propfind,
     PROPPATCH: proppatch,
@@ -509,7 +528,10 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
           return viewOf(principal.id, actor, account, signal)
         const directory = opts.directory
         own ??= viewOf(principal.id, actor, account, signal).then((v) =>
-          directoryOverlay(v, async () => directory.list((await actor()).tenant, signal), opts.parser),
+          directoryOverlay(v, async () => {
+            const { tenant } = await actor()
+            return bookOf(() => directory.list(tenant, signal), tenant)
+          }),
         )
         return own
       },

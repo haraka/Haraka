@@ -14,11 +14,13 @@ import type { GroupwareView, SharingPrincipal, VisibleCollection } from '#store'
 /**
  * The company directory as a read-only address book `directory` in every user's address book home
  * (docs/reference/sharing.md §5.3): the individual, shared and group principals of the user's tenant, groups as
- * `KIND:group` with their members. Built from the directory on each read; the sync token is a digest of the cards, so
- * a token that is not the current one asks for a full sync (RFC 6578 valid-sync-token).
+ * `KIND:group` with their members. The sync token is a digest of the cards, so a token that is not the current one asks
+ * for a full sync (RFC 6578 valid-sync-token).
  */
 
 export const DIRECTORY_BOOK = 'directory'
+/** How long a tenant's book is reused: listing and parsing every principal per request is the cost it saves. */
+export const DIRECTORY_BOOK_TTL = 60_000
 const ID = '#directory' as CollectionId
 
 /** A directory principal as the book shows it. */
@@ -53,66 +55,67 @@ export function directoryCard(e: DirectoryEntry, all: ReadonlyMap<PrincipalId, D
 const encoder = new TextEncoder()
 const digest = (s: string) => createHash('sha256').update(s).digest()
 
+/** The directory book of a tenant: its collection and every principal's card. */
+export interface DirectoryBook {
+  readonly book: VisibleCollection
+  readonly objects: readonly StoredObject[]
+}
+
+export function directoryBook(entries: readonly DirectoryEntry[], parser: GroupwareParser | undefined): DirectoryBook {
+  const listed = entries.filter((e) => KINDS.has(e.kind))
+  const byId = new Map(listed.map((e) => [e.id, e]))
+  const cards = listed.map((e) => {
+    const text = directoryCard(e, byId)
+    return { e, text, etag: digest(text).toString('base64url').slice(0, 22) }
+  })
+  const syncToken = digest(cards.map((c) => c.etag).join()).readBigUInt64BE() >> 1n
+  const objects = cards.map(({ e, text, etag }): StoredObject => {
+    const name = `${encodeURIComponent(e.id)}.vcf`
+    const data = encoder.encode(text)
+    return {
+      id: `${ID}/${e.id}` as ObjectId,
+      collection: ID,
+      name,
+      etag: etag as Etag,
+      scheduleTag: null,
+      contentType: 'text/vcard; charset=utf-8',
+      size: data.byteLength,
+      modseq: syncToken as SyncToken,
+      createdToken: 0n as SyncToken,
+      data,
+      ...(parser && { parsed: parser.parseObject('addressbook', data, name, { window: { start: 0, end: 0 } }) }),
+    }
+  })
+  const book: VisibleCollection = {
+    id: ID,
+    kind: 'addressbook',
+    role: null,
+    name: DIRECTORY_BOOK,
+    displayName: 'Directory',
+    description: null,
+    color: null,
+    sortOrder: 0,
+    isSubscribed: true,
+    isVisible: true,
+    timeZone: null,
+    components: [],
+    includeInAvailability: 'none',
+    defaultAlertsWithTime: null,
+    defaultAlertsWithoutTime: null,
+    deadProperties: {},
+    syncToken: syncToken as SyncToken,
+    createdToken: 0n as SyncToken,
+    myRights: 'lr',
+    acl: null,
+  }
+  return { book, objects }
+}
+
 /**
  * The user's own view with the directory book in its address book home: the book answers reads; writes to it are
- * refused (`GW_FORBIDDEN`). `load` lists the tenant's principals.
+ * refused (`GW_FORBIDDEN`). `build` gives the tenant's book.
  */
-export function directoryOverlay(
-  view: GroupwareView,
-  load: () => Promise<readonly DirectoryEntry[]>,
-  parser: GroupwareParser | undefined,
-): GroupwareView {
-  let built: Promise<{ book: VisibleCollection; objects: readonly StoredObject[] }> | undefined
-  const build = () =>
-    (built ??= load().then((entries) => {
-      const listed = entries.filter((e) => KINDS.has(e.kind))
-      const byId = new Map(listed.map((e) => [e.id, e]))
-      const cards = listed.map((e) => {
-        const text = directoryCard(e, byId)
-        return { e, text, etag: digest(text).toString('base64url').slice(0, 22) }
-      })
-      const syncToken = digest(cards.map((c) => c.etag).join()).readBigUInt64BE() >> 1n
-      const objects = cards.map(({ e, text, etag }): StoredObject => {
-        const name = `${encodeURIComponent(e.id)}.vcf`
-        const data = encoder.encode(text)
-        return {
-          id: `${ID}/${e.id}` as ObjectId,
-          collection: ID,
-          name,
-          etag: etag as Etag,
-          scheduleTag: null,
-          contentType: 'text/vcard; charset=utf-8',
-          size: data.byteLength,
-          modseq: syncToken as SyncToken,
-          createdToken: 0n as SyncToken,
-          data,
-          ...(parser && { parsed: parser.parseObject('addressbook', data, name, { window: { start: 0, end: 0 } }) }),
-        }
-      })
-      const book: VisibleCollection = {
-        id: ID,
-        kind: 'addressbook',
-        role: null,
-        name: DIRECTORY_BOOK,
-        displayName: 'Directory',
-        description: null,
-        color: null,
-        sortOrder: 0,
-        isSubscribed: true,
-        isVisible: true,
-        timeZone: null,
-        components: [],
-        includeInAvailability: 'none',
-        defaultAlertsWithTime: null,
-        defaultAlertsWithoutTime: null,
-        deadProperties: {},
-        syncToken: syncToken as SyncToken,
-        createdToken: 0n as SyncToken,
-        myRights: 'lr',
-        acl: null,
-      }
-      return { book, objects }
-    }))
+export function directoryOverlay(view: GroupwareView, build: () => Promise<DirectoryBook>): GroupwareView {
   const readOnly = () => new GroupwareError('GW_FORBIDDEN', 'the directory address book is read-only')
   const refuseOn = (id: CollectionId) => {
     if (id === ID) throw readOnly()
@@ -138,7 +141,8 @@ export function directoryOverlay(
         return
       }
       const { objects } = await build()
-      yield names === null ? objects : objects.filter((o) => names.includes(o.name))
+      const wanted = names && new Set(names)
+      yield wanted === null ? objects : objects.filter((o) => wanted.has(o.name))
     },
     async changesSince(scope, since, limit, signal) {
       if (!('collection' in scope) || scope.collection !== ID) return view.changesSince(scope, since, limit, signal)
