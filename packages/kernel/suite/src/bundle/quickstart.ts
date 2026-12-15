@@ -293,8 +293,8 @@ export function quickstartFiles(o: Required<Pick<QuickstartOptions, 'domain' | '
 }
 
 /** `writeFile`'s mode applies only to a new file (and the umask masks it), so the mode is set again after writing. */
-async function writePasswordFile(file: string, password: string): Promise<void> {
-  await fs.writeFile(file, `${password}\n`, { mode: 0o600 })
+async function writeSecret(file: string, content: string): Promise<void> {
+  await fs.writeFile(file, content, { mode: 0o600 })
   await fs.chmod(file, 0o600)
 }
 
@@ -326,11 +326,11 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
 
   for (const d of ['config', 'data', 'queue']) await fs.mkdir(path.join(root, d), { recursive: true, mode: 0o750 })
   for (const [name, content] of Object.entries(files)) {
-    const secret = name === 'config/auth.ini' || name === 'config/deliver.ini'
-    await fs.writeFile(path.join(root, name), content, { mode: secret ? 0o600 : 0o644 })
+    if (name === 'config/auth.ini' || name === 'config/deliver.ini') await writeSecret(path.join(root, name), content)
+    else await fs.writeFile(path.join(root, name), content, { mode: 0o644 })
   }
   const tls = seams.certificate([host, `mta-sts.${domain}`, `autoconfig.${domain}`, `autodiscover.${domain}`])
-  await fs.writeFile(path.join(root, 'config', 'tls_key.pem'), tls.key, { mode: 0o600 })
+  await writeSecret(path.join(root, 'config', 'tls_key.pem'), tls.key)
   await fs.writeFile(path.join(root, 'config', 'tls_cert.pem'), tls.cert)
 
   // the first operator, written straight into the directory so no password sits in a config file
@@ -384,7 +384,7 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   const out = seams.out
   out(`Haraka is set up in ${root}\n\n`)
   const passwordFile = options.passwordFile ? path.resolve(options.passwordFile) : undefined
-  if (passwordFile) await writePasswordFile(passwordFile, password)
+  if (passwordFile) await writeSecret(passwordFile, `${password}\n`)
   const shown = passwordFile ? `written to ${passwordFile}` : password
   const note = options.password ? '' : `   (generated: ${passwordFile ? '' : 'shown once, '}change it in the admin UI)`
   out(`  admin:     ${admin}\n  password:  ${shown}${note}\n`)

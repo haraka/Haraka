@@ -646,12 +646,15 @@ describe('haraka quickstart', () => {
       fs.readdirSync(path.join(root, 'config', 'dkim', 'example.test')).filter((f) => f.endsWith('.pem'))
     const before = activeKeys()
     assert.equal(before.length, 1)
+    const secrets = ['auth.ini', 'deliver.ini', 'tls_key.pem'].map((f) => path.join(root, 'config', f))
+    for (const f of secrets) fs.chmodSync(f, 0o644)
     const again = await quickstart(
       { domain: 'example.test', dir: root, force: true, password: 'admin-password-2' },
       seams,
     )
     assert.equal(again.doctor, null)
     assert.deepEqual(activeKeys(), before)
+    for (const f of secrets) assert.equal(fs.statSync(f).mode & 0o777, 0o600, f)
   })
 
   test('builds the webmail and admin UI apps, so the server need not', () => {
