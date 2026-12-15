@@ -7,6 +7,7 @@ import { recipientDsn } from '@haraka/smtp'
 import { domainOf, envelopeAddress } from './address.ts'
 import { permanentStatus } from './classify.ts'
 import { buildDsn, type DsnAction, type DsnRecipient } from './dsn.ts'
+import { readHeaderBlock } from './headers.ts'
 
 /** A message this server generated (a DSN, a TLS report) as it is about to be queued. */
 export interface GeneratedMessage {
@@ -127,14 +128,18 @@ export async function queueDsn(
       ...(action === 'delayed' && { willRetryUntil: item.queuedAt + s.maxAgeMs }),
     }
   })
-  const original = await bytesOf(await o.store.body(item.id))
+  const full = verified && (item.dsn.ret ?? s.dsnRet) === 'FULL' && item.size <= s.dsnMaxFullBytes
+  // a report of the headers alone never holds a large message in memory
+  const original = full
+    ? await bytesOf(await o.store.body(item.id))
+    : Buffer.from(`${await readHeaderBlock(await o.store.body(item.id))}\r\n`, 'latin1')
   const bytes = buildDsn({
     reportingMta: s.me,
     to: item.mailFrom.address,
     ...(item.dsn.envid && { envid: item.dsn.envid }),
     arrivalAt: item.queuedAt,
     recipients,
-    ret: verified ? (item.dsn.ret ?? s.dsnRet) : 'HDRS',
+    ret: full ? 'FULL' : 'HDRS',
     original,
     now,
     maxFullBytes: s.dsnMaxFullBytes,

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { decode } from 'libqp'
-import { buildDsn, envelopeAddress, isUtf8 } from '../../src/outbound/index.ts'
+import type { EnqueueRequest, QueueItem, QueueStore } from '#queue'
+import { createLogger } from '#core'
+import { buildDsn, envelopeAddress, isUtf8, queueDsn } from '../../src/outbound/index.ts'
 
 const original = Buffer.from('Subject: hi\r\nFrom: <a@src.test>\r\n\r\nthe body\r\n')
 const base = {
@@ -196,5 +198,68 @@ describe('buildDsn', () => {
     assert.deepEqual([n.address, n.host, n.user, n.isNull(), n.format()], ['', null, null, true, '<>'])
     assert.ok(isUtf8('ü@x'))
     assert.ok(!isUtf8('u@x'))
+  })
+})
+
+describe('queueDsn', () => {
+  const head = 'Subject: big\r\nFrom: <a@src.test>\r\n\r\n'
+  const CHUNKS = 100
+  const CHUNK = 64 * 1024
+  /** A stored message of a short header and CHUNKS × CHUNK body bytes; `read` counts the bytes taken from it. */
+  function setup(ret: 'FULL' | 'HDRS') {
+    let read = 0
+    const queued: EnqueueRequest[] = []
+    const body = () => {
+      let i = 0
+      return new ReadableStream<Uint8Array>({
+        pull(c) {
+          const chunk = Buffer.from(i === 0 ? head : 'x'.repeat(CHUNK))
+          read += chunk.length
+          c.enqueue(chunk)
+          if (++i > CHUNKS) c.close()
+        },
+      })
+    }
+    const store = {
+      body: async () => body(),
+      enqueue: async (req: EnqueueRequest) => {
+        queued.push(req)
+        return [{ id: 'dsn1' }]
+      },
+    } as unknown as QueueStore
+    const item = {
+      id: 'q1',
+      traceId: 't1',
+      tenant: null,
+      mailFrom: envelopeAddress('a@src.test'),
+      notes: {},
+      origin: { session: null, txn: null, remoteIp: null, auth: null },
+      dsn: { ret },
+      queuedAt: 0,
+      priority: 0,
+      size: head.length + CHUNKS * CHUNK,
+    } as unknown as QueueItem
+    const o = {
+      store,
+      settings: () => ({ me: 'out.test', dsnRet: 'HDRS' as const, dsnMaxFullBytes: 1024 * 1024, maxAgeMs: 1 }),
+      log: createLogger({ sinks: [], level: 'emerg' }, { scope: 'config' }),
+    }
+    const subject = {
+      rcpt: { address: envelopeAddress('b@example.test'), params: {} },
+      reply: { code: 550, enhanced: '5.1.1', lines: ['no'] },
+    } as unknown as Parameters<typeof queueDsn>[3][number]
+    return { o, item, subject, queued, read: () => read }
+  }
+  const text = async (req: EnqueueRequest | undefined) =>
+    Buffer.from(await new Response(req?.body).arrayBuffer()).toString()
+
+  it('reads only the header block of a message it returns headers of', async () => {
+    for (const ret of ['HDRS', 'FULL'] as const) {
+      const t = setup(ret)
+      await queueDsn(t.o, t.item, 'failed', [t.subject], 1)
+      assert.ok(t.read() < 2 * CHUNK, `${ret}: read ${t.read()} bytes`)
+      const dsn = await text(t.queued[0])
+      assert.match(dsn, /Content-Type: text\/rfc822-headers\r\n\r\nSubject: big\r\nFrom: <a@src\.test>\r\n\r\n--/)
+    }
   })
 })
