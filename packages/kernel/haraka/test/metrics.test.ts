@@ -59,21 +59,23 @@ describe('metrics through the server', () => {
     }
   })
 
-  it('event-loop lag: a stall shows in the samples that waited for it, not in every later one', async () => {
+  it('event-loop lag: a stall shows in the sample that waited for it, not in every later one', async (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] })
+    let clock = 0
     const registry = new Registry()
-    const stop = collectProcessMetrics(registry)
+    const stop = collectProcessMetrics(registry, () => clock)
     try {
       await registry.collect()
-      const until = Date.now() + 1500
-      while (Date.now() < until);
-      await new Promise((r) => setTimeout(r, 3200))
+      // the first tick runs 1.5 s late, the next three on time after it
+      for (const at of [2500, 3500, 4500, 5500]) {
+        clock = at
+        t.mock.timers.tick(1000)
+      }
       const lag = registry.snapshot().find((f) => f.name === 'haraka_node_event_loop_lag_seconds')
       assert.equal(lag?.type, 'histogram')
       if (lag?.type !== 'histogram') return
       const [, s] = lag.series[0] as (typeof lag.series)[number]
-      const quarterSecond = lag.buckets.indexOf(0.25)
-      assert.ok(s.count >= 3, `${s.count} samples`)
-      assert.equal(s.count - (s.counts[quarterSecond] as number), 1)
+      assert.deepEqual([s.count, s.sum], [4, 1.5])
     } finally {
       stop()
     }
