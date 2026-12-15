@@ -3,8 +3,8 @@ import { StoreError, type StoreErrorCode } from '#store'
 
 /**
  * JSON for the store-process RPC, plus the types the store API carries that JSON lacks: bigint (MODSEQ), Uint8Array
- * (METADATA values), Uint32Array (UID lists) and Map (quota resources). Tagged objects use `$`-keys, which no store
- * type has. The tags are applied and removed by a walk in JS, not by a JSON.stringify replacer or JSON.parse reviver:
+ * (METADATA values), Uint32Array (UID lists) and Map (quota resources). Tagged objects use `$`-keys; a plain object
+ * with a `$`-key of its own (a JSCalendar keyword, a JSContact id: user input) travels wrapped in `$o`. The tags are applied and removed by a walk in JS, not by a JSON.stringify replacer or JSON.parse reviver:
  * those call back into JS for every key, and decoding is about 4× faster without the reviver.
  */
 export function encode(value: unknown): string {
@@ -34,8 +34,10 @@ function tag(v: unknown): unknown {
   const o = v as Record<string, unknown>
   const keys = Object.keys(o)
   let out: Record<string, unknown> | null = null
+  let dollar = false
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i] as string
+    if (k.charCodeAt(0) === 36) dollar = true
     const x = o[k]
     const y = tag(x)
     if (y !== x) {
@@ -43,7 +45,7 @@ function tag(v: unknown): unknown {
       out[k] = y
     }
   }
-  return out ?? v
+  return dollar ? { $o: out ?? v } : (out ?? v)
 }
 
 export function decode(text: string): unknown {
@@ -66,7 +68,10 @@ function untag(v: object): unknown {
     return new Uint32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))
   }
   if ('$m' in v) return new Map(untag(v.$m as object) as [unknown, unknown][])
-  const o = v as Record<string, unknown>
+  return untagFields(('$o' in v ? v.$o : v) as Record<string, unknown>)
+}
+
+function untagFields(o: Record<string, unknown>): Record<string, unknown> {
   const keys = Object.keys(o)
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i] as string
@@ -76,7 +81,7 @@ function untag(v: object): unknown {
     // a define, not an assignment: a `__proto__` key from JSON.parse is an own property
     if (y !== x) Object.defineProperty(o, k, { value: y, writable: true, enumerable: true, configurable: true })
   }
-  return v
+  return o
 }
 
 export interface WireError {
