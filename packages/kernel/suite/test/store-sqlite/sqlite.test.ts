@@ -191,6 +191,22 @@ describe('group commit', () => {
     const failing = (gcs[0] as GroupCommit).run(() => bad.exec('INSERT INTO c VALUES (42)'))
     await assert.rejects(failing, code('STORE_UNAVAILABLE'))
   })
+  it('with rounds, a failed COMMIT leaves later reads and drain free to settle', async () => {
+    const d = db()
+    const gc = new GroupCommit(d, 0, { rounds: new CommitRounds(), sync: async () => {} })
+    await assert.rejects(
+      gc.run(() => d.exec('INSERT INTO c VALUES (42)')),
+      code('STORE_UNAVAILABLE'),
+    )
+    assert.equal(
+      await bounded(
+        gc.read(() => 3),
+        'a read after a failed COMMIT',
+      ),
+      3,
+    )
+    await bounded(gc.drain(), 'drain after a failed COMMIT')
+  })
   it('a failed sync rejects its group and every later call', async () => {
     const d = db()
     const gc = new GroupCommit(d, 0, { rounds: new CommitRounds(), sync: () => Promise.reject(new Error('EIO')) })
@@ -314,6 +330,80 @@ describe('RPC', () => {
     assert.deepEqual(toWire('z'), { code: 'STORE_UNAVAILABLE', message: 'z', temporary: true })
     assert.equal(fromWire({ code: 'STORE_LIMIT', message: 'm', temporary: true }).temporary, true)
     assert.equal(shardOf(ALICE, 1), 0)
+  })
+
+  it('codec round-trips plain objects whose keys look like tags', () => {
+    // JSCalendar keywords and JSContact ids are user keys: CATEGORIES:$m or PROP-ID=$b
+    const v = {
+      keywords: { $b: true, $m: true, $u8: true, $u32: true, $o: true },
+      emails: { $b: { address: 'a@b', n: 1n } },
+      list: [{ $m: [1] }],
+    }
+    assert.deepEqual(decode(encode(v)), v)
+  })
+
+  it('fails only the request or reply that cannot be decoded, not the connection', async () => {
+    const dir = tmp()
+    const socket = path.join(dir, 's.sock')
+    const driver = createSqliteDriver({ dir })
+    const server = await serveDriver(driver, socket)
+    const net = await import('node:net')
+    const { FrameReader } = await import('../../src/store-sqlite/rpc.ts')
+    const frame = (json: string) => {
+      const head = Buffer.alloc(8)
+      head.writeUInt32BE(Buffer.byteLength(json), 0)
+      return Buffer.concat([head, Buffer.from(json)])
+    }
+    try {
+      const replies = await new Promise<string[]>((resolve, reject) => {
+        const got: string[] = []
+        const c = net.connect(socket)
+        const frames = new FrameReader()
+        c.on('data', (chunk: Buffer) =>
+          frames.push(chunk, (h) => {
+            got.push(h)
+            if (got.length === 2) {
+              c.destroy()
+              resolve(got)
+            }
+          }),
+        )
+        c.once('error', reject)
+        c.once('close', () => reject(new Error(`connection closed after ${got.length} replies`)))
+        c.write(frame('{"id":1,"a":null,"m":"migrate","p":[{"$b":"x"}]}'))
+        c.write(frame('{"id":2,"a":null,"m":"migrate","p":[]}'))
+      })
+      const [bad, good] = replies.map((h) => JSON.parse(h) as { id: number; err?: unknown; ok?: unknown })
+      assert.equal(bad?.id, 1)
+      assert.ok(bad?.err)
+      assert.equal(good?.id, 2)
+      assert.ok(good?.ok)
+    } finally {
+      await new Promise((r) => server.close(r))
+      await driver.close()
+    }
+
+    const fake = path.join(dir, 'fake.sock')
+    const answers = ['{"$b":"x"}', 'null']
+    const fakeServer = net.createServer((s) => {
+      const frames = new FrameReader()
+      s.on('data', (chunk: Buffer) =>
+        frames.push(chunk, (h) => {
+          const { id } = JSON.parse(h) as { id: number }
+          s.write(frame(`{"id":${id},"ok":${answers.shift()}}`))
+        }),
+      )
+    })
+    await new Promise<void>((r) => fakeServer.listen(fake, r))
+    const client = createStoreClient({ sockets: [fake], capabilities: SQLITE_CAPABILITIES })
+    try {
+      await assert.rejects(client.createAccount(ALICE, INIT), code('STORE_UNAVAILABLE'))
+      assert.equal(await client.createAccount(ALICE, INIT), null)
+    } finally {
+      await client.close()
+      await new Promise((r) => fakeServer.close(r))
+      fs.rmSync(dir, { recursive: true })
+    }
   })
 
   it('streams pages on demand, reports stream errors and cancels abandoned streams', async () => {

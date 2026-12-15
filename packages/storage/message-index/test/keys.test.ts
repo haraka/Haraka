@@ -57,6 +57,26 @@ describe('base subject (RFC 5256 §2.1)', () => {
     assert.deepEqual(baseSubject('RE [x]: =?utf-8?q?=C3=A4?=\r\n x'), { subject: 'ä x', isReply: true })
     assert.deepEqual(baseSubject(''), { subject: '', isReply: false })
   })
+
+  it('strips a run of leading blobs in linear time', () => {
+    const run = (n: number) => '[a] '.repeat(n)
+    assert.deepEqual(baseSubject(`${run(3)}x`), { subject: 'x', isReply: false })
+    assert.deepEqual(baseSubject(`${run(3)}[last]`), { subject: '[last]', isReply: false })
+    assert.deepEqual(baseSubject(`${run(3)}Re: [b] x`), { subject: 'x', isReply: true })
+    // the fastest of three runs: a GC pause or a busy CI machine slows one run, a quadratic scan slows them all
+    const timeFor = (s: string) => {
+      let best = Infinity
+      for (let i = 0; i < 3; i++) {
+        const started = process.hrtime.bigint()
+        baseSubject(s)
+        best = Math.min(best, Number(process.hrtime.bigint() - started) / 1e6)
+      }
+      return best
+    }
+    const small = timeFor(`${run(2_000)}x`)
+    const large = timeFor(`${run(16_000)}x`)
+    assert.ok(large < Math.max(small * 40, 100), `1x=${small.toFixed(1)}ms 8x=${large.toFixed(1)}ms`)
+  })
 })
 
 describe('dates (RFC 5322 §3.3, §4.3)', () => {

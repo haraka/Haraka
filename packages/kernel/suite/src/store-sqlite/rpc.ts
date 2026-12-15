@@ -123,6 +123,20 @@ function encodeFrame(header: string, bin?: Uint8Array | null): Buffer {
   return frame
 }
 
+/**
+ * A frame whose JSON parses but whose tags do not answers its own id with an error: the stream is still framed, so the
+ * connection and every other call on it stay up. JSON that does not parse throws: the caller drops the connection.
+ */
+function decodeFrame<T extends { readonly id: number }>(
+  header: string,
+): T | { readonly id: number; readonly err: WireError } {
+  try {
+    return decode(header) as T
+  } catch (err) {
+    return { id: (JSON.parse(header) as { id: number }).id, err: toWire(err) }
+  }
+}
+
 /** Splits a socket byte stream into `(headerJson, optionalBinary)` frames. */
 export class FrameReader {
   readonly #maxBytes: number
@@ -444,7 +458,11 @@ export function serveDriver(
     const frames = new FrameReader(Math.max(MAX_FRAME_BYTES, (opts.maxMessageSize ?? 0) + FRAME_HEADROOM))
     socket.on('data', (chunk: Buffer) => {
       try {
-        frames.push(chunk, (header, bin) => void handle(decode(header) as Request, bin))
+        frames.push(chunk, (header, bin) => {
+          const req = decodeFrame<Request>(header)
+          if ('err' in req) send(req)
+          else void handle(req, bin)
+        })
       } catch {
         socket.destroy()
       }
@@ -568,7 +586,7 @@ class Connection {
       s.on('data', (chunk: Buffer) => {
         try {
           frames.push(chunk, (header, bin) => {
-            const reply = decode(header) as Reply
+            const reply = decodeFrame<Reply>(header)
             const p = this.#pending.get(reply.id)
             this.#pending.delete(reply.id)
             p?.resolve({ reply, bin })
