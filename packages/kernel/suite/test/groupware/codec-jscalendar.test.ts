@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { JCal, JSCalendarEvent, TimeZoneSource } from '#groupware'
-import { fromJSCalendar, GroupwareError, parseICalendar, serializeICalendar, toJSCalendar } from '#groupware'
+import {
+  fromJSCalendar,
+  GroupwareError,
+  parseICalendar,
+  serializeICalendar,
+  toJSCalendar,
+  vtimezoneZone,
+} from '#groupware'
 import { applyPatch } from '../../src/groupware/codec/patch.ts'
 import { durationParts, formatDuration } from '../../src/groupware/codec/time.ts'
 import { ianaZoneFor, intlTimeZones, localMs } from '../../src/groupware/codec/timezones.ts'
@@ -612,6 +619,24 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     start: '2024-06-01T10:00:00',
     timeZone: 'Europe/Berlin',
   } as JSCalendarEvent
+
+  it('builds the VTIMEZONE of a series over years 1 to 9999 from the years time zones change in', () => {
+    const series = {
+      ...base,
+      start: '0001-01-01T09:00:00',
+      recurrenceRule: { frequency: 'yearly', until: '9999-01-01T09:00:00' },
+    } as JSCalendarEvent
+    const vtz = back([series])[2].find((c) => c[0] === 'vtimezone')
+    assert.ok(vtz)
+    const starts = vtz[2].map((o) => String(o[1].find((p) => p[0] === 'dtstart')?.[3]))
+    assert.ok(
+      starts.every((s) => s >= '1799' && s < '2102'),
+      starts.join(' '),
+    )
+    const zone = vtimezoneZone(vtz)
+    for (const local of ['1950-07-01T09:00:00', '2026-07-01T09:00:00', '2026-12-01T09:00:00', '2500-07-01T09:00:00'])
+      assert.equal(zone?.toUtc(localMs(local)), intlTimeZones.toUtc('Europe/Berlin', local), local)
+  })
 
   it('writes a valid VALARM for a new alert and the PRODID, METHOD and DTSTAMP it needs', () => {
     const j = back(
