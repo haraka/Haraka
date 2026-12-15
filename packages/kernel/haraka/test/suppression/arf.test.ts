@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
-import { addrSpec, parseArf } from '../../src/suppression/arf.ts'
+import { addrSpec, MAX_HEADER_FIELDS, parseArf, parsePart } from '../../src/suppression/arf.ts'
 
 const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'arf', name), 'utf8')
 const TXN = '6F0C2A3E-1B7D-4C55-9A10-2E8B3C4D5E6F.1'
@@ -135,6 +135,17 @@ describe('parseArf', () => {
       .replace(/^Removal-Recipient:.*\r\n/gm, '')
       .replace(/^To: Jane.*\r\n/m, '')
     assert.deepEqual(parseArf(msg)?.recipients, [])
+  })
+})
+
+describe('parsePart', () => {
+  it('reads at most MAX_HEADER_FIELDS fields of a header', () => {
+    const fields = Array.from({ length: MAX_HEADER_FIELDS + 5 }, (_, i) => `Original-Rcpt-To: r${i}@x.example`)
+    const part = parsePart(`${fields.join('\r\n')}\r\n\r\nbody`)
+    const kept = part.headers.get('original-rcpt-to')
+    assert.equal(kept?.length, MAX_HEADER_FIELDS)
+    assert.equal(kept?.at(-1), `r${MAX_HEADER_FIELDS - 1}@x.example`)
+    assert.equal(part.body, 'body')
   })
 })
 
