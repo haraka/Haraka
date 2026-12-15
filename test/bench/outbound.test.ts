@@ -32,6 +32,14 @@ describe('outbound benchmark', () => {
     assert.equal(webhook[0]?.messages, 2)
   })
 
+  it('runs v4 as several workers on one partitioned FS queue, draining or relaying', async () => {
+    for (const mode of ['drain', 'relay']) {
+      const [r] = await main(['--messages', '6', '--size', '200', '--only', 'v4', '--workers', '2', '--mode', mode])
+      assert.equal(r?.messages, 6)
+      assert.ok((r?.msgPerSec ?? 0) > 0 && (r?.cpuMsPerMsg ?? 0) > 0)
+    }
+  })
+
   it('reports a v3 that exits, a v3 that delivers nothing in time, and a failing v4 run', async () => {
     const env = (v: string) => {
       process.env.FAKE_V3 = v

@@ -95,8 +95,10 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   listener (the protocol listeners and the shared HTTP listener) binds through `haraka/wire` `listenTcp`, so each
   worker binds every port. An extension's `beforeWorkers` step runs in the supervisor (haraka-suite: the shared store
   processes). Each worker's FS queue is a partition: it leases and watches
-  only the items whose id hashes to it (`haraka/queue` `partition`). A `QUEUE_HINT` a worker sends (`hintQueue`) goes
-  to every worker's queue store. Workers run with `--max-semi-space-size=8` unless the operator's flags or
+  only its own directory of the queue, the items whose id hashes to it (`haraka/queue` `partition`). A `QUEUE_HINT`
+  a worker sends (`hintQueue`) goes to every worker's queue store. An admin change of another worker's queue items
+  (`QUEUE_ADMIN`) goes to that worker, its answer (`QUEUE_ADMIN_REPLY`) back (`createQueueAdminBridge`); a worker
+  that is not running fails it at once. Workers run with `--max-semi-space-size=8` unless the operator's flags or
   `NODE_OPTIONS` set it.
 - Sizing `nodes`: each worker holds its own V8 heap, loaded modules, SQLite page cache and connection pools (about
   85 MB at rest). For bulk sending on the SQLite queue, 2 to 4 workers deliver as fast as one per CPU with less CPU
@@ -547,12 +549,22 @@ target)` reaches every worker: a supervised worker sends a `QUEUE_HINT` message,
   unreadable files to `error.<name>`, and shares suspensions through `.suspended.json`.
 - `exclusive: true` (single process, `nodes=0`) keeps leases in memory: a delivery costs one unlink and a grouped
   directory fsync.
-- `partition: { index, count }` (the workers of `nodes` > 0): the store leases, announces and expires only the items
-  whose id hashes to its index (`partitionOf`, FNV-1a), and its watch and rescans skip the others by name, so a change
-  costs only its owner a read. Leases stay in memory as with `exclusive` (after a worker crash its leased items are
-  ready again, with no `deferred` for the lost attempt). An item another worker enqueues reaches its owner through the
-  watch. Admin calls read the whole directory. A dead worker's items wait for its restart (the supervisor restarts the
-  same index).
+- `partition: { index, count }` (the workers of `nodes` > 0): an item's file lives in `p<n>/`, n its id's hash
+  (`partitionOf`, FNV-1a) modulo `count`. The store leases, announces and expires only the items of `p<index>/` and
+  watches only that directory (and the queue directory, for `.suspended.json`), so a change wakes only its owner. A
+  worker makes an enqueue durable in its own directory (one directory fsync for all its enqueues), then moves each
+  other worker's item into that worker's directory by rename. Leases stay in memory as with `exclusive` (after a
+  worker crash its leased items are ready again, with no `deferred` for the lost attempt), so only the owner knows
+  them: `remove`, `quarantine`, `retryNow`, `rebind` and `bounceMatching` through another worker go to the owner
+  (`admin`; the server relays them over IPC through the supervisor, `createQueueAdminBridge`), which applies them as
+  for its own call (a leased item is left alone, or its attempt ends as lost). A worker that is not running fails the
+  change at once, one that does not answer within 30 s after it: `queue partition <n>: owner not responding`. Reads
+  (`get`, `list`, `stats`, `summary`) read the directories, so an item another worker holds shows as ready. A scan
+  moves each item it finds outside its directory into it, one rename per file: at open every store scans the queue
+  directory (a flat queue: `nodes=0`, or alpha.13 and before), v3 files included, and every `p<n>/` (another `count`,
+  a move cut short by a crash); a lease file of an older version still running stays until it ends or expires. A
+  store without `partition` moves the items of any `p<n>/` back the same way. A dead worker's items wait for its
+  restart (the supervisor restarts the same index).
 - `holdUntil` on an item keeps it from being leased before that time.
 - Campaigns and egress pools: the store copies the request's `tenant`, `campaign` and `pool` into each item's
   `Destination` (`queuedDestination`), so each tenant, campaign and pool of a domain is a ready queue of its own: the
@@ -582,6 +594,8 @@ Each file is a 4-byte big-endian header length, a JSON header, then the raw mess
   files (`qfile.parts` accepts only 4 or 7 `_`-fields).
 - Temp files are `__tmp__.q4t_<pid>_<host>_<nonce>_<n>`; `.suspended.json` holds suspensions; unreadable files are
   renamed `error.<name>`.
+- With `partition`, the item files and their temp files are in `p<n>/` subdirectories; `.suspended.json` stays in the
+  queue directory.
 - v3 files (`<queueTime>_<nextAttempt>_<attempts>_<pid>_<uniq>_<counter>_<host>` and the pre-2017 4-field form) are
   `remote` items with id `v3.<queueTime>.<pid>.<uniq>.<counter>`. Every recipient is `pending` (`deferred` when
   attempts > 0): v3 kept no per-recipient state.
@@ -593,8 +607,8 @@ Each file is a 4-byte big-endian header length, a JSON header, then the raw mess
 - `queueStoresExtensionPoint` (`queue.stores`): register another queue store driver by name.
 - `outboundTransportsExtensionPoint` (`queue.outboundTransports`): register an `OutboundTransport`.
 - `createFsQueueStore(options)`, `FsQueueStore`, `FsQueueStoreOptions` (`dir`, `host`, `clock`, `log`, `fsync`,
-  `onAttemptEnd`, `commitMs` 5 min, `watch`, `exclusive`, `partition`, `rescanMs` 30 s, `tmpMaxAgeMs` 1 h);
-  `partitionOf(id, count)`; `makeAddress` (the core `Address` over plain fields, for stores that keep items as data).
+  `onAttemptEnd`, `commitMs` 5 min, `watch`, `exclusive`, `partition`, `admin`, `rescanMs` 30 s, `tmpMaxAgeMs` 1 h);
+  `FsQueueStore.applyAdmin`, `QueueAdminOp`; `partitionOf(id, count)`; `makeAddress` (the core `Address` over plain fields, for stores that keep items as data).
 - Campaign and pool helpers: `queuedDestination`, `withPool`, `bounceDestination`, `checkBounceReason`,
   `suspendKey`, `suspendKeysOf`; for `summary`: `summarize`, `groupKey`, `groupMatches`, `groupCursor`, `afterGroup`,
   `compareKeys`, `GROUP_BY`; `campaignOf(item)` and `poolOf(item)` also read the `bulk_inject` notes of items
@@ -626,6 +640,8 @@ The store takes options; `haraka` fills them from `queue.ini`:
 | `[main] dir`   | `queue` (daemon); none in library mode | queue directory, relative to the install root          |
 | `[main] fsync` | `true`                                 | off only for benchmarks and tests                      |
 
+The FS and SQLite queues are for one host; several hosts use `store = postgres` with `[postgres] shared = true`.
+
 ### Standards
 
 - Haraka v3 queue file format (`outbound/qfile.js`): read in place.
@@ -651,7 +667,7 @@ cross-process cases.
 
 - Writing the v3 format (`v3Interop`, for a downgrade) is not built.
 - No `QUEUE_FULL` limit.
-- Full rescans read the whole directory (a partitioned store loads only its own items).
+- Full rescans read the whole directory (a partitioned store reads only its own).
 - A partitioned store whose watch misses an event (or fails) learns of a peer's enqueue only at the next rescan.
 - On macOS, a watch started anywhere in the process restarts libuv's FSEvents stream, and changes made meanwhile reach
   the other watches only at the next rescan.

@@ -175,7 +175,8 @@ Sign in to `/admin/` as an operator:
 - `smtp.ini [main] nodes` runs several worker processes. On the SQLite queue, 2 to 4 workers deliver as fast as one
   per CPU, with less CPU per message ("Sizing `nodes`" in the
   [haraka README](../../../packages/kernel/haraka/README.md#what-it-does)).
-- `queue.ini [main] store = sqlite` keeps a large queue in one file on one host; `store = postgres`, with the bodies
-  on S3, is shared by several hosts ([haraka README](../../../packages/kernel/haraka/README.md#configuration)).
+- `queue.ini [main] store = sqlite` keeps a large queue in one file. The FS and SQLite queues are for one host;
+  several hosts use `store = postgres` with `[postgres] shared = true`, the bodies on S3
+  ([haraka README](../../../packages/kernel/haraka/README.md#configuration)).
 
 Measured against KumoMTA: [bulk benchmarks](../../BENCHMARKS-BULK.md).

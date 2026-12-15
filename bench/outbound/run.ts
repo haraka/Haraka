@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { unusedPort } from '../../conformance/auth/ports.ts'
+import { runPartitioned } from './partitioned.ts'
 import { cpuSeconds, startV3, writeV3Instance } from './v3.ts'
 
 const here = import.meta.dirname
@@ -55,9 +56,25 @@ async function runV4(
     shaping: boolean
     events: boolean
     eventSink: 'file' | 'webhook'
+    workers: number
+    mode: 'drain' | 'relay'
   },
   entry: string,
 ): Promise<Result> {
+  if (o.workers > 0) {
+    const r = await runPartitioned(
+      { ...o, port: sink.port, fsync: o.queue !== 'fs-nofsync' },
+      async () => (await sink.count()).count,
+    )
+    return {
+      target: 'v4',
+      messages: o.messages,
+      ms: r.ms,
+      msgPerSec: (o.messages * 1000) / r.ms,
+      cpuMsPerMsg: r.cpuMs / o.messages,
+      connections: 0,
+    }
+  }
   const before = await sink.count()
   const child: ChildProcess = fork(entry, [JSON.stringify({ port: sink.port, hookPort: sink.hookPort, ...o })])
   const r = await new Promise<{ ms: number; cpuMs: number }>((resolve, reject) => {
@@ -121,9 +138,10 @@ async function runV3(
 
 /**
  * `node bench/outbound/run.ts [--messages 2000] [--size 4096] [--concurrency 10] [--queue fs|fs-nofsync|memory] [--shaping]
- * [--events [--event-sink file|webhook]]`: the same queued messages drained by
+ * [--events [--event-sink file|webhook]] [--workers n [--mode drain|relay]]`: the same queued messages drained by
  * v4 outbound and by Haraka v3.4.2 to one v4-engine sink in its own process. v3's time includes its start-up and queue
- * load (it delivers its queue at boot); v4's starts with a filled FS queue.
+ * load (it delivers its queue at boot); v4's starts with a filled FS queue. `--workers` runs v4 as the workers of
+ * `smtp.ini nodes = n` do: n processes on one partitioned FS queue (`partitioned.ts`).
  */
 /** `v3Bin` and `v4Entry` replace Haraka v3 and the v4 child in tests. */
 export async function main(argv: string[], v3Bin?: string, v4Entry = path.join(here, 'v4.ts')): Promise<Result[]> {
@@ -141,6 +159,10 @@ export async function main(argv: string[], v3Bin?: string, v4Entry = path.join(h
       events: { type: 'boolean', default: false },
       /** Where export sends the events: an NDJSON file, or a webhook to the sink process. */
       'event-sink': { type: 'string', default: 'file' },
+      /** v4 only: this many worker processes share one partitioned FS queue, as with `smtp.ini nodes`. */
+      workers: { type: 'string', default: '0' },
+      /** With `--workers`: `drain` a filled queue, or `relay` (enqueue while delivering). */
+      mode: { type: 'string', default: 'drain' },
       /** Give up on v3 after this many ms. */
       'v3-limit': { type: 'string', default: '600000' },
     },
@@ -153,6 +175,8 @@ export async function main(argv: string[], v3Bin?: string, v4Entry = path.join(h
     shaping: values.shaping,
     events: values.events,
     eventSink: values['event-sink'] as 'file' | 'webhook',
+    workers: Number(values.workers),
+    mode: values.mode as 'drain' | 'relay',
   }
   const sink = await startSinkProcess()
   try {
