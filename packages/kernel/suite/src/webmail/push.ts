@@ -169,8 +169,8 @@ const PREVIEW_CHARS = 120
 const LISTED = 3
 
 /**
- * The notification for the mail that arrived since `mark`, and the mark to keep: one message names its sender,
- * subject and the start of its preview and opens it; several are counted and open the Inbox. Only the newest message
+ * The notification for the mail that arrived since `mark`, and the mark to keep: one message is titled `sender:
+ * subject` over the start of its preview and opens it; several are counted and open the Inbox. Only the newest message
  * counts on the first push (no mark). A null notice: nothing new.
  */
 export function newMailNotice(
@@ -214,8 +214,9 @@ export function newMailNotice(
   const route = formatRoute({ kind: 'mail', mailboxId: folderOf(newest) as Id, search: '', thread: newest.id })
   return {
     notice: {
-      title: sender(newest),
-      body: preview ? `${subject(newest)}\n${preview}` : subject(newest),
+      // the Web Notifications API has no subtitle (a native notification's bold second line)
+      title: `${sender(newest)}: ${subject(newest)}`,
+      body: preview,
       tag: newest.id,
       url: `${appUrl}${route}`,
     },

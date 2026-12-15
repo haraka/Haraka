@@ -214,12 +214,11 @@ test('newMailNotice: one new message names the sender, the subject and the start
     APP,
   )
   assert.deepEqual(r.mark, { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' })
-  assert.equal(r.notice?.title, 'Sender e2')
+  // the Web Notifications API has no subtitle: the subject joins the sender in the title
+  assert.equal(r.notice?.title, 'Sender e2: Subject e2')
   assert.equal(r.notice?.tag, 'e2')
   assert.equal(r.notice?.url, `${APP}#/mailbox/I/thread/e2`)
-  const [subject, preview] = (r.notice?.body ?? '').split('\n')
-  assert.equal(subject, 'Subject e2')
-  assert.equal(preview, `${'word '.repeat(24).trimEnd()}…`)
+  assert.equal(r.notice?.body, `${'word '.repeat(24).trimEnd()}…`)
 })
 
 test('newMailNotice: several new messages are counted, newest first, three lines at most', () => {
@@ -236,7 +235,7 @@ test('newMailNotice: several new messages are counted, newest first, three lines
 
 test('newMailNotice: the first push after subscribing shows only the newest message', () => {
   const r = newMailNotice({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, null, APP)
-  assert.equal(r.notice?.title, 'Sender e2')
+  assert.equal(r.notice?.title, 'Sender e2: Subject e2')
   assert.deepEqual(r.mark, { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' })
 })
 
@@ -289,8 +288,8 @@ test('newMailNotice: plain text without control characters, and fallbacks for mi
     null,
     APP,
   )
-  assert.equal(r.notice?.title, 'Eve Evil')
-  assert.equal(r.notice?.body, 'Hi Bcc: x <b>\nline one two')
+  assert.equal(r.notice?.title, 'Eve Evil: Hi Bcc: x <b>')
+  assert.equal(r.notice?.body, 'line one two')
   const bare = newMailNotice(
     {
       mailboxes: BOXES,
@@ -299,10 +298,10 @@ test('newMailNotice: plain text without control characters, and fallbacks for mi
     null,
     APP,
   )
-  assert.equal(bare.notice?.title, 'a@example.com')
-  assert.equal(bare.notice?.body, '(no subject)')
+  assert.equal(bare.notice?.title, 'a@example.com: (no subject)')
+  assert.equal(bare.notice?.body, '')
   const none = newMailNotice({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP)
-  assert.equal(none.notice?.title, 'Unknown sender')
+  assert.match(none.notice?.title ?? '', /^Unknown sender: /)
 })
 
 test('needsHomeScreen: iPhone and iPad Safari outside a home-screen web app', () => {
