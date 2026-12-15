@@ -1497,7 +1497,6 @@ function prepare(db: DatabaseSync) {
     destByKey: q('SELECT id, wait_next FROM dests WHERE key = ?'),
     destById: q('SELECT data, n_ready FROM dests WHERE id = ?'),
     destsOf: q('SELECT id FROM dests WHERE class = ? AND domain = ?'),
-    destsOfDomain: q('SELECT id FROM dests WHERE domain = ?'),
     destOfSeq: q('SELECT dest_id FROM items WHERE seq = ?'),
     insertDest: q(
       'INSERT INTO dests (key, class, domain, campaign, pool, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
