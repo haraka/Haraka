@@ -190,34 +190,7 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
 
   async #readPrincipal(db: SqlDb, row: SqlRow | undefined, signal?: Cancellable): Promise<Principal | null> {
     if (!row) return null
-    const id = str(row.id)
-    const [emails, members, memberOf] = await Promise.all([
-      db.all('SELECT address FROM emails WHERE principal = $1 ORDER BY position', [id], signal),
-      db.all('SELECT member FROM members WHERE parent = $1 ORDER BY member', [id], signal),
-      db.all('SELECT parent FROM members WHERE member = $1 ORDER BY parent', [id], signal),
-    ])
-    const storage = num(row.quota_storage)
-    const messages = num(row.quota_messages)
-    const mailboxes = num(row.quota_mailboxes)
-    const quota: Quota | undefined =
-      storage === null && messages === null && mailboxes === null ? undefined : { storage, messages, mailboxes }
-    const roles = JSON.parse(str(row.roles)) as PrincipalRole[]
-    return {
-      id: id as PrincipalId,
-      kind: str(row.kind) as PrincipalKind,
-      name: str(row.name),
-      tenant: (row.tenant ?? null) as TenantId | null,
-      account: (row.account ?? null) as AccountId | null,
-      emails: emails.map((e) => str(e.address)),
-      ...(row.display_name === null ? {} : { displayName: str(row.display_name) }),
-      disabled: Number(row.disabled) === 1,
-      ...(quota ? { quota } : {}),
-      ...(WITH_MEMBERS.includes(str(row.kind) as PrincipalKind)
-        ? { members: members.map((m) => str(m.member) as PrincipalId) }
-        : {}),
-      memberOf: memberOf.map((m) => str(m.parent) as PrincipalId),
-      ...(roles.length ? { roles } : {}),
-    }
+    return (await readPrincipals(db, [row], signal))[0] as Principal
   }
 
   async principal(id: PrincipalId, signal?: Cancellable, db: SqlDb = this.db): Promise<Principal | null> {
@@ -378,6 +351,60 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
   close(): Promise<void> {
     return this.db.close()
   }
+}
+
+/**
+ * Principals from their rows: one read each for the emails, the members and the memberships of all of them. The id
+ * list is padded to a power of two (repeating the last id), so a page of any size uses one of a few statements.
+ */
+async function readPrincipals(db: SqlDb, rows: readonly SqlRow[], signal?: Cancellable): Promise<Principal[]> {
+  const ids = rows.map((r) => str(r.id))
+  const size = 2 ** Math.ceil(Math.log2(ids.length))
+  const params = [...ids, ...Array<string>(size - ids.length).fill(ids.at(-1) as string)]
+  const list = params.map((_, i) => `$${i + 1}`).join(', ')
+  const [emails, members, memberOf] = await Promise.all([
+    db.all(`SELECT principal, address FROM emails WHERE principal IN (${list}) ORDER BY position`, params, signal),
+    db.all(`SELECT parent, member FROM members WHERE parent IN (${list}) ORDER BY member`, params, signal),
+    db.all(`SELECT member, parent FROM members WHERE member IN (${list}) ORDER BY parent`, params, signal),
+  ])
+  const group = (list: readonly SqlRow[], key: string, value: string) => {
+    const out = new Map<string, string[]>()
+    for (const r of list) {
+      const k = str(r[key])
+      const values = out.get(k)
+      if (values) values.push(str(r[value]))
+      else out.set(k, [str(r[value])])
+    }
+    return out
+  }
+  const emailsOf = group(emails, 'principal', 'address')
+  const membersOf = group(members, 'parent', 'member')
+  const parentsOf = group(memberOf, 'member', 'parent')
+  return rows.map((row) => {
+    const id = str(row.id)
+    const storage = num(row.quota_storage)
+    const messages = num(row.quota_messages)
+    const mailboxes = num(row.quota_mailboxes)
+    const quota: Quota | undefined =
+      storage === null && messages === null && mailboxes === null ? undefined : { storage, messages, mailboxes }
+    const roles = JSON.parse(str(row.roles)) as PrincipalRole[]
+    return {
+      id: id as PrincipalId,
+      kind: str(row.kind) as PrincipalKind,
+      name: str(row.name),
+      tenant: (row.tenant ?? null) as TenantId | null,
+      account: (row.account ?? null) as AccountId | null,
+      emails: emailsOf.get(id) ?? [],
+      ...(row.display_name === null ? {} : { displayName: str(row.display_name) }),
+      disabled: Number(row.disabled) === 1,
+      ...(quota ? { quota } : {}),
+      ...(WITH_MEMBERS.includes(str(row.kind) as PrincipalKind)
+        ? { members: (membersOf.get(id) ?? []) as PrincipalId[] }
+        : {}),
+      memberOf: (parentsOf.get(id) ?? []) as PrincipalId[],
+      ...(roles.length ? { roles } : {}),
+    }
+  })
 }
 
 function domainFrom(row: SqlRow): DomainInfo {
@@ -682,8 +709,8 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
       signal,
     )
     const page = rows.slice(0, limit)
-    const items = await Promise.all(page.map((r) => this.#dir.principal(str(r.id) as PrincipalId, signal)))
-    return { items: items as Principal[], next: rows.length > limit ? str(page.at(-1)?.name) : null }
+    const items = page.length ? await readPrincipals(this.#db, page, signal) : []
+    return { items, next: rows.length > limit ? str(page.at(-1)?.name) : null }
   }
 
   async listDomains(
