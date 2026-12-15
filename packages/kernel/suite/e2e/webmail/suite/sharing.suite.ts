@@ -280,7 +280,15 @@ test('support@ is a shared account alice and bob both use', async ({ page, brows
     await group.locator('[data-shared=Inbox] .folder-link').click()
     await expect(rows(p).filter({ hasText: 'Printer is on fire' })).toHaveCount(1)
     // a team member may file and flag
-    await expect(p.getByRole('toolbar', { name: 'Actions' }).getByRole('button', { name: 'Archive' })).toBeVisible()
+    const toolbar = p.getByRole('toolbar', { name: 'Actions' })
+    await expect(toolbar.getByRole('button', { name: 'Archive' })).toBeVisible()
+    // the shared account's actions report in a toast with Undo
+    await toolbar.getByRole('button', { name: 'Mark all as read' }).click()
+    await expect(p.getByRole('status')).toContainText('Marked 1 message in Inbox read')
+    await expect(p.locator('.row.unread')).toHaveCount(0)
+    await p.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+    await expect(p.getByRole('status')).toContainText('Undone')
+    await expect(p.locator('.row.unread').filter({ hasText: 'Printer is on fire' })).toHaveCount(1)
     await p.goto('/webmail/#/')
     await p.keyboard.press('c')
     const compose = p.getByRole('region', { name: 'Compose' })

@@ -610,6 +610,8 @@ function SharedScreen({
           {moving ? <MoveDialog onClose={() => setMoving(false)} /> : null}
         </>
       )}
+      {/* the app's ToastView shows the user's own model; this one the account's */}
+      <ToastView />
     </Ctx.Provider>
   )
 }
