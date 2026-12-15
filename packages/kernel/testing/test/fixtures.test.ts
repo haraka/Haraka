@@ -260,6 +260,24 @@ describe('haraka-test-fixtures surface', () => {
     assert.equal(fixtures.dns.TYPE.MX, 15)
   })
 
+  it('the DNS test server drops a delayed answer still pending at close', async () => {
+    const dns = await fixtures.dns.start({ 'slow.example': { a: ['192.0.2.2'], delayMs: 200 } })
+    const r = dns.resolver({ timeout: 2000 })
+    const lookup = r.resolve4('slow.example').catch((err: NodeJS.ErrnoException) => err.code)
+    await new Promise((res) => setTimeout(res, 50))
+    await dns.close()
+    r.cancel()
+    assert.equal(await lookup, 'ECANCELLED')
+    let crash: unknown
+    const onCrash = (err: unknown) => {
+      crash = err
+    }
+    process.once('uncaughtException', onCrash)
+    await new Promise((res) => setTimeout(res, 300))
+    process.off('uncaughtException', onCrash)
+    assert.equal(crash, undefined)
+  })
+
   it('the DNS encoder rejects oversize labels and TXT strings by answering SERVFAIL', async () => {
     const dns = await fixtures.dns.start({
       'long.example': { mx: [{ exchange: `${'a'.repeat(64)}.example` }], txt: 'x'.repeat(256) },
