@@ -1,5 +1,5 @@
 import type { AccountId, Logger } from 'haraka/core'
-import { JmapAccount } from '../account.ts'
+import type { JmapAccount } from '../account.ts'
 import { groupwareOf } from '../calendars/gw.ts'
 import type { JmapPrincipal } from '../protocol.ts'
 
@@ -26,7 +26,7 @@ export async function accountStates(account: JmapAccount, extra?: ExtraStates): 
       EmailDelivery: String(v.states.EmailDelivery),
       Quota: String(v.states.Email),
     })
-    for (const t of OBJECT_TYPES) out[t] = JmapAccount.state(await account.objects(t))
+    for (const t of OBJECT_TYPES) out[t] = await account.typeState(t)
   }
   const gw = groupwareOf(account)
   // a shared account without calendars or address books for this user has no groupware states
