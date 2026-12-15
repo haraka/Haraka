@@ -51,6 +51,11 @@ export class LineEngine implements Engine<string, LineEvent> {
   #hold = false
   /** State of the last ENDLESS source. */
   endless = { pulls: 0, cancelled: false }
+  /** HANG (once per engine): its source waiting for data, and the cancels of that source and the one queued behind it. */
+  hung = {
+    waiting: Promise.withResolvers<void>(),
+    cancelled: [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()] as const,
+  }
   get buffered() {
     return this.#buf.length
   }
@@ -144,6 +149,26 @@ export class LineEngine implements Engine<string, LineEvent> {
                 state.cancelled = true
               },
             }),
+          },
+        ]
+      }
+      case 'HANG': {
+        const state = this.hung
+        return [
+          {
+            type: 'write-stream',
+            source: new ReadableStream({
+              pull: () => {
+                state.waiting.resolve()
+                return new Promise<void>(() => {})
+              },
+              cancel: (reason) => state.cancelled[0].resolve(reason),
+            }),
+          },
+          w('QUEUED'),
+          {
+            type: 'write-stream',
+            source: new ReadableStream({ cancel: (reason) => state.cancelled[1].resolve(reason) }),
           },
         ]
       }
