@@ -551,6 +551,18 @@ describe('calendar-data (RFC 4791 §9.6) and calendar-multiget (§7.9)', () => {
     assert.ok(home.get(`${CALS}/default/morning.ics`))
   })
 
+  it('refuses a multiget naming more hrefs than max_results', async () => {
+    const f = await seeded({ limits: { max_results: '2' } })
+    const hrefs = ['a', 'b', 'c'].map((c) => `${CALS}/${c}/x.ics`)
+    const res = await f.request('REPORT', `${CALS}/`, {
+      body: multiget(hrefs),
+      headers: { 'content-type': 'application/xml' },
+    })
+    assert.equal(res.status, 507)
+    assert.match(await res.text(), /number-of-matches-within-limits/)
+    assert.equal((await f.request('REPORT', `${CALS}/`, { body: multiget(hrefs.slice(1)) })).status, 207)
+  })
+
   it('serves a GET as stored', async () => {
     const f = await seeded()
     const res = await f.request('GET', `${CALS}/default/berlin.ics`)

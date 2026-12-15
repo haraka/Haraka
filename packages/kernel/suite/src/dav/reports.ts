@@ -76,7 +76,10 @@ export async function multiget(req: DavRequest, r: Resource, body: XmlElement): 
   const scope = scopeOf(r)
   const pr = reportProps(body)
   const wanted: [string, { collection: string; name: string } | null][] = []
-  for (const el of elements(body, D('href'))) {
+  const hrefs = elements(body, D('href'))
+  // each href may name another collection to resolve
+  if (hrefs.length > req.config.limits.max_results) throw new DavError(507, D('number-of-matches-within-limits'))
+  for (const el of hrefs) {
     const raw = textOf(el).trim()
     let pathname: string
     try {

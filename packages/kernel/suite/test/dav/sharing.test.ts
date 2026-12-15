@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, Grantee } from 'haraka/core'
-import { parseXml, textOf } from '#dav'
+import { MAX_SEARCH_CRITERIA, parseXml, textOf } from '#dav'
 import type { VisibleCollection } from '#store'
 import { email, ics, sharingServer, type SharingServer } from './sharing-server.ts'
 import { find, props, statuses, text } from './support.ts'
@@ -642,6 +642,18 @@ describe('finding people (RFC 3744 §9.4, calendarserver-principal-search)', () 
       (await x.dav('bob', 'REPORT', `${P}/`, `<d:principal-property-search xmlns:d="DAV:"/>`, { depth: '0' })).status,
       400,
     )
+  })
+
+  it('refuses more search criteria than MAX_SEARCH_CRITERIA', async () => {
+    const report = (body: string) => x.dav('bob', 'REPORT', `${P}/`, body, { depth: '0' })
+    const tokens = (n: number) => '<cs:search-token>a</cs:search-token>'.repeat(n)
+    const apple = (n: number) =>
+      `<cs:calendarserver-principal-search ${NS}>${tokens(n)}</cs:calendarserver-principal-search>`
+    assert.equal((await report(apple(MAX_SEARCH_CRITERIA))).status, 207)
+    assert.equal((await report(apple(MAX_SEARCH_CRITERIA + 1))).status, 400)
+    const criterion = '<d:property-search><d:prop><d:displayname/></d:prop><d:match>a</d:match></d:property-search>'
+    const rfc = `<d:principal-property-search ${NS}>${criterion.repeat(MAX_SEARCH_CRITERIA + 1)}</d:principal-property-search>`
+    assert.equal((await report(rfc)).status, 400)
   })
 })
 

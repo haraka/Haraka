@@ -252,6 +252,13 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     assert.match(body, /2\.0;Success/)
     assert.match(body.replace(/&#13;/g, ''), /FREEBUSY;FBTYPE=BUSY:20260302T090000Z\/20260302T100000Z/)
     assert.match(body, /3\.7;Invalid calendar user/)
+    const crowd = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `ATTENDEE:mailto:r${i}@remote.test`)
+    const crowded = await f.request('POST', `${ALICE}/outbox/`, {
+      body: request.replace('END:VFREEBUSY', `${crowd.join('\r\n')}\r\nEND:VFREEBUSY`),
+      headers: { 'content-type': 'text/calendar' },
+    })
+    assert.equal(crowded.status, 403)
+    assert.match(await crowded.text(), /max-attendees-per-instance/)
     const notMine = await f.request('POST', `${ALICE}/outbox/`, {
       body: request.replace('ORGANIZER:mailto:alice', 'ORGANIZER:mailto:eve'),
       headers: { 'content-type': 'text/calendar' },
