@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { PrincipalId, TenantId } from 'haraka/core'
+import type { AccountId, PrincipalId, TenantId } from 'haraka/core'
 import { type Collection, groupwareParser, indexWindow } from '#groupware'
 import {
   createHoldGuard,
   createMemoryArchive,
   createRetentionState,
+  type Hold,
+  holdsOn,
   listAll,
   type Policy,
   policyFor,
@@ -54,6 +56,31 @@ describe('policyFor', () => {
     const byName = [...policies, p('name', { type: 'install' }, { type: 'name', name: 'inbox' })]
     assert.equal(policyFor(byName, owner, { name: 'INBOX', specialUse: [] })?.id, 'name')
     assert.equal(policyFor([], owner, trash), null)
+  })
+})
+
+describe('holdsOn', () => {
+  const hold = (id: string, scope: Hold['scope']): Hold => ({
+    id,
+    scope,
+    reason: 'r',
+    createdAt: 0,
+    createdBy: 'tester',
+    releasedAt: null,
+    releasedBy: null,
+  })
+  const holds = [
+    hold('tenant', { type: 'tenant', tenant: 't1' as TenantId }),
+    hold('alice', { type: 'principal', principal: 'p1' as PrincipalId, account: 'alice' as AccountId, name: 'a' }),
+  ]
+  const ids = (account: string, owner: Parameters<typeof holdsOn>[2]) =>
+    holdsOn(holds, account as AccountId, owner).map((h) => h.id)
+
+  it('a tenant hold covers its tenant’s accounts and, failing closed, every account without an owner', () => {
+    assert.deepEqual(ids('alice', { principal: 'p1' as PrincipalId, tenant: 't1' as TenantId }), ['tenant', 'alice'])
+    assert.deepEqual(ids('bob', { principal: 'p2' as PrincipalId, tenant: 't2' as TenantId }), [])
+    assert.deepEqual(ids('carol', { principal: 'p3' as PrincipalId, tenant: null }), [])
+    assert.deepEqual(ids('orphan', null), ['tenant'])
   })
 })
 
