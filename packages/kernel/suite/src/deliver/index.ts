@@ -99,6 +99,11 @@ export interface SieveInput {
   /** Bound to this copy's queue, transaction and account ids. */
   readonly log: Logger
   readonly envelope: { readonly from: Address; readonly to: Address }
+  /**
+   * RFC 5233 for Sieve `:user` and `:detail`: the recipient's detail as address resolution found it (null: none) and
+   * its domain's separators. Absent: every address splits at `+`.
+   */
+  readonly subaddress?: { readonly detail: string | null; readonly separators: string }
   readonly index: MessageIndex
   /** A fresh reader of the whole message; a large one is read from its source, so this may take a moment. */
   readonly body: (signal?: Cancellable) => ReadableStream<Uint8Array> | Promise<ReadableStream<Uint8Array>>

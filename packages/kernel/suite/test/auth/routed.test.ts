@@ -35,6 +35,8 @@ test('routes logins, addresses and domains by domain; credentials go to the owni
   assert.equal((await r.resolveAddress('not-an-address')).type, 'unknown')
   assert.equal((await r.domain('corp.example.'))?.name, 'corp.example')
   assert.equal((await r.domain('example.com'))?.name, 'example.com')
+  assert.equal(await r.separators?.('Corp.Example.'), '+')
+  assert.equal(await r.separators?.('nowhere.example'), null)
   assert.equal(await r.firstDomain?.(), 'example.com')
   assert.deepEqual(await r.verifyPassword(corp.p.id, 'carol-pw'), { ok: true, credential: 'password' })
   assert.deepEqual(await r.verifyPassword(main.p.id, 'carol-pw'), { ok: false })
@@ -70,6 +72,7 @@ test('routes logins, addresses and domains by domain; credentials go to the owni
     main.dir,
   )
   assert.equal(mixed.capabilities.subaddress, false)
+  assert.equal(await mixed.separators?.('corp.example'), null)
   assert.equal(readOnly.principalByAccount, undefined)
   const byAccount = routedDirectory([{ backend: corp.dir, domains: ['corp.example'] }], main.dir)
   assert.equal((await byAccount.principalByAccount?.(corp.p.account as AccountId))?.id, corp.p.id)

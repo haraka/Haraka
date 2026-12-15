@@ -12,7 +12,7 @@ import type {
   PrincipalQuery,
 } from 'haraka/sasl'
 import { DirectoryError } from './errors.ts'
-import { type ResolveSource, resolveAddress } from './resolve.ts'
+import { domainSeparators, type ResolveSource, resolveAddress } from './resolve.ts'
 import { normalizeAddress, normalizeLogin } from './sql.ts'
 
 export interface LdapAttributeMap {
@@ -424,6 +424,10 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
 
   resolveAddress(address: string, signal?: Cancellable): Promise<AddressResolution> {
     return resolveAddress(this, address, { separators: this.#o.separators ?? '+' }, signal)
+  }
+
+  separators(domain: string, signal?: Cancellable): Promise<string | null> {
+    return domainSeparators(this, domain, { separators: this.#o.separators ?? '+' }, signal)
   }
 
   async firstDomain(): Promise<DomainName | null> {

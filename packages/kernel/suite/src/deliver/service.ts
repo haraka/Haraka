@@ -27,6 +27,7 @@ import type {
   MailingLists,
   RecipientOutcome,
   SieveAction,
+  SieveInput,
   SieveRunner,
 } from './index.ts'
 import type { PendingMessage } from 'haraka/queue'
@@ -292,6 +293,16 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
     return entry
   }
 
+  /** What Sieve's `:user` and `:detail` see of `rcpt`: the resolution's detail, and its domain's separators. */
+  async function subaddressOf(
+    rcpt: LocalRecipient,
+    signal?: Cancellable,
+  ): Promise<NonNullable<SieveInput['subaddress']>> {
+    const host = rcpt.address.host
+    const separators = host === null ? null : await directory.separators?.(host, signal)
+    return { detail: rcpt.detail, separators: separators ?? '+' }
+  }
+
   async function refusalOf(
     local: LocalRecipient,
     loadMessage: (() => Promise<PendingMessage>) | null,
@@ -327,6 +338,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
           principal: principal.id,
           log,
           envelope: { from: pending.mailFrom, to: local.address },
+          subaddress: await subaddressOf(local, signal),
           index: bytes.chunks === null ? await indexOfStream(bytes, now(), signal) : indexOfChunks(bytes.chunks, now()),
           body: () => bytes.open(),
           findings: pending.notes,
@@ -498,6 +510,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
                 ...(delivery.rcpt.principal && { principal: delivery.rcpt.principal.id }),
                 log: alog,
                 envelope: { from: item.mailFrom, to: delivery.rcpt.address },
+                subaddress: await subaddressOf(delivery.rcpt, signal),
                 index: await getIndex(),
                 body: () => message.open(),
                 findings: item.notes,

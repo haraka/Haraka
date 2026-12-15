@@ -90,6 +90,8 @@ export interface DirectoryBackend {
   /** The principal owning a store account (`Principal.account`). */
   principalByAccount?(account: AccountId, signal?: Cancellable): Promise<Principal | null>
   resolveAddress(address: string, signal?: Cancellable): Promise<AddressResolution>
+  /** The RFC 5233 separators `resolveAddress` cuts with at `domain` (after alias hops); null: not a local domain. */
+  separators?(domain: string, signal?: Cancellable): Promise<string | null>
   domain(name: string, signal?: Cancellable): Promise<DomainInfo | null>
   /** The local domain set up first (created first, or configured first); null: none. */
   firstDomain?(signal?: Cancellable): Promise<DomainName | null>

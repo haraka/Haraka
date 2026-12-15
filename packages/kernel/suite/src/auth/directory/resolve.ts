@@ -72,14 +72,9 @@ export async function resolveAddress(
   const parts = splitAddress(address)
   if (!parts) return { type: 'unknown' }
   const { local } = parts
-  let { domain } = parts
-  let info: DomainInfo | null = null
-  for (let hop = 0; hop <= MAX_DOMAIN_HOPS; hop++) {
-    info = await source.domain(domain, signal)
-    if (info?.kind !== 'alias' || !info.aliasOf) break
-    domain = info.aliasOf
-  }
-  if (info?.kind !== 'local') return { type: 'unknown' }
+  const target = await localDomain(source, parts.domain, signal)
+  if (!target) return { type: 'unknown' }
+  const { domain, info } = target
   const separators = info.separators ?? options.separators
 
   const exact = await lookupLocal(source, `${local}@${domain}`, null, signal)
@@ -93,6 +88,33 @@ export async function resolveAddress(
   }
   const catchAll = info.catchAll ? await source.principal(info.catchAll, signal) : null
   return catchAll ? classify(source, catchAll, null, signal) : { type: 'unknown' }
+}
+
+/** The local domain `name` stands for after its alias hops, or null. */
+async function localDomain(
+  source: ResolveSource,
+  name: string,
+  signal?: Cancellable,
+): Promise<{ readonly domain: string; readonly info: DomainInfo } | null> {
+  let domain = name
+  let info: DomainInfo | null = null
+  for (let hop = 0; hop <= MAX_DOMAIN_HOPS; hop++) {
+    info = await source.domain(domain, signal)
+    if (info?.kind !== 'alias' || !info.aliasOf) break
+    domain = info.aliasOf
+  }
+  return info?.kind === 'local' ? { domain, info } : null
+}
+
+/** The subaddress separators `resolveAddress` cuts addresses at `domain` with; null when it is not a local domain. */
+export async function domainSeparators(
+  source: ResolveSource,
+  domain: string,
+  options: ResolveOptions,
+  signal?: Cancellable,
+): Promise<string | null> {
+  const target = await localDomain(source, domain.toLowerCase().replace(/\.$/, ''), signal)
+  return target ? (target.info.separators ?? options.separators) : null
 }
 
 /**

@@ -68,6 +68,9 @@ describe('lookup and principal', () => {
       groups: true,
       subaddress: true,
     })
+    assert.equal(await dir.separators?.('Example.org'), '+')
+    assert.equal(await open({ separators: '-' }).separators?.('example.com'), '-')
+    assert.equal(await dir.separators?.('elsewhere.example'), null)
     const alice = await dir.lookup(' Alice ')
     assert.ok(alice)
     assert.match(alice.id, /^ldap:[0-9a-f-]{36}$/)

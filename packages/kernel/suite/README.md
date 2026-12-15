@@ -1246,7 +1246,9 @@ the server process and, when configured, an LMTP listener for an external MTA.
   redirect (through the `forward` seam), reject/ereject (550 5.7.1), and editheader edits. With the `shared` option,
   fileinto `Other Users/<owner>/<folder>` or `Shared Folders/<account>/<folder>` (the IMAP namespaces) posts into that
   account through the script owner's `MailView` and needs `p` there; without it, or when the target is full or
-  missing, the message is kept. Such names never create a mailbox.
+  missing, the message is kept. Such names never create a mailbox. Sieve `:user` and `:detail` (RFC 5233) of the
+  recipient are its resolved base and detail (`SieveInput.subaddress`: the domain's separators, longest match); header
+  addresses in the recipient's domain split at its separators, others at `+`.
 - Classify: the `deliver_classify` hook decides (Inbox, Junk or another mailbox, reject, tempfail, discard); without a
   decision a spam verdict in the notes (`spam`, SpamAssassin, Rspamd) files the copy in Junk (`\Junk`, else `Junk`,
   created if missing).

@@ -93,6 +93,10 @@ export function directoryKit(name: string, target: KitTarget): void {
           separators: '-',
         })
         assert.equal((await d.domain('alias.example'))?.separators, undefined)
+        assert.equal(await d.separators('alias.example'), '')
+        assert.equal(await d.separators('Default.Example.'), '+')
+        assert.equal(await d.separators('all.example'), '+-_=.')
+        assert.equal(await d.separators('nope.example'), null)
         const alice = await d.admin.upsertPrincipal({
           kind: 'individual',
           name: 'alice',

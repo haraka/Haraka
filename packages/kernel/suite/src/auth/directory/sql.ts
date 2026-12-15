@@ -31,7 +31,7 @@ import { DEFAULT_SCRAM_ITERATIONS, scramSecrets } from 'haraka/sasl'
 import { base32Encode } from '../totp.ts'
 import { DirectoryError } from './errors.ts'
 import { seal, unseal } from './sealed.ts'
-import { type ResolveSource, resolveAddress, separatorsProblem, splitAddress } from './resolve.ts'
+import { domainSeparators, type ResolveSource, resolveAddress, separatorsProblem, splitAddress } from './resolve.ts'
 import { MIGRATIONS, SCHEMA_VERSION } from './schema.ts'
 import type { SqlDb, SqlRow, SqlValue } from './sql-db.ts'
 
@@ -253,6 +253,10 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
 
   resolveAddress(address: string, signal?: Cancellable): Promise<AddressResolution> {
     return resolveAddress(this, address, { separators: this.#separators }, signal)
+  }
+
+  separators(domain: string, signal?: Cancellable): Promise<string | null> {
+    return domainSeparators(this, domain, { separators: this.#separators }, signal)
   }
 
   async domain(name: string, signal?: Cancellable): Promise<DomainInfo | null> {
