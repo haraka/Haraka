@@ -12,6 +12,7 @@ import {
   DEFAULT_GROUPWARE_DEFAULTS,
   groupwareSharingDriver,
   type MailView,
+  MAX_DEAD_PROPERTIES,
   MemoryTables,
   onlyReplies,
   StoreError,
@@ -452,6 +453,8 @@ describe('sharing service details', () => {
       '{x:}b': '<b xmlns="x:">b</b>',
     })
     assert.equal((await gw.collection(cal.id)).deadProperties['{x:}a'], '<a xmlns="x:">owner</a>')
+    const many = Object.fromEntries(Array.from({ length: MAX_DEAD_PROPERTIES }, (_, i) => [`{x:}m${i}`, '<m/>']))
+    await assert.rejects(v.updateCollection(cal.id, { deadProperties: many }, GW), code('GW_LIMIT'))
   })
 
   it('find: a known mailbox by name, listed or not; nothing for an unknown or missing one', async () => {

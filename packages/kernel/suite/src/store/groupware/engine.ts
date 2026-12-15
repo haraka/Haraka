@@ -125,6 +125,21 @@ function checkAvailability(v: string): Collection['includeInAvailability'] {
   return v as Collection['includeInAvailability']
 }
 
+/** WebDAV dead properties of one collection (or of one sharee's copy), and their bytes: no storage quota counts them. */
+export const MAX_DEAD_PROPERTIES = 100
+export const MAX_DEAD_PROPERTY_BYTES = 64 * 1024
+
+export function checkDeadProperties(dead: { readonly [clark: string]: string }): void {
+  let count = 0
+  let bytes = 0
+  for (const [name, value] of Object.entries(dead)) {
+    count++
+    bytes += Buffer.byteLength(name) + Buffer.byteLength(value)
+  }
+  if (count > MAX_DEAD_PROPERTIES || bytes > MAX_DEAD_PROPERTY_BYTES)
+    throw fail('GW_LIMIT', `at most ${MAX_DEAD_PROPERTIES} dead properties of ${MAX_DEAD_PROPERTY_BYTES} bytes`)
+}
+
 /** RFC 9110 §13.2: conditions on the current state; a failed one is 412 whatever else is wrong. */
 function checkPrecondition(
   existing: ObjectRow | undefined,
@@ -217,6 +232,7 @@ export class GroupwareEngine {
 
   #newCollection(spec: CollectionSpec, role: Collection['role'], token: SyncToken): CollectionRow {
     const calendar = spec.kind === 'calendar'
+    checkDeadProperties({ ...spec.deadProperties })
     return {
       id: this.#newId('collection') as CollectionId,
       kind: spec.kind,
@@ -310,6 +326,7 @@ export class GroupwareEngine {
       if (v === null) delete dead[k]
       else dead[k] = v
     }
+    checkDeadProperties(dead)
     const next: CollectionRow = {
       ...row,
       ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
