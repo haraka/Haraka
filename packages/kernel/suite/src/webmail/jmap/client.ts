@@ -7,6 +7,7 @@ import {
   type Invocation,
   type ResultReference,
   type Session,
+  type SetResponse,
   type StateChange,
   type UploadResponse,
 } from './types.ts'
@@ -40,6 +41,18 @@ export class JmapError extends Error {
     this.status = opts.status
     this.method = opts.method
   }
+}
+
+/** The first refusal in a /set response (RFC 8620 §5.3), naming the properties it blames; null when there is none. */
+export function setResponseError(res: SetResponse<unknown>): JmapError | null {
+  const err = [
+    ...Object.values(res.notCreated ?? {}),
+    ...Object.values(res.notUpdated ?? {}),
+    ...Object.values(res.notDestroyed ?? {}),
+  ][0]
+  if (err === undefined) return null
+  const props = err.properties?.length ? ` (${err.properties.join(', ')})` : ''
+  return new JmapError(err.type, `${err.description ?? err.type}${props}`)
 }
 
 /** The push ping interval asked of the server (RFC 8620 §7.3), in seconds: a longer silence is a dead stream. */

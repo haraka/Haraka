@@ -6,27 +6,38 @@ export interface DateFormatOptions {
   readonly timeZone?: string
 }
 
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** Building an `Intl.DateTimeFormat` costs far more than formatting with one, and every list row formats a date. */
+function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale ?? ''} ${JSON.stringify(options)}`
+  let f = formats.get(key)
+  if (f === undefined) {
+    f = new Intl.DateTimeFormat(locale, options)
+    formats.set(key, f)
+  }
+  return f
+}
+
 /** Message-list dates, Fastmail style: a time today, day and month this year, a full date before. */
 export function listDate(iso: string, opts: DateFormatOptions = {}): string {
   const date = new Date(iso)
   const now = opts.now ?? new Date()
   const base = { timeZone: opts.timeZone }
-  const day = (d: Date): string => new Intl.DateTimeFormat('en-CA', { ...base, dateStyle: 'short' }).format(d)
-  if (day(date) === day(now))
-    return new Intl.DateTimeFormat(opts.locale, { ...base, hour: 'numeric', minute: '2-digit' }).format(date)
-  const year = (d: Date): string => new Intl.DateTimeFormat('en', { ...base, year: 'numeric' }).format(d)
-  if (year(date) === year(now))
-    return new Intl.DateTimeFormat(opts.locale, { ...base, month: 'short', day: 'numeric' }).format(date)
-  return new Intl.DateTimeFormat(opts.locale, { ...base, dateStyle: 'medium' }).format(date)
+  const day = dateFormat('en-CA', { ...base, dateStyle: 'short' })
+  if (day.format(date) === day.format(now))
+    return dateFormat(opts.locale, { ...base, hour: 'numeric', minute: '2-digit' }).format(date)
+  const year = dateFormat('en', { ...base, year: 'numeric' })
+  if (year.format(date) === year.format(now))
+    return dateFormat(opts.locale, { ...base, month: 'short', day: 'numeric' }).format(date)
+  return dateFormat(opts.locale, { ...base, dateStyle: 'medium' }).format(date)
 }
 
 /** The reader's full date line. */
 export function fullDate(iso: string, opts: DateFormatOptions = {}): string {
-  return new Intl.DateTimeFormat(opts.locale, {
-    timeZone: opts.timeZone,
-    dateStyle: 'full',
-    timeStyle: 'short',
-  }).format(new Date(iso))
+  return dateFormat(opts.locale, { timeZone: opts.timeZone, dateStyle: 'full', timeStyle: 'short' }).format(
+    new Date(iso),
+  )
 }
 
 const AGES: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
@@ -87,7 +98,6 @@ export type TextSegment = { readonly text: string } | { readonly url: string; re
 
 const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"']+|(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/gi
 
-/** Splits plain text into text and link segments; trailing punctuation stays outside a link. */
 /** `decodeURIComponent` for text from a message or a link: malformed percent-encoding stays as it is, never throws. */
 export function safeDecode(s: string): string {
   try {
@@ -97,6 +107,7 @@ export function safeDecode(s: string): string {
   }
 }
 
+/** Splits plain text into text and link segments; trailing punctuation stays outside a link. */
 export function linkify(text: string): TextSegment[] {
   const out: TextSegment[] = []
   let last = 0

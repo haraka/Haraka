@@ -35,6 +35,10 @@ test('listDate: time today, day this year, full date before', () => {
   assert.equal(typeof listDate('2025-03-02T09:05:00Z'), 'string')
   assert.match(fullDate('2026-11-29T09:05:00Z', o), /29 November 2026/)
   assert.equal(typeof fullDate('2026-11-29T09:05:00Z'), 'string')
+  // formats are reused per locale and zone, never across them
+  assert.equal(listDate('2026-11-29T09:05:00Z', { ...o, timeZone: 'America/New_York' }), '4:05')
+  assert.equal(listDate('2026-11-29T09:05:00Z', { ...o, locale: 'en-US' }), '9:05 AM')
+  assert.equal(listDate('2026-11-29T09:05:00Z', o), '9:05')
 })
 
 test('formatSize', () => {

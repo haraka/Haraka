@@ -100,6 +100,23 @@ describe('parseSearch', () => {
     })
     assert.deepEqual(p('before:2026-02-30').errors, ['cannot read before:2026-02-30'])
     assert.deepEqual(p('before:soon').errors, ['cannot read before:soon'])
+    // a date outside what a UTCDate can say is unreadable, not an exception or a malformed date
+    assert.deepEqual(p('before:300000y').errors, ['cannot read before:300000y'])
+    assert.deepEqual(p('after:99999999d').errors, ['cannot read after:99999999d'])
+    assert.deepEqual(parseSearch('before:300000y', { now: new Date('2026-11-29T12:00:00Z') }).errors, [
+      'cannot read before:300000y',
+    ])
+  })
+
+  test('nesting deeper than a person types is an error, not a stack overflow', () => {
+    assert.deepEqual(p('('.repeat(20_000)).errors, ['too deeply nested'])
+    assert.deepEqual(p(`${'-('.repeat(20_000)}x`), {
+      filter: null,
+      terms: [],
+      scoped: false,
+      errors: ['too deeply nested'],
+    })
+    assert.deepEqual(p(`${'('.repeat(30)}x${')'.repeat(30)}`).filter, { text: 'x' })
   })
 
   test('sizes', () => {

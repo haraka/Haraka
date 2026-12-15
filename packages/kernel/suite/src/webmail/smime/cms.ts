@@ -1,6 +1,6 @@
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
-import { type CertInfo, certificateDer, certInfo, subjectKeyId, validAt, verifyChain } from './certs.ts'
+import { type CertInfo, certificateDer, certInfo, forEmail, subjectKeyId, validAt, verifyChain } from './certs.ts'
 import { RSA_ENCRYPTION, rsaDecrypt, rsaEncrypt, rsaPrivateKey, rsaPublicKey } from './rsa.ts'
 
 /** CMS content types and algorithms (RFC 5652, RFC 3565, RFC 8551 §2). */
@@ -181,6 +181,8 @@ export async function verify(der: Uint8Array, detached: Uint8Array | null, opts:
   if (!verified) return result('invalid', reason)
   if (!validAt(signerCert, opts.at))
     return result('expired', `The signer’s certificate was not valid on ${opts.at.toISOString().slice(0, 10)}`)
+  if (!forEmail(signerCert))
+    return result('untrusted', 'The signer’s certificate is not for email (its extended key usage leaves it out)')
   const chain = await verifyChain(signerCert, certs, opts.anchors, opts.at)
   if (!chain.trusted) return result('untrusted', `The signer’s certificate is not trusted: ${chain.reason}`)
   const from = opts.from.map((a) => a.toLowerCase())

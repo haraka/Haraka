@@ -334,6 +334,7 @@ describe('unsubscribeOf (List-Unsubscribe, RFC 2369)', () => {
 
   test('offers nothing for other schemes, bad URLs or no header', () => {
     assert.equal(of(['javascript:alert(1)', 'http://x.net/u', 'https://[bad', 'mailto:not an address']), null)
+    assert.equal(of(['mailto:%E0%A4%A@x.net']), null)
     assert.equal(of(null), null)
     assert.equal(of(undefined), null)
   })

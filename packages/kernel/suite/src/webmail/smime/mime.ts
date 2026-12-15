@@ -111,7 +111,7 @@ export interface ContentType {
 /** A Content-Type or Content-Disposition value (RFC 2045 §5.1, RFC 2231). */
 export function parseParams(text: string): ContentType {
   const params = new Map<string, string>()
-  const parts: Record<string, { value: string; extended: boolean }[]> = {}
+  const parts = new Map<string, { value: string; extended: boolean }[]>()
   const re = /;\s*([^=\s;]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;]*)/g
   const semi = text.indexOf(';')
   const type = (semi < 0 ? text : text.slice(0, semi)).trim().toLowerCase()
@@ -124,11 +124,11 @@ export function parseParams(text: string): ContentType {
       params.set(name, v)
       continue
     }
-    const list = parts[c[1] as string] ?? []
-    parts[c[1] as string] = list
+    const list = parts.get(c[1] as string) ?? []
+    parts.set(c[1] as string, list)
     list[Number(c[2] ?? 0)] = { value: v, extended: c[3] !== undefined || c[2] === undefined }
   }
-  for (const [name, list] of Object.entries(parts)) {
+  for (const [name, list] of parts) {
     let charset = 'utf-8'
     const decoded = list.map((p, i) => {
       if (p === undefined || !p.extended) return p?.value ?? ''

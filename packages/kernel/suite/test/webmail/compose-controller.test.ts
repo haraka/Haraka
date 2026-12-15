@@ -232,6 +232,20 @@ describe('ComposeController', () => {
     assert.equal(new ComposeController(m, emptyDraft(), { timers }).state.draft.identityId, null)
   })
 
+  test('a refused save keeps the draft saved before it', async () => {
+    const c = new ComposeController(m, { ...emptyDraft(), subject: 'first' }, { timers })
+    await c.save()
+    const first = c.state.savedId as string
+    c.update({ attachments: [{ blobId: 'missing', type: 'x/y', name: 'n', size: 1 }] })
+    await assert.rejects(c.save(), /blobNotFound|not saved/)
+    assert.equal(c.state.savedId, first)
+    assert.equal(f.fake.account().emails.get(first)?.subject, 'first')
+    c.update({ attachments: [] })
+    await c.save()
+    assert.notEqual(c.state.savedId, first)
+    assert.equal(f.fake.account().emails.has(first), false)
+  })
+
   test('a refused create fails the save; a Drafts folder that lost its role takes it back', async () => {
     const c = new ComposeController(
       m,
