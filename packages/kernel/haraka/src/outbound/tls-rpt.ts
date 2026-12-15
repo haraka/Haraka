@@ -140,6 +140,14 @@ export class TlsReportCollector {
     }
   }
 
+  /** The results so far, in a collector of their own; this one starts a new period at `now`. */
+  cut(now = Date.now()): TlsReportCollector {
+    const period = new TlsReportCollector(this.#since)
+    for (const [domain, buckets] of this.#domains) period.#domains.set(domain, buckets)
+    this.reset(now)
+    return period
+  }
+
   /** Starts a new report period (RFC 8460 reports cover one UTC day). */
   reset(now = Date.now()): void {
     this.#domains.clear()
