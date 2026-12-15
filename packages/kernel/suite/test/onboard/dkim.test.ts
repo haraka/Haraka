@@ -52,6 +52,18 @@ describe('DKIM key directory', () => {
     assert.deepEqual(await signAndVerify(dir, txt), ['r20261129:pass'])
   })
 
+  test('keys generated at once for one domain get their own selectors, each matching its file', async () => {
+    const other = new DkimKeyDirectory(path.join(tmp, 'dkim-concurrent'), () => day)
+    const made = await Promise.all([1, 2, 3].map(() => other.generate('race.test', 'ed25519-sha256')))
+    assert.equal(new Set(made.map((k) => k.selector)).size, 3)
+    const listed = new Map((await other.list('race.test')).map((k) => [k.selector, k.publicKey]))
+    for (const k of made) assert.equal(listed.get(k.selector), k.publicKey, k.selector)
+    assert.deepEqual(
+      made.map((k) => k.state),
+      ['active', 'pending', 'pending'],
+    )
+  })
+
   test('rotation: the next key waits in pending/, activation retires the old one', async () => {
     day += 86_400_000 * 30
     const next = await keys.generate('example.test', 'rsa-sha256', 1024)

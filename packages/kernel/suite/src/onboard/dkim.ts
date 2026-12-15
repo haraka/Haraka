@@ -1,6 +1,7 @@
-import { createPublicKey, generateKeyPairSync, type KeyObject } from 'node:crypto'
+import { createPublicKey, generateKeyPair, type KeyObject, randomBytes } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { type DkimKey, type DkimKeyStore, dkimKey, fileKeyStore } from 'haraka/outbound'
 
 export type DkimAlgorithm = 'rsa-sha256' | 'ed25519-sha256'
@@ -28,6 +29,7 @@ export class DkimKeyError extends Error {
 }
 
 const DAY_MS = 86_400_000
+const generateKeyPairAsync = promisify(generateKeyPair)
 
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 const SELECTOR = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
@@ -55,6 +57,8 @@ export class DkimKeyDirectory implements DkimKeyStore {
   readonly #now: () => number
   readonly #retireAfterMs: number
   #active: DkimKeyStore
+  /** Changes of one domain run one at a time: each reads the key list the one before it left. */
+  readonly #changing = new Map<string, Promise<unknown>>()
 
   constructor(dir: string, now: () => number = Date.now, retireAfterMs = 7 * DAY_MS) {
     this.dir = dir
@@ -70,6 +74,17 @@ export class DkimKeyDirectory implements DkimKeyStore {
 
   #changed(): void {
     this.#active = fileKeyStore(this.dir)
+  }
+
+  #serial<T>(domain: string, change: () => Promise<T>): Promise<T> {
+    const key = domain.toLowerCase()
+    const run = (this.#changing.get(key) ?? Promise.resolve()).then(change)
+    const settled = run.catch(() => {})
+    this.#changing.set(key, settled)
+    void settled.then(() => {
+      if (this.#changing.get(key) === settled) this.#changing.delete(key)
+    })
+    return run
   }
 
   #domainDir(domain: string): string {
@@ -102,55 +117,61 @@ export class DkimKeyDirectory implements DkimKeyStore {
   }
 
   /** A new key: active when the domain has none (nothing to verify against yet), else pending. */
-  async generate(domain: string, algorithm: DkimAlgorithm = 'rsa-sha256', bits = 2048): Promise<DkimKeyFile> {
-    const existing = await this.list(domain)
-    const state: DkimKeyState = existing.some((k) => k.state === 'active') ? 'pending' : 'active'
-    const selector = nextSelector(algorithm, this.#now(), new Set(existing.map((k) => k.selector)))
-    const { privateKey } =
-      algorithm === 'ed25519-sha256'
-        ? generateKeyPairSync('ed25519')
-        : generateKeyPairSync('rsa', { modulusLength: bits, publicExponent: 0x10001 })
-    const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
-    const file = this.#file(domain, state, selector)
-    await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
-    const tmp = `${file}.${process.pid}.tmp`
-    await writeFile(tmp, pem, { mode: 0o600 })
-    await rename(tmp, file)
-    this.#changed()
-    return describe(domain.toLowerCase(), selector, state, Buffer.from(pem), this.#now())
+  generate(domain: string, algorithm: DkimAlgorithm = 'rsa-sha256', bits = 2048): Promise<DkimKeyFile> {
+    return this.#serial(domain, async () => {
+      const existing = await this.list(domain)
+      const state: DkimKeyState = existing.some((k) => k.state === 'active') ? 'pending' : 'active'
+      const selector = nextSelector(algorithm, this.#now(), new Set(existing.map((k) => k.selector)))
+      const { privateKey } =
+        algorithm === 'ed25519-sha256'
+          ? await generateKeyPairAsync('ed25519')
+          : await generateKeyPairAsync('rsa', { modulusLength: bits, publicExponent: 0x10001 })
+      const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+      const file = this.#file(domain, state, selector)
+      await mkdir(path.dirname(file), { recursive: true, mode: 0o700 })
+      const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`
+      await writeFile(tmp, pem, { mode: 0o600 })
+      await rename(tmp, file)
+      this.#changed()
+      return describe(domain.toLowerCase(), selector, state, Buffer.from(pem), this.#now())
+    })
   }
 
   /**
    * Makes a pending (or retired) key the active one of its algorithm; the active key of that algorithm is retired.
    * RSA and Ed25519 keys sign side by side: receivers that ignore Ed25519 (RFC 8463) still verify the RSA signature.
    */
-  async activate(domain: string, selector: string): Promise<DkimKeyFile[]> {
-    const keys = await this.list(domain)
-    const key = keys.find((k) => k.selector === selector)
-    if (!key) throw new DkimKeyError('not-found', `no DKIM key ${selector} for ${domain}`)
-    if (key.state === 'active') return keys
-    await mkdir(path.join(this.#domainDir(domain), 'retired'), { recursive: true, mode: 0o700 })
-    const retiredAt = new Date(this.#now())
-    for (const old of keys.filter((k) => k.state === 'active' && k.algorithm === key.algorithm)) {
-      const file = this.#file(domain, 'retired', old.selector)
-      await rename(this.#file(domain, 'active', old.selector), file)
-      await utimes(file, retiredAt, retiredAt)
-    }
-    await rename(this.#file(domain, key.state, selector), this.#file(domain, 'active', selector))
-    this.#changed()
-    return this.list(domain)
+  activate(domain: string, selector: string): Promise<DkimKeyFile[]> {
+    return this.#serial(domain, async () => {
+      const keys = await this.list(domain)
+      const key = keys.find((k) => k.selector === selector)
+      if (!key) throw new DkimKeyError('not-found', `no DKIM key ${selector} for ${domain}`)
+      if (key.state === 'active') return keys
+      await mkdir(path.join(this.#domainDir(domain), 'retired'), { recursive: true, mode: 0o700 })
+      const retiredAt = new Date(this.#now())
+      for (const old of keys.filter((k) => k.state === 'active' && k.algorithm === key.algorithm)) {
+        const file = this.#file(domain, 'retired', old.selector)
+        await rename(this.#file(domain, 'active', old.selector), file)
+        await utimes(file, retiredAt, retiredAt)
+      }
+      await rename(this.#file(domain, key.state, selector), this.#file(domain, 'active', selector))
+      this.#changed()
+      return this.list(domain)
+    })
   }
 
-  async remove(domain: string, selector: string): Promise<void> {
-    const key = (await this.list(domain)).find((k) => k.selector === selector)
-    if (!key) throw new DkimKeyError('not-found', `no DKIM key ${selector} for ${domain}`)
-    if (key.state === 'active') throw new DkimKeyError('key-active', `${selector} is signing; activate another first`)
-    if (key.keepUntil !== undefined && key.keepUntil > this.#now())
-      throw new DkimKeyError(
-        'key-retiring',
-        `mail signed with ${selector} may still be verified: keep it and its record until ${new Date(key.keepUntil).toISOString()}`,
-      )
-    await rm(this.#file(domain, key.state, selector))
+  remove(domain: string, selector: string): Promise<void> {
+    return this.#serial(domain, async () => {
+      const key = (await this.list(domain)).find((k) => k.selector === selector)
+      if (!key) throw new DkimKeyError('not-found', `no DKIM key ${selector} for ${domain}`)
+      if (key.state === 'active') throw new DkimKeyError('key-active', `${selector} is signing; activate another first`)
+      if (key.keepUntil !== undefined && key.keepUntil > this.#now())
+        throw new DkimKeyError(
+          'key-retiring',
+          `mail signed with ${selector} may still be verified: keep it and its record until ${new Date(key.keepUntil).toISOString()}`,
+        )
+      await rm(this.#file(domain, key.state, selector))
+    })
   }
 }
 
