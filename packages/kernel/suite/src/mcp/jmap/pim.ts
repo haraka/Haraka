@@ -554,7 +554,8 @@ export function filterTools(backend: JmapBackend): Tool[] {
             'u',
           ],
         ])
-        const blobId = (get(u, 'u').created as Record<string, { id: string }>).b?.id as string
+        const blobId = (get(u, 'u').created as Record<string, { id: string }> | undefined)?.b?.id
+        if (!blobId) throw new ToolError(`not saved: ${setErrors(get(u, 'u'))}`)
         const set = target
           ? { update: { [target.id]: { blobId } }, onSuccessActivateScript: target.id }
           : { create: { s: { name, blobId } }, onSuccessActivateScript: '#s' }

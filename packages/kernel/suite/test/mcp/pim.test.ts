@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import { calendarTools, contactTools, filterTools, localDateTime } from '../../src/mcp/jmap/pim.ts'
 import { ToolError } from '../../src/mcp/tools.ts'
-import { principalFromDirectory } from '#jmap'
+import { type JmapResponse, principalFromDirectory } from '#jmap'
+import type { JmapBackend } from '../../src/mcp/jmap/backend.ts'
 import { ALICE, call, caller, type World, world } from './support.ts'
 
 const principal = principalFromDirectory(ALICE) as NonNullable<ReturnType<typeof principalFromDirectory>>
@@ -245,6 +246,27 @@ describe('filter tools', () => {
     w = await world()
   })
   after(() => w.close())
+
+  it('reports a refused upload as a tool error', async () => {
+    const full: JmapBackend = {
+      session: (principal, signal) => w.jmap.session(principal, signal),
+      async call(principal, request, signal) {
+        const [[method, , id]] = (request as { methodCalls: [string, unknown, string][] }).methodCalls as [
+          [string, unknown, string],
+        ]
+        if (method !== 'Blob/upload') return w.jmap.call(principal, request, signal)
+        return {
+          methodResponses: [[method, { notCreated: { b: { type: 'overQuota', description: 'full' } } }, id]],
+          sessionState: '0',
+        } as unknown as JmapResponse
+      },
+    }
+    const r = await call(w.server(filterTools(full)), caller(['filters:write']), 'filters_update', {
+      source: 'keep;\n',
+    })
+    assert.equal(r.isError, true)
+    assert.equal(r.content[0]?.text, 'not saved: b: overQuota (full)')
+  })
 
   it('creates, reads and replaces the active Sieve script, refusing invalid source', async () => {
     const s = w.server(filterTools(w.jmap))
