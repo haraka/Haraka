@@ -73,9 +73,10 @@ describe('base subject (RFC 5256 §2.1)', () => {
       }
       return best
     }
-    const small = timeFor(`${run(2_000)}x`)
-    const large = timeFor(`${run(16_000)}x`)
-    assert.ok(large < Math.max(small * 40, 100), `1x=${small.toFixed(1)}ms 8x=${large.toFixed(1)}ms`)
+    // big enough that the small run is not lost in timer noise; 8x the input is 8-20x the time, quadratic was 64x
+    const small = timeFor(`${run(20_000)}x`)
+    const large = timeFor(`${run(160_000)}x`)
+    assert.ok(large < small * 40, `1x=${small.toFixed(1)}ms 8x=${large.toFixed(1)}ms`)
   })
 })
 

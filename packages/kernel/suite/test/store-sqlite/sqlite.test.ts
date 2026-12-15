@@ -6,7 +6,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
 import type { AccountId, MailboxId } from 'haraka/core'
-import { createMemoryBlobStore, StoreError } from '#store'
+import { createMemoryBlobStore, DEFAULT_GROUPWARE_DEFAULTS, StoreError } from '#store'
 import {
   accountFile,
   createSqliteDriver,
@@ -16,10 +16,12 @@ import {
   fromWire,
   CommitRounds,
   GroupCommit,
+  migrateDb,
   parseStoreProcessArgs,
   runStoreProcess,
   SCHEMA_VERSION,
   SQLITE_CAPABILITIES,
+  SqliteGroupwareTables,
   serveDriver,
   shardOf,
   startStoreProcesses,
@@ -44,6 +46,55 @@ async function withoutChildCoverage(fn: () => Promise<void>): Promise<void> {
 }
 
 describe('store-sqlite driver', () => {
+  it('stores an account whose name is too long for a hex file name under its hash', async () => {
+    const dir = tmp()
+    const d = createSqliteDriver({ dir })
+    const long = `${'a'.repeat(64)}@${'b'.repeat(120)}.example.com` as AccountId
+    await d.createAccount(long, INIT)
+    await d.createAccount(ALICE, INIT)
+    await (await d.open(long)).setSubscribed('INBOX', false)
+    assert.deepEqual(await (await d.open(long)).subscriptions(), [])
+    assert.deepEqual((await collect(d.accounts())).flat().sort(), [long, ALICE].sort())
+    await d.deleteAccount(long)
+    assert.deepEqual((await collect(d.accounts())).flat(), [ALICE])
+    await d.close()
+    fs.rmSync(dir, { recursive: true })
+  })
+
+  it('keeps at most maxOpenAccounts files open and reopens an idle one on its next call', async () => {
+    const dir = tmp()
+    const d = createSqliteDriver({ dir, maxOpenAccounts: 2, fullfsync: true })
+    const names = Array.from({ length: 12 }, (_, i) => `u${i}` as AccountId)
+    for (const a of names) await d.createAccount(a, INIT)
+    const fds = () => fs.readdirSync('/dev/fd').length
+    const before = fds()
+    const drivers = await Promise.all(names.map((a) => d.open(a)))
+    // all at once: every account is busy while the others open, so none can close yet
+    await Promise.all(drivers.map((x) => x.setSubscribed('INBOX', false)))
+    for (const x of drivers) assert.deepEqual(await x.subscriptions(), [])
+    assert.ok(fds() - before < names.length, `${fds() - before} more descriptors for ${names.length} accounts`)
+    await d.close()
+    fs.rmSync(dir, { recursive: true })
+  })
+
+  it('reopens an account whose WAL fsync failed once its calls have settled', {
+    skip: process.getuid?.() === 0 && 'root opens any file',
+  }, async () => {
+    const dir = tmp()
+    const d = createSqliteDriver({ dir, fullfsync: true })
+    await d.createAccount(ALICE, INIT)
+    const a = await d.open(ALICE)
+    await a.subscriptions()
+    const wal = `${accountFile(dir, ALICE)}-wal`
+    fs.chmodSync(wal, 0o000)
+    await assert.rejects(a.setSubscribed('INBOX', false), /fsync failed/)
+    fs.chmodSync(wal, 0o600)
+    await a.setSubscribed('INBOX', false)
+    assert.deepEqual(await a.subscriptions(), [])
+    await d.close()
+    fs.rmSync(dir, { recursive: true })
+  })
+
   it('migrates files, refuses newer ones and reports a failed migration', async () => {
     const dir = tmp()
     const d = createSqliteDriver({ dir, fullfsync: true })
@@ -103,6 +154,25 @@ describe('store-sqlite driver', () => {
     assert.ok(codes.includes('sqlite-integrity') && codes.includes('sqlite-foreign-key'), `${codes}`)
     await d.close()
     fs.rmSync(dir, { recursive: true })
+  })
+})
+
+describe('groupware tables', () => {
+  it('parse the stored form of an object only when it is read', () => {
+    const d = new DatabaseSync(':memory:')
+    migrateDb(d)
+    d.exec(`INSERT INTO gw_collection (id, kind, name, props, sync_token, created_token)
+      VALUES ('c', 'addressbook', 'n', '{}', 1, 1)`)
+    const insert = d.prepare(`INSERT INTO gw_object (id, collection, name, uid, floating, etag, content_type, data,
+      parsed, modseq, created_token) VALUES (?, 'c', ?, ?, 0, ?, 'text/vcard', x'00', ?, 1, 1)`)
+    insert.run('o1', 'a.vcf', 'u1', '"e1"', '{"kind":"addressbook"}')
+    insert.run('o2', 'b.vcf', 'u2', '"e2"', '{damaged')
+    const [good, bad] = new SqliteGroupwareTables(d).objects('c' as never, null, '', 10)
+    assert.deepEqual([good?.etag, bad?.etag], ['"e1"', '"e2"'])
+    assert.equal(good?.parsed.kind, 'addressbook')
+    assert.equal(good?.parsed, good?.parsed)
+    assert.throws(() => bad?.parsed, SyntaxError)
+    d.close()
   })
 })
 
@@ -340,6 +410,64 @@ describe('RPC', () => {
       list: [{ $m: [1] }],
     }
     assert.deepEqual(decode(encode(v)), v)
+  })
+
+  it('a mail deleteAccount also forgets the groupware driver of the closed file', async () => {
+    const dir = tmp()
+    const socket = path.join(dir, 's.sock')
+    const driver = createSqliteDriver({ dir })
+    const server = await serveDriver(driver, socket)
+    const client = createStoreClient({ sockets: [socket], capabilities: SQLITE_CAPABILITIES })
+    try {
+      await client.createAccount(ALICE, INIT)
+      await client.groupware.open(ALICE, DEFAULT_GROUPWARE_DEFAULTS)
+      await client.deleteAccount(ALICE)
+      await client.createAccount(ALICE, INIT)
+      const gw = await client.groupware.open(ALICE, null)
+      assert.deepEqual(await gw.collections('calendar'), [])
+    } finally {
+      await client.close()
+      await new Promise((r) => server.close(r))
+      await driver.close()
+      fs.rmSync(dir, { recursive: true })
+    }
+  })
+
+  it('refuses an unknown gw.* or blob.* method instead of deleting or sweeping', async () => {
+    const dir = tmp()
+    const socket = path.join(dir, 's.sock')
+    const driver = createSqliteDriver({ dir })
+    const blobs = createMemoryBlobStore()
+    const server = await serveDriver(driver, socket, { blobs })
+    const net = await import('node:net')
+    const { FrameReader } = await import('../../src/store-sqlite/rpc.ts')
+    const ask = (json: string) =>
+      new Promise<string>((resolve, reject) => {
+        const c = net.connect(socket)
+        const frames = new FrameReader()
+        c.on('data', (chunk: Buffer) =>
+          frames.push(chunk, (h) => {
+            c.destroy()
+            resolve(h)
+          }),
+        )
+        c.once('error', reject)
+        const head = Buffer.alloc(8)
+        head.writeUInt32BE(Buffer.byteLength(json), 0)
+        c.write(Buffer.concat([head, Buffer.from(json)]))
+      })
+    try {
+      await driver.createAccount(ALICE, INIT)
+      const gw = await driver.groupware.open(ALICE, DEFAULT_GROUPWARE_DEFAULTS)
+      const before = await gw.collections('calendar')
+      assert.match(await ask(`{"id":1,"a":null,"m":"gw.deleteAcount","p":["${ALICE}"]}`), /unknown RPC method/)
+      assert.deepEqual(await gw.collections('calendar'), before)
+      assert.match(await ask('{"id":2,"a":null,"m":"blob.sweeep","p":[[],0]}'), /unknown RPC method/)
+    } finally {
+      await new Promise((r) => server.close(r))
+      await driver.close()
+      fs.rmSync(dir, { recursive: true })
+    }
   })
 
   it('fails only the request or reply that cannot be decoded, not the connection', async () => {

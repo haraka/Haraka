@@ -90,7 +90,7 @@ export class CommitRounds {
  * may be lost, so every later call fails until the file is reopened.
  */
 export class GroupCommit {
-  readonly db: DatabaseSync
+  db: DatabaseSync
   readonly windowMs: number
   readonly stats: GroupCommitStats = { commits: 0, calls: 0 }
   readonly #durable: { readonly rounds: CommitRounds; readonly sync: () => Promise<void> } | undefined
@@ -199,6 +199,21 @@ export class GroupCommit {
     }
     this.stats.commits++
     return true
+  }
+
+  /** No group open and no commit awaiting its sync: the connection can close. */
+  get idle(): boolean {
+    return this.#group === null && this.#pending.size === 0
+  }
+
+  get failed(): boolean {
+    return this.#failed !== null
+  }
+
+  /** Goes on over a new connection to the file, once `idle`; a failed sync's poison goes with the old connection. */
+  reconnect(db: DatabaseSync): void {
+    this.db = db
+    this.#failed = null
   }
 
   /** Closes an open group now (tests; `drain` for close). */

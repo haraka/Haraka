@@ -33,6 +33,7 @@ function toCollection(r: Row): CollectionRow {
 }
 
 function toObject(r: Row): ObjectRow {
+  let parsed: ParsedObject | undefined
   return {
     id: r.id as ObjectId,
     collection: r.collection as CollectionId,
@@ -42,7 +43,11 @@ function toObject(r: Row): ObjectRow {
     scheduleTag: str(r.schedule_tag) as ScheduleTag | null,
     contentType: r.content_type as string,
     data: r.data as Uint8Array,
-    parsed: JSON.parse(r.parsed as string) as ParsedObject,
+    // parsing is most of a row's cost, and listings (etags, sync, sizes) never read it
+    get parsed() {
+      parsed ??= JSON.parse(r.parsed as string) as ParsedObject
+      return parsed
+    },
     modseq: big(r.modseq),
     createdToken: big(r.created_token),
   }
@@ -62,11 +67,17 @@ function toChange(r: Row): GroupwareChangeRow {
 
 /** `GroupwareTables` over the account's SQLite file (schema v3). Synchronous: callers bound each call to one page. */
 export class SqliteGroupwareTables implements GroupwareTables {
-  readonly db: DatabaseSync
+  db: DatabaseSync
   readonly #stmts = new Map<string, StatementSync>()
   #depth = 0
 
   constructor(db: DatabaseSync) {
+    this.db = db
+  }
+
+  /** Statements belong to a connection: a new one prepares its own. */
+  reconnect(db: DatabaseSync): void {
+    this.#stmts.clear()
     this.db = db
   }
 

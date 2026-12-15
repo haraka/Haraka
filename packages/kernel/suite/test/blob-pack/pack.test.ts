@@ -332,6 +332,44 @@ describe('blob-pack', () => {
     await store.close()
   })
 
+  it('a read of a record its segment cuts short fails with BLOB_IO instead of returning fewer bytes', async () => {
+    const dir = await tmpDir()
+    const store = await open(dir, { segmentBytes: 1 })
+    const small = await put(store, bytesOf('small', 200))
+    const large = await put(store, bytesOf('large', 100 * 1024))
+    const d = db(dir)
+    for (const id of [small.id, large.id]) {
+      const row = rowOf(d, id)
+      await fs.truncate(segFile(dir, row.segment), row.offset + HEADER_BYTES + Math.floor(row.length / 2))
+    }
+    d.close()
+    const short = (e: unknown) => e instanceof StoreError && e.code === 'BLOB_IO'
+    await assert.rejects(async () => readAll(await store.get(small.id)), short)
+    await assert.rejects(async () => readAll(await store.get(small.id, { start: 10, end: 190 })), short)
+    await assert.rejects(async () => readAll(await store.get(large.id)), short)
+    assert.equal((await readAll(await store.get(small.id, { start: 10, end: 20 }))).length, 10)
+    await store.close()
+  })
+
+  it('a large read that fails on its header read closes the handle it opened', async () => {
+    const dir = await tmpDir()
+    let store = await open(dir)
+    const big = await put(store, bytesOf('big', 100 * 1024))
+    await store.close()
+    const d = db(dir)
+    const seg = segFile(dir, rowOf(d, big.id).segment)
+    d.close()
+    await fs.rm(seg)
+    await fs.mkdir(seg)
+    store = await open(dir)
+    const fds = async () => (await fs.readdir('/dev/fd')).length
+    const before = await fds()
+    for (let i = 0; i < 20; i++)
+      await assert.rejects(store.get(big.id), (e) => e instanceof StoreError && e.code === 'BLOB_IO')
+    assert.ok((await fds()) - before < 5, `${(await fds()) - before} descriptors left open by 20 failed reads`)
+    await store.close()
+  })
+
   it('verify reports a missing, a short and an unindexed segment file', async () => {
     const dir = await tmpDir()
     let store = await open(dir, { segmentBytes: 1 })
@@ -348,15 +386,19 @@ describe('blob-pack', () => {
     await fs.writeFile(segFile(dir, 500), '')
     await assert.rejects(store.get(x.id), (e) => e instanceof StoreError && e.code === 'BLOB_IO')
     const report = await store.verify()
-    assert.deepEqual(report.problems.map((p) => p.code).sort(), [
-      'blob-unreadable',
-      'segment-missing',
-      'segment-short',
-      'segment-unindexed',
+    assert.deepEqual(report.problems.map((p) => [p.code, p.blob ?? null, p.segment ?? null]).sort(), [
+      ['blob-unreadable', y.id, sy],
+      ['segment-missing', null, sx],
+      ['segment-short', null, sy],
+      ['segment-unindexed', null, 500],
     ])
     const repaired = await store.repair()
     assert.deepEqual(new Set(repaired.dropped), new Set([x.id, y.id]))
     assert.deepEqual(repaired.after.problems.map((p) => p.code).sort(), ['blob-lost', 'blob-lost', 'segment-short'])
+    assert.deepEqual(
+      new Set(repaired.after.problems.flatMap((p) => (p.code === 'blob-lost' ? [p.blob] : []))),
+      new Set([x.id, y.id]),
+    )
     await store.close()
   })
 
@@ -602,6 +644,21 @@ describe('blob-pack', () => {
     assert.ok(c.commitBatch(seg, 0, 10, false, [{ kind: 'new', id: Buffer.alloc(32, 1), offset: 0, length: 1 }], 0))
     assert.equal(c.retire(seg), false)
     c.close()
+  })
+
+  it('catalog: a retirement restores the synchronous mode the catalog was opened with', async () => {
+    const mode = (c: Catalog) => (c.db.prepare('PRAGMA synchronous').get() as { synchronous: number }).synchronous
+    for (const [fsync, expected] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const c = new Catalog(path.join(await tmpDir(), 'index.sqlite'), { fsync })
+      const seg = c.newSegment('1:0:x')
+      c.seal(seg)
+      assert.equal(c.retire(seg), true)
+      assert.equal(mode(c), expected)
+      c.close()
+    }
   })
 
   it("catalog: a batch waits for another process's write lock without blocking the event loop", async () => {

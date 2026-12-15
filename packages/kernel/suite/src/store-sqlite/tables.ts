@@ -163,7 +163,7 @@ function toChange(r: Row): Change {
 
 /** `Tables` over one account's SQLite file. Synchronous by nature: callers bound each call to one page. */
 export class SqliteTables implements Tables {
-  readonly db: DatabaseSync
+  db: DatabaseSync
   readonly #stmts = new Map<string, StatementSync>()
   readonly #searchStmts = new Map<string, StatementSync>()
   readonly #maxSearchStmts: number
@@ -203,6 +203,11 @@ export class SqliteTables implements Tables {
   clearCache(): void {
     this.#stmts.clear()
     this.#searchStmts.clear()
+  }
+
+  reconnect(db: DatabaseSync): void {
+    this.clearCache()
+    this.db = db
   }
 
   #all(sql: string, ...params: SQLInputValue[]): Row[] {
