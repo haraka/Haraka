@@ -5,11 +5,14 @@ import {
   backupAccount,
   type BlobStore,
   createMemoryBlobStore,
+  createInProcessNotifier,
   createMemoryDriver,
   type MailStoreDriver,
   MemoryTables,
+  type Notifier,
   restoreAccount,
   StoreEngine,
+  type StoreEvent,
   StoreError,
   uidRange,
   uidSet,
@@ -286,6 +289,26 @@ describe('createStoreService', () => {
     readable = false
     await assert.rejects(store.append(inbox, [{ blob: late, flags: [], internalDate: 1 }], ORIGIN), code('BLOB_IO'))
     await store.append(inbox, [{ blob: fresh, flags: [], internalDate: 1 }], ORIGIN)
+  })
+
+  it('a committed change resolves though its signal aborts before its observe hooks fire', async () => {
+    const ac = new AbortController()
+    const inner = createInProcessNotifier()
+    const notifier: Notifier = {
+      ...inner,
+      async publish(beacon) {
+        ac.abort()
+        await inner.publish(beacon)
+      },
+    }
+    const hooks: string[] = []
+    const { store, inbox } = await setup(createMemoryDriver(), {
+      notifier,
+      onEvent: (e: StoreEvent) => hooks.push(e.hook),
+    })
+    const r = await store.append(inbox, [await input(store, message(1))], ORIGIN, ac.signal)
+    assert.deepEqual(r.uids, [1])
+    assert.deepEqual(hooks, ['message_appended'])
   })
 
   it('pages queries, CHANGEDSINCE and decoding without a known encoding', async () => {
