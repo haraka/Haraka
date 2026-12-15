@@ -106,6 +106,17 @@ describe('content lines', () => {
 })
 
 describe('iCalendar parse and serialise (RFC 5545, RFC 7265)', () => {
+  it('refuses a property, parameter or component name that would change the structure it writes', () => {
+    const syntax = (e: unknown) => e instanceof GroupwareError && e.reason === 'syntax'
+    const withProp = (prop: JCal[1][number]): JCal => ['vcalendar', [], [['vevent', [prop], []]]]
+    for (const name of ['end', 'BEGIN', 'x;y', 'x:y', 'x y', ''])
+      assert.throws(() => serializeICalendar(withProp([name, {}, 'unknown', 'VEVENT'])), syntax, name)
+    assert.throws(() => serializeICalendar(withProp(['x-a', { 'p:q': 'v' }, 'unknown', 'v'])), syntax)
+    assert.throws(() => serializeICalendar(['vcalendar', [], [['x;y', [], []]]]), syntax)
+    assert.throws(() => parseICalendar(ical('BEGIN:X Y', 'END:X Y')), syntax)
+    assert.match(dec(serializeICalendar(withProp(['x-a', { 'x-p': 'v' }, 'unknown', 'v']))), /\r\nX-A;X-P=v:v\r\n/)
+  })
+
   it('reads RFC 7265 Appendix B.1 as its jCal', () => {
     const src = crlf(
       'BEGIN:VCALENDAR\nCALSCALE:GREGORIAN\nPRODID:-//Example Inc.//Example Calendar//EN\nVERSION:2.0\nBEGIN:VEVENT\nDTSTAMP:20080205T191224Z\nDTSTART:20081006\nSUMMARY:Planning meeting\nUID:4088E990AD89CB3DBB484909\nEND:VEVENT\nEND:VCALENDAR',

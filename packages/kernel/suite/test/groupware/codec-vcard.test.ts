@@ -80,6 +80,15 @@ describe('vCard dates (RFC 6350 §4.3, RFC 7095 §3.5)', () => {
 })
 
 describe('vCard parse and serialise (RFC 6350, RFC 2426, RFC 7095)', () => {
+  it('refuses a property name or group that would change the structure it writes', () => {
+    const syntax = (e: unknown) => e instanceof GroupwareError && e.reason === 'syntax'
+    const withProp = (prop: JCardProperty): VCardDocument => ({ version: '4.0', card: ['vcard', [prop]] })
+    for (const name of ['end', 'BEGIN', 'x;y', 'x:y'])
+      assert.throws(() => serializeVCard(withProp([name, {}, 'text', 'VCARD'])), syntax, name)
+    assert.throws(() => serializeVCard(withProp(['note', { group: 'a:b' }, 'text', 'x'])), syntax)
+    assert.throws(() => serializeVCard(withProp(['note', { 'p;q': 'v' }, 'text', 'x'])), syntax)
+  })
+
   for (const [i, src] of (corpus['rfc6350-vcards'] ?? []).entries())
     it(`round-trips RFC 6350 vCard example ${i + 1}`, () => roundTrips(parseVCard(enc(crlf(src)))))
   for (const [i, src] of (corpus['rfc2426-vcards'] ?? []).entries())

@@ -1,7 +1,16 @@
 import type { JCal, JCalComponent, JCalParameters, JCalProperty, JCalValue } from '../content-line.ts'
 import type { InvalidDataReason } from '../errors.ts'
 import { ICAL_DEFAULT_TYPES, ICAL_MULTI_VALUED, ICAL_STRICT } from './ical-types.ts'
-import { type ContentLine, contentLines, foldLine, formatParamValue, invalid, type RawParam } from './lines.ts'
+import {
+  checkName,
+  type ContentLine,
+  contentLines,
+  foldLine,
+  formatParamValue,
+  invalid,
+  propertyName,
+  type RawParam,
+} from './lines.ts'
 import {
   escapeText,
   formatDate,
@@ -143,7 +152,7 @@ export function parseICalendar(bytes: Uint8Array): JCal {
     if (line.group !== null) throw invalid('syntax', `line ${line.line}: property groups are vCard-only`)
     if (root) throw invalid('syntax', `line ${line.line}: content after END:VCALENDAR`)
     if (line.name === 'BEGIN') {
-      stack.push({ name: line.value.trim().toLowerCase(), props: [], comps: [] })
+      stack.push({ name: checkName(line.value.trim()).toLowerCase(), props: [], comps: [] })
       continue
     }
     const top = stack.at(-1)
@@ -200,15 +209,16 @@ export function formatParams(params: JCalParameters, skip?: string): string {
   for (const name in params) {
     if (name === skip) continue
     const value = params[name]
+    const upper = checkName(name).toUpperCase()
     if (Array.isArray(value)) {
       let joined = ''
       for (let i = 0; i < value.length; i++) {
         if (i > 0) joined += ','
         joined += formatParamValue(value[i] as string)
       }
-      out += `;${name.toUpperCase()}=${joined}`
+      out += `;${upper}=${joined}`
     } else {
-      out += `;${name.toUpperCase()}=${formatParamValue(value as string)}`
+      out += `;${upper}=${formatParamValue(value as string)}`
     }
   }
   return out
@@ -237,11 +247,12 @@ export function formatIcalProperty(prop: JCalProperty): string {
   const [name, params, type, ...values] = prop
   const defaultType = ICAL_DEFAULT_TYPES.get(name)
   const valueParam = type === 'unknown' || type === defaultType ? '' : `;VALUE=${type.toUpperCase()}`
-  return foldLine(`${name.toUpperCase()}${formatParams(params)}${valueParam}:${formatValues(type, values)}`)
+  return foldLine(`${propertyName(name)}${formatParams(params)}${valueParam}:${formatValues(type, values)}`)
 }
 
 function formatComponent(comp: JCalComponent, out: string[]): void {
   const [name, props, comps] = comp
+  checkName(name)
   out.push(foldLine(`BEGIN:${name.toUpperCase()}`))
   for (const p of props) out.push(formatIcalProperty(p))
   for (const c of comps) formatComponent(c, out)
