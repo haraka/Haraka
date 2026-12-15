@@ -222,6 +222,19 @@ describe('store-postgres data', () => {
     assert.equal(meta?.preview, odd[0])
   })
 
+  it('renames and deletes a mailbox whose name has characters outside the BMP with its children', async () => {
+    const { a } = await account()
+    const parent = await a.createMailbox('📁', {})
+    await a.createMailbox('📁/a', {})
+    await assert.rejects(a.deleteMailbox(parent.id), code('STORE_CANNOT'))
+    await a.renameMailbox(parent.id, 'Files')
+    assert.deepEqual(
+      (await a.mailboxes()).map((m) => m.name).filter((n) => n.startsWith('Files')),
+      ['Files', 'Files/a'],
+    )
+    assert.equal((await a.verify()).ok, true)
+  })
+
   it('refuses an append past the last UID and a mailbox past the last UIDVALIDITY', async () => {
     const { a, schema, inbox } = await account()
     await admin.query(`UPDATE ${schema}.mailboxes SET uid_next = 4294967295 WHERE id = $1`, [inbox])
