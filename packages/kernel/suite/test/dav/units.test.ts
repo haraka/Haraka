@@ -5,7 +5,7 @@ import { type AccountId, createLogger, type PrincipalId } from 'haraka/core'
 import { GroupwareError, type GroupwareErrorCode, type GroupwareService } from '#groupware'
 import { DavError, davPrincipal, directoryDavAuthenticator, fromGroupwareError, parseDepth, readBody } from '#dav'
 import type { SharingService } from '#store'
-import { davFixture } from './support.ts'
+import { davFixture, davWorld } from './support.ts'
 
 describe('fromGroupwareError', () => {
   it('maps every store code to a status', () => {
@@ -72,14 +72,37 @@ describe('handler failures', () => {
     assert.equal(res.headers.get('retry-after'), '30')
   })
 
-  it('keeps a bounded set of open account stores', async () => {
-    const f = davFixture({ maxOpenAccounts: 1 })
-    for (const user of ['alice', 'bob', 'alice'])
-      assert.equal(
-        (await f.request('PROPFIND', `/dav/addressbooks/acct-${user}/default/`, { user, headers: { depth: '0' } }))
-          .status,
-        207,
-      )
+  it('keeps a bounded set of open account stores, closing the least recently used, and never a failed open', async () => {
+    const world = davWorld()
+    const sharing = world.sharing
+    const openGroupware = sharing.openGroupware.bind(sharing)
+    let opened = 0
+    let closed = 0
+    let failNext = false
+    sharing.openGroupware = async (...args: Parameters<typeof openGroupware>) => {
+      if (failNext) {
+        failNext = false
+        throw new Error('store down')
+      }
+      opened++
+      const view = await openGroupware(...args)
+      const close = view.close.bind(view)
+      view.close = async () => {
+        closed++
+        await close()
+      }
+      return view
+    }
+    const f = davFixture({ maxOpenAccounts: 1, world })
+    const status = async (user: string) =>
+      (await f.request('PROPFIND', `/dav/addressbooks/acct-${user}/default/`, { user, headers: { depth: '0' } })).status
+    for (const user of ['alice', 'alice', 'bob', 'alice']) assert.equal(await status(user), 207)
+    await new Promise((r) => setImmediate(r))
+    assert.deepEqual([opened, closed], [3, 2])
+    failNext = true
+    assert.notEqual(await status('bob'), 207)
+    assert.equal(await status('bob'), 207)
+    assert.equal(opened, 4)
   })
 })
 

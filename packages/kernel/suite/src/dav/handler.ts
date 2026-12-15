@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { hasAnyRight, hasRights, publishDiagnostic } from 'haraka/core'
+import { Lru } from 'haraka/core/lru'
 import type { AccountId, Cancellable, Logger, PrincipalId, SessionId, TenantId } from 'haraka/core'
 import {
   type CollectionKind,
@@ -410,26 +411,22 @@ function collectionChanges(
 export function createDavHandler(opts: DavHandlerOptions): DavHandler {
   const now = opts.now ?? Date.now
   const maxOpen = opts.maxOpenAccounts ?? 1000
-  const open = new Map<string, Promise<GroupwareView>>()
+  // a view pushed out is closed: it keeps its account's store open
+  const open = new Lru<string, Promise<GroupwareView>>(maxOpen, (view) =>
+    view.then((v) => v.close()).catch(() => undefined),
+  )
   const search: PrincipalSearch = opts.principalSearch ?? (async () => [])
 
   /** The user's view of an account, kept for reuse: a view checks the user's rights on every call. */
   function viewOf(principal: PrincipalId, actor: () => Promise<Actor>, account: AccountId, signal: Cancellable) {
     const key = `${principal}\n${account}`
-    let s = open.get(key)
-    if (s) {
-      open.delete(key)
-      open.set(key, s)
-      return s
-    }
-    s = actor().then(async (a) => perUserOverlay(await opts.sharing().openGroupware(a, account, signal), opts.parser))
+    const held = open.get(key)
+    if (held) return held
+    const s = actor().then(async (a) =>
+      perUserOverlay(await opts.sharing().openGroupware(a, account, signal), opts.parser),
+    )
     s.catch(() => open.delete(key))
     open.set(key, s)
-    if (open.size > maxOpen) {
-      const [oldest, store] = open.entries().next().value as [string, Promise<GroupwareView>]
-      open.delete(oldest)
-      store.then((st) => st.close()).catch(() => undefined)
-    }
     return s
   }
 
