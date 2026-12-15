@@ -36,6 +36,9 @@ export function messageBody(raw: string | Uint8Array): MessageBody & { serialize
     add: (name, value) => void fields.push({ name, raw: ` ${value}` }),
     prepend: (name, value) => void fields.unshift({ name, raw: ` ${value}` }),
     insert: (index, name, value) => void fields.splice(index, 0, { name, raw: ` ${value}` }),
+    replace: (next) => {
+      fields = [...next]
+    },
     remove(name, match) {
       const before = fields.length
       fields = fields.filter(
