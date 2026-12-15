@@ -76,6 +76,11 @@ export function createRetentionState(archive: ArchiveStore) {
       for (const key of keys.slice(0, -RUNS_KEPT)) await archive.delete(key, signal)
     },
     runs: (limit: number, signal?: Cancellable) => latest<RunReport>('state/runs/', limit, signal),
+    /** A kept report by run id. */
+    async run(id: string, signal?: Cancellable): Promise<RunReport | null> {
+      const key = (await listAll(archive, 'state/runs/', signal)).find((k) => k.endsWith(`-${id}.json`))
+      return key === undefined ? null : readJson<RunReport>(archive, key, signal)
+    },
     /** The newest kept run that deleted; a dry run deletes nothing, so the schedule does not count it. */
     lastRealRun: async (signal?: Cancellable) =>
       (await latest<RunReport>('state/runs/', RUNS_KEPT, signal)).find((r) => !r.dryRun) ?? null,

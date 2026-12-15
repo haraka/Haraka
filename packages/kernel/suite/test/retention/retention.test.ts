@@ -116,21 +116,21 @@ describe('retention runs', () => {
 
       t.advance(10 * DAY)
       await t.append(alice, 'Trash', 7)
-      const early = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const early = (await t.runNow({ dryRun: true })) as RunReport
       assert.deepEqual([early.dryRun, early.messages, early.accounts], [true, 1, 3])
       assert.deepEqual(early.items, [
         { account: BOB, mailbox: 'Junk', policy: junk.body.id, messages: 1, bytes: raw(5).length },
       ])
 
       t.advance(25 * DAY)
-      const dry = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const dry = (await t.runNow({ dryRun: true })) as RunReport
       assert.equal(dry.messages, 5)
       assert.equal(await uids(alice, await t.box(alice, 'Trash')), 4, 'a dry run deletes nothing')
       assert.equal((await listAll(t.archive, 'archive/')).length, 0)
       assert.equal((await t.api('GET', '/status')).body.nextRunAt, null, 'a dry run sets no next run')
 
       t.advance(1)
-      const report = (await t.api('POST', '/runs', {})).body as RunReport
+      const report = (await t.runNow({})) as RunReport
       assert.deepEqual(
         [report.dryRun, report.trigger, report.messages, report.archived, report.errors],
         [false, 'admin', 5, 4, []],
@@ -191,7 +191,7 @@ describe('retention runs', () => {
         if (key.startsWith('archive/alice/')) throw new Error('disk full')
         return put(key, bytes)
       }
-      const report = (await t.api('POST', '/runs', {})).body as RunReport
+      const report = (await t.runNow({})) as RunReport
       assert.deepEqual(report.errors, ['alice: disk full'])
       assert.equal(report.messages, 1)
       assert.equal(t.counts.get('retention_runs_total{"mode":"run","result":"error"}'), 1)
@@ -241,7 +241,7 @@ describe('legal hold', () => {
       assert.equal(t.counts.get('retention_held_copies_total{"kind":"message"}'), 1)
 
       t.advance(5 * DAY)
-      const r1 = (await t.api('POST', '/runs', {})).body as RunReport
+      const r1 = (await t.runNow({})) as RunReport
       assert.deepEqual([r1.held, r1.messages], [2, 0], 'alice and bob (tenant t2) are held; carol has nothing')
       assert.equal(await uids(bob, await t.box(bob, 'Trash')), 1)
       await assert.rejects(t.store.deleteAccount(ALICE), /legal hold/)
@@ -249,9 +249,9 @@ describe('legal hold', () => {
       assert.equal((await t.api('POST', `/holds/${hold.body.id}/release`)).status, 200)
       assert.equal((await t.api('POST', `/holds/${hold.body.id}/release`)).status, 409)
       await t.api('POST', `/holds/${tenantHold.body.id}/release`)
-      const dry = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const dry = (await t.runNow({ dryRun: true })) as RunReport
       assert.deepEqual([dry.heldCopiesPurged, (await listAll(t.archive, 'held/')).length], [1, 2])
-      const r2 = (await t.api('POST', '/runs', {})).body as RunReport
+      const r2 = (await t.runNow({})) as RunReport
       assert.deepEqual([r2.held, r2.messages, r2.heldCopiesPurged], [0, 2, 1])
       assert.deepEqual(await listAll(t.archive, 'held/'), [])
 
@@ -322,14 +322,14 @@ describe('tombstone trimming', () => {
       const mark = (await alice.changesSince(0n as never, 1000)) as { highest: bigint }
       const gwMark = await gw.token()
 
-      const first = (await t.api('POST', '/runs', {})).body as RunReport
+      const first = (await t.runNow({})) as RunReport
       assert.equal(first.tombstones, 0, 'the first run only records where the logs stand')
       t.advance(31 * DAY)
-      const dry = (await t.api('POST', '/runs', { dryRun: true })).body as RunReport
+      const dry = (await t.runNow({ dryRun: true })) as RunReport
       assert.equal(dry.tombstones, 0)
       assert.equal((await alice.changesSince(0n as never, 1000)).status, 'ok')
       t.advance(1)
-      const second = (await t.api('POST', '/runs', {})).body as RunReport
+      const second = (await t.runNow({})) as RunReport
       assert.ok(second.tombstones > 0)
       assert.equal((await alice.changesSince(0n as never, 1000)).status, 'expired')
       assert.equal(

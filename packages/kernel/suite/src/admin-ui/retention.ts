@@ -85,6 +85,9 @@ export interface RetentionStatus {
   readonly activeHolds: number
 }
 
+/** How often `run()` asks whether its run has ended. */
+const RUN_POLL_MS = 500
+
 /** `/api/v1/retention` (`haraka-suite/retention`); `status()` is null when retention.ini does not enable it. */
 export class RetentionApi {
   readonly #api: ApiClient
@@ -108,7 +111,18 @@ export class RetentionApi {
   placeHold = (scope: HoldInput['scope'], reason: string): Promise<Hold> =>
     this.#api.post('/retention/holds', { scope, reason })
   releaseHold = (id: string): Promise<Hold> => this.#api.post(`/retention/holds/${seg(id)}/release`)
-  run = (dryRun: boolean): Promise<RunReport> => this.#api.post('/retention/runs', { dryRun })
+  /** Starts a run and follows it to its end: its report, or an error saying how it failed. */
+  async run(dryRun: boolean): Promise<RunReport> {
+    const { id } = await this.#api.post<{ id: string }>('/retention/runs', { dryRun })
+    for (;;) {
+      const r = await this.#api.get<
+        (RunReport & { status: 'done' }) | { status: 'running' } | { status: 'failed'; error: string }
+      >(`/retention/runs/${seg(id)}`)
+      if (r.status === 'done') return r
+      if (r.status === 'failed') throw new Error(`the retention run failed: ${r.error}`)
+      await new Promise((resolve) => setTimeout(resolve, RUN_POLL_MS))
+    }
+  }
   runs = async (): Promise<readonly RunReport[]> =>
     (await this.#api.get<{ items: RunReport[] }>('/retention/runs')).items
   exports = async (): Promise<readonly ExportRecord[]> =>

@@ -107,6 +107,21 @@ export interface RunReport {
   readonly errors: readonly string[]
 }
 
+/** A run as `POST /runs` starts it, and as `GET /runs/<id>` shows it until it ends. */
+export interface RunStarted {
+  readonly id: string
+  readonly status: 'running'
+  readonly trigger: RunReport['trigger']
+  readonly dryRun: boolean
+  readonly startedAt: number
+}
+
+/** `GET /runs/<id>`: running, ended with its report, or failed outright (no report). */
+export type RunState =
+  | RunStarted
+  | (RunReport & { readonly status: 'done' })
+  | { readonly id: string; readonly status: 'failed'; readonly error: string }
+
 export const RUN_ITEMS = 1000
 export const MAX_DAYS = 36_500
 
