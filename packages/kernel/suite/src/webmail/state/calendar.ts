@@ -12,7 +12,7 @@ import { fromOrganizer, type InviteSender } from '../cal/invite.ts'
 import { inviteState, myParticipant, type Partstat } from '../cal/rsvp.ts'
 import { DAY_MS, localMs, localZone, startOfDay, toLocal, toUtcDate, utcOf, wallOf } from '../cal/time.ts'
 import type { Calendar, CalendarAlert, CalendarEvent, ParticipantIdentity, RecurrenceRule } from '../cal/types.ts'
-import { type JmapClient, JmapError } from '../jmap/client.ts'
+import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
 import {
   CAPABILITY,
   type GetResponse,
@@ -95,17 +95,6 @@ export function scopesFor(changes: Readonly<Record<string, unknown>>): Scope[] {
   return Object.keys(changes).some((k) => NOT_PER_OCCURRENCE.includes(k))
     ? ['following', 'all']
     : ['this', 'following', 'all']
-}
-
-function setError(res: SetResponse<unknown>): JmapError | null {
-  const err = [
-    ...Object.values(res.notCreated ?? {}),
-    ...Object.values(res.notUpdated ?? {}),
-    ...Object.values(res.notDestroyed ?? {}),
-  ][0]
-  if (err === undefined) return null
-  const props = err.properties?.length ? ` (${err.properties.join(', ')})` : ''
-  return new JmapError(err.type, `${err.description ?? err.type}${props}`)
 }
 
 /**
@@ -291,7 +280,7 @@ export class CalendarModel {
       ...args,
       sendSchedulingMessages: schedule,
     })
-    const err = setError(res)
+    const err = setResponseError(res)
     if (err !== null) throw err
     return res
   }
@@ -453,7 +442,7 @@ export class CalendarModel {
     const res = await this.client.call<SetResponse<{ id: Id }>>('Calendar/set', {
       create: { c: { name, color, isVisible: true, isSubscribed: true } },
     })
-    const err = setError(res)
+    const err = setResponseError(res)
     if (err !== null) throw err
     await this.loadCalendars()
     return String(res.created?.c?.id)
@@ -463,7 +452,7 @@ export class CalendarModel {
     this.store.set((s) => ({ calendars: s.calendars.map((c) => (c.id === id ? { ...c, ...patch } : c)) }))
     try {
       const res = await this.client.call<SetResponse<unknown>>('Calendar/set', { update: { [id]: patch } })
-      const err = setError(res)
+      const err = setResponseError(res)
       if (err !== null) throw err
     } finally {
       await this.loadCalendars().catch(() => {})
@@ -476,7 +465,7 @@ export class CalendarModel {
       destroy: [id],
       onDestroyRemoveEvents: true,
     })
-    const err = setError(res)
+    const err = setResponseError(res)
     if (err !== null) throw err
     await this.loadCalendars()
     await this.load()

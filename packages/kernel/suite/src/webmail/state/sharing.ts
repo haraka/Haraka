@@ -1,6 +1,6 @@
 import type { AddressBook } from '../card.ts'
 import type { Calendar } from '../cal/types.ts'
-import { type JmapClient, JmapError } from '../jmap/client.ts'
+import { type JmapClient, JmapError, setResponseError } from '../jmap/client.ts'
 import {
   CAPABILITY,
   type GetResponse,
@@ -58,15 +58,6 @@ const MAILBOX_PROPERTIES = [
   'myRights',
   'isSubscribed',
 ]
-
-function firstSetError(res: SetResponse<unknown>): JmapError | null {
-  const err = [
-    ...Object.values(res.notCreated ?? {}),
-    ...Object.values(res.notUpdated ?? {}),
-    ...Object.values(res.notDestroyed ?? {}),
-  ][0]
-  return err === undefined ? null : new JmapError(err.type, err.description ?? err.type)
-}
 
 /**
  * Sharing in the webmail (RFC 9670, jmap-mail-sharing, Haraka's Delegation): the accounts shared with the user and
@@ -167,7 +158,7 @@ export class SharingModel {
       accountId,
       update: { [id]: { isSubscribed: on } },
     })
-    const err = firstSetError(res)
+    const err = setResponseError(res)
     if (err) throw err
     await this.load()
   }
@@ -252,7 +243,7 @@ export class SharingModel {
       accountId,
       update: { [id]: { [`shareWith/${principalId}`]: rights } },
     })
-    const err = firstSetError(res)
+    const err = setResponseError(res)
     if (err) throw err
   }
 
@@ -278,7 +269,7 @@ export class SharingModel {
           ? { destroy: [existing.id] }
           : { update: { [existing.id]: { rights, send } } }
     if (args === null) return
-    const err = firstSetError(await this.client.call<SetResponse<unknown>>('Delegation/set', { accountId, ...args }))
+    const err = setResponseError(await this.client.call<SetResponse<unknown>>('Delegation/set', { accountId, ...args }))
     if (err) throw err
   }
 

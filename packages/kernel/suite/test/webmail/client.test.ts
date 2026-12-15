@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { bounded, closedPort } from '@haraka/testing'
-import { capabilitiesFor, expandTemplate, JmapClient, JmapError } from '../../src/webmail/jmap/client.ts'
+import {
+  capabilitiesFor,
+  expandTemplate,
+  JmapClient,
+  JmapError,
+  setResponseError,
+} from '../../src/webmail/jmap/client.ts'
 import type { GetResponse, Mailbox, QueryResponse, StateChange } from '../../src/webmail/jmap/types.ts'
 import { type Fixture, fixture } from './support/fixture.ts'
 
@@ -368,4 +374,17 @@ test('capabilitiesFor and expandTemplate', () => {
     '/d/b1/it%27s%20%281%29%21?t=a%2Fb',
   )
   assert.equal(expandTemplate('/x/{missing}', {}), '/x/')
+})
+
+test('setResponseError: the first refusal of a /set, with the properties it names', () => {
+  const base = { accountId: 'a', oldState: null, newState: '1' }
+  assert.equal(setResponseError({ ...base, notCreated: {}, notUpdated: null }), null)
+  const err = setResponseError({
+    ...base,
+    notUpdated: { x: { type: 'invalidProperties', description: 'bad', properties: ['name', 'color'] } },
+    notDestroyed: { y: { type: 'notFound' } },
+  })
+  assert.ok(err instanceof JmapError)
+  assert.deepEqual([err.type, err.message], ['invalidProperties', 'bad (name, color)'])
+  assert.equal(setResponseError({ ...base, notDestroyed: { y: { type: 'notFound' } } })?.message, 'notFound')
 })
