@@ -83,7 +83,10 @@ export interface BanServiceOptions {
   readonly config?: { readonly main?: Partial<BanConfig['main']> }
 }
 
-/** The index of single-key bans stops growing here; the bans themselves are unaffected. */
+/**
+ * `list()` finds single-key bans through a ring of this many slots, each naming one banned key: a ban writes one slot
+ * instead of rewriting a growing list. Past it the oldest are not listed; the bans themselves are unaffected.
+ */
 const INDEX_LIMIT = 10_000
 
 const NOT_BANNED: BanVerdict = { banned: false }
@@ -130,7 +133,8 @@ export function createBanService(options: BanServiceOptions): BanService {
     offences: (key: string) => `${p}offences:${key}`,
     lock: (user: string) => `${p}lock:${user}`,
     ranges: `${p}ranges`,
-    index: `${p}index`,
+    indexCount: `${p}index:n`,
+    indexSlot: (n: number) => `${p}index:${n % INDEX_LIMIT}`,
   }
   const allowed = (address: Address) => allowlist.some((cidr) => contains(cidr, address))
   const ttl = (ms: number) => ms / 1000
@@ -149,7 +153,7 @@ export function createBanService(options: BanServiceOptions): BanService {
   async function banKeyUntil(key: string, until: number, reason: string): Promise<BanEntry> {
     const entry = { target: key, until, reason }
     await kv.set(keys.ban(key), JSON.stringify(entry), ttl(until - clock.now()))
-    await updateList(keys.index, (entries) => [...entries.filter((e) => e.target !== key), entry].slice(-INDEX_LIMIT))
+    await kv.set(keys.indexSlot(await kv.incr(keys.indexCount)), key, ttl(until - clock.now()))
     return entry
   }
 
@@ -294,7 +298,6 @@ export function createBanService(options: BanServiceOptions): BanService {
         const key = banKey(cidr)
         removed = await kv.delete(keys.ban(key))
         await Promise.all([kv.delete(keys.offences(key)), kv.delete(keys.ipFailures(key))])
-        await updateList(keys.index, without(key))
       } else {
         await updateList(keys.ranges, without(cidrText(cidr)))
       }
@@ -316,10 +319,16 @@ export function createBanService(options: BanServiceOptions): BanService {
       return removed
     },
 
+    /** Single-key bans oldest first, then ranges; a slot whose ban was lifted or replaced reads its current state. */
     async list() {
       const now = clock.now()
-      const [index, ranges] = await Promise.all([kv.get(keys.index), kv.get(keys.ranges)])
-      return [...readList(index), ...readList(ranges)].filter((e) => e.until > now)
+      const [count, ranges] = await Promise.all([kv.get(keys.indexCount), kv.get(keys.ranges)])
+      const last = Number(count ?? 0)
+      const slots = []
+      for (let n = Math.max(1, last - INDEX_LIMIT + 1); n <= last; n++) slots.push(kv.get(keys.indexSlot(n)))
+      const targets = new Set((await Promise.all(slots)).filter((t) => t !== null))
+      const singles = await Promise.all([...targets].map(async (t) => readEntry(await kv.get(keys.ban(t)))))
+      return [...singles, ...readList(ranges)].filter((e): e is BanEntry => e !== undefined && e.until > now)
     },
   }
 }
