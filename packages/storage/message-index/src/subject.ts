@@ -33,8 +33,9 @@ export function baseSubject(raw: string): BaseSubject {
         s = s.slice(leader[0].length)
         changed = true
       }
-      const blob = LEADING_BLOB.exec(s)
-      if (blob && s.length > blob[0].length) {
+      // the whole run at once: a blob eats its trailing space, so no leader starts between two, and one pass per blob
+      // rescans the rest of the run for a leader
+      for (let blob = LEADING_BLOB.exec(s); blob && s.length > blob[0].length; blob = LEADING_BLOB.exec(s)) {
         s = s.slice(blob[0].length)
         changed = true
       }
