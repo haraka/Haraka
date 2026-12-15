@@ -271,6 +271,31 @@ describe('createArcSealer (the port of haraka-plugin-arc)', () => {
     assert.match(line, /"txn_id":"S\d+\.1"/)
   })
 
+  it('the timeout also cancels the DNS lookups the check was waiting on', async () => {
+    const signals: (AbortSignal | undefined)[] = []
+    const never = (_name: string, _type: string, signal?: AbortSignal) => {
+      signals.push(signal)
+      return new Promise<never>(() => {})
+    }
+    const seal = createArcSealer({
+      domain: 'forward.test',
+      keys: memoryKeyStore([dkimKey('forward.test', 'arc', pem(rsa.privateKey))]).keys,
+      dns: { resolve: never } as unknown as DnsResolver,
+      me: 'mx.forward.test',
+      log: logger().log,
+      timeoutMs: 20,
+    })
+    assert.equal(await seal({ item: forwarded('boss@author.test'), body: body(authorMessage()) }), null)
+    assert.ok(signals.length > 0)
+    assert.ok(signals.every((s) => s?.aborted))
+    signals.length = 0
+    const signal = new AbortController().signal
+    const changed = await seal.changed({ item: forwarded('boss@author.test'), received: body(authorMessage()), signal })
+    assert.equal(changed, null)
+    assert.ok(signals.length > 0)
+    assert.ok(signals.every((s) => s?.aborted))
+  })
+
   it('a non-ARC header value that is not ASCII (an SMTPUTF8 sender) is not sealed', async () => {
     const { seal, lines } = hop('forward.test')
     const block = await seal({ item: forwarded('bøss@author.test'), body: body(authorMessage()) })
