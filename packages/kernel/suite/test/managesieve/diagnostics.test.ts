@@ -20,6 +20,7 @@ it('publishes each session, and each command with its status and time', async (t
   const c = await Client.connect(s.port)
   assert.match(await c.command(`AUTHENTICATE "PLAIN" "${plain('alice', 'secret')}"`), /^OK "Authenticated"\r\n$/)
   assert.match(await c.command('NOOP'), /^OK/)
+  assert.match(await c.command('X-ANYTHING-GOES'), /^NO "Unknown command"/)
   c.end()
   await waitFor(() => seen.filter((x) => x.name === 'haraka:session:end').length === 1, 'the session to end')
 
@@ -41,6 +42,8 @@ it('publishes each session, and each command with its status and time', async (t
     [
       ['managesieve', 'AUTHENTICATE', 'ok', null, 'MS1', true],
       ['managesieve', 'NOOP', 'ok', null, 'MS1', true],
+      // an unknown command is the client's own text: as a metric label it could grow without bound
+      ['managesieve', 'other', 'no', null, 'MS1', true],
     ],
   )
 })

@@ -9,6 +9,8 @@ export const managesieveConfigShape = {
     max_line: 'bytes=8KB',
     /** Failed AUTHENTICATE commands before BYE. */
     max_auth_failures: 'int=3',
+    /** Unknown or malformed commands before BYE. */
+    max_bad_commands: 'int=10',
     /** RFC 5804 §1.2: at least 30 minutes once authenticated. Before that the listener's idle timeout applies. */
     auth_idle: 'duration=30m',
     /** Unanswered pipelined commands before the server stops reading. */

@@ -758,6 +758,7 @@ Keys from [`managesieveConfigShape`](../../../packages/kernel/suite/src/managesi
 | `[main] implementation` | `string` | `Haraka` | The IMPLEMENTATION capability. |
 | `[main] max_line` | `bytes` | `8KB` | Octets of one command line, literals not counted. |
 | `[main] max_auth_failures` | `int` | `3` | Failed AUTHENTICATE commands before BYE. |
+| `[main] max_bad_commands` | `int` | `10` | Unknown or malformed commands before BYE. |
 | `[main] auth_idle` | `duration` | `30m` | RFC 5804 §1.2: at least 30 minutes once authenticated. Before that the listener's idle timeout applies. |
 | `[main] max_pipelined` | `int` | `64` | Unanswered pipelined commands before the server stops reading. |
 | `[main] max_redirects` | `int` | `4` | The MAXREDIRECTS capability; keep it equal to the delivery runner's limit. |
