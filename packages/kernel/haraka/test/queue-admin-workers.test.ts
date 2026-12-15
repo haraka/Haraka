@@ -167,7 +167,8 @@ describe('queue admin changes across partitioned workers', () => {
       assert.equal(out.beyond?.error, 'queue partition 5: owner not responding')
       assert.equal(out.count?.error, 'queue partition 1: owner not responding')
       assert.equal(out.hang?.error, 'queue partition 1: owner not responding')
-      assert.ok((out.hang?.ms as number) >= 1000)
+      // a timer may fire a fraction of a millisecond before performance.now() reaches its delay
+      assert.ok((out.hang?.ms as number) >= 990, `${out.hang?.ms} ms`)
       assert.equal(out.died?.error, 'queue partition 1: owner not responding')
       assert.equal(out.down?.error, 'queue partition 1: owner not responding')
     } finally {
@@ -180,7 +181,8 @@ describe('queue admin changes across partitioned workers', () => {
     const dir = path.join(root, 'queue')
     const filler = [0, 1].map((index) => createFsQueueStore({ dir, partition: { index, count: 2 }, watch: false }))
     const items: QueueItem[] = []
-    while (items.filter((i) => partitionOf(i.id, 2) === 0).length < 2 || items.length < 5)
+    const inPartition = (p: number) => items.filter((i) => partitionOf(i.id, 2) === p).length
+    while (inPartition(0) < 2 || inPartition(1) < 1 || items.length < 5)
       items.push(
         ...(await (filler[0] as ReturnType<typeof createFsQueueStore>).enqueue(request({ rcpts: ['r@x.example'] }))),
       )
