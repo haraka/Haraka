@@ -299,6 +299,28 @@ describe('THREAD', () => {
       [12, [13]],
     ])
   })
+  it('REFERENCES threads a reply chain deeper than the call stack', () => {
+    const n = 20_000
+    const chain = Array.from({ length: n }, (_, i) =>
+      t(i + 1, {
+        messageId: `<${i + 1}>`,
+        inReplyTo: i ? `<${i}>` : null,
+        baseSubject: 'long',
+        isReply: i > 0,
+        date: i + 1,
+      }),
+    )
+    const tree = references(chain)
+    const uids: (Uid | null)[] = []
+    for (let level = tree; level.length; level = (level[0] as (typeof tree)[0]).children) {
+      assert.equal(level.length, 1)
+      uids.push((level[0] as (typeof tree)[0]).uid)
+    }
+    assert.deepEqual(
+      uids,
+      chain.map((m) => m.uid),
+    )
+  })
 })
 
 const row = (uid: number, extra: Partial<MessageRow> = {}): MessageRow =>
