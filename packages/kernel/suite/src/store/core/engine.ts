@@ -441,9 +441,12 @@ export class StoreEngine {
       const modseq = this.#allocate()
       const now = this.#now()
       // every sharee's own \Seen travels with the message; a move's delete drops the source rows
-      const seenBy = this.tables.everyUserSeen(
-        from,
-        rows.map((r) => r.uid),
+      const seenBy = Map.groupBy(
+        this.tables.everyUserSeen(
+          from,
+          rows.map((r) => r.uid),
+        ),
+        (s) => s.uid,
       )
       if (move) {
         this.#remove(src, rows, modseq)
@@ -452,7 +455,7 @@ export class StoreEngine {
       const target = this.#mailbox(to)
       const mapping = rows.map((r, i) => {
         const uid = this.#insert(target, r, target.uidNext + i, modseq, now).uid
-        for (const s of seenBy) if (s.uid === r.uid) this.tables.setUserSeen(s.principal, to, uid, s.seen, modseq)
+        for (const s of seenBy.get(r.uid) ?? []) this.tables.setUserSeen(s.principal, to, uid, s.seen, modseq)
         return [r.uid, uid] as const
       })
       this.tables.putMailbox({ ...target, uidNext: target.uidNext + rows.length, highestModseq: modseq })
