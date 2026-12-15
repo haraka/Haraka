@@ -1,30 +1,33 @@
 import type { TimeZoneSource } from '../codec.ts'
 import type { LocalDateTime, TimeZoneId } from '../jscalendar.ts'
 
-const formats = new Map<string, Intl.DateTimeFormat | null>()
+/** Only zones Intl knows: TZIDs come from mail and clients, so caching misses would keep any string forever. */
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** IANA names and aliases are at most three segments of about 30 characters. */
+const MAX_ZONE_LENGTH = 64
 
 function format(zone: string): Intl.DateTimeFormat | null {
-  let f = formats.get(zone)
-  if (f !== undefined) return f
+  const cached = formats.get(zone)
+  if (cached !== undefined) return cached
+  // V8 also accepts offset strings such as "+01:00"; those are not zone names.
+  if (zone.length > MAX_ZONE_LENGTH || !/^[A-Za-z]/.test(zone)) return null
   try {
-    // V8 also accepts offset strings such as "+01:00"; those are not zone names.
-    f = /^[A-Za-z]/.test(zone)
-      ? new Intl.DateTimeFormat('en-US', {
-          timeZone: zone,
-          hourCycle: 'h23',
-          year: 'numeric',
-          month: 'numeric',
-          day: 'numeric',
-          hour: 'numeric',
-          minute: 'numeric',
-          second: 'numeric',
-        })
-      : null
+    const f = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    })
+    formats.set(zone, f)
+    return f
   } catch {
-    f = null
+    return null
   }
-  formats.set(zone, f)
-  return f
 }
 
 /** An IANA name (or alias) Node's ICU knows. */
@@ -122,7 +125,8 @@ const WINDOWS_ZONES: Readonly<Record<string, string>> = {
 export function ianaZoneFor(tzid: string): string | null {
   if (isIanaZone(tzid)) return tzid
   const parts = tzid.split('/').filter((p) => p !== '')
-  for (let i = 1; i < parts.length - 1; i++) {
+  // IANA names have at most three segments: only the last two or three can be one.
+  for (let i = Math.max(1, parts.length - 3); i < parts.length - 1; i++) {
     const tail = parts.slice(i).join('/')
     if (isIanaZone(tail)) return tail
   }

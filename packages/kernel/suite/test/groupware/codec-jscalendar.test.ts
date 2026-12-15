@@ -590,6 +590,10 @@ describe('iCalendar → JSCalendar → iCalendar, property by property', () => {
     assert.equal(ianaZoneFor('/freeassociation.sourceforge.net/Tzfile/Europe/London'), 'Europe/London')
     assert.equal(ianaZoneFor('Eastern Standard Time'), 'America/New_York')
     assert.equal(ianaZoneFor('Nowhere'), null)
+    assert.equal(ianaZoneFor(`${'/x'.repeat(100)}/America/Argentina/Buenos_Aires`), 'America/Argentina/Buenos_Aires')
+    const started = performance.now()
+    assert.equal(ianaZoneFor(`${'a/'.repeat(20_000)}x`), null)
+    assert.ok(performance.now() - started < 500, 'a TZID of many segments is looked up in linear time')
     const [win] = convert(vevent('DTSTART;TZID=W. Europe Standard Time:20240101T100000'))
     assert.equal(win?.timeZone, 'Europe/Berlin')
     assert.throws(
