@@ -1008,6 +1008,7 @@ describe('metrics, dns, notes, routes, config helpers', () => {
         }) as never,
       egress: () => undefined,
       audit: () => {},
+      operator: () => true,
     })
     const res = await adminMount(() => badCursor).handle(
       new Request('http://x/api/v1/queue?cursor=x'),
