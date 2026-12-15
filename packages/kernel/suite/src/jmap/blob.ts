@@ -249,11 +249,12 @@ export function blobMethods(
 
   async function lookup(args: Args, ctx: MethodContext) {
     const account = await synced(ctx, args)
-    const typeNames = optStrList(args, 'typeNames') ?? []
+    // a repeated type name or blob id is answered once
+    const typeNames = [...new Set(optStrList(args, 'typeNames') ?? [])]
     for (const t of typeNames)
       if (!['Email', 'Thread', 'Mailbox'].includes(t) || !ctx.using.has(CAP.mail))
         throw new MethodError('unknownDataType', `cannot look up ${t}`)
-    const ids = optStrList(args, 'ids') ?? []
+    const ids = [...new Set(optStrList(args, 'ids') ?? [])]
     const list: Record<string, unknown>[] = []
     const notFound: string[] = []
     for (const raw of ids) {
