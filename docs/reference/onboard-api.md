@@ -88,9 +88,9 @@ interface AcmeOrder { id: string; names: string[]; status: 'pending' | 'ready' |
 | GET | `/api/v1/onboard/dns-status` | | `{ domains: (DoctorReport & { tenant })[] }`, only the checks not `ok`; tenant admins get their tenant's domains |
 | GET | `/api/v1/onboard/domains/:domain/dns-host` | | `DnsHost`; 502 `dns-lookup-failed` |
 | GET | `/api/v1/onboard/domains/:domain/publish` | | `{ host: DnsHost, credentials: summary \| null, policy: string \| null }` (Route 53 IAM policy) |
-| PUT | `/api/v1/onboard/domains/:domain/publish/credentials` | `Credentials` | `{ credentials: summary }`; 400 `invalid-request`, `credentials-rejected`, `zone-not-reachable`; 409 `secret-key-required`, `publish-unsupported` |
+| PUT | `/api/v1/onboard/domains/:domain/publish/credentials` | `Credentials` | `{ credentials: summary }`; 400 `invalid-request`, `credentials-rejected`, `zone-not-reachable`; 403 `forbidden` (`mode: 'role'` from a non-operator); 409 `secret-key-required`, `publish-unsupported` |
 | DELETE | `/api/v1/onboard/domains/:domain/publish/credentials` | | 204 |
-| POST | `/api/v1/onboard/domains/:domain/publish/preview` | | `{ zone, provider, changes: PlannedChange[] }`; 409 `credentials-required`; 502 `provider-error` |
+| POST | `/api/v1/onboard/domains/:domain/publish/preview` | | `{ zone, provider, changes: PlannedChange[] }`; 409 `credentials-required` (none stored, or `mode: 'role'` on a tenant's domain); 502 `provider-error` |
 | POST | `/api/v1/onboard/domains/:domain/publish` | `{ accept?: string[] }` (conflicts to replace, by record id) | `{ zone, provider, changes, applied: { upserts, deletes }, report: DoctorReport }` |
 | GET | `/api/v1/onboard/domains/:domain/dkim` | | `{ keys: DkimKeyInfo[] }` |
 | POST | `/api/v1/onboard/domains/:domain/dkim` | `{ algorithm?: 'rsa-sha256' \| 'ed25519-sha256', bits?: 2048 }` | 201 `DkimKeyInfo`: active when the domain has no active key, else pending |

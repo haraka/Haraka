@@ -79,6 +79,12 @@ export function createPublisher(o: PublisherOptions): Publisher {
     const credentials = await o.store.credentials(t.tenant, t.id)
     if (credentials === null)
       throw new PublishError('credentials-required', `Enter the ${t.host.provider?.name} credentials first`)
+    // the server's own AWS identity may reach zones beyond the tenant's, whoever stored the credentials and when
+    if (t.tenant !== null && credentials.provider === 'route53' && credentials.mode === 'role')
+      throw new PublishError(
+        'credentials-required',
+        `The server's own AWS identity does not publish a tenant's domain: save an access key for ${domain}`,
+      )
     const provider = o.providers(credentials)
     try {
       return await work(provider, t.zone, t.id)

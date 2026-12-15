@@ -115,7 +115,8 @@ records.
 
 1. Enter credentials once per DNS host (per tenant; a tenant's credentials serve only its own domains). They are
    checked against the host, stored encrypted under `auth.ini [main] secret_key`, and never shown again.
-   - Route 53: an access key, or the server's own AWS role (an EC2 instance profile). The card shows the IAM policy
+   - Route 53: an access key, or the server's own AWS role (an EC2 instance profile; operators only, and never for a
+     tenant's domain). The card shows the IAM policy
      the key needs, limited to the hosted zone: `route53:GetHostedZone`, `ListResourceRecordSets` and
      `ChangeResourceRecordSets` on `arn:aws:route53:::hostedzone/<id>`, plus `ListHostedZonesByName` on `*` unless you
      enter the hosted zone id.
