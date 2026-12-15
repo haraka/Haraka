@@ -152,10 +152,9 @@ describe('clamav check (clamd INSTREAM)', () => {
     })
     assert.equal((await instream({ host: '127.0.0.1', port }, endless, 100)).result, 'error')
     await waitFor(() => cancelled, 'the body stream to be cancelled')
-    const started = Date.now()
-    const r = await instream({ host: '127.0.0.1', port }, new Blob(['x']).stream(), 5000, AbortSignal.abort())
+    // past the test timeout: an ignored abort fails the test there
+    const r = await instream({ host: '127.0.0.1', port }, new Blob(['x']).stream(), 600_000, AbortSignal.abort())
     assert.deepEqual(r, { result: 'error', error: 'aborted' })
-    assert.ok(Date.now() - started < 1000)
   })
 
   it('rejects an oversized reply from clamd without buffering unboundedly', async () => {

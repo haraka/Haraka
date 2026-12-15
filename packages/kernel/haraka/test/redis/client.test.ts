@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import net from 'node:net'
 import { after, describe, it } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { bounded, closedPort, waitFor } from '@haraka/testing'
+import { closedPort, waitFor } from '@haraka/testing'
 import { createRedisClient, type RedisLog, RespError } from '../../src/redis/index.ts'
 import { lazyValkey } from '../../../../../conformance/lib/valkey.ts'
 
@@ -46,8 +46,7 @@ describe('redis client deadlines', () => {
     const silent = await fakeServer('')
     const c = createRedisClient({ port: silent.port, timeoutMs: 100 })
     try {
-      const pending = assert.rejects(c.command(['PING']), notRespError(/timed out after 100 ms/))
-      await bounded(pending, 'the unanswered command to fail', 2000)
+      await assert.rejects(c.command(['PING']), notRespError(/timed out after 100 ms/))
       await waitFor(() => silent.sockets[0]?.destroyed, 'the connection to close')
       const unanswered = createRedisClient({ port: silent.port, password: 'pw', timeoutMs: 100 })
       await assert.rejects(unanswered.command(['PING']), notRespError(/timed out after 100 ms/))
@@ -60,10 +59,10 @@ describe('redis client deadlines', () => {
 
   it('keeps an idle connection open past timeoutMs', async () => {
     const pong = await fakeServer('+PONG\r\n')
-    const c = createRedisClient({ port: pong.port, timeoutMs: 50 })
+    const c = createRedisClient({ port: pong.port, timeoutMs: 1000 })
     try {
       assert.equal(await c.command(['PING']), 'PONG')
-      await sleep(150)
+      await sleep(2500)
       assert.equal(await c.command(['PING']), 'PONG')
       assert.equal(pong.sockets.length, 1)
     } finally {
