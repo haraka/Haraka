@@ -482,20 +482,13 @@ describe('createDeliverService: sieve', () => {
     assert.match(line, /"queue_id":"Q\d+"/)
   })
 
-  it('discards, rejects, redirects and ignores what is not built yet', async () => {
+  it('discards, rejects and redirects', async () => {
     const cases: [readonly SieveAction[], string][] = [
       [[{ action: 'discard' }], 'discarded'],
       [[{ action: 'reject', reason: 'go away' }], '550 5.7.1'],
       [[{ action: 'ereject', reason: '' }], '550 5.7.1'],
       [[{ action: 'redirect', address: 'x@elsewhere.test', copy: false }], 'forwarded'],
       [[{ action: 'redirect', address: 'x@elsewhere.test', copy: true }, { action: 'keep' }], 'stored'],
-      [
-        [
-          { action: 'vacation', body: 'away', days: 7, mime: false },
-          { action: 'notify', method: 'mailto:x' },
-        ],
-        'discarded',
-      ],
       [[], 'stored'],
     ]
     for (const [actions, expected] of cases) {

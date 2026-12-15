@@ -355,6 +355,7 @@ describe('lists admin API', () => {
     const bad = await s.admin('PUT', `/api/v1/lists/${LIST.id}`)
     assert.equal(bad.status, 400)
     assert.equal((await s.admin('GET', '/api/v1/lists/p-none')).status, 404)
+    assert.equal((await s.admin('GET', '/api/v1/lists/%E0%A4%A')).status, 400)
     assert.equal((await s.admin('PATCH', `/api/v1/lists/${LIST.id}`)).status, 405)
     assert.equal((await s.admin('DELETE', `/api/v1/lists/${LIST.id}`)).status, 204)
     assert.equal((await s.admin('GET', `/api/v1/lists/${LIST.id}`)).status, 404)

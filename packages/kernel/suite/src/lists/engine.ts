@@ -11,7 +11,7 @@ import type {
   TransactionId,
 } from 'haraka/core'
 import type { DirectoryBackend, Principal } from '#auth'
-import type { ListDelivery, MailingLists, RecipientOutcome } from '#deliver'
+import { type ListDelivery, type MailingLists, type RecipientOutcome, toAddress } from '#deliver'
 import type { QueueItem } from 'haraka/queue'
 import { messageIds } from '@haraka/message-index'
 import { archiveSegment, archiveUrl } from './archive-url.ts'
@@ -644,7 +644,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       traceId: randomBytes(8).toString('hex') as TraceId,
       tenant: null,
       destination: { class: 'local', domain: 'store', transport: 'store', relay: null },
-      mailFrom: addressOf(held.mailFrom),
+      mailFrom: toAddress(held.mailFrom),
       mailParams: {},
       rcpts: [],
       notes: { list: { id: held.list, approved: held.id } },
@@ -664,11 +664,4 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       priority: 0,
     }
   }
-}
-
-function addressOf(raw: string): QueueItem['mailFrom'] {
-  const at = raw.lastIndexOf('@')
-  const host = at < 0 ? null : raw.slice(at + 1).toLowerCase()
-  const user = at < 0 ? raw || null : raw.slice(0, at)
-  return { address: raw, user, host, original: raw, isNull: () => raw === '', format: () => `<${raw}>` }
 }

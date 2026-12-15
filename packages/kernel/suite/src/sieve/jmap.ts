@@ -84,13 +84,6 @@ export function sieveMethods(opts: SieveJmapOptions): [string, { capability: str
     return text
   }
 
-  const view = async (ctx: SieveMethodContext, s: StoredScript) => ({
-    id: s.id,
-    name: s.name,
-    blobId: await opts.upload(ctx, new TextEncoder().encode(s.source)),
-    isActive: s.active,
-  })
-
   const scriptError = (err: unknown): SetError => {
     if (!(err instanceof ScriptError)) throw err
     switch (err.code) {
@@ -127,7 +120,9 @@ export function sieveMethods(opts: SieveJmapOptions): [string, { capability: str
     const list: Record<string, unknown>[] = []
     for (const s of wanted) {
       if (!s) continue
-      const v = await view(ctx, s)
+      const v: Record<string, unknown> = { id: s.id, name: s.name, isActive: s.active }
+      // each blobId is a new upload of the script: only for a get that asks for it
+      if (want.has('blobId')) v.blobId = await opts.upload(ctx, new TextEncoder().encode(s.source))
       list.push(Object.fromEntries(Object.entries(v).filter(([k]) => want.has(k))))
     }
     return {
