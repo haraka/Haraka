@@ -136,7 +136,9 @@ class ContextLogger implements Logger {
   }
 
   child(context: Partial<LogContext>): Logger {
-    return new ContextLogger(this.#sinks, { ...this.context, ...context }, this.#state, this.#scoped)
+    // the child reads its parent's threshold until its own setLevel shadows it
+    const state: LoggerState = Object.create(this.#state)
+    return new ContextLogger(this.#sinks, { ...this.context, ...context }, state, this.#scoped)
   }
 
   isLevelEnabled(level: LogLevel): boolean {
