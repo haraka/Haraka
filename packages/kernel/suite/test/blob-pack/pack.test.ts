@@ -351,6 +351,25 @@ describe('blob-pack', () => {
     await store.close()
   })
 
+  it('a large read that fails on its header read closes the handle it opened', async () => {
+    const dir = await tmpDir()
+    let store = await open(dir)
+    const big = await put(store, bytesOf('big', 100 * 1024))
+    await store.close()
+    const d = db(dir)
+    const seg = segFile(dir, rowOf(d, big.id).segment)
+    d.close()
+    await fs.rm(seg)
+    await fs.mkdir(seg)
+    store = await open(dir)
+    const fds = async () => (await fs.readdir('/dev/fd')).length
+    const before = await fds()
+    for (let i = 0; i < 20; i++)
+      await assert.rejects(store.get(big.id), (e) => e instanceof StoreError && e.code === 'BLOB_IO')
+    assert.ok((await fds()) - before < 5, `${(await fds()) - before} descriptors left open by 20 failed reads`)
+    await store.close()
+  })
+
   it('verify reports a missing, a short and an unindexed segment file', async () => {
     const dir = await tmpDir()
     let store = await open(dir, { segmentBytes: 1 })

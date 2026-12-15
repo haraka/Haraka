@@ -2,10 +2,7 @@ import path from 'node:path'
 import type { Infer, Shape } from '@haraka/config/schema'
 import type { PackBlobStoreOptions } from './store.ts'
 
-/**
- * The `[pack]` section of `store.ini`, read when `[main] blob = pack`. A relative `dir` resolves against the
- * directory the caller passes (the server's data directory).
- */
+/** The `[pack]` section of `store.ini`, read when `[main] blob = pack`. */
 export const packConfigShape = {
   /** The segment files and index, relative to the install root. */
   dir: 'path=blobs-pack',

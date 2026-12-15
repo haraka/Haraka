@@ -498,15 +498,15 @@ export async function createPackBlobStore(options: PackBlobStoreOptions): Promis
         last = where
         continue
       }
-      const header = decodeHeader(await readAt(handle, loc.offset, HEADER_BYTES))
-      if (!header?.id.equals(key) || header.length !== loc.length) {
-        await handle.close()
-        throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
-      }
       const start = loc.offset + HEADER_BYTES
-      if ((await handle.stat()).size < start + to) {
+      try {
+        const header = decodeHeader(await readAt(handle, loc.offset, HEADER_BYTES))
+        if (!header?.id.equals(key) || header.length !== loc.length)
+          throw new StoreError('BLOB_IO', `blob ${id}: no matching record at ${where}`)
+        if ((await handle.stat()).size < start + to) throw cutShort(id, where)
+      } catch (err) {
         await handle.close()
-        throw cutShort(id, where)
+        throw err
       }
       const stream = handle.createReadStream({ start: start + from, end: start + to - 1, signal })
       return Readable.toWeb(stream) as ReadableStream<Uint8Array>
