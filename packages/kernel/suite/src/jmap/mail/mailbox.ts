@@ -1,7 +1,7 @@
 import { type MailboxId, SUPPORTED_RIGHTS } from 'haraka/core'
 import type { MailboxInfo, SpecialUse } from '#store'
 import { uidSet } from '#store'
-import { type Args, isObject, optBool, optObject, str } from '../args.ts'
+import { type Args, isObject, optBool, optObject, optUint, str } from '../args.ts'
 import type { JmapAccount } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'
 import { invalidProperties, MethodError, SetError } from '../errors.ts'
@@ -241,8 +241,8 @@ export function mailboxMethods(resolve: AccountResolver): [string, MethodSpec][]
     const changed = new Set([...ch.created, ...ch.updated, ...ch.destroyed])
     const added = ids.flatMap((mb, index) => (changed.has(mb.id) ? [{ id: mb.id, index }] : []))
     const removed = [...ch.updated, ...ch.destroyed]
-    const max = args.maxChanges
-    if (typeof max === 'number' && removed.length + added.length > max) throw new MethodError('tooManyChanges')
+    const max = optUint(args, 'maxChanges')
+    if (max !== null && removed.length + added.length > max) throw new MethodError('tooManyChanges')
     return {
       accountId: account.id,
       oldQueryState: raw,

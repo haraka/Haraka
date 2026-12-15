@@ -174,7 +174,8 @@ export function principalMethods(shared: SharingContext, calendars: Groupware | 
     if (!isObject(filter)) throw new MethodError('invalidArguments', 'filter must be an object')
     const sort = (Array.isArray(args.sort) ? args.sort : []) as { property?: unknown; isAscending?: unknown }[]
     for (const k of sort)
-      if (k.property !== 'name' && k.property !== 'email')
+      if (!isObject(k)) throw new MethodError('invalidArguments', 'bad sort')
+      else if (k.property !== 'name' && k.property !== 'email')
         throw new MethodError('unsupportedSort', `cannot sort by ${String(k.property)}`)
     const text = typeof filter.text === 'string' ? filter.text : undefined
     const objects: PrincipalObject[] = []

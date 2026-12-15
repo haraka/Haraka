@@ -1,4 +1,4 @@
-import { type Args, optObject, str } from './args.ts'
+import { type Args, optObject, optStrList, str } from './args.ts'
 import type { JmapAccount } from './account.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'
 import { MethodError } from './errors.ts'
@@ -101,6 +101,8 @@ export function quotaMethods(resolve: AccountResolver): [string, MethodSpec][] {
   async function query(args: Args, ctx: MethodContext) {
     const account = await synced(ctx, str(args, 'accountId'))
     const filter = optObject(args, 'filter') ?? {}
+    for (const k of ['scope', 'resourceType']) if (filter[k] !== undefined) optStrList(filter, k)
+    for (const k of ['name', 'type']) if (filter[k] !== undefined) str(filter, k)
     const all = (await quotas(account, ctx)).filter(
       (q) =>
         (filter.scope === undefined || (filter.scope as string[]).includes(q.scope as string)) &&
