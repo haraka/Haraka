@@ -156,8 +156,13 @@ export function parseDate(value: string, now: Date, tzOffsetMinutes?: number): s
     else if (rel[2] === 'm') m -= k
     else y -= k
   } else if (v !== 'today') return undefined
-  return utc(tzOffsetMinutes === undefined ? new Date(y, m, d).getTime() : Date.UTC(y, m, d) + tzOffsetMinutes * 60_000)
+  const ms = tzOffsetMinutes === undefined ? new Date(y, m, d).getTime() : Date.UTC(y, m, d) + tzOffsetMinutes * 60_000
+  // RFC 3339 has no year before 0000; a relative date far enough back is that, or past what a Date holds (NaN)
+  return new Date(ms).getUTCFullYear() >= 0 ? utc(ms) : undefined
 }
+
+/** Parentheses and `-` nest this deep at most: the parser recurses per level. */
+const MAX_DEPTH = 100
 
 class Parser {
   readonly #tokens: Token[]
@@ -166,6 +171,8 @@ class Parser {
   readonly terms: string[] = []
   readonly errors: string[] = []
   scoped = false
+  #depth = 0
+  #tooDeep = false
 
   constructor(tokens: Token[], opts: SearchOptions) {
     this.#tokens = tokens
@@ -208,16 +215,26 @@ class Parser {
 
   #unary(negated: boolean): Filter | null {
     const t = this.#tokens[this.#pos++] as Token
+    if (t.kind !== 'word' && this.#depth >= MAX_DEPTH) {
+      this.errors.push('too deeply nested')
+      this.#tooDeep = true
+      this.#pos = this.#tokens.length
+      return null
+    }
     if (t.kind === 'not') {
       const next = this.#tokens[this.#pos]?.kind
       if (next === undefined || next === 'or' || next === 'close') return null
+      this.#depth++
       const inner = this.#unary(!negated)
+      this.#depth--
       return inner === null ? null : { operator: 'NOT', conditions: [inner] }
     }
     if (t.kind === 'open') {
+      this.#depth++
       const inner = this.#or(negated)
+      this.#depth--
       if (this.#tokens[this.#pos]?.kind === 'close') this.#pos++
-      else this.errors.push('missing )')
+      else if (!this.#tooDeep) this.errors.push('missing )')
       return inner
     }
     // #and stops at `or` and `close`, so a word is all that is left.
