@@ -2884,7 +2884,8 @@ export class ImapSession {
     mailbox: MailboxId | null,
     entries: readonly { readonly name: string; readonly value: Uint8Array | null }[],
   ): Promise<void> {
-    const largest = Math.max(0, ...entries.map((e) => e.value?.length ?? 0))
+    let largest = 0
+    for (const e of entries) largest = Math.max(largest, e.value?.length ?? 0)
     if (largest > METADATA_MAXSIZE)
       throw new Failure('NO', 'Metadata value too large', {
         code: 'METADATA',

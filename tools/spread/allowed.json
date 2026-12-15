@@ -240,16 +240,10 @@
     "why": "the recipients before the candidate in one transaction (bounded by max recipients)"
   },
   {
-    "file": "packages/kernel/haraka/src/smtp/session.ts",
-    "kind": "spread-call",
-    "text": "this.#submit(r(220, undefined, ...this.#greeting()))",
-    "why": "greeting lines (configured)"
-  },
-  {
     "file": "packages/kernel/haraka/src/suppression/store.ts",
     "kind": "spread-call",
-    "text": "query: async (sql, params = []) => db.prepare(sql).all(...(params as SQLInputValue[])) as Row[],",
-    "why": "bind values of one statement (SQLite allows at most 32766 variables)"
+    "text": "return statement.all(...(params as SQLInputValue[])) as Row[]",
+    "why": "bind values of one of this file's statements: at most CHECK_CHUNK (200) in an IN list"
   },
   {
     "file": "packages/kernel/haraka/src/v3-cli.ts",
@@ -444,46 +438,10 @@
     "why": "pending: X2"
   },
   {
-    "file": "packages/kernel/suite/src/groupware/codec/jscontact-in.ts",
-    "kind": "copy-in-loop",
-    "text": "b.card.members = { ...((b.card.members as Obj | undefined) ?? {}), [text]: true }",
-    "why": "pending: H24"
-  },
-  {
-    "file": "packages/kernel/suite/src/groupware/codec/jscontact-in.ts",
-    "kind": "copy-in-loop",
-    "text": "b.card.keywords = { ...((b.card.keywords as Obj | undefined) ?? {}), ...setOf(prop.slice(3).map(String)) }",
-    "why": "pending: H24"
-  },
-  {
     "file": "packages/kernel/suite/src/groupware/codec/jscontact-out.ts",
     "kind": "spread-call",
     "text": "if (keywords.length > 0) out.push('categories', {}, 'text', ...keywords)",
     "why": "pending: X2 (keywords of one JSContact card)"
-  },
-  {
-    "file": "packages/kernel/suite/src/groupware/expand/expander.ts",
-    "kind": "spread-call",
-    "text": "const minShift = Math.min(0, ...shifts)",
-    "why": "pending: X2 (time shifts of every override of one event)"
-  },
-  {
-    "file": "packages/kernel/suite/src/groupware/expand/expander.ts",
-    "kind": "spread-call",
-    "text": "const maxShift = Math.max(0, ...shifts)",
-    "why": "pending: X2 (time shifts of every override of one event)"
-  },
-  {
-    "file": "packages/kernel/suite/src/groupware/expand/expander.ts",
-    "kind": "spread-call",
-    "text": "const longest = Math.max(durationBound(master.duration), ...futures.map((f) => durationBound(f.patch.duration)))",
-    "why": "pending: X2 (durations of every THISANDFUTURE override of one event)"
-  },
-  {
-    "file": "packages/kernel/suite/src/groupware/expand/zones.ts",
-    "kind": "spread-call",
-    "text": "horizon = Math.max(utc, ...onsets.map((o) => o.utc)) + HORIZON_STEP",
-    "why": "pending: H10"
   },
   {
     "file": "packages/kernel/suite/src/imap/parser/commands.ts",
@@ -666,6 +624,12 @@
     "why": "one page of principals from the directory (page size capped)"
   },
   {
+    "file": "packages/kernel/suite/src/jmap/push/subscription.ts",
+    "kind": "spread-call",
+    "text": "const next = Math.min(...live.map((s) => Date.parse(s.expires as string)))",
+    "why": "live push subscriptions of one account, capped by maxSubscriptions"
+  },
+  {
     "file": "packages/kernel/suite/src/jmap/server.ts",
     "kind": "copy-in-loop",
     "text": "for (const [id, s] of Object.entries(changed)) all[id] = { ...(all[id] ?? {}), ...s }",
@@ -694,6 +658,12 @@
     "kind": "spread-call",
     "text": "for await (const page of this.#store.fetchMeta(this.#mailbox, uids, fields, {}, signal)) out.push(...page)",
     "why": "pending: X2 (one page of list archive metadata)"
+  },
+  {
+    "file": "packages/kernel/suite/src/mcp/jmap/backend.ts",
+    "kind": "spread-call",
+    "text": "out.push(...(get(r, 'g').list as Record<string, unknown>[]))",
+    "why": "one Email/get list, at most the server's maxObjectsInGet"
   },
   {
     "file": "packages/kernel/suite/src/mcp/schema.ts",
@@ -930,18 +900,6 @@
     "why": "pending: X2 (problems found by one groupware verify)"
   },
   {
-    "file": "packages/kernel/suite/src/store/search-indexer.ts",
-    "kind": "copy-in-loop",
-    "text": "for (const p of places) byBox.set(p.mailbox, [...(byBox.get(p.mailbox) ?? []), p.uid])",
-    "why": "pending: H26"
-  },
-  {
-    "file": "packages/kernel/suite/src/store/service.ts",
-    "kind": "spread-call",
-    "text": "for await (const page of d.meta(mailbox, uids, ROW_FIELDS, signal)) out.push(...page.map(toRow))",
-    "why": "one page of message metadata from a store driver"
-  },
-  {
     "file": "packages/kernel/suite/src/store/service.ts",
     "kind": "spread-call",
     "text": "kept.push(...doomed.map((m) => m.uid))",
@@ -970,6 +928,12 @@
     "kind": "spread-call",
     "text": "problems.push(...(await d.verify(signal)).problems)",
     "why": "pending: X2 (problems found by one store verify)"
+  },
+  {
+    "file": "packages/kernel/suite/src/store/service.ts",
+    "kind": "spread-call",
+    "text": "for await (const page of d.meta(mailbox, uids, INDEXED, signal)) out.push(...page.map(toRow))",
+    "why": "one page of message metadata from a store driver"
   },
   {
     "file": "packages/kernel/suite/src/store/sharing/core.ts",
@@ -1006,12 +970,6 @@
     "kind": "spread-call",
     "text": "shares.map((s) => ({ grantee: s.grantee, rights: unionRights(...Object.values(s.rights)) })),",
     "why": "rights of one share, one per kind (a fixed set)"
-  },
-  {
-    "file": "packages/kernel/suite/src/store/thread.ts",
-    "kind": "spread-call",
-    "text": "else out.push(...c.children)",
-    "why": "pending: X2 (children of one thread container)"
   },
   {
     "file": "packages/kernel/suite/src/webmail/auth.ts",
@@ -1052,14 +1010,8 @@
   {
     "file": "packages/kernel/suite/src/webmail/state/mail.ts",
     "kind": "copy-in-loop",
-    "text": "for (const e of emails.list) this.emails.set(e.id, { ...this.emails.get(e.id), ...e })",
+    "text": "this.emails.set(e.id, { ...this.emails.get(e.id), ...e })",
     "why": "each email merges into its own entry: one copy per updated email, not a growing accumulator"
-  },
-  {
-    "file": "packages/kernel/suite/src/webmail/state/mail.ts",
-    "kind": "spread-call",
-    "text": "const at = Math.max(...reps.map((r) => this.indexOf(r)))",
-    "why": "pending: M84"
   },
   {
     "file": "packages/kernel/testing/src/fixtures/invoke.ts",
