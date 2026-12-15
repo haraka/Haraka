@@ -9,6 +9,7 @@ import {
   type SessionId,
   type TransactionId,
 } from '#core'
+import { Lru } from '#core/lru'
 import { type Infer, schema } from '@haraka/config/schema'
 import type { SmtpHooks } from '../../smtp/hooks.ts'
 import { BodyHasher, DEFAULT_OVERSIGNED, DEFAULT_SIGNED_HEADERS, type DkimKey, dkimKey, signHeaders } from './sign.ts'
@@ -31,8 +32,9 @@ export function memoryKeyStore(keys: readonly DkimKey[]): DkimKeyStore {
  * ones, so receivers that ignore Ed25519 (RFC 8463 is not universal) still see a verifiable first signature.
  */
 export function fileKeyStore(dir: string, ttlMs = 60_000, maxDomains = 10_000): DkimKeyStore {
-  // a domain without keys is cached too, and the From domains of relayed mail are the senders' choice
-  const cache = new Map<string, { at: number; keys: readonly DkimKey[] }>()
+  // bounded: the From domains of relayed mail are the senders' choice. A domain without keys is not kept, so its first
+  // key file counts at once
+  const cache = new Lru<string, { at: number; keys: readonly DkimKey[] } | null>(maxDomains)
   return {
     async keys(domain) {
       const d = domain.toLowerCase()
@@ -46,9 +48,7 @@ export function fileKeyStore(dir: string, ttlMs = 60_000, maxDomains = 10_000): 
         keys.push(dkimKey(d, name.slice(0, -4), await readFile(path.join(keyDir, name))))
       }
       keys.sort((a, b) => (a.algorithm === b.algorithm ? 0 : a.algorithm === 'rsa-sha256' ? -1 : 1))
-      cache.delete(d)
-      if (cache.size >= maxDomains) cache.delete(cache.keys().next().value as string)
-      cache.set(d, { at: Date.now(), keys })
+      cache.set(d, keys.length > 0 ? { at: Date.now(), keys } : null)
       return keys
     },
   }

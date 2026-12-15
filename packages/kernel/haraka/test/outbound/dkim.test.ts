@@ -263,7 +263,14 @@ describe('dkim_sign plugin (queue_outbound)', () => {
     assert.deepEqual(await verify(b3.serialize()), ['r2026:pass', 'e2026:pass'])
     // a store holds at most maxDomains: another domain pushes the first out, which is read again
     assert.equal((await one.keys('example.test')).length, 2)
-    await one.keys('missing.test')
+    fs.mkdirSync(path.join(dir, 'dkim', 'other.test'))
+    fs.writeFileSync(path.join(dir, 'dkim', 'other.test', 'e2026.pem'), pem(ed.privateKey))
+    assert.equal((await one.keys('other.test')).length, 1)
     assert.equal((await one.keys('example.test')).length, 0)
+    // a domain without keys is not kept: its first key counts at once
+    assert.deepEqual(await store.keys('later.test'), [])
+    fs.mkdirSync(path.join(dir, 'dkim', 'later.test'))
+    fs.writeFileSync(path.join(dir, 'dkim', 'later.test', 'e2026.pem'), pem(ed.privateKey))
+    assert.equal((await store.keys('later.test')).length, 1)
   })
 })
