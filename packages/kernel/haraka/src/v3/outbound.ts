@@ -1,6 +1,6 @@
 import { logger } from './logger.ts'
 
-/** What `outbound.send_email` was asked to deliver; v4 hands these to its queue, the test kit keeps them. */
+/** What `outbound.send_email` was asked to deliver while no server queue is installed (the test kit). */
 export const queued: { from: unknown; to: unknown; contents: unknown; options: unknown }[] = []
 
 const log = logger.log_if_level('INFO', 'LOGINFO', 'outbound')
@@ -27,8 +27,8 @@ export function send_email(
   next?: (code: number, msg: string) => void,
   options?: unknown,
 ) {
-  queued.push({ from, to, contents, options })
   if (sender === null) {
+    queued.push({ from, to, contents, options })
     log(`queued message from ${from}`)
     next?.(906, 'queued')
     return

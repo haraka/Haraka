@@ -445,6 +445,7 @@ describe('outbound shim', () => {
 
   it('hands send_email to the server queue once one is installed', async () => {
     const got: string[] = []
+    const recorded = outbound.queued.length
     outbound.useSender(async (m) => {
       if (m.to === 'fail@x') throw new Error('disk full')
       return `Q-${m.from}`
@@ -467,6 +468,7 @@ describe('outbound shim', () => {
       outbound.useSender(null)
     }
     assert.deepEqual(got, [`${constants.ok} queued as Q-a@b`, `${constants.denysoft} queue failed: disk full`])
+    assert.equal(outbound.queued.length, recorded)
   })
 })
 
