@@ -2,4 +2,4 @@
 haraka-suite: patch
 ---
 
-fix(jmap): stop Web Push after subscriptions expire
+fix(jmap): stop Web Push once subs expire
