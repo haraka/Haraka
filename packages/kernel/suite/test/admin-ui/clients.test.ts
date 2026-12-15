@@ -251,6 +251,10 @@ describe('directory', () => {
       members: [alice.id],
     })
     assert.deepEqual(group.members, [alice.id])
+    assert.deepEqual(
+      (await d.members(group.id)).map((p) => p.name),
+      [`alice@${domain}`],
+    )
     const page = await d.principals({ kind: 'group', tenant })
     assert.deepEqual(
       page.items.map((p) => p.name),

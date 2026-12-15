@@ -357,6 +357,14 @@ export class AdminApi {
       route('GET', 'directory/principals/:id', 'tenant', async ({ caller, params, signal }) =>
         json(await this.#managed(caller, params.id as string, signal)),
       ),
+      // one request for a group page however many members it has; a member out of the caller's reach shows as its id
+      route('GET', 'directory/principals/:id/members', 'tenant', async ({ caller, params, signal }) => {
+        const group = await this.#managed(caller, params.id as string, signal)
+        const items = await Promise.all(
+          (group.members ?? []).map((m) => this.#managed(caller, m, signal).catch(() => ({ id: m, name: m }))),
+        )
+        return json({ items })
+      }),
       route('PATCH', 'directory/principals/:id', 'tenant', async (ctx) => {
         const base = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
         const input = await this.#checkPrincipalInput(

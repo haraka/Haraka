@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { useState } from 'preact/hooks'
-import type { Principal, PrincipalKind } from '../../src/admin-ui/directory.ts'
+import type { PrincipalKind } from '../../src/admin-ui/directory.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { readOnlyPrincipal } from '../../src/admin-ui/sharing.ts'
 import { emailAddress } from '../../src/admin-ui/validate.ts'
@@ -99,10 +99,7 @@ export function Groups(): JSX.Element {
 export function GroupDetail({ id }: { id: string }): JSX.Element {
   const { session, navigate, notify, access } = useApp()
   const group = useLoad(async () => {
-    const g = await session.directory.principal(id)
-    const members = await Promise.all(
-      (g.members ?? []).map((m) => session.directory.principal(m).catch(() => ({ id: m, name: m }) as Principal)),
-    )
+    const [g, members] = await Promise.all([session.directory.principal(id), session.directory.members(id)])
     return { g, members }
   }, [id])
   const action = useAction()

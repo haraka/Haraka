@@ -129,6 +129,9 @@ export class DirectoryApi {
       `/directory/principals${query({ kind: q.kind, search: q.search, tenant: q.tenant, limit: q.limit, after: q.after })}`,
     )
   principal = (id: string): Promise<Principal> => this.#api.get(`/directory/principals/${seg(id)}`)
+  /** A group's members; one the caller may not manage has only its id, as `name` too. */
+  members = async (id: string): Promise<readonly Principal[]> =>
+    (await this.#api.get<{ items: Principal[] }>(`/directory/principals/${seg(id)}/members`)).items
   createPrincipal = (p: PrincipalInput): Promise<Principal> => this.#api.post('/directory/principals', p)
   updatePrincipal = (id: string, p: PrincipalInput): Promise<Principal> =>
     this.#api.patch(`/directory/principals/${seg(id)}`, p)
