@@ -65,7 +65,7 @@ export function createImapHandler(opts: ImapHandlerOptions): ImapHandler {
         framer,
         parser: { limits: { ...settings.parser, ...opts.parser } },
         idleMs: settings.idleMs,
-        ...(opts.preAuthMs === undefined ? {} : { preAuthMs: opts.preAuthMs }),
+        preAuthMs: opts.preAuthMs ?? settings.preAuthMs,
       }
       const engine = createImapEngine(engineOpts)
       engines.set(info, { engine, settings })

@@ -95,6 +95,8 @@ export interface ImapSettings {
   readonly starttls: boolean
   readonly appendLimit: number
   readonly literalPlus: boolean
+  /** Failed logins before BYE. */
+  readonly maxAuthFailures: number
   readonly sessionsPerAccount: number
   readonly sessionsPerIp: number
   readonly compress: boolean
@@ -120,6 +122,8 @@ export interface ImapSettings {
   /** The framer limits from `imap.ini [limits]`; `maxLiteral` is `appendLimit`. */
   readonly framer: Omit<FramerLimits, 'maxLiteral' | 'maxCommandBytes'>
   readonly parser: ParserLimits
+  /** A session not authenticated within this is closed (RFC 9051 §5.4 leaves it to the server). */
+  readonly preAuthMs: number
   /** An IDLE command running this long ends with BYE. */
   readonly idleMs: number
   /** RFC 2342 prefixes of other users' and shared accounts (`imap.ini [namespace]`). */
@@ -134,6 +138,7 @@ export const defaultSettings: ImapSettings = {
   starttls: false,
   appendLimit: 50 * 1024 * 1024,
   literalPlus: true,
+  maxAuthFailures: 3,
   sessionsPerAccount: 50,
   sessionsPerIp: 20,
   compress: true,
@@ -154,6 +159,7 @@ export const defaultSettings: ImapSettings = {
   stepBudgetMs: 5,
   framer: defaultFramerLimits,
   parser: defaultParserLimits,
+  preAuthMs: 60_000,
   idleMs: 30 * 60_000,
   namespaces: DEFAULT_NAMESPACES,
 }
@@ -1001,7 +1007,7 @@ export class ImapSession {
         : tagged(tag, 'NO', temporary ? 'Temporary authentication failure' : 'Authentication failed', {
             code: temporary ? 'UNAVAILABLE' : 'AUTHENTICATIONFAILED',
           })
-    if (this.#authFailures < 3) return { responses: [response] }
+    if (this.#authFailures < this.#s.maxAuthFailures) return { responses: [response] }
     this.#closed = true
     return {
       responses: [response, { type: 'status', status: 'BYE', text: 'Too many authentication failures' }],

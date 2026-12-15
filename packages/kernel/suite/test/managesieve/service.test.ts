@@ -20,6 +20,35 @@ function context(files: Record<string, unknown>, provide: (s: ServiceRegistry) =
 }
 
 describe('managesieveService', () => {
+  it('closes a session not authenticated within [main] pre_auth', async () => {
+    const server = await createServer({
+      config: {
+        services: ['managesieve'],
+        managesieve: {
+          main: { pre_auth: '300ms' },
+          'listener:managesieve': { host: '127.0.0.1', port: 0, tls: 'none' },
+        },
+        http: { main: { enabled: false } },
+      },
+      store: {
+        mailStore: createMemoryDriver(),
+        blobs: createMemoryBlobStore(),
+        notifier: createInProcessNotifier(),
+        search: null as never,
+      },
+      services: [{ ref: saslServiceRef, impl: fixtureSasl() }],
+      log: { sinks: [jsonSink(() => undefined)] },
+    })
+    try {
+      const [listener] = await server.listen()
+      const c = await Client.connect(listener?.info.port as number)
+      await c.closed
+      assert.match(c.data, /BYE "Idle timeout"\r\n$/)
+    } finally {
+      await server.close()
+    }
+  })
+
   it('exports the factory as `service`', () => {
     assert.equal(service, managesieveService)
   })

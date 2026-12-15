@@ -11,7 +11,9 @@ export const managesieveConfigShape = {
     max_auth_failures: 'int=3',
     /** Unknown or malformed commands before BYE. */
     max_bad_commands: 'int=10',
-    /** RFC 5804 §1.2: at least 30 minutes once authenticated. Before that the listener's idle timeout applies. */
+    /** A session not authenticated within this is closed; commands do not extend it. */
+    pre_auth: 'duration=60s',
+    /** RFC 5804 §1.2: at least 30 minutes once authenticated. */
     auth_idle: 'duration=30m',
     /** Unanswered pipelined commands before the server stops reading. */
     max_pipelined: 'int=64',

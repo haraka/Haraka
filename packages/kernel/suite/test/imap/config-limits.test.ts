@@ -47,6 +47,18 @@ async function selected(c: RawImap): Promise<void> {
 }
 
 describe('imap.ini [limits] and [timeouts] reach the sessions', () => {
+  it('max_auth_failures closes after that many failed logins', async (t) => {
+    const c = await serverFor(t, { limits: { max_auth_failures: '1' } })
+    assert.match(last(await c.run('LOGIN alice wrong')), /BYE Too many authentication failures|NO/)
+    await c.closed
+  })
+
+  it('pre_auth is read with the other settings, per connection', async (t) => {
+    const c = await serverFor(t, { timeouts: { pre_auth: '300ms' } })
+    await c.closed
+    assert.equal(c.drain().at(-1), '* BYE Autologout; idle for too long')
+  })
+
   it('max_line refuses a longer command line', async (t) => {
     const line = `L1 NOOP ${'x'.repeat(9000)}\r\n`
     assert.doesNotMatch(await raw(await serverFor(t, {}), line, 'L1'), /line-too-long/)
