@@ -42,6 +42,15 @@ export interface WebPushOptions {
   readonly allow?: BlockList
 }
 
+/** RFC 8291 §4: one aes128gcm record of 4096 octets holds the payload, a delimiter octet and a 16-octet tag. */
+const MAX_PUSH_PAYLOAD = 4096 - 1 - 16
+
+/** The `changed` maps to push: all in one StateChange when it fits a record, else one per account. */
+export function stateChanges(changed: Changed): Changed[] {
+  const size = Buffer.byteLength(JSON.stringify({ '@type': 'StateChange', changed }))
+  return size < MAX_PUSH_PAYLOAD ? [changed] : Object.entries(changed).map(([id, states]) => ({ [id]: states }))
+}
+
 const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 function validKeys(v: unknown): { p256dh: string; auth: string } | null {
@@ -128,8 +137,18 @@ export class WebPush {
         if (Object.keys(kept).length) filtered[id] = kept
       }
       if (!Object.keys(filtered).length) continue
-      const result = await this.#send(this.#target(s), { '@type': 'StateChange', changed: filtered })
-      if (result.gone) gone.set(s.id, null)
+      try {
+        for (const part of stateChanges(filtered)) {
+          const result = await this.#send(this.#target(s), { '@type': 'StateChange', changed: part })
+          if (result.gone) {
+            gone.set(s.id, null)
+            break
+          }
+        }
+      } catch (err) {
+        // one endpoint's failure must not keep the others from their messages
+        this.#opts.log.warn(`web push to ${new URL(s.url as string).host} failed`, err as Error)
+      }
     }
     if (gone.size) {
       await account.updateObjects(TYPE, () => gone)
