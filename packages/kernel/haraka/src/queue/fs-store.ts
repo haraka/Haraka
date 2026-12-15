@@ -26,7 +26,7 @@ import {
   suspendKey,
   suspendKeysOf,
 } from './store.ts'
-import { deferredCategories, groupKey, groupMatches, summarize } from './summary.ts'
+import { afterItem, deferredCategories, groupKey, groupMatches, itemCursor, summarize } from './summary.ts'
 import type { AttemptEnd } from './outbound.ts'
 import { queuedEvents } from './events.ts'
 import {
@@ -75,8 +75,8 @@ export interface FsQueueStoreOptions {
    * The workers of `smtp.ini nodes > 0` split the queue: this store leases, announces and expires only the items whose
    * id hashes to `index` of `count` (`partitionOf`), and its watch and rescans index only those, so no worker reads
    * every other worker's changes. An item another store enqueues reaches its owner through the watch (or the next
-   * rescan). Leases are held in memory as with `exclusive`, as no other store leases these items. Admin calls (`list`,
-   * `stats`, `get`, `remove`, `retryNow`, `quarantine`) read the whole directory.
+   * rescan). A lease is a rename as without `partition`: admin calls (`list`, `stats`, `get`, `remove`, `retryNow`,
+   * `quarantine`, `rebind`, `bounceMatching`) read the whole directory, whichever store answers, and must see it.
    */
   readonly partition?: { readonly index: number; readonly count: number }
   /** Full rescan interval that heals missed watch events; 0 = never. Default 30 s. */
@@ -378,7 +378,8 @@ export class FsQueueStore implements QueueStore {
 
   /**
    * One scan at a time; a request during a scan runs one more after it. A partitioned store indexes its own items, or
-   * every item with `all` (admin calls); the next scan of its own drops the others again.
+   * every item with `all` (admin calls). It keeps the others it read: the next admin call then reads only the files
+   * whose revision changed, not every other worker's item again.
    */
   #scan(all = false): Promise<void> {
     this.#scanAll ||= all
@@ -445,7 +446,7 @@ export class FsQueueStore implements QueueStore {
       if (entry && this.#entries.get(id)?.file === known) this.#put(id, entry)
     }
     for (const [id, file] of before) {
-      if (!best.has(id) && this.#entries.get(id)?.file === file) this.#remove(id)
+      if ((all || this.#owns(id)) && !best.has(id) && this.#entries.get(id)?.file === file) this.#remove(id)
     }
   }
 
@@ -1245,8 +1246,8 @@ export class FsQueueStore implements QueueStore {
         const expiresAt = this.#clock.now() + leaseMs
         const t = token()
         const patch: Patch = { state: 'L', expires: expiresAt, token: t }
-        if (this.#exclusive || this.#partition) {
-          // in memory only: the file keeps its ready name, which no other process leases
+        if (this.#exclusive) {
+          // in memory only: the file keeps its ready name, which no other process reads
           this.#apply(e, e.file, patch)
           this.#expiryAt = Math.min(this.#expiryAt, expiresAt)
         } else if (!(await this.#rename(e, patch))) return
@@ -1259,13 +1260,23 @@ export class FsQueueStore implements QueueStore {
     const settled = await Promise.allSettled(claims)
     // what was not leased goes back
     for (const slot of [...picked, ...held]) if (this.#live(slot)) ix?.ready.push(slot)
-    signal?.throwIfAborted()
     // in candidate order (priority, then age), whatever order the renames finished in
     const leases = slots.filter((l): l is Lease => l !== undefined)
+    await this.#releaseIfAborted(leases, signal)
     const failed = settled.find((s) => s.status === 'rejected')
     // an I/O failure with nothing leased is the caller's; leases that did succeed are handed out (they would expire)
     if (failed && leases.length === 0) throw failed.reason
     return leases
+  }
+
+  /** A caller that gave up after the claim never sees its leases: they go back now, not when they expire. */
+  async #releaseIfAborted(leases: readonly Lease[], signal: Cancellable): Promise<void> {
+    try {
+      signal?.throwIfAborted()
+    } catch (err) {
+      await Promise.all(leases.map((l) => this.release(l).catch(ignore)))
+      throw err
+    }
   }
 
   async ready(
@@ -1538,23 +1549,20 @@ export class FsQueueStore implements QueueStore {
     page: { readonly cursor?: string; readonly limit: number },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
+    const after = afterItem(page.cursor || undefined)
     await this.#ready(signal)
     await this.#scan(true)
     const now = this.#clock.now()
-    const after = page.cursor
-      ? (JSON.parse(Buffer.from(page.cursor, 'base64url').toString()) as [number, string])
-      : null
     const rows = [...this.#entries.values()]
       .filter((e) => this.#matches(e, filter, now))
       .sort((a, b) => a.item.queuedAt - b.item.queuedAt || cmp(a.item.id, b.item.id))
-      .filter((e) => !after || e.item.queuedAt > after[0] || (e.item.queuedAt === after[0] && e.item.id > after[1]))
+      .filter(
+        (e) =>
+          !after || e.item.queuedAt > after.queuedAt || (e.item.queuedAt === after.queuedAt && e.item.id > after.id),
+      )
     const items = rows.slice(0, page.limit).map((e) => this.#itemOf(e))
     const last = items.at(-1)
-    const cursor =
-      rows.length > page.limit && last
-        ? Buffer.from(JSON.stringify([last.queuedAt, last.id])).toString('base64url')
-        : null
-    return { items, cursor }
+    return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
   }
 
   async retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number> {

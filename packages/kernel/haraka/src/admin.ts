@@ -123,7 +123,13 @@ export function adminCoreRoutes(core: AdminCore): AdminRoute[] {
           } catch (err) {
             return json({ error: (err as Error).message }, 400)
           }
-          return json(await q.list(filter, cursor === null ? { limit } : { limit, cursor }))
+          try {
+            return json(await q.list(filter, cursor === null ? { limit } : { limit, cursor }))
+          } catch (err) {
+            // a cursor the store did not make
+            if (err instanceof RangeError) return json({ error: err.message }, 400)
+            throw err
+          }
         })(),
     },
     {

@@ -1,5 +1,6 @@
 import { StoreError } from 'haraka-suite/store'
 import pg from 'pg'
+import { inTransaction, type TxOptions } from '../tx.ts'
 
 /** Postgres SQLSTATEs the driver retries: the transaction did nothing and may succeed when run again. */
 const RETRY = new Set(['40001', '40P01'])
@@ -97,12 +98,6 @@ export async function row<R>(db: Tx, text: string, values: readonly unknown[] = 
   return (await rows<R>(db, text, values))[0]
 }
 
-export interface TxOptions {
-  /** Attempts after a serialization failure or deadlock. */
-  readonly retries: number
-  readonly readOnly?: boolean
-}
-
 /**
  * Runs `fn` in one transaction and retries it on 40001/40P01. Writers run READ COMMITTED and serialise on row locks
  * (mailbox rows, then the account row); readers get one REPEATABLE READ snapshot.
@@ -113,35 +108,11 @@ export async function transaction<T>(
   fn: (tx: pg.PoolClient) => Promise<T>,
   signal?: AbortSignal,
 ): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    signal?.throwIfAborted()
-    let client: pg.PoolClient | undefined
-    try {
-      client = await pool.connect()
-      // a checked-out client whose server goes away emits 'error' besides failing the query; unheard, it would crash
-      client.on('error', ignore)
-      await client.query(opts.readOnly ? 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN')
-      const result = await fn(client)
-      await client.query('COMMIT')
-      release(client)
-      return result
-    } catch (err) {
-      if (client)
-        await client.query('ROLLBACK').then(
-          () => release(client as pg.PoolClient),
-          (broken: Error) => release(client as pg.PoolClient, broken),
-        )
-      const state = sqlState(err instanceof StoreError ? err.cause : err)
-      if (!RETRY.has(state ?? '') || attempt >= opts.retries) throw storeError(err)
-      await new Promise((r) => setTimeout(r, Math.random() * 10 * 2 ** attempt))
-    }
+  try {
+    return await inTransaction(pool, opts, fn, signal)
+  } catch (err) {
+    throw storeError(err)
   }
-}
-
-/** Back to the pool; a client that failed ROLLBACK is destroyed. */
-function release(client: pg.PoolClient, broken?: Error): void {
-  client.off('error', ignore)
-  client.release(broken)
 }
 
 /** A single statement outside a transaction. */

@@ -996,5 +996,24 @@ describe('metrics, dns, notes, routes, config helpers', () => {
       { limit: 100 },
     ])
     assert.equal((await mount.handle(new Request('http://x/api/v1'), new AbortController().signal)).status, 404)
+    const badCursor = adminCoreRoutes({
+      health: () => ({ live: true, ready: true, checks: [] }),
+      metrics: () => '',
+      explain: async () => null,
+      queue: () =>
+        ({
+          list: async () => {
+            throw new RangeError('bad list cursor')
+          },
+        }) as never,
+      egress: () => undefined,
+      audit: () => {},
+    })
+    const res = await adminMount(() => badCursor).handle(
+      new Request('http://x/api/v1/queue?cursor=x'),
+      new AbortController().signal,
+    )
+    assert.equal(res.status, 400)
+    assert.deepEqual(await res.json(), { error: 'bad list cursor' })
   })
 })
