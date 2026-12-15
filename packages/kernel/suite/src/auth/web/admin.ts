@@ -572,7 +572,10 @@ export class AdminApi {
     const response = await this.#run(route, params, request, caller, signal)
     if (route.method !== 'GET') {
       const target = route.path.replace(/:(\w+)/g, (_, k: string) => params[k] ?? '')
-      this.#log?.info(`admin ${caller.principal.name} ${route.method} /api/v1/${target} -> ${response.status}`)
+      // the parameters are percent-decoded request input: quoted, a newline in one cannot start a forged line
+      this.#log?.info(
+        `admin ${caller.principal.name} ${route.method} ${JSON.stringify(`/api/v1/${target}`)} -> ${response.status}`,
+      )
     }
     return response
   }
