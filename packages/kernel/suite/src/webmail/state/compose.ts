@@ -154,7 +154,6 @@ export class ComposeController {
       const drafts = await this.#model.roleMailbox('drafts')
       const res = await this.#model.client.call<SetResponse<Email>>('Email/set', {
         create: { draft: draftEmail(draft, this.identity(), drafts.id) },
-        ...(savedId === null ? {} : { destroy: [savedId] }),
       })
       const created = res.created?.draft
       if (created === undefined || created === null) {
@@ -162,6 +161,8 @@ export class ComposeController {
         throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The draft was not saved')
       }
       this.store.set({ savedId: created.id, saving: false })
+      // only once the new copy exists: in one /set the destroy would go ahead even when the create fails (RFC 8620 §5.3)
+      if (savedId !== null) await this.#model.client.call('Email/set', { destroy: [savedId] }).catch(() => {})
     } catch (err) {
       this.store.set({ saving: false, dirty: true, error: errorText(err) })
       throw err
