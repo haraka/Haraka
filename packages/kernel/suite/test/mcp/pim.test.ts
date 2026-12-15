@@ -7,6 +7,27 @@ import { ALICE, call, caller, type World, world } from './support.ts'
 
 const principal = principalFromDirectory(ALICE) as NonNullable<ReturnType<typeof principalFromDirectory>>
 
+describe('calendar tools over a JMAP server with a small maxObjectsInGet', () => {
+  let w: World
+  before(async () => {
+    w = await world({ limits: { maxObjectsInGet: 2 } })
+  })
+  after(() => w.close())
+
+  it('reports free/busy over more events than one /get', async () => {
+    const s = w.server(calendarTools(w.jmap))
+    const rw = caller(['calendar:write'])
+    for (const hour of ['09', '11', '13', '15', '17'])
+      await call(s, rw, 'calendar_create_event', { title: 't', start: `2026-12-01T${hour}:00`, duration: 'PT30M' })
+    const fb = await call(s, rw, 'calendar_free_busy', { after: '2026-12-01', before: '2026-12-02' })
+    assert.equal(fb.isError, false, fb.content[0]?.text)
+    assert.deepEqual(
+      fb.structuredContent.busy.map((b: { start: string }) => b.start),
+      ['09', '11', '13', '15', '17'].map((h) => `2026-12-01T${h}:00:00Z`),
+    )
+  })
+})
+
 describe('calendar tools', () => {
   let w: World
   before(async () => {

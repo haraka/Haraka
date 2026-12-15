@@ -13,6 +13,7 @@ export interface JmapBackend {
 
 /** What the tools read of the JMAP session. */
 export interface JmapSession {
+  readonly capabilities: Readonly<Record<string, unknown>>
   readonly accounts: Readonly<
     Record<
       string,
@@ -46,6 +47,13 @@ export interface Jmap {
    * calls, such as onSuccessUpdateEmail's Email/set, follow it under the same id).
    */
   run(using: readonly string[], calls: readonly Call[]): Promise<Results>
+  /** A `/get` of `ids` in as many calls as the server's maxObjectsInGet needs; the objects in the order found. */
+  get(
+    using: readonly string[],
+    method: string,
+    ids: readonly string[],
+    args: Record<string, unknown>,
+  ): Promise<Record<string, unknown>[]>
 }
 
 /** The `account` argument of the user tools: an account from mail_list_accounts, the caller's own by default. */
@@ -61,25 +69,40 @@ export const ACCOUNT_ARG = {
  */
 export function jmapFor(backend: JmapBackend, ctx: ToolContext, account?: unknown): Jmap {
   const p = ctx.caller.principal
-  const principal = p ? principalFromDirectory(p) : null
-  if (!principal) throw new ToolError('this tool needs a mail account; the caller has none')
+  const found = p ? principalFromDirectory(p) : null
+  if (!found) throw new ToolError('this tool needs a mail account; the caller has none')
+  const principal = found
   const accountId = typeof account === 'string' && account ? account : principal.accountId
+  async function run(using: readonly string[], calls: readonly Call[]): Promise<Results> {
+    const res = await backend.call(
+      principal,
+      { using, methodCalls: calls.map(([n, a, id]) => [n, { accountId, ...a }, id]) },
+      ctx.signal,
+    )
+    const out = new Map<string, Record<string, unknown>>()
+    for (const [name, args, id] of res.methodResponses) {
+      if (name === 'error') {
+        const e = args as { type?: string; description?: string }
+        throw new ToolError(`${e.type ?? 'error'}${e.description ? `: ${e.description}` : ''}`)
+      }
+      if (!out.has(id)) out.set(id, args as Record<string, unknown>)
+    }
+    return out
+  }
+  let maxObjectsInGet: Promise<number> | undefined
   return {
     accountId,
     principal,
-    async run(using, calls) {
-      const res = await backend.call(
-        principal,
-        { using, methodCalls: calls.map(([n, a, id]) => [n, { accountId, ...a }, id]) },
-        ctx.signal,
-      )
-      const out = new Map<string, Record<string, unknown>>()
-      for (const [name, args, id] of res.methodResponses) {
-        if (name === 'error') {
-          const e = args as { type?: string; description?: string }
-          throw new ToolError(`${e.type ?? 'error'}${e.description ? `: ${e.description}` : ''}`)
-        }
-        if (!out.has(id)) out.set(id, args as Record<string, unknown>)
+    run,
+    async get(using, method, ids, args) {
+      maxObjectsInGet ??= backend
+        .session(principal, ctx.signal)
+        .then((s) => (s.capabilities['urn:ietf:params:jmap:core'] as { maxObjectsInGet: number }).maxObjectsInGet)
+      const size = await maxObjectsInGet
+      const out: Record<string, unknown>[] = []
+      for (let i = 0; i < ids.length; i += size) {
+        const r = await run(using, [[method, { ...args, ids: ids.slice(i, i + size) }, 'g']])
+        out.push(...(get(r, 'g').list as Record<string, unknown>[]))
       }
       return out
     },
