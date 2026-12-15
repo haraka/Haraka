@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
+import type { Id } from '../../src/webmail/jmap/types.ts'
 import {
   fetchNewMail,
   type NewMail,
   needsHomeScreen,
   newMailNotice,
   type PushEmail,
+  type PushMark,
   pushAction,
+  pushNotices,
   registerPush,
   updatePushTypes,
   vapidKey,
@@ -302,6 +305,84 @@ test('newMailNotice: plain text without control characters, and fallbacks for mi
   assert.equal(bare.notice?.body, '')
   const none = newMailNotice({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP)
   assert.match(none.notice?.title ?? '', /^Unknown sender: /)
+})
+
+const GENERIC = {
+  kind: 'notify',
+  title: 'New mail',
+  body: 'You have new messages',
+  tag: 'new-mail',
+  url: `${APP}#/`,
+} as const
+
+/** Each account's mail as the worker's lookup would find it, and the marks it keeps; 'fail': the lookup throws. */
+function pushIo(found: Readonly<Record<Id, { mail: NewMail; name: string | null } | 'fail'>>) {
+  const kept = new Map<Id, PushMark>()
+  return {
+    kept,
+    io: {
+      lookUp: async (account: Id) => {
+        const f = found[account]
+        if (f === 'fail') throw new Error('offline')
+        return f === undefined ? null : { ...f, mark: kept.get(account) ?? null }
+      },
+      keep: async (account: Id, mark: PushMark) => {
+        kept.set(account, mark)
+      },
+    },
+  }
+}
+
+test('pushNotices: a burst of pushes for mail the first lookup already saw shows that notice again, same tag', async () => {
+  const mail = { mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }
+  const { io, kept } = pushIo({ A: { mail, name: null } })
+  kept.set('A', { id: 'e0', receivedAt: '2026-12-15T10:00:00Z' })
+  const first = await pushNotices({ ...GENERIC, accounts: ['A'] }, io, APP)
+  assert.equal(first.length, 1)
+  assert.equal(first[0]?.title, '2 new messages')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, io, APP), first)
+
+  const single = pushIo({ A: { mail: { mailboxes: BOXES, emails: [email('e1', 1)] }, name: null } })
+  const [shown] = await pushNotices({ ...GENERIC, accounts: ['A'] }, single.io, APP)
+  assert.equal(shown?.tag, 'e1')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, single.io, APP), [shown])
+})
+
+test('pushNotices: the generic notice, tagged new-mail, when the lookup fails or there is nothing to show again', async () => {
+  const mail = { mailboxes: BOXES, emails: [email('e1', 1)] }
+  const generic = { title: 'New mail', body: 'You have new messages', tag: 'new-mail', url: `${APP}#/` }
+  const failing = pushIo({ A: 'fail' })
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, failing.io, APP), [generic])
+  const empty = pushIo({ A: { mail: { mailboxes: BOXES, emails: [] }, name: null } })
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, empty.io, APP), [generic])
+  const notMine = pushIo({})
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['X'] }, notMine.io, APP), [generic])
+  // a mark kept before notices were kept with it
+  const old = pushIo({ A: { mail, name: null } })
+  old.kept.set('A', { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' })
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, old.io, APP), [generic])
+  // one account failed: its new mail is unknown, so the stored notice of the other would mislead
+  const partly = pushIo({ A: { mail, name: null }, B: 'fail' })
+  await pushNotices({ ...GENERIC, accounts: ['A'] }, partly.io, APP)
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A', 'B'] }, partly.io, APP), [generic])
+})
+
+test('pushNotices: new mail in another account names the account in the title', async () => {
+  const { io, kept } = pushIo({
+    A: { mail: { mailboxes: BOXES, emails: [email('a1', 1)] }, name: null },
+    B: { mail: { mailboxes: BOXES, emails: [email('b1', 2)] }, name: 'Support' },
+  })
+  const [support] = await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP)
+  assert.equal(support?.title, 'Support: Sender b1: Subject b1')
+  assert.equal(support?.tag, 'b1')
+  assert.deepEqual(kept.get('B')?.notice, support)
+  assert.equal(kept.has('A'), false, 'marks are per account')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP), [support])
+  const both = await pushNotices({ ...GENERIC, accounts: ['A', 'B'] }, io, APP)
+  assert.deepEqual(
+    both.map((n) => n.title),
+    ['Sender a1: Subject a1'],
+  )
 })
 
 test('needsHomeScreen: iPhone and iPad Safari outside a home-screen web app', () => {

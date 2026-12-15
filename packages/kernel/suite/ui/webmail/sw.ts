@@ -1,8 +1,15 @@
 /// <reference lib="webworker" />
 import { AuthClient } from '../../src/webmail/auth.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
-import type { Id } from '../../src/webmail/jmap/types.ts'
-import { fetchNewMail, type MailNotice, newMailNotice, type PushMark, pushAction } from '../../src/webmail/push.ts'
+import { CAPABILITY } from '../../src/webmail/jmap/types.ts'
+import {
+  fetchNewMail,
+  type MailNotice,
+  type PushAction,
+  type PushMark,
+  pushAction,
+  pushNotices,
+} from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { cacheRule, SHELL } from '../../src/webmail/offline.ts'
 
@@ -78,48 +85,72 @@ sw.addEventListener('push', (e) => {
     return
   }
   // iOS revokes the subscription of a web app that receives a push without showing a notification
-  // (userVisibleOnly), so every failure still shows the generic one.
+  // (userVisibleOnly), so every failure still shows the generic one. renotify false: a notice shown again replaces
+  // the one with its tag silently.
   e.waitUntil(
-    lookUp(action.accounts)
-      .catch(() => null)
-      .then((n) => {
-        const shown = n ?? action
-        return sw.registration.showNotification(shown.title, {
-          body: shown.body,
-          tag: shown.tag,
-          data: { url: shown.url },
-        })
-      }),
+    notices(action)
+      .catch(() => [action])
+      .then((shown) =>
+        Promise.all(
+          shown.map((n) =>
+            sw.registration.showNotification(n.title, {
+              body: n.body,
+              tag: n.tag,
+              renotify: false,
+              data: { url: n.url },
+            } as RenotifyOptions),
+          ),
+        ),
+      ),
   )
 })
+
+/** TypeScript's DOM types dropped `renotify` (Notifications API); Chromium still reads it. */
+type RenotifyOptions = NotificationOptions & { readonly renotify: boolean }
 
 /** The whole lookup's budget, well inside the push event's lifetime. */
 const LOOKUP_MS = 4000
 
 /**
- * The notification for the new mail in the signed-in account, null when there is none to tell. Signs in as the page
- * does: the session cookie, and the CSRF token `GET <authUrl>/session` returns for it.
+ * The notifications for the new mail in the accounts of the push that the user can read. Signs in as the page does:
+ * the session cookie, and the CSRF token `GET <authUrl>/session` returns for it.
  */
-async function lookUp(accounts: readonly Id[]): Promise<MailNotice | null> {
+async function notices(action: Extract<PushAction, { kind: 'notify' }>): Promise<MailNotice[]> {
   const signal = AbortSignal.timeout(LOOKUP_MS)
   const config = (await (
     (await caches.match('./config.json')) ?? (await fetch('./config.json', { signal }))
   ).json()) as RuntimeConfig
   // Basic sign-in keeps its credentials in the page's memory only.
-  if (config.auth !== 'cookie') return null
+  if (config.auth !== 'cookie') throw new Error('no session in the worker')
   const auth = new AuthClient(config.authUrl, { fetch: (url, init) => fetch(url, { ...init, signal }) })
   const client = new JmapClient({ sessionUrl: config.sessionUrl, headers: auth.headers })
   const [user] = await Promise.all([auth.session(signal), client.connect(signal)])
-  if (user === null || !accounts.includes(client.accountId)) return null
-  const account = client.accountId
-  const [mail, mark] = await Promise.all([fetchNewMail(client, signal), marks('readonly', (s) => s.get(account))])
-  const next = newMailNotice(mail, (mark as PushMark | undefined) ?? null, scope.href)
-  if (next.mark !== null && next.mark.id !== (mark as PushMark | undefined)?.id)
-    await marks('readwrite', (s) => s.put(next.mark, account))
-  return next.notice
+  if (user === null) throw new Error('signed out')
+  return pushNotices(
+    action,
+    {
+      lookUp: async (account) => {
+        const shared = client.session.accounts[account]
+        if (shared === undefined || !(CAPABILITY.mail in shared.accountCapabilities)) return null
+        const [mail, mark] = await Promise.all([
+          fetchNewMail(client.forAccount(account), signal),
+          marks('readonly', (s) => s.get(account)),
+        ])
+        return {
+          mail,
+          mark: (mark as PushMark | undefined) ?? null,
+          name: account === client.ownAccountId ? null : shared.name,
+        }
+      },
+      keep: async (account, mark) => {
+        await marks('readwrite', (s) => s.put(mark, account))
+      },
+    },
+    scope.href,
+  )
 }
 
-/** One request on the IndexedDB store of push marks (PushMark by account id), settled when its transaction is. */
+/** One request on the IndexedDB store of push marks (PushMark, with its notice, by account id), settled when its transaction is. */
 function marks(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('webmail-push', 1)
