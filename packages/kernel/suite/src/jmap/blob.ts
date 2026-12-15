@@ -147,7 +147,7 @@ async function sourceBytes(account: JmapAccount, item: unknown, room: number, ct
   const { blobId, offset, length } = item
   if (typeof blobId !== 'string' || !isUint(offset) || !isUint(length))
     throw invalidProperties(['data'], 'bad blobId source')
-  const id = ctx.resolveId(blobId) ?? blobId
+  const id = ctx.resolveId(blobId)
   const blob = await resolveBlob(account, id, ctx)
   if (!blob) throw new SetError('blobNotFound', `blob ${id} not found`, { notFound: [id] })
   const start = (offset as number | null) ?? 0
@@ -258,7 +258,7 @@ export function blobMethods(
     const list: Record<string, unknown>[] = []
     const notFound: string[] = []
     for (const raw of ids) {
-      const id = ctx.resolveId(raw) ?? raw
+      const id = ctx.resolveId(raw)
       if (!(await resolveBlob(account, id, ctx))) {
         notFound.push(raw)
         continue

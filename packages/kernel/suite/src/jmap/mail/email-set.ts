@@ -38,7 +38,7 @@ export interface EmailSetOptions {
 function mailboxIdsArg(account: JmapAccount, ctx: MethodContext, v: unknown, property = 'mailboxIds'): MailboxId[] {
   if (!isObject(v) || !Object.values(v).every((x) => x === true))
     throw invalidProperties([property], 'must map ids to true')
-  const ids = Object.keys(v).map((id) => (ctx.resolveId(id) ?? id) as MailboxId)
+  const ids = Object.keys(v).map((id) => ctx.resolveId(id) as MailboxId)
   if (!ids.length) throw invalidProperties([property], 'an email must be in at least one mailbox')
   for (const id of ids) if (!account.view.mailboxes.has(id)) throw invalidProperties([property], `no mailbox ${id}`)
   return ids
@@ -274,7 +274,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
       })
     const pending: { rawId: string; rec: EmailRec; patch: Record<string, unknown> }[] = []
     for (const [rawId, patch] of Object.entries(updates)) {
-      const rec = view.emails.get((ctx.resolveId(rawId) ?? rawId) as MessageId)
+      const rec = view.emails.get(ctx.resolveId(rawId) as MessageId)
       if (!rec) result.notUpdated[rawId] = new SetError('notFound').toJSON()
       else pending.push({ rawId, rec, patch })
     }
@@ -282,7 +282,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
     const doomed: Copy[] = []
     const rightsOf = rightsCache(account, ctx)
     for (const rawId of destroy) {
-      const rec = view.emails.get((ctx.resolveId(rawId) ?? rawId) as MessageId)
+      const rec = view.emails.get(ctx.resolveId(rawId) as MessageId)
       if (!rec) result.notDestroyed[rawId] = new SetError('notFound').toJSON()
       else if (!(await Promise.all(rec.copies.map((c) => rightsOf(c.mailbox)))).every((r) => hasRights(r, 'te')))
         result.notDestroyed[rawId] = new SetError('forbidden', 'mayRemoveItems is needed in every mailbox').toJSON()
@@ -401,7 +401,7 @@ export function emailSetMethods(resolve: AccountResolver, opts: EmailSetOptions)
     const notParsable: string[] = []
     const notFound: string[] = []
     for (const raw of blobIds) {
-      const id = ctx.resolveId(raw) ?? raw
+      const id = ctx.resolveId(raw)
       const bytes = await blobBytes(account, id, ctx)
       if (!bytes) {
         notFound.push(raw)
