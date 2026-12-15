@@ -66,8 +66,10 @@ import type { ImapSieveCause, ImapSieveOutcome, ImapSieveRunner } from '../imaps
 import { normalName, type Place, SessionAccounts } from './accounts.ts'
 import { storeFailure } from './errors.ts'
 import {
+  distinctItems,
   fetchFields,
   fetchMetaResponse,
+  MAX_BODY_ITEMS,
   fetchResponse,
   planFetch,
   resolveSection,
@@ -2205,6 +2207,8 @@ export class ImapSession {
   }
 
   async #fetch(cmd: Cmd<'FETCH'>): Promise<Reply> {
+    const { items, bodies } = distinctItems(cmd.items)
+    if (bodies > MAX_BODY_ITEMS) bad(`At most ${MAX_BODY_ITEMS} body items per FETCH`)
     const view = this.#v
     const mailbox = view.mailbox.id
     let uids = resolveSet(cmd.set, cmd.uid, view, this.#saved, !cmd.uid)
@@ -2212,13 +2216,12 @@ export class ImapSession {
     if (cmd.modifiers.vanished && (!cmd.uid || !this.#qresync || changedSince === undefined))
       bad('VANISHED needs UID FETCH with CHANGEDSINCE and QRESYNC enabled')
     const out: Response[] = []
-    if (changedSince !== undefined || cmd.items.some((i) => i.item === 'MODSEQ')) this.#enableCondstore(out)
+    if (changedSince !== undefined || items.some((i) => i.item === 'MODSEQ')) this.#enableCondstore(out)
     if (cmd.modifiers.vanished && changedSince !== undefined) {
       const gone = await this.#vanishedSince(mailbox, changedSince, cmd.set)
       if (gone.length) out.push({ type: 'VANISHED', earlier: true, uids: formatSet(gone) })
     }
     if (cmd.modifiers.partial) uids = partialOf(uids, cmd.modifiers.partial)
-    const items = cmd.items
     const modseq = this.#condstore && (changedSince !== undefined || items.some((i) => i.item === 'MODSEQ'))
     const opts = { uid: cmd.uid, modseq, condstore: this.#condstore }
     const seen = setsSeen(items) && !view.readOnly
