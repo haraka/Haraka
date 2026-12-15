@@ -62,11 +62,17 @@ function toChange(r: Row): GroupwareChangeRow {
 
 /** `GroupwareTables` over the account's SQLite file (schema v3). Synchronous: callers bound each call to one page. */
 export class SqliteGroupwareTables implements GroupwareTables {
-  readonly db: DatabaseSync
+  db: DatabaseSync
   readonly #stmts = new Map<string, StatementSync>()
   #depth = 0
 
   constructor(db: DatabaseSync) {
+    this.db = db
+  }
+
+  /** Statements belong to a connection: a new one prepares its own. */
+  reconnect(db: DatabaseSync): void {
+    this.#stmts.clear()
     this.db = db
   }
 

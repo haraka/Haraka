@@ -44,6 +44,40 @@ async function withoutChildCoverage(fn: () => Promise<void>): Promise<void> {
 }
 
 describe('store-sqlite driver', () => {
+  it('keeps at most maxOpenAccounts files open and reopens an idle one on its next call', async () => {
+    const dir = tmp()
+    const d = createSqliteDriver({ dir, maxOpenAccounts: 2, fullfsync: true })
+    const names = Array.from({ length: 12 }, (_, i) => `u${i}` as AccountId)
+    for (const a of names) await d.createAccount(a, INIT)
+    const fds = () => fs.readdirSync('/dev/fd').length
+    const before = fds()
+    const drivers = await Promise.all(names.map((a) => d.open(a)))
+    // all at once: every account is busy while the others open, so none can close yet
+    await Promise.all(drivers.map((x) => x.setSubscribed('INBOX', false)))
+    for (const x of drivers) assert.deepEqual(await x.subscriptions(), [])
+    assert.ok(fds() - before < names.length, `${fds() - before} more descriptors for ${names.length} accounts`)
+    await d.close()
+    fs.rmSync(dir, { recursive: true })
+  })
+
+  it('reopens an account whose WAL fsync failed once its calls have settled', {
+    skip: process.getuid?.() === 0 && 'root opens any file',
+  }, async () => {
+    const dir = tmp()
+    const d = createSqliteDriver({ dir, fullfsync: true })
+    await d.createAccount(ALICE, INIT)
+    const a = await d.open(ALICE)
+    await a.subscriptions()
+    const wal = `${accountFile(dir, ALICE)}-wal`
+    fs.chmodSync(wal, 0o000)
+    await assert.rejects(a.setSubscribed('INBOX', false), /fsync failed/)
+    fs.chmodSync(wal, 0o600)
+    await a.setSubscribed('INBOX', false)
+    assert.deepEqual(await a.subscriptions(), [])
+    await d.close()
+    fs.rmSync(dir, { recursive: true })
+  })
+
   it('migrates files, refuses newer ones and reports a failed migration', async () => {
     const dir = tmp()
     const d = createSqliteDriver({ dir, fullfsync: true })
