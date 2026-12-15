@@ -16,10 +16,12 @@ import {
   fromWire,
   CommitRounds,
   GroupCommit,
+  migrateDb,
   parseStoreProcessArgs,
   runStoreProcess,
   SCHEMA_VERSION,
   SQLITE_CAPABILITIES,
+  SqliteGroupwareTables,
   serveDriver,
   shardOf,
   startStoreProcesses,
@@ -137,6 +139,25 @@ describe('store-sqlite driver', () => {
     assert.ok(codes.includes('sqlite-integrity') && codes.includes('sqlite-foreign-key'), `${codes}`)
     await d.close()
     fs.rmSync(dir, { recursive: true })
+  })
+})
+
+describe('groupware tables', () => {
+  it('parse the stored form of an object only when it is read', () => {
+    const d = new DatabaseSync(':memory:')
+    migrateDb(d)
+    d.exec(`INSERT INTO gw_collection (id, kind, name, props, sync_token, created_token)
+      VALUES ('c', 'addressbook', 'n', '{}', 1, 1)`)
+    const insert = d.prepare(`INSERT INTO gw_object (id, collection, name, uid, floating, etag, content_type, data,
+      parsed, modseq, created_token) VALUES (?, 'c', ?, ?, 0, ?, 'text/vcard', x'00', ?, 1, 1)`)
+    insert.run('o1', 'a.vcf', 'u1', '"e1"', '{"kind":"addressbook"}')
+    insert.run('o2', 'b.vcf', 'u2', '"e2"', '{damaged')
+    const [good, bad] = new SqliteGroupwareTables(d).objects('c' as never, null, '', 10)
+    assert.deepEqual([good?.etag, bad?.etag], ['"e1"', '"e2"'])
+    assert.equal(good?.parsed.kind, 'addressbook')
+    assert.equal(good?.parsed, good?.parsed)
+    assert.throws(() => bad?.parsed, SyntaxError)
+    d.close()
   })
 })
 

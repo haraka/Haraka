@@ -33,6 +33,7 @@ function toCollection(r: Row): CollectionRow {
 }
 
 function toObject(r: Row): ObjectRow {
+  let parsed: ParsedObject | undefined
   return {
     id: r.id as ObjectId,
     collection: r.collection as CollectionId,
@@ -42,7 +43,11 @@ function toObject(r: Row): ObjectRow {
     scheduleTag: str(r.schedule_tag) as ScheduleTag | null,
     contentType: r.content_type as string,
     data: r.data as Uint8Array,
-    parsed: JSON.parse(r.parsed as string) as ParsedObject,
+    // parsing is most of a row's cost, and listings (etags, sync, sizes) never read it
+    get parsed() {
+      parsed ??= JSON.parse(r.parsed as string) as ParsedObject
+      return parsed
+    },
     modseq: big(r.modseq),
     createdToken: big(r.created_token),
   }
