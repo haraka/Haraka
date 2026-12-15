@@ -59,6 +59,26 @@ describe('metrics through the server', () => {
     }
   })
 
+  it('event-loop lag: a stall shows in the samples that waited for it, not in every later one', async () => {
+    const registry = new Registry()
+    const stop = collectProcessMetrics(registry)
+    try {
+      await registry.collect()
+      const until = Date.now() + 1500
+      while (Date.now() < until);
+      await new Promise((r) => setTimeout(r, 3200))
+      const lag = registry.snapshot().find((f) => f.name === 'haraka_node_event_loop_lag_seconds')
+      assert.equal(lag?.type, 'histogram')
+      if (lag?.type !== 'histogram') return
+      const [, s] = lag.series[0] as (typeof lag.series)[number]
+      const quarterSecond = lag.buckets.indexOf(0.25)
+      assert.ok(s.count >= 3, `${s.count} samples`)
+      assert.equal(s.count - (s.counts[quarterSecond] as number), 1)
+    } finally {
+      stop()
+    }
+  })
+
   it('a spool pause is counted, and the open spool bytes follow the spool files', async () => {
     const registry = new Registry()
     const stop = subscribeMetrics(registry)
