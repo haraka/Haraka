@@ -61,6 +61,12 @@ describe('webmail service', () => {
   })
   after(() => rm(built, { recursive: true, force: true }))
 
+  test("the service worker's cache is named after the build, so a new build drops the old assets", async () => {
+    const html = await readFile(path.join(built, 'index.html'), 'utf8')
+    const script = /src="\.\/(assets\/app-[^"]+\.js)"/.exec(html)?.[1] as string
+    assert.ok((await readFile(path.join(built, 'sw.js'), 'utf8')).includes(script))
+  })
+
   test('serves the app with security headers, caching, ETags and compression', async () => {
     const { svc, mount, get, logs } = await service(built)
     assert.equal(mount.prefix, '/webmail')

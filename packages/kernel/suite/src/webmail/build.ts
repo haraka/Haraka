@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const UI = fileURLToPath(new URL('../../ui/webmail/', import.meta.url))
+const SHARED = fileURLToPath(new URL('../../ui/shared/', import.meta.url))
 const PKG = fileURLToPath(new URL('../../', import.meta.url)).replace(/[\\/]$/, '')
 
 /** The app the package ships: a checkout builds it here (`npm run webmail:build`); an installed package ships it built. */
@@ -120,6 +121,7 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
   ])
     await writeFile(path.join(staging, file), await readFile(path.join(UI, file)))
   // The service worker keeps a fixed name: its URL is its identity, and its scope is the folder it is served from.
+  // Its cache is named after the build: the new worker drops the last build's assets as it activates.
   await esbuild.build({
     entryPoints: [path.join(UI, 'sw.ts')],
     outfile: path.join(staging, 'sw.js'),
@@ -128,6 +130,7 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
     target: 'es2022',
     minify,
     logLevel: 'silent',
+    define: { BUILD: JSON.stringify(script) },
   })
   const bytes = Object.values(result.metafile.outputs)
     .filter((_, i) => !outputs[i]?.endsWith('.map'))
@@ -170,7 +173,7 @@ if (import.meta.main) {
 export async function uiIsStale(outDir: string): Promise<boolean> {
   if (!existsSync(UI)) return false
   const built = (await stat(path.join(outDir, 'index.html'))).mtimeMs
-  for (const root of [UI, fileURLToPath(new URL('./', import.meta.url))]) {
+  for (const root of [UI, SHARED, fileURLToPath(new URL('./', import.meta.url))]) {
     for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
       if (entry.isFile() && (await stat(path.join(entry.parentPath, entry.name))).mtimeMs > built) return true
     }

@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { FiredAlert } from '../../src/webmail/state/calendar.ts'
 import { useApp, useStore } from './hooks.ts'
+import { linkTo } from './menu.tsx'
 
 const when = (a: FiredAlert): string => {
   if (a.start === null) return ''
@@ -20,7 +21,7 @@ const when = (a: FiredAlert): string => {
  * has the browser's permission, and always an in-page list with Dismiss, which acknowledges the alert.
  */
 export function CalendarAlerts(): JSX.Element | null {
-  const { calendar, navigate } = useApp()
+  const { calendar } = useApp()
   const alerts = useStore(calendar.store, (s) => s.alerts)
   const shown = useRef(new Set<string>())
   useEffect(() => {
@@ -28,13 +29,18 @@ export function CalendarAlerts(): JSX.Element | null {
       if (shown.current.has(a.key)) continue
       shown.current.add(a.key)
       if (!('Notification' in window) || Notification.permission !== 'granted') continue
-      const n = new Notification(a.title, { body: when(a), tag: `alert-${a.alert.calendarEventId}-${a.alert.alertId}` })
-      n.onclick = () => {
-        window.focus()
-        navigate('#/calendar/day')
-      }
+      // phones and home-screen apps have no Notification constructor; the worker's notificationclick opens the day
+      navigator.serviceWorker.ready
+        .then((reg) =>
+          reg.showNotification(a.title, {
+            body: when(a),
+            tag: `alert-${a.alert.calendarEventId}-${a.alert.alertId}`,
+            data: { url: linkTo('#/calendar/day') },
+          }),
+        )
+        .catch(() => {})
     }
-  }, [alerts, navigate])
+  }, [alerts])
   if (alerts.length === 0) return null
   return (
     <div class="cal-alerts" role="alert" aria-label="Calendar alerts">

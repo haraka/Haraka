@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
-import { certInfo, readCertificates, verifyChain } from '../../src/webmail/smime/certs.ts'
+import { certificateDer, certInfo, readCertificates, verifyChain } from '../../src/webmail/smime/certs.ts'
 import { generateKeyPairSync } from 'node:crypto'
 import * as asn1js from 'asn1js'
 import * as pkijs from 'pkijs'
@@ -46,6 +46,23 @@ test('no path to an anchor: untrusted; a directly trusted leaf: valid', async ()
   const opts = { at: now(), from: ['alice@example.test'] }
   assert.equal((await verify(der, content, { ...opts, anchors: [root.cert] })).status, 'untrusted')
   assert.equal((await verify(der, content, { ...opts, anchors: [alice.cert] })).status, 'valid')
+})
+
+test('a pinned certificate: valid for mail from its address only, and never an issuer', async () => {
+  const der = await sign(content, { cert: alice.cert, chain: [], key: alice.key })
+  const pin = { cert: certificateDer(alice.cert), address: 'alice@example.test' }
+  const opts = { anchors: [root.cert], at: now(), from: ['Alice@example.test'] }
+  assert.equal((await verify(der, content, { ...opts, pinned: [pin] })).status, 'valid')
+  const elsewhere = { ...opts, pinned: [{ ...pin, address: 'bob@example.test' }] }
+  assert.equal((await verify(der, content, elsewhere)).status, 'untrusted')
+  const mallory = await makeCa('Mallory')
+  const ceo = await makeUser(mallory, 'ceo@example.test')
+  const forged = await sign(content, { cert: ceo.cert, chain: [mallory.cert], key: ceo.key })
+  const pinned = [{ cert: certificateDer(mallory.cert), address: 'ceo@example.test' }]
+  assert.equal(
+    (await verify(forged, content, { anchors: [], at: now(), from: ['ceo@example.test'], pinned })).status,
+    'untrusted',
+  )
 })
 
 test('expired at delivery time: expired; valid when checked at a time inside its validity', async () => {

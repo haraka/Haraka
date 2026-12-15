@@ -1,5 +1,6 @@
 import { createContext } from 'preact'
 import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { saveFile } from '../shared/save-file.ts'
 import type { AuthClient } from '../../src/webmail/auth.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import type { Draft } from '../../src/webmail/compose.ts'
@@ -67,14 +68,5 @@ export function useApp(): AppContext {
 
 /** Downloads a blob through the JMAP client (credentials and CSRF stay in the client) and saves it. */
 export async function saveBlob(model: MailModel, blobId: string, name: string, type: string): Promise<void> {
-  const blob = await model.client.download(blobId, name, type)
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.rel = 'noopener'
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  saveFile(await model.client.download(blobId, name, type), name)
 }

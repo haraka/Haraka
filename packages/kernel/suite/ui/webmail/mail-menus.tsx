@@ -5,7 +5,7 @@ import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText, type Row } from '../../src/webmail/state/mail.ts'
 import { newEventFor } from './calendar.tsx'
 import { type AppContext, saveBlob } from './hooks.ts'
-import { copyText, type MenuEntry, openInNewTab } from './menu.tsx'
+import { copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
 import { replySource } from './smime.tsx'
 
 export type ReplyMode = 'reply' | 'all' | 'forward'
@@ -62,7 +62,13 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
   const allFlagged = rows.length > 0 && rows.every((r) => r.flagged)
   const email = row.email
   const from = email.from?.[0]
-  const link = formatRoute({ kind: 'mail', mailboxId: view.mailboxId, search: view.search, thread: email.id })
+  const link = formatRoute({
+    kind: 'mail',
+    mailboxId: view.mailboxId,
+    search: view.search,
+    thread: email.id,
+    account: ctx.account ?? undefined,
+  })
   const isDraft = email.keywords.$draft === true
   const act = (p: Promise<unknown>): void => {
     p.catch((err) => model.notify(errorText(err), true))
@@ -77,7 +83,7 @@ export function rowMenu(ctx: AppContext, row: Row, showSource: () => void): Menu
     single && { label: 'Open in new tab', run: () => openInNewTab(link) },
     single && {
       label: 'Copy link',
-      run: () => copyText(new URL(link, location.href).href, model.notify.bind(model), 'Link'),
+      run: () => copyText(linkTo(link), model.notify.bind(model), 'Link'),
     },
     '-',
     single && !isDraft && { label: 'Reply', icon: 'reply', hint: 'r', run: () => act(replyTo(ctx, email.id, 'reply')) },
@@ -199,7 +205,7 @@ export function folderMenu(
   return [
     { label: 'Open', icon: 'folder', run: () => navigate(hash) },
     { label: 'Open in new tab', run: () => openInNewTab(hash) },
-    { label: 'Copy link', run: () => copyText(new URL(hash, location.href).href, model.notify.bind(model), 'Link') },
+    { label: 'Copy link', run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link') },
     '-',
     rights?.mayCreateChild !== false && {
       label: 'New folder inside…',

@@ -15,12 +15,16 @@ const TOOLS: readonly (readonly [command: string, label: string, text: string, a
   ['removeFormat', 'Clear formatting', '⌫'],
 ]
 
-/**
- * A contenteditable rich-text field. The DOM is the editing state; each change is sanitised and reported as HTML and
- * its text form, which go out as the text/html and text/plain parts.
- */
 const STATE_COMMANDS = new Set(['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList'])
 
+/** Typing reports the field once per pause: sanitising and converting a long quoted thread per key lags. */
+const REPORT_MS = 300
+
+/**
+ * A contenteditable rich-text field. The DOM is the editing state; changes are sanitised and reported as HTML and
+ * its text form, which go out as the text/html and text/plain parts. A pending report is made at once when the field
+ * loses focus, before the keys that send or close, and when it unmounts.
+ */
 export function RichEditor({
   initial,
   onChange,
@@ -44,11 +48,25 @@ export function RichEditor({
     }
     setActive(next)
   }
-  const changed = (): void => {
-    const el = ref.current
+  const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const report = (el: HTMLElement | null = ref.current): void => {
+    clearTimeout(pending.current)
+    pending.current = undefined
     if (el === null) return
     const html = cleanComposeHtml(DOMPurify, el.innerHTML)
     onChange(html, htmlToText(html))
+  }
+  const latest = useRef(report)
+  latest.current = report
+  useEffect(() => {
+    const el = ref.current
+    return () => {
+      if (pending.current !== undefined) latest.current(el)
+    }
+  }, [])
+  const changed = (): void => {
+    clearTimeout(pending.current)
+    pending.current = setTimeout(() => latest.current(), REPORT_MS)
     syncActive()
   }
   const run = (command: string, arg?: string): void => {
@@ -58,7 +76,8 @@ export function RichEditor({
       document.execCommand('createLink', false, url)
     } else document.execCommand(command, false, arg)
     ref.current?.focus()
-    changed()
+    report()
+    syncActive()
   }
   return (
     <div class="rich">
@@ -94,6 +113,11 @@ export function RichEditor({
         aria-label="Message"
         tabIndex={0}
         onInput={changed}
+        onBlur={() => pending.current !== undefined && report()}
+        onKeyDown={(e) => {
+          if (pending.current !== undefined && (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))))
+            report()
+        }}
         onKeyUp={syncActive}
         onMouseUp={syncActive}
       />

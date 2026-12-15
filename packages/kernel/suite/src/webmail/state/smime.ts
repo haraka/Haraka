@@ -13,14 +13,16 @@ export interface StoredIdentity {
   readonly key: Lib.Sealed
 }
 
-/** Someone else's certificate: one the user trusts as an anchor, or one collected from signed mail. */
-export interface StoredCert {
+/**
+ * Someone else's certificate: one the user trusts as an anchor, one pinned for mail from `address` only, or one
+ * collected from signed mail.
+ */
+export type StoredCert = {
   readonly fingerprint: string
   readonly cert: Uint8Array
   readonly chain: readonly Uint8Array[]
-  readonly kind: 'trusted' | 'collected'
   readonly added: number
-}
+} & ({ readonly kind: 'trusted' | 'collected' } | { readonly kind: 'pinned'; readonly address: string })
 
 export interface Table<T> {
   all(): Promise<T[]>
@@ -47,6 +49,7 @@ export const memoryStorage = (): SmimeStorage => ({ identities: memoryTable(), c
 
 export interface CertView extends Lib.CertInfo {
   readonly kind?: StoredCert['kind']
+  readonly address?: string
   readonly added?: number
 }
 
@@ -118,7 +121,12 @@ export class SmimeModel {
       identities: await Promise.all(ids.map((i) => certInfo(parseCertificate(i.cert)))),
       unlocked: ids.length > 0 && ids.every((i) => this.#keys.has(i.fingerprint)),
       certs: await Promise.all(
-        certs.map(async (c) => ({ ...(await certInfo(parseCertificate(c.cert))), kind: c.kind, added: c.added })),
+        certs.map(async (c) => ({
+          ...(await certInfo(parseCertificate(c.cert))),
+          kind: c.kind,
+          ...(c.kind === 'pinned' ? { address: c.address } : {}),
+          added: c.added,
+        })),
       ),
     })
   }
@@ -185,6 +193,23 @@ export class SmimeModel {
     this.#forgetTrust()
     await this.load()
     return ders.length
+  }
+
+  /** Trusts a signer's certificate (DER) for mail from `address` only; it never vouches for another certificate. */
+  async pin(cert: Uint8Array, address: string): Promise<void> {
+    const { certInfo, parseCertificate } = await lib()
+    const { fingerprint } = await certInfo(parseCertificate(cert))
+    const row = {
+      fingerprint,
+      cert,
+      chain: [],
+      kind: 'pinned',
+      address: address.toLowerCase(),
+      added: this.#now(),
+    } as const
+    await this.#o.storage.certs.put(row)
+    this.#forget()
+    await this.load()
   }
 
   async removeCert(fingerprint: string): Promise<void> {
@@ -257,8 +282,12 @@ export class SmimeModel {
     const { open } = await lib()
     const blob = await client.download(email.blobId, 'message.eml', 'message/rfc822')
     const raw = new Uint8Array(await blob.arrayBuffer())
+    const pinned = (await this.#o.storage.certs.all()).flatMap((c) =>
+      c.kind === 'pinned' ? [{ cert: c.cert, address: c.address }] : [],
+    )
     const opened = await open(raw, {
       anchors: await this.#anchors(),
+      pinned,
       at: new Date(email.receivedAt),
       from: (email.from ?? []).map((a) => a.email),
       mine: this.#keys.size === 0 ? null : await this.#mine(),

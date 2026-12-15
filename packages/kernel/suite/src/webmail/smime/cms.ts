@@ -133,7 +133,17 @@ export interface VerifyOptions {
   readonly at: Date
   /** The message's From addresses; the signer's certificate must name one (RFC 8550 §3). */
   readonly from: readonly string[]
+  /** Certificates the user trusts for mail from one address each, DER: never issuers of others. */
+  readonly pinned?: readonly PinnedCert[]
 }
+
+export interface PinnedCert {
+  readonly cert: Uint8Array
+  /** Lower case. */
+  readonly address: string
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((v, i) => v === b[i])
 
 export interface Verified extends SignatureResult {
   /** For an opaque signature, the content it carried. */
@@ -183,9 +193,11 @@ export async function verify(der: Uint8Array, detached: Uint8Array | null, opts:
     return result('expired', `The signer’s certificate was not valid on ${opts.at.toISOString().slice(0, 10)}`)
   if (!forEmail(signerCert))
     return result('untrusted', 'The signer’s certificate is not for email (its extended key usage leaves it out)')
-  const chain = await verifyChain(signerCert, certs, opts.anchors, opts.at)
-  if (!chain.trusted) return result('untrusted', `The signer’s certificate is not trusted: ${chain.reason}`)
   const from = opts.from.map((a) => a.toLowerCase())
+  const signerDer = certificates[0] as Uint8Array
+  const pinned = opts.pinned?.some((p) => from.includes(p.address) && sameBytes(p.cert, signerDer)) === true
+  const chain = pinned ? null : await verifyChain(signerCert, certs, opts.anchors, opts.at)
+  if (chain?.trusted === false) return result('untrusted', `The signer’s certificate is not trusted: ${chain.reason}`)
   if (!signer.emails.some((e) => from.includes(e)))
     return result('mismatch', `The certificate is for ${signer.emails.join(', ') || 'no address'}, not the sender`)
   return result('valid', null)

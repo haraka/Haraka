@@ -411,6 +411,30 @@ describe('tenant admin', () => {
     assert.equal((await post({ name: 'ok@acme.example', emails: ['ok@acme.example', '*@acme.example'] })).status, 201)
     assert.equal((await post({ name: 'team', kind: 'group', members: [erin] })).status, 201)
   })
+
+  test("a group's members in one request; those out of reach only by id", async () => {
+    const user = (await f.dir.lookup('user'))?.id as string
+    const stranger = (await f.dir.lookup('stranger'))?.id as string
+    const group = { name: 'mixed', kind: 'group', tenant: 'acme', members: [user, stranger] }
+    const id = (await call('root', 'POST', 'directory/principals', group)).json?.id as string
+    const names = async (who: string) =>
+      new Map((await call(who, 'GET', `directory/principals/${id}/members`)).json?.items?.map((m) => [m.id, m.name]))
+    assert.deepEqual(
+      await names('root'),
+      new Map([
+        [user, 'user'],
+        [stranger, 'stranger'],
+      ]),
+    )
+    assert.deepEqual(
+      await names('ta'),
+      new Map([
+        [user, 'user'],
+        [stranger, stranger],
+      ]),
+    )
+    assert.equal((await call('ta', 'GET', 'directory/principals/p-none/members')).status, 404)
+  })
 })
 
 describe('self-service /me', () => {
