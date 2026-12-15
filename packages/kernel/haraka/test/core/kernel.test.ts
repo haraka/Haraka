@@ -271,6 +271,18 @@ describe('decide', () => {
     assert.match(records.find((r) => r.level === 'crit')?.msg ?? '', /bad invalid-return in hook helo/)
   })
 
+  it('treats an invalid return that JSON cannot hold as a crash, sync or async', async () => {
+    const circular: Record<string, unknown> = { big: 1n }
+    circular.self = circular
+    for (const helo of [() => circular as never, async () => circular as never]) {
+      const { kernel, session, records } = setup([definePlugin({ name: 'bad', hooks: { helo } })])
+      const out = await kernel.decide('helo', session, 'h')
+      assert.equal(out.decision?.action, 'tempfail')
+      assert.equal(out.decidedBy?.reason, 'error')
+      assert.match(records.find((r) => r.level === 'crit')?.err?.message ?? '', /returned .*big: 1n/)
+    }
+  })
+
   it('rejects decisions the hook does not allow and codes of the wrong class', () => {
     for (const d of [discard(), reject(450, '4.7.1', 'x'), tempfail(550, '5.7.1', 'x')]) {
       const { kernel, session } = setup([definePlugin({ name: 'bad', hooks: { helo: () => d as never } })])

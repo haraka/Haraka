@@ -1,4 +1,5 @@
 import diagnostics_channel from 'node:diagnostics_channel'
+import { inspect } from 'node:util'
 
 import {
   type Action,
@@ -316,7 +317,9 @@ export abstract class Phase<O = unknown> implements ContextPhase {
 
   /** A returned value that is neither nothing, `continue` nor an allowed decision. */
   invalid(entry: Entry, value: unknown): Step<O> {
-    return this.crash(entry, 'invalid-return', new TypeError(`returned ${JSON.stringify(value)}`))
+    // inspect, as JSON.stringify throws on a cycle or a BigInt and would escape the phase
+    const shown = inspect(value, { depth: 2, maxArrayLength: 10, maxStringLength: 200, breakLength: Infinity })
+    return this.crash(entry, 'invalid-return', new TypeError(`returned ${shown}`))
   }
 
   accepts(decision: Decision): boolean {
