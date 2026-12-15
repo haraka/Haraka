@@ -68,16 +68,28 @@ export class ClusterShapingBackend implements ShapingBackend {
   #timer: NodeJS.Timeout | undefined
   #closed = false
   #ended: Promise<void> = Promise.resolve()
+  #polling: Promise<void> | null = null
 
   constructor(store: ShapingStore, options: ClusterShapingOptions = {}) {
     this.#store = store
     this.#now = options.now ?? Date.now
     this.#pollMs = options.pollMs ?? 1000
     this.#log = (options.log ?? createLogger({ sinks: [] }, { scope: 'boot' })).child({ origin: 'shaping' })
-    this.ready = this.#refresh()
+    this.ready = this.#poll()
     this.ready.catch(ignore)
-    this.#timer = setInterval(() => this.#track(this.#refresh()), this.#pollMs)
+    this.#timer = setInterval(() => {
+      // a slow store gets one read at a time, never a pile of them
+      if (this.#polling === null) this.#track(this.#poll())
+    }, this.#pollMs)
     this.#timer.unref()
+  }
+
+  #poll(): Promise<void> {
+    const p = this.#refresh().finally(() => {
+      this.#polling = null
+    })
+    this.#polling = p
+    return p
   }
 
   #track(p: Promise<void>): void {
