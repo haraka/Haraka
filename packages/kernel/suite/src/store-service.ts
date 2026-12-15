@@ -96,7 +96,7 @@ export const storeShape = {
     bucket: 'string?',
     /** S3 region. */
     region: 'string=us-east-1',
-    /** S3 access key; unset: the AWS default credential chain. */
+    /** S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. */
     access_key_id: 'string?',
     /** S3 secret key. */
     secret_access_key: 'secret?',

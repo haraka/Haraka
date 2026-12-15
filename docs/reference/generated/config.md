@@ -506,7 +506,7 @@ Keys from [`storeShape`](../../../packages/kernel/suite/src/store-service.ts), [
 | `[s3] endpoint` | `string` | unset | S3 endpoint URL (`blob = s3`). |
 | `[s3] bucket` | `string` | unset | S3 bucket. |
 | `[s3] region` | `string` | `us-east-1` | S3 region. |
-| `[s3] access_key_id` | `string` | unset | S3 access key; unset: the AWS default credential chain. |
+| `[s3] access_key_id` | `string` | unset | S3 access key; `blob = s3` and an S3 retention archive need it with `secret_access_key`. |
 | `[s3] secret_access_key` | `secret` | unset | S3 secret key. |
 | `[s3] session_token` | `secret` | unset | S3 session token of temporary credentials. |
 | `[s3] prefix` | `string` | empty | Key prefix in the bucket. |
