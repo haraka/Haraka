@@ -543,6 +543,13 @@ describe('wire driver: TLS', () => {
     })
     await assert.rejects(bin.get(null))
   })
+
+  it('shares one context among the names a store answers with the same certificate, so random SNI adds none', async () => {
+    const cache = new ContextCache({ mode: 'implicit', certStore: certStore() })
+    const first = await cache.get('a1.test')
+    for (let i = 2; i < 50; i++) assert.equal(await cache.get(`a${i}.test`), first)
+    assert.equal(await cache.get(null), first)
+  })
 })
 
 describe('wire driver: outbound connect and STARTTLS', () => {
