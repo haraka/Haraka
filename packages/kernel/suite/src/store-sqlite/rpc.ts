@@ -84,6 +84,8 @@ const GW = 'gw.'
 const BLOB = 'blob.'
 /** Blobs up to this size travel in one `blob.put` frame; larger ones stream chunk by chunk. */
 const STREAM_THRESHOLD = 512 * 1024
+/** Ids per page of the sharded `list`. */
+const LIST_PAGE = 1000
 /** Upper bound on a single RPC frame (header + binary); guards against a corrupted or hostile length prefix. */
 export const MAX_FRAME_BYTES = 128 * 1024 * 1024
 /** Room for the request header next to a message of `max_message_size` in one `appendRaw` frame. */
@@ -949,30 +951,55 @@ export function createStoreClient(opts: StoreClientOptions): StoreClient {
         forAccount: (account) => shardBlobs[shardOf(account, shardBlobs.length)] as BlobStore,
         writer: (signal) => (shardBlobs[0] as BlobStore).writer(signal),
         async get(id, range, signal) {
-          for (const s of shardBlobs) if (await s.has(id, signal)) return s.get(id, range, signal)
-          throw new StoreError('BLOB_NOT_FOUND', `blob ${id} not found`)
+          const held = await Promise.all(shardBlobs.map((s) => s.has(id, signal)))
+          const s = shardBlobs[held.indexOf(true)]
+          if (!s) throw new StoreError('BLOB_NOT_FOUND', `blob ${id} not found`)
+          return s.get(id, range, signal)
         },
         async has(id, signal) {
           return (await Promise.all(shardBlobs.map((s) => s.has(id, signal)))).some(Boolean)
         },
         async size(id, signal) {
-          for (const s of shardBlobs) {
-            const n = await s.size(id, signal)
-            if (n !== null) return n
-          }
-          return null
+          return (await Promise.all(shardBlobs.map((s) => s.size(id, signal)))).find((n) => n !== null) ?? null
         },
         async delete(id, signal) {
           await Promise.all(shardBlobs.map((s) => s.delete(id, signal)))
         },
+        // each shard lists in id order, so a merge drops an id two shards hold without remembering what went by
         async *list(signal) {
-          const seen = new Set<BlobId>()
-          for (const s of shardBlobs) {
-            for await (const page of s.list(signal)) {
-              const fresh = page.filter((id) => !seen.has(id))
-              for (const id of fresh) seen.add(id)
-              if (fresh.length) yield fresh
+          const heads = shardBlobs.map((s) => ({
+            it: s.list(signal)[Symbol.asyncIterator](),
+            page: [] as readonly BlobId[],
+            at: 0,
+          }))
+          const peek = async (h: (typeof heads)[number]): Promise<BlobId | undefined> => {
+            while (h.at >= h.page.length) {
+              const step = await h.it.next()
+              if (step.done) return undefined
+              h.page = step.value
+              h.at = 0
             }
+            return h.page[h.at]
+          }
+          try {
+            let out: BlobId[] = []
+            for (;;) {
+              let min: BlobId | undefined
+              for (const h of heads) {
+                const id = await peek(h)
+                if (id !== undefined && (min === undefined || id < min)) min = id
+              }
+              if (min === undefined) break
+              for (const h of heads) if (h.page[h.at] === min) h.at++
+              out.push(min)
+              if (out.length === LIST_PAGE) {
+                yield out
+                out = []
+              }
+            }
+            if (out.length) yield out
+          } finally {
+            await Promise.all(heads.map((h) => h.it.return?.()))
           }
         },
         async sweep(referenced, sweepOpts, signal) {

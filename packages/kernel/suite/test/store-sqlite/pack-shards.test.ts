@@ -399,4 +399,52 @@ describe('per-store-process blob-pack shards', () => {
       fs.rmSync(root, { recursive: true, force: true })
     }
   })
+
+  it('lists the ids of every shard once each, in id order, without collecting them', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'h4-pack-list-'))
+    const sockets: string[] = []
+    const shards: Awaited<ReturnType<typeof createPackBlobStore>>[] = []
+    const servers: import('node:net').Server[] = []
+    const driver = createSqliteDriver({ dir: path.join(root, 'accounts') })
+    try {
+      for (const i of [0, 1]) {
+        const pack = await createPackBlobStore({ dir: path.join(root, `pack-${i}`), pageSize: 3, fsync: false })
+        shards.push(pack)
+        sockets.push(path.join(root, `s${i}.sock`))
+        servers.push(await serveDriver(driver, sockets[i] as string, { blobs: pack }))
+      }
+      const put = async (shard: number, text: string) => {
+        const w = (shards[shard] as BlobStore).writer()
+        await w.write(Buffer.from(text))
+        return (await w.commit()).id
+      }
+      const ids = new Set<BlobId>()
+      for (let i = 0; i < 8; i++) ids.add(await put(i % 2, `blob ${i}`))
+      await put(0, 'blob 1')
+      await put(1, 'blob 0')
+      const client = createStoreClient({ sockets, capabilities: SQLITE_CAPABILITIES, blobs: true })
+      try {
+        const blobs = client.blobs as BlobStore
+        const listed: BlobId[] = []
+        for await (const page of blobs.list()) listed.push(...page)
+        assert.deepEqual(listed, [...ids].sort())
+        for await (const page of blobs.list()) {
+          assert.equal(page.length > 0, true)
+          break
+        }
+        const id = [...ids][1] as BlobId
+        assert.equal(await blobs.size(id), 'blob 1'.length)
+        assert.equal(await blobs.size('f'.repeat(64) as BlobId), null)
+        assert.equal((await readAll(await blobs.get(id))).toString(), 'blob 1')
+        await assert.rejects(blobs.get('f'.repeat(64) as BlobId), (e: unknown) => e instanceof StoreError)
+      } finally {
+        await client.close()
+      }
+    } finally {
+      for (const s of servers) await new Promise((r) => s.close(r))
+      for (const p of shards) await p.close()
+      await driver.close()
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
