@@ -6,7 +6,7 @@ import path from 'node:path'
 import { describe, it } from 'node:test'
 import { openSpoolBytes, Spool } from '#core/spool'
 import { definePlugin, metricsServiceRef, reject } from 'haraka'
-import { Registry, renderSnapshot, subscribeMetrics } from '../src/metrics.ts'
+import { MAX_SERIES, Registry, renderSnapshot, subscribeMetrics } from '../src/metrics.ts'
 import { collectProcessMetrics } from '../src/process-metrics.ts'
 import { Client, memoryQueue, start, tlsCert, tlsKey } from './support.ts'
 
@@ -372,6 +372,33 @@ describe('metrics through the server', () => {
     } finally {
       stop()
     }
+  })
+
+  it('keeps at most MAX_SERIES series per family; label sets past it fold into an `other` series', () => {
+    const registry = new Registry()
+    const counter = registry.counter('cap_test_total', 'capped', ['command'])
+    const gauge = registry.gauge('cap_test_gauge', 'capped', ['command'])
+    const histogram = registry.histogram('cap_test_seconds', 'capped', [1], ['command'])
+    for (let i = 0; i < MAX_SERIES + 5; i++) {
+      counter.inc({ command: `X${i}` })
+      gauge.set(i, { command: `X${i}` })
+      histogram.observe(0.5, { command: `X${i}` })
+    }
+    counter.inc({ command: 'X0' }, 2)
+    const families = new Map(registry.snapshot().map((f) => [f.name, f]))
+    const values = (name: string) => {
+      const f = families.get(name)
+      return new Map(f?.type === 'histogram' ? f.series.map(([k, s]) => [k, s.count]) : f?.values)
+    }
+    const counts = values('haraka_cap_test_total')
+    assert.equal(counts.size, MAX_SERIES + 1)
+    assert.equal(counts.get('X0'), 3)
+    assert.equal(counts.get('other'), 5)
+    assert.equal(counts.has(`X${MAX_SERIES}`), false)
+    assert.equal(values('haraka_cap_test_gauge').size, MAX_SERIES + 1)
+    assert.equal(values('haraka_cap_test_gauge').get('other'), MAX_SERIES + 4)
+    assert.equal(values('haraka_cap_test_seconds').size, MAX_SERIES + 1)
+    assert.equal(values('haraka_cap_test_seconds').get('other'), 5)
   })
 
   it('counts store RPC calls by method and result with their time', async () => {

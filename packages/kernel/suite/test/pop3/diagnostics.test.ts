@@ -52,7 +52,8 @@ it('publishes each session, each command with its status and time, and a connect
       ['pop3', 'USER', 'ok', null, true],
       ['pop3', 'PASS', 'ok', null, true],
       ['pop3', 'STAT', 'ok', null, true],
-      ['pop3', 'NOPE', 'err', null, true],
+      // an unknown keyword is the client's own text: as a metric label it could grow without bound
+      ['pop3', 'other', 'err', null, true],
       ['pop3', 'QUIT', 'ok', null, true],
     ],
   )

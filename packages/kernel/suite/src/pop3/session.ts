@@ -151,10 +151,10 @@ export class Pop3Session {
       }
       case 'invalid': {
         this.#next(ev.error.keyword || '(empty line)')
-        const answer = this.#badCommand(
-          ev.error.kind === 'unknown-command' ? 'Unknown command' : `Syntax: ${ev.error.message}`,
-        )
-        this.#answered(ev.error.keyword || '-', answer, performance.now())
+        const unknown = ev.error.kind === 'unknown-command'
+        const answer = this.#badCommand(unknown ? 'Unknown command' : `Syntax: ${ev.error.message}`)
+        // an unknown keyword is the client's own text, which the command metric must not take as a label
+        this.#answered(unknown ? 'other' : ev.error.keyword, answer, performance.now())
         return answer
       }
       case 'line-too-long':
