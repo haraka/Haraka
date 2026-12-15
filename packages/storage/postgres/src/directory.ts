@@ -1,6 +1,7 @@
 import { DirectoryError, type SqlDb, type SqlRow, type SqlValue } from 'haraka-suite/auth'
 import { type Cancellable, HarakaError } from 'haraka/core'
 import pg from 'pg'
+import { inTransaction } from './tx.ts'
 
 export interface PostgresDbOptions {
   readonly connectionString: string
@@ -61,24 +62,17 @@ export async function openPostgresDb(options: PostgresDbOptions): Promise<SqlDb>
     ...base,
     async transaction<T>(fn: (tx: SqlDb) => Promise<T>, signal?: Cancellable): Promise<T> {
       if (signal?.aborted) throw signal.reason
-      const client = await pool.connect().catch((err: unknown) => {
-        throw mapPgError(err)
-      })
-      const tx: SqlDb = {
-        ...over((sql, params) => client.query(sql, params)),
-        transaction: (f) => f(tx),
-        close: async () => {},
-      }
       try {
-        await client.query('BEGIN')
-        const value = await fn(tx)
-        await client.query('COMMIT')
-        return value
+        return await inTransaction(pool, { retries: 0 }, (client) => {
+          const tx: SqlDb = {
+            ...over((sql, params) => client.query(sql, params)),
+            transaction: (f) => f(tx),
+            close: async () => {},
+          }
+          return fn(tx)
+        })
       } catch (err) {
-        await client.query('ROLLBACK').catch(() => {})
         throw mapPgError(err)
-      } finally {
-        client.release()
       }
     },
     close: () => pool.end(),

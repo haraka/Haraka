@@ -48,6 +48,7 @@ import {
   type BodyPart,
 } from 'haraka/queue'
 import pg from 'pg'
+import { inTransaction } from '../tx.ts'
 import { migrateQueueSchema, QUARANTINED, READY, SAFE_NAME, WAITING } from './schema.ts'
 
 export interface PostgresQueueStoreOptions {
@@ -98,8 +99,6 @@ const SWEEP_EVERY_MS = 6 * 3_600_000
 /** Destination ids cached per process; rows are never deleted, so an entry never goes stale. */
 const DEST_CACHE = 50_000
 const SAFE_ID = /^[A-Za-z0-9.-]+$/
-/** Serialization failures and deadlocks: the transaction did nothing and runs again. */
-const RETRY = new Set(['40001', '40P01'])
 const RETRIES = 5
 const INT8 = 20
 
@@ -559,25 +558,8 @@ export class PostgresQueueStore implements QueueStore {
   }
 
   /** A Read Committed transaction, run again after a serialization failure or deadlock. */
-  async #tx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-    for (let attempt = 0; ; attempt++) {
-      const client = await this.#pool.connect()
-      let broken: Error | undefined
-      try {
-        await client.query('BEGIN')
-        const out = await fn(client)
-        await client.query('COMMIT')
-        return out
-      } catch (err) {
-        await client.query('ROLLBACK').catch((e: Error) => {
-          broken = e
-        })
-        if (attempt >= RETRIES || !RETRY.has(String((err as { code?: unknown }).code))) throw err
-        await new Promise((r) => setTimeout(r, Math.random() * 5 * 2 ** attempt))
-      } finally {
-        client.release(broken)
-      }
-    }
+  #tx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return inTransaction(this.#pool, { retries: RETRIES }, fn)
   }
 
   /** Runs `fn` as a tracked call, so close() waits for it. */
