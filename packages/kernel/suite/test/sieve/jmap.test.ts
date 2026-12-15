@@ -22,10 +22,12 @@ class MethodError extends Error {
 function setup() {
   const scripts = metadataScriptStore(memoryStore(), { maxScripts: 3, maxScriptBytes: 200 })
   const blobs = new Map<string, Uint8Array>()
+  const counts = { uploads: 0 }
   const methods = new Map(
     sieveMethods({
       scripts,
       upload: async (_ctx, bytes) => {
+        counts.uploads++
         const id = `B${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}`
         blobs.set(id, bytes)
         return id
@@ -51,7 +53,7 @@ function setup() {
     blobs.set(id, bytes)
     return id
   }
-  return { call, blob, blobs, ctx, scripts }
+  return { call, blob, blobs, counts, ctx, scripts }
 }
 
 const rejects = async (p: Promise<unknown>, type: string) => {
@@ -93,8 +95,10 @@ describe('JMAP SieveScript methods (RFC 9661)', () => {
       ],
     )
     assert.equal(new TextDecoder().decode(s.blobs.get(list[0]?.blobId as string)), 'require "fileinto"; fileinto "x";')
+    const uploads = s.counts.uploads
     const some = await s.call('SieveScript/get', { ids: [created.a?.id, 'nope'], properties: ['name'] })
     assert.deepEqual(some.list, [{ id: created.a?.id, name: 'one' }])
+    assert.equal(s.counts.uploads, uploads, 'no blob is uploaded for a get without blobId')
     assert.deepEqual(some.notFound, ['nope'])
 
     const q = await s.call('SieveScript/query', {
