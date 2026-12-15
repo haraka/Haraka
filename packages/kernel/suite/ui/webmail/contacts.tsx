@@ -25,7 +25,7 @@ import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
 import { newEventFor } from './calendar.tsx'
 import { Icon } from './icons.tsx'
-import { contextMenu, copyText, openInNewTab } from './menu.tsx'
+import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
 import { openShare, ShareButton } from './sharing.tsx'
 
 const LABELS: Readonly<Record<string, string>> = { '': 'Other', work: 'Work', private: 'Home', mobile: 'Mobile' }
@@ -125,7 +125,7 @@ export function ContactsScreen({ card }: { card: string | null }): JSX.Element {
         { label: 'Open in new tab', run: () => openInNewTab(hash) },
         {
           label: 'Copy link',
-          run: () => copyText(new URL(hash, location.href).href, model.notify.bind(model), 'Link'),
+          run: () => copyText(linkTo(hash), model.notify.bind(model), 'Link'),
         },
         '-',
         !!email && {

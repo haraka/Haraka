@@ -9,6 +9,7 @@ import { Store } from '../../src/webmail/state/store.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
+import { saveFile } from '../shared/save-file.ts'
 import { Icon } from './icons.tsx'
 import type { Inline } from './reader.tsx'
 
@@ -236,7 +237,7 @@ export function DecryptedBody({
         <ul class="attachments" aria-label="Attachments">
           {listed.map((p, i) => (
             <li key={i}>
-              <button type="button" class="attachment" onClick={() => save(p)}>
+              <button type="button" class="attachment" onClick={() => saveFile(blobOf(p), p.name ?? 'attachment')}>
                 <Icon name="attach" /> <span class="att-name">{p.name ?? 'attachment'}</span>{' '}
                 <span class="muted">{formatSize(p.body.length)}</span>
               </button>
@@ -250,18 +251,6 @@ export function DecryptedBody({
 
 // the sender chose the type: as for downloads, nothing it names may open as a page of the webmail
 const blobOf = (p: Part): Blob => new Blob([p.body as Uint8Array<ArrayBuffer>], { type: inertType(p.type) })
-
-function save(p: Part): void {
-  const url = URL.createObjectURL(blobOf(p))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = p.name ?? 'attachment'
-  a.rel = 'noopener'
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
-}
 
 /**
  * The message as a reply or forward sees it: without its S/MIME parts, and with the decrypted text when the server

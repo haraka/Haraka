@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import type { FiredAlert } from '../../src/webmail/state/calendar.ts'
 import { useApp, useStore } from './hooks.ts'
+import { linkTo } from './menu.tsx'
 
 const when = (a: FiredAlert): string => {
   if (a.start === null) return ''
@@ -34,7 +35,7 @@ export function CalendarAlerts(): JSX.Element | null {
           reg.showNotification(a.title, {
             body: when(a),
             tag: `alert-${a.alert.calendarEventId}-${a.alert.alertId}`,
-            data: { url: new URL('#/calendar/day', location.href).href },
+            data: { url: linkTo('#/calendar/day') },
           }),
         )
         .catch(() => {})
