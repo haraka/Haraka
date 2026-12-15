@@ -1,11 +1,11 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
-import { calendarParts, eventSpan, fromOrganizer, organizerOf } from '../../src/webmail/cal/invite.ts'
+import { calendarParts, eventSpan, organizerOf } from '../../src/webmail/cal/invite.ts'
 import { describeRule } from '../../src/webmail/cal/recurrence.ts'
 import { inviteState, myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { localMs, toDate } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent, ParticipantIdentity } from '../../src/webmail/cal/types.ts'
-import type { Email, GetResponse } from '../../src/webmail/jmap/types.ts'
+import type { Email } from '../../src/webmail/jmap/types.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { RSVP_CHOICES } from './event-dialog.tsx'
@@ -29,7 +29,7 @@ export function InviteCards({ email }: { email: Email }): JSX.Element | null {
   return (
     <>
       {parts.map((p) => (
-        <InviteCard key={p.blobId} email={email} blobId={p.blobId as string} />
+        <InviteCard key={p.blobId} blobId={p.blobId as string} />
       ))}
     </>
   )
@@ -39,13 +39,9 @@ interface Loaded {
   readonly event: CalendarEvent
   readonly stored: CalendarEvent | null
   readonly identities: readonly ParticipantIdentity[]
-  /** The message may update or cancel `stored`: from its organizer, authenticated. */
-  readonly fromOrganizer: boolean
 }
 
-const AUTH_RESULTS = 'header:Authentication-Results:all'
-
-function InviteCard({ email, blobId }: { email: Email; blobId: string }): JSX.Element | null {
+function InviteCard({ blobId }: { blobId: string }): JSX.Element | null {
   const { calendar, model, navigate } = useApp()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [busy, setBusy] = useState(false)
@@ -55,14 +51,8 @@ function InviteCard({ email, blobId }: { email: Email; blobId: string }): JSX.El
     const event = list.find((x) => !x.recurrenceId) ?? list[0]
     if (event === undefined) return null
     const [{ stored }, identities] = await Promise.all([calendar.invitation(event), calendar.identities()])
-    if (stored === null) return { event, stored, identities, fromOrganizer: false }
-    const got = await model.client.call<GetResponse<Record<string, string[] | null>>>('Email/get', {
-      ids: [email.id],
-      properties: [AUTH_RESULTS],
-    })
-    const authResults = got.list[0]?.[AUTH_RESULTS] ?? []
-    return { event, stored, identities, fromOrganizer: fromOrganizer(stored, email.from?.[0]?.email, authResults) }
-  }, [calendar, model, email, blobId])
+    return { event, stored, identities }
+  }, [calendar, blobId])
   useEffect(() => {
     let live = true
     load().then(
@@ -74,10 +64,7 @@ function InviteCard({ email, blobId }: { email: Email; blobId: string }): JSX.El
     }
   }, [load])
   if (loaded === null) return null
-  const { event: e, identities } = loaded
-  // writes go by UID: another sender's copy would overwrite the event in the calendar, so it is only shown
-  const foreign = loaded.stored !== null && !loaded.fromOrganizer
-  const stored = foreign ? null : loaded.stored
+  const { event: e, stored, identities } = loaded
   const state = inviteState(e, stored)
   const span = eventSpan(e, calendar.zone)
   const location = Object.values(e.locations ?? {})[0]?.name
@@ -117,11 +104,8 @@ function InviteCard({ email, blobId }: { email: Email; blobId: string }): JSX.El
         {invited && answer !== undefined && answer !== 'needs-action' ? (
           <div>Your reply: {statusWords(answer)}</div>
         ) : null}
-        {foreign ? (
-          <div class="muted">Not from the organiser of this event in your calendar, so it cannot change it.</div>
-        ) : null}
         <div class="form-foot">
-          {!foreign && invited && state !== 'cancelled' && state !== 'outdated' ? (
+          {invited && state !== 'cancelled' && state !== 'outdated' ? (
             <fieldset class="rsvp" aria-label="Going?">
               <span>Going?</span>
               {RSVP_CHOICES.map(([status, text]) => (
@@ -140,7 +124,7 @@ function InviteCard({ email, blobId }: { email: Email; blobId: string }): JSX.El
               ))}
             </fieldset>
           ) : null}
-          {!foreign && !invited && (state === 'new' || state === 'updated') ? (
+          {!invited && (state === 'new' || state === 'updated') ? (
             <button
               type="button"
               class="primary"

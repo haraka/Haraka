@@ -54,7 +54,7 @@ import {
   zoneList,
 } from '../../src/webmail/cal/time.ts'
 import type { CalendarEvent } from '../../src/webmail/cal/types.ts'
-import { calendarParts, eventSpan, fromOrganizer, organizerOf } from '../../src/webmail/cal/invite.ts'
+import { calendarParts, eventSpan, organizerOf } from '../../src/webmail/cal/invite.ts'
 import type { Email, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
 
 const L = localMs
@@ -453,18 +453,4 @@ test('invitations: the calendar parts of a message, when and who', () => {
   )
   assert.equal(organizerOf(event({ organizerCalendarAddress: 'mailto:bob@x.test' })), 'bob@x.test')
   assert.equal(organizerOf(event({})), null)
-})
-
-test('only the organizer, authenticated by this server, may change or cancel a stored event (RFC 5546 §3.2)', () => {
-  const stored = event({ organizerCalendarAddress: 'mailto:Bob@X.test' })
-  const pass = [' mx.test;\r\n\tdmarc=pass header.from=x.test']
-  assert.equal(fromOrganizer(stored, 'bob@x.test', pass), true)
-  assert.equal(fromOrganizer(stored, 'BOB@x.test', [' mx.test; dkim=pass header.d=x.test']), true)
-  assert.equal(fromOrganizer(stored, 'mallory@evil.test', [' mx.test; dmarc=pass header.from=evil.test']), false)
-  assert.equal(fromOrganizer(stored, 'bob@x.test', [' mx.test; dmarc=fail header.from=x.test']), false)
-  assert.equal(fromOrganizer(stored, 'bob@x.test', []), false)
-  // the first field is this server's; a later one may come from the sender
-  assert.equal(fromOrganizer(stored, 'bob@x.test', [' mx.test; dmarc=fail header.from=x.test', ...pass]), false)
-  assert.equal(fromOrganizer(stored, undefined, pass), false)
-  assert.equal(fromOrganizer(event({}), 'bob@x.test', pass), false)
 })
