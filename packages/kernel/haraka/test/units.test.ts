@@ -8,7 +8,7 @@ import { describe, it } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
 import { Transaction } from '#v3'
 import { waitFor } from '@haraka/testing'
-import { accept, createLogger, disconnect, reject, reply, tempfail, textSink } from '#core'
+import { accept, createLogger, disconnect, type HeaderField, reject, reply, tempfail, textSink } from '#core'
 import * as constants from '@haraka/constants'
 import { adminCoreRoutes, adminMount } from '../src/admin.ts'
 import { readListeners, readMe, readServices, workerCount } from '../src/config.ts'
@@ -80,6 +80,22 @@ describe('headers', () => {
     h.add('X-Folded', 'a\r\n\tb')
     h.prepend('X-Lf', 'a\n b')
     assert.equal(h.render().toString(), 'X-Lf: a\r\n b\r\nA: 1\r\nX-Folded: a\r\n\tb\r\n\r\n')
+  })
+
+  it('replaces the list in one pass, keeping fields, unparsed lines and the change log in step', () => {
+    const changes: string[] = []
+    const h = Headers.parse('A: 1\r\nnot a header\r\nB: 2\r\nC: 3\r\ntrailing junk', (c) =>
+      changes.push(`${c.op}:${c.field.name}:${c.index}`),
+    )
+    const [a, , c] = h.fields() as HeaderField[]
+    h.replace([a as HeaderField, { name: 'X', raw: ' x' }, c as HeaderField, { name: 'D', raw: ' d' }])
+    assert.equal(h.render().toString(), 'A: 1\r\nX: x\r\nnot a header\r\nC: 3\r\ntrailing junk\r\nD: d\r\n\r\n')
+    assert.deepEqual(changes, ['remove:B:1', 'add:X:1', 'add:D:3'])
+    assert.equal(h.fields()[0], a)
+    assert.throws(() => h.replace([...h.fields(), { name: 'Bad Name', raw: ' v' }]), { code: 'UNSAFE_VALUE' })
+    const quiet = Headers.parse('A: 1')
+    quiet.replace([])
+    assert.equal(quiet.render().toString(), '\r\n')
   })
 
   it('inserts at a position, clamped to the block', () => {
