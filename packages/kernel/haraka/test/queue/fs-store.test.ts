@@ -1289,7 +1289,23 @@ test('a partitioned store reads only its own directory, at open and in its resca
 
 test('close waits for a watch refresh in flight; the store reads nothing after it', () =>
   withDir(async ({ dir, open }) => {
-    const [a, b] = await workers(open, 2)
+    // b's watch of p1/ is told of the item below: on macOS a real event can come late, without a name (a rescan, no
+    // refresh) or not at all, and the test would wait for a refresh forever
+    const watch = fsSync.watch
+    let notify: ((event: string, name: string | null) => void) | undefined
+    fsSync.watch = ((p: string, listener: (event: string, name: string | null) => void) => {
+      if (path.relative(dir, p) === 'p1') notify = listener
+      return watch(p, listener)
+    }) as typeof watch
+    syncBuiltinESMExports()
+    let stores: FsQueueStore[]
+    try {
+      stores = await workers(open, 2)
+    } finally {
+      fsSync.watch = watch
+      syncBuiltinESMExports()
+    }
+    const [a, b] = stores
     const { stat } = fs
     const held = Promise.withResolvers<void>()
     const reached = Promise.withResolvers<void>()
@@ -1302,7 +1318,10 @@ test('close waits for a watch refresh in flight; the store reads nothing after i
       return (stat as (...a: unknown[]) => unknown)(p, ...rest)
     }) as typeof stat
     try {
-      await enqueueFor(a as FsQueueStore, 1, 2)
+      const item = await enqueueFor(a as FsQueueStore, 1, 2)
+      const name = (await fs.readdir(path.join(dir, 'p1'))).find((f) => idOfFile(f) === item.id) as string
+      assert.ok(notify && name)
+      notify('rename', name)
       await reached.promise
       const closing = (b as FsQueueStore).close()
       held.resolve()
