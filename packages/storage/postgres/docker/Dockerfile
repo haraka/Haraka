@@ -8,7 +8,11 @@ RUN apt-get update \
  && make -C /src -j"$(nproc)" \
  && make -C /src install DESTDIR=/out
 
-FROM postgres:17
+# CI builds this stage alone and caches it, then the image with --build-context extension=<its files>
+FROM scratch AS extension
 COPY --from=build /out/usr/ /usr/
+
+FROM postgres:17
+COPY --from=extension /usr/ /usr/
 # a server parameter, read at start: initdb copies the sample into every new data directory
 RUN echo "shared_preload_libraries = 'pg_textsearch'" >> /usr/share/postgresql/postgresql.conf.sample
