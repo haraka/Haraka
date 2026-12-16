@@ -254,6 +254,50 @@ describe('VTIMEZONE evaluation (RFC 5545 §3.6.5, RFC 7809)', () => {
     assert.throws(() => groupwareParser.parseItip(b, { window: { start: 0, end: Date.UTC(2030, 0, 1) } }), timezone)
   })
 
+  it('counts onsets, rule work and VTIMEZONEs of one object together', () => {
+    const timezone = (e: unknown) => e instanceof GroupwareError && e.reason === 'timezone'
+    const zoneLines = (tzid: string, rrule: string, observances = 1) => [
+      'BEGIN:VTIMEZONE',
+      `TZID:${tzid}`,
+      ...Array.from({ length: observances }, () => [
+        'BEGIN:STANDARD',
+        'DTSTART:19700101T000000',
+        'TZOFFSETFROM:+0100',
+        'TZOFFSETTO:+0100',
+        `RRULE:${rrule}`,
+        'END:STANDARD',
+      ]).flat(),
+      'END:VTIMEZONE',
+    ]
+    const uses = (tzids: readonly string[]) =>
+      tzids.flatMap((tzid, i) => [
+        'BEGIN:VEVENT',
+        'UID:z',
+        'DTSTAMP:20240101T000000Z',
+        `RECURRENCE-ID:202401${String(i + 1).padStart(2, '0')}T000000Z`,
+        `DTSTART;TZID=${tzid}:20240101T000000`,
+        'END:VEVENT',
+      ])
+    const window = { start: 0, end: Date.UTC(2030, 0, 1) }
+    // each zone stays under the cap of one VTIMEZONE; together they pass it
+    const zones = ['A', 'B', 'C']
+    const onsets = ical(
+      'METHOD:REQUEST',
+      ...zones.flatMap((z) => zoneLines(z, 'FREQ=SECONDLY;COUNT=40000')),
+      ...uses(zones),
+    )
+    assert.throws(() => groupwareParser.parseItip(onsets, { window }), timezone)
+    const many = Array.from({ length: 101 }, (_, i) => `Z${i}`)
+    const count = ical('METHOD:REQUEST', ...many.flatMap((z) => zoneLines(z, 'FREQ=YEARLY')), ...uses(['Z0']))
+    assert.throws(() => groupwareParser.parseItip(count, { window }), timezone)
+    // leap days: each observance walks about 740 000 days up to the year 4000, under the work of one rule
+    const leap = withVTimezones(
+      ['vcalendar', [], [vtimezoneOf(zoneLines('Leap', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=29', 16))]],
+      intlTimeZones,
+    )
+    assert.throws(() => leap.offset('Leap', Date.UTC(3950, 0, 1)), timezone)
+  })
+
   it('an event in a custom zone expands through its own VTIMEZONE, also without the codec wrapper', () => {
     const b = ical(
       ...RFC_NEW_YORK,

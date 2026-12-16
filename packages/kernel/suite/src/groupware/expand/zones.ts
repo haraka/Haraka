@@ -4,7 +4,7 @@ import { ianaZoneFor, wallToUtc } from '../codec/timezones.ts'
 import type { JCal, JCalComponent, JCalProperty, JCalValue } from '../content-line.ts'
 import type { TimeZoneId } from '../jscalendar.ts'
 import { DAY_MS, parseLocal } from './calendar.ts'
-import { occurrences, workBudget } from './rrule.ts'
+import { type Budget, occurrences } from './rrule.ts'
 import { engineRule, recurRule } from './rules.ts'
 
 /** Wall-clock ↔ UTC for one zone, in ms. */
@@ -72,20 +72,42 @@ interface Onset {
 const HORIZON_STEP = 50 * 365 * DAY_MS
 /** Generation work per observance and step; a VTIMEZONE needs a few per year. */
 const OBSERVANCE_WORK = 100_000
-/** Onsets of one VTIMEZONE: a few a year to the year 9999 fit many times over. */
+/** Onsets of the VTIMEZONEs of one object: a few a year to the year 9999 fit many times over. */
 const MAX_ONSETS = 100_000
+/** Rule work of the VTIMEZONEs of one object: yearly rules of a few zones walked to the year 9999 take about 1 000 000. */
+const MAX_ZONE_WORK = 4_000_000
+/** VTIMEZONEs of one object: it carries one per TZID it uses. */
+const MAX_VTIMEZONES = 100
+
+/**
+ * What the VTIMEZONEs of one object may spend together: each zone is evaluated lazily, so a cap per zone would let
+ * an object of many zones multiply it.
+ */
+export interface ZoneBudget {
+  onsets: number
+  readonly work: Budget
+}
+
+function zoneBudget(): ZoneBudget {
+  let work = MAX_ZONE_WORK
+  const spend = (n: number) => {
+    work -= n
+    if (work < 0) throw invalid('timezone', `VTIMEZONE rules that need more than ${MAX_ZONE_WORK} steps`)
+  }
+  return { onsets: MAX_ONSETS, work: { spend } }
+}
 
 /**
  * A VTIMEZONE (RFC 5545 §3.6.5) as an offset function: each STANDARD/DAYLIGHT observance's DTSTART, RRULE and RDATE
  * give its onsets; before the first onset the zone has the first onset's TZOFFSETFROM. Null without a usable
  * observance.
  */
-export function vtimezoneZone(vtz: JCalComponent): Zone | null {
+export function vtimezoneZone(vtz: JCalComponent, budget: ZoneBudget = zoneBudget()): Zone | null {
   const streams: { next: IteratorResult<number>; gen: Iterator<number>; from: number; to: number }[] = []
   const onsets: Onset[] = []
   let latest = Number.NEGATIVE_INFINITY
   const add = (onset: Onset) => {
-    if (onsets.length >= MAX_ONSETS) throw invalid('timezone', `a VTIMEZONE with more than ${MAX_ONSETS} onsets`)
+    if (--budget.onsets < 0) throw invalid('timezone', `VTIMEZONEs with more than ${MAX_ONSETS} onsets`)
     onsets.push(onset)
     latest = Math.max(latest, onset.utc)
   }
@@ -109,7 +131,7 @@ export function vtimezoneZone(vtz: JCalComponent): Zone | null {
       const untilLocal = until === undefined ? undefined : parseLocal(until) + (until.endsWith('Z') ? from : 0)
       const r = engineRule(rule, untilLocal)
       if (!r) continue
-      const gen = occurrences(start, r, workBudget(OBSERVANCE_WORK * 10))
+      const gen = occurrences(start, r, budget.work)
       gen.next()
       streams.push({ next: gen.next(), gen, from, to })
     }
@@ -152,13 +174,16 @@ export function vtimezoneZone(vtz: JCalComponent): Zone | null {
  */
 export function customZones(components: readonly JCalComponent[]): Map<string, () => Zone | null> {
   const out = new Map<string, () => Zone | null>()
+  const budget = zoneBudget()
+  let count = 0
   for (const c of components) {
     if (c[0] !== 'vtimezone') continue
+    if (++count > MAX_VTIMEZONES) throw invalid('timezone', `more than ${MAX_VTIMEZONES} VTIMEZONEs`)
     const tzid = String(prop(c, 'tzid')?.[3] ?? '')
     if (tzid === '') continue
     let zone: Zone | null | undefined
     const lazy = () => {
-      zone ??= vtimezoneZone(c)
+      zone ??= vtimezoneZone(c, budget)
       return zone
     }
     out.set(tzid, lazy)

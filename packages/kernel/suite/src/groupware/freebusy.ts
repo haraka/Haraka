@@ -98,15 +98,18 @@ const MAX_REPEAT = 1000
  */
 export const MAX_ALARM_TRIGGERS = 100_000
 
+const EVER: Span = { start: Number.NEGATIVE_INFINITY, end: Number.POSITIVE_INFINITY }
+
 /**
- * The triggers of `comp`'s VALARMs for one instance (RFC 5545 §3.8.6.3): an absolute TRIGGER unless `absolute` is
- * false, or a relative one per REPEAT. Throws `GW_LIMIT` past `max` triggers.
+ * The triggers of `comp`'s VALARMs for one instance inside `window` (RFC 5545 §3.8.6.3): an absolute TRIGGER unless
+ * `absolute` is false, or a relative one per REPEAT. Throws `GW_LIMIT` past `max` triggers.
  */
 export function alarmTriggers(
   comp: JCalComponent,
   inst: { readonly start: number; readonly end: number; readonly recurrenceId: string | null },
   max = MAX_ALARM_TRIGGERS,
   absolute = true,
+  window: Span = EVER,
 ): AlarmTrigger[] {
   const out: AlarmTrigger[] = []
   for (const alarm of comp[2]) {
@@ -126,9 +129,16 @@ export function alarmTriggers(
     const repeat = Number(alarm[1].find((p) => p[0] === 'repeat')?.[3] ?? 0)
     const every = durationMs(alarm[1].find((p) => p[0] === 'duration')) ?? 0
     const action = String(alarm[1].find((p) => p[0] === 'action')?.[3] ?? 'display').toLowerCase()
-    for (let i = 0; i <= (every > 0 ? Math.min(repeat, MAX_REPEAT) : 0); i++) {
+    // Only the repeats inside the window are built: one far TRIGGER with REPEAT 1000 on every instance of a series
+    // would otherwise build millions the window drops.
+    const step = every > 0 ? every : 1
+    const first = Math.max(0, Math.ceil((window.start - at) / step))
+    const last = Math.min(every > 0 ? Math.min(repeat, MAX_REPEAT) : 0, Math.ceil((window.end - at) / step) - 1)
+    let alertId: string | undefined
+    for (let i = first; i <= last; i++) {
       if (out.length >= max) throw new GroupwareError('GW_LIMIT', `more than ${MAX_ALARM_TRIGGERS} alarm triggers`)
-      out.push({ at: at + i * every, alertId: alarmKey(alarm), recurrenceId: inst.recurrenceId, action })
+      alertId ??= alarmKey(alarm)
+      out.push({ at: at + i * every, alertId, recurrenceId: inst.recurrenceId, action })
     }
   }
   return out

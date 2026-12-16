@@ -103,6 +103,35 @@ describe('free-busy and alarm helpers', () => {
     assert.equal(FREEBUSY_MAX_INSTANCES, 10_000)
   })
 
+  it('builds only the repeats of a VALARM that fall in the window, and counts them against the cap', () => {
+    const master = weekly(
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:x',
+      'TRIGGER:-PT10S',
+      'REPEAT:1000',
+      'DURATION:PT1S',
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:x',
+      'TRIGGER;VALUE=DATE-TIME:20200101T000000Z',
+      'END:VALARM',
+    ).ical[2][0]
+    assert.ok(master)
+    const start = utc('2026-03-02T09:00:00Z')
+    const inst = { start, end: start + 3600_000, recurrenceId: null }
+    const at = (window: { start: number; end: number }, max?: number) =>
+      alarmTriggers(master, inst, max, true, window).map((a) => (a.at - start) / 1000)
+    assert.deepEqual(at({ start: start - 3000, end: start + 2000 }), [-3, -2, -1, 0, 1])
+    assert.deepEqual(at({ start: start + 2_000_000, end: start + 3_000_000 }), [])
+    assert.equal(alarmTriggers(master, inst).length, 1002)
+    assert.throws(
+      () => at({ start: start - 3000, end: start + 2000 }, 4),
+      (e: unknown) => e instanceof GroupwareError && e.code === 'GW_LIMIT',
+    )
+  })
+
   it('computes VALARM triggers and how far they reach', () => {
     const parsed = weekly(
       'BEGIN:VALARM',

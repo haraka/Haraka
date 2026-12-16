@@ -3,14 +3,18 @@ import type { LocalDateTime, TimeZoneId } from '../jscalendar.ts'
 import { DAY_MS, dayNumber, parseLocal } from '../expand/calendar.ts'
 import { ownValue } from './patch.ts'
 
-/** Only zones Intl knows: TZIDs come from mail and clients, so caching misses would keep any string forever. */
+/**
+ * Only zones Intl knows, by lower-cased name: TZIDs come from mail and clients, so caching misses, or each letter case
+ * Intl accepts of one zone, would keep any number of entries forever.
+ */
 const formats = new Map<string, Intl.DateTimeFormat>()
 
 /** IANA names and aliases are at most three segments of about 30 characters. */
 const MAX_ZONE_LENGTH = 64
 
 function format(zone: string): Intl.DateTimeFormat | null {
-  const cached = formats.get(zone)
+  const key = zone.toLowerCase()
+  const cached = formats.get(key)
   if (cached !== undefined) return cached
   // V8 also accepts offset strings such as "+01:00"; those are not zone names.
   if (zone.length > MAX_ZONE_LENGTH || !/^[A-Za-z]/.test(zone)) return null
@@ -25,7 +29,7 @@ function format(zone: string): Intl.DateTimeFormat | null {
       minute: 'numeric',
       second: 'numeric',
     })
-    formats.set(zone, f)
+    formats.set(key, f)
     return f
   } catch {
     return null

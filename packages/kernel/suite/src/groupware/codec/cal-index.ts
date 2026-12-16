@@ -107,8 +107,7 @@ function alarmsOf(
   window: { start: number; end: number },
   absolute: boolean,
 ): void {
-  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length, absolute))
-    if (a.at >= window.start && a.at < window.end) out.push(a)
+  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length, absolute, window)) out.push(a)
 }
 
 /** RDATE instances of the master: UTC start, recurrence id in the master's zone, length. */

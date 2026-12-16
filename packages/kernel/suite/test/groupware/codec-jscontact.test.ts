@@ -362,6 +362,19 @@ describe('JSContact edge cases', () => {
     assert.ok(out.includes('EXPERTISE;PROP-ID=i;LEVEL=constructor:x'), out)
   })
 
+  it('reads many ORG lines of one property group in linear time', () => {
+    const orgs = (n: number) => {
+      const c = card('FN:a', 'g.TITLE:t', ...Array.from({ length: n }, (_, i) => `g.ORG:o${i}`))
+      assert.equal(Object.keys(c.organizations ?? {}).length, n)
+      assert.equal(
+        Object.values(c.titles ?? {})[0]?.organizationId,
+        undefined,
+        'a title of many organizations names none',
+      )
+    }
+    assertLinear(orgs, 10_000, 'each ORG line does not copy the group so far')
+  })
+
   it('reads a group of many MEMBER and CATEGORIES lines in linear time', () => {
     const group = (n: number) => {
       const lines = Array.from({ length: n }, (_, i) => [`MEMBER:urn:uuid:m${i}`, `CATEGORIES:c${i}`]).flat()
