@@ -571,10 +571,11 @@ export function fromJSCalendar(events: readonly JSCalendarEvent[], opts: FromJSC
         : startMs,
     )
     const { recurrenceRule: _r, recurrenceOverrides, ...plain } = ev
-    // An override's VEVENT carries no VTIMEZONE (they are the calendar's), and applyPatch copies its base per override.
-    const ic = plain.iCalendar
-    if (ic?.components?.some((c) => c[0] === 'vtimezone'))
-      plain.iCalendar = { ...ic, components: ic.components.filter((c) => c[0] !== 'vtimezone') }
+    // applyPatch copies its base once per override: the series' sub-components stay out of that copy, and an override
+    // whose patch leaves them alone shares them read-only. Its VEVENT carries no VTIMEZONE (they are the calendar's).
+    const { components, ...ownIcal } = plain.iCalendar ?? { name: 'vevent' }
+    const shared = components?.filter((c) => c[0] !== 'vtimezone') ?? []
+    if (plain.iCalendar) plain.iCalendar = ownIcal
     for (const [rid, patch] of Object.entries(recurrenceOverrides ?? {})) {
       if (isExclusion(patch)) continue
       const periodOnly =
@@ -582,7 +583,12 @@ export function fromJSCalendar(events: readonly JSCalendarEvent[], opts: FromJSC
         keys(patch).every((k) => k === 'duration')
       // An empty patch adds nothing beyond the instance itself: an RDATE, or a rule instance as it already is.
       if (keys(patch).length === 0 || (periodOnly && isRdate(ev, rid, ctx))) continue
-      const instance = applyPatch({ ...(plain as JSCalendarEvent), start: rid }, patch)
+      let instance = applyPatch({ ...(plain as JSCalendarEvent), start: rid }, patch)
+      const ownComponents = keys(patch).some(
+        (k) => k === 'iCalendar' || k === 'iCalendar/components' || k.startsWith('iCalendar/components/'),
+      )
+      if (!ownComponents && instance.iCalendar && shared.length > 0)
+        instance = { ...instance, iCalendar: { ...instance.iCalendar, components: shared } }
       const o = eventComponent(instance, formOf(instance), ctx, { rid, tz: ev.timeZone, form })
       comps.push(o.comp)
       for (const t of o.tzids) tzids.add(t)

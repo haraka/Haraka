@@ -735,6 +735,32 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     assert.equal(walks, 1)
   })
 
+  it('shares the sub-components of a series with its overrides instead of copying them', () => {
+    // a Proxy cannot be copied: building an override must not copy the series' sub-components
+    const shared: JCalComponent = new Proxy(['x-j', [], []] as JCalComponent, {})
+    const vevents = icalendarCodec
+      .fromJSCalendar([
+        {
+          ...base,
+          recurrenceRule: { frequency: 'daily' },
+          recurrenceOverrides: {
+            '2024-06-02T10:00:00': { title: 'kept' },
+            '2024-06-03T10:00:00': { title: 'dropped', 'iCalendar/components': null },
+          },
+          iCalendar: { name: 'vevent', components: [shared] },
+        } as JSCalendarEvent,
+      ])[2]
+      .filter((c) => c[0] === 'vevent')
+    assert.deepEqual(
+      vevents.map((c) => [c[1].find((p) => p[0] === 'summary')?.[3], c[2].filter((s) => s === shared).length]),
+      [
+        [undefined, 1],
+        ['kept', 1],
+        ['dropped', 0],
+      ],
+    )
+  })
+
   it('tells the instances of a minutely series from RDATEs', () => {
     const series = {
       ...base,
