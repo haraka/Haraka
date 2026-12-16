@@ -667,8 +667,9 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     const sources = new Set<unknown>()
     const recording = createICalendarCodec({
       expander: {
-        *expand(_event, _range, o) {
+        expand(_event, _range, o) {
           sources.add(o.timeZones)
+          return []
         },
       },
     })
