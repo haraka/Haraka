@@ -596,10 +596,11 @@ export function queueStoreConformance(name: string, harness: QueueHarness): void
     'an expired lease found after a restart ends as one deferred, fired by the new store',
     async ({ q, store, clock, opts, log }) => {
       const [item] = await store.enqueue(request({ rcpts: ['a@x.example'] }))
-      await store.lease(remote('x.example'), 1, 1000)
+      // a lease only advance() ends: the wall clock runs on through the restart (a file store's watch start can take 1 s)
+      await store.lease(remote('x.example'), 1, 60_000)
       const again = await q.restart(opts)
       assert.equal((await again.list({ state: 'leased' }, { limit: 10 })).items.length, 1)
-      clock.advance(1001)
+      clock.advance(60_001)
       const ready = await again.ready()
       assert.equal(ready[0]?.count, 1)
       await again.ready()

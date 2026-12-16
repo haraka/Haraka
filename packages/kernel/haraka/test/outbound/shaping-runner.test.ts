@@ -100,7 +100,11 @@ describe('outbound with traffic shaping', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-outbound-loans-'))
     const backend = new MemoryShapingCoordinator()
     const log = createLogger({ sinks: [] }, { scope: 'boot' })
-    const stores = [0, 1, 2].map((index) => createFsQueueStore({ dir, log, partition: { index, count: 3 } }))
+    // stores 1 and 2 find the items store 0 moves into their directories by rescan: a macOS watch event can come late
+    // or not at all
+    const stores = [0, 1, 2].map((index) =>
+      createFsQueueStore({ dir, log, partition: { index, count: 3 }, watch: false, rescanMs: 20 }),
+    )
     try {
       const workers = stores.map((store, i) =>
         harness({

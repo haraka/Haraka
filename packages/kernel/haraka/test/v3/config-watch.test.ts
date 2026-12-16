@@ -13,23 +13,31 @@ it('a process exits once its work is done while a changed v3 config waits to rel
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   fs.mkdirSync(path.join(root, 'config'))
   fs.writeFileSync(path.join(root, 'config', 'x.ini'), '[main]\nv=1\n')
-  // the edit schedules haraka-config's reload; the child must not wait for it
+  // the edit schedules haraka-config's reload; the child must not wait for it. The child calls its config watch itself:
+  // a macOS event can come late or not at all, and then no reload is scheduled.
   const code = `
     import fs from 'node:fs'
     import { projectConfig } from ${JSON.stringify(connection)}
     const root = ${JSON.stringify(root)}
-    projectConfig().module_config(root).get('x.ini', () => {})
+    const listeners = []
+    const watch = fs.watch
+    fs.watch = (...args) => {
+      listeners.push(args.at(-1))
+      return watch(...args)
+    }
+    projectConfig().module_config(root).get('x.ini', () => console.log('reloaded'))
     fs.writeFileSync(root + '/config/x.ini', '[main]\\nv=2\\n')
-    await new Promise((r) => setTimeout(r, 500))
+    if (listeners.length === 0) throw new Error('no config watch')
+    for (const listener of listeners) listener('change', 'x.ini')
     console.log('done')
   `
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] })
-  let doneAt = 0
+  let out = ''
   child.stdout.on('data', (d: Buffer) => {
-    if (d.includes('done')) doneAt = Date.now()
+    out += d
   })
   const exitCode = await new Promise((resolve) => child.on('exit', resolve))
   assert.equal(exitCode, 0)
-  assert.ok(doneAt > 0)
-  assert.ok(Date.now() - doneAt < 2000, `exited ${Date.now() - doneAt} ms after its work`)
+  // a reload that held the process open would have run before it exited
+  assert.equal(out, 'done\n')
 })

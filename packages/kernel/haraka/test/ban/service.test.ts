@@ -435,22 +435,41 @@ describe('manual bans', () => {
   })
 
   test('a ban costs the same however many are listed; the list keeps the newest 10 000', async () => {
-    const banMany = async (n: number) => {
-      const { ban } = setup()
+    const banMany = async (n: number, kv?: KeyValueStore) => {
+      const { ban } = setup({}, kv)
       for (let i = 0; i < n; i++) await ban.ban(`10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`, HOUR, 'flood')
       return ban
     }
-    const timed = async (n: number) => {
-      let best = Number.POSITIVE_INFINITY
-      for (let run = 0; run < 3; run++) {
-        const started = performance.now()
-        await banMany(n)
-        best = Math.min(best, performance.now() - started)
+    /** The bytes of keys and values one more ban moves through the store after `n`: a growing list would grow it. */
+    const lastBanTraffic = async (n: number) => {
+      const kv = createMemoryKv(fakeClock())
+      let bytes = 0
+      const counted: KeyValueStore = {
+        async get(key, signal) {
+          const value = await kv.get(key, signal)
+          bytes += key.length + (value?.length ?? 0)
+          return value
+        },
+        async set(key, value, write, signal) {
+          bytes += key.length + value.length
+          return kv.set(key, value, write, signal)
+        },
+        async incr(key, by, write, signal) {
+          bytes += key.length
+          return kv.incr(key, by, write, signal)
+        },
+        async delete(key, signal) {
+          bytes += key.length
+          return kv.delete(key, signal)
+        },
       }
-      return best
+      const ban = await banMany(n, counted)
+      const before = bytes
+      await ban.ban('10.255.255.255', HOUR, 'flood')
+      return bytes - before
     }
-    const ratio = (await timed(2000)) / (await timed(250))
-    assert.ok(ratio < 24, `8× the bans took ${ratio.toFixed(1)}× as long`)
+    // index slots with as many digits: equal keys, equal bytes
+    assert.equal(await lastBanTraffic(8000), await lastBanTraffic(1000))
     const ban = await banMany(10_002)
     const listed = (await ban.list()).map((e) => e.target)
     assert.equal(listed.length, 10_000)
