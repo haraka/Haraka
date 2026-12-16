@@ -97,20 +97,25 @@ export interface FakeLdap {
   /** Every operation the server answered, in order. */
   readonly ops: LdapOp[]
   connections: number
+  /** The most searches received and not yet answered at once (with `deferred`). */
+  peakSearches: number
   close(): Promise<void>
 }
 
 /**
  * Just enough of an LDAP server (RFC 4511 BER) to count the work a client makes it do: simple binds, searches (with
- * RFC 2696 paged results unless `paging: false`) and unbinds. A search matches an entry when its base is the entry's DN (base scope) or when the filter's bytes contain
+ * RFC 2696 paged results unless `paging: false`) and unbinds.
+ * A search matches an entry when its base is the entry's DN (base scope) or when the filter's bytes contain
  * one of the entry's attribute values (subtree scope); filters naming `member` or `nsAccountLock` (group and disabled
  * checks) match nothing.
  */
 export async function startFakeLdap(
   entries: readonly FakeEntry[],
-  options: { readonly paging?: boolean } = {},
+  /** `deferred`: searches are answered on a later turn of the event loop, so a client's concurrent ones overlap. */
+  options: { readonly paging?: boolean; readonly deferred?: boolean } = {},
 ): Promise<FakeLdap> {
-  const state: FakeLdap = { url: '', ops: [], connections: 0, close: async () => {} }
+  const state: FakeLdap = { url: '', ops: [], connections: 0, peakSearches: 0, close: async () => {} }
+  let inFlight = 0
   const sockets = new Set<net.Socket>()
   const server = net.createServer((socket) => {
     sockets.add(socket)
@@ -129,32 +134,44 @@ export async function startFakeLdap(
           const ok = entries.some((e) => e.dn === dn && e.password === auth.content.toString())
           socket.write(message(id.content, result(0x61, ok ? 0 : 49)))
         } else if (op.tag === 0x63) {
-          const [base, scope, , , , , filter] = children(op.content) as Tlv[]
-          const dn = (base as Tlv).content.toString()
-          const raw = (filter as Tlv).content.toString('latin1')
-          const subtree = (scope as Tlv).content[0] === 2
-          const matches = /member|nsAccountLock/.test(raw)
-            ? []
-            : entries.filter((e) =>
-                subtree
-                  ? Object.values(e.attributes).some((v) => raw.includes(v))
-                  : e.dn.toLowerCase() === dn.toLowerCase(),
+          const answer = () => {
+            const [base, scope, , , , , filter] = children(op.content) as Tlv[]
+            const dn = (base as Tlv).content.toString()
+            const raw = (filter as Tlv).content.toString('latin1')
+            const subtree = (scope as Tlv).content[0] === 2
+            const matches = /member|nsAccountLock/.test(raw)
+              ? []
+              : entries.filter((e) =>
+                  subtree
+                    ? Object.values(e.attributes).some((v) => raw.includes(v))
+                    : e.dn.toLowerCase() === dn.toLowerCase(),
+                )
+            const paged = options.paging === false ? null : pagedOf(controls)
+            const from = paged?.cookie ? Number(paged.cookie) : 0
+            const to = paged ? from + paged.size : matches.length
+            const page = matches.slice(from, to)
+            state.ops.push({ conn, op: 'search', dn, sent: page.length })
+            for (const e of page) {
+              const attrs = Object.entries(e.attributes).map(([k, v]) =>
+                tlv(0x30, Buffer.concat([octets(k), tlv(0x31, octets(v))])),
               )
-          const paged = options.paging === false ? null : pagedOf(controls)
-          const from = paged?.cookie ? Number(paged.cookie) : 0
-          const to = paged ? from + paged.size : matches.length
-          const page = matches.slice(from, to)
-          state.ops.push({ conn, op: 'search', dn, sent: page.length })
-          for (const e of page) {
-            const attrs = Object.entries(e.attributes).map(([k, v]) =>
-              tlv(0x30, Buffer.concat([octets(k), tlv(0x31, octets(v))])),
-            )
-            socket.write(message(id.content, tlv(0x64, Buffer.concat([octets(e.dn), tlv(0x30, Buffer.concat(attrs))]))))
+              socket.write(
+                message(id.content, tlv(0x64, Buffer.concat([octets(e.dn), tlv(0x30, Buffer.concat(attrs))]))),
+              )
+            }
+            const missing = !subtree && matches.length === 0 && !entries.some((e) => e.dn === dn)
+            const done = result(0x65, missing && !dn.startsWith('dc=') ? 32 : 0)
+            const more = paged ? pagedControl(to < matches.length ? String(to) : '') : Buffer.alloc(0)
+            socket.write(tlv(0x30, Buffer.concat([tlv(0x02, id.content), done, more])))
           }
-          const missing = !subtree && matches.length === 0 && !entries.some((e) => e.dn === dn)
-          const done = result(0x65, missing && !dn.startsWith('dc=') ? 32 : 0)
-          const more = paged ? pagedControl(to < matches.length ? String(to) : '') : Buffer.alloc(0)
-          socket.write(tlv(0x30, Buffer.concat([tlv(0x02, id.content), done, more])))
+          if (!options.deferred) answer()
+          else {
+            state.peakSearches = Math.max(state.peakSearches, ++inFlight)
+            setImmediate(() => {
+              inFlight--
+              if (!socket.destroyed) answer()
+            })
+          }
         } else if (op.tag === 0x42) {
           state.ops.push({ conn, op: 'unbind', dn: '' })
           socket.end()
