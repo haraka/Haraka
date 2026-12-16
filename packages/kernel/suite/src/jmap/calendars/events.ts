@@ -1,3 +1,4 @@
+import { inviteeCount } from '#dav'
 import { randomUUID } from 'node:crypto'
 import { type Cancellable, hasRights } from 'haraka/core'
 import type { GroupwareView, PerUserEvent } from '#store'
@@ -101,59 +102,6 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
   maxExpandedQueryDuration: 'P400D',
   // CalDAV's MAX_EVENT_ATTENDEES, the owner not counted: invitations by either protocol are no way around the other's
   maxParticipantsPerEvent: 100,
-}
-
-/** A participants map as `[id, address]` pairs; an entry without a calendar address has none. */
-const addressed = (participants: Readonly<Record<string, unknown>>): [string, string | null][] =>
-  Object.entries(participants).map(([id, p]) => [
-    id,
-    isObject(p) && typeof p.calendarAddress === 'string' ? normalAddress(p.calendarAddress) : null,
-  ])
-
-const OVERRIDE_PARTICIPANT = /^participants\/([^/]+)(\/calendarAddress)?$/
-
-/** The participants a recurrence override adds or replaces: its `participants` map or `participants/<id>` patches. */
-function overrideParticipants(override: Readonly<Record<string, unknown>>): [string, string | null][] {
-  const out: [string, string | null][] = []
-  for (const [key, value] of Object.entries(override)) {
-    if (key === 'participants' && isObject(value)) {
-      for (const entry of addressed(value)) out.push(entry)
-      continue
-    }
-    const m = OVERRIDE_PARTICIPANT.exec(key)
-    if (!m) continue
-    const address = m[2] ? value : isObject(value) ? value.calendarAddress : undefined
-    out.push([m[1] as string, typeof address === 'string' ? normalAddress(address) : null])
-  }
-  return out
-}
-
-/**
- * The participants an event invites, as CalDAV counts attendees across the master and its overrides: each address
- * once, but one whose address is the organizer's or the account owner's. A client's `isOwner` or `roles.owner` decides
- * nothing: it could flag every participant. Entries of one map with the same address each count.
- */
-function invitees(e: EventJson, owners: ReadonlySet<string>): number {
-  const organizer = typeof e.organizerCalendarAddress === 'string' ? normalAddress(e.organizerCalendarAddress) : null
-  const known = new Set<string>()
-  let count = 0
-  let excluded = false
-  const tally = (entries: readonly [string, string | null][]) => {
-    const here: string[] = []
-    for (const [id, address] of entries) {
-      if (known.has(address ?? `#${id}`)) continue
-      here.push(`#${id}`)
-      if (address !== null) here.push(address)
-      if (!excluded && address !== null && (address === organizer || owners.has(address))) excluded = true
-      else count++
-    }
-    for (const k of here) known.add(k)
-  }
-  if (isObject(e.participants)) tally(addressed(e.participants))
-  if (isObject(e.recurrenceOverrides))
-    for (const override of Object.values(e.recurrenceOverrides))
-      if (isObject(override)) tally(overrideParticipants(override))
-  return count
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
@@ -375,12 +323,7 @@ export function eventMethods(
    * Checks a CalendarEvent and returns the JSCalendar Event to store (draft-35 §5.9): `utcStart`/`utcEnd` become
    * `start`/`duration`, JMAP-only and null top-level properties go.
    */
-  function toStored(
-    o: Readonly<Record<string, unknown>>,
-    calendar: Collection,
-    explicitStart: boolean,
-    owners: ReadonlySet<string>,
-  ): EventJson {
+  function toStored(o: Readonly<Record<string, unknown>>, calendar: Collection, explicitStart: boolean): EventJson {
     const bad: string[] = []
     const e: EventJson = {}
     for (const [k, v] of Object.entries(o)) if (v !== null && !JMAP_ONLY.includes(k)) e[k] = v
@@ -414,8 +357,6 @@ export function eventMethods(
     for (const k of MAPS) if (e[k] !== undefined && !isObject(e[k])) bad.push(k)
     if (e.recurrenceRule !== undefined && !isObject(e.recurrenceRule)) bad.push('recurrenceRule')
     if (isObject(e.participants) && !Object.values(e.participants).every(isObject)) bad.push('participants')
-    if (limits.maxParticipantsPerEvent !== null && invitees(e, owners) > limits.maxParticipantsPerEvent)
-      bad.push('participants')
     if (e.recurrenceOverrides !== undefined) {
       if (!isObject(e.recurrenceOverrides)) bad.push('recurrenceOverrides')
       else
@@ -447,8 +388,13 @@ export function eventMethods(
     precondition: Parameters<GroupwareStore['put']>[4]['precondition'],
     ctx: MethodContext,
     now: number,
+    capped = true,
   ) {
-    const bytes = gw.codec.serialize(gw.codec.fromJSCalendar(events as unknown as JSCalendarEvent[]))
+    const ical = gw.codec.fromJSCalendar(events as unknown as JSCalendarEvent[])
+    // the iCalendar written is what the scheduler invites from: participants, overrides and raw iCalendar properties
+    if (capped && limits.maxParticipantsPerEvent !== null && inviteeCount(ical) > limits.maxParticipantsPerEvent)
+      throw invalidProperties(['participants'])
+    const bytes = gw.codec.serialize(ical)
     let parsed: ParsedCalendar
     try {
       parsed = gw.parseCalendar(bytes, target.name, now)
@@ -533,7 +479,7 @@ export function eventMethods(
         const calendar = calendarArg(obj.calendarIds, calendars, ctx)
         // draft-35 §4: creating needs mayWriteAll
         if (!hasRights(rightsOn(calendar), 'iwte')) throw new SetError('forbidden', 'mayWriteAll is needed')
-        const e = toStored(obj, calendar, obj.start !== undefined && obj.start !== null, owners)
+        const e = toStored(obj, calendar, obj.start !== undefined && obj.start !== null)
         const serverSet: Record<string, unknown> = {}
         const fill = (k: string, v: unknown) => {
           if (e[k] !== undefined) return
@@ -623,8 +569,8 @@ export function eventMethods(
         if (next.isDraft === true && current.isDraft === false) throw invalidProperties(['isDraft'])
         const calendar = calendarArg(next.calendarIds, calendars, ctx)
         const touched = patchedProperties(basePatch)
-        const e = toStored(next, calendar, touched.includes('start'), owners)
-        const before = toStored(base, calendar, false, owners)
+        const e = toStored(next, calendar, touched.includes('start'))
+        const before = toStored(base, calendar, false)
         // the default `isDraft: false` of the JMAP view is not written into an event that never had it
         if (stored.event.isDraft === undefined) {
           if (e.isDraft === false) delete e.isDraft
@@ -730,7 +676,16 @@ export function eventMethods(
             rest = events.map((x, i) => (i === r.stored.index ? next : x))
           }
           const written = await gwTry(() =>
-            write(store, { collection: o.collection, name: o.name }, rest, { type: 'match', etag: o.etag }, ctx, now),
+            // removing an occurrence invites nobody: an event already past the limit may still lose one
+            write(
+              store,
+              { collection: o.collection, name: o.name },
+              rest,
+              { type: 'match', etag: o.etag },
+              ctx,
+              now,
+              false,
+            ),
           )
           if (schedules)
             await record(

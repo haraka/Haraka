@@ -186,7 +186,7 @@ export function replyFor(ical: JCal, me: string, now: string, partstat?: string)
 export interface SchedulingPlan {
   readonly role: 'organizer' | 'attendee' | null
   readonly messages: readonly SchedulingMessage[]
-  /** The organizer's attendees the server schedules, before and after the change. */
+  /** The organizer's invitees (`inviteeCount`) before and after the change. */
   readonly invitees?: { readonly before: number; readonly after: number }
 }
 
@@ -196,6 +196,30 @@ export interface SchedulingPlan {
  * removed ones and to everyone on delete; an attendee sends REPLY when their PARTSTAT changed, and DECLINED on delete.
  * SCHEDULE-AGENT other than SERVER skips a participant; SCHEDULE-FORCE-SEND forces the message.
  */
+/**
+ * The attendees an event invites, for the attendee limit of CalDAV and JMAP alike: each address once across the master
+ * and its overrides, but the organizer's, once. Repeats within one component each count: listing one address many
+ * times stores as much as listing many.
+ */
+export function inviteeCount(ical: JCal): number {
+  const organizer = organizerOf(ical)?.address
+  const known = new Set<string>()
+  let count = 0
+  let excluded = false
+  for (const c of scheduledComponents(ical)) {
+    const here: string[] = []
+    for (const a of props(c, 'attendee')) {
+      const address = calAddress(a[3])
+      if (known.has(address)) continue
+      here.push(address)
+      if (!excluded && address === organizer) excluded = true
+      else count++
+    }
+    for (const address of here) known.add(address)
+  }
+  return count
+}
+
 /** The SCHEDULE-STATUS of each attendee of an organizer's copy. */
 export function scheduleStatuses(ical: JCal): Map<string, string> {
   const out = new Map<string, string>()
@@ -222,7 +246,7 @@ export function planChange(
     if (after === null)
       return { role: 'organizer', messages: cancel(before as JCal, [...old.values()].filter(invited), now) }
     const current = [...attendeesOf(after).values()].filter(served)
-    const invitees = { before: [...old.values()].filter(served).length, after: current.length }
+    const invitees = { before: before ? inviteeCount(before) : 0, after: inviteeCount(after) }
     const removed = [...old.values()].filter((a) => invited(a) && !current.some((c) => c.address === a.address))
     const changed = before === null || significant(before) !== significant(after)
     // a forced resend of an unchanged invitation is a free mail per PUT: it needs a changed participation
