@@ -742,7 +742,16 @@ describe('server core', () => {
     assert.equal(explained.id, one.id)
     assert.ok(explained.decisions.length > 0)
     await s.server.remove(one.id)
-    await assert.rejects(s.server.item(one.id), (e: ApiError) => e.status === 404)
+    // the retry above can start an attempt: removing an item mid-attempt applies when that attempt ends
+    await waitFor(
+      () =>
+        s.server.item(one.id).then(
+          () => false,
+          (e: ApiError) => e.status === 404,
+        ),
+      'the removed item gone',
+      { intervalMs: 50 },
+    )
     await assert.rejects(s.server.remove(one.id), (e: ApiError) => e.status === 404)
     const summary = summarize(parsePrometheus(await s.server.metrics()))
     assert.ok((summary.messagesIn ?? 0) >= 2)
