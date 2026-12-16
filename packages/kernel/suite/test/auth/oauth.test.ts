@@ -434,7 +434,7 @@ describe('OAuth 2.1 authorization server', () => {
     assert.equal(r.headers.get('location'), null)
   })
 
-  it('limits unauthenticated registrations per address', async () => {
+  it('limits unauthenticated registrations per source prefix', async () => {
     const reg = (ip: string) =>
       svc.oauth?.handle(
         new Request(`${BASE}/oauth/register`, {
@@ -447,7 +447,8 @@ describe('OAuth 2.1 authorization server', () => {
       )
     for (let i = 0; i < 20; i++) assert.equal((await reg('198.51.100.9'))?.status, 201)
     assert.equal((await reg('198.51.100.9'))?.status, 429)
-    assert.equal((await reg('198.51.100.10'))?.status, 201)
+    assert.equal((await reg('198.51.100.10'))?.status, 429, 'the same /24')
+    assert.equal((await reg('198.51.101.10'))?.status, 201)
     const long = await svc.oauth?.handle(
       new Request(`${BASE}/oauth/register`, {
         method: 'POST',
