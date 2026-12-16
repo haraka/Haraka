@@ -17,6 +17,7 @@ import {
   type DomainTable,
   domainTableRef,
   HarakaError,
+  type HookInfo,
   importOptional,
   jsonSink,
   type Kernel,
@@ -32,6 +33,7 @@ import {
   parsePluginsFile,
   type QueueId,
   resolveScope,
+  scopeProblem,
   ServiceRegistry,
   type ServerInfo,
   createNotes,
@@ -441,6 +443,10 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       return legacyPluginDefinition(plugin as never, table, binding, () => replan()) as AnyPluginDefinition
     },
   })
+  for (const { binding, definition } of loaded.plugins) {
+    const problem = scopeProblem(binding, definition, table as Readonly<Record<string, HookInfo<unknown>>>)
+    if (problem !== null) throw new HarakaError('PLUGINS_FILE_INVALID', problem)
+  }
   const drain = new AbortController()
   teardown.push(
     () => legacyOutbound.useSender(null),

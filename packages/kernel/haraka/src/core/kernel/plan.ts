@@ -5,7 +5,7 @@ import type { HookKind } from '../hooks.ts'
 import type { PluginName } from '../ids.ts'
 import type { AnyPluginDefinition, CheckWhen } from '../plugin.ts'
 import type { ChainPlan, PluginBinding, ResolvedScope } from '../scope.ts'
-import type { ContextEntry, ContextSpec, ContextView } from './context.ts'
+import { type ContextEntry, type ContextSpec, type ContextView, serverContext } from './context.ts'
 import { type CompiledRule, compileRules } from './policy.ts'
 import { bindingApplies } from './scope.ts'
 
@@ -130,6 +130,35 @@ export function planChain(
   // Array#sort is stable: equal priorities keep config/plugins order, as v3's registration order did
   const entries = ranked.sort((a, b) => a.priority - b.priority).map((r) => r.entry)
   return { entries, policies, hasChecks: entries.some((e) => e.kind === 'check'), needsScope }
+}
+
+const hooksOf = (def: AnyPluginDefinition): readonly string[] =>
+  def.kind === 'plugin'
+    ? [...Object.keys(def.hooks ?? {}), ...Object.keys(def.prioritized ?? {})]
+    : def.kind === 'check'
+      ? [def.phase]
+      : def.phases
+
+/**
+ * Why `config/plugins` must refuse a binding, or null: in a `[tenant:]`, `[domain:]` or `[account:]` section, a hook
+ * whose context does not resolve that scope would never run for it (SMTP resolves listener scopes only), or run for
+ * everything (a server-wide context). Process lifecycle hooks (`serverContext`) run for every binding. A v3 plugin
+ * (`definition` null in config check) has only such hooks.
+ */
+export function scopeProblem(
+  binding: PluginBinding,
+  definition: AnyPluginDefinition | null,
+  hooks: Readonly<Record<string, HookInfo<unknown>>>,
+): string | null {
+  const { kind, name } = binding.scope
+  if (kind === 'server' || kind === 'listener') return null
+  const where = `config/plugins [${kind}:${name}] ${binding.plugin}: [${kind}:] sections do not apply to`
+  if (binding.legacy || definition === null) return `${where} v3 plugins yet`
+  const missed = hooksOf(definition).filter((hook) => {
+    const context = hooks[hook]?.context
+    return context !== serverContext && !context?.scopes?.includes(kind)
+  })
+  return missed.length === 0 ? null : `${where} its hooks ${missed.join(', ')} yet`
 }
 
 export function toChainPlan(hook: string, scope: ResolvedScope, plan: Plan): ChainPlan {

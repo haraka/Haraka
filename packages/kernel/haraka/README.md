@@ -258,8 +258,10 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   `envelope.rcpts`, `headers`, `body`); a missing need skips the check.
 - Runs the deny chain once per refusal (SMTP `deny`); an `accept` from it resumes the chain.
 - Aborts `ctx.signal` on handler timeout, phase end, disconnect (`kernel.abort(session)`) and drain.
-- Parses `config/plugins` (v3 lines plus `[listener:]`, `[tenant:]`, `[sender:]`, `[domain:]`, `[account:]` sections,
-  inline `on_error` and `timeout_ms`) and resolves each entry to a native definition or a v3 plugin.
+- Parses `config/plugins` (v3 lines plus `[listener:]`, `[tenant:]`, `[domain:]`, `[account:]` sections, inline
+  `on_error` and `timeout_ms`) and resolves each entry to a native definition or a v3 plugin. SMTP resolves listener
+  scopes only, so start and `config check` refuse a `[tenant:]`, `[domain:]` or `[account:]` plugin with a hook outside
+  local delivery (`deliver_*`), any v3 plugin there, and every `[sender:]` section (`scopeProblem`).
 - Provides the runtime pieces every process shares: the logger (text, JSON and logfmt sinks; every line carries its
   connection/transaction ID or a scope marker), typed notes, the haraka-results store and the service registry.
 

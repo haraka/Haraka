@@ -32,7 +32,10 @@ class DeliveryView implements ContextView {
   }
 }
 
-export const localDeliveryContext: ContextSpec<LocalDelivery> = { view: (delivery) => new DeliveryView(delivery) }
+export const localDeliveryContext: ContextSpec<LocalDelivery> = {
+  view: (delivery) => new DeliveryView(delivery),
+  scopes: ['tenant', 'domain', 'account'],
+}
 
 /** The runtime half of `DeliverHooks`; `haraka` spreads it into the composed table. */
 export const deliverHookTable: HookTable<DeliverHooks> = {

@@ -18,7 +18,7 @@ describe('config/plugins', () => {
         'dnsbl zones=a,b ; trailing',
         '[listener:submission]',
         'auth on_error=continue',
-        '[sender:Example.ORG]',
+        '[listener:mx]',
         'dkim_sign selector=ex timeout_ms=500',
         '[domain:example.net]',
         'spamassassin reject_threshold=8',
@@ -43,7 +43,7 @@ describe('config/plugins', () => {
         ['spf', 'server:*', 0, {}, undefined, undefined],
         ['dnsbl', 'server:*', 1, { zones: 'a,b' }, undefined, undefined],
         ['auth', 'listener:submission', 2, {}, 'continue', undefined],
-        ['dkim_sign', 'sender:example.org', 3, { selector: 'ex' }, undefined, 500],
+        ['dkim_sign', 'listener:mx', 3, { selector: 'ex' }, undefined, 500],
         ['spamassassin', 'domain:example.net', 4, { reject_threshold: '8' }, undefined, undefined],
         ['quota', 'tenant:t1', 5, {}, undefined, undefined],
         ['sieve', 'account:u1', 6, {}, undefined, undefined],
@@ -60,6 +60,7 @@ describe('config/plugins', () => {
       ['p novalue', /expected key=value/],
       ['p on_error=maybe', /on_error must be/],
       ['p timeout_ms=fast', /timeout_ms must be/],
+      ['p\n[sender:example.org]', /config\/plugins line 2: \[sender:example\.org\] sections are not supported yet$/],
     ] as const) {
       assert.throws(() => parsePluginsFile(text), msg)
     }

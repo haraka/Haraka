@@ -2,7 +2,7 @@ import type { ServerInfo, Session, Transaction } from '../context.ts'
 import type { PluginName } from '../ids.ts'
 import type { LogContext, Logger } from '../log.ts'
 import { bindResults } from '../runtime/results.ts'
-import type { PluginBinding, ResolvedScope } from '../scope.ts'
+import type { PluginBinding, ResolvedScope, ScopeKind } from '../scope.ts'
 import { type DnsResolver, dnsServiceRef, type Services } from '../services.ts'
 import type { PluginResults, ResultStore } from '../state.ts'
 import { SERVER_SCOPE } from './scope.ts'
@@ -30,6 +30,8 @@ export interface ContextView {
 /** How the kernel turns a hook's target into a context view; one per context kind. */
 export interface ContextSpec<T> {
   view(target: T): ContextView
+  /** The scope kinds beyond server and listener its views resolve; a binding to another kind never reaches the hook. */
+  readonly scopes?: readonly ScopeKind[]
 }
 
 class ServerView implements ContextView {

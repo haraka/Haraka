@@ -3,8 +3,8 @@ import type { OnError } from './error-policy.ts'
 
 /**
  * Narrowest last: server → listener → tenant → sender | domain → account (00 §4.3, 07 §4.1).
- * `sender` and `domain` apply to every phase (00 §9.6); `account` applies once a session is authenticated
- * (IMAP/POP3/JMAP) or a recipient resolved to an account (delivery step).
+ * SMTP sessions resolve listener scopes only; the delivery step resolves tenant, recipient domain and account. Nothing
+ * resolves `sender` yet, so config/plugins refuses it.
  */
 export type ScopeKind = 'server' | 'listener' | 'tenant' | 'domain' | 'sender' | 'account'
 

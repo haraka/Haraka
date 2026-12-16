@@ -302,7 +302,7 @@ Read without a schema (`haraka`): One service per line, started in order. Defaul
 
 Read by `haraka`.
 
-Read without a schema (`haraka`): One plugin per line, in hook order; `[listener:<name>]` lines scope the plugins after them to a listener. Native and v3 plugins mix.
+Read without a schema (`haraka`): One plugin per line, in hook order; `[listener:<name>]` lines scope the plugins after them to a listener. `[tenant:<id>]`, `[domain:<name>]` and `[account:<id>]` take only plugins whose hooks are local delivery ones (`deliver_*`); start and `config check` refuse others, and `[sender:]`. Native and v3 plugins mix.
 
 ### `plugin_timeout`
 
