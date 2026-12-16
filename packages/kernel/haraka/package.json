@@ -28,6 +28,7 @@
     "./core": "./src/core/index.ts",
     "./core/blob": "./src/core/blob.ts",
     "./core/events": "./src/core/events.ts",
+    "./core/lru": "./src/core/lru.ts",
     "./core/public-net": "./src/core/public-net.ts",
     "./core/rights": "./src/core/rights.ts",
     "./core/spool": "./src/core/spool.ts",

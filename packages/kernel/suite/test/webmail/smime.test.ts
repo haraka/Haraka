@@ -268,9 +268,17 @@ test('only a trusted signer’s certificate is collected; message results are ke
   for (let i = 0; i < OPENED_LIMIT - 1; i++) await m.open(email(`n${i}`, known))
   assert.equal(m.opened(email('s', stranger)), undefined)
   assert.ok(m.opened(email('k', known)) !== undefined)
+  // opening a message again makes it the most recently used: the next one pushes out the least recently opened
+  await m.open(email('k', known))
   await m.open(email('n-last', known))
-  assert.equal(m.opened(email('k', known)), undefined)
+  assert.ok(m.opened(email('k', known)) !== undefined)
+  assert.equal(m.opened(email('n0', known)), undefined)
   assert.ok(m.opened(email('n-last', known)) !== undefined)
+  // a failed open is not kept: the next one runs again
+  await assert.rejects(
+    m.open(email('gone', known), { download: async () => Promise.reject(new Error('offline')) } as never),
+  )
+  assert.equal((await m.open(email('gone', known))).signatures[0]?.status, 'valid')
 })
 
 test('trusting a signer pins its certificate for that address; it never becomes an anchor', async () => {

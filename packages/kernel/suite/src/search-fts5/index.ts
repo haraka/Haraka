@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import type { AccountId } from 'haraka/core'
+import { Lru } from 'haraka/core/lru'
 import type { SearchIndex } from '#store'
 import { AccountIndex, accountFile, narrows } from './account-index.ts'
 
@@ -28,17 +29,13 @@ export interface Fts5SearchIndex extends SearchIndex {
  */
 export function createFts5SearchIndex(opts: Fts5Options): Fts5SearchIndex {
   const maxOpen = opts.maxOpen ?? 256
-  /** In use order, oldest first. */
-  const open = new Map<AccountId, AccountIndex>()
+  // every call uses its index synchronously, so closing the least recently used one cannot cut off a caller
+  const open = new Lru<AccountId, AccountIndex>(maxOpen, (index) => index.close())
   const of = (account: AccountId) => {
     let a = open.get(account)
-    if (a) open.delete(account)
-    else a = new AccountIndex(accountFile(opts.dir, account))
-    open.set(account, a)
-    if (open.size > maxOpen) {
-      const [oldest, index] = open.entries().next().value as [AccountId, AccountIndex]
-      index.close()
-      open.delete(oldest)
+    if (a === undefined) {
+      a = new AccountIndex(accountFile(opts.dir, account))
+      open.set(account, a)
     }
     return a
   }

@@ -1,6 +1,7 @@
 import type { JmapClient } from '../jmap/client.ts'
 import type { Email, GetResponse, QueryResponse } from '../jmap/types.ts'
 import type * as pkijs from 'pkijs'
+import { Lru } from 'haraka/core/lru'
 import type * as Lib from '../smime/index.ts'
 import { fromBase64 } from '../smime/mime.ts'
 import { Store } from './store.ts'
@@ -99,7 +100,9 @@ export class SmimeModel {
   readonly #now: () => number
   /** Unlocked private keys by certificate fingerprint; only in memory. */
   readonly #keys = new Map<string, Lib.PrivateKey>()
-  readonly #results = new Map<string, Promise<Lib.Opened>>()
+  /** The latest `OPENED_LIMIT` messages opened; a result pushed out takes its opened content with it. */
+  readonly #results = new Lru<string, Promise<Lib.Opened>>(OPENED_LIMIT, (_run, id) => this.#opened.delete(id))
+  /** Settled results, for rendering: only of messages `#results` still holds. */
   readonly #opened = new Map<string, Lib.Opened>()
   #roots: Promise<pkijs.Certificate[]> | undefined
 
@@ -262,11 +265,6 @@ export class SmimeModel {
     if (known !== undefined) return known
     const run = this.#open(email, client)
     this.#results.set(email.id, run)
-    for (const id of this.#results.keys()) {
-      if (this.#results.size <= OPENED_LIMIT) break
-      this.#results.delete(id)
-      this.#opened.delete(id)
-    }
     run.then(
       (r) => {
         if (this.#results.get(email.id) !== run) return
