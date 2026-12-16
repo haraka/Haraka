@@ -39,6 +39,14 @@ describe('streaming part decoders', () => {
     assert.equal(dec(decodePart(enc('YQ==YQ=='), 'base64')), 'a')
   })
 
+  it('keeps a whitespace run longer than any line as data, wherever the input is split (RFC 5322 §2.1.1)', () => {
+    const run = enc(`a${' '.repeat(2500)}\r\nb${'\t'.repeat(1000)}c=${' '.repeat(1200)}\r\nd`)
+    const whole = dec(decodeQp(run))
+    assert.equal(whole, `a${' '.repeat(1996)}\r\nb${'\t'.repeat(1000)}c=${' '.repeat(998)}\r\nd`)
+    for (const size of [1, 7, 998, 999, 1000, 4096])
+      assert.equal(chunked('quoted-printable', run, size), whole, `${size}`)
+  })
+
   it('refuses an unknown transfer encoding before reading anything', () => {
     assert.throws(() => partDecoder('x-uuencode'), /Unknown Content-Transfer-Encoding/)
   })
@@ -202,4 +210,82 @@ describe('imap FETCH BODY[] of a part with NUL', () => {
     const whole = (await c.run('FETCH 2 BODY.PEEK[TEXT]'))[0] as string
     assert.ok(whole.includes(`BODY[TEXT] {300002}\r\n${'a\x80b'.repeat(100_000)}\r\n`))
   })
+})
+
+describe('BINARY partials of one large part in one FETCH', () => {
+  /** A store over `bytes` that counts the octets read, in 1000-octet chunks. */
+  const counting = (bytes: Uint8Array) => {
+    const counter = { read: 0 }
+    const store = {
+      async openPart({ start, end }: { start: number; end: number }) {
+        let at = start
+        return new ReadableStream<Uint8Array>({
+          pull(c) {
+            if (at >= end) return c.close()
+            const chunk = bytes.subarray(at, Math.min(end, at + 1000))
+            counter.read += chunk.length
+            c.enqueue(chunk)
+            at += 1000
+          },
+        })
+      },
+    } as unknown as AccountStore
+    return { store, counter }
+  }
+  const metaOf = (bytes: Uint8Array, transferEncoding: string) =>
+    ({
+      uid: 1,
+      blob: 'b',
+      index: {
+        root: {
+          header: { start: 0, end: 0 },
+          body: { start: 0, end: bytes.length },
+          children: [],
+          message: null,
+          transferEncoding,
+        },
+      },
+    }) as unknown as MessageMeta
+  const opts = { uid: false, modseq: false, condstore: false, addFlags: false, flags: () => [] }
+  const read = async (data: unknown) => {
+    const got: Uint8Array[] = []
+    for await (const chunk of data as ReadableStream<Uint8Array>) got.push(chunk)
+    return dec(Buffer.concat(got))
+  }
+
+  for (const [name, encoding, bytes] of [
+    ['quoted-printable', 'quoted-printable', enc('a=3Db=\r\n'.repeat(80_000))],
+    [
+      'base64',
+      'base64',
+      enc(`${Buffer.from('a=b'.repeat(160_000)).toString('base64')}\r\n`.replace(/(.{76})/g, '$1\r\n')),
+    ],
+    // one long whitespace run: no line end comes to settle it for 200 KB
+    [
+      'quoted-printable with a long run',
+      'quoted-printable',
+      enc(`x${' '.repeat(200_000)}a=3Db${'a=3Db'.repeat(80_000)}`),
+    ],
+  ] as const) {
+    it(`decodes the ${name} part about once for 64 reads near its end`, async () => {
+      const whole = dec(decodePart(bytes, encoding))
+      const { store, counter } = counting(bytes)
+      const size = whole.length
+      const items = Array.from({ length: 64 }, (_, i) => ({
+        item: 'BINARY[]' as const,
+        section: { part: [] },
+        peek: true,
+        partial: { offset: size - 10 - i, length: 3 },
+      }))
+      const sized = [{ item: 'BINARY.SIZE' as const, section: { part: [] } }, ...items]
+      const out = await fetchResponse(store, metaOf(bytes, encoding), sized, opts, AbortSignal.timeout(30_000))
+      assert.deepEqual(out[0], { item: 'BINARY.SIZE', section: { part: [] }, size })
+      for (const [i, item] of out.slice(1).entries()) {
+        assert.ok('data' in item)
+        assert.equal(await read(item.data), whole.slice(size - 10 - i, size - 7 - i))
+      }
+      // two passes per item read 128 parts' worth; sharing what the decoder learnt reads about one
+      assert.ok(counter.read < 3 * bytes.length, `${counter.read} octets read for a ${bytes.length}-octet part`)
+    })
+  }
 })

@@ -137,6 +137,8 @@ export function resolveSection(root: MimePart, s: Section): { start: number; end
 export interface PartDecoder {
   push(chunk: Uint8Array): Uint8Array
   end(): Uint8Array
+  /** A decoder in this one's state, to resume from here later. */
+  clone(): PartDecoder
 }
 
 const EQ = 0x3d
@@ -147,20 +149,36 @@ const hexValue = (b: number) =>
   b >= 0x30 && b <= 0x39 ? b - 0x30 : b >= 0x41 && b <= 0x46 ? b - 0x37 : b >= 0x61 && b <= 0x66 ? b - 0x57 : -1
 
 /**
+ * A whitespace run longer than any line may be (RFC 5322 §2.1.1) is data, never trailing whitespace: it is not held
+ * back, so the decoder's state stays small enough to copy.
+ */
+const MAX_RUN = 998
+
+interface QpState {
+  readonly state: 'text' | 'eq' | 'run'
+  readonly hex: number
+  readonly soft: boolean
+  readonly cr: boolean
+  readonly held: Uint8Array
+}
+
+/**
  * RFC 2045 §6.7, including rule 3: trailing whitespace on a line is not part of the data. A byte state machine, so a
  * chunk boundary anywhere gives the same output and only an undecided `=`, whitespace run or CR is held back.
  */
-function qpDecoder(): PartDecoder {
-  let state: 'text' | 'eq' | 'run' = 'text'
+function qpDecoder(
+  from: QpState = { state: 'text', hex: -1, soft: false, cr: false, held: new Uint8Array(0) },
+): PartDecoder {
+  let state = from.state
   /** The first hex digit after `=`, as sent; -1 before it arrives. */
-  let hex = -1
+  let hex = from.hex
   /** The run follows an `=`: a line end after it is a soft break. */
-  let soft = false
+  let soft = from.soft
   /** The run ends in a CR that may start the line end. */
-  let cr = false
+  let cr = from.cr
   /** Whitespace of the run carried over from earlier chunks. */
-  let held: Uint8Array[] = []
-  let heldBytes = 0
+  let held: Uint8Array[] = from.held.length ? [from.held] : []
+  let heldBytes = from.held.length
   const decode = (chunk: Uint8Array, last: boolean): Uint8Array => {
     const out = Buffer.allocUnsafe(heldBytes + 4 + 2 * chunk.length)
     let n = 0
@@ -223,6 +241,11 @@ function qpDecoder(): PartDecoder {
           continue
         }
         if (!cr && isWs(b)) {
+          if (heldBytes + to - from >= MAX_RUN) {
+            endRun(true, false)
+            state = 'run'
+            from = i
+          }
           to = i + 1
           continue
         }
@@ -258,16 +281,23 @@ function qpDecoder(): PartDecoder {
     }
     return out.subarray(0, n)
   }
-  return { push: (chunk) => decode(chunk, false), end: () => decode(new Uint8Array(0), true) }
+  return {
+    push: (chunk) => decode(chunk, false),
+    end: () => decode(new Uint8Array(0), true),
+    clone: () =>
+      qpDecoder({ state, hex, soft, cr, held: held.length === 1 ? (held[0] as Uint8Array) : Buffer.concat(held) }),
+  }
 }
 
 /** Node's base64 alphabet (standard and URL-safe); other octets are skipped, and the first `=` ends the data. */
 const BASE64 = new Uint8Array(256)
 for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/-_') BASE64[c.charCodeAt(0)] = 1
 
-function base64Decoder(): PartDecoder {
-  let carry = new Uint8Array(0)
-  let done = false
+function base64Decoder(
+  from: { carry: Uint8Array; done: boolean } = { carry: new Uint8Array(0), done: false },
+): PartDecoder {
+  let carry = from.carry
+  let done = from.done
   const decode = (chunk: Uint8Array, last: boolean): Uint8Array => {
     const chars = new Uint8Array(carry.length + chunk.length)
     chars.set(carry)
@@ -281,17 +311,25 @@ function base64Decoder(): PartDecoder {
     carry = chars.slice(whole, n)
     return Buffer.from(Buffer.from(chars.buffer, 0, whole).toString('latin1'), 'base64')
   }
-  return { push: (chunk) => decode(chunk, false), end: () => decode(new Uint8Array(0), true) }
+  return {
+    push: (chunk) => decode(chunk, false),
+    end: () => decode(new Uint8Array(0), true),
+    clone: () => base64Decoder({ carry, done }),
+  }
 }
 
-const identityDecoder = (): PartDecoder => ({ push: (chunk) => chunk, end: () => new Uint8Array(0) })
+const IDENTITY_DECODER: PartDecoder = {
+  push: (chunk) => chunk,
+  end: () => new Uint8Array(0),
+  clone: () => IDENTITY_DECODER,
+}
 
 const IDENTITY = new Set(['7bit', '8bit', 'binary'])
 
 /** The decoder for a Content-Transfer-Encoding; an unknown one is NO [UNKNOWN-CTE] (RFC 3516 §4.2). */
 export function partDecoder(encoding: string): PartDecoder {
   const name = encoding.toLowerCase()
-  if (IDENTITY.has(name)) return identityDecoder()
+  if (IDENTITY.has(name)) return IDENTITY_DECODER
   if (name === 'base64') return base64Decoder()
   if (name === 'quoted-printable') return qpDecoder()
   throw new UnknownCte(`Unknown Content-Transfer-Encoding ${encoding}`)
@@ -312,18 +350,54 @@ export function decodePart(bytes: Uint8Array, encoding: string): Uint8Array {
   return decodeAll(partDecoder(encoding), bytes)
 }
 
-/** Decoded octets of `source`, counted up to `limit`; the source is cancelled once that many are seen. */
-async function decodedLength(source: ReadableStream<Uint8Array>, decoder: PartDecoder, limit: number): Promise<number> {
-  const reader = source.getReader()
-  let n = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    n += (done ? decoder.end() : decoder.push(value)).length
-    if (done) return n
-    if (n >= limit) {
-      await reader.cancel()
-      return n
+/** Encoded octets between the places a large part's decoding can resume from. */
+const MARK_EVERY = 8 * 1024
+
+/**
+ * What decoding one large part has learnt within one FETCH, shared by every BINARY item on it: its decoded size once
+ * known, and marks (encoded offset, decoded offset, decoder state) to resume from. Each item then reads from the
+ * nearest mark, so 64 reads near the end of a part decode it about once, not 128 times.
+ */
+class DecodedPart {
+  readonly #open: (start: number) => Promise<ReadableStream<Uint8Array>>
+  readonly #marks: { enc: number; dec: number; decoder: PartDecoder }[]
+  #size: number | null = null
+
+  constructor(open: (start: number) => Promise<ReadableStream<Uint8Array>>, decoder: PartDecoder) {
+    this.#open = open
+    this.#marks = [{ enc: 0, dec: 0, decoder }]
+  }
+
+  /** The decoded size, or a count of at least `limit` when the part is larger. */
+  async length(limit: number): Promise<number> {
+    if (this.#size !== null) return this.#size
+    const mark = this.#marks.at(-1) as { enc: number; dec: number; decoder: PartDecoder }
+    if (mark.dec >= limit) return mark.dec
+    const decoder = mark.decoder.clone()
+    const reader = (await this.#open(mark.enc)).getReader()
+    let enc = mark.enc
+    let dec = mark.dec
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) {
+        this.#size = dec + decoder.end().length
+        return this.#size
+      }
+      dec += decoder.push(value).length
+      enc += value.length
+      if (enc - (this.#marks.at(-1)?.enc ?? 0) >= MARK_EVERY) this.#marks.push({ enc, dec, decoder: decoder.clone() })
+      if (dec >= limit) {
+        await reader.cancel()
+        return dec
+      }
     }
+  }
+
+  /** Decoded octets [from, from + take), read from the last mark before them. */
+  async range(from: number, take: number): Promise<ReadableStream<Uint8Array>> {
+    let mark = this.#marks[0] as { enc: number; dec: number; decoder: PartDecoder }
+    for (const m of this.#marks) if (m.dec <= from) mark = m
+    return decodedRange(await this.#open(mark.enc), mark.decoder.clone(), from - mark.dec, take)
   }
 }
 
@@ -389,10 +463,7 @@ function clip(size: number, partial: { offset: number; length: number } | undefi
   return [start, Math.min(size, start + partial.length)]
 }
 
-/**
- * BINARY[] and BINARY.SIZE (RFC 3516). A part above `INLINE_SECTION` is decoded as it streams, twice: once to count
- * the literal's size (stopping at the end of a partial range), once to send the range.
- */
+/** BINARY[] and BINARY.SIZE (RFC 3516). A part above `INLINE_SECTION` is decoded as it streams. */
 async function binary(
   store: AccountStore,
   blob: NonNullable<MessageMeta['blob']>,
@@ -400,13 +471,14 @@ async function binary(
   section: Section,
   item: 'BINARY[]' | 'BINARY.SIZE',
   partial: { offset: number; length: number } | undefined,
+  parts: Map<string, DecodedPart>,
   signal: Cancellable,
 ): Promise<FetchResponseItem> {
   const multipart = range.part !== null && range.part.children.length > 0
   const encoding = multipart ? 'binary' : (range.part?.transferEncoding ?? '7bit')
   const decoder = partDecoder(encoding)
   const encoded = range.end - range.start
-  const open = () => store.openPart({ blob, start: range.start, end: range.end }, signal)
+  const open = (at = 0) => store.openPart({ blob, start: range.start + at, end: range.end }, signal)
   if (encoded <= INLINE_SECTION) {
     const decoded = encoded > 0 ? decodeAll(decoder, await readAll(await open())) : new Uint8Array(0)
     if (item === 'BINARY.SIZE') return { item, section, size: decoded.length }
@@ -414,15 +486,18 @@ async function binary(
     return { item, section, origin: partial ? from : null, size: to - from, data: decoded.subarray(from, to) }
   }
   const identity = IDENTITY.has(encoding.toLowerCase())
+  const key = `${range.start}:${range.end}:${encoding.toLowerCase()}`
+  const part = parts.get(key) ?? new DecodedPart(open, decoder)
+  parts.set(key, part)
   const limit = partial ? partial.offset + partial.length : Number.POSITIVE_INFINITY
-  const size = identity ? encoded : await decodedLength(await open(), decoder, limit)
+  const size = identity ? encoded : await part.length(limit)
   if (item === 'BINARY.SIZE') return { item, section, size }
   const [from, to] = clip(size, partial)
   const origin = partial ? from : null
   if (to === from) return { item, section, origin, size: 0, data: new Uint8Array(0) }
   const data = identity
     ? await store.openPart({ blob, start: range.start + from, end: range.start + to }, signal)
-    : decodedRange(await open(), partDecoder(encoding), from, to - from)
+    : await part.range(from, to - from)
   return { item, section, origin, size: to - from, data }
 }
 
@@ -447,6 +522,7 @@ async function body(
   store: AccountStore,
   meta: MessageMeta,
   item: BodyItem | { item: 'RFC822' | 'RFC822.HEADER' | 'RFC822.TEXT' },
+  parts: Map<string, DecodedPart>,
   signal: Cancellable,
 ): Promise<FetchResponseItem> {
   const index = meta.index
@@ -466,7 +542,7 @@ async function body(
   const named = item.item === 'RFC822' || item.item === 'RFC822.HEADER' || item.item === 'RFC822.TEXT'
   const respSection = named ? null : section
   if (item.item === 'BINARY[]' || item.item === 'BINARY.SIZE')
-    return binary(store, blob, range, section, item.item, partial, signal)
+    return binary(store, blob, range, section, item.item, partial, parts, signal)
   const out = named ? (item.item as 'RFC822' | 'RFC822.HEADER' | 'RFC822.TEXT') : 'BODY[]'
   if (section.fields) {
     const header = await readAll(await store.openPart({ blob, start: range.start, end: range.end }, signal))
@@ -592,11 +668,12 @@ export async function fetchResponse(
   const out: FetchResponseItem[] = []
   const uid: Uid = meta.uid
   if (opts.uid || plan.hasUid) out.push({ item: 'UID', uid })
+  const parts = new Map<string, DecodedPart>()
   for (const i of items) {
     if (i.item === 'UID' || i.item === 'MODSEQ') continue
     const item = metaItem(meta, i, opts.flags)
     if (item !== null) out.push(item)
-    else out.push(await body(store, meta, bodyItem(i) ? i : (i as { item: 'RFC822' }), signal))
+    else out.push(await body(store, meta, bodyItem(i) ? i : (i as { item: 'RFC822' }), parts, signal))
   }
   appendFetchTail(out, meta, opts, plan)
   return out
