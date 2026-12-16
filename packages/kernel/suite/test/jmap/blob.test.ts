@@ -242,6 +242,65 @@ describe('Blob/upload data sources read only their ranges (RFC 9404 §4.1)', () 
       await l.close()
     }
   })
+  it('counts maxSizeUpload across every create of the request, refusing the rest before reading', async () => {
+    const { blobs, counter } = countingBlobs()
+    const l = await limited({ maxSizeUpload: 1000 }, blobs)
+    try {
+      const up = (await (await l.upload(new Uint8Array(600).fill(97))).json()) as Json
+      counter.served = 0
+      const create = Object.fromEntries(['a', 'b', 'c'].map((k) => [k, { data: [{ blobId: up.blobId }] }]))
+      const [r] = await l.api([['Blob/upload', { accountId: A, create }, 'u']])
+      assert.deepEqual(Object.keys(r?.[1].created), ['a'])
+      assert.deepEqual(
+        Object.values(r?.[1].notCreated).map((e) => (e as Json).type),
+        ['tooLarge', 'tooLarge'],
+      )
+      assert.equal(counter.served, 600)
+    } finally {
+      await l.close()
+    }
+  })
+
+  it('decodes a message part once for all the sources that take ranges of it, within maxSizeUpload', async () => {
+    const { blobs, counter } = countingBlobs()
+    const l = await limited({ maxSizeUpload: 30_000 }, blobs)
+    try {
+      const body = 'x'.repeat(20_000)
+      const [boxes] = await l.api([['Mailbox/query', { accountId: A, filter: { role: 'inbox' } }, 'm']])
+      const partOf = async (subject: string) => {
+        const raw = (await (await l.upload(message({ subject, body }))).json()) as Json
+        const [imp] = await l.api([
+          [
+            'Email/import',
+            { accountId: A, emails: { e: { blobId: raw.blobId, mailboxIds: { [boxes?.[1].ids[0]]: true } } } },
+            'i',
+          ],
+        ])
+        const [got] = await l.api([
+          ['Email/get', { accountId: A, ids: [imp?.[1].created.e.id], properties: ['blobId'] }, 'g'],
+        ])
+        return `${got?.[1].list[0].blobId}:1`
+      }
+      const first = await partOf('first')
+      const second = await partOf('second')
+      counter.served = 0
+      const data = Array.from({ length: 20 }, (_, i) => ({ blobId: first, offset: 19_990 - i, length: 1 }))
+      const [r] = await l.api([
+        [
+          'Blob/upload',
+          { accountId: A, create: { p: { data }, q: { data: [{ blobId: second, offset: 0, length: 1 }] } } },
+          'u',
+        ],
+      ])
+      assert.equal(r?.[1].created.p.size, 20)
+      // the part's octets are read once, not once per source
+      assert.ok(counter.served < 2 * body.length, `served ${counter.served}`)
+      // decoding the second part too would pass maxSizeUpload
+      assert.equal(r?.[1].notCreated.q.type, 'tooLarge')
+    } finally {
+      await l.close()
+    }
+  })
 })
 
 describe('body values read only what maxBodyValueBytes keeps (RFC 8621 §4.2)', () => {
