@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { JCal, JSCalendarEvent, TimeZoneSource } from '#groupware'
 import {
+  createICalendarCodec,
   fromJSCalendar,
   GroupwareError,
   icalendarCodec,
@@ -617,6 +618,27 @@ describe('iCalendar → JSCalendar → iCalendar, property by property', () => {
       Intl.DateTimeFormat = Real
     }
     assert.ok(built <= 1, `every spelling of one zone shares one cached format, built ${built}`)
+    // U+212A KELVIN SIGN lower-cases to `k`, but no zone name holds it
+    assert.equal(ianaZoneFor('Asia/Kolkata'), 'Asia/Kolkata')
+    assert.equal(ianaZoneFor('Asia/\u212Aolkata'), null)
+    const kelvin = icalendarCodec.parse(
+      ical(
+        'BEGIN:VTIMEZONE',
+        'TZID:Asia/\u212Aolkata',
+        'BEGIN:STANDARD',
+        'DTSTART:19700101T000000',
+        'TZOFFSETFROM:+0530',
+        'TZOFFSETTO:+0530',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+        'BEGIN:VEVENT',
+        'UID:k',
+        'DTSTAMP:20240101T000000Z',
+        'DTSTART;TZID=Asia/\u212Aolkata:20240601T100000',
+        'END:VEVENT',
+      ),
+    )
+    assert.equal(icalendarCodec.toJSCalendar(kelvin).events[0]?.timeZone, 'Asia/\u212Aolkata')
     assert.equal(ianaZoneFor(`${'/x'.repeat(100)}/America/Argentina/Buenos_Aires`), 'America/Argentina/Buenos_Aires')
     assertLinear(
       (n) => assert.equal(ianaZoneFor(`${'a/'.repeat(n)}x`), null),
@@ -640,6 +662,50 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     start: '2024-06-01T10:00:00',
     timeZone: 'Europe/Berlin',
   } as JSCalendarEvent
+
+  it('builds the zones of an event once for all its recurrence overrides', () => {
+    const sources = new Set<unknown>()
+    const recording = createICalendarCodec({
+      expander: {
+        expand(_event, _range, o) {
+          sources.add(o.timeZones)
+          return []
+        },
+      },
+    })
+    const overrides = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [`2024-06-${String(i + 2).padStart(2, '0')}T10:00:00`, { title: `o${i}` }]),
+    )
+    recording.fromJSCalendar([
+      {
+        ...base,
+        timeZone: 'Own',
+        recurrenceRule: { frequency: 'daily' },
+        recurrenceOverrides: overrides,
+        iCalendar: {
+          name: 'vevent',
+          components: [
+            [
+              'vtimezone',
+              [['tzid', {}, 'text', 'Own']],
+              [
+                [
+                  'standard',
+                  [
+                    ['dtstart', {}, 'date-time', '1970-01-01T00:00:00'],
+                    ['tzoffsetfrom', {}, 'utc-offset', '+02:00'],
+                    ['tzoffsetto', {}, 'utc-offset', '+02:00'],
+                  ],
+                  [],
+                ],
+              ],
+            ],
+          ],
+        },
+      } as JSCalendarEvent,
+    ])
+    assert.equal(sources.size, 1)
+  })
 
   it('tells the instances of a minutely series from RDATEs', () => {
     const series = {

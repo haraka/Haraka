@@ -100,46 +100,90 @@ export const MAX_ALARM_TRIGGERS = 100_000
 
 const EVER: Span = { start: Number.NEGATIVE_INFINITY, end: Number.POSITIVE_INFINITY }
 
+/** One VALARM read once, so the triggers of many instances need no parsing. */
+export interface AlarmSpec {
+  readonly alarm: JCalComponent
+  readonly absolute: boolean
+  /** UTC ms of an absolute TRIGGER; else the offset from the instance's start, or its end with `fromEnd`. */
+  readonly at: number
+  readonly fromEnd: boolean
+  /** The index of the last REPEAT (0 without one); NaN builds none. */
+  readonly repeats: number
+  readonly every: number
+  readonly action: string
+  /** `alarmKey`, a hash, made on the first trigger built. */
+  alertId?: string
+}
+
+/** The VALARMs of `comp` with a usable TRIGGER (RFC 5545 §3.8.6.3). */
+export function alarmSpecs(comp: JCalComponent): AlarmSpec[] {
+  const out: AlarmSpec[] = []
+  for (const alarm of comp[2]) {
+    if (alarm[0] !== 'valarm') continue
+    const trigger = alarm[1].find((p) => p[0] === 'trigger')
+    if (!trigger) continue
+    const absolute = trigger[2] === 'date-time'
+    const at = absolute ? Date.parse(`${String(trigger[3]).replace(/Z?$/, 'Z')}`) : durationMs(trigger)
+    if (at === null) continue
+    const repeat = Number(alarm[1].find((p) => p[0] === 'repeat')?.[3] ?? 0)
+    const every = durationMs(alarm[1].find((p) => p[0] === 'duration')) ?? 0
+    out.push({
+      alarm,
+      absolute,
+      at,
+      fromEnd: !absolute && String(trigger[1].related ?? 'START').toUpperCase() === 'END',
+      repeats: every > 0 ? Math.min(repeat, MAX_REPEAT) : 0,
+      every,
+      action: String(alarm[1].find((p) => p[0] === 'action')?.[3] ?? 'display').toLowerCase(),
+    })
+  }
+  return out
+}
+
+/** The span the triggers of `spec` cover for an instance anchored at `anchor` (absolute triggers ignore it). */
+export const alarmSpan = (spec: AlarmSpec, anchor: number): Span => {
+  const at = spec.absolute ? spec.at : anchor + spec.at
+  return { start: at, end: at + spec.repeats * Math.max(spec.every, 0) }
+}
+
+/** Pushes the triggers of `spec` for `inst` inside `window` to `out`; returns how many. */
+export function specTriggers(
+  spec: AlarmSpec,
+  inst: { readonly start: number; readonly end: number; readonly recurrenceId: string | null },
+  window: Span,
+  out: AlarmTrigger[],
+): number {
+  const at = alarmSpan(spec, spec.fromEnd ? inst.end : inst.start).start
+  // Only the repeats inside the window are built: one far TRIGGER with REPEAT 1000 on every instance of a series
+  // would otherwise build millions the window drops.
+  const step = spec.every > 0 ? spec.every : 1
+  const first = Math.max(0, Math.ceil((window.start - at) / step))
+  const last = Math.min(spec.repeats, Math.ceil((window.end - at) / step) - 1)
+  if (!(last >= first)) return 0
+  spec.alertId ??= alarmKey(spec.alarm)
+  const alertId = spec.alertId
+  for (let i = first; i <= last; i++)
+    out.push({ at: at + i * spec.every, alertId, recurrenceId: inst.recurrenceId, action: spec.action })
+  return last - first + 1
+}
+
+export const alarmLimit = (): GroupwareError =>
+  new GroupwareError('GW_LIMIT', `more than ${MAX_ALARM_TRIGGERS} alarm triggers`)
+
 /**
- * The triggers of `comp`'s VALARMs for one instance inside `window` (RFC 5545 §3.8.6.3): an absolute TRIGGER unless
- * `absolute` is false, or a relative one per REPEAT. Throws `GW_LIMIT` past `max` triggers.
+ * The triggers of `comp`'s VALARMs for one instance inside `window` (RFC 5545 §3.8.6.3): an absolute TRIGGER, or a
+ * relative one per REPEAT. Throws `GW_LIMIT` past `max` triggers.
  */
 export function alarmTriggers(
   comp: JCalComponent,
   inst: { readonly start: number; readonly end: number; readonly recurrenceId: string | null },
   max = MAX_ALARM_TRIGGERS,
-  absolute = true,
   window: Span = EVER,
 ): AlarmTrigger[] {
   const out: AlarmTrigger[] = []
-  for (const alarm of comp[2]) {
-    if (alarm[0] !== 'valarm') continue
-    const trigger = alarm[1].find((p) => p[0] === 'trigger')
-    if (!trigger) continue
-    let at: number
-    if (trigger[2] === 'date-time') {
-      if (!absolute) continue
-      at = Date.parse(`${String(trigger[3]).replace(/Z?$/, 'Z')}`)
-    } else {
-      const d = durationMs(trigger)
-      if (d === null) continue
-      const related = String(trigger[1].related ?? 'START').toUpperCase()
-      at = (related === 'END' ? inst.end : inst.start) + d
-    }
-    const repeat = Number(alarm[1].find((p) => p[0] === 'repeat')?.[3] ?? 0)
-    const every = durationMs(alarm[1].find((p) => p[0] === 'duration')) ?? 0
-    const action = String(alarm[1].find((p) => p[0] === 'action')?.[3] ?? 'display').toLowerCase()
-    // Only the repeats inside the window are built: one far TRIGGER with REPEAT 1000 on every instance of a series
-    // would otherwise build millions the window drops.
-    const step = every > 0 ? every : 1
-    const first = Math.max(0, Math.ceil((window.start - at) / step))
-    const last = Math.min(every > 0 ? Math.min(repeat, MAX_REPEAT) : 0, Math.ceil((window.end - at) / step) - 1)
-    let alertId: string | undefined
-    for (let i = first; i <= last; i++) {
-      if (out.length >= max) throw new GroupwareError('GW_LIMIT', `more than ${MAX_ALARM_TRIGGERS} alarm triggers`)
-      alertId ??= alarmKey(alarm)
-      out.push({ at: at + i * every, alertId, recurrenceId: inst.recurrenceId, action })
-    }
+  for (const spec of alarmSpecs(comp)) {
+    specTriggers(spec, inst, window, out)
+    if (out.length > max) throw alarmLimit()
   }
   return out
 }

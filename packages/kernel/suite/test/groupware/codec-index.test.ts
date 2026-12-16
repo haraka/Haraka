@@ -669,6 +669,23 @@ describe('calendar index edge cases', () => {
     assert.equal(ix.alarms.filter((a) => a.alertId === 'rel').length, 5)
   })
 
+  it('counts every VALARM of every instance against the trigger limit, unless it cannot reach the window', () => {
+    const alarms = (n: number, trigger: (i: number) => string) =>
+      Array.from({ length: n }, (_, i) => [
+        'BEGIN:VALARM',
+        `UID:a${i}`,
+        'ACTION:DISPLAY',
+        'DESCRIPTION:x',
+        `TRIGGER:${trigger(i)}`,
+        'END:VALARM',
+      ]).flat()
+    const daily = (...lines: string[]) => vevent('DTSTART:20240101T100000Z', 'RRULE:FREQ=DAILY;COUNT=731', ...lines)
+    // each reaches the window from the last few instances only: 140 × 731 looks at more than 100 000
+    rejects(() => index(daily(...alarms(140, (i) => `-P${700 + (i % 31)}D`))), 'GW_LIMIT')
+    // none can reach the window from any instance: looked at once per component, not per instance
+    assert.equal(index(daily(...alarms(200, () => '-P3000D'))).alarms.length, 0)
+  })
+
   it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {
     const alarm = ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:x', 'TRIGGER:-PT1M', 'REPEAT:1000', 'DURATION:PT1S']
     const b = vevent('DTSTART:20240101T000000Z', 'RRULE:FREQ=HOURLY;COUNT=200', ...alarm, 'END:VALARM')

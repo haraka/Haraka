@@ -183,7 +183,8 @@ export function customZones(components: readonly JCalComponent[]): Map<string, (
     if (tzid === '') continue
     let zone: Zone | null | undefined
     const lazy = () => {
-      zone ??= vtimezoneZone(c, budget)
+      // `??=` would rebuild an unusable zone (null) on every lookup
+      if (zone === undefined) zone = vtimezoneZone(c, budget)
       return zone
     }
     out.set(tzid, lazy)

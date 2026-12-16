@@ -122,7 +122,7 @@ describe('free-busy and alarm helpers', () => {
     const start = utc('2026-03-02T09:00:00Z')
     const inst = { start, end: start + 3600_000, recurrenceId: null }
     const at = (window: { start: number; end: number }, max?: number) =>
-      alarmTriggers(master, inst, max, true, window).map((a) => (a.at - start) / 1000)
+      alarmTriggers(master, inst, max, window).map((a) => (a.at - start) / 1000)
     assert.deepEqual(at({ start: start - 3000, end: start + 2000 }), [-3, -2, -1, 0, 1])
     assert.deepEqual(at({ start: start + 2_000_000, end: start + 3_000_000 }), [])
     assert.equal(alarmTriggers(master, inst).length, 1002)

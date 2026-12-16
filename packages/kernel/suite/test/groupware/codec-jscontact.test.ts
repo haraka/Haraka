@@ -362,6 +362,54 @@ describe('JSContact edge cases', () => {
     assert.ok(out.includes('EXPERTISE;PROP-ID=i;LEVEL=constructor:x'), out)
   })
 
+  it('pairs BIRTHPLACE and DEATHPLACE lines with anniversaries in linear time', () => {
+    const places = (n: number) => {
+      const lines = Array.from({ length: n }, (_, i) => [
+        `BDAY:2000${String((i % 12) + 1).padStart(2, '0')}01`,
+        `BIRTHPLACE:p${i}`,
+      ])
+      const c = card('FN:a', ...lines.map((l) => l[0] as string), ...lines.map((l) => l[1] as string))
+      const all = Object.values(c.anniversaries ?? {})
+      assert.equal(all.length, n)
+      assert.equal(all.at(-1)?.place?.full, `p${n - 1}`)
+    }
+    assertLinear(places, 2000, 'each place line does not scan every anniversary')
+    const c = card(
+      'FN:a',
+      'DEATHPLACE:early',
+      'BDAY:20000101',
+      'DEATHDATE:20800101',
+      'DEATHPLACE:x',
+      'BIRTHPLACE;LANGUAGE=en:y',
+      'BIRTHPLACE:z',
+    )
+    const [birth, death] = Object.values(c.anniversaries ?? {})
+    assert.equal(birth?.place?.full, 'z')
+    assert.equal(death?.place?.full, 'x')
+    assert.deepEqual(
+      c.vCardProps?.map((p) => p[0]),
+      ['deathplace', 'birthplace'],
+    )
+  })
+
+  it('gives a place to the anniversary a repeated PROP-ID kept', () => {
+    const c = card('FN:a', 'BDAY;PROP-ID=b:20000101', 'BDAY;PROP-ID=b:20010101', 'BIRTHPLACE:x')
+    assert.deepEqual(
+      Object.values(c.anniversaries ?? {}).map((a) => [a.date, a.place?.full]),
+      [[{ '@type': 'PartialDate', year: 2001, month: 1, day: 1 }, 'x']],
+    )
+  })
+
+  it('reads an N value of many surnames in linear time', () => {
+    const name = (n: number) => {
+      const surnames = Array.from({ length: n }, (_, i) => `s${i}`).join(',')
+      const second = Array.from({ length: n }, (_, i) => `t${i}`).join(',')
+      const c = card('FN:a', `N:${surnames},${second};g;;;;${second};`)
+      assert.equal(c.name?.components?.filter((x) => x.kind === 'surname').length, n)
+    }
+    assertLinear(name, 10_000, 'each surname is not looked up in every second surname')
+  })
+
   it('reads many ORG lines of one property group in linear time', () => {
     const orgs = (n: number) => {
       const c = card('FN:a', 'g.TITLE:t', ...Array.from({ length: n }, (_, i) => `g.ORG:o${i}`))
