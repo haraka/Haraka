@@ -10,13 +10,16 @@ import {
   type GroupwareStore,
   type GroupwareVerifyReport,
   type ParsedObject,
+  type Precondition,
   type Span,
+  type StoredObject,
   type SyncToken,
 } from '#groupware'
 import type { ChangeBeacon } from '../changes.ts'
 import { isResyncBeacon } from '../beacon.ts'
 import type { Notifier } from '../notifier.ts'
 import {
+  checkPrecondition,
   DEFAULT_GROUPWARE_DEFAULTS,
   DEFAULT_GROUPWARE_LIMITS,
   type GroupwareDefaults,
@@ -60,9 +63,6 @@ export const isGroupwareBeaconAccount = (account: AccountId) => account.startsWi
 
 const KINDS: readonly CollectionKind[] = ['calendar', 'addressbook']
 
-/** Hands the objects (`names`, null = all) of `collection` that `origin` replaces or removes to the hold. */
-type Keep = (collection: CollectionId, names: readonly string[] | null, origin: GroupwareOrigin) => Promise<void>
-
 export function toChangeBeacon(beacon: GroupwareBeacon): ChangeBeacon {
   return {
     account: groupwareBeaconAccount(beacon.account),
@@ -89,21 +89,6 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
   const limits: GroupwareLimits = { ...DEFAULT_GROUPWARE_LIMITS, ...opts.limits }
   const defaults: GroupwareDefaults = { ...DEFAULT_GROUPWARE_DEFAULTS, ...opts.defaults }
 
-  /** The tail of each held account's write order; dropped when it drains, so the map holds only accounts writing now. */
-  const heldWrites = new Map<AccountId, Promise<void>>()
-  function serially<T>(account: AccountId, work: () => Promise<T>): Promise<T> {
-    const run = (heldWrites.get(account) ?? Promise.resolve()).then(work)
-    const tail = run.then(
-      () => {},
-      () => {},
-    )
-    heldWrites.set(account, tail)
-    void tail.then(() => {
-      if (heldWrites.get(account) === tail) heldWrites.delete(account)
-    })
-    return run
-  }
-
   function accountStore(account: AccountId, d: GroupwareAccountDriver): GroupwareStore {
     const writeLimits = async (signal?: Cancellable): Promise<WriteLimits> => ({
       ...limits,
@@ -120,33 +105,66 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
     }
     const kindOf = async (collection: Parameters<typeof d.collection>[0], signal?: Cancellable) =>
       (await d.collection(collection, signal)).kind
-    /**
-     * A write that may replace or remove objects. On hold it runs after the account's earlier held writes, with `keep`
-     * handing what it replaces to the hold: kept outside that order, two overwrites would both keep the version before
-     * them and lose the one between.
-     */
-    const write = async <T>(signal: Cancellable | undefined, work: (keep: Keep) => Promise<T>): Promise<T> => {
-      const hold = opts.hold
-      if (!hold || !(await hold.held(account, signal))) return work(async () => {})
-      return serially(account, () =>
-        work(async (collection, names, origin) => {
-          const c = await d.collection(collection, signal)
-          for await (const page of d.get(collection, names, { data: true }, signal))
-            if (page.length)
-              await hold.keepObjects(
-                account,
-                page.map((o) => ({
-                  kind: c.kind,
-                  collection: c.name,
-                  name: o.name,
-                  contentType: o.contentType,
-                  data: o.data as Uint8Array,
-                  origin,
-                })),
-                signal,
-              )
-        }),
+    const objectAt = async (collection: CollectionId, name: string, signal?: Cancellable) => {
+      for await (const page of d.get(collection, [name], { data: true }, signal)) return page[0]
+      return undefined
+    }
+    /** Hands `objects` of `collection`, versions a write replaces or removes, to the hold. */
+    const keep = async (
+      hold: LegalHold,
+      collection: CollectionId,
+      objects: readonly StoredObject[],
+      origin: GroupwareOrigin,
+      signal?: Cancellable,
+    ) => {
+      const c = await d.collection(collection, signal)
+      await hold.keepObjects(
+        account,
+        objects.map((o) => ({
+          kind: c.kind,
+          collection: c.name,
+          name: o.name,
+          contentType: o.contentType,
+          data: o.data as Uint8Array,
+          modseq: o.modseq,
+          origin,
+        })),
+        signal,
       )
+    }
+    /** The hold, when the account is on one: then a write that replaces or removes objects keeps them first. */
+    const holding = async (signal?: Cancellable) => {
+      const hold = opts.hold
+      return hold && (await hold.held(account, signal)) ? hold : null
+    }
+    /**
+     * A write over an object on hold, as a compare-and-swap: keep the version it replaces, then write only over that
+     * version (`ifPrior`). Losing to a write from another worker fails the swap: keep the new version and try again,
+     * so every version is kept. A failure on an unchanged version is the caller's own precondition.
+     */
+    const overObject = async <T>(
+      hold: LegalHold,
+      collection: CollectionId,
+      name: string,
+      precondition: Precondition,
+      origin: GroupwareOrigin,
+      signal: Cancellable | undefined,
+      write: (ifPrior: Precondition) => Promise<T>,
+    ): Promise<T> => {
+      let prior = await objectAt(collection, name, signal)
+      for (;;) {
+        checkPrecondition(prior, precondition, undefined)
+        if (prior) await keep(hold, collection, [prior], origin, signal)
+        try {
+          return await write(prior ? { type: 'match', etag: prior.etag } : { type: 'absent' })
+        } catch (err) {
+          if (!(err instanceof GroupwareError) || err.code !== 'GW_PRECONDITION') throw err
+          const now = await objectAt(collection, name, signal)
+          // by modseq: a write of the same bytes leaves the ETag as it was
+          if (now?.modseq === prior?.modseq) throw err
+          prior = now
+        }
+      }
     }
     return {
       account,
@@ -166,17 +184,26 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
       },
       async deleteCollection(id, origin, signal) {
         const kind = await kindOf(id, signal)
-        const token = await write(signal, async (keep) => {
-          await keep(id, null, origin)
-          return d.deleteCollection(id, signal)
-        })
-        return publish(token, [kind])
+        const hold = await holding(signal)
+        if (!hold) return publish(await d.deleteCollection(id, null, signal), [kind])
+        // the collection's token moves with every write into it: a write that slipped in after the keep fails the delete
+        for (;;) {
+          const { syncToken } = await d.collection(id, signal)
+          for await (const page of d.get(id, null, { data: true }, signal)) await keep(hold, id, page, origin, signal)
+          try {
+            return publish(await d.deleteCollection(id, syncToken, signal), [kind])
+          } catch (err) {
+            if (!(err instanceof GroupwareError) || err.code !== 'GW_PRECONDITION') throw err
+          }
+        }
       },
       async put(collection, name, bytes, parsed, { origin, ...o }, signal) {
-        const r = await write(signal, async (keep) => {
-          await keep(collection, [name], origin)
-          return d.put(collection, name, bytes, parsed, o, await writeLimits(signal), signal)
-        })
+        const hold = await holding(signal)
+        const write = async (precondition: Precondition) =>
+          d.put(collection, name, bytes, parsed, { ...o, precondition }, await writeLimits(signal), signal)
+        const r = hold
+          ? await overObject(hold, collection, name, o.precondition, origin, signal, write)
+          : await write(o.precondition)
         await publish(r.token, [parsed.kind])
         return r
       },
@@ -184,19 +211,19 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
       getById: (ids, fields, signal) => d.getById(ids, fields, signal),
       async delete(collection, name, precondition, origin, signal) {
         const kind = await kindOf(collection, signal)
-        const token = await write(signal, async (keep) => {
-          await keep(collection, [name], origin)
-          return d.delete(collection, name, precondition, signal)
-        })
+        const hold = await holding(signal)
+        const remove = (pre: Precondition) => d.delete(collection, name, pre, signal)
+        const token = hold
+          ? await overObject(hold, collection, name, precondition, origin, signal, remove)
+          : await remove(precondition)
         return publish(token, [kind])
       },
       async move(from, name, to, toName, { origin, ...o }, signal) {
         const kind = await kindOf(from, signal)
-        // in the held order also without overwrite: a move into a collection being deleted must not slip past its keep
-        const r = await write(signal, async (keep) => {
-          if (o.overwrite) await keep(to, [toName], origin)
-          return d.move(from, name, to, toName, o, await writeLimits(signal), signal)
-        })
+        const hold = o.overwrite ? await holding(signal) : null
+        const move = async (target?: Precondition) =>
+          d.move(from, name, to, toName, target ? { ...o, target } : o, await writeLimits(signal), signal)
+        const r = hold ? await overObject(hold, to, toName, { type: 'none' }, origin, signal, move) : await move()
         await publish(r.token, [kind])
         return r
       },

@@ -8,6 +8,7 @@ import {
   type CollectionKind,
   type CollectionPatch,
   type CollectionSpec,
+  type Etag,
   etagOf,
   GroupwareError,
   type GroupwareChanges,
@@ -65,6 +66,14 @@ export const DEFAULT_GROUPWARE_DEFAULTS: GroupwareDefaults = {
 }
 
 export type EnginePutOptions = Omit<PutOptions, 'origin'>
+
+export interface EngineMoveOptions {
+  /** On the object moved. */
+  readonly precondition: Precondition
+  readonly overwrite: boolean
+  /** On the object at the destination, which an overwrite replaces. */
+  readonly target?: Precondition
+}
 
 /**
  * One write of `GroupwareEngine.putSharing`. `value` replaces the row (null removes it). `acl` sets one entry of the
@@ -141,8 +150,8 @@ export function checkDeadProperties(dead: { readonly [clark: string]: string }):
 }
 
 /** RFC 9110 §13.2: conditions on the current state; a failed one is 412 whatever else is wrong. */
-function checkPrecondition(
-  existing: ObjectRow | undefined,
+export function checkPrecondition(
+  existing: { readonly etag: Etag; readonly scheduleTag: ScheduleTag | null } | undefined,
   pre: Precondition,
   ifScheduleTagMatch: ScheduleTag | undefined,
 ): void {
@@ -363,8 +372,10 @@ export class GroupwareEngine {
     return saved
   }
 
-  *deleteCollection(id: CollectionId): Step<SyncToken> {
+  /** `ifToken`: the collection's token the caller read; a write since then fails it with `GW_PRECONDITION`. */
+  *deleteCollection(id: CollectionId, ifToken: SyncToken | null = null): Step<SyncToken> {
     const row = yield* this.#collection(id)
+    if (ifToken !== null && row.syncToken !== ifToken) throw fail('GW_PRECONDITION', `collection ${id} has changed`)
     if (row.role === 'inbox') throw fail('GW_FORBIDDEN', 'the scheduling inbox cannot be deleted')
     const others = (yield* t.collections(row.kind)).filter((c) => c.id !== id && c.role !== 'inbox')
     if (row.kind === 'calendar' && !others.length) throw fail('GW_FORBIDDEN', 'the last calendar cannot be deleted')
@@ -550,7 +561,7 @@ export class GroupwareEngine {
     name: string,
     to: CollectionId,
     toName: string,
-    opts: { readonly precondition: Precondition; readonly overwrite: boolean },
+    opts: EngineMoveOptions,
     limits: WriteLimits,
   ): Step<PutResult> {
     const src = yield* this.#collection(from)
@@ -566,6 +577,7 @@ export class GroupwareEngine {
     this.#checkContent(dst, moving.parsed)
     const [target] = yield* t.objects(to, [toName], '', 1)
     if (target && !opts.overwrite) throw fail('GW_PRECONDITION', `${toName} exists`)
+    if (opts.target) checkPrecondition(target, opts.target, undefined)
     yield* this.#checkUid(dst, moving.uid, target ? [moving.id, target.id] : [moving.id])
     if (!target && from !== to && (yield* t.objectCount(to)) >= limits.maxObjectsPerCollection)
       throw fail('GW_LIMIT', `at most ${limits.maxObjectsPerCollection} objects in a collection`)

@@ -19,6 +19,7 @@ import {
 } from '#groupware'
 import { StoreError } from '../errors.ts'
 import {
+  type EngineMoveOptions,
   type EnginePutOptions,
   GroupwareEngine,
   type GroupwareDefaults,
@@ -47,7 +48,8 @@ export interface GroupwareAccountDriver {
   collectionByName(kind: CollectionKind, name: string, signal?: Cancellable): Promise<Collection | null>
   createCollection(spec: CollectionSpec, limits: WriteLimits, signal?: Cancellable): Promise<Collection>
   updateCollection(id: CollectionId, patch: CollectionPatch, signal?: Cancellable): Promise<Collection>
-  deleteCollection(id: CollectionId, signal?: Cancellable): Promise<SyncToken>
+  /** `ifToken` as `GroupwareEngine.deleteCollection` takes it. */
+  deleteCollection(id: CollectionId, ifToken: SyncToken | null, signal?: Cancellable): Promise<SyncToken>
   put(
     collection: CollectionId,
     name: string,
@@ -70,7 +72,7 @@ export interface GroupwareAccountDriver {
     name: string,
     to: CollectionId,
     toName: string,
-    opts: { readonly precondition: Precondition; readonly overwrite: boolean },
+    opts: EngineMoveOptions,
     limits: WriteLimits,
     signal?: Cancellable,
   ): Promise<PutResult>
@@ -156,7 +158,7 @@ export function engineGroupwareDriver(
     collectionByName: (kind, name, signal) => read(() => engine.collectionByName(kind, name), signal),
     createCollection: (spec, limits, signal) => write(() => engine.createCollection(spec, limits), signal),
     updateCollection: (id, patch, signal) => write(() => engine.updateCollection(id, patch), signal),
-    deleteCollection: (id, signal) => write(() => engine.deleteCollection(id), signal),
+    deleteCollection: (id, ifToken, signal) => write(() => engine.deleteCollection(id, ifToken), signal),
     put: (collection, name, bytes, parsed, opts, limits, signal) =>
       write(() => engine.put(collection, name, bytes, parsed, opts, limits), signal),
     get: (collection, names, fields, signal) =>

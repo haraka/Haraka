@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { AccountId, Cancellable } from 'haraka/core'
 import type { HeldMessage, HeldObject, LegalHold } from '#store'
 import { type ArchiveStore, segment, writeJson } from './archive.ts'
@@ -28,6 +29,12 @@ export async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8
 }
 
 const EXTENSION = { calendar: 'ics', addressbook: 'vcf' } as const
+
+/** In the order the versions were written (`modseq` is 63-bit, at most 19 digits). */
+const objectKey = (o: Pick<HeldObject, 'kind' | 'collection' | 'name' | 'modseq'>) =>
+  `${String(o.modseq).padStart(19, '0')}-${createHash('sha256')
+    .update(JSON.stringify([o.kind, o.collection, o.name]))
+    .digest('base64url')}`
 
 export interface HoldGuardOptions {
   readonly state: RetentionState
@@ -98,9 +105,16 @@ export function createHoldGuard(o: HoldGuardOptions): HoldGuard {
     return holdsOn(active, account, tenantWide ? await ownerOf(account, signal) : null)
   }
 
-  async function keep(account: AccountId, ext: string, bytes: Uint8Array, record: object, signal?: Cancellable) {
+  async function keep(
+    account: AccountId,
+    id: string,
+    ext: string,
+    bytes: Uint8Array,
+    record: object,
+    signal?: Cancellable,
+  ) {
     const at = o.now()
-    const key = `${heldPrefix(account)}${stamp(at)}-${newId()}`
+    const key = `${heldPrefix(account)}${id}`
     await o.archive.put(`${key}.${ext}`, bytes, signal)
     await writeJson(o.archive, `${key}.json`, { account, removedAt: at, file: `${key}.${ext}`, ...record }, signal)
   }
@@ -110,11 +124,21 @@ export function createHoldGuard(o: HoldGuardOptions): HoldGuard {
     on,
     held: async (account, signal) => (await on(account, signal)).length > 0,
     async keepMessages(account, messages: readonly HeldMessage[], signal) {
-      for (const { open, ...m } of messages) await keep(account, 'eml', await readAll(await open(signal)), m, signal)
+      for (const { open, ...m } of messages)
+        await keep(account, `${stamp(o.now())}-${newId()}`, 'eml', await readAll(await open(signal)), m, signal)
       o.onKept?.('message', messages.length)
     },
     async keepObjects(account, objects: readonly HeldObject[], signal) {
-      for (const { data, ...rest } of objects) await keep(account, EXTENSION[rest.kind], data, rest, signal)
+      // named by the version, not the time: a write that lost a race hands the same version over again
+      for (const { data, ...rest } of objects)
+        await keep(
+          account,
+          objectKey(rest),
+          EXTENSION[rest.kind],
+          data,
+          { ...rest, modseq: String(rest.modseq) },
+          signal,
+        )
       o.onKept?.('object', objects.length)
     },
   }
