@@ -2,14 +2,13 @@ import { decodeWords } from './encoded-word.ts'
 import { rawValue } from './header.ts'
 import type { JmapBodyPart } from './imap-shapes.ts'
 import { paramValue, stripComments } from './params.ts'
-import { dispositionOf, fieldValue, languages } from './part.ts'
+import { fieldValue, languages } from './part.ts'
 import type { Node } from './parser.ts'
 
 /** Filename from Content-Disposition, else Content-Type `name` (RFC 8621 §4.1.4), RFC 2231 and 2047 decoded. */
 export function partName(node: Node): string | null {
   const name =
-    paramValue(dispositionOf(node.mimeFields)?.params ?? [], 'filename') ??
-    paramValue(node.contentType?.params ?? [], 'name')
+    paramValue(node.disposition?.params ?? [], 'filename') ?? paramValue(node.contentType?.params ?? [], 'name')
   return name === undefined ? null : decodeWords(name)
 }
 
@@ -30,7 +29,7 @@ export function jmapPart(node: Node, blob: string, decoded: ReadonlyMap<Node, nu
     name: partName(node),
     type: node.mediaType,
     charset: charset ?? (node.mediaType.startsWith('text/') ? 'us-ascii' : null),
-    disposition: dispositionOf(node.mimeFields)?.type.toLowerCase() ?? null,
+    disposition: node.disposition?.type.toLowerCase() ?? null,
     cid:
       cid === null
         ? null

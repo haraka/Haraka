@@ -183,7 +183,8 @@ describe('blobs over HTTP (RFC 8620 §6)', () => {
     ).list[0]
     const part = e.bodyStructure.subParts[0]
     assert.equal(part.type, 'text/plain')
-    assert.equal(part.headers.length, DEFAULT_LIMITS.maxFields + 1)
+    // the structure field counts toward the per-part cap, ahead of the others
+    assert.equal(part.headers.length, DEFAULT_LIMITS.maxFields)
     assert.equal(part.headers.at(-1).name, 'Content-Type')
     assert.equal(part['header:X-Part'], null)
     assert.equal(part['header:Content-Type'], ' text/plain; charset=utf-8')

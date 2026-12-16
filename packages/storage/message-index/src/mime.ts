@@ -69,11 +69,12 @@ export interface MimeLimits {
   /** Octets of one part's header that are read; the rest is dropped as `header-limit`. */
   readonly maxHeaderBytes: number
   /**
-   * Header octets kept in full across the message, root first. A later part's header that does not fit keeps only the
-   * fields the index reads (`headersTruncated`); the blob still holds all of it.
+   * Header octets kept across the message, root first. A later part's header that does not fit keeps only the fields the
+   * index reads (`headersTruncated`); the blob still holds all of it. Those fields count here too, and past this draw on
+   * a reserve of the same size.
    */
   readonly maxHeaderTotal: number
-  /** Fields kept in full per part, and across the message. */
+  /** Fields kept per part, the fields the index reads first, and across the message (with the same reserve). */
   readonly maxFields: number
   readonly maxFieldsTotal: number
 }

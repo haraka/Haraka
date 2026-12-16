@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import type { MimePart } from '../src/index.ts'
-import { DEFAULT_LIMITS } from '../src/index.ts'
+import { DEFAULT_LIMITS, KEPT_VALUE } from '../src/index.ts'
 import { index } from './support.ts'
 
 const fixture = (name: string) => fs.readFileSync(path.join(import.meta.dirname, 'fixtures', name))
@@ -83,10 +83,8 @@ describe('header budget', () => {
     const flood = index(message(16, 'a:\r\n'.repeat((1 << 20) / 4 - 200)))
     assert.ok(JSON.stringify(flood).length < 3_000_000)
     const counts = (flood.jmap.bodyStructure.subParts ?? []).map((p) => p.headers.length)
-    assert.deepEqual(counts, [
-      DEFAULT_LIMITS.maxFields + STRUCTURE_NAMES.length,
-      ...Array(15).fill(STRUCTURE_NAMES.length),
-    ])
+    // the structure fields count toward the per-part cap, ahead of the others
+    assert.deepEqual(counts, [DEFAULT_LIMITS.maxFields, ...Array(15).fill(STRUCTURE_NAMES.length)])
   })
 
   it('bounds a message of 5,000 parts', () => {
@@ -97,7 +95,13 @@ describe('header budget', () => {
     const parts = ix.jmap.bodyStructure.subParts ?? []
     assert.equal(parts.length, 4999)
     assert.ok(parts.filter((p) => names(p)?.includes('X-Pad')).length < 300)
-    assert.deepEqual(names(parts.at(-1)), STRUCTURE_NAMES)
+    // 4,999 parts of 8 structure fields are past the field cap and its reserve: the last keep only their structure
+    assert.deepEqual(names(parts.at(-1)), [])
+    assert.deepEqual(
+      [parts.at(-1)?.type, parts.at(-1)?.name, parts.at(-1)?.disposition],
+      ['application/pdf', 'r.pdf', 'attachment'],
+    )
+    assert.equal(ix.root.children.at(-1)?.transferEncoding, 'base64')
   })
 
   it('caps the fields of a part and of a message', () => {
@@ -106,14 +110,14 @@ describe('header budget', () => {
     const one = index(message(2, many(maxFields)))
     assert.deepEqual(
       one.jmap.bodyStructure.subParts?.map((p) => p.headers.length),
-      [maxFields + STRUCTURE_NAMES.length, maxFields + STRUCTURE_NAMES.length],
+      [maxFields, maxFields],
     )
-    assert.deepEqual(names(one.jmap.bodyStructure.subParts?.[0])?.slice(maxFields), STRUCTURE_NAMES)
+    assert.deepEqual(names(one.jmap.bodyStructure.subParts?.[0])?.slice(-STRUCTURE_NAMES.length), STRUCTURE_NAMES)
     assert.equal(one.root.children[1]?.headersTruncated, true)
-    // the root's 4 fields and 10 parts of 999 leave room for 6 fields of the 11th part
+    // the root's 4 fields and 10 parts of 999 leave room for 6 fields of the 11th part: its structure fields take it
     const total = index(message(12, many(maxFields - 10)))
     const kept = (total.jmap.bodyStructure.subParts ?? []).map((p) => p.headers.length)
-    assert.deepEqual(kept, [...Array(10).fill(maxFields - 1), 6 + STRUCTURE_NAMES.length, STRUCTURE_NAMES.length])
+    assert.deepEqual(kept, [...Array(10).fill(maxFields - 1), STRUCTURE_NAMES.length, STRUCTURE_NAMES.length])
     assert.equal(total.root.children[9]?.headersTruncated, undefined)
     assert.equal(total.root.children[11]?.headersTruncated, true)
   })
@@ -135,5 +139,98 @@ describe('header budget', () => {
     const body = ix.bodyStructure.kind === 'multipart' ? ix.bodyStructure.parts[0] : null
     const env = body?.kind === 'single' ? body.message?.envelope : null
     assert.deepEqual([env?.subject, env?.messageId, env?.from?.[0]?.host], ['inner', '<i@x>', 'x'])
+  })
+})
+
+describe('always-kept fields', () => {
+  /** Octets of the header fields an index stores for its parts (JMAP part headers). */
+  const keptOctets = (ix: ReturnType<typeof index>) =>
+    (ix.jmap.bodyStructure.subParts ?? []).reduce(
+      (n, p) => n + p.headers.reduce((m, h) => m + h.name.length + h.value.length, 0),
+      0,
+    )
+  const multipart = (parts: readonly string[]) =>
+    Buffer.from(
+      `From: a@x\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n${parts
+        .map((h) => `--b\r\n${h}\r\nx\r\n`)
+        .join('')}--b--\r\n`,
+      'latin1',
+    )
+
+  it('cuts a kept field to 8 KiB and flags the part', () => {
+    const fold = (n: number) => ` ${'d'.repeat(1000)}\r\n`.repeat(n)
+    const ix = index(multipart(Array(8).fill(`Content-Description: d\r\n${fold(256)}Content-Type: text/plain\r\n`)))
+    const parts = ix.root.children
+    for (const p of parts) {
+      assert.equal(p.headersTruncated, true)
+      assert.ok((p.description?.length ?? 0) <= KEPT_VALUE, `description of ${p.description?.length} octets`)
+    }
+    assert.ok(keptOctets(ix) <= 8 * (KEPT_VALUE + 64), `${keptOctets(ix)} octets of part headers kept`)
+    assert.ok(JSON.stringify(ix).length < 400_000, `index JSON is ${JSON.stringify(ix).length} octets`)
+  })
+
+  it('reads the structure from the whole field before cutting it', () => {
+    const pad = `x-pad="${'p'.repeat(20_000)}"`
+    const ix = index(
+      multipart([
+        `Content-Type: text/plain; ${pad}; charset=iso-8859-1; name="n.txt"\r\n` +
+          `Content-Disposition: attachment; ${pad}; filename="f.txt"\r\nContent-Transfer-Encoding: base64\r\n`,
+        `Content-Type: multipart/alternative; ${pad}; boundary=inner\r\n`,
+      ]),
+    )
+    const [leaf, alt] = ix.root.children as [MimePart, MimePart]
+    assert.deepEqual(leaf.contentType.params, { charset: 'iso-8859-1', name: 'n.txt' })
+    assert.deepEqual(leaf.disposition, { type: 'attachment', params: { filename: 'f.txt' } })
+    assert.equal(leaf.transferEncoding, 'base64')
+    assert.equal(leaf.headersTruncated, true)
+    assert.deepEqual(alt.contentType.params, { boundary: 'inner' })
+    const jmap = ix.jmap.bodyStructure.subParts?.[0]
+    assert.deepEqual([jmap?.name, jmap?.charset, jmap?.disposition], ['f.txt', 'iso-8859-1', 'attachment'])
+    assert.deepEqual(ix.text.attachmentNames, ['f.txt'])
+    // an RFC 2231 file name of 4 KiB takes 12 KiB of header: the field is cut, the name is whole
+    const name = 'é'.repeat(2048)
+    const sections = (encodeURIComponent(name).match(/.{1,60}/g) ?? []).map(
+      (c, i) => `\tfilename*${i}*=${i ? '' : "utf-8''"}${c}`,
+    )
+    const long = index(
+      multipart([`Content-Type: application/pdf\r\nContent-Disposition: attachment;\r\n${sections.join(';\r\n')}\r\n`]),
+    )
+    assert.equal(long.jmap.bodyStructure.subParts?.[0]?.name, name)
+    assert.equal(long.root.children[0]?.headersTruncated, true)
+  })
+
+  it('counts kept fields toward the octet budget and the field cap', () => {
+    const v = 'v'.repeat(1200)
+    const kept = [
+      'Content-Description',
+      'Content-ID',
+      'Content-Location',
+      'Content-Language',
+      'Content-MD5',
+      'Content-Disposition',
+      'Content-Transfer-Encoding',
+    ]
+    const part = `${kept.map((n) => `${n}: ${v}\r\n`).join('')}Content-Type: text/plain; x=${v}\r\n`
+    const ix = index(multipart(Array(2000).fill(part)))
+    // a header over the budget keeps its structure fields from a reserve the size of the budget
+    assert.ok(keptOctets(ix) <= 2 * DEFAULT_LIMITS.maxHeaderTotal, `${keptOctets(ix)} octets of part headers kept`)
+    const fields = (ix.jmap.bodyStructure.subParts ?? []).reduce((n, p) => n + p.headers.length, 0)
+    assert.ok(fields <= 2 * DEFAULT_LIMITS.maxFieldsTotal, `${fields} part header fields kept`)
+    // the index holds the kept fields about three times (JMAP headers, MimePart, BODYSTRUCTURE), each part's structure once
+    assert.ok(JSON.stringify(ix).length < 12_000_000, `index JSON is ${JSON.stringify(ix).length} octets`)
+    const last = ix.root.children.at(-1) as MimePart
+    // past the reserve the part keeps its parsed structure, each value bounded
+    assert.deepEqual(
+      [last.contentType.type, last.contentType.params, last.transferEncoding, last.headersTruncated],
+      ['text', {}, v.slice(0, 255), true],
+    )
+    const structure = ix.bodyStructure.kind === 'multipart' ? ix.bodyStructure.parts.at(-1) : null
+    assert.equal(structure?.kind === 'single' && structure.encoding, v.slice(0, 255))
+    const empty = index(multipart(['Content-Type: text/plain\r\nContent-Transfer-Encoding: (none)\r\n']))
+    const single = empty.bodyStructure.kind === 'multipart' ? empty.bodyStructure.parts[0] : null
+    assert.equal(single?.kind === 'single' && single.encoding, '7bit')
+    const many = index(multipart(Array(2000).fill('Content-Type: text/plain\r\nContent-ID: <c>\r\n')))
+    const counts = (many.jmap.bodyStructure.subParts ?? []).reduce((n, p) => n + p.headers.length, 0)
+    assert.ok(counts <= 2 * DEFAULT_LIMITS.maxFieldsTotal, `${counts} part header fields kept`)
   })
 })

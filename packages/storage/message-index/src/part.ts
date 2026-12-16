@@ -1,6 +1,6 @@
 import { first, type HeaderField } from './header.ts'
 import type { MimePart } from './mime.ts'
-import { parseStructured, stripComments } from './params.ts'
+import { stripComments } from './params.ts'
 import type { Node } from './parser.ts'
 
 function record(params: readonly (readonly [string, string])[]): Record<string, string> {
@@ -27,17 +27,10 @@ export function languages(fields: readonly HeaderField[]): string[] | null {
   return tags.length ? tags : null
 }
 
-export function dispositionOf(fields: readonly HeaderField[]) {
-  const value = fieldValue(fields, 'content-disposition')
-  if (value === null) return null
-  const parsed = parseStructured(value, false)
-  return parsed.type ? parsed : null
-}
-
 /** Freezes a parser node into the `MimePart`. */
 export function toMimePart(node: Node): MimePart {
   const [type, subtype] = node.mediaType.split('/') as [string, string]
-  const disposition = dispositionOf(node.mimeFields)
+  const disposition = node.disposition
   const textual = type === 'text' || node.mediaType === 'message/rfc822' || node.mediaType === 'message/global'
   return {
     section: node.section,
