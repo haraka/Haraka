@@ -74,6 +74,11 @@ export const authConfigShape = {
     timeout: 'duration=5s',
     /** Lookups are reused this long; password checks never are. */
     cache_ttl: 'duration=60s',
+    /**
+     * Lookups kept, least recently used dropped first. A repeated directory walk is answered from here when this is
+     * at least about 1.1 × the principals.
+     */
+    cache_size: { type: 'int', default: 20_000, min: 1 },
   },
   /** Sessions, TOTP enrolments and ban counters. `auto`: the server's KV service, else the SQL directory's table. */
   kv: {

@@ -85,7 +85,7 @@ export const LDAP_DEFAULTS = {
   } satisfies LdapAttributeMap,
   timeoutMs: 5_000,
   cacheTtlMs: 60_000,
-  cacheSize: 10_000,
+  cacheSize: 20_000,
 } as const
 
 const NO_SUCH_OBJECT = 32

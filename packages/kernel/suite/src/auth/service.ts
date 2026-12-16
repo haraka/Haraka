@@ -140,6 +140,7 @@ export async function ldapOptions(cfg: AuthConfig, cwd: string): Promise<LdapDir
     separators: cfg.main.separators,
     timeoutMs: l.timeout,
     cacheTtlMs: l.cache_ttl,
+    cacheSize: l.cache_size,
     ...(l.user_filter ? { userFilter: l.user_filter } : {}),
     ...(l.address_filter ? { addressFilter: l.address_filter } : {}),
     ...(l.group_filter ? { groupFilter: l.group_filter } : {}),
