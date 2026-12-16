@@ -19,7 +19,7 @@ import {
   StoreError,
   uidSet,
 } from 'haraka-suite/store'
-import { expandMatrix, type MatrixCase } from './matrix.ts'
+import { ENFORCEMENT_MATRIX, expandMatrix, type MatrixCase, type MatrixRow } from './matrix.ts'
 import { card, event } from '../store/groupware-fixture.ts'
 import { collect, input, message } from '../store/kit.ts'
 import { CAST } from './principals.ts'
@@ -748,16 +748,19 @@ export async function runCase(w: World, c: MatrixCase, op: Op): Promise<Outcome>
   }
 }
 
-/** Every store-level case of `ENFORCEMENT_MATRIX` (docs/reference/sharing.md §6) against one driver. */
-export function matrixTests(h: SharingHarness): void {
-  describe(`${h.name}: enforcement matrix, store level`, () => {
+/**
+ * Every store-level case of `ENFORCEMENT_MATRIX` (docs/reference/sharing.md §6), or of `rows`, against one driver: a
+ * slow driver's test files take a share of the rows each and run in parallel.
+ */
+export function matrixTests(h: SharingHarness, rows: readonly MatrixRow[] = ENFORCEMENT_MATRIX): void {
+  const share = rows === ENFORCEMENT_MATRIX ? '' : ` (${[...new Set(rows.map((r) => r.protocol))].join(', ')} rows)`
+  describe(`${h.name}: enforcement matrix, store level${share}`, () => {
     let w: World
     before(async () => {
       w = await openWorld(h, { usersMayShareWithAnyone: true })
     })
     after(() => w.close())
-    const cases = expandMatrix()
-    const rows = [...new Set(cases.map((c) => c.row))]
+    const cases = expandMatrix(rows)
     for (const row of rows) {
       const op = STORE_OPS[row.id]
       if (!op) continue
