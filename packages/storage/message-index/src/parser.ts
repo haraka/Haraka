@@ -48,14 +48,17 @@ const READ_PARAMS: ReadonlySet<string> = new Set(['charset', 'boundary', 'name',
 /** Past the budget a part keeps only its parsed structure; NAME_MAX of common file systems bounds its parameters. */
 const STRUCTURE_PARAM = 255
 
+/** The first of each parameter the index reads (`paramValue` reads no other), each value cut to `cap`. */
 function reduced(value: ParsedValue, cap: number): ParsedValue {
-  return {
-    type: value.type.slice(0, cap),
-    subtype: value.subtype?.slice(0, cap) ?? null,
-    params: value.params.flatMap(([name, v]) =>
-      READ_PARAMS.has(name.toLowerCase()) ? [[name, v.slice(0, cap)] as const] : [],
-    ),
+  const seen = new Set<string>()
+  const params: (readonly [string, string])[] = []
+  for (const [name, v] of value.params) {
+    const lower = name.toLowerCase()
+    if (!READ_PARAMS.has(lower) || seen.has(lower)) continue
+    seen.add(lower)
+    params.push([name, v.slice(0, cap)])
   }
+  return { type: value.type.slice(0, cap), subtype: value.subtype?.slice(0, cap) ?? null, params }
 }
 
 function octets(value: ParsedValue): number {
@@ -469,7 +472,13 @@ export class MimeParser {
       if (admitted.has(i)) fields.push(k.field)
       if (admitted.has(i) && k.field === all[i]) continue
       node.headersTruncated = true
-      if (k.priority) partial.set(k.lower, admitted.has(i) ? KEPT_VALUE : STRUCTURE_PARAM)
+      if (!k.priority) continue
+      partial.set(k.lower, admitted.has(i) ? KEPT_VALUE : STRUCTURE_PARAM)
+      if (admitted.has(i)) continue
+      // a dropped field's structure stays with the part, and costs what it keeps
+      const value =
+        k.lower === 'content-type' ? node.contentType : k.lower === 'content-disposition' ? node.disposition : null
+      if (value) this.#headerKept += octets(reduced(value, STRUCTURE_PARAM))
     }
     return { fields, partial }
   }

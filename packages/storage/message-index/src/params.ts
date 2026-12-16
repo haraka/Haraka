@@ -96,7 +96,7 @@ interface Section {
 /** RFC 2231 §3–4: `name*0*=charset'lang'%xx`, `name*1=...`, merged and decoded to UTF-8. */
 function mergeContinuations(raw: readonly (readonly [string, string])[]): [string, string][] {
   const out: [string, string][] = []
-  const groups = new Map<string, { at: number; name: string; sections: Section[] }>()
+  const groups = new Map<string, { at: number; name: string; sections: Section[]; indexes: Set<number> }>()
   for (const [name, value] of raw) {
     const m = /^(.+?)\*(?:(\d+)(\*)?|)$/.exec(name)
     if (!m) {
@@ -107,11 +107,15 @@ function mergeContinuations(raw: readonly (readonly [string, string])[]): [strin
     const key = base.toLowerCase()
     let g = groups.get(key)
     if (!g) {
-      g = { at: out.length, name: base, sections: [] }
+      g = { at: out.length, name: base, sections: [], indexes: new Set() }
       groups.set(key, g)
       out.push([base, ''])
     }
-    g.sections.push({ index: m[2] === undefined ? 0 : Number(m[2]), extended: m[2] === undefined || !!m[3], value })
+    const index = m[2] === undefined ? 0 : Number(m[2])
+    // a repeated section is invalid (RFC 2231 §3): the first one counts
+    if (g.indexes.has(index)) continue
+    g.indexes.add(index)
+    g.sections.push({ index, extended: m[2] === undefined || !!m[3], value })
   }
   for (const g of groups.values()) {
     const sections = g.sections.sort((a, b) => a.index - b.index)
