@@ -18,6 +18,11 @@ function text(latin1: string): string {
   }
 }
 
+const fieldValue = (f: Field) =>
+  text(f.raw.slice(f.raw.indexOf(':') + 1))
+    .replace(/\r?\n/g, '')
+    .trim()
+
 /**
  * A message whose header block a list rewrites; the body bytes are never touched (signatures over it stay valid).
  */
@@ -53,12 +58,13 @@ export class ListMessage {
   /** The first field's value, unfolded and trimmed. */
   get(name: string): string | undefined {
     const f = this.#fields.find((x) => x.name === name.toLowerCase())
-    return (
-      f &&
-      text(f.raw.slice(f.raw.indexOf(':') + 1))
-        .replace(/\r?\n/g, '')
-        .trim()
-    )
+    return f && fieldValue(f)
+  }
+
+  /** Every field's value, top to bottom, unfolded and trimmed. */
+  all(name: string): string[] {
+    const lower = name.toLowerCase()
+    return this.#fields.filter((f) => f.name === lower).map((f) => fieldValue(f))
   }
 
   remove(...names: readonly string[]): this {

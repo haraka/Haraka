@@ -12,7 +12,9 @@ import type {
 } from 'haraka/core'
 import type { DirectoryBackend, Principal } from '#auth'
 import { type ListDelivery, type MailingLists, type RecipientOutcome, toAddress } from '#deliver'
-import { fromAligned, type QueueItem } from 'haraka/queue'
+import { authservId } from 'haraka/mailauth'
+import { fromAligned, type QueueItem, SENDER_AUTH_NOTE } from 'haraka/queue'
+import { resinfos } from '#dav/scheduling/auth-results'
 import { messageIds } from '@haraka/message-index'
 import { archiveSegment, archiveUrl } from './archive-url.ts'
 import { hardBounce } from './bounce.ts'
@@ -65,6 +67,11 @@ export interface ListEngineOptions {
   /** How long a confirmation token lives (default 7 days), and how often one is sent per address (default 1 h). */
   readonly confirmTtlMs?: number
   readonly confirmCooldownMs?: number
+  /**
+   * The authserv-id of the MTA in front (it delivers here over LMTP, or relays): on mail it handed on without this
+   * server checking SPF or DKIM, its topmost Authentication-Results vouches for a poster's From.
+   */
+  readonly trustedAuthservId?: string
   /** Posts a list holds at most; more are refused. Default 1000. */
   readonly maxHeld?: number
   /** How long a post waits for a moderator before it is dropped. Default 14 days. */
@@ -93,6 +100,9 @@ export interface ListEngine extends MailingLists {
 
 const DAY = 86_400_000
 const COMMAND_MAX = 256 * 1024
+
+const isRecord = (v: JsonValue | undefined): v is { readonly [key: string]: JsonValue } =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
 
 const discarded = (reason: string): RecipientOutcome => ({ outcome: 'discarded', reason })
 
@@ -403,11 +413,43 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
   }
 
   /** True when `author` is aligned with this delivery's SPF or DKIM pass, or is an address of the sending login. */
-  async function authentic(item: QueueItem, author: string, signal?: Cancellable): Promise<boolean> {
+  async function authentic(item: QueueItem, msg: ListMessage, author: string, signal?: Cancellable): Promise<boolean> {
     if (await fromAligned(item, author)) return true
+    const front = upstream(item, msg)
+    if (front && (await fromAligned(front, author))) return true
     if (item.origin.auth === null) return false
     const login = await o.directory.principal(item.origin.auth.principal, signal)
     return login?.emails.some((e) => e.toLowerCase() === author) ?? false
+  }
+
+  /**
+   * The checks of the MTA in front, as this server would have recorded them, from its topmost Authentication-Results
+   * (RFC 8601 §5: a sender may add fields below it, never above). Null unless the item came from it unchecked: any
+   * other client could write a field with that authserv-id itself.
+   */
+  function upstream(item: QueueItem, msg: ListMessage): Pick<QueueItem, 'notes' | 'mailFrom'> | null {
+    const note = item.notes[SENDER_AUTH_NOTE]
+    const trusted = o.trustedAuthservId?.toLowerCase()
+    if (!trusted || !isRecord(note) || note.by !== 'relay') return null
+    if ((note.spf ?? null) !== null || (Array.isArray(note.dkim) && note.dkim.length > 0)) return null
+    const field = msg.all('Authentication-Results').find((v) => authservId(v) === trusted)
+    if (field === undefined) return null
+    let spf: string | null = null
+    let envelope = ''
+    const vouched: string[] = []
+    for (const r of resinfos(field)) {
+      if (r.result !== 'pass') continue
+      if (r.method === 'spf') {
+        spf = 'pass'
+        envelope = r.props.get('smtp.mailfrom') ?? ''
+      } else if (r.method === 'dkim') vouched.push(r.props.get('header.d') ?? '')
+      else if (r.method === 'dmarc') vouched.push(r.props.get('header.from') ?? '')
+    }
+    return {
+      notes: { [SENDER_AUTH_NOTE]: { verified: true, by: 'relay', spf, dkim: vouched } },
+      // smtp.mailfrom may be the domain alone (RFC 8601 §2.7.2)
+      mailFrom: toAddress(envelope.includes('@') ? envelope : `@${envelope}`),
+    }
   }
 
   async function post(d: ListDelivery, s: ListSettings, signal?: Cancellable): Promise<RecipientOutcome> {
@@ -425,7 +467,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     if (automatic(msg, true)) return discarded('automatic message to the list')
     const author = mailbox(msg.get('From'))?.address ?? d.item.mailFrom.address.toLowerCase()
     // an unauthenticated From is anyone's to write: it earns a member's or moderator's rights only when vouched for
-    const known = s.post !== 'anyone' && (await authentic(d.item, author, signal))
+    const known = s.post !== 'anyone' && (await authentic(d.item, msg, author, signal))
     const allowed =
       s.post === 'anyone' ||
       (known && (s.owners.includes(author) || s.moderators.includes(author))) ||

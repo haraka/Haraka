@@ -34,6 +34,12 @@ export const listsSchema = schema({
     bounce_window: 'duration=30d',
     /** Held posts per list; more are deferred. */
     max_held: { type: 'int', default: 1000, min: 0 },
+    /**
+     * The authserv-id of the MTA in front of this server (it delivers over LMTP, or relays). On mail it handed on
+     * unchecked, its topmost Authentication-Results field vouches for a poster's From; unset, posts it relays from
+     * members are moderated.
+     */
+    trusted_authserv_id: 'host?',
   },
   /**
    * Mail sent because a stranger asked (subscribe form, `+subscribe`, `+unsubscribe`, `+help`), counted per `window`.
@@ -165,6 +171,7 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     bounceLimit: cfg.main.bounce_limit,
     bounceWindowMs: cfg.main.bounce_window,
     maxHeld: cfg.main.max_held,
+    ...(cfg.main.trusted_authserv_id && { trustedAuthservId: cfg.main.trusted_authserv_id }),
     ...(now && { now }),
   })
   const archive =

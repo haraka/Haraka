@@ -114,9 +114,9 @@ before(async () => {
       services: ['store', 'smtp', 'deliver', 'lists'],
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
       lists: {
-        main: { url: 'https://mail.local.test' },
+        main: { url: 'https://mail.local.test', trusted_authserv_id: 'mx.front.test' },
         store: { path: path.join(tmp, 'lists.sqlite') },
-        limits: { per_ip: 3, per_address: 0, global: 0 },
+        limits: { per_ip: 4, per_address: 0, global: 0 },
       },
       arc: { seal: { domain: 'local.test' } },
       http: { admin: { token: 't0k3n' } },
@@ -196,6 +196,17 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     assert.match(t, /\r\nX-Original-From: Zoe <zoe@strict\.test>\r\n/)
   })
 
+  it("lists.ini trusted_authserv_id: a plain SMTP client's field with that id vouches for nobody", async () => {
+    const held = () => s.log.text().split('post from alice@local.test held for moderation').length
+    const before = held()
+    await send(
+      'mallory@remote.test',
+      'team@local.test',
+      'Authentication-Results: mx.front.test; dkim=pass header.d=local.test\nFrom: alice@local.test\nSubject: Me\n\nx',
+    )
+    await waitFor(() => held() > before, 'the post held')
+  })
+
   it('subscribe by mail with a confirmation reply; one-click unsubscribe over HTTPS POST', async () => {
     await send('new@remote.test', 'team+subscribe@local.test', 'From: new@remote.test\nSubject: subscribe\n\n')
     const confirm = await waitFor(async () => (await remote('new@remote.test'))[0], 'confirmation')
@@ -257,7 +268,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     }
     assert.equal(statuses.at(-1), 429)
     assert.ok(statuses.slice(0, -1).every((st) => st === 200))
-    await waitFor(() => s.log.text().includes('more than 3 requests from 127.0.0.1'), 'the limit logged')
+    await waitFor(() => s.log.text().includes('more than 4 requests from 127.0.0.1'), 'the limit logged')
   })
 
   it('bounces: three hard bounces to a member VERP address disable it', async () => {

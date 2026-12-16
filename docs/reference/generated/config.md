@@ -551,6 +551,7 @@ Keys from [`listsSchema`](../../../packages/kernel/suite/src/lists-service.ts).
 | `[main] bounce_limit` | `int` (≥ 1) | `3` | Hard bounces within `bounce_window` that disable a member. |
 | `[main] bounce_window` | `duration` | `30d` | The window `bounce_limit` counts hard bounces in. |
 | `[main] max_held` | `int` (≥ 0) | `1000` | Held posts per list; more are deferred. |
+| `[main] trusted_authserv_id` | `host` | unset | The authserv-id of the MTA in front of this server (it delivers over LMTP, or relays). On mail it handed on unchecked, its topmost Authentication-Results field vouches for a poster's From; unset, posts it relays from members are moderated. |
 | `[limits] per_ip` | `int` (≥ 0) | `10` | Per client IP (IPv6: per /64): the web client, or the SMTP client that sent the command. |
 | `[limits] per_address` | `int` (≥ 0) | `3` | Per address asked for (the form's address, the command's sender), over every list. |
 | `[limits] global` | `int` (≥ 0) | `200` | Over all clients and addresses. |
