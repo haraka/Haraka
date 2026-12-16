@@ -9,6 +9,7 @@ import type {
   FreeBusyType,
   InstanceSpan,
   RecurrenceSummary,
+  Span,
 } from '../parsed.ts'
 import { GroupwareError } from '../errors.ts'
 import { todoSeries } from '../expand/todo.ts'
@@ -16,7 +17,7 @@ import { icalValueText } from './icalendar.ts'
 import { dateValue, inZone, utcOf } from './jscal-in.ts'
 import { durationParts, durationSeconds } from './time.ts'
 import { intlTimeZones } from './timezones.ts'
-import { alarmTriggers, MAX_ALARM_TRIGGERS } from '../freebusy.ts'
+import { alarmLimit, alarmSpan, alarmSpecs, MAX_ALARM_TRIGGERS, specTriggers } from '../freebusy.ts'
 
 const DAY = 86400_000
 /** Expansion bound for COUNT rules when the end of the last instance is asked for. */
@@ -100,14 +101,43 @@ const overlaps = (s: number, e: number, w: { start: number; end: number }) =>
 
 const STATUSES = new Set(['CONFIRMED', 'TENTATIVE', 'CANCELLED', 'NEEDS-ACTION', 'COMPLETED', 'IN-PROCESS'])
 
-function alarmsOf(
-  c: JCalComponent,
-  inst: InstanceSpan,
-  out: AlarmTrigger[],
-  window: { start: number; end: number },
-  absolute: boolean,
-): void {
-  for (const a of alarmTriggers(c, inst, MAX_ALARM_TRIGGERS - out.length, absolute, window)) out.push(a)
+/**
+ * The alarms of the indexed instances inside `window`. A VALARM no instance of its component brings into the window is
+ * dropped first; every other one costs at least one unit of the trigger limit per instance, even when it builds none,
+ * so many VALARMs over many instances stop at the limit too.
+ */
+function alarmsOf(placed: readonly { c: JCalComponent; inst: InstanceSpan }[], window: Span): AlarmTrigger[] {
+  const byComponent = new Map<JCalComponent, InstanceSpan[]>()
+  for (const { c, inst } of placed) {
+    const list = byComponent.get(c)
+    if (list) list.push(inst)
+    else byComponent.set(c, [inst])
+  }
+  const out: AlarmTrigger[] = []
+  let left = MAX_ALARM_TRIGGERS
+  for (const [c, insts] of byComponent) {
+    let starts = { start: Number.POSITIVE_INFINITY, end: Number.NEGATIVE_INFINITY }
+    let ends = starts
+    for (const i of insts) {
+      starts = { start: Math.min(starts.start, i.start), end: Math.max(starts.end, i.start) }
+      ends = { start: Math.min(ends.start, i.end), end: Math.max(ends.end, i.end) }
+    }
+    const reaching = alarmSpecs(c).filter((spec) => {
+      const anchors = spec.fromEnd ? ends : starts
+      const from = alarmSpan(spec, anchors.start).start
+      const to = alarmSpan(spec, anchors.end).end
+      return to >= window.start && from < window.end
+    })
+    // An absolute trigger fires once (RFC 5545 §3.8.6.3 names a time, not an offset): only the first instance takes it.
+    insts.forEach((inst, k) => {
+      for (const spec of reaching) {
+        if (spec.absolute && k > 0) continue
+        left -= Math.max(1, specTriggers(spec, inst, window, out))
+        if (left < 0) throw alarmLimit()
+      }
+    })
+  }
+  return out
 }
 
 /** RDATE instances of the master: UTC start, recurrence id in the master's zone, length. */
@@ -166,19 +196,16 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
   const rdates = master && span ? rdateSpans(master, masterTz, span.end - span.start, zones) : []
   const recurring = rules.length > 0 || rdates.length > 0
   const instances: InstanceSpan[] = []
-  const alarms: AlarmTrigger[] = []
   let end: number | null = span ? span.end : null
   let start: number | null = span ? span.start : null
   const overrideIds = overrides.map(ridOf)
   // reversed: of two overrides with one recurrence id, the first wins
   const overrideById = new Map(overrides.map((c, i) => [overrideIds[i] as string, c] as const).reverse())
-  // An absolute trigger fires once (RFC 5545 §3.8.6.3 names a time, not an offset): only the first instance takes it.
-  const absoluteTaken = new Set<JCalComponent>()
+  const placed: { c: JCalComponent; inst: InstanceSpan }[] = []
   const push = (c: JCalComponent, inst: InstanceSpan) => {
     if (!overlaps(inst.start, inst.end, window)) return
     instances.push(inst)
-    alarmsOf(c, inst, alarms, window, !absoluteTaken.has(c))
-    absoluteTaken.add(c)
+    placed.push({ c, inst })
   }
 
   if (!recurring) {
@@ -258,7 +285,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
     }
   }
   instances.sort((a, b) => a.start - b.start)
-  alarms.sort((a, b) => a.at - b.at)
+  const alarms = alarmsOf(placed, window).sort((a, b) => a.at - b.at)
 
   const attendees = new Set<string>()
   const text = new Set<string>()
