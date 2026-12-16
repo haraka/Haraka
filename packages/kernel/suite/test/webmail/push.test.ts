@@ -7,12 +7,12 @@ import {
   type NewMail,
   needsHomeScreen,
   newMailNotice,
+  oneAtATime,
   type PushEmail,
   type PushMark,
   pushAction,
   pushNotices,
   registerPush,
-  updatePushTypes,
   vapidKey,
   verifyPush,
 } from '../../src/webmail/push.ts'
@@ -54,35 +54,147 @@ test('vapidKey reads RFC 9749 applicationServerKey', async () => {
   assert.equal(vapidKey(keyless), null)
 })
 
-test('registerPush and verifyPush', async () => {
+const SUB = { endpoint: 'https://push.example/x', keys: { p256dh: 'pk', auth: 'au' } }
+const NOW = Date.parse('2030-01-01T00:00:00Z')
+const FAR = '2030-01-08T00:00:00Z'
+
+test('registerPush makes one subscription for a new endpoint, destroying the device others', async () => {
   const seen: unknown[] = []
   const c = client(
     [
-      { created: { p: { id: 'P1' } } },
-      { notCreated: { p: { type: 'invalidProperties' } } },
-      { notCreated: null },
-      { updated: { P1: null } },
-      { notUpdated: { P1: { type: 'invalidProperties', description: 'bad code' } } },
-      { notUpdated: { P1: { type: 'forbidden' } } },
+      {
+        list: [
+          { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] },
+          { id: 'P2', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['Email'] },
+          { id: 'P3', deviceClientId: 'other', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] },
+        ],
+      },
+      { created: { p: { id: 'P4' } }, destroyed: ['P1', 'P2'] },
     ],
     {},
     seen,
   )
-  const sub = { endpoint: 'https://push.example/x', keys: { p256dh: 'pk', auth: 'au' } }
-  assert.equal(await registerPush(c, sub, 'dev1'), 'P1')
-  assert.deepEqual((seen[0] as [string, { create: unknown }])[1].create, {
-    p: {
-      deviceClientId: 'dev1',
-      url: 'https://push.example/x',
-      keys: { p256dh: 'pk', auth: 'au' },
-      types: ['EmailDelivery'],
-    },
+  const known = { id: 'P1', endpoint: 'https://push.example/old' }
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), {
+    registration: { id: 'P4', endpoint: SUB.endpoint },
+    created: true,
   })
-  await assert.rejects(registerPush(c, sub, 'dev1'), /invalidProperties|refused/)
-  await assert.rejects(registerPush(c, sub, 'dev1'), /refused the push subscription/)
+  assert.deepEqual(seen[1], [
+    'PushSubscription/set',
+    {
+      create: {
+        p: {
+          deviceClientId: 'dev1',
+          url: 'https://push.example/x',
+          keys: { p256dh: 'pk', auth: 'au' },
+          types: ['EmailDelivery'],
+        },
+      },
+      destroy: ['P1', 'P2'],
+    },
+    'c2',
+  ])
+})
+
+test('registerPush keeps the subscription it made for the same endpoint', async () => {
+  const seen: unknown[] = []
+  const P1 = { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] }
+  const c = client([{ list: [P1] }, { list: [P1, { ...P1, id: 'P2' }] }, { destroyed: ['P2'] }], {}, seen)
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: false })
+  assert.equal(seen.length, 1, 'nothing to change: no set')
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: false })
+  assert.deepEqual(seen[2], ['PushSubscription/set', { destroy: ['P2'] }, 'c3'])
+})
+
+test('registerPush moves a kept subscription to PUSH_TYPES and renews it before it expires', async () => {
+  const seen: unknown[] = []
+  const soon = new Date(NOW + 86_400_000).toISOString()
+  const c = client(
+    [
+      { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['Email'] }] },
+      { updated: { P1: null } },
+      { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: soon, types: ['EmailDelivery'] }] },
+      { updated: { P1: { expires: FAR } } },
+    ],
+    {},
+    seen,
+  )
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  await registerPush(c, SUB, 'dev1', known, NOW)
+  assert.deepEqual(seen[1], ['PushSubscription/set', { update: { P1: { types: ['EmailDelivery'] } } }, 'c2'])
+  await registerPush(c, SUB, 'dev1', known, NOW)
+  assert.deepEqual(seen[3], ['PushSubscription/set', { update: { P1: { expires: null } } }, 'c4'])
+})
+
+test('registerPush makes a new subscription when the known one is gone or unverified, or none is known', async () => {
+  const unverified = {
+    id: 'P1',
+    deviceClientId: 'dev1',
+    verificationCode: null,
+    expires: FAR,
+    types: ['EmailDelivery'],
+  }
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  const cases: [string, unknown[], typeof known | null][] = [
+    ['unknown to the server', [], known],
+    ['unverified', [unverified], known],
+    ['nothing remembered (made before the webmail remembered it)', [{ ...unverified, verificationCode: 'v' }], null],
+  ]
+  for (const [what, list, known] of cases) {
+    const seen: unknown[] = []
+    const c = client([{ list }, { created: { p: { id: 'P9' } } }], {}, seen)
+    const got = await registerPush(c, SUB, 'dev1', known, NOW)
+    assert.deepEqual(got, { registration: { id: 'P9', endpoint: SUB.endpoint }, created: true }, what)
+    const set = (seen[1] as [string, { destroy?: Id[] }])[1]
+    assert.deepEqual(set.destroy ?? [], list.length ? ['P1'] : [], what)
+  }
+})
+
+test('registerPush throws when the server refuses the subscription', async () => {
+  const c = client([
+    { list: [] },
+    { notCreated: { p: { type: 'invalidProperties', description: 'push endpoints must be https' } } },
+    { list: [] },
+    { notCreated: null },
+  ])
+  await assert.rejects(registerPush(c, SUB, 'dev1', null, NOW), /must be https/)
+  await assert.rejects(registerPush(c, SUB, 'dev1', null, NOW), /refused the push subscription/)
+})
+
+test('verifyPush', async () => {
+  const c = client([
+    { updated: { P1: null } },
+    { notUpdated: { P1: { type: 'invalidProperties', description: 'bad code' } } },
+    { notUpdated: { P1: { type: 'forbidden' } } },
+  ])
   await verifyPush(c, 'P1', '123')
   await assert.rejects(verifyPush(c, 'P1', 'x'), /bad code/)
   await assert.rejects(verifyPush(c, 'P1', 'x'), /forbidden/)
+})
+
+test('oneAtATime starts each task after the one before settles, also a failed one', async () => {
+  const inTurn = oneAtATime()
+  const log: string[] = []
+  let release = () => {}
+  const first = inTurn(async () => {
+    log.push('first start')
+    await new Promise<void>((r) => {
+      release = r
+    })
+    log.push('first end')
+    throw new Error('lookup failed')
+  })
+  const second = inTurn(async () => {
+    log.push('second')
+    return 2
+  })
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(log, ['first start'])
+  release()
+  await assert.rejects(first, /lookup failed/)
+  assert.equal(await second, 2)
+  assert.deepEqual(log, ['first start', 'first end', 'second'])
 })
 
 test('pushAction', () => {
@@ -113,25 +225,6 @@ test('pushAction', () => {
   assert.equal(pushAction('not json', '/'), null)
   assert.equal(pushAction('7', '/'), null)
   assert.equal(pushAction('{"@type":"PushVerification"}', '/'), null)
-})
-
-test('updatePushTypes moves only this device subscriptions to EmailDelivery', async () => {
-  const seen: unknown[] = []
-  const subs = [
-    { id: 'P1', deviceClientId: 'dev1', types: ['Email'] },
-    { id: 'P2', deviceClientId: 'dev1', types: ['EmailDelivery'] },
-    { id: 'P3', deviceClientId: 'other', types: ['Email'] },
-    { id: 'P4', deviceClientId: 'dev1', types: null },
-  ]
-  const c = client([{ list: subs }, { updated: { P1: null, P4: null } }, { list: subs.slice(1, 3) }], {}, seen)
-  await updatePushTypes(c, 'dev1')
-  assert.deepEqual(seen[1], [
-    'PushSubscription/set',
-    { update: { P1: { types: ['EmailDelivery'] }, P4: { types: ['EmailDelivery'] } } },
-    'c2',
-  ])
-  await updatePushTypes(c, 'dev1')
-  assert.equal(seen.length, 3, 'nothing to update: no set')
 })
 
 const MAIL = 'urn:ietf:params:jmap:mail'

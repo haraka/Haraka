@@ -6,6 +6,7 @@ import {
   fetchNewMail,
   type MailNotice,
   type PushAction,
+  oneAtATime,
   type PushMark,
   pushAction,
   pushNotices,
@@ -72,6 +73,8 @@ sw.addEventListener('fetch', (e) => {
   )
 })
 
+const inTurn = oneAtATime()
+
 sw.addEventListener('push', (e) => {
   const action = pushAction(e.data?.text() ?? '', scope.href)
   if (action === null) return
@@ -88,20 +91,22 @@ sw.addEventListener('push', (e) => {
   // (userVisibleOnly), so every failure still shows the generic one. renotify false: a notice shown again replaces
   // the one with its tag silently.
   e.waitUntil(
-    notices(action)
-      .catch(() => [action])
-      .then((shown) =>
-        Promise.all(
-          shown.map((n) =>
-            sw.registration.showNotification(n.title, {
-              body: n.body,
-              tag: n.tag,
-              renotify: false,
-              data: { url: n.url },
-            } as RenotifyOptions),
+    inTurn(() =>
+      notices(action)
+        .catch(() => [action])
+        .then((shown) =>
+          Promise.all(
+            shown.map((n) =>
+              sw.registration.showNotification(n.title, {
+                body: n.body,
+                tag: n.tag,
+                renotify: false,
+                data: { url: n.url },
+              } as RenotifyOptions),
+            ),
           ),
         ),
-      ),
+    ),
   )
 })
 

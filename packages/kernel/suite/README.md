@@ -2065,7 +2065,8 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   private key, sealed under the user's passphrase.
 - S/MIME (`[smime] enabled`, below): signed and encrypted mail read and sent, keys kept in the browser.
 - Installable app: manifest (its `name` is the title, so the installed app too is named after the request's host), service
-  worker, offline start, notification opt-in.
+  worker, offline start, notification opt-in (one PushSubscription per device, kept in step with the browser's on each
+  load; the worker handles pushes one at a time).
 
 ### Public API
 
