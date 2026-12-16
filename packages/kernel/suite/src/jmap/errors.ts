@@ -73,6 +73,11 @@ export type SetErrorType =
   /** draft-ietf-jmap-calendars §4.3, §5.9 */
   | 'calendarHasEvent'
   | 'noSupportedScheduleMethods'
+  /**
+   * RFC 8620 §3.6.2's method-level type for one object: its write lost to concurrent writes and may work if tried
+   * again, while the other objects of the call committed.
+   */
+  | 'serverUnavailable'
 
 /** One object of a /set or /copy call fails; the others go on. */
 export class SetError extends Error {

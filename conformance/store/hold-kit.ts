@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import type { AccountId, MailboxId } from 'haraka/core'
-import { type Collection, type GroupwareStore, GroupwareError } from 'haraka-suite/groupware'
+import type { AccountId, MailboxId, SessionId } from 'haraka/core'
+import { type Collection, type GroupwareOrigin, type GroupwareStore, GroupwareError } from 'haraka-suite/groupware'
 import {
   type AccountStore,
   type HeldMessage,
   type HeldObject,
+  type HeldRemoval,
   type LegalHold,
   purgeOlder,
   StoreError,
@@ -33,6 +34,7 @@ const all = { ranges: [[1, 0xffff_ffff]] } as const
 export function recordingHold(held: (account: AccountId) => boolean) {
   const messages: (Omit<HeldMessage, 'open'> & { bytes: string })[] = []
   const objects: HeldObject[] = []
+  const removals: HeldRemoval[] = []
   let fail: Error | null = null
   const hold: LegalHold = {
     held: async (account) => held(account),
@@ -44,11 +46,15 @@ export function recordingHold(held: (account: AccountId) => boolean) {
       if (fail) throw fail
       objects.push(...list)
     },
+    async recordRemovals(_account, list) {
+      removals.push(...list)
+    },
   }
   return {
     hold,
     messages,
     objects,
+    removals,
     failWith(err: Error | null) {
       fail = err
     },
@@ -236,11 +242,13 @@ export function groupwareHoldTests(h: GroupwareHarness): void {
         const book = (await a.collectionByName('addressbook', 'default')) as Collection
         const version = (n: number, name = 'c.vcf') => card({ fn: `v${n}`, uid: name }, name)
         const text = (bytes: Uint8Array) => Buffer.from(bytes).toString()
+        // each write its own actor, `w<n>` for the write of version n
+        const writer = (n: number): GroupwareOrigin => ({ ...GW_ORIGIN, session: `w${n}` as SessionId })
         const put = (s: GroupwareStore, name: string, n: number, collection = book.id) =>
           s.put(collection, name, version(n, name).bytes, version(n, name).parsed, {
             precondition: { type: 'none' },
             contentType: 'text/vcard; charset=utf-8',
-            origin: GW_ORIGIN,
+            origin: writer(n),
           })
         const live = async (collection = book.id, name = 'c.vcf') => {
           const out: string[] = []
@@ -259,13 +267,30 @@ export function groupwareHoldTests(h: GroupwareHarness): void {
           Array.from({ length: 11 }, (_, n) => text(version(n).bytes)).sort(),
           'every version is kept or live',
         )
+        // each kept version is recorded once, by the write of the version that followed it
+        const keptAt = new Map(rec.objects.map((o) => [o.modseq, Number(/FN:v(\d+)/.exec(text(o.data))?.[1])]))
+        const n = (bytes: string) => Number(/FN:v(\d+)/.exec(bytes)?.[1])
+        const chain = [...keptAt].sort(([x], [y]) => (x < y ? -1 : 1)).map(([, v]) => v)
+        chain.push(n((await live())[0] as string))
+        assert.deepEqual(
+          rec.removals
+            .map((r) => [Number(keptAt.get(r.modseq)), r.origin.session])
+            .sort(([x], [y]) => Number(x) - Number(y)),
+          chain
+            .slice(0, -1)
+            .map((v, k) => [v, `w${chain[k + 1]}`])
+            .sort(([x], [y]) => Number(x) - Number(y)),
+          'each record names the writer that replaced that version, once',
+        )
 
         rec.objects.length = 0
+        rec.removals.length = 0
         await Promise.allSettled([
           a.delete(book.id, 'c.vcf', { type: 'none' }, GW_ORIGIN),
           b.delete(book.id, 'c.vcf', { type: 'none' }, GW_ORIGIN),
         ])
         assert.equal(kept().length, 1, 'two racing deletes keep the version once')
+        assert.equal(rec.removals.length, 1, 'only the delete that removed it is recorded')
 
         rec.objects.length = 0
         const team = await a.createCollection({ kind: 'addressbook', name: 'team', displayName: 'Team' }, GW_ORIGIN)
@@ -300,8 +325,9 @@ export function groupwareHoldTests(h: GroupwareHarness): void {
 
         onHold = false
         rec.objects.length = 0
+        rec.removals.length = 0
         await Promise.all(Array.from({ length: 4 }, (_, i) => put(i % 2 ? b : a, 'c.vcf', i + 40)))
-        assert.deepEqual(rec.objects, [], 'without a hold nothing is kept')
+        assert.deepEqual([rec.objects, rec.removals], [[], []], 'without a hold nothing is kept')
         assert.equal((await live()).length, 1)
       } finally {
         for (const s of stores) await s.close()

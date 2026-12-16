@@ -421,7 +421,12 @@ export function sharingTests(h: SharingHarness): void {
       const d = await openWorld(
         h,
         {},
-        { held: async () => held, keepMessages: async () => {}, keepObjects: async () => {} },
+        {
+          held: async () => held,
+          keepMessages: async () => {},
+          keepObjects: async () => {},
+          recordRemovals: async () => {},
+        },
       )
       const CAROL = 'carol' as AccountId
       try {

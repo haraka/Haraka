@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { AccountId, Cancellable } from 'haraka/core'
-import type { HeldMessage, HeldObject, LegalHold } from '#store'
+import type { HeldMessage, HeldObject, HeldRemoval, LegalHold } from '#store'
 import { type ArchiveStore, segment, writeJson } from './archive.ts'
 import type { Hold } from './model.ts'
 import type { Owner } from './resolve.ts'
@@ -113,10 +113,9 @@ export function createHoldGuard(o: HoldGuardOptions): HoldGuard {
     record: object,
     signal?: Cancellable,
   ) {
-    const at = o.now()
     const key = `${heldPrefix(account)}${id}`
     await o.archive.put(`${key}.${ext}`, bytes, signal)
-    await writeJson(o.archive, `${key}.json`, { account, removedAt: at, file: `${key}.${ext}`, ...record }, signal)
+    await writeJson(o.archive, `${key}.json`, { account, removedAt: o.now(), file: `${key}.${ext}`, ...record }, signal)
   }
 
   return {
@@ -128,18 +127,25 @@ export function createHoldGuard(o: HoldGuardOptions): HoldGuard {
         await keep(account, `${stamp(o.now())}-${newId()}`, 'eml', await readAll(await open(signal)), m, signal)
       o.onKept?.('message', messages.length)
     },
+    // An object's copy is named by its version, and its record comes only from the write that replaced it: a write
+    // that lost a race hands the same version over again but never records itself.
     async keepObjects(account, objects: readonly HeldObject[], signal) {
-      // named by the version, not the time: a write that lost a race hands the same version over again
-      for (const { data, ...rest } of objects)
-        await keep(
+      for (const obj of objects)
+        await o.archive.put(`${heldPrefix(account)}${objectKey(obj)}.${EXTENSION[obj.kind]}`, obj.data, signal)
+    },
+    async recordRemovals(account, removals: readonly HeldRemoval[], signal) {
+      for (const r of removals) {
+        const key = `${heldPrefix(account)}${objectKey(r)}`
+        const record = {
           account,
-          objectKey(rest),
-          EXTENSION[rest.kind],
-          data,
-          { ...rest, modseq: String(rest.modseq) },
-          signal,
-        )
-      o.onKept?.('object', objects.length)
+          removedAt: o.now(),
+          file: `${key}.${EXTENSION[r.kind]}`,
+          ...r,
+          modseq: String(r.modseq),
+        }
+        await writeJson(o.archive, `${key}.json`, record, signal)
+      }
+      o.onKept?.('object', removals.length)
     },
   }
 }

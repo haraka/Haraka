@@ -29,6 +29,7 @@ describe('fromGroupwareError', () => {
       ['GW_FORBIDDEN', 403],
       ['GW_NO_PERMISSION', 403],
       ['GW_UNAVAILABLE', 503],
+      ['GW_BUSY', 503],
       ['GW_CORRUPT', 500],
     ]
     for (const [code, status] of cases)
@@ -41,6 +42,7 @@ describe('fromGroupwareError', () => {
       fromGroupwareError(new GroupwareError('GW_UNAVAILABLE', 'x'), 'addressbook').headers['retry-after'],
       '30',
     )
+    assert.equal(fromGroupwareError(new GroupwareError('GW_BUSY', 'x'), 'calendar').headers['retry-after'], '1')
     assert.throws(() => fromGroupwareError(new Error('other'), 'calendar'), /other/)
   })
 })
