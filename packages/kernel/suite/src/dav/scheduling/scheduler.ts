@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { DirectoryBackend } from '#auth'
+import { createMemoryKv } from 'haraka/ban'
 import { assertLineSafe, createServiceRef } from 'haraka/core'
 import { date_to_str } from '@haraka/utils'
 import type {
@@ -7,6 +8,7 @@ import type {
   Cancellable,
   DomainName,
   HookKernel,
+  KeyValueStore,
   Logger,
   PrincipalId,
   TenantId,
@@ -59,6 +61,8 @@ export interface SchedulerOptions {
   /** This server's name, for Message-IDs. */
   readonly me: string
   readonly kernel?: HookKernel<ImipHooks>
+  /** Counts external iMIP per account (`kvServiceRef`). */
+  readonly kv?: () => KeyValueStore | undefined
   readonly onApplied?: (applied: ItipApplied, signal?: Cancellable) => Promise<void>
   readonly now?: () => number
 }
@@ -79,7 +83,7 @@ const encoder = new TextEncoder()
  */
 export const MAX_EVENT_ATTENDEES = 100
 
-/** External iMIP recipients per account and clock hour: a calendar is no bulk mailer. */
+/** External iMIP recipients per account in any hour: a calendar is no bulk mailer. */
 export const MAX_EXTERNAL_PER_HOUR = 500
 const HOUR = 3_600_000
 
@@ -341,43 +345,45 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     return calAddress(attendees.find((a) => inRequest.has(calAddress(a[3])))?.[3])
   }
 
-  /** External recipients per account and clock hour (epoch hours), the coming hours reserved by held CANCELs. */
-  const sent = new Map<AccountId, Map<number, number>>()
-  let swept = 0
+  let own: KeyValueStore | undefined
+  /** The shared KV store, so every process and a restart count the same sends; one of this process's without it. */
+  const kv = (): KeyValueStore => {
+    const shared = opts.kv?.()
+    if (shared) return shared
+    own ??= createMemoryKv({ now, monotonic: () => performance.now() })
+    return own
+  }
+  const counted = (account: AccountId, hour: number) => `imip:external:${account}:${hour}`
 
   /**
-   * The hour one external recipient is sent in: this one (0), a later one's start for a CANCEL, which must still go
-   * out, or null when this hour is spent.
+   * When one external recipient may be sent: now (0), a later time for a CANCEL, which must still go out, or null
+   * when the last hour is spent. The hour slides: a clock hour's count plus the previous one's, weighted by how much
+   * of it the hour still covers. Held CANCELs count in the hour they go out in.
    */
-  function slot(account: AccountId, cancel: boolean): number | null {
-    const hour = Math.floor(now() / HOUR)
-    if (hour !== swept) {
-      swept = hour
-      for (const [a, windows] of sent) {
-        for (const w of windows.keys()) if (w < hour) windows.delete(w)
-        if (!windows.size) sent.delete(a)
-      }
-    }
-    let windows = sent.get(account)
-    if (!windows) {
-      windows = new Map()
-      sent.set(account, windows)
-    }
-    for (let w = hour; ; w++) {
-      const used = windows.get(w) ?? 0
-      if (used < MAX_EXTERNAL_PER_HOUR) {
-        windows.set(w, used + 1)
-        return w === hour ? 0 : w * HOUR
-      }
+  async function slot(account: AccountId, cancel: boolean, from: { hour: number }, signal?: Cancellable) {
+    const t = now()
+    const current = Math.floor(t / HOUR)
+    for (let hour = Math.max(current, from.hour); ; hour++) {
+      const key = counted(account, hour)
+      // kept while it is the previous hour of the next
+      const n = await kv().incr(key, 1, Math.ceil(((hour + 2) * HOUR - t) / 1000), signal)
+      const prev = Number((await kv().get(counted(account, hour - 1), signal)) ?? 0)
+      // the earliest share of this hour after which n + prev × (1 - share) fits
+      const share = n > MAX_EXTERNAL_PER_HOUR ? 1 : prev ? Math.max(0, 1 - (MAX_EXTERNAL_PER_HOUR - n) / prev) : 0
+      const at = Math.max(t, hour * HOUR + Math.ceil(share * HOUR))
+      if (at < (hour + 1) * HOUR && (at <= t || cancel)) return at <= t ? 0 : at
+      await kv().incr(key, -1, undefined, signal)
       if (!cancel) return null
+      from.hour = hour + 1
     }
   }
 
-  /** What one `send` held back, logged once for it. */
+  /** What one `send` held back, logged once for it; `hour` is the first hour a held CANCEL may still fit in. */
   interface Limited {
     refused: number
     held: number
     until: number
+    hour: number
   }
 
   async function sendMail(
@@ -390,7 +396,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     const queue = opts.queue()
     if (!to?.includes('@')) return { calendarAddress: recipient, status: '3.7' }
     if (!queue || !opts.config().scheduling.imip) return { calendarAddress: recipient, status: '5.3' }
-    const holdUntil = slot(outbound.account, outbound.message.method === 'CANCEL')
+    const holdUntil = await slot(outbound.account, outbound.message.method === 'CANCEL', limited, signal)
     if (holdUntil === null) {
       limited.refused++
       return { calendarAddress: recipient, status: '5.3' }
@@ -530,7 +536,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       }
       const tenant = await senderTenant(out, signal)
       const results: ImipRecipientResult[] = []
-      const limited: Limited = { refused: 0, held: 0, until: 0 }
+      const limited: Limited = { refused: 0, held: 0, until: 0, hour: 0 }
       for (const recipient of out.to) {
         try {
           results.push(await sendOne(out, calAddress(recipient), tenant, limited, signal))

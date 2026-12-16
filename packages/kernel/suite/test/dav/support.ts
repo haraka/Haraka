@@ -1,4 +1,11 @@
-import { type AccountId, createLogger, type HookKernel, type PrincipalId, textSink } from 'haraka/core'
+import {
+  type AccountId,
+  createLogger,
+  type HookKernel,
+  type KeyValueStore,
+  type PrincipalId,
+  textSink,
+} from 'haraka/core'
 import { schema } from '@haraka/config/schema'
 import type { DirectoryBackend } from '#auth'
 import {
@@ -305,6 +312,8 @@ export function schedulingFixture(
     kernel?: HookKernel<ImipHooks>
     /** The clock the handler and the scheduler read; the fixtures' fixed now. */
     now?: () => number
+    /** The shared KV store the scheduler counts iMIP in; its own otherwise. */
+    kv?: KeyValueStore
   } = {},
 ) {
   const world = davWorld()
@@ -323,6 +332,7 @@ export function schedulingFixture(
     me: 'dav.test',
     now: options.now ?? (() => FIXED_NOW),
     ...(options.kernel && { kernel: options.kernel }),
+    ...(options.kv && { kv: () => options.kv }),
     onApplied: async (a) => void applied.push(a),
   })
   const f = davFixture({

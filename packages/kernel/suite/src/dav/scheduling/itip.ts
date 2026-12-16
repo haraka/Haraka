@@ -300,10 +300,6 @@ export function withScheduleStatus(ical: JCal, status: ReadonlyMap<string, strin
   return [ical[0], ical[1], ical[2].map((c) => (SCHEDULED.has(c[0]) ? [c[0], c[1].map(fix), c[2]] : c))]
 }
 
-/** Whether `ical` carries SCHEDULE-FORCE-SEND anywhere (the stored copy must not keep it). */
-export const hasForceSend = (ical: JCal): boolean =>
-  scheduledComponents(ical).some((c) => c[1].some((p) => p[1]['schedule-force-send'] !== undefined))
-
 /**
  * RFC 5546 §3.2.3 REPLY applied to the organizer's copy: each replied component's ATTENDEE gets the PARTSTAT and
  * SCHEDULE-STATUS 2.0. Components the reply names that the copy lacks (an instance never overridden) are skipped.

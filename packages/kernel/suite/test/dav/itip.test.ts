@@ -19,7 +19,8 @@ import {
   withScheduleStatus,
 } from '#dav'
 import { groupwareParser, type JCal, type JCalComponent, type JCalProperty } from '#groupware'
-import { schedulingFixture } from './support.ts'
+import { createMemoryKv } from 'haraka/ban'
+import { FIXED_NOW, schedulingFixture } from './support.ts'
 
 const NOW = '2026-01-01T00:00:00Z'
 const TZ: JCalComponent = ['vtimezone', [['tzid', {}, 'text', 'X']], []]
@@ -353,6 +354,15 @@ describe('the scheduler edges', () => {
       ['5.3'],
     )
     assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR)
+    // the count is the shared KV store's: another process, or this one restarted, sees it
+    const kv = createMemoryKv({ now: () => FIXED_NOW, monotonic: () => 0 })
+    const first = schedulingFixture({ kv })
+    await first.scheduler.send({ ...out, to: many.slice(0, MAX_EXTERNAL_PER_HOUR) })
+    const restarted = schedulingFixture({ kv })
+    assert.deepEqual(await restarted.scheduler.send({ ...out, to: ['mailto:late@remote.test'] }), [
+      { calendarAddress: 'mailto:late@remote.test', status: '5.3' },
+    ])
+    kv.close()
     const broken = schedulingFixture()
     ;(broken.queue as { enqueue: unknown }).enqueue = async () => {
       throw new Error('queue down')
