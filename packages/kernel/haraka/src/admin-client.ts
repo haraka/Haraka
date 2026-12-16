@@ -3,7 +3,6 @@ import path from 'node:path'
 import tls from 'node:tls'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger } from '#core'
-import { Agent } from 'undici'
 import { readAdminToken } from './admin-token.ts'
 import { httpEnabled, httpSchema, readMe, tlsSchema } from './config.ts'
 
@@ -47,6 +46,8 @@ export async function adminClient(dir: string, base: typeof fetch): Promise<Admi
     return { url: `http://${authority}`, token, enabled, fetch: base, close: async () => undefined }
   // The listener is local (127.0.0.1, ::1) but its certificate names config/me: verify for that name. The install's
   // own certificate is trusted as well, as quickstart's is self-signed; an ACME one chains to the system roots.
+  // imported here: every worker loads the CLI's modules, and undici would add ~6 MB to each
+  const { Agent } = await import('undici')
   const agent = new Agent({
     connect: { ca: [...tls.getCACertificates('default'), fs.readFileSync(certFile, 'utf8')], servername: me },
   })

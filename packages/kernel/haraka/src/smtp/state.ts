@@ -25,6 +25,7 @@ import type {
   TransactionId,
 } from '#core'
 import { createNotes } from '#core'
+import { Lru } from '#core/lru'
 import type { MimeBody } from './hooks.ts'
 import { is_local_ip, is_private_ip } from '@haraka/net-utils'
 import * as constants from '@haraka/constants'
@@ -61,11 +62,28 @@ export class RemoteState {
   }
 }
 
+/**
+ * is_local and is_private per address. net-utils normalises the address with ipaddr.js on every call, and clients
+ * come back from the same addresses; the interface list it compares against is read once per process.
+ */
+const localities = new Lru<string, { readonly local: boolean; readonly private: boolean }>(10_000)
+
+function locality(ip: string): { readonly local: boolean; readonly private: boolean } {
+  let l = localities.get(ip)
+  if (l === undefined) {
+    const local = is_local_ip(ip)
+    l = { local, private: local || is_private_ip(ip) }
+    localities.set(ip, l)
+  }
+  return l
+}
+
 /** v3 connection.js: haraka-net-utils decides, and a local address is also private. */
 export function remoteState(ip: string, port: number, everyHopLocal?: boolean): RemoteState {
   const r = new RemoteState(ip, port)
-  r.is_local = is_local_ip(ip)
-  r.is_private = r.is_local || is_private_ip(ip)
+  const l = locality(ip)
+  r.is_local = l.local
+  r.is_private = l.private
   r.every_hop_local = everyHopLocal ?? r.is_local
   return r
 }
@@ -155,7 +173,7 @@ export class SmtpSession implements Session {
       remote: remoteState(
         opts.remote.ip,
         opts.remote.port,
-        opts.proxy === null ? undefined : is_local_ip(opts.proxy.proxyIp) && is_local_ip(opts.remote.ip),
+        opts.proxy === null ? undefined : locality(opts.proxy.proxyIp).local && locality(opts.remote.ip).local,
       ),
       local: { ip: opts.local.ip, port: opts.local.port, host: opts.local.host, info: 'Haraka' },
       hello: { host: null, verb: null },

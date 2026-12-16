@@ -39,6 +39,8 @@ describe('remote is_local / is_private (v3 parity)', () => {
       assert.equal(r.is_local, local)
       assert.equal(r.is_private, isPrivate)
       assert.equal(r.every_hop_local, local)
+      // a second connection from the address takes the remembered answer
+      assert.deepEqual([remoteState(ip, 26).is_local, remoteState(ip, 26).is_private], [local, isPrivate])
     })
   }
 })

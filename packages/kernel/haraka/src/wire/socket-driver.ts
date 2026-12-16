@@ -16,6 +16,7 @@ import type {
   Logger,
   ProxyInfo,
   SessionId,
+  TlsCredentials,
   TlsInfo,
 } from '#core'
 import type {
@@ -118,18 +119,27 @@ export class ContextCache {
   readonly #store: CertStore
   readonly #opts: TlsOptions
   readonly #byCert = new Lru<string, tls.SecureContext>(MAX_CONTEXTS)
+  /** Content ids of the credentials objects seen: a store that hands out the same object is hashed once. */
+  #ids = new WeakMap<TlsCredentials, string>()
 
   constructor(opts: TlsOptions) {
     this.#store = opts.certStore
     this.#opts = opts
-    opts.certStore.watch?.(() => this.#byCert.clear())
+    opts.certStore.watch?.(() => {
+      this.#byCert.clear()
+      this.#ids = new WeakMap()
+    })
   }
 
   async get(servername: string | null): Promise<tls.SecureContext | null> {
     const c = await this.#store.lookup(servername)
     if (c === null) return null
     // by content: a store may hand out the same certificate in a new buffer on every lookup
-    const id = createHash('sha256').update(c.key).update('\0').update(c.cert).digest('base64')
+    let id = this.#ids.get(c)
+    if (id === undefined) {
+      id = createHash('sha256').update(c.key).update('\0').update(c.cert).digest('base64')
+      this.#ids.set(c, id)
+    }
     let ctx = this.#byCert.get(id)
     if (ctx === undefined) {
       ctx = tls.createSecureContext({

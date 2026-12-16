@@ -82,6 +82,13 @@ a DNS server); `bench/bulk/profile.ts` writes both servers' limits. Method and r
 [docs/BENCHMARKS-BULK.md](../docs/BENCHMARKS-BULK.md). `bench/ec2/bulk.sh local 127.0.0.1 <out>` runs it on one
 machine with Docker (`PORT_BASE`, `RECIPIENTS` for small dry runs).
 
+`bench/ec2/pair.sh` keeps one pair up for an A/B or a bisection across many commits (`up`, then `prep`, `step`,
+`probe`, and `down` at the end; usage at the top of the script). `prep A=<sha> B=<sha>` builds each commit once in its own
+`/tmp/pair-<name>` worktree. The load generator runs the load and the sink from tree `A` (`LOADGEN_TREE`) for every
+commit, so only the server side changes. `step` runs compare.sh rows with the trees interleaved in each repetition.
+`probe` (bench/ec2/pair-probe.sh) takes `--cpu-prof` or `--heap-prof` profiles of every server process under a row's
+load, idle and peak memory, or an idle worker's heap snapshot.
+
 ## Ports
 
 v3 instances listen on 24525–24528, v4 instances on 24500–24503, the mailbox bench on 24700, the IMAP perf server on
