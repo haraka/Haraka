@@ -88,7 +88,7 @@ repoints under `/aliases` stays as it is. `DELETE /domains/:name` takes the doma
 | `GET /api/v1/bans` | — | `{ items: [{ target, until, reason }] }` |
 | `PUT /api/v1/bans/:target` | `{ seconds, reason? }` | `204`; `:target` is an IP or a CIDR (URL-encode the `/`) |
 | `DELETE /api/v1/bans/:target` | — | `204`, `404` when not banned |
-| `DELETE /api/v1/bans/accounts/:username` | — | `204`, `404` when not locked |
+| `DELETE /api/v1/bans/accounts/:username` | — | `204` (every source's lock lifted), `404` when not locked |
 
 ## Types
 

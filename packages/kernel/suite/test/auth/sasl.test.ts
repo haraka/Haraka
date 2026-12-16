@@ -26,7 +26,20 @@ import {
   xoauth2Mechanism,
 } from '#auth'
 import type { PrincipalId } from 'haraka/core'
-import { authenticator, ctx, drive, type Fixture, fixture, scramClient, text, tlsInfo, view } from './support.ts'
+import { createBanService, createMemoryKv } from 'haraka/ban'
+import { Authenticator } from 'haraka/sasl'
+import {
+  authenticator,
+  ctx,
+  drive,
+  type Fixture,
+  fixture,
+  scramClient,
+  text,
+  testLog,
+  tlsInfo,
+  view,
+} from './support.ts'
 
 let f: Fixture
 before(async () => {
@@ -106,6 +119,21 @@ describe('PLAIN (RFC 4616)', () => {
     const [step] = await drive(plainMechanism(auth).start(ctx()), '\0alice\0pencil')
     assert.deepEqual(step, { type: 'failure', reason: 'too-many-attempts' })
     assert.equal(failures.length, 0)
+  })
+
+  test('an account attacked from one IP: that source is refused, the owner signs in from another after a delay', async () => {
+    const { log } = testLog()
+    const kv = createMemoryKv()
+    const ban = createBanService({ kv, log, config: { main: { account_max_delay: 50 } } })
+    const auth = new Authenticator({ directory: f.dir, log, throttle: ban })
+    const login = (remoteIp: string) => drive(plainMechanism(auth).start(ctx({ remoteIp })), '\0alice\0pencil')
+    const attack = { ip: '203.0.113.66', username: 'alice', protocol: 'imap', reason: 'bad-credentials', at: 0 }
+    for (let i = 0; i < 1000; i++) await ban.record(attack)
+    assert.deepEqual(last(await login('203.0.113.66')), { type: 'failure', reason: 'too-many-attempts' })
+    const started = performance.now()
+    assert.equal(last(await login('198.51.100.1'))?.type, 'success')
+    assert.ok(performance.now() - started >= 49)
+    kv.close()
   })
 
   test('after the last step, abort, or an aborted signal, the exchange only fails', async () => {

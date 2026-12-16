@@ -80,6 +80,14 @@ export function banKey(address: Address): string {
   return address.family === 4 ? address.bytes.join('.') : cidrText({ ...address, prefix: 64 })
 }
 
+/**
+ * The source an account lock is per: the IPv4 /24 or the IPv6 /56 (a home or a small site), so one network cannot lock
+ * an account for everyone else and cannot dodge its own lock by hopping addresses within it.
+ */
+export function sourceKey(address: Address): string {
+  return cidrText({ ...address, prefix: address.family === 4 ? 24 : 56 })
+}
+
 /** A canonical text form of a CIDR, the key a manual range ban is stored and unbanned under. */
 export function cidrText(cidr: Cidr): string {
   const masked = cidr.bytes.map((b, i) => {

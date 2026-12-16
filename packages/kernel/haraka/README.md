@@ -1711,9 +1711,12 @@ attempt.
 - Counts failures per IP (IPv4 address or IPv6 /64; IPv4-mapped IPv6 counts as IPv4) over `ip_window` and bans at
   `ip_threshold`. The first ban lasts `ban_duration`; each repeat offence within `repeat_window` doubles it, up to
   `max_ban`.
-- Counts failures per account (username lower-cased) over `account_window` and locks the account for `account_lock`
-  at `account_threshold`.
-- A success clears the account's counter (the IP's stays).
+- Counts failures per account (username lower-cased) and source (IPv4 /24, IPv6 /56) over `account_window`, and
+  locks the account for that source only for `account_lock` at `account_threshold`: no client can lock the owner out.
+  Across all sources an account only slows down: past `account_delay_threshold` failures each login to it waits first,
+  from 100ms doubling up to `account_max_delay`, and a correct password still signs in. At most 256 sources are locked
+  per account at once; past that a new one is refused and logged as an error.
+- A success clears the account's counters (the IP's stays).
 - The allowlist is never counted or banned.
 - Admin bans of an address or a CIDR range, `unban` (also forgets the address's failures and offences), `unlock`, and
   `list` of active bans.
@@ -1727,13 +1730,13 @@ attempt.
 ### Public API
 
 - `banServiceRef` (`ban.service`), `createBanService({ kv, log, clock?, config? })` → `BanService`: `isBanned(ip)`,
-  `check(ip, username)`, `record(failure)`, `success(attempt)`, `ban(ipOrCidr, ms, reason)`, `unban`, `unlock`,
+  `check(ip, username)` (`blocked`, `retryAfterMs`, `delayMs`), `record(failure)`, `success(attempt)`, `ban(ipOrCidr, ms, reason)`, `unban`, `unlock`,
   `list`. It satisfies `haraka-suite/auth`'s `AuthThrottle` structurally.
 - `createMemoryKv(clock?, sweepMs?, maxEntries?, maxKept?)`: plain keys are FIFO-evicted past `maxEntries` (default
   100,000); kept keys never are, and a new one past `maxKept` (default 200,000) is refused with `KV_FULL`. `createRedisKv({ url | host, port, username?, password?, db?, log })`
   (`redis://` only).
 - `banConfigShape`, `banConfigSchema`, `banConfigDefaults`.
-- Address helpers: `parseAddress`, `parseCidr`, `contains`, `banKey`, `cidrText`, `isSingleKey`; `formatDuration`,
+- Address helpers: `parseAddress`, `parseCidr`, `contains`, `banKey`, `sourceKey`, `cidrText`, `isSingleKey`; `formatDuration`,
   `systemClock`.
 
 ### Configuration
@@ -1751,6 +1754,8 @@ attempt.
 | `[main] account_window` | `1h` |
 | `[main] account_threshold` | `30` |
 | `[main] account_lock` | `15m` |
+| `[main] account_delay_threshold` | `100` |
+| `[main] account_max_delay` | `5s` |
 | `[main] auto_ban_rate` | `30` |
 | `[main] allowlist` | `127.0.0.0/8,::1` (replaced when set) |
 | `[main] key_prefix` | `ban:` |
