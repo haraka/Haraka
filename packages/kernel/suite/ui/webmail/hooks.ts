@@ -41,6 +41,8 @@ export interface AppContext {
   readonly account: Id | null
   /** The user's own mail model: identities, compose, notices. */
   readonly own: MailModel
+  /** The mail model of a shared account, the one its screen shows. */
+  mailOf(accountId: Id): MailModel
   readonly sharing: SharingModel
   /** S/MIME, when `webmail.ini [smime] enabled`. */
   readonly smime: SmimeModel | null

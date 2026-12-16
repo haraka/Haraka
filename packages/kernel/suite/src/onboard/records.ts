@@ -237,7 +237,7 @@ export function domainRecords(i: RecordInputs): DnsRecord[] {
     purpose: 'Outlook Autodiscover',
     required: false,
   })
-  srv('autodiscover', 'autodiscover', 443, c.host, 'Outlook Autodiscover')
+  srv('autodiscover', 'autodiscover', c.httpsPort, c.host, 'Outlook Autodiscover')
   if (i.config.dane.enabled) {
     for (const host of mx) {
       const pem = i.certificates?.get(host)

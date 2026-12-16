@@ -174,6 +174,8 @@ function participantProps(w: Writer, ev: JSCalendarEvent): JCalComponent[] {
       if (p.delegatedFrom) params['delegated-from'] = set(p.delegatedFrom)
       if (p.memberOf) params.member = set(p.memberOf)
       if (p.sentBy !== undefined) params['sent-by'] = `mailto:${p.sentBy}`
+      if (p.scheduleStatus?.length)
+        params['schedule-status'] = p.scheduleStatus.length === 1 ? (p.scheduleStatus[0] as string) : p.scheduleStatus
       w.addAt(`participants/${id}`, 'attendee', params, 'cal-address', p.calendarAddress as string)
     }
     const nameInComponent = p.name !== undefined && !asAttendee && !isOrganizer

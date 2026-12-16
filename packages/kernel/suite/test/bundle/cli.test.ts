@@ -53,6 +53,38 @@ test('usage and argument errors', async () => {
   assert.match(e.o.err, /not a domain name/)
 })
 
+test('--port-offset: every port the output names is the port its listener is configured on', async () => {
+  const dir = path.join(tmp, 'offset')
+  const a = io()
+  assert.equal(
+    await runQuickstartCli(['example.test', '--dir', dir, '--port-offset', '1000', '--no-doctor'], a.io),
+    0,
+    a.o.err,
+  )
+  const config = (name: string) => fs.readFileSync(path.join(dir, 'config', name), 'utf8')
+  const listener = (file: string, section: string) =>
+    Number(new RegExp(`\\[${section}\\][^[]*?\\nport=(\\d+)`).exec(config(file))?.[1])
+  const https = Number(/^port=(\d+)$/m.exec(config('http.ini'))?.[1])
+  const want: Record<string, number> = {
+    submissions: listener('smtp.ini', 'listener:submissions'),
+    submission: listener('smtp.ini', 'listener:submission'),
+    imaps: Number(/^imaps=.*:(\d+)$/m.exec(config('imap.ini'))?.[1]),
+    jmap: https,
+    caldavs: https,
+    carddavs: https,
+    autodiscover: https,
+  }
+  assert.deepEqual(Object.values(want).sort(), [1443, 1443, 1443, 1443, 1465, 1587, 1993])
+  const srv = Object.fromEntries(
+    [...a.o.out.matchAll(/^_([a-z0-9]+)\._tcp\.\S+\s+.*\bSRV\s+\d+\s+\d+\s+(\d+)\s+(\S+)$/gm)]
+      .filter((m) => m[3] !== '.')
+      .map((m) => [m[1], Number(m[2])]),
+  )
+  assert.deepEqual(srv, want)
+  for (const m of a.o.out.matchAll(/https:\/\/[^/\s:]+\.example\.test(?::(\d+))?\//g))
+    assert.equal(Number(m[1] ?? 443), https, m[0])
+})
+
 test('a dev install with offset ports, then the doctor over the given DNS', async () => {
   const dir = path.join(tmp, 'dev')
   const a = io()

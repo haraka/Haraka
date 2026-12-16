@@ -74,6 +74,27 @@ export function withoutICalendar(v: unknown): unknown {
   return out
 }
 
+/**
+ * RFC 8984 §4.4.6: only the server that sends a scheduling message changes a participant's `scheduleStatus`, so a
+ * client's is ignored and `stored`'s kept.
+ */
+export function withStoredScheduleStatus(e: EventJson, stored: EventJson | null): EventJson {
+  if (!isObject(e.participants)) return e
+  const was = stored && isObject(stored.participants) ? stored.participants : {}
+  const participants: Record<string, unknown> = {}
+  for (const [id, p] of Object.entries(e.participants)) {
+    if (!isObject(p)) {
+      participants[id] = p
+      continue
+    }
+    const kept = { ...p }
+    delete kept.scheduleStatus
+    const status = isObject(was[id]) ? was[id].scheduleStatus : undefined
+    participants[id] = status === undefined ? kept : { ...kept, scheduleStatus: status }
+  }
+  return { ...e, participants }
+}
+
 export const isRecurring = (e: EventJson) =>
   isObject(e.recurrenceRule) || (isObject(e.recurrenceOverrides) && Object.keys(e.recurrenceOverrides).length > 0)
 

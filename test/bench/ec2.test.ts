@@ -6,6 +6,8 @@ import { sshLoad } from '../../bench/ec2/remote.ts'
 import { defaults } from '../../bench/smtpgen/generate.ts'
 import { tmpDir } from '../support/tmp.ts'
 
+const REPO = path.resolve(import.meta.dirname, '../..')
+
 describe('bench/ec2 remote load', () => {
   it('runs the generator over ssh against the server address and parses its summary', async () => {
     const ssh = path.join(tmpDir('ssh'), 'ssh')
@@ -28,5 +30,16 @@ describe('bench/ec2 remote load', () => {
     assert.match(r.argv[1] as string, /^cd \/srv\/tree && node bench\/smtpgen\/cli\.ts .*host=10\.0\.0\.1/)
     assert.match(r.argv[1] as string, / pipe=1 /)
     assert.match(r.argv[1] as string, / port=24500 /)
+  })
+})
+
+describe('bench/ec2/haraka-v4/run.sh', () => {
+  it('USE_DIST=1 stages only paths of this tree', () => {
+    const script = fs.readFileSync(path.join(REPO, 'bench/ec2/haraka-v4/run.sh'), 'utf8')
+    const copy = /^\s*cp -a (.*) "\$tmp\/"$/m.exec(script)?.[1]
+    assert.ok(copy, 'the copy in prepare_dist')
+    const paths = [...copy.matchAll(/"\$REPO\/([^"]+)"/g)].map((m) => m[1] as string)
+    assert.ok(paths.includes('packages'))
+    for (const p of paths) assert.ok(fs.existsSync(path.join(REPO, p)), p)
   })
 })

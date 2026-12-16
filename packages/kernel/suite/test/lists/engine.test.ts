@@ -533,6 +533,36 @@ describe('list bounces', () => {
   })
 })
 
+describe('list bounce addresses', () => {
+  it("names the list's tenant and the member of a VERP address its copies carried, and no one for any other", async () => {
+    const members = ['alice@example.com', 'bob@remote.test']
+    const s = await open(
+      {},
+      {
+        directory: {
+          principal: async () => LIST,
+          async resolveAddress(address) {
+            const [local = '', domain] = address.split('@')
+            const [name, ...detail] = local.split('+')
+            return name === 'team' && domain === 'example.com'
+              ? { type: 'list', list: LIST, members, detail: detail.join('+') || null }
+              : { type: 'unknown' }
+          },
+        },
+      },
+    )
+    const verp = `team+bounces-${mac('bounce', LIST.id, 'bob@remote.test')}@example.com`
+    assert.deepEqual(await s.engine.bounceTarget(verp), { tenant: null, address: 'bob@remote.test' })
+    for (const other of [
+      `team+bounces-${'0'.repeat(20)}@example.com`,
+      `team+unsubscribe-${mac('unsubscribe', LIST.id, 'bob@remote.test')}@example.com`,
+      'team@example.com',
+      verp.replace('@example.com', '@else.test'),
+    ])
+      assert.equal(await s.engine.bounceTarget(other), null, other)
+  })
+})
+
 describe('list engine seams', () => {
   it('tells members, subscribers, owners and moderators from others (members-only archives)', async () => {
     const s = await open({ moderators: ['mod@example.com'] })

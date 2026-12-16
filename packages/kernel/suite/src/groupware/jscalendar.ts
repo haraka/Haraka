@@ -133,6 +133,8 @@ export interface Participant extends Vendor {
   readonly delegatedFrom?: JSSet
   readonly memberOf?: JSSet
   readonly links?: { readonly [id: JSId]: Link }
+  /** RFC 8984 §4.4.6 (SCHEDULE-STATUS): the status codes of the last scheduling message sent to this participant. */
+  readonly scheduleStatus?: readonly string[]
   /** JMAP Calendars §5.2.1: SEQUENCE of the last iTIP reply applied for this participant. */
   readonly scheduleSequence?: number
   /** JMAP Calendars §5.2.2: DTSTAMP of that reply. */

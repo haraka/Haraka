@@ -23,6 +23,8 @@ export interface ArfReport {
   readonly txn: string | null
   /** The URIs of the reported message's `List-Unsubscribe` fields (RFC 2369), without angle brackets. */
   readonly unsubscribe: readonly string[]
+  /** The reported message's topmost `Return-Path` (its envelope sender), when it holds an address. */
+  readonly returnPath: string | null
 }
 
 /** Nesting followed to find the report: a report forwarded inside another message is found too. */
@@ -237,5 +239,6 @@ export function parseArf(message: string, me: string | null = null): ArfReport |
     messageId: messageId?.replace(/^\s*<|>\s*$/g, '') || null,
     txn: original === null ? null : ourTxn(original, me),
     unsubscribe: original === null ? [] : unsubscribeUris(original),
+    returnPath: original === null ? null : addrSpec(first(original, 'return-path') ?? ''),
   }
 }

@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { directoryServiceRef, migrate, openSqliteDb, SqlDirectory } from '#auth'
-import { type AccountId, createLogger, dnsServiceRef, type PrincipalId } from 'haraka/core'
+import { type AccountId, createLogger, dnsServiceRef, type PrincipalId, suppressionListRef } from 'haraka/core'
 import { ListStore, listSettings, listSettingsDefaults, migrateLists } from '#lists'
 import type { QueueItem } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '#store'
@@ -111,8 +111,10 @@ before(async () => {
   await listsDb.close()
   s = await start(
     {
-      services: ['store', 'smtp', 'deliver', 'lists'],
+      services: ['store', 'smtp', 'deliver', 'lists', 'suppression'],
+      plugins: ['fbl'],
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
+      suppression: { sqlite: { path: path.join(tmp, 'suppression.sqlite') }, fbl: { addresses: 'fbl@local.test' } },
       lists: {
         main: { url: 'https://mail.local.test', trusted_authserv_id: 'mx.front.test' },
         store: { path: path.join(tmp, 'lists.sqlite') },
@@ -269,6 +271,42 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     assert.equal(statuses.at(-1), 429)
     assert.ok(statuses.slice(0, -1).every((st) => st === 200))
     await waitFor(() => s.log.text().includes('more than 4 requests from 127.0.0.1'), 'the limit logged')
+  })
+
+  it("fbl: a complaint report whose reported message has a member's VERP return path suppresses that member", async () => {
+    const verp = (await remote('far@remote.test'))[0]?.item.mailFrom.address as string
+    const report = (returnPath: string) =>
+      [
+        'From: fbl@isp.test',
+        'Subject: complaint',
+        'Content-Type: multipart/report; report-type=feedback-report; boundary="b"',
+        '',
+        '--b',
+        'Content-Type: message/feedback-report',
+        '',
+        'Feedback-Type: abuse',
+        'Original-Rcpt-To: other@remote.test',
+        '--b',
+        'Content-Type: text/rfc822-headers',
+        '',
+        `Return-Path: <${returnPath}>`,
+        'From: Alice <alice@local.test>',
+        'Subject: [team] Plans',
+        '--b--',
+      ].join('\n')
+    const suppression = s.server.services.get(suppressionListRef)
+    const ignored = () => s.log.text().split('feedback report ignored').length - 1
+    for (const forged of [verp.replace(/-[0-9a-f]{20}@/, '-0123456789abcdef0123@'), 'team+bounces-zz@local.test']) {
+      const before = ignored()
+      await send('fbl@isp.test', 'fbl@local.test', report(forged))
+      await waitFor(() => ignored() > before, 'the forged report ignored')
+    }
+    assert.deepEqual(await suppression.check(null, ['far@remote.test', 'other@remote.test']), [null, null])
+    await send('fbl@isp.test', 'fbl@local.test', report(verp))
+    const entry = await waitFor(async () => (await suppression.check(null, ['far@remote.test']))[0], 'the complaint')
+    assert.equal(entry?.reason, 'complaint')
+    assert.deepEqual(await suppression.check(null, ['other@remote.test']), [null])
+    await suppression.remove(null, 'far@remote.test')
   })
 
   it('bounces: three hard bounces to a member VERP address disable it', async () => {

@@ -676,6 +676,10 @@ function convertAttendeeParams(params: JCalParameters, p: Obj): string[] {
     p[key] = set(paramList(params, name))
     used.push(name)
   }
+  if (params['schedule-status'] !== undefined) {
+    p.scheduleStatus = paramList(params, 'schedule-status').flatMap((v) => v.split(','))
+    used.push('schedule-status')
+  }
   const sentBy = param(params, 'sent-by')
   const sentByAddr = sentBy === undefined ? null : mailtoAddress(sentBy)
   if (sentByAddr) {

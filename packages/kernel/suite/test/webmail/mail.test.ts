@@ -709,6 +709,17 @@ describe('mark all as read', () => {
     assert.equal(m.state.toast?.message, 'Undone')
   })
 
+  test("a shared account's folder from the sidebar, before its model started: named in the toast, undone", async () => {
+    const fresh = new MailModel(f.client)
+    const id = f.fake.account().role('inbox').id
+    const before = unreadOnServer(id)
+    await fresh.markAllRead(id)
+    assert.deepEqual(unreadOnServer(id), [])
+    assert.equal(fresh.state.toast?.message, `Marked ${before.length} messages in Inbox read`)
+    await fresh.undo()
+    assert.deepEqual(unreadOnServer(id), before)
+  })
+
   test('a refused part stays unread: on the server, in the list and in the count; undo unmarks only the rest', async () => {
     const before = unreadOnServer(inbox())
     const [locked] = before as [string]

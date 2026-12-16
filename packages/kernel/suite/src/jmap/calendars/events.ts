@@ -48,6 +48,7 @@ import {
   parseEventId,
   type StoredEvent,
   withoutICalendar,
+  withStoredScheduleStatus,
 } from './event.ts'
 import { type Groupware, gwChanges, gwState, gwTry, parseGwState, visibleCollections } from './gw.ts'
 import {
@@ -482,7 +483,7 @@ export function eventMethods(
         const calendar = calendarArg(obj.calendarIds, calendars, ctx)
         // draft-35 §4: creating needs mayWriteAll
         if (!hasRights(rightsOn(calendar), 'iwte')) throw new SetError('forbidden', 'mayWriteAll is needed')
-        const e = toStored(obj, calendar, obj.start !== undefined && obj.start !== null)
+        const e = toStored(withStoredScheduleStatus(obj, null), calendar, obj.start !== undefined && obj.start !== null)
         const serverSet: Record<string, unknown> = {}
         const fill = (k: string, v: unknown) => {
           if (e[k] !== undefined) return
@@ -557,7 +558,7 @@ export function eventMethods(
         const asked = applyPatch(current, basePatch)
         // a sharee's per-user properties go to its own row (`s`); the event keeps the owner's (draft-35 §5.4)
         const perUser = sharee && JSON.stringify(perUserOf(asked)) !== JSON.stringify(perUserOf(current))
-        const next: EventJson = { ...asked }
+        const next: EventJson = { ...withStoredScheduleStatus(asked, current) }
         if (sharee)
           for (const k of PER_USER) {
             if (base[k] === undefined) delete next[k]

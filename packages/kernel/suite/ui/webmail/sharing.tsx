@@ -1,6 +1,6 @@
 import type { JSX } from 'preact'
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import type { Id } from '../../src/webmail/jmap/types.ts'
+import type { Id, Mailbox } from '../../src/webmail/jmap/types.ts'
 import { formatRoute, type Route } from '../../src/webmail/routes.ts'
 import {
   jmapRightsOf,
@@ -22,7 +22,7 @@ import { type Delegation, ownerLabel, type SharedAccount } from '../../src/webma
 import { Dialog } from './dialogs.tsx'
 import { useApp, useStore } from './hooks.ts'
 import { Icon, roleIcon } from './icons.tsx'
-import { contextMenu, copyText, linkTo, openInNewTab } from './menu.tsx'
+import { contextMenu, copyText, linkTo, type MenuEntry, openInNewTab } from './menu.tsx'
 import { Store } from '../../src/webmail/state/store.ts'
 
 const NOUN: Readonly<Record<ShareKind, string>> = {
@@ -215,6 +215,7 @@ function SharedGroups<T extends Item>({
   link,
   icon,
   current,
+  actions = () => [],
 }: {
   kind: ShareKind
   title: string
@@ -222,6 +223,8 @@ function SharedGroups<T extends Item>({
   link: (a: SharedAccount, item: T) => string
   icon: (item: T) => string
   current: (a: SharedAccount, item: T) => boolean
+  /** The item's own entries in its menu, before Hide. */
+  actions?: (a: SharedAccount, item: T) => readonly MenuEntry[]
 }): JSX.Element | null {
   const { sharing, navigate, own } = useApp()
   const accounts = useStore(sharing.store, (s) => s.accounts)
@@ -265,6 +268,7 @@ function SharedGroups<T extends Item>({
                       run: () => copyText(linkTo(link(a, x)), own.notify.bind(own), 'Link'),
                     },
                     '-',
+                    ...actions(a, x),
                     {
                       label: 'Hide',
                       run: () =>
@@ -314,15 +318,34 @@ function SharedGroups<T extends Item>({
 
 /** `route`: the screen's route, to mark the folder or account on screen. */
 export function SharedFolders({ route }: { route: Route }): JSX.Element | null {
+  const { mailOf, navigate } = useApp()
   const at = route.kind === 'mail' ? route.mailboxId : null
+  const link = (a: SharedAccount, m: Mailbox) =>
+    formatRoute({ kind: 'mail', mailboxId: m.id, search: '', thread: null, account: a.accountId })
   return (
     <SharedGroups
       kind="mailbox"
       title="Shared with me"
       items={(a) => a.mailboxes}
-      link={(a, m) => formatRoute({ kind: 'mail', mailboxId: m.id, search: '', thread: null, account: a.accountId })}
+      link={link}
       icon={(m) => roleIcon(m.role)}
       current={(a, m) => route.account === a.accountId && at === m.id}
+      actions={(a, m) => [
+        m.myRights?.maySetSeen !== false && {
+          label: 'Mark all as read',
+          icon: 'mail',
+          hint: 'Shift+C',
+          disabled: m.unreadEmails === 0,
+          run: () => {
+            // the folder's screen shows the account's toast, with Undo
+            navigate(link(a, m))
+            mailOf(a.accountId)
+              .markAllRead(m.id)
+              .catch(() => {})
+          },
+        },
+        '-',
+      ]}
     />
   )
 }

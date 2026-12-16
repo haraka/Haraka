@@ -278,7 +278,7 @@ describe('suppression service', () => {
       assert.match(ignored[2]?.msg as string, /and the sender is no listed reporter$/)
       assert.match(
         ignored[0]?.msg as string,
-        /^feedback report ignored: no unsubscribe token of this server in the reported message, and isp\.example is no listed reporter$/,
+        /^feedback report ignored: no unsubscribe token or list bounce address of this server in the reported message, and isp\.example is no listed reporter$/,
       )
       assert.match(await fblMetrics(b), /haraka_fbl_reports_ignored_total\{reason="unproven"\} 3/)
     } finally {

@@ -208,15 +208,22 @@ export function portsOf(plan: PortPlan) {
 }
 
 /**
- * `autoconfig.ini`: what clients are told. The provider name stays unset, so each client shows the domain of the
- * address it sets up. A non-standard HTTPS port goes into the DAV context URL.
+ * `autoconfig.ini`: what clients are told, and the DNS records name. The provider name stays unset, so each client
+ * shows the domain of the address it sets up. Offset ports are the listeners' (`portsOf`); ephemeral ones are not
+ * known yet, so clients are told the standard ones.
  */
 export function autoconfigSections(host: string, ports: PortPlan = 'standard'): Ini {
-  const http = portsOf(ports).http
+  const main = { host }
+  const mta_sts = { mode: 'testing' }
+  if (typeof ports !== 'object') return { main, mta_sts }
+  const p = portsOf(ports)
   return {
-    main: { host },
-    mta_sts: { mode: 'testing' },
-    ...(http === 443 || http === 0 ? {} : { dav: { url: `https://${host}:${http}/dav/` } }),
+    main: { ...main, https_port: p.http },
+    imap: { port: p.imaps },
+    pop3: { port: p.pop3s },
+    submission: { port: p.submissions },
+    submission_starttls: { port: p.submission },
+    mta_sts,
   }
 }
 

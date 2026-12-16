@@ -79,3 +79,14 @@ export interface SuppressionList {
 }
 
 export const suppressionListRef = createServiceRef<SuppressionList>('core.suppression')
+
+/** The mailing lists' VERP bounce addresses: each member's copy has its own (`team+bounces-<token>@`). */
+export interface ListBounces {
+  /** The list's tenant and the member a bounce address of this server names; null for any other address. */
+  bounceTarget(
+    address: string,
+    signal?: Cancellable,
+  ): Promise<{ readonly tenant: TenantId | null; readonly address: string } | null>
+}
+
+export const listBouncesRef = createServiceRef<ListBounces>('core.list-bounces')

@@ -847,7 +847,7 @@ process; the webmail is its main client.
 - Contacts (RFC 9610): AddressBook and ContactCard on the groupware store (vCard 4.0 objects, shared with CardDAV).
 - Calendars (draft-ietf-jmap-calendars-35, `[calendars] enabled`): Calendar, CalendarEvent (get, changes, set, copy,
   query, queryChanges, parse), ParticipantIdentity, CalendarEventNotification; events are stored as iCalendar, shared
-  with CalDAV.
+  with CalDAV. A participant's `scheduleStatus` (SCHEDULE-STATUS) is server-set: a client's is ignored.
 - Authentication: `haraka-suite/auth`'s web session verifier (cookie, Bearer, OIDC, Basic with app passwords) when
   present, else directory Basic and Bearer. `Authenticator(request, signal, client)` gets the HTTP peer (`ip`,
   `secure`) for auto-ban and the TLS rule.
@@ -1760,12 +1760,13 @@ type="carddav">` and `<calendar type="caldav">` (HTTP Basic, the DAV URL) follow
 | Section                 | Keys (defaults)                                                                                              |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `[main]`                | `host` (empty), `name` (empty = each address's own domain; a set name is shown for every domain's addresses) |
+|                         | `https_port` (443: the HTTPS port of `host`, for Autodiscover and the default JMAP and DAV URLs)             |
 | `[imap]`                | `enabled` (true), `host`, `port` (993), `tls` (`implicit`; `starttls`)                                       |
 | `[pop3]`                | `enabled` (false), `host`, `port` (995), `tls` (`implicit`)                                                  |
 | `[submission]`          | `enabled` (true), `host`, `port` (465), `tls` (`implicit`)                                                   |
 | `[submission_starttls]` | `enabled` (true), `port` (587)                                                                               |
-| `[jmap]`                | `enabled` (true), `url` (empty = `https://<host>/.well-known/jmap`)                                          |
-| `[dav]`                 | `enabled` (true), `url` (empty = `https://<host>/dav/`; the CalDAV/CardDAV context path, http(s) only)       |
+| `[jmap]`                | `enabled` (true), `url` (empty = `https://<host>[:<https_port>]/.well-known/jmap`)                           |
+| `[dav]`                 | `enabled` (true), `url` (empty = `https://<host>[:<https_port>]/dav/`; the context path, http(s) only)       |
 | `[mta_sts]`             | `mode` (`testing`; `none`, `enforce`), `max_age` (604800 s, 86400–31557600), `mx` (empty = the host)         |
 
 ### Standards
@@ -1845,6 +1846,8 @@ bulk|junk|list`) and a bounce (null sender) to the list address are dropped.
   held before the sender's name was kept lists its address only; one whose stored message cannot be read says so.
 - Bounces: an RFC 3464 report with `Action: failed` and a 5.x.x status to a member's VERP address counts a hard bounce;
   `bounce_limit` of them within `bounce_window` disable the member. Delay notices and auto-replies count nothing.
+  `bounceTarget(address)` (the service provides it as `listBouncesRef`) names the member of such an address, so the
+  `fbl` plugin takes a complaint about a list copy as proven.
 - Archive: with `archive` on, each post is stored in the INBOX of the list principal's own store account, created
   when the archive is turned on. A post with `X-No-Archive: yes` is not stored. Unless `archiveAccess` is `off`, that
   INBOX is shared read-only (`lrs`) with the list's directory members and its local subscribers, who read it over
@@ -2347,7 +2350,8 @@ dispatches `haraka quickstart` to it.
     the MCP endpoint (`/mcp`) on.
   - `config/plugins`: `spf`, `dkim`, `arc`, `dmarc`, `auth_results`, `junk`, `junk_classify`, `dkim_sign`.
   - Listeners: MX 25 (STARTTLS, no AUTH), submission 587 (STARTTLS, AUTH required), submissions 465 (implicit TLS,
-    AUTH required), IMAP 143/993, POP3 110/995, ManageSieve 4190, HTTPS 443.
+    AUTH required), IMAP 143/993, POP3 110/995, ManageSieve 4190, HTTPS 443. With `--port-offset`, `autoconfig.ini`
+    names the offset ports, so client settings, SRV records and URLs name the ports the listeners use.
   - Store: SQLite accounts with blob-pack (`--blob pack`, the default) or blob-fs, FTS5 search, all under `data/`; the
     queue under `queue/`; an SRS secret and an auth `secret_key`, written with restricted file modes.
   - `config/arc.ini`: `[seal] domain=<domain>`, so mail the install forwards (aliases, groups, Sieve redirects) is
@@ -2364,9 +2368,8 @@ dispatches `haraka quickstart` to it.
     haraka-suite): a server started later from a tree it cannot write to (a service user, a read-only tree)
     finds them built. An installed package ships them built, so there is nothing to run; a directory the user cannot
     write to, or a failing build, prints the command to run as the owner, and the two apps answer 503 until then.
-  - Calendars and contacts: `haraka-suite/dav` at `/dav/`, `autoconfig.ini [dav] url` when the HTTPS port is not 443; the
-    output lists the CalDAV and CardDAV URL and the Apple profile link. Each account's default calendar and address
-    book are created by the groupware store on first use.
+  - Calendars and contacts: `haraka-suite/dav` at `/dav/`; the output lists the CalDAV and CardDAV URL and the Apple
+    profile link. Each account's default calendar and address book are created by the groupware store on first use.
 - `docker/Dockerfile`: `node:26-slim`, non-root, read-only root filesystem; the build stage compiles all workspace
   packages to `dist/*.js`, builds the webmail and admin-ui bundles, rewrites workspace `exports`/`bin` to `dist/*.js`,
   and strips `src/` (`tools/dist-stage.ts`) so the runtime image executes compiled JS with no runtime TypeScript
