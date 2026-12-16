@@ -3,13 +3,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
-import type { QueueItem } from '#queue'
+import { type QueueItem, QueuePartitionsError, type QueueStore } from '#queue'
 import { waitFor } from '@haraka/testing'
 import { createServer, dnsServiceRef, type Server } from 'haraka'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { type MemoryQueue, memoryQueue } from '../../../../conformance/outbound/memory-queue.ts'
 import { request } from '../../../../conformance/server/queue/kit.ts'
-import { SITE_LOOKUPS, siteGroups } from '../src/admin-queue.ts'
+import { queueBulkRoutes, SITE_LOOKUPS, siteGroups } from '../src/admin-queue.ts'
 import { recordSink } from './support.ts'
 
 const google = { MX: [{ exchange: 'aspmx.l.google.com', priority: 1 }] }
@@ -263,5 +263,139 @@ describe('siteGroups', () => {
       ['other', 29],
     ])
     await q.close()
+  })
+})
+
+describe('admin API: a change some queue partitions could not make', () => {
+  const partial = (op: 'retryNow' | 'rebind' | 'bounceMatching') =>
+    new QueuePartitionsError(
+      op,
+      [
+        { partition: 1, count: 2 },
+        { partition: 0, error: 'queue partition 0: owner not responding' },
+      ],
+      true,
+    )
+  const audits: [string, string, number | undefined][] = []
+  const queue = {
+    retryNow: async () => {
+      throw partial('retryNow')
+    },
+    rebind: async () => {
+      throw partial('rebind')
+    },
+    bounceMatching: async () => {
+      throw partial('bounceMatching')
+    },
+  } as unknown as QueueStore
+  const routes = queueBulkRoutes({
+    queue: () => queue,
+    egress: () =>
+      ({ view: () => ({ pools: { warm: {} } }) }) as unknown as ReturnType<
+        Parameters<typeof queueBulkRoutes>[0]['egress']
+      >,
+    audit: (_req, action, detail, items) => void audits.push([action, detail, items]),
+  })
+  const post = async (p: string, body?: unknown) => {
+    const route = routes.find((r) => r.method === 'POST' && r.path === p.split('?')[0])
+    const res = await (route as (typeof routes)[number]).handle(
+      new Request(`http://x/api/v1${p}`, { method: 'POST', ...(body !== undefined && { body: JSON.stringify(body) }) }),
+      {},
+    )
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> }
+  }
+
+  it('answers 207 with what each partition did, and audits the part applied', async () => {
+    const partitions = [
+      { partition: 1, count: 2 },
+      { partition: 0, error: 'queue partition 0: owner not responding' },
+    ]
+    assert.deepEqual(await post('/queue/retry?domain=x.example'), {
+      status: 207,
+      body: { retried: 2, partitions },
+    })
+    assert.deepEqual(await post('/queue/rebind', { domain: 'x.example', to: 'warm' }), {
+      status: 207,
+      body: { rebound: 2, partitions },
+    })
+    assert.deepEqual(await post('/queue/bounce', { domain: 'x.example', reason: 'gone' }), {
+      status: 207,
+      body: { bounced: 2, partitions },
+    })
+    assert.deepEqual(audits, [
+      ['queue.retry', '{"domain":"x.example","failed":[0]}', 2],
+      ['queue.rebind', '{"domain":"x.example","to":"warm","failed":[0]}', 2],
+      ['queue.bounce', '{"domain":"x.example","reason":"gone","failed":[0]}', 2],
+    ])
+  })
+})
+
+describe('admin API: a site change some queue partitions could not make for some domains', () => {
+  const parts = {
+    'a.example': null,
+    'b.example': [
+      { partition: 1, count: 2 },
+      { partition: 0, error: 'e0' },
+    ],
+    'c.example': [
+      { partition: 1, count: 1 },
+      { partition: 0, count: 4 },
+      { partition: 2, error: 'e2' },
+    ],
+    'd.example': [
+      { partition: 1, error: 'e1' },
+      { partition: 2, count: 5 },
+      { partition: 0, error: 'e0 again' },
+    ],
+  } as const
+  const audits: [string, string, number | undefined][] = []
+  let broken = false
+  const queue = {
+    summary: async () => ({
+      groups: Object.keys(parts).map((key) => ({ key, ready: 1, deferred: 0, leased: 0, quarantined: 0, oldest: 0 })),
+      cursor: null,
+    }),
+    retryNow: async (f: { domain: keyof typeof parts }) => {
+      if (broken) throw new Error('disk on fire')
+      const p = parts[f.domain]
+      if (p === null) return 3
+      throw new QueuePartitionsError('retryNow', p, true)
+    },
+  } as unknown as QueueStore
+  const routes = queueBulkRoutes({
+    queue: () => queue,
+    egress: () =>
+      ({ view: () => ({ pools: {} }), siteOf: async () => 'mx' }) as unknown as ReturnType<
+        Parameters<typeof queueBulkRoutes>[0]['egress']
+      >,
+    audit: (_req, action, detail, items) => void audits.push([action, detail, items]),
+  })
+  const retry = (query: string) =>
+    (routes.find((r) => r.path === '/queue/retry') as (typeof routes)[number]).handle(
+      new Request(`http://x/api/v1/queue/retry?${query}`, { method: 'POST' }),
+      {},
+    )
+
+  it('counts every domain, and reports a partition failed if it failed for any domain', async () => {
+    const res = await retry('site=mx')
+    assert.equal(res.status, 207)
+    assert.deepEqual(await res.json(), {
+      retried: 15,
+      partitions: [
+        { partition: 1, error: 'e1' },
+        { partition: 0, error: 'e0' },
+        { partition: 2, error: 'e2' },
+      ],
+    })
+    assert.deepEqual(audits, [['queue.retry', '{"site":"mx","failed":[1,0,2]}', 15]])
+    // a site the queue does not reach takes no domain
+    const none = await retry('site=elsewhere')
+    assert.deepEqual([none.status, await none.json()], [200, { retried: 0 }])
+  })
+
+  it("any other failure is the caller's, for a site or one filter", async () => {
+    broken = true
+    await assert.rejects(Promise.resolve(retry('site=mx')), /disk on fire/)
+    await assert.rejects(Promise.resolve(retry('domain=a.example')), /disk on fire/)
   })
 })

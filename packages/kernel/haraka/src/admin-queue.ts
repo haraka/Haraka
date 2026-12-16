@@ -3,9 +3,11 @@ import { type EgressAdmin, ShapingError } from '#outbound'
 import {
   checkBounceReason,
   GROUP_BY,
+  type PartitionResult,
   type QueueFilter,
   type QueueGroup,
   type QueueGroupBy,
+  QueuePartitionsError,
   type QueueStore,
   type SuspendTarget,
 } from '#queue'
@@ -80,6 +82,30 @@ const filterOf = (t: QueueTarget): QueueFilter => ({
 const describe = (t: QueueTarget, extra: Readonly<Record<string, unknown>> = {}) => JSON.stringify({ ...t, ...extra })
 
 const total = (g: QueueGroup) => g.ready + g.deferred + g.leased + g.quarantined
+
+/**
+ * A change some queue partitions failed to make (`QueuePartitionsError`): `count` items changed in all, and per
+ * partition what the failed calls did, counts summed. A site's domains that every partition changed add to `count`.
+ */
+class PartlyApplied extends Error {
+  readonly count: number
+  readonly partitions: readonly PartitionResult[]
+
+  constructor(count: number, failures: readonly QueuePartitionsError[]) {
+    super(failures.map((f) => f.message).join('; '))
+    const by = new Map<number, PartitionResult>()
+    for (const p of failures.flatMap((f) => f.partitions)) {
+      const had = by.get(p.partition)
+      // a partition that failed for one domain is reported failed
+      if (had === undefined || 'error' in p) by.set(p.partition, had && 'error' in had ? had : p)
+      else if ('count' in had) by.set(p.partition, { partition: p.partition, count: had.count + p.count })
+    }
+    this.count = count + failures.reduce((n, f) => n + appliedBy(f), 0)
+    this.partitions = [...by.values()]
+  }
+}
+
+const appliedBy = (f: QueuePartitionsError) => f.partitions.reduce((n, p) => n + ('count' in p ? p.count : 0), 0)
 
 function addCategories(
   a: NonNullable<QueueGroup['categories']>,
@@ -194,13 +220,49 @@ export function queueBulkRoutes(core: QueueAdminCore): AdminRoute[] {
     if (typeof b !== 'object' || b === null || Array.isArray(b)) throw new BadRequest('expected a JSON object')
     return b as Record<string, unknown>
   }
-  /** Runs `fn` with the filter once, or per domain of the site. */
+  /**
+   * Runs `fn` with the filter once, or per domain of the site. A domain some partitions failed does not stop the
+   * others: the PartlyApplied thrown at the end counts them all.
+   */
   const each = async (q: QueueStore, t: QueueTarget, fn: (f: QueueFilter) => Promise<number>) => {
     if (t.site === undefined) return fn(filterOf(t))
     const site = (await siteGroups(q, shaping(), t)).groups.find((g) => g.key === t.site)
     let n = 0
-    for (const domain of site?.domains ?? []) n += await fn({ ...filterOf(t), class: 'remote', domain })
-    return n
+    const failures: QueuePartitionsError[] = []
+    for (const domain of site?.domains ?? []) {
+      try {
+        n += await fn({ ...filterOf(t), class: 'remote', domain })
+      } catch (err) {
+        if (!(err instanceof QueuePartitionsError)) throw err
+        failures.push(err)
+      }
+    }
+    if (failures.length === 0) return n
+    throw new PartlyApplied(n, failures)
+  }
+  /**
+   * Answers a change `fn` makes, audited with the items it changed. Some partitions failing is no 500: the others made
+   * their share, so 207 says what each did, and the audit names the failed ones.
+   */
+  const changed = async (
+    req: Request,
+    action: string,
+    t: QueueTarget,
+    extra: Readonly<Record<string, unknown>>,
+    key: string,
+    fn: () => Promise<number>,
+  ): Promise<Response> => {
+    try {
+      const n = await fn()
+      core.audit(req, action, describe(t, extra), n)
+      return json({ [key]: n })
+    } catch (err) {
+      const partly = err instanceof QueuePartitionsError ? new PartlyApplied(0, [err]) : err
+      if (!(partly instanceof PartlyApplied)) throw err
+      const failed = partly.partitions.flatMap((p) => ('error' in p ? [p.partition] : []))
+      core.audit(req, action, describe(t, { ...extra, failed }), partly.count)
+      return json({ [key]: partly.count, partitions: partly.partitions }, 207)
+    }
   }
   const selective = (t: QueueTarget) => {
     if (!t.domain && !t.tenant && !t.campaign && !t.pool && !t.site && !t.category)
@@ -280,9 +342,7 @@ export function queueBulkRoutes(core: QueueAdminCore): AdminRoute[] {
         const url = new URL(req.url)
         const t = targetOf(url.searchParams)
         const filter = queueFilter(url)
-        const retried = await each(q, t, (f) => q.retryNow({ ...filter, ...f }))
-        core.audit(req, 'queue.retry', describe(t), retried)
-        return json({ retried })
+        return changed(req, 'queue.retry', t, {}, 'retried', () => each(q, t, (f) => q.retryNow({ ...filter, ...f })))
       }),
     },
     {
@@ -334,9 +394,7 @@ export function queueBulkRoutes(core: QueueAdminCore): AdminRoute[] {
         const to = b.to === null ? null : field(b.to, 'to')
         if (to === undefined) throw new BadRequest('to: the egress pool, or null to unbind')
         if (to !== null && shaping().view()?.pools[to] === undefined) throw new BadRequest(`to: no pool '${to}'`)
-        const rebound = await each(q, t, (f) => q.rebind(f, to))
-        core.audit(req, 'queue.rebind', describe(t, { to }), rebound)
-        return json({ rebound })
+        return changed(req, 'queue.rebind', t, { to }, 'rebound', () => each(q, t, (f) => q.rebind(f, to)))
       }),
     },
     {
@@ -349,9 +407,9 @@ export function queueBulkRoutes(core: QueueAdminCore): AdminRoute[] {
         selective(t)
         if (typeof b.reason !== 'string') throw new BadRequest('reason: the text the DSN gives')
         checkBounceReason(b.reason)
-        const bounced = await each(q, t, (f) => q.bounceMatching(f, b.reason as string))
-        core.audit(req, 'queue.bounce', describe(t, { reason: b.reason }), bounced)
-        return json({ bounced })
+        return changed(req, 'queue.bounce', t, { reason: b.reason }, 'bounced', () =>
+          each(q, t, (f) => q.bounceMatching(f, b.reason as string)),
+        )
       }),
     },
   ]
