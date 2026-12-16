@@ -897,6 +897,13 @@ test('a change of worker count moves each item to its new partition, none lost o
         const p = parseName(path.basename(f))
         assert.equal(path.dirname(f), `p${partitionOf(p?.kind === 'native' ? p.name.id : '', count)}`, f)
       }
+      // an item another store moved in after this one's open arrives by the watch
+      const indexed = async () => {
+        let n = 0
+        for (const s of stores) n += (await s.ready())[0]?.count ?? 0
+        return n === ids.length
+      }
+      await waitFor(indexed, `${ids.length} items indexed by ${count} stores`)
       const leased: QueueId[] = []
       for (const [index, s] of stores.entries()) {
         const leases = await s.lease(remote('x.example'), 100, 60_000)
@@ -955,27 +962,134 @@ test('switching between exclusive or shared and partitioned moves the queue both
     }
   }))
 
-test('partitioned stores: an admin read keeps what it read, so the next one opens only what changed', () =>
+/** The queue files under `dir` that `fn` opens, and the directories it lists, relative to `dir`. */
+async function fsCalls(dir: string, fn: () => Promise<unknown>): Promise<{ opened: string[]; listed: string[] }> {
+  const calls = { opened: [] as string[], listed: [] as string[] }
+  const { open, readdir } = fs
+  const record = (to: string[], p: unknown) => {
+    const rel = path.relative(dir, String(p))
+    if (!rel.startsWith('..') && !path.basename(rel).startsWith('__tmp__.')) to.push(rel)
+  }
+  fs.open = ((p: Parameters<typeof open>[0], ...rest: unknown[]) => {
+    record(calls.opened, p)
+    return (open as (...a: unknown[]) => unknown)(p, ...rest)
+  }) as typeof open
+  fs.readdir = ((p: Parameters<typeof readdir>[0], ...rest: unknown[]) => {
+    record(calls.listed, p)
+    return (readdir as (...a: unknown[]) => unknown)(p, ...rest)
+  }) as typeof readdir
+  try {
+    await fn()
+  } finally {
+    fs.open = open
+    fs.readdir = readdir
+  }
+  calls.opened = calls.opened.filter((f) => parseName(path.basename(f)) !== null)
+  return calls
+}
+
+const idOfFile = (f: string) => {
+  const p = parseName(path.basename(f))
+  return (p?.kind === 'native' ? p.name.id : p?.id) as QueueId
+}
+
+test('a partitioned store reads only its own directory, at open and in its rescans', () =>
   withDir(async ({ dir, open }) => {
-    const a = await open({ partition: { index: 0, count: 2 } })
-    const b = await open({ partition: { index: 1, count: 2 }, rescanMs: 20 })
-    for (let i = 0; i < 20; i++) await a.enqueue(request({ rcpts: ['r@x.example'] }))
-    assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
-    // b's own rescans run in between
-    await sleep(100)
-    const opened = fs.open
-    let opens = 0
-    fs.open = ((p: Parameters<typeof opened>[0], ...rest: unknown[]) => {
-      if (String(p).startsWith(dir) && !String(p).endsWith(dir)) opens++
-      return (opened as (...a: unknown[]) => unknown)(p, ...rest)
-    }) as typeof opened
-    try {
-      assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
-      assert.equal((await b.stats()).items, 20)
-    } finally {
-      fs.open = opened
+    const first = await workers(open, 2)
+    for (let i = 0; i < 20; i++) await (first[0] as FsQueueStore).enqueue(request({ rcpts: ['r@x.example'] }))
+    for (const s of first) await s.close()
+    const own = (await queued(dir)).filter((f) => f.startsWith('p0/'))
+    assert.ok(own.length > 0 && own.length < 20)
+    let a: FsQueueStore | undefined
+    const calls = await fsCalls(dir, async () => {
+      a = await open({ partition: { index: 0, count: 2 }, rescanMs: 10 })
+      await sleep(100)
+    })
+    assert.deepEqual(
+      calls.opened.filter((f) => !f.startsWith('p0/')),
+      [],
+    )
+    assert.deepEqual(new Set(calls.opened), new Set(own))
+    assert.deepEqual(new Set(calls.listed), new Set(['', 'p0']))
+    assert.equal((await (a as FsQueueStore).ready())[0]?.count, own.length)
+  }))
+
+test('a partitioned store moves foreign items to their owners by name, without reading them', () =>
+  withDir(async ({ dir, open }) => {
+    const flat = await open({ exclusive: true, watch: false })
+    for (let i = 0; i < 24; i++) await flat.enqueue(request({ rcpts: [`r${i}@x.example`] }))
+    await flat.close()
+    // a flat queue, a move cut short, and the directories of three workers before a change to two
+    const names = await files(dir)
+    for (const p of ['p0', 'p1', 'p2']) await fs.mkdir(path.join(dir, p))
+    for (const [i, name] of names.entries()) {
+      const to = ['', 'p0/', 'p1/', 'p2/'][i % 4] as string
+      await fs.rename(path.join(dir, name), path.join(dir, to + name))
     }
-    assert.equal(opens, 0)
+    const before = await queued(dir)
+    const owner = (f: string) => partitionOf(idOfFile(f), 2)
+    let a: FsQueueStore | undefined
+    const calls = await fsCalls(dir, async () => {
+      a = await open({ partition: { index: 0, count: 2 } })
+    })
+    assert.deepEqual(
+      calls.opened.filter((f) => owner(f) !== 0),
+      [],
+    )
+    assert.deepEqual(
+      calls.listed.filter((d) => d === 'p1'),
+      [],
+    )
+    const after = await queued(dir)
+    for (const f of before) {
+      const base = path.basename(f)
+      const where = path.dirname(f)
+      // p1/ is its live owner's to sort out; the other directories have none
+      const expected = owner(f) === 0 ? (where === 'p1' ? f : `p0/${base}`) : where === 'p0' ? `p1/${base}` : f
+      assert.ok(after.includes(expected), `${f} -> ${expected}`)
+    }
+    const b = await open({ partition: { index: 1, count: 2 } })
+    await waitFor(async () => (await queued(dir)).every((f) => path.dirname(f) === `p${owner(f)}`), 'every item home')
+    const ready = async (s: FsQueueStore) => (await s.ready())[0]?.count ?? 0
+    await waitFor(async () => (await ready(a as FsQueueStore)) + (await ready(b)) === names.length, 'all indexed')
+  }))
+
+test('partitioned stores: admin reads see every partition and keep none of the others', () =>
+  withDir(async ({ dir, open }) => {
+    const [a, b] = (await workers(open, 2)) as [FsQueueStore, FsQueueStore]
+    const items: QueueItem[] = []
+    for (let i = 0; i < 20; i++) items.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
+    const theirs = items.filter((i) => partitionOf(i.id, 2) === 0)
+    const other = theirs[0] as QueueItem
+    // an unreadable file of a's, where no worker's scan has reached it yet: its owner deals with it, a reader skips it
+    let id = 'junk.0'
+    for (let i = 1; partitionOf(id, 2) !== 0; i++) id = `junk.${i}`
+    const junk = path.join(
+      'p2',
+      formatNative({
+        fmt: 4,
+        id: id as QueueId,
+        rev: 1,
+        state: 'R',
+        nextAttempt: 0,
+        attempts: 0,
+        expires: 0,
+        token: '-',
+      }),
+    )
+    await fs.mkdir(path.join(dir, 'p2'))
+    await fs.writeFile(path.join(dir, junk), 'junk')
+    for (let read = 0; read < 2; read++) {
+      const calls = await fsCalls(dir, async () => {
+        assert.equal((await b.list({}, { limit: 100 })).items.length, 20)
+        assert.equal((await b.stats()).items, 20)
+        assert.equal((await b.summary('domain', {}, { limit: 10 })).groups[0]?.ready, 20)
+        assert.equal((await b.get(other.id))?.id, other.id)
+      })
+      // read again each time: nothing of another partition stays in memory
+      assert.equal(calls.opened.filter((f) => f.startsWith('p0/')).length, 3 * theirs.length + 1, `read ${read}`)
+    }
+    assert.ok((await tree(dir)).includes(junk))
   }))
 
 test('a lease call aborted after its claim gives the items back at once', () =>
