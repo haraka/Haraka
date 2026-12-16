@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { directoryServiceRef, migrate, openSqliteDb, SqlDirectory } from '#auth'
-import { type AccountId, dnsServiceRef, type PrincipalId } from 'haraka/core'
+import { type AccountId, createLogger, dnsServiceRef, type PrincipalId } from 'haraka/core'
 import { ListStore, listSettings, listSettingsDefaults, migrateLists } from '#lists'
 import type { QueueItem } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '#store'
@@ -14,6 +14,7 @@ import { dkimKey, dkimKeyStoreRef, memoryKeyStore } from 'haraka/outbound'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
 import { memoryQueue } from './deliver/support/memory-queue.ts'
 import { stored } from './deliver/support/harness.ts'
+import { Authenticator, createSaslService, plainMechanism, saslServiceRef } from 'haraka/sasl'
 import { Client, type Started, start } from '../../haraka/test/support.ts'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-lists-'))
@@ -24,12 +25,22 @@ let s: Started
 let team: PrincipalId
 let alice: PrincipalId
 const directory = new SqlDirectory({ db: dirDb })
+const auth = new Authenticator({
+  directory,
+  log: createLogger({ sinks: [] }, { scope: 'boot' }),
+  policy: { plaintextWithoutTls: true },
+})
 
-async function send(from: string, to: string, message: string): Promise<void> {
+const PASSWORD = 'list-member-password'
+
+/** `login`: submits as that user (AUTH PLAIN), as a member posting from its own address would. */
+async function send(from: string, to: string, message: string, login?: string): Promise<void> {
   const c = await Client.connect(s.port)
   try {
     await c.read()
     await c.send('EHLO client.test')
+    if (login)
+      assert.match(await c.send(`AUTH PLAIN ${Buffer.from(`\0${login}\0${PASSWORD}`).toString('base64')}`), /^235 /)
     assert.match(await c.send(`MAIL FROM:<${from}>`), /^250 /)
     assert.match(await c.send(`RCPT TO:<${to}>`), /^250 /)
     await c.send('DATA')
@@ -64,6 +75,7 @@ before(async () => {
       disabled: false,
     })
   alice = (await person('alice')).id
+  await directory.admin.setPassword(alice, PASSWORD)
   await person('owner')
   await person('team-help')
   const list = await directory.admin.upsertPrincipal({
@@ -113,6 +125,13 @@ before(async () => {
       queue,
       services: [
         { ref: directoryServiceRef, impl: directory },
+        {
+          ref: saslServiceRef,
+          impl: createSaslService({
+            authenticator: auth,
+            mechanisms: [plainMechanism(auth)],
+          }),
+        },
         { ref: dkimKeyStoreRef, impl: memoryKeyStore([dkimKey('local.test', 'mx1', key)]) },
         {
           ref: dnsServiceRef,
@@ -134,7 +153,12 @@ after(async () => {
 
 describe('mailing lists end to end (SMTP in, queue out)', () => {
   it('posts: each member gets a copy, local members through delivery, remote ones with VERP and one-click', async () => {
-    await send('alice@local.test', 'team@local.test', 'From: Alice <alice@local.test>\nSubject: Plans\n\nHi all.')
+    await send(
+      'alice@local.test',
+      'team@local.test',
+      'From: Alice <alice@local.test>\nSubject: Plans\n\nHi all.',
+      'alice',
+    )
     const far = await waitFor(async () => (await remote('far@remote.test'))[0], 'the remote copy')
     assert.match(far?.item.mailFrom.address as string, /^team\+bounces-[0-9a-f]{20}@local\.test$/)
     assert.match(far?.text as string, /\r\nList-Id: Team <team\.local\.test>\r\n/)
@@ -177,7 +201,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     const confirm = await waitFor(async () => (await remote('new@remote.test'))[0], 'confirmation')
     const reply = /Reply-To: <(team\+confirm-[0-9a-f]{32}@local\.test)>/.exec(confirm?.text as string)?.[1] as string
     await send('new@remote.test', reply, 'From: new@remote.test\nSubject: Re: confirm\n\nyes')
-    await send('alice@local.test', 'team@local.test', 'From: alice@local.test\nSubject: Second\n\nHello.')
+    await send('alice@local.test', 'team@local.test', 'From: alice@local.test\nSubject: Second\n\nHello.', 'alice')
     const copy = await waitFor(
       async () => (await remote('new@remote.test')).find((c) => c.text.includes('Second')),
       'a post to the new member',
@@ -192,7 +216,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     })
     assert.equal(res.status, 200)
     await res.text()
-    await send('alice@local.test', 'team@local.test', 'From: alice@local.test\nSubject: Third\n\nHello.')
+    await send('alice@local.test', 'team@local.test', 'From: alice@local.test\nSubject: Third\n\nHello.', 'alice')
     await waitFor(async () => (await remote('far@remote.test')).some((c) => c.text.includes('Third')), 'the third post')
     assert.ok(!(await remote('new@remote.test')).some((c) => c.text.includes('Third')))
   })
@@ -255,7 +279,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
     for (let i = 0; i < 3; i++) await send('', verp, dsn)
     await waitFor(() => s.log.text().includes('far@remote.test disabled after 3 hard bounces'), 'the member disabled')
     const before = (await remote('far@remote.test')).length
-    await send('alice@local.test', 'team@local.test', 'From: alice@local.test\nSubject: Fourth\n\nHello.')
+    await send('alice@local.test', 'team@local.test', 'From: alice@local.test\nSubject: Fourth\n\nHello.', 'alice')
     await waitFor(async () => (await inbox('alice')).includes('Fourth'), 'the fourth post')
     assert.equal((await remote('far@remote.test')).length, before)
   })
@@ -308,6 +332,7 @@ describe('mailing lists end to end (SMTP in, queue out)', () => {
       'alice@local.test',
       'team@local.test',
       'From: Alice <alice@local.test>\nSubject: Archived\nMessage-ID: <arch1@local.test>\n\nKeep this one.',
+      'alice',
     )
     const copy = await waitFor(async () => {
       const t = await inbox('alice')
