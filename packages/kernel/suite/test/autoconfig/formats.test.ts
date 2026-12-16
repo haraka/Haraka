@@ -22,6 +22,7 @@ import {
 const pop3Only: ClientSettings = {
   host: 'mx.example.org',
   name: 'Ex & Co',
+  httpsPort: 443,
   imap: null,
   pop3: { host: 'pop.example.org', port: 110, tls: 'starttls' },
   submission: [{ host: 'mx.example.org', port: 587, tls: 'starttls' }],

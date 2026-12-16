@@ -954,6 +954,7 @@ Keys from [`autoconfigConfigShape`](../../../packages/kernel/suite/src/autoconfi
 | --- | --- | --- | --- |
 | `[main] host` | `string` | empty | The public host name clients connect to. |
 | `[main] name` | `string` | empty | Provider name shown by clients; empty = the mail domain. |
+| `[main] https_port` | `int` (≥ 1, ≤ 65535) | `443` | The HTTPS port clients reach `host` on: Autodiscover, and the default JMAP and DAV URLs. |
 | `[imap] enabled` | `bool` | `true` | Tell clients about IMAP. |
 | `[imap] host` | `string` | empty | IMAP host name; empty: `[main] host`. |
 | `[imap] port` | `int` | `993` | IMAP port. |
@@ -969,9 +970,9 @@ Keys from [`autoconfigConfigShape`](../../../packages/kernel/suite/src/autoconfi
 | `[submission_starttls] enabled` | `bool` | `true` | Also offer STARTTLS submission. |
 | `[submission_starttls] port` | `int` | `587` | STARTTLS submission port. |
 | `[jmap] enabled` | `bool` | `true` | Tell clients about JMAP. |
-| `[jmap] url` | `string` | empty | The JMAP session resource; empty = `https://<host>/.well-known/jmap`. |
+| `[jmap] url` | `string` | empty | The JMAP session resource; empty = `https://<host>[:<https_port>]/.well-known/jmap`. |
 | `[dav] enabled` | `bool` | `true` | Tell clients about CalDAV and CardDAV. |
-| `[dav] url` | `string` | empty | The CalDAV/CardDAV context path (RFC 6764 §5); empty = `https://<host>/dav/`. |
+| `[dav] url` | `string` | empty | The CalDAV/CardDAV context path (RFC 6764 §5); empty = `https://<host>[:<https_port>]/dav/`. |
 | `[mta_sts] mode` | `none` \| `testing` \| `enforce` | `testing` | The MTA-STS policy mode (RFC 8461) served for the domains. |
 | `[mta_sts] max_age` | `int` (≥ 86400, ≤ 31557600) | `604800` | Seconds (RFC 8461 §3.2: at most 31557600). |
 | `[mta_sts] mx` | `list` | empty | MX patterns; empty = the submission/IMAP host. |

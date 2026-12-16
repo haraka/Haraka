@@ -242,7 +242,7 @@ describe('MTA-STS policy and Apple profile', () => {
 describe('without a directory', () => {
   const settings = clientSettings(
     {
-      main: { host: '', name: '' },
+      main: { host: '', name: '', https_port: 443 },
       imap: { enabled: false, host: '', port: 993, tls: 'implicit' },
       pop3: { enabled: false, host: '', port: 995, tls: 'implicit' },
       submission: { enabled: false, host: '', port: 465, tls: 'implicit' },

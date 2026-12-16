@@ -7,6 +7,8 @@ export const autoconfigConfigShape = {
     host: 'string=',
     /** Provider name shown by clients; empty = the mail domain. */
     name: 'string=',
+    /** The HTTPS port clients reach `host` on: Autodiscover, and the default JMAP and DAV URLs. */
+    https_port: { type: 'int', default: 443, min: 1, max: 65_535 },
   },
   imap: {
     /** Tell clients about IMAP. */
@@ -48,13 +50,13 @@ export const autoconfigConfigShape = {
   jmap: {
     /** Tell clients about JMAP. */
     enabled: 'bool=true',
-    /** The JMAP session resource; empty = `https://<host>/.well-known/jmap`. */
+    /** The JMAP session resource; empty = `https://<host>[:<https_port>]/.well-known/jmap`. */
     url: 'string=',
   },
   dav: {
     /** Tell clients about CalDAV and CardDAV. */
     enabled: 'bool=true',
-    /** The CalDAV/CardDAV context path (RFC 6764 §5); empty = `https://<host>/dav/`. */
+    /** The CalDAV/CardDAV context path (RFC 6764 §5); empty = `https://<host>[:<https_port>]/dav/`. */
     url: 'string=',
   },
   mta_sts: {
@@ -97,6 +99,7 @@ export interface MtaStsSettings {
 export interface ClientSettings {
   readonly host: string
   readonly name: string
+  readonly httpsPort: number
   readonly imap: Endpoint | null
   readonly pop3: Endpoint | null
   /** Implicit TLS first (RFC 8314 §3.3 prefers it). */
@@ -126,14 +129,16 @@ export function clientSettings(cfg: AutoconfigConfig, me: string): ClientSetting
   if (sub) submission.push(sub)
   if (cfg.submission_starttls.enabled && cfg.submission_starttls.port !== sub?.port)
     submission.push({ host: sub?.host ?? host, port: cfg.submission_starttls.port, tls: 'starttls' })
+  const web = `https://${host}${cfg.main.https_port === 443 ? '' : `:${cfg.main.https_port}`}`
   return {
     host,
     name: cfg.main.name,
+    httpsPort: cfg.main.https_port,
     imap: at(cfg.imap),
     pop3: at(cfg.pop3),
     submission,
-    jmap: cfg.jmap.enabled ? cfg.jmap.url || `https://${host}/.well-known/jmap` : null,
-    dav: cfg.dav.enabled ? davSettings(cfg.dav.url || `https://${host}/dav/`) : null,
+    jmap: cfg.jmap.enabled ? cfg.jmap.url || `${web}/.well-known/jmap` : null,
+    dav: cfg.dav.enabled ? davSettings(cfg.dav.url || `${web}/dav/`) : null,
     mtaSts: {
       mode: cfg.mta_sts.mode,
       maxAge: cfg.mta_sts.max_age,

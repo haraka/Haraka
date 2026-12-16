@@ -808,11 +808,20 @@ describe('haraka quickstart', () => {
     ])
   })
 
-  test('a non-standard HTTPS port goes into the DAV URL', () => {
-    assert.deepEqual(autoconfigSections('mail.example.test', { offset: 8000 }).dav, {
-      url: 'https://mail.example.test:8443/dav/',
+  test('offset ports are what clients are told; standard and ephemeral ports keep the defaults', () => {
+    assert.deepEqual(autoconfigSections('mail.example.test', { offset: 8000 }), {
+      main: { host: 'mail.example.test', https_port: 8443 },
+      imap: { port: 8993 },
+      pop3: { port: 8995 },
+      submission: { port: 8465 },
+      submission_starttls: { port: 8587 },
+      mta_sts: { mode: 'testing' },
     })
-    assert.equal(autoconfigSections('mail.example.test').dav, undefined)
+    for (const plan of ['standard', 'ephemeral'] as const)
+      assert.deepEqual(autoconfigSections('mail.example.test', plan), {
+        main: { host: 'mail.example.test' },
+        mta_sts: { mode: 'testing' },
+      })
   })
 
   test('bad input', async () => {
