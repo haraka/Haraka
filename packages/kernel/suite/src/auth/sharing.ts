@@ -25,18 +25,19 @@ export function directoryPrincipals(
   source: DirectoryBackend | (() => DirectoryBackend | undefined),
 ): PrincipalResolver {
   const of = typeof source === 'function' ? () => source() ?? EMPTY : () => source
-  const lister = () => {
-    const dir = of()
+  const lister = (dir: DirectoryBackend) => {
     if (dir.admin) return dir.admin.listPrincipals.bind(dir.admin)
     return dir.search ? dir.search.bind(dir) : null
   }
   const lookup = async (name: string, signal?: Cancellable): Promise<SharingPrincipal | null> => {
     if (name.startsWith('$')) {
       const wanted = name.slice(1).toLowerCase()
-      const group = await of().lookup(wanted, signal)
+      const dir = of()
+      const group = await dir.lookup(wanted, signal)
       if (group?.kind === 'group') return group
       // directories whose login filter matches users only (LDAP) find groups by name through their search
-      const page = await lister()?.({ kind: 'group', search: wanted, limit: 50 }, signal)
+      const page = await lister(dir)?.({ kind: 'group', search: wanted, limit: 50 }, signal)
+      if (page?.next) dir.endSearch?.(page.next)
       return page?.items.find((p) => p.kind === 'group' && p.name.toLowerCase() === wanted) ?? null
     }
     const found = await of().lookup(name, signal)
@@ -65,9 +66,10 @@ export function directoryPrincipals(
       }
       return [...out]
     },
+    endSearch: (cursor) => of().endSearch?.(cursor),
     async search(q, signal) {
       const dir = of()
-      const list = dir.admin ? dir.admin.listPrincipals.bind(dir.admin) : dir.search ? dir.search.bind(dir) : null
+      const list = lister(dir)
       if (!list) return { items: [], next: null }
       const kind = q.kinds?.length === 1 ? q.kinds[0] : undefined
       const page = await list(

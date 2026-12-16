@@ -81,6 +81,8 @@ export interface PrincipalResolver {
     },
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly SharingPrincipal[]; readonly next: string | null }>
+  /** A caller that stops before `next` is null ends the search, so the directory frees what it holds. */
+  endSearch?(cursor: string): void
 }
 
 /** Who is acting. Built once per session from its `AuthIdentity`. */

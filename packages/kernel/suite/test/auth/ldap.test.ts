@@ -384,22 +384,26 @@ describe('startOpenLdap', () => {
 })
 
 describe('sharing over LDAP', () => {
-  it('runs overlapping walks on their own connections, each with complete pages', async () => {
+  it('runs five overlapping walks, one paused across real I/O, each with complete pages', async () => {
     const dir = open()
     const all = (await dir.search?.({ limit: 500 }))?.items.map((p) => p.id).sort()
     assert.ok(all && all.length > 2)
     type Page = { readonly items: readonly { id: string }[]; readonly next: string | null }
-    const a: Page[] = [(await dir.search?.({ limit: 1 })) as Page]
-    const b: Page[] = [(await dir.search?.({ limit: 1 })) as Page]
-    while (a.at(-1)?.next || b.at(-1)?.next) {
-      const lastA = a.at(-1) as Page
-      if (lastA.next) a.push((await dir.search?.({ limit: 1, after: lastA.next })) as Page)
-      const lastB = b.at(-1) as Page
-      if (lastB.next) b.push((await dir.search?.({ limit: 1, after: lastB.next })) as Page)
+    const walk = async (pause: boolean) => {
+      const pages: Page[] = []
+      let after: string | undefined
+      do {
+        const page = (await dir.search?.({ limit: 1, ...(after ? { after } : {}) })) as Page
+        pages.push(page)
+        after = page.next ?? undefined
+        if (pause) await new Promise((resolve) => setTimeout(resolve, 50))
+      } while (after)
+      return pages
     }
-    for (const walk of [a, b]) {
-      assert.ok(walk.every((p) => p.items.length === 1))
-      assert.deepEqual(walk.flatMap((p) => p.items.map((i) => i.id)).sort(), all)
+    const walks = await Promise.all([walk(true), walk(false), walk(false), walk(false), walk(false)])
+    for (const pages of walks) {
+      assert.ok(pages.every((p) => p.items.length === 1))
+      assert.deepEqual(pages.flatMap((p) => p.items.map((i) => i.id)).sort(), all)
     }
   })
 

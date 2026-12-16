@@ -101,6 +101,8 @@ const WALK_TTL_MS = 5 * 60_000
 const MAX_WALKS = 100
 /** Connections for walks, besides the service connection. */
 const MAX_WALK_CONNECTIONS = 4
+/** How long a walk waits for a free connection. */
+const WALK_WAIT_MS = 30_000
 
 /** RFC 4515 §3: a filter assertion value escapes `*`, `(`, `)`, `\` and NUL as `\XX`. */
 export const escapeFilterValue = (value: string) =>
@@ -492,11 +494,11 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
 
   /**
    * A pooled connection for a walk (at most `MAX_WALK_CONNECTIONS`): slapd keeps one paged search per connection, so
-   * walks sharing one would end each other's cookies. With none free, this waits for a walk to end or pause. Callers
-   * resume a walk within the turn of the event loop that paused it, so one still paused a turn later is abandoned (a
-   * `$group` lookup reads page 1 only) and gives its connection up.
+   * walks sharing one would end each other's cookies. With none free, this waits up to `WALK_WAIT_MS` for a walk to
+   * end (its last page, `endSearch`, or its idle TTL).
    */
   async #walkClient(signal?: Cancellable): Promise<Client> {
+    const deadline = this.#now() + WALK_WAIT_MS
     for (;;) {
       if (signal?.aborted) throw signal.reason
       const idle = this.#idleWalkClients.pop()
@@ -511,22 +513,44 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
           throw unavailable(err)
         }
       }
+      const now = this.#now()
+      // the map is in last-use order: the first paused walk holding a connection has been idle longest
       let held: [string, Walk] | undefined
       for (const kept of this.#walks) {
         if (!kept[1].client) continue
         held = kept
         break
       }
-      if (!held) {
-        await new Promise<void>((resolve) => this.#walkWaiters.add(resolve))
+      if (held && held[1].usedAt + WALK_TTL_MS <= now) {
+        this.#walks.delete(held[0])
+        this.#endWalk(held[1], true)
         continue
       }
-      // checked again after the turn: a connection freed meanwhile goes first
-      await new Promise((resolve) => setImmediate(resolve))
-      if (this.#walks.get(held[0]) !== held[1] || this.#idleWalkClients.length) continue
-      this.#walks.delete(held[0])
-      this.#endWalk(held[1], true)
+      if (now >= deadline) {
+        throw new DirectoryError(
+          'DIRECTORY_UNAVAILABLE',
+          `ldap: all ${MAX_WALK_CONNECTIONS} search connections stayed busy for ${WALK_WAIT_MS / 1000} s`,
+        )
+      }
+      const until = Math.min(deadline, held ? held[1].usedAt + WALK_TTL_MS : deadline)
+      await new Promise<void>((resolve) => {
+        const wake = () => {
+          clearTimeout(timer)
+          this.#walkWaiters.delete(wake)
+          resolve()
+        }
+        const timer = setTimeout(wake, until - now)
+        this.#walkWaiters.add(wake)
+      })
     }
+  }
+
+  /** Ends a search before its last page (a caller that read what it needed), freeing its connection. */
+  endSearch(cursor: string): void {
+    const walk = this.#walks.get(cursor)
+    if (!walk) return
+    this.#walks.delete(cursor)
+    this.#endWalk(walk, true)
   }
 
   /** Gives the walk's connection back (`reusable`) or closes it, and lets one waiting walk try again. */
@@ -544,9 +568,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
 
   #wakeWalk(): void {
     const [first] = this.#walkWaiters
-    if (!first) return
-    this.#walkWaiters.delete(first)
-    first()
+    first?.()
   }
 
   /** The walk's next entry of its kind, reading the next server page when the last is used up; null at the end. */
@@ -587,7 +609,6 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
       this.#endWalk(dropped, true)
     }
     this.#walks.set(cursor, walk)
-    if (walk.client) this.#wakeWalk()
     return cursor
   }
 
