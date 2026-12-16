@@ -113,6 +113,9 @@ jobs:
         shard: ["1/3", "2/3", "3/3"]
     steps:
       - *checkout
+      - *images-key
+      - *images-cache
+      - *images
       - uses: actions/setup-node@v5
         with:
           node-version: 27-nightly
