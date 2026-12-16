@@ -292,6 +292,7 @@ test('ldap backend: auth.ini [ldap] maps to the LDAP options; an unreachable ser
   assert.equal(opts.disabledFilter, null)
   assert.deepEqual(opts.attributes, { emails: ['mail'] })
   assert.deepEqual(opts.tlsOptions, { ca: ['PEM'] })
+  assert.equal(opts.cacheSize, 20_000)
   const plain = await ldapOptions(
     {
       ...cfg,
@@ -304,10 +305,12 @@ test('ldap backend: auth.ini [ldap] maps to the LDAP options; an unreachable ser
         address_filter: null,
         group_filter: null,
         principal_filter: null,
+        cache_size: 50,
       },
     } as never,
     tmp,
   )
+  assert.equal(plain.cacheSize, 50)
   assert.equal(plain.disabledFilter, '(x=1)')
   assert.equal(plain.tlsOptions, undefined)
   assert.equal(plain.userFilter, undefined)

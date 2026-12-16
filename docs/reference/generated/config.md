@@ -857,6 +857,7 @@ Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts)
 | `[ldap] email_attributes` | `list` | empty | Attributes holding the addresses; unset: `mail`, `mailAlternateAddress`. |
 | `[ldap] timeout` | `duration` | `5s` | Per operation and per TCP connect. |
 | `[ldap] cache_ttl` | `duration` | `60s` | Lookups are reused this long; password checks never are. |
+| `[ldap] cache_size` | `int` (≥ 1) | `20000` | Lookups kept, least recently used dropped first. A repeated directory walk is answered from here when this is at least about 1.1 × the principals. |
 | `[kv] backend` | `auto` \| `sql` \| `memory` \| `redis` | `auto` | `redis` needs `redis_url`. |
 | `[kv] redis_url` | `secret` | unset | `redis://` URL (`backend = redis`). |
 | `[oidc] issuer` | `url` | unset | OAUTHBEARER/XOAUTH2 and Bearer JWTs from this issuer; unset = off. |

@@ -97,6 +97,10 @@ export interface FakeLdap {
   /** Every operation the server answered, in order. */
   readonly ops: LdapOp[]
   connections: number
+  /** The most connections open at once. */
+  peakConnections: number
+  /** While set, a paged search's next page is refused (busy). */
+  failPaged: boolean
   /** The most searches received and not yet answered at once (with `deferred`). */
   peakSearches: number
   close(): Promise<void>
@@ -104,7 +108,8 @@ export interface FakeLdap {
 
 /**
  * Just enough of an LDAP server (RFC 4511 BER) to count the work a client makes it do: simple binds, searches (with
- * RFC 2696 paged results unless `paging: false`) and unbinds.
+ * RFC 2696 paged results unless `paging: false`, one paged search per connection as slapd keeps them) and
+ * unbinds.
  * A search matches an entry when its base is the entry's DN (base scope) or when the filter's bytes contain
  * one of the entry's attribute values (subtree scope); filters naming `member` or `nsAccountLock` (group and disabled
  * checks) match nothing.
@@ -114,13 +119,23 @@ export async function startFakeLdap(
   /** `deferred`: searches are answered on a later turn of the event loop, so a client's concurrent ones overlap. */
   options: { readonly paging?: boolean; readonly deferred?: boolean } = {},
 ): Promise<FakeLdap> {
-  const state: FakeLdap = { url: '', ops: [], connections: 0, peakSearches: 0, close: async () => {} }
+  const state: FakeLdap = {
+    url: '',
+    ops: [],
+    connections: 0,
+    peakConnections: 0,
+    peakSearches: 0,
+    failPaged: false,
+    close: async () => {},
+  }
   let inFlight = 0
   const sockets = new Set<net.Socket>()
   const server = net.createServer((socket) => {
     sockets.add(socket)
+    state.peakConnections = Math.max(state.peakConnections, sockets.size)
     socket.on('close', () => sockets.delete(socket))
     const conn = ++state.connections
+    let pagedSearch = 0
     let pending = Buffer.alloc(0)
     socket.on('data', (chunk) => {
       pending = Buffer.concat([pending, chunk])
@@ -147,7 +162,15 @@ export async function startFakeLdap(
                     : e.dn.toLowerCase() === dn.toLowerCase(),
                 )
             const paged = options.paging === false ? null : pagedOf(controls)
-            const from = paged?.cookie ? Number(paged.cookie) : 0
+            // like slapd: one paged-results state per connection, so a newer paged search ends an older cookie
+            if (paged && !paged.cookie) pagedSearch++
+            const [serial, offset] = (paged?.cookie || `${pagedSearch}:0`).split(':').map(Number) as [number, number]
+            if (paged && (serial !== pagedSearch || (paged.cookie && state.failPaged))) {
+              state.ops.push({ conn, op: 'search', dn, sent: 0 })
+              socket.write(message(id.content, result(0x65, serial === pagedSearch ? 51 : 2)))
+              return
+            }
+            const from = paged ? offset : 0
             const to = paged ? from + paged.size : matches.length
             const page = matches.slice(from, to)
             state.ops.push({ conn, op: 'search', dn, sent: page.length })
@@ -161,7 +184,7 @@ export async function startFakeLdap(
             }
             const missing = !subtree && matches.length === 0 && !entries.some((e) => e.dn === dn)
             const done = result(0x65, missing && !dn.startsWith('dc=') ? 32 : 0)
-            const more = paged ? pagedControl(to < matches.length ? String(to) : '') : Buffer.alloc(0)
+            const more = paged ? pagedControl(to < matches.length ? `${serial}:${to}` : '') : Buffer.alloc(0)
             socket.write(tlv(0x30, Buffer.concat([tlv(0x02, id.content), done, more])))
           }
           if (!options.deferred) answer()
