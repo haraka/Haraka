@@ -199,6 +199,38 @@ describe('always-kept fields', () => {
     assert.equal(long.root.children[0]?.headersTruncated, true)
   })
 
+  it('keeps the first of each repeated parameter the index reads, charged to the budget', () => {
+    // about 62,000 `filename=` parameters fill one part header (a header is read to 1 MiB)
+    const flood = `Content-Disposition: attachment${' ;filename=f.txt;filename=g.txt\r\n'.repeat(31_000)}`
+    const parts = Array(6).fill(`Content-Type: text/plain\r\n${flood}`)
+    // a small budget, so most parts are past the reserve and keep only their structure
+    const ix = index(multipart(parts), { maxHeaderTotal: 32 * 1024 })
+    const params = (ix.bodyStructure.kind === 'multipart' ? ix.bodyStructure.parts : []).map((p) =>
+      p.kind === 'single' ? (p.ext.disposition?.params.length ?? 0) : -1,
+    )
+    assert.deepEqual(params, Array(6).fill(1))
+    for (const p of ix.root.children)
+      assert.deepEqual(p.disposition, { type: 'attachment', params: { filename: 'f.txt' } })
+    assert.ok(JSON.stringify(ix).length < 60_000, `index JSON is ${JSON.stringify(ix).length} octets`)
+    // the structure a part past the reserve keeps is charged: the next header no longer fits what it left
+    const name = 'n'.repeat(4000)
+    const dropped = `Content-Type: text/plain\r\nContent-Disposition: attachment; filename="${name}"\r\n`
+    const root = 'From: a@x\r\nSubject: s\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n'
+    const total = 1000
+    const room = total - root.length - 'Content-Type: text/plain\r\n'.length
+    const late = `X-Late: ${'l'.repeat(room - 'X-Late: \r\n'.length - 100)}\r\n`
+    const charged = index(multipart([dropped, late]), { maxHeaderTotal: total })
+    assert.equal(charged.root.children[0]?.disposition?.params.filename, name.slice(0, 255))
+    assert.equal(charged.root.children[1]?.headersTruncated, true)
+    // RFC 2231 sections of a repeated parameter: only the first is merged
+    const sections = index(
+      multipart([
+        "Content-Type: application/pdf\r\nContent-Disposition: attachment; filename*0*=utf-8''a%C3%A9; filename*1=b; filename*0=zz\r\n",
+      ]),
+    )
+    assert.equal(sections.root.children[0]?.disposition?.params.filename, 'aéb')
+  })
+
   it('counts kept fields toward the octet budget and the field cap', () => {
     const v = 'v'.repeat(1200)
     const kept = [

@@ -829,6 +829,9 @@ process; the webmail is its main client.
 - Mail (RFC 8621): Mailbox, Email (get with every property and `header:` form, query with every filter and sort,
   collapseThreads, set, import, parse, copy), Thread, SearchSnippet, Identity, EmailSubmission (into the queue through
   `queueStoreRef`, Bcc stripped), VacationResponse. State strings are the store's change-log MODSEQ.
+- Part headers come from the message index, which keeps a bounded set per message (`@haraka/message-index`, header
+  budget). A field it left out of a non-root part reads as absent: missing from EmailBodyPart `headers`, null in
+  `header:*`. Nothing in the response marks it; the full header is in the email blob (`blobId`, `/jmap/download`).
 - Delayed send and Undo Send: RFC 4865 `HOLDFOR`/`HOLDUNTIL` on the queue's `holdUntil`, up to 30 days.
 - MDN/send and MDN/parse (RFC 9007).
 - Push: EventSource at `/jmap/eventsource` (types, closeafter, ping), WebSocket at `/jmap/ws` (RFC 8887, with push
