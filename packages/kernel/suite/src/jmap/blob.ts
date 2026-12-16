@@ -128,8 +128,9 @@ const tooLarge = () => new SetError('tooLarge', 'the upload is over maxSizeUploa
 const isUint = (v: unknown) => v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0)
 
 /**
- * One Blob/upload request's work, each part bounded by `maxSizeUpload`: the octets it creates over all its creates,
- * and the message parts it decodes. A part is decoded once per request, however many sources take ranges of it.
+ * The Blob/upload work of one request (every call in it), each part bounded by `maxSizeUpload`: the octets its
+ * creates make, and the message parts it decodes. A part is decoded once per request, however many sources take
+ * ranges of it.
  */
 interface UploadBudget {
   readonly max: number
@@ -137,6 +138,8 @@ interface UploadBudget {
   decoded: number
   readonly parts: Map<string, Uint8Array>
 }
+
+const UPLOAD_BUDGET = Symbol('Blob/upload budget')
 
 /** RFC 9404 §4.1 DataSourceObject: exactly one source; invalid base64 or UTF-8 is refused, not guessed at. */
 async function sourceBytes(
@@ -198,7 +201,12 @@ export function blobMethods(
     const create = args.create
     if (!isObject(create)) throw new MethodError('invalidArguments', 'create must be an object')
     const result = new SetResult()
-    const budget: UploadBudget = { max: limits.maxSizeUpload, created: 0, decoded: 0, parts: new Map() }
+    const budget = ctx.perRequest<UploadBudget>(UPLOAD_BUDGET, () => ({
+      max: limits.maxSizeUpload,
+      created: 0,
+      decoded: 0,
+      parts: new Map(),
+    }))
     for (const [cid, obj] of Object.entries(create)) {
       await result.each('create', cid, ctx, async () => {
         if (!isObject(obj) || !Array.isArray(obj.data)) throw invalidProperties(['data'], 'data must be a list')
