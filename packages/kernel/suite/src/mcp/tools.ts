@@ -47,6 +47,11 @@ export interface Caller {
   readonly scopes: ReadonlySet<Scope>
   /** OAuth client id (or name) the user approved. */
   readonly client: string
+  /**
+   * When the caller last proved a credential, as a change to its own credentials asks (the admin API's recent sign-in);
+   * null when a token stands in for it: an OAuth access token is never a recent sign-in.
+   */
+  readonly authAt: number | null
 }
 
 export interface ToolLimits {

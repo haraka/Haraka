@@ -48,6 +48,7 @@ export function caller(scopes: readonly string[], principal: Principal | null = 
     principal,
     scopes: expandScopes(scopes),
     client: 'test-client',
+    authAt: null,
   }
 }
 

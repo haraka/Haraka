@@ -71,7 +71,8 @@ export async function mcpCommand(args: readonly string[], io: McpIo): Promise<nu
     const url = io.env.HARAKA_URL ?? client.url
     const fetch = io.env.HARAKA_URL ? io.fetch : client.fetch
     let token = io.env.HARAKA_TOKEN
-    if (!token && user && password) {
+    const signIn = !token && user && password
+    if (signIn) {
       const res = await fetch(`${url}/auth/token`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -89,6 +90,7 @@ export async function mcpCommand(args: readonly string[], io: McpIo): Promise<nu
     return await runMcpStdio({
       url,
       ...(token ? { token } : {}),
+      ...(signIn ? { password } : {}),
       ...(user ? { account: user } : {}),
       input: io.input,
       output: io.output,

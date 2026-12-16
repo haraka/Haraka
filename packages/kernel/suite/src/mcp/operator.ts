@@ -290,14 +290,15 @@ export function operatorTools(admin: AdminFetch): Tool[] {
           items: { id: string; kind: string; label?: string }[]
         }
         const old = items.filter((c) => c.kind === 'app-password' && c.label === args.label)
-        for (const c of old)
-          await api(ctx, 'DELETE', `/directory/principals/${id}/credentials/${segment(c.id, 'credential id')}`)
+        // the new one first: a refused creation (reauth-required) must not leave the account without the old one
         const created = (await api(ctx, 'POST', `/directory/principals/${id}/app-passwords`, {
           label: args.label,
         })) as {
           id: string
           secret: string
         }
+        for (const c of old)
+          await api(ctx, 'DELETE', `/directory/principals/${id}/credentials/${segment(c.id, 'credential id')}`)
         return complete({ label: args.label, revoked: old.length, credentialId: created.id, secret: created.secret })
       },
     }),
