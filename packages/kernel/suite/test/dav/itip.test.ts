@@ -116,6 +116,18 @@ describe('iTIP building (RFC 5546)', () => {
     )
   })
 
+  it('invites an attendee whose SCHEDULE-AGENT changes from CLIENT to SERVER', () => {
+    const with_ = (agent: Record<string, string>) =>
+      cal(event([uid, org('mailto:a@x'), att('mailto:b@x', agent), att('mailto:c@x')]))
+    assert.deepEqual(
+      planChange(with_({ 'schedule-agent': 'CLIENT' }), with_({}), ['mailto:a@x'], NOW).messages.map((m) => [
+        m.method,
+        m.recipients,
+      ]),
+      [['REQUEST', ['mailto:b@x']]],
+    )
+  })
+
   it('cancels only attendees whose invitation went out (SCHEDULE-STATUS 1.x, 2.x or none)', () => {
     const status = (s: string | null): Record<string, string> => (s === null ? {} : { 'schedule-status': s })
     const invited = cal(

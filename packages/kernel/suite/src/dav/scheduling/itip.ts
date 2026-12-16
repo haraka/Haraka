@@ -226,12 +226,16 @@ export function planChange(
     const removed = [...old.values()].filter((a) => invited(a) && !current.some((c) => c.address === a.address))
     const changed = before === null || significant(before) !== significant(after)
     // a forced resend of an unchanged invitation is a free mail per PUT: it needs a changed participation
-    const told = current.filter(
-      (a) =>
+    // new to the server's scheduling (added, or SCHEDULE-AGENT now SERVER): never invited by it yet
+    const told = current.filter((a) => {
+      const was = old.get(a.address)
+      return (
         changed ||
-        !old.has(a.address) ||
-        (a.forceSend === 'REQUEST' && old.get(a.address)?.participation !== a.participation),
-    )
+        was === undefined ||
+        !served(was) ||
+        (a.forceSend === 'REQUEST' && was.participation !== a.participation)
+      )
+    })
     const messages: SchedulingMessage[] = []
     if (told.length)
       messages.push({ method: 'REQUEST', recipients: told.map((a) => a.address), ical: requestFor(after) })
