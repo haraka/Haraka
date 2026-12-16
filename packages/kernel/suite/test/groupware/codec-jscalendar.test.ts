@@ -617,6 +617,27 @@ describe('iCalendar → JSCalendar → iCalendar, property by property', () => {
       Intl.DateTimeFormat = Real
     }
     assert.ok(built <= 1, `every spelling of one zone shares one cached format, built ${built}`)
+    // U+212A KELVIN SIGN lower-cases to `k`, but no zone name holds it
+    assert.equal(ianaZoneFor('Asia/Kolkata'), 'Asia/Kolkata')
+    assert.equal(ianaZoneFor('Asia/\u212Aolkata'), null)
+    const kelvin = icalendarCodec.parse(
+      ical(
+        'BEGIN:VTIMEZONE',
+        'TZID:Asia/\u212Aolkata',
+        'BEGIN:STANDARD',
+        'DTSTART:19700101T000000',
+        'TZOFFSETFROM:+0530',
+        'TZOFFSETTO:+0530',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+        'BEGIN:VEVENT',
+        'UID:k',
+        'DTSTAMP:20240101T000000Z',
+        'DTSTART;TZID=Asia/\u212Aolkata:20240601T100000',
+        'END:VEVENT',
+      ),
+    )
+    assert.equal(icalendarCodec.toJSCalendar(kelvin).events[0]?.timeZone, 'Asia/\u212Aolkata')
     assert.equal(ianaZoneFor(`${'/x'.repeat(100)}/America/Argentina/Buenos_Aires`), 'America/Argentina/Buenos_Aires')
     assertLinear(
       (n) => assert.equal(ianaZoneFor(`${'a/'.repeat(n)}x`), null),

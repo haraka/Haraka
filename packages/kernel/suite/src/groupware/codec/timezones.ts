@@ -13,11 +13,12 @@ const formats = new Map<string, Intl.DateTimeFormat>()
 const MAX_ZONE_LENGTH = 64
 
 function format(zone: string): Intl.DateTimeFormat | null {
+  // V8 also accepts offset strings such as "+01:00"; those are not zone names. Zone names are ASCII: the lower-cased
+  // key would match U+212A KELVIN SIGN to `k`, a name Intl refuses.
+  if (zone.length > MAX_ZONE_LENGTH || !/^[A-Za-z][!-~]*$/.test(zone)) return null
   const key = zone.toLowerCase()
   const cached = formats.get(key)
   if (cached !== undefined) return cached
-  // V8 also accepts offset strings such as "+01:00"; those are not zone names.
-  if (zone.length > MAX_ZONE_LENGTH || !/^[A-Za-z]/.test(zone)) return null
   try {
     const f = new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
