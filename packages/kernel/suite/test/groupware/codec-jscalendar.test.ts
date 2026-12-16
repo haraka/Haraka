@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { JCal, JSCalendarEvent, TimeZoneSource } from '#groupware'
+import type { JCal, JCalComponent, JSCalendarEvent, TimeZoneSource } from '#groupware'
 import {
   createICalendarCodec,
   fromJSCalendar,
@@ -705,6 +705,34 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
       } as JSCalendarEvent,
     ])
     assert.equal(sources.size, 1)
+  })
+
+  it('reads the VTIMEZONE of a series once and copies it for no override', () => {
+    let walks = 0
+    const unusable: JCalComponent[] = [['standard', [['dtstart', {}, 'date-time', '1970-01-01T00:00:00']], []]]
+    const observances = new Proxy(unusable, {
+      get(target, key, receiver) {
+        if (key === Symbol.iterator) walks++
+        return Reflect.get(target, key, receiver)
+      },
+    })
+    const overrides = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        `2024-06-${String(i + 2).padStart(2, '0')}T10:00:00`,
+        i % 2 ? {} : { title: 'o' },
+      ]),
+    )
+    // a Proxy cannot be copied: each override of the series is built without copying the VTIMEZONE
+    icalendarCodec.fromJSCalendar([
+      {
+        ...base,
+        timeZone: 'Null Zone',
+        recurrenceRule: { frequency: 'daily' },
+        recurrenceOverrides: overrides,
+        iCalendar: { name: 'vevent', components: [['vtimezone', [['tzid', {}, 'text', 'Null Zone']], observances]] },
+      } as JSCalendarEvent,
+    ])
+    assert.equal(walks, 1)
   })
 
   it('tells the instances of a minutely series from RDATEs', () => {

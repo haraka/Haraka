@@ -66,8 +66,11 @@ export function createICalendarCodec(options: CodecOptions = {}): ICalendarCodec
   const seriesOf = (event: JSCalendarEvent) => {
     let s = series.get(event)
     if (s === undefined) {
-      const { recurrenceOverrides: _o, ...ruleOnly } = event
-      s = { timeZones: withVTimezones(['vcalendar', [], event.iCalendar?.components ?? []], intlTimeZones), ruleOnly }
+      const { recurrenceOverrides: _o, iCalendar, ...rest } = event
+      // The VTIMEZONEs go only into `timeZones`: left in the event, every expansion would build its own zones again.
+      const { components, ...ical } = iCalendar ?? { name: 'vevent' }
+      const ruleOnly: JSCalendarEvent = iCalendar ? { ...rest, iCalendar: ical } : rest
+      s = { timeZones: withVTimezones(['vcalendar', [], components ?? []], intlTimeZones), ruleOnly }
       series.set(event, s)
     }
     return s

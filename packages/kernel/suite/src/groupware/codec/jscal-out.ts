@@ -571,6 +571,10 @@ export function fromJSCalendar(events: readonly JSCalendarEvent[], opts: FromJSC
         : startMs,
     )
     const { recurrenceRule: _r, recurrenceOverrides, ...plain } = ev
+    // An override's VEVENT carries no VTIMEZONE (they are the calendar's), and applyPatch copies its base per override.
+    const ic = plain.iCalendar
+    if (ic?.components?.some((c) => c[0] === 'vtimezone'))
+      plain.iCalendar = { ...ic, components: ic.components.filter((c) => c[0] !== 'vtimezone') }
     for (const [rid, patch] of Object.entries(recurrenceOverrides ?? {})) {
       if (isExclusion(patch)) continue
       const periodOnly =
