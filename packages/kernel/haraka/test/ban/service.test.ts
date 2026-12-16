@@ -255,20 +255,39 @@ describe('kept state', () => {
     )
   })
 
-  test('past auto_ban_rate a new ban or lock is refused with an error; those in force stay', async () => {
+  test('past auto_ban_rate a new IP ban is refused with an error; locks are still made; bans in force stay', async () => {
     const { ban, fail, clock, capture } = setup({ auto_ban_rate: 2, ip_threshold: 2, account_threshold: 2 })
     await fail('192.0.2.1', '', 2)
     await fail('192.0.2.2', '', 2)
     await fail('192.0.2.3', 'alice', 2)
     assert.equal((await ban.isBanned('192.0.2.2')).banned, true)
     assert.equal((await ban.isBanned('192.0.2.3')).banned, false)
-    assert.equal((await ban.check('192.0.2.3', 'alice')).blocked, false)
+    assert.equal((await ban.check('192.0.2.3', 'alice')).blocked, true)
     assert.ok(capture.lines.some((l) => /^\[ERROR\].*ban: ban of 192\.0\.2\.3 refused: 2 automatic bans/.test(l)))
     clock.advance(MIN)
     await fail('192.0.2.3', '', 2)
     assert.equal((await ban.isBanned('192.0.2.3')).banned, true)
     assert.equal((await ban.isBanned('192.0.2.1')).banned, true)
     assertLogIds(capture)
+  })
+
+  test('throwaway addresses that use up auto_ban_rate leave account locks and failure counting on', async () => {
+    const { ban, fail, capture } = setup()
+    for (let d = 0; d < 30; d++) await fail(`10.9.${d}.1`, '', 10)
+    const attacker = '198.51.100.99'
+    let guesses = 0
+    while (guesses < 1000 && !(await ban.check(attacker, 'alice')).blocked) {
+      await fail(attacker, 'alice')
+      guesses++
+    }
+    assert.equal(guesses, 30)
+    assert.equal((await ban.isBanned(attacker)).banned, false)
+    assert.ok(capture.lines.some((l) => /^\[ERROR\].*ban: ban of 198\.51\.100\.99 refused/.test(l)))
+    const decoys = await Promise.all([...Array(30).keys()].map((d) => ban.isBanned(`10.9.${d}.1`)))
+    assert.equal(decoys.filter((v) => v.banned).length, 30)
+    for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) await fail(ip, 'carol', 10)
+    assert.equal((await ban.check('203.0.113.50', 'carol')).blocked, true)
+    assert.equal((await ban.list()).length, 30)
   })
 
   test('a store refusing kept keys (KV_FULL) logs an error', async () => {

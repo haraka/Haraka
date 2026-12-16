@@ -183,19 +183,20 @@ export function createBanService(options: BanServiceOptions): BanService {
   }
 
   /**
-   * Automatic bans and locks are kept keys an address flood makes: at most `auto_ban_rate` a minute, so their number
-   * stays bounded by design. A refused one forgets its counter, so it is tried again at the next threshold.
+   * Automatic IP bans are kept keys an address flood makes: at most `auto_ban_rate` a minute, so their number stays
+   * bounded by design. Account locks take no part: a budget spent by throwaway addresses must not lift them. A refused
+   * ban forgets its counter, so the address is tried again at its next threshold.
    */
-  async function withinBudget(target: string, counter: string): Promise<boolean> {
+  async function withinBudget(key: string): Promise<boolean> {
     const n = await kv.incr(keys.autoBudget(Math.floor(clock.now() / 60_000)), 1, { ttl: 120, keep: true })
     if (n <= cfg.auto_ban_rate) return true
-    await kv.delete(counter)
-    log.error(`ban: ${target} refused: ${cfg.auto_ban_rate} automatic bans and locks this minute (auto_ban_rate)`)
+    await kv.delete(keys.ipFailures(key))
+    log.error(`ban: ban of ${key} refused: ${cfg.auto_ban_rate} automatic bans this minute (auto_ban_rate)`)
     return false
   }
 
   async function autoBan(key: string, count: number, event: AuthFailure): Promise<void> {
-    if (!(await withinBudget(`ban of ${key}`, keys.ipFailures(key)))) return
+    if (!(await withinBudget(key))) return
     const offence = Number((await kv.get(keys.offences(key))) ?? 0) + 1
     await kv.set(keys.offences(key), String(offence), kept(cfg.repeat_window))
     const duration = Math.min(cfg.max_ban, cfg.ban_duration * 2 ** (offence - 1))
@@ -211,7 +212,6 @@ export function createBanService(options: BanServiceOptions): BanService {
 
   async function lockSource(user: string, source: string, count: number, event: AuthFailure): Promise<void> {
     const counter = keys.sourceFailures(user, source)
-    if (!(await withinBudget(`lock of ${user} from ${source}`, counter))) return
     const until = clock.now() + cfg.account_lock
     const reason = `${count} auth failures in ${formatDuration(cfg.account_window)}, last from ${event.ip || 'unknown'}`
     let full = false
