@@ -58,6 +58,10 @@ const CONFIG: Record<string, string> = {
 let root: string
 const cfg = () => path.join(root, 'config')
 
+/** The listener of every directory watch @haraka/config starts, with the directory. */
+const configWatches: { dir: string; listener: (event: string, name: string | null) => void }[] = []
+const watch = fs.watch
+
 async function serve(plugins: string[]): Promise<{ port: number; server: Server; stop(): Promise<void> }> {
   fs.writeFileSync(path.join(cfg(), 'plugins'), `${plugins.join('\n')}\n`)
   const server = await createServer({
@@ -94,6 +98,10 @@ const captured = () =>
   (registry.server.notes as { captured?: { message: string; notes: Record<string, unknown> } }).captured
 
 before(() => {
+  fs.watch = ((dir: string, options: object, listener: (event: string, name: string | null) => void) => {
+    configWatches.push({ dir, listener })
+    return watch(dir, options, listener)
+  }) as typeof fs.watch
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-x-parity-'))
   fs.mkdirSync(path.join(root, 'plugins'))
   for (const [f, src] of Object.entries(HELPERS)) fs.writeFileSync(path.join(root, 'plugins', f), src)
@@ -103,6 +111,7 @@ before(() => {
   process.env.HARAKA_TEST_ROOT = root
 })
 after(() => {
+  fs.watch = watch
   delete process.env.HARAKA
   delete process.env.HARAKA_TEST_ROOT
   fs.rmSync(root, { recursive: true, force: true })
@@ -135,8 +144,12 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
       assert.equal(last(no), '550 5.7.1 I cannot deliver mail for <user@elsewhere.test>')
       const local = await session(s.port, { ehlo: 'relay.test', from: 'me@test.com', to: ['far@elsewhere.test'] })
       assert.match(local[2] as string, /^250 /)
-      // read as missing above: @haraka/config sees the new file when its watcher reloads it (5 s debounce)
+      // read as missing above: @haraka/config sees the new file when its watcher reloads it (5 s debounce). Its watch is
+      // told of the file here: a macOS event can come late or not at all.
       fs.writeFileSync(path.join(cfg(), 'host_list.anti_spoof'), 'true\n')
+      const watched = configWatches.filter((w) => fs.realpathSync(w.dir) === fs.realpathSync(cfg()))
+      assert.ok(watched.length > 0)
+      for (const w of watched) w.listener('rename', 'host_list.anti_spoof')
       const refused = "550 5.7.1 Mail from domain 'test.com' is not allowed from your host"
       await waitFor(
         async () => (await session(s.port, { from: 'ceo@test.com' }))[1] === refused,
