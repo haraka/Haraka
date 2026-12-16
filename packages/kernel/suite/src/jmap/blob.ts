@@ -127,8 +127,24 @@ const tooLarge = () => new SetError('tooLarge', 'the upload is over maxSizeUploa
 
 const isUint = (v: unknown) => v === undefined || v === null || (Number.isSafeInteger(v) && (v as number) >= 0)
 
+/**
+ * One Blob/upload request's work, each part bounded by `maxSizeUpload`: the octets it creates over all its creates,
+ * and the message parts it decodes. A part is decoded once per request, however many sources take ranges of it.
+ */
+interface UploadBudget {
+  readonly max: number
+  created: number
+  decoded: number
+  readonly parts: Map<string, Uint8Array>
+}
+
 /** RFC 9404 §4.1 DataSourceObject: exactly one source; invalid base64 or UTF-8 is refused, not guessed at. */
-async function sourceBytes(account: JmapAccount, item: unknown, room: number, ctx: MethodContext): Promise<Uint8Array> {
+async function sourceBytes(
+  account: JmapAccount,
+  item: unknown,
+  budget: UploadBudget,
+  ctx: MethodContext,
+): Promise<Uint8Array> {
   if (!isObject(item)) throw invalidProperties(['data'], 'bad data source')
   const given = DATA_SOURCES.filter((k) => item[k] !== undefined && item[k] !== null)
   if (given.length !== 1)
@@ -153,8 +169,17 @@ async function sourceBytes(account: JmapAccount, item: unknown, room: number, ct
   const start = (offset as number | null) ?? 0
   const end = length === undefined || length === null ? blob.size : start + (length as number)
   if (start > blob.size || end > blob.size) throw invalidProperties(['data'], 'range outside the blob')
-  if (end - start > room) throw tooLarge()
-  return blob.read(start, end, ctx.signal)
+  if (budget.created + end - start > budget.max) throw tooLarge()
+  // `<message blob>:<partId>`: decoded octets have no stored offsets, so the whole part is decoded and kept
+  if (!id.includes(':')) return blob.read(start, end, ctx.signal)
+  let part = budget.parts.get(id)
+  if (!part) {
+    budget.decoded += blob.size
+    if (budget.decoded > budget.max) throw tooLarge()
+    part = await blob.read(0, blob.size, ctx.signal)
+    budget.parts.set(id, part)
+  }
+  return Buffer.from(part.subarray(start, end))
 }
 
 /** RFC 9404 Blob/upload, Blob/get, Blob/lookup. */
@@ -173,17 +198,17 @@ export function blobMethods(
     const create = args.create
     if (!isObject(create)) throw new MethodError('invalidArguments', 'create must be an object')
     const result = new SetResult()
+    const budget: UploadBudget = { max: limits.maxSizeUpload, created: 0, decoded: 0, parts: new Map() }
     for (const [cid, obj] of Object.entries(create)) {
       await result.each('create', cid, ctx, async () => {
         if (!isObject(obj) || !Array.isArray(obj.data)) throw invalidProperties(['data'], 'data must be a list')
         if (obj.data.length > MAX_DATA_SOURCES)
           throw invalidProperties(['data'], `at most ${MAX_DATA_SOURCES} data sources`)
         const chunks: Uint8Array[] = []
-        let size = 0
         for (const item of obj.data) {
-          const chunk = await sourceBytes(account, item, limits.maxSizeUpload - size, ctx)
-          size += chunk.length
-          if (size > limits.maxSizeUpload) throw tooLarge()
+          const chunk = await sourceBytes(account, item, budget, ctx)
+          budget.created += chunk.length
+          if (budget.created > budget.max) throw tooLarge()
           chunks.push(chunk)
         }
         const type = typeof obj.type === 'string' ? obj.type : 'application/octet-stream'
