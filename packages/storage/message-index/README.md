@@ -19,9 +19,12 @@ it, and the server process uses the lazy MIME tree for plugins.
 - Collations `i;unicode-casemap` and `i;ascii-casemap`, and the RFC 5256 base subject.
 - Records parse problems (depth, part count, `header-limit`, `bad-encoding`) and marks the message `damaged`.
 - Keeps header fields within a budget per message: 1 MiB, root first, and 1,000 fields per part, 10,000 per message.
-  The root header is always kept whole (up to the 1 MiB of `maxHeaderBytes`). Another part over the budget keeps its first fields up to the field caps (none once the 1 MiB is spent) and the `Content-*`
-  fields the index reads (an embedded message also its ENVELOPE and thread fields), and gets `headersTruncated: true`.
-  Its JMAP `headers` are the kept fields; the blob holds them all.
+  The root header is always kept whole (up to the 1 MiB of `maxHeaderBytes`). In other parts the `Content-*` fields
+  the index reads (an embedded message also its ENVELOPE and thread fields) come first, each cut to 8 KiB
+  (`KEPT_VALUE`); they count toward the budget and the caps, and past them draw on a reserve of the same size. Other
+  fields fill what the caps leave (none once the 1 MiB is spent). The part structure (type, encoding, disposition,
+  `charset`, `boundary`, `name`, `filename`) is read from the whole fields first, and a part that lost or cut any field
+  gets `headersTruncated: true`. Its JMAP `headers` are the kept fields; the blob holds them all.
 - The lazy `MimeTree` (`messageIndexer.tree`) that backs the SMTP transaction's `MimeBody`.
 
 ## Public API

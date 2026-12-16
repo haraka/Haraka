@@ -1,7 +1,7 @@
 import { EMPTY_ENVELOPE, envelope } from './envelope.ts'
 import type { BodyExtension, BodyStructure } from './imap-shapes.ts'
 import { type ParsedValue, paramValue, stripComments } from './params.ts'
-import { dispositionOf, fieldValue, languages } from './part.ts'
+import { fieldValue, languages } from './part.ts'
 import type { Node } from './parser.ts'
 
 type Params = readonly (readonly [string, string])[]
@@ -21,7 +21,7 @@ const EMPTY_TEXT: BodyStructure = {
 }
 
 function extension(node: Node): BodyExtension {
-  const disposition = dispositionOf(node.mimeFields)
+  const disposition = node.disposition
   return {
     md5: fieldValue(node.mimeFields, 'content-md5'),
     disposition: disposition && { type: disposition.type, params: disposition.params },
@@ -76,7 +76,7 @@ export function bodyStructure(node: Node): BodyStructure {
     params,
     id: fieldValue(node.mimeFields, 'content-id'),
     description: fieldValue(node.mimeFields, 'content-description'),
-    encoding: stripComments(fieldValue(node.mimeFields, 'content-transfer-encoding') ?? '').trim() || '7bit',
+    encoding: stripComments(fieldValue(node.mimeFields, 'content-transfer-encoding') ?? node.encoding).trim() || '7bit',
     size: node.body.end - node.body.start,
     lines: type.toLowerCase() === 'text' || isMessage ? node.lines : null,
     message: isMessage

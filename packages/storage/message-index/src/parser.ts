@@ -41,6 +41,29 @@ const MESSAGE_FIELDS: ReadonlySet<string> = new Set([
   'references',
 ])
 
+/** A kept field's value past this is cut, after the structure the index reads was parsed from all of it. */
+export const KEPT_VALUE = 8 * 1024
+/** The parameters the index reads (`builder.ts`, `jmap.ts`, the boundary here): a cut or dropped field keeps these. */
+const READ_PARAMS: ReadonlySet<string> = new Set(['charset', 'boundary', 'name', 'filename'])
+/** Past the budget a part keeps only its parsed structure; NAME_MAX of common file systems bounds its parameters. */
+const STRUCTURE_PARAM = 255
+
+function reduced(value: ParsedValue, cap: number): ParsedValue {
+  return {
+    type: value.type.slice(0, cap),
+    subtype: value.subtype?.slice(0, cap) ?? null,
+    params: value.params.flatMap(([name, v]) =>
+      READ_PARAMS.has(name.toLowerCase()) ? [[name, v.slice(0, cap)] as const] : [],
+    ),
+  }
+}
+
+function octets(value: ParsedValue): number {
+  let n = value.type.length + (value.subtype?.length ?? 0)
+  for (const [name, v] of value.params) n += name.length + v.length
+  return n
+}
+
 /** Lines longer than this are handled in pieces; a boundary is still found at a line's start. */
 const SEGMENT = 1 << 16
 
@@ -61,6 +84,8 @@ export interface Node {
   mimeFields: HeaderField[]
   /** First Content-Type, raw; null when absent. */
   contentType: ParsedValue | null
+  /** First Content-Disposition with a type, raw; null otherwise. */
+  disposition: ParsedValue | null
   /** Lower-cased `type/subtype` after defaults (RFC 2045 §5.2, RFC 2046 §5.1.5). */
   mediaType: string
   /** Lower-cased Content-Transfer-Encoding, `7bit` when absent. */
@@ -72,7 +97,7 @@ export interface Node {
   /** multipart/digest: children default to message/rfc822. */
   digest: boolean
   problems: Set<MimeParseProblem>
-  /** Fields were dropped by `MimeLimits.maxHeaderTotal`, `maxFields` or `maxFieldsTotal`. */
+  /** Fields were dropped or cut by `MimeLimits.maxHeaderTotal`, `maxFields`, `maxFieldsTotal` or `KEPT_VALUE`. */
   headersTruncated: boolean
 }
 
@@ -108,6 +133,7 @@ function newNode(section: string, depth: number, start: number): Node {
     fields: [],
     mimeFields: [],
     contentType: null,
+    disposition: null,
     mediaType: 'text/plain',
     encoding: '7bit',
     kind: 'leaf',
@@ -314,25 +340,27 @@ export class MimeParser {
     const isRoot = node === this.root
     const isMessage = isRoot || f.embedded
     const limits = this.#limits
+    const keep = isMessage ? MESSAGE_FIELDS : PART_FIELDS
     // the root header drives the envelope, the search text and the thread keys: only `maxHeaderBytes` bounds it
     const fits = isRoot || this.#headerKept + f.headerSize <= limits.maxHeaderTotal
     const room = isRoot
       ? Number.POSITIVE_INFINITY
-      : fits
-        ? Math.min(limits.maxFields, limits.maxFieldsTotal - this.#fieldsKept)
-        : 0
-    const parsed = parseHeader(concat(f.headerBytes), room, isMessage ? MESSAGE_FIELDS : PART_FIELDS)
+      : Math.max(0, Math.min(limits.maxFields, limits.maxFieldsTotal - this.#fieldsKept))
+    const parsed = parseHeader(concat(f.headerBytes), fits ? room : 0, keep)
     f.headerBytes = []
-    node.fields = [...parsed.fields]
     if (parsed.junk) node.problems.add('bad-header')
-    if (parsed.dropped) node.headersTruncated = true
-    if (fits) this.#headerKept += f.headerSize
-    this.#fieldsKept += node.fields.length
-    node.mimeFields =
-      !isMessage || first(node.fields, 'mime-version') || first(node.fields, 'content-type')
-        ? node.fields
-        : node.fields.filter((h) => !/^content-/i.test(h.name))
-    const ct = first(node.mimeFields, 'content-type')
+    const hasMime = !isMessage || first(parsed.fields, 'mime-version') || first(parsed.fields, 'content-type')
+    const mimeOf = (fields: readonly HeaderField[]) =>
+      hasMime ? [...fields] : fields.filter((h) => !/^content-/i.test(h.name))
+    // the structure comes from the whole fields: what the index keeps of them may be cut or dropped below
+    const mime = mimeOf(parsed.fields)
+    const ct = first(mime, 'content-type')
+    const disposition = first(mime, 'content-disposition')
+    const cte = first(mime, 'content-transfer-encoding')
+    if (disposition) {
+      const value = parseStructured(disposition.value, false)
+      if (value.type) node.disposition = value
+    }
     if (ct) {
       node.contentType = parseStructured(ct.value, true)
       const { type, subtype } = node.contentType
@@ -344,8 +372,27 @@ export class MimeParser {
         node.problems.add('bad-header')
       }
     }
-    const cte = first(node.mimeFields, 'content-transfer-encoding')
     if (cte) node.encoding = stripComments(cte.value).trim().toLowerCase() || '7bit'
+    const { fields, partial } = isRoot
+      ? { fields: parsed.fields, partial: new Map<string, number>() }
+      : this.#keep(node, parsed.fields, keep, fits, room)
+    if (isRoot) {
+      this.#headerKept += f.headerSize
+      this.#fieldsKept += fields.length
+    }
+    node.fields = [...fields]
+    node.mimeFields = mimeOf(fields)
+    if (parsed.dropped) node.headersTruncated = true
+    // a cut or dropped field keeps the parameters the index reads, and every value is bounded
+    const ctCap = partial.get('content-type')
+    if (ctCap && node.contentType) {
+      node.contentType = reduced(node.contentType, ctCap)
+      const [mediaType, mediaSubtype] = node.mediaType.split('/') as [string, string]
+      node.mediaType = `${mediaType.slice(0, ctCap)}/${mediaSubtype.slice(0, ctCap)}`
+    }
+    const dispositionCap = partial.get('content-disposition')
+    if (dispositionCap && node.disposition) node.disposition = reduced(node.disposition, dispositionCap)
+    node.encoding = node.encoding.slice(0, partial.get('content-transfer-encoding'))
     const [type, subtype] = node.mediaType.split('/') as [string, string]
     if (f.embedded && type !== 'multipart') node.section = `${node.section}.1`
     const nested = type === 'multipart' || node.mediaType === 'message/rfc822' || node.mediaType === 'message/global'
@@ -369,6 +416,62 @@ export class MimeParser {
       if (closing) this.#close(this.#frame(inner, true), bodyStart, bodyLf, false)
       else this.#frames.push(this.#frame(inner, true))
     }
+  }
+
+  /**
+   * The fields a part's index entry keeps, charged to the message's budget. The first field of each `keep` name comes
+   * ahead of the others and is cut to `KEPT_VALUE`; it draws on the budget and the field caps, and past them on a reserve
+   * of the same size, so a part over the budget still keeps its structure fields while the reserve lasts. Returns the
+   * kept fields and, for each structure field cut or dropped, how much of its parsed value the part keeps.
+   */
+  #keep(
+    node: Node,
+    all: readonly HeaderField[],
+    keep: ReadonlySet<string>,
+    fits: boolean,
+    room: number,
+  ): { fields: HeaderField[]; partial: Map<string, number> } {
+    const { maxHeaderTotal, maxFields, maxFieldsTotal } = this.#limits
+    const taken = new Set<string>()
+    const kept = all.map((field) => {
+      const lower = field.name.toLowerCase()
+      const priority = keep.has(lower) && !taken.has(lower)
+      if (priority) taken.add(lower)
+      if (!priority || field.raw.length <= KEPT_VALUE)
+        return { field, lower, size: field.name.length + 1 + field.raw.length, priority }
+      const cut = { name: field.name, raw: field.raw.slice(0, KEPT_VALUE), value: field.value.slice(0, KEPT_VALUE) }
+      const value =
+        lower === 'content-type' ? node.contentType : lower === 'content-disposition' ? node.disposition : null
+      const structure = value ? octets(reduced(value, KEPT_VALUE)) : 0
+      return { field: cut, lower, size: field.name.length + 1 + KEPT_VALUE + structure, priority }
+    })
+    let others = room
+    let reserved = Math.max(0, Math.min(maxFields, 2 * maxFieldsTotal - this.#fieldsKept))
+    const admitted = new Set<number>()
+    for (const [i, k] of kept.entries()) {
+      if (!k.priority || reserved === 0 || this.#headerKept + k.size > 2 * maxHeaderTotal) continue
+      admitted.add(i)
+      reserved--
+      others--
+      this.#headerKept += k.size
+    }
+    // a header over the budget keeps only its structure fields
+    for (const [i, k] of kept.entries()) {
+      if (k.priority || !fits || others <= 0) continue
+      admitted.add(i)
+      others--
+      this.#headerKept += k.size
+    }
+    this.#fieldsKept += admitted.size
+    const fields: HeaderField[] = []
+    const partial = new Map<string, number>()
+    for (const [i, k] of kept.entries()) {
+      if (admitted.has(i)) fields.push(k.field)
+      if (admitted.has(i) && k.field === all[i]) continue
+      node.headersTruncated = true
+      if (k.priority) partial.set(k.lower, admitted.has(i) ? KEPT_VALUE : STRUCTURE_PARAM)
+    }
+    return { fields, partial }
   }
 
   /** closes a part at `end` (`endLf` LFs before it); `trimmed`: a boundary took the line break before `end` */
