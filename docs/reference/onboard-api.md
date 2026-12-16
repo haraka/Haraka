@@ -75,6 +75,22 @@ type Credentials =
   | { provider: 'cloudflare'; token: string }
 interface Certificate { names: string[]; notAfter: string; issuer: string; source: 'acme' | 'file' }
 interface AcmeOrder { id: string; names: string[]; status: 'pending' | 'ready' | 'valid' | 'invalid'; error?: string; createdAt: string }
+interface BlocklistRow {
+  address: string; list: string           // the list's zone
+  status: 'listed' | 'clean' | 'unknown'  // listed/clean hold until a later definite answer; unknown: never answered
+  answers: string[]; meanings: (string | null)[]  // the listing's A records, and what each means
+  unchecked: string | null                // why the latest check could not tell (timeout, SERVFAIL, 127.255.255.x refusal)
+  checkedAt: string; listedSince: string | null; mutedUntil: string | null; delist: string | null
+}
+interface BlocklistStatus {
+  enabled: boolean; dqs: boolean          // [dnsbl] enabled; a Spamhaus DQS key is set
+  addresses: string[]                     // the single public sending addresses checked, at most 32
+  skipped: { value: string; reason: 'range' | 'not an address' | 'not public' }[]
+  more: number                            // configured addresses past the 32 checked
+  lists: { zone: string; ipv4: boolean; ipv6: boolean; delist: string | null }[]
+  results: BlocklistRow[]                 // per (address, list) checked so far
+  checkedAt: string | null
+}
 ```
 
 ## Routes
@@ -99,6 +115,10 @@ interface AcmeOrder { id: string; names: string[]; status: 'pending' | 'ready' |
 | GET | `/api/v1/onboard/certificates` | | `{ certificates: Certificate[], orders: AcmeOrder[] }` |
 | POST | `/api/v1/onboard/certificates` | `{ names: string[] }` | 202 `AcmeOrder` (ACME HTTP-01) |
 | GET | `/api/v1/onboard/certificates/orders/:id` | | `AcmeOrder` |
-| GET | `/api/v1/todo` | | `{ lists, dns, certificates, total }`: what waits for an admin. `lists`: posts held for moderation (operators; the `lists` service). `dns`: domains whose latest check fails a required record or the reverse DNS, of those the caller may see (a tenant admin: its tenant's). `certificates`: ACME orders that failed and that no later order replaced (operators). Advice and pending records do not count |
+| GET | `/api/v1/onboard/blocklists` | | `BlocklistStatus` (operators) |
+| POST | `/api/v1/onboard/blocklists/check` | | `BlocklistStatus` after checking every address now (operators); 429 `rate-limited` with `Retry-After` within a minute of the last; 409 `dnsbl-disabled` |
+| PUT | `/api/v1/onboard/blocklists/mutes` | `{ address, list, days: 1 \| 7 \| 30 }` | `BlocklistStatus` (operators): no to-do count and no mail for that pair until then; 404 for a pair not checked |
+| DELETE | `/api/v1/onboard/blocklists/mutes/:address/:list` | | 204; 404 when not muted |
+| GET | `/api/v1/todo` | | `{ lists, dns, certificates, blocklists, total }`: what waits for an admin. `lists`: posts held for moderation (operators; the `lists` service). `dns`: domains whose latest check fails a required record or the reverse DNS, of those the caller may see (a tenant admin: its tenant's). `certificates`: ACME orders that failed and that no later order replaced (operators). `blocklists`: (address, list) pairs of the server's sending addresses listed and not muted (operators). Advice and pending records do not count |
 
 The UI creates and lists domains through `haraka-suite/auth`'s `/api/v1/directory/domains`, then calls the routes above.

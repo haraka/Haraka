@@ -8,6 +8,8 @@ export interface TodoCounts {
   readonly dns: number
   /** ACME orders that failed and that no later order replaced (`certificates`). */
   readonly certificates: number
+  /** Listed, unmuted (address, list) pairs of the server's sending addresses (`domains`); operators only. */
+  readonly blocklists: number
   readonly total: number
 }
 

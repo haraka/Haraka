@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type DomainStatus, dnsCounts } from '../../src/admin-ui/dns-status.ts'
 import { allowed, home, type Section, sections, pendingBadge } from '../../src/admin-ui/nav.ts'
 import { formatRoute, parseRoute, type Route, type View as SectionView } from '../../src/admin-ui/routes.ts'
+import type { BlocklistStatus } from '../../src/admin-ui/onboard.ts'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
 import type { TodoCounts } from '../../src/admin-ui/todo.ts'
 import { webmailLink } from '../../src/admin-ui/webmail-link.ts'
 import { AccountDetail, Accounts } from './accounts.tsx'
 import { Aliases } from './aliases.tsx'
 import { Bans } from './bans.tsx'
+import { BlocklistBanner } from './blocklists.tsx'
 import { BulkQueue } from './bulk.tsx'
 import { Certificates } from './certificates.tsx'
 import { Dashboard } from './dashboard.tsx'
@@ -50,7 +52,10 @@ const THEME_ICON: Readonly<Record<Theme, IconName>> = {
   dark: 'moon',
 }
 
-/** How often the shell re-reads the DNS status and the to-do counts while open; both also re-read on navigation. */
+/**
+ * How often the shell re-reads the DNS status, the blocklists and the to-do counts while open; all also re-read on
+ * navigation.
+ */
 const STATUS_REFRESH_MS = 5 * 60_000
 
 function initials(name: string): string {
@@ -105,6 +110,7 @@ function Shell({
   const [theme, setThemeState] = useState<Theme>(() => getTheme())
   const [dns, setDns] = useState<readonly DomainStatus[] | null>(null)
   const [todo, setTodo] = useState<TodoCounts | null>(null)
+  const [blocklists, setBlocklists] = useState<BlocklistStatus | null>(null)
   const [statusTick, setStatusTick] = useState(0)
   const [webmail, setWebmail] = useState<string | null>(null)
   useEffect(() => {
@@ -133,6 +139,18 @@ function Shell({
       live = false
     }
   }, [session, watchesStatus, route?.view, route?.id, route?.sub, route?.item, statusTick])
+  const operator = access?.operator === true
+  useEffect(() => {
+    if (!operator) return
+    let live = true
+    session.onboard.blocklists().then(
+      (b) => live && setBlocklists(b),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [session, operator, route?.view, statusTick])
   useEffect(() => {
     if (!watchesStatus) return
     const timer = setInterval(() => setStatusTick((n) => n + 1), STATUS_REFRESH_MS)
@@ -262,6 +280,7 @@ function Shell({
         </nav>
         <main id="main" class="main">
           {dns ? <DnsBanner dns={dns} operator={ctx.access.operator} /> : null}
+          {blocklists ? <BlocklistBanner status={blocklists} /> : null}
           {allowed(effective.view, ctx.access) ? (
             <View route={effective} />
           ) : (

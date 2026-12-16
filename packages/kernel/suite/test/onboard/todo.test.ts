@@ -107,6 +107,7 @@ async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): P
       ],
     },
     held: () => ({ heldCount: async () => 2 }),
+    blocklists: async () => 3,
   })
   return mount.handle(
     new Request(`https://mail.example.test${path}`, { method, headers: as ? { 'x-as': as } : {} }),
@@ -116,16 +117,16 @@ async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): P
 
 const body = async (res: Response) => (await res.json()) as TodoCounts
 
-test('an operator counts held posts, failing domains and failed certificate orders; advice, pending records and deleted domains do not count', async () => {
+test('an operator counts held posts, failing domains, failed certificate orders and blocklist listings; advice, pending records and deleted domains do not count', async () => {
   const res = await todo('operator')
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('cache-control'), 'no-store')
-  assert.deepEqual(await body(res), { lists: 2, dns: 1, certificates: 1, total: 4 })
+  assert.deepEqual(await body(res), { lists: 2, dns: 1, certificates: 1, blocklists: 3, total: 7 })
 })
 
 test("a tenant admin counts its own tenant's failing domains only; a plain user gets 403, no session 401", async () => {
   const boss = await todo('boss')
-  assert.deepEqual(await body(boss), { lists: 0, dns: 1, certificates: 0, total: 1 })
+  assert.deepEqual(await body(boss), { lists: 0, dns: 1, certificates: 0, blocklists: 0, total: 1 })
   assert.equal((await todo('worker')).status, 403)
   assert.equal((await todo(null)).status, 401)
 })
@@ -138,7 +139,7 @@ test('nothing else is served under the mount, and without the lists service noth
     new Request('https://mail.example.test/api/v1/todo', { headers: { 'x-as': 'operator' } }),
     new AbortController().signal,
   )
-  assert.deepEqual(await body(res), { lists: 0, dns: 1, certificates: 0, total: 1 })
+  assert.deepEqual(await body(res), { lists: 0, dns: 1, certificates: 0, blocklists: 0, total: 1 })
 })
 
 test('a failed order stops counting once a later order for one of its names succeeds', () => {
@@ -183,6 +184,6 @@ test('with a directory that lists its domains, one listing serves every report',
     new Request('https://mail.example.test/api/v1/todo', { headers: { 'x-as': 'operator' } }),
     new AbortController().signal,
   )
-  assert.deepEqual(await body(res), { lists: 0, dns: 2, certificates: 0, total: 2 })
+  assert.deepEqual(await body(res), { lists: 0, dns: 2, certificates: 0, blocklists: 0, total: 2 })
   assert.deepEqual(calls, ['list'])
 })

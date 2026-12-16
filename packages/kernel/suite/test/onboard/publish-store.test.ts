@@ -71,3 +71,29 @@ test('the store: no secret key, no stored credentials; another key cannot open t
   fs.writeFileSync(path.join(dir, 'file'), '')
   await assert.rejects(new PublishStore(path.join(dir, 'file'), null).owned('x.test'), /ENOTDIR/)
 })
+
+test('the blocklist state is kept in blocklists.json beside the DNS reports', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-publish-store-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const store = new PublishStore(dir, null)
+  assert.equal(await store.blocklists(), null)
+  const state = {
+    results: [
+      {
+        address: '8.8.8.8',
+        list: 'zen.spamhaus.org',
+        checkedAt: 1,
+        listed: true,
+        answers: ['127.0.0.2'],
+        meanings: [],
+        listedSince: 1,
+        unchecked: null,
+      },
+    ],
+    mutes: [{ address: '8.8.8.8', list: 'zen.spamhaus.org', until: 2 }],
+    told: ['8.8.8.8 zen.spamhaus.org'],
+  }
+  await store.saveBlocklists(state)
+  assert.deepEqual(await new PublishStore(dir, null).blocklists(), state)
+  assert.equal((fs.statSync(path.join(dir, 'blocklists.json')).mode & 0o777).toString(8), '600')
+})

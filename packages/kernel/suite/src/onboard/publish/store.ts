@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { seal, unseal } from '#auth'
+import type { DnsblState } from '../dnsbl-monitor.ts'
 import type { DoctorReport } from '../doctor.ts'
 import { credentialSummary, type ProviderCredentials, type ProviderId, PublishError } from './provider.ts'
 
@@ -19,7 +20,7 @@ const ownerOf = (tenant: string | null) => (tenant === null ? 'operator' : `tena
 
 /**
  * The DNS state of the install. DNS provider credentials, sealed with AES-256-GCM under the install's secret (auth.ini `[main] secret_key`), and the
- * ledger of what this server published per domain, the latest DNS reports. Files are mode 0600 in a 0700 directory, written by rename; writes
+ * ledger of what this server published per domain, the latest DNS reports, the blocklist state. Files are mode 0600 in a 0700 directory, written by rename; writes
  * are serialized.
  */
 export class PublishStore {
@@ -107,6 +108,15 @@ export class PublishStore {
 
   async saveReports(reports: readonly DoctorReport[]): Promise<void> {
     await this.#write('reports.json', async () => ({ reports }))
+  }
+
+  /** The blocklist checks of the sending addresses, their mutes, and what the operators were told. */
+  async blocklists(): Promise<DnsblState | null> {
+    return (await this.#read<{ state?: DnsblState }>('blocklists.json')).state ?? null
+  }
+
+  async saveBlocklists(state: DnsblState): Promise<void> {
+    await this.#write('blocklists.json', async () => ({ state }))
   }
 
   async owned(domain: string): Promise<Set<string>> {

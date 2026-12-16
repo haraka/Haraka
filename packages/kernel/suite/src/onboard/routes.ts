@@ -5,6 +5,7 @@ import type { HttpMount } from 'haraka'
 import type { AcmeManagerLike } from './certificates.ts'
 import { type DkimAlgorithm, DkimKeyError, type DkimKeyFile, dkimRecordValue } from './dkim.ts'
 import type { DnsHost } from './dns-host.ts'
+import type { DnsblMonitor } from './dnsbl-monitor.ts'
 import type { DoctorReport } from './doctor.ts'
 import type { HostCertificate } from './host-certificates.ts'
 import type { Publisher } from './publish/publisher.ts'
@@ -38,8 +39,17 @@ export interface OnboardRoutesOptions {
   readonly verify: (request: Request, signal: Cancellable, client?: ClientInfo) => Promise<VerifiedRequest>
   readonly directory?: DirectoryBackend
   readonly acme?: AcmeManagerLike
+  /** The blocklist checks of the server's own sending addresses (`onboard.ini [dnsbl]`). */
+  readonly blocklists?: Blocklists
   /** Request-time lines, under the `[admin]` scope. */
   readonly log?: Logger
+}
+
+export interface Blocklists {
+  readonly monitor: Pick<DnsblMonitor, 'view' | 'checkNow' | 'mute' | 'unmute'>
+  enabled(): boolean
+  /** A Spamhaus DQS key is set. */
+  dqs(): boolean
 }
 
 interface Caller {
@@ -120,6 +130,7 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
     return opts.acme
   }
   const routes: Route[] = [
+    ...(opts.blocklists ? blocklistRoutes(opts.blocklists) : []),
     route('GET', '/domains/:domain/records', 'tenant', async ({ params }) =>
       json({ domain: params.domain, records: await o.records(params.domain as string) }),
     ),
@@ -283,6 +294,60 @@ export function onboardMount(opts: OnboardRoutesOptions): HttpMount {
       return methodMismatch ? problem(405, 'method-not-allowed') : problem(404, 'not-found')
     },
   }
+}
+
+const DAY = 86_400_000
+const MUTE_DAYS = [1, 7, 30]
+
+const iso = (t: number | null) => (t === null ? null : new Date(t).toISOString())
+
+async function blocklistView(b: Blocklists, signal: Cancellable) {
+  const v = await b.monitor.view(signal)
+  return {
+    enabled: b.enabled(),
+    dqs: b.dqs(),
+    addresses: v.addresses,
+    skipped: v.skipped,
+    more: v.more,
+    lists: v.lists.map((l) => ({ zone: l.zone, ipv4: l.ipv4, ipv6: l.ipv6, delist: l.delist })),
+    results: v.results.map((r) => ({
+      ...r,
+      checkedAt: iso(r.checkedAt),
+      listedSince: iso(r.listedSince),
+      mutedUntil: iso(r.mutedUntil),
+    })),
+    checkedAt: iso(v.checkedAt),
+  }
+}
+
+/** `/blocklists`: the sending addresses on the DNS blocklists, "check now", and the mutes; the operator's. */
+function blocklistRoutes(b: Blocklists): Route[] {
+  return [
+    route('GET', '/blocklists', 'operator', async ({ signal }) => json(await blocklistView(b, signal))),
+    route('POST', '/blocklists/check', 'operator', async ({ signal }) => {
+      if (!b.enabled()) throw new HttpError(409, 'dnsbl-disabled', 'set [dnsbl] enabled=true in onboard.ini')
+      const checked = await b.monitor.checkNow(signal)
+      if (!checked.ok) {
+        const seconds = Math.ceil(checked.retryAfterMs / 1000)
+        const res = problem(429, 'rate-limited', `checked moments ago: try again in ${seconds} s`)
+        res.headers.set('retry-after', String(seconds))
+        return res
+      }
+      return json(await blocklistView(b, signal))
+    }),
+    route('PUT', '/blocklists/mutes', 'operator', async ({ request, signal }) => {
+      const { address, list, days } = await readBody(request)
+      if (typeof address !== 'string' || typeof list !== 'string' || !MUTE_DAYS.includes(days as number))
+        throw new HttpError(400, 'invalid-request', 'give address, list and days (1, 7 or 30)')
+      if (!(await b.monitor.mute(address.toLowerCase(), list.toLowerCase(), (days as number) * DAY)))
+        throw new HttpError(404, 'not-found', 'that address has not been checked on that list')
+      return json(await blocklistView(b, signal))
+    }),
+    route('DELETE', '/blocklists/mutes/:address/:list', 'operator', async ({ params }) => {
+      const ended = await b.monitor.unmute(params.address as string, params.list as string)
+      return ended ? noContent() : problem(404, 'not-found')
+    }),
+  ]
 }
 
 const PUBLISH_STATUS: Readonly<Record<PublishErrorCode, number>> = {

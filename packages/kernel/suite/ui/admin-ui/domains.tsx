@@ -8,6 +8,7 @@ import { canManageDomains } from '../../src/admin-ui/nav.ts'
 import { type DkimAlgorithm, type DkimKey, type DoctorReport, sortKeys } from '../../src/admin-ui/onboard.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { OnboardingWizard, STEPS, type Step } from '../../src/admin-ui/wizard.ts'
+import { BlocklistsCard } from './blocklists.tsx'
 import { DoctorTable, RecordsTable } from './dns.tsx'
 import { formValues, useAction, useApp, useLoad, useStore } from './hooks.ts'
 import { PublishCard } from './publish.tsx'
@@ -110,6 +111,7 @@ export function Domains(): JSX.Element {
           </tbody>
         </Table>
       )}
+      {access.operator ? <BlocklistsCard /> : null}
     </Page>
   )
 }

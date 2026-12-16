@@ -57,6 +57,28 @@ export const onboardConfigShape = {
     /** Between checks of one domain, ± 10 % jitter; at least 5 minutes. */
     interval: { type: 'duration', default: '1h', min: 300_000 },
   },
+  dnsbl: {
+    /**
+     * Check the server's own sending addresses (`[main] ipv4` and `ipv6`, and the egress source addresses of
+     * shaping.yaml pools while outbound shaping is on) against DNS blocklists; the admin UI warns and the operators get
+     * a mail when an address becomes listed or delisted.
+     */
+    enabled: 'bool=true',
+    /**
+     * The blocklists: a default list's zone alone, or `<zone>:<families>:<listed>[:<clean>]`, families `v4`, `v6` or
+     * `v4+v6`, the answers `|`-separated addresses or `first-last` ranges in 127.0.0.0/8 (`<clean>`: a reputation
+     * list's good answers). Any other zone alone is IPv4, 127.0.0.2-127.0.0.254 listed.
+     */
+    lists:
+      'list=zen.spamhaus.org,rep.mailspike.net,bl.spameatingmonkey.net,bl.ipv6.spameatingmonkey.net,bip.virusfree.cz,bl.blocklist.de,bl.spamcop.net,bl.score.senderscore.com',
+    /** Between checks of one address, ± 10 % jitter; at least one hour. */
+    interval: { type: 'duration', default: '24h', min: 3_600_000 },
+    /**
+     * A Spamhaus Data Query Service key: ZEN is then asked at `<key>.zen.dq.spamhaus.net`, which answers through any
+     * resolver. Without one, Spamhaus refuses queries from public resolvers.
+     */
+    dqs_key: 'secret?',
+  },
   publish: {
     /** Sealed DNS provider credentials and the ledger of published records; empty = `<config>/dns`. */
     dir: 'string=',
