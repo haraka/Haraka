@@ -135,9 +135,15 @@ describe('haraka mcp (stdio) with --user and --password-file', () => {
     let err = ''
     const done = mcpCommand(['-c', tmp, '--user', 'root@example.test', '--password-file', file], {
       input,
-      output: { write: (t: string) => void (out += t) },
+      output: {
+        write: (t: string) => {
+          out += t
+        },
+      },
       out: () => {},
-      err: (t) => void (err += t),
+      err: (t) => {
+        err += t
+      },
       fetch,
       env: { HARAKA_URL: base },
     })
@@ -178,7 +184,11 @@ describe('haraka mcp (stdio) with a token alone', () => {
     let out = ''
     const done = mcpCommand(['-c', tmp], {
       input,
-      output: { write: (t: string) => void (out += t) },
+      output: {
+        write: (t: string) => {
+          out += t
+        },
+      },
       out: () => {},
       err: () => {},
       fetch,
@@ -203,7 +213,11 @@ describe('runMcpStdio against an admin API that refuses', () => {
       token: 't',
       password: 'p',
       input,
-      output: { write: (t: string) => void (out += t) },
+      output: {
+        write: (t: string) => {
+          out += t
+        },
+      },
       errors: { write: () => {} },
       fetch: (async (url: string, init?: RequestInit) => {
         asked.push(`${init?.method ?? 'GET'} ${new URL(url).pathname}`)
