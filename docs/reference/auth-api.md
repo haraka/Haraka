@@ -15,7 +15,9 @@ switch on `type`.
 `401 unauthenticated` carries `WWW-Authenticate: Bearer realm="haraka"` (and `Basic …` when allowed). `403 csrf`: the
 CSRF token or Origin check failed. `403 reauth-required`: the change needs a sign-in from the last 5 minutes (a
 session's sign-in or `POST /auth/reauth`; HTTP Basic always counts, a token from elsewhere never does): adding or
-removing a passkey, `POST /auth/totp/setup`, `POST /auth/totp/disable` and `POST /api/v1/me/app-passwords`. `429 too-many-attempts` (`Retry-After`): auto-ban. `503 temporarily-unavailable`
+removing a passkey, `POST /auth/totp/setup`, `POST /auth/totp/disable` and `POST /api/v1/me/app-passwords`, and
+through `/api/v1/directory/principals/:id` a change to the caller's own password, app passwords, passkeys or TOTP
+(another principal's needs none). `429 too-many-attempts` (`Retry-After`): auto-ban. `503 temporarily-unavailable`
 (`Retry-After`): the directory or KV store is down.
 
 ## `/auth`

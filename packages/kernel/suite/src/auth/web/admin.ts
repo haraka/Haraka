@@ -37,7 +37,7 @@ interface Caller {
   readonly tenant: TenantId | null
   /** The caller's session token: a change to its own credentials keeps that session. */
   readonly token: string | null
-  /** `WebAuth.recentSignIn`: may add an app password or remove a passkey. */
+  /** `WebAuth.recentSignIn`: may add an app password or remove a passkey, and change its own credentials. */
   readonly recent: boolean
 }
 
@@ -177,6 +177,14 @@ export class AdminApi {
   }
 
   /** A principal the caller may manage, or 404 (never 403, so ids of other tenants do not leak). */
+  /**
+   * The caller's own credentials change here without the current password, so a borrowed session must not: the same
+   * recent sign-in `/me` and `/auth` ask for. Another principal's are the admin's to change.
+   */
+  #ownNeedsRecent(caller: Caller, p: Principal): void {
+    if (p.id === caller.principal.id && !caller.recent) throw reauthRequired()
+  }
+
   async #managed(caller: Caller, id: string, signal: Cancellable): Promise<Principal> {
     const p = await this.#dir.principal(id as PrincipalId, signal)
     if (!p) throw notFound()
@@ -397,6 +405,7 @@ export class AdminApi {
       }),
       route('PUT', 'directory/principals/:id/password', 'tenant', async (ctx) => {
         const p = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
+        this.#ownNeedsRecent(ctx.caller, p)
         const b = await body(ctx)
         const password = this.#password(b)
         const revokeAppPasswords = booleanField(b, 'revokeAppPasswords')
@@ -414,6 +423,7 @@ export class AdminApi {
       ),
       route('POST', 'directory/principals/:id/app-passwords', 'tenant', async (ctx) => {
         const p = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
+        this.#ownNeedsRecent(ctx.caller, p)
         return this.#appPassword(p.id, await body(ctx), ctx.signal)
       }),
       route('DELETE', 'directory/principals/:id/credentials/:credential', 'tenant', async (ctx) => {
@@ -421,6 +431,8 @@ export class AdminApi {
         const own = (await this.#dir.credentials?.(p.id, ctx.signal)) ?? []
         const target = own.find((c) => c.id === ctx.params.credential)
         if (!target) throw notFound()
+        // revoking an app password is always safe; a second factor or passkey is not (as under /me)
+        if (target.kind !== 'app-password') this.#ownNeedsRecent(ctx.caller, p)
         await this.#revokeCredential(ctx.caller, p.id, target, ctx.signal)
         return noContent()
       }),

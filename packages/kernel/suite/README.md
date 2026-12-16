@@ -1401,7 +1401,8 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   absolute lifetimes. Basic needs the client's IP and TLS, or a loopback peer.
 - Adding or removing a passkey, turning TOTP on or off and creating an app password need a sign-in in the last 5
   minutes (`403 reauth-required`; `POST /auth/reauth` with the password, and the TOTP code when enrolled, renews it),
-  so a borrowed session cannot plant a credential that outlives a password reset.
+  so a borrowed session cannot plant a credential that outlives a password reset. An admin changing its own
+  password or credentials through the directory API needs the same; another principal's needs none.
 - Credential changes: every one (password set or reset, TOTP enrolled or removed, passkey or app password revoked,
   account disabled or deleted, sign out everywhere; admin API, `/auth` and CLI) goes through
   `Credentials.changed(principal, change, { keep, revokeAppPasswords })`. It starts a new credential generation: web

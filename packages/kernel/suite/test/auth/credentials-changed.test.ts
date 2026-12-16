@@ -115,6 +115,9 @@ async function world() {
       return hotp(base32Decode(secret as string) as Buffer, totpStep(now))
     },
     rootToken: () => w.login('root', 'root-password'),
+    advance(ms: number) {
+      now += ms
+    },
     async grantOf(principal: PrincipalId) {
       return w.sessions.generation(principal)
     },
@@ -264,6 +267,50 @@ describe('an administrator or operator change', () => {
     assert.equal(res.status, 204)
     assert.equal(await w.alive(root), true)
     assert.equal(await w.alive(other), false)
+    await w.f.close()
+  })
+})
+
+describe('a change to your own credentials through the directory API', () => {
+  test('needs a recent sign-in, as under /me; a change to another principal does not', async () => {
+    const w = await world()
+    const root = await w.rootToken()
+    const self = ((await w.f.dir.lookup('root')) as Principal).id
+    await w.f.dir.webauthn.add({
+      id: 'root-key',
+      principal: self,
+      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'AAAA' },
+      signCount: 0,
+      createdAt: 1,
+    })
+    w.advance(5 * 60_000 + 1)
+    const own = [
+      () => w.api(root, 'PUT', `directory/principals/${self}/password`, { password: 'root-password-2' }),
+      () => w.api(root, 'POST', `directory/principals/${self}/app-passwords`, { name: 'laptop' }),
+      () => w.api(root, 'DELETE', `directory/principals/${self}/credentials/root-key`),
+    ]
+    for (const change of own) {
+      const res = await change()
+      assert.equal(res.status, 403)
+      assert.equal(((await res.json()) as { type: string }).type, 'reauth-required')
+    }
+    assert.equal(
+      (await w.api(root, 'POST', `directory/principals/${w.alice}/app-passwords`, { name: 'x' })).status,
+      201,
+    )
+    const pw = { password: 'reset-pencil-1' }
+    assert.equal((await w.api(root, 'PUT', `directory/principals/${w.alice}/password`, pw)).status, 204)
+
+    const fresh = await w.rootToken()
+    assert.equal((await (own[1] as () => Promise<Response>)()).status, 403, 'the stale session still cannot')
+    const again = [
+      () => w.api(fresh, 'POST', `directory/principals/${self}/app-passwords`, { name: 'laptop' }),
+      () => w.api(fresh, 'DELETE', `directory/principals/${self}/credentials/root-key`),
+      () => w.api(fresh, 'PUT', `directory/principals/${self}/password`, { password: 'root-password-2' }),
+    ]
+    const statuses: number[] = []
+    for (const c of again) statuses.push((await c()).status)
+    assert.deepEqual(statuses, [201, 204, 204])
     await w.f.close()
   })
 })
