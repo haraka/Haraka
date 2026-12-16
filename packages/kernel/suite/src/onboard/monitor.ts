@@ -133,14 +133,28 @@ export class DnsMonitor {
     return Number.isFinite(next) ? Math.max(next - this.#o.now(), 1000) : this.#o.intervalMs
   }
 
-  /** Ticks until `signal` aborts; a round whose domain list fails is retried one interval later. */
-  async run(signal: AbortSignal): Promise<void> {
-    while (!signal.aborted) {
-      const ms = await this.tick(signal).catch((err: Error) => {
-        this.#o.log?.warn(`dns: cannot list the domains to check: ${err.message}`)
-        return this.#o.intervalMs
-      })
-      await (this.#o.wait ?? sleepFor)(ms, signal)
-    }
+  /** One `tick`; a round whose domain list fails is retried one interval later. */
+  round = (signal: Cancellable): Promise<number> =>
+    this.tick(signal).catch((err: Error) => {
+      this.#o.log?.warn(`dns: cannot list the domains to check: ${err.message}`)
+      return this.#o.intervalMs
+    })
+
+  /** Rounds until `signal` aborts. */
+  run(signal: AbortSignal): Promise<void> {
+    return runChecks([this.round], signal, this.#o.wait)
+  }
+}
+
+/** Runs each check's round in turn until `signal` aborts, sleeping until the soonest is due between rounds. */
+export async function runChecks(
+  rounds: readonly ((signal: Cancellable) => Promise<number>)[],
+  signal: AbortSignal,
+  wait: (ms: number, signal: AbortSignal) => Promise<void> = sleepFor,
+): Promise<void> {
+  while (!signal.aborted) {
+    let ms = Number.POSITIVE_INFINITY
+    for (const round of rounds) ms = Math.min(ms, await round(signal))
+    await wait(ms, signal)
   }
 }

@@ -579,16 +579,28 @@ test('DNS warnings: red for failing required checks, amber for advice, each link
 })
 
 test('the navigation badge: each to-do count on its section, named for screen readers; nothing where none waits', () => {
-  const todo = { lists: 2, dns: 1, certificates: 0, total: 3 }
+  const todo = { lists: 2, dns: 1, certificates: 0, blocklists: 0, total: 3 }
   assert.deepEqual(pendingBadge('groups', todo), { count: 2, label: '2 held posts to decide' })
   // the same words on a list's row in the Groups page
   assert.equal(heldPostsLabel(1), '1 held post to decide')
   assert.deepEqual(pendingBadge('domains', todo), { count: 1, label: '1 domain with DNS problems' })
   assert.equal(pendingBadge('certificates', todo), null)
   assert.equal(pendingBadge('queue', todo), null)
-  assert.deepEqual(pendingBadge('certificates', { lists: 0, dns: 0, certificates: 3, total: 3 }), {
+  assert.deepEqual(pendingBadge('certificates', { lists: 0, dns: 0, certificates: 3, blocklists: 0, total: 3 }), {
     count: 3,
     label: '3 failed certificate orders',
+  })
+})
+
+test('Domains counts its DNS problems and the blocklist listings of the sending addresses together', () => {
+  const none = { lists: 0, dns: 0, certificates: 0, blocklists: 0, total: 0 }
+  assert.deepEqual(pendingBadge('domains', { ...none, blocklists: 1, total: 1 }), {
+    count: 1,
+    label: '1 listing of a sending address on a DNS blocklist',
+  })
+  assert.deepEqual(pendingBadge('domains', { ...none, dns: 2, blocklists: 3, total: 5 }), {
+    count: 5,
+    label: '2 domains with DNS problems, 3 listings of sending addresses on DNS blocklists',
   })
 })
 

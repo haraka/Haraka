@@ -1,10 +1,27 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { authConfigShape, directoryServiceRef, problem, sealKey, type VerifiedRequest, webAuthServiceRef } from '#auth'
 import { loadClientSettings, mtaStsPolicy } from '#autoconfig'
 import { schema } from '@haraka/config/schema'
-import { type Cancellable, type DnsResolver, dnsServiceRef, metricsServiceRef, type PrincipalId } from 'haraka/core'
+import {
+  type Cancellable,
+  type DnsResolver,
+  dnsServiceRef,
+  metricsServiceRef,
+  type PrincipalId,
+  type TraceId,
+} from 'haraka/core'
+import { firstProcess } from 'haraka/extension'
+import {
+  compileShaping,
+  envelopeAddress,
+  outboundConfigSchema,
+  type ShapingLayer,
+  shapingLayerSchema,
+  signMessage,
+} from 'haraka/outbound'
+import { type Destination, queueStoreRef } from 'haraka/queue'
 import { adminTokenRef, configDirOf, plainHttpRef, readSmtpConfig } from 'haraka'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
 import { createAcmeManager } from './acme/index.ts'
@@ -16,7 +33,10 @@ import { authoritativeOnly, dnsAuthorityRef, findAuthority } from './authority.t
 import { detectDnsHost } from './dns-host.ts'
 import { hostCertificates, orderPublishedHosts, serviceHosts, uncovered } from './host-certificates.ts'
 import { type PolicyFetcher, port25Probe, type RedirectFetcher, runDoctor } from './doctor.ts'
-import { DnsMonitor } from './monitor.ts'
+import { type Dnsbl, lookupDnsbl, parseDnsbls, sendingAddresses } from './dnsbl.ts'
+import { dnsblNotice, operatorRecipients } from './dnsbl-mail.ts'
+import { type DnsblChange, DnsblMonitor } from './dnsbl-monitor.ts'
+import { DnsMonitor, runChecks } from './monitor.ts'
 import { dnsProvidersRef } from './publish/provider.ts'
 import { createPublisher, defaultProviders } from './publish/publisher.ts'
 import { PublishStore } from './publish/store.ts'
@@ -88,8 +108,8 @@ const tokenOperator: VerifiedRequest = {
 }
 
 /**
- * DNS records, the doctor, DKIM keys and ACME behind `/api/v1/onboard`, and the admin API's to-do counts
- * (`/api/v1/todo`), as a service for `config/services`.
+ * DNS records, the doctor, DKIM keys, ACME and the blocklist checks of the sending addresses behind `/api/v1/onboard`,
+ * and the admin API's to-do counts (`/api/v1/todo`), as a service for `config/services`.
  */
 export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory {
   return async (ctx: ServiceContext): Promise<HarakaService> => {
@@ -220,6 +240,119 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
     const stopMonitor = new AbortController()
     let monitoring: Promise<void> | undefined
 
+    const outboundIni = await ctx.config.load('outbound.ini', outboundConfigSchema)
+    const shapingFiles = [
+      await ctx.config.load('shaping.json', shapingLayerSchema),
+      await ctx.config.load('shaping.yaml', shapingLayerSchema),
+    ]
+    /** The source addresses of the egress pools, while outbound sends through them (traffic shaping on). */
+    const egressAddresses = (): string[] => {
+      if (!outboundIni.current().value.shaping.enabled) return []
+      try {
+        const shaping = compileShaping(shapingFiles.map((f) => f.current().value as ShapingLayer))
+        const pooled = new Set([...shaping.pools.values()].flat().map((m) => m.source))
+        return [...shaping.sources.values()].flatMap((s) =>
+          s.address !== null && pooled.has(s.name) ? [s.address] : [],
+        )
+      } catch (err) {
+        log.warn(`dnsbl: the egress sources are not checked: ${(err as Error).message}`)
+        return []
+      }
+    }
+    let dnsblsOf: readonly string[] | undefined
+    let dnsbls: readonly Dnsbl[] = []
+    const lists = (): readonly Dnsbl[] => {
+      const entries = cfg().dnsbl.lists
+      if (entries !== dnsblsOf) {
+        const parsed = parseDnsbls(entries)
+        for (const e of parsed.errors) log.warn(`dnsbl: onboard.ini [dnsbl] lists: ${e}; left out`)
+        dnsbls = parsed.lists
+        dnsblsOf = entries
+      }
+      return dnsbls
+    }
+    const routeTo = async (address: string): Promise<Destination> => {
+      const host = address.slice(address.lastIndexOf('@') + 1).toLowerCase()
+      const d = await directory?.domain(host)
+      return d && d.kind !== 'relay'
+        ? { class: 'local', domain: host, transport: 'store', relay: null }
+        : { class: 'remote', domain: host, transport: 'smtp', relay: null }
+    }
+    /** Signed as `me`, else its nearest parent domain with keys: the From domain, so DMARC passes at a remote operator. */
+    const signAsMe = async (message: Uint8Array): Promise<Uint8Array> => {
+      for (let d = ctx.me; d.includes('.'); d = d.slice(d.indexOf('.') + 1)) {
+        const found = await keys.keys(d)
+        if (found.length)
+          return Buffer.concat([
+            Buffer.from(
+              signMessage(message, found)
+                .map((s) => `DKIM-Signature:${s}\r\n`)
+                .join(''),
+            ),
+            message,
+          ])
+      }
+      return message
+    }
+    const notifyOperators = async (changes: readonly DnsblChange[], signal: Cancellable) => {
+      const queue = ctx.services.find(queueStoreRef)
+      if (!queue) throw new Error('the queue is not running')
+      const postmaster =
+        (await readSmtpConfig(ctx.config)).main.postmaster?.replace(/^<|>$/g, '') || `postmaster@${ctx.me}`
+      const to = await operatorRecipients(directory?.admin, postmaster, signal)
+      const now = (opts.now ?? Date.now)()
+      const message = await signAsMe(
+        dnsblNotice({
+          me: ctx.me,
+          to,
+          changes,
+          date: new Date(now),
+          messageId: `<dnsbl.${now}.${randomBytes(6).toString('hex')}@${ctx.me}>`,
+        }),
+      )
+      await queue.enqueue(
+        {
+          traceId: randomBytes(8).toString('hex') as TraceId,
+          tenant: null,
+          mailFrom: envelopeAddress(''),
+          mailParams: {},
+          rcpts: await Promise.all(
+            to.map(async (a) => ({ address: envelopeAddress(a), params: {}, destination: await routeTo(a) })),
+          ),
+          notes: {},
+          origin: { session: null, txn: null, remoteIp: null, auth: null },
+          dsn: {},
+          body: new ReadableStream({
+            start(c) {
+              c.enqueue(message)
+              c.close()
+            },
+          }),
+        },
+        signal,
+      )
+    }
+    const blocklists = new DnsblMonitor({
+      addresses: async () => sendingAddresses([...cfg().main.ipv4, ...cfg().main.ipv6, ...egressAddresses()]),
+      lists,
+      lookup: (address, list, signal) =>
+        lookupDnsbl(
+          address,
+          list,
+          {
+            dns: dns(),
+            timeoutMs: cfg().doctor.timeout,
+            ...(cfg().dnsbl.dqs_key ? { dqsKey: cfg().dnsbl.dqs_key as string } : {}),
+          },
+          signal,
+        ),
+      notify: notifyOperators,
+      now: opts.now ?? Date.now,
+      intervalMs: cfg().dnsbl.interval,
+      persist: { load: () => store.blocklists(), save: (state) => store.saveBlocklists(state) },
+      log,
+    })
+
     const onboarding: Onboarding = {
       publisher,
       records: (domain) => records(domain),
@@ -273,6 +406,11 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       onboarding,
       verify,
       log,
+      blocklists: {
+        monitor: blocklists,
+        enabled: () => cfg().dnsbl.enabled,
+        dqs: () => Boolean(cfg().dnsbl.dqs_key),
+      },
       ...(acme ? { acme } : {}),
       ...(directory ? { directory } : {}),
     })
@@ -280,6 +418,7 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       reports: onboarding.reports,
       verify,
       held: () => ctx.services.find(heldPostsRef),
+      blocklists: async () => (cfg().dnsbl.enabled ? (await blocklists.alerting()).length : 0),
       ...(acme ? { acme } : {}),
       ...(directory ? { directory } : {}),
     })
@@ -290,7 +429,12 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       ...(acme ? { certStores: [acme.certStore] } : {}),
       start: async () => {
         await monitor.load()
-        if (cfg().monitor.enabled) monitoring = monitor.run(stopMonitor.signal)
+        const rounds = [
+          ...(cfg().monitor.enabled ? [monitor.round] : []),
+          // one process checks and mails; every process serves the state the store holds
+          ...(cfg().dnsbl.enabled && firstProcess() ? [blocklists.round] : []),
+        ]
+        if (rounds.length) monitoring = runChecks(rounds, stopMonitor.signal, opts.wait)
         if (!acme) return
         await acme.start()
         const plain = ctx.services.find(plainHttpRef)

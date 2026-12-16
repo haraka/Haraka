@@ -58,13 +58,13 @@ export function home(a: Access): View {
 /** What a tenant admin may change: no new domains, no DKIM or certificates (docs/reference/onboard-api.md). */
 export const canManageDomains = (a: Access): boolean => a.operator
 
-type PendingArea = 'lists' | 'dns' | 'certificates'
+type PendingArea = 'lists' | 'dns' | 'certificates' | 'blocklists'
 
-/** Which count of `GET /api/v1/todo` a section's link shows as a red badge. */
-const PENDING: Readonly<Partial<Record<View, PendingArea>>> = {
-  groups: 'lists',
-  domains: 'dns',
-  certificates: 'certificates',
+/** Which counts of `GET /api/v1/todo` a section's link shows, summed, as a red badge. */
+const PENDING: Readonly<Partial<Record<View, readonly PendingArea[]>>> = {
+  groups: ['lists'],
+  domains: ['dns', 'blocklists'],
+  certificates: ['certificates'],
 }
 
 /** What the held-post count says, on the navigation's badge and on a list's row. */
@@ -74,12 +74,18 @@ const PENDING_LABEL: Readonly<Record<PendingArea, (n: number) => string>> = {
   lists: heldPostsLabel,
   dns: (n) => `${n} ${n === 1 ? 'domain' : 'domains'} with DNS problems`,
   certificates: (n) => `${n} failed certificate order${n === 1 ? '' : 's'}`,
+  blocklists: (n) =>
+    n === 1
+      ? '1 listing of a sending address on a DNS blocklist'
+      : `${n} listings of sending addresses on DNS blocklists`,
 }
 
 /** What waits in a section: its count, and what it counts for screen readers and the tooltip; null for none. */
 export function pendingBadge(view: View, todo: TodoCounts): { readonly count: number; readonly label: string } | null {
-  const area = PENDING[view]
-  if (area === undefined) return null
-  const count = todo[area]
-  return count === 0 ? null : { count, label: PENDING_LABEL[area](count) }
+  const areas = (PENDING[view] ?? []).filter((a) => todo[a] > 0)
+  if (areas.length === 0) return null
+  return {
+    count: areas.reduce((n, a) => n + todo[a], 0),
+    label: areas.map((a) => PENDING_LABEL[a](todo[a])).join(', '),
+  }
 }

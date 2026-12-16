@@ -25,6 +25,8 @@ export interface TodoCounts {
   readonly dns: number
   /** ACME orders that failed and that no later order replaced. */
   readonly certificates: number
+  /** The server's sending addresses listed on a DNS blocklist, counted per (address, list), except muted ones. */
+  readonly blocklists: number
   readonly total: number
 }
 
@@ -35,6 +37,8 @@ export interface TodoOptions {
   readonly acme?: Pick<AcmeManagerLike, 'orders'>
   /** The lists service's held posts; without the service nothing is held. */
   readonly held?: () => HeldPosts | undefined
+  /** Listed, unmuted (address, list) pairs of the server's own sending addresses. */
+  readonly blocklists?: () => Promise<number>
 }
 
 /**
@@ -65,7 +69,7 @@ export async function visibleReports(
 
 /**
  * The to-do counts of the admin API, mounted by the onboard service: it already verifies operators and tenant admins
- * through s-auth and holds two of the three counts (the DNS checks and the certificate orders). Tenant admins get
+ * through s-auth and holds most of the counts (the DNS checks, the certificate orders, the blocklists). Tenant admins get
  * their own tenant's DNS problems only; a plain user gets 403.
  */
 export function todoMount(opts: TodoOptions): HttpMount {
@@ -83,15 +87,17 @@ export function todoMount(opts: TodoOptions): HttpMount {
         tenant: roles.includes('tenant-admin') ? verified.principal.tenant : null,
       }
       if (!caller.operator && caller.tenant === null) return problem(403, 'forbidden')
-      // the lists API and the certificates are the operator's: a tenant admin counts DNS problems only
+      // the lists API, the certificates and the server's addresses are the operator's: a tenant admin counts DNS
+      // problems only
       const held = caller.operator ? opts.held?.() : undefined
-      const [lists, seen, certificates] = await Promise.all([
+      const [lists, seen, certificates, blocklists] = await Promise.all([
         held ? held.heldCount(signal) : 0,
         visibleReports(opts.reports(), opts.directory, caller, signal),
         caller.operator && opts.acme ? failedOrders(opts.acme).length : 0,
+        caller.operator && opts.blocklists ? opts.blocklists() : 0,
       ])
       const dns = seen.filter(({ report }) => report.checks.some(failing)).length
-      return json({ lists, dns, certificates, total: lists + dns + certificates })
+      return json({ lists, dns, certificates, blocklists, total: lists + dns + certificates + blocklists })
     },
   }
 }

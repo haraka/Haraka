@@ -1599,12 +1599,31 @@ own.
   `waiting`, `ordering`, `issued`, `failed`),
   `dns-status` (the latest report of every domain with the failing and warning checks and the domain's tenant;
   tenant admins see their tenant's domains only), `domains/:domain/dkim` (list, generate, activate, delete),
-  `certificates` (list, order), `certificates/orders/:id`.
+  `certificates` (list, order), `certificates/orders/:id`, `blocklists` (operators: the status, `check`, `mutes`).
 - `GET /api/v1/todo` (the same credentials; the service mounts it next to `/api/v1/onboard`): what waits for an admin,
   for the red badges of the admin UI's navigation and of the webmail's admin link: `lists` (posts held for moderation,
   operators; the `lists` service's `heldPostsRef`), `dns` (domains whose latest check fails a required record or the
-  reverse DNS; a tenant admin gets its own tenant's) and `certificates` (ACME orders that failed and that no later
-  order replaced, operators), with their `total`. Advice and pending records do not count. A plain user gets 403.
+  reverse DNS; a tenant admin gets its own tenant's), `certificates` (ACME orders that failed and that no later
+  order replaced, operators) and `blocklists` (listed, unmuted pairs of the sending addresses, operators), with their
+  `total`. Advice and pending records do not count. A plain user gets 403.
+- Blocklists (`[dnsbl]`): checks the server's own sending addresses against DNS blocklists once a day each (± 10 %
+  jitter, on the monitor's schedule; in one process of a supervised install) and on demand (`blocklists/check`,
+  operators, once a minute). The addresses are `[main] ipv4` and `ipv6` (what `haraka quickstart --ip` writes) and,
+  while outbound shaping is on, the `address` of each egress source in a shaping.yaml pool; only single public
+  addresses (no ranges, private, loopback, link-local, documentation or CGNAT addresses), each once, at most 32. SPF
+  is never read: its ranges and `include:`s name other senders' addresses. The default lists are the IP blocklists
+  rspamd enables by default and SpamAssassin uses: `zen.spamhaus.org` (IPv4 and IPv6), `rep.mailspike.net` (only its
+  bad levels L3-L5 count), `bl.spameatingmonkey.net` and `bl.ipv6.spameatingmonkey.net`, `bip.virusfree.cz` (IPv4
+  and IPv6), `bl.blocklist.de`, `bl.spamcop.net`, `bl.score.senderscore.com` (each list's codes in `DEFAULT_DNSBLS`,
+  from rspamd's rbl.conf and SpamAssassin's 20_dnsbl_tests.cf). An answer in 127.255.255.0/24 (a refusal: Spamhaus
+  refuses public resolvers and heavy users; a free DQS key, `[dnsbl] dqs_key`, asks `<key>.zen.dq.spamhaus.net`
+  instead), any other unexpected or empty answer, a timeout or SERVFAIL is "could not check", never a listing, and
+  keeps the last known state. A listed pair (address, list) that is not muted counts in `/api/v1/todo` `blocklists`
+  and shows as a red banner in the admin UI with its answer, meaning and delisting page; the operators (every enabled
+  `operator` principal with an address, else smtp.ini `postmaster`, else `postmaster@<me>`) get one mail, DKIM-signed
+  as `me` or its nearest parent domain with a key, per round that lists or delists a pair. A mute (1, 7 or 30 days,
+  `blocklists/mutes`) hides the pair from the count and the mails until it ends; the operators then hear of a change
+  they missed. The state, mutes included, is kept in `<publish dir>/blocklists.json`.
 - The ACME certificate store lists its certificates (`certStore.list()`), so the metrics report days to expiry per
   certificate (docs/METRICS.md).
 
@@ -1623,7 +1642,8 @@ own.
   `applyPlan`, `mergeSpf`, `createPublisher`, `PublishStore`, `route53Provider`, `cloudflareProvider`,
   `route53Policy`, `parseCredentials`, `orderPublishedHosts`, `hostCertificates`, `failedOrders`, `RETRY_FAILED_MS`, `dnsProvidersRef` (a `ProviderFactory`; default `defaultProviders`, the real
   APIs), `DkimKeyDirectory` (also a `DkimKeyStore` of the active keys, RSA first), `onboardMount`, `todoMount`,
-  `heldPostsRef`,
+  `heldPostsRef`, `DnsblMonitor`, `DEFAULT_DNSBLS`, `parseDnsbls`, `sendingAddresses`, `lookupDnsbl`,
+  `dnsblNotice`, `operatorRecipients`, `runChecks`,
   `listenForChallenges`, `configDirOf`, `serviceHosts(domain)` (the client host names ACME orders),
   `uncovered(acme, names)`.
 - ACME: `createAcmeManager`, `AcmeClient`, `AcmeError`, `AcmeProblemError`, `selfSignedCertificate`,
@@ -1644,18 +1664,19 @@ own.
 | `[dane]`    | `enabled` (false; needs DNSSEC on the zone)                                                                                                                                                                                                                           |
 | `[doctor]`  | `timeout` (5s), `port25_probe` (`gmail-smtp-in.l.google.com:25`; empty = no probe)                                                                                                                                                                                    |
 | `[monitor]` | `enabled` (true), `interval` (1h, at least 5m)                                                                                                                                                                                                                        |
+| `[dnsbl]`   | `enabled` (true), `lists` (the default lists; an entry is a zone, or `<zone>:<v4\|v6\|v4+v6>:<listed>[:<clean>]` with `\|`-separated answers or `first-last` ranges in 127.0.0.0/8), `interval` (24h, at least 1h), `dqs_key` (a Spamhaus DQS key)                     |
 | `[publish]` | `dir` (empty = `<config>/dns`: sealed credentials and the ledger of published records)                                                                                                                                                                                |
 | `[acme]`    | `enabled` (false), `directory_url` (Let's Encrypt production), `email`, `dir` (empty = `<config>/acme`), `listen` (empty = no standalone responder; unused when haraka's `http.ini [redirect]` listener is on, which serves the challenges), `renew_before_days` (30) |
 
 ### Standards
 
-RFC 1035, 3596, 5321 (MX), 7208 (SPF), 6376 and 8463 (DKIM), 9989 (DMARC), 8461 (MTA-STS), 8460 (TLS-RPT), 6186 and
+RFC 1035, 3596, 5321 (MX), 5782 (DNSBL queries), 3834 (`Auto-Submitted`), 7208 (SPF), 6376 and 8463 (DKIM), 9989 (DMARC), 8461 (MTA-STS), 8460 (TLS-RPT), 6186 and
 8314 (SRV), 6764 (CalDAV/CardDAV SRV, TXT, well-known), 7671 and 7672 (DANE), 8555 (ACME), 7638 (JWK thumbprint), 8620 §2.2 (JMAP SRV).
 
 ### Depends on / used by
 
 - Depends on: `haraka/core`, `@haraka/config/schema`, `haraka-suite/auth` (also `seal`/`sealKey`), `haraka-suite/autoconfig`,
-  `haraka/outbound`, `haraka` (service types, `readSmtpConfig`, `adminTokenRef`), `@haraka/tld`,
+  `haraka/outbound` (also the shaping config, for the egress addresses), `haraka/queue` (the blocklist mail), `haraka` (service types, `readSmtpConfig`, `adminTokenRef`), `@haraka/tld`,
   `@aws-sdk/client-route-53` (Apache-2.0); `mailauth` (tests).
 - Used by: `bundle` (quickstart writes its DKIM key and records); `admin-ui` talks to its API.
 

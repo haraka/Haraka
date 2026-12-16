@@ -1742,3 +1742,12 @@ tbody tr.highlight > * {
 tbody tr.highlight > :first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
+
+.blocklist-clean {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}

@@ -138,6 +138,40 @@ export interface AcmeOrder {
   readonly createdAt: string
 }
 
+/** One sending address on one DNS blocklist (`/onboard/blocklists`). */
+export interface BlocklistRow {
+  readonly address: string
+  readonly list: string
+  /** `listed` and `clean` hold until a later answer says otherwise; `unknown`: never answered. */
+  readonly status: 'listed' | 'clean' | 'unknown'
+  readonly answers: readonly string[]
+  /** What each answer means, where the list says. */
+  readonly meanings: readonly (string | null)[]
+  /** Why the latest check could not tell; null when it could. */
+  readonly unchecked: string | null
+  readonly checkedAt: string
+  readonly listedSince: string | null
+  readonly mutedUntil: string | null
+  readonly delist: string | null
+}
+
+export interface BlocklistStatus {
+  /** `onboard.ini [dnsbl] enabled`. */
+  readonly enabled: boolean
+  /** A Spamhaus DQS key is set. */
+  readonly dqs: boolean
+  /** The single public sending addresses checked, at most 32. */
+  readonly addresses: readonly string[]
+  readonly skipped: readonly { readonly value: string; readonly reason: string }[]
+  /** Configured addresses past the 32 checked. */
+  readonly more: number
+  readonly lists: readonly { zone: string; ipv4: boolean; ipv6: boolean; delist: string | null }[]
+  readonly results: readonly BlocklistRow[]
+  readonly checkedAt: string | null
+}
+
+export type MuteDays = 1 | 7 | 30
+
 export class OnboardApi {
   readonly #api: ApiClient
   constructor(api: ApiClient) {
@@ -182,6 +216,15 @@ export class OnboardApi {
     ).keys
   deleteDkim = (domain: string, selector: string): Promise<void> =>
     this.#api.delete(`${this.#domain(domain)}/dkim/${seg(selector)}`)
+
+  /** The server's sending addresses on the DNS blocklists: operators only. */
+  blocklists = (): Promise<BlocklistStatus> => this.#api.get('/onboard/blocklists')
+  /** 429 `rate-limited` within a minute of the last. */
+  checkBlocklists = (): Promise<BlocklistStatus> => this.#api.post('/onboard/blocklists/check')
+  muteBlocklist = (address: string, list: string, days: MuteDays): Promise<BlocklistStatus> =>
+    this.#api.put('/onboard/blocklists/mutes', { address, list, days })
+  unmuteBlocklist = (address: string, list: string): Promise<void> =>
+    this.#api.delete(`/onboard/blocklists/mutes/${seg(address)}/${seg(list)}`)
 
   certificates = (): Promise<{ certificates: readonly Certificate[]; orders: readonly AcmeOrder[] }> =>
     this.#api.get('/onboard/certificates')

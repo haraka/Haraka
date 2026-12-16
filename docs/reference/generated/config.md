@@ -346,7 +346,7 @@ Keys from [`serviceListenerShape`](../../../packages/kernel/haraka/src/config.ts
 
 ### `outbound.ini`
 
-Read by `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Keys from [`outboundConfigShape`](../../../packages/kernel/haraka/src/outbound/config.ts).
 
@@ -428,13 +428,13 @@ v3, not used by v4: `[main] pool_concurrency_max`: `[main] max_connections` and 
 
 ### `shaping.yaml`
 
-Read by `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Read without a schema (`haraka`): Traffic shaping per destination: see the `haraka/outbound` README section (`haraka shaping import kumo` writes one).
 
 ### `shaping.json`
 
-Read by `haraka`.
+Read by `haraka`, `haraka-suite`.
 
 Read without a schema (`haraka`): shaping.yaml as JSON; both load, in this order.
 
@@ -999,6 +999,10 @@ Keys from [`onboardConfigShape`](../../../packages/kernel/suite/src/onboard/conf
 | `[doctor] port25_probe` | `string` | `gmail-smtp-in.l.google.com:25` | A public MX the doctor connects to on port 25, to tell whether outbound SMTP is blocked; empty = no probe. |
 | `[monitor] enabled` | `bool` | `true` | Run the doctor for every hosted domain on a schedule; the admin UI warns from the latest reports. |
 | `[monitor] interval` | `duration` (≥ 5m) | `1h` | Between checks of one domain, ± 10 % jitter; at least 5 minutes. |
+| `[dnsbl] enabled` | `bool` | `true` | Check the server's own sending addresses (`[main] ipv4` and `ipv6`, and the egress source addresses of shaping.yaml pools while outbound shaping is on) against DNS blocklists; the admin UI warns and the operators get a mail when an address becomes listed or delisted. |
+| `[dnsbl] lists` | `list` | `zen.spamhaus.org,rep.mailspike.net,bl.spameatingmonkey.net,bl.ipv6.spameatingmonkey.net,bip.virusfree.cz,bl.blocklist.de,bl.spamcop.net,bl.score.senderscore.com` | The blocklists: a default list's zone alone, or `<zone>:<families>:<listed>[:<clean>]`, families `v4`, `v6` or `v4+v6`, the answers `\|`-separated addresses or `first-last` ranges in 127.0.0.0/8 (`<clean>`: a reputation list's good answers). Any other zone alone is IPv4, 127.0.0.2-127.0.0.254 listed. |
+| `[dnsbl] interval` | `duration` (≥ 1h) | `24h` | Between checks of one address, ± 10 % jitter; at least one hour. |
+| `[dnsbl] dqs_key` | `secret` | unset | A Spamhaus Data Query Service key: ZEN is then asked at `<key>.zen.dq.spamhaus.net`, which answers through any resolver. Without one, Spamhaus refuses queries from public resolvers. |
 | `[publish] dir` | `string` | empty | Sealed DNS provider credentials and the ledger of published records; empty = `<config>/dns`. |
 | `[acme] enabled` | `bool` | `false` | Get and renew TLS certificates from an ACME CA (Let's Encrypt) for the mail hosts. |
 | `[acme] directory_url` | `string` | `https://acme-v02.api.letsencrypt.org/directory` | The ACME directory; the default is Let's Encrypt production. |
