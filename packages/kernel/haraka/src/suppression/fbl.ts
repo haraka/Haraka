@@ -2,6 +2,7 @@ import diagnostics_channel from 'node:diagnostics_channel'
 import {
   definePluginFor,
   HarakaError,
+  type ListBounces,
   type MessageBody,
   metricsServiceRef,
   type SessionId,
@@ -10,6 +11,7 @@ import {
   type TenantId,
   type TransactionCtx,
   type TransactionId,
+  listBouncesRef,
 } from '#core'
 import { verifyDkim } from '../mailauth/verify.ts'
 import type { SmtpHooks } from '../smtp/hooks.ts'
@@ -61,10 +63,22 @@ type Authority =
   | { readonly tenant: TenantId | null; readonly recipients: readonly string[] }
   | { readonly ignored: 'unproven' | 'dkim'; readonly why: string }
 
+/** The list's tenant and member a mailing list's VERP bounce address in the report names. */
+async function listBounce(ctx: TransactionCtx<SuppressionConfig>, report: ArfReport, lists: ListBounces | undefined) {
+  if (lists === undefined) return null
+  for (const address of new Set([report.returnPath, report.originalMailFrom])) {
+    if (!address) continue
+    const target = await lists.bounceTarget(address, ctx.signal)
+    if (target !== null) return target
+  }
+  return null
+}
+
 /**
  * Whose complaint a report may add. Anyone can mail a report, so its own fields are taken only from a listed reporter
  * whose DKIM signature aligns with its From. Otherwise the reported message must carry this server's one-click
- * unsubscribe tokens, which name the tenant and recipient: a POST to those URLs already suppresses them.
+ * unsubscribe tokens, which name the tenant and recipient: a POST to those URLs already suppresses them. A mailing
+ * list's VERP return path is such a token too: it names the list and the member.
  */
 async function authority(
   ctx: TransactionCtx<SuppressionConfig>,
@@ -79,6 +93,8 @@ async function authority(
       tenant: first.tenant,
       recipients: [...new Set(proven.filter((t) => t.tenant === first.tenant).map((t) => t.address))],
     }
+  const bounce = await listBounce(ctx, report, ctx.services.find(listBouncesRef))
+  if (bounce !== null) return { tenant: bounce.tenant, recipients: [bounce.address] }
   const reporters = ctx.config.fbl.reporters.map((r) => r.toLowerCase())
   const listed = (domain: string) => reporters.some((r) => domain === r || domain.endsWith(`.${r}`))
   const froms = ctx.headers.get('from')
@@ -88,7 +104,7 @@ async function authority(
   if (!listed(domain))
     return {
       ignored: 'unproven',
-      why: `no unsubscribe token of this server in the reported message, and ${domain || 'the sender'} is no listed reporter`,
+      why: `no unsubscribe token or list bounce address of this server in the reported message, and ${domain || 'the sender'} is no listed reporter`,
     }
   const dkim = await verifyDkim(ctx.txn, ctx.txn.body as MessageBody, {
     dns: ctx.dns,

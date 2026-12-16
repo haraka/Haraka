@@ -20,6 +20,7 @@ describe('parseArf', () => {
       messageId: 'offer-42@sender.example',
       txn: TXN,
       unsubscribe: [],
+      returnPath: null,
     })
   })
 
@@ -128,6 +129,7 @@ describe('parseArf', () => {
       messageId: null,
       txn: null,
       unsubscribe: [],
+      returnPath: null,
     })
   })
 
@@ -145,6 +147,18 @@ describe('parseArf', () => {
       'https://u.example/0',
     ])
     assert.equal(uris?.length, 10)
+  })
+
+  it("reads the reported message's Return-Path", () => {
+    const withReturnPath = (value: string) =>
+      parseArf(
+        fixture('headers-only.eml').replace(
+          'Message-ID: <offer-42@sender.example>\r\n',
+          `Return-Path: ${value}\r\nMessage-ID: <offer-42@sender.example>\r\n`,
+        ),
+      )?.returnPath
+    assert.equal(withReturnPath('<team+bounces-0a1b@sender.example>'), 'team+bounces-0a1b@sender.example')
+    assert.equal(withReturnPath('<>'), null)
   })
 
   it('finds no recipient in a reported header without To', () => {

@@ -1845,6 +1845,8 @@ bulk|junk|list`) and a bounce (null sender) to the list address are dropped.
   held before the sender's name was kept lists its address only; one whose stored message cannot be read says so.
 - Bounces: an RFC 3464 report with `Action: failed` and a 5.x.x status to a member's VERP address counts a hard bounce;
   `bounce_limit` of them within `bounce_window` disable the member. Delay notices and auto-replies count nothing.
+  `bounceTarget(address)` (the service provides it as `listBouncesRef`) names the member of such an address, so the
+  `fbl` plugin takes a complaint about a list copy as proven.
 - Archive: with `archive` on, each post is stored in the INBOX of the list principal's own store account, created
   when the archive is turned on. A post with `X-No-Archive: yes` is not stored. Unless `archiveAccess` is `off`, that
   INBOX is shared read-only (`lrs`) with the list's directory members and its local subscribers, who read it over

@@ -1363,6 +1363,9 @@ as before.
   - The reported message carries this server's one-click unsubscribe URL (`List-Unsubscribe`, which `bulk-inject`
     adds with `unsubscribe: { builtin: true }`). Its HMAC token names the recipient and tenant, so those are the
     complaint; addresses in the report's fields are ignored. A POST to the same URL would suppress them already.
+  - Or the reported message's `Return-Path` (or the report's `Original-Mail-From`) is a mailing list's VERP bounce
+    address (`team+bounces-<mac>@`) that the `lists` service verifies (`listBouncesRef` of `haraka/core`). The member
+    it names, with the list's tenant, is the complaint; the report's addresses are ignored.
   - Or the report's From domain is in `[fbl] reporters` (or under one) and a DKIM signature aligned with that From
     passes. The recipients are then the report's `Original-Rcpt-To` or `Removal-Recipient`, else the reported
     message's `To` when it names one address; reporters that redact them add nothing.
@@ -1444,10 +1447,10 @@ timeout 120 npm run test:file -- packages/kernel/haraka/test/suppression/*.test.
 
 ### Limits and gaps
 
-- A complaint proven by a token goes to the token's tenant; one from a listed reporter goes to the list of the tenant
-  that received the report (the FBL transaction's).
-- Mail without the built-in unsubscribe URL (SMTP relay, `bulk-inject` with its own URL, mailing lists) carries no
-  proof: its complaints count only from a listed reporter.
+- A complaint proven by a token goes to the token's tenant (a list bounce address: the list's); one from a listed
+  reporter goes to the list of the tenant that received the report (the FBL transaction's).
+- Mail without the built-in unsubscribe URL or a list bounce address (SMTP relay, `bulk-inject` with its own URL)
+  carries no proof: its complaints count only from a listed reporter.
 
 ## Shaping shared across hosts (`src/shaping-cluster`)
 

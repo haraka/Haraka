@@ -3,6 +3,7 @@ import type {
   Cancellable,
   EnhancedStatus,
   JsonValue,
+  ListBounces,
   Logger,
   PrincipalId,
   QueueId,
@@ -81,7 +82,7 @@ export interface ListEngineOptions {
   readonly now?: () => number
 }
 
-export interface ListEngine extends MailingLists {
+export interface ListEngine extends MailingLists, ListBounces {
   /** Sends a held post to the list; false when it is gone (decided already). */
   approve(list: PrincipalId, id: string, signal?: Cancellable): Promise<boolean>
   reject(list: PrincipalId, id: string, signal?: Cancellable): Promise<boolean>
@@ -190,6 +191,10 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     out.delete(parts(list).primary)
     return [...out]
   }
+
+  /** The member whose copies carried `mac` in their VERP address (`+bounces-<mac>`). */
+  const bounced = async (list: Principal, members: readonly string[] | null, mac: string, signal?: Cancellable) =>
+    (await roster(list, members, signal)).find((m) => macMatches(o.secret, mac, 'bounce', list.id, m))
 
   async function principalOf(id: PrincipalId, signal?: Cancellable): Promise<Principal> {
     const p = await o.directory.principal(id, signal)
@@ -531,9 +536,7 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     const arg = rest.join('-')
     if (verb === 'bounces') {
       if (!arg) return discarded('bounce of a list notice')
-      const member = (await roster(d.list, d.members, signal)).find((m) =>
-        macMatches(o.secret, arg, 'bounce', d.list.id, m),
-      )
+      const member = await bounced(d.list, d.members, arg, signal)
       if (!member) return discarded('bounce for no member')
       if (!hardBounce(msg, raw)) return discarded('not a hard bounce')
       const now_ = await o.store.bounce(d.list.id, member, bounceLimits, signal)
@@ -675,6 +678,13 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
       await o.store.setStatus(list, a, 'unsubscribed', signal)
       o.log.info(`${a}: unsubscribed from ${list} (one-click)`)
       return true
+    },
+
+    async bounceTarget(address, signal) {
+      const r = await o.directory.resolveAddress(address, signal)
+      if (r.type !== 'list' || !r.detail?.startsWith('bounces-')) return null
+      const member = await bounced(r.list, r.members, r.detail.slice('bounces-'.length), signal)
+      return member === undefined ? null : { tenant: r.list.tenant, address: member }
     },
 
     async member(list, addresses, signal) {
