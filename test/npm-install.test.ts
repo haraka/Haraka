@@ -6,7 +6,6 @@ import http from 'node:http'
 import https from 'node:https'
 import type { AddressInfo } from 'node:net'
 import net from 'node:net'
-import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
@@ -59,27 +58,6 @@ const npm = (cwd: string, ...args: string[]) =>
     '--update-notifier=false',
   ])
 
-/**
- * Runs `fn` over `items`, as many at a time as there are CPUs: one tsc per package at once would exhaust memory. A
- * failure stops new items and rejects once the running ones end, so no pack writes into the removed stage.
- */
-async function eachParallel<T>(items: readonly T[], fn: (item: T) => Promise<void>): Promise<void> {
-  const queue = [...items]
-  const worker = async () => {
-    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
-      try {
-        await fn(item)
-      } catch (err) {
-        queue.length = 0
-        throw err
-      }
-    }
-  }
-  const settled = await Promise.allSettled(Array.from({ length: os.availableParallelism() }, worker))
-  const failed = settled.find((r) => r.status === 'rejected')
-  if (failed) throw failed.reason
-}
-
 /** The strings in an `exports` or `bin` tree. */
 const targets = (v: unknown): string[] =>
   typeof v === 'string' ? [v] : v !== null && typeof v === 'object' ? Object.values(v).flatMap(targets) : []
@@ -116,7 +94,9 @@ async function packWorkspace(stage: string, tarballs: string): Promise<Map<strin
   }
   const packed = new Map<string, Packed>()
   const published = dirs.filter((dir) => !readManifest(path.join(ROOT, dir, 'package.json')).private)
-  await eachParallel(published, async (dir) => {
+  // one at a time: a prepack compiles its package against the others' dist, and one packed alongside it can be
+  // half-written, so its src and dist types meet (branded types of two copies do not match)
+  for (const dir of published) {
     const { name, version } = readManifest(path.join(ROOT, dir, 'package.json'))
     const r = await npm(path.join(stage, dir), 'pack', '--pack-destination', tarballs)
     assert.equal(r.code, 0, `${dir}: ${r.out}`)
@@ -131,7 +111,7 @@ async function packWorkspace(stage: string, tarballs: string): Promise<Map<strin
         .filter(Boolean)
         .map((f) => f.replace(/^package\//, '')),
     })
-  })
+  }
   return packed
 }
 
