@@ -1040,6 +1040,29 @@ async function workers(open: Ctx['open'], count: number): Promise<FsQueueStore[]
   return stores
 }
 
+type WatchListener = (event: string, name: string | null) => void
+
+/**
+ * Runs `start`, keeping the listener of each watch it starts by the directory watched, relative to `dir`; a later watch
+ * of a directory replaces the earlier. On macOS a watch event can come late, without a name (a rescan, no refresh) or
+ * not at all, so a test that needs one calls the listener itself.
+ */
+async function watching<T>(dir: string, start: () => Promise<T>): Promise<[T, Map<string, WatchListener>]> {
+  const listeners = new Map<string, WatchListener>()
+  const watch = fsSync.watch
+  fsSync.watch = ((p: string, listener: WatchListener) => {
+    listeners.set(path.relative(dir, p), listener)
+    return watch(p, listener)
+  }) as typeof watch
+  syncBuiltinESMExports()
+  try {
+    return [await start(), listeners]
+  } finally {
+    fsSync.watch = watch
+    syncBuiltinESMExports()
+  }
+}
+
 /** An item of `store`'s enqueue that partition `index` of `count` owns. */
 async function enqueueFor(store: FsQueueStore, index: number, count: number): Promise<QueueItem> {
   for (;;) {
@@ -1164,13 +1187,20 @@ test('a change of worker count moves each item to its new partition, none lost o
         ids.push(item.id)
     for (const s of first) await s.close()
     for (const count of [3, 2, 1]) {
-      const stores: FsQueueStore[] = []
-      for (let index = 0; index < count; index++) stores.push(await open({ partition: { index, count } }))
+      const [stores, listeners] = await watching(dir, async () => {
+        const opened: FsQueueStore[] = []
+        for (let index = 0; index < count; index++) opened.push(await open({ partition: { index, count } }))
+        return opened
+      })
       for (const f of await queued(dir)) {
         const p = parseName(path.basename(f))
         assert.equal(path.dirname(f), `p${partitionOf(p?.kind === 'native' ? p.name.id : '', count)}`, f)
       }
       // an item another store moved in after this one's open arrives by the watch
+      for (let index = 0; index < count; index++) {
+        const home = `p${index}`
+        for (const name of await fs.readdir(path.join(dir, home))) listeners.get(home)?.('rename', name)
+      }
       const indexed = async () => {
         let n = 0
         for (const s of stores) n += (await s.ready())[0]?.count ?? 0
@@ -1289,23 +1319,7 @@ test('a partitioned store reads only its own directory, at open and in its resca
 
 test('close waits for a watch refresh in flight; the store reads nothing after it', () =>
   withDir(async ({ dir, open }) => {
-    // b's watch of p1/ is told of the item below: on macOS a real event can come late, without a name (a rescan, no
-    // refresh) or not at all, and the test would wait for a refresh forever
-    const watch = fsSync.watch
-    let notify: ((event: string, name: string | null) => void) | undefined
-    fsSync.watch = ((p: string, listener: (event: string, name: string | null) => void) => {
-      if (path.relative(dir, p) === 'p1') notify = listener
-      return watch(p, listener)
-    }) as typeof watch
-    syncBuiltinESMExports()
-    let stores: FsQueueStore[]
-    try {
-      stores = await workers(open, 2)
-    } finally {
-      fsSync.watch = watch
-      syncBuiltinESMExports()
-    }
-    const [a, b] = stores
+    const [[a, b], listeners] = await watching(dir, () => workers(open, 2))
     const { stat } = fs
     const held = Promise.withResolvers<void>()
     const reached = Promise.withResolvers<void>()
@@ -1320,6 +1334,7 @@ test('close waits for a watch refresh in flight; the store reads nothing after i
     try {
       const item = await enqueueFor(a as FsQueueStore, 1, 2)
       const name = (await fs.readdir(path.join(dir, 'p1'))).find((f) => idOfFile(f) === item.id) as string
+      const notify = listeners.get('p1')
       assert.ok(notify && name)
       notify('rename', name)
       await reached.promise
