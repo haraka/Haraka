@@ -3,7 +3,7 @@ import { after, describe, it } from 'node:test'
 import type { PrincipalId } from 'haraka/core'
 import type { ListSettings } from '../../src/lists/settings.ts'
 import { listMac } from '../../src/lists/tokens.ts'
-import { authenticated, dkimPass, LIST, mail, OWNER, POST, setup } from './support.ts'
+import { authenticated, dkimPass, LIST, mail, OWNER, POST, type Received, setup } from './support.ts'
 
 const mac = (...p: string[]) => listMac('test-secret', ...p)
 const DAY = 86_400_000
@@ -258,6 +258,48 @@ describe('list moderation', () => {
     assert.deepEqual(
       (await s.store.held(LIST.id)).map((h) => h.sender),
       ['alice@example.com', 'alice@example.com', 'alice@example.com'],
+    )
+  })
+
+  it('trusts the topmost Authentication-Results of the MTA in front, only for what it relays', async () => {
+    const s = await open({}, { trustedAuthservId: 'mx.example.com' })
+    // LMTP-in (and a relaying client) checks nothing itself
+    const lmtp: Received = { notes: { sender_auth: { verified: true, by: 'relay', spf: null } } }
+    const smtp: Received = { notes: { sender_auth: { verified: false, by: null, spf: 'none', dkim: [] } } }
+    const results = (...fields: string[]) =>
+      `${fields.map((f) => `Authentication-Results: ${f}\r\n`).join('')}${mail({ From: 'Alice <alice@example.com>' })}`
+    const pass = 'mx.example.com; dkim=pass header.d=example.com header.s=s1; spf=softfail smtp.mailfrom=esp.test'
+    const outcome = async (raw: string, received: Received) =>
+      (await s.deliver(raw, null, 'bounces@esp.test', undefined, '192.0.2.1', received)).reason ?? 'forwarded'
+    assert.equal(await outcome(results(pass), lmtp), 'forwarded')
+    assert.equal(
+      await outcome(results('MX.Example.COM (v1); spf=pass smtp.mailfrom=alice@example.com'), lmtp),
+      'forwarded',
+    )
+    // an SMTP client could have written the field itself
+    assert.equal(await outcome(results(pass), smtp), 'held for moderation')
+    // only the topmost field of the trusted MTA counts: a lower one is whatever the sender wrote
+    assert.equal(
+      await outcome(results('mx.example.com; dkim=fail header.d=example.com', pass), lmtp),
+      'held for moderation',
+    )
+    assert.equal(await outcome(results('other.example; dkim=pass header.d=example.com', pass), lmtp), 'forwarded')
+    assert.equal(await outcome(results('mx.example.com; dkim=pass header.d=else.test'), lmtp), 'held for moderation')
+    assert.equal(await outcome(POST, lmtp), 'held for moderation')
+    assert.equal(await outcome(results('mx.example.com; dmarc=pass header.from=example.com'), lmtp), 'forwarded')
+    assert.equal(await outcome(results('mx.example.com; spf=pass smtp.mailfrom=example.com'), lmtp), 'forwarded')
+    assert.equal(await outcome(results('mx.example.com; spf=pass; dkim=pass'), lmtp), 'held for moderation')
+    // this server checked the sender itself: its own results decide
+    const checked: Received = { notes: { sender_auth: { verified: true, by: 'relay', spf: 'fail', dkim: [] } } }
+    assert.equal(await outcome(results(pass), checked), 'held for moderation')
+    const signed: Received = { notes: { sender_auth: { verified: true, by: 'relay', spf: null, dkim: ['esp.test'] } } }
+    assert.equal(await outcome(results(pass), signed), 'held for moderation')
+    assert.equal(await outcome(results(pass), { notes: {} }), 'held for moderation')
+    // without a trusted authserv-id the field says nothing
+    const plain = await open()
+    assert.equal(
+      (await plain.deliver(results(pass), null, 'bounces@esp.test', undefined, '192.0.2.1', lmtp)).reason,
+      'held for moderation',
     )
   })
 
