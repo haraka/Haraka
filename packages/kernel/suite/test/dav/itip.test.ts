@@ -19,7 +19,8 @@ import {
   withScheduleStatus,
 } from '#dav'
 import { groupwareParser, type JCal, type JCalComponent, type JCalProperty } from '#groupware'
-import { schedulingFixture } from './support.ts'
+import { createMemoryKv } from 'haraka/ban'
+import { FIXED_NOW, schedulingFixture } from './support.ts'
 
 const NOW = '2026-01-01T00:00:00Z'
 const TZ: JCalComponent = ['vtimezone', [['tzid', {}, 'text', 'X']], []]
@@ -113,6 +114,29 @@ describe('iTIP building (RFC 5546)', () => {
       planChange(client, inviting({ ...request, 'schedule-agent': 'SERVER' }), ['mailto:a@x'], NOW).messages.length,
       1,
     )
+  })
+
+  it('cancels only attendees whose invitation went out (SCHEDULE-STATUS 1.x, 2.x or none)', () => {
+    const status = (s: string | null): Record<string, string> => (s === null ? {} : { 'schedule-status': s })
+    const invited = cal(
+      event([
+        uid,
+        org('mailto:a@x'),
+        att('mailto:sent@x', status('1.1')),
+        att('mailto:local@x', status('2.0')),
+        att('mailto:refused@x', status('5.3')),
+        att('mailto:bad@x', status('3.7')),
+        att('mailto:unknown@x', status(null)),
+      ]),
+    )
+    const recipients = (plan: ReturnType<typeof planChange>) => plan.messages.flatMap((m) => m.recipients).sort()
+    assert.deepEqual(recipients(planChange(invited, null, ['mailto:a@x'], NOW)), [
+      'mailto:local@x',
+      'mailto:sent@x',
+      'mailto:unknown@x',
+    ])
+    const kept = cal(event([uid, org('mailto:a@x'), att('mailto:sent@x', status('1.1'))]))
+    assert.deepEqual(recipients(planChange(invited, kept, ['mailto:a@x'], NOW)), ['mailto:local@x', 'mailto:unknown@x'])
   })
 
   it('builds CANCEL and REPLY bodies', () => {
@@ -330,6 +354,15 @@ describe('the scheduler edges', () => {
       ['5.3'],
     )
     assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR)
+    // the count is the shared KV store's: another process, or this one restarted, sees it
+    const kv = createMemoryKv({ now: () => FIXED_NOW, monotonic: () => 0 })
+    const first = schedulingFixture({ kv })
+    await first.scheduler.send({ ...out, to: many.slice(0, MAX_EXTERNAL_PER_HOUR) })
+    const restarted = schedulingFixture({ kv })
+    assert.deepEqual(await restarted.scheduler.send({ ...out, to: ['mailto:late@remote.test'] }), [
+      { calendarAddress: 'mailto:late@remote.test', status: '5.3' },
+    ])
+    kv.close()
     const broken = schedulingFixture()
     ;(broken.queue as { enqueue: unknown }).enqueue = async () => {
       throw new Error('queue down')

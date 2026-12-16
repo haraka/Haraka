@@ -5,6 +5,7 @@ import {
   type Cancellable,
   clockServiceRef,
   type HookKernel,
+  kvServiceRef,
   type Logger,
   type ServiceRef,
 } from 'haraka/core'
@@ -139,6 +140,7 @@ export const davService: DavServiceFactory =
       directory: () => ctx.services.find(directoryServiceRef),
       queue: () => ctx.services.find(queueStoreRef),
       dkimKeys: () => ctx.services.find(dkimKeyStoreRef),
+      kv: () => ctx.services.find(kvServiceRef),
       parser,
       config: current,
       log: ctx.log.child({ origin: 'imip' }),

@@ -42,11 +42,18 @@ async function copyOf(f: ReturnType<typeof schedulingFixture>, account: string, 
 }
 
 /** An event stored directly, as one written before the attendee limit was. */
-async function legacy(f: ReturnType<typeof schedulingFixture>, uid: string, n: number): Promise<void> {
+async function legacy(
+  f: ReturnType<typeof schedulingFixture>,
+  uid: string,
+  n: number,
+  text = meeting(
+    [],
+    Array.from({ length: n }, (_, i) => `r${i}@remote.test`),
+  ).replace('meeting-1', uid),
+): Promise<void> {
   const store = await f.groupware.open('acct-alice' as AccountId)
   const calendar = (await store.collections('calendar')).find((c) => c.role === 'default')
-  const attendees = Array.from({ length: n }, (_, i) => `r${i}@remote.test`)
-  const bytes = new TextEncoder().encode(meeting([], attendees).replace('meeting-1', uid))
+  const bytes = new TextEncoder().encode(text)
   const parsed = groupwareParser.parseObject('calendar', bytes, `${uid}.ics`, { window: { start: 0, end: 0 } })
   await store.put(calendar?.id as never, `${uid}.ics`, bytes, parsed, {
     precondition: { type: 'absent' },
@@ -217,8 +224,32 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     assert.equal(moved.status, 204)
   })
 
-  it('sends at most MAX_EXTERNAL_PER_HOUR external invitations an hour per account, as SCHEDULE-STATUS 5.3 past it', async () => {
-    let now = FIXED_NOW
+  it("keeps the server's SCHEDULE-STATUS over a client's, and cancels only the invitations that went out", async () => {
+    const f = schedulingFixture()
+    const attendee = (who: string, status: string) =>
+      `ATTENDEE;PARTSTAT=NEEDS-ACTION;SCHEDULE-STATUS=${status}:mailto:${who}@remote.test`
+    const lines = (sent: string, refused: string) => [attendee('sent', sent), attendee('refused', refused)]
+    await legacy(f, 'status-1', 0, meeting(lines('1.1', '5.3'), []).replace('meeting-1', 'status-1'))
+    // a client strips one status and claims the refused invitation went out; only DTSTAMP changed, nothing is sent
+    const echoed = meeting(lines('1.1', '1.1'), [])
+      .replace('meeting-1', 'status-1')
+      .replace(';SCHEDULE-STATUS=1.1:mailto:sent', ':mailto:sent')
+      .replace('DTSTAMP:20260101T000000Z', 'DTSTAMP:20260102T000000Z')
+    assert.equal((await f.request('PUT', `${ALICE}/default/status-1.ics`, { body: echoed })).status, 204)
+    const stored = unfold(await (await f.request('GET', `${ALICE}/default/status-1.ics`)).text())
+    assert.match(stored, /SCHEDULE-STATUS=1\.1:mailto:sent@/)
+    assert.match(stored, /SCHEDULE-STATUS=5\.3:mailto:refused@/)
+    assert.equal((await f.request('DELETE', `${ALICE}/default/status-1.ics`)).status, 204)
+    const queued = (await f.queue.list({}, { limit: 10 })).items
+    assert.deepEqual(
+      queued.map((q) => q.rcpts[0]?.address.address),
+      ['sent@remote.test'],
+    )
+  })
+
+  it('sends at most MAX_EXTERNAL_PER_HOUR external invitations in any hour per account, as SCHEDULE-STATUS 5.3 past it', async () => {
+    const hour = 3_600_000
+    let now = FIXED_NOW + hour - 1000
     const f = schedulingFixture({ now: () => now })
     const invite = (n: number) =>
       f.request('PUT', `${ALICE}/default/e${n}.ics`, {
@@ -227,13 +258,15 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
           Array.from({ length: 100 }, (_, i) => `r${n}x${i}@remote.test`),
         ).replace('meeting-1', `event-${n}`),
       })
+    const refused = async (n: number) =>
+      unfold(await (await f.request('GET', `${ALICE}/default/e${n}.ics`)).text()).match(/SCHEDULE-STATUS=5\.3/g)
+        ?.length ?? 0
+    const queued = async () => (await f.queue.list({}, { limit: 1000 })).items.length
     const per = MAX_EXTERNAL_PER_HOUR / 100
     for (let n = 0; n < per; n++) assert.equal((await invite(n)).status, 201)
-    const limited = await invite(per)
-    assert.equal(limited.status, 201)
-    const stored = unfold(await (await f.request('GET', `${ALICE}/default/e${per}.ics`)).text())
-    assert.equal(stored.match(/SCHEDULE-STATUS=5\.3/g)?.length, 100)
-    assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR)
+    assert.equal((await invite(per)).status, 201)
+    assert.equal(await refused(per), 100)
+    assert.equal(await queued(), MAX_EXTERNAL_PER_HOUR)
     assert.ok(f.schedulerLog.some((l) => /over the hourly limit/.test(l)))
     // bob is local: no budget needed
     const local = await f.request('PUT', `${ALICE}/default/l.ics`, {
@@ -241,13 +274,21 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     })
     assert.equal(local.status, 201)
     assert.ok(await copyOf(f, 'acct-bob', 'local-1'))
-    now += 3_600_000
+    // two seconds later, in the next clock hour: the last hour still holds the 500
+    now += 2000
     await invite(per + 1)
-    assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR + 100)
+    assert.equal(await refused(per + 1), 100)
+    assert.equal(await queued(), MAX_EXTERNAL_PER_HOUR)
+    now += hour / 2
+    await invite(per + 2)
+    assert.equal(await refused(per + 2), 0)
+    assert.equal(await queued(), MAX_EXTERNAL_PER_HOUR + 100)
   })
 
-  it('holds the CANCELs of a large legacy event over the coming hours, MAX_EXTERNAL_PER_HOUR each', async () => {
-    const f = schedulingFixture()
+  it('holds the CANCELs of a large legacy event over the coming hours, counting them against later sends', async () => {
+    const hour = 3_600_000
+    let now = FIXED_NOW
+    const f = schedulingFixture({ now: () => now })
     const held: (number | undefined)[] = []
     const enqueue = f.queue.enqueue.bind(f.queue)
     f.queue.enqueue = async (req, signal) => {
@@ -257,26 +298,29 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     await legacy(f, 'big', 2000)
     assert.equal((await f.request('DELETE', `${ALICE}/default/big.ics`)).status, 204)
     assert.equal(held.length, 2000)
-    const hour = 3_600_000
-    const window = Math.floor(FIXED_NOW / hour) * hour
-    const byWindow = new Map<number | undefined, number>()
-    for (const h of held) byWindow.set(h, (byWindow.get(h) ?? 0) + 1)
-    assert.deepEqual(
-      [...byWindow],
-      [
-        [undefined, MAX_EXTERNAL_PER_HOUR],
-        [window + hour, MAX_EXTERNAL_PER_HOUR],
-        [window + 2 * hour, MAX_EXTERNAL_PER_HOUR],
-        [window + 3 * hour, MAX_EXTERNAL_PER_HOUR],
-      ],
-    )
+    assert.equal(held.filter((h) => h === undefined).length, MAX_EXTERNAL_PER_HOUR)
+    const times = held.map((h) => h ?? FIXED_NOW).sort((x, y) => x - y)
+    let busiest = 0
+    for (let i = 0, j = 0; i < times.length; i++) {
+      while (j < times.length && (times[j] as number) < (times[i] as number) + hour) j++
+      busiest = Math.max(busiest, j - i)
+    }
+    assert.equal(busiest, MAX_EXTERNAL_PER_HOUR)
     assert.ok(f.schedulerLog.some((l) => /1500 recipients held/.test(l)))
-    // the hour's budget is spent: a new invitation waits for the next one
-    const next = await f.request('PUT', `${ALICE}/default/x.ics`, {
-      body: meeting([], ['late@remote.test']).replace('meeting-1', 'late-1'),
-    })
-    assert.equal(next.status, 201)
-    assert.match(unfold(await (await f.request('GET', `${ALICE}/default/x.ics`)).text()), /SCHEDULE-STATUS=5\.3/)
+    // the held CANCELs take the coming hours: a new invitation now, or an hour and a half on, waits
+    for (const at of [FIXED_NOW, FIXED_NOW + hour + hour / 2]) {
+      now = at
+      const uid = `late-${at}`
+      assert.equal(
+        (
+          await f.request('PUT', `${ALICE}/default/${uid}.ics`, {
+            body: meeting([], ['late@remote.test']).replace('meeting-1', uid),
+          })
+        ).status,
+        201,
+      )
+      assert.match(unfold(await (await f.request('GET', `${ALICE}/default/${uid}.ics`)).text()), /SCHEDULE-STATUS=5\.3/)
+    }
   })
 
   it('answers free-busy requests posted to the outbox (RFC 6638 §5)', async () => {
