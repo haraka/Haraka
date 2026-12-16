@@ -409,14 +409,15 @@ export function compileShaping(layers: readonly ShapingLayer[]): Shaping {
   }
 }
 
+/** True when `host` is one of the provider site's MX hosts by its rule. */
+export function isSiteMx(site: SiteRule, host: string): boolean {
+  const h = host.toLowerCase().replace(/\.$/, '')
+  return site.mxSuffix.some((s) => h.endsWith(s)) || site.mx.some((re) => re.test(h))
+}
+
 /** The provider site whose MX rule matches one of `mxHosts`, else null. */
 export function siteForMx(shaping: Shaping, mxHosts: readonly string[]): SiteRule | null {
-  for (const site of shaping.sites) {
-    for (const host of mxHosts) {
-      const h = host.toLowerCase()
-      if (site.mxSuffix.some((s) => h.endsWith(s)) || site.mx.some((re) => re.test(h))) return site
-    }
-  }
+  for (const site of shaping.sites) if (mxHosts.some((host) => isSiteMx(site, host))) return site
   return null
 }
 

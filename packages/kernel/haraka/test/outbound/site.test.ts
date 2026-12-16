@@ -99,6 +99,8 @@ describe('SiteResolver', () => {
     const g = await sites.resolve(dest('g.test'))
     assert.equal(g.id, 'g')
     assert.equal(g.policy?.limits.maxConnections, 3)
+    assert.equal(g.provider?.name, 'g')
+    assert.equal((await sites.resolve(dest('c.test'))).provider, undefined)
   })
 
   it('caches for the MX TTL and looks up once for concurrent callers', async () => {

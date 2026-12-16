@@ -6,6 +6,7 @@ import {
   type EgressSource,
   type Limits,
   matchRule,
+  isSiteMx,
   type PoolMember,
   pathLimits,
   replyText,
@@ -509,19 +510,30 @@ export class TrafficShaper implements EgressShaping {
     return undefined
   }
 
-  /** Matches the failed replies of an attempt, with their bounce categories, against the site's automation rules. */
-  observe(item: QueueItem, failures: readonly { readonly reply: Reply; readonly category?: BounceCategory }[]): void {
+  /**
+   * Matches the failed replies of an attempt, with their bounce categories and the MX host that gave each, against the
+   * site's automation rules. Whoever runs a recipient domain's MX writes its replies: on a provider site only the
+   * provider's own hosts count (a domain may list a provider's host beside its own), and elsewhere a rule acts on this
+   * site alone, so `suspend_source` becomes `suspend` of the path.
+   */
+  observe(
+    item: QueueItem,
+    failures: readonly { readonly reply: Reply; readonly category?: BounceCategory; readonly host?: string }[],
+  ): void {
     const r = this.#byItem.get(item)
     if (!r) return
+    const { provider } = r.site
     const rules = siteAutomation(this.#shaping, r.site.policy)
-    for (const { reply, category } of failures) {
+    for (const { reply, category, host } of failures) {
+      if (provider && !(host && isSiteMx(provider, host))) continue
       const text = replyText(reply)
       const rule = matchRule(rules, text, category)
       if (!rule) continue
-      this.#triggered?.inc({ action: rule.action })
+      const action = !provider && rule.action === 'suspend_source' ? 'suspend' : rule.action
+      this.#triggered?.inc({ action })
       this.#o.backend.report({
         rule: rule.id,
-        action: rule.action,
+        action,
         source: r.source.name,
         site: r.site.id,
         threshold: rule.threshold,

@@ -130,6 +130,8 @@ export class SmtpTransport implements OutboundTransport {
         : false
     const pending = item.rcpts.filter((r) => r.status === 'pending' || r.status === 'deferred')
     let last: Reply = localReply(451, '4.4.4', 'no MX host could be tried')
+    // the MX host that gave `last`; undefined for a reply made here
+    let lastHost: string | undefined
     let permanent = true
     const limit = this.#o.mxAddressLimit ?? 0
     let looked = 0
@@ -164,6 +166,7 @@ export class SmtpTransport implements OutboundTransport {
             failure: 'dnssec-invalid',
           })
           last = localReply(451, '4.7.5', `DANE: TLSA lookup for ${host.exchange} failed: ${state.error}`)
+          lastHost = undefined
           permanent = false
           log.info(`skip MX ${host.exchange}: ${last.lines[0]}`)
           continue
@@ -194,9 +197,10 @@ export class SmtpTransport implements OutboundTransport {
           if (!(err instanceof SmtpFailure)) throw err
           pooled.close('transaction failed')
           last = err.reply
+          lastHost = host.exchange
           permanent &&= err.reply.code >= 500 && err.stage !== 'auth'
           log.info(`${host.exchange}[${ip}]:${host.port}: ${err.message}`)
-          if (pooled.bodyUsed) return { ...this.#unsent(pending, last, false, attempts), tlsa }
+          if (pooled.bodyUsed) return { ...this.#unsent(pending, last, false, attempts, lastHost), tlsa }
         }
       }
       looked++
@@ -210,7 +214,10 @@ export class SmtpTransport implements OutboundTransport {
         const self = checked.find((_, i) => (addrs[i] as HostAddresses).ips.some((ip) => isSelf(ip)))
         if (self !== undefined) {
           const reply = localReply(550, '5.4.6', `MX ${self.exchange} is this host`)
-          if (host.priority === mx[0]?.priority) last = reply
+          if (host.priority === mx[0]?.priority) {
+            last = reply
+            lastHost = undefined
+          }
           log.info(`skip MX hosts of preference ${host.priority} and above: ${reply.lines[0]}`)
           break
         }
@@ -221,6 +228,7 @@ export class SmtpTransport implements OutboundTransport {
         last = addrs.temporary
           ? localReply(451, '4.4.3', `MX ${host.exchange}: ${addrs.error}`)
           : localReply(550, '5.4.4', `MX ${host.exchange} has no address: ${addrs.error}`)
+        lastHost = undefined
         permanent &&= last.code >= 500
         log.info(`skip MX ${host.exchange}: ${last.lines[0]}`)
         continue
@@ -240,21 +248,28 @@ export class SmtpTransport implements OutboundTransport {
           if (!(err instanceof SmtpFailure)) throw err
           client?.close('transaction failed')
           last = err.reply
+          lastHost = host.exchange
           // a refused AUTH is the operator's credentials, not the message: retry
           permanent &&= err.reply.code >= 500 && err.stage !== 'auth'
           log.info(`${host.exchange}[${ip}]:${host.port}: ${err.message}`)
           // a body stream cannot be read twice: the next host gets it on the next attempt
-          if (client?.bodyUsed) return { ...this.#unsent(pending, last, false, attempts), tlsa }
+          if (client?.bodyUsed) return { ...this.#unsent(pending, last, false, attempts, lastHost), tlsa }
         }
       }
     }
-    return { ...this.#unsent(pending, last, permanent, attempts), tlsa }
+    return { ...this.#unsent(pending, last, permanent, attempts, lastHost), tlsa }
   }
 
-  #unsent(rcpts: readonly QueueRecipient[], reply: Reply, permanent: boolean, attempts: TlsAttempt[]) {
+  #unsent(
+    rcpts: readonly QueueRecipient[],
+    reply: Reply,
+    permanent: boolean,
+    attempts: TlsAttempt[],
+    host: string | undefined,
+  ) {
     const outcome = permanent && reply.code >= 500 ? 'bounced' : 'deferred'
     return {
-      results: rcpts.map((rcpt) => ({ rcpt, outcome, reply }) as const),
+      results: rcpts.map((rcpt) => ({ rcpt, outcome, reply, ...(host && { host }) }) as const),
       report: null,
       tlsAttempts: attempts,
       peerDsn: false,

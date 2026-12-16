@@ -1159,7 +1159,9 @@ extra DNS lookup. On, it adds limits per **egress path**, an (egress source, MX 
 - **Automated backoff**: automation rules match the deferral and bounce replies of a path in a sliding window, by
   `match` (re2js regexes on `<code> <enhanced> <text>`), `category` (bounce categories, below) or both; at `threshold` matches within `window` the coordinator sets an override for `duration`:
   `throttle` (lower limits on the path), `suspend` (the path), `suspend_site` (every source to the site) or
-  `suspend_source` (the source everywhere: its IP is blocklisted). A rule fires once per episode: matches while its
+  `suspend_source` (the source everywhere: its IP is blocklisted). Any MX host chooses its replies, so on a provider
+  site only replies from hosts its MX rule matches count, and elsewhere a rule acts on that site alone
+  (`suspend_source` suspends the path). A rule fires once per episode: matches while its
   override is live, or from attempts that started before it, do not count. A repeat within one duration after the
   override ended doubles the duration, up to 8 times. The coordinator runs in the supervisor and reaches every worker over IPC (in the process
   itself without a supervisor); `ShapingBackend` is the interface a cluster backend implements. With `[shaping] backend
