@@ -1936,8 +1936,9 @@ when `retention.ini [main] enabled` is true; without that the store asks no hold
 - One runner: the first process of an install schedules; across a cluster a lease object in the shared archive store
   picks one node. Two nodes that race within the lease's settle time may both run; every step is safe to repeat.
 - Legal hold on a principal or a tenant: every removal of its messages and calendar or contact objects (EXPUNGE,
-  REPLACE, MOVE out of a shared account, mailbox, object and collection deletes, from every protocol) first keeps a
-  copy in `held/<account>/` (`.eml`, `.ics`, `.vcf`, each with a `.json` record); the user still sees the removal. A
+  REPLACE, MOVE out of a shared account, mailbox, object and collection deletes, and an object a PUT or MOVE
+  overwrites, from every protocol) first keeps a copy in `held/<account>/` (`.eml`, `.ics`, `.vcf`, each with a
+  `.json` record of its place, time and, for an object, the `origin` that removed it); the user still sees it go. A
   removal whose copy fails fails too. Retention skips held accounts; a held account cannot be deleted. Once released,
   the next run deletes its copies. Processes re-read holds every `[hold] refresh`.
 - Exports (offboarding): every message, calendar and contact object and held copy of a principal, under

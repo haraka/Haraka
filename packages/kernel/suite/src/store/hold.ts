@@ -1,5 +1,5 @@
 import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Uid, UidValidity } from 'haraka/core'
-import type { CollectionKind } from '#groupware'
+import type { CollectionKind, GroupwareOrigin } from '#groupware'
 import type { AccountStore, ChangeOrigin } from './account-store.ts'
 import type { Flag, MessageMeta, SpecialUse } from './model.ts'
 import { pages, uidSet } from './uidset.ts'
@@ -17,20 +17,22 @@ export interface HeldMessage {
   open(signal?: Cancellable): Promise<ReadableStream<Uint8Array>>
 }
 
-/** A calendar or contact object leaving a held account. */
+/** A calendar or contact object leaving a held account, or the version a write replaces. */
 export interface HeldObject {
   readonly kind: CollectionKind
   readonly collection: string
   readonly name: string
   readonly contentType: string
   readonly data: Uint8Array
+  /** Who removed or replaced it. */
+  readonly origin: GroupwareOrigin
 }
 
 /**
  * A legal hold, asked at the store's one removal choke point (`createStoreService` and `createGroupwareService`):
- * EXPUNGE, REPLACE and mailbox delete from every protocol, sharee and the retention job go through it. The user still
- * sees the removal; the hold keeps a hidden copy first, and a removal whose copy fails fails too. Deleting a held
- * account is refused.
+ * EXPUNGE, REPLACE and mailbox delete from every protocol, groupware deletes and overwrites, sharee and the retention
+ * job go through it. The user still sees the removal; the hold keeps a hidden copy first, and a removal whose copy
+ * fails fails too. Deleting a held account is refused.
  */
 export interface LegalHold {
   /** Asked before every removal: answer from memory. */
