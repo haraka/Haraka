@@ -183,6 +183,8 @@ export function replyFor(ical: JCal, me: string, now: string, partstat?: string)
 export interface SchedulingPlan {
   readonly role: 'organizer' | 'attendee' | null
   readonly messages: readonly SchedulingMessage[]
+  /** The organizer's attendees the server schedules, before and after the change. */
+  readonly invitees?: { readonly before: number; readonly after: number }
 }
 
 /**
@@ -208,6 +210,7 @@ export function planChange(
     if (after === null)
       return { role: 'organizer', messages: cancel(before as JCal, [...old.values()].filter(served), now) }
     const current = [...attendeesOf(after).values()].filter(served)
+    const invitees = { before: [...old.values()].filter(served).length, after: current.length }
     const removed = [...old.values()].filter((a) => served(a) && !current.some((c) => c.address === a.address))
     const changed = before === null || significant(before) !== significant(after)
     // a forced resend of an unchanged invitation is a free mail per PUT: it needs a changed participation
@@ -221,7 +224,7 @@ export function planChange(
     if (told.length)
       messages.push({ method: 'REQUEST', recipients: told.map((a) => a.address), ical: requestFor(after) })
     messages.push(...cancel(before as JCal, removed, now))
-    return { role: 'organizer', messages }
+    return { role: 'organizer', messages, invitees }
   }
   const self = [...attendeesOf(object).values()].find((a) => mine.has(a.address))
   if (!self || organizer.agent !== 'SERVER') return { role: self ? 'attendee' : null, messages: [] }

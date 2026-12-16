@@ -7,7 +7,7 @@ import { type DavRequest, requirePrivilege, resolve } from '../resource.ts'
 import { type XmlElement, x } from '../xml.ts'
 import { myAddresses } from './implicit.ts'
 import { calAddress } from './itip.ts'
-import { MAX_SCHEDULE_RECIPIENTS } from './scheduler.ts'
+import { MAX_EVENT_ATTENDEES } from './scheduler.ts'
 
 const decoder = new TextDecoder()
 
@@ -54,7 +54,7 @@ export async function outboxPost(req: DavRequest, path: DavPath, signal: Cancell
   const mask = fb[1].find((p) => p[0] === 'x-calendarserver-mask-uid')?.[3]
   const maskUid = mask === undefined ? undefined : String(mask)
   const attendees = fb[1].filter((p) => p[0] === 'attendee')
-  if (attendees.length > MAX_SCHEDULE_RECIPIENTS) throw new DavError(403, CAL('max-attendees-per-instance'))
+  if (attendees.length > MAX_EVENT_ATTENDEES) throw new DavError(403, CAL('max-attendees-per-instance'))
   const tenant = (await req.actor()).tenant
   const responses: XmlElement[] = []
   for (const attendee of attendees) {
