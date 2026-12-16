@@ -384,6 +384,25 @@ describe('startOpenLdap', () => {
 })
 
 describe('sharing over LDAP', () => {
+  it('runs overlapping walks on their own connections, each with complete pages', async () => {
+    const dir = open()
+    const all = (await dir.search?.({ limit: 500 }))?.items.map((p) => p.id).sort()
+    assert.ok(all && all.length > 2)
+    type Page = { readonly items: readonly { id: string }[]; readonly next: string | null }
+    const a: Page[] = [(await dir.search?.({ limit: 1 })) as Page]
+    const b: Page[] = [(await dir.search?.({ limit: 1 })) as Page]
+    while (a.at(-1)?.next || b.at(-1)?.next) {
+      const lastA = a.at(-1) as Page
+      if (lastA.next) a.push((await dir.search?.({ limit: 1, after: lastA.next })) as Page)
+      const lastB = b.at(-1) as Page
+      if (lastB.next) b.push((await dir.search?.({ limit: 1, after: lastB.next })) as Page)
+    }
+    for (const walk of [a, b]) {
+      assert.ok(walk.every((p) => p.items.length === 1))
+      assert.deepEqual(walk.flatMap((p) => p.items.map((i) => i.id)).sort(), all)
+    }
+  })
+
   it('searches principals for share dialogs and resolves groups through directoryPrincipals', async () => {
     const dir = open()
     const alice = await dir.lookup('alice')

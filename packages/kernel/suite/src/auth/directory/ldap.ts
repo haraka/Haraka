@@ -99,6 +99,8 @@ const HYDRATION_SEARCHES = 16
 const WALK_TTL_MS = 5 * 60_000
 /** Searches kept between pages; the oldest goes first. */
 const MAX_WALKS = 100
+/** Connections for walks, besides the service connection. */
+const MAX_WALK_CONNECTIONS = 4
 
 /** RFC 4515 §3: a filter assertion value escapes `*`, `(`, `)`, `\` and NUL as `\XX`. */
 export const escapeFilterValue = (value: string) =>
@@ -148,14 +150,16 @@ class Gate {
   }
 }
 
-/** A search between pages: the server's remaining pages, and the page in hand. */
+/** A search between pages: its connection until the server's last page, the remaining pages, and the page in hand. */
 interface Walk {
+  client: Client | undefined
   readonly pages: AsyncIterator<SearchResult>
+  readonly pageSize: number
   readonly kind: PrincipalQuery['kind']
   entries: readonly Entry[]
   at: number
   ended: boolean
-  expires: number
+  usedAt: number
 }
 
 const noop = (): undefined => undefined
@@ -200,6 +204,9 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   readonly #cache: Lru<string, { expires: number; value: Promise<unknown> }>
   readonly #accountOwners = new Map<AccountId, PrincipalId>()
   readonly #walks = new Map<string, Walk>()
+  readonly #idleWalkClients: Client[] = []
+  #walkConnections = 0
+  readonly #walkWaiters = new Set<() => void>()
   #client: Client | undefined
   #binding: Promise<Client> | undefined
   /** RFC 4514 attribute value of the decoy entry's DN: random, so no real entry has it. */
@@ -265,16 +272,22 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     }
   }
 
+  /** A new connection bound as the service account. */
+  async #bound(): Promise<Client> {
+    const client = await this.#connect()
+    try {
+      await client.bind(this.#o.bindDn, this.#o.bindPassword)
+    } catch (err) {
+      await release(client)
+      throw err
+    }
+    return client
+  }
+
   #service(): Promise<Client> {
     if (this.#client?.isBound) return Promise.resolve(this.#client)
     this.#binding ??= (async () => {
-      const client = await this.#connect()
-      try {
-        await client.bind(this.#o.bindDn, this.#o.bindPassword)
-      } catch (err) {
-        await release(client)
-        throw err
-      }
+      const client = await this.#bound()
       this.#client = client
       return client
     })().finally(() => {
@@ -436,35 +449,37 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
       return { items: [], next: null }
     }
     const limit = Math.min(Math.max(query.limit ?? 100, 1), MAX_SEARCH_PAGE)
-    const walk = query.after === undefined ? await this.#startWalk(query, limit) : this.#resume(query.after)
-    const page: Entry[] = []
-    for (let entry = await this.#nextEntry(walk, signal); entry; entry = await this.#nextEntry(walk, signal)) {
-      if (page.length === limit) {
-        walk.at--
-        break
+    const walk = query.after === undefined ? await this.#startWalk(query, limit, signal) : this.#resume(query.after)
+    try {
+      const page: Entry[] = []
+      for (let entry = await this.#nextEntry(walk, signal); entry; entry = await this.#nextEntry(walk, signal)) {
+        if (page.length === limit) {
+          walk.at--
+          break
+        }
+        page.push(entry)
       }
-      page.push(entry)
+      // one service connection: a page of 500 would otherwise put about a thousand searches on it at once
+      const gate = new Gate(HYDRATION_SEARCHES)
+      const items = await Promise.all(
+        page.map((entry) =>
+          this.#cached(`principal:${this.#idOf(entry)}`, () => this.#toPrincipal(entry, signal, gate)),
+        ),
+      )
+      return { items, next: walk.at < walk.entries.length || !walk.ended ? this.#keep(walk) : null }
+    } catch (err) {
+      this.#endWalk(walk, true)
+      throw err
     }
-    // one service connection: a page of 500 would otherwise put about a thousand searches on it at once
-    const gate = new Gate(HYDRATION_SEARCHES)
-    const items = await Promise.all(
-      page.map((entry) => this.#cached(`principal:${this.#idOf(entry)}`, () => this.#toPrincipal(entry, signal, gate))),
-    )
-    return { items, next: walk.at < walk.entries.length || !walk.ended ? this.#keep(walk) : null }
   }
 
-  async #startWalk(query: PrincipalQuery, limit: number): Promise<Walk> {
+  async #startWalk(query: PrincipalQuery, limit: number, signal?: Cancellable): Promise<Walk> {
     const text = query.search?.trim()
     const a = this.#attrs
     const like = text
       ? `(|${[...a.name, ...a.emails, ...a.displayName].map((attr) => `(${attr}=*${escapeFilterValue(text)}*)`).join('')})`
       : ''
-    let client: Client
-    try {
-      client = await this.#service()
-    } catch (err) {
-      throw unavailable(err)
-    }
+    const client = await this.#walkClient(signal)
     const pages = client.searchPaginated(this.#o.baseDn, {
       scope: 'sub',
       filter: `(&${this.#filters.principal}${like})`,
@@ -472,7 +487,66 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
       derefAliases: 'never',
       paged: { pageSize: limit + 1 },
     })
-    return { pages, kind: query.kind, entries: [], at: 0, ended: false, expires: 0 }
+    return { client, pages, pageSize: limit + 1, kind: query.kind, entries: [], at: 0, ended: false, usedAt: 0 }
+  }
+
+  /**
+   * A pooled connection for a walk (at most `MAX_WALK_CONNECTIONS`): slapd keeps one paged search per connection, so
+   * walks sharing one would end each other's cookies. With none free, this waits for a walk to end or pause. Callers
+   * resume a walk within the turn of the event loop that paused it, so one still paused a turn later is abandoned (a
+   * `$group` lookup reads page 1 only) and gives its connection up.
+   */
+  async #walkClient(signal?: Cancellable): Promise<Client> {
+    for (;;) {
+      if (signal?.aborted) throw signal.reason
+      const idle = this.#idleWalkClients.pop()
+      if (idle) return idle
+      if (this.#walkConnections < MAX_WALK_CONNECTIONS) {
+        this.#walkConnections++
+        try {
+          return await this.#bound()
+        } catch (err) {
+          this.#walkConnections--
+          this.#wakeWalk()
+          throw unavailable(err)
+        }
+      }
+      let held: [string, Walk] | undefined
+      for (const kept of this.#walks) {
+        if (!kept[1].client) continue
+        held = kept
+        break
+      }
+      if (!held) {
+        await new Promise<void>((resolve) => this.#walkWaiters.add(resolve))
+        continue
+      }
+      // checked again after the turn: a connection freed meanwhile goes first
+      await new Promise((resolve) => setImmediate(resolve))
+      if (this.#walks.get(held[0]) !== held[1] || this.#idleWalkClients.length) continue
+      this.#walks.delete(held[0])
+      this.#endWalk(held[1], true)
+    }
+  }
+
+  /** Gives the walk's connection back (`reusable`) or closes it, and lets one waiting walk try again. */
+  #endWalk(walk: Walk, reusable: boolean): void {
+    const client = walk.client
+    if (!client) return
+    walk.client = undefined
+    if (reusable) this.#idleWalkClients.push(client)
+    else {
+      this.#walkConnections--
+      void release(client)
+    }
+    this.#wakeWalk()
+  }
+
+  #wakeWalk(): void {
+    const [first] = this.#walkWaiters
+    if (!first) return
+    this.#walkWaiters.delete(first)
+    first()
   }
 
   /** The walk's next entry of its kind, reading the next server page when the last is used up; null at the end. */
@@ -488,11 +562,16 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
       try {
         next = await walk.pages.next()
       } catch (err) {
-        if (resultCode(err) === null) this.#client = undefined
+        // a server's refusal leaves the connection usable; a transport failure does not
+        this.#endWalk(walk, resultCode(err) !== null)
         throw unavailable(err)
       }
-      if (next.done) walk.ended = true
-      else {
+      // more than a page: the server ignored paged results and answered the whole search
+      if (next.done || next.value.searchEntries.length > walk.pageSize) {
+        walk.ended = true
+        this.#endWalk(walk, true)
+      }
+      if (!next.done) {
         walk.entries = next.value.searchEntries
         walk.at = 0
       }
@@ -501,17 +580,22 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
 
   #keep(walk: Walk): string {
     const cursor = randomBytes(18).toString('base64url')
-    walk.expires = this.#now() + WALK_TTL_MS
-    // fold into X1 (the shared bounded LRU)
-    if (this.#walks.size >= MAX_WALKS) this.#walks.delete(this.#walks.keys().next().value as string)
+    walk.usedAt = this.#now()
+    if (this.#walks.size >= MAX_WALKS) {
+      const [oldest, dropped] = this.#walks.entries().next().value as [string, Walk]
+      this.#walks.delete(oldest)
+      this.#endWalk(dropped, true)
+    }
     this.#walks.set(cursor, walk)
+    if (walk.client) this.#wakeWalk()
     return cursor
   }
 
   #resume(cursor: string): Walk {
     const walk = this.#walks.get(cursor)
     this.#walks.delete(cursor)
-    if (!walk || walk.expires <= this.#now()) {
+    if (walk && walk.usedAt + WALK_TTL_MS <= this.#now()) this.#endWalk(walk, true)
+    if (!walk || walk.usedAt + WALK_TTL_MS <= this.#now()) {
       throw new DirectoryError('DIRECTORY_INVALID', 'ldap: unknown or expired search cursor; start the search again')
     }
     return walk
@@ -595,7 +679,9 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     const client = this.#client ?? (await this.#binding?.then((c) => c, noop))
     this.#client = undefined
     this.#cache.clear()
+    for (const walk of this.#walks.values()) this.#endWalk(walk, true)
     this.#walks.clear()
+    await Promise.all(this.#idleWalkClients.splice(0).map(release))
     await release(client)
   }
 }

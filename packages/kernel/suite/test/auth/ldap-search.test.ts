@@ -145,9 +145,11 @@ describe('LDAP search', () => {
     const stale = (await dir.search?.({ limit: 1 })) as Page
     now += 10 * 60_000
     await assert.rejects(dir.search?.({ limit: 1, after: stale.next as string }) as Promise<Page>, invalid)
-    const oldest = (await dir.search?.({ limit: 1 })) as Page
-    for (let i = 0; i < 100; i++) await dir.search?.({ limit: 1 })
-    await assert.rejects(dir.search?.({ limit: 1, after: oldest.next as string }) as Promise<Page>, invalid)
+    // a server without paged results answers a walk at once, so its cursors hold no connection
+    const answered = open(unpaged)
+    const oldest = (await answered.search?.({ limit: 1 })) as Page
+    for (let i = 0; i < 100; i++) await answered.search?.({ limit: 1 })
+    await assert.rejects(answered.search?.({ limit: 1, after: oldest.next as string }) as Promise<Page>, invalid)
   })
 
   test('an unreachable server is DIRECTORY_UNAVAILABLE; an aborted search reads no further', async () => {
@@ -215,6 +217,80 @@ describe('LDAP search work per request', () => {
       assert.ok(slow.peakSearches > 1, 'still concurrent')
     } finally {
       await slow.close()
+    }
+  })
+})
+
+describe('LDAP search connections', () => {
+  const ids = (pages: readonly Page[]) => new Set(pages.flatMap((p) => p.items.map((i) => i.id)))
+  const unavailable = (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_UNAVAILABLE'
+  const invalid = (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_INVALID'
+
+  test('overlapping walks each keep their own paged search', async () => {
+    const dir = open(paged)
+    const a: Page[] = [(await dir.search?.({ limit: 100 })) as Page]
+    const b: Page[] = [(await dir.search?.({ limit: 100 })) as Page]
+    while (a.at(-1)?.next || b.at(-1)?.next) {
+      const lastA = a.at(-1) as Page
+      if (lastA.next) a.push((await dir.search?.({ limit: 100, after: lastA.next })) as Page)
+      const lastB = b.at(-1) as Page
+      if (lastB.next) b.push((await dir.search?.({ limit: 100, after: lastB.next })) as Page)
+    }
+    assert.equal(ids(a).size, ALL)
+    assert.equal(ids(b).size, ALL)
+  })
+
+  test('walks share at most 4 pooled connections; more walks wait for one', async () => {
+    const slow = await startFakeLdap(ENTRIES, { deferred: true })
+    try {
+      const dir = open(slow)
+      const walks = await Promise.all(Array.from({ length: 6 }, () => walk(dir, 100)))
+      for (const w of walks) assert.equal(ids(w).size, ALL)
+      assert.ok(slow.connections <= 5, `${slow.connections} connections: the service one and at most 4 for walks`)
+      assert.ok(slow.peakConnections >= 3, 'walks run side by side')
+    } finally {
+      await slow.close()
+    }
+  })
+
+  test('a walk left paused past its turn gives its connection to a waiting walk', async () => {
+    const dir = open(paged)
+    const paused = await Promise.all(
+      Array.from({ length: 4 }, async () => (await dir.search?.({ limit: 300 })) as Page),
+    )
+    const fifth = (await dir.search?.({ limit: 300 })) as Page
+    assert.equal(fifth.items.length, 300)
+    await assert.rejects(
+      dir.search?.({ limit: 300, after: (paused[0] as Page).next as string }) as Promise<Page>,
+      invalid,
+    )
+    const resumed = (await dir.search?.({ limit: 300, after: (paused[1] as Page).next as string })) as Page
+    assert.equal(resumed.items.length, 300)
+  })
+
+  test('an aborted or failed walk returns its connection', async () => {
+    const flaky = await startFakeLdap(ENTRIES)
+    try {
+      const dir = open(flaky)
+      const firsts = await Promise.all(
+        Array.from({ length: 4 }, async () => (await dir.search?.({ limit: 10 })) as Page),
+      )
+      const ac = new AbortController()
+      ac.abort(new Error('gone away'))
+      // each holds one entry past its first page: the next page needs the server
+      for (const p of firsts.slice(0, 2))
+        await assert.rejects(
+          dir.search?.({ limit: 10, after: p.next as string }, ac.signal) as Promise<Page>,
+          /gone away/,
+        )
+      flaky.failPaged = true
+      for (const p of firsts.slice(2))
+        await assert.rejects(dir.search?.({ limit: 10, after: p.next as string }) as Promise<Page>, unavailable)
+      flaky.failPaged = false
+      const again = await Promise.all(Array.from({ length: 4 }, () => walk(dir, 200)))
+      for (const w of again) assert.equal(ids(w).size, ALL)
+    } finally {
+      await flaky.close()
     }
   })
 })
