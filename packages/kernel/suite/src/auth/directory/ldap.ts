@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import type { ConnectionOptions } from 'node:tls'
 import type { AccountId, Cancellable, DomainName, PrincipalId } from 'haraka/core'
-import type { Client, Entry } from 'ldapts'
+import type { Client, Entry, SearchResult } from 'ldapts'
 import type {
   AddressResolution,
   DirectoryBackend,
@@ -92,6 +92,10 @@ const INVALID_DN_SYNTAX = 34
 const INVALID_CREDENTIALS = 49
 const PREFIX = 'ldap:'
 const MAX_SEARCH_PAGE = 500
+/** A search cursor unused this long is gone; the client starts the search again. */
+const WALK_TTL_MS = 5 * 60_000
+/** Searches kept between pages; the oldest goes first. */
+const MAX_WALKS = 100
 
 /** RFC 4515 §3: a filter assertion value escapes `*`, `(`, `)`, `\` and NUL as `\XX`. */
 export const escapeFilterValue = (value: string) =>
@@ -118,6 +122,16 @@ const unavailable = (err: unknown) =>
 const require = createRequire(import.meta.url)
 let ldaptsModule: typeof import('ldapts') | undefined
 const ldapts = () => (ldaptsModule ??= require('ldapts') as typeof import('ldapts'))
+
+/** A search between pages: the server's remaining pages, and the page in hand. */
+interface Walk {
+  readonly pages: AsyncIterator<SearchResult>
+  readonly kind: PrincipalQuery['kind']
+  entries: readonly Entry[]
+  at: number
+  ended: boolean
+  expires: number
+}
 
 const noop = (): undefined => undefined
 /** Best effort: ldapts destroys the socket whether or not the unbind is sent. */
@@ -161,6 +175,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   readonly #now: () => number
   readonly #cache = new Map<string, { expires: number; value: Promise<unknown> }>()
   readonly #accountOwners = new Map<AccountId, PrincipalId>()
+  readonly #walks = new Map<string, Walk>()
   #client: Client | undefined
   #binding: Promise<Client> | undefined
   /** RFC 4514 attribute value of the decoy entry's DN: random, so no real entry has it. */
@@ -390,37 +405,93 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   }
 
   /**
-   * Share dialogs (`directoryPrincipals`): principals whose login, address or display name contain `search`, in id
-   * order, `limit` (at most 500) at a time after `after`. LDAP principals have no tenant.
+   * Share dialogs (`directoryPrincipals`): principals whose login, address or display name contain `search`, `limit`
+   * (at most 500) at a time, in the server's order. `next` is a single-use cursor on the search in progress: each page
+   * reads one RFC 2696 page past the last (a server without paged results answers everything at once, kept for the
+   * next pages). LDAP principals have no tenant, and are individuals or groups.
    */
   async search(query: PrincipalQuery, signal?: Cancellable): Promise<{ items: Principal[]; next: string | null }> {
-    if (query.tenant) return { items: [], next: null }
+    if (query.tenant || (query.kind && query.kind !== 'individual' && query.kind !== 'group')) {
+      return { items: [], next: null }
+    }
+    const limit = Math.min(Math.max(query.limit ?? 100, 1), MAX_SEARCH_PAGE)
+    const walk = query.after === undefined ? await this.#startWalk(query, limit) : this.#resume(query.after)
+    const page: Entry[] = []
+    for (let entry = await this.#nextEntry(walk, signal); entry; entry = await this.#nextEntry(walk, signal)) {
+      if (page.length === limit) {
+        walk.at--
+        break
+      }
+      page.push(entry)
+    }
+    const items = await Promise.all(
+      page.map((entry) => this.#cached(`principal:${this.#idOf(entry)}`, () => this.#toPrincipal(entry, signal))),
+    )
+    return { items, next: walk.at < walk.entries.length || !walk.ended ? this.#keep(walk) : null }
+  }
+
+  async #startWalk(query: PrincipalQuery, limit: number): Promise<Walk> {
     const text = query.search?.trim()
     const a = this.#attrs
     const like = text
       ? `(|${[...a.name, ...a.emails, ...a.displayName].map((attr) => `(${attr}=*${escapeFilterValue(text)}*)`).join('')})`
       : ''
-    // Only ids (and, to tell groups, the member attributes) for the whole directory; the page alone is read in full.
-    const attributes = query.kind
-      ? [...this.#idAttributes, ...a.members].filter((x) => x !== '1.1')
-      : this.#idAttributes
-    const entries = await this.#search(
-      this.#o.baseDn,
-      'sub',
-      `(&${this.#filters.principal}${like})`,
-      attributes,
-      signal,
-      true,
-    )
-    const ids = entries
-      .filter((e) => !query.kind || (this.#memberDns(e).length > 0 ? 'group' : 'individual') === query.kind)
-      .map((e) => this.#idOf(e))
-      .filter((id) => !query.after || id > query.after)
-      .sort()
-    const limit = Math.min(Math.max(query.limit ?? 100, 1), MAX_SEARCH_PAGE)
-    const page = ids.slice(0, limit)
-    const items = (await Promise.all(page.map((id) => this.principal(id, signal)))).filter((p) => p !== null)
-    return { items, next: ids.length > limit ? (page.at(-1) as string) : null }
+    let client: Client
+    try {
+      client = await this.#service()
+    } catch (err) {
+      throw unavailable(err)
+    }
+    const pages = client.searchPaginated(this.#o.baseDn, {
+      scope: 'sub',
+      filter: `(&${this.#filters.principal}${like})`,
+      attributes: this.#entryAttributes,
+      derefAliases: 'never',
+      paged: { pageSize: limit + 1 },
+    })
+    return { pages, kind: query.kind, entries: [], at: 0, ended: false, expires: 0 }
+  }
+
+  /** The walk's next entry of its kind, reading the next server page when the last is used up; null at the end. */
+  async #nextEntry(walk: Walk, signal?: Cancellable): Promise<Entry | null> {
+    for (;;) {
+      while (walk.at < walk.entries.length) {
+        const entry = walk.entries[walk.at++] as Entry
+        if (!walk.kind || (this.#memberDns(entry).length > 0 ? 'group' : 'individual') === walk.kind) return entry
+      }
+      if (walk.ended) return null
+      if (signal?.aborted) throw signal.reason
+      let next: IteratorResult<SearchResult>
+      try {
+        next = await walk.pages.next()
+      } catch (err) {
+        if (resultCode(err) === null) this.#client = undefined
+        throw unavailable(err)
+      }
+      if (next.done) walk.ended = true
+      else {
+        walk.entries = next.value.searchEntries
+        walk.at = 0
+      }
+    }
+  }
+
+  #keep(walk: Walk): string {
+    const cursor = randomBytes(18).toString('base64url')
+    walk.expires = this.#now() + WALK_TTL_MS
+    // fold into X1 (the shared bounded LRU)
+    if (this.#walks.size >= MAX_WALKS) this.#walks.delete(this.#walks.keys().next().value as string)
+    this.#walks.set(cursor, walk)
+    return cursor
+  }
+
+  #resume(cursor: string): Walk {
+    const walk = this.#walks.get(cursor)
+    this.#walks.delete(cursor)
+    if (!walk || walk.expires <= this.#now()) {
+      throw new DirectoryError('DIRECTORY_INVALID', 'ldap: unknown or expired search cursor; start the search again')
+    }
+    return walk
   }
 
   async alias(): Promise<readonly string[] | null> {
@@ -501,6 +572,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     const client = this.#client ?? (await this.#binding?.then((c) => c, noop))
     this.#client = undefined
     this.#cache.clear()
+    this.#walks.clear()
     await release(client)
   }
 }

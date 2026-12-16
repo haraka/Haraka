@@ -45,6 +45,39 @@ const message = (id: Buffer, op: Buffer) => tlv(0x30, Buffer.concat([tlv(0x02, i
 const result = (tag: number, code: number) =>
   tlv(tag, Buffer.concat([tlv(0x0a, Buffer.from([code])), octets(''), octets('')]))
 
+/** RFC 2696 simple paged results. */
+const PAGED = '1.2.840.113556.1.4.319'
+
+const intOf = (content: Buffer) => {
+  let n = 0
+  for (const b of content) n = n * 256 + b
+  return n
+}
+
+/** The page size and cookie of a request's paged-results control, or null without one. */
+function pagedOf(controls: Tlv | undefined): { size: number; cookie: string } | null {
+  for (const control of controls ? children(controls.content) : []) {
+    const [type, ...rest] = children(control.content)
+    const value = rest.find((t) => t.tag === 0x04)
+    if (type?.content.toString() !== PAGED || !value) continue
+    const [size, cookie] = children((readTlv(value.content, 0) as Tlv).content) as [Tlv, Tlv]
+    return { size: intOf(size.content), cookie: cookie.content.toString() }
+  }
+  return null
+}
+
+const pagedControl = (cookie: string) =>
+  tlv(
+    0xa0,
+    tlv(
+      0x30,
+      Buffer.concat([
+        octets(PAGED),
+        octets(tlv(0x30, Buffer.concat([tlv(0x02, Buffer.from([0])), octets(cookie)])).toString('latin1')),
+      ]),
+    ),
+  )
+
 export interface FakeEntry {
   readonly dn: string
   readonly password: string
@@ -55,6 +88,8 @@ export interface LdapOp {
   readonly conn: number
   readonly op: 'bind' | 'search' | 'unbind'
   readonly dn: string
+  /** Search: the entries the server sent back. */
+  readonly sent?: number
 }
 
 export interface FakeLdap {
@@ -66,12 +101,15 @@ export interface FakeLdap {
 }
 
 /**
- * Just enough of an LDAP server (RFC 4511 BER) to count the work a client makes it do: simple binds, searches and
- * unbinds. A search matches an entry when its base is the entry's DN (base scope) or when the filter's bytes contain
+ * Just enough of an LDAP server (RFC 4511 BER) to count the work a client makes it do: simple binds, searches (with
+ * RFC 2696 paged results unless `paging: false`) and unbinds. A search matches an entry when its base is the entry's DN (base scope) or when the filter's bytes contain
  * one of the entry's attribute values (subtree scope); filters naming `member` or `nsAccountLock` (group and disabled
  * checks) match nothing.
  */
-export async function startFakeLdap(entries: readonly FakeEntry[]): Promise<FakeLdap> {
+export async function startFakeLdap(
+  entries: readonly FakeEntry[],
+  options: { readonly paging?: boolean } = {},
+): Promise<FakeLdap> {
   const state: FakeLdap = { url: '', ops: [], connections: 0, close: async () => {} }
   const sockets = new Set<net.Socket>()
   const server = net.createServer((socket) => {
@@ -83,7 +121,7 @@ export async function startFakeLdap(entries: readonly FakeEntry[]): Promise<Fake
       pending = Buffer.concat([pending, chunk])
       for (let msg = readTlv(pending, 0); msg; msg = readTlv(pending, 0)) {
         pending = pending.subarray(msg.end)
-        const [id, op] = children(msg.content) as [Tlv, Tlv]
+        const [id, op, controls] = children(msg.content) as [Tlv, Tlv, Tlv | undefined]
         if (op.tag === 0x60) {
           const [, name, auth] = children(op.content) as [Tlv, Tlv, Tlv]
           const dn = name.content.toString()
@@ -93,7 +131,6 @@ export async function startFakeLdap(entries: readonly FakeEntry[]): Promise<Fake
         } else if (op.tag === 0x63) {
           const [base, scope, , , , , filter] = children(op.content) as Tlv[]
           const dn = (base as Tlv).content.toString()
-          state.ops.push({ conn, op: 'search', dn })
           const raw = (filter as Tlv).content.toString('latin1')
           const subtree = (scope as Tlv).content[0] === 2
           const matches = /member|nsAccountLock/.test(raw)
@@ -103,14 +140,21 @@ export async function startFakeLdap(entries: readonly FakeEntry[]): Promise<Fake
                   ? Object.values(e.attributes).some((v) => raw.includes(v))
                   : e.dn.toLowerCase() === dn.toLowerCase(),
               )
-          for (const e of matches) {
+          const paged = options.paging === false ? null : pagedOf(controls)
+          const from = paged?.cookie ? Number(paged.cookie) : 0
+          const to = paged ? from + paged.size : matches.length
+          const page = matches.slice(from, to)
+          state.ops.push({ conn, op: 'search', dn, sent: page.length })
+          for (const e of page) {
             const attrs = Object.entries(e.attributes).map(([k, v]) =>
               tlv(0x30, Buffer.concat([octets(k), tlv(0x31, octets(v))])),
             )
             socket.write(message(id.content, tlv(0x64, Buffer.concat([octets(e.dn), tlv(0x30, Buffer.concat(attrs))]))))
           }
           const missing = !subtree && matches.length === 0 && !entries.some((e) => e.dn === dn)
-          socket.write(message(id.content, result(0x65, missing && !dn.startsWith('dc=') ? 32 : 0)))
+          const done = result(0x65, missing && !dn.startsWith('dc=') ? 32 : 0)
+          const more = paged ? pagedControl(to < matches.length ? String(to) : '') : Buffer.alloc(0)
+          socket.write(tlv(0x30, Buffer.concat([tlv(0x02, id.content), done, more])))
         } else if (op.tag === 0x42) {
           state.ops.push({ conn, op: 'unbind', dn: '' })
           socket.end()

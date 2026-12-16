@@ -396,7 +396,7 @@ describe('sharing over LDAP', () => {
     const first = await dir.search?.({ limit: 1 })
     assert.equal(first?.items.length, 1)
     const second = await dir.search?.({ limit: 1, after: first?.next as string })
-    assert.ok(second?.items[0] && second.items[0].id > (first?.items[0]?.id as string))
+    assert.ok(second?.items[0] && second.items[0].id !== first?.items[0]?.id, 'the next page, in server order')
     const r = directoryPrincipals(dir)
     const staff = (await r.search({ tenant: null, kinds: ['group'], text: 'staff', limit: 10 })).items[0]
     assert.ok(staff)
