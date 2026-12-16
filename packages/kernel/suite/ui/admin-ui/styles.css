@@ -357,7 +357,8 @@ legend {
 }
 
 /* Publish: the wait for DNS */
-.wait-dialog {
+.wait-dialog,
+.reauth-dialog {
   width: min(560px, calc(100vw - 32px));
   border: 0;
   border-radius: var(--radius-lg);
@@ -367,11 +368,13 @@ legend {
   padding: 24px;
 }
 
-.wait-dialog::backdrop {
+.wait-dialog::backdrop,
+.reauth-dialog::backdrop {
   background: rgb(15 23 42 / 0.36);
 }
 
-.wait-dialog h2 {
+.wait-dialog h2,
+.reauth-dialog h2 {
   margin: 0 0 8px;
 }
 

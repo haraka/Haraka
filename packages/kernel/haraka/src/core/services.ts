@@ -78,10 +78,27 @@ export interface DnsResolver {
   resolve<K extends DnsRecordType>(name: string, type: K, signal?: Cancellable): Promise<DnsAnswer<DnsRecordMap[K]>>
 }
 
+/** A write's TTL in seconds, or `KvWriteOptions`. */
+export type KvWrite = number | KvWriteOptions
+
+export interface KvWriteOptions {
+  readonly ttl?: number
+  /**
+   * Security state (a ban, an account lock, a revocation, an OAuth grant): a store bounded by its entry count never
+   * evicts it to make room. It leaves only by its TTL or a delete; past the store's bound a new key is refused with
+   * `KV_FULL`. Redis and SQL stores do not evict, so they ignore it.
+   */
+  readonly keep?: boolean
+}
+
+export const kvTtl = (write: KvWrite | undefined): number | undefined =>
+  typeof write === 'number' ? write : write?.ttl
+
 export interface KeyValueStore {
   get(key: string, signal?: Cancellable): Promise<string | null>
-  set(key: string, value: string, ttlSeconds?: number, signal?: Cancellable): Promise<void>
-  incr(key: string, by?: number, ttlSeconds?: number, signal?: Cancellable): Promise<number>
+  set(key: string, value: string, write?: KvWrite, signal?: Cancellable): Promise<void>
+  /** Like Redis INCRBY: the TTL and `keep` apply only when the key is new. */
+  incr(key: string, by?: number, write?: KvWrite, signal?: Cancellable): Promise<number>
   delete(key: string, signal?: Cancellable): Promise<boolean>
 }
 

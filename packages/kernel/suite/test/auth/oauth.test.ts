@@ -7,8 +7,9 @@ import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { type AuthService, canonicalResource, createAuthService, oauthServiceRef, validRedirectUri } from '#auth'
 import { createConfigLoader } from '@haraka/config/schema'
-import { type PrincipalId, ServiceRegistry, type TenantId } from 'haraka/core'
-import { testLog } from './support.ts'
+import { kvServiceRef, type PrincipalId, ServiceRegistry, type TenantId } from 'haraka/core'
+import { createMemoryKv, type MemoryKv } from 'haraka/ban'
+import { ctx, testLog } from './support.ts'
 
 const BASE = 'https://mail.example.com'
 const RESOURCE = `${BASE}/mcp`
@@ -25,6 +26,9 @@ const pkce = () => {
 describe('OAuth 2.1 authorization server', () => {
   let svc: AuthService
   let now = Date.parse('2026-11-30T12:00:00Z')
+  // the one-process store, whose entry cap a flood of counters reaches
+  const kv: MemoryKv = createMemoryKv({ now: () => now, monotonic: () => now })
+  after(() => kv.close())
   const cimd = new Map<string, unknown>()
 
   /** The longest-prefix mount, as the shared HTTP listener picks it. */
@@ -126,8 +130,10 @@ describe('OAuth 2.1 authorization server', () => {
       },
       log,
     )
+    const services = new ServiceRegistry()
+    services.provide(kvServiceRef, kv)
     svc = await createAuthService(
-      { config, log, services: new ServiceRegistry() },
+      { config, log, services },
       {
         cwd: tmp,
         now: () => now,
@@ -389,6 +395,27 @@ describe('OAuth 2.1 authorization server', () => {
     const code2 = (await approve(clientId, cookie2, fresh.challenge, ['mail:read'])).searchParams.get('code') as string
     const again = (await (await exchange(clientId, code2, fresh.verifier)).json()) as { access_token: string }
     assert.ok(await oauth.verifyAccessToken(again.access_token, RESOURCE))
+  })
+
+  it('a flood of counters removes no grant and no revocation', async () => {
+    const oauth = svc.oauth
+    assert.ok(oauth)
+    const clientId = await register()
+    const { verifier, challenge } = pkce()
+    const cookie = await login('alice@example.com', 'alice-password')
+    const code = (await approve(clientId, cookie, challenge, ['mail:read'])).searchParams.get('code') as string
+    const issued = (await (await exchange(clientId, code, verifier)).json()) as { access_token: string }
+    const principal = (await oauth.verifyAccessToken(issued.access_token, RESOURCE))?.principal.id as PrincipalId
+    // an IMAP login holds its credential generation in memory: only the stored generation can end it
+    const imap = await svc.sasl.verifyPassword('root@example.com', 'operator-password', ctx())
+    assert.ok(imap.ok)
+    const root = imap.identity.principal
+    await svc.webAuth.credentials.changed(root, 'sign-out-everywhere')
+    for (let i = 0; i < 200_000; i++) await kv.incr(`ban:fail:user:flood${i}`, 1, 3600)
+    const listed = (await oauth.listGrants(principal)).find((g) => g.clientId === clientId)
+    assert.ok(listed)
+    assert.equal(await svc.sasl.holds?.(imap.identity), false)
+    assert.equal(await oauth.revokeGrant(principal, listed.id), true)
   })
 
   it('a consent request answers only to the session it was shown to', async () => {

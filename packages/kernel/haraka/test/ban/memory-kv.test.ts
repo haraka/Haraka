@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { describe, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createRespParser } from '#redis'
 import { systemClock } from '../../src/ban/clock.ts'
@@ -92,6 +92,61 @@ test('evicts oldest keys when maxEntries is reached (bounds memory under IP floo
   assert.equal(await kv.get('k2'), null)
   assert.equal(await kv.get('k5'), '1')
   kv.close()
+})
+
+describe('kept keys', () => {
+  test('are never evicted: a flood of counters evicts only counters', async () => {
+    const clock = fakeClock()
+    const kv = createMemoryKv(clock, 60_000, 3)
+    await kv.set('ban', 'x', { ttl: 60, keep: true })
+    await kv.incr('generation', 1, { keep: true })
+    for (let i = 0; i < 10; i++) await kv.incr(`fail:${i}`, 1, 60)
+    assert.equal(await kv.get('ban'), 'x')
+    assert.equal(await kv.get('generation'), '1')
+    assert.equal(await kv.get('fail:6'), null)
+    assert.equal(await kv.get('fail:7'), '1')
+    assert.equal(await kv.incr('generation', 1), 2)
+    kv.close()
+  })
+
+  test('expire at their TTL', async () => {
+    const clock = fakeClock()
+    const kv = createMemoryKv(clock, 60_000, 3)
+    await kv.set('ban', 'x', { ttl: 60, keep: true })
+    clock.advance(59_999)
+    assert.equal(await kv.get('ban'), 'x')
+    clock.advance(1)
+    assert.equal(await kv.get('ban'), null)
+    kv.close()
+  })
+
+  test('past maxKept a new one is refused with KV_FULL; updates, deletes and expiry still work', async () => {
+    const clock = fakeClock()
+    const kv = createMemoryKv(clock, 60_000, 10, 2)
+    await kv.set('a', '1', { ttl: 10, keep: true })
+    await kv.set('b', '1', { keep: true })
+    await assert.rejects(kv.set('c', '1', { keep: true }), { code: 'KV_FULL' })
+    await assert.rejects(kv.incr('c', 1, { keep: true }), { code: 'KV_FULL' })
+    await kv.set('c', 'counter', 10)
+    await kv.set('b', '2', { keep: true })
+    assert.equal(await kv.get('b'), '2')
+    assert.equal(await kv.delete('b'), true)
+    await kv.set('c', '1', { keep: true })
+    clock.advance(10_000)
+    await kv.incr('d', 1, { ttl: 5, keep: true })
+    assert.deepEqual([await kv.get('a'), await kv.get('c'), await kv.get('d')], [null, '1', '1'])
+    kv.close()
+  })
+
+  test('a plain write to a kept key makes it evictable', async () => {
+    const kv = createMemoryKv(fakeClock(), 60_000, 2)
+    await kv.set('a', '1', { keep: true })
+    await kv.set('a', '2')
+    await kv.set('b', '1')
+    await kv.set('c', '1')
+    assert.equal(await kv.get('a'), null)
+    kv.close()
+  })
 })
 
 test('RESP parser rejects oversized frames to bound memory', () => {

@@ -1,4 +1,4 @@
-import { HarakaError, type Cancellable, type Clock, type KeyValueStore } from '#core'
+import { HarakaError, type Cancellable, type Clock, type KeyValueStore, type KvWrite } from '#core'
 import { systemClock } from './clock.ts'
 
 export interface MemoryKv extends KeyValueStore {
@@ -11,38 +11,54 @@ interface Entry {
   expires: number | undefined
 }
 
+export const DEFAULT_MAX_KV_ENTRIES = 100_000
+export const DEFAULT_MAX_KEPT_ENTRIES = 200_000
+
 /**
  * A KeyValueStore for one process. Expired keys read as absent (lazy expiry); an unref'd timer removes them every
  * `sweepMs` so keys nobody reads again do not accumulate. TTLs follow the clock's wall time, like Redis.
+ *
+ * Two bounded sets: past `maxEntries` the oldest plain keys are evicted; kept keys (`keep`) are never evicted, and past
+ * `maxKept` a new one is refused with `KV_FULL`, so a flood of counters cannot erase a ban or a revocation.
  */
-export const DEFAULT_MAX_KV_ENTRIES = 100_000
-
 export function createMemoryKv(
   clock: Clock = systemClock,
   sweepMs = 60_000,
   maxEntries = DEFAULT_MAX_KV_ENTRIES,
+  maxKept = DEFAULT_MAX_KEPT_ENTRIES,
 ): MemoryKv {
-  const entries = new Map<string, Entry>()
-  const put = (key: string, entry: Entry) => {
-    entries.delete(key)
-    while (entries.size >= maxEntries) {
-      const oldest = entries.keys().next().value as string
-      entries.delete(oldest)
+  const plain = new Map<string, Entry>()
+  const kept = new Map<string, Entry>()
+  const put = (key: string, entry: Entry, keep: boolean) => {
+    if (keep) {
+      plain.delete(key)
+      if (!kept.has(key) && kept.size >= maxKept) for (const k of kept.keys()) live(k)
+      if (!kept.has(key) && kept.size >= maxKept)
+        throw new HarakaError('KV_FULL', `kv: ${maxKept} kept keys; ${key} refused`)
+      kept.set(key, entry)
+      return
     }
-    entries.set(key, entry)
+    kept.delete(key)
+    plain.delete(key)
+    while (plain.size >= maxEntries) plain.delete(plain.keys().next().value as string)
+    plain.set(key, entry)
   }
-  const expiry = (ttlSeconds: number | undefined) =>
-    ttlSeconds === undefined ? undefined : clock.now() + ttlSeconds * 1000
+  const expiry = (write: KvWrite | undefined) => {
+    const ttl = typeof write === 'number' ? write : write?.ttl
+    return ttl === undefined ? undefined : clock.now() + ttl * 1000
+  }
+  const keeps = (write: KvWrite | undefined) => typeof write === 'object' && write.keep === true
   const live = (key: string): Entry | undefined => {
-    const entry = entries.get(key)
+    const entry = kept.get(key) ?? plain.get(key)
     if (entry?.expires !== undefined && entry.expires <= clock.now()) {
-      entries.delete(key)
+      kept.delete(key)
+      plain.delete(key)
       return undefined
     }
     return entry
   }
   const sweep = setInterval(() => {
-    for (const key of entries.keys()) live(key)
+    for (const key of [...kept.keys(), ...plain.keys()]) live(key)
   }, sweepMs)
   sweep.unref()
 
@@ -51,16 +67,15 @@ export function createMemoryKv(
       signal?.throwIfAborted()
       return live(key)?.value ?? null
     },
-    async set(key: string, value: string, ttlSeconds?: number, signal?: Cancellable) {
+    async set(key: string, value: string, write?: KvWrite, signal?: Cancellable) {
       signal?.throwIfAborted()
-      put(key, { value, expires: expiry(ttlSeconds) })
+      put(key, { value, expires: expiry(write) }, keeps(write))
     },
-    /** Like Redis INCRBY; the TTL applies only when the key is new. */
-    async incr(key: string, by = 1, ttlSeconds?: number, signal?: Cancellable) {
+    async incr(key: string, by = 1, write?: KvWrite, signal?: Cancellable) {
       signal?.throwIfAborted()
       const entry = live(key)
       if (entry === undefined) {
-        put(key, { value: String(by), expires: expiry(ttlSeconds) })
+        put(key, { value: String(by), expires: expiry(write) }, keeps(write))
         return by
       }
       const current = Number(entry.value)
@@ -70,7 +85,7 @@ export function createMemoryKv(
     },
     async delete(key: string, signal?: Cancellable) {
       signal?.throwIfAborted()
-      return live(key) !== undefined && entries.delete(key)
+      return live(key) !== undefined && (kept.delete(key) || plain.delete(key))
     },
     close() {
       clearInterval(sweep)

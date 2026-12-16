@@ -1,11 +1,11 @@
-import type { Cancellable, KeyValueStore } from 'haraka/core'
+import { type Cancellable, type KeyValueStore, type KvWrite, kvTtl } from 'haraka/core'
 import type { SqlDb } from './sql-db.ts'
 
 const SWEEP_EVERY_WRITES = 500
 
 /**
  * KeyValueStore on the directory database's `kv` table: web sessions and ban counters persist on a single node
- * without Redis. Expired rows are invisible at once and deleted every few hundred writes. Another package's database
+ * without Redis. It never evicts, so `keep` changes nothing here. Expired rows are invisible at once and deleted every few hundred writes. Another package's database
  * passes its own `table` (same columns as `kv`); it is a constant of the caller, never input.
  */
 export class SqlKeyValueStore implements KeyValueStore {
@@ -20,7 +20,8 @@ export class SqlKeyValueStore implements KeyValueStore {
     this.#table = table
   }
 
-  #expires(ttlSeconds: number | undefined): number | null {
+  #expires(write: KvWrite | undefined): number | null {
+    const ttlSeconds = kvTtl(write)
     return ttlSeconds === undefined ? null : this.#now() + ttlSeconds * 1000
   }
 
@@ -43,11 +44,11 @@ export class SqlKeyValueStore implements KeyValueStore {
     return String(row.value)
   }
 
-  async set(key: string, value: string, ttlSeconds?: number, signal?: Cancellable): Promise<void> {
+  async set(key: string, value: string, write?: KvWrite, signal?: Cancellable): Promise<void> {
     await this.#db.run(
       `INSERT INTO ${this.#table} (key, value, expires_at) VALUES ($1, $2, $3)
        ON CONFLICT (key) DO UPDATE SET value = excluded.value, expires_at = excluded.expires_at`,
-      [key, value, this.#expires(ttlSeconds)],
+      [key, value, this.#expires(write)],
       signal,
     )
     await this.#wrote(signal)
@@ -57,7 +58,7 @@ export class SqlKeyValueStore implements KeyValueStore {
    * One upsert, so concurrent increments from several nodes never lose a count. The TTL is set when the key is
    * created (or had expired), as Redis INCR + EXPIRE NX does.
    */
-  async incr(key: string, by = 1, ttlSeconds?: number, signal?: Cancellable): Promise<number> {
+  async incr(key: string, by = 1, write?: KvWrite, signal?: Cancellable): Promise<number> {
     const now = this.#now()
     const t = this.#table
     const rows = await this.#db.all(
@@ -68,7 +69,7 @@ export class SqlKeyValueStore implements KeyValueStore {
          expires_at = CASE WHEN ${t}.expires_at IS NOT NULL AND ${t}.expires_at <= $4 THEN excluded.expires_at
                       ELSE ${t}.expires_at END
        RETURNING value`,
-      [key, String(by), this.#expires(ttlSeconds), now, by],
+      [key, String(by), this.#expires(write), now, by],
       signal,
     )
     await this.#wrote(signal)

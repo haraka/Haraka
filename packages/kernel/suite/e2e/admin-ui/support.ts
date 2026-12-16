@@ -73,8 +73,7 @@ export async function publish(records: readonly { name: string; type: string; va
 }
 
 /** Stops the server's clock at one instant during `fn`, so TOTP codes made for that instant stay valid. */
-export async function withFrozenClock<T>(fn: (at: number) => Promise<T>): Promise<T> {
-  const at = Date.now()
+export async function withFrozenClock<T>(fn: (at: number) => Promise<T>, at = Date.now()): Promise<T> {
   const res = await fetch(`${url()}/__test/clock`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

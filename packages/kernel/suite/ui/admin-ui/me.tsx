@@ -9,14 +9,17 @@ import { AppPasswords, RevokeAppPasswords } from './accounts.tsx'
 import { ConnectedApps } from './connected.tsx'
 import { formValues, type Loaded, useAction, useApp, useLoad } from './hooks.ts'
 import { createPasskey, passkeysSupported } from './passkey.ts'
+import { useRecentSignIn } from './reauth.tsx'
 import { Badge, Card, ConfirmButton, CopyButton, EmptyState, ErrorText, Page, Table } from './widgets.tsx'
 
 export function Me(): JSX.Element {
   const { session } = useApp()
   const me = session.store.get().principal
   const creds = useLoad(() => session.me.credentials(), [])
+  const { guard, prompt } = useRecentSignIn()
   return (
     <Page title="My account">
+      {prompt}
       {me ? (
         <div class="card">
           <dl class="fields">
@@ -42,11 +45,11 @@ export function Me(): JSX.Element {
         </div>
       ) : null}
       <ChangePassword creds={creds} />
-      <TwoStep creds={creds} />
-      <Passkeys creds={creds} />
+      <TwoStep creds={creds} guard={guard} />
+      <Passkeys creds={creds} guard={guard} />
       <AppPasswords
         creds={creds}
-        create={(label, scopes) => session.me.createAppPassword({ label, scopes })}
+        create={(label, scopes) => guard(() => session.me.createAppPassword({ label, scopes }))}
         revoke={(id) => session.me.revoke(id)}
       />
       <ConnectedApps list={() => session.me.grants()} revoke={(id) => session.me.revokeGrant(id)} />
@@ -121,7 +124,10 @@ function ChangePassword({ creds }: { creds: Loaded<readonly Credential[]> }): JS
   )
 }
 
-function TwoStep({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Element {
+/** `useRecentSignIn().guard`: runs a change that needs a recent sign-in, asking for the password when it is older. */
+type Guard = ReturnType<typeof useRecentSignIn>['guard']
+
+function TwoStep({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard: Guard }): JSX.Element {
   const { session, notify } = useApp()
   const action = useAction()
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null)
@@ -146,7 +152,7 @@ function TwoStep({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Eleme
     const c = code(e)
     if (c === null) return
     void action.run(async () => {
-      await session.auth.totpDisable(c)
+      await guard(() => session.auth.totpDisable(c))
       form.reset()
       notify('Two-step sign-in is off')
       creds.reload()
@@ -200,7 +206,7 @@ function TwoStep({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Eleme
         <button
           type="button"
           disabled={action.busy}
-          onClick={() => action.run(async () => setEnrolment(await session.auth.totpSetup()))}
+          onClick={() => action.run(async () => setEnrolment(await guard(() => session.auth.totpSetup())))}
         >
           Set up two-step sign-in
         </button>
@@ -220,7 +226,7 @@ function QrCode({ text, label }: { text: string; label: string }): JSX.Element {
   )
 }
 
-function Passkeys({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Element {
+function Passkeys({ creds, guard }: { creds: Loaded<readonly Credential[]>; guard: Guard }): JSX.Element {
   const { session, notify } = useApp()
   const action = useAction()
   const keys = (creds.data ?? []).filter((c) => c.kind === 'webauthn')
@@ -228,7 +234,8 @@ function Passkeys({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Elem
     const form = e.currentTarget as HTMLFormElement
     const label = (formValues(e).label ?? '').trim() || 'passkey'
     void action.run(async () => {
-      await session.auth.passkeyRegister(await createPasskey(await session.auth.passkeyRegisterOptions()), label)
+      const options = await guard(() => session.auth.passkeyRegisterOptions())
+      await session.auth.passkeyRegister(await createPasskey(options), label)
       form.reset()
       notify(`Added passkey ${label}`)
       creds.reload()
@@ -262,7 +269,7 @@ function Passkeys({ creds }: { creds: Loaded<readonly Credential[]> }): JSX.Elem
                     confirm={`Remove passkey ${k.label ?? ''}?`}
                     onConfirm={() =>
                       action.run(async () => {
-                        await session.me.revoke(k.id)
+                        await guard(() => session.me.revoke(k.id))
                         notify(`Removed passkey ${k.label ?? ''}`)
                         creds.reload()
                       })

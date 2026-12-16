@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import diagnostics_channel from 'node:diagnostics_channel'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   type AuthIdentity,
   type Cancellable,
@@ -173,7 +174,7 @@ export class Authenticator {
     return ctx?.sessionId ? this.#log.child({ conn_id: ctx.sessionId as SessionId }) : this.#log
   }
 
-  /** Null to go ahead; a failure when the IP or the account is banned. */
+  /** Null to go ahead (after the throttle's delay); a failure when the IP or the account is banned. */
   async throttled(
     ctx: SaslContext,
     username: string,
@@ -182,6 +183,7 @@ export class Authenticator {
   ): Promise<AuthResult | null> {
     if (!this.#throttle) return null
     const verdict = await this.#throttle.check(ctx.remoteIp, username, signal)
+    if (verdict.delayMs) await sleep(verdict.delayMs, undefined, { signal })
     if (!verdict.blocked) return null
     this.log(ctx).notice(`auth refused: too many failures ip=${ctx.remoteIp} user=${JSON.stringify(username)}`)
     this.#publish(ctx, mechanism, 'too-many-attempts')

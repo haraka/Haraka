@@ -36,6 +36,7 @@ import { sealKey } from './directory/sealed.ts'
 import type { SqlDb } from './directory/sql-db.ts'
 import { SqlKeyValueStore } from './directory/sql-kv.ts'
 import { migrate, SqlDirectory } from './directory/sql.ts'
+import { passwordNotifier } from './notice.ts'
 import { openSqliteDb } from './directory/sqlite.ts'
 import { type MetadataFetch, OAuthServer } from './oauth/server.ts'
 import { createOidcVerifier } from './oidc.ts'
@@ -75,6 +76,8 @@ export interface AuthServiceContext {
   readonly signal?: Cancellable
   /** The server's own host names (`ServiceContext.ownHost`): the OAuth pages name the server after the request's. */
   readonly ownHost?: OwnHost
+  /** The server's name (`ServiceContext.me`); without it a changed password is not mailed to its account. */
+  readonly me?: string
 }
 
 export interface AuthHttpMount {
@@ -257,7 +260,8 @@ async function serverSecret(cfg: AuthConfig, kv: KeyValueStore): Promise<Buffer>
     if (stored) return Buffer.from(stored, 'base64')
     if ((await kv.incr('auth:server-secret:claim', 1, SECRET_CLAIM_SECONDS)) === 1) {
       const fresh = randomBytes(32)
-      await kv.set('auth:server-secret', fresh.toString('base64'))
+      // kept: a new secret would give unknown users new decoy salts while real ones keep theirs
+      await kv.set('auth:server-secret', fresh.toString('base64'), { keep: true })
       return fresh
     }
     await sleep(50)
@@ -445,7 +449,20 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
     generation: (principal, signal) => sessions.generation(principal, signal),
     ...(seams.now ? { now: seams.now } : {}),
   })
-  const credentials = new Credentials({ sessions, directory, log })
+  const credentials = new Credentials({
+    sessions,
+    directory,
+    log,
+    ...(ctx.me && {
+      notifyPassword: passwordNotifier({
+        me: ctx.me,
+        services: ctx.services,
+        directory,
+        log,
+        now: seams.now ?? Date.now,
+      }),
+    }),
+  })
   const secret = await serverSecret(cfg, kv)
   const sasl = createSaslService({
     authenticator,

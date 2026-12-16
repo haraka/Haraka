@@ -228,13 +228,16 @@ export interface AuthFailureSink {
   record(event: AuthEvent & { readonly reason: string }): void
 }
 
-/** What `ban/` offers the SASL service: refuse before verifying, and clear an account's counter after a success. */
+/**
+ * What `ban/` offers the SASL service: refuse or slow down before verifying, and clear an account's counter after a
+ * success.
+ */
 export interface AuthThrottle extends AuthFailureSink {
   check(
     ip: string,
     username: string,
     signal?: Cancellable,
-  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number }>
+  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number; readonly delayMs?: number }>
   success(event: AuthEvent): void
 }
 

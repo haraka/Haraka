@@ -115,6 +115,28 @@ describe('session', () => {
     )
   })
 
+  test('two-step sign-in, passkeys and app passwords need a sign-in in the last 5 minutes; reauth renews it', async () => {
+    const op = await signedIn()
+    const name = `${unique('reauth')}@admin.test`
+    await op.directory.createPrincipal({ name, emails: [name], password: 'first-password' })
+    const user = await signedIn(name, 'first-password')
+    const reauthRequired = (e: ApiError) => e.status === 403 && e.type === 'reauth-required'
+    suite.clock.freeze(Date.now() + 6 * 60_000)
+    try {
+      await assert.rejects(user.auth.totpSetup(), reauthRequired)
+      await assert.rejects(user.auth.passkeyRegisterOptions(), reauthRequired)
+      await assert.rejects(user.me.createAppPassword({ label: 'phone', scopes: [] }), reauthRequired)
+      await assert.rejects(user.auth.reauth('wrong-password'), /invalid-credentials/)
+      const csrf = user.auth.csrf()
+      await user.auth.reauth('first-password')
+      assert.equal(user.auth.csrf(), csrf)
+      assert.match((await user.auth.totpSetup()).uri, /^otpauth:/)
+      await user.me.createAppPassword({ label: 'phone', scopes: [] })
+    } finally {
+      suite.clock.run()
+    }
+  })
+
   test('TOTP: enrol, sign in with the code step, wrong code stays on it, disable', async () => {
     const op = await signedIn()
     const name = `${unique('totp')}@admin.test`

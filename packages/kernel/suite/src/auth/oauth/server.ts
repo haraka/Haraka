@@ -127,6 +127,7 @@ const CIMD_TTL = 3600
 const CIMD_FETCHES_PER_MINUTE = 10
 const DCR_TTL = 90 * 86_400
 const MAX_GRANTS = 100
+const KEPT = { keep: true } as const
 const REGISTRATIONS_PER_HOUR = 20
 /** A worker that died holding a principal's grant-index lock frees it after this long. */
 const INDEX_LOCK_SECONDS = 5
@@ -616,6 +617,14 @@ export class OAuthServer {
     return null
   }
 
+  /**
+   * Grants and each principal's grant index are kept: an evicted index entry hides a live grant from the connected
+   * applications its owner revokes it in. Both are bounded by `MAX_GRANTS` per principal.
+   */
+  get #keptGrant() {
+    return { ttl: this.#o.refreshTtlSeconds, keep: true }
+  }
+
   async #index(principal: PrincipalId, signal?: Cancellable): Promise<string[]> {
     return JSON.parse((await this.#o.kv.get(`oauth:grants:${principal}`, signal)) ?? '[]') as string[]
   }
@@ -664,9 +673,9 @@ export class OAuthServer {
         }
     if (!existing && live.length >= MAX_GRANTS)
       throw new HttpError(400, 'too-many-grants', 'disconnect an application first')
-    await this.#o.kv.set(`oauth:grant:${grant.id}`, JSON.stringify(grant), this.#o.refreshTtlSeconds, signal)
+    await this.#o.kv.set(`oauth:grant:${grant.id}`, JSON.stringify(grant), this.#keptGrant, signal)
     if (!existing) live.push(grant.id)
-    await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(live), undefined, signal)
+    await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(live), KEPT, signal)
     return grant
   }
 
@@ -714,7 +723,7 @@ export class OAuthServer {
     const live = scopes.filter((s) => grant.scopes.includes(s) && (resourceDef?.allowScope?.(principal, s) ?? true))
     if (this.#now() - grant.lastUsedAt > 3_600_000) {
       const touched = { ...grant, lastUsedAt: this.#now() }
-      await this.#o.kv.set(`oauth:grant:${grant.id}`, JSON.stringify(touched), this.#o.refreshTtlSeconds, signal)
+      await this.#o.kv.set(`oauth:grant:${grant.id}`, JSON.stringify(touched), this.#keptGrant, signal)
     }
     return { principal, grant, scopes: live }
   }
@@ -738,7 +747,7 @@ export class OAuthServer {
       principal,
       async () => {
         const index = (await this.#index(principal, signal)).filter((id) => id !== grantId)
-        await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(index), undefined, signal)
+        await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(index), KEPT, signal)
       },
       signal,
     )

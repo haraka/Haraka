@@ -1,6 +1,16 @@
 import diagnostics_channel from 'node:diagnostics_channel'
 import { HarakaError, type Cancellable, type Clock, type KeyValueStore, type Logger, createServiceRef } from '#core'
-import { type Address, banKey, type Cidr, cidrText, contains, isSingleKey, parseAddress, parseCidr } from './address.ts'
+import {
+  type Address,
+  banKey,
+  type Cidr,
+  cidrText,
+  contains,
+  isSingleKey,
+  parseAddress,
+  parseCidr,
+  sourceKey,
+} from './address.ts'
 import { systemClock } from './clock.ts'
 import { type BanConfig, banConfigDefaults } from './config.ts'
 
@@ -36,21 +46,24 @@ export interface AuthFailure extends AuthAttempt {
 export interface BanService {
   /** Listeners call this when a connection arrives. */
   isBanned(ip: string, signal?: Cancellable): Promise<BanVerdict>
-  /** Blocked when the IP is banned or the account is locked; `retryAfterMs` is until the later one ends. */
+  /**
+   * Blocked when the IP is banned or the account is locked for the IP's source; `retryAfterMs` is until the later one
+   * ends. `delayMs`: the caller waits this long before checking the credentials (an account under attack).
+   */
   check(
     ip: string,
     username: string,
     signal?: Cancellable,
-  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number }>
+  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number; readonly delayMs?: number }>
   /** Fire-and-forget: the promise never rejects (KV errors are logged), so callers need not await it. */
   record(event: AuthFailure): Promise<void>
-  /** Clears the account's failure counter; the IP's stays. Never rejects. */
+  /** Clears the account's failure counters (all sources, and this source's); the IP's stays. Never rejects. */
   success(event: AuthAttempt): Promise<void>
   /** A single address bans its ban unit (IPv6: its /64). Throws `BAN_TARGET` for a bad or allowlisted target. */
   ban(ipOrCidr: string, durationMs: number, reason: string): Promise<BanEntry>
   /** Lifts a ban and forgets the address's failures and offences. False when nothing was banned. */
   unban(ipOrCidr: string): Promise<boolean>
-  /** Lifts an account lock and forgets its failures. False when the account was not locked. */
+  /** Lifts the account's locks of every source and forgets its failures. False when the account was not locked. */
   unlock(username: string): Promise<boolean>
   /** Active bans, from a best-effort index. */
   list(): Promise<BanEntry[]>
@@ -89,6 +102,12 @@ export interface BanServiceOptions {
  */
 const INDEX_LIMIT = 10_000
 
+/** Sources one account can be locked for at once; past it a new source is refused, so the lock key stays small. */
+const LOCKED_SOURCES = 256
+
+/** The first wait past `account_delay_threshold`; each further failure doubles it. */
+const FIRST_DELAY_MS = 100
+
 const NOT_BANNED: BanVerdict = { banned: false }
 
 export function formatDuration(ms: number): string {
@@ -116,9 +135,10 @@ function parseAllowlist(list: readonly string[]): Cidr[] {
 }
 
 /**
- * Counts auth failures per IP (IPv6 per /64) and per account in a KeyValueStore, so every process sharing the store
- * (Redis) sees one count. Reaching a threshold is detected by the INCR that returns exactly the threshold, so one
- * process bans, once, even when several record failures at the same moment.
+ * Counts auth failures per IP (IPv6 per /64), per account, and per account and source in a KeyValueStore. An account
+ * is locked only for the source that failed (`sourceKey`); across all sources it only slows down, so no client can
+ * lock its owner out. Every process sharing the store (Redis) sees one count. Reaching a threshold is detected by the
+ * INCR that returns exactly the threshold, so one process bans, once, even when several record failures at once.
  */
 export function createBanService(options: BanServiceOptions): BanService {
   const { kv, log } = options
@@ -129,15 +149,18 @@ export function createBanService(options: BanServiceOptions): BanService {
   const keys = {
     ipFailures: (key: string) => `${p}fail:ip:${key}`,
     userFailures: (user: string) => `${p}fail:user:${user}`,
+    sourceFailures: (user: string, source: string) => `${p}fail:source:${source} ${user}`,
     ban: (key: string) => `${p}ip:${key}`,
     offences: (key: string) => `${p}offences:${key}`,
-    lock: (user: string) => `${p}lock:${user}`,
+    locks: (user: string) => `${p}locks:${user}`,
     ranges: `${p}ranges`,
+    autoBudget: (minute: number) => `${p}auto:${minute}`,
     indexCount: `${p}index:n`,
     indexSlot: (n: number) => `${p}index:${n % INDEX_LIMIT}`,
   }
   const allowed = (address: Address) => allowlist.some((cidr) => contains(cidr, address))
   const ttl = (ms: number) => ms / 1000
+  const kept = (ms: number) => ({ ttl: ttl(ms), keep: true })
 
   /** Rewrites a JSON list key, dropping expired entries; the key lives as long as its longest entry. */
   async function updateList(key: string, change: (entries: BanEntry[]) => BanEntry[]): Promise<void> {
@@ -147,19 +170,34 @@ export function createBanService(options: BanServiceOptions): BanService {
       await kv.delete(key)
       return
     }
-    await kv.set(key, JSON.stringify(entries), ttl(Math.max(...entries.map((e) => e.until)) - now))
+    const last = entries.reduce((until, e) => Math.max(until, e.until), 0)
+    await kv.set(key, JSON.stringify(entries), kept(last - now))
   }
 
   async function banKeyUntil(key: string, until: number, reason: string): Promise<BanEntry> {
     const entry = { target: key, until, reason }
-    await kv.set(keys.ban(key), JSON.stringify(entry), ttl(until - clock.now()))
-    await kv.set(keys.indexSlot(await kv.incr(keys.indexCount)), key, ttl(until - clock.now()))
+    await kv.set(keys.ban(key), JSON.stringify(entry), kept(until - clock.now()))
+    const slot = await kv.incr(keys.indexCount, 1, { keep: true })
+    await kv.set(keys.indexSlot(slot), key, kept(until - clock.now()))
     return entry
   }
 
+  /**
+   * Automatic bans and locks are kept keys an address flood makes: at most `auto_ban_rate` a minute, so their number
+   * stays bounded by design. A refused one forgets its counter, so it is tried again at the next threshold.
+   */
+  async function withinBudget(target: string, counter: string): Promise<boolean> {
+    const n = await kv.incr(keys.autoBudget(Math.floor(clock.now() / 60_000)), 1, { ttl: 120, keep: true })
+    if (n <= cfg.auto_ban_rate) return true
+    await kv.delete(counter)
+    log.error(`ban: ${target} refused: ${cfg.auto_ban_rate} automatic bans and locks this minute (auto_ban_rate)`)
+    return false
+  }
+
   async function autoBan(key: string, count: number, event: AuthFailure): Promise<void> {
+    if (!(await withinBudget(`ban of ${key}`, keys.ipFailures(key)))) return
     const offence = Number((await kv.get(keys.offences(key))) ?? 0) + 1
-    await kv.set(keys.offences(key), String(offence), ttl(cfg.repeat_window))
+    await kv.set(keys.offences(key), String(offence), kept(cfg.repeat_window))
     const duration = Math.min(cfg.max_ban, cfg.ban_duration * 2 ** (offence - 1))
     const reason = `${count} auth failures in ${formatDuration(cfg.ip_window)}, last ${event.protocol}: ${event.reason}`
     const entry = await banKeyUntil(key, clock.now() + duration, reason)
@@ -171,12 +209,23 @@ export function createBanService(options: BanServiceOptions): BanService {
     publish({ event: 'banned', scope: 'ip', origin: 'auto' })
   }
 
-  async function lockAccount(user: string, count: number, event: AuthFailure): Promise<void> {
+  async function lockSource(user: string, source: string, count: number, event: AuthFailure): Promise<void> {
+    const counter = keys.sourceFailures(user, source)
+    if (!(await withinBudget(`lock of ${user} from ${source}`, counter))) return
     const until = clock.now() + cfg.account_lock
     const reason = `${count} auth failures in ${formatDuration(cfg.account_window)}, last from ${event.ip || 'unknown'}`
-    await kv.set(keys.lock(user), JSON.stringify({ target: user, until, reason }), ttl(cfg.account_lock))
-    await kv.delete(keys.userFailures(user))
-    log.notice(`ban: locked account ${user} for ${formatDuration(cfg.account_lock)}: ${reason}`, {
+    let full = false
+    await updateList(keys.locks(user), (entries) => {
+      const others = entries.filter((e) => e.target !== source)
+      full = others.length >= LOCKED_SOURCES
+      return full ? entries : [...others, { target: source, until, reason }]
+    })
+    await kv.delete(counter)
+    if (full) {
+      log.error(`ban: account ${user} not locked from ${source}: ${LOCKED_SOURCES} sources locked already`)
+      return
+    }
+    log.notice(`ban: locked account ${user} from ${source} for ${formatDuration(cfg.account_lock)}: ${reason}`, {
       account: user,
       until: new Date(until).toISOString(),
     })
@@ -196,7 +245,12 @@ export function createBanService(options: BanServiceOptions): BanService {
 
   async function settle(what: string, work: Promise<unknown>[]): Promise<void> {
     for (const result of await Promise.allSettled(work)) {
-      if (result.status === 'rejected') log.warn(`ban: ${what} failed: ${(result.reason as Error).message}`)
+      if (result.status === 'rejected') {
+        const err = result.reason as HarakaError
+        const line = `ban: ${what} failed: ${err.message}`
+        if (err.code === 'KV_FULL') log.error(line)
+        else log.warn(line)
+      }
     }
   }
 
@@ -218,21 +272,37 @@ export function createBanService(options: BanServiceOptions): BanService {
     return { banned: true, until: longest.until, reason: longest.reason }
   }
 
-  async function lockedUntil(username: string, signal: Cancellable): Promise<number | undefined> {
-    const user = username.toLowerCase()
+  const sourceOf = (ip: string) => {
+    const address = parseAddress(ip)
+    return address === null ? 'unknown' : sourceKey(address)
+  }
+
+  async function lockedUntil(user: string, source: string, signal: Cancellable): Promise<number | undefined> {
     if (!cfg.enabled || user === '') return undefined
-    const raw = await failOpen(`lock lookup for ${user}`, signal, () => kv.get(keys.lock(user), signal), null)
-    const until = readEntry(raw)?.until
+    const raw = await failOpen(`lock lookup for ${user}`, signal, () => kv.get(keys.locks(user), signal), null)
+    const until = readList(raw).find((e) => e.target === source)?.until
     return until !== undefined && until > clock.now() ? until : undefined
+  }
+
+  async function delayFor(user: string, signal: Cancellable): Promise<number> {
+    if (!cfg.enabled || user === '') return 0
+    const raw = await failOpen(`failure count of ${user}`, signal, () => kv.get(keys.userFailures(user), signal), null)
+    const over = Number(raw ?? 0) - cfg.account_delay_threshold
+    return over > 0 ? Math.min(cfg.account_max_delay, FIRST_DELAY_MS * 2 ** (over - 1)) : 0
   }
 
   return {
     isBanned,
 
     async check(ip, username, signal) {
-      const [verdict, locked] = await Promise.all([isBanned(ip, signal), lockedUntil(username, signal)])
+      const user = username.toLowerCase()
+      const [verdict, locked, delayMs] = await Promise.all([
+        isBanned(ip, signal),
+        lockedUntil(user, sourceOf(ip), signal),
+        delayFor(user, signal),
+      ])
       const until = Math.max(verdict.until ?? 0, locked ?? 0)
-      if (until === 0) return { blocked: false }
+      if (until === 0) return delayMs ? { blocked: false, delayMs } : { blocked: false }
       if (verdict.banned === false) publish({ event: 'hit', scope: 'account' })
       return { blocked: true, retryAfterMs: until - clock.now() }
     },
@@ -251,9 +321,11 @@ export function createBanService(options: BanServiceOptions): BanService {
       }
       const user = event.username.toLowerCase()
       if (user !== '') {
+        const source = sourceOf(event.ip)
         work.push(
-          kv.incr(keys.userFailures(user), 1, ttl(cfg.account_window)).then((n) => {
-            if (n === cfg.account_threshold) return lockAccount(user, n, event)
+          kv.incr(keys.userFailures(user), 1, ttl(cfg.account_window)),
+          kv.incr(keys.sourceFailures(user, source), 1, ttl(cfg.account_window)).then((n) => {
+            if (n === cfg.account_threshold) return lockSource(user, source, n, event)
           }),
         )
       }
@@ -263,7 +335,10 @@ export function createBanService(options: BanServiceOptions): BanService {
     async success(event) {
       const user = event.username.toLowerCase()
       if (!cfg.enabled || user === '') return
-      await settle(`clearing failures of ${user}`, [kv.delete(keys.userFailures(user))])
+      await settle(`clearing failures of ${user}`, [
+        kv.delete(keys.userFailures(user)),
+        kv.delete(keys.sourceFailures(user, sourceOf(event.ip))),
+      ])
     },
 
     async ban(ipOrCidr, durationMs, reason) {
@@ -310,7 +385,7 @@ export function createBanService(options: BanServiceOptions): BanService {
 
     async unlock(username) {
       const user = username.toLowerCase()
-      const removed = await kv.delete(keys.lock(user))
+      const removed = await kv.delete(keys.locks(user))
       await kv.delete(keys.userFailures(user))
       if (removed) {
         log.notice(`ban: unlocked account ${JSON.stringify(user)}`)

@@ -3,6 +3,7 @@ import { describe, test } from 'node:test'
 import {
   AdminApi,
   base32Decode,
+  Credentials,
   createSaslService,
   hotp,
   type Principal,
@@ -12,7 +13,7 @@ import {
   WebAuth,
 } from '#auth'
 import type { AuthIdentity, PrincipalId } from 'haraka/core'
-import { authenticator, ctx, fixture } from './support.ts'
+import { authenticator, ctx, fixture, testLog } from './support.ts'
 
 // Every credential change goes through `Credentials.changed`, which ends what the old credentials opened
 // (web sessions but the one that made the change, OAuth grants, protocol logins) and keeps app passwords. One world
@@ -29,7 +30,14 @@ async function world() {
     tokens: [sessions.verifier()],
     generation: (p, s) => sessions.generation(p, s),
   })
-  const web = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 3600, now: () => now })
+  const notices: { principal: PrincipalId; appPasswordsRevoked: boolean }[] = []
+  const credentials = new Credentials({
+    sessions,
+    directory: f.dir,
+    log: auth.log(),
+    notifyPassword: async (principal, notice) => void notices.push({ principal, ...notice }),
+  })
+  const web = new WebAuth({ authenticator: auth, sessions, credentials, kv, cookieMaxAgeSeconds: 3600, now: () => now })
   const api = new AdminApi({ directory: f.dir, webAuth: web })
   const sasl = createSaslService({ authenticator: auth, mechanisms: [] })
   const root = await f.dir.admin.upsertPrincipal({
@@ -58,6 +66,7 @@ async function world() {
   const w = {
     f,
     web,
+    notices,
     sessions,
     records,
     alice: f.alice.id,
@@ -224,6 +233,27 @@ describe('an administrator or operator change', () => {
       await w.f.close()
     })
   }
+
+  test('a password reset ends every session, keeps passkeys and tells the user', async () => {
+    const w = await world()
+    await w.f.dir.webauthn.add({
+      id: 'passkey-1',
+      principal: w.alice,
+      publicKey: { kty: 'OKP', crv: 'Ed25519', x: 'AAAA' },
+      signCount: 0,
+      createdAt: 1,
+    })
+    const s = await before(w)
+    const res = await w.api(await w.rootToken(), 'PUT', `directory/principals/${w.alice}/password`, {
+      password: 'reset-pencil-1',
+    })
+    assert.equal(res.status, 204)
+    assert.equal(await w.alive(s.self), false)
+    assert.equal(await w.alive(s.other), false)
+    assert.ok((await w.f.dir.credentials(w.alice)).some((c) => c.id === 'passkey-1'))
+    assert.deepEqual(w.notices, [{ principal: w.alice, appPasswordsRevoked: false }])
+    await w.f.close()
+  })
 
   test('an operator resetting its own password keeps its session', async () => {
     const w = await world()
@@ -408,4 +438,24 @@ describe('Authenticator.current', () => {
     assert.equal(await auth.current(r.identity), null)
     await f.close()
   })
+})
+
+test('a password notice that cannot be sent is logged; the change stands', async () => {
+  const f = await fixture()
+  const { log, records } = testLog()
+  const sessions = new SessionStore({ kv: new SqlKeyValueStore(f.db), idleMs: 60_000, absoluteMs: 60_000 })
+  const credentials = new Credentials({
+    sessions,
+    directory: f.dir,
+    log,
+    notifyPassword: async () => {
+      throw new Error('the queue is not running')
+    },
+  })
+  await credentials.changed(f.alice.id, 'password')
+  assert.equal(await sessions.generation(f.alice.id), 1)
+  assert.ok(
+    records.some((r) => r.level === 'warn' && /password notice .* not sent: the queue is not running/.test(r.msg)),
+  )
+  await f.close()
 })

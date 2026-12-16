@@ -36,6 +36,7 @@ describe('admin API: account shares and sharing settings', () => {
       operator: roles.includes('operator'),
       tenant: roles.includes('tenant-admin') ? principal.tenant : null,
       token: null,
+      recent: false,
     }
     const res = await api.run(found.route, found.params, request, caller, undefined)
     return {

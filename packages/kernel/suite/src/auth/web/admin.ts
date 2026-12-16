@@ -17,7 +17,7 @@ import { addRoleAliases, deleteDomainWithRoleAliases } from '../roles.ts'
 import type { ClientInfo } from './http.ts'
 import { booleanField, HttpError, json, noContent, problem, readBody } from './http.ts'
 import type { CredentialChange, Credentials } from '../credentials.ts'
-import type { VerifiedRequest, WebAuth } from './web-auth.ts'
+import { reauthRequired, type VerifiedRequest, type WebAuth } from './web-auth.ts'
 import { sharingRoutes } from './sharing-admin.ts'
 
 /** What the admin API needs from `haraka/ban`, structurally. */
@@ -37,6 +37,8 @@ interface Caller {
   readonly tenant: TenantId | null
   /** The caller's session token: a change to its own credentials keeps that session. */
   readonly token: string | null
+  /** `WebAuth.recentSignIn`: may add an app password or remove a passkey. */
+  readonly recent: boolean
 }
 
 interface RouteContext {
@@ -460,14 +462,17 @@ export class AdminApi {
       route('GET', 'me/credentials', 'user', async ({ caller, signal }) =>
         this.#credentials(caller.principal.id, signal),
       ),
-      route('POST', 'me/app-passwords', 'user', async (ctx) =>
-        this.#appPassword(ctx.caller.principal.id, await body(ctx), ctx.signal),
-      ),
+      route('POST', 'me/app-passwords', 'user', async (ctx) => {
+        // an app password outlives a password change, so a borrowed session must not make one
+        if (!ctx.caller.recent) throw reauthRequired()
+        return this.#appPassword(ctx.caller.principal.id, await body(ctx), ctx.signal)
+      }),
       route('DELETE', 'me/credentials/:credential', 'user', async (ctx) => {
         const own = (await this.#dir.credentials?.(ctx.caller.principal.id, ctx.signal)) ?? []
         const target = own.find((c) => c.id === ctx.params.credential)
         // Password and TOTP have their own flows under /auth; here app passwords and passkeys are revoked.
         if (target?.kind !== 'app-password' && target?.kind !== 'webauthn') throw notFound()
+        if (target.kind === 'webauthn' && !ctx.caller.recent) throw reauthRequired()
         await this.#revokeCredential(ctx.caller, ctx.caller.principal.id, target, ctx.signal)
         return noContent()
       }),
@@ -534,6 +539,7 @@ export class AdminApi {
       operator: roles.includes('operator'),
       tenant: roles.includes('tenant-admin') ? auth.principal.tenant : null,
       token: auth.session ? auth.token : null,
+      recent: this.#web.recentSignIn(auth),
     }
   }
 
