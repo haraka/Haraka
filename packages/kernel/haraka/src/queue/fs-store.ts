@@ -68,7 +68,9 @@ export interface FsQueueStoreOptions {
   /**
    * This process is the only one using the directory (`nodes=0`): leases are held in memory with no rename, so a
    * delivery costs one unlink and a directory fsync. After a crash a leased item is simply ready again; no `deferred`
-   * is reported for the lost attempt, as nothing that counted it survives the crash either. Default false.
+   * is reported for the lost attempt, as nothing that counted it survives the crash either. A `remove` or `quarantine`
+   * of an item under delivery answers at once and is made when the attempt ends (complete, defer, release or expiry),
+   * to the recipients it left undelivered: its holder records what it already delivered. Default false.
    */
   readonly exclusive?: boolean
   /**
@@ -76,8 +78,9 @@ export interface FsQueueStoreOptions {
    * count)`, and this store leases, announces and expires only the items of `p<index>/`, the one directory it watches,
    * so no worker wakes for another's changes. An enqueue is made durable in this store's directory (one directory
    * fsync for all its enqueues), then each other partition's item moves to its owner's directory. Leases are held in
-   * memory as with `exclusive`: only the owner knows them, so an admin change (`remove`, `quarantine`, `retryNow`,
-   * `rebind`, `bounceMatching`) of another partition's items is made by its owner (`admin`).
+   * memory as with `exclusive`, and so is a `remove` or `quarantine` of an item under delivery: only the owner knows
+   * them, so an admin change (`remove`, `quarantine`, `retryNow`, `rebind`, `bounceMatching`) of another partition's
+   * items is made by its owner (`admin`).
    * The store reads and keeps only its own items. Reads (`get`, `list`, `stats`, `summary`) also read the other
    * directories, each call anew, and there a leased item looks ready. A scan moves the other partitions' items in its
    * directory (another worker count, a move cut short) to theirs by name, unread, and its own items from the
@@ -114,6 +117,30 @@ interface Entry {
 }
 
 type Patch = Partial<Omit<NativeName, 'id'>>
+
+/** A `remove` or `quarantine` waiting for the attempt in flight to record its outcome. */
+type AfterAttempt = { readonly op: 'remove' } | { readonly op: 'quarantine'; readonly reason: string }
+
+/** What one partition did in a fan-out admin change: its count, or why it failed. */
+export type PartitionResult =
+  | { readonly partition: number; readonly count: number }
+  | { readonly partition: number; readonly error: string }
+
+/**
+ * A fan-out admin change (`retryNow`, `rebind`, `bounceMatching`) that failed in some partition. The others, this
+ * store's own share included, made their change: `partitions` says which.
+ */
+export class QueuePartitionsError extends HarakaError<QueueErrorCode> {
+  readonly partitions: readonly PartitionResult[]
+
+  constructor(op: QueueAdminOp, partitions: readonly PartitionResult[], temporary: boolean) {
+    const each = partitions.map((p) =>
+      'error' in p ? `partition ${p.partition} failed: ${p.error}` : `partition ${p.partition}: ${p.count} applied`,
+    )
+    super('QUEUE_IO', `queue ${op}: ${each.join('; ')}`, { temporary })
+    this.partitions = partitions
+  }
+}
 
 const HEADER_READ = 64 * 1024
 const WRITE_CHUNK = 64 * 1024
@@ -274,6 +301,8 @@ export class FsQueueStore implements QueueStore {
   readonly #nonce = token()
   readonly #entries = new Map<QueueId, Entry>()
   readonly #locks = new Map<QueueId, Promise<unknown>>()
+  /** Admin changes asked for during an attempt this store holds in memory, made when the attempt ends. */
+  readonly #afterAttempt = new Map<QueueId, AfterAttempt>()
   readonly #listeners = new Set<(destination: Destination) => void>()
   readonly #suspended = new Map<string, number | null>()
   /** Names this instance renamed away or removed, so their watch events are not taken for another process. */
@@ -1133,7 +1162,7 @@ export class FsQueueStore implements QueueStore {
       const was = e.state === 'L' ? 'lease expired' : 'holder died while recording the outcome'
       if (!(await this.#rename(e, { state: 'R', nextAttempt: now, attempts: attempt, expires: 0, token: '-' }))) return
       this.#lostAttempt(e, attempt, was)
-      this.#announce([e])
+      if (!(await this.#applyAfterAttempt(e))) this.#announce([e])
     }).catch(this.#failed(`expiring ${id}`))
   }
 
@@ -1595,7 +1624,10 @@ export class FsQueueStore implements QueueStore {
         log.info(`attempt ${attempt}: deferred`, { rcpts: groups.deferred.length, delayMs: info.delayMs })
         this.#emit(final, { event: 'deferred', attempt, info })
       }
-      if (!remaining) log.info('removed: no recipient left')
+      if (!remaining) {
+        this.#afterAttempt.delete(e.item.id)
+        log.info('removed: no recipient left')
+      } else if (await this.#applyAfterAttempt(e)) return
       else if (at <= now) this.#announce([e])
       else this.#armAt(at)
     })
@@ -1607,7 +1639,7 @@ export class FsQueueStore implements QueueStore {
       const e = this.#held(lease)
       if (!(await this.#rename(e, { state: 'R', expires: 0, token: '-' }))) throw this.#lost(lease)()
       this.#itemLog(e).debug('lease released')
-      this.#announce([e])
+      if (!(await this.#applyAfterAttempt(e))) this.#announce([e])
     })
   }
 
@@ -1648,10 +1680,45 @@ export class FsQueueStore implements QueueStore {
       const e = await this.#settled(id)
       if (!e) throw queueError('QUEUE_NOT_FOUND', `queue item ${id} not found`)
       if (e.state === 'Q') return
-      const item: StoredItem = { ...e.item, quarantined: { reason, at: this.#clock.now() } }
-      await this.#adminClaim(e, 'quarantined', () => this.#rewrite(e, item, { state: 'Q' }))
-      this.#itemLog(e).warn(`quarantined: ${reason}`)
+      if (this.#inFlight(e)) {
+        if (!this.#afterAttempt.has(id)) this.#afterAttempt.set(id, { op: 'quarantine', reason })
+        this.#itemLog(e).info('quarantine deferred until the current attempt ends')
+        return
+      }
+      await this.#quarantineEntry(e, reason)
     })
+  }
+
+  async #quarantineEntry(e: Entry, reason: string): Promise<void> {
+    const item: StoredItem = { ...e.item, quarantined: { reason, at: this.#clock.now() } }
+    await this.#adminClaim(e, 'quarantined', () => this.#rewrite(e, item, { state: 'Q' }))
+    this.#itemLog(e).warn(`quarantined: ${reason}`)
+  }
+
+  /**
+   * True when `e` is under delivery by a lease this store holds in memory: its holder still records the attempt's
+   * outcome, which a change made now would lose (a delivered recipient sent again after a retry).
+   */
+  #inFlight(e: Entry): boolean {
+    return (this.#exclusive || this.#partition !== undefined) && e.state === 'L' && e.expires > this.#clock.now()
+  }
+
+  /**
+   * Inside the item's lock, once its attempt has ended and the item is ready: makes the admin change deferred during
+   * the attempt. True when there was one. The attempt's outcome is already recorded, so a failure here is logged.
+   */
+  async #applyAfterAttempt(e: Entry): Promise<boolean> {
+    const change = this.#afterAttempt.get(e.item.id)
+    if (!change) return false
+    this.#afterAttempt.delete(e.item.id)
+    try {
+      if (change.op === 'remove') await this.#removeEntry(e)
+      else await this.#quarantineEntry(e, change.reason)
+    } catch (err) {
+      this.#itemLog(e).error(`deferred ${change.op} failed`, err as Error)
+      return false
+    }
+    return true
   }
 
   async get(id: QueueId, signal?: Cancellable): Promise<QueueItem | null> {
@@ -1838,15 +1905,25 @@ export class FsQueueStore implements QueueStore {
     return this.#withId(id, async () => {
       const e = await this.#settled(id)
       if (!e) return false
+      if (this.#inFlight(e)) {
+        if (this.#afterAttempt.get(id)?.op === 'remove') return false
+        this.#afterAttempt.set(id, { op: 'remove' })
+        this.#itemLog(e).info('removal deferred until the current attempt ends')
+        return true
+      }
       try {
-        await this.#adminClaim(e, 'removed by admin', () => this.#drop(e))
+        await this.#removeEntry(e)
       } catch (err) {
         if ((err as HarakaError).code === 'QUEUE_NOT_FOUND') return false
         throw err
       }
-      this.#itemLog(e).info('removed by admin')
       return true
     })
+  }
+
+  async #removeEntry(e: Entry): Promise<void> {
+    await this.#adminClaim(e, 'removed by admin', () => this.#drop(e))
+    this.#itemLog(e).info('removed by admin')
   }
 
   /** `until` null suspends until resumed; a time not in the future resumes. Shared with other processes by a file. */
@@ -1940,7 +2017,10 @@ export class FsQueueStore implements QueueStore {
     return this.#admin(n, op, args)
   }
 
-  /** `here` for this store's items plus `op` in every other partition's worker: the total count. */
+  /**
+   * `here` for this store's items plus `op` in every other partition's worker: the total count. Every partition runs to
+   * its end; when one fails, a QueuePartitionsError says what each did.
+   */
   async #everywhere(
     op: QueueAdminOp,
     args: readonly unknown[],
@@ -1950,8 +2030,19 @@ export class FsQueueStore implements QueueStore {
     await this.#ready(signal)
     const others: number[] = []
     for (let n = 0; n < (this.#partition?.count ?? 0); n++) if (n !== this.#partition?.index) others.push(n)
-    const counts = await Promise.all([here(), ...others.map((n) => this.#ask(n, op, args) as Promise<number>)])
-    return counts.reduce((sum, c) => sum + c, 0)
+    if (others.length === 0) return here()
+    const settled = await Promise.allSettled([here(), ...others.map((n) => this.#ask(n, op, args) as Promise<number>)])
+    const partitions = [(this.#partition as { readonly index: number }).index, ...others]
+    const results = settled.map(
+      (r, i): PartitionResult =>
+        r.status === 'fulfilled'
+          ? { partition: partitions[i] as number, count: r.value }
+          : { partition: partitions[i] as number, error: (r.reason as Error).message },
+    )
+    const failed = settled.filter((r) => r.status === 'rejected')
+    if (failed.length === 0) return settled.reduce((sum, r) => sum + (r as PromiseFulfilledResult<number>).value, 0)
+    const temporary = failed.every((r) => (r.reason as Partial<HarakaError>).temporary === true)
+    throw new QueuePartitionsError(op, results, temporary)
   }
 
   /** In the worker owning this partition: an admin change another worker asked for (`admin`). */

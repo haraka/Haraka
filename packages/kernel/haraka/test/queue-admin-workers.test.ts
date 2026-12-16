@@ -246,7 +246,8 @@ describe('queue admin changes across partitioned workers', () => {
       const [kept, removed] = (await read('leased.json')) as [string, string]
       // worker 1's other items are bounced by worker 1 on worker 2's request; its two leased ones are left alone
       assert.deepEqual(await read('w2.json'), { bounced: items.length - 2, gone: true })
-      assert.deepEqual(await read('w1.json'), { lost: 'QUEUE_LEASE_LOST' })
+      // the removal waits for worker 1's attempt, which records its outcome before the item goes
+      assert.deepEqual(await read('w1.json'), { lost: 'ok' })
       const events = (await fs.readFile(file('events'), 'utf8'))
         .trim()
         .split('\n')
@@ -257,9 +258,13 @@ describe('queue admin changes across partitioned workers', () => {
       )
       assert.deepEqual(
         events.filter(([id]) => id === removed).map(([, e]) => e),
-        ['deferred'],
+        ['delivered'],
       )
       assert.ok(theirs > 0)
+      assert.equal(
+        (await fs.readdir(dir, { recursive: true })).some((f) => f.includes(removed)),
+        false,
+      )
     } finally {
       await s.stop()
     }

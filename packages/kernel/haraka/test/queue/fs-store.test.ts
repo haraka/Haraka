@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
-import { createLogger, type LogRecord, type QueueId } from '#core'
+import { createLogger, HarakaError, type LogRecord, type QueueId } from '#core'
 import { waitFor } from '@haraka/testing'
 import {
   delivered,
@@ -25,6 +25,8 @@ import {
   type Lease,
   type QueueAdminOp,
   type QueueItem,
+  QueuePartitionsError,
+  type QueueRecipient,
 } from '../../src/queue/index.ts'
 import { Heap, partitionOf } from '../../src/queue/fs-store.ts'
 import { encodeHeader, formatNative, formatTmp, parseName } from '../../src/queue/qfile.ts'
@@ -709,8 +711,9 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     const other = mine.a[0] as QueueItem
     assert.equal((await b.get(other.id))?.id, other.id)
     assert.equal((await b.list({}, { limit: 100 })).items.length, mine.a.length)
-    // a change through another worker is made by the owner
+    // a change through another worker is made by the owner, once its attempt ends
     assert.equal(await b.remove(other.id), true)
+    await a.release(la.find((l) => l.item.id === other.id) as Lease)
     assert.equal(await a.get(other.id), null)
   }))
 
@@ -732,13 +735,17 @@ test('partitioned stores: an admin change made through another store leaves a le
       log.events.filter((e) => e.id === kept.item.id).map((e) => e.end.event),
       ['delivered'],
     )
-    // removing a leased item ends its attempt as lost; its holder then finds the lease gone
+    // removing a leased item waits for its attempt: the holder records the outcome, then the item goes
     assert.equal(await b.remove(removed.item.id), true)
     assert.deepEqual(
-      log.events.filter((e) => e.id === removed.item.id).map((e) => [e.end.event, e.end.attempt]),
-      [['deferred', 1]],
+      log.events.filter((e) => e.id === removed.item.id),
+      [],
     )
-    await assert.rejects(a.complete(removed, removed.item.rcpts.map(delivered)), { code: 'QUEUE_LEASE_LOST' })
+    await a.complete(removed, removed.item.rcpts.map(delivered))
+    assert.deepEqual(
+      log.events.filter((e) => e.id === removed.item.id).map((e) => [e.end.event, e.end.attempt]),
+      [['delivered', 1]],
+    )
     assert.equal((await b.list({}, { limit: 100 })).items.length, all.length - 2)
     const [quarantined] = all.filter((i) => i.id !== kept.item.id && i.id !== removed.item.id)
     await b.quarantine((quarantined as QueueItem).id, 'operator')
@@ -747,6 +754,160 @@ test('partitioned stores: an admin change made through another store leaves a le
     let missing = 'missing.0'
     for (let i = 1; partitionOf(missing, 2) !== 0; i++) missing = `missing.${i}`
     await assert.rejects(b.quarantine(missing as QueueId, 'operator'), { code: 'QUEUE_NOT_FOUND' })
+  }))
+
+/** Two recipients for `x.example`, owned by partition `index` of `count` (or any, without a count). */
+async function twoRcpts(store: FsQueueStore, index = 0, count = 1): Promise<QueueItem> {
+  for (;;) {
+    const [item] = await store.enqueue(request({ rcpts: ['r1@x.example', 'r2@x.example'] }))
+    if (partitionOf((item as QueueItem).id, count) === index) return item as QueueItem
+  }
+}
+
+const statuses = (item: QueueItem | null) => item?.rcpts.map((r) => `${r.address.user}=${r.status}`)
+
+/**
+ * The deferred admin change, for one store holding the lease (`holder`) and the store the operator asked (`via`): the
+ * attempt in flight records its outcome first, then the change applies to the recipients still undelivered.
+ */
+async function adminDuringAttempt(
+  holder: FsQueueStore,
+  via: FsQueueStore,
+  log: EventLog,
+  index: number,
+  count: number,
+) {
+  const items = [await twoRcpts(holder, index, count), await twoRcpts(holder, index, count)]
+  const leases = await holder.lease(remote('x.example'), 2, 60_000)
+  assert.equal(leases.length, 2)
+  const [q, rm] = items.map((i) => leases.find((l) => l.item.id === i.id) as Lease) as [Lease, Lease]
+  await via.quarantine(q.item.id, 'operator')
+  assert.equal(await via.remove(rm.item.id), true)
+  assert.equal(await via.remove(rm.item.id), false, 'one removal')
+  // still the holder's: no lost attempt, and nothing to lease again
+  assert.deepEqual(
+    log.events.filter((e) => e.id === q.item.id || e.id === rm.item.id),
+    [],
+  )
+  assert.deepEqual(await holder.lease(remote('x.example'), 5, 60_000), [])
+  for (const l of [q, rm]) {
+    const [r1, r2] = l.item.rcpts as [QueueRecipient, QueueRecipient]
+    await holder.defer(l, Date.now() + 3_600_000, [delivered(r1), deferred(r2)])
+    assert.deepEqual(
+      log.of(l.item.id).map((e) => e.event),
+      ['delivered', 'deferred'],
+    )
+  }
+  assert.equal(await holder.get(rm.item.id), null)
+  const held = (await holder.get(q.item.id)) as QueueItem
+  assert.equal(held.quarantined?.reason, 'operator')
+  assert.deepEqual(statuses(held), ['r1=delivered', 'r2=deferred'])
+  // retried later, the quarantined item sends only what was not delivered
+  assert.equal(await via.retryNow({ state: 'quarantined' }), 1)
+  const [again] = await holder.lease(remote('x.example'), 5, 60_000)
+  assert.deepEqual(statuses(again?.item ?? null), ['r1=delivered', 'r2=deferred'])
+  await holder.complete(again as Lease, [delivered(again?.item.rcpts[1] as QueueRecipient)])
+  assert.deepEqual(
+    log.of(q.item.id).flatMap((e) => (e.event === 'delivered' ? e.report.delivered.map((r) => r.address.user) : [])),
+    ['r1', 'r2'],
+  )
+}
+
+test('remove and quarantine of an item under delivery wait for its attempt: from its owner', () =>
+  withDir(async ({ open, log }) => {
+    const [a] = (await workers(open, 2)) as [FsQueueStore, FsQueueStore]
+    await adminDuringAttempt(a, a, log, 0, 2)
+  }))
+
+test('remove and quarantine of an item under delivery wait for its attempt: from another partition', () =>
+  withDir(async ({ open, log }) => {
+    const [a, b] = (await workers(open, 2)) as [FsQueueStore, FsQueueStore]
+    await adminDuringAttempt(a, b, log, 0, 2)
+  }))
+
+test('remove and quarantine of an item under delivery wait for its attempt: single process', () =>
+  withDir(async ({ open, log }) => {
+    const store = await open({ exclusive: true, watch: false })
+    await adminDuringAttempt(store, store, log, 0, 1)
+  }))
+
+test('a deferred admin change applies when the attempt ends without an outcome: release or lost lease', () =>
+  withDir(async ({ open, log }) => {
+    const store = await open({ exclusive: true, watch: false })
+    const released = await twoRcpts(store)
+    const [l1] = await store.lease(remote('x.example'), 1, 60_000)
+    await store.quarantine(released.id, 'operator')
+    await store.remove(released.id)
+    await store.quarantine(released.id, 'after the removal')
+    await store.release(l1 as Lease)
+    assert.equal(await store.get(released.id), null)
+    const expired = await twoRcpts(store)
+    const [l2] = await store.lease(remote('x.example'), 1, 50)
+    assert.equal(l2?.item.id, expired.id)
+    await store.quarantine(expired.id, 'stuck')
+    await waitFor(async () => (await store.get(expired.id))?.quarantined !== undefined, 'the lost attempt')
+    assert.deepEqual(statuses(await store.get(expired.id)), ['r1=pending', 'r2=pending'])
+    assert.deepEqual(
+      log.of(expired.id).map((e) => [e.event, e.attempt]),
+      [['deferred', 1]],
+    )
+    // all delivered: the deferred change has nothing left to apply to
+    const done = await twoRcpts(store)
+    const [l3] = await store.lease(remote('x.example'), 1, 60_000)
+    await store.quarantine(done.id, 'operator')
+    await store.complete(l3 as Lease, (l3 as Lease).item.rcpts.map(delivered))
+    assert.equal(await store.get(done.id), null)
+  }))
+
+test(
+  'a deferred admin change that fails is logged, and the item stays as its attempt left it',
+  { skip: isRoot && 'root ignores permissions' },
+  () =>
+    withDir(async ({ dir, open, records }) => {
+      const store = await open({ exclusive: true, watch: false })
+      const item = await twoRcpts(store)
+      const [l] = await store.lease(remote('x.example'), 1, 60_000)
+      await store.quarantine(item.id, 'operator')
+      // the release is a rename, which needs no read; the quarantine's rewrite reads the file
+      const file = path.join(dir, (await files(dir)).find((f) => f.includes(item.id)) as string)
+      await fs.chmod(file, 0o000)
+      try {
+        await store.release(l as Lease)
+      } finally {
+        await fs.chmod(path.join(dir, (await files(dir)).find((f) => f.includes(item.id)) as string), 0o644)
+      }
+      assert.ok(records.some((r) => r.msg === 'deferred quarantine failed'))
+      assert.equal((await store.get(item.id))?.quarantined, undefined)
+      assert.equal((await store.lease(remote('x.example'), 1, 60_000))[0]?.item.id, item.id)
+    }),
+)
+
+test('a fan-out admin change reports each partition: the local share applied, a dead owner failed', () =>
+  withDir(async ({ open }) => {
+    const dead = new HarakaError('QUEUE_IO', 'queue partition 0: owner not responding', { temporary: true })
+    const b = await open({
+      partition: { index: 1, count: 2 },
+      admin: async () => {
+        throw dead
+      },
+    })
+    const own = await twoRcpts(b, 1, 2)
+    const [l] = await b.lease(remote('x.example'), 1, 60_000)
+    await b.defer(l as Lease, Date.now() + 3_600_000, (l as Lease).item.rcpts.map(deferred))
+    const err = await b.retryNow({}).then(
+      () => assert.fail('a dead owner fails the call'),
+      (e: unknown) => e as QueuePartitionsError,
+    )
+    assert.ok(err instanceof QueuePartitionsError)
+    assert.equal(err.code, 'QUEUE_IO')
+    assert.equal(err.temporary, true)
+    assert.deepEqual(err.partitions, [
+      { partition: 1, count: 1 },
+      { partition: 0, error: 'queue partition 0: owner not responding' },
+    ])
+    assert.match(err.message, /partition 1: 1 applied; partition 0 failed: queue partition 0: owner not responding/)
+    // the local share is done when the call answers
+    assert.equal((await b.lease(remote('x.example'), 1, 60_000))[0]?.item.id, own.id)
   }))
 
 test('partitioned stores: without a route to the owner, an admin change of its items fails', () =>
