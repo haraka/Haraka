@@ -24,7 +24,10 @@ it, and the server process uses the lazy MIME tree for plugins.
   (`KEPT_VALUE`); they count toward the budget and the caps, and past them draw on a reserve of the same size. Other
   fields fill what the caps leave (none once the 1 MiB is spent). The part structure (type, encoding, disposition,
   `charset`, `boundary`, `name`, `filename`) is read from the whole fields first, and a part that lost or cut any field
-  gets `headersTruncated: true`. Its JMAP `headers` are the kept fields; the blob holds them all.
+  gets `headersTruncated: true`. A cut or dropped field keeps only the first `charset`, `boundary`, `name` and
+  `filename` parameter, and a repeated RFC 2231 section number counts once, the first. The flag stays in the index:
+  JMAP `headers` and `header:*` are the kept fields, so a left-out field reads as absent there, and the email blob
+  holds the full header.
 - The lazy `MimeTree` (`messageIndexer.tree`) that backs the SMTP transaction's `MimeBody`.
 
 ## Public API
