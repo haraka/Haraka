@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { closedPort } from '@haraka/testing'
+import { SIGN_IN_HINT } from '../../src/auth/web/sign-in-hint.ts'
 import { AuthClient, AuthError } from '../../src/webmail/auth.ts'
 import { JmapError } from '../../src/webmail/jmap/client.ts'
 import { formatRoute, parseRoute } from '../../src/webmail/routes.ts'
@@ -147,9 +148,12 @@ test('AuthClient.signOutEverywhere posts with the session headers and forgets th
 
 test('AuthClient error statuses', async () => {
   const at = (status: number) => new AuthClient('/auth', { fetch: async () => new Response('{}', { status }) })
-  await assert.rejects(at(429).login('a', 'b'), /Too many attempts/)
-  await assert.rejects(at(500).login('a', 'b'), /Sign-in failed \(500\)/)
-  await assert.rejects(at(403).login('a', 'b'), /Wrong username/)
+  // every failed sign-in carries the same hint, whatever the cause
+  const hinted = (pattern: RegExp) => (e: unknown) =>
+    e instanceof AuthError && pattern.test(e.message) && e.message.endsWith(`. ${SIGN_IN_HINT}`)
+  await assert.rejects(at(429).login('a', 'b'), hinted(/^Too many attempts/))
+  await assert.rejects(at(500).login('a', 'b'), hinted(/^Sign-in failed \(500\)/))
+  await assert.rejects(at(403).login('a', 'b'), hinted(/^Wrong username/))
   await assert.rejects(
     new AuthClient('/auth', { fetch: async () => new Response('not json', { status: 401 }) }).login('a', 'b'),
     /Wrong username/,
@@ -174,8 +178,8 @@ test('AuthClient basic mode checks the JMAP session and sends Basic on every req
     },
   })
   assert.equal(await auth.session(), null)
-  await assert.rejects(auth.login('ann@x.org', 'wrong'), /Wrong username/)
-  await assert.rejects(auth.login('server', 'x'), /Sign-in failed \(500\)/)
+  await assert.rejects(auth.login('ann@x.org', 'wrong'), { message: `Wrong username or password. ${SIGN_IN_HINT}` })
+  await assert.rejects(auth.login('server', 'x'), { message: `Sign-in failed (500). ${SIGN_IN_HINT}` })
   const s = await auth.login('ann@x.org', 'pw✓')
   assert.equal(s.username, 'ann@x.org')
   assert.deepEqual(auth.headers(), { authorization: `Basic ${btoa('ann@x.org:pw\u00e2\u009c\u0093')}` })

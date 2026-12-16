@@ -1,3 +1,5 @@
+import { SIGN_IN_HINT } from '../web/sign-in-hint.ts'
+
 /** The authorization page (OAuth 2.1 §4.1.1): sign-in or consent, server-rendered, no external assets. */
 
 const html = (s: string) =>
@@ -43,7 +45,7 @@ const b={username:f.username.value,password:f.password.value};if(f.totp.value)b.
 const r=await fetch('/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),credentials:'same-origin'});
 if(r.ok){location.reload();return}const p=await r.json().catch(()=>({}));
 if(p.type==='totp-required'){t.hidden=false;f.totp.focus();m.textContent='Enter the code from your authenticator app.';return}
-m.textContent=p.type==='too-many-attempts'?'Too many attempts; try again later.':'Wrong username or password.'})`
+m.textContent=(p.type==='too-many-attempts'?'Too many attempts; try again later.':'Wrong username or password.')+' '+${JSON.stringify(SIGN_IN_HINT)}})`
 
 export function loginPage(nonce: string, clientName: string, siteName: string): string {
   return shell(
