@@ -426,12 +426,6 @@
     "why": "pending: X2 (EXDATEs of one event)"
   },
   {
-    "file": "packages/kernel/suite/src/groupware/codec/jscontact-in.ts",
-    "kind": "copy-in-loop",
-    "text": "orgByGroup.set(params.group, [...(orgByGroup.get(params.group) ?? []), id])",
-    "why": "pending: X2"
-  },
-  {
     "file": "packages/kernel/suite/src/groupware/codec/jscontact-out.ts",
     "kind": "spread-call",
     "text": "if (keywords.length > 0) out.push('categories', {}, 'text', ...keywords)",

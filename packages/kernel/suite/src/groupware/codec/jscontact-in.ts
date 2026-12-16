@@ -411,8 +411,11 @@ export function toJSContact(doc: VCardDocument): Card {
           if (unit && s !== '') unit.sortAs = s
         })
         const id = simple('organizations', org, ['sort-as'])
-        if (typeof params.group === 'string')
-          orgByGroup.set(params.group, [...(orgByGroup.get(params.group) ?? []), id])
+        if (typeof params.group === 'string') {
+          const ids = orgByGroup.get(params.group)
+          if (ids) ids.push(id)
+          else orgByGroup.set(params.group, [id])
+        }
         break
       }
       case 'member':
