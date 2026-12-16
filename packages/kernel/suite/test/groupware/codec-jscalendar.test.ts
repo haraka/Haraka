@@ -963,6 +963,28 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     )
   })
 
+  it('converts SCHEDULE-STATUS to scheduleStatus (RFC 8984 §4.4.6), one or several codes', () => {
+    const [ev] = convert(
+      vevent(
+        'DTSTART:20240601T100000Z',
+        'ORGANIZER:mailto:org@example.com',
+        'ATTENDEE;SCHEDULE-STATUS=1.1:mailto:a@x',
+        'ATTENDEE;SCHEDULE-STATUS="3.7","5.3":mailto:b@x',
+        'ATTENDEE:mailto:c@x',
+      ),
+    )
+    assert.ok(ev)
+    const by = (a: string) => Object.values(ev.participants ?? {}).find((p) => p.calendarAddress === a)
+    assert.deepEqual(
+      ['mailto:a@x', 'mailto:b@x', 'mailto:c@x'].map((a) => by(a)?.scheduleStatus),
+      [['1.1'], ['3.7', '5.3'], undefined],
+    )
+    const out = text(back([ev]))
+    assert.match(out, /ATTENDEE;SCHEDULE-STATUS=1\.1:mailto:a@x/)
+    assert.match(out, /ATTENDEE;SCHEDULE-STATUS="?3\.7"?,"?5\.3"?:mailto:b@x/)
+    stable([ev])
+  })
+
   it('writes participants that only the ORGANIZER or a PARTICIPANT can hold', () => {
     const out = text(
       back([

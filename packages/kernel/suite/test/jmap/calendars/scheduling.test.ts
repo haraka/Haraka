@@ -134,7 +134,7 @@ describe('JMAP Calendars scheduling through the scheduler', () => {
             duration: 'PT1H',
             participants: {
               a: { '@type': 'Participant', calendarAddress: `mailto:${ALICE.emails[0]}`, roles: { owner: true } },
-              b: attendee('bob'),
+              b: { ...attendee('bob'), scheduleStatus: ['2.0'] },
               c: attendee('carol'),
             },
           },
@@ -149,6 +149,23 @@ describe('JMAP Calendars scheduling through the scheduler', () => {
     const text = Buffer.from(o?.data as Uint8Array).toString()
     assert.match(text, new RegExp(`SCHEDULE-STATUS=1\\.1:mailto:${invited[0]}`))
     assert.match(text, /SCHEDULE-STATUS=5\.3:mailto:/)
+    // RFC 8984 §4.4.6 scheduleStatus: what the last scheduling message to each participant returned
+    const statuses = async () =>
+      Object.fromEntries(
+        Object.entries((await one('CalendarEvent/get', { ids: [created.id] })).list[0].participants).map(([id, p]) => [
+          id,
+          (p as Json).scheduleStatus,
+        ]),
+      )
+    const was = await statuses()
+    assert.deepEqual(was.a, undefined)
+    assert.deepEqual([was.b, was.c].sort(), [['1.1'], ['5.3']])
+    // server-set: a client's change is ignored
+    const updated = await one('CalendarEvent/set', {
+      update: { [created.id]: { 'participants/b/scheduleStatus': ['2.0'], 'participants/a/scheduleStatus': ['2.0'] } },
+    })
+    assert.ok(created.id in updated.updated)
+    assert.deepEqual(await statuses(), was)
     await one('CalendarEvent/set', { destroy: [created.id], sendSchedulingMessages: true })
     const all = (await queue.list({}, { limit: 10 })).items.map((q) => q.rcpts[0]?.address.address)
     assert.deepEqual(all, [invited[0], invited[0]])

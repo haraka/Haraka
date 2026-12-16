@@ -847,7 +847,7 @@ process; the webmail is its main client.
 - Contacts (RFC 9610): AddressBook and ContactCard on the groupware store (vCard 4.0 objects, shared with CardDAV).
 - Calendars (draft-ietf-jmap-calendars-35, `[calendars] enabled`): Calendar, CalendarEvent (get, changes, set, copy,
   query, queryChanges, parse), ParticipantIdentity, CalendarEventNotification; events are stored as iCalendar, shared
-  with CalDAV.
+  with CalDAV. A participant's `scheduleStatus` (SCHEDULE-STATUS) is server-set: a client's is ignored.
 - Authentication: `haraka-suite/auth`'s web session verifier (cookie, Bearer, OIDC, Basic with app passwords) when
   present, else directory Basic and Bearer. `Authenticator(request, signal, client)` gets the HTTP peer (`ip`,
   `secure`) for auto-ban and the TLS rule.
