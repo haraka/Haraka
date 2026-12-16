@@ -29,6 +29,18 @@ export function createMemoryKv(
 ): MemoryKv {
   const plain = new Map<string, Entry>()
   const kept = new Map<string, Entry>()
+  // Eviction order of plain keys. Taking the oldest from the Map itself skips every deleted slot at its front, which
+  // under a flood is about `maxEntries` of them per write. An entry overwritten or deleted since stays as a stale item.
+  let order: { readonly key: string; readonly entry: Entry }[] = []
+  let head = 0
+  const evictOldest = () => {
+    const { key, entry } = order[head++] as { key: string; entry: Entry }
+    if (plain.get(key) === entry) plain.delete(key)
+    if (head > 1024 && head * 2 > order.length) {
+      order = order.slice(head)
+      head = 0
+    }
+  }
   const put = (key: string, entry: Entry, keep: boolean) => {
     if (keep) {
       plain.delete(key)
@@ -40,8 +52,13 @@ export function createMemoryKv(
     }
     kept.delete(key)
     plain.delete(key)
-    while (plain.size >= maxEntries) plain.delete(plain.keys().next().value as string)
+    while (plain.size >= maxEntries) evictOldest()
+    if (order.length - head > 2 * maxEntries) {
+      order = order.filter((o, i) => i >= head && plain.get(o.key) === o.entry)
+      head = 0
+    }
     plain.set(key, entry)
+    order.push({ key, entry })
   }
   const expiry = (write: KvWrite | undefined) => {
     const ttl = typeof write === 'number' ? write : write?.ttl
