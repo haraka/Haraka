@@ -599,6 +599,24 @@ describe('iCalendar → JSCalendar → iCalendar, property by property', () => {
     assert.equal(ianaZoneFor('/freeassociation.sourceforge.net/Tzfile/Europe/London'), 'Europe/London')
     assert.equal(ianaZoneFor('Eastern Standard Time'), 'America/New_York')
     assert.equal(ianaZoneFor('Nowhere'), null)
+    const Real = Intl.DateTimeFormat
+    let built = 0
+    Intl.DateTimeFormat = new Proxy(Real, {
+      construct(target, args) {
+        built++
+        return Reflect.construct(target, args)
+      },
+    })
+    try {
+      const zone = 'America/Argentina/ComodRivadavia'
+      for (let i = 0; i < 64; i++) {
+        const spelling = [...zone].map((c, j) => ((i >> (j % 6)) & 1 ? c.toUpperCase() : c.toLowerCase())).join('')
+        assert.equal(ianaZoneFor(spelling), spelling)
+      }
+    } finally {
+      Intl.DateTimeFormat = Real
+    }
+    assert.ok(built <= 1, `every spelling of one zone shares one cached format, built ${built}`)
     assert.equal(ianaZoneFor(`${'/x'.repeat(100)}/America/Argentina/Buenos_Aires`), 'America/Argentina/Buenos_Aires')
     assertLinear(
       (n) => assert.equal(ianaZoneFor(`${'a/'.repeat(n)}x`), null),
