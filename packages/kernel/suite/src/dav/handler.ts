@@ -937,7 +937,9 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         ? planChange(before, parsed.ical, myAddresses(as.principal), stampOf(req.now))
         : null
     if (as && plan) await mayScheduleAs(req, r, as, plan)
-    if (parsed.kind === 'calendar' && growsPast(before, parsed.ical, MAX_EVENT_ATTENDEES))
+    // who may organize here: the account owner, or the user writing for it (schedulingAs)
+    const organizers = [...myAddresses(req.principal), ...(r.rights === null ? [] : myAddresses(store.owner))]
+    if (parsed.kind === 'calendar' && growsPast(before, parsed.ical, MAX_EVENT_ATTENDEES, organizers))
       throw new DavError(403, CAL('max-attendees-per-instance'))
     let result = await store
       .put(
