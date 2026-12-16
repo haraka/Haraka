@@ -49,12 +49,33 @@ export function setIfAbsent(target: Obj, ptr: string, value: unknown): void {
 }
 
 /** A PatchObject (JSCalendar §1.5.9) applied to a copy; null removes. */
-export function applyPatch<T extends object>(base: T, patch: PatchObject): T {
-  const out = structuredClone(base) as Obj
+export const applyPatch = <T extends object>(base: T, patch: PatchObject): T =>
+  patchShared(structuredClone(base), patch)
+
+/**
+ * A PatchObject applied with copies of only the objects on each patched path; everything else stays shared with
+ * `base` (and the patch), so the result is for reading. Copying the whole base per override of a large series costs
+ * overrides × its size.
+ */
+export function patchShared<T extends object>(base: T, patch: PatchObject): T {
+  const out: Obj = { ...(base as Obj) }
+  const copies = new Set<object>([out])
   for (const [ptr, value] of Object.entries(patch)) {
     const path = segments(ptr)
-    const parent = parentOf(out, path)
-    if (!parent) throw invalid('recurrence', `patch ${ptr} has no parent`)
+    if (path.some((seg) => UNSAFE_KEYS.has(seg))) throw invalid('recurrence', `patch ${ptr} has no parent`)
+    let parent = out
+    for (const seg of path.slice(0, -1)) {
+      const next = Object.hasOwn(parent, seg) ? parent[seg] : undefined
+      if (typeof next !== 'object' || next === null || Array.isArray(next))
+        throw invalid('recurrence', `patch ${ptr} has no parent`)
+      let own = next as Obj
+      if (!copies.has(own)) {
+        own = { ...own }
+        copies.add(own)
+        parent[seg] = own
+      }
+      parent = own
+    }
     const last = path.at(-1) as string
     if (value === null) delete parent[last]
     else parent[last] = value

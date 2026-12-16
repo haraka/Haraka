@@ -14,7 +14,7 @@ import type {
 } from '../jscalendar.ts'
 import { isExclusion } from '../jscalendar.ts'
 import { invalid } from './lines.ts'
-import { applyPatch, ownValue, pointer } from './patch.ts'
+import { ownValue, patchShared, pointer } from './patch.ts'
 import { JSCALENDAR_NS, utcOf } from './jscal-in.ts'
 import { durationParts, uuidV5 } from './time.ts'
 import { intlTimeZones, isIanaZone, localMs, toLocal } from './timezones.ts'
@@ -571,11 +571,6 @@ export function fromJSCalendar(events: readonly JSCalendarEvent[], opts: FromJSC
         : startMs,
     )
     const { recurrenceRule: _r, recurrenceOverrides, ...plain } = ev
-    // applyPatch copies its base once per override: the series' sub-components stay out of that copy, and an override
-    // whose patch leaves them alone shares them read-only. Its VEVENT carries no VTIMEZONE (they are the calendar's).
-    const { components, ...ownIcal } = plain.iCalendar ?? { name: 'vevent' }
-    const shared = components?.filter((c) => c[0] !== 'vtimezone') ?? []
-    if (plain.iCalendar) plain.iCalendar = ownIcal
     for (const [rid, patch] of Object.entries(recurrenceOverrides ?? {})) {
       if (isExclusion(patch)) continue
       const periodOnly =
@@ -583,12 +578,8 @@ export function fromJSCalendar(events: readonly JSCalendarEvent[], opts: FromJSC
         keys(patch).every((k) => k === 'duration')
       // An empty patch adds nothing beyond the instance itself: an RDATE, or a rule instance as it already is.
       if (keys(patch).length === 0 || (periodOnly && isRdate(ev, rid, ctx))) continue
-      let instance = applyPatch({ ...(plain as JSCalendarEvent), start: rid }, patch)
-      const ownComponents = keys(patch).some(
-        (k) => k === 'iCalendar' || k === 'iCalendar/components' || k.startsWith('iCalendar/components/'),
-      )
-      if (!ownComponents && instance.iCalendar && shared.length > 0)
-        instance = { ...instance, iCalendar: { ...instance.iCalendar, components: shared } }
+      // The instance is only read: it shares all but what its patch changes with the series.
+      const instance = patchShared({ ...(plain as JSCalendarEvent), start: rid }, patch)
       const o = eventComponent(instance, formOf(instance), ctx, { rid, tz: ev.timeZone, form })
       comps.push(o.comp)
       for (const t of o.tzids) tzids.add(t)
