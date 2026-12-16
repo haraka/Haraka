@@ -9,10 +9,10 @@ import net from 'node:net'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
-import { withoutCoverage } from '../conformance/lib/spawn.ts'
-import { lazyValkey } from '../conformance/lib/valkey.ts'
-import { workspaceDirs } from '../tools/lib/workspaces.ts'
-import { tmpDir, writeTree } from './support/tmp.ts'
+import { withoutCoverage } from '../../conformance/lib/spawn.ts'
+import { lazyValkey } from '../../conformance/lib/valkey.ts'
+import { workspaceDirs } from '../../tools/lib/workspaces.ts'
+import { tmpDir, writeTree } from '../support/tmp.ts'
 
 /**
  * Real npm installs of the `haraka` and `haraka-suite` tarballs into empty prefixes. `npm pack` packs every published
@@ -22,7 +22,7 @@ import { tmpDir, writeTree } from './support/tmp.ts'
  * runtime path fails them.
  */
 
-const ROOT = path.join(import.meta.dirname, '..')
+const ROOT = path.join(import.meta.dirname, '..', '..')
 const run = promisify(execFile)
 
 // npm run ci passes npm_config_* (local prefix, global …) to its children; the installs here must not inherit them

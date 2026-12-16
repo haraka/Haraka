@@ -57,7 +57,7 @@ describe('haraka -i <dir> (v3 install)', () => {
       assert.match(await c.read(), /^220 /)
       assert.match(await c.send('EHLO client.test'), /^250[- ]/)
       assert.match(await c.send('MAIL FROM:<>'), /^250 /)
-      // no relaying without a plugin granting it (test/npm-install.test.ts adds haraka-plugin-relay)
+      // no relaying without a plugin granting it (test/upgrade/npm-install.upgrade.ts adds haraka-plugin-relay)
       assert.match(await c.send('RCPT TO:<rcpt@example.org>'), /^[45]\d\d /)
       c.close()
     } finally {
