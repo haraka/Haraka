@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { bench, collect, report } from '../../bench/micro/harness.ts'
-import { compareMicro, main, runFiles } from '../../bench/micro/run.ts'
+import { compareMicro, main } from '../../bench/micro/run.ts'
 import { Sink, tmpDir } from '../support/tmp.ts'
 
 const harness = path.resolve('bench/micro/harness.ts')
@@ -47,12 +47,11 @@ describe('micro benchmarks', () => {
       file,
       `import { bench, report } from ${JSON.stringify(harness)}\nbench('sum', () => 1 + 1)\nif (import.meta.main) await report()\n`,
     )
-    const rows = await runFiles([file])
-    assert.equal(rows[0]?.name, 'tiny: sum')
     const out = new Sink()
     const result = path.join(dir, 'out.json')
     assert.equal(await main([file, '--out', result], out), 0)
     assert.match(out.text, /tiny: sum +p50/)
+    assert.equal(JSON.parse(fs.readFileSync(result, 'utf8')).rows[0]?.name, 'tiny: sum')
     const baseline = path.join(dir, 'base.json')
     fs.writeFileSync(baseline, JSON.stringify({ rows: [{ name: 'tiny: sum', p50_ns: 1e-6 }] }))
     assert.equal(await main([file, '--baseline', baseline], out), 1)
