@@ -558,13 +558,16 @@ target)` reaches every worker: a supervised worker sends a `QUEUE_HINT` message,
   them: `remove`, `quarantine`, `retryNow`, `rebind` and `bounceMatching` through another worker go to the owner
   (`admin`; the server relays them over IPC through the supervisor, `createQueueAdminBridge`), which applies them as
   for its own call (a leased item is left alone, or its attempt ends as lost). A worker that is not running fails the
-  change at once, one that does not answer within 30 s after it: `queue partition <n>: owner not responding`. Reads
-  (`get`, `list`, `stats`, `summary`) read the directories, so an item another worker holds shows as ready. A scan
-  moves each item it finds outside its directory into it, one rename per file: at open every store scans the queue
-  directory (a flat queue: `nodes=0`, or alpha.13 and before), v3 files included, and every `p<n>/` (another `count`,
-  a move cut short by a crash); a lease file of an older version still running stays until it ends or expires. A
-  store without `partition` moves the items of any `p<n>/` back the same way. A dead worker's items wait for its
-  restart (the supervisor restarts the same index).
+  change at once, one that does not answer within 30 s after it: `queue partition <n>: owner not responding`. A worker
+  reads and keeps in memory only its own items. Reads (`get`, `list`, `stats`, `summary`) also read the other
+  directories, anew for each call, so an item another worker holds shows as ready. Each scan (at open, then every
+  `rescanMs`) reads the worker's own directory and the directories no worker owns: the queue directory (a flat queue:
+  `nodes=0`, or alpha.13 and before; v3 files included) and each `p<n>/` beyond `count`. It moves its own items found
+  there into its directory, and the other partitions' items in its directory (another `count`, a move cut short by a
+  crash) to theirs, one rename per file decided by the file name, unread; their owner then learns of them by its
+  watch. A lease file of an older version still running stays until it ends or expires. A store without `partition`
+  moves the items of any `p<n>/` back the same way. A dead worker's items wait for its restart (the supervisor
+  restarts the same index).
 - `holdUntil` on an item keeps it from being leased before that time.
 - Campaigns and egress pools: the store copies the request's `tenant`, `campaign` and `pool` into each item's
   `Destination` (`queuedDestination`), so each tenant, campaign and pool of a domain is a ready queue of its own: the
@@ -667,7 +670,8 @@ cross-process cases.
 
 - Writing the v3 format (`v3Interop`, for a downgrade) is not built.
 - No `QUEUE_FULL` limit.
-- Full rescans read the whole directory (a partitioned store reads only its own).
+- Full rescans read the whole directory (a partitioned store reads only its own and the unowned ones).
+- Admin reads of a partitioned store read every other partition's files on each call.
 - A partitioned store whose watch misses an event (or fails) learns of a peer's enqueue only at the next rescan.
 - On macOS, a watch started anywhere in the process restarts libuv's FSEvents stream, and changes made meanwhile reach
   the other watches only at the next rescan.
