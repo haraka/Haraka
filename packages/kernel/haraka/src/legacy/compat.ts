@@ -3,6 +3,7 @@ import type { Writable } from 'node:stream'
 import type { Reply } from '#core'
 import { decodeWords } from '@haraka/message-index'
 import { Connection as LegacyConnection, Transaction } from '#v3'
+import type { SessionState } from '#v3/state'
 import { legacyLines } from '@haraka/smtp'
 import libmime from 'libmime'
 import type { MessageBody } from '../smtp/body.ts'
@@ -218,7 +219,7 @@ export interface CompatState {
   readonly [field: string]: any
 }
 
-/** v3 connection.ini values the compat class reads at construction (`headers.show_version`); one shared copy. */
+/** v3 connection.ini values for `connection.cfg`; one shared copy. */
 const COMPAT_CFG = { headers: {}, main: {} }
 
 /**
@@ -231,9 +232,7 @@ export class Connection extends LegacyConnection {
   readonly #host: CompatHost
 
   constructor(state: CompatState, host: CompatHost, server: Record<string, any>) {
-    super({}, server, COMPAT_CFG)
-    // assigned, not defined: redefining an own property would turn every compat Connection into a dictionary object
-    ;(this as { session: CompatState }).session = state
+    super({}, server, COMPAT_CFG, state as SessionState)
     this.#host = host
   }
 

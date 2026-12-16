@@ -95,11 +95,13 @@ export class Connection {
   declare start_time: number
   declare _relaying: boolean
 
-  constructor(client: Client, server: Server, cfg: Cfg) {
-    this.session = newSession(utils.uuid(), states.PAUSE)
+  /** `session`: a view over a session its owner already set up (v4's compat Connection), which is used as it is. */
+  constructor(client: Client, server: Server, cfg: Cfg, session?: SessionState) {
+    this.session = session ?? newSession(utils.uuid(), states.PAUSE)
     this.client = client
     this.server = server
     this.cfg = cfg
+    if (session) return
     this.set('tls', 'enabled', !!server.has_tls)
     this.results = new ResultStore(this)
     if (this.cfg.headers.show_version)
