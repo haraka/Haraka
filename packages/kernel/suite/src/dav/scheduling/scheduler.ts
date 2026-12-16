@@ -74,9 +74,14 @@ const CALENDAR_TYPE = 'text/calendar; charset=utf-8'
 const encoder = new TextEncoder()
 
 /**
- * Recipients of one scheduling write or `send`: JMAP's submission limit, so calendar invitations are no way around it.
+ * Attendees one scheduled event may grow to, and one free-busy request may ask about: JMAP's submission limit, so
+ * calendar invitations are no way around it.
  */
-export const MAX_SCHEDULE_RECIPIENTS = 100
+export const MAX_EVENT_ATTENDEES = 100
+
+/** External iMIP recipients per account and clock hour: a calendar is no bulk mailer. */
+export const MAX_EXTERNAL_PER_HOUR = 500
+const HOUR = 3_600_000
 
 export const newScheduleTag = (): ScheduleTag => `S${randomBytes(12).toString('base64url')}` as ScheduleTag
 
@@ -336,15 +341,64 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     return calAddress(attendees.find((a) => inRequest.has(calAddress(a[3])))?.[3])
   }
 
+  /** External recipients per account and clock hour (epoch hours), the coming hours reserved by held CANCELs. */
+  const sent = new Map<AccountId, Map<number, number>>()
+  let swept = 0
+
+  /**
+   * The hour one external recipient is sent in: this one (0), a later one's start for a CANCEL, which must still go
+   * out, or null when this hour is spent.
+   */
+  function slot(account: AccountId, cancel: boolean): number | null {
+    const hour = Math.floor(now() / HOUR)
+    if (hour !== swept) {
+      swept = hour
+      for (const [a, windows] of sent) {
+        for (const w of windows.keys()) if (w < hour) windows.delete(w)
+        if (!windows.size) sent.delete(a)
+      }
+    }
+    let windows = sent.get(account)
+    if (!windows) {
+      windows = new Map()
+      sent.set(account, windows)
+    }
+    for (let w = hour; ; w++) {
+      const used = windows.get(w) ?? 0
+      if (used < MAX_EXTERNAL_PER_HOUR) {
+        windows.set(w, used + 1)
+        return w === hour ? 0 : w * HOUR
+      }
+      if (!cancel) return null
+    }
+  }
+
+  /** What one `send` held back, logged once for it. */
+  interface Limited {
+    refused: number
+    held: number
+    until: number
+  }
+
   async function sendMail(
     outbound: ImipOutbound,
     recipient: string,
+    limited: Limited,
     signal?: Cancellable,
   ): Promise<ImipRecipientResult> {
     const to = mailtoOf(recipient)
     const queue = opts.queue()
     if (!to?.includes('@')) return { calendarAddress: recipient, status: '3.7' }
     if (!queue || !opts.config().scheduling.imip) return { calendarAddress: recipient, status: '5.3' }
+    const holdUntil = slot(outbound.account, outbound.message.method === 'CANCEL')
+    if (holdUntil === null) {
+      limited.refused++
+      return { calendarAddress: recipient, status: '5.3' }
+    }
+    if (holdUntil) {
+      limited.held++
+      limited.until = holdUntil
+    }
     const fromDomain = outbound.from.slice(outbound.from.lastIndexOf('@') + 1).toLowerCase()
     let mail = imipMail({
       from: outbound.from,
@@ -392,6 +446,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
           },
         },
         dsn: {},
+        ...(holdUntil && { holdUntil }),
         body: new ReadableStream({
           start(c) {
             c.enqueue(mail)
@@ -401,7 +456,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       },
       signal,
     )
-    return { calendarAddress: recipient, status: '1.1', ...(item && { queueId: item.id }) }
+    return { calendarAddress: recipient, status: holdUntil ? '1.0' : '1.1', ...(item && { queueId: item.id }) }
   }
 
   /** A principal other than the account's owner sends as its delegate: Sender is its own address. */
@@ -439,6 +494,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
     outbound: ImipOutbound,
     recipient: string,
     tenant: TenantId | null | undefined,
+    limited: Limited,
     signal?: Cancellable,
   ): Promise<ImipRecipientResult> {
     const account = await localAccount(recipient, signal, tenant)
@@ -447,7 +503,7 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
       const r = await apply(account, outbound.message, true, outbound.origin.via, signal)
       return { calendarAddress: recipient, status: r.outcome === 'ignored' ? '5.1' : '1.2' }
     }
-    return sendMail(outbound, recipient, signal)
+    return sendMail(outbound, recipient, limited, signal)
   }
 
   const event = (account: AccountId, direction: 'outbound' | 'inbound', o: GroupwareOrigin) => ({
@@ -472,23 +528,25 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
         if (t.decision?.action === 'reject') throw new Error('imip_send rejected the message')
         out = t.value
       }
-      if (new Set(out.to.map(calAddress)).size > MAX_SCHEDULE_RECIPIENTS) {
-        opts.log.warn(
-          `iTIP ${out.message.method} to ${out.to.length} recipients refused: at most ${MAX_SCHEDULE_RECIPIENTS}`,
-        )
-        return out.to.map((c) => ({ calendarAddress: calAddress(c), status: '5.3' as const }))
-      }
       const tenant = await senderTenant(out, signal)
       const results: ImipRecipientResult[] = []
+      const limited: Limited = { refused: 0, held: 0, until: 0 }
       for (const recipient of out.to) {
         try {
-          results.push(await sendOne(out, calAddress(recipient), tenant, signal))
+          results.push(await sendOne(out, calAddress(recipient), tenant, limited, signal))
         } catch (err) {
           if (signal?.aborted) throw err
           opts.log.warn(`iTIP ${out.message.method} to ${recipient} failed: ${(err as Error).message}`)
           results.push({ calendarAddress: calAddress(recipient), status: '5.1' })
         }
       }
+      const what = `iTIP ${out.message.method} ${out.message.uid} for ${out.account}`
+      if (limited.refused)
+        opts.log.warn(`${what}: ${limited.refused} recipients over the hourly limit of ${MAX_EXTERNAL_PER_HOUR}`)
+      if (limited.held)
+        opts.log.info(
+          `${what}: ${limited.held} recipients held, the last until ${new Date(limited.until).toISOString()}`,
+        )
       opts.kernel?.observe('imip_sent', event(out.account, 'outbound', out.origin), out, results)
       return results
     },

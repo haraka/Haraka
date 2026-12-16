@@ -4,8 +4,8 @@ import { groupwareParser, type JCal, type ParsedCalendar } from '#groupware'
 import type { AccountId, PrincipalId } from 'haraka/core'
 import { memoryKeyStore, dkimKey } from 'haraka/outbound'
 import { generateKeyPairSync } from 'node:crypto'
-import { type DavPrincipal, MAX_SCHEDULE_RECIPIENTS, requestFor, sendPlan } from '#dav'
-import { find, props, schedulingFixture, text, USERS } from './support.ts'
+import { MAX_EVENT_ATTENDEES, MAX_EXTERNAL_PER_HOUR } from '#dav'
+import { FIXED_NOW, find, props, schedulingFixture, text } from './support.ts'
 
 const ALICE = '/dav/calendars/acct-alice'
 const BOB = '/dav/calendars/acct-bob'
@@ -39,6 +39,20 @@ async function copyOf(f: ReturnType<typeof schedulingFixture>, account: string, 
     for (const o of page)
       return { object: o, text: new TextDecoder().decode(o.data), ical: (o.parsed as ParsedCalendar).ical }
   return null
+}
+
+/** An event stored directly, as one written before the attendee limit was. */
+async function legacy(f: ReturnType<typeof schedulingFixture>, uid: string, n: number): Promise<void> {
+  const store = await f.groupware.open('acct-alice' as AccountId)
+  const calendar = (await store.collections('calendar')).find((c) => c.role === 'default')
+  const attendees = Array.from({ length: n }, (_, i) => `r${i}@remote.test`)
+  const bytes = new TextEncoder().encode(meeting([], attendees).replace('meeting-1', uid))
+  const parsed = groupwareParser.parseObject('calendar', bytes, `${uid}.ics`, { window: { start: 0, end: 0 } })
+  await store.put(calendar?.id as never, `${uid}.ics`, bytes, parsed, {
+    precondition: { type: 'absent' },
+    contentType: 'text/calendar; charset=utf-8',
+    origin: { via: 'caldav', session: null, principal: null },
+  })
 }
 
 async function inboxOf(f: ReturnType<typeof schedulingFixture>, account: string): Promise<string[]> {
@@ -178,43 +192,91 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     )
   })
 
-  it('refuses a write that would schedule more than MAX_SCHEDULE_RECIPIENTS recipients', async () => {
+  it('refuses growing an event past MAX_EVENT_ATTENDEES, and lets an event already past it change', async () => {
     const f = schedulingFixture()
     const remote = (n: number) => Array.from({ length: n }, (_, i) => `r${i}@remote.test`)
-    const over = await f.request('PUT', `${ALICE}/default/m.ics`, {
-      body: meeting([], remote(MAX_SCHEDULE_RECIPIENTS + 1)),
+    const first = await f.request('PUT', `${ALICE}/default/m.ics`, { body: meeting([], remote(MAX_EVENT_ATTENDEES)) })
+    assert.equal(first.status, 201)
+    const grown = await f.request('PUT', `${ALICE}/default/m.ics`, {
+      body: meeting([], remote(2 * MAX_EVENT_ATTENDEES)),
     })
-    assert.equal(over.status, 403)
-    assert.match(await over.text(), /max-attendees-per-instance/)
-    assert.equal((await f.queue.list({}, { limit: 10 })).items.length, 0)
-    assert.equal(await copyOf(f, 'acct-alice'), null)
-    const at = await f.request('PUT', `${ALICE}/default/m.ics`, { body: meeting([], remote(MAX_SCHEDULE_RECIPIENTS)) })
-    assert.equal(at.status, 201)
-    assert.equal((await f.queue.list({}, { limit: 200 })).items.length, MAX_SCHEDULE_RECIPIENTS)
+    assert.equal(grown.status, 403)
+    assert.match(await grown.text(), /max-attendees-per-instance/)
+    assert.equal((await f.queue.list({}, { limit: 500 })).items.length, MAX_EVENT_ATTENDEES)
+    const fresh = await f.request('PUT', `${ALICE}/default/n.ics`, {
+      body: meeting([], remote(MAX_EVENT_ATTENDEES + 1)).replace('meeting-1', 'meeting-2'),
+    })
+    assert.equal(fresh.status, 403)
+    // an event stored before the limit: changing it without adding anyone is allowed
+    await legacy(f, 'legacy-1', 150)
+    const moved = await f.request('PUT', `${ALICE}/default/legacy-1.ics`, {
+      body: meeting(['LOCATION:Room 2'], remote(150))
+        .replace('meeting-1', 'legacy-1')
+        .replace('SEQUENCE:0', 'SEQUENCE:1'),
+    })
+    assert.equal(moved.status, 204)
   })
 
-  it('sends nothing for a plan over the recipient cap, and does not fail the write', async () => {
+  it('sends at most MAX_EXTERNAL_PER_HOUR external invitations an hour per account, as SCHEDULE-STATUS 5.3 past it', async () => {
+    let now = FIXED_NOW
+    const f = schedulingFixture({ now: () => now })
+    const invite = (n: number) =>
+      f.request('PUT', `${ALICE}/default/e${n}.ics`, {
+        body: meeting(
+          [],
+          Array.from({ length: 100 }, (_, i) => `r${n}x${i}@remote.test`),
+        ).replace('meeting-1', `event-${n}`),
+      })
+    const per = MAX_EXTERNAL_PER_HOUR / 100
+    for (let n = 0; n < per; n++) assert.equal((await invite(n)).status, 201)
+    const limited = await invite(per)
+    assert.equal(limited.status, 201)
+    const stored = unfold(await (await f.request('GET', `${ALICE}/default/e${per}.ics`)).text())
+    assert.equal(stored.match(/SCHEDULE-STATUS=5\.3/g)?.length, 100)
+    assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR)
+    assert.ok(f.schedulerLog.some((l) => /over the hourly limit/.test(l)))
+    // bob is local: no budget needed
+    const local = await f.request('PUT', `${ALICE}/default/l.ics`, {
+      body: meeting([], ['bob@example.com']).replace('meeting-1', 'local-1'),
+    })
+    assert.equal(local.status, 201)
+    assert.ok(await copyOf(f, 'acct-bob', 'local-1'))
+    now += 3_600_000
+    await invite(per + 1)
+    assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR + 100)
+  })
+
+  it('holds the CANCELs of a large legacy event over the coming hours, MAX_EXTERNAL_PER_HOUR each', async () => {
     const f = schedulingFixture()
-    const recipients = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `mailto:r${i}@remote.test`)
-    const ical = requestFor(
-      groupwareParser.parseObject('calendar', new TextEncoder().encode(meeting()), 'm.ics', {
-        window: { start: 0, end: 0 },
-      }).ical,
+    const held: (number | undefined)[] = []
+    const enqueue = f.queue.enqueue.bind(f.queue)
+    f.queue.enqueue = async (req, signal) => {
+      held.push(req.holdUntil)
+      return enqueue(req, signal)
+    }
+    await legacy(f, 'big', 2000)
+    assert.equal((await f.request('DELETE', `${ALICE}/default/big.ics`)).status, 204)
+    assert.equal(held.length, 2000)
+    const hour = 3_600_000
+    const window = Math.floor(FIXED_NOW / hour) * hour
+    const byWindow = new Map<number | undefined, number>()
+    for (const h of held) byWindow.set(h, (byWindow.get(h) ?? 0) + 1)
+    assert.deepEqual(
+      [...byWindow],
+      [
+        [undefined, MAX_EXTERNAL_PER_HOUR],
+        [window + hour, MAX_EXTERNAL_PER_HOUR],
+        [window + 2 * hour, MAX_EXTERNAL_PER_HOUR],
+        [window + 3 * hour, MAX_EXTERNAL_PER_HOUR],
+      ],
     )
-    const statuses = await sendPlan(
-      { role: 'organizer', messages: [{ method: 'REQUEST', recipients, ical }] },
-      {
-        scheduler: f.scheduler,
-        parser: groupwareParser,
-        principal: USERS.alice as DavPrincipal,
-        origin: { via: 'caldav', session: null, principal: null },
-        window: { start: 0, end: 0 },
-      },
-      ical,
-    )
-    assert.equal(statuses.size, recipients.length)
-    assert.deepEqual(new Set(statuses.values()), new Set(['5.3']))
-    assert.equal((await f.queue.list({}, { limit: 10 })).items.length, 0)
+    assert.ok(f.schedulerLog.some((l) => /1500 recipients held/.test(l)))
+    // the hour's budget is spent: a new invitation waits for the next one
+    const next = await f.request('PUT', `${ALICE}/default/x.ics`, {
+      body: meeting([], ['late@remote.test']).replace('meeting-1', 'late-1'),
+    })
+    assert.equal(next.status, 201)
+    assert.match(unfold(await (await f.request('GET', `${ALICE}/default/x.ics`)).text()), /SCHEDULE-STATUS=5\.3/)
   })
 
   it('answers free-busy requests posted to the outbox (RFC 6638 §5)', async () => {
@@ -252,7 +314,7 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     assert.match(body, /2\.0;Success/)
     assert.match(body.replace(/&#13;/g, ''), /FREEBUSY;FBTYPE=BUSY:20260302T090000Z\/20260302T100000Z/)
     assert.match(body, /3\.7;Invalid calendar user/)
-    const crowd = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `ATTENDEE:mailto:r${i}@remote.test`)
+    const crowd = Array.from({ length: MAX_EVENT_ATTENDEES + 1 }, (_, i) => `ATTENDEE:mailto:r${i}@remote.test`)
     const crowded = await f.request('POST', `${ALICE}/outbox/`, {
       body: request.replace('END:VFREEBUSY', `${crowd.join('\r\n')}\r\nEND:VFREEBUSY`),
       headers: { 'content-type': 'text/calendar' },

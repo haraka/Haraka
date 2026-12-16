@@ -12,7 +12,7 @@ import {
   imipMail,
   imipPlugin,
   itipMessage,
-  MAX_SCHEDULE_RECIPIENTS,
+  MAX_EXTERNAL_PER_HOUR,
   planChange,
   replyFor,
   uidOf,
@@ -59,7 +59,9 @@ describe('iTIP building (RFC 5546)', () => {
     assert.deepEqual(planChange(null, client, ['mailto:b@x'], NOW), { role: 'attendee', messages: [] })
     assert.deepEqual(planChange(null, base('ACCEPTED'), ['mailto:z@x'], NOW), { role: null, messages: [] })
     assert.deepEqual(planChange(null, cal(event([uid])), ['mailto:z@x'], NOW), { role: null, messages: [] })
-    const forced = cal(event([uid, org('mailto:a@x'), att('mailto:b@x', { 'schedule-force-send': 'REPLY' })]))
+    const forced = cal(
+      event([uid, org('mailto:a@x'), att('mailto:b@x', { 'schedule-force-send': 'REPLY', rsvp: 'TRUE' })]),
+    )
     assert.equal(planChange(base('NEEDS-ACTION'), forced, ['mailto:b@x'], NOW).messages[0]?.method, 'REPLY')
   })
 
@@ -92,6 +94,24 @@ describe('iTIP building (RFC 5546)', () => {
         m.recipients,
       ]),
       [['REQUEST', ['mailto:b@x']]],
+    )
+    for (const params of [{ 'x-nonce': '1' }, { cn: 'Bob', language: 'en' }] as Record<string, string>[]) {
+      assert.deepEqual(planChange(inviting({}), inviting({ ...request, ...params }), ['mailto:a@x'], NOW).messages, [])
+      assert.deepEqual(planChange(replying({}), replying({ ...force, ...params }), ['mailto:b@x'], NOW).messages, [])
+    }
+    for (const changed of [{ rsvp: 'TRUE' }, { cutype: 'ROOM' }, { partstat: 'ACCEPTED' }] as Record<string, string>[])
+      assert.equal(
+        planChange(inviting({}), inviting({ ...request, ...changed }), ['mailto:a@x'], NOW).messages.length,
+        1,
+      )
+    assert.deepEqual(
+      planChange(inviting({}), inviting({ ...request, rsvp: 'false' }), ['mailto:a@x'], NOW).messages,
+      [],
+    )
+    const client = inviting({ 'schedule-agent': 'CLIENT' })
+    assert.equal(
+      planChange(client, inviting({ ...request, 'schedule-agent': 'SERVER' }), ['mailto:a@x'], NOW).messages.length,
+      1,
     )
   })
 
@@ -303,11 +323,13 @@ describe('the scheduler edges', () => {
       { calendarAddress: 'mailto:alice@example.com', status: '2.0' },
       { calendarAddress: 'mailto:bob@example.com', status: '5.1' },
     ])
-    const many = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `mailto:r${i}@remote.test`)
-    const capped = await f.scheduler.send({ ...out, to: many })
-    assert.deepEqual(new Set(capped.map((r) => r.status)), new Set(['5.3']))
-    assert.equal(capped.length, many.length)
-    assert.equal((await f.queue.list({}, { limit: 10 })).items.length, 0)
+    const many = Array.from({ length: MAX_EXTERNAL_PER_HOUR + 1 }, (_, i) => `mailto:r${i}@remote.test`)
+    const limited = await f.scheduler.send({ ...out, to: many })
+    assert.deepEqual(
+      limited.map((r) => r.status).filter((s) => s !== '1.1'),
+      ['5.3'],
+    )
+    assert.equal((await f.queue.list({}, { limit: 1000 })).items.length, MAX_EXTERNAL_PER_HOUR)
     const broken = schedulingFixture()
     ;(broken.queue as { enqueue: unknown }).enqueue = async () => {
       throw new Error('queue down')

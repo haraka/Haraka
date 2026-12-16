@@ -8,7 +8,7 @@ import {
 } from '#groupware'
 import type { DavPrincipal } from '../resource.ts'
 import { calAddress, organizerOf, type SchedulingPlan, withSentBy } from './itip.ts'
-import { MAX_SCHEDULE_RECIPIENTS, type Scheduler } from './scheduler.ts'
+import type { Scheduler } from './scheduler.ts'
 
 /** Who a write schedules as: the calendar's owner, and the user acting for it when that is someone else. */
 export interface SchedulingAs {
@@ -34,14 +34,9 @@ function fromOf(principal: DavPrincipal, plan: SchedulingPlan, ical: JCal | null
   return address.startsWith('mailto:') ? address.slice(7) : (principal.emails[0] ?? principal.name)
 }
 
-/** Whether a plan names more distinct recipients than one scheduling write may reach. */
-export const overRecipientCap = (plan: SchedulingPlan): boolean =>
-  new Set(plan.messages.flatMap((m) => m.recipients)).size > MAX_SCHEDULE_RECIPIENTS
-
 /**
  * Sends a plan's messages through the scheduler as `principal` (RFC 6638 §3.2) and returns each recipient's
- * SCHEDULE-STATUS. A message the parser refuses is reported 5.1 for its recipients, a plan over the recipient cap
- * 5.3 for all; sending never fails the write.
+ * SCHEDULE-STATUS. A message the parser refuses is reported 5.1 for its recipients; sending never fails the write.
  */
 export async function sendPlan(
   plan: SchedulingPlan,
@@ -58,10 +53,6 @@ export async function sendPlan(
   object: JCal | null,
 ): Promise<Map<string, string>> {
   const statuses = new Map<string, string>()
-  if (overRecipientCap(plan)) {
-    for (const m of plan.messages) for (const r of m.recipients) statuses.set(r, '5.3')
-    return statuses
-  }
   const from = fromOf(ctx.principal, plan, object)
   const sentBy = ctx.sentBy ? calAddress(`mailto:${ctx.sentBy.emails[0] ?? ctx.sentBy.name}`) : null
   for (const m of plan.messages) {

@@ -34,10 +34,10 @@ import type { HttpClient } from 'haraka'
 import { calendarQuery, freeBusyQuery } from './caldav.ts'
 import { addressbookQuery } from './carddav.ts'
 import { multiget } from './reports.ts'
-import { myAddresses, overRecipientCap, type SchedulingAs, sendPlan } from './scheduling/implicit.ts'
+import { myAddresses, type SchedulingAs, sendPlan } from './scheduling/implicit.ts'
 import { outboxPost } from './scheduling/outbox.ts'
 import { hasForceSend, organizerOf, planChange, type SchedulingPlan, withScheduleStatus } from './scheduling/itip.ts'
-import { newScheduleTag, type Scheduler } from './scheduling/scheduler.ts'
+import { MAX_EVENT_ATTENDEES, newScheduleTag, type Scheduler } from './scheduling/scheduler.ts'
 import { getCalendarObject } from './calendar-data.ts'
 import { getAddressObject, isVCardType } from './vcard.ts'
 import type { DavConfig } from './config.ts'
@@ -936,7 +936,9 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         ? planChange(before, parsed.ical, myAddresses(as.principal), stampOf(req.now))
         : null
     if (as && plan) await mayScheduleAs(req, r, as, plan)
-    if (plan && overRecipientCap(plan)) throw new DavError(403, CAL('max-attendees-per-instance'))
+    // an event stored before the limit may still change, but not grow
+    if (plan?.invitees && plan.invitees.after > MAX_EVENT_ATTENDEES && plan.invitees.after > plan.invitees.before)
+      throw new DavError(403, CAL('max-attendees-per-instance'))
     let result = await store
       .put(
         r.collection.id,
