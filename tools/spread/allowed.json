@@ -18,12 +18,6 @@
     "why": "the four octets of an IPv4 address"
   },
   {
-    "file": "packages/kernel/haraka/src/ban/service.ts",
-    "kind": "spread-call",
-    "text": "await kv.set(key, JSON.stringify(entries), ttl(Math.max(...entries.map((e) => e.until)) - now))",
-    "why": "ban entries of one key, a handful per address"
-  },
-  {
     "file": "packages/kernel/haraka/src/cli-runner.ts",
     "kind": "spread-call",
     "text": "for (const child of part.children) lines.push(...renderMimeLines(child, `${indent} `))",

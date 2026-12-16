@@ -277,7 +277,8 @@ plugins: the server process (SMTP, IMAP, the other protocols) and any embedder o
   (`SessionId`, `TransactionId`, `AccountId`, `MailboxId`, `BlobId`, ...).
 - Services: `createServiceRef`, `createExtensionPoint`, `provideExtensionPoint`, `ServiceRegistry`, and the refs
   `dnsServiceRef`, `kvServiceRef`, `pubsubServiceRef`, `metricsServiceRef`, `rateLimiterServiceRef`,
-  `clockServiceRef`, `certStoresExtensionPoint`.
+  `clockServiceRef`, `certStoresExtensionPoint`. A `KeyValueStore` write takes a TTL in seconds or `KvWriteOptions`
+  (`{ ttl, keep }`; `kvTtl` reads the TTL): `keep` marks security state a bounded store never evicts.
 - Delivery event export: `DeliveryEvent` (the versioned event schema), `EventBatch` and `EventSink`, the contract a
   sink of `haraka/bulk-events` implements (a third-party Kafka or ClickHouse sink needs only this package);
   `BOUNCE_CATEGORIES`. Also exported alone as `haraka/core/events` for browser bundles (the admin UI).
@@ -1717,6 +1718,9 @@ attempt.
 - Admin bans of an address or a CIDR range, `unban` (also forgets the address's failures and offences), `unlock`, and
   `list` of active bans.
 - Reads fail open: when the KV store is unreachable nothing is banned or locked, and a warning is logged.
+- Bans, locks, offences, the ban index and the rate count are kept keys (`KvWriteOptions.keep`): the in-memory store
+  never evicts them. At most `auto_ban_rate` automatic bans and locks are made a minute, so a flood of addresses
+  cannot grow them without bound; past it a new one is refused and logged as an error.
 - Key-value stores: an in-memory store with TTLs (one process) and Redis/Valkey over `haraka/redis`, which reconnects
   with backoff (atomic increment with TTL in one `EVAL`).
 
@@ -1725,7 +1729,8 @@ attempt.
 - `banServiceRef` (`ban.service`), `createBanService({ kv, log, clock?, config? })` → `BanService`: `isBanned(ip)`,
   `check(ip, username)`, `record(failure)`, `success(attempt)`, `ban(ipOrCidr, ms, reason)`, `unban`, `unlock`,
   `list`. It satisfies `haraka-suite/auth`'s `AuthThrottle` structurally.
-- `createMemoryKv(clock?, sweepMs?, maxEntries?)` (FIFO-evicted cap, default 100,000), `createRedisKv({ url | host, port, username?, password?, db?, log })`
+- `createMemoryKv(clock?, sweepMs?, maxEntries?, maxKept?)`: plain keys are FIFO-evicted past `maxEntries` (default
+  100,000); kept keys never are, and a new one past `maxKept` (default 200,000) is refused with `KV_FULL`. `createRedisKv({ url | host, port, username?, password?, db?, log })`
   (`redis://` only).
 - `banConfigShape`, `banConfigSchema`, `banConfigDefaults`.
 - Address helpers: `parseAddress`, `parseCidr`, `contains`, `banKey`, `cidrText`, `isSingleKey`; `formatDuration`,
@@ -1746,6 +1751,7 @@ attempt.
 | `[main] account_window` | `1h` |
 | `[main] account_threshold` | `30` |
 | `[main] account_lock` | `15m` |
+| `[main] auto_ban_rate` | `30` |
 | `[main] allowlist` | `127.0.0.0/8,::1` (replaced when set) |
 | `[main] key_prefix` | `ban:` |
 
@@ -1774,6 +1780,8 @@ node --test 'packages/kernel/haraka/test/ban/**/*.test.ts'   # redis-kv.test.ts 
 - A failure recorded while the IP is already banned still counts toward the next, doubled ban.
 - `haraka:ban` diagnostics: each ban, lock, lift and refusal by scope (`ip`, `range`, `account`) and origin (`auto`, `manual`), for the metrics (docs/METRICS.md); a KV outage logs one warning per lookup.
 - One Redis endpoint: no Cluster, Sentinel or TLS (`rediss://` is refused).
+- Redis's own eviction is the operator's: with `maxmemory` set, use `maxmemory-policy noeviction`. A `volatile-*`
+  policy evicts bans and locks (they have TTLs); an `allkeys-*` policy evicts revocations too.
 
 ## Out-of-process plugins: milter, policy, MTA Hooks (`src/external`)
 

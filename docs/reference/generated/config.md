@@ -820,7 +820,7 @@ Keys from [`authConfigShape`](../../../packages/kernel/suite/src/auth/config.ts)
 
 `[ldap]`: `backend = ldap`: read-only, users and groups from LDAP; mail domains listed here.
 
-`[kv]`: Sessions, TOTP enrolments and ban counters. `auto`: the server's KV service, else the SQL directory's table.
+`[kv]`: Sessions, TOTP enrolments, bans and revocations. `auto`: the server's KV service, else the SQL directory's table. `memory` evicts its oldest counters and sessions past 100,000 keys, never bans, locks or revocations. A Redis with `maxmemory` set must use `maxmemory-policy noeviction`.
 
 `[oauth]`: OAuth 2.1 authorization server for Haraka's own resources (the MCP endpoint).
 
@@ -902,6 +902,7 @@ Keys from [`banConfigShape`](../../../packages/kernel/haraka/src/ban/config.ts).
 | `[main] account_window` | `duration` | `1h` | Failures for one account counted over this window. |
 | `[main] account_threshold` | `int` (≥ 1) | `30` | Failures for one account within `account_window` that lock it. |
 | `[main] account_lock` | `duration` | `15m` | How long a locked account refuses logins. |
+| `[main] auto_ban_rate` | `int` (≥ 1) | `30` | Automatic bans and account locks per minute, over every process sharing the store. Past it a new one is refused with an error and those in force stay: the store never drops a ban to make room, so their number must be bounded. |
 | `[main] allowlist` | `list<cidr>` | `127.0.0.0/8,::1` | Never banned. |
 | `[main] key_prefix` | `string` | `ban:` | Namespaces the keys when several deployments share one Redis. |
 

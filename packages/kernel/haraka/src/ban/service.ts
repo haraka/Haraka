@@ -133,11 +133,13 @@ export function createBanService(options: BanServiceOptions): BanService {
     offences: (key: string) => `${p}offences:${key}`,
     lock: (user: string) => `${p}lock:${user}`,
     ranges: `${p}ranges`,
+    autoBudget: (minute: number) => `${p}auto:${minute}`,
     indexCount: `${p}index:n`,
     indexSlot: (n: number) => `${p}index:${n % INDEX_LIMIT}`,
   }
   const allowed = (address: Address) => allowlist.some((cidr) => contains(cidr, address))
   const ttl = (ms: number) => ms / 1000
+  const kept = (ms: number) => ({ ttl: ttl(ms), keep: true })
 
   /** Rewrites a JSON list key, dropping expired entries; the key lives as long as its longest entry. */
   async function updateList(key: string, change: (entries: BanEntry[]) => BanEntry[]): Promise<void> {
@@ -147,19 +149,34 @@ export function createBanService(options: BanServiceOptions): BanService {
       await kv.delete(key)
       return
     }
-    await kv.set(key, JSON.stringify(entries), ttl(Math.max(...entries.map((e) => e.until)) - now))
+    const last = entries.reduce((until, e) => Math.max(until, e.until), 0)
+    await kv.set(key, JSON.stringify(entries), kept(last - now))
   }
 
   async function banKeyUntil(key: string, until: number, reason: string): Promise<BanEntry> {
     const entry = { target: key, until, reason }
-    await kv.set(keys.ban(key), JSON.stringify(entry), ttl(until - clock.now()))
-    await kv.set(keys.indexSlot(await kv.incr(keys.indexCount)), key, ttl(until - clock.now()))
+    await kv.set(keys.ban(key), JSON.stringify(entry), kept(until - clock.now()))
+    const slot = await kv.incr(keys.indexCount, 1, { keep: true })
+    await kv.set(keys.indexSlot(slot), key, kept(until - clock.now()))
     return entry
   }
 
+  /**
+   * Automatic bans and locks are kept keys an address flood makes: at most `auto_ban_rate` a minute, so their number
+   * stays bounded by design. A refused one forgets its counter, so it is tried again at the next threshold.
+   */
+  async function withinBudget(target: string, counter: string): Promise<boolean> {
+    const n = await kv.incr(keys.autoBudget(Math.floor(clock.now() / 60_000)), 1, { ttl: 120, keep: true })
+    if (n <= cfg.auto_ban_rate) return true
+    await kv.delete(counter)
+    log.error(`ban: ${target} not banned: ${cfg.auto_ban_rate} automatic bans and locks this minute (auto_ban_rate)`)
+    return false
+  }
+
   async function autoBan(key: string, count: number, event: AuthFailure): Promise<void> {
+    if (!(await withinBudget(key, keys.ipFailures(key)))) return
     const offence = Number((await kv.get(keys.offences(key))) ?? 0) + 1
-    await kv.set(keys.offences(key), String(offence), ttl(cfg.repeat_window))
+    await kv.set(keys.offences(key), String(offence), kept(cfg.repeat_window))
     const duration = Math.min(cfg.max_ban, cfg.ban_duration * 2 ** (offence - 1))
     const reason = `${count} auth failures in ${formatDuration(cfg.ip_window)}, last ${event.protocol}: ${event.reason}`
     const entry = await banKeyUntil(key, clock.now() + duration, reason)
@@ -172,9 +189,10 @@ export function createBanService(options: BanServiceOptions): BanService {
   }
 
   async function lockAccount(user: string, count: number, event: AuthFailure): Promise<void> {
+    if (!(await withinBudget(`account ${user}`, keys.userFailures(user)))) return
     const until = clock.now() + cfg.account_lock
     const reason = `${count} auth failures in ${formatDuration(cfg.account_window)}, last from ${event.ip || 'unknown'}`
-    await kv.set(keys.lock(user), JSON.stringify({ target: user, until, reason }), ttl(cfg.account_lock))
+    await kv.set(keys.lock(user), JSON.stringify({ target: user, until, reason }), kept(cfg.account_lock))
     await kv.delete(keys.userFailures(user))
     log.notice(`ban: locked account ${user} for ${formatDuration(cfg.account_lock)}: ${reason}`, {
       account: user,
@@ -196,7 +214,12 @@ export function createBanService(options: BanServiceOptions): BanService {
 
   async function settle(what: string, work: Promise<unknown>[]): Promise<void> {
     for (const result of await Promise.allSettled(work)) {
-      if (result.status === 'rejected') log.warn(`ban: ${what} failed: ${(result.reason as Error).message}`)
+      if (result.status === 'rejected') {
+        const err = result.reason as HarakaError
+        const line = `ban: ${what} failed: ${err.message}`
+        if (err.code === 'KV_FULL') log.error(line)
+        else log.warn(line)
+      }
     }
   }
 

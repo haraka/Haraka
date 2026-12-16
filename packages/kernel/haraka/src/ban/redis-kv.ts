@@ -1,4 +1,4 @@
-import { HarakaError, type Cancellable, type KeyValueStore, type Logger } from '#core'
+import { HarakaError, type Cancellable, type KeyValueStore, kvTtl, type Logger } from '#core'
 import { createRedisClient, type RedisEndpointOptions, RespError, type RespValue } from '#redis'
 
 export interface RedisKvOptions extends RedisEndpointOptions {
@@ -26,8 +26,9 @@ const kvError = (err: Error) =>
     : new HarakaError('KV_UNAVAILABLE', `redis kv: ${err.message}`, { temporary: true, cause: err })
 
 /**
- * A KeyValueStore over one kept Redis or Valkey connection. Commands issued while connecting wait for the handshake
- * (AUTH, SELECT); while the connection is down between retries they fail at once with `KV_UNAVAILABLE`, so a caller
+ * A KeyValueStore over one kept Redis or Valkey connection. Redis must not evict security state (`keep`): with
+ * `maxmemory` set, its `maxmemory-policy` must be `noeviction` (a `volatile-*` policy evicts bans and locks, which
+ * have TTLs). Commands issued while connecting wait for the handshake (AUTH, SELECT); while the connection is down between retries they fail at once with `KV_UNAVAILABLE`, so a caller
  * at connect time never waits on an absent server. A command in flight when the connection drops also fails with
  * `KV_UNAVAILABLE`: whether Redis applied it is unknown.
  */
@@ -55,13 +56,15 @@ export function createRedisKv(opts: RedisKvOptions): RedisKv {
     async get(key, signal) {
       return (await command(['GET', key], signal)) as string | null
     },
-    async set(key, value, ttlSeconds, signal) {
+    async set(key, value, write, signal) {
+      const ttlSeconds = kvTtl(write)
       await command(
         ttlSeconds === undefined ? ['SET', key, value] : ['SET', key, value, 'EX', seconds(ttlSeconds)],
         signal,
       )
     },
-    async incr(key, by = 1, ttlSeconds, signal) {
+    async incr(key, by = 1, write, signal) {
+      const ttlSeconds = kvTtl(write)
       const args =
         ttlSeconds === undefined
           ? ['INCRBY', key, String(by)]

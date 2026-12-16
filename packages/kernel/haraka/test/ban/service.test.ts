@@ -40,6 +40,7 @@ test('defaults are the documented ones', () => {
     account_window: HOUR,
     account_threshold: 30,
     account_lock: 15 * MIN,
+    auto_ban_rate: 30,
     allowlist: ['127.0.0.0/8', '::1'],
     key_prefix: 'ban:',
   })
@@ -190,6 +191,47 @@ describe('per-account locks', () => {
     assert.equal((await ban.check('', 'carol')).blocked, true)
     assert.deepEqual(await ban.list(), [])
     assert.ok(capture.lines.some((l) => l.includes('last from unknown')))
+  })
+})
+
+describe('kept state', () => {
+  test('a flood of 200k counter keys never removes a ban or a lock', async () => {
+    const { ban, fail, kv } = setup({ account_threshold: 3 })
+    await fail('192.0.2.1', 'alice', 10)
+    for (let i = 0; i < 200_000; i++) await kv.incr(`ban:fail:user:flood${i}`, 1, 3600)
+    assert.equal((await ban.isBanned('192.0.2.1')).banned, true)
+    assert.equal((await ban.check('192.0.2.1', 'alice')).blocked, true)
+    assert.deepEqual(
+      (await ban.list()).map((e) => e.target),
+      ['192.0.2.1'],
+    )
+  })
+
+  test('past auto_ban_rate a new ban or lock is refused with an error; those in force stay', async () => {
+    const { ban, fail, clock, capture } = setup({ auto_ban_rate: 2, ip_threshold: 2, account_threshold: 2 })
+    await fail('192.0.2.1', '', 2)
+    await fail('192.0.2.2', '', 2)
+    await fail('192.0.2.3', 'alice', 2)
+    assert.equal((await ban.isBanned('192.0.2.2')).banned, true)
+    assert.equal((await ban.isBanned('192.0.2.3')).banned, false)
+    assert.equal((await ban.check('192.0.2.3', 'alice')).blocked, false)
+    assert.ok(capture.lines.some((l) => /^\[ERROR\].*ban: 192\.0\.2\.3 not banned: 2 automatic bans/.test(l)))
+    clock.advance(MIN)
+    await fail('192.0.2.3', '', 2)
+    assert.equal((await ban.isBanned('192.0.2.3')).banned, true)
+    assert.equal((await ban.isBanned('192.0.2.1')).banned, true)
+    assertLogIds(capture)
+  })
+
+  test('a store refusing kept keys (KV_FULL) logs an error', async () => {
+    const clock = fakeClock()
+    const { ban, fail, capture } = setup({ ip_threshold: 1 }, createMemoryKv(clock, 60_000, 100, 2))
+    await fail('192.0.2.1')
+    await fail('192.0.2.2')
+    assert.equal((await ban.isBanned('192.0.2.2')).banned, false)
+    assert.ok(
+      capture.lines.some((l) => /^\[ERROR\].*ban: recording an auth failure from 192\.0\.2\.2.*kept keys/.test(l)),
+    )
   })
 })
 

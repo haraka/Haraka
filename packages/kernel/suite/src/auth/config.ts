@@ -80,7 +80,11 @@ export const authConfigShape = {
      */
     cache_size: { type: 'int', default: 20_000, min: 1 },
   },
-  /** Sessions, TOTP enrolments and ban counters. `auto`: the server's KV service, else the SQL directory's table. */
+  /**
+   * Sessions, TOTP enrolments, bans and revocations. `auto`: the server's KV service, else the SQL directory's table.
+   * `memory` evicts its oldest counters and sessions past 100,000 keys, never bans, locks or revocations. A Redis with
+   * `maxmemory` set must use `maxmemory-policy noeviction`.
+   */
   kv: {
     /** `redis` needs `redis_url`. */
     backend: 'enum:auto|sql|memory|redis=auto',

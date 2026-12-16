@@ -257,7 +257,8 @@ async function serverSecret(cfg: AuthConfig, kv: KeyValueStore): Promise<Buffer>
     if (stored) return Buffer.from(stored, 'base64')
     if ((await kv.incr('auth:server-secret:claim', 1, SECRET_CLAIM_SECONDS)) === 1) {
       const fresh = randomBytes(32)
-      await kv.set('auth:server-secret', fresh.toString('base64'))
+      // kept: a new secret would give unknown users new decoy salts while real ones keep theirs
+      await kv.set('auth:server-secret', fresh.toString('base64'), { keep: true })
       return fresh
     }
     await sleep(50)

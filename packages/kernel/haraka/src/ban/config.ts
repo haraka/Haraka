@@ -21,6 +21,11 @@ export const banConfigShape = {
     account_threshold: { type: 'int', default: 30, min: 1 },
     /** How long a locked account refuses logins. */
     account_lock: 'duration=15m',
+    /**
+     * Automatic bans and account locks per minute, over every process sharing the store. Past it a new one is refused
+     * with an error and those in force stay: the store never drops a ban to make room, so their number must be bounded.
+     */
+    auto_ban_rate: { type: 'int', default: 30, min: 1 },
     /** Never banned. */
     allowlist: 'list<cidr>=127.0.0.0/8,::1',
     /** Namespaces the keys when several deployments share one Redis. */

@@ -81,6 +81,9 @@ describe('redis kv against Valkey', () => {
     await kv.set('t:b', 'x', 100)
     await assertTtl('t:b', 100, since)
     since = performance.now()
+    await kv.set('t:kept', 'x', { ttl: 100, keep: true })
+    await assertTtl('t:kept', 100, since)
+    since = performance.now()
     await kv.set('t:c', 'x', 0.2)
     // a fractional TTL rounds up to EX 1
     await assertTtl('t:c', 1, since)

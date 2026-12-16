@@ -30,5 +30,9 @@ test('a KV read sends the same statement and parameters at every clock reading',
   assert.equal(await kv.get('k'), null)
   await kv.set('forever', 'v')
   assert.equal(await kv.get('forever'), 'v')
+  await kv.set('kept', 'v', { ttl: 10, keep: true })
+  assert.equal(await kv.incr('kept:n', 1, { keep: true }), 1)
+  now += 10_000
+  assert.equal(await kv.get('kept'), null)
   await db.close()
 })
