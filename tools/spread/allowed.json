@@ -300,12 +300,6 @@
     "why": "pending: X2 (chunks of one blob source, as many as the message size allows)"
   },
   {
-    "file": "packages/kernel/suite/src/dav/caldav.ts",
-    "kind": "copy-in-loop",
-    "text": "busy.set(type, [...(busy.get(type) ?? []), [p.start, p.end]])",
-    "why": "pending: M52"
-  },
-  {
     "file": "packages/kernel/suite/src/dav/expand.ts",
     "kind": "spread-call",
     "text": "props.push(x(prop.name, {}, ...children))",

@@ -48,7 +48,7 @@ import {
   renameV3Plugins,
   v3Fallbacks,
 } from '#v3'
-import { createFsQueueStore, hintQueue, type QueueStore, queueStoreRef } from '#queue'
+import { createFsQueueStore, hintQueue, type QueueAdminOp, type QueueStore, queueStoreRef } from '#queue'
 import {
   auth as authExtension,
   chunking,
@@ -131,7 +131,14 @@ import {
 import { BodyBudget } from './smtp/body.ts'
 import { createSmtpHandler } from './smtp/handler.ts'
 import { clusterShaping } from './shaping-backend.ts'
-import { createWorkerMetricsBridge, firstProcess, listenForQueueHints, supervisedWorker } from './supervisor.ts'
+import {
+  createQueueAdminBridge,
+  createWorkerMetricsBridge,
+  firstProcess,
+  listenForQueueHints,
+  type QueueAdminBridge,
+  supervisedWorker,
+} from './supervisor.ts'
 import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
 import { rspamdCheck } from '#rspamd'
 import { clamavCheck } from '#clamav'
@@ -334,15 +341,29 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
         fsync: main.fsync,
       })
     } else if (queue === undefined && dir !== null) {
-      queue = createFsQueueStore({
+      const partitioned = !single && worker > 0
+      let admin: QueueAdminBridge | undefined
+      const store = createFsQueueStore({
         dir: path.resolve(base, dir),
         log,
         fsync: main.fsync,
         // one process (nodes=0) owns the directory: leases stay in memory, no watcher
         ...(single ? { exclusive: true, watch: false } : {}),
-        // each worker of a supervisor leases its own share of the items
-        ...(!single && worker > 0 ? { partition: { index: worker - 1, count: workers } } : {}),
+        // each worker of a supervisor leases its own share of the items, and alone knows those leases: an admin change
+        // of another share goes to its worker through the supervisor
+        ...(partitioned
+          ? {
+              partition: { index: worker - 1, count: workers },
+              admin: (n: number, op: QueueAdminOp, args: readonly unknown[]) =>
+                (admin as QueueAdminBridge).ask(n, op, args),
+            }
+          : {}),
       })
+      if (partitioned) {
+        admin = createQueueAdminBridge((op, args) => store.applyAdmin(op, args), workers)
+        teardown.push(() => admin?.close())
+      }
+      queue = store
     }
     if (queue) registry.provide(queueStoreRef, queue)
   }

@@ -31,20 +31,69 @@ export interface BrowserSubscription {
  */
 export const PUSH_TYPES: readonly string[] = ['EmailDelivery']
 
-/** Registers the browser's push endpoint with the JMAP server (RFC 8620 §7.2); returns the PushSubscription id. */
-export async function registerPush(client: JmapClient, sub: BrowserSubscription, deviceClientId: string): Promise<Id> {
+/** What this browser registered: the PushSubscription id and the push endpoint it was made for. */
+export interface PushRegistration {
+  readonly id: Id
+  readonly endpoint: string
+}
+
+interface ServerSubscription {
+  readonly id: Id
+  readonly deviceClientId: string
+  readonly verificationCode: string | null
+  readonly expires: UTCDate | null
+  readonly types: readonly string[] | null
+}
+
+/** The server caps a subscription's life (a week by default): one this close to its end is renewed. */
+const RENEW_MS = 3 * 86_400_000
+
+/**
+ * Makes `sub` this device's only PushSubscription (RFC 8620 §7.2). `known` is what this browser registered before:
+ * `url` and `keys` are write-only, so only it tells which subscription on the server is for this endpoint. That one
+ * is kept, moved to PUSH_TYPES and renewed near its expiry; every other one of this device is destroyed, and without
+ * a kept one a new subscription is made in the same request. `created`: the server pushes a verification for it.
+ */
+export async function registerPush(
+  client: JmapClient,
+  sub: BrowserSubscription,
+  deviceClientId: string,
+  known: PushRegistration | null,
+  now = Date.now(),
+): Promise<{ readonly registration: PushRegistration; readonly created: boolean }> {
   // PushSubscription is not per account (RFC 8620 §7.2): a present-but-undefined accountId stops the client adding
   // one and is dropped from the JSON.
-  const res = await client.call<SetResponse<{ id: Id }>>('PushSubscription/set', {
+  const res = await client.call<GetResponse<ServerSubscription>>('PushSubscription/get', {
+    accountId: undefined,
+    ids: null,
+    properties: ['deviceClientId', 'verificationCode', 'expires', 'types'],
+  })
+  const mine = res.list.filter((s) => s.deviceClientId === deviceClientId)
+  const kept =
+    known?.endpoint === sub.endpoint ? mine.find((s) => s.id === known.id && s.verificationCode !== null) : undefined
+  const destroy = mine.filter((s) => s !== kept).map((s) => s.id)
+  if (kept !== undefined) {
+    const patch: Record<string, unknown> = {}
+    if (JSON.stringify(kept.types) !== JSON.stringify(PUSH_TYPES)) patch.types = PUSH_TYPES
+    if (kept.expires !== null && Date.parse(kept.expires) - now < RENEW_MS) patch.expires = null
+    const changes = {
+      ...(Object.keys(patch).length ? { update: { [kept.id]: patch } } : {}),
+      ...(destroy.length ? { destroy } : {}),
+    }
+    if (Object.keys(changes).length) await client.call('PushSubscription/set', { accountId: undefined, ...changes })
+    return { registration: { id: kept.id, endpoint: sub.endpoint }, created: false }
+  }
+  const set = await client.call<SetResponse<{ id: Id }>>('PushSubscription/set', {
     accountId: undefined,
     create: { p: { deviceClientId, url: sub.endpoint, keys: sub.keys, types: PUSH_TYPES } },
+    ...(destroy.length ? { destroy } : {}),
   })
-  const created = res.created?.p
+  const created = set.created?.p
   if (!created) {
-    const err = res.notCreated?.p
+    const err = set.notCreated?.p
     throw new JmapError(err?.type ?? 'serverFail', err?.description ?? 'The server refused the push subscription')
   }
-  return created.id
+  return { registration: { id: created.id, endpoint: sub.endpoint }, created: true }
 }
 
 /** Completes the subscription with the code the server pushed (RFC 8620 §7.2.2). */
@@ -55,21 +104,6 @@ export async function verifyPush(client: JmapClient, id: Id, code: string): Prom
   })
   const err = res.notUpdated?.[id]
   if (err !== undefined) throw new JmapError(err.type, err.description ?? err.type)
-}
-
-/** Moves this device's subscriptions made with other types (`['Email']` before PUSH_TYPES) to PUSH_TYPES. */
-export async function updatePushTypes(client: JmapClient, deviceClientId: string): Promise<void> {
-  const res = await client.call<GetResponse<{ id: Id; deviceClientId: string; types: readonly string[] | null }>>(
-    'PushSubscription/get',
-    { accountId: undefined, ids: null },
-  )
-  const current = JSON.stringify(PUSH_TYPES)
-  const stale = res.list.filter((s) => s.deviceClientId === deviceClientId && JSON.stringify(s.types) !== current)
-  if (!stale.length) return
-  await client.call('PushSubscription/set', {
-    accountId: undefined,
-    update: Object.fromEntries(stale.map((s) => [s.id, { types: PUSH_TYPES }])),
-  })
 }
 
 export type PushAction =
@@ -130,10 +164,15 @@ export interface PushEmail {
   readonly mailboxIds: Readonly<Record<Id, boolean>>
 }
 
-/** The newest message a notification was shown for, per account: later pushes notify only for newer ones. */
+/**
+ * The newest message a notification was shown for, per account: later pushes notify only for newer ones. A push with
+ * nothing new shows `notice` again.
+ */
 export interface PushMark {
   readonly id: Id
   readonly receivedAt: UTCDate
+  /** Absent from marks kept by earlier versions of the worker. */
+  readonly notice?: MailNotice
 }
 
 export interface NewMail {
@@ -221,6 +260,61 @@ export function newMailNotice(
       url: `${appUrl}${route}`,
     },
     mark: next,
+  }
+}
+
+/** One account's new mail and its mark, as the service worker finds them; null for an account the user cannot read. */
+export interface AccountMail {
+  readonly mail: NewMail
+  readonly mark: PushMark | null
+  /** Shown before the title; null for the user's own account. */
+  readonly name: string | null
+}
+
+/** The service worker's I/O, a seam for tests. Either function throws when the lookup fails. */
+export interface PushIo {
+  lookUp(account: Id): Promise<AccountMail | null>
+  keep(account: Id, mark: PushMark): Promise<void>
+}
+
+/**
+ * The notifications for a StateChange: one per account with new mail. iOS demands a notification for every push
+ * (userVisibleOnly), so a push with nothing new shows the last notice again under its own tag, which replaces it
+ * instead of adding one (a burst of deliveries the first lookup already saw). The generic notice is left for a failed
+ * lookup, or when there is no notice to show again.
+ */
+export async function pushNotices(
+  action: Extract<PushAction, { kind: 'notify' }>,
+  io: PushIo,
+  appUrl: string,
+): Promise<MailNotice[]> {
+  const inAccount = async (account: Id): Promise<{ fresh: MailNotice | null; last: MailNotice | null }> => {
+    const got = await io.lookUp(account)
+    if (got === null) return { fresh: null, last: null }
+    const next = newMailNotice(got.mail, got.mark, appUrl)
+    if (next.notice === null || next.mark === null) return { fresh: null, last: got.mark?.notice ?? null }
+    const notice = got.name === null ? next.notice : { ...next.notice, title: `${got.name}: ${next.notice.title}` }
+    await io.keep(account, { ...next.mark, notice })
+    return { fresh: notice, last: null }
+  }
+  const found = await Promise.all(action.accounts.map((a) => inAccount(a).catch(() => null)))
+  const fresh = found.flatMap((f) => f?.fresh ?? [])
+  if (fresh.length) return fresh
+  const last = found.find((f) => f?.last)?.last ?? null
+  const generic = { title: action.title, body: action.body, tag: action.tag, url: action.url }
+  return found.includes(null) || last === null ? [generic] : [last]
+}
+
+/**
+ * Runs tasks one at a time, in call order; a failed task does not stop the next. The service worker handles pushes
+ * through it, so pushes arriving together cannot each read the mark before another has stored its notice.
+ */
+export function oneAtATime(): <T>(task: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve()
+  return (task) => {
+    const run = last.then(task)
+    last = run.catch(() => {})
+    return run
   }
 }
 

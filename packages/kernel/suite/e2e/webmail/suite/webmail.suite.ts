@@ -173,7 +173,7 @@ test('installable app: manifest, service worker, offline start, notification opt
   await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible()
 })
 
-test('a push names the new message: sender, subject and preview; with nothing new, the generic text', async ({
+test('a push names the new message; a second push for it replaces it; an unreadable account gets the generic text', async ({
   playwright,
   baseURL,
 }) => {
@@ -206,11 +206,14 @@ test('a push names the new message: sender, subject and preview; with nothing ne
     await expect(page.getByRole('status')).toContainText('Message sent', { timeout: 20_000 })
     await expect(rows(page).filter({ hasText: 'Lunch on Friday?' })).toHaveCount(1, { timeout: 30_000 })
 
-    const push = () =>
+    const push = (accountId = account) =>
       cdp.send('ServiceWorker.deliverPushMessage', {
         origin: new URL(page.url()).origin,
         registrationId,
-        data: JSON.stringify({ '@type': 'StateChange', changed: { [account]: { EmailDelivery: String(Date.now()) } } }),
+        data: JSON.stringify({
+          '@type': 'StateChange',
+          changed: { [accountId]: { EmailDelivery: String(Date.now()) } },
+        }),
       })
     const shown = () =>
       page.evaluate(async () =>
@@ -219,17 +222,25 @@ test('a push names the new message: sender, subject and preview; with nothing ne
           body: n.body,
           tag: n.tag,
           url: (n.data as { url?: string } | null)?.url,
+          timestamp: (n as Notification & { timestamp: number }).timestamp,
         })),
       )
     await push()
     await expect
-      .poll(async () => (await shown()).find((n) => n.body.startsWith('Lunch on Friday?')))
+      .poll(async () => (await shown()).find((n) => n.title.endsWith(': Lunch on Friday?')))
       .toMatchObject({
-        title: expect.stringMatching(/alice/i),
-        body: 'Lunch on Friday?\nShall we try the new place by the station?',
+        title: expect.stringMatching(/^alice/i),
+        body: 'Shall we try the new place by the station?',
         url: expect.stringMatching(/\/webmail\/#\/mailbox\/[^/]+\/thread\/[^/]+$/),
       })
+    const [first] = await shown()
+    // the second push of a burst whose mail the first lookup already saw: the same notice again, still one
     await push()
+    await expect.poll(async () => (await shown()).map((n) => n.timestamp)).not.toEqual([first?.timestamp])
+    const again = await shown()
+    expect(again).toHaveLength(1)
+    expect(again[0]).toMatchObject({ title: first?.title, body: first?.body, tag: first?.tag })
+    await push('not-an-account-of-alice')
     await expect
       .poll(async () => (await shown()).find((n) => n.tag === 'new-mail'))
       .toMatchObject({

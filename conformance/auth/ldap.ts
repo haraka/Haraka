@@ -12,6 +12,11 @@ const IMAGE = 'osixia/openldap:1.5.0'
 export const LDAP_BASE_DN = 'dc=example,dc=com'
 export const LDAP_ADMIN_DN = `cn=admin,${LDAP_BASE_DN}`
 export const LDAP_ADMIN_PASSWORD = 'admin-secret'
+/**
+ * Each of `startOpenLdap`'s waits (the final slapd, then an admin bind): slapd's first start takes minutes on a
+ * loaded Docker VM.
+ */
+export const OPENLDAP_START_MS = 180_000
 
 export interface LdapServer {
   readonly name: string
@@ -56,7 +61,7 @@ async function bindsAsAdmin(url: string): Promise<boolean> {
  * A throwaway OpenLDAP, run only as a black-box container (07 §10a.3), seeded from `ldap/*.ldif` with the image's own
  * `ldapadd`. The image bootstraps on a temporary slapd first, so seeding waits for its final process.
  */
-export async function startOpenLdap(bin = 'docker', timeoutMs = 60_000): Promise<LdapServer> {
+export async function startOpenLdap(bin = 'docker', timeoutMs = OPENLDAP_START_MS): Promise<LdapServer> {
   const { name, stop } = await runDetached(
     'haraka-v4-s-auth-ldap',
     [...PUBLISH, ...ENV, '-v', `${FIXTURES}:/seed:ro`, IMAGE],

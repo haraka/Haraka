@@ -27,6 +27,9 @@ export type PrincipalSearch = (
   signal: Cancellable,
 ) => Promise<readonly FoundPrincipal[]>
 
+/** Search criteria per request: each is a directory scan, and the pickers send one or two. */
+export const MAX_SEARCH_CRITERIA = 10
+
 const SEARCHABLE: readonly (readonly [name: string, description: string])[] = [
   [D('displayname'), 'Display name'],
   [CAL('calendar-user-address-set'), 'Calendar user addresses'],
@@ -73,7 +76,8 @@ async function answer(
   limit: number,
   prop: XmlElement | undefined,
 ): Promise<Response> {
-  if (!criteria.length || criteria.some((c) => c.text.trim() === '')) throw new DavError(400)
+  if (!criteria.length || criteria.length > MAX_SEARCH_CRITERIA || criteria.some((c) => c.text.trim() === ''))
+    throw new DavError(400)
   const tenant = (await req.actor()).tenant
   const found = new Map<AccountId, FoundPrincipal>()
   for (const c of criteria)

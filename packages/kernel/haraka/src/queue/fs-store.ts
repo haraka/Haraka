@@ -72,13 +72,24 @@ export interface FsQueueStoreOptions {
    */
   readonly exclusive?: boolean
   /**
-   * The workers of `smtp.ini nodes > 0` split the queue: this store leases, announces and expires only the items whose
-   * id hashes to `index` of `count` (`partitionOf`), and its watch and rescans index only those, so no worker reads
-   * every other worker's changes. An item another store enqueues reaches its owner through the watch (or the next
-   * rescan). A lease is a rename as without `partition`: admin calls (`list`, `stats`, `get`, `remove`, `retryNow`,
-   * `quarantine`, `rebind`, `bounceMatching`) read the whole directory, whichever store answers, and must see it.
+   * The workers of `smtp.ini nodes > 0` split the queue: an item's file lives in `p<n>/`, n = `partitionOf(id,
+   * count)`, and this store leases, announces and expires only the items of `p<index>/`, the one directory it watches,
+   * so no worker wakes for another's changes. An enqueue is made durable in this store's directory (one directory
+   * fsync for all its enqueues), then each other partition's item moves to its owner's directory. Leases are held in
+   * memory as with `exclusive`: only the owner knows them, so an admin change (`remove`, `quarantine`, `retryNow`,
+   * `rebind`, `bounceMatching`) of another partition's items is made by its owner (`admin`).
+   * The store reads and keeps only its own items. Reads (`get`, `list`, `stats`, `summary`) also read the other
+   * directories, each call anew, and there a leased item looks ready. A scan moves the other partitions' items in its
+   * directory (another worker count, a move cut short) to theirs by name, unread, and its own items from the
+   * directories no worker owns (the queue directory, `p<n>/` beyond `count`) into its own.
    */
   readonly partition?: { readonly index: number; readonly count: number }
+  /**
+   * With `partition`: runs an admin change in the worker owning partition `n` (its `applyAdmin`), and resolves with its
+   * result. The server sends it over IPC through the supervisor (`createQueueAdminBridge`). Without it such a change
+   * fails.
+   */
+  readonly admin?: (n: number, op: QueueAdminOp, args: readonly unknown[]) => Promise<unknown>
   /** Full rescan interval that heals missed watch events; 0 = never. Default 30 s. */
   readonly rescanMs?: number
   /** Temp files older than this are removed at open whoever wrote them. Default 1 hour. */
@@ -122,6 +133,12 @@ const destKey = (d: Destination) =>
 const pendingRcpt = (r: QueueRecipient) => r.status === 'pending' || r.status === 'deferred'
 const token = () => randomBytes(9).toString('base64url').replace(/[_-]/g, 'x')
 const escapeHost = (host: string) => host.replace(/\\/g, '\\057').replace(/:/g, '\\072').replace(/_/g, '\\137')
+const PART_DIR = /^p\d+$/
+/** Files are named relative to the queue directory: `<name>` or `p<n>/<name>`. */
+const dirOf = (file: string) => file.slice(0, file.lastIndexOf('/') + 1)
+const baseOf = (file: string) => file.slice(file.lastIndexOf('/') + 1)
+/** The admin changes a partitioned store hands to the worker owning the items (`FsQueueStoreOptions.admin`). */
+export type QueueAdminOp = 'remove' | 'quarantine' | 'retryNow' | 'rebind' | 'bounceMatching'
 
 /** The partition of `count` an item id belongs to (FNV-1a), stable across processes and restarts. */
 export function partitionOf(id: string, count: number): number {
@@ -248,9 +265,12 @@ export class FsQueueStore implements QueueStore {
   readonly #fsync: boolean
   readonly #exclusive: boolean
   readonly #partition: { readonly index: number; readonly count: number } | undefined
+  /** The directory of this store's items: `p<index>/` when partitioned, else the queue directory (''). */
+  readonly #home: string
   readonly #onAttemptEnd: ((item: QueueItem, end: AttemptEnd) => void) | undefined
   readonly #commitMs: number
   readonly #tmpMaxAgeMs: number
+  readonly #admin: FsQueueStoreOptions['admin']
   readonly #nonce = token()
   readonly #entries = new Map<QueueId, Entry>()
   readonly #locks = new Map<QueueId, Promise<unknown>>()
@@ -271,13 +291,12 @@ export class FsQueueStore implements QueueStore {
   #timer: NodeJS.Timeout | undefined
   #timerAt = Number.POSITIVE_INFINITY
   #rescan: NodeJS.Timeout | undefined
-  #watcher: FSWatcher | undefined
+  #watchers: FSWatcher[] = []
   #changed = new Set<string>()
   #changedTimer: NodeJS.Timeout | undefined
   #scanning: Promise<void> | undefined
   #scanAgain = false
-  #scanAll = false
-  #dirSync: { running?: Promise<void>; queued?: Promise<void> } = {}
+  readonly #dirSync = new Map<string, { running?: Promise<void>; queued?: Promise<void> }>()
   #closed = false
   /**
    * Until the first scan ends, watch events only mark the scan stale (it runs once more): a refresh during it could
@@ -295,9 +314,11 @@ export class FsQueueStore implements QueueStore {
     this.#fsync = options.fsync ?? true
     this.#exclusive = options.exclusive ?? false
     this.#partition = options.partition
+    this.#home = options.partition ? `p${options.partition.index}/` : ''
     this.#onAttemptEnd = options.onAttemptEnd
     this.#commitMs = options.commitMs ?? 300_000
     this.#tmpMaxAgeMs = options.tmpMaxAgeMs ?? 3_600_000
+    this.#admin = options.admin
     this.opened = this.#open(options.watch ?? true, options.rescanMs ?? 30_000)
     // Callers see an open failure on their first call; this keeps it from also being an unhandled rejection.
     this.opened.catch(ignore)
@@ -308,7 +329,13 @@ export class FsQueueStore implements QueueStore {
   async #open(watch: boolean, rescanMs: number): Promise<void> {
     try {
       await fsp.mkdir(this.#dir, { recursive: true })
-      await this.#cleanTmp()
+      // every partition's directory, so an enqueue for a worker not started yet has somewhere to go
+      if (this.#partition) {
+        for (let i = 0; i < this.#partition.count; i++)
+          await fsp.mkdir(path.join(this.#dir, `p${i}`), { recursive: true })
+        await this.#syncDir('')
+      }
+      for (const dir of await this.#dirs()) await this.#cleanTmp(dir)
       // watching before the scan: a change made during the scan is then seen by one of them
       if (watch) await this.#watch()
       await this.#loadSuspended()
@@ -334,12 +361,34 @@ export class FsQueueStore implements QueueStore {
     this.#wake()
   }
 
-  async #cleanTmp(): Promise<void> {
+  /**
+   * The directories this store reads: its own, and those no running store owns, where it may find its items (the queue
+   * directory of a partitioned store, each `p<n>/` beyond its `count`).
+   */
+  async #dirs(): Promise<string[]> {
+    const count = this.#partition?.count ?? 0
+    const dirs = this.#partition ? [this.#home, ''] : ['']
+    for (const name of await fsp.readdir(this.#dir))
+      if (PART_DIR.test(name) && Number(name.slice(1)) >= count) dirs.push(`${name}/`)
+    return dirs
+  }
+
+  /** The directories of the other partitions' items, read by admin calls: every directory but this store's own. */
+  async #otherDirs(): Promise<string[]> {
+    if (!this.#partition) return []
+    const dirs = ['']
+    for (const name of await fsp.readdir(this.#dir))
+      if (PART_DIR.test(name) && `${name}/` !== this.#home) dirs.push(`${name}/`)
+    return dirs
+  }
+
+  async #cleanTmp(dir: string): Promise<void> {
     const now = this.#clock.now()
-    for (const file of await fsp.readdir(this.#dir)) {
-      if (!file.startsWith(TMP_PREFIX)) continue
-      const pid = tmpPid(file)
-      const ours = file.includes(`_${this.#hostTag}`) || file.endsWith(this.#hostTag)
+    for (const name of await fsp.readdir(path.join(this.#dir, dir))) {
+      if (!name.startsWith(TMP_PREFIX)) continue
+      const file = dir + name
+      const pid = tmpPid(name)
+      const ours = name.includes(`_${this.#hostTag}`) || name.endsWith(this.#hostTag)
       let stale = ours && pid !== null && !pidAlive(pid)
       if (!stale) {
         const st = await this.#statOrNull(file)
@@ -359,13 +408,25 @@ export class FsQueueStore implements QueueStore {
     }
   }
 
-  /** `#gone` and `#mine` serve only the watch, which nothing else trims: without one they would grow forever. */
   get #watching(): boolean {
-    return this.#watcher !== undefined
+    return this.#watchers.length > 0
+  }
+
+  /**
+   * Marks a name this instance is about to create or remove in its watched directory. `#gone` and `#mine` serve only
+   * the watch, which nothing else trims: a name with no event to come would stay forever.
+   */
+  #expect(set: Set<string>, file: string): void {
+    if (this.#watching && dirOf(file) === this.#home) set.add(file)
+  }
+
+  /** The directory `id`'s file belongs in. */
+  #homeOf(id: QueueId): string {
+    return this.#partition ? `p${partitionOf(id, this.#partition.count)}/` : ''
   }
 
   async #unlinkQuiet(file: string): Promise<void> {
-    if (this.#watching) this.#gone.add(file)
+    this.#expect(this.#gone, file)
     await fsp.unlink(path.join(this.#dir, file)).catch((err) => {
       if (codeOf(err) !== 'ENOENT') throw err
     })
@@ -376,13 +437,8 @@ export class FsQueueStore implements QueueStore {
     return this.#partition === undefined || partitionOf(id, this.#partition.count) === this.#partition.index
   }
 
-  /**
-   * One scan at a time; a request during a scan runs one more after it. A partitioned store indexes its own items, or
-   * every item with `all` (admin calls). It keeps the others it read: the next admin call then reads only the files
-   * whose revision changed, not every other worker's item again.
-   */
-  #scan(all = false): Promise<void> {
-    this.#scanAll ||= all
+  /** One scan at a time; a request during a scan runs one more after it. */
+  #scan(): Promise<void> {
     if (this.#scanning) {
       this.#scanAgain = true
       return this.#scanning
@@ -391,9 +447,7 @@ export class FsQueueStore implements QueueStore {
       try {
         do {
           this.#scanAgain = false
-          const everything = this.#scanAll
-          this.#scanAll = false
-          await this.#scanOnce(everything)
+          await this.#scanOnce()
         } while (this.#scanAgain)
       } finally {
         this.#scanning = undefined
@@ -413,45 +467,82 @@ export class FsQueueStore implements QueueStore {
       .catch(this.#failed('queue scan'))
   }
 
-  async #scanOnce(all: boolean): Promise<void> {
+  /** Indexes this store's items in `#dirs`, each read once per revision, and moves foreign ones out of its directory. */
+  async #scanOnce(): Promise<void> {
+    const dirs = await this.#dirs()
     const before = new Map([...this.#entries].map(([id, e]) => [id, e.file]))
     const best = new Map<QueueId, { file: string; parsed: ParsedName; rev: number }>()
-    for (const file of await fsp.readdir(this.#dir)) {
-      if (file.startsWith(TMP_PREFIX) || file.startsWith(ERROR_PREFIX) || file === SUSPEND_FILE) continue
-      const parsed = parseName(file)
-      if (!parsed) {
-        if (!this.#warned.has(file)) this.#log.warn(`unrecognised file in queue directory: ${file}`)
-        this.#warned.add(file)
-        continue
+    for (const dir of dirs) {
+      for (const name of await fsp.readdir(path.join(this.#dir, dir))) {
+        if (name.startsWith(TMP_PREFIX) || name.startsWith(ERROR_PREFIX) || name === SUSPEND_FILE) continue
+        if (dir === '' && PART_DIR.test(name)) continue
+        const file = dir + name
+        const parsed = parseName(name)
+        if (!parsed) {
+          if (!this.#warned.has(file)) this.#log.warn(`unrecognised file in queue directory: ${file}`)
+          this.#warned.add(file)
+          continue
+        }
+        const id = idOf(parsed)
+        if (!this.#owns(id)) {
+          // its owner reads only its own directory and those no store owns; the name alone says which that is
+          if (dir === this.#home) await this.#rehome(file, parsed, this.#homeOf(id))
+          continue
+        }
+        const rev = parsed.kind === 'native' ? parsed.name.rev : 0
+        const prev = best.get(id)
+        if (prev && prev.rev >= rev) {
+          // A commit that died between its final rename and removing its claim leaves the older revision behind.
+          if (prev.rev > rev) await this.#unlinkQuiet(file)
+          continue
+        }
+        if (prev) await this.#unlinkQuiet(prev.file)
+        best.set(id, { file, parsed, rev })
       }
-      const id = idOf(parsed)
-      if (!all && !this.#owns(id)) continue
-      const rev = parsed.kind === 'native' ? parsed.name.rev : 0
-      const prev = best.get(id)
-      if (prev && prev.rev >= rev) {
-        // A commit that died between its final rename and removing its claim leaves the older revision behind.
-        if (prev.rev > rev) await this.#unlinkQuiet(file)
-        continue
-      }
-      if (prev) await this.#unlinkQuiet(prev.file)
-      best.set(id, { file, parsed, rev })
     }
-    for (const [id, { file, parsed }] of best) {
+    for (const [id, found] of best) {
       const current = this.#entries.get(id)
-      if (current?.file === file) continue
       // Changed by this instance while the scan ran: the in-memory entry is newer than the listing.
-      if (current && current.file !== before.get(id)) continue
+      if (current && current.file !== found.file && current.file !== before.get(id)) continue
+      let file = found.file
+      if (dirOf(file) !== this.#home && !this.#locks.has(id))
+        file = (await this.#rehome(file, found.parsed, this.#home)) ?? file
+      if (current?.file === file) continue
       const known = current?.file
-      const entry = await this.#load(file, parsed, current)
+      const entry = await this.#load(file, found.parsed, current)
       if (entry && this.#entries.get(id)?.file === known) this.#put(id, entry)
     }
+    const read = new Set(dirs)
     for (const [id, file] of before) {
-      if ((all || this.#owns(id)) && !best.has(id) && this.#entries.get(id)?.file === file) this.#remove(id)
+      if (read.has(dirOf(file)) && !best.has(id) && this.#entries.get(id)?.file === file) this.#remove(id)
     }
   }
 
-  /** Reads an entry for `file`, reusing `known`'s content when only the name fields changed. */
-  async #load(file: string, parsed: ParsedName, known: Entry | undefined): Promise<Entry | null> {
+  /**
+   * Moves an item into its directory `home`: its new name, or null when it stays where it is. A lease or commit still
+   * running stays, as its holder may be a process of before a restart; it moves once it ends or expires.
+   */
+  async #rehome(file: string, parsed: ParsedName, home: string): Promise<string | null> {
+    if (parsed.kind === 'native' && parsed.name.state !== 'R' && parsed.name.state !== 'Q') {
+      if (parsed.name.expires > this.#clock.now()) return null
+    }
+    const to = home + baseOf(file)
+    this.#expect(this.#mine, to)
+    try {
+      await fsp.rename(path.join(this.#dir, file), path.join(this.#dir, to))
+    } catch (err) {
+      this.#mine.delete(to)
+      if (codeOf(err) !== 'ENOENT') throw err
+      return null
+    }
+    return to
+  }
+
+  /**
+   * Reads an entry for `file`, reusing `known`'s content when only the name fields changed. `foreign`: another
+   * partition's file, read for an admin call; its owner deals with it if unreadable.
+   */
+  async #load(file: string, parsed: ParsedName, known: Entry | undefined, foreign = false): Promise<Entry | null> {
     const fields: Omit<Entry, 'item' | 'bodyOffset' | 'announced' | 'seq'> =
       parsed.kind === 'native'
         ? {
@@ -499,12 +590,14 @@ export class FsQueueStore implements QueueStore {
       if (item.id !== id) throw new CorruptFileError(`file holds item ${item.id}`)
       return { ...fields, item, bodyOffset: offset, announced: false, seq: 0 }
     } catch (err) {
+      if (foreign) return null
       if (!(err instanceof CorruptFileError) && !(err instanceof SyntaxError)) {
         this.#log.error(`cannot read queue file ${file}, skipped: ${(err as Error).message}`)
         return null
       }
-      this.#log.error(`unreadable queue file ${file}, moved to ${ERROR_PREFIX}${file}: ${err.message}`)
-      await fsp.rename(path.join(this.#dir, file), path.join(this.#dir, `${ERROR_PREFIX}${file}`)).catch(ignore)
+      const moved = `${dirOf(file)}${ERROR_PREFIX}${baseOf(file)}`
+      this.#log.error(`unreadable queue file ${file}, moved to ${moved}: ${err.message}`)
+      await fsp.rename(path.join(this.#dir, file), path.join(this.#dir, moved)).catch(ignore)
       return null
     } finally {
       await handle.close()
@@ -512,21 +605,34 @@ export class FsQueueStore implements QueueStore {
   }
 
   /**
-   * Starts the directory watch and waits until it reports a probe file. macOS (libuv FSEvents) starts a watch
-   * asynchronously and misses changes made before then; a watch that stays silent leaves the rescans to heal.
+   * Watches this store's directory; a partitioned store also watches the queue directory, for the suspensions file
+   * only (a watch is not recursive, so no item change there wakes it).
    */
   async #watch(): Promise<void> {
+    await Promise.all(this.#partition ? [this.#watchDir(this.#home), this.#watchDir('')] : [this.#watchDir('')])
+  }
+
+  /**
+   * Starts a directory watch and waits until it reports a probe file. macOS (libuv FSEvents) starts a watch
+   * asynchronously and misses changes made before then; a watch that stays silent leaves the rescans to heal.
+   */
+  async #watchDir(dir: string): Promise<void> {
     if (this.#closed) return
     const probe = this.#tmpName()
     const live = Promise.withResolvers<void>()
+    const suspensionsOnly = dir !== this.#home
     try {
-      this.#watcher = watch(this.#dir, (_event, file) => (file === probe ? live.resolve() : this.#onChange(file)))
-      this.#watcher.on('error', (err) => this.#watchFailed(err))
+      const watcher = watch(path.join(this.#dir, dir), (_event, name) => {
+        if (name === probe) live.resolve()
+        else if (!suspensionsOnly || name === SUSPEND_FILE) this.#onChange(dir, name)
+      })
+      this.#watchers.push(watcher)
+      watcher.on('error', (err) => this.#watchFailed(err))
     } catch (err) {
       this.#watchFailed(err as Error)
       return
     }
-    const file = path.join(this.#dir, probe)
+    const file = path.join(this.#dir, dir, probe)
     const deadline = Date.now() + WATCH_START_MS
     let seen = false
     void live.promise.then(() => {
@@ -538,27 +644,30 @@ export class FsQueueStore implements QueueStore {
       await Promise.race([live.promise, sleep(25)])
     }
     if (!seen && !this.#closed)
-      this.#log.warn(`the watch of ${this.#dir} reported nothing in ${WATCH_START_MS} ms, relying on rescans`)
+      this.#log.warn(
+        `the watch of ${path.join(this.#dir, dir)} reported nothing in ${WATCH_START_MS} ms, relying on rescans`,
+      )
     await fsp.unlink(file)
   }
 
   #watchFailed(err: Error): void {
     this.#log.warn(`cannot watch ${this.#dir}, relying on rescans: ${err.message}`)
-    this.#watcher?.close()
-    this.#watcher = undefined
+    for (const w of this.#watchers) w.close()
+    this.#watchers = []
   }
 
-  /** A watch event: changes this instance made are known; others are refreshed in a short batch. */
-  #onChange(file: string | null): void {
+  /** A watch event in `dir`: changes this instance made are known; others are refreshed in a short batch. */
+  #onChange(dir: string, name: string | null): void {
     if (this.#closed) return
-    if (file === null) {
+    if (name === null) {
       this.#requestScan()
       return
     }
-    if (file.startsWith(TMP_PREFIX) || file.startsWith(ERROR_PREFIX)) return
+    if (name.startsWith(TMP_PREFIX) || name.startsWith(ERROR_PREFIX)) return
+    const file = dir + name
     if (this.#gone.delete(file) || this.#mine.delete(file)) return
-    if (file !== SUSPEND_FILE) {
-      const parsed = parseName(file)
+    if (name !== SUSPEND_FILE) {
+      const parsed = parseName(name)
       if (!parsed || !this.#owns(idOf(parsed))) return
     }
     this.#refreshSoon(file)
@@ -570,7 +679,7 @@ export class FsQueueStore implements QueueStore {
    * queue). Without one, a scan finds the new name.
    */
   #lostClaim(file: string): void {
-    if (this.#watcher) this.#refreshSoon(file)
+    if (this.#watching) this.#refreshSoon(file)
     else this.#requestScan()
   }
 
@@ -608,7 +717,7 @@ export class FsQueueStore implements QueueStore {
 
   /** One file another process created or removed; the entry it put. */
   async #refreshFile(file: string): Promise<Entry | undefined> {
-    const parsed = parseName(file) as ParsedName
+    const parsed = parseName(baseOf(file)) as ParsedName
     const id = idOf(parsed)
     const rev = parsed.kind === 'native' ? parsed.name.rev : 0
     const current = this.#entries.get(id)
@@ -728,7 +837,7 @@ export class FsQueueStore implements QueueStore {
 
   /** Puts a ready (`R`) entry into its destination's lease index. */
   #index(e: Entry): void {
-    if (e.state !== 'R' || !this.#owns(e.item.id)) return
+    if (e.state !== 'R') return
     const k = destKey(e.item.destination)
     let ix = this.#leaseIndex.get(k)
     if (ix === undefined) {
@@ -784,12 +893,11 @@ export class FsQueueStore implements QueueStore {
 
   /** The claim: renames the exact name this instance knows. False when another process changed it first. */
   async #rename(e: Entry, patch: Patch): Promise<boolean> {
-    const to = this.#nameOf(e, patch)
+    // into the item's directory: an item that was elsewhere (a held lease left in place at open) moves home
+    const to = this.#homeOf(e.item.id) + this.#nameOf(e, patch)
     // marked before the rename: its watch event can arrive before the rename's own callback
-    if (this.#watching) {
-      this.#gone.add(e.file)
-      this.#mine.add(to)
-    }
+    this.#expect(this.#gone, e.file)
+    this.#expect(this.#mine, to)
     try {
       await fsp.rename(path.join(this.#dir, e.file), path.join(this.#dir, to))
     } catch (err) {
@@ -821,15 +929,16 @@ export class FsQueueStore implements QueueStore {
     return formatTmp(process.pid, `${this.#hostTag}_${this.#nonce}`, ++this.#tmpCounter)
   }
 
-  /** Group commit: a caller is covered by a directory fsync that starts after its call. */
-  #syncDir(): Promise<void> {
+  /** Group commit per directory: a caller is covered by a directory fsync that starts after its call. */
+  #syncDir(dir: string): Promise<void> {
     if (!this.#fsync) return Promise.resolve()
-    const s = this.#dirSync
+    const s = this.#dirSync.get(dir) ?? {}
+    this.#dirSync.set(dir, s)
     if (s.queued) return s.queued
     const start = (): Promise<void> => {
       const run = (async () => {
         // A handle per sync: one kept open drained 13% slower with fsync on (ext4 on gp3)
-        const handle = await fsp.open(this.#dir, 'r')
+        const handle = await fsp.open(path.join(this.#dir, dir), 'r')
         try {
           await handle.sync()
         } finally {
@@ -894,11 +1003,12 @@ export class FsQueueStore implements QueueStore {
   /** Inside `#claimed`: the item's new content as revision rev+1 in state `patch.state`. */
   async #rewrite(e: Entry, item: StoredItem, patch: Patch): Promise<void> {
     const header = encodeHeader(encodeNative(item))
-    const tmp = this.#tmpName()
+    const dir = this.#homeOf(item.id)
+    const tmp = dir + this.#tmpName()
     try {
       await this.#writeCopy(tmp, header, e.file, e.bodyOffset)
-      const final = this.#nameOf(e, { fmt: 4, rev: e.rev + 1, expires: 0, token: '-', ...patch })
-      if (this.#watching) this.#mine.add(final)
+      const final = dir + this.#nameOf(e, { fmt: 4, rev: e.rev + 1, expires: 0, token: '-', ...patch })
+      this.#expect(this.#mine, final)
       await fsp.rename(path.join(this.#dir, tmp), path.join(this.#dir, final))
       const claim = e.file
       // the destination is the lease index key: a new one (rebind, bounce) moves the entry before it is indexed again
@@ -908,7 +1018,7 @@ export class FsQueueStore implements QueueStore {
       this.#apply(e, final, { fmt: 4, rev: e.rev + 1, expires: 0, token: '-', ...patch })
       e.bodyOffset = header.length
       await this.#unlinkQuiet(claim)
-      await this.#syncDir()
+      await this.#syncDir(dir)
     } catch (err) {
       await fsp.unlink(path.join(this.#dir, tmp)).catch(ignore)
       throw err
@@ -917,7 +1027,7 @@ export class FsQueueStore implements QueueStore {
 
   /** Removes a leased item in one step: unlinking the exact leased name fails if another process changed it. */
   async #dropHeld(e: Entry, lease: Lease): Promise<void> {
-    if (this.#watching) this.#gone.add(e.file)
+    this.#expect(this.#gone, e.file)
     try {
       await fsp.unlink(`${this.#dirPrefix}${e.file}`)
     } catch (err) {
@@ -927,14 +1037,14 @@ export class FsQueueStore implements QueueStore {
       throw this.#lost(lease)()
     }
     this.#remove(e.item.id)
-    await this.#syncDir()
+    await this.#syncDir(dirOf(e.file))
   }
 
   /** Inside `#claimed`: removes the item. */
   async #drop(e: Entry): Promise<void> {
     await this.#unlinkQuiet(e.file)
     this.#remove(e.item.id)
-    await this.#syncDir()
+    await this.#syncDir(dirOf(e.file))
   }
 
   #emit(item: QueueItem, end: AttemptEnd): void {
@@ -959,7 +1069,6 @@ export class FsQueueStore implements QueueStore {
     const ds = new Map<string, Destination>()
     for (const e of entries) {
       if (e.state !== 'R' || e.next > now || this.#suspendedUntil(e.item.destination, now) !== undefined) continue
-      if (!this.#owns(e.item.id)) continue
       e.announced = true
       ds.set(destKey(e.item.destination), e.item.destination)
     }
@@ -997,7 +1106,6 @@ export class FsQueueStore implements QueueStore {
     let next = Number.POSITIVE_INFINITY
     const due: Entry[] = []
     for (const e of entries) {
-      if (!this.#owns(e.item.id)) continue
       if (e.state === 'L' || e.state === 'C') {
         if (e.expires <= now) void this.#expire(e.item.id)
         else next = Math.min(next, e.expires)
@@ -1035,7 +1143,7 @@ export class FsQueueStore implements QueueStore {
     const expired: Entry[] = []
     let next = Number.POSITIVE_INFINITY
     for (const e of this.#entries.values()) {
-      if ((e.state !== 'L' && e.state !== 'C') || !this.#owns(e.item.id)) continue
+      if (e.state !== 'L' && e.state !== 'C') continue
       if (e.expires <= now) expired.push(e)
       else next = Math.min(next, e.expires)
     }
@@ -1105,7 +1213,12 @@ export class FsQueueStore implements QueueStore {
       priority: req.priority ?? 0,
       ...(req.holdUntil === undefined ? {} : { holdUntil: req.holdUntil }),
     }))
-    const files = stored.map((item) => ({ item, tmp: this.#tmpName(), header: encodeHeader(encodeNative(item)) }))
+    // written in this store's directory, so one directory fsync covers every enqueue of this process
+    const files = stored.map((item) => ({
+      item,
+      tmp: this.#home + this.#tmpName(),
+      header: encodeHeader(encodeNative(item)),
+    }))
     const queued = queuedEvents(req.body)
     const handles: FileHandle[] = []
     const published: string[] = []
@@ -1155,7 +1268,7 @@ export class FsQueueStore implements QueueStore {
       await Promise.all(handles.splice(0).map((h) => h.close()))
       signal?.throwIfAborted()
       for (const f of files) {
-        const final = formatNative({
+        const final = `${this.#home}${formatNative({
           fmt: 4,
           id: f.item.id,
           rev: 1,
@@ -1164,18 +1277,34 @@ export class FsQueueStore implements QueueStore {
           attempts: 0,
           expires: 0,
           token: '-',
-        })
-        if (this.#watching) this.#mine.add(final)
+        })}`
+        this.#expect(this.#mine, final)
         await fsp.rename(`${this.#dirPrefix}${f.tmp}`, `${this.#dirPrefix}${final}`)
         published.push(final)
       }
-      await this.#syncDir()
+      await this.#syncDir(this.#home)
     } catch (err) {
       await Promise.all(handles.map((h) => h.close().catch(ignore)))
       for (const f of files) await fsp.unlink(`${this.#dirPrefix}${f.tmp}`).catch(ignore)
       for (const p of published) await this.#unlinkQuiet(p).catch(ignore)
       if (signal?.aborted && err === signal.reason) throw err
       throw err instanceof HarakaError ? err : io(err)
+    }
+    // Durable now. Another partition's item moves to its owner's directory, whose watch announces it; the rename is
+    // not synced: after a crash the item is in one of the two directories, and a scan of either moves it on.
+    for (const [i, f] of files.entries()) {
+      const home = this.#homeOf(f.item.id)
+      if (home === this.#home) continue
+      const from = published[i] as string
+      const to = home + baseOf(from)
+      this.#expect(this.#gone, from)
+      try {
+        await fsp.rename(`${this.#dirPrefix}${from}`, `${this.#dirPrefix}${to}`)
+        published[i] = to
+      } catch (err) {
+        this.#gone.delete(from)
+        this.#itemLog(f.item).warn(`left in ${from} for the next scan: ${(err as Error).message}`)
+      }
     }
     const items: QueueItem[] = []
     const owned: Entry[] = []
@@ -1195,7 +1324,7 @@ export class FsQueueStore implements QueueStore {
         announced: false,
         seq: 0,
       }
-      // another partition's item reaches its owner through the watch; so may this one, during the directory fsync
+      // so may this one reach this store through its own watch, during the directory fsync
       if (this.#owns(item.id) && !this.#entries.has(item.id)) {
         this.#put(item.id, entry)
         owned.push(entry)
@@ -1246,8 +1375,8 @@ export class FsQueueStore implements QueueStore {
         const expiresAt = this.#clock.now() + leaseMs
         const t = token()
         const patch: Patch = { state: 'L', expires: expiresAt, token: t }
-        if (this.#exclusive) {
-          // in memory only: the file keeps its ready name, which no other process reads
+        if (this.#exclusive || this.#partition) {
+          // in memory only: the file keeps its ready name; no other process leases it or changes it (admin requests)
           this.#apply(e, e.file, patch)
           this.#expiryAt = Math.min(this.#expiryAt, expiresAt)
         } else if (!(await this.#rename(e, patch))) return
@@ -1293,7 +1422,7 @@ export class FsQueueStore implements QueueStore {
       let count = 0
       let nextAt = Number.POSITIVE_INFINITY
       for (const e of set) {
-        if (e.state !== 'R' || !this.#owns(e.item.id)) continue
+        if (e.state !== 'R') continue
         if (destination === undefined) {
           destination = e.item.destination
           until = this.#suspendedUntil(destination, now)
@@ -1488,7 +1617,7 @@ export class FsQueueStore implements QueueStore {
       const e = this.#entries.get(id)
       if (e?.state !== 'C' || e.expires <= this.#clock.now()) return e
       await new Promise((r) => setTimeout(r, 5))
-      await this.#scan(!this.#owns(id))
+      await this.#scan()
     }
     throw queueError('QUEUE_IO', `queue item ${id} is being rewritten`, undefined, true)
   }
@@ -1508,7 +1637,13 @@ export class FsQueueStore implements QueueStore {
 
   async quarantine(id: QueueId, reason: string, signal?: Cancellable): Promise<void> {
     await this.#ready(signal)
-    if (!this.#entries.has(id) || !this.#owns(id)) await this.#scan(true)
+    const owner = this.#ownerElsewhere(id)
+    if (owner === null) await this.#quarantineHere(id, reason)
+    else await this.#ask(owner, 'quarantine', [id, reason])
+  }
+
+  async #quarantineHere(id: QueueId, reason: string): Promise<void> {
+    if (!this.#entries.has(id)) await this.#scan()
     await this.#withId(id, async () => {
       const e = await this.#settled(id)
       if (!e) throw queueError('QUEUE_NOT_FOUND', `queue item ${id} not found`)
@@ -1521,9 +1656,42 @@ export class FsQueueStore implements QueueStore {
 
   async get(id: QueueId, signal?: Cancellable): Promise<QueueItem | null> {
     await this.#ready(signal)
-    if (!this.#entries.has(id) || !this.#owns(id)) await this.#scan(true)
-    const e = this.#entries.get(id)
+    let e: Entry | undefined
+    if (this.#owns(id)) {
+      if (!this.#entries.has(id)) await this.#scan()
+      e = this.#entries.get(id)
+    } else e = (await this.#readOthers([this.#homeOf(id)], id))[0]
+    // a move under way, or one cut short
+    e ??= (await this.#readOthers(await this.#otherDirs(), id))[0]
     return e ? this.#itemOf(e) : null
+  }
+
+  /** Every item: this store's, and the other partitions' read for this call only. */
+  async #everything(): Promise<Entry[]> {
+    await this.#scan()
+    return [...this.#entries.values(), ...(await this.#readOthers(await this.#otherDirs(), null))]
+  }
+
+  /** The items in `dirs` (only `id`'s when given) that this store does not index, read and not kept. */
+  async #readOthers(dirs: readonly string[], id: QueueId | null): Promise<Entry[]> {
+    const best = new Map<QueueId, { file: string; parsed: ParsedName; rev: number }>()
+    for (const dir of dirs) {
+      for (const name of await fsp.readdir(path.join(this.#dir, dir))) {
+        const parsed = parseName(name)
+        if (!parsed) continue
+        const found = idOf(parsed)
+        if ((id !== null && found !== id) || this.#entries.has(found)) continue
+        const rev = parsed.kind === 'native' ? parsed.name.rev : 0
+        const prev = best.get(found)
+        if (!prev || prev.rev < rev) best.set(found, { file: dir + name, parsed, rev })
+      }
+    }
+    const out: Entry[] = []
+    for (const { file, parsed } of best.values()) {
+      const e = await this.#load(file, parsed, undefined, true)
+      if (e) out.push(e)
+    }
+    return out
   }
 
   #matches(e: Entry, f: QueueFilter, now: number): boolean {
@@ -1551,9 +1719,8 @@ export class FsQueueStore implements QueueStore {
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }> {
     const after = afterItem(page.cursor || undefined)
     await this.#ready(signal)
-    await this.#scan(true)
     const now = this.#clock.now()
-    const rows = [...this.#entries.values()]
+    const rows = (await this.#everything())
       .filter((e) => this.#matches(e, filter, now))
       .sort((a, b) => a.item.queuedAt - b.item.queuedAt || cmp(a.item.id, b.item.id))
       .filter(
@@ -1565,9 +1732,12 @@ export class FsQueueStore implements QueueStore {
     return { items, cursor: rows.length > page.limit && last ? itemCursor(last) : null }
   }
 
-  async retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number> {
-    await this.#ready(signal)
-    await this.#scan(true)
+  retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number> {
+    return this.#everywhere('retryNow', [filter], () => this.#retryNowHere(filter, signal), signal)
+  }
+
+  async #retryNowHere(filter: QueueFilter, signal?: Cancellable): Promise<number> {
+    await this.#scan()
     const now = this.#clock.now()
     let count = 0
     const targets = [...this.#entries.values()].filter(
@@ -1601,11 +1771,19 @@ export class FsQueueStore implements QueueStore {
   }
 
   rebind(filter: QueueFilter, pool: string | null, signal?: Cancellable): Promise<number> {
+    return this.#everywhere('rebind', [filter, pool], () => this.#rebindHere(filter, pool, signal), signal)
+  }
+
+  #rebindHere(filter: QueueFilter, pool: string | null, signal?: Cancellable): Promise<number> {
     return this.#move(filter, (d) => withPool(d, pool), false, 'rebound', signal)
   }
 
   async bounceMatching(filter: QueueFilter, reason: string, signal?: Cancellable): Promise<number> {
     checkBounceReason(reason)
+    return this.#everywhere('bounceMatching', [filter, reason], () => this.#bounceHere(filter, reason, signal), signal)
+  }
+
+  #bounceHere(filter: QueueFilter, reason: string, signal?: Cancellable): Promise<number> {
     return this.#move(filter, (d) => bounceDestination(d, reason), true, 'bounced by an operator', signal)
   }
 
@@ -1617,8 +1795,7 @@ export class FsQueueStore implements QueueStore {
     what: string,
     signal?: Cancellable,
   ): Promise<number> {
-    await this.#ready(signal)
-    await this.#scan(true)
+    await this.#scan()
     const now = this.#clock.now()
     const targets = [...this.#entries.values()].filter((e) => e.state === 'R' && this.#matches(e, filter, now))
     let count = 0
@@ -1652,7 +1829,12 @@ export class FsQueueStore implements QueueStore {
 
   async remove(id: QueueId, signal?: Cancellable): Promise<boolean> {
     await this.#ready(signal)
-    if (!this.#entries.has(id) || !this.#owns(id)) await this.#scan(true)
+    const owner = this.#ownerElsewhere(id)
+    return owner === null ? this.#removeHere(id) : ((await this.#ask(owner, 'remove', [id])) as boolean)
+  }
+
+  async #removeHere(id: QueueId): Promise<boolean> {
+    if (!this.#entries.has(id)) await this.#scan()
     return this.#withId(id, async () => {
       const e = await this.#settled(id)
       if (!e) return false
@@ -1685,7 +1867,7 @@ export class FsQueueStore implements QueueStore {
       throw io(err)
     }
     this.#gone.add(SUSPEND_FILE)
-    await this.#syncDir()
+    await this.#syncDir('')
     // A watch-triggered reload that read the file before the rename must not undo this change.
     this.#suspendGen++
     this.#suspended.clear()
@@ -1698,12 +1880,12 @@ export class FsQueueStore implements QueueStore {
 
   async stats(signal?: Cancellable): Promise<QueueStats> {
     await this.#ready(signal)
-    await this.#scan(true)
+    const entries = await this.#everything()
     const byClass = new Map<string, number>()
     const byClassState = new Map<string, { class: TrafficClass; state: QueueState; count: number }>()
     let bytes = 0
     let oldest: number | null = null
-    for (const e of this.#entries.values()) {
+    for (const e of entries) {
       const cls = e.item.destination.class
       byClass.set(cls, (byClass.get(cls) ?? 0) + 1)
       const state = this.#stateOf(e, this.#clock.now())
@@ -1714,7 +1896,7 @@ export class FsQueueStore implements QueueStore {
       bytes += e.item.size
       oldest = oldest === null ? e.item.queuedAt : Math.min(oldest, e.item.queuedAt)
     }
-    return { items: this.#entries.size, bytes, byClass, oldest, byClassState: [...byClassState.values()] }
+    return { items: entries.length, bytes, byClass, oldest, byClassState: [...byClassState.values()] }
   }
 
   async summary(
@@ -1724,10 +1906,9 @@ export class FsQueueStore implements QueueStore {
     signal?: Cancellable,
   ): Promise<{ readonly groups: readonly QueueGroup[]; readonly cursor: string | null }> {
     await this.#ready(signal)
-    await this.#scan(true)
+    const entries = await this.#everything()
     const now = this.#clock.now()
     const stateOf = (e: Entry) => this.#stateOf(e, now)
-    const entries = this.#entries.values()
     function* rows() {
       for (const e of entries) {
         const { destination: d, tenant } = e.item
@@ -1744,6 +1925,53 @@ export class FsQueueStore implements QueueStore {
     return summarize(rows(), page)
   }
 
+  // ------------------------------------------------------------------------------- admin changes, partitioned
+
+  /** The partition owning `id` when another worker does; null when this store changes it. */
+  #ownerElsewhere(id: QueueId): number | null {
+    if (!this.#partition) return null
+    const n = partitionOf(id, this.#partition.count)
+    return n === this.#partition.index ? null : n
+  }
+
+  /** The owner of partition `n`, which alone knows its leases, applies `op`. */
+  async #ask(n: number, op: QueueAdminOp, args: readonly unknown[]): Promise<unknown> {
+    if (!this.#admin) throw queueError('QUEUE_IO', `queue partition ${n}: no route to its owner`)
+    return this.#admin(n, op, args)
+  }
+
+  /** `here` for this store's items plus `op` in every other partition's worker: the total count. */
+  async #everywhere(
+    op: QueueAdminOp,
+    args: readonly unknown[],
+    here: () => Promise<number>,
+    signal: Cancellable,
+  ): Promise<number> {
+    await this.#ready(signal)
+    const others: number[] = []
+    for (let n = 0; n < (this.#partition?.count ?? 0); n++) if (n !== this.#partition?.index) others.push(n)
+    const counts = await Promise.all([here(), ...others.map((n) => this.#ask(n, op, args) as Promise<number>)])
+    return counts.reduce((sum, c) => sum + c, 0)
+  }
+
+  /** In the worker owning this partition: an admin change another worker asked for (`admin`). */
+  async applyAdmin(op: QueueAdminOp, args: readonly unknown[]): Promise<unknown> {
+    await this.#ready(undefined)
+    const [a, b] = args as [never, never]
+    switch (op) {
+      case 'remove':
+        return this.#removeHere(a)
+      case 'quarantine':
+        return this.#quarantineHere(a, b)
+      case 'retryNow':
+        return this.#retryNowHere(a)
+      case 'rebind':
+        return this.#rebindHere(a, b)
+      case 'bounceMatching':
+        return this.#bounceHere(a, b)
+    }
+  }
+
   onReady(listener: (destination: Destination) => void): () => void {
     this.#listeners.add(listener)
     return () => this.#listeners.delete(listener)
@@ -1755,7 +1983,7 @@ export class FsQueueStore implements QueueStore {
     clearTimeout(this.#timer)
     clearInterval(this.#rescan)
     clearTimeout(this.#changedTimer)
-    this.#watcher?.close()
+    for (const w of this.#watchers) w.close()
     await this.opened.catch(ignore)
     await Promise.all([...this.#locks.values()])
     await this.#scanning?.catch(ignore)

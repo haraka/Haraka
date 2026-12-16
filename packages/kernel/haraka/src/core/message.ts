@@ -34,6 +34,11 @@ export interface HeaderEditor extends HeaderView {
   insert(index: number, name: string, value: string): void
   /** Remove every field with this name, or only those whose raw value matches. Returns the count removed. */
   remove(name: string, match?: string | RegExp): number
+  /**
+   * Replace the list in one pass: `next` holds fields of `fields()` to keep, in their present order, and new fields.
+   * Throws like `add` for a new field; logs a remove per dropped field, then an add per new one.
+   */
+  replace(next: readonly HeaderField[]): void
 }
 
 export interface BodyStreamOptions {

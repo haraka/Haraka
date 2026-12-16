@@ -272,13 +272,25 @@ function esearch(w: Writer, d: EsearchData): void {
   }
 }
 
-/** RFC 5256 thread-list: a single child chains on, several children nest. */
-function threadMembers(n: ThreadResponseNode): string {
-  const kids = n.children
-  const nested =
-    kids.length === 1 ? threadMembers(kids[0] as ThreadResponseNode) : kids.map((k) => `(${threadMembers(k)})`).join('')
-  if (n.uid === null) return nested
-  return kids.length ? `${n.uid} ${nested}` : String(n.uid)
+/**
+ * RFC 5256 thread-list: a single child chains on, several children nest. A work stack, not recursion: a reply chain
+ * is as deep as the mail that built it.
+ */
+function threadMembers(root: ThreadResponseNode): string {
+  const out: string[] = []
+  const stack: (ThreadResponseNode | string)[] = [root]
+  while (stack.length) {
+    const item = stack.pop() as ThreadResponseNode | string
+    if (typeof item === 'string') {
+      out.push(item)
+      continue
+    }
+    const kids = item.children
+    if (item.uid !== null) out.push(kids.length ? `${item.uid} ` : `${item.uid}`)
+    if (kids.length === 1) stack.push(kids[0] as ThreadResponseNode)
+    else for (let i = kids.length - 1; i >= 0; i--) stack.push(')', kids[i] as ThreadResponseNode, '(')
+  }
+  return out.join('')
 }
 
 function namespaces(w: Writer, list: readonly NamespaceDesc[] | null): void {

@@ -551,10 +551,33 @@ describe('calendar-data (RFC 4791 §9.6) and calendar-multiget (§7.9)', () => {
     assert.ok(home.get(`${CALS}/default/morning.ics`))
   })
 
+  it('refuses a multiget naming more hrefs than max_results', async () => {
+    const f = await seeded({ limits: { max_results: '2' } })
+    const hrefs = ['a', 'b', 'c'].map((c) => `${CALS}/${c}/x.ics`)
+    const res = await f.request('REPORT', `${CALS}/`, {
+      body: multiget(hrefs),
+      headers: { 'content-type': 'application/xml' },
+    })
+    assert.equal(res.status, 507)
+    assert.match(await res.text(), /number-of-matches-within-limits/)
+    assert.equal((await f.request('REPORT', `${CALS}/`, { body: multiget(hrefs.slice(1)) })).status, 207)
+  })
+
   it('serves a GET as stored', async () => {
     const f = await seeded()
     const res = await f.request('GET', `${CALS}/default/berlin.ics`)
     assert.equal(await res.text(), EVENTS['berlin.ics'])
+  })
+
+  it('adds VTIMEZONEs to a GET with CalDAV-Timezones: T (RFC 7809 §3.2) and serves jCal (RFC 7265)', async () => {
+    const f = await seeded()
+    const res = await f.request('GET', `${CALS}/default/berlin.ics`, { headers: { 'caldav-timezones': 'T' } })
+    assert.match(await res.text(), /BEGIN:VTIMEZONE\r\nTZID:Europe\/Berlin/)
+    const json = await f.request('GET', `${CALS}/default/berlin.ics`, {
+      headers: { accept: 'application/calendar+json' },
+    })
+    assert.equal(json.headers.get('content-type'), 'application/calendar+json')
+    assert.equal(JSON.parse(await json.text())[0], 'vcalendar')
   })
 })
 

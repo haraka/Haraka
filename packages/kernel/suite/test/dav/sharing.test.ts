@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, Grantee } from 'haraka/core'
-import { parseXml, textOf } from '#dav'
+import { MAX_SEARCH_CRITERIA, parseXml, textOf } from '#dav'
 import type { VisibleCollection } from '#store'
 import { email, ics, sharingServer, type SharingServer } from './sharing-server.ts'
 import { find, props, statuses, text } from './support.ts'
@@ -267,6 +267,12 @@ describe('sharing a collection', () => {
     )
     const events = await x.sharing.shareEvents(await x.actor('bob'))
     assert.ok(events.some((e) => e.name === 'team' && e.newRights?.includes('w')))
+  })
+
+  it("names the owner's resource holding a UID when a sharee writes by the owner URL", async () => {
+    const res = await x.dav('bob', 'PUT', `${CAL}/alice/team/again.ics`, ics('t1'), ICS)
+    assert.equal(res.status, 403)
+    assert.match(await res.text(), /no-uid-conflict.*\/dav\/calendars\/alice\/team\/t1\.ics/s)
   })
 
   it('works through the mount with the owner URL hrefs kept apart: GET, multiget, sync', async () => {
@@ -643,6 +649,18 @@ describe('finding people (RFC 3744 §9.4, calendarserver-principal-search)', () 
       400,
     )
   })
+
+  it('refuses more search criteria than MAX_SEARCH_CRITERIA', async () => {
+    const report = (body: string) => x.dav('bob', 'REPORT', `${P}/`, body, { depth: '0' })
+    const tokens = (n: number) => '<cs:search-token>a</cs:search-token>'.repeat(n)
+    const apple = (n: number) =>
+      `<cs:calendarserver-principal-search ${NS}>${tokens(n)}</cs:calendarserver-principal-search>`
+    assert.equal((await report(apple(MAX_SEARCH_CRITERIA))).status, 207)
+    assert.equal((await report(apple(MAX_SEARCH_CRITERIA + 1))).status, 400)
+    const criterion = '<d:property-search><d:prop><d:displayname/></d:prop><d:match>a</d:match></d:property-search>'
+    const rfc = `<d:principal-property-search ${NS}>${criterion.repeat(MAX_SEARCH_CRITERIA + 1)}</d:principal-property-search>`
+    assert.equal((await report(rfc)).status, 400)
+  })
 })
 
 describe('sharing notifications (caldav-sharing notification collection)', () => {
@@ -933,5 +951,23 @@ describe("a sharee's own calendar properties, as Apple Calendar sets them", () =
     )
     assert.equal(removed.status, 207)
     assert.equal((await values('bob', `${CAL}/bob/shared-alice-apple/`)).length, 3)
+  })
+})
+
+describe('a share request with a refused sharee', () => {
+  it('changes nothing: the grants before the refusal are undone', async () => {
+    assert.equal((await x.dav('alice', 'MKCALENDAR', `${CAL}/alice/pair/`)).status, 201)
+    const sharee = (who: string) =>
+      `<d:sharee><d:href>mailto:${email(who)}</d:href><d:share-access><d:read/></d:share-access></d:sharee>`
+    const res = await x.dav(
+      'alice',
+      'POST',
+      `${CAL}/alice/pair/`,
+      `<d:share-resource xmlns:d="DAV:">${sharee('carol')}${sharee('alice')}</d:share-resource>`,
+      SHARING,
+    )
+    assert.equal(res.status, 403)
+    const acl = await x.multistatus('alice', 'PROPFIND', `${CAL}/alice/pair/`, propfind('<d:acl/>'), { depth: '0' })
+    assert.doesNotMatch(JSON.stringify(acl), /principals\/carol/)
   })
 })

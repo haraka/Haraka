@@ -952,10 +952,10 @@ describe('header lists of a large message', () => {
     return [
       [before, before, []],
       [before, [top, ...before], ['add X-Top']],
-      [before, before.with(mid, { name: `X-H${mid}`, value: ' new' }), [`add X-H${mid}`, `remove X-H${mid}`]],
+      [before, before.with(mid, { name: `X-H${mid}`, value: ' new' }), [`remove X-H${mid}`, `add X-H${mid}`]],
       [before, [top, ...before, end], ['add X-Top', 'add X-End']],
       [before, [...before.slice(1), end], ['remove X-H0', 'add X-End']],
-      [before, [top, ...before.slice(0, -1)], ['add X-Top', `remove X-H${n - 1}`]],
+      [before, [top, ...before.slice(0, -1)], [`remove X-H${n - 1}`, 'add X-Top']],
     ]
   }
 
@@ -972,6 +972,29 @@ describe('header lists of a large message', () => {
     const small = list(3)
     const reordered = [small[2], top, small[0]] as Field[]
     assert.deepEqual(diff(small, reordered).fields, reordered)
+  })
+
+  it('applies many edits in one pass: a stripped or a rewritten flood', () => {
+    const strip = (n: number): [Field[], Field[]] => {
+      const before = list(n)
+      return [before, before.filter((_, i) => i % 2 === 0)]
+    }
+    const rewrite = (n: number): [Field[], Field[]] => {
+      const before = list(n)
+      return [before, before.map((f) => ({ ...f, value: `${f.value} x` }))]
+    }
+    for (const [make, removed, added] of [
+      [strip, 10_000, 0],
+      [rewrite, 20_000, 20_000],
+    ] as const) {
+      const [before, after] = make(20_000)
+      const out = diff(before, after)
+      assert.deepEqual(out.fields, after)
+      assert.equal(out.changes.filter((c) => c.startsWith('remove')).length, removed)
+      assert.equal(out.changes.filter((c) => c.startsWith('add')).length, added)
+      const ratio = growth((n) => diff(...make(n)), 1000)
+      assert.ok(ratio < 24, `8× the fields took ${ratio.toFixed(1)}× as long`)
+    }
   })
 
   it('checks a patched header list against the one sent, in linear time', () => {

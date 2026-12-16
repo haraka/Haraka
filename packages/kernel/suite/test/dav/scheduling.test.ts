@@ -4,7 +4,8 @@ import { groupwareParser, type JCal, type ParsedCalendar } from '#groupware'
 import type { AccountId, PrincipalId } from 'haraka/core'
 import { memoryKeyStore, dkimKey } from 'haraka/outbound'
 import { generateKeyPairSync } from 'node:crypto'
-import { find, props, schedulingFixture, text } from './support.ts'
+import { type DavPrincipal, MAX_SCHEDULE_RECIPIENTS, requestFor, sendPlan } from '#dav'
+import { find, props, schedulingFixture, text, USERS } from './support.ts'
 
 const ALICE = '/dav/calendars/acct-alice'
 const BOB = '/dav/calendars/acct-bob'
@@ -177,6 +178,45 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     )
   })
 
+  it('refuses a write that would schedule more than MAX_SCHEDULE_RECIPIENTS recipients', async () => {
+    const f = schedulingFixture()
+    const remote = (n: number) => Array.from({ length: n }, (_, i) => `r${i}@remote.test`)
+    const over = await f.request('PUT', `${ALICE}/default/m.ics`, {
+      body: meeting([], remote(MAX_SCHEDULE_RECIPIENTS + 1)),
+    })
+    assert.equal(over.status, 403)
+    assert.match(await over.text(), /max-attendees-per-instance/)
+    assert.equal((await f.queue.list({}, { limit: 10 })).items.length, 0)
+    assert.equal(await copyOf(f, 'acct-alice'), null)
+    const at = await f.request('PUT', `${ALICE}/default/m.ics`, { body: meeting([], remote(MAX_SCHEDULE_RECIPIENTS)) })
+    assert.equal(at.status, 201)
+    assert.equal((await f.queue.list({}, { limit: 200 })).items.length, MAX_SCHEDULE_RECIPIENTS)
+  })
+
+  it('sends nothing for a plan over the recipient cap, and does not fail the write', async () => {
+    const f = schedulingFixture()
+    const recipients = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `mailto:r${i}@remote.test`)
+    const ical = requestFor(
+      groupwareParser.parseObject('calendar', new TextEncoder().encode(meeting()), 'm.ics', {
+        window: { start: 0, end: 0 },
+      }).ical,
+    )
+    const statuses = await sendPlan(
+      { role: 'organizer', messages: [{ method: 'REQUEST', recipients, ical }] },
+      {
+        scheduler: f.scheduler,
+        parser: groupwareParser,
+        principal: USERS.alice as DavPrincipal,
+        origin: { via: 'caldav', session: null, principal: null },
+        window: { start: 0, end: 0 },
+      },
+      ical,
+    )
+    assert.equal(statuses.size, recipients.length)
+    assert.deepEqual(new Set(statuses.values()), new Set(['5.3']))
+    assert.equal((await f.queue.list({}, { limit: 10 })).items.length, 0)
+  })
+
   it('answers free-busy requests posted to the outbox (RFC 6638 §5)', async () => {
     const f = schedulingFixture()
     await f.request('PUT', `${BOB}/default/b.ics`, {
@@ -212,6 +252,13 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     assert.match(body, /2\.0;Success/)
     assert.match(body.replace(/&#13;/g, ''), /FREEBUSY;FBTYPE=BUSY:20260302T090000Z\/20260302T100000Z/)
     assert.match(body, /3\.7;Invalid calendar user/)
+    const crowd = Array.from({ length: MAX_SCHEDULE_RECIPIENTS + 1 }, (_, i) => `ATTENDEE:mailto:r${i}@remote.test`)
+    const crowded = await f.request('POST', `${ALICE}/outbox/`, {
+      body: request.replace('END:VFREEBUSY', `${crowd.join('\r\n')}\r\nEND:VFREEBUSY`),
+      headers: { 'content-type': 'text/calendar' },
+    })
+    assert.equal(crowded.status, 403)
+    assert.match(await crowded.text(), /max-attendees-per-instance/)
     const notMine = await f.request('POST', `${ALICE}/outbox/`, {
       body: request.replace('ORGANIZER:mailto:alice', 'ORGANIZER:mailto:eve'),
       headers: { 'content-type': 'text/calendar' },

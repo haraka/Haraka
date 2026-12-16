@@ -6,7 +6,7 @@ import tls from 'node:tls'
 import v8 from 'node:v8'
 import vm from 'node:vm'
 import { describe, it } from 'node:test'
-import type { SessionId } from '#core'
+import type { CertStore, SessionId } from '#core'
 import { closedPort, waitFor } from '@haraka/testing'
 import { assertLogIds, LogCapture, writerSource } from '../../../../../tools/log-ids/index.ts'
 import { textLogger } from '../../../../../conformance/smtp/log.ts'
@@ -428,6 +428,47 @@ describe('wire driver: TLS', () => {
     await listener.drain(100)
   })
 
+  it('runs the idle timeout on the upgraded socket', async () => {
+    const h = lineHandler()
+    const { listener, port } = await listen(
+      h,
+      driverOptions({ timeouts: { idleMs: 150, writeStallMs: 1000 } }, 'starttls'),
+    )
+    const c = await Client.connect(port)
+    c.send('STARTTLS\r\n')
+    await c.until('GO\r\n')
+    const secure = tls.connect({ socket: c.socket, servername: 'localhost', ca: [cert], rejectUnauthorized: false })
+    await new Promise((resolve) => secure.once('secureConnect', resolve))
+    c.swap(secure)
+    await waitFor(() => h.events.some((e) => 'name' in e && e.name === 'idle'), 'the idle timeout after STARTTLS')
+    secure.destroy()
+    await listener.drain(100)
+  })
+
+  it('fails the handshake of a name whose certificate lookup fails', async () => {
+    const h = lineHandler()
+    const store = {
+      name: 'broken',
+      lookup: async (name: string | null) => {
+        if (name === 'broken.test') throw new Error('store down')
+        return { key, cert, names: [], notAfter: 0 }
+      },
+    }
+    const opts = driverOptions({}, 'implicit')
+    const { listener, port, lines } = await listen(h, { ...opts, tls: { ...opts.tls, certStore: store } })
+    const secure = tls.connect({ port, host: '127.0.0.1', servername: 'broken.test', rejectUnauthorized: false })
+    await assert.rejects(
+      new Promise((resolve, reject) => {
+        secure.once('secureConnect', resolve)
+        secure.once('error', reject)
+      }),
+    )
+    await waitFor(() => lines.some((l) => l.includes('refused 127.0.0.1')), 'the refused handshake to be logged')
+    assert.equal(h.conns.length, 0)
+    secure.destroy()
+    await listener.drain(100)
+  })
+
   it('serves implicit TLS with SNI, and connect() reaches it', async () => {
     const h = lineHandler()
     const { listener, port } = await listen(h, driverOptions({}, 'implicit'))
@@ -549,6 +590,17 @@ describe('wire driver: TLS', () => {
     const cache = new ContextCache({ mode: 'implicit', certStore: certStore() })
     const first = await cache.get('a1.test')
     for (let i = 2; i < 50; i++) assert.equal(await cache.get(`a${i}.test`), first)
+    assert.equal(await cache.get(null), first)
+  })
+
+  it('shares one context when a store hands out the same certificate in a new buffer each time', async () => {
+    const fresh: CertStore = {
+      name: 'fresh',
+      lookup: async () => ({ key: Buffer.from(key), cert: Buffer.from(cert), names: ['localhost'], notAfter: 0 }),
+    }
+    const cache = new ContextCache({ mode: 'implicit', certStore: fresh })
+    const first = await cache.get('a.test')
+    assert.equal(await cache.get('b.test'), first)
     assert.equal(await cache.get(null), first)
   })
 })
@@ -715,6 +767,29 @@ describe('wire driver: connection caps', () => {
     await listener.drain(100)
   })
 
+  it('destroys a refused socket whose peer never finishes the close', async () => {
+    const h = lineHandler({ refuse: () => Buffer.from('BUSY\r\n') })
+    const { listener, port } = await listen(
+      h,
+      capped({ max: 0, perIp: 1 }, { timeouts: { idleMs: 5000, writeStallMs: 50 } }),
+    )
+    const a = await Client.connect(port)
+    await a.until('HELLO')
+    const halfOpen = new Client(net.connect({ port, host: '127.0.0.1', allowHalfOpen: true }))
+    await halfOpen.until('BUSY\r\n')
+    let gone = false
+    void halfOpen.closed.then(() => {
+      gone = true
+    })
+    // our FIN alone does not close a half-open peer; what it writes after the destroy is reset
+    await waitFor(() => {
+      if (!gone) halfOpen.send('x')
+      return gone
+    }, 'the refused socket to be destroyed')
+    a.socket.destroy()
+    await listener.drain(100)
+  })
+
   it('caps the listener, counting connections still in setup, and closes silently without a refusal', async () => {
     const h = lineHandler()
     const proxy = { enabled: true, versions: [1, 2] as (1 | 2)[], trusted: ['127.0.0.1'], headerTimeoutMs: 2000 }
@@ -822,6 +897,46 @@ describe('wire driver: edges', () => {
     )
     c.socket.destroy()
     await waitFor(() => engine.endless.cancelled, 'the stream to be cancelled')
+    await listener.drain(100)
+  })
+
+  it('cancels the write-stream waiting on its source and those queued behind it when the peer leaves', async () => {
+    let engine = new LineEngine()
+    const h = lineHandler({ createEngine: () => (engine = new LineEngine()) })
+    const { listener, port } = await listen(h)
+    const c = await Client.connect(port)
+    await c.until('HELLO')
+    c.send('HANG\r\n')
+    await engine.hung.waiting.promise
+    c.socket.destroy()
+    const [inFlight, queued] = await Promise.all(engine.hung.cancelled.map((d) => d.promise))
+    assert.equal((inFlight as { code?: string }).code, 'ABORT_DISCONNECT')
+    assert.equal((queued as { code?: string }).code, 'ABORT_DISCONNECT')
+    await listener.drain(100)
+  })
+
+  it('a write-stream whose source fails ends the connection', async () => {
+    const h = lineHandler()
+    const { listener, port, lines } = await listen(h)
+    const c = await Client.connect(port)
+    await c.until('HELLO')
+    c.send('BADSTREAM\r\n')
+    await c.closed
+    await waitFor(() => h.closed.length === 1, 'the server side to close')
+    assert.ok(lines.some((l) => l.includes('protocol handler failed')))
+    await listener.drain(100)
+  })
+
+  it('destroys a socket whose peer never finishes the close', async () => {
+    const h = lineHandler()
+    const { listener, port } = await listen(h, driverOptions({ timeouts: { idleMs: 5000, writeStallMs: 50 } }))
+    // a half-open peer reads our FIN but never sends its own
+    const c = new Client(net.connect({ port, host: '127.0.0.1', allowHalfOpen: true }))
+    await c.until('HELLO')
+    c.send('CLOSE\r\n')
+    await c.until('BYE\r\n')
+    await waitFor(() => h.closed.length === 1, 'the server side to close')
+    c.socket.destroy()
     await listener.drain(100)
   })
 

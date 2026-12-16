@@ -85,6 +85,8 @@ export class FakeAccount {
     VacationResponse: [],
   }
   readonly querySnapshots = new Map<string, string[]>()
+  /** Emails whose updates Email/set refuses (`forbidden`). */
+  readonly locked = new Set<string>()
   readonly threadSizes = new Map<string, number>()
   totp: string | undefined
   /** JSContact cards (JMAP Contacts) for address suggestions; `c2` has a name and an address too long for one narrow row. */
@@ -211,6 +213,10 @@ export interface FakeOptions {
   readonly maxDelayedSend?: number
   /** The mail storage limit in octets (RFC 9425); `false` leaves quotas out. Default 1 GiB. */
   readonly quota?: number | false
+  /** Advertised; also the cap on an Email/query `limit` (RFC 8620 §5.5). Default 500. */
+  readonly maxObjectsInGet?: number
+  /** Advertised; a larger Email/set update is refused with requestTooLarge (RFC 8620 §5.3). Default 500. */
+  readonly maxObjectsInSet?: number
 }
 
 interface EventStream {
@@ -350,8 +356,8 @@ export class JmapFake {
         maxSizeRequest: 10_000_000,
         maxConcurrentRequests: 4,
         maxCallsInRequest: this.#options.maxCallsInRequest ?? 16,
-        maxObjectsInGet: 500,
-        maxObjectsInSet: 500,
+        maxObjectsInGet: this.#options.maxObjectsInGet ?? 500,
+        maxObjectsInSet: this.#options.maxObjectsInSet ?? 500,
         collationAlgorithms: ['i;ascii-casemap', 'i;unicode-casemap'],
       },
       'urn:ietf:params:jmap:mail': {},
@@ -558,11 +564,15 @@ export class JmapFake {
         return [[name, emailGet(a, args)]]
       case 'Email/changes':
         return [[name, changes(a, 'Email', args)]]
-      case 'Email/query':
-        return [[name, emailQuery(a, args)]]
+      case 'Email/query': {
+        const max = this.#options.maxObjectsInGet ?? 500
+        return [[name, emailQuery(a, { ...args, limit: Math.min(Number(args.limit ?? max), max) })]]
+      }
       case 'Email/queryChanges':
         return [[name, emailQueryChanges(a, args)]]
       case 'Email/set':
+        if (Object.keys(args.update ?? {}).length > (this.#options.maxObjectsInSet ?? 500))
+          throw new MethodError('requestTooLarge')
         return [[name, emailSet(a, args, created)]]
       case 'SearchSnippet/get':
         return [[name, snippets(a, args)]]
@@ -1324,6 +1334,10 @@ function emailSet(a: FakeAccount, args: Obj, created: Map<string, string>): Obj 
     const e = a.emails.get(id)
     if (e === undefined) {
       ;(res.notUpdated as Obj)[rawId] = { type: 'notFound' }
+      continue
+    }
+    if (a.locked.has(id)) {
+      ;(res.notUpdated as Obj)[rawId] = { type: 'forbidden' }
       continue
     }
     const before = JSON.stringify([e.keywords, e.mailboxIds])

@@ -1,8 +1,22 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { MAX_XML_NODES } from '#dav'
+import { DIRECTORY_BOOK_TTL, MAX_PROPERTY_BYTES, MAX_XML_NODES } from '#dav'
+import type { PrincipalId } from 'haraka/core'
 import { GroupwareError } from '#groupware'
-import { card, davFixture, event, find, PROPFIND, props, statuses, text, USERS } from './support.ts'
+import { MAX_DEAD_PROPERTIES, MAX_DEAD_PROPERTY_BYTES, type SharingService } from '#store'
+import {
+  card,
+  davFixture,
+  davWorld,
+  event,
+  FIXED_NOW,
+  find,
+  PROPFIND,
+  props,
+  statuses,
+  text,
+  USERS,
+} from './support.ts'
 
 const AB = '/dav/addressbooks/acct-alice'
 const CALS = '/dav/calendars/acct-alice'
@@ -393,6 +407,99 @@ describe('objects', () => {
     assert.equal((await f.request('GET', `${CALS}/default/none.ics`)).status, 404)
   })
 
+  it('builds the directory book once per tenant for DIRECTORY_BOOK_TTL', async () => {
+    let at = FIXED_NOW
+    let lists = 0
+    let down = false
+    const directory = {
+      enabled: () => true,
+      list: async () => {
+        lists++
+        if (down) throw new Error('directory down')
+        return [
+          {
+            id: 'p-bob' as PrincipalId,
+            kind: 'individual' as const,
+            name: 'bob',
+            displayName: 'Bob',
+            emails: ['bob@example.com'],
+          },
+        ]
+      },
+    }
+    const f = davFixture({ directory, now: () => at })
+    const listing = async () => [
+      ...props(await f.multistatus('PROPFIND', `${AB}/directory/`, PROPFIND('d:getetag'), { depth: '1' })).keys(),
+    ]
+    assert.deepEqual(await listing(), [`${AB}/directory/`, `${AB}/directory/p-bob.vcf`])
+    await listing()
+    assert.equal(lists, 1)
+    at += DIRECTORY_BOOK_TTL
+    await listing()
+    assert.equal(lists, 2)
+    at += DIRECTORY_BOOK_TTL
+    down = true
+    assert.equal((await f.request('PROPFIND', `${AB}/directory/`, { headers: { depth: '0' } })).status, 500)
+    down = false
+    await listing()
+    assert.equal(lists, 4)
+  })
+
+  it("lists the user's shared accounts once for a principal's proxy properties", async () => {
+    const world = davWorld()
+    let listings = 0
+    const sharing = world.sharing as { accounts: SharingService['accounts'] }
+    const accounts = sharing.accounts.bind(world.sharing)
+    sharing.accounts = async (...args) => {
+      listings++
+      return accounts(...args)
+    }
+    const f = davFixture({ world })
+    const body = `<d:propfind xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/"><d:prop><d:group-membership/><cs:calendar-proxy-read-for/><cs:calendar-proxy-write-for/></d:prop></d:propfind>`
+    assert.equal(
+      (await f.request('PROPFIND', '/dav/principals/acct-alice/', { body, headers: { depth: '0' } })).status,
+      207,
+    )
+    assert.equal(listings, 1)
+  })
+
+  it('streams a collection GET page by page', async () => {
+    const world = davWorld()
+    let pages = 0
+    const sharing = world.sharing as { openGroupware: SharingService['openGroupware'] }
+    const open = sharing.openGroupware.bind(world.sharing)
+    sharing.openGroupware = async (...args) => {
+      const view = await open(...args)
+      return {
+        ...view,
+        async *get(collection, names, fields, signal) {
+          for await (const page of view.get(collection, names, fields, signal))
+            for (const o of page) {
+              pages++
+              yield [o]
+            }
+        },
+      }
+    }
+    const f = davFixture({ world })
+    for (const uid of ['a', 'b', 'c']) await f.request('PUT', `${CALS}/default/${uid}.ics`, { body: event(uid) })
+    pages = 0
+    const res = await f.request('GET', `${CALS}/default/`)
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+    await reader.read()
+    assert.ok(pages < 3, `${pages} pages read before the first chunk`)
+    await reader.cancel()
+  })
+
+  it('answers PROPFIND Depth 1 with at most max_results members, then a 507', async () => {
+    const f = davFixture({ config: { limits: { max_results: '2' } } })
+    for (const uid of ['a', 'b', 'c']) await f.request('PUT', `${CALS}/default/${uid}.ics`, { body: event(uid) })
+    const ms = await f.multistatus('PROPFIND', `${CALS}/default/`, PROPFIND('d:getetag'), { depth: '1' })
+    assert.equal([...props(ms).keys()].filter((h) => h.endsWith('.ics')).length, 2)
+    assert.equal(statuses(ms).get(`${CALS}/default/`), 507)
+    assert.match(JSON.stringify(ms), /number-of-matches-within-limits/)
+  })
+
   it('moves and copies objects within the home (RFC 4918 §9.8, §9.9)', async () => {
     const f = davFixture()
     await f.request('MKCOL', `${AB}/work/`)
@@ -578,6 +685,48 @@ describe('collections', () => {
       ),
     ).get(`${CALS}/default/`)
     for (const [, v] of cal ?? []) assert.equal(v.status, 200)
+  })
+
+  it('refuses a new collection named like a mount (shared-…)', async () => {
+    const f = davFixture()
+    const cal = await f.request('MKCALENDAR', `${CALS}/shared-bob-work/`)
+    assert.equal(cal.status, 403)
+    assert.match(await cal.text(), /calendar-collection-location-ok/)
+    assert.equal((await f.request('MKCOL', `${AB}/shared-bob-work/`)).status, 403)
+    assert.equal((await f.request('MKCALENDAR', `${CALS}/sharedwork/`)).status, 201)
+  })
+
+  it('refuses live text over MAX_PROPERTY_BYTES, and dead properties past the store limit per property', async () => {
+    const f = davFixture()
+    const update = (body: string) =>
+      f.multistatus(
+        'PROPPATCH',
+        `${AB}/default/`,
+        `<d:propertyupdate xmlns:d="DAV:" xmlns:x="urn:x"><d:set><d:prop>${body}</d:prop></d:set></d:propertyupdate>`,
+      )
+    const big = 'a'.repeat(MAX_PROPERTY_BYTES)
+    const sized = props(await update(`<d:displayname>${big}</d:displayname><x:a>1</x:a>`)).get(`${AB}/default/`)
+    assert.equal(sized?.get('{DAV:}displayname')?.status, 507)
+    assert.equal(sized?.get('{urn:x}a')?.status, 424)
+    assert.equal(
+      props(await update(`<x:big>${big}</x:big>`))
+        .get(`${AB}/default/`)
+        ?.get('{urn:x}big')?.status,
+      200,
+    )
+    const dead = (from: number, n: number) =>
+      Array.from({ length: n }, (_, i) => `<x:p${from + i}>v</x:p${from + i}>`).join('')
+    const over = props(await update(`<d:displayname>Mine</d:displayname>${dead(0, MAX_DEAD_PROPERTIES)}`)).get(
+      `${AB}/default/`,
+    )
+    assert.equal(over?.get('{urn:x}p0')?.status, 507)
+    assert.equal(over?.get('{DAV:}displayname')?.status, 424)
+    const huge = props(await update(`<x:huge>${'a'.repeat(MAX_DEAD_PROPERTY_BYTES)}</x:huge>`)).get(`${AB}/default/`)
+    assert.equal(huge?.get('{urn:x}huge')?.status, 507)
+    const mkcol = await f.request('MKCOL', `${AB}/many/`, {
+      body: `<d:mkcol xmlns:d="DAV:" xmlns:x="urn:x"><d:set><d:prop>${dead(0, MAX_DEAD_PROPERTIES + 1)}</d:prop></d:set></d:mkcol>`,
+    })
+    assert.equal(mkcol.status, 507)
   })
 
   it('answers 403 per property on objects, homes and principals', async () => {

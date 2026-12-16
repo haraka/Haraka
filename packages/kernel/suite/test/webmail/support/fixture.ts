@@ -1,6 +1,6 @@
 import { JmapClient } from '../../../src/webmail/jmap/client.ts'
 import { cookieFetch, serve } from './http.ts'
-import { JmapFake, seed } from './jmap-fake.ts'
+import { type FakeOptions, JmapFake, seed } from './jmap-fake.ts'
 
 export interface Fixture {
   readonly fake: JmapFake
@@ -11,10 +11,7 @@ export interface Fixture {
 }
 
 /** A fake JMAP server on an ephemeral port, signed in as alice, with `count` seeded messages. */
-export async function fixture(
-  count = 30,
-  opts: { maxCallsInRequest?: number; vacation?: boolean; quota?: number | false; maxDelayedSend?: number } = {},
-): Promise<Fixture> {
+export async function fixture(count = 30, opts: Omit<FakeOptions, 'users'> = {}): Promise<Fixture> {
   const fake = new JmapFake({
     users: [
       { username: 'alice@example.com', password: 'alice-password', name: 'Alice Example' },

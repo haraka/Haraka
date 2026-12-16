@@ -100,7 +100,7 @@ export function snippetMethods(resolve: AccountResolver): [string, MethodSpec][]
     const recs: EmailRec[] = []
     const notFound: string[] = []
     for (const raw of emailIds) {
-      const rec = account.view.emails.get((ctx.resolveId(raw) ?? raw) as MessageId)
+      const rec = account.view.emails.get(ctx.resolveId(raw) as MessageId)
       if (rec) recs.push(rec)
       else notFound.push(raw)
     }

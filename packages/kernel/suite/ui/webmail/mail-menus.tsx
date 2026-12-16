@@ -220,6 +220,16 @@ export function folderMenu(
     },
     opts.onShare && { label: 'Share…', icon: 'share', run: opts.onShare },
     '-',
+    rights?.maySetSeen !== false && {
+      label: 'Mark all as read',
+      icon: 'mail',
+      hint: 'Shift+C',
+      disabled: m.unreadEmails === 0,
+      run: () => {
+        model.markAllRead(m.id).catch(() => {})
+      },
+    },
+    '-',
     {
       label: 'Delete…',
       icon: 'trash',

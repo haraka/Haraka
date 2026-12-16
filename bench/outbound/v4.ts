@@ -1,8 +1,14 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createKernel, createLogger, type HookTable, ServiceRegistry, type TraceId } from 'haraka/core'
-import { createFsQueueStore, type OutboundHooks, type OutboundTransport } from 'haraka/queue'
+import { createKernel, createLogger, type HookTable, type Logger, ServiceRegistry, type TraceId } from 'haraka/core'
+import {
+  createFsQueueStore,
+  type EnqueueRequest,
+  type OutboundHooks,
+  type OutboundTransport,
+  type QueueStore,
+} from 'haraka/queue'
 import {
   compileShaping,
   ConnectionPool,
@@ -57,6 +63,86 @@ export const MESSAGE = (i: number, size: number) =>
     .concat('\r\n')
     .repeat(Math.ceil(size / 78))}`
 
+/** One bench message to `u<i>@bench.test`. */
+export const benchRequest = (i: number, size: number): EnqueueRequest => ({
+  traceId: `b${i}` as TraceId,
+  tenant: null,
+  mailFrom: envelopeAddress('bench@src.test'),
+  mailParams: {},
+  rcpts: [
+    {
+      address: envelopeAddress(`u${i}@bench.test`),
+      params: {},
+      destination: { class: 'remote', domain: 'bench.test', transport: 'smtp', relay: null },
+    },
+  ],
+  notes: {},
+  origin: { session: null, txn: null, remoteIp: null, auth: null },
+  dsn: {},
+  body: new Blob([MESSAGE(i, size)]).stream(),
+})
+
+/** bench.test's MX is the sink on loopback. */
+export const benchDns = () =>
+  zoneResolver({
+    'bench.test': { MX: [{ exchange: 'mx.bench.test', priority: 10 }] },
+    'mx.bench.test': { A: ['127.0.0.1'] },
+  })
+
+/** The outbound runner of a bench process, delivering `store` to the sink at `o.port`. */
+export function benchRunner(
+  store: QueueStore,
+  o: { readonly port: number; readonly concurrency: number },
+  log: Logger,
+  dns = benchDns(),
+  shaper: TrafficShaper | null = null,
+): { runner: OutboundRunner; pool: ConnectionPool } {
+  const pool = new ConnectionPool({ maxMessages: 1000, idleMs: 5000, maxIdlePerKey: o.concurrency })
+  const smtp = new SmtpTransport({
+    name: 'smtp',
+    mode: 'smtp',
+    helo: 'bench.v4',
+    dns,
+    pool,
+    localMxOk: true,
+    timeouts: { connectMs: 5000, greetingMs: 30_000, commandMs: 30_000, dataEndMs: 30_000 },
+    dialer: (target, handler, l, signal) => socketDialer({ ...target, port: o.port }, handler, l, signal),
+    ...(shaper && { egress: () => shaper }),
+  })
+  const runner = new OutboundRunner({
+    store,
+    kernel: createKernel<OutboundHooks>({
+      hooks: outboundHookTable as HookTable<OutboundHooks>,
+      plugins: [],
+      services: new ServiceRegistry(),
+      log,
+    }),
+    transports: new Map<string, OutboundTransport>([['smtp', smtp]]),
+    dns,
+    sts: null,
+    tlsReports: new TlsReportCollector(),
+    settings: () => ({
+      me: 'bench.v4',
+      maxConnections: o.concurrency,
+      maxPerDestination: o.concurrency,
+      classLimits: {},
+      leaseMs: 600_000,
+      pollMs: 1000,
+      retryScheduleMs: [60_000],
+      maxAgeMs: 86_400_000,
+      delayNoticeMs: 0,
+      dsnRet: 'HDRS',
+      dsnMaxFullBytes: 1 << 20,
+      tls: { mode: 'none', verifyDomains: [], noTlsDomains: [], mtaSts: false },
+      relay: null,
+      quarantineAfterCrashes: 3,
+    }),
+    log,
+    ...(shaper && { shaper: () => shaper }),
+  })
+  return { runner, pool }
+}
+
 /**
  * v4 outbound in this process: a durable FS queue (fsync on) filled first, then drained by the runner to the sink.
  * Reports wall time and this process's CPU for the drain only.
@@ -86,30 +172,8 @@ export async function runV4(o: V4Run): Promise<{ ms: number; cpuMs: number; rssM
       o.queue === 'memory'
         ? memoryQueue()
         : createFsQueueStore({ dir, log, exclusive: true, watch: false, fsync: o.queue !== 'fs-nofsync' })
-    for (let i = 0; i < o.messages; i++) {
-      await store.enqueue({
-        traceId: `b${i}` as TraceId,
-        tenant: null,
-        mailFrom: envelopeAddress('bench@src.test'),
-        mailParams: {},
-        rcpts: [
-          {
-            address: envelopeAddress(`u${i}@bench.test`),
-            params: {},
-            destination: { class: 'remote', domain: 'bench.test', transport: 'smtp', relay: null },
-          },
-        ],
-        notes: {},
-        origin: { session: null, txn: null, remoteIp: null, auth: null },
-        dsn: {},
-        body: new Blob([MESSAGE(i, o.size)]).stream(),
-      })
-    }
-    const dns = zoneResolver({
-      'bench.test': { MX: [{ exchange: 'mx.bench.test', priority: 10 }] },
-      'mx.bench.test': { A: ['127.0.0.1'] },
-    })
-    const pool = new ConnectionPool({ maxMessages: 1000, idleMs: 5000, maxIdlePerKey: o.concurrency })
+    for (let i = 0; i < o.messages; i++) await store.enqueue(benchRequest(i, o.size))
+    const dns = benchDns()
     const backend = new MemoryShapingCoordinator()
     const shaper = o.shaping
       ? new TrafficShaper({
@@ -122,48 +186,7 @@ export async function runV4(o: V4Run): Promise<{ ms: number; cpuMs: number; rssM
           log,
         })
       : null
-    const smtp = new SmtpTransport({
-      name: 'smtp',
-      mode: 'smtp',
-      helo: 'bench.v4',
-      dns,
-      pool,
-      localMxOk: true,
-      timeouts: { connectMs: 5000, greetingMs: 30_000, commandMs: 30_000, dataEndMs: 30_000 },
-      dialer: (target, handler, l, signal) => socketDialer({ ...target, port: o.port }, handler, l, signal),
-      ...(shaper && { egress: () => shaper }),
-    })
-    const runner = new OutboundRunner({
-      store,
-      kernel: createKernel<OutboundHooks>({
-        hooks: outboundHookTable as HookTable<OutboundHooks>,
-        plugins: [],
-        services: new ServiceRegistry(),
-        log,
-      }),
-      transports: new Map<string, OutboundTransport>([['smtp', smtp]]),
-      dns,
-      sts: null,
-      tlsReports: new TlsReportCollector(),
-      settings: () => ({
-        me: 'bench.v4',
-        maxConnections: o.concurrency,
-        maxPerDestination: o.concurrency,
-        classLimits: {},
-        leaseMs: 600_000,
-        pollMs: 1000,
-        retryScheduleMs: [60_000],
-        maxAgeMs: 86_400_000,
-        delayNoticeMs: 0,
-        dsnRet: 'HDRS',
-        dsnMaxFullBytes: 1 << 20,
-        tls: { mode: 'none', verifyDomains: [], noTlsDomains: [], mtaSts: false },
-        relay: null,
-        quarantineAfterCrashes: 3,
-      }),
-      log,
-      ...(shaper && { shaper: () => shaper }),
-    })
+    const { runner, pool } = benchRunner(store, o, log, dns, shaper)
     const cpu0 = process.cpuUsage()
     const t0 = performance.now()
     runner.start()

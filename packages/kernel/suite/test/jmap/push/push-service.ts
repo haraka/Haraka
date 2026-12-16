@@ -3,8 +3,7 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { toBase64url } from '../../../src/jmap/push/base64url.ts'
-import { decryptWebPush, type WebPushReceiverKeys } from '../../../src/jmap/push/ece.ts'
-import { type VerifiedVapid, verifyVapidHeader } from '../../../src/jmap/push/vapid.ts'
+import { decryptWebPush, type VerifiedVapid, verifyVapidHeader, type WebPushReceiverKeys } from './receiver.ts'
 
 export interface Received {
   path: string

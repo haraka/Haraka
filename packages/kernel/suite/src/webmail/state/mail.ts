@@ -189,6 +189,7 @@ type Patch = Record<string, unknown>
 /** What the server applied of a batch of patches: their inverses for undo, and what it refused (null for none). */
 interface Applied {
   readonly inverse: Map<Id, Patch>
+  readonly failed: ReadonlySet<Id>
   readonly refused: string | null
 }
 
@@ -753,14 +754,21 @@ export class MailModel {
   // Mutations
 
   /**
-   * Applies per-email patches locally, then sends them; what fails or the server refuses is reverted locally.
+   * Applies per-email patches locally, then sends them in batches of `maxObjectsInSet`; what fails or the server
+   * refuses is reverted locally. `inverse` undoes the patch of an email that is not cached.
    */
-  async #update(patches: ReadonlyMap<Id, Patch>, opts: { removeRows?: readonly Id[] } = {}): Promise<Applied> {
+  async #update(
+    patches: ReadonlyMap<Id, Patch>,
+    opts: { removeRows?: readonly Id[]; inverse?: Patch } = {},
+  ): Promise<Applied> {
     const inverse = new Map<Id, Patch>()
     const before = new Map<Id, Email>()
     for (const [id, patch] of patches) {
       const e = this.emails.get(id)
-      if (e === undefined) continue
+      if (e === undefined) {
+        if (opts.inverse !== undefined) inverse.set(id, opts.inverse)
+        continue
+      }
       before.set(id, e)
       inverse.set(id, inversePatch(e, patch))
       this.emails.set(id, applyPatch(e, patch))
@@ -777,28 +785,39 @@ export class MailModel {
         : {}),
     }))
     if (removed.size) this.#repage()
-    let res: SetResponse<Email>
-    try {
-      res = await this.client.call<SetResponse<Email>>('Email/set', { update: Object.fromEntries(patches) })
-    } catch (err) {
-      for (const [id, e] of before) this.emails.set(id, e)
-      this.store.set((s) => ({
-        version: s.version + 1,
-        ...(removed.size && s.list.key === prevList.key ? { list: prevList } : {}),
-      }))
-      throw err
+    const all = [...patches]
+    const batch = Math.max(1, this.client.core.maxObjectsInSet)
+    const failed = new Set<Id>()
+    for (let i = 0; i < all.length; i += batch) {
+      const part = all.slice(i, i + batch)
+      let res: SetResponse<Email>
+      try {
+        res = await this.client.call<SetResponse<Email>>('Email/set', { update: Object.fromEntries(part) })
+      } catch (err) {
+        if (i === 0) {
+          for (const [id, e] of before) this.emails.set(id, e)
+          this.store.set((s) => ({
+            version: s.version + 1,
+            ...(removed.size && s.list.key === prevList.key ? { list: prevList } : {}),
+          }))
+          throw err
+        }
+        // the earlier batches are on the server
+        for (const [id] of all.slice(i)) failed.add(id)
+        break
+      }
+      // RFC 8620 §5.3: each update stands alone, so the rest of a partly refused batch is on the server
+      for (const id of Object.keys(res.notUpdated ?? {})) failed.add(id)
     }
-    // RFC 8620 §5.3: each update stands alone, so the rest of a partly refused batch is on the server
-    const failed = new Set(Object.keys(res.notUpdated ?? {}))
-    if (failed.size === 0) return { inverse, refused: null }
-    for (const [id, e] of before) {
-      if (!failed.has(id)) continue
-      this.emails.set(id, e)
+    if (failed.size === 0) return { inverse, failed, refused: null }
+    for (const id of failed) {
       inverse.delete(id)
+      const e = before.get(id)
+      if (e !== undefined) this.emails.set(id, e)
     }
     this.store.set((s) => ({ version: s.version + 1 }))
     if (removed.size) await this.#reload()
-    return { inverse, refused: `${failed.size} not updated` }
+    return { inverse, failed, refused: `${failed.size} not updated` }
   }
 
   /** Rows were removed locally: page boundaries moved, so loaded-page bookkeeping restarts. */
@@ -814,21 +833,21 @@ export class MailModel {
     label: string,
     patches: Map<Id, Patch>,
     removeRows: readonly Id[],
-    opts: { undoable?: boolean } = {},
-  ): Promise<void> {
-    if (patches.size === 0) return
+    opts: { undoable?: boolean; inverse?: Patch } = {},
+  ): Promise<Applied | null> {
+    if (patches.size === 0) return null
     let done: Applied
     try {
-      done = await this.#update(patches, { removeRows })
+      done = await this.#update(patches, { removeRows, ...(opts.inverse ? { inverse: opts.inverse } : {}) })
     } catch (err) {
       this.notify(errorText(err), true)
-      return
+      return null
     }
     const { inverse, refused } = done
     const message = refused === null ? label : `${label}; ${refused}`
     if (opts.undoable === false || (refused !== null && inverse.size === 0)) {
       if (refused !== null) this.notify(message, true)
-      return
+      return done
     }
     const undo = async (): Promise<void> => {
       this.#lastUndo = undefined
@@ -846,13 +865,14 @@ export class MailModel {
     this.#lastUndo = undo
     this.store.set({ canUndo: true })
     this.notify(message, refused !== null, undo)
+    return done
   }
 
   async undo(): Promise<void> {
     await this.#lastUndo?.()
   }
 
-  setKeyword(
+  async setKeyword(
     reps: readonly Id[],
     keyword: string,
     on: boolean,
@@ -875,7 +895,56 @@ export class MailModel {
             ? 'Flagged'
             : 'Unflagged'
           : 'Updated'
-    return this.#mutate(`${what} ${count(reps.length)}`, patches, [], opts)
+    await this.#mutate(`${what} ${count(reps.length)}`, patches, [], opts)
+  }
+
+  /**
+   * Marks every unread message of a folder read, the unloaded ones too. The folder's count drops at once; a refusal
+   * reloads the counts, a failure restores them.
+   */
+  async markAllRead(mailboxId: Id): Promise<void> {
+    const box = this.state.mailboxes.find((m) => m.id === mailboxId)
+    const name = box?.name ?? 'the folder'
+    if (box !== undefined) this.#putMailbox({ ...box, unreadEmails: 0, unreadThreads: 0 })
+    let ids: Id[]
+    try {
+      ids = await this.#unreadIn(mailboxId)
+    } catch (err) {
+      if (box !== undefined) this.#putMailbox(box)
+      this.notify(errorText(err), true)
+      return
+    }
+    if (ids.length === 0) return this.notify(`No unread messages in ${name}`)
+    const patches = new Map<Id, Patch>(ids.map((id) => [id, { 'keywords/$seen': true }]))
+    const label = `Marked ${ids.length === 1 ? '1 message' : `${ids.length} messages`} in ${name} read`
+    const done = await this.#mutate(label, patches, [], { inverse: { 'keywords/$seen': null } })
+    if (done === null && box !== undefined) this.#putMailbox(box)
+    else if (done !== null && done.failed.size > 0) await this.loadMailboxes().catch(() => {})
+  }
+
+  /** The unread messages of a folder, paged by the server's `maxObjectsInGet`. */
+  async #unreadIn(mailboxId: Id): Promise<Id[]> {
+    const limit = Math.max(1, this.client.core.maxObjectsInGet)
+    const ids = new Set<Id>()
+    let position = 0
+    for (;;) {
+      const q = await this.client.call<QueryResponse>('Email/query', {
+        filter: { inMailbox: mailboxId, notKeyword: '$seen' },
+        position,
+        limit,
+        calculateTotal: true,
+      })
+      for (const id of q.ids) ids.add(id)
+      position = q.position + q.ids.length
+      if (q.ids.length === 0 || (q.total !== undefined && position >= q.total)) return [...ids]
+    }
+  }
+
+  #putMailbox(m: Mailbox): void {
+    this.store.set((s) => {
+      const mailboxes = s.mailboxes.map((x) => (x.id === m.id ? m : x))
+      return { mailboxes, tree: mailboxTree(mailboxes) }
+    })
   }
 
   /** `s`: flags the threads unless every one is flagged, then unflags. */

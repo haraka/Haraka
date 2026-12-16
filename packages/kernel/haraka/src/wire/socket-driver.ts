@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { EventEmitter } from 'node:events'
 import net from 'node:net'
@@ -117,7 +117,7 @@ const MAX_CONTEXTS = 1000
 export class ContextCache {
   readonly #store: CertStore
   readonly #opts: TlsOptions
-  readonly #byCert = new Lru<string | Uint8Array, tls.SecureContext>(MAX_CONTEXTS)
+  readonly #byCert = new Lru<string, tls.SecureContext>(MAX_CONTEXTS)
 
   constructor(opts: TlsOptions) {
     this.#store = opts.certStore
@@ -128,7 +128,9 @@ export class ContextCache {
   async get(servername: string | null): Promise<tls.SecureContext | null> {
     const c = await this.#store.lookup(servername)
     if (c === null) return null
-    let ctx = this.#byCert.get(c.cert)
+    // by content: a store may hand out the same certificate in a new buffer on every lookup
+    const id = createHash('sha256').update(c.key).update('\0').update(c.cert).digest('base64')
+    let ctx = this.#byCert.get(id)
     if (ctx === undefined) {
       ctx = tls.createSecureContext({
         key: typeof c.key === 'string' ? c.key : Buffer.from(c.key),
@@ -137,7 +139,7 @@ export class ContextCache {
         ...(this.#opts.ciphers && { ciphers: this.#opts.ciphers }),
         ...(this.#opts.ca && { ca: this.#opts.ca as (string | Buffer)[] }),
       })
-      this.#byCert.set(c.cert, ctx)
+      this.#byCert.set(id, ctx)
     }
     return ctx
   }
@@ -220,6 +222,8 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
   #corked = false
   #busy = false
   #queued: Queued[] = []
+  /** The write-stream being sent. */
+  #reader: ReadableStreamDefaultReader<Uint8Array> | null = null
   #inflate: zlib.InflateRaw | null = null
   #deflate: zlib.DeflateRaw | null = null
   #inflateLastBytes = 0
@@ -330,6 +334,7 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
     this.#inflate?.destroy()
     this.#deflate?.destroy()
     this.#abort.abort(new AbortError('ABORT_DISCONNECT', 'connection closed'))
+    this.#cancelStreams(this.#abort.signal.reason)
     this.#perform(this.#engine.transport(this.#error ? { type: 'eof', error: this.#error } : { type: 'eof' }))
     const by = this.#error
       ? `on error: ${this.#error.message}`
@@ -650,15 +655,29 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
 
   #stream(source: ReadableStream<Uint8Array>): void {
     this.#busy = true
+    const reader = source.getReader()
+    this.#reader = reader
     const run = async () => {
-      for await (const chunk of source) {
-        if (this.#closed || this.#socket.destroyed) return
-        if (!this.#out(chunk)) await this.#drainedOrClosed()
+      for (let r = await reader.read(); !r.done; r = await reader.read()) {
+        if (this.#closed || this.#socket.destroyed) return reader.cancel()
+        if (!this.#out(r.value)) await this.#drainedOrClosed()
       }
+      this.#reader = null
       this.#busy = false
       this.#release()
     }
     run().catch((err: unknown) => this.#crash(err))
+  }
+
+  /**
+   * A closed connection reads no more of its write-streams: the one in flight may wait on its source for ever, and
+   * those queued behind it never start. Each is cancelled, so its source (a blob or file) closes.
+   */
+  #cancelStreams(reason: unknown): void {
+    void this.#reader?.cancel(reason).catch(() => undefined)
+    this.#reader = null
+    for (const q of this.#queued) if (q instanceof ReadableStream) void q.cancel(reason).catch(() => undefined)
+    this.#queued = []
   }
 
   /** A socket destroyed mid-stream never emits 'drain'; returning from the loop cancels the source. */
@@ -759,10 +778,8 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
       },
       (err: Error) => {
         fail(err)
-        // A handshake that failed because the peer closed (TLS 1.3: its FIN can arrive with its Finished) leaves a
-        // socket whose close event already fired: listening for it again would keep the session open for ever.
-        if (raw.destroyed) this.#onClose()
-        else this.#attach(raw)
+        // `fail` destroyed `raw`, which was detached for the handshake: its close event never reaches `#onClose`
+        this.#onClose()
       },
     )
   }

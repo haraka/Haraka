@@ -1,5 +1,115 @@
 # haraka
 
+## 4.0.0-alpha.14
+
+### Patch Changes
+
+- 3181299: fix(queue): index only own FS queue partition
+- 21ed79a: fix(queue): one directory per FS queue partition
+- 9bfad19: fix(queue): partition admin changes by the owner
+
+## 4.0.0-alpha.13
+
+### Patch Changes
+
+- eed39e3: feat(auth): per-domain subaddress separators
+- 537ebde: fix(testing): real header and envelope editors
+- bd2071d: perf(ban): index bans in a ring of slots
+- c0af896: fix(legacy): split send_email lines linearly
+- e763580: fix(core): setLevel stays within its subtree
+- ce13dcd: fix(rspamd): send UTF-8 envelope header bytes
+- c815b50: fix(kernel): cap timers at the longest Node arms
+- 24a2354: fix: drop the double space in listening line
+- d64d4e9: fix(mtahooks): bound header diff of big messages
+- e61f9f6: fix(queue): store ENVID with xtext decoded
+- 55ff916: fix(mtahooks): keep server env from scanners
+- c2d5303: fix(haraka): set up modules before extendees
+- 5624ba5: fix(shaping): poll the cluster store one at a time
+- 97c4c82: fix(outbound): collect TLS-RPT only when enabled
+- 3c673f9: perf(queue): look up each rcpt domain once
+- 848eaee: fix(fbl): parse ARF headers in linear time
+- a951f46: fix(suppression): answer a bad DELETE target 400
+- 93024eb: perf(mtahooks): apply header edits in one pass
+- 21e3b76: fix(metrics): cap series per metric family
+- b1513fc: perf(dkim): keep one file key store per keys_dir
+- 4d3f9bc: fix(queue): reclaim only leases of this host
+- 24a2354: fix: restart the only worker after a crash
+- fd727ea: fix(mailauth): parse authserv-id in linear time
+- bd7243f: refactor(v3): declare AddressShape once
+- c73f952: docs(smtp): fix the hasQueuePlugin doc comment
+- 24a2354: feat: mark config check lines error or note
+- c557990: fix(queue): lease by rename in a partitioned FS queue
+- f8cbf84: fix(smtp_forward): default tls to opportunistic
+- 0be8b4a: fix(wire): cancel write-streams on close
+- 351361b: fix(tls): key contexts by certificate hash
+- 0725275: feat(webmail): name the home-screen app by host
+- 49904a8: fix(mtahooks): reject a cut-off scanner reply
+- 24a2354: fix: write admin.token only with http.ini on
+- 31790c2: fix(outbound): let a shared lookup outlive its caller
+- 90a89ef: fix(smtp): do not queue after a client disconnect
+- d5ea665: perf(outbound): trim per-message hot-path costs
+- 21da2bf: fix(smtp): reset relaying and AUTH on XCLIENT
+- 24a2354: fix: one-line error when the admin API is off
+- 0ffb919: fix(smtp): drop a stale SASL success on new AUTH
+- df2290e: perf(redis): join RESP chunks once a reply is in
+- 3e7c268: fix(supervisor): reset backoff after a stable run
+- 51fa82a: fix(outbound): read only headers for an HDRS DSN
+- 2c2252c: fix(fbl): skip a complaint target the list refuses
+- 45b15af: fix(mailauth): cancel ARC checks that time out
+- 83c0afe: fix(queue): release leases of an aborted lease call
+- e29d5ee: fix(cli): list only v3 plugins that can load
+- 8cdbe88: fix(sasl): read EXTERNAL login from cert fields
+- a8d93a8: fix(queue): reject a bad list cursor as RangeError
+- 3461499: fix(legacy): stop body readers that cannot finish
+- 25b8d64: fix(v3): compile a plugin once, on its own lines
+- 8e7e068: fix(legacy): send_email takes rfc2821 addresses
+- 458bce3: chore(deps): drop unused runtime dependencies
+- a2da8c4: fix(haraka): reload native plugin config
+- 37933c0: fix(wire): remove connect abort listeners
+- a9b5d15: fix(outbound): check DNS reply source and question
+- 4d115b9: fix(v3): record outbound mail only without queue
+- 29b7dcf: fix(legacy): read one header field per lookup
+- 498c83c: fix(admin): show readyz checks to operators only
+- 4a24b81: fix(redis): time out stuck connects and commands
+- adbf2ad: docs(bulk-events): mark the S3 keys required
+- c9c6a9f: perf(queue): keep admin-read items in a partition
+- 420655c: perf(dkim): canonicalize the body with Buffers
+- 405275e: refactor(legacy): reuse core isDecision
+- 32035aa: fix(deps): keep ipaddr.js, allow mailauth 8.x
+- 1c573f4: fix(queue): treat a misshapen queue header as corrupt
+- 552c87a: fix(kernel): keep a thrown PluginError failure
+- 0bf63e9: fix(outbound): keep TLS-RPT results while sending
+- 9d37f7f: fix(queue): reject a non-ASCII SRS hash cleanly
+- dc51fa2: fix(http): drop the query from error log lines
+- 93dae27: perf(smtp): join parse_body lines once
+- fee505b: refactor(wire): drop dead TLS-failure re-attach
+- 0a5035a: fix(mtahooks): end scanner delay on abort
+- ad01c74: perf(mtahooks): decode and copy rawMessage once
+- 0e85005: fix(metrics): stop event-loop lag drift
+- 24a2354: fix: name the denied write and the owner fix
+- 9c4c10c: perf(haraka): build the admin route table once
+- 341e832: refactor(core): type diagnostics channel messages
+- 5875904: fix(kernel): one plan per set of bindings
+- 5ae5a56: test(metrics): drive lag test with a fake clock
+- bdcc59f: fix(mtahooks): own scanners per server, as me
+- b62862d: fix(kernel): report any invalid return as a crash
+- efaf93b: refactor(queue): drop an unused SQLite statement
+- a57175a: docs(outbound): describe what ShapingError covers
+- 24a2354: feat: config check opens key files, tests dirs
+- f39c1d6: fix(queue): keep shared objects in queued notes
+- f043da0: docs(haraka): attach doc comments to their code
+- f64903c: fix(smtp): count a replaced body in the budget
+- ecb468b: fix(plugins): read v3 booleans one way
+- 0303277: fix(tls): cache contexts per cert, not SNI name
+- 1375b57: fix(sieve): :detail follows address resolution
+- 5782e91: fix(clamav): free the body when a scan ends
+- Updated dependencies [a00a2db]
+- Updated dependencies [21da2bf]
+- Updated dependencies [8cdbe88]
+- Updated dependencies [b48b489]
+  - @haraka/smtp@4.0.0-alpha.5
+  - @haraka/message-index@4.0.0-alpha.4
+
 ## 4.0.0-alpha.12
 
 ### Patch Changes

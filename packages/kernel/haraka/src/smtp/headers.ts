@@ -137,6 +137,37 @@ export class Headers implements HeaderEditor {
     return removed
   }
 
+  replace(next: readonly HeaderField[]): void {
+    const old = this.#fields
+    const present = new Set(old)
+    const kept = new Set<HeaderField>()
+    for (const f of next) {
+      if (present.has(f)) kept.add(f)
+      else assertHeaderField(f.name, f.raw)
+    }
+    // as `remove` does, a dropped field's unparsed lines go to the field after it
+    let following: HeaderField | null = null
+    for (let i = old.length - 1; i >= 0; i--) {
+      const f = old[i] as HeaderField
+      if (kept.has(f)) following = f
+      else this.#moveUnparsed(f, following)
+    }
+    // as `add` does, the first new field after the last kept one takes the lines after the block
+    let tail = next.length
+    while (tail > 0 && !kept.has(next[tail - 1] as HeaderField)) tail--
+    if (tail < next.length) this.#moveUnparsed(null, next[tail] as HeaderField)
+    const onChange = this.#onChange
+    if (onChange !== undefined) {
+      for (let i = old.length - 1; i >= 0; i--) {
+        const f = old[i] as HeaderField
+        if (!kept.has(f)) onChange({ op: 'remove', index: i, field: f })
+      }
+      for (const [i, f] of next.entries()) if (!kept.has(f)) onChange({ op: 'add', index: i, field: f })
+    }
+    old.length = 0
+    for (const f of next) old.push(f)
+  }
+
   /** The block as it goes on the wire, with the blank separator line. */
   render(): Buffer {
     const received = this.#received

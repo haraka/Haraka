@@ -209,6 +209,41 @@ describe('jmap service factory', () => {
     assert.equal(session.capabilities['urn:ietf:params:jmap:webpush-vapid'].applicationServerKey, push.vapid_public_key)
   })
 
+  it('takes a password over plain http only when jmap.ini allow_insecure says so', async () => {
+    const log = createLogger({ sinks: [textSink(() => {})] }, { scope: 'boot' })
+    const status = async (main: Record<string, unknown>) => {
+      const services = new ServiceRegistry()
+      const store = createStoreService({
+        driver: createMemoryDriver(),
+        blobs: createMemoryBlobStore(),
+        notifier: createInProcessNotifier(),
+        indexer: messageIndexer,
+      })
+      services.provide(storeServiceRef, store)
+      services.provide(directoryServiceRef, directory)
+      const config = createConfigLoader({ kind: 'objects', objects: { jmap: { main } }, env: false }, log)
+      const service = await jmapServiceFactory()({
+        config,
+        log,
+        services,
+        kernel: {} as never,
+        signal: undefined,
+        me: 'm',
+        root: null,
+      })
+      const res = await service.http?.[0]?.handle(
+        new Request('http://internal/.well-known/jmap', { headers: { authorization: basic('carol', 'secret') } }),
+        undefined,
+        { ip: '192.0.2.1', secure: false },
+      )
+      await service.drain?.(0)
+      await store.close()
+      return res?.status
+    }
+    assert.equal(await status({}), 401)
+    assert.equal(await status({ allow_insecure: true }), 200)
+  })
+
   it("keeps the VAPID pair jmap.ini does not set in the install's data/vapid.json, so subscriptions survive a restart", async () => {
     const log = createLogger({ sinks: [textSink(() => {})] }, { scope: 'boot' })
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-jmap-vapid-'))

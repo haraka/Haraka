@@ -475,9 +475,11 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
       isAscending?: boolean
     }[]
     const value = (s: StoredObject, p: string) => String(p === 'sentAt' ? s.sendAt : s[p])
-    for (const k of sort)
+    for (const k of sort) {
+      if (!isObject(k) || typeof k.property !== 'string') throw new MethodError('invalidArguments', 'bad sort')
       if (!['emailId', 'threadId', 'sentAt'].includes(k.property))
         throw new MethodError('unsupportedSort', `cannot sort by ${k.property}`)
+    }
     const ids = all
       .filter(ok)
       .toSorted((a, b) => {

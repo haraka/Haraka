@@ -835,7 +835,8 @@ process; the webmail is its main client.
   enable/disable), PushSubscription with Web Push (RFC 8030), message encryption (RFC 8291) and VAPID (RFC 8292),
   all on `node:crypto`. An open EventSource or WebSocket re-authenticates its request when `haraka-suite/auth` reports a
   credential change of its principal and every `recheckMs` (60 s); when that fails the stream ends (WebSocket close
-  1008).
+  1008). A push endpoint gets one StateChange per change: a new PushSubscription replaces the account's one with the
+  same `url`, subscriptions sharing a `url` are sent the union of their types, and a gone endpoint drops them all.
 - Blobs: `/jmap/upload`, `/jmap/download` with per-account access checks; Blob/upload, Blob/get, Blob/lookup
   (RFC 9404).
 - Quota/get, /changes, /query (RFC 9425).
@@ -2064,7 +2065,8 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   private key, sealed under the user's passphrase.
 - S/MIME (`[smime] enabled`, below): signed and encrypted mail read and sent, keys kept in the browser.
 - Installable app: manifest (its `name` is the title, so the installed app too is named after the request's host), service
-  worker, offline start, notification opt-in.
+  worker, offline start, notification opt-in (one PushSubscription per device, kept in step with the browser's on each
+  load; the worker handles pushes one at a time).
 
 ### Public API
 

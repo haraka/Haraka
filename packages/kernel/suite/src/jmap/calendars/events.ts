@@ -80,6 +80,8 @@ export function withPerUser(e: EventJson, mine: PerUserEvent | undefined): Event
 const perUserOf = (e: EventJson): PerUserEvent =>
   Object.fromEntries(PER_USER.filter((k) => e[k] !== undefined).map((k) => [k, e[k]])) as PerUserEvent
 
+/** Instances one expandRecurrences query may return in all, as one event's expansion is limited to. */
+export const MAX_EXPANDED_OCCURRENCES = 10_000
 export const CALENDARS = 'urn:ietf:params:jmap:calendars'
 export const CALENDARS_PARSE = 'urn:ietf:params:jmap:calendars:parse'
 const CALENDAR_TYPE = 'text/calendar; charset=utf-8'
@@ -744,11 +746,13 @@ export function eventMethods(
         const e = eventView(s, mine)
         // the other conditions may match any occurrence; an event none can match is not expanded
         if (!matches(e, filter, tz, true)) continue
-        for (const occ of occurrences(e, range, tz, gw.expander, 10_000)) {
+        for (const occ of occurrences(e, range, tz, gw.expander, MAX_EXPANDED_OCCURRENCES)) {
           const inst = { ...e, ...occ.event, calendarIds: e.calendarIds }
           if (!matches(inst, filter, tz, true)) continue
           const id = occ.rid !== null && isRecurring(s.event) ? instanceId(s.id, occ.rid) : s.id
           hits.push({ id, event: inst, start: occ.start })
+          if (hits.length > MAX_EXPANDED_OCCURRENCES)
+            throw new MethodError('cannotCalculateOccurrences', `more than ${MAX_EXPANDED_OCCURRENCES} instances`)
         }
       }
     }

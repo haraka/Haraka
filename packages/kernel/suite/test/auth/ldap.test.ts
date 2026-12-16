@@ -10,6 +10,7 @@ import {
   LDAP_ADMIN_PASSWORD,
   LDAP_BASE_DN,
   type LdapServer,
+  OPENLDAP_START_MS,
   startOpenLdap,
 } from '../../../../../conformance/auth/ldap.ts'
 import { DirectoryError } from '../../src/auth/directory/errors.ts'
@@ -45,11 +46,15 @@ const open = (options: Partial<LdapDirectoryOptions> = {}) => {
 const unavailable = (err: unknown) =>
   err instanceof DirectoryError && err.code === 'DIRECTORY_UNAVAILABLE' && err.temporary
 
-before(async () => {
-  server = await startOpenLdap()
-  admin = new Client({ url: server.url })
-  await admin.bind(LDAP_ADMIN_DN, LDAP_ADMIN_PASSWORD)
-})
+// --test-timeout also bounds this hook, and is shorter than the container's two start waits plus seeding
+before(
+  async () => {
+    server = await startOpenLdap()
+    admin = new Client({ url: server.url })
+    await admin.bind(LDAP_ADMIN_DN, LDAP_ADMIN_PASSWORD)
+  },
+  { timeout: 2 * OPENLDAP_START_MS + 60_000 },
+)
 
 after(async () => {
   for (const dir of opened) await dir.close()

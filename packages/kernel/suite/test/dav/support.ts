@@ -150,7 +150,10 @@ export interface DavFixture {
 
 export function davFixture(
   options: Partial<
-    Pick<DavHandlerOptions, 'parser' | 'vcard' | 'now' | 'maxOpenAccounts' | 'principalOf' | 'expander' | 'scheduler'>
+    Pick<
+      DavHandlerOptions,
+      'parser' | 'vcard' | 'now' | 'maxOpenAccounts' | 'principalOf' | 'expander' | 'scheduler' | 'directory'
+    >
   > & {
     config?: Record<string, unknown>
     world?: ReturnType<typeof davWorld>
@@ -181,6 +184,7 @@ export function davFixture(
     ...(options.principalOf && { principalOf: options.principalOf }),
     ...(options.expander && { expander: options.expander }),
     ...(options.scheduler && { scheduler: options.scheduler }),
+    ...(options.directory && { directory: options.directory }),
   })
   const request: DavFixture['request'] = (method, path, opts = {}) => {
     const user = opts.user === undefined ? 'alice' : opts.user

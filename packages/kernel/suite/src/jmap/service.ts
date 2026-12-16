@@ -76,14 +76,22 @@ export interface JmapServiceOptions {
  */
 export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFactory {
   return async (ctx) => {
-    const cfg = (await ctx.config.load('jmap.ini', schema(jmapConfigShape))).current().value
+    const jmapIni = await ctx.config.load('jmap.ini', schema(jmapConfigShape))
+    const cfg = jmapIni.current().value
     const log = ctx.log.child({ origin: 'jmap' })
     const directory = ctx.services.find(directoryServiceRef)
     const web = ctx.services.find(webAuthRef)
-    const authenticate = anyOf(
+    const authenticators = anyOf(
       ...(options.authenticators ?? []),
       ...(web ? [webAuthenticator(web)] : directory ? [directoryAuthenticator(directory, log)] : []),
     )
+    // as dav.ini: plain-http credentials count as secure while allow_insecure is set (development only)
+    const authenticate: Authenticator = (request, signal, client) =>
+      authenticators(
+        request,
+        signal,
+        client && jmapIni.current().value.main.allow_insecure ? { ...client, secure: true } : client,
+      )
     const sharing = ctx.services.find(sharingServiceRef)
     // store.ini [sharing]: the Everyone principal's mayShareWith and the directory book
     const store = await ctx.config.load('store.ini', schema({ sharing: storeConfigShape.sharing }))

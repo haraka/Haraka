@@ -27,7 +27,15 @@ const suites = fs
   .filter((f) => f.endsWith('.js') && !notRun.files.includes(f))
   .map((f) => path.join('test', 'plugins', f))
 
-it("passes v3 master's tests of the bundled plugins", async () => {
+// v3's block_me test removes the blocklist it appends to in an after() hook that can run before the append lands
+const configDir = path.join(master, 'test', 'config')
+const removeNewConfigFiles = (before: ReadonlySet<string>) => {
+  for (const f of fs.readdirSync(configDir)) if (!before.has(f)) fs.rmSync(path.join(configDir, f), { force: true })
+}
+
+it("passes v3 master's tests of the bundled plugins", async (t) => {
+  const before = new Set(fs.readdirSync(configDir))
+  t.after(() => removeNewConfigFiles(before))
   const { stdout } = await promisify(execFile)(
     process.execPath,
     [

@@ -21,6 +21,7 @@ export function messageBody(raw: string | Uint8Array, chunk = 7): MessageBody & 
     prepend: (name, value) => void fields.unshift({ name, raw: ` ${value}` }),
     insert: (index, name, value) => void fields.splice(index, 0, { name, raw: ` ${value}` }),
     remove: () => 0,
+    replace: (next) => void fields.splice(0, fields.length, ...next),
   }
   const stream = (opts: BodyStreamOptions = {}) => {
     const src = opts.skipHeaders ? body : Buffer.concat([headerBytes(), body])

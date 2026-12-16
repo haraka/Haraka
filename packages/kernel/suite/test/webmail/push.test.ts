@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
+import type { Id } from '../../src/webmail/jmap/types.ts'
 import {
   fetchNewMail,
   type NewMail,
   needsHomeScreen,
   newMailNotice,
+  oneAtATime,
   type PushEmail,
+  type PushMark,
   pushAction,
+  pushNotices,
   registerPush,
-  updatePushTypes,
   vapidKey,
   verifyPush,
 } from '../../src/webmail/push.ts'
@@ -51,35 +54,147 @@ test('vapidKey reads RFC 9749 applicationServerKey', async () => {
   assert.equal(vapidKey(keyless), null)
 })
 
-test('registerPush and verifyPush', async () => {
+const SUB = { endpoint: 'https://push.example/x', keys: { p256dh: 'pk', auth: 'au' } }
+const NOW = Date.parse('2030-01-01T00:00:00Z')
+const FAR = '2030-01-08T00:00:00Z'
+
+test('registerPush makes one subscription for a new endpoint, destroying the device others', async () => {
   const seen: unknown[] = []
   const c = client(
     [
-      { created: { p: { id: 'P1' } } },
-      { notCreated: { p: { type: 'invalidProperties' } } },
-      { notCreated: null },
-      { updated: { P1: null } },
-      { notUpdated: { P1: { type: 'invalidProperties', description: 'bad code' } } },
-      { notUpdated: { P1: { type: 'forbidden' } } },
+      {
+        list: [
+          { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] },
+          { id: 'P2', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['Email'] },
+          { id: 'P3', deviceClientId: 'other', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] },
+        ],
+      },
+      { created: { p: { id: 'P4' } }, destroyed: ['P1', 'P2'] },
     ],
     {},
     seen,
   )
-  const sub = { endpoint: 'https://push.example/x', keys: { p256dh: 'pk', auth: 'au' } }
-  assert.equal(await registerPush(c, sub, 'dev1'), 'P1')
-  assert.deepEqual((seen[0] as [string, { create: unknown }])[1].create, {
-    p: {
-      deviceClientId: 'dev1',
-      url: 'https://push.example/x',
-      keys: { p256dh: 'pk', auth: 'au' },
-      types: ['EmailDelivery'],
-    },
+  const known = { id: 'P1', endpoint: 'https://push.example/old' }
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), {
+    registration: { id: 'P4', endpoint: SUB.endpoint },
+    created: true,
   })
-  await assert.rejects(registerPush(c, sub, 'dev1'), /invalidProperties|refused/)
-  await assert.rejects(registerPush(c, sub, 'dev1'), /refused the push subscription/)
+  assert.deepEqual(seen[1], [
+    'PushSubscription/set',
+    {
+      create: {
+        p: {
+          deviceClientId: 'dev1',
+          url: 'https://push.example/x',
+          keys: { p256dh: 'pk', auth: 'au' },
+          types: ['EmailDelivery'],
+        },
+      },
+      destroy: ['P1', 'P2'],
+    },
+    'c2',
+  ])
+})
+
+test('registerPush keeps the subscription it made for the same endpoint', async () => {
+  const seen: unknown[] = []
+  const P1 = { id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['EmailDelivery'] }
+  const c = client([{ list: [P1] }, { list: [P1, { ...P1, id: 'P2' }] }, { destroyed: ['P2'] }], {}, seen)
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: false })
+  assert.equal(seen.length, 1, 'nothing to change: no set')
+  assert.deepEqual(await registerPush(c, SUB, 'dev1', known, NOW), { registration: known, created: false })
+  assert.deepEqual(seen[2], ['PushSubscription/set', { destroy: ['P2'] }, 'c3'])
+})
+
+test('registerPush moves a kept subscription to PUSH_TYPES and renews it before it expires', async () => {
+  const seen: unknown[] = []
+  const soon = new Date(NOW + 86_400_000).toISOString()
+  const c = client(
+    [
+      { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: FAR, types: ['Email'] }] },
+      { updated: { P1: null } },
+      { list: [{ id: 'P1', deviceClientId: 'dev1', verificationCode: 'v', expires: soon, types: ['EmailDelivery'] }] },
+      { updated: { P1: { expires: FAR } } },
+    ],
+    {},
+    seen,
+  )
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  await registerPush(c, SUB, 'dev1', known, NOW)
+  assert.deepEqual(seen[1], ['PushSubscription/set', { update: { P1: { types: ['EmailDelivery'] } } }, 'c2'])
+  await registerPush(c, SUB, 'dev1', known, NOW)
+  assert.deepEqual(seen[3], ['PushSubscription/set', { update: { P1: { expires: null } } }, 'c4'])
+})
+
+test('registerPush makes a new subscription when the known one is gone or unverified, or none is known', async () => {
+  const unverified = {
+    id: 'P1',
+    deviceClientId: 'dev1',
+    verificationCode: null,
+    expires: FAR,
+    types: ['EmailDelivery'],
+  }
+  const known = { id: 'P1', endpoint: SUB.endpoint }
+  const cases: [string, unknown[], typeof known | null][] = [
+    ['unknown to the server', [], known],
+    ['unverified', [unverified], known],
+    ['nothing remembered (made before the webmail remembered it)', [{ ...unverified, verificationCode: 'v' }], null],
+  ]
+  for (const [what, list, known] of cases) {
+    const seen: unknown[] = []
+    const c = client([{ list }, { created: { p: { id: 'P9' } } }], {}, seen)
+    const got = await registerPush(c, SUB, 'dev1', known, NOW)
+    assert.deepEqual(got, { registration: { id: 'P9', endpoint: SUB.endpoint }, created: true }, what)
+    const set = (seen[1] as [string, { destroy?: Id[] }])[1]
+    assert.deepEqual(set.destroy ?? [], list.length ? ['P1'] : [], what)
+  }
+})
+
+test('registerPush throws when the server refuses the subscription', async () => {
+  const c = client([
+    { list: [] },
+    { notCreated: { p: { type: 'invalidProperties', description: 'push endpoints must be https' } } },
+    { list: [] },
+    { notCreated: null },
+  ])
+  await assert.rejects(registerPush(c, SUB, 'dev1', null, NOW), /must be https/)
+  await assert.rejects(registerPush(c, SUB, 'dev1', null, NOW), /refused the push subscription/)
+})
+
+test('verifyPush', async () => {
+  const c = client([
+    { updated: { P1: null } },
+    { notUpdated: { P1: { type: 'invalidProperties', description: 'bad code' } } },
+    { notUpdated: { P1: { type: 'forbidden' } } },
+  ])
   await verifyPush(c, 'P1', '123')
   await assert.rejects(verifyPush(c, 'P1', 'x'), /bad code/)
   await assert.rejects(verifyPush(c, 'P1', 'x'), /forbidden/)
+})
+
+test('oneAtATime starts each task after the one before settles, also a failed one', async () => {
+  const inTurn = oneAtATime()
+  const log: string[] = []
+  let release = () => {}
+  const first = inTurn(async () => {
+    log.push('first start')
+    await new Promise<void>((r) => {
+      release = r
+    })
+    log.push('first end')
+    throw new Error('lookup failed')
+  })
+  const second = inTurn(async () => {
+    log.push('second')
+    return 2
+  })
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(log, ['first start'])
+  release()
+  await assert.rejects(first, /lookup failed/)
+  assert.equal(await second, 2)
+  assert.deepEqual(log, ['first start', 'first end', 'second'])
 })
 
 test('pushAction', () => {
@@ -110,25 +225,6 @@ test('pushAction', () => {
   assert.equal(pushAction('not json', '/'), null)
   assert.equal(pushAction('7', '/'), null)
   assert.equal(pushAction('{"@type":"PushVerification"}', '/'), null)
-})
-
-test('updatePushTypes moves only this device subscriptions to EmailDelivery', async () => {
-  const seen: unknown[] = []
-  const subs = [
-    { id: 'P1', deviceClientId: 'dev1', types: ['Email'] },
-    { id: 'P2', deviceClientId: 'dev1', types: ['EmailDelivery'] },
-    { id: 'P3', deviceClientId: 'other', types: ['Email'] },
-    { id: 'P4', deviceClientId: 'dev1', types: null },
-  ]
-  const c = client([{ list: subs }, { updated: { P1: null, P4: null } }, { list: subs.slice(1, 3) }], {}, seen)
-  await updatePushTypes(c, 'dev1')
-  assert.deepEqual(seen[1], [
-    'PushSubscription/set',
-    { update: { P1: { types: ['EmailDelivery'] }, P4: { types: ['EmailDelivery'] } } },
-    'c2',
-  ])
-  await updatePushTypes(c, 'dev1')
-  assert.equal(seen.length, 3, 'nothing to update: no set')
 })
 
 const MAIL = 'urn:ietf:params:jmap:mail'
@@ -302,6 +398,84 @@ test('newMailNotice: plain text without control characters, and fallbacks for mi
   assert.equal(bare.notice?.body, '')
   const none = newMailNotice({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP)
   assert.match(none.notice?.title ?? '', /^Unknown sender: /)
+})
+
+const GENERIC = {
+  kind: 'notify',
+  title: 'New mail',
+  body: 'You have new messages',
+  tag: 'new-mail',
+  url: `${APP}#/`,
+} as const
+
+/** Each account's mail as the worker's lookup would find it, and the marks it keeps; 'fail': the lookup throws. */
+function pushIo(found: Readonly<Record<Id, { mail: NewMail; name: string | null } | 'fail'>>) {
+  const kept = new Map<Id, PushMark>()
+  return {
+    kept,
+    io: {
+      lookUp: async (account: Id) => {
+        const f = found[account]
+        if (f === 'fail') throw new Error('offline')
+        return f === undefined ? null : { ...f, mark: kept.get(account) ?? null }
+      },
+      keep: async (account: Id, mark: PushMark) => {
+        kept.set(account, mark)
+      },
+    },
+  }
+}
+
+test('pushNotices: a burst of pushes for mail the first lookup already saw shows that notice again, same tag', async () => {
+  const mail = { mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }
+  const { io, kept } = pushIo({ A: { mail, name: null } })
+  kept.set('A', { id: 'e0', receivedAt: '2026-12-15T10:00:00Z' })
+  const first = await pushNotices({ ...GENERIC, accounts: ['A'] }, io, APP)
+  assert.equal(first.length, 1)
+  assert.equal(first[0]?.title, '2 new messages')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, io, APP), first)
+
+  const single = pushIo({ A: { mail: { mailboxes: BOXES, emails: [email('e1', 1)] }, name: null } })
+  const [shown] = await pushNotices({ ...GENERIC, accounts: ['A'] }, single.io, APP)
+  assert.equal(shown?.tag, 'e1')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, single.io, APP), [shown])
+})
+
+test('pushNotices: the generic notice, tagged new-mail, when the lookup fails or there is nothing to show again', async () => {
+  const mail = { mailboxes: BOXES, emails: [email('e1', 1)] }
+  const generic = { title: 'New mail', body: 'You have new messages', tag: 'new-mail', url: `${APP}#/` }
+  const failing = pushIo({ A: 'fail' })
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, failing.io, APP), [generic])
+  const empty = pushIo({ A: { mail: { mailboxes: BOXES, emails: [] }, name: null } })
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, empty.io, APP), [generic])
+  const notMine = pushIo({})
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['X'] }, notMine.io, APP), [generic])
+  // a mark kept before notices were kept with it
+  const old = pushIo({ A: { mail, name: null } })
+  old.kept.set('A', { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' })
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, old.io, APP), [generic])
+  // one account failed: its new mail is unknown, so the stored notice of the other would mislead
+  const partly = pushIo({ A: { mail, name: null }, B: 'fail' })
+  await pushNotices({ ...GENERIC, accounts: ['A'] }, partly.io, APP)
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A', 'B'] }, partly.io, APP), [generic])
+})
+
+test('pushNotices: new mail in another account names the account in the title', async () => {
+  const { io, kept } = pushIo({
+    A: { mail: { mailboxes: BOXES, emails: [email('a1', 1)] }, name: null },
+    B: { mail: { mailboxes: BOXES, emails: [email('b1', 2)] }, name: 'Support' },
+  })
+  const [support] = await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP)
+  assert.equal(support?.title, 'Support: Sender b1: Subject b1')
+  assert.equal(support?.tag, 'b1')
+  assert.deepEqual(kept.get('B')?.notice, support)
+  assert.equal(kept.has('A'), false, 'marks are per account')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP), [support])
+  const both = await pushNotices({ ...GENERIC, accounts: ['A', 'B'] }, io, APP)
+  assert.deepEqual(
+    both.map((n) => n.title),
+    ['Sender a1: Subject a1'],
+  )
 })
 
 test('needsHomeScreen: iPhone and iPad Safari outside a home-screen web app', () => {

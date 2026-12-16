@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createECDH, createHmac, randomBytes } from 'node:crypto'
+import { createCipheriv, createECDH, createHmac, randomBytes } from 'node:crypto'
 
 const TAG_BYTES = 16
 const SALT_BYTES = 16
@@ -11,12 +11,6 @@ export interface WebPushSubscriptionKeys {
   /** User agent public key: 65-octet uncompressed P-256 point. */
   p256dh: Uint8Array
   /** 16-octet authentication secret. */
-  auth: Uint8Array
-}
-
-export interface WebPushReceiverKeys {
-  privateKey: Uint8Array
-  publicKey: Uint8Array
   auth: Uint8Array
 }
 
@@ -47,12 +41,6 @@ function contentKeys(ikm: Uint8Array, salt: Uint8Array): { cek: Buffer; nonce: B
     cek: expand(prk, enc.encode('Content-Encoding: aes128gcm\0'), 16),
     nonce: expand(prk, enc.encode('Content-Encoding: nonce\0'), 12),
   }
-}
-
-function recordNonce(base: Buffer, seq: number): Buffer {
-  const nonce = Buffer.from(base)
-  nonce.writeUInt32BE((nonce.readUInt32BE(8) ^ seq) >>> 0, 8)
-  return nonce
 }
 
 /**
@@ -88,59 +76,6 @@ export function encryptAes128gcm(
     cipher.getAuthTag(),
   ])
   return new Uint8Array(body.buffer, body.byteOffset, body.byteLength)
-}
-
-export interface ContentHeader {
-  salt: Uint8Array
-  recordSize: number
-  keyid: Uint8Array
-  /** Offset of the first record. */
-  offset: number
-}
-
-export function parseContentHeader(body: Uint8Array): ContentHeader {
-  if (body.length < HEADER_FIXED) throw new Error('aes128gcm: truncated header')
-  const view = Buffer.from(body.buffer, body.byteOffset, body.byteLength)
-  const recordSize = view.readUInt32BE(SALT_BYTES)
-  const idlen = view[SALT_BYTES + 4] as number
-  const offset = HEADER_FIXED + idlen
-  if (body.length < offset) throw new Error('aes128gcm: truncated header')
-  // RFC 8188 §2: a record holds at least the delimiter and the tag.
-  if (recordSize < TAG_BYTES + 2) throw new Error('aes128gcm: record size too small')
-  return { salt: body.subarray(0, SALT_BYTES), recordSize, keyid: body.subarray(HEADER_FIXED, offset), offset }
-}
-
-/**
- * Decrypts any number of records (RFC 8188 §2). Fails on a bad tag, a missing or wrong padding delimiter, or a body
- * that ends without a final (0x02) record, which RFC 8188 §4.2 requires to detect truncation.
- */
-export function decryptAes128gcm(body: Uint8Array, ikm: Uint8Array): Uint8Array {
-  const { salt, recordSize, offset } = parseContentHeader(body)
-  const { cek, nonce } = contentKeys(ikm, salt)
-  const parts: Buffer[] = []
-  let seq = 0
-  for (let pos = offset; ; seq++) {
-    const end = Math.min(pos + recordSize, body.length)
-    if (end - pos <= TAG_BYTES) throw new Error('aes128gcm: truncated record')
-    const decipher = createDecipheriv('aes-128-gcm', cek, recordNonce(nonce, seq))
-    decipher.setAuthTag(body.subarray(end - TAG_BYTES, end))
-    let record: Buffer
-    try {
-      record = Buffer.concat([decipher.update(body.subarray(pos, end - TAG_BYTES)), decipher.final()])
-    } catch {
-      throw new Error('aes128gcm: decryption failed')
-    }
-    let delim = record.length - 1
-    while (delim >= 0 && record[delim] === 0) delim--
-    if (delim < 0) throw new Error('aes128gcm: record has no padding delimiter')
-    const last = end === body.length
-    if (record[delim] !== (last ? 2 : 1)) throw new Error('aes128gcm: wrong padding delimiter')
-    parts.push(record.subarray(0, delim))
-    if (last) break
-    pos = end
-  }
-  const out = Buffer.concat(parts)
-  return new Uint8Array(out.buffer, out.byteOffset, out.byteLength)
 }
 
 /** RFC 8291 §3.3, §3.4: IKM for the content coding from the ECDH secret and the authentication secret. */
@@ -187,14 +122,4 @@ export function encryptWebPush(
   if (opts.salt) options.salt = opts.salt
   if (opts.recordSize !== undefined) options.recordSize = opts.recordSize
   return encryptAes128gcm(payload, ikm, options)
-}
-
-/** RFC 8291 decryption as a user agent does it. The header keyid must be the sender's 65-octet public key. */
-export function decryptWebPush(body: Uint8Array, receiver: WebPushReceiverKeys): Uint8Array {
-  const { keyid } = parseContentHeader(body)
-  checkPoint(keyid, 'keyid')
-  const ecdh = createECDH('prime256v1')
-  ecdh.setPrivateKey(receiver.privateKey)
-  const ikm = webPushIkm(ecdh.computeSecret(keyid), receiver.auth, receiver.publicKey, keyid)
-  return decryptAes128gcm(body, ikm)
 }

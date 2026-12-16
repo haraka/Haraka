@@ -73,9 +73,12 @@ export interface Scheduler extends ImipService {
 const CALENDAR_TYPE = 'text/calendar; charset=utf-8'
 const encoder = new TextEncoder()
 
-export const newScheduleTag = (): ScheduleTag => `S${randomBytes(12).toString('base64url')}` as ScheduleTag
+/**
+ * Recipients of one scheduling write or `send`: JMAP's submission limit, so calendar invitations are no way around it.
+ */
+export const MAX_SCHEDULE_RECIPIENTS = 100
 
-const _stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
+export const newScheduleTag = (): ScheduleTag => `S${randomBytes(12).toString('base64url')}` as ScheduleTag
 
 const SUBJECT: Readonly<Record<string, string>> = {
   REQUEST: 'Invitation',
@@ -468,6 +471,12 @@ export function createScheduler(opts: SchedulerOptions): Scheduler {
           return outbound.to.map((c) => ({ calendarAddress: c, status: '5.3' as const }))
         if (t.decision?.action === 'reject') throw new Error('imip_send rejected the message')
         out = t.value
+      }
+      if (new Set(out.to.map(calAddress)).size > MAX_SCHEDULE_RECIPIENTS) {
+        opts.log.warn(
+          `iTIP ${out.message.method} to ${out.to.length} recipients refused: at most ${MAX_SCHEDULE_RECIPIENTS}`,
+        )
+        return out.to.map((c) => ({ calendarAddress: calAddress(c), status: '5.3' as const }))
       }
       const tenant = await senderTenant(out, signal)
       const results: ImipRecipientResult[] = []

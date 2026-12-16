@@ -178,6 +178,41 @@ test('reply and find from the row menu; the sender and recipients have their own
   )
 })
 
+test('mark all as read: the folder menu, the toolbar and Shift+C mark the whole folder; Undo unmarks', async ({
+  page,
+  request,
+}) => {
+  await login(page)
+  const unreadInbox = async () =>
+    (await serverState(request)).emails
+      .filter((e) => e.mailboxes.includes('Inbox') && !e.keywords.$seen)
+      .map((e) => e.id)
+      .sort()
+  const before = await unreadInbox()
+  expect(before.length).toBeGreaterThan(0)
+  const count = page.locator('[data-role=inbox] .count')
+  await expect(count).toBeVisible()
+
+  await page.locator('[data-role=inbox]').click({ button: 'right' })
+  await item(page, 'Mark all as read').click()
+  await expect(count).toHaveCount(0)
+  await expect(page.getByRole('status')).toContainText(`Marked ${before.length} messages in Inbox read`)
+  await expect(page.locator('.row.unread')).toHaveCount(0)
+  await expect.poll(unreadInbox).toEqual([])
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(unreadInbox).toEqual(before)
+  await expect(count).toBeVisible()
+
+  await page.getByRole('toolbar', { name: 'Actions' }).getByRole('button', { name: 'Mark all as read' }).click()
+  await expect.poll(unreadInbox).toEqual([])
+  await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0)
+  await page.keyboard.press('z')
+  await expect.poll(unreadInbox).toEqual(before)
+
+  await page.keyboard.press('Shift+C')
+  await expect.poll(unreadInbox).toEqual([])
+})
+
 test('folder and app switcher menus', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await login(page)

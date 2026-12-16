@@ -110,24 +110,6 @@ const failure = (stage: MtaHooksInboundStage): Decision =>
       }
     : { action: 'tempfail', code: 451, enhanced: '4.3.0', text: 'Temporary failure, try again later' }
 
-const unfold = (raw: string) =>
-  raw
-    .replace(/\r?\n(?=[ \t])/g, '')
-    .replace(/^[ \t]+/, '')
-    .replace(/(?<![ \t])[ \t]+$/, '')
-
-/** Removes exactly the field at `pos` (`HeaderEditor.remove` matches every field with that name and value). */
-function removeAt(headers: HeaderEditor, pos: number): void {
-  const all = [...headers.fields()]
-  const f = all[pos] as HeaderField
-  const value = unfold(f.raw)
-  const same = (g: HeaderField) => g.name.toLowerCase() === f.name.toLowerCase() && unfold(g.raw) === value
-  headers.remove(f.name, value)
-  for (const [i, g] of all.entries()) {
-    if (i !== pos && same(g)) headers.insert(i < pos ? i : i - 1, g.name, g.raw.replace(/^ /, ''))
-  }
-}
-
 type Field = { readonly name: string; readonly value: string }
 const sameField = (a: Field, b: Field) => a.name === b.name && a.value === b.value
 
@@ -186,23 +168,24 @@ export function applyHeaders(headers: HeaderEditor, before: readonly Field[], af
   const next = after.slice(start, endAfter)
   const n = old.length
   const m = next.length
+  if (n === 0 && m === 0) return
   const insertFirst = (n + 1) * (m + 1) <= MAX_LCS_CELLS ? lcsChoice(old, next) : greedyChoice(old, next)
+  const current = headers.fields()
+  const fields = current.slice(0, start)
   let i = 0
   let j = 0
-  let pos = start
   while (i < n || j < m) {
     if (i < n && j < m && sameField(old[i] as Field, next[j] as Field)) {
+      fields.push(current[start + i] as HeaderField)
       i++
       j++
-      pos++
     } else if (j < m && (i === n || insertFirst(i, j))) {
       const f = next[j++] as Field
-      headers.insert(pos++, f.name, f.value.replace(/^ /, ''))
-    } else {
-      removeAt(headers, pos)
-      i++
-    }
+      fields.push({ name: f.name, raw: ` ${f.value.replace(/^ /, '')}` })
+    } else i++
   }
+  for (let k = endBefore; k < before.length; k++) fields.push(current[k] as HeaderField)
+  headers.replace(fields)
 }
 
 /** A scanner's whole new message (§5.5): the header block through the header edits, the body replaced. */

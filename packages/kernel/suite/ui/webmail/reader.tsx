@@ -29,12 +29,26 @@ import { contextMenu, openInNewTab } from './menu.tsx'
 import { useSource } from './source.tsx'
 
 export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
-  const { model } = useApp()
+  const { model, account } = useApp()
   const count = useStore(model.store, (s) => s.selected.size)
+  const folder = useStore(model.store, (s) =>
+    s.view.search === '' ? s.mailboxes.find((m) => m.id === s.view.mailboxId) : undefined,
+  )
   return (
     <div class="toolbar" role="toolbar" aria-label="Actions">
       {count > 0 ? <span class="sel-count">{count} selected</span> : null}
       <ActionButtons onMove={onMove} />
+      {folder !== undefined && folder.myRights?.maySetSeen !== false && folder.unreadEmails > 0 ? (
+        <ToolButton
+          icon="mail"
+          label="Mark all as read"
+          // the mail shortcuts work in the user's own account only
+          keys={account === null ? 'Shift+C' : undefined}
+          onClick={() => {
+            model.markAllRead(folder.id).catch(() => {})
+          }}
+        />
+      ) : null}
       {count > 0 ? (
         <button type="button" class="link" onClick={() => model.clearSelection()}>
           Clear
@@ -115,11 +129,17 @@ function ToolButton({
 }: {
   icon: string
   label: string
-  keys: string
+  keys: string | undefined
   onClick: () => void
 }): JSX.Element {
   return (
-    <button type="button" class="tool" title={`${label} (${keys})`} aria-keyshortcuts={keys} onClick={onClick}>
+    <button
+      type="button"
+      class="tool"
+      title={keys === undefined ? label : `${label} (${keys})`}
+      aria-keyshortcuts={keys}
+      onClick={onClick}
+    >
       <Icon name={icon} />
       <span class="tool-label">{label}</span>
     </button>

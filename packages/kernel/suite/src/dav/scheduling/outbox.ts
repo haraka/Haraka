@@ -7,6 +7,7 @@ import { type DavRequest, requirePrivilege, resolve } from '../resource.ts'
 import { type XmlElement, x } from '../xml.ts'
 import { myAddresses } from './implicit.ts'
 import { calAddress } from './itip.ts'
+import { MAX_SCHEDULE_RECIPIENTS } from './scheduler.ts'
 
 const decoder = new TextDecoder()
 
@@ -52,9 +53,11 @@ export async function outboxPost(req: DavRequest, path: DavPath, signal: Cancell
   // Apple clients name the event being scheduled: its own time is no conflict (CalendarServer extension)
   const mask = fb[1].find((p) => p[0] === 'x-calendarserver-mask-uid')?.[3]
   const maskUid = mask === undefined ? undefined : String(mask)
+  const attendees = fb[1].filter((p) => p[0] === 'attendee')
+  if (attendees.length > MAX_SCHEDULE_RECIPIENTS) throw new DavError(403, CAL('max-attendees-per-instance'))
   const tenant = (await req.actor()).tenant
   const responses: XmlElement[] = []
-  for (const attendee of fb[1].filter((p) => p[0] === 'attendee')) {
+  for (const attendee of attendees) {
     const recipient = x(CAL('recipient'), {}, x(D('href'), {}, String(attendee[3])))
     const account = await req.scheduler.localAccount(calAddress(attendee[3]), signal, tenant)
     if (account === null) {
