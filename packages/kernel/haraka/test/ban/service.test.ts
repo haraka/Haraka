@@ -338,7 +338,8 @@ describe('kept state', () => {
     const kept: string[] = []
     const lockKeys: string[] = []
     const clock = fakeClock()
-    const memory = createMemoryKv(clock)
+    // a small store, so the spray below is ten times what it holds, as a million names are for the default store
+    const memory = createMemoryKv(clock, 60_000, 1_000)
     const recording: KeyValueStore = {
       ...memory,
       set: (key, value, write, signal) => {
@@ -361,9 +362,9 @@ describe('kept state', () => {
     kept.length = 0
     lockKeys.length = 0
     const spray = setup({ allowlist: ['192.0.2.0/24'], account_threshold: 1 }, recording, exists)
-    for (let i = 0; i < 1_000_000; i += 1000)
+    for (let i = 0; i < 10_000; i += 1000)
       await Promise.all(Array.from({ length: 1000 }, (_, j) => spray.fail('192.0.2.7', `nobody${i + j}`)))
-    assert.deepEqual(await spray.ban.check('192.0.2.7', 'nobody999999'), { blocked: false })
+    assert.deepEqual(await spray.ban.check('192.0.2.7', 'nobody9999'), { blocked: false })
     assert.deepEqual([kept, lockKeys], [[], []])
   })
 
