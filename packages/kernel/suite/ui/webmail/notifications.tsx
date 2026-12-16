@@ -1,7 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { JmapClient } from '../../src/webmail/jmap/client.ts'
-import { needsHomeScreen, registerPush, updatePushTypes, vapidKey, verifyPush } from '../../src/webmail/push.ts'
+import { type PushRegistration, needsHomeScreen, registerPush, vapidKey, verifyPush } from '../../src/webmail/push.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp } from './hooks.ts'
 
@@ -17,11 +17,53 @@ function deviceId(): string {
   return id
 }
 
-/** Moves this browser's push subscriptions to the current types; a failure waits for the next load. */
-export function refreshPush(client: JmapClient): void {
-  const id = localStorage.getItem(DEVICE_KEY)
-  if (id === null || !('Notification' in window) || Notification.permission !== 'granted') return
-  updatePushTypes(client, id).catch(() => {})
+const REGISTERED_KEY = 'webmail.push'
+
+function registered(): PushRegistration | null {
+  return JSON.parse(localStorage.getItem(REGISTERED_KEY) ?? 'null') as PushRegistration | null
+}
+
+/** Makes the browser's push subscription this device's one subscription on the server; true when it is new. */
+async function register(client: JmapClient, browser: PushSubscription): Promise<boolean> {
+  const json = browser.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
+  const { registration, created } = await registerPush(
+    client,
+    { endpoint: json.endpoint, keys: json.keys },
+    deviceId(),
+    registered(),
+  )
+  localStorage.setItem(REGISTERED_KEY, JSON.stringify(registration))
+  return created
+}
+
+/** Told the outcome of each verification the page finishes: null, or what went wrong. */
+const verified = new Set<(error: string | null) => void>()
+
+/**
+ * On load: finishes the verifications the service worker passes on, and keeps the server's subscription in step with
+ * the browser's (a new endpoint, the types, the expiry); a failure waits for the next load. Returns the cleanup.
+ */
+export function refreshPush(client: JmapClient): () => void {
+  if (!('serviceWorker' in navigator) || !('Notification' in window)) return () => {}
+  const onMessage = (e: MessageEvent): void => {
+    const m = e.data as { type?: string; id?: string; code?: string }
+    if (m.type !== 'push-verify' || !m.id || !m.code) return
+    verifyPush(client, m.id, m.code).then(
+      () => {
+        for (const tell of verified) tell(null)
+      },
+      (err) => {
+        for (const tell of verified) tell(errorText(err))
+      },
+    )
+  }
+  navigator.serviceWorker.addEventListener('message', onMessage)
+  if (Notification.permission === 'granted' && vapidKey(client) !== null)
+    navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((browser) => browser && register(client, browser))
+      .catch(() => {})
+  return () => navigator.serviceWorker.removeEventListener('message', onMessage)
 }
 
 function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
@@ -33,24 +75,20 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 /** Settings → Notifications: opt in to new-mail notifications through Web Push and a JMAP PushSubscription. */
 export function Notifications(): JSX.Element {
   const { model } = useApp()
-  const [status, setStatus] = useState('')
-  const key = vapidKey(model.client)
   const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
   const permission = supported ? Notification.permission : 'denied'
+  const [status, setStatus] = useState(() =>
+    permission === 'granted' && registered() !== null ? 'Notifications are on' : '',
+  )
+  const key = vapidKey(model.client)
 
   useEffect(() => {
-    if (!supported) return
-    const onMessage = (e: MessageEvent): void => {
-      const m = e.data as { type?: string; id?: string; code?: string }
-      if (m.type !== 'push-verify' || !m.id || !m.code) return
-      verifyPush(model.client, m.id, m.code).then(
-        () => setStatus('Notifications are on'),
-        (err) => setStatus(errorText(err)),
-      )
+    const tell = (error: string | null): void => setStatus(error ?? 'Notifications are on')
+    verified.add(tell)
+    return () => {
+      verified.delete(tell)
     }
-    navigator.serviceWorker.addEventListener('message', onMessage)
-    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
-  }, [model, supported])
+  }, [])
 
   const enable = async (): Promise<void> => {
     if (key === null) return
@@ -62,9 +100,7 @@ export function Notifications(): JSX.Element {
       }
       const reg = await navigator.serviceWorker.ready
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
-      const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
-      await registerPush(model.client, { endpoint: json.endpoint, keys: json.keys }, deviceId())
-      setStatus('Waiting for the server to confirm…')
+      setStatus((await register(model.client, sub)) ? 'Waiting for the server to confirm…' : 'Notifications are on')
     } catch (err) {
       setStatus(errorText(err))
     }

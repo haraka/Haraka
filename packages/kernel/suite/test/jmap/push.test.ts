@@ -435,3 +435,53 @@ describe('push endpoints and SSRF', () => {
     }
   })
 })
+
+describe('PushSubscription endpoints', () => {
+  it('a create with the url of an existing subscription replaces it in the same /set', async () => {
+    const h = await harness({ server: { allowHttpPush: true } })
+    const set = async (args: Record<string, unknown>) => only(await h.call([['PushSubscription/set', args, 'p']]))
+    try {
+      const first = await set({
+        create: {
+          a: { deviceClientId: 'phone', url: 'https://push.example/phone' },
+          b: { deviceClientId: 'laptop', url: 'https://push.example/laptop' },
+        },
+      })
+      const refused = await set({
+        create: { bad: { deviceClientId: 'phone', url: 'https://push.example/laptop', types: 'Email' } },
+      })
+      assert.equal(refused.notCreated.bad.type, 'invalidProperties')
+      const again = await set({
+        create: { c: { deviceClientId: 'phone-reinstalled', url: 'https://push.example/phone' } },
+      })
+      const got = only(await h.call([['PushSubscription/get', { ids: null, properties: ['deviceClientId'] }, 'g']]))
+      assert.deepEqual(got.list.map((s: Json) => s.id).sort(), [first.created.b.id, again.created.c.id].sort())
+    } finally {
+      await h.close()
+    }
+  })
+  it('a replacing create counts as no new subscription, and the replaced one takes no update', async () => {
+    const h = await harness({ server: { allowHttpPush: true } })
+    const set = async (args: Record<string, unknown>) => only(await h.call([['PushSubscription/set', args, 'p']]))
+    try {
+      const create = Object.fromEntries(
+        Array.from({ length: DEFAULT_MAX_PUSH_SUBSCRIPTIONS }, (_, i) => [
+          `s${i}`,
+          { deviceClientId: `dev-${i}`, url: `https://push.example/s${i}` },
+        ]),
+      )
+      const full = await set({ create })
+      const replaced = full.created.s0.id
+      const r = await set({
+        create: { again: { deviceClientId: 'dev-0', url: 'https://push.example/s0' } },
+        update: { [replaced]: { types: ['Email'] } },
+      })
+      assert.ok(r.created.again.id)
+      assert.equal(r.notUpdated[replaced].type, 'notFound')
+      const over = await set({ create: { more: { deviceClientId: 'dev-x', url: 'https://push.example/x' } } })
+      assert.equal(over.notCreated.more.type, 'overQuota')
+    } finally {
+      await h.close()
+    }
+  })
+})
