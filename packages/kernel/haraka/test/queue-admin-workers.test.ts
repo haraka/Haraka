@@ -136,7 +136,8 @@ describe('queue admin changes across partitioned workers', () => {
           died: await ask(bridge, 1, 'remove', ['exit']),
           down: await ask(bridge, 1, 'remove', ['id']),
         }
-        fs.writeFileSync(${JSON.stringify(path.join(dir, 'out.json'))}, JSON.stringify(out))
+        fs.writeFileSync(${JSON.stringify(path.join(dir, 'out.json.tmp'))}, JSON.stringify(out))
+        fs.renameSync(${JSON.stringify(path.join(dir, 'out.json.tmp'))}, ${JSON.stringify(path.join(dir, 'out.json'))})
       })
       process.on('SIGTERM', () => process.exit(0))
       process.send?.(WORKER_READY)
@@ -199,6 +200,8 @@ describe('queue admin changes across partitioned workers', () => {
       import { createQueueAdminBridge, WORKER_READY } from ${JSON.stringify(SUP)}
       const n = process.env.HARAKA_WORKER
       const file = (name) => ${JSON.stringify(root)} + '/' + name
+      // written whole, then renamed: a reader polling for the file never parses half of it
+      const put = (name, text) => (fs.writeFileSync(file(name + '.tmp'), text), fs.renameSync(file(name + '.tmp'), file(name)))
       const until = (name) => new Promise((resolve) => {
         const t = setInterval(() => fs.existsSync(file(name)) && (clearInterval(t), resolve()), 20)
       })
@@ -221,17 +224,17 @@ describe('queue admin changes across partitioned workers', () => {
       const delivered = (l) => l.item.rcpts.map((r) => ({ ...r, status: 'delivered' }))
       if (n === '1') {
         const [kept, removed] = await store.lease(remote, 2, 60_000)
-        fs.writeFileSync(file('leased.json'), JSON.stringify([kept.item.id, removed.item.id]))
+        put('leased.json', JSON.stringify([kept.item.id, removed.item.id]))
         await until('w2.json')
         await store.complete(kept, delivered(kept))
         const lost = await store.complete(removed, delivered(removed)).then(() => 'ok', (e) => e.code)
-        fs.writeFileSync(file('w1.json'), JSON.stringify({ lost }))
+        put('w1.json', JSON.stringify({ lost }))
       } else {
         await until('leased.json')
         const [, removed] = JSON.parse(fs.readFileSync(file('leased.json'), 'utf8'))
         const bounced = await store.bounceMatching({ domain: 'x.example' }, 'operator bounce')
         const gone = await store.remove(removed)
-        fs.writeFileSync(file('w2.json'), JSON.stringify({ bounced, gone }))
+        put('w2.json', JSON.stringify({ bounced, gone }))
       }
       setInterval(() => {}, 1000)
       `,
