@@ -9,6 +9,7 @@ import {
   itemState,
   lastError,
   pendingRecipients,
+  removedText,
   replyText,
 } from '../../src/admin-ui/queue.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
@@ -150,8 +151,7 @@ export function Queue(): JSX.Element {
                       confirm="Delete this message without a bounce?"
                       onConfirm={() =>
                         action.run(async () => {
-                          await session.server.remove(it.id)
-                          notify('Deleted the queue item')
+                          notify(removedText(await session.server.remove(it.id)))
                           list.reload()
                         })
                       }
@@ -278,8 +278,7 @@ export function QueueDetail({ id, explain }: { id: string; explain: boolean }): 
               confirm="Delete this message without a bounce?"
               onConfirm={() =>
                 action.run(async () => {
-                  await session.server.remove(it.id)
-                  notify('Deleted the queue item')
+                  notify(removedText(await session.server.remove(it.id)))
                   navigate(formatRoute({ view: 'queue' }))
                 })
               }

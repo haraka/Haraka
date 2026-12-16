@@ -1032,5 +1032,21 @@ describe('metrics, dns, notes, routes, config helpers', () => {
     )
     assert.equal(res.status, 400)
     assert.deepEqual(await res.json(), { error: 'bad list cursor' })
+    // a removal of an item under delivery is made when its attempt ends
+    const pending = adminCoreRoutes({
+      health: () => ({ live: true, ready: true, checks: [] }),
+      metrics: () => '',
+      explain: async () => null,
+      queue: () => ({ remove: async () => 'pending' }) as never,
+      egress: () => undefined,
+      audit: () => {},
+      operator: () => true,
+    })
+    const del = await adminMount(() => pending).handle(
+      new Request('http://x/api/v1/queue/q1', { method: 'DELETE' }),
+      new AbortController().signal,
+    )
+    assert.equal(del.status, 202)
+    assert.deepEqual(await del.json(), { pending: true })
   })
 })

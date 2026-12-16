@@ -712,7 +712,7 @@ test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns
     assert.equal((await b.get(other.id))?.id, other.id)
     assert.equal((await b.list({}, { limit: 100 })).items.length, mine.a.length)
     // a change through another worker is made by the owner, once its attempt ends
-    assert.equal(await b.remove(other.id), true)
+    assert.equal(await b.remove(other.id), 'pending')
     await a.release(la.find((l) => l.item.id === other.id) as Lease)
     assert.equal(await a.get(other.id), null)
   }))
@@ -736,7 +736,7 @@ test('partitioned stores: an admin change made through another store leaves a le
       ['delivered'],
     )
     // removing a leased item waits for its attempt: the holder records the outcome, then the item goes
-    assert.equal(await b.remove(removed.item.id), true)
+    assert.equal(await b.remove(removed.item.id), 'pending')
     assert.deepEqual(
       log.events.filter((e) => e.id === removed.item.id),
       [],
@@ -782,7 +782,7 @@ async function adminDuringAttempt(
   assert.equal(leases.length, 2)
   const [q, rm] = items.map((i) => leases.find((l) => l.item.id === i.id) as Lease) as [Lease, Lease]
   await via.quarantine(q.item.id, 'operator')
-  assert.equal(await via.remove(rm.item.id), true)
+  assert.equal(await via.remove(rm.item.id), 'pending')
   assert.equal(await via.remove(rm.item.id), false, 'one removal')
   // still the holder's: no lost attempt, and nothing to lease again
   assert.deepEqual(
@@ -831,6 +831,56 @@ test('remove and quarantine of an item under delivery wait for its attempt: sing
     await adminDuringAttempt(store, store, log, 0, 1)
   }))
 
+/**
+ * A remove and a quarantine accepted during an attempt, then its holder crashes (closed with the lease held): the
+ * holder that starts next makes both before it leases anything, and sends nothing again.
+ */
+async function adminThenCrash(
+  open: Ctx['open'],
+  records: LogRecord[],
+  dir: string,
+  opts: Partial<FsQueueStoreOptions>,
+  via: (holder: FsQueueStore) => Promise<FsQueueStore>,
+) {
+  const holder = await open(opts)
+  const [index, count] = opts.partition ? [opts.partition.index, opts.partition.count] : [0, 1]
+  const q = await twoRcpts(holder, index, count)
+  const rm = await twoRcpts(holder, index, count)
+  assert.equal((await holder.lease(remote('x.example'), 2, 3_600_000)).length, 2)
+  const asked = await via(holder)
+  await asked.quarantine(q.id, 'operator')
+  assert.equal(await asked.remove(rm.id), 'pending')
+  await holder.close()
+  const next = await open(opts)
+  assert.equal(await next.get(rm.id), null)
+  const held = (await next.get(q.id)) as QueueItem
+  assert.equal(held.quarantined?.reason, 'operator')
+  assert.deepEqual(statuses(held), ['r1=pending', 'r2=pending'])
+  assert.deepEqual(await next.lease(remote('x.example'), 5, 60_000), [])
+  assert.deepEqual(
+    (await fs.readdir(dir, { recursive: true })).filter((f) => f.endsWith('.admin')),
+    [],
+  )
+  assert.ok(!records.some((r) => r.msg.includes('.admin')), 'markers are not queue files')
+}
+
+test('a deferred remove and quarantine survive a crash of the holder: single process', () =>
+  withDir(async ({ dir, open, records }) => {
+    await adminThenCrash(open, records, dir, { exclusive: true, watch: false }, async (s) => s)
+  }))
+
+test('a deferred remove and quarantine survive a crash of the holder: asked through another partition', () =>
+  withDir(async ({ dir, open, records }) => {
+    const stores: FsQueueStore[] = []
+    const admin = (n: number, op: QueueAdminOp, args: readonly unknown[]) =>
+      (stores[n] as FsQueueStore).applyAdmin(op, structuredClone(args))
+    await adminThenCrash(open, records, dir, { partition: { index: 0, count: 2 }, admin }, async (holder) => {
+      stores[0] = holder
+      stores[1] = await open({ partition: { index: 1, count: 2 }, admin })
+      return stores[1]
+    })
+  }))
+
 test('a deferred admin change applies when the attempt ends without an outcome: release or lost lease', () =>
   withDir(async ({ open, log }) => {
     const store = await open({ exclusive: true, watch: false })
@@ -869,16 +919,78 @@ test(
       const [l] = await store.lease(remote('x.example'), 1, 60_000)
       await store.quarantine(item.id, 'operator')
       // the release is a rename, which needs no read; the quarantine's rewrite reads the file
-      const file = path.join(dir, (await files(dir)).find((f) => f.includes(item.id)) as string)
+      const itemFile = async () =>
+        path.join(dir, (await files(dir)).find((f) => f.includes(item.id) && !f.endsWith('.admin')) as string)
+      const file = await itemFile()
       await fs.chmod(file, 0o000)
       try {
         await store.release(l as Lease)
       } finally {
-        await fs.chmod(path.join(dir, (await files(dir)).find((f) => f.includes(item.id)) as string), 0o644)
+        await fs.chmod(await itemFile(), 0o644)
       }
       assert.ok(records.some((r) => r.msg === 'deferred quarantine failed'))
       assert.equal((await store.get(item.id))?.quarantined, undefined)
       assert.equal((await store.lease(remote('x.example'), 1, 60_000))[0]?.item.id, item.id)
+    }),
+)
+
+test('markers at open: an unreadable one, one whose item is gone and one already made are removed', () =>
+  withDir(async ({ dir, open, records }) => {
+    const first = await open({ exclusive: true, watch: false })
+    const item = await twoRcpts(first)
+    await first.quarantine(item.id, 'operator')
+    await first.close()
+    const markers = {
+      'bad.admin': 'not json',
+      'null.admin': 'null',
+      'other.admin': '{"op":"reroute"}',
+      'noreason.admin': '{"op":"quarantine"}',
+      'gone.admin': '{"op":"remove"}',
+      [`${item.id}.admin`]: '{"op":"quarantine","reason":"again"}',
+    }
+    for (const [name, text] of Object.entries(markers)) await fs.writeFile(path.join(dir, name), text)
+    const again = await open({ exclusive: true, watch: false })
+    assert.deepEqual(
+      (await fs.readdir(dir)).filter((f) => f.endsWith('.admin')),
+      [],
+    )
+    assert.equal((await again.get(item.id))?.quarantined?.reason, 'operator')
+    assert.deepEqual(
+      records
+        .filter((r) => r.msg.startsWith('unreadable'))
+        .map((r) => r.msg)
+        .sort(),
+      [
+        'unreadable bad.admin, removed',
+        'unreadable noreason.admin, removed',
+        'unreadable null.admin, removed',
+        'unreadable other.admin, removed',
+      ],
+    )
+  }))
+
+test(
+  'a deferred change that cannot be recorded fails the admin call; a marker that cannot be removed is logged',
+  { skip: isRoot && 'root ignores permissions' },
+  () =>
+    withDir(async ({ dir, open, records }) => {
+      const store = await open({ exclusive: true, watch: false })
+      const item = await twoRcpts(store)
+      const [l] = await store.lease(remote('x.example'), 1, 60_000)
+      await fs.chmod(dir, 0o500)
+      try {
+        await assert.rejects(store.quarantine(item.id, 'operator'), { code: 'QUEUE_IO' })
+      } finally {
+        await fs.chmod(dir, 0o700)
+      }
+      await store.quarantine(item.id, 'operator')
+      // a marker that is a directory cannot be unlinked
+      const marker = path.join(dir, `${item.id}.admin`)
+      await fs.rm(marker)
+      await fs.mkdir(marker)
+      await store.release(l as Lease)
+      assert.equal((await store.get(item.id))?.quarantined?.reason, 'operator')
+      assert.ok(records.some((r) => r.msg === `removing ${item.id}.admin failed`))
     }),
 )
 

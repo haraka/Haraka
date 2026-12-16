@@ -169,10 +169,11 @@ export class ServerApi {
   /** Makes matching deferred items ready now; the number retried. */
   retry = async (filter: QueueFilter = {}): Promise<number> =>
     (await this.#call(() => this.#api.post<{ retried: number }>(`/queue/retry${queueQuery(filter)}`))).retried
-  remove = (id: string): Promise<void> =>
-    this.#call(async () => {
-      await this.#api.json('DELETE', `/queue/${seg(id)}`)
-    })
+  /** `'pending'`: the item is under delivery, and goes when that attempt ends. */
+  remove = (id: string): Promise<'removed' | 'pending'> =>
+    this.#call(async () =>
+      (await this.#api.json<{ pending?: boolean }>('DELETE', `/queue/${seg(id)}`)).pending ? 'pending' : 'removed',
+    )
   explain = (id: string): Promise<Explanation> => this.#call(() => this.#api.get(`/explain/${seg(id)}`))
   /** With each group's failure categories; `target.category` is not a summary filter and is left out. */
   summary = (by: GroupBy, { category: _, ...target }: QueueTarget = {}, cursor?: string): Promise<QueueSummary> =>

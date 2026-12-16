@@ -13,7 +13,7 @@ import { describeError } from '../../src/admin-ui/format.ts'
 import { ListsApi, settingsFromForm } from '../../src/admin-ui/lists.ts'
 import { sortKeys } from '../../src/admin-ui/onboard.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
-import { addressText, itemState } from '../../src/admin-ui/queue.ts'
+import { addressText, itemState, removedText } from '../../src/admin-ui/queue.ts'
 import { runSummary } from '../../src/admin-ui/retention.ts'
 import { OPERATOR_REQUIRED, ServerApi } from '../../src/admin-ui/server-api.ts'
 import {
@@ -1052,5 +1052,23 @@ describe('mailing lists', () => {
     } finally {
       await bare.close()
     }
+  })
+})
+
+describe('queue item removal', () => {
+  test('says when a removal waits for the delivery attempt under way', async () => {
+    const answers = [Response.json({ pending: true }, { status: 202 }), Response.json({ removed: true })]
+    const api = new ApiClient({
+      base: 'http://x/api/v1',
+      csrf: () => null,
+      fetch: async () => answers.shift() as Response,
+    })
+    const server = new ServerApi(api)
+    const pending = await server.remove('q1')
+    assert.equal(pending, 'pending')
+    assert.match(removedText(pending), /^Removal pending/)
+    const removed = await server.remove('q1')
+    assert.equal(removed, 'removed')
+    assert.equal(removedText(removed), 'Deleted the queue item')
   })
 })
