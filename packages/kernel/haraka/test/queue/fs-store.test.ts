@@ -338,51 +338,56 @@ test('admin changes wait for another holder to finish its commit', () =>
   }))
 
 test('a second store sees enqueues, removals and suspensions through the directory watch', () =>
-  withDir(async ({ open }) => {
+  withDir(async ({ dir, open }) => {
     const a = await open()
-    const b = await open()
+    const [b, watches] = await watching(dir, () => open())
+    const toB = <T>(change: () => Promise<T>) => reported(dir, [watches.get('')], change)
     const woke: string[] = []
     b.onReady((d) => woke.push(d.domain))
-    const [item] = await a.enqueue(request({ rcpts: ['a@x.example'] }))
+    const [item] = await toB(() => a.enqueue(request({ rcpts: ['a@x.example'] })))
     await waitFor(() => woke.length > 0, 'a wake-up for the enqueue')
     assert.deepEqual(woke, ['x.example'])
     assert.equal((await b.ready())[0]?.count, 1)
-    await a.suspend({ class: 'remote', domain: 'x.example' }, null)
+    await toB(() => a.suspend({ class: 'remote', domain: 'x.example' }, null))
     await waitFor(async () => (await b.ready()).length === 0, 'the suspension')
     assert.deepEqual(await b.ready(), [])
-    await a.suspend({ class: 'remote', domain: 'x.example' }, 0)
+    await toB(() => a.suspend({ class: 'remote', domain: 'x.example' }, 0))
     await waitFor(() => woke.length > 1, 'a wake-up for the resumption')
     assert.deepEqual(woke, ['x.example', 'x.example'])
-    const [l] = await a.lease(remote('x.example'), 1, 60_000)
-    await a.complete(l as never, (item as QueueItem).rcpts.map(delivered))
+    await toB(async () => {
+      const [l] = await a.lease(remote('x.example'), 1, 60_000)
+      await a.complete(l as never, (item as QueueItem).rcpts.map(delivered))
+    })
     await waitFor(async () => (await b.ready()).length === 0, 'the completion')
     assert.deepEqual(await b.ready(), [])
   }))
 
 test('two stores race for an item: one leases it, the other re-reads its name and follows later changes', () =>
-  withDir(async ({ open }) => {
-    const a = await open()
-    const b = await open()
-    const [item] = await a.enqueue(request({ rcpts: ['a@x.example'] }))
+  withDir(async ({ dir, open }) => {
+    const [a, aWatches] = await watching(dir, () => open())
+    const [b, bWatches] = await watching(dir, () => open())
+    const toBoth = <T>(change: () => Promise<T>) => reported(dir, [aWatches.get(''), bWatches.get('')], change)
+    const [item] = await toBoth(() => a.enqueue(request({ rcpts: ['a@x.example'] })))
     await waitFor(async () => (await b.ready()).length === 1, 'the enqueue in b')
-    const [la, lb] = await Promise.all([
-      a.lease(remote('x.example'), 1, 60_000),
-      b.lease(remote('x.example'), 1, 60_000),
-    ])
+    const [la, lb] = await toBoth(() =>
+      Promise.all([a.lease(remote('x.example'), 1, 60_000), b.lease(remote('x.example'), 1, 60_000)]),
+    )
     assert.equal(la.length + lb.length, 1)
     const [winner, loser] = la.length ? [a, b] : [b, a]
     const lease = (la[0] ?? lb[0]) as never
     await waitFor(async () => (await loser.ready()).length === 0, 'the lease in the loser')
     assert.deepEqual(await loser.lease(remote('x.example'), 1, 60_000), [])
     // deferred by the winner: the loser sees it again, not yet due
-    await winner.defer(lease, Date.now() + 3_600_000, [deferred((item as QueueItem).rcpts[0] as never)])
+    await toBoth(() => winner.defer(lease, Date.now() + 3_600_000, [deferred((item as QueueItem).rcpts[0] as never)]))
     await waitFor(async () => (await loser.ready())[0]?.count === 0, 'the deferral in the loser')
     assert.ok(((await loser.ready())[0]?.nextAt as number) > Date.now())
     // a new item for a suspended destination is indexed but not announced
     const woke: string[] = []
     loser.onReady((d) => woke.push(d.domain))
-    await winner.suspend({ class: 'remote', domain: 'y.example' }, null)
-    await winner.enqueue(request({ rcpts: ['b@y.example'] }))
+    const y = { class: 'remote', domain: 'y.example' } as const
+    await toBoth(() => winner.suspend(y, null))
+    await waitFor(async () => (await loser.suspension(y)) !== null, 'the suspension in the loser')
+    await toBoth(() => winner.enqueue(request({ rcpts: ['b@y.example'] })))
     await sleep(500)
     assert.deepEqual(woke, [])
     assert.equal((await loser.list({ domain: 'y.example' }, { limit: 10 })).items.length, 1)
@@ -680,12 +685,15 @@ test('the lease index rebuilds when re-indexed entries pile up stale slots', () 
 
 test('partitioned stores (smtp.ini nodes > 0): each leases its own share, learns a peer enqueue by the watch', () =>
   withDir(async ({ dir, open }) => {
-    const [a, b] = (await workers(open, 2)) as [FsQueueStore, FsQueueStore]
+    const [stores, watches] = await watching(dir, () => workers(open, 2))
+    const [a, b] = stores as [FsQueueStore, FsQueueStore]
     const woke = { a: 0, b: 0 }
     a.onReady(() => woke.a++)
     b.onReady(() => woke.b++)
     const items: QueueItem[] = []
-    for (let i = 0; i < 24; i++) items.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
+    await reported(path.join(dir, 'p1'), [watches.get('p1')], async () => {
+      for (let i = 0; i < 24; i++) items.push(...(await a.enqueue(request({ rcpts: ['r@x.example'] }))))
+    })
     const owner = (id: QueueId) => partitionOf(id, 2)
     const mine = { a: items.filter((i) => owner(i.id) === 0), b: items.filter((i) => owner(i.id) === 1) }
     assert.ok(mine.a.length > 0 && mine.b.length > 0)
@@ -1063,6 +1071,19 @@ async function watching<T>(dir: string, start: () => Promise<T>): Promise<[T, Ma
   }
 }
 
+/** Runs `change`, then calls each listener with every name in `watched` before or after it, as a reporting watch would. */
+async function reported<T>(
+  watched: string,
+  listeners: readonly (WatchListener | undefined)[],
+  change: () => Promise<T>,
+): Promise<T> {
+  const before = await fs.readdir(watched)
+  const result = await change()
+  for (const name of new Set([...before, ...(await fs.readdir(watched))]))
+    for (const listener of listeners) listener?.('rename', name)
+  return result
+}
+
 /** An item of `store`'s enqueue that partition `index` of `count` owns. */
 async function enqueueFor(store: FsQueueStore, index: number, count: number): Promise<QueueItem> {
   for (;;) {
@@ -1073,10 +1094,10 @@ async function enqueueFor(store: FsQueueStore, index: number, count: number): Pr
 
 test('partitioned stores: each watches its own directory, and the root for suspensions only', () =>
   withDir(async ({ dir, open }) => {
-    const watched: { dir: string; events: string[] }[] = []
+    const watched: { dir: string; events: string[]; listener: WatchListener }[] = []
     const watch = fsSync.watch
-    fsSync.watch = ((p: string, listener: (event: string, name: string | null) => void) => {
-      const w = { dir: p, events: [] as string[] }
+    fsSync.watch = ((p: string, listener: WatchListener) => {
+      const w = { dir: p, events: [] as string[], listener }
       watched.push(w)
       return watch(p, (event, name) => {
         if (!name?.startsWith('__tmp__.')) w.events.push(String(name))
@@ -1104,7 +1125,9 @@ test('partitioned stores: each watches its own directory, and the root for suspe
     // a's own items: no event anywhere but its own directory's watch
     const named = (w: (typeof watched)[number]) => w.events.filter((e) => items.some((i) => e.includes(i.id)))
     for (const w of watched) if (path.relative(dir, w.dir) !== 'p0') assert.deepEqual(named(w), [], w.dir)
-    await a.suspend({ class: 'remote', domain: 'y.example' }, null)
+    const bRoot = watched.filter((w) => w.dir === dir).at(-1)?.listener
+    assert.ok(bRoot)
+    await reported(dir, [bRoot], () => a.suspend({ class: 'remote', domain: 'y.example' }, null))
     await waitFor(async () => (await b.suspension({ class: 'remote', domain: 'y.example' })) !== null, 'the suspension')
   }))
 
@@ -1363,8 +1386,9 @@ test('a partitioned store moves foreign items to their owners by name, without r
     const before = await queued(dir)
     const owner = (f: string) => partitionOf(idOfFile(f), 2)
     let a: FsQueueStore | undefined
+    let watches = new Map<string, WatchListener>()
     const calls = await fsCalls(dir, async () => {
-      a = await open({ partition: { index: 0, count: 2 } })
+      ;[a, watches] = await watching(dir, () => open({ partition: { index: 0, count: 2 } }))
     })
     assert.deepEqual(
       calls.opened.filter((f) => owner(f) !== 0),
@@ -1382,7 +1406,10 @@ test('a partitioned store moves foreign items to their owners by name, without r
       const expected = owner(f) === 0 ? (where === 'p1' ? f : `p0/${base}`) : where === 'p0' ? `p1/${base}` : f
       assert.ok(after.includes(expected), `${f} -> ${expected}`)
     }
-    const b = await open({ partition: { index: 1, count: 2 } })
+    // a learns by its watch of the items b's open moves into p0/
+    const b = await reported(path.join(dir, 'p0'), [watches.get('p0')], () =>
+      open({ partition: { index: 1, count: 2 } }),
+    )
     await waitFor(async () => (await queued(dir)).every((f) => path.dirname(f) === `p${owner(f)}`), 'every item home')
     const ready = async (s: FsQueueStore) => (await s.ready())[0]?.count ?? 0
     await waitFor(async () => (await ready(a as FsQueueStore)) + (await ready(b)) === names.length, 'all indexed')
