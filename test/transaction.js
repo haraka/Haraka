@@ -611,6 +611,15 @@ describe('transaction', () => {
             assert.ok(str.includes('Body line 1'), 'Body in output')
         })
 
+        it('keeps an obsolete-syntax header (WSP before colon) in the headers', async () => {
+            addLines(t.transaction, ['Subject: test\r\n', 'X-Obs : yes\r\n', 'Body line 1\r\n'])
+            await endData(t.transaction)
+
+            assert.deepEqual(t.transaction.header.header_list, ['Subject: test\n', 'X-Obs : yes\n'])
+            const str = (await getData(t.transaction.message_stream)).toString()
+            assert.ok(str.indexOf('X-Obs : yes') < str.indexOf('\r\n\r\n'), JSON.stringify(str))
+        })
+
         it('late add_header to busted email ends up before body in output', async () => {
             addLines(t.transaction, ['Subject: Test\r\n', 'From: user@example.com\r\n', 'Body line 1\r\n'])
             await endData(t.transaction)
