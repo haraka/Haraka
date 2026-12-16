@@ -84,6 +84,7 @@ describe('groupware helpers', () => {
     )
     assert.deepEqual(uid.toJSON().existingId, 'O1')
     assert.throws(() => gwSetError(new GroupwareError('GW_UNAVAILABLE', 'down')), GroupwareError)
+    assert.equal(gwSetError(new GroupwareError('GW_BUSY', 'raced', { temporary: true })).type, 'serverUnavailable')
     assert.throws(() => gwSetError(new Error('plain')), /plain/)
   })
 

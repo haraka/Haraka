@@ -32,6 +32,8 @@ export type GroupwareErrorCode =
   | 'GW_NO_PERMISSION'
   /** Store process down, database unreachable, lock timeout: 503. */
   | 'GW_UNAVAILABLE'
+  /** A held write lost its compare-and-swap to other writes too often: 503 with a short Retry-After. */
+  | 'GW_BUSY'
   /** Checksum or invariant failure found on read. */
   | 'GW_CORRUPT'
 

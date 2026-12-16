@@ -568,6 +568,7 @@ describe('with the store composed', () => {
         held: async () => held,
         keepMessages: async () => {},
         keepObjects: async () => {},
+        recordRemovals: async () => {},
       },
     )
     const kv = new SqlKeyValueStore(f.db)

@@ -102,6 +102,8 @@ export function fromGroupwareError(err: unknown, kind: CollectionKind, conflictH
       return new DavError(403)
     case 'GW_UNAVAILABLE':
       return new DavError(503, null, { 'retry-after': '30' })
+    case 'GW_BUSY':
+      return new DavError(503, null, { 'retry-after': '1' })
     case 'GW_CORRUPT':
       return new DavError(500)
   }

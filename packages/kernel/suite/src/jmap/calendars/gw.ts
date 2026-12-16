@@ -312,6 +312,8 @@ export function gwSetError(err: unknown): SetError {
     case 'GW_NO_PERMISSION':
     case 'GW_PRECONDITION':
       return new SetError('forbidden', err.message)
+    case 'GW_BUSY':
+      return new SetError('serverUnavailable', err.message)
     default:
       throw err
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { AccountId, MailboxId, Uid } from 'haraka/core'
+import type { AccountId, MailboxId, SessionId, Uid } from 'haraka/core'
 import {
   type Collection,
   type CollectionId,
@@ -93,7 +93,7 @@ describe('legal hold and purge units', () => {
       s.put(book.id, 'c.vcf', version(n).bytes, version(n).parsed, {
         precondition: { type: 'none' },
         contentType: 'text/vcard; charset=utf-8',
-        origin: GW_ORIGIN,
+        origin: { ...GW_ORIGIN, session: `w${n}` as SessionId },
       })
     const text = (bytes: Uint8Array) => Buffer.from(bytes).toString()
     await put(a as GroupwareStore, 0)
@@ -108,6 +108,18 @@ describe('legal hold and purge units', () => {
       Array.from({ length: 11 }, (_, n) => text(version(n).bytes)).sort(),
       'each version is kept once or live',
     )
+    // the archive keys sort in write order; each record names the writer of the version that followed
+    const records = [...archive.objects]
+      .filter(([k]) => k.endsWith('.json'))
+      .sort(([x], [y]) => (x < y ? -1 : 1))
+      .map(([, bytes]) => JSON.parse(text(bytes)) as { file: string; origin: { session: string } })
+    const n = (bytes: string) => Number(/FN:v(\d+)/.exec(bytes)?.[1])
+    const chain = [...records.map((r) => n(text(archive.objects.get(r.file) as Uint8Array))), n(live[0] as string)]
+    assert.deepEqual(
+      records.map((r) => r.origin.session),
+      chain.slice(1).map((v) => `w${v}`),
+      'each record names the write that replaced its version',
+    )
     for (const s of services) await s.close()
   })
 
@@ -117,10 +129,11 @@ describe('legal hold and purge units', () => {
     const version = (n: number, name: string) => card({ fn: `v${n}`, uid: name }, name)
     const opts = { precondition: { type: 'none' }, contentType: 'text/vcard; charset=utf-8' } as const
     let race: ((d: GroupwareAccountDriver) => Promise<unknown>) | null = null
-    // the other worker's write lands between this worker's keep and its write
+    let storm = false
+    // the other worker's write lands between this worker's keep and its write; in a storm, before every attempt
     const racing = async (d: GroupwareAccountDriver) => {
       const other = race
-      race = null
+      if (!storm) race = null
       await other?.(d)
     }
     const driver: GroupwareDriver = {
@@ -215,6 +228,30 @@ describe('legal hold and purge units', () => {
       store.deleteCollection(inbox.id, GW_ORIGIN),
       (err: unknown) => err instanceof GroupwareError && err.code === 'GW_FORBIDDEN',
     )
+    // a write that loses every swap gives up after ten retries, asking to be tried again, and records nothing
+    rec.objects.length = 0
+    rec.removals.length = 0
+    let attempts = 0
+    let next = 100
+    storm = true
+    const busy = (err: unknown) => err instanceof GroupwareError && err.code === 'GW_BUSY' && err.temporary
+    race = async (d) => {
+      attempts++
+      await write(d, book.id, next++)
+    }
+    await assert.rejects(put(99), busy)
+    assert.equal(attempts, 11)
+    const crowded = await store.createCollection({ kind: 'addressbook', name: 'crowded', displayName: 'C' }, GW_ORIGIN)
+    attempts = 0
+    race = async (d) => {
+      attempts++
+      await write(d, crowded.id, next++, `z${next}.vcf`)
+    }
+    await assert.rejects(store.deleteCollection(crowded.id, GW_ORIGIN), busy)
+    assert.equal(attempts, 11)
+    assert.deepEqual(rec.removals, [])
+    storm = false
+    race = null
     await store.close()
     await gw.close()
   })

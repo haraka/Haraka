@@ -26,6 +26,10 @@ export interface HeldObject {
   readonly data: Uint8Array
   /** The change that wrote this version: with `collection` and `name` it names the version. */
   readonly modseq: SyncToken
+}
+
+/** The write that removed or replaced a kept version, once it committed. */
+export interface HeldRemoval extends Omit<HeldObject, 'data'> {
   /** Who removed or replaced it. */
   readonly origin: GroupwareOrigin
 }
@@ -45,6 +49,11 @@ export interface LegalHold {
    * and retries: keep one copy per version (`collection`, `name`, `modseq`).
    */
   keepObjects(account: AccountId, objects: readonly HeldObject[], signal?: Cancellable): Promise<void>
+  /**
+   * After the write that removed or replaced kept versions committed, and only by that write: who did it and when. A
+   * write that lost the race never names itself, so the record names the actual actor.
+   */
+  recordRemovals(account: AccountId, removals: readonly HeldRemoval[], signal?: Cancellable): Promise<void>
 }
 
 /** The fields `purgeOlder` reads and hands to `beforeExpunge`. */
