@@ -1,6 +1,7 @@
 import { ApiClient, ApiError, type FetchLike } from './api.ts'
 import { AuthClient } from './auth.ts'
 import { BansApi, DirectoryApi, MeApi, type Principal } from './directory.ts'
+import { SIGN_IN_HINT } from '../auth/web/sign-in-hint.ts'
 import { describeError } from './format.ts'
 import { ListsApi } from './lists.ts'
 import { type Access, accessOf } from './nav.ts'
@@ -23,6 +24,8 @@ export interface SessionState {
   readonly error: string | null
   readonly busy: boolean
 }
+
+const signInFailed = (err: unknown) => `${describeError(err)} ${SIGN_IN_HINT}`
 
 /**
  * The signed-in admin session: sign-in (with the TOTP step), the principal and its roles from `/api/v1/me`, and one
@@ -102,13 +105,22 @@ export class AdminSession {
     this.store.set({ busy: true, error: null })
     try {
       await this.auth.login({ username, password })
-      await this.#load()
     } catch (err) {
       if (err instanceof ApiError && err.type === 'totp-required') {
         this.#pending = { username, password }
         this.store.set({ status: 'totp', busy: false, error: null })
         return
       }
+      this.store.set({ status: 'signed-out', busy: false, error: signInFailed(err) })
+      return
+    }
+    await this.#afterSignIn()
+  }
+
+  async #afterSignIn(): Promise<void> {
+    try {
+      await this.#load()
+    } catch (err) {
       this.store.set({ status: 'signed-out', busy: false, error: describeError(err) })
     }
   }
@@ -137,10 +149,11 @@ export class AdminSession {
     this.store.set({ busy: true, error: null })
     try {
       await this.auth.login({ ...pending, totp: code })
-      await this.#load()
     } catch (err) {
-      this.store.set({ busy: false, error: describeError(err) })
+      this.store.set({ busy: false, error: signInFailed(err) })
+      return
     }
+    await this.#afterSignIn()
   }
 
   cancelTotp(): void {

@@ -13,6 +13,10 @@ import {
 import { RawImap } from '../../../../../conformance/clients/imap-raw.ts'
 import { Client as SmtpClient, type Started, start } from '../../../haraka/test/support.ts'
 import { SessionStore, WebAuth } from '#auth'
+import { AdminSession } from '../../src/admin-ui/session.ts'
+import { loginPage } from '../../src/auth/oauth/page.ts'
+import { SIGN_IN_HINT } from '../../src/auth/web/sign-in-hint.ts'
+import { AuthClient } from '../../src/webmail/auth.ts'
 import { startImap } from '../imap/support/fixtures.ts'
 import { Client as SieveClient, startServer as startSieve } from '../managesieve/support.ts'
 import { Pop3Client, startServer as startPop3 } from '../pop3/support/server.ts'
@@ -228,5 +232,49 @@ describe('a locked account answers as a wrong password, as a made-up name does',
       return [last.type, last.type === 'failure' && text(last.data)]
     }
     assert.deepEqual(await sameAnswers(run), ['failure', 'e=invalid-proof'])
+  })
+
+  test('web sign-in pages: one hint under every failure; locked and wrong get the same bytes and the same words', async () => {
+    const sessions = new SessionStore({ kv, idleMs: 3_600_000, absoluteMs: 86_400_000, now: clock.now })
+    const web = new WebAuth({ authenticator: auth, sessions, kv, cookieMaxAgeSeconds: 86_400, now: clock.now })
+    const origin = 'https://mail.example.com'
+    const bodies: string[] = []
+    const fetchLike = async (url: string | URL | Request, init?: RequestInit) => {
+      const headers = new Headers(init?.headers)
+      headers.set('origin', origin)
+      const res = await web.handle(new Request(new URL(String(url), origin), { ...init, headers }), undefined, {
+        ip: '127.0.0.1',
+        secure: true,
+      })
+      bodies.push(await res.clone().text())
+      return res
+    }
+    const webmail = async (user: string, password: string) => {
+      bodies.length = 0
+      const message = await new AuthClient('/auth', { fetch: fetchLike }).login(user, password).then(
+        () => 'signed in',
+        (err: Error) => err.message,
+      )
+      return [message, ...bodies]
+    }
+    const [message] = (await sameAnswers(webmail)) as string[]
+    assert.equal(message, `Wrong username or password. ${SIGN_IN_HINT}`)
+    const admin = async (user: string, password: string) => {
+      bodies.length = 0
+      const session = new AdminSession({ authUrl: '/auth', apiUrl: '/api/v1' }, fetchLike)
+      await session.signIn(user, password)
+      return [session.store.get().error, ...bodies]
+    }
+    const [error] = (await sameAnswers(admin)) as string[]
+    assert.equal(error, `Wrong username, password or code. ${SIGN_IN_HINT}`)
+    assert.ok(loginPage('n', 'client', 'site').includes(JSON.stringify(SIGN_IN_HINT)))
+    // a failure after the sign-in itself went through is no failed sign-in: no hint
+    const loadFails = new AdminSession({ authUrl: '/auth', apiUrl: '/api/v1' }, async (url) =>
+      String(url).endsWith('/login')
+        ? Response.json({ principal: 'p', username: 'alice', csrfToken: 'c' })
+        : new Response(null, { status: 500 }),
+    )
+    await loadFails.signIn('alice', 'pencil')
+    assert.equal(loadFails.store.get().error?.includes(SIGN_IN_HINT), false)
   })
 })
