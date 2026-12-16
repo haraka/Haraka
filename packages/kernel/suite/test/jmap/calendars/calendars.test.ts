@@ -50,7 +50,7 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
       minDateTime: '1900-01-01T00:00:00Z',
       maxDateTime: '2199-12-31T23:59:59Z',
       maxExpandedQueryDuration: 'P400D',
-      maxParticipantsPerEvent: 1000,
+      maxParticipantsPerEvent: 100,
       mayCreateCalendar: true,
     })
     assert.equal(s.primaryAccounts['urn:ietf:params:jmap:calendars'], A)
@@ -185,6 +185,26 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
     const dup = await one('CalendarEvent/set', { create: { again: party } })
     assert.equal(dup.notCreated.again.type, 'alreadyExists')
     assert.equal(dup.notCreated.again.existingId, c.id)
+  })
+
+  it('refuses an event of more than maxParticipantsPerEvent participants (§1.5.1)', async () => {
+    const crowd = (n: number, uid: string) => ({
+      uid,
+      calendarIds: { [work]: true },
+      start: '2023-02-03T19:00:00',
+      participants: Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [
+          `p${i}`,
+          { '@type': 'Participant', calendarAddress: `mailto:p${i}@example.com`, ...(i === 0 && { isOwner: true }) },
+        ]),
+      ),
+    })
+    const r = await one('CalendarEvent/set', { create: { at: crowd(100, 'crowd-100'), over: crowd(101, 'crowd-101') } })
+    const made = Object.values(r.created ?? {}).map((e) => (e as { id: string }).id)
+    await one('CalendarEvent/set', { destroy: made })
+    assert.ok(r.created?.at)
+    assert.equal(r.notCreated?.over?.type, 'invalidProperties')
+    assert.deepEqual(r.notCreated.over.properties, ['participants'])
   })
 
   it('fetches initial data (§8.1, Figures 7-8)', async () => {

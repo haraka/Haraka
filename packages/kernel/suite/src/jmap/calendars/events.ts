@@ -98,7 +98,8 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
   minDateTime: '1900-01-01T00:00:00Z',
   maxDateTime: '2199-12-31T23:59:59Z',
   maxExpandedQueryDuration: 'P400D',
-  maxParticipantsPerEvent: 1000,
+  // CalDAV's MAX_EVENT_ATTENDEES: invitations by either protocol are no way around the other's limit
+  maxParticipantsPerEvent: 100,
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
