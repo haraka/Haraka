@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { after, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
 import { adminClient } from '../src/admin-client.ts'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-admin-client-'))
@@ -35,4 +37,17 @@ test('tls=true without both PEM files is plain http, as the daemon then serves i
   )
   assert.deepEqual([client.url, client.token, client.enabled], ['http://127.0.0.1:8080', 't', false])
   await client.close()
+})
+
+test('the CLI modules every worker loads leave undici unloaded until an https client is made', () => {
+  const cli = pathToFileURL(path.join(import.meta.dirname, '..', 'src', 'cli.ts')).href
+  const probe = `
+    import { registerHooks } from 'node:module'
+    let loaded = false
+    registerHooks({ resolve: (specifier, context, next) => ((loaded ||= specifier === 'undici'), next(specifier, context)) })
+    await import(${JSON.stringify(cli)})
+    process.stdout.write(String(loaded))`
+  const out = spawnSync(process.execPath, ['--input-type=module', '-e', probe], { encoding: 'utf8' })
+  assert.equal(out.stderr, '')
+  assert.equal(out.stdout, 'false')
 })
