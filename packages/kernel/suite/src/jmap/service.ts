@@ -1,7 +1,8 @@
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '#auth'
 import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } from 'haraka/core'
-import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan } from '#dav'
+import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan, withRecordedStatuses } from '#dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
 import { queueStoreRef } from 'haraka/queue'
@@ -16,6 +17,7 @@ import {
   recurrenceExpander,
 } from '#groupware'
 import { anyOf, type Authenticator, directoryAuthenticator, type JmapClient, principalFromDirectory } from './auth.ts'
+import type { SchedulingSender } from './calendars/gw.ts'
 import { jmapConfigShape } from './config.ts'
 import type { JmapPrincipal } from './protocol.ts'
 import { directoryRoute, type SubmissionRoute } from './mail/submission.ts'
@@ -36,6 +38,37 @@ const davPrincipal = (p: JmapPrincipal) => ({
 })
 
 const stampOf = (t: number) => new Date(t).toISOString().replace(/\.\d{3}Z$/, 'Z')
+
+/** `sendSchedulingMessages` through the DAV scheduling service, which records how each invitation went. */
+export function schedulingSender(scheduler: () => Scheduler | undefined, now: () => number): SchedulingSender {
+  return async (principal, before, after, signal, sentBy) => {
+    const s = scheduler()
+    if (!s?.message) return null
+    const plan = planChange(
+      before,
+      after,
+      principal.emails.map((e) => `mailto:${e}`),
+      stampOf(now()),
+    )
+    const at = now()
+    const statuses = await sendPlan(
+      plan,
+      {
+        scheduler: s,
+        parser: groupwareParser,
+        principal: davPrincipal(principal),
+        sentBy: sentBy ? davPrincipal(sentBy) : null,
+        origin: { via: 'jmap', session: null, principal: (sentBy ?? principal).principalId ?? null },
+        window: { start: at - 2 * 365 * 86_400_000, end: at + 2 * 365 * 86_400_000 },
+        ...(signal && { signal }),
+      },
+      after ?? before,
+    )
+    if (plan.role !== 'organizer' || after === null) return null
+    const recorded = withRecordedStatuses(before, after, statuses)
+    return isDeepStrictEqual(recorded, after) ? null : recorded
+  }
+}
 
 /**
  * s-auth's web session verifier (`auth.web`: session cookie with CSRF, Bearer session tokens, OIDC). Declared by its
@@ -129,30 +162,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       ...(ctx.services.find(sieveScriptStoreRef) ? { sieveScripts: ctx.services.get(sieveScriptStoreRef) } : {}),
       ...(ctx.services.find(groupwareServiceRef) ? { groupware: ctx.services.get(groupwareServiceRef) } : {}),
       // the scheduling service (`haraka-suite/dav`) may be composed after JMAP, so it is looked up per change
-      schedule: async (principal, before, after, signal, sentBy) => {
-        const scheduler = ctx.services.find(imipServiceRef) as Scheduler | undefined
-        if (!scheduler?.message) return
-        const plan = planChange(
-          before,
-          after,
-          principal.emails.map((e) => `mailto:${e}`),
-          stampOf(now()),
-        )
-        const at = now()
-        await sendPlan(
-          plan,
-          {
-            scheduler,
-            parser: groupwareParser,
-            principal: davPrincipal(principal),
-            sentBy: sentBy ? davPrincipal(sentBy) : null,
-            origin: { via: 'jmap', session: null, principal: (sentBy ?? principal).principalId ?? null },
-            window: { start: at - 2 * 365 * 86_400_000, end: at + 2 * 365 * 86_400_000 },
-            ...(signal && { signal }),
-          },
-          after ?? before,
-        )
-      },
+      schedule: schedulingSender(() => ctx.services.find(imipServiceRef) as Scheduler | undefined, now),
       calendars: cfg.calendars.enabled,
       expander: options.expander ?? recurrenceExpander,
       // The directory may be provided by a service listed after this one, so it is looked up per recipient.
