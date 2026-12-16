@@ -59,7 +59,9 @@ describe('iTIP building (RFC 5546)', () => {
     assert.deepEqual(planChange(null, client, ['mailto:b@x'], NOW), { role: 'attendee', messages: [] })
     assert.deepEqual(planChange(null, base('ACCEPTED'), ['mailto:z@x'], NOW), { role: null, messages: [] })
     assert.deepEqual(planChange(null, cal(event([uid])), ['mailto:z@x'], NOW), { role: null, messages: [] })
-    const forced = cal(event([uid, org('mailto:a@x'), att('mailto:b@x', { 'schedule-force-send': 'REPLY' })]))
+    const forced = cal(
+      event([uid, org('mailto:a@x'), att('mailto:b@x', { 'schedule-force-send': 'REPLY', rsvp: 'TRUE' })]),
+    )
     assert.equal(planChange(base('NEEDS-ACTION'), forced, ['mailto:b@x'], NOW).messages[0]?.method, 'REPLY')
   })
 
@@ -92,6 +94,24 @@ describe('iTIP building (RFC 5546)', () => {
         m.recipients,
       ]),
       [['REQUEST', ['mailto:b@x']]],
+    )
+    for (const params of [{ 'x-nonce': '1' }, { cn: 'Bob', language: 'en' }] as Record<string, string>[]) {
+      assert.deepEqual(planChange(inviting({}), inviting({ ...request, ...params }), ['mailto:a@x'], NOW).messages, [])
+      assert.deepEqual(planChange(replying({}), replying({ ...force, ...params }), ['mailto:b@x'], NOW).messages, [])
+    }
+    for (const changed of [{ rsvp: 'TRUE' }, { cutype: 'ROOM' }, { partstat: 'ACCEPTED' }] as Record<string, string>[])
+      assert.equal(
+        planChange(inviting({}), inviting({ ...request, ...changed }), ['mailto:a@x'], NOW).messages.length,
+        1,
+      )
+    assert.deepEqual(
+      planChange(inviting({}), inviting({ ...request, rsvp: 'false' }), ['mailto:a@x'], NOW).messages,
+      [],
+    )
+    const client = inviting({ 'schedule-agent': 'CLIENT' })
+    assert.equal(
+      planChange(client, inviting({ ...request, 'schedule-agent': 'SERVER' }), ['mailto:a@x'], NOW).messages.length,
+      1,
     )
   })
 

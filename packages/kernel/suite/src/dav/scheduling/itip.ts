@@ -50,9 +50,21 @@ export interface Attendee {
   /** SCHEDULE-AGENT (RFC 6638 §7.1); SERVER when absent. */
   readonly agent: string
   readonly forceSend: string | undefined
-  /** The ATTENDEE parameters but the server-only ones: what SCHEDULE-FORCE-SEND compares. */
+  /** PARTSTAT, ROLE, RSVP, CUTYPE and SCHEDULE-AGENT, defaults filled in: what SCHEDULE-FORCE-SEND compares. */
   readonly participation: string
 }
+
+/**
+ * The ATTENDEE parameters (RFC 5545 §3.2) and their defaults that make a participation; any other one (CN, X-…) can
+ * change on every PUT, so it does not make a forced resend.
+ */
+const PARTICIPATION = [
+  ['partstat', 'NEEDS-ACTION'],
+  ['role', 'REQ-PARTICIPANT'],
+  ['rsvp', 'FALSE'],
+  ['cutype', 'INDIVIDUAL'],
+  ['schedule-agent', 'SERVER'],
+] as const
 
 /** The attendees of each component, by RECURRENCE-ID (`''` for the master). */
 export function attendeesByComponent(ical: JCal): Map<string, Map<string, Attendee>> {
@@ -66,11 +78,7 @@ export function attendeesByComponent(ical: JCal): Map<string, Map<string, Attend
         partstat: param(a, 'partstat') ?? 'NEEDS-ACTION',
         agent: param(a, 'schedule-agent') ?? 'SERVER',
         forceSend: param(a, 'schedule-force-send'),
-        participation: JSON.stringify(
-          Object.entries(a[1])
-            .filter(([k]) => !SERVER_PARAMS.includes(k))
-            .sort(([x], [y]) => (x < y ? -1 : 1)),
-        ),
+        participation: PARTICIPATION.map(([name, absent]) => param(a, name) ?? absent).join(';'),
       })
     }
     out.set(ridOf(c), m)
