@@ -11,6 +11,7 @@ import {
   cancelFor,
   imipMail,
   imipPlugin,
+  inviteeCount,
   itipMessage,
   MAX_EXTERNAL_PER_HOUR,
   planChange,
@@ -113,6 +114,26 @@ describe('iTIP building (RFC 5546)', () => {
     assert.equal(
       planChange(client, inviting({ ...request, 'schedule-agent': 'SERVER' }), ['mailto:a@x'], NOW).messages.length,
       1,
+    )
+  })
+
+  it('counts invitees once across components, the organizer left out once, repeats within one counted', () => {
+    const master = event([
+      uid,
+      org('mailto:a@x'),
+      att('mailto:a@x'),
+      att('mailto:b@x'),
+      att('mailto:c@x', { 'schedule-agent': 'CLIENT' }),
+    ])
+    const override = event([uid, rid('2026-03-02T09:00:00Z'), org('mailto:a@x'), att('mailto:b@x'), att('mailto:d@x')])
+    assert.equal(inviteeCount(cal(master, override)), 3)
+    assert.equal(
+      inviteeCount(
+        cal(
+          event([uid, org('mailto:a@x'), att('mailto:a@x'), att('mailto:A@x'), att('mailto:b@x'), att('mailto:b@x')]),
+        ),
+      ),
+      3,
     )
   })
 

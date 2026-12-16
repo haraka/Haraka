@@ -220,6 +220,27 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
     }
   })
 
+  it('counts the ATTENDEEs of the iCalendar written, also those in iCalendar.properties (§1.5.1)', async () => {
+    const raw = (n: number) =>
+      Array.from({ length: n }, (_, i) => ['attendee', { rsvp: 'TRUE' }, 'cal-address', `mailto:raw${i}@remote.test`])
+    const event = (uid: string, n: number) => ({
+      uid,
+      calendarIds: { [work]: true },
+      start: '2023-02-03T19:00:00',
+      participants: {
+        owner: { '@type': 'Participant', calendarAddress: 'mailto:alice@example.com' },
+        bob: { '@type': 'Participant', calendarAddress: 'mailto:bob@remote.test' },
+      },
+      iCalendar: { '@type': 'ICalComponent', name: 'vevent', properties: raw(n) },
+    })
+    const r = await one('CalendarEvent/set', { create: { at: event('raw-99', 99), over: event('raw-100', 100) } })
+    const made = Object.values(r.created ?? {}).map((e) => (e as { id: string }).id)
+    await one('CalendarEvent/set', { destroy: made })
+    assert.deepEqual(Object.keys(r.created ?? {}), ['at'])
+    assert.equal(r.notCreated?.over?.type, 'invalidProperties')
+    assert.deepEqual(r.notCreated.over.properties, ['participants'])
+  })
+
   it('counts distinct invitees across the event and its recurrence overrides (§1.5.1)', async () => {
     const person = (n: number) => ({ '@type': 'Participant', calendarAddress: `mailto:p${n}@example.com` })
     const people = (from: number, n: number) =>
