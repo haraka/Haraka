@@ -1,5 +1,6 @@
 import { runDetached } from '../lib/docker.ts'
 import { publishedPort, waitForTcp } from './ports.ts'
+import { testImage } from '../lib/test-images.ts'
 
 export interface PostgresContainer {
   readonly url: string
@@ -12,7 +13,7 @@ export interface PostgresContainer {
  */
 export async function startPostgres(
   isReady: (url: string) => Promise<boolean>,
-  image = 'postgres:17',
+  image = testImage('postgres:17'),
   bin = 'docker',
 ): Promise<PostgresContainer> {
   const c = await runDetached(

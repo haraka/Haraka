@@ -8,6 +8,7 @@ import { createFts5SearchIndex, startFts5Process } from '#suite/search-fts5/inde
 import { BM25_IMAGE, createPostgresSearchIndex } from '@haraka/postgres/search'
 import { createMemorySearchIndex, type Placement, type SearchIndex, type TextTerm } from 'haraka-suite/store'
 import { startPostgres } from '../store/postgres.ts'
+import { testImage } from '../lib/test-images.ts'
 
 /** mulberry32: a small seeded PRNG, so every driver indexes the same corpus. */
 export function prng(seed: number): () => number {
@@ -294,7 +295,7 @@ export async function openDriver(
     case 'postgres-bm25': {
       // a throwaway server per run; the bm25 image is built from packages/storage/postgres/docker
       const bm25 = name === 'postgres-bm25'
-      const server = await startPostgres(bm25 ? BM25_IMAGE : 'postgres:17')
+      const server = await startPostgres(bm25 ? BM25_IMAGE : testImage('postgres:17'))
       const index = await createPostgresSearchIndex({
         connectionString: server.url,
         ranking: bm25 ? 'bm25' : 'tsvector',

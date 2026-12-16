@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { docker, runDetached } from '../../../../../conformance/lib/docker.ts'
+import { testImage } from '../../../../../conformance/lib/test-images.ts'
 
 export interface S3Mock {
   readonly endpoint: string
@@ -8,7 +9,7 @@ export interface S3Mock {
 
 /** adobe/s3mock (Apache-2.0) on 127.0.0.1 and a Docker-chosen port; it accepts any credentials and checks no signatures */
 export async function startS3Mock(name: string): Promise<S3Mock> {
-  const container = await runDetached(name, ['-p', '127.0.0.1::9090', 'adobe/s3mock:latest'])
+  const container = await runDetached(name, ['-p', '127.0.0.1::9090', testImage('adobe/s3mock:latest')])
   const port = (await docker(['port', container.name, '9090/tcp'])).trim().split('\n')[0]?.split(':').at(-1)
   const endpoint = `http://127.0.0.1:${port}`
   for (let i = 0; ; i++) {

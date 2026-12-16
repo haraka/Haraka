@@ -8,10 +8,11 @@ import { after, before, describe, it } from 'node:test'
 import { waitFor } from '@haraka/testing'
 import { type Container, docker, runDetached } from '../../../../conformance/lib/docker.ts'
 import type { Probe, Report, Spec } from './workers-probe.ts'
+import { testImage } from '../../../../conformance/lib/test-images.ts'
 
 const exec = promisify(execFile)
 const repo = path.resolve(import.meta.dirname, '../../../..')
-const IMAGE = 'node:24.22.1-bookworm-slim'
+const IMAGE = testImage('node:24.22.1-bookworm-slim')
 const plain = (user: string, pass: string) => Buffer.from(`\0${user}\0${pass}`).toString('base64')
 const ALICE = ['alice@suite.test', 'alice-dev-password'] as const
 
