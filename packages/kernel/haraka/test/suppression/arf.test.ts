@@ -19,6 +19,7 @@ describe('parseArf', () => {
       recipients: [],
       messageId: 'offer-42@sender.example',
       txn: TXN,
+      unsubscribe: [],
     })
   })
 
@@ -126,7 +127,24 @@ describe('parseArf', () => {
       recipients: [],
       messageId: null,
       txn: null,
+      unsubscribe: [],
     })
+  })
+
+  it("reads the reported message's List-Unsubscribe URIs", () => {
+    const msg = fixture('headers-only.eml').replace(
+      'Message-ID: <offer-42@sender.example>\r\n',
+      'Message-ID: <offer-42@sender.example>\r\nList-Unsubscribe: <https://mx.sender.example/unsubscribe/t1> (one click),\r\n' +
+        ' <mailto:u@sender.example?subject=x>, not-bracketed\r\n' +
+        `List-Unsubscribe: ${Array.from({ length: 12 }, (_, i) => `<https://u.example/${i}>`).join(', ')}\r\n`,
+    )
+    const uris = parseArf(msg)?.unsubscribe
+    assert.deepEqual(uris?.slice(0, 3), [
+      'https://mx.sender.example/unsubscribe/t1',
+      'mailto:u@sender.example?subject=x',
+      'https://u.example/0',
+    ])
+    assert.equal(uris?.length, 10)
   })
 
   it('finds no recipient in a reported header without To', () => {

@@ -134,10 +134,14 @@ For feedback loops, add `fbl` to `config/plugins`, register the address with eac
 ```ini
 [fbl]
 addresses = fbl@notify.example.com
+; optional: the providers' report domains, for mail sent without the built-in unsubscribe URL
+reporters = fbl.provider.example
 ```
 
-Each ARF report to that address suppresses the complaining recipient. **Suppression** in the admin UI lists, adds,
-removes, imports and exports entries; the same through `/api/v1/suppression`:
+An ARF report to that address suppresses the complaining recipient when the reported message carries this server's
+one-click unsubscribe URL (inject with `"unsubscribe": { "builtin": true }`), or when it comes DKIM-signed from a
+domain in `reporters`. Other reports are logged and dropped. **Suppression** in the admin UI lists, adds, removes,
+imports and exports entries; the same through `/api/v1/suppression`:
 
 ```sh
 curl -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/admin.token)" https://mail.notify.example.com/api/v1/suppression

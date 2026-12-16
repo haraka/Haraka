@@ -142,6 +142,7 @@ scheduling process, held copies where the removal happened).
 | `haraka_suppression_added_total` | counter | `reason` | Entries added or replaced: `bounce`, `complaint`, `unsubscribe`, `manual` |
 | `haraka_suppression_hits_total` | counter | `reason` | Recipients a check found on the list (SMTP RCPT, injection) |
 | `haraka_fbl_reports_total` | counter | `type` | Feedback-loop messages: the ARF feedback type (`abuse`, `fraud`, `virus`, `not-spam`, `auth-failure`, `other` for any other), or `invalid` (no ARF report) |
+| `haraka_fbl_reports_ignored_total` | counter | `reason` | ARF reports dropped without authority: `unproven` (no unsubscribe token of this server in the reported message, and no listed reporter), `dkim` (a listed reporter without an aligned DKIM pass) |
 
 ## Failures
 

@@ -74,6 +74,8 @@ export interface SuppressionList {
    * `List-Unsubscribe-Post: List-Unsubscribe=One-Click`): a POST to it adds an `unsubscribe` entry.
    */
   unsubscribeUrl(tenant: TenantId | null, address: string): string
+  /** The tenant and address of an `unsubscribeUrl` this server minted, whatever its origin; null for any other URL. */
+  unsubscribeTarget(url: string): { readonly tenant: TenantId | null; readonly address: string } | null
 }
 
 export const suppressionListRef = createServiceRef<SuppressionList>('core.suppression')

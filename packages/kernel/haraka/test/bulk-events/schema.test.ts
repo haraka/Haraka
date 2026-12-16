@@ -247,6 +247,7 @@ test('fbl: one event per complaining recipient, traced to the transaction that s
     recipients: ['jane@receiver.example', 'joe@receiver.example'],
     messageId: 'offer-42@sender.example',
     txn: '6F0C2A3E-1B7D-4C55-9A10-2E8B3C4D5E6F.1',
+    unsubscribe: [],
   }
   const m = { report, tenant: 'acme' as TenantId, session: 'S' as SessionId, txn: 'S.1' as TransactionId }
   const events = fblEvents(m, NOW)

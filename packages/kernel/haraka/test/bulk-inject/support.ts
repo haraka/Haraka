@@ -66,6 +66,7 @@ export function memorySuppression(
     },
     unsubscribeUrl: (tenant, address) =>
       `https://mx.example/unsubscribe/${tenant ?? '-'}/${encodeURIComponent(address)}`,
+    unsubscribeTarget: () => null,
   }
 }
 

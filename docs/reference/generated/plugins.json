@@ -85,7 +85,7 @@
       "package": "haraka",
       "path": "packages/kernel/haraka",
       "section": "suppression-lists-srcsuppression",
-      "description": "takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient when the feedback type is in `[fbl] types`",
+      "description": "takes mail to `[fbl] addresses` in the session (its `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for each complaining recipient of a proven report when the feedback type is in `[fbl] types`, at most 5 per report",
       "kind": "native",
       "type": "plugin",
       "scope": "mta",
