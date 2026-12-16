@@ -377,21 +377,6 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
     }
     return out
   }
-
-  /**
-   * The 6C recipient-group rule (00 §9.6): a RCPT whose scope runs a different chain than the transaction's for any of
-   * `hooks` (the hooks still to run) must go to a new transaction (452 4.5.3).
-   */
-  sameChains(a: ResolvedScope, b: ResolvedScope, hooks: readonly HookName<H>[]): boolean {
-    for (const hook of hooks) {
-      const x = this.#plan(hook, a)
-      const y = this.#plan(hook, b)
-      const xs = [...x.entries, ...x.policies]
-      const ys = [...y.entries, ...y.policies]
-      if (xs.length !== ys.length || xs.some((e, i) => e.plugin !== ys[i]?.plugin)) return false
-    }
-    return true
-  }
 }
 
 export function createKernel<H extends HookMapShape<H>>(options: KernelOptions<H>): Kernel<H> {

@@ -37,14 +37,11 @@ export interface ResolvedScope {
   readonly listener: ListenerName
   readonly tenant: TenantId | null
   readonly sender: DomainName | null
-  /** The transaction's one recipient scope group (00 §9.6). */
+  /** The recipient's domain: local delivery resolves it per recipient. */
   readonly recipientDomain: DomainName | null
 }
 
-/**
- * One hook chain as the kernel flattened it at boot, per listener and scope group. `haraka --explain` prints these.
- * A RCPT whose group has a different plan for any later hook than the transaction's group gets 452 4.5.3.
- */
+/** One hook chain as the kernel flattened it at boot, per listener and scope. `haraka --explain` prints these. */
 export interface ChainPlan {
   readonly hook: string
   readonly scope: ResolvedScope

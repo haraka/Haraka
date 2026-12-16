@@ -1228,27 +1228,6 @@ describe('scopes and plans', () => {
     )
   })
 
-  it('sameChains tells recipient groups apart (6C)', () => {
-    const { kernel } = setup([
-      definePlugin({ name: 'a', hooks: { mail: () => undefined } }),
-      {
-        def: definePlugin({ name: 'sa', hooks: { mail: () => undefined } }),
-        binding: { scope: { kind: 'domain', name: 'b.test' } },
-      },
-      {
-        def: definePolicy({ name: 'pol', phases: ['rcpt'], decide: () => undefined }),
-        binding: { scope: { kind: 'domain', name: 'c.test' } },
-      },
-    ])
-    const a = resolveScope({ listener: 'smtp', recipientDomain: 'a.test' })
-    const b = resolveScope({ listener: 'smtp', recipientDomain: 'b.test' })
-    const c = resolveScope({ listener: 'smtp', recipientDomain: 'c.test' })
-    assert.equal(kernel.sameChains(a, a, ['mail', 'rcpt']), true)
-    assert.equal(kernel.sameChains(a, b, ['mail']), false)
-    assert.equal(kernel.sameChains(a, b, ['rcpt']), true)
-    assert.equal(kernel.sameChains(a, c, ['rcpt']), false)
-  })
-
   it('enters the log scope for chains with a legacy or setup plugin', async () => {
     let inside: unknown
     const { kernel, session } = setup([
