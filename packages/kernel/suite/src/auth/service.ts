@@ -215,28 +215,31 @@ export async function openDirectory(
   }
 }
 
-/** auth.ini `[kv]`: Redis, the shared KV service, the SQL directory's table, or memory (one process only). */
+/**
+ * auth.ini `[kv]`: Redis, the shared KV service, the SQL directory's table, or memory (one process only). `persistent`:
+ * Redis or SQL, which the suite's other services may share (`kvServiceRef`).
+ */
 export function openKv(
   cfg: AuthConfig,
   services: Services,
   db: SqlDb | null,
   log: Logger,
   now: (() => number) | undefined,
-): { kv: KeyValueStore; close(): Promise<void> } {
+): { kv: KeyValueStore; persistent: boolean; close(): Promise<void> } {
   const none = async () => {}
   const backend = cfg.kv.backend
   if (backend === 'redis') {
     if (!cfg.kv.redis_url) throw new ConfigError('CONFIG_INVALID', 'auth.ini [kv] redis_url is required for redis', [])
     const kv = createRedisKv({ url: cfg.kv.redis_url, log: log.child({ origin: 'kv' }) })
-    return { kv, close: () => kv.close() }
+    return { kv, persistent: true, close: () => kv.close() }
   }
   const shared = backend === 'auto' ? services.find(kvServiceRef) : undefined
-  if (shared) return { kv: shared, close: none }
-  if (backend !== 'memory' && db) return { kv: new SqlKeyValueStore(db, now), close: none }
+  if (shared) return { kv: shared, persistent: false, close: none }
+  if (backend !== 'memory' && db) return { kv: new SqlKeyValueStore(db, now), persistent: true, close: none }
   if (backend === 'sql')
     throw new ConfigError('CONFIG_INVALID', 'auth.ini [kv] backend = sql needs a SQL directory', [])
   const kv = createMemoryKv()
-  return { kv, close: async () => kv.close() }
+  return { kv, persistent: false, close: async () => kv.close() }
 }
 
 /** How long a worker's claim to write the first server secret holds; a worker that died meanwhile frees it so. */
@@ -553,6 +556,10 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
       { ref: operatorAuthRef as ServiceRef<unknown>, impl: webAuth },
       { ref: credentialEventsRef as ServiceRef<unknown>, impl: credentials },
       ...(oauth ? [{ ref: oauthServiceRef as ServiceRef<unknown>, impl: oauth }] : []),
+      // the default shared KV: services that keep counters across processes (DAV's iMIP limit) find it
+      ...(store.persistent && !ctx.services.find(kvServiceRef)
+        ? [{ ref: kvServiceRef as ServiceRef<unknown>, impl: kv }]
+        : []),
       ...(ban
         ? [
             { ref: authFailureSinkRef as ServiceRef<unknown>, impl: ban },
