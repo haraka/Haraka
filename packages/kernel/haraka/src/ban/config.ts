@@ -29,12 +29,15 @@ export const banConfigShape = {
      * from 100ms doubling per further failure up to `account_max_delay`. A correct password still signs in.
      */
     account_delay_threshold: { type: 'int', default: 100, min: 1 },
-    /** The longest wait before a login to an account past `account_delay_threshold`. */
+    /**
+     * The longest wait before a login to an account past `account_delay_threshold`, or from an address past
+     * `ip_threshold` whose ban `auto_ban_rate` refused.
+     */
     account_max_delay: 'duration=5s',
     /**
-     * Automatic IP bans per minute, over every process sharing the store. Past it a new one is refused with an error;
-     * bans in force stay, and account locks and failure counts go on: the store never drops a ban to make room, so
-     * their number must be bounded.
+     * Automatic IP bans per minute, over every process sharing the store. Past it a new one is refused with an error and
+     * the address is slowed down instead (`account_max_delay`); bans in force stay, and account locks and failure counts
+     * go on: the store never drops a ban to make room, so their number must be bounded.
      */
     auto_ban_rate: { type: 'int', default: 30, min: 1 },
     /** Never banned. */

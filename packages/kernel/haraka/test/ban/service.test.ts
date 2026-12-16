@@ -12,11 +12,15 @@ import { capturedLog, fakeClock } from './support.ts'
 const MIN = 60_000
 const HOUR = 60 * MIN
 
-function setup(main: NonNullable<BanServiceOptions['config']>['main'] = {}, kv?: KeyValueStore) {
+function setup(
+  main: NonNullable<BanServiceOptions['config']>['main'] = {},
+  kv?: KeyValueStore,
+  accountExists?: BanServiceOptions['accountExists'],
+) {
   const clock = fakeClock()
   const store = kv ?? createMemoryKv(clock)
   const { log, capture } = capturedLog()
-  const ban = createBanService({ kv: store, log, clock, config: { main } })
+  const ban = createBanService({ kv: store, log, clock, config: { main }, ...(accountExists ? { accountExists } : {}) })
   const fail = (ip: string, username = '', n = 1) => {
     const event: AuthFailure = { ip, username, protocol: 'smtp', reason: 'bad password', at: clock.now() }
     return Promise.all(Array.from({ length: n }, () => ban.record(event)))
@@ -288,6 +292,69 @@ describe('kept state', () => {
     for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) await fail(ip, 'carol', 10)
     assert.equal((await ban.check('203.0.113.50', 'carol')).blocked, true)
     assert.equal((await ban.list()).length, 30)
+  })
+
+  test('past auto_ban_rate an address spraying accounts is slowed to account_max_delay, not banned', async () => {
+    const { ban, fail, clock } = setup()
+    for (let d = 0; d < 30; d++) await fail(`10.9.${d}.1`, '', 10)
+    const attacker = '198.51.100.99'
+    const delays: number[] = []
+    for (let i = 0; i < 1000; i++) {
+      const verdict = await ban.check(attacker, `user${i}`)
+      assert.equal(verdict.blocked, false)
+      delays.push(verdict.delayMs ?? 0)
+      await fail(attacker, `user${i}`)
+    }
+    assert.deepEqual(delays.slice(0, 13), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 200, 400])
+    assert.equal(delays.at(-1), 5000)
+    assert.equal(Math.max(...delays), 5000)
+    assert.equal((await ban.isBanned(attacker)).banned, false)
+    assert.equal((await ban.check('198.51.100.98', 'someone')).delayMs, undefined)
+    clock.advance(MIN)
+    await fail(attacker, 'next-minute', 10)
+    assert.equal((await ban.isBanned(attacker)).banned, true)
+  })
+
+  test('a name with no account is locked like a real one, from the evictable counters only', async () => {
+    const kept: string[] = []
+    const clock = fakeClock()
+    const memory = createMemoryKv(clock)
+    const recording: KeyValueStore = {
+      ...memory,
+      set: (key, value, write, signal) => {
+        if (typeof write === 'object' && write.keep) kept.push(key)
+        return memory.set(key, value, write, signal)
+      },
+      incr: (key, by, write, signal) => {
+        if (typeof write === 'object' && write.keep) kept.push(key)
+        return memory.incr(key, by, write, signal)
+      },
+    }
+    const exists = async (name: string) => name.toLowerCase() === 'alice'
+    const { ban, fail } = setup({ allowlist: ['203.0.113.0/24'] }, recording, exists)
+    const real: unknown[] = []
+    const ghost: unknown[] = []
+    for (let n = 0; n < 35; n++) {
+      real.push(await ban.check('203.0.113.1', 'alice'))
+      ghost.push(await ban.check('203.0.113.2', 'ghost'))
+      await fail('203.0.113.1', 'alice')
+      await fail('203.0.113.2', 'ghost')
+    }
+    assert.deepEqual(ghost, real)
+    assert.deepEqual(
+      real.map((v) => (v as { blocked: boolean }).blocked),
+      Array.from({ length: 35 }, (_, n) => n >= 30),
+    )
+    assert.deepEqual(
+      kept.filter((k) => k.includes('lock')),
+      ['ban:locks:alice'],
+    )
+    kept.length = 0
+    const spray = setup({ allowlist: ['192.0.2.0/24'], account_threshold: 1 }, recording, exists)
+    for (let i = 0; i < 1_000_000; i += 1000)
+      await Promise.all(Array.from({ length: 1000 }, (_, j) => spray.fail('192.0.2.7', `nobody${i + j}`)))
+    assert.equal((await spray.ban.check('192.0.2.7', 'nobody999999')).blocked, true)
+    assert.deepEqual(kept, [])
   })
 
   test('a store refusing kept keys (KV_FULL) logs an error', async () => {

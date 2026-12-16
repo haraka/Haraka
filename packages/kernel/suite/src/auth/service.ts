@@ -401,6 +401,7 @@ export async function createAuthService(ctx: AuthServiceContext, given: AuthServ
         kv,
         log: log.child({ origin: 'ban' }),
         config: banCfg,
+        accountExists: async (username) => (await opened.directory.lookup(username))?.kind === 'individual',
         ...(given.now ? { clock: { now: given.now, monotonic: given.now } } : clock ? { clock } : {}),
       })
     : null

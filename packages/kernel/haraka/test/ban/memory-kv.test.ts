@@ -149,6 +149,36 @@ describe('kept keys', () => {
   })
 })
 
+test('evicting past maxEntries costs the same per write however large the bound', async () => {
+  const flood = async (maxEntries: number) => {
+    const kv = createMemoryKv(fakeClock(), 60_000, maxEntries)
+    const n = 4 * maxEntries + 100_000
+    const started = performance.now()
+    for (let i = 0; i < n; i++) await kv.incr(`k${i}`, 1, 60)
+    const ms = performance.now() - started
+    assert.equal(await kv.get(`k${n - maxEntries}`), '1')
+    assert.equal(await kv.get(`k${n - maxEntries - 1}`), null)
+    kv.close()
+    return ms / n
+  }
+  const fastest = async (maxEntries: number) => Math.min(await flood(maxEntries), await flood(maxEntries))
+  const ratio = (await fastest(64_000)) / (await fastest(1000))
+  assert.ok(ratio < 8, `a 64× larger bound made each write ${ratio.toFixed(1)}× as slow`)
+})
+
+test('eviction follows the latest write of a key, however often it was rewritten or deleted', async () => {
+  const kv = createMemoryKv(fakeClock(), 60_000, 3)
+  for (let i = 0; i < 10; i++) await kv.set('a', String(i))
+  await kv.set('b', 'b')
+  await kv.set('gone', 'x')
+  await kv.delete('gone')
+  await kv.set('a', 'last')
+  await kv.set('c', 'c')
+  await kv.set('d', 'd')
+  assert.deepEqual(await Promise.all(['a', 'b', 'c', 'd'].map((k) => kv.get(k))), ['last', null, 'c', 'd'])
+  kv.close()
+})
+
 test('RESP parser rejects oversized frames to bound memory', () => {
   const parse = createRespParser()
   assert.throws(() => parse(Buffer.from(`$${64 * 1024 * 1024}\r\n`)), /too large|limit/i)

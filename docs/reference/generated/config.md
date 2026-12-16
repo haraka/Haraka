@@ -903,8 +903,8 @@ Keys from [`banConfigShape`](../../../packages/kernel/haraka/src/ban/config.ts).
 | `[main] account_threshold` | `int` (≥ 1) | `30` | Failures for one account from one source (IPv4 /24, IPv6 /56) within `account_window` that lock the account for that source. Other sources still sign in. |
 | `[main] account_lock` | `duration` | `15m` | How long a locked account refuses logins from the locked source. |
 | `[main] account_delay_threshold` | `int` (≥ 1) | `100` | Failures for one account from every source within `account_window` past which each login to it waits first, from 100ms doubling per further failure up to `account_max_delay`. A correct password still signs in. |
-| `[main] account_max_delay` | `duration` | `5s` | The longest wait before a login to an account past `account_delay_threshold`. |
-| `[main] auto_ban_rate` | `int` (≥ 1) | `30` | Automatic IP bans per minute, over every process sharing the store. Past it a new one is refused with an error; bans in force stay, and account locks and failure counts go on: the store never drops a ban to make room, so their number must be bounded. |
+| `[main] account_max_delay` | `duration` | `5s` | The longest wait before a login to an account past `account_delay_threshold`, or from an address past `ip_threshold` whose ban `auto_ban_rate` refused. |
+| `[main] auto_ban_rate` | `int` (≥ 1) | `30` | Automatic IP bans per minute, over every process sharing the store. Past it a new one is refused with an error and the address is slowed down instead (`account_max_delay`); bans in force stay, and account locks and failure counts go on: the store never drops a ban to make room, so their number must be bounded. |
 | `[main] allowlist` | `list<cidr>` | `127.0.0.0/8,::1` | Never banned. |
 | `[main] key_prefix` | `string` | `ban:` | Namespaces the keys when several deployments share one Redis. |
 

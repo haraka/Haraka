@@ -105,6 +105,17 @@ test('sqlite directory by default; bootstrap operator; mounts, refs and health',
   for (let i = 0; i < 12; i++)
     await svc.sasl.verifyPassword('root@example.com', 'wrong', saslCtx({ remoteIp: '203.0.113.9' }))
   assert.equal((await svc.ban?.isBanned('203.0.113.9'))?.banned, true)
+  // a name with no account is locked too, but outside the kept keys: there is no lock record to lift
+  for (const [name, net] of [
+    ['root@example.com', '198.51.100'],
+    ['ghost@example.com', '192.0.2'],
+  ] as const)
+    for (let i = 0; i < 32; i++)
+      await svc.sasl.verifyPassword(name, 'wrong', saslCtx({ remoteIp: `${net}.${1 + (i % 4)}` }))
+  assert.equal((await svc.ban?.check('192.0.2.20', 'ghost@example.com'))?.blocked, true)
+  assert.equal((await svc.ban?.check('198.51.100.20', 'root@example.com'))?.blocked, true)
+  assert.equal(await svc.ban?.unlock('ghost@example.com'), false)
+  assert.equal(await svc.ban?.unlock('root@example.com'), true)
   ac.abort()
   await svc.drain(0)
   await svc.close()
