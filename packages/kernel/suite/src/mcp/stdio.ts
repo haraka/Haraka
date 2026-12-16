@@ -11,6 +11,11 @@ export interface StdioOptions {
   readonly url: string
   /** Bearer for the admin API: an operator's session token (`POST /auth/token`) or the http.ini admin token. */
   readonly token?: string
+  /**
+   * The password `token`'s session signed in with: a change to the operator's own credentials re-authenticates the
+   * session with it (`POST /auth/reauth`), as the local operator holding it counts as the CLI.
+   */
+  readonly password?: string
   /** Who the audit lines name (the signed-in operator); default `operator`. */
   readonly account?: string
   readonly input: NodeJS.ReadableStream
@@ -31,13 +36,31 @@ export async function runMcpStdio(opts: StdioOptions): Promise<number> {
     principal: null,
     scopes: new Set(['admin']),
     client: 'stdio',
+    // the admin API's own session proves the operator here
+    authAt: null,
   }
   const doFetch = opts.fetch ?? fetch
   const base = opts.url.replace(/\/$/, '')
-  const admin: AdminFetch = (path, init) => {
+  const send = (path: string, init: RequestInit) => {
     const headers = new Headers(init.headers)
     if (opts.token) headers.set('authorization', `Bearer ${opts.token}`)
-    return doFetch(`${base}/api/v1${path}`, { ...init, headers })
+    return doFetch(`${base}${path}`, { ...init, headers })
+  }
+  const admin: AdminFetch = async (path, init) => {
+    const res = await send(`/api/v1${path}`, init)
+    if (res.status !== 403 || opts.password === undefined) return res
+    const problem = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { type?: string } | null
+    if (problem?.type !== 'reauth-required') return res
+    const reauth = await send('/auth/reauth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: opts.password }),
+    })
+    await reauth.body?.cancel()
+    return reauth.ok ? send(`/api/v1${path}`, init) : res
   }
   const log = createLogger(
     { sinks: [textSink((l) => void opts.errors.write(`${l}\n`))], level: 'info' },

@@ -65,12 +65,16 @@ export class SessionStore {
     return Number((await this.#kv.get(generationKey(principal), signal)) ?? 0)
   }
 
-  /** `credentialId`: the app password the identity logged in with. */
+  /**
+   * `credentialId`: the app password the identity logged in with. `authAt`: when the holder last proved a credential,
+   * for a session that stands in for another sign-in (MCP's admin calls); default now, null never.
+   */
   async create(
     identity: Pick<AuthIdentity, 'principal' | 'username' | 'credential' | 'mechanism'>,
     kind: WebSession['kind'],
     signal?: Cancellable,
     credentialId?: string | null,
+    authAt?: number | null,
   ): Promise<{ token: string; session: WebSession }> {
     const token = `hks_${randomBytes(32).toString('base64url')}`
     const now = this.#now()
@@ -83,7 +87,7 @@ export class SessionStore {
       csrf: randomBytes(24).toString('base64url'),
       createdAt: now,
       seenAt: now,
-      authAt: now,
+      ...(authAt === null ? {} : { authAt: authAt ?? now }),
       generation: await this.generation(identity.principal, signal),
       ...(credentialId ? { credentialId } : {}),
     }

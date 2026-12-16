@@ -2,7 +2,7 @@ import { oauthServiceRef, type Principal, webAuthServiceRef } from '#auth'
 import { schema } from '@haraka/config/schema'
 import { clockServiceRef } from 'haraka/core'
 import { jmapServerRef } from '#jmap'
-import { type HarakaService, type HttpMount, httpDispatchRef, type ServiceFactory } from 'haraka'
+import { type HarakaService, type HttpMount, httpDispatchRef, type ServiceContext, type ServiceFactory } from 'haraka'
 import { mcpConfigShape } from './config.ts'
 import { createMcpHttp, MCP_PATH, RESOURCE_METADATA_PATH } from './http.ts'
 import type { JmapBackend } from './jmap/backend.ts'
@@ -19,6 +19,50 @@ const INSTRUCTIONS =
 /** `admin` only for principals with the operator role; every other scope for every user. */
 export const allowScope = (principal: Principal, scope: string): boolean =>
   scope !== 'admin' || (principal.roles?.includes('operator') ?? false)
+
+/**
+ * The operator tools over the admin API in process, as the caller: a bearer session per tool call, so the API's own
+ * role checks apply, and the session carries the caller's real sign-in time (`Caller.authAt`), so a change to the
+ * caller's own credentials passes the recent sign-in gate only as the caller's own sign-in would.
+ */
+export function inProcessOperatorTools(services: ServiceContext['services']): Tool[] {
+  /** The bearer session of each tool call: opened by its first admin request, revoked when the call ends. */
+  const sessions = new WeakMap<ToolContext, Promise<{ token: string; revoke: () => Promise<unknown> }>>()
+  const admin: AdminFetch = async (path, init, toolCtx) => {
+    const dispatch = services.find(httpDispatchRef)
+    const web = services.find(webAuthServiceRef)
+    const principal = toolCtx.caller.principal
+    if (!dispatch || !web || !principal) throw new ToolError('the admin API is not available here')
+    let session = sessions.get(toolCtx)
+    if (!session) {
+      session = web.sessions
+        .create(
+          { principal: principal.id, username: principal.name, credential: 'token', mechanism: 'MCP' },
+          'bearer',
+          toolCtx.signal,
+          null,
+          toolCtx.caller.authAt,
+        )
+        .then(({ token }) => ({ token, revoke: () => web.sessions.revoke(token) }))
+      sessions.set(toolCtx, session)
+    }
+    const headers = new Headers(init.headers)
+    headers.set('authorization', `Bearer ${(await session).token}`)
+    return dispatch(new Request(`http://in-process/api/v1${path}`, { ...init, headers }), toolCtx.signal)
+  }
+  return operatorTools(admin).map(
+    (t): Tool => ({
+      ...t,
+      async run(args, toolCtx) {
+        try {
+          return await t.run(args, toolCtx)
+        } finally {
+          await (await sessions.get(toolCtx))?.revoke()
+        }
+      },
+    }),
+  )
+}
 
 export interface McpServiceOptions {
   /** Extra tools. */
@@ -47,42 +91,6 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
         return server.session(principal, signal)
       },
     }
-    /** The bearer session of each tool call: opened by its first admin request, revoked when the call ends. */
-    const sessions = new WeakMap<ToolContext, Promise<{ token: string; revoke: () => Promise<unknown> }>>()
-    /** The admin API in process, as the caller: a bearer session, so the API's own role checks apply. */
-    const admin: AdminFetch = async (path, init, toolCtx) => {
-      const dispatch = ctx.services.find(httpDispatchRef)
-      const web = ctx.services.find(webAuthServiceRef)
-      const principal = toolCtx.caller.principal
-      if (!dispatch || !web || !principal) throw new ToolError('the admin API is not available here')
-      let session = sessions.get(toolCtx)
-      if (!session) {
-        session = web.sessions
-          .create(
-            { principal: principal.id, username: principal.name, credential: 'token', mechanism: 'MCP' },
-            'bearer',
-            toolCtx.signal,
-          )
-          .then(({ token }) => ({ token, revoke: () => web.sessions.revoke(token) }))
-        sessions.set(toolCtx, session)
-      }
-      const headers = new Headers(init.headers)
-      headers.set('authorization', `Bearer ${(await session).token}`)
-      return dispatch(new Request(`http://in-process/api/v1${path}`, { ...init, headers }), toolCtx.signal)
-    }
-    const adminTools = operatorTools(admin).map(
-      (t): Tool => ({
-        ...t,
-        async run(args, toolCtx) {
-          try {
-            return await t.run(args, toolCtx)
-          } finally {
-            await (await sessions.get(toolCtx))?.revoke()
-          }
-        },
-      }),
-    )
-
     const clock = ctx.services.find(clockServiceRef)
     const server = createMcpServer({
       ...(clock ? { now: () => clock.now() } : {}),
@@ -94,7 +102,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
         ...calendarTools(jmap),
         ...contactTools(jmap),
         ...filterTools(jmap),
-        ...adminTools,
+        ...inProcessOperatorTools(ctx.services),
         ...(options.tools ?? []),
       ],
       scopes: offered,
@@ -120,6 +128,7 @@ export function mcpServiceFactory(options: McpServiceOptions = {}): ServiceFacto
           principal: verified.principal,
           scopes: new Set([...expandScopes(verified.scopes)].filter((s) => offered.has(s))),
           client: verified.grant.clientName,
+          authAt: null,
         }
       },
     })

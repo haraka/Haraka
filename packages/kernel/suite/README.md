@@ -1156,12 +1156,16 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
   API's own role checks and audit lines apply: `queue_stats`, `queue_list`, `queue_inspect`, `queue_retry`,
   `queue_discard`, `server_health` (readiness and key counters), `dns_doctor`, `account_list`, `account_create`,
   `account_disable`, `account_app_password`, `delivery_results` (by queue or transaction id). In process they run
-  through `httpDispatchRef` with a bearer session of the caller, created and revoked per call.
+  through `httpDispatchRef` with a bearer session of the caller, created and revoked per call. The session carries
+  the caller's sign-in time, and an OAuth token is never a recent sign-in: a change to the caller's own credentials
+  (`account_app_password` on its own account) answers `reauth-required`; another principal's stays the operator's
+  right.
 - `haraka mcp`: the operator tools over stdio (newline-delimited JSON-RPC) against the running server; credentials
   from `--user` and `--password-file` (they survive `sudo -u haraka`) or the environment (`HARAKA_TOKEN`, or
   `HARAKA_USER` and `HARAKA_PASSWORD` of an operator; `HARAKA_URL`
   overrides the http.ini address, which is https with http.ini `tls=true`, as the other CLI commands reach it). Audit
-  lines go to stderr.
+  lines go to stderr. Signed in with a password it counts as the CLI: a change to its own credentials signs the
+  session in again with that password (`POST /auth/reauth`); a `HARAKA_TOKEN` alone cannot.
 - Safety: truthful tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`); mail,
   event and contact content is returned with `contentTrust: "untrusted"` in `structuredContent` and wrapped in
   `<untrusted-data>` in the text; no tool reads mail content and sends; per-token rate limit; one audit line per call
@@ -1170,7 +1174,7 @@ and Sieve filters, and operators run the server, through MCP tools. The `mcp` se
 
 ### Public API
 
-- Service: `service` / `mcpService`, `mcpServiceFactory({ tools? })`. Uses `oauthServiceRef` (registers the `/mcp`
+- Service: `service` / `mcpService`, `mcpServiceFactory({ tools? })`, `inProcessOperatorTools(services)`. Uses `oauthServiceRef` (registers the `/mcp`
   resource at start), `jmapServerRef`, `httpDispatchRef` and `webAuthServiceRef`. HTTP mounts (`auth: none`; the mount checks tokens): `/mcp`,
   `/.well-known/oauth-protected-resource`. Health: `mcp`.
 - `createMcpServer(options)` → `McpServer` (`handle(message, caller)`, `toolsFor(caller)`): the transport-free core.
