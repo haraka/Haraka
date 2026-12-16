@@ -145,7 +145,8 @@ prepare_dist() {
   if ! (
     set -e
     (cd "$REPO" && npm run build >/dev/null)
-    cp -a "$REPO/package.json" "$REPO/packages" "$REPO/plugins" "$REPO/node_modules" "$tmp/"
+    # what the Docker runtime image holds (packages/kernel/suite/docker/Dockerfile)
+    cp -a "$REPO/package.json" "$REPO/package-lock.json" "$REPO/packages" "$REPO/node_modules" "$tmp/"
     (cd "$REPO" && node --input-type=module -e \
       "import { stageDist } from './tools/dist-stage.ts'; stageDist({ root: process.argv[1] })" "$tmp") >/dev/null
     touch "$tmp/.staged"
