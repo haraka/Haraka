@@ -199,6 +199,16 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
   let end: number | null = span ? span.end : null
   let start: number | null = span ? span.start : null
   const overrideIds = overrides.map(ridOf)
+  // once per component: each read scans its properties, and a series has an instance per hour for years
+  const freeBusyTypes = new Map<JCalComponent, FreeBusyType>()
+  const freeBusy = (c: JCalComponent): FreeBusyType => {
+    let type = freeBusyTypes.get(c)
+    if (type === undefined) {
+      type = freeBusyOf(c, kind)
+      freeBusyTypes.set(c, type)
+    }
+    return type
+  }
   // reversed: of two overrides with one recurrence id, the first wins
   const overrideById = new Map(overrides.map((c, i) => [overrideIds[i] as string, c] as const).reverse())
   const placed: { c: JCalComponent; inst: InstanceSpan }[] = []
@@ -218,7 +228,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
           end: sp.end,
           recurrenceId: own ? ridOf(c) : null,
           overridden: own,
-          freeBusy: freeBusyOf(c, kind),
+          freeBusy: freeBusy(c),
         })
     }
   } else if (master && span) {
@@ -245,7 +255,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
           end: inst.utcEnd,
           recurrenceId: inst.recurrenceId,
           overridden: o !== undefined || (patch !== undefined && !isExclusion(patch) && Object.keys(patch).length > 0),
-          freeBusy: freeBusyOf(o ?? master, kind),
+          freeBusy: freeBusy(o ?? master),
         })
       }
     } else {
@@ -261,7 +271,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
           end: seed.utc + seed.len,
           recurrenceId: seed.rid,
           overridden: false,
-          freeBusy: freeBusyOf(master, kind),
+          freeBusy: freeBusy(master),
         })
       }
       for (const o of overrides) {
@@ -272,7 +282,7 @@ export function calendarIndex(ical: JCal, opts: IndexOptions, seams: IndexSeams 
             end: s.end,
             recurrenceId: ridOf(o),
             overridden: true,
-            freeBusy: freeBusyOf(o, kind),
+            freeBusy: freeBusy(o),
           })
       }
     }

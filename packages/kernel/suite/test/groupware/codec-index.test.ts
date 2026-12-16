@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { ExpandedInstance, JSCalendarEvent, RecurrenceExpander, TimeZoneSource } from '#groupware'
+import type {
+  ExpandedInstance,
+  JCalComponent,
+  JCalProperty,
+  JSCalendarEvent,
+  RecurrenceExpander,
+  TimeZoneSource,
+} from '#groupware'
 import {
   createGroupwareParser,
   createICalendarCodec,
@@ -684,6 +691,25 @@ describe('calendar index edge cases', () => {
     rejects(() => index(daily(...alarms(140, (i) => `-P${700 + (i % 31)}D`))), 'GW_LIMIT')
     // none can reach the window from any instance: looked at once per component, not per instance
     assert.equal(index(daily(...alarms(200, () => '-P3000D'))).alarms.length, 0)
+  })
+
+  it('reads the properties of a series a fixed number of times, whatever its instance count', () => {
+    const scans = (count: number) => {
+      const parsed = icalendarCodec.parse(
+        vevent('DTSTART:20240101T100000Z', 'TRANSP:OPAQUE', `RRULE:FREQ=DAILY;COUNT=${count}`),
+      )
+      const master = parsed[2][0] as [string, JCalProperty[], JCalComponent[]]
+      let n = 0
+      master[1] = new Proxy(master[1], {
+        get(target, key, receiver) {
+          if (key === 'find' || key === 'filter' || key === 'some' || key === Symbol.iterator) n++
+          return Reflect.get(target, key, receiver)
+        },
+      })
+      assert.equal(icalendarCodec.index(parsed, opts).instances.length, count)
+      return n
+    }
+    assert.equal(scans(200), scans(10))
   })
 
   it('refuses an object whose alarm repeats over its instances pass the trigger limit', () => {
