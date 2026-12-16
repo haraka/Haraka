@@ -14,6 +14,8 @@ export const TMP_PREFIX = '__tmp__.'
 /** v3 renames unreadable files to `error.<name>` and skips them; so does this store. */
 export const ERROR_PREFIX = 'error.'
 export const SUSPEND_FILE = '.suspended.json'
+/** `<id>.admin`: an admin change waiting for the item's attempt to end (`FsQueueStore`); never a queue item. */
+export const ADMIN_SUFFIX = '.admin'
 const NATIVE_PREFIX = 'q4'
 
 /** R ready or deferred, L leased, C committing (a holder rewriting the file), Q quarantined. */

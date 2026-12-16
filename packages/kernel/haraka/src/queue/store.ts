@@ -138,7 +138,11 @@ export interface QueueStore {
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly QueueItem[]; readonly cursor: string | null }>
   retryNow(filter: QueueFilter, signal?: Cancellable): Promise<number>
-  remove(id: QueueId, signal?: Cancellable): Promise<boolean>
+  /**
+   * True when the item is removed, false when there is none. `'pending'`: the item is under delivery by a lease this
+   * store holds in memory (the FS store's `exclusive` and `partition` modes); it goes when that attempt ends.
+   */
+  remove(id: QueueId, signal?: Cancellable): Promise<boolean | 'pending'>
   /** Holds the target's items until `until` (null: until resumed); an `until` in the past resumes them. */
   suspend(target: SuspendTarget, until: number | null): Promise<void>
   /**

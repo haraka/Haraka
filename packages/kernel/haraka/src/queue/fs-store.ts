@@ -30,6 +30,7 @@ import { afterItem, deferredCategories, groupKey, groupMatches, itemCursor, summ
 import type { AttemptEnd } from './outbound.ts'
 import { queuedEvents } from './events.ts'
 import {
+  ADMIN_SUFFIX,
   CorruptFileError,
   decodeNative,
   decodeV3,
@@ -120,6 +121,20 @@ type Patch = Partial<Omit<NativeName, 'id'>>
 
 /** A `remove` or `quarantine` waiting for the attempt in flight to record its outcome. */
 type AfterAttempt = { readonly op: 'remove' } | { readonly op: 'quarantine'; readonly reason: string }
+
+/** The change an `.admin` marker holds; null when it holds none. */
+function markerChange(text: string): AfterAttempt | null {
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch {
+    return null
+  }
+  const m = v as Partial<{ op: unknown; reason: unknown }> | null
+  if (m?.op === 'remove') return { op: 'remove' }
+  if (m?.op === 'quarantine' && typeof m.reason === 'string') return { op: 'quarantine', reason: m.reason }
+  return null
+}
 
 /** What one partition did in a fan-out admin change: its count, or why it failed. */
 export type PartitionResult =
@@ -373,6 +388,8 @@ export class FsQueueStore implements QueueStore {
         this.#changed.clear()
         await this.#scan()
       }
+      // before anything is leased: a change accepted during an attempt the previous run did not live to end
+      await this.#recoverAfterAttempt()
     } catch (err) {
       throw err instanceof HarakaError ? err : io(err)
     }
@@ -504,6 +521,7 @@ export class FsQueueStore implements QueueStore {
     for (const dir of dirs) {
       for (const name of await fsp.readdir(path.join(this.#dir, dir))) {
         if (name.startsWith(TMP_PREFIX) || name.startsWith(ERROR_PREFIX) || name === SUSPEND_FILE) continue
+        if (name.endsWith(ADMIN_SUFFIX)) continue
         if (dir === '' && PART_DIR.test(name)) continue
         const file = dir + name
         const parsed = parseName(name)
@@ -1625,7 +1643,7 @@ export class FsQueueStore implements QueueStore {
         this.#emit(final, { event: 'deferred', attempt, info })
       }
       if (!remaining) {
-        this.#afterAttempt.delete(e.item.id)
+        await this.#forgetAfterAttempt(e.item.id)
         log.info('removed: no recipient left')
       } else if (await this.#applyAfterAttempt(e)) return
       else if (at <= now) this.#announce([e])
@@ -1681,7 +1699,7 @@ export class FsQueueStore implements QueueStore {
       if (!e) throw queueError('QUEUE_NOT_FOUND', `queue item ${id} not found`)
       if (e.state === 'Q') return
       if (this.#inFlight(e)) {
-        if (!this.#afterAttempt.has(id)) this.#afterAttempt.set(id, { op: 'quarantine', reason })
+        if (!this.#afterAttempt.has(id)) await this.#deferChange(e, { op: 'quarantine', reason })
         this.#itemLog(e).info('quarantine deferred until the current attempt ends')
         return
       }
@@ -1710,15 +1728,64 @@ export class FsQueueStore implements QueueStore {
   async #applyAfterAttempt(e: Entry): Promise<boolean> {
     const change = this.#afterAttempt.get(e.item.id)
     if (!change) return false
-    this.#afterAttempt.delete(e.item.id)
+    let made = true
     try {
       if (change.op === 'remove') await this.#removeEntry(e)
       else await this.#quarantineEntry(e, change.reason)
     } catch (err) {
       this.#itemLog(e).error(`deferred ${change.op} failed`, err as Error)
-      return false
+      made = false
     }
-    return true
+    await this.#forgetAfterAttempt(e.item.id)
+    return made
+  }
+
+  /** `<home>/<id>.admin`: the deferred change of `id`, kept on disk so a crash during the attempt does not lose it. */
+  #markerOf(id: QueueId): string {
+    return `${this.#home}${id}${ADMIN_SUFFIX}`
+  }
+
+  /** Records `change` for when `e`'s attempt ends; durable before the admin call is answered. */
+  async #deferChange(e: Entry, change: AfterAttempt): Promise<void> {
+    const tmp = this.#home + this.#tmpName()
+    try {
+      await fsp.writeFile(path.join(this.#dir, tmp), JSON.stringify({ ...change, at: this.#clock.now() }), {
+        flush: this.#fsync,
+      })
+      await fsp.rename(path.join(this.#dir, tmp), path.join(this.#dir, this.#markerOf(e.item.id)))
+      await this.#syncDir(this.#home)
+    } catch (err) {
+      await fsp.unlink(path.join(this.#dir, tmp)).catch(ignore)
+      throw io(err)
+    }
+    this.#afterAttempt.set(e.item.id, change)
+  }
+
+  /** The attempt ended and its deferred change is made, or has nothing left to change. */
+  async #forgetAfterAttempt(id: QueueId): Promise<void> {
+    if (!this.#afterAttempt.delete(id)) return
+    // a marker left by a crash here is made again at the next open, and finds it done
+    await this.#unlinkQuiet(this.#markerOf(id)).catch(this.#failed(`removing ${this.#markerOf(id)}`))
+  }
+
+  /**
+   * At open, before anything is leased: the changes a previous run deferred and did not live to make. Its leases died
+   * with it, so each attempt has ended; a marker whose item is gone, or already quarantined, is done.
+   */
+  async #recoverAfterAttempt(): Promise<void> {
+    for (const name of await fsp.readdir(path.join(this.#dir, this.#home))) {
+      if (!name.endsWith(ADMIN_SUFFIX)) continue
+      const id = name.slice(0, -ADMIN_SUFFIX.length) as QueueId
+      const change = markerChange(await fsp.readFile(path.join(this.#dir, this.#home, name), 'utf8'))
+      const e = this.#entries.get(id)
+      if (change && e && !(change.op === 'quarantine' && e.state === 'Q')) {
+        this.#afterAttempt.set(id, change)
+        await this.#withId(id, () => this.#applyAfterAttempt(e))
+        continue
+      }
+      if (!change) this.#log.error(`unreadable ${this.#home}${name}, removed`)
+      await this.#unlinkQuiet(this.#home + name)
+    }
   }
 
   async get(id: QueueId, signal?: Cancellable): Promise<QueueItem | null> {
@@ -1894,22 +1961,22 @@ export class FsQueueStore implements QueueStore {
     return count
   }
 
-  async remove(id: QueueId, signal?: Cancellable): Promise<boolean> {
+  async remove(id: QueueId, signal?: Cancellable): Promise<boolean | 'pending'> {
     await this.#ready(signal)
     const owner = this.#ownerElsewhere(id)
-    return owner === null ? this.#removeHere(id) : ((await this.#ask(owner, 'remove', [id])) as boolean)
+    return owner === null ? this.#removeHere(id) : ((await this.#ask(owner, 'remove', [id])) as boolean | 'pending')
   }
 
-  async #removeHere(id: QueueId): Promise<boolean> {
+  async #removeHere(id: QueueId): Promise<boolean | 'pending'> {
     if (!this.#entries.has(id)) await this.#scan()
     return this.#withId(id, async () => {
       const e = await this.#settled(id)
       if (!e) return false
       if (this.#inFlight(e)) {
         if (this.#afterAttempt.get(id)?.op === 'remove') return false
-        this.#afterAttempt.set(id, { op: 'remove' })
+        await this.#deferChange(e, { op: 'remove' })
         this.#itemLog(e).info('removal deferred until the current attempt ends')
-        return true
+        return 'pending'
       }
       try {
         await this.#removeEntry(e)

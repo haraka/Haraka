@@ -158,7 +158,12 @@ export function adminCoreRoutes(core: AdminCore): AdminRoute[] {
       path: '/queue/:id',
       scope: 'operator',
       handle: (_req, p) =>
-        withQueue(async (q) => ((await q.remove(p.id as QueueId)) ? json({ removed: true }) : notFound()))(),
+        withQueue(async (q) => {
+          const removed = await q.remove(p.id as QueueId)
+          // under delivery: it goes when the attempt ends, after its outcome is recorded
+          if (removed === 'pending') return json({ pending: true }, 202)
+          return removed ? json({ removed: true }) : notFound()
+        })(),
     },
     {
       method: 'GET',

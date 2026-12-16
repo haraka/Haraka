@@ -64,3 +64,9 @@ export function filterFromForm(form: Readonly<Record<string, string>>, now: numb
     ...(olderMinutes > 0 ? { olderThan: now - olderMinutes * 60_000 } : {}),
   }
 }
+
+/** The notice for a queue item's removal: done, or waiting for the delivery attempt under way. */
+export const removedText = (outcome: 'removed' | 'pending'): string =>
+  outcome === 'pending'
+    ? 'Removal pending: the item goes when its current delivery attempt ends'
+    : 'Deleted the queue item'
