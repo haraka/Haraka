@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { setTimeout as sleep } from 'node:timers/promises'
 import {
   type Cancellable,
   hostTitle,
@@ -13,6 +12,7 @@ import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
 import { type ClientInfo, HttpError, json, noContent, readBody, stringField, withinBudget } from '../web/http.ts'
 import type { WebAuth } from '../web/web-auth.ts'
+import { kvLocked } from '../kv-lock.ts'
 import { consentPage, errorPage, loginPage, pageHeaders } from './page.ts'
 
 /** A protected resource (RFC 9728) that accepts this server's tokens: the MCP endpoint. */
@@ -86,6 +86,12 @@ interface Pending {
   readonly scopes: readonly string[]
 }
 
+/** One code exchange's tokens, by hash: its refresh token, and its access tokens newest first. */
+interface Chain {
+  readonly refresh: string
+  readonly access: readonly string[]
+}
+
 interface CodeRecord extends Pending {
   readonly principal: PrincipalId
 }
@@ -129,6 +135,11 @@ const DCR_TTL = 90 * 86_400
 const MAX_GRANTS = 100
 const KEPT = { keep: true } as const
 const REGISTRATIONS_PER_HOUR = 20
+const REGISTRATIONS_PER_HOUR_TOTAL = 1000
+/** A registered client nobody connected yet: at most `REGISTRATIONS_PER_HOUR_TOTAL` × 24 of these are kept. */
+const UNUSED_CLIENT_TTL = 86_400
+/** Code exchanges whose tokens a grant keeps at once. */
+const MAX_CHAINS = 4
 /** A worker that died holding a principal's grant-index lock frees it after this long. */
 const INDEX_LOCK_SECONDS = 5
 
@@ -346,9 +357,13 @@ export class OAuthServer {
   /** RFC 7591. Every client is public (`none`): MCP clients are native or browser apps without a secret. */
   async #register(request: Request, signal?: Cancellable, info?: ClientInfo): Promise<Response> {
     if (!this.#o.dynamicRegistration) return oauthError('access_denied', 'dynamic registration is off', 403)
-    // registration is unauthenticated and each client is kept for 90 days: a per-address budget bounds the storage
+    // Registration is unauthenticated and a client is a kept key: the global budget (a kept counter, which a flood
+    // cannot evict to reset it) times UNUSED_CLIENT_TTL bounds the clients nobody connected; each address gets a share.
     const count = await this.#o.kv.incr(`oauth:register:${info?.ip || 'unknown'}`, 1, 3600, signal)
     if (count > REGISTRATIONS_PER_HOUR) return oauthError('too_many_requests', 'too many registrations; try later', 429)
+    const total = await this.#o.kv.incr('oauth:register-all', 1, { ttl: 3600, keep: true }, signal)
+    if (total > REGISTRATIONS_PER_HOUR_TOTAL)
+      return oauthError('too_many_requests', 'too many registrations on this server; try later', 429)
     const body = await readBody(request)
     const uris = body.redirect_uris
     if (
@@ -375,7 +390,12 @@ export class OAuthServer {
       redirect_uris: uris as string[],
       kind: 'dcr',
     }
-    await this.#o.kv.set(`oauth:client:${client.client_id}`, JSON.stringify(client), DCR_TTL, signal)
+    await this.#o.kv.set(
+      `oauth:client:${client.client_id}`,
+      JSON.stringify(client),
+      { ttl: UNUSED_CLIENT_TTL, keep: true },
+      signal,
+    )
     this.#o.log.info(`oauth client registered ${client.client_id} name=${JSON.stringify(name)}`)
     return json(
       {
@@ -572,7 +592,7 @@ export class OAuthServer {
         return oauthError('invalid_target', 'resource does not match the grant')
       const narrowed = stringField(body, 'scope')?.split(' ').filter(Boolean)
       if (narrowed?.some((s) => !grant.scopes.includes(s))) return oauthError('invalid_scope', 'scope beyond the grant')
-      return this.#issue(grant, signal, narrowed)
+      return this.#issue(grant, signal, narrowed, sha(refresh))
     }
     return oauthError('unsupported_grant_type', 'authorization_code or refresh_token')
   }
@@ -594,17 +614,55 @@ export class OAuthServer {
     this.#o.log.notice(`oauth replayed token: grant ended principal=${grant.principal} client=${grant.clientId}`)
   }
 
-  async #issue(grant: OAuthGrant, signal?: Cancellable, scopes = grant.scopes): Promise<Response> {
+  /**
+   * New tokens for a grant, kept (a flood of counters must not disconnect an app) and so bounded per grant: one chain
+   * per code exchange, at most `MAX_CHAINS`, the oldest ended past it. A chain holds its refresh token, its access
+   * token and the one before (a request sent just before a refresh still works). `from`: the refresh token's hash
+   * this refresh rotates.
+   */
+  async #issue(grant: OAuthGrant, signal?: Cancellable, scopes = grant.scopes, from?: string): Promise<Response> {
     const access = token('hka')
     const refresh = token('hkr')
     const ttl = this.#o.accessTtlSeconds
-    await this.#o.kv.set(`oauth:access:${sha(access)}`, JSON.stringify({ grant: grant.id, scopes }), ttl, signal)
-    await this.#o.kv.set(`oauth:refresh:${sha(refresh)}`, grant.id, this.#o.refreshTtlSeconds, signal)
+    await this.#locked(
+      grant.principal,
+      async () => {
+        const chains = await this.#chains(grant.id, signal)
+        const chain = chains.find((c) => c.refresh === from)
+        const next: Chain = { refresh: sha(refresh), access: [sha(access), ...(chain?.access.slice(0, 1) ?? [])] }
+        for (const old of chain?.access.slice(1) ?? []) await this.#o.kv.delete(`oauth:access:${old}`, signal)
+        if (chain) chains.splice(chains.indexOf(chain), 1, next)
+        else chains.push(next)
+        for (const dropped of chains.splice(0, Math.max(0, chains.length - MAX_CHAINS)))
+          await this.#dropChain(dropped, signal)
+        const record = JSON.stringify({ grant: grant.id, scopes })
+        await this.#o.kv.set(`oauth:access:${sha(access)}`, record, { ttl, keep: true }, signal)
+        await this.#o.kv.set(`oauth:refresh:${sha(refresh)}`, grant.id, this.#keptGrant, signal)
+        await this.#o.kv.set(`oauth:chains:${grant.id}`, JSON.stringify(chains), this.#keptGrant, signal)
+      },
+      signal,
+    )
     return json(
       { access_token: access, token_type: 'Bearer', expires_in: ttl, refresh_token: refresh, scope: scopes.join(' ') },
       200,
       { 'access-control-allow-origin': '*', pragma: 'no-cache' },
     )
+  }
+
+  async #chains(grantId: string, signal?: Cancellable): Promise<Chain[]> {
+    return JSON.parse((await this.#o.kv.get(`oauth:chains:${grantId}`, signal)) ?? '[]') as Chain[]
+  }
+
+  async #dropChain(chain: Chain, signal?: Cancellable): Promise<void> {
+    await this.#o.kv.delete(`oauth:refresh:${chain.refresh}`, signal)
+    for (const access of chain.access) await this.#o.kv.delete(`oauth:access:${access}`, signal)
+  }
+
+  /** Deletes a grant with every token it issued. */
+  async #dropGrant(id: string, signal?: Cancellable): Promise<void> {
+    await this.#o.kv.delete(`oauth:grant:${id}`, signal)
+    for (const chain of await this.#chains(id, signal)) await this.#dropChain(chain, signal)
+    await this.#o.kv.delete(`oauth:chains:${id}`, signal)
   }
 
   /** A live grant: every use (token, refresh, list, revoke) reads it here, so a credential change ends it everywhere. */
@@ -613,7 +671,7 @@ export class OAuthServer {
     if (!raw) return null
     const grant = JSON.parse(raw) as OAuthGrant
     if ((grant.generation ?? 0) >= (await this.#o.webAuth.sessions.generation(grant.principal, signal))) return grant
-    await this.#o.kv.delete(`oauth:grant:${id}`, signal)
+    await this.#dropGrant(id, signal)
     return null
   }
 
@@ -676,21 +734,24 @@ export class OAuthServer {
     await this.#o.kv.set(`oauth:grant:${grant.id}`, JSON.stringify(grant), this.#keptGrant, signal)
     if (!existing) live.push(grant.id)
     await this.#o.kv.set(`oauth:grants:${principal}`, JSON.stringify(live), KEPT, signal)
+    // a client someone connected stays as long as a client is kept; one nobody used goes after UNUSED_CLIENT_TTL
+    if (client.kind === 'dcr')
+      await this.#o.kv.set(
+        `oauth:client:${client.client_id}`,
+        JSON.stringify(client),
+        { ttl: DCR_TTL, keep: true },
+        signal,
+      )
     return grant
   }
 
   /**
-   * Runs `fn` holding the principal's grant-index lock: the index is read, changed and written back, and two workers
-   * doing that at once would drop one's grant from it (a live grant missing from connected applications).
+   * Runs `fn` holding the principal's grant lock: its grant index and token chains are read, changed and written back,
+   * and two workers doing that at once would lose one's change (a live grant missing from connected applications, a
+   * token its chain no longer bounds).
    */
-  async #locked<T>(principal: PrincipalId, fn: () => Promise<T>, signal?: Cancellable): Promise<T> {
-    const key = `oauth:grants-lock:${principal}`
-    while ((await this.#o.kv.incr(key, 1, INDEX_LOCK_SECONDS, signal)) !== 1) await sleep(10)
-    try {
-      return await fn()
-    } finally {
-      await this.#o.kv.delete(key, signal)
-    }
+  #locked<T>(principal: PrincipalId, fn: () => Promise<T>, signal?: Cancellable): Promise<T> {
+    return kvLocked(this.#o.kv, `oauth:grants-lock:${principal}`, INDEX_LOCK_SECONDS, fn, signal)
   }
 
   /** RFC 7009: a refresh token ends its grant; an access token ends itself. Always 200. */
@@ -742,7 +803,7 @@ export class OAuthServer {
   async revokeGrant(principal: PrincipalId, grantId: string, signal?: Cancellable): Promise<boolean> {
     const grant = await this.#grant(grantId, signal)
     if (!grant || grant.principal !== principal) return false
-    await this.#o.kv.delete(`oauth:grant:${grantId}`, signal)
+    await this.#dropGrant(grantId, signal)
     await this.#locked(
       principal,
       async () => {
