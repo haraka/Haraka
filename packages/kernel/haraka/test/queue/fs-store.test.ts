@@ -1287,6 +1287,33 @@ test('a partitioned store reads only its own directory, at open and in its resca
     assert.equal((await (a as FsQueueStore).ready())[0]?.count, own.length)
   }))
 
+test('close waits for a watch refresh in flight; the store reads nothing after it', () =>
+  withDir(async ({ dir, open }) => {
+    const [a, b] = await workers(open, 2)
+    const { stat } = fs
+    const held = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<void>()
+    // holds b's refresh of the item a moves into p1/, between its stat and its read
+    fs.stat = (async (p: Parameters<typeof stat>[0], ...rest: unknown[]) => {
+      if (path.relative(dir, String(p)).startsWith(`p1${path.sep}`)) {
+        reached.resolve()
+        await held.promise
+      }
+      return (stat as (...a: unknown[]) => unknown)(p, ...rest)
+    }) as typeof stat
+    try {
+      await enqueueFor(a as FsQueueStore, 1, 2)
+      await reached.promise
+      const closing = (b as FsQueueStore).close()
+      held.resolve()
+      await closing
+    } finally {
+      fs.stat = stat
+    }
+    const late = await fsCalls(dir, () => sleep(50))
+    assert.deepEqual(late.opened, [])
+  }))
+
 test('a partitioned store moves foreign items to their owners by name, without reading them', () =>
   withDir(async ({ dir, open }) => {
     const flat = await open({ exclusive: true, watch: false })

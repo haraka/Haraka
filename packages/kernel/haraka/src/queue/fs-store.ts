@@ -338,6 +338,8 @@ export class FsQueueStore implements QueueStore {
   #watchers: FSWatcher[] = []
   #changed = new Set<string>()
   #changedTimer: NodeJS.Timeout | undefined
+  /** Refresh batches under way, which close() waits for. */
+  readonly #refreshing = new Set<Promise<void>>()
   #scanning: Promise<void> | undefined
   #scanAgain = false
   readonly #dirSync = new Map<string, { running?: Promise<void>; queued?: Promise<void> }>()
@@ -732,6 +734,8 @@ export class FsQueueStore implements QueueStore {
 
   /** Re-reads `file` in the next short batch. */
   #refreshSoon(file: string): void {
+    // a claim lost by an operation close() waits for would arm a refresh to run after close()
+    if (this.#closed) return
     this.#changed.add(file)
     if (this.#indexed) this.#changedTimer ??= setTimeout(() => this.#refreshChanged(), 5)
   }
@@ -747,7 +751,7 @@ export class FsQueueStore implements QueueStore {
       this.#requestScan()
       return
     }
-    void (async () => {
+    const run = (async () => {
       const touched: Entry[] = []
       for (const file of files) {
         if (file === SUSPEND_FILE) await this.#loadSuspended()
@@ -759,7 +763,10 @@ export class FsQueueStore implements QueueStore {
       // a suspension change concerns every item; otherwise only the refreshed ones changed
       if (files.includes(SUSPEND_FILE)) this.#wake()
       else this.#settle(touched)
-    })().catch(this.#failed('queue refresh'))
+    })()
+      .catch(this.#failed('queue refresh'))
+      .finally(() => this.#refreshing.delete(run))
+    this.#refreshing.add(run)
   }
 
   /** One file another process created or removed; the entry it put. */
@@ -771,7 +778,7 @@ export class FsQueueStore implements QueueStore {
     const known = current?.file
     const exists = (await this.#statOrNull(file)) !== null
     // Entries change in place, so compare names: a change made meanwhile by this instance is newer.
-    if (this.#entries.get(id)?.file !== known) return
+    if (this.#closed || this.#entries.get(id)?.file !== known) return
     if (!exists) {
       if (known === file) this.#remove(id)
       return
@@ -2143,6 +2150,8 @@ export class FsQueueStore implements QueueStore {
     clearTimeout(this.#changedTimer)
     for (const w of this.#watchers) w.close()
     await this.opened.catch(ignore)
+    // before the locks: a refresh can start an expiry
+    await Promise.all(this.#refreshing)
     await Promise.all([...this.#locks.values()])
     await this.#scanning?.catch(ignore)
     this.#listeners.clear()
