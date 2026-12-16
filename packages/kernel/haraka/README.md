@@ -1727,9 +1727,11 @@ attempt.
 - Reads fail open: when the KV store is unreachable nothing is banned or locked, and a warning is logged.
 - Bans, locks, offences, the ban index and the rate count are kept keys (`KvWriteOptions.keep`): the in-memory store
   never evicts them. At most `auto_ban_rate` automatic IP bans are made a minute, so a flood of addresses cannot grow
-  them without bound; past it a new one is refused and logged as an error, and the address waits before each login,
-  doubling from 100ms up to `account_max_delay`. Account locks and failure counts are not limited by it. A login name
-  without an account (`accountExists`) is locked the same way, but only in the evictable counters.
+  them without bound; past it a new one is refused and logged as an error, and the address gets `ip_threshold` login
+  attempts a minute instead, shared by all its connections. Account locks and failure counts are not limited by it.
+- A locked account answers as a wrong password, even to the right one (`check` says `locked`, the authenticator turns
+  the right credentials into a failure), so a lock tells nothing about whether an account exists. A login name without
+  an account (`accountExists`) is never locked and keeps no state.
 - Key-value stores: an in-memory store with TTLs (one process) and Redis/Valkey over `haraka/redis`, which reconnects
   with backoff (atomic increment with TTL in one `EVAL`).
 

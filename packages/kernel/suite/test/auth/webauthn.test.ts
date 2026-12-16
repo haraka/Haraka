@@ -329,13 +329,15 @@ describe('passkey endpoints', () => {
   let f: Fixture
   let web: WebAuth
   let api: AdminApi
+  let locked: Set<string>
   let now = 1_800_000_000_000
   const ORIGIN = 'https://mail.example.com'
   before(async () => {
     f = await fixture({ now: () => now })
     const kv = new SqlKeyValueStore(f.db, () => now)
     const sessions = new SessionStore({ kv, idleMs: 3_600_000, absoluteMs: 86_400_000, now: () => now })
-    const { auth } = authenticator(f.dir, { tokens: [sessions.verifier()] })
+    const { auth, locked: lockedNames } = authenticator(f.dir, { tokens: [sessions.verifier()] })
+    locked = lockedNames
     web = new WebAuth({
       authenticator: auth,
       sessions,
@@ -422,6 +424,12 @@ describe('passkey endpoints', () => {
     assert.deepEqual(ghost.allowCredentials, [])
     const unknown = new SoftKey().assert(ghost.challenge as string, ORIGIN, 'mail.example.com')
     assert.equal((await post('/webauthn/login', { credential: unknown })).status, 401)
+    // locked: the right passkey answers as a wrong one
+    locked.add(f.alice.id)
+    const lo4 = await json(await post('/webauthn/login/options', {}))
+    const right = k.assert(lo4.challenge as string, ORIGIN, 'mail.example.com')
+    assert.equal((await post('/webauthn/login', { credential: right })).status, 401)
+    locked.delete(f.alice.id)
     const lo2 = await json(await post('/webauthn/login/options', {}))
     k.count = 10
     const wrongOrigin = k.assert(lo2.challenge as string, 'https://evil.example', 'mail.example.com')

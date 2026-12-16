@@ -158,6 +158,8 @@ export class Authenticator {
   readonly #generation: AuthenticatorOptions['generation']
   /** Each identity `succeed` returned, with what it rests on. */
   readonly #logins = new WeakMap<AuthIdentity, Login>()
+  /** Per connection, the names `throttled` found locked for it. */
+  readonly #locked = new WeakMap<SaslContext, Set<string>>()
 
   constructor(options: AuthenticatorOptions) {
     this.directory = options.directory
@@ -174,7 +176,11 @@ export class Authenticator {
     return ctx?.sessionId ? this.#log.child({ conn_id: ctx.sessionId as SessionId }) : this.#log
   }
 
-  /** Null to go ahead (after the throttle's delay); a failure when the IP or the account is banned. */
+  /**
+   * Null to go ahead (after the throttle's delay); a failure when the IP is banned. An account locked for this source
+   * goes ahead too, and `lockedOut` then turns the right credentials into the wrong-password answer: a refusal of its
+   * own would tell a real account from a made-up name.
+   */
   async throttled(
     ctx: SaslContext,
     username: string,
@@ -184,10 +190,21 @@ export class Authenticator {
     if (!this.#throttle) return null
     const verdict = await this.#throttle.check(ctx.remoteIp, username, signal)
     if (verdict.delayMs) await sleep(verdict.delayMs, undefined, { signal })
+    const locked = this.#locked.get(ctx) ?? new Set<string>()
+    if (verdict.locked) {
+      this.#locked.set(ctx, locked)
+      locked.add(username)
+      this.log(ctx).notice(`auth: ${JSON.stringify(username)} is locked from ip=${ctx.remoteIp}; answering as failed`)
+    } else locked.delete(username)
     if (!verdict.blocked) return null
     this.log(ctx).notice(`auth refused: too many failures ip=${ctx.remoteIp} user=${JSON.stringify(username)}`)
     this.#publish(ctx, mechanism, 'too-many-attempts')
     return { ok: false, reason: 'too-many-attempts' }
+  }
+
+  /** Whether the last `throttled` for this name on this connection found it locked: its right credentials fail. */
+  lockedOut(ctx: SaslContext, username: string): boolean {
+    return this.#locked.get(ctx)?.has(username) === true
   }
 
   #session(ctx: SaslContext): AuthChannels['haraka:auth:impersonation'] {
@@ -331,7 +348,7 @@ export class Authenticator {
         return this.fail(ctx, username, mechanism, principal)
       }
       const check = await this.directory.verifyPassword(principal.id, password, signal)
-      if (!check.ok) return this.fail(ctx, username, mechanism, 'bad-credentials')
+      if (!check.ok || this.lockedOut(ctx, username)) return this.fail(ctx, username, mechanism, 'bad-credentials')
       if (principal.disabled) return this.fail(ctx, username, mechanism, 'disabled')
       const credential = check.credential ?? 'password'
       if (credential === 'app-password') {
@@ -383,7 +400,8 @@ export class Authenticator {
       const expected = contexts ? cramMd5Digest(contexts, challenge) : null
       const given = Buffer.from(digest.toLowerCase(), 'hex')
       const ok = expected !== null && given.length === expected.length && timingSafeEqual(given, expected)
-      if (!ok || (this.policy.totpBlocksPasswords && (await this.hasTotp(principal.id, signal)))) {
+      const blocked = this.policy.totpBlocksPasswords && (await this.hasTotp(principal.id, signal))
+      if (!ok || blocked || this.lockedOut(ctx, username)) {
         return this.fail(ctx, username, 'CRAM-MD5', 'bad-credentials')
       }
       if (principal.disabled) return this.fail(ctx, username, 'CRAM-MD5', 'disabled')
@@ -409,6 +427,7 @@ export class Authenticator {
       if (refused) return refused
       const principal = await this.#principal(login, signal)
       if (typeof principal === 'string') return this.fail(ctx, login, 'EXTERNAL', principal)
+      if (this.lockedOut(ctx, login)) return this.fail(ctx, login, 'EXTERNAL', 'bad-credentials')
       if (principal.disabled) return this.fail(ctx, login, 'EXTERNAL', 'disabled')
       if (!(await this.authorize(principal.id, authzid, signal)))
         return this.fail(ctx, login, 'EXTERNAL', 'bad-credentials')
@@ -459,7 +478,8 @@ export class Authenticator {
         live = hit.live
         break
       }
-      if (found?.kind !== 'individual') return this.fail(ctx, label, mechanism, 'bad-credentials')
+      if (found?.kind !== 'individual' || this.lockedOut(ctx, label))
+        return this.fail(ctx, label, mechanism, 'bad-credentials')
       if (found.disabled) return this.fail(ctx, label, mechanism, 'disabled')
       if (username !== null && !(await this.authorize(found.id, username, signal))) {
         return this.fail(ctx, label, mechanism, 'bad-credentials')

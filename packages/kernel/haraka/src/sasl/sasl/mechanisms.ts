@@ -110,7 +110,7 @@ export function scramMechanism(auth: Authenticator, options: ScramOptions, plus 
         const authMessage = `${first.bare},${serverFirstMessage},${final.withoutProof}`
         const signature = verifyProof(secrets, authMessage, final.proof)
         if (typeof found === 'string') return fail(found, 'invalid-proof')
-        if (!signature) return fail('bad-credentials', 'invalid-proof')
+        if (!signature || auth.lockedOut(ctx, first.username)) return fail('bad-credentials', 'invalid-proof')
         if (found.principal.disabled) return fail('disabled', 'other-error')
         if (!(await auth.authorize(found.principal.id, first.gs2.authzid, signal())))
           return fail('bad-credentials', 'invalid-proof')

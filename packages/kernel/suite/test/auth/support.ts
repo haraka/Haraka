@@ -59,18 +59,19 @@ export async function fixture(options: { now?: () => number } = {}): Promise<Fix
   return { db, dir, alice, bob, close: () => db.close() }
 }
 
-/** A throttle that records what it is told and blocks the listed IPs or usernames. */
-export function recordingThrottle(blocked: Set<string> = new Set()) {
+/** A throttle that records what it is told, blocks the listed IPs or usernames, and locks the `locked` usernames. */
+export function recordingThrottle(blocked: Set<string> = new Set(), locked: Set<string> = new Set()) {
   const failures: { ip: string; username: string; reason: string; protocol: string }[] = []
   const successes: { ip: string; username: string }[] = []
   const throttle: AuthThrottle = {
     async check(ip, username) {
-      return blocked.has(ip) || blocked.has(username) ? { blocked: true, retryAfterMs: 1000 } : { blocked: false }
+      if (blocked.has(ip) || blocked.has(username)) return { blocked: true, retryAfterMs: 1000 }
+      return locked.has(username) ? { blocked: false, locked: true } : { blocked: false }
     },
     record: (e) => failures.push(e),
     success: (e) => successes.push(e),
   }
-  return { throttle, failures, successes, blocked }
+  return { throttle, failures, successes, blocked, locked }
 }
 
 export function authenticator(dir: SqlDirectory, extra: Partial<AuthenticatorOptions> = {}) {

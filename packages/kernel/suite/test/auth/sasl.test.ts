@@ -448,6 +448,9 @@ describe('OAUTHBEARER (RFC 7628) and XOAUTH2', () => {
     assert.equal(last(await drive(m.start(ctx()), null)).type, 'challenge')
     const boom = await drive(m.start(ctx()), 'n,,\x01auth=Bearer boom\x01\x01')
     assert.equal(last(boom).type === 'failure' && (last(boom) as { reason: string }).reason, 'temporary')
+    const { auth: lockedAuth, locked } = authenticator(f.dir, { tokens: [verifier] })
+    locked.add('alice')
+    assert.equal(last(await drive(oauthBearerMechanism(lockedAuth).start(ctx()), ob('a=alice'))).type, 'challenge')
     blocked.add('192.0.2.1')
     assert.deepEqual(last(await drive(m.start(ctx()), ob('a=alice'))), { type: 'failure', reason: 'too-many-attempts' })
   })
@@ -636,6 +639,16 @@ describe('CRAM-MD5 (RFC 2195)', () => {
       reason: 'too-many-attempts',
     })
 
+    await dir.admin.setTotp(carol.id, null)
+    const { auth: lockedAuth, locked } = authenticator(dir)
+    locked.add('carol')
+    const l = cramMd5Mechanism(lockedAuth).start(ctx())
+    const c7 = (await l.step(null)) as { data: Uint8Array }
+    assert.deepEqual(await l.step(new TextEncoder().encode(answer(c7.data, 'carol', 'tanstaaftanstaaf'))), {
+      type: 'failure',
+      reason: 'bad-credentials',
+    })
+
     const broken = view(dir, { lookup: async () => Promise.reject(new Error('down')) })
     const e = cramMd5Mechanism(authenticator(broken).auth).start(ctx())
     const c6 = (await e.step(null)) as { data: Uint8Array }
@@ -699,6 +712,12 @@ describe('EXTERNAL (RFC 4422 Appendix A) over a verified client certificate', ()
     assert.deepEqual(last(await drive(externalMechanism(blockedAuth).start(certCtx('alice')), '')), {
       type: 'failure',
       reason: 'too-many-attempts',
+    })
+    const { auth: lockedAuth, locked } = authenticator(f.dir)
+    locked.add('alice')
+    assert.deepEqual(last(await drive(externalMechanism(lockedAuth).start(certCtx('alice')), '')), {
+      type: 'failure',
+      reason: 'bad-credentials',
     })
     const broken = view(f.dir, { lookup: async () => Promise.reject(new Error('down')) })
     const temp = last(await drive(externalMechanism(authenticator(broken).auth).start(certCtx('alice')), ''))

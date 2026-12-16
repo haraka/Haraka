@@ -47,14 +47,20 @@ export interface BanService {
   /** Listeners call this when a connection arrives. */
   isBanned(ip: string, signal?: Cancellable): Promise<BanVerdict>
   /**
-   * Blocked when the IP is banned or the account is locked for the IP's source; `retryAfterMs` is until the later one
-   * ends. `delayMs`: the caller waits this long before checking the credentials (an account under attack).
+   * Blocked when the IP is banned, or past `auto_ban_rate` has spent its attempts this minute; `retryAfterMs` is until
+   * then. `locked`: the account is locked for the IP's source, so the caller refuses even the right password, and
+   * answers exactly as for a wrong one. `delayMs`: the caller waits this long before checking the credentials.
    */
   check(
     ip: string,
     username: string,
     signal?: Cancellable,
-  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number; readonly delayMs?: number }>
+  ): Promise<{
+    readonly blocked: boolean
+    readonly retryAfterMs?: number
+    readonly locked?: boolean
+    readonly delayMs?: number
+  }>
   /** Fire-and-forget: the promise never rejects (KV errors are logged), so callers need not await it. */
   record(event: AuthFailure): Promise<void>
   /** Clears the account's failure counters (all sources, and this source's); the IP's stays. Never rejects. */
@@ -95,8 +101,8 @@ export interface BanServiceOptions {
   /** Missing settings take `banConfigDefaults`. */
   readonly config?: { readonly main?: Partial<BanConfig['main']> }
   /**
-   * Whether a login names an account (the directory). A lock of a name without one lives only in the evictable
-   * counters, so made-up names cannot fill the kept keys. Default: every name is an account.
+   * Whether a login names an account (the directory). A name without one is never locked: a lock only refuses the
+   * right password, so made-up names keep no state. Default: every name is an account.
    */
   readonly accountExists?: (username: string) => Promise<boolean>
 }
@@ -159,7 +165,7 @@ export function createBanService(options: BanServiceOptions): BanService {
     ban: (key: string) => `${p}ip:${key}`,
     offences: (key: string) => `${p}offences:${key}`,
     locks: (user: string) => `${p}locks:${user}`,
-    unknownLock: (user: string, source: string) => `${p}lock:source:${source} ${user}`,
+    attempts: (key: string, minute: number) => `${p}attempts:${key}:${minute}`,
     banRefused: (key: string) => `${p}refused:${key}`,
     ranges: `${p}ranges`,
     autoBudget: (minute: number) => `${p}auto:${minute}`,
@@ -193,7 +199,8 @@ export function createBanService(options: BanServiceOptions): BanService {
   /**
    * Automatic IP bans are kept keys an address flood makes: at most `auto_ban_rate` a minute, so their number stays
    * bounded by design. Account locks take no part: a budget spent by throwaway addresses must not lift them. A refused
-   * ban keeps counting the address, which `delayFor` slows down, and is tried again at each further `ip_threshold`.
+   * ban keeps counting the address, which is tried again at each further `ip_threshold`; `attemptsSpent` limits it
+   * meanwhile.
    */
   async function withinBudget(key: string): Promise<boolean> {
     const n = await kv.incr(keys.autoBudget(Math.floor(clock.now() / 60_000)), 1, { ttl: 120, keep: true })
@@ -223,8 +230,8 @@ export function createBanService(options: BanServiceOptions): BanService {
     const counter = keys.sourceFailures(user, source)
     const until = clock.now() + cfg.account_lock
     const reason = `${count} auth failures in ${formatDuration(cfg.account_window)}, last from ${event.ip || 'unknown'}`
+    // a lock only refuses the right password, which a name without an account has not: it would be state to no end
     if (!(await accountExists(event.username))) {
-      await kv.set(keys.unknownLock(user, source), String(until), ttl(cfg.account_lock))
       await kv.delete(counter)
       return
     }
@@ -291,41 +298,42 @@ export function createBanService(options: BanServiceOptions): BanService {
     return address === null ? 'unknown' : sourceKey(address)
   }
 
-  /** Both lock keys are read for every name, so neither the answer nor its timing says whether the account exists. */
   async function lockedUntil(user: string, source: string, signal: Cancellable): Promise<number | undefined> {
     if (!cfg.enabled || user === '') return undefined
-    const [raw, unknown] = await failOpen(
-      `lock lookup for ${user}`,
-      signal,
-      () => Promise.all([kv.get(keys.locks(user), signal), kv.get(keys.unknownLock(user, source), signal)]),
-      [null, null],
-    )
-    const until =
-      readList(raw).find((e) => e.target === source)?.until ?? (unknown === null ? undefined : Number(unknown))
+    const raw = await failOpen(`lock lookup for ${user}`, signal, () => kv.get(keys.locks(user), signal), null)
+    const until = readList(raw).find((e) => e.target === source)?.until
     return until !== undefined && until > clock.now() ? until : undefined
   }
 
-  const backoff = (over: number) => (over > 0 ? Math.min(cfg.account_max_delay, FIRST_DELAY_MS * 2 ** (over - 1)) : 0)
+  async function delayFor(user: string, signal: Cancellable): Promise<number> {
+    if (!cfg.enabled || user === '') return 0
+    const raw = await failOpen(`failure count of ${user}`, signal, () => kv.get(keys.userFailures(user), signal), null)
+    const over = Number(raw ?? 0) - cfg.account_delay_threshold
+    return over > 0 ? Math.min(cfg.account_max_delay, FIRST_DELAY_MS * 2 ** (over - 1)) : 0
+  }
 
-  /** The account's wait past `account_delay_threshold`, or the address's past an `ip_threshold` whose ban was refused. */
-  async function delayFor(user: string, ip: string, signal: Cancellable): Promise<number> {
-    if (!cfg.enabled) return 0
+  /**
+   * While `auto_ban_rate` is spent, an address gets `ip_threshold` attempts a minute in place of a ban. Every attempt is
+   * counted when it starts, and a success gives its attempt back, so parallel connections share one count, and those
+   * already in flight count too. Returns until when the address is refused; 0 to go ahead.
+   */
+  async function attemptsSpent(ip: string, signal: Cancellable): Promise<number> {
     const address = parseAddress(ip)
-    const ipKey = address === null || allowed(address) ? null : keys.ipFailures(banKey(address))
-    const [account, byIp] = await failOpen(
-      `failure count of ${user || ip}`,
+    if (!cfg.enabled || address === null || allowed(address)) return 0
+    const minute = Math.floor(clock.now() / 60_000)
+    const spent = await failOpen(
+      `attempt count of ${ip}`,
       signal,
-      () =>
-        Promise.all([
-          user === '' ? null : kv.get(keys.userFailures(user), signal),
-          ipKey === null ? null : kv.get(ipKey, signal),
-        ]),
-      [null, null],
+      async () => {
+        const [n, bans] = await Promise.all([
+          kv.incr(keys.attempts(banKey(address), minute), 1, { ttl: 120 }, signal),
+          kv.get(keys.autoBudget(minute), signal),
+        ])
+        return n > cfg.ip_threshold && Number(bans ?? 0) >= cfg.auto_ban_rate
+      },
+      false,
     )
-    return Math.max(
-      backoff(Number(account ?? 0) - cfg.account_delay_threshold),
-      backoff(Number(byIp ?? 0) - cfg.ip_threshold + 1),
-    )
+    return spent ? (minute + 1) * 60_000 : 0
   }
 
   return {
@@ -333,15 +341,16 @@ export function createBanService(options: BanServiceOptions): BanService {
 
     async check(ip, username, signal) {
       const user = username.toLowerCase()
-      const [verdict, locked, delayMs] = await Promise.all([
+      const [verdict, spentUntil, locked, delayMs] = await Promise.all([
         isBanned(ip, signal),
+        attemptsSpent(ip, signal),
         lockedUntil(user, sourceOf(ip), signal),
-        delayFor(user, ip, signal),
+        delayFor(user, signal),
       ])
-      const until = Math.max(verdict.until ?? 0, locked ?? 0)
-      if (until === 0) return delayMs ? { blocked: false, delayMs } : { blocked: false }
-      if (verdict.banned === false) publish({ event: 'hit', scope: 'account' })
-      return { blocked: true, retryAfterMs: until - clock.now() }
+      const until = Math.max(verdict.until ?? 0, spentUntil)
+      if (until !== 0) return { blocked: true, retryAfterMs: until - clock.now() }
+      if (locked !== undefined) publish({ event: 'hit', scope: 'account' })
+      return { blocked: false, ...(locked === undefined ? {} : { locked: true }), ...(delayMs ? { delayMs } : {}) }
     },
 
     async record(event) {
@@ -373,12 +382,15 @@ export function createBanService(options: BanServiceOptions): BanService {
     },
 
     async success(event) {
+      if (!cfg.enabled) return
       const user = event.username.toLowerCase()
-      if (!cfg.enabled || user === '') return
-      await settle(`clearing failures of ${user}`, [
-        kv.delete(keys.userFailures(user)),
-        kv.delete(keys.sourceFailures(user, sourceOf(event.ip))),
-      ])
+      const address = parseAddress(event.ip)
+      const work: Promise<unknown>[] = []
+      if (address !== null && !allowed(address))
+        work.push(kv.incr(keys.attempts(banKey(address), Math.floor(clock.now() / 60_000)), -1, { ttl: 120 }))
+      if (user !== '')
+        work.push(kv.delete(keys.userFailures(user)), kv.delete(keys.sourceFailures(user, sourceOf(event.ip))))
+      await settle(`clearing failures of ${user || event.ip}`, work)
     },
 
     async ban(ipOrCidr, durationMs, reason) {
