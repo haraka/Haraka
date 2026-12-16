@@ -6,6 +6,7 @@ import type { JCal } from '#groupware'
 import {
   type Collection,
   type CollectionId,
+  type Etag,
   GroupwareError,
   type GroupwareStore,
   type JSCalendarEvent,
@@ -98,8 +99,22 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
   minDateTime: '1900-01-01T00:00:00Z',
   maxDateTime: '2199-12-31T23:59:59Z',
   maxExpandedQueryDuration: 'P400D',
-  // CalDAV's MAX_EVENT_ATTENDEES: invitations by either protocol are no way around the other's limit
+  // CalDAV's MAX_EVENT_ATTENDEES, the owner not counted: invitations by either protocol are no way around the other's
   maxParticipantsPerEvent: 100,
+}
+
+/** The participants an event invites: all but its owner, as CalDAV counts attendees but the organizer. */
+function invitees(e: EventJson): number {
+  const organizer = typeof e.organizerCalendarAddress === 'string' ? normalAddress(e.organizerCalendarAddress) : null
+  return Object.values(e.participants as Record<string, unknown>).filter(
+    (p) =>
+      !isObject(p) ||
+      !(
+        p.isOwner === true ||
+        (isObject(p.roles) && p.roles.owner === true) ||
+        (typeof p.calendarAddress === 'string' && normalAddress(p.calendarAddress) === organizer)
+      ),
+  ).length
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
@@ -356,10 +371,7 @@ export function eventMethods(
     if (e.recurrenceRule !== undefined && !isObject(e.recurrenceRule)) bad.push('recurrenceRule')
     if (isObject(e.participants)) {
       if (!Object.values(e.participants).every(isObject)) bad.push('participants')
-      if (
-        limits.maxParticipantsPerEvent !== null &&
-        Object.keys(e.participants).length > limits.maxParticipantsPerEvent
-      )
+      if (limits.maxParticipantsPerEvent !== null && invitees(e) > limits.maxParticipantsPerEvent)
         bad.push('participants')
     }
     if (e.recurrenceOverrides !== undefined) {
@@ -457,6 +469,21 @@ export function eventMethods(
       const as = asOf(e)
       return gw.schedule?.(as.principal, before, after, ctx.signal, as.sentBy)
     }
+    /** The organizer's copy with the SCHEDULE-STATUS the scheduler recorded: CANCELs follow it. */
+    const record = async (target: { collection: CollectionId; name: string }, etag: Etag, ical: JCal | null | void) => {
+      if (!ical) return
+      const bytes = gw.codec.serialize(ical)
+      await gwTry(() =>
+        store.put(
+          target.collection,
+          target.name,
+          bytes,
+          gw.parseCalendar(bytes, target.name, now),
+          { precondition: { type: 'match', etag }, contentType: CALENDAR_TYPE, origin: gw.origin(ctx) },
+          ctx.signal,
+        ),
+      )
+    }
 
     for (const [cid, obj] of Object.entries(create))
       await result.each('create', cid, ctx, async () => {
@@ -489,10 +516,9 @@ export function eventMethods(
         if (obj.utcStart !== undefined) serverSet.start = e.start
         if (obj.utcEnd !== undefined) serverSet.duration = e.duration
         const schedules = await scheduling(e)
-        const r = await gwTry(() =>
-          write(store, { collection: calendar.id, name: `${randomUUID()}.ics` }, [e], { type: 'absent' }, ctx, now),
-        )
-        if (schedules) await send(e, null, r.ical)
+        const target = { collection: calendar.id, name: `${randomUUID()}.ics` }
+        const r = await gwTry(() => write(store, target, [e], { type: 'absent' }, ctx, now))
+        if (schedules) await record(target, r.etag, await send(e, null, r.ical))
         ctx.createdIds.set(cid, r.id)
         result.created[cid] = {
           id: r.id,
@@ -619,7 +645,12 @@ export function eventMethods(
             now,
           ),
         )
-        if (schedules) await send(e, (stored.object.parsed as ParsedCalendar).ical, written.ical)
+        if (schedules)
+          await record(
+            { collection: calendar.id, name: stored.object.name },
+            written.etag,
+            await send(e, (stored.object.parsed as ParsedCalendar).ical, written.ical),
+          )
         await refresh(stored.object.id)
         result.updated[rawId] = Object.keys(serverSet).length ? serverSet : null
       })
@@ -659,7 +690,12 @@ export function eventMethods(
           const written = await gwTry(() =>
             write(store, { collection: o.collection, name: o.name }, rest, { type: 'match', etag: o.etag }, ctx, now),
           )
-          if (schedules) await send(r.stored.event, before, written.ical)
+          if (schedules)
+            await record(
+              { collection: o.collection, name: o.name },
+              written.etag,
+              await send(r.stored.event, before, written.ical),
+            )
         }
         await refresh(o.id)
         result.destroyed.push(rawId)

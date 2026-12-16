@@ -35,15 +35,9 @@ import type { HttpClient } from 'haraka'
 import { calendarQuery, freeBusyQuery } from './caldav.ts'
 import { addressbookQuery } from './carddav.ts'
 import { multiget } from './reports.ts'
-import { myAddresses, type SchedulingAs, sendPlan } from './scheduling/implicit.ts'
+import { myAddresses, type SchedulingAs, sendPlan, withRecordedStatuses } from './scheduling/implicit.ts'
 import { outboxPost } from './scheduling/outbox.ts'
-import {
-  organizerOf,
-  planChange,
-  type SchedulingPlan,
-  scheduleStatuses,
-  withScheduleStatus,
-} from './scheduling/itip.ts'
+import { organizerOf, planChange, type SchedulingPlan, withScheduleStatus } from './scheduling/itip.ts'
 import { MAX_EVENT_ATTENDEES, newScheduleTag, type Scheduler } from './scheduling/scheduler.ts'
 import { getCalendarObject } from './calendar-data.ts'
 import { getAddressObject, isVCardType } from './vcard.ts'
@@ -984,13 +978,11 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         },
         parsed.ical,
       )
-      // RFC 6638 §7.3: the organizer's copy records each attendee's SCHEDULE-STATUS: the server's own, kept from the
-      // stored copy for attendees not told now, since a CANCEL goes only where an invitation went
-      const organizer = plan.role === 'organizer'
-      const status = organizer
-        ? new Map([...(before ? scheduleStatuses(before) : []), ...statuses])
-        : new Map<string, string>()
-      const next = withScheduleStatus(parsed.ical, status, organizer)
+      // an attendee's copy keeps no SCHEDULE-FORCE-SEND (RFC 6638 §7.2)
+      const next =
+        plan.role === 'organizer'
+          ? withRecordedStatuses(before, parsed.ical, statuses)
+          : withScheduleStatus(parsed.ical, new Map())
       if (!isDeepStrictEqual(next, parsed.ical)) {
         const stored = icalendarCodec.serialize(next)
         result = await store.put(

@@ -37,7 +37,8 @@ export function parseGwState(state: string): SyncToken | null {
 
 /**
  * Sends the iTIP messages a calendar change by `principal` implies (RFC 6638 implicit scheduling); `sentBy` is the
- * delegate who made the change for `principal` (SENT-BY, the delegate as the message's sender).
+ * delegate who made the change for `principal` (SENT-BY, the delegate as the message's sender). Answers the organizer's
+ * copy with each attendee's SCHEDULE-STATUS when that differs from `after`, to be stored; else null.
  */
 export type SchedulingSender = (
   principal: JmapPrincipal,
@@ -45,7 +46,7 @@ export type SchedulingSender = (
   after: JCal | null,
   signal?: Cancellable,
   sentBy?: JmapPrincipal | null,
-) => Promise<void>
+) => Promise<JCal | null | void>
 
 export interface GroupwareOptions {
   readonly service: GroupwareService

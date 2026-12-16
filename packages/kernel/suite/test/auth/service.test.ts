@@ -74,6 +74,8 @@ test('sqlite directory by default; bootstrap operator; mounts, refs and health',
       operatorAuthRef.id,
       credentialEventsRef.id,
       'auth.oauth',
+      // the directory database's KV becomes every service's shared one (DAV's iMIP count, bulk-inject)
+      kvServiceRef.id,
       'auth.failures',
       banServiceRef.id,
     ],
@@ -204,6 +206,10 @@ test('options: memory KV, shared KV service, no ban, OIDC, mechanism list', asyn
   const { ctx: c2 } = context({ auth: {} }, services)
   const s2 = await createAuthService(c2, seams)
   assert.ok(await shared.get('auth:server-secret'))
+  assert.equal(
+    s2.provides.some((p) => p.ref === kvServiceRef),
+    false,
+  )
   await s2.close()
   shared.close()
 })
@@ -262,6 +268,7 @@ test('redis KV backend and an unhealthy directory', async () => {
   })
   const svc = await createAuthService(ctx, { cwd: fs.mkdtempSync(path.join(tmp, 'redis-')) })
   assert.ok(svc.ban)
+  assert.ok(svc.provides.some((p) => p.ref === kvServiceRef))
   await svc.close()
 })
 

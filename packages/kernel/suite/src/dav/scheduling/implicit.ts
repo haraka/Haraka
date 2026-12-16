@@ -7,7 +7,14 @@ import {
   type JCal,
 } from '#groupware'
 import type { DavPrincipal } from '../resource.ts'
-import { calAddress, organizerOf, type SchedulingPlan, withSentBy } from './itip.ts'
+import {
+  calAddress,
+  organizerOf,
+  type SchedulingPlan,
+  scheduleStatuses,
+  withScheduleStatus,
+  withSentBy,
+} from './itip.ts'
 import type { Scheduler } from './scheduler.ts'
 
 /** Who a write schedules as: the calendar's owner, and the user acting for it when that is someone else. */
@@ -79,3 +86,10 @@ export async function sendPlan(
   }
   return statuses
 }
+
+/**
+ * The organizer's copy with the server's SCHEDULE-STATUS (RFC 6638 §7.3): `sent`'s for the attendees told now, the
+ * stored copy's for the rest, a client's own dropped. A CANCEL goes only where an invitation went (`planChange`).
+ */
+export const withRecordedStatuses = (before: JCal | null, after: JCal, sent: ReadonlyMap<string, string>): JCal =>
+  withScheduleStatus(after, new Map([...(before ? scheduleStatuses(before) : []), ...sent]), true)
