@@ -115,6 +115,29 @@ describe('iTIP building (RFC 5546)', () => {
     )
   })
 
+  it('cancels only attendees whose invitation went out (SCHEDULE-STATUS 1.x, 2.x or none)', () => {
+    const status = (s: string | null): Record<string, string> => (s === null ? {} : { 'schedule-status': s })
+    const invited = cal(
+      event([
+        uid,
+        org('mailto:a@x'),
+        att('mailto:sent@x', status('1.1')),
+        att('mailto:local@x', status('2.0')),
+        att('mailto:refused@x', status('5.3')),
+        att('mailto:bad@x', status('3.7')),
+        att('mailto:unknown@x', status(null)),
+      ]),
+    )
+    const recipients = (plan: ReturnType<typeof planChange>) => plan.messages.flatMap((m) => m.recipients).sort()
+    assert.deepEqual(recipients(planChange(invited, null, ['mailto:a@x'], NOW)), [
+      'mailto:local@x',
+      'mailto:sent@x',
+      'mailto:unknown@x',
+    ])
+    const kept = cal(event([uid, org('mailto:a@x'), att('mailto:sent@x', status('1.1'))]))
+    assert.deepEqual(recipients(planChange(invited, kept, ['mailto:a@x'], NOW)), ['mailto:local@x', 'mailto:unknown@x'])
+  })
+
   it('builds CANCEL and REPLY bodies', () => {
     const overrideOnly = cal(TZ, event([uid, rid('2026-03-02T09:00:00Z'), org('mailto:a@x'), att('mailto:b@x')]))
     const cancel = cancelFor(overrideOnly, ['mailto:b@x'], NOW)

@@ -42,11 +42,18 @@ async function copyOf(f: ReturnType<typeof schedulingFixture>, account: string, 
 }
 
 /** An event stored directly, as one written before the attendee limit was. */
-async function legacy(f: ReturnType<typeof schedulingFixture>, uid: string, n: number): Promise<void> {
+async function legacy(
+  f: ReturnType<typeof schedulingFixture>,
+  uid: string,
+  n: number,
+  text = meeting(
+    [],
+    Array.from({ length: n }, (_, i) => `r${i}@remote.test`),
+  ).replace('meeting-1', uid),
+): Promise<void> {
   const store = await f.groupware.open('acct-alice' as AccountId)
   const calendar = (await store.collections('calendar')).find((c) => c.role === 'default')
-  const attendees = Array.from({ length: n }, (_, i) => `r${i}@remote.test`)
-  const bytes = new TextEncoder().encode(meeting([], attendees).replace('meeting-1', uid))
+  const bytes = new TextEncoder().encode(text)
   const parsed = groupwareParser.parseObject('calendar', bytes, `${uid}.ics`, { window: { start: 0, end: 0 } })
   await store.put(calendar?.id as never, `${uid}.ics`, bytes, parsed, {
     precondition: { type: 'absent' },
@@ -215,6 +222,29 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
         .replace('SEQUENCE:0', 'SEQUENCE:1'),
     })
     assert.equal(moved.status, 204)
+  })
+
+  it("keeps the server's SCHEDULE-STATUS over a client's, and cancels only the invitations that went out", async () => {
+    const f = schedulingFixture()
+    const attendee = (who: string, status: string) =>
+      `ATTENDEE;PARTSTAT=NEEDS-ACTION;SCHEDULE-STATUS=${status}:mailto:${who}@remote.test`
+    const lines = (sent: string, refused: string) => [attendee('sent', sent), attendee('refused', refused)]
+    await legacy(f, 'status-1', 0, meeting(lines('1.1', '5.3'), []).replace('meeting-1', 'status-1'))
+    // a client strips one status and claims the refused invitation went out; only DTSTAMP changed, nothing is sent
+    const echoed = meeting(lines('1.1', '1.1'), [])
+      .replace('meeting-1', 'status-1')
+      .replace(';SCHEDULE-STATUS=1.1:mailto:sent', ':mailto:sent')
+      .replace('DTSTAMP:20260101T000000Z', 'DTSTAMP:20260102T000000Z')
+    assert.equal((await f.request('PUT', `${ALICE}/default/status-1.ics`, { body: echoed })).status, 204)
+    const stored = unfold(await (await f.request('GET', `${ALICE}/default/status-1.ics`)).text())
+    assert.match(stored, /SCHEDULE-STATUS=1\.1:mailto:sent@/)
+    assert.match(stored, /SCHEDULE-STATUS=5\.3:mailto:refused@/)
+    assert.equal((await f.request('DELETE', `${ALICE}/default/status-1.ics`)).status, 204)
+    const queued = (await f.queue.list({}, { limit: 10 })).items
+    assert.deepEqual(
+      queued.map((q) => q.rcpts[0]?.address.address),
+      ['sent@remote.test'],
+    )
   })
 
   it('sends at most MAX_EXTERNAL_PER_HOUR external invitations an hour per account, as SCHEDULE-STATUS 5.3 past it', async () => {

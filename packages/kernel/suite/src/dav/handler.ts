@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream'
 import { randomBytes } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { hasAnyRight, hasRights, publishDiagnostic } from 'haraka/core'
 import { Lru } from 'haraka/core/lru'
 import type { AccountId, Cancellable, Logger, PrincipalId, SessionId, TenantId } from 'haraka/core'
@@ -36,7 +37,13 @@ import { addressbookQuery } from './carddav.ts'
 import { multiget } from './reports.ts'
 import { myAddresses, type SchedulingAs, sendPlan } from './scheduling/implicit.ts'
 import { outboxPost } from './scheduling/outbox.ts'
-import { hasForceSend, organizerOf, planChange, type SchedulingPlan, withScheduleStatus } from './scheduling/itip.ts'
+import {
+  organizerOf,
+  planChange,
+  type SchedulingPlan,
+  scheduleStatuses,
+  withScheduleStatus,
+} from './scheduling/itip.ts'
 import { MAX_EVENT_ATTENDEES, newScheduleTag, type Scheduler } from './scheduling/scheduler.ts'
 import { getCalendarObject } from './calendar-data.ts'
 import { getAddressObject, isVCardType } from './vcard.ts'
@@ -977,10 +984,15 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         },
         parsed.ical,
       )
-      const status = plan.role === 'organizer' ? statuses : new Map<string, string>()
-      if (status.size || hasForceSend(parsed.ical)) {
-        // RFC 6638 §7.3: the organizer's copy records each attendee's SCHEDULE-STATUS
-        const stored = icalendarCodec.serialize(withScheduleStatus(parsed.ical, status))
+      // RFC 6638 §7.3: the organizer's copy records each attendee's SCHEDULE-STATUS: the server's own, kept from the
+      // stored copy for attendees not told now, since a CANCEL goes only where an invitation went
+      const organizer = plan.role === 'organizer'
+      const status = organizer
+        ? new Map([...(before ? scheduleStatuses(before) : []), ...statuses])
+        : new Map<string, string>()
+      const next = withScheduleStatus(parsed.ical, status, organizer)
+      if (!isDeepStrictEqual(next, parsed.ical)) {
+        const stored = icalendarCodec.serialize(next)
         result = await store.put(
           r.collection.id,
           path.name,

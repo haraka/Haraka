@@ -50,6 +50,8 @@ export interface Attendee {
   /** SCHEDULE-AGENT (RFC 6638 §7.1); SERVER when absent. */
   readonly agent: string
   readonly forceSend: string | undefined
+  /** SCHEDULE-STATUS (RFC 6638 §7.3) of the organizer's copy: how its last message to this attendee went. */
+  readonly status: string | undefined
   /** PARTSTAT, ROLE, RSVP, CUTYPE and SCHEDULE-AGENT, defaults filled in: what SCHEDULE-FORCE-SEND compares. */
   readonly participation: string
 }
@@ -78,6 +80,7 @@ export function attendeesByComponent(ical: JCal): Map<string, Map<string, Attend
         partstat: param(a, 'partstat') ?? 'NEEDS-ACTION',
         agent: param(a, 'schedule-agent') ?? 'SERVER',
         forceSend: param(a, 'schedule-force-send'),
+        status: param(a, 'schedule-status'),
         participation: PARTICIPATION.map(([name, absent]) => param(a, name) ?? absent).join(';'),
       })
     }
@@ -193,6 +196,13 @@ export interface SchedulingPlan {
  * removed ones and to everyone on delete; an attendee sends REPLY when their PARTSTAT changed, and DECLINED on delete.
  * SCHEDULE-AGENT other than SERVER skips a participant; SCHEDULE-FORCE-SEND forces the message.
  */
+/** The SCHEDULE-STATUS of each attendee of an organizer's copy. */
+export function scheduleStatuses(ical: JCal): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const a of attendeesOf(ical).values()) if (a.status !== undefined) out.set(a.address, a.status)
+  return out
+}
+
 export function planChange(
   before: JCal | null,
   after: JCal | null,
@@ -207,11 +217,13 @@ export function planChange(
   if (mine.has(organizer.address)) {
     if (organizer.agent !== 'SERVER') return { role: 'organizer', messages: [] }
     const old = before ? attendeesOf(before) : new Map<string, Attendee>()
+    // a CANCEL to an attendee whose invitation was refused (3.x, 5.x) would be the first mail it gets
+    const invited = (a: Attendee) => served(a) && (a.status === undefined || /^[12]\./.test(a.status))
     if (after === null)
-      return { role: 'organizer', messages: cancel(before as JCal, [...old.values()].filter(served), now) }
+      return { role: 'organizer', messages: cancel(before as JCal, [...old.values()].filter(invited), now) }
     const current = [...attendeesOf(after).values()].filter(served)
     const invitees = { before: [...old.values()].filter(served).length, after: current.length }
-    const removed = [...old.values()].filter((a) => served(a) && !current.some((c) => c.address === a.address))
+    const removed = [...old.values()].filter((a) => invited(a) && !current.some((c) => c.address === a.address))
     const changed = before === null || significant(before) !== significant(after)
     // a forced resend of an unchanged invitation is a free mail per PUT: it needs a changed participation
     const told = current.filter(
@@ -271,11 +283,17 @@ export function withSentBy(ical: JCal, owner: readonly string[], sentBy: string)
   return [ical[0], ical[1], ical[2].map((c) => (SCHEDULED.has(c[0]) ? [c[0], c[1].map(fix), c[2]] : c))]
 }
 
-/** Sets SCHEDULE-STATUS on the organizer's copy (RFC 6638 §7.3) and drops SCHEDULE-FORCE-SEND (§7.2). */
-export function withScheduleStatus(ical: JCal, status: ReadonlyMap<string, string>): JCal {
+/**
+ * Sets SCHEDULE-STATUS on the organizer's copy (RFC 6638 §7.3) and drops SCHEDULE-FORCE-SEND (§7.2). `authoritative`:
+ * `status` holds every attendee's, and a client's own SCHEDULE-STATUS is dropped.
+ */
+export function withScheduleStatus(ical: JCal, status: ReadonlyMap<string, string>, authoritative = false): JCal {
   const fix = (p: JCalProperty): JCalProperty => {
     if (p[0] !== 'attendee' && p[0] !== 'organizer') return p
-    const clean = withoutParams(p, ['schedule-force-send'])
+    const clean = withoutParams(
+      p,
+      authoritative && p[0] === 'attendee' ? ['schedule-force-send', 'schedule-status'] : ['schedule-force-send'],
+    )
     const s = p[0] === 'attendee' ? status.get(calAddress(p[3])) : undefined
     return s ? withParam(clean, 'schedule-status', s) : clean
   }
