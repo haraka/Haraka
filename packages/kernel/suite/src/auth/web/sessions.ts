@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { AuthIdentity, Cancellable, KeyValueStore, PrincipalId } from 'haraka/core'
 import type { TokenVerifier } from 'haraka/sasl'
+import { kvLocked } from '../kv-lock.ts'
 
 export interface WebSession {
   readonly principal: PrincipalId
@@ -29,13 +30,22 @@ export interface SessionStoreOptions {
   readonly now?: () => number
 }
 
-const tokenKey = (token: string) => `auth:session:${createHash('sha256').update(token).digest('hex')}`
+const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
+const sessionKey = (hash: string) => `auth:session:${hash}`
+const tokenKey = (token: string) => sessionKey(tokenHash(token))
+/** A principal's sessions, oldest first: `[token hash, absolute end]`. */
+const indexKey = (principal: PrincipalId) => `auth:sessions:${principal}`
+const indexLockKey = (principal: PrincipalId) => `auth:sessions-lock:${principal}`
+const INDEX_LOCK_SECONDS = 5
+/** Sessions one principal keeps; a new one past it ends the oldest. */
+export const MAX_SESSIONS = 50
 const generationKey = (principal: PrincipalId) => `auth:generation:${principal}`
 const TOKEN = /^hks_[A-Za-z0-9_-]{43}$/
 
 /**
  * Opaque web session tokens in the KV service (Redis on a cluster). The KV holds only a hash of the token, so a KV
- * dump does not log anyone in. Sliding idle expiry with an absolute cap. Each principal has a credential generation
+ * dump does not log anyone in. Sliding idle expiry with an absolute cap. Sessions are kept keys (a flood of failure
+ * counters must not sign anyone out), so each principal keeps at most `MAX_SESSIONS`. Each principal has a credential generation
  * (`Credentials.changed` bumps it): sessions, OAuth grants and protocol logins made under an older one are over.
  */
 export class SessionStore {
@@ -77,13 +87,43 @@ export class SessionStore {
       generation: await this.generation(identity.principal, signal),
       ...(credentialId ? { credentialId } : {}),
     }
-    await this.#kv.set(tokenKey(token), JSON.stringify(session), this.#ttlSeconds(session, now), signal)
+    const hash = tokenHash(token)
+    await this.#kv.set(sessionKey(hash), JSON.stringify(session), this.#write(session, now), signal)
+    await this.#track(identity.principal, hash, now + this.#absoluteMs, signal)
     return { token, session }
   }
 
-  #ttlSeconds(session: WebSession, now: number): number {
+  #write(session: WebSession, now: number) {
     const end = Math.min(now + this.#idleMs, session.createdAt + this.#absoluteMs)
-    return Math.max(1, Math.ceil((end - now) / 1000))
+    return { ttl: Math.max(1, Math.ceil((end - now) / 1000)), keep: true }
+  }
+
+  /**
+   * Adds a session to its principal's index. Past `MAX_SESSIONS` the ones already gone (signed out, idle) leave
+   * first, then the oldest live one is ended.
+   */
+  async #track(principal: PrincipalId, hash: string, end: number, signal?: Cancellable): Promise<void> {
+    await kvLocked(
+      this.#kv,
+      indexLockKey(principal),
+      INDEX_LOCK_SECONDS,
+      async () => {
+        const now = this.#now()
+        const raw = await this.#kv.get(indexKey(principal), signal)
+        let index = ((raw ? JSON.parse(raw) : []) as [string, number][]).filter(([, until]) => until > now)
+        index.push([hash, end])
+        if (index.length > MAX_SESSIONS) {
+          const live: [string, number][] = []
+          for (const entry of index) if (await this.#kv.get(sessionKey(entry[0]), signal)) live.push(entry)
+          index = live
+        }
+        for (const [oldest] of index.splice(0, Math.max(0, index.length - MAX_SESSIONS)))
+          await this.#kv.delete(sessionKey(oldest), signal)
+        const ttl = Math.ceil(this.#absoluteMs / 1000)
+        await this.#kv.set(indexKey(principal), JSON.stringify(index), { ttl, keep: true }, signal)
+      },
+      signal,
+    )
   }
 
   /** `touch: false` checks without refreshing the idle timer (a long session re-checking the token it opened with). */
@@ -99,7 +139,7 @@ export class SessionStore {
     // Refresh the idle timer at most every tenth of it: one KV write per few requests, not per request.
     if (touch && now - session.seenAt > this.#idleMs / 10) {
       const next = { ...session, seenAt: now }
-      await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#ttlSeconds(next, now), signal)
+      await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#write(next, now), signal)
       return next
     }
     return session
@@ -111,7 +151,7 @@ export class SessionStore {
     if (!session) return null
     const now = this.#now()
     const next = { ...session, authAt: now }
-    await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#ttlSeconds(next, now), signal)
+    await this.#kv.set(tokenKey(token), JSON.stringify(next), this.#write(next, now), signal)
     return next
   }
 
@@ -134,7 +174,7 @@ export class SessionStore {
     const session = raw ? (JSON.parse(raw) as WebSession) : null
     if (session?.principal !== principal) return
     const kept = { ...session, generation: next }
-    await this.#kv.set(tokenKey(keep), JSON.stringify(kept), this.#ttlSeconds(kept, this.#now()), signal)
+    await this.#kv.set(tokenKey(keep), JSON.stringify(kept), this.#write(kept, this.#now()), signal)
   }
 
   /** Session tokens as bearer tokens for OAUTHBEARER/XOAUTH2 (a webmail's own token on IMAP, for example). */
