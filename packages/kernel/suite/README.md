@@ -1802,7 +1802,10 @@ before.
 ### What it does
 
 - Posts (`createListEngine` → the delivery step's `MailingLists` seam, `mailingListsRef`): the post policy decides
-  (`members`, `anyone`, `moderated`; owners and moderators always post). Each member gets one copy with its own VERP
+  (`members`, `anyone`, `moderated`; owners and moderators always post). A From address counts as a member, owner or
+  moderator only when this delivery vouches for it: an SPF pass for an envelope sender, or a passing DKIM signature,
+  in the From's Organizational Domain (DMARC relaxed alignment), or a submission by a login that has the address.
+  Otherwise the post is a non-member's. Each member gets one copy with its own VERP
   bounce address (`team+bounces-<mac>@`), RFC 2919 `List-Id`, RFC 2369 `List-Post`, `List-Help`, `List-Subscribe`,
   `List-Owner`, `List-Archive`, `List-Unsubscribe` with an RFC 8058 one-click URL and `List-Unsubscribe-Post`,
   `Precedence: list` and `X-Loop`. The Subject prefix is added once; Reply-To goes to the list or the author.

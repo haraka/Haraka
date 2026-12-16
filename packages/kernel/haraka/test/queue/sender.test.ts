@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
   dkimAligned,
+  fromAligned,
   mayReply,
   SENDER_AUTH_NOTE,
   type SenderAuth,
@@ -19,13 +20,19 @@ const local = { origin: { session: null, txn: null, remoteIp: null, auth: null }
 describe('sender verification', () => {
   it('authenticated, relaying, SPF pass and aligned DKIM pass verify; nothing else does', () => {
     const base = { authenticated: false, relaying: false, mailFrom: 'a@mail.src.test', spf: 'softfail', dkimPass: [] }
-    assert.deepEqual(senderAuth({ ...base, authenticated: true }), { verified: true, by: 'auth', spf: 'softfail' })
+    assert.deepEqual(senderAuth({ ...base, authenticated: true }), {
+      verified: true,
+      by: 'auth',
+      spf: 'softfail',
+      dkim: [],
+    })
     assert.equal(senderAuth({ ...base, relaying: true }).by, 'relay')
     assert.equal(senderAuth({ ...base, spf: 'pass' }).by, 'spf')
     assert.equal(senderAuth({ ...base, dkimPass: ['src.test'] }).by, 'dkim')
     assert.equal(senderAuth({ ...base, dkimPass: ['other.test', 'x.mail.src.test'] }).verified, false)
     assert.equal(senderAuth({ ...base, mailFrom: '', dkimPass: [''] }).verified, false)
-    assert.deepEqual(senderAuth({ ...base, spf: null }), { verified: false, by: null, spf: null })
+    assert.deepEqual(senderAuth({ ...base, spf: null }), { verified: false, by: null, spf: null, dkim: [] })
+    assert.deepEqual(senderAuth({ ...base, dkimPass: ['x.test'] }).dkim, ['x.test'])
   })
 
   it('DKIM aligns with the same domain or a parent, never a child or a sibling', () => {
@@ -34,6 +41,25 @@ describe('sender verification', () => {
     assert.equal(dkimAligned('mail.src.test', 'src.test'), false)
     assert.equal(dkimAligned('evilsrc.test', 'src.test'), false)
     assert.equal(dkimAligned('', 'src.test'), false)
+  })
+
+  it('a From aligns with an SPF-passed envelope sender or a passing DKIM domain of the same Organizational Domain', async () => {
+    const item = (mailFrom: string, auth: SenderAuth | string) => ({
+      notes: { [SENDER_AUTH_NOTE]: auth },
+      mailFrom: { host: mailFrom.split('@')[1] ?? null } as never,
+    })
+    const spfPass: SenderAuth = { verified: true, by: 'spf', spf: 'pass' }
+    assert.equal(await fromAligned(item('b@bounce.example.com', spfPass), 'a@Mail.Example.Com.'), true)
+    assert.equal(await fromAligned(item('b@bounce.example.com', spfPass), 'a@example.net'), false)
+    assert.equal(await fromAligned(item('b@example.com', { ...spfPass, spf: 'softfail' }), 'a@example.com'), false)
+    assert.equal(await fromAligned(item('', spfPass), 'a@example.com'), false)
+    const dkim: SenderAuth = { verified: true, by: 'dkim', spf: 'fail', dkim: ['', 'example.net', 'mail.example.com'] }
+    assert.equal(await fromAligned(item('b@esp.example.org', dkim), 'a@example.com'), true)
+    // relaxed alignment stops at the public suffix
+    assert.equal(await fromAligned(item('b@esp.example.org', { ...dkim, dkim: ['co.uk'] }), 'a@example.co.uk'), false)
+    assert.equal(await fromAligned(item('b@corp.local', spfPass), 'a@corp.local'), true)
+    assert.equal(await fromAligned(item('b@example.com', spfPass), 'no-domain'), false)
+    assert.equal(await fromAligned(item('b@example.com', 'pass'), 'a@example.com'), false)
   })
 
   it('reads the note, else trusts authenticated and locally made mail only', () => {

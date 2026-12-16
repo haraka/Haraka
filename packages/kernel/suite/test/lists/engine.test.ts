@@ -3,7 +3,7 @@ import { after, describe, it } from 'node:test'
 import type { PrincipalId } from 'haraka/core'
 import type { ListSettings } from '../../src/lists/settings.ts'
 import { listMac } from '../../src/lists/tokens.ts'
-import { LIST, mail, POST, setup } from './support.ts'
+import { authenticated, dkimPass, LIST, mail, OWNER, POST, setup } from './support.ts'
 
 const mac = (...p: string[]) => listMac('test-secret', ...p)
 const DAY = 86_400_000
@@ -243,6 +243,38 @@ describe('list moderation', () => {
     )
     assert.deepEqual(await s.store.held(LIST.id), [])
     assert.equal(s.sent.length, 0)
+  })
+
+  it("a member From counts only when this delivery's SPF or DKIM pass aligns with it", async () => {
+    const s = await open()
+    const held = async (...a: Parameters<typeof s.deliver>) => (await s.deliver(...a)).reason === 'held for moderation'
+    // SPF passed for else.test only: the From is a member's, but nothing vouches for it
+    assert.equal(await held(POST, null, 'eve@else.test'), true)
+    assert.equal(await held(POST, null, 'alice@example.com', undefined, '192.0.2.1', { notes: {} }), true)
+    assert.equal(await held(POST, null, 'eve@else.test', undefined, '192.0.2.1', dkimPass('else.test')), true)
+    // relaxed alignment: the same Organizational Domain
+    assert.equal(await held(POST, null, 'alice@bounces.example.com'), false)
+    assert.equal(await held(POST, null, 'eve@esp.test', undefined, '192.0.2.1', dkimPass('mail.example.com')), false)
+    assert.deepEqual(
+      (await s.store.held(LIST.id)).map((h) => h.sender),
+      ['alice@example.com', 'alice@example.com', 'alice@example.com'],
+    )
+  })
+
+  it("an owner's From skips moderation only when aligned or sent by the owner's own login", async () => {
+    const s = await open({ post: 'moderated' })
+    const owner = mail({ From: 'owner@example.com' })
+    assert.equal((await s.deliver(owner, null, 'eve@else.test')).reason, 'held for moderation')
+    const asAlice = authenticated('p-alice' as PrincipalId)
+    assert.equal(
+      (await s.deliver(owner, null, 'owner@example.com', undefined, null, asAlice)).reason,
+      'held for moderation',
+    )
+    s.sent.length = 0
+    assert.equal(
+      (await s.deliver(owner, null, 'owner@example.com', undefined, null, authenticated(OWNER.id))).outcome,
+      'forwarded',
+    )
   })
 
   it('anyone may post to an open list, and a full moderation queue defers', async () => {

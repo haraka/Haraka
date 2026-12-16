@@ -1,6 +1,6 @@
 import type { AddressResolution, Principal } from '#auth'
 import { openSqliteDb, SqlKeyValueStore } from '#auth'
-import type { PrincipalId, QueueId } from 'haraka/core'
+import type { AuthIdentity, JsonValue, PrincipalId, QueueId } from 'haraka/core'
 import { createLogger, jsonSink } from 'haraka/core'
 import type { ListDelivery, RecipientOutcome } from '#deliver'
 import type { QueueItem } from 'haraka/queue'
@@ -44,8 +44,44 @@ export function toAddress(raw: string): QueueItem['mailFrom'] {
   }
 }
 
+export const OWNER: Principal = {
+  ...LIST,
+  id: 'p-owner' as PrincipalId,
+  kind: 'individual',
+  name: 'owner',
+  emails: ['owner@example.com'],
+}
+
+/** What the SMTP session recorded about this delivery's sender; by default an SPF pass for the envelope sender. */
+export interface Received {
+  readonly notes?: Readonly<Record<string, JsonValue>>
+  readonly auth?: AuthIdentity | null
+}
+
+const spfPass = { sender_auth: { verified: true, by: 'spf', spf: 'pass', dkim: [] } }
+export const dkimPass = (...dkim: string[]): Received => ({
+  notes: { sender_auth: { verified: true, by: 'dkim', spf: 'softfail', dkim } },
+})
+export const authenticated = (principal: PrincipalId): Received => ({
+  notes: { sender_auth: { verified: true, by: 'auth', spf: null, dkim: [] } },
+  auth: {
+    principal,
+    account: null,
+    username: principal,
+    authzid: null,
+    mechanism: 'PLAIN',
+    credential: 'password',
+    tenant: null,
+    domain: null,
+  },
+})
+
 let n = 0
-export function item(from = 'alice@example.com', remoteIp: string | null = '192.0.2.1'): QueueItem {
+export function item(
+  from = 'alice@example.com',
+  remoteIp: string | null = '192.0.2.1',
+  received: Received = {},
+): QueueItem {
   n++
   return {
     id: `Q${n}` as QueueId,
@@ -55,8 +91,8 @@ export function item(from = 'alice@example.com', remoteIp: string | null = '192.
     mailFrom: toAddress(from),
     mailParams: {},
     rcpts: [],
-    notes: {},
-    origin: { session: null, txn: null, remoteIp, auth: null },
+    notes: received.notes ?? spfPass,
+    origin: { session: null, txn: null, remoteIp, auth: received.auth ?? null },
     size: 0,
     queuedAt: 0,
     nextAttemptAt: 0,
@@ -96,7 +132,7 @@ export async function setup(
   const limiter = limits && createRequestLimiter({ kv: new SqlKeyValueStore(db, now, 'list_kv'), log, limits })
   const directory = {
     async principal(id: PrincipalId) {
-      return id === LIST.id ? LIST : null
+      return [LIST, OWNER].find((p) => p.id === id) ?? null
     },
     async resolveAddress(address: string): Promise<AddressResolution> {
       return address === 'team@example.com' ? { type: 'list', list: LIST, members, detail: null } : { type: 'unknown' }
@@ -129,9 +165,10 @@ export async function setup(
     from = 'alice@example.com',
     size?: number,
     ip: string | null = '192.0.2.1',
+    received: Received = {},
   ) => {
     const d: ListDelivery = {
-      item: item(from, ip),
+      item: item(from, ip, received),
       address: toAddress(detail ? `team+${detail}@example.com` : 'team@example.com'),
       list: LIST,
       detail,
