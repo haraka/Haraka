@@ -1,6 +1,7 @@
 import type { Cancellable, Logger, PrincipalId } from 'haraka/core'
-import { createServiceRef } from 'haraka/core'
-import type { DirectoryBackend } from 'haraka/sasl'
+import { createServiceRef, HarakaError } from 'haraka/core'
+import type { DirectoryAdmin, DirectoryBackend, StoredCredential, WebAuthnCredential } from 'haraka/sasl'
+import { reauthRequired } from './web/http.ts'
 import type { SessionStore } from './web/sessions.ts'
 
 /**
@@ -28,6 +29,20 @@ export interface CredentialEvents {
 }
 
 export const credentialEventsRef = createServiceRef<CredentialEvents>('auth.credentials')
+
+/**
+ * Who asks for a credential change over HTTP (`/auth`, `/api/v1/me`, `/api/v1/directory`); the CLI and the server's
+ * own jobs pass null.
+ */
+export interface CredentialActor {
+  readonly principal: PrincipalId
+  /** `WebAuth.recentSignIn` of the request. */
+  readonly recent: boolean
+  /** The request proves itself: the current password, or a secret or challenge only a recent sign-in was given. */
+  readonly proved?: boolean
+  /** The request's session token: a change to the actor's own credentials keeps that session. */
+  readonly token: string | null
+}
 
 /** What a principal is told after its password changed. */
 export interface PasswordNotice {
@@ -58,6 +73,84 @@ export class Credentials implements CredentialEvents {
     this.#directory = options.directory
     this.#log = options.log
     this.#notifyPassword = options.notifyPassword
+  }
+
+  /**
+   * A change to the actor's own credentials needs a recent sign-in or a request that proves itself, whatever route it
+   * takes: a borrowed session must not plant a credential, or set a password it then signs in again with. Another
+   * principal's credentials are the route's to authorize (operators and tenant admins).
+   */
+  #authorize(actor: CredentialActor | null, target: PrincipalId): void {
+    if (actor?.principal === target && !actor.recent && !actor.proved) throw reauthRequired()
+  }
+
+  get #admin(): DirectoryAdmin {
+    const admin = this.#directory.admin
+    if (!admin) throw new HarakaError('DIRECTORY_READ_ONLY', 'the directory is read-only')
+    return admin
+  }
+
+  #keep(actor: CredentialActor | null, target: PrincipalId): string | null {
+    return actor?.principal === target ? actor.token : null
+  }
+
+  async setPassword(
+    actor: CredentialActor | null,
+    target: PrincipalId,
+    password: string,
+    options: { readonly revokeAppPasswords?: boolean; readonly signal?: Cancellable } = {},
+  ): Promise<void> {
+    this.#authorize(actor, target)
+    await this.#admin.setPassword(target, password, options.signal)
+    await this.changed(target, 'password', { ...options, keep: this.#keep(actor, target) })
+  }
+
+  /** Enrols `secret` (base32), or with null removes TOTP. */
+  async setTotp(
+    actor: CredentialActor | null,
+    target: PrincipalId,
+    secret: string | null,
+    signal?: Cancellable,
+  ): Promise<void> {
+    this.#authorize(actor, target)
+    await this.#admin.setTotp(target, secret, signal)
+    await this.changed(target, 'second-factor', { keep: this.#keep(actor, target), signal })
+  }
+
+  async createAppPassword(
+    actor: CredentialActor | null,
+    target: PrincipalId,
+    label: string,
+    scopes: readonly string[],
+    signal?: Cancellable,
+  ): Promise<{ readonly credential: StoredCredential; readonly secret: string }> {
+    this.#authorize(actor, target)
+    return this.#admin.createAppPassword(target, label, scopes, signal)
+  }
+
+  async addPasskey(actor: CredentialActor | null, passkey: WebAuthnCredential, signal?: Cancellable): Promise<void> {
+    this.#authorize(actor, passkey.principal)
+    const store = this.#directory.webauthn
+    if (!store) throw new HarakaError('DIRECTORY_READ_ONLY', 'the directory keeps no passkeys')
+    await store.add(passkey, signal)
+  }
+
+  /** Revoking an app password needs no recent sign-in: it only takes access away. */
+  async revoke(
+    actor: CredentialActor | null,
+    target: PrincipalId,
+    credential: StoredCredential,
+    signal?: Cancellable,
+  ): Promise<void> {
+    if (credential.kind !== 'app-password') this.#authorize(actor, target)
+    await this.#admin.revokeCredential(target, credential.id, signal)
+    const change: CredentialChange =
+      credential.kind === 'app-password'
+        ? 'app-password'
+        : credential.kind === 'totp' || credential.kind === 'webauthn'
+          ? 'second-factor'
+          : 'password'
+    await this.changed(target, change, { keep: this.#keep(actor, target), signal })
   }
 
   /** Call after the change is stored. `keep` is the session token of the request that made it. */

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { AuthIdentity, Cancellable, KeyValueStore, Logger } from 'haraka/core'
 import { unmapIpv4 } from 'haraka/core/public-net'
-import { Credentials } from '../credentials.ts'
+import { type CredentialActor, Credentials } from '../credentials.ts'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
 import { Authenticator, identityOf } from 'haraka/sasl'
@@ -17,6 +17,7 @@ import {
   noContent,
   problem,
   readBody,
+  reauthRequired,
   SAFE_METHODS,
   stringField,
   withinBudget,
@@ -107,9 +108,7 @@ export function directoryBasic(
 /** How recent a sign-in must be to add or remove a passkey, turn TOTP on or off, or create an app password. */
 export const RECENT_SIGN_IN_MS = 5 * 60_000
 
-/** The answer to a change that needs `WebAuth.recentSignIn`: the UI asks for the password and calls `/auth/reauth`. */
-export const reauthRequired = (): HttpError =>
-  new HttpError(403, 'reauth-required', 'confirm your password first (POST /auth/reauth)')
+export { reauthRequired } from './http.ts'
 
 const BASIC_CACHE_MS = 60_000
 const BASIC_CACHE_MAX = 1000
@@ -474,6 +473,11 @@ export class WebAuth {
     return auth.session !== null && this.#now() - (auth.session.authAt ?? 0) <= RECENT_SIGN_IN_MS
   }
 
+  /** The request's side of a credential change (`Credentials`). */
+  actor(auth: VerifiedRequest & { ok: true }): CredentialActor {
+    return { principal: auth.principal.id, recent: this.recentSignIn(auth), token: auth.token }
+  }
+
   /** The password (and the TOTP code when enrolled) again, for a change that needs `recentSignIn`. */
   async #reauth(request: Request, info: ClientInfo | undefined, signal?: Cancellable): Promise<Response> {
     const auth = await this.verifyRequest(request, info, signal)
@@ -501,7 +505,7 @@ export class WebAuth {
   async #changePassword(request: Request, info: ClientInfo | undefined, signal?: Cancellable): Promise<Response> {
     const signed = await this.#signedIn(request, info, signal)
     if (signed instanceof Response) return signed
-    const { auth, admin } = signed
+    const { auth } = signed
     const body = await readBody(request)
     const current = stringField(body, 'current', true)
     const next = stringField(body, 'new', true)
@@ -520,15 +524,17 @@ export class WebAuth {
       signal,
     )
     if (!check.ok) return statusOf(check)
-    await admin.setPassword(auth.principal.id, next, signal)
-    await this.#credentials.changed(auth.principal.id, 'password', { keep: auth.token, revokeAppPasswords, signal })
+    await this.#credentials.setPassword({ ...this.actor(auth), proved: true }, auth.principal.id, next, {
+      revokeAppPasswords,
+      signal,
+    })
     return this.#afterChange(auth, signal)
   }
 
   async #totp(request: Request, path: string, info: ClientInfo | undefined, signal?: Cancellable): Promise<Response> {
     const signed = await this.#signedIn(request, info, signal)
     if (signed instanceof Response) return signed
-    const { auth, admin } = signed
+    const { auth } = signed
     // confirm finishes what setup started, and only a recent sign-in got the pending secret
     if (path !== '/totp/confirm' && !this.recentSignIn(auth)) throw reauthRequired()
     const pendingKey = `auth:totp-pending:${auth.principal.id}`
@@ -552,10 +558,10 @@ export class WebAuth {
         return statusOf(
           this.#auth.fail(ctx, auth.principal.name, 'TOTP', 'bad-credentials') as AuthResult & { ok: false },
         )
-      await admin.setTotp(auth.principal.id, pending, signal)
+      // only a recent sign-in was given the pending secret
+      await this.#credentials.setTotp({ ...this.actor(auth), proved: true }, auth.principal.id, pending, signal)
       await totp.consume(auth.principal.id, step, signal)
       await this.#kv.delete(pendingKey, signal)
-      await this.#credentials.changed(auth.principal.id, 'second-factor', { keep: auth.token, signal })
       return noContent()
     }
     const secret = await totp.secret(auth.principal.id, signal)
@@ -566,8 +572,7 @@ export class WebAuth {
         this.#auth.fail(ctx, auth.principal.name, 'TOTP', 'bad-credentials') as AuthResult & { ok: false },
       )
     }
-    await admin.setTotp(auth.principal.id, null, signal)
-    await this.#credentials.changed(auth.principal.id, 'second-factor', { keep: auth.token, signal })
+    await this.#credentials.setTotp(this.actor(auth), auth.principal.id, null, signal)
     return noContent()
   }
 
@@ -700,7 +705,9 @@ export class WebAuth {
       throw new HttpError(400, 'webauthn-invalid', err.message)
     }
     const label = stringField(body, 'label') ?? 'passkey'
-    await store.add(
+    // only a recent sign-in was given the challenge
+    await this.#credentials.addPasskey(
+      { ...this.actor(auth), proved: true },
       {
         id: created.id,
         principal: auth.principal.id,

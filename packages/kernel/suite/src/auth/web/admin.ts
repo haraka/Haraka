@@ -9,15 +9,14 @@ import type {
   PrincipalKind,
   PrincipalRole,
   Quota,
-  StoredCredential,
 } from 'haraka/sasl'
 import { DirectoryError } from '../directory/errors.ts'
 import { inWritableDirectory } from '../directory/writable.ts'
 import { addRoleAliases, deleteDomainWithRoleAliases } from '../roles.ts'
 import type { ClientInfo } from './http.ts'
 import { booleanField, HttpError, json, noContent, problem, readBody } from './http.ts'
-import type { CredentialChange, Credentials } from '../credentials.ts'
-import { reauthRequired, type VerifiedRequest, type WebAuth } from './web-auth.ts'
+import type { CredentialActor, CredentialChange, Credentials } from '../credentials.ts'
+import type { VerifiedRequest, WebAuth } from './web-auth.ts'
 import { sharingRoutes } from './sharing-admin.ts'
 
 /** What the admin API needs from `haraka/ban`, structurally. */
@@ -37,9 +36,15 @@ interface Caller {
   readonly tenant: TenantId | null
   /** The caller's session token: a change to its own credentials keeps that session. */
   readonly token: string | null
-  /** `WebAuth.recentSignIn`: may add an app password or remove a passkey, and change its own credentials. */
+  /** `WebAuth.recentSignIn`, for `Credentials`. */
   readonly recent: boolean
 }
+
+const actorOf = (caller: Caller): CredentialActor => ({
+  principal: caller.principal.id,
+  recent: caller.recent,
+  token: caller.token,
+})
 
 interface RouteContext {
   readonly request: Request
@@ -177,14 +182,6 @@ export class AdminApi {
   }
 
   /** A principal the caller may manage, or 404 (never 403, so ids of other tenants do not leak). */
-  /**
-   * The caller's own credentials change here without the current password, so a borrowed session must not: the same
-   * recent sign-in `/me` and `/auth` ask for. Another principal's are the admin's to change.
-   */
-  #ownNeedsRecent(caller: Caller, p: Principal): void {
-    if (p.id === caller.principal.id && !caller.recent) throw reauthRequired()
-  }
-
   async #managed(caller: Caller, id: string, signal: Cancellable): Promise<Principal> {
     const p = await this.#dir.principal(id as PrincipalId, signal)
     if (!p) throw notFound()
@@ -238,21 +235,15 @@ export class AdminApi {
     return this.#changes.changed(id, change, { keep, revokeAppPasswords, signal })
   }
 
-  async #revokeCredential(caller: Caller, id: PrincipalId, credential: StoredCredential, signal: Cancellable) {
-    await this.#admin.revokeCredential(id, credential.id, signal)
-    const change =
-      credential.kind === 'app-password'
-        ? 'app-password'
-        : credential.kind === 'totp' || credential.kind === 'webauthn'
-          ? 'second-factor'
-          : 'password'
-    await this.#changed(caller, id, change, signal)
-  }
-
-  async #appPassword(id: PrincipalId, body: Record<string, unknown>, signal: Cancellable): Promise<Response> {
+  async #appPassword(
+    caller: Caller,
+    id: PrincipalId,
+    body: Record<string, unknown>,
+    signal: Cancellable,
+  ): Promise<Response> {
     const label = optionalString(body.label, 'label') ?? 'app password'
     const scopes = strings(body.scopes, 'scopes')
-    const created = await this.#admin.createAppPassword(id, label, scopes, signal)
+    const created = await this.#changes.createAppPassword(actorOf(caller), id, label, scopes, signal)
     return json({ ...created.credential, secret: created.secret }, 201)
   }
 
@@ -405,12 +396,10 @@ export class AdminApi {
       }),
       route('PUT', 'directory/principals/:id/password', 'tenant', async (ctx) => {
         const p = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
-        this.#ownNeedsRecent(ctx.caller, p)
         const b = await body(ctx)
         const password = this.#password(b)
         const revokeAppPasswords = booleanField(b, 'revokeAppPasswords')
-        await this.#admin.setPassword(p.id, password, ctx.signal)
-        await this.#changed(ctx.caller, p.id, 'password', ctx.signal, revokeAppPasswords)
+        await this.#changes.setPassword(actorOf(ctx.caller), p.id, password, { revokeAppPasswords, signal: ctx.signal })
         return noContent()
       }),
       route('POST', 'directory/principals/:id/sign-out-everywhere', 'tenant', async (ctx) => {
@@ -423,17 +412,14 @@ export class AdminApi {
       ),
       route('POST', 'directory/principals/:id/app-passwords', 'tenant', async (ctx) => {
         const p = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
-        this.#ownNeedsRecent(ctx.caller, p)
-        return this.#appPassword(p.id, await body(ctx), ctx.signal)
+        return this.#appPassword(ctx.caller, p.id, await body(ctx), ctx.signal)
       }),
       route('DELETE', 'directory/principals/:id/credentials/:credential', 'tenant', async (ctx) => {
         const p = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
         const own = (await this.#dir.credentials?.(p.id, ctx.signal)) ?? []
         const target = own.find((c) => c.id === ctx.params.credential)
         if (!target) throw notFound()
-        // revoking an app password is always safe; a second factor or passkey is not (as under /me)
-        if (target.kind !== 'app-password') this.#ownNeedsRecent(ctx.caller, p)
-        await this.#revokeCredential(ctx.caller, p.id, target, ctx.signal)
+        await this.#changes.revoke(actorOf(ctx.caller), p.id, target, ctx.signal)
         return noContent()
       }),
       route('GET', 'directory/aliases', 'tenant', async ({ caller, query, signal }) => {
@@ -474,18 +460,15 @@ export class AdminApi {
       route('GET', 'me/credentials', 'user', async ({ caller, signal }) =>
         this.#credentials(caller.principal.id, signal),
       ),
-      route('POST', 'me/app-passwords', 'user', async (ctx) => {
-        // an app password outlives a password change, so a borrowed session must not make one
-        if (!ctx.caller.recent) throw reauthRequired()
-        return this.#appPassword(ctx.caller.principal.id, await body(ctx), ctx.signal)
-      }),
+      route('POST', 'me/app-passwords', 'user', async (ctx) =>
+        this.#appPassword(ctx.caller, ctx.caller.principal.id, await body(ctx), ctx.signal),
+      ),
       route('DELETE', 'me/credentials/:credential', 'user', async (ctx) => {
         const own = (await this.#dir.credentials?.(ctx.caller.principal.id, ctx.signal)) ?? []
         const target = own.find((c) => c.id === ctx.params.credential)
         // Password and TOTP have their own flows under /auth; here app passwords and passkeys are revoked.
         if (target?.kind !== 'app-password' && target?.kind !== 'webauthn') throw notFound()
-        if (target.kind === 'webauthn' && !ctx.caller.recent) throw reauthRequired()
-        await this.#revokeCredential(ctx.caller, ctx.caller.principal.id, target, ctx.signal)
+        await this.#changes.revoke(actorOf(ctx.caller), ctx.caller.principal.id, target, ctx.signal)
         return noContent()
       }),
       route('GET', 'bans', 'operator', async () => json({ items: await this.#banService().list() })),
