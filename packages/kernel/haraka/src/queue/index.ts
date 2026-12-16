@@ -34,8 +34,10 @@ export {
   createFsQueueStore,
   FsQueueStore,
   type FsQueueStoreOptions,
+  type PartitionResult,
   partitionOf,
   type QueueAdminOp,
+  QueuePartitionsError,
 } from './fs-store.ts'
 
 export const queueStoreRef = createServiceRef<QueueStore>('queue.store')
