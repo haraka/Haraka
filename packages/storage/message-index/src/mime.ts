@@ -47,6 +47,11 @@ export interface MimePart {
   /** message/rfc822 and message/global: the embedded message's root part. */
   readonly message: MimePart | null
   readonly problems: readonly MimeParseProblem[]
+  /**
+   * The header was over the `MimeLimits` budget: the index kept only some fields, always the MIME ones (and an embedded
+   * message's ENVELOPE ones). Absent otherwise, and in indexes built before the budget.
+   */
+  readonly headersTruncated?: true
 }
 
 /** The lazy MIME view the MTA DATA path gets (00 §3.2.3); same parser as the index. */
@@ -61,5 +66,14 @@ export interface MimeTree {
 export interface MimeLimits {
   readonly maxDepth: number
   readonly maxParts: number
+  /** Octets of one part's header that are read; the rest is dropped as `header-limit`. */
   readonly maxHeaderBytes: number
+  /**
+   * Header octets kept in full across the message, root first. A later part's header that does not fit keeps only the
+   * fields the index reads (`headersTruncated`); the blob still holds all of it.
+   */
+  readonly maxHeaderTotal: number
+  /** Fields kept in full per part, and across the message. */
+  readonly maxFields: number
+  readonly maxFieldsTotal: number
 }

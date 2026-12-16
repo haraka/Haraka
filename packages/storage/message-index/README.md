@@ -18,13 +18,17 @@ it, and the server process uses the lazy MIME tree for plugins.
 - Resolves an IMAP `BODY[section]` spec to a byte range (`sectionRange`).
 - Collations `i;unicode-casemap` and `i;ascii-casemap`, and the RFC 5256 base subject.
 - Records parse problems (depth, part count, `header-limit`, `bad-encoding`) and marks the message `damaged`.
+- Keeps header fields within a budget per message: 1 MiB, root first, and 1,000 fields per part, 10,000 per message.
+  The root header is always kept whole (up to the 1 MiB of `maxHeaderBytes`). Another part over the budget keeps its first fields up to the field caps (none once the 1 MiB is spent) and the `Content-*`
+  fields the index reads (an embedded message also its ENVELOPE and thread fields), and gets `headersTruncated: true`.
+  Its JMAP `headers` are the kept fields; the blob holds them all.
 - The lazy `MimeTree` (`messageIndexer.tree`) that backs the SMTP transaction's `MimeBody`.
 
 ## Public API
 
 - `messageIndexer`: `builder(limits)` and `tree(read, size)`; `indexBuilder()`.
-- `MESSAGE_INDEX_VERSION`, `DEFAULT_LIMITS` (depth 64, 5000 parts, 1 MiB header per part), `TEXT_LIMITS` (256 KiB
-  decoded text per part, 1 MiB per message).
+- `MESSAGE_INDEX_VERSION`, `DEFAULT_LIMITS` (depth 64, 5000 parts, 1 MiB header per part, the header budget above),
+  `TEXT_LIMITS` (256 KiB decoded text per part, 1 MiB per message).
 - `sectionRange`, `parseAddresses` (with `MISSING_MAILBOX`, `MISSING_DOMAIN`, `SYNTAX_ERROR`), `baseSubject`,
   `casemap`, `asciiCasemap`, `decodeWords`, `parseDate`, `dateZone` (the zone a Date header was written in),
   `messageIds`, `htmlToText` (HTML to search/preview text in one forward scan).

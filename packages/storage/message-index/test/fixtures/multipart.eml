@@ -1,0 +1,50 @@
+Return-Path: <alice@example.com>
+Received: from mx.example.com (mx.example.com [192.0.2.1])
+	by mail.example.net with ESMTPS id 1234; Tue, 1 Dec 2026 10:00:00 +0000
+DKIM-Signature: v=1; a=rsa-sha256; d=example.com; s=s1; h=from:to:subject;
+	bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AAAA
+From: Alice Example <alice@example.com>
+To: Bob <bob@example.net>, carol@example.org
+Cc: =?UTF-8?Q?J=C3=B6rg?= <jorg@example.de>
+Subject: =?UTF-8?Q?Quarterly_r=C3=A9port?=
+Date: Tue, 1 Dec 2026 10:00:00 +0000
+Message-ID: <q4@example.com>
+References: <q3@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Hello Bob, the r=C3=A9port is attached.
+--alt
+Content-Type: text/html; charset=utf-8
+Content-Language: en
+
+<p>Hello Bob, the report is attached.</p>
+--alt--
+
+--outer
+Content-Type: application/pdf; name="report.pdf"
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+Content-ID: <pdf1@example.com>
+Content-Description: The report
+X-Attachment-Id: f_123
+
+JVBERi0xLjQKJcfsj6IK
+--outer
+Content-Type: message/rfc822
+
+From: Dave <dave@example.com>
+To: alice@example.com
+Subject: Earlier
+Date: Mon, 30 Nov 2026 09:00:00 +0000
+Message-ID: <q3@example.com>
+
+Earlier text.
+--outer--

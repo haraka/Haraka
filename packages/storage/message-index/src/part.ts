@@ -56,5 +56,6 @@ export function toMimePart(node: Node): MimePart {
     children: node.children.map(toMimePart),
     message: node.message && toMimePart(node.message),
     problems: [...node.problems],
+    ...(node.headersTruncated && { headersTruncated: true as const }),
   }
 }

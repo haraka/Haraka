@@ -13,22 +13,35 @@ export interface ParsedHeader {
   readonly fields: readonly HeaderField[]
   /** A line that was neither a field nor a continuation. */
   readonly junk: boolean
+  /** Fields were left out by the `max` of `parseHeader`. */
+  readonly dropped: boolean
 }
 
 /**
  * Splits a header block into fields. Lines without a colon are skipped, as Dovecot does. Each field is decoded on its
- * own, so one field's 8-bit Latin-1 does not turn another field's UTF-8 into mojibake.
+ * own, so one field's 8-bit Latin-1 does not turn another field's UTF-8 into mojibake. Past `max` fields only the first
+ * field of each lower-cased name in `keep` is taken.
  */
-export function parseHeader(bytes: Uint8Array): ParsedHeader {
+export function parseHeader(
+  bytes: Uint8Array,
+  max = Number.POSITIVE_INFINITY,
+  keep: ReadonlySet<string> = new Set(),
+): ParsedHeader {
   const text = latin1String(bytes)
   const fields: HeaderField[] = []
+  const taken = new Set<string>()
   let junk = false
+  let dropped = false
   let name: string | null = null
   let raw = ''
   const flush = () => {
     if (name === null) return
-    const decoded = headerString(Buffer.from(raw, 'latin1'))
-    fields.push({ name, raw: decoded, value: decoded.replace(/^[ \t]+/, '').replace(/\r?\n/g, '') })
+    const lower = name.toLowerCase()
+    if (fields.length < max || (keep.has(lower) && !taken.has(lower))) {
+      const decoded = headerString(Buffer.from(raw, 'latin1'))
+      fields.push({ name, raw: decoded, value: decoded.replace(/^[ \t]+/, '').replace(/\r?\n/g, '') })
+      taken.add(lower)
+    } else dropped = true
     name = null
   }
   for (const line of text.split(/(?<=\n)/)) {
@@ -49,7 +62,7 @@ export function parseHeader(bytes: Uint8Array): ParsedHeader {
     raw = line.slice(colon + 1)
   }
   flush()
-  return { fields, junk }
+  return { fields, junk, dropped }
 }
 
 /** The raw value without its trailing line break. */

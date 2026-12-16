@@ -3,7 +3,43 @@ import { first, type HeaderField, parseHeader } from './header.ts'
 import type { MimeLimits, MimeParseProblem } from './mime.ts'
 import { type ParsedValue, parseStructured, paramValue, stripComments } from './params.ts'
 
-export const DEFAULT_LIMITS: MimeLimits = { maxDepth: 64, maxParts: 5000, maxHeaderBytes: 1 << 20 }
+export const DEFAULT_LIMITS: MimeLimits = {
+  maxDepth: 64,
+  maxParts: 5000,
+  maxHeaderBytes: 1 << 20,
+  maxHeaderTotal: 1 << 20,
+  maxFields: 1000,
+  maxFieldsTotal: 10_000,
+}
+
+/** The fields a part's index entry reads (`part.ts`, `bodystructure.ts`, `jmap.ts`). */
+const MIME_FIELDS = [
+  'content-type',
+  'content-disposition',
+  'content-transfer-encoding',
+  'content-id',
+  'content-location',
+  'content-description',
+  'content-language',
+  'content-md5',
+]
+const PART_FIELDS: ReadonlySet<string> = new Set(MIME_FIELDS)
+/** A message header adds what decides its MIME fields, the ENVELOPE and the thread keys. */
+const MESSAGE_FIELDS: ReadonlySet<string> = new Set([
+  ...MIME_FIELDS,
+  'mime-version',
+  'date',
+  'subject',
+  'from',
+  'sender',
+  'reply-to',
+  'to',
+  'cc',
+  'bcc',
+  'in-reply-to',
+  'message-id',
+  'references',
+])
 
 /** Lines longer than this are handled in pieces; a boundary is still found at a line's start. */
 const SEGMENT = 1 << 16
@@ -36,6 +72,8 @@ export interface Node {
   /** multipart/digest: children default to message/rfc822. */
   digest: boolean
   problems: Set<MimeParseProblem>
+  /** Fields were dropped by `MimeLimits.maxHeaderTotal`, `maxFields` or `maxFieldsTotal`. */
+  headersTruncated: boolean
 }
 
 /** Receives the transfer-encoded body octets of leaf parts, in order, without the line break before a boundary. */
@@ -77,6 +115,7 @@ function newNode(section: string, depth: number, start: number): Node {
     message: null,
     digest: false,
     problems: new Set(),
+    headersTruncated: false,
   }
 }
 
@@ -102,6 +141,8 @@ export class MimeParser {
   #carry: Uint8Array[] = []
   #carrySize = 0
   #parts = 1
+  #headerKept = 0
+  #fieldsKept = 0
 
   constructor(limits: MimeLimits = DEFAULT_LIMITS, sink: BodySink | null = null) {
     this.#limits = limits
@@ -270,11 +311,23 @@ export class MimeParser {
     node.header.end = bodyStart
     node.body = { start: bodyStart, end: bodyStart }
     f.bodyLf = bodyLf
-    const parsed = parseHeader(concat(f.headerBytes))
+    const isRoot = node === this.root
+    const isMessage = isRoot || f.embedded
+    const limits = this.#limits
+    // the root header drives the envelope, the search text and the thread keys: only `maxHeaderBytes` bounds it
+    const fits = isRoot || this.#headerKept + f.headerSize <= limits.maxHeaderTotal
+    const room = isRoot
+      ? Number.POSITIVE_INFINITY
+      : fits
+        ? Math.min(limits.maxFields, limits.maxFieldsTotal - this.#fieldsKept)
+        : 0
+    const parsed = parseHeader(concat(f.headerBytes), room, isMessage ? MESSAGE_FIELDS : PART_FIELDS)
     f.headerBytes = []
     node.fields = [...parsed.fields]
     if (parsed.junk) node.problems.add('bad-header')
-    const isMessage = node === this.root || f.embedded
+    if (parsed.dropped) node.headersTruncated = true
+    if (fits) this.#headerKept += f.headerSize
+    this.#fieldsKept += node.fields.length
     node.mimeFields =
       !isMessage || first(node.fields, 'mime-version') || first(node.fields, 'content-type')
         ? node.fields
