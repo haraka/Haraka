@@ -900,20 +900,26 @@ export class MailModel {
 
   /**
    * Marks every unread message of a folder read, the unloaded ones too. The folder's count drops at once; a refusal
-   * reloads the counts, a failure restores them.
+   * reloads the counts, a failure restores them. A model not started yet (a shared account's, from the sidebar) loads
+   * the folders first, for the folder's name.
    */
   async markAllRead(mailboxId: Id): Promise<void> {
-    const box = this.state.mailboxes.find((m) => m.id === mailboxId)
-    const name = box?.name ?? 'the folder'
-    if (box !== undefined) this.#putMailbox({ ...box, unreadEmails: 0, unreadThreads: 0 })
+    const find = () => this.state.mailboxes.find((m) => m.id === mailboxId)
+    let box = find()
     let ids: Id[]
     try {
+      if (box === undefined) {
+        await this.loadMailboxes()
+        box = find()
+      }
+      if (box !== undefined) this.#putMailbox({ ...box, unreadEmails: 0, unreadThreads: 0 })
       ids = await this.#unreadIn(mailboxId)
     } catch (err) {
       if (box !== undefined) this.#putMailbox(box)
       this.notify(errorText(err), true)
       return
     }
+    const name = box?.name ?? 'the folder'
     if (ids.length === 0) return this.notify(`No unread messages in ${name}`)
     const patches = new Map<Id, Patch>(ids.map((id) => [id, { 'keywords/$seen': true }]))
     const label = `Marked ${ids.length === 1 ? '1 message' : `${ids.length} messages`} in ${name} read`

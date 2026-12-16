@@ -184,6 +184,7 @@ export function App({
       contacts,
       account: null,
       own: model,
+      mailOf: (accountId: Id) => scopedFor(accountId).mail,
       sharing,
       smime,
       screenKeys,
@@ -198,6 +199,7 @@ export function App({
     }),
     [
       model,
+      scopedFor,
       calendar,
       contacts,
       sharing,
@@ -374,8 +376,14 @@ export function App({
         mode,
       )
       if (command === null) return
-      // in another account the mail commands would act on the user's own selection
-      if (route.account !== undefined && mode === 'mail' && !GLOBAL_COMMANDS.includes(command)) return
+      // in another account the mail commands would act on the user's own selection; Shift+C names the account's folder
+      if (
+        route.account !== undefined &&
+        mode === 'mail' &&
+        !GLOBAL_COMMANDS.includes(command) &&
+        command !== 'markAllRead'
+      )
+        return
       if (mode !== 'mail') {
         if (screenKeys.current?.(command)) {
           e.preventDefault()
@@ -413,9 +421,11 @@ export function App({
         markRead: () => model.setKeyword(model.targets(), '$seen', true),
         markUnread: () => model.setKeyword(model.targets(), '$seen', false),
         markAllRead: () => {
-          const folder = s.mailboxes.find((m) => m.id === s.view.mailboxId)
-          if (s.view.search === '' && folder !== undefined && folder.myRights?.maySetSeen !== false)
-            return model.markAllRead(folder.id)
+          const mail = route.account === undefined ? model : scopedFor(route.account).mail
+          const { view, mailboxes } = mail.state
+          const folder = mailboxes.find((m) => m.id === view.mailboxId)
+          if (view.search === '' && folder !== undefined && folder.myRights?.maySetSeen !== false)
+            return mail.markAllRead(folder.id)
         },
         spam: () => model.markSpam(),
         search: () => search.current?.focus(),
@@ -439,7 +449,7 @@ export function App({
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [dialog, compose, keys, model, navigate, reply, openCompose, backToList, route, screenKeys, calendar])
+  }, [dialog, compose, keys, model, navigate, reply, openCompose, backToList, route, screenKeys, calendar, scopedFor])
 
   const closeCompose = useCallback(() => setCompose(null), [])
   const section = sectionOf(route)

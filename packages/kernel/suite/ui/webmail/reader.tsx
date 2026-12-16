@@ -29,7 +29,7 @@ import { contextMenu, openInNewTab } from './menu.tsx'
 import { useSource } from './source.tsx'
 
 export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
-  const { model, account } = useApp()
+  const { model } = useApp()
   const count = useStore(model.store, (s) => s.selected.size)
   const folder = useStore(model.store, (s) =>
     s.view.search === '' ? s.mailboxes.find((m) => m.id === s.view.mailboxId) : undefined,
@@ -42,8 +42,7 @@ export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
         <ToolButton
           icon="mail"
           label="Mark all as read"
-          // the mail shortcuts work in the user's own account only
-          keys={account === null ? 'Shift+C' : undefined}
+          keys="Shift+C"
           onClick={() => {
             model.markAllRead(folder.id).catch(() => {})
           }}
