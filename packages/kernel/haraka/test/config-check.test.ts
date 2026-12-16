@@ -38,6 +38,32 @@ function install(files: Record<string, string> = {}): string {
   return path.join(root, 'config')
 }
 
+describe('scoped config/plugins sections', () => {
+  it('refuses a section the plugins hooks never see, at start and in config check', async () => {
+    const cases = [
+      ['[sender:example.org]\nspf\n', 'config/plugins line 1: [sender:example.org] sections are not supported yet'],
+      ['[tenant:t1]\nspf\n', 'config/plugins [tenant:t1] spf: [tenant:] sections do not apply to its hooks mail yet'],
+      [
+        '[domain:example.net]\nlegacy_one\n',
+        'config/plugins [domain:example.net] legacy_one: [domain:] sections do not apply to v3 plugins yet',
+      ],
+    ] as const
+    for (const [plugins, problem] of cases) {
+      const dir = install({ 'config/plugins': plugins })
+      process.env.HARAKA = path.dirname(dir)
+      try {
+        await assert.rejects(createServer({ config: { dir }, log: { sinks: [] } }), { message: problem })
+      } finally {
+        delete process.env.HARAKA
+      }
+      assert.ok(
+        (await checkConfig(dir)).problems.some((p) => p.endsWith(problem)),
+        problem,
+      )
+    }
+  })
+})
+
 describe('unknown config keys', () => {
   it('a typo in outbound.ini is a warning at start, once, and an error in config check', async () => {
     const dir = install({ 'config/outbound.ini': '[retry]\nmax_agee=3\n' })

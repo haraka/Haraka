@@ -39,6 +39,10 @@ export class HttpError extends HarakaError<'HTTP_ERROR'> {
   }
 }
 
+/** The answer to a change that needs `WebAuth.recentSignIn`: the UI asks for the password and calls `/auth/reauth`. */
+export const reauthRequired = (): HttpError =>
+  new HttpError(403, 'reauth-required', 'confirm your password first (POST /auth/reauth)')
+
 export const MAX_BODY = 64 * 1024
 
 /** A JSON or form body as a flat object; anything else, or more than 64 KiB, is a 400/413. */

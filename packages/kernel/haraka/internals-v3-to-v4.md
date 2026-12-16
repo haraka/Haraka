@@ -180,9 +180,10 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
 - **Checks and policy**: a check returns findings (`spf.mfrom=fail`), stored as top-level keys of its
   `results` entry. Policy turns findings into decisions: `[policy] finding=value` ini rules, then the check's own
   `policy`, then `definePolicy` hooks. `compileRule` in `packages/kernel/haraka/src/core/kernel/policy.ts`.
-- **Scopes**: `config/plugins` sections `[listener:]`, `[tenant:]`, `[sender:]`, `[domain:]`, `[account:]`
+- **Scopes**: `config/plugins` sections `[listener:]`, `[tenant:]`, `[domain:]`, `[account:]`
   (`packages/kernel/haraka/src/core/loader/plugins-file.ts`, `packages/kernel/haraka/src/core/kernel/scope.ts`). Chains are flattened per scope
-  once and cached. v3 had one global chain.
+  once and cached. v3 had one global chain. SMTP runs listener scopes only; tenant, domain and account scopes reach the
+  local delivery hooks, and a plugin they would not reach is refused at start. `[sender:]` is refused.
 - **Explain**: every decision records `decidedBy` (plugin, hook, kind, scope, reason, rule, findings).
   `haraka explain <txn or queue id>` and `GET /api/v1/explain/:id` show them.
 - **Sync fast path**: a phase stays synchronous until a handler returns a promise; one deadline timer per phase.

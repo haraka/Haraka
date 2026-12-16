@@ -12,7 +12,7 @@ import type {
 } from 'haraka/core'
 import type { DirectoryBackend, Principal } from '#auth'
 import { type ListDelivery, type MailingLists, type RecipientOutcome, toAddress } from '#deliver'
-import type { QueueItem } from 'haraka/queue'
+import { fromAligned, type QueueItem } from 'haraka/queue'
 import { messageIds } from '@haraka/message-index'
 import { archiveSegment, archiveUrl } from './archive-url.ts'
 import { hardBounce } from './bounce.ts'
@@ -402,6 +402,14 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     return discarded('held for moderation')
   }
 
+  /** True when `author` is aligned with this delivery's SPF or DKIM pass, or is an address of the sending login. */
+  async function authentic(item: QueueItem, author: string, signal?: Cancellable): Promise<boolean> {
+    if (await fromAligned(item, author)) return true
+    if (item.origin.auth === null) return false
+    const login = await o.directory.principal(item.origin.auth.principal, signal)
+    return login?.emails.some((e) => e.toLowerCase() === author) ?? false
+  }
+
   async function post(d: ListDelivery, s: ListSettings, signal?: Cancellable): Promise<RecipientOutcome> {
     const label = parts(d.list).primary
     if (d.item.mailFrom.isNull() || d.item.mailFrom.address === '') return discarded('bounce sent to the list address')
@@ -416,11 +424,12 @@ export function createListEngine(o: ListEngineOptions): ListEngine {
     }
     if (automatic(msg, true)) return discarded('automatic message to the list')
     const author = mailbox(msg.get('From'))?.address ?? d.item.mailFrom.address.toLowerCase()
-    const moderator = s.owners.includes(author) || s.moderators.includes(author)
+    // an unauthenticated From is anyone's to write: it earns a member's or moderator's rights only when vouched for
+    const known = s.post !== 'anyone' && (await authentic(d.item, author, signal))
     const allowed =
-      moderator ||
       s.post === 'anyone' ||
-      (s.post === 'members' && (await roster(d.list, d.members, signal)).includes(author))
+      (known && (s.owners.includes(author) || s.moderators.includes(author))) ||
+      (known && s.post === 'members' && (await roster(d.list, d.members, signal)).includes(author))
     if (!allowed) return hold(d, s, raw, author, msg, signal)
     return { outcome: 'forwarded', queueIds: await distribute(d.list, s, raw, d.item, d.members, d.log, signal) }
   }

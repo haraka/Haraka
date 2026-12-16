@@ -1401,7 +1401,10 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   absolute lifetimes. Basic needs the client's IP and TLS, or a loopback peer.
 - Adding or removing a passkey, turning TOTP on or off and creating an app password need a sign-in in the last 5
   minutes (`403 reauth-required`; `POST /auth/reauth` with the password, and the TOTP code when enrolled, renews it),
-  so a borrowed session cannot plant a credential that outlives a password reset.
+  so a borrowed session cannot plant a credential that outlives a password reset. `Credentials` (`setPassword`,
+  `setTotp`, `createAppPassword`, `addPasskey`, `revoke`) applies it to every change of the actor's own credentials,
+  whatever the route (`/auth`, `/me`, `/directory/principals/<own id>`): a request with the current password, or a
+  TOTP or passkey enrolment a recent sign-in started, needs none. Another principal's credentials need none either.
 - Credential changes: every one (password set or reset, TOTP enrolled or removed, passkey or app password revoked,
   account disabled or deleted, sign out everywhere; admin API, `/auth` and CLI) goes through
   `Credentials.changed(principal, change, { keep, revokeAppPasswords })`. It starts a new credential generation: web
@@ -1802,7 +1805,10 @@ before.
 ### What it does
 
 - Posts (`createListEngine` → the delivery step's `MailingLists` seam, `mailingListsRef`): the post policy decides
-  (`members`, `anyone`, `moderated`; owners and moderators always post). Each member gets one copy with its own VERP
+  (`members`, `anyone`, `moderated`; owners and moderators always post). A From address counts as a member, owner or
+  moderator only when this delivery vouches for it: an SPF pass for an envelope sender, or a passing DKIM signature,
+  in the From's Organizational Domain (DMARC relaxed alignment), or a submission by a login that has the address.
+  Otherwise the post is a non-member's. Each member gets one copy with its own VERP
   bounce address (`team+bounces-<mac>@`), RFC 2919 `List-Id`, RFC 2369 `List-Post`, `List-Help`, `List-Subscribe`,
   `List-Owner`, `List-Archive`, `List-Unsubscribe` with an RFC 8058 one-click URL and `List-Unsubscribe-Post`,
   `Precedence: list` and `X-Loop`. The Subject prefix is added once; Reply-To goes to the list or the author.
@@ -1933,8 +1939,9 @@ when `retention.ini [main] enabled` is true; without that the store asks no hold
 - One runner: the first process of an install schedules; across a cluster a lease object in the shared archive store
   picks one node. Two nodes that race within the lease's settle time may both run; every step is safe to repeat.
 - Legal hold on a principal or a tenant: every removal of its messages and calendar or contact objects (EXPUNGE,
-  REPLACE, MOVE out of a shared account, mailbox, object and collection deletes, from every protocol) first keeps a
-  copy in `held/<account>/` (`.eml`, `.ics`, `.vcf`, each with a `.json` record); the user still sees the removal. A
+  REPLACE, MOVE out of a shared account, mailbox, object and collection deletes, and an object a PUT or MOVE
+  overwrites, from every protocol) first keeps a copy in `held/<account>/` (`.eml`, `.ics`, `.vcf`, each with a
+  `.json` record of its place, time and, for an object, the `origin` that removed it); the user still sees it go. A
   removal whose copy fails fails too. Retention skips held accounts; a held account cannot be deleted. Once released,
   the next run deletes its copies. Processes re-read holds every `[hold] refresh`.
 - Exports (offboarding): every message, calendar and contact object and held copy of a principal, under

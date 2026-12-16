@@ -14,7 +14,8 @@ function invalid(line: number, message: string): HarakaError {
 /**
  * `config/plugins` (00 §4.3, §5.1): one plugin per line, in run order, with optional inline `key=value` args. Lines
  * before any section, and the `[server]` section, are server-wide, which is v3's whole file. `[listener:name]`,
- * `[tenant:id]`, `[sender:domain]`, `[domain:domain]` and `[account:id]` bind the plugins below them to that scope.
+ * `[tenant:id]`, `[domain:domain]` and `[account:id]` bind the plugins below them to that scope (`scopeProblem` says
+ * which hooks a scope reaches).
  * `on_error` and `timeout_ms` are binding settings; other args reach the plugin. `legacy` is decided by the loader.
  */
 export function parsePluginsFile(text: string): PluginsFile {
@@ -32,7 +33,9 @@ export function parsePluginsFile(text: string): PluginsFile {
         continue
       }
       if (head[2] === undefined) throw invalid(i + 1, `[${kind}:…] needs a name`)
-      scope = { kind, name: kind === 'domain' || kind === 'sender' ? head[2].toLowerCase() : head[2] }
+      // nothing resolves a sender scope yet (00 §9.6): its plugins would never run
+      if (kind === 'sender') throw invalid(i + 1, `[sender:${head[2]}] sections are not supported yet`)
+      scope = { kind, name: kind === 'domain' ? head[2].toLowerCase() : head[2] }
       continue
     }
     if (line.startsWith('[')) throw invalid(i + 1, `bad section ${line}`)

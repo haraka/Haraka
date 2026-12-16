@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { type AnyPluginDefinition, definePluginFor, discard, quarantine, reject, tempfail, accept } from 'haraka/core'
+import {
+  type AnyPluginDefinition,
+  definePluginFor,
+  discard,
+  quarantine,
+  reject,
+  scopeProblem,
+  tempfail,
+  accept,
+} from 'haraka/core'
 import { createTestKernel } from '@haraka/testing'
 import { assertLogIds, LogCapture, marksFromChannels, writerSource } from '../../../../../tools/log-ids/index.ts'
 import {
@@ -46,6 +55,17 @@ describe('deliver hooks', () => {
       deliver_encrypt: 'transform',
       delivered_local: 'observe',
     })
+  })
+
+  it('config/plugins [tenant:], [domain:] and [account:] sections reach the delivery hooks', () => {
+    const plugin = definePlugin({
+      name: 'p',
+      hooks: { deliver_classify: () => undefined, delivered_local: () => undefined },
+    })
+    for (const kind of ['tenant', 'domain', 'account'] as const) {
+      const binding = { plugin: 'p' as never, scope: { kind, name: 'x' }, args: {}, position: 0, legacy: false }
+      assert.equal(scopeProblem(binding, plugin, deliverHookTable as never), null)
+    }
   })
 
   it('the context view scopes a delivery to its recipient and binds queue and txn ids', () => {

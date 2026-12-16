@@ -589,6 +589,12 @@ describe('SmtpTransport: hosts and failures', () => {
       mx('backup.example.test'),
     ])
     assert.deepEqual(outcomes(mixed), ['b@example.test:deferred:421'])
+    // the host whose reply it is: shaping automation trusts a provider's reply only from the provider's hosts
+    assert.deepEqual(
+      [r, mixed].map((x) => (x.results[0] as { host?: string }).host),
+      ['mx.example.test', 'backup.example.test'],
+    )
+    assert.equal((await send({}, [mx('gone.test')])).results[0]?.host, undefined)
   })
 
   it('handles MX hosts without usable addresses', async () => {

@@ -422,6 +422,50 @@ describe('TrafficShaper', () => {
       backend.overrides().map((o) => [o.action, o.source, o.site]),
       [
         ['throttle', 'default', site.id],
+        ['suspend', 'default', site.id],
+      ],
+      "a recipient's own MX suspends the source for its own site only",
+    )
+    s.close()
+    backend.close()
+  })
+
+  it("only a provider's own MX hosts trip rules that act on a source or the provider site", () => {
+    const doc = {
+      sites: {
+        gsim: {
+          mx_suffix: ['.gsim.test'],
+          automation: [
+            { match: '^421 4\\.7\\.28 ', action: 'suspend_site', duration: '10m' },
+            { category: 'reputation', action: 'suspend_source', duration: '1h' },
+          ],
+        },
+      },
+    }
+    const rule = compileShaping([{ version: 1, ...doc }]).sites[0] as NonNullable<Site['provider']>
+    const gsim: Site = { id: 'gsim', policy: rule, provider: rule }
+    const backend = new MemoryShapingCoordinator(() => 0)
+    const s = shaper(doc, { backend })
+    const i = item()
+    reserved(s.reserve(gsim, i, 'default'))
+    // the recipient domain lists aspmx.l.gsim.test as a backup MX, so it shares the provider's site
+    const hostile = (host?: string) => [
+      {
+        reply: { code: 421, enhanced: '4.7.28' as const, lines: ['rate limited'] },
+        category: 'rate_limit' as const,
+        ...(host && { host }),
+      },
+      { reply: { code: 550, lines: ['listed at Spamhaus'] }, category: 'reputation' as const, ...(host && { host }) },
+    ]
+    s.observe(i, hostile('mx.attacker.test'))
+    s.observe(i, hostile('gsim.test.attacker.test'))
+    s.observe(i, hostile())
+    assert.deepEqual(backend.overrides(), [])
+    s.observe(i, hostile('ASPMX.l.gsim.test'))
+    assert.deepEqual(
+      backend.overrides().map((o) => [o.action, o.source, o.site]),
+      [
+        ['suspend_site', null, 'gsim'],
         ['suspend_source', 'default', null],
       ],
     )

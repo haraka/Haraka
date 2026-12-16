@@ -26,6 +26,7 @@ import {
   reject,
   resolveScope,
   type ScopeRef,
+  scopeProblem,
   type Session,
   ServiceRegistry,
   serverContext,
@@ -1191,6 +1192,40 @@ describe('scopes and plans', () => {
     }
     assert.deepEqual(ran, ['h1'])
     assert.equal(helo(), booted)
+  })
+
+  it('scopeProblem names a scoped binding whose hooks never see its scope', () => {
+    const table = { ...hooks, lookup: { ...hooks.lookup, context: { ...sessionContext, scopes: ['domain'] as const } } }
+    const bind = (kind: ScopeRef['kind'], legacy = false): PluginBinding => ({
+      plugin: 'p' as PluginName,
+      scope: { kind, name: kind === 'server' ? '*' : 'x.test' },
+      args: {},
+      position: 0,
+      legacy,
+    })
+    const lookupOnly = definePlugin({ name: 'p', hooks: { init_master: () => undefined, lookup: () => null } })
+    const smtp = definePlugin({ name: 'p', hooks: { lookup: () => null }, prioritized: { helo: [] } })
+    assert.equal(scopeProblem(bind('domain'), lookupOnly, table), null)
+    assert.equal(scopeProblem(bind('listener'), smtp, table), null)
+    assert.equal(scopeProblem(bind('server'), null, table), null)
+    assert.equal(
+      scopeProblem(bind('domain'), smtp, table),
+      'config/plugins [domain:x.test] p: [domain:] sections do not apply to its hooks helo yet',
+    )
+    assert.equal(
+      scopeProblem(bind('tenant'), lookupOnly, table),
+      'config/plugins [tenant:x.test] p: [tenant:] sections do not apply to its hooks lookup yet',
+    )
+    const v3Shaped = definePlugin({ name: 'p', prioritized: { no_such_hook: [] } })
+    assert.match(scopeProblem(bind('domain'), v3Shaped, table) as string, /its hooks no_such_hook yet$/)
+    const check = defineCheck({ name: 'p', phase: 'mail', needs: [], run: () => ({}) })
+    const policy = definePolicy({ name: 'p', phases: ['rcpt', 'helo'], decide: () => undefined })
+    assert.match(scopeProblem(bind('account'), check, table) as string, /its hooks mail yet$/)
+    assert.match(scopeProblem(bind('account'), policy, table) as string, /its hooks rcpt, helo yet$/)
+    assert.equal(
+      scopeProblem(bind('domain', true), null, table),
+      'config/plugins [domain:x.test] p: [domain:] sections do not apply to v3 plugins yet',
+    )
   })
 
   it('sameChains tells recipient groups apart (6C)', () => {

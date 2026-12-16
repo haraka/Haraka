@@ -46,6 +46,7 @@ import { bindingApplies, resolveScope, SERVER_SCOPE } from './scope.ts'
 export type { ContextSpec, ContextView } from './context.ts'
 export { HookContext, serverContext, sessionContext, transactionContext } from './context.ts'
 export type { HookInfo, KernelPlugin, NeedResolver } from './plan.ts'
+export { scopeProblem } from './plan.ts'
 export { compileRule } from './policy.ts'
 export { resolveScope, SERVER_SCOPE, type ScopeParts } from './scope.ts'
 

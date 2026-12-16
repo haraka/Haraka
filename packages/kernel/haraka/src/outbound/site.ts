@@ -2,7 +2,7 @@ import type { Cancellable, DnsResolver, MxRecord } from '#core'
 import type { Destination } from '#queue'
 import { untilAborted } from './abort.ts'
 import { addressLiteral } from './mx.ts'
-import { type DomainRule, type Policy, type Shaping, siteForMx } from './shaping.ts'
+import { type DomainRule, type Policy, type Shaping, type SiteRule, siteForMx } from './shaping.ts'
 
 /**
  * An MX site: the hosts a destination's mail actually goes to. Every Google Workspace domain shares Google's MX hosts,
@@ -16,6 +16,8 @@ export interface Site {
   readonly id: string
   /** The rules for this site; null: the defaults only. */
   readonly policy: Policy | null
+  /** A provider site's rule, whose MX patterns tell its own hosts from the others in a domain's MX set. */
+  readonly provider?: SiteRule
 }
 
 interface Cached {
@@ -23,6 +25,7 @@ interface Cached {
   /** A domain's own site: its rule, or null. Rollup sites: the provider rule, combined with a rollup rule on read. */
   readonly policy: Policy | null
   readonly rollup: boolean
+  readonly provider?: SiteRule
   readonly expiresAt: number
 }
 
@@ -92,7 +95,8 @@ export class SiteResolver {
 
   /** A rollup domain resolved after this entry was cached may since have claimed its site. */
   #bound(c: Cached): Site {
-    return { id: c.id, policy: c.rollup ? combine(c.policy, this.#rollups.get(c.id) ?? null) : c.policy }
+    const policy = c.rollup ? combine(c.policy, this.#rollups.get(c.id) ?? null) : c.policy
+    return { id: c.id, policy, ...(c.provider && { provider: c.provider }) }
   }
 
   /** Shared by every caller of the domain: no caller's signal ends it, or caches that abort as the domain's site. */
@@ -124,7 +128,7 @@ export class SiteResolver {
     const provider = siteForMx(shaping, mx)
     const id = provider ? provider.name : `mx:${mx.join(',')}`
     if (rule) this.#rollups.set(id, rule)
-    return this.#store(domain, { id, policy: provider, rollup: true }, ttlMs)
+    return this.#store(domain, { id, policy: provider, rollup: true, ...(provider && { provider }) }, ttlMs)
   }
 
   #store(domain: string, c: Omit<Cached, 'expiresAt'>, ttlMs: number): Site {

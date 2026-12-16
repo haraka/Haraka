@@ -4,13 +4,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { directoryServiceRef, migrate, openSqliteDb, SqlDirectory } from '#auth'
-import type { AccountId, DomainName } from 'haraka/core'
+import { type AccountId, createLogger, type DomainName } from 'haraka/core'
 import { ListStore, listSettings, listSettingsDefaults, migrateLists } from '#lists'
 import type { QueueItem } from 'haraka/queue'
 import { storeServiceRef } from '#store'
 import { waitFor } from '@haraka/testing'
 import { memoryQueue } from './deliver/support/memory-queue.ts'
 import { stored } from './deliver/support/harness.ts'
+import { Authenticator, createSaslService, plainMechanism, saslServiceRef } from 'haraka/sasl'
 import { Client, type Started, start } from '../../haraka/test/support.ts'
 
 /** A list on a domain whose only subaddress separator is `-`: the list's own `+` addresses must still reach it. */
@@ -18,6 +19,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-lists-sep-'))
 const dirDb = openSqliteDb(':memory:')
 const queue = memoryQueue()
 const directory = new SqlDirectory({ db: dirDb, separators: '+' })
+const auth = new Authenticator({
+  directory,
+  log: createLogger({ sinks: [] }, { scope: 'boot' }),
+  policy: { plaintextWithoutTls: true },
+})
 let s: Started
 
 async function rcpt(from: string, to: string): Promise<string> {
@@ -32,11 +38,16 @@ async function rcpt(from: string, to: string): Promise<string> {
   }
 }
 
-async function send(from: string, to: string, message: string): Promise<void> {
+const PASSWORD = 'list-member-password'
+
+/** `login`: submits as that user (AUTH PLAIN), as a member posting from its own address would. */
+async function send(from: string, to: string, message: string, login?: string): Promise<void> {
   const c = await Client.connect(s.port)
   try {
     await c.read()
     await c.send('EHLO client.test')
+    if (login)
+      assert.match(await c.send(`AUTH PLAIN ${Buffer.from(`\0${login}\0${PASSWORD}`).toString('base64')}`), /^235 /)
     assert.match(await c.send(`MAIL FROM:<${from}>`), /^250 /)
     assert.match(await c.send(`RCPT TO:<${to}>`), /^250 /, to)
     await c.send('DATA')
@@ -58,7 +69,7 @@ async function remote(to: string): Promise<{ item: QueueItem; text: string }[]> 
 const inbox = (account: string) => stored(s.server.services.get(storeServiceRef), account, 'INBOX').catch(() => '')
 
 const post = async (subject: string) => {
-  await send('alice@dash.test', 'team@dash.test', `From: alice@dash.test\nSubject: ${subject}\n\nHello.`)
+  await send('alice@dash.test', 'team@dash.test', `From: alice@dash.test\nSubject: ${subject}\n\nHello.`, 'alice')
   await waitFor(async () => (await inbox('alice')).includes(subject), `alice's copy of ${subject}`)
 }
 
@@ -89,6 +100,7 @@ before(async () => {
     account: 'alice' as AccountId,
     emails: ['alice@dash.test'],
   })
+  await directory.admin.setPassword(alice.id, PASSWORD)
   const team = await directory.admin.upsertPrincipal({
     ...base,
     kind: 'list',
@@ -118,7 +130,19 @@ before(async () => {
       store: { main: { driver: 'memory', blob: 'memory', search: 'none' } },
       lists: { main: { url: 'https://mail.dash.test' }, store: { path: path.join(tmp, 'lists.sqlite') } },
     },
-    { queue, services: [{ ref: directoryServiceRef, impl: directory }] },
+    {
+      queue,
+      services: [
+        { ref: directoryServiceRef, impl: directory },
+        {
+          ref: saslServiceRef,
+          impl: createSaslService({
+            authenticator: auth,
+            mechanisms: [plainMechanism(auth)],
+          }),
+        },
+      ],
+    },
   )
 })
 

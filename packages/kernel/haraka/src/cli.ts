@@ -10,11 +10,13 @@ import {
   type AnyPluginDefinition,
   createLogger,
   HarakaError,
+  type HookInfo,
   type Logger,
   type Metrics,
   metricsServiceRef,
   parsePluginsFile,
   resolvePlugin,
+  scopeProblem,
   ServiceRegistry,
   textSink,
 } from '#core'
@@ -42,6 +44,7 @@ import {
 } from './config-check.ts'
 import { BUILTIN_SERVICES, builtinPlugins, createServer, resolveFactory } from './create-server.ts'
 import type { HarakaExtension } from './extension.ts'
+import { createHookTable } from './hook-table.ts'
 import { SUITE_COMMANDS, SUITE_HINT } from './suite-names.ts'
 import { install } from './install.ts'
 import { usageFor } from './usage.ts'
@@ -219,6 +222,10 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
     const text = raw ? raw.toString('utf8') : ''
     const file = renameV3Plugins(parsePluginsFile(text), () => undefined)
     const builtins = await builtinPlugins(dir, new Set(file.bindings.map((b) => b.plugin)), extensions)
+    const hooks = createHookTable(
+      () => undefined as never,
+      Object.fromEntries(extensions.flatMap((e) => Object.entries(e.hooks ?? {}))),
+    ) as Readonly<Record<string, HookInfo<unknown>>>
     for (const binding of file.bindings)
       await step(`plugin ${binding.plugin}`, async () => {
         const source = await resolvePlugin(binding, {
@@ -226,6 +233,8 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
           builtins,
           ...v3Fallbacks,
         })
+        const problem = scopeProblem(binding, source.kind === 'native' ? source.definition : null, hooks)
+        if (problem !== null) throw new Error(problem)
         if (source.kind !== 'native') return void v3Plugins.push(binding.plugin)
         plugins.push(source.definition)
         if ((builtInNotices as readonly AnyPluginDefinition[]).includes(source.definition)) {

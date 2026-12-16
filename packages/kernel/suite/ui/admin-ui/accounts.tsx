@@ -14,6 +14,7 @@ import { heldPostsLabel } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { addressList, emailAddress, formatBytes, passwordProblem, quotaFrom } from '../../src/admin-ui/validate.ts'
 import { ConnectedApps } from './connected.tsx'
+import { useRecentSignIn } from './reauth.tsx'
 import { formValues, type Loaded, useAction, useApp, useDebounced, useLoad, usePaged } from './hooks.ts'
 import { AccountSharingCard } from './sharing.tsx'
 import {
@@ -440,14 +441,17 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
 
 function AccountCredentials({ principal }: { principal: Principal }): JSX.Element {
   const { session } = useApp()
+  // the server asks for a recent sign-in when the account is the admin's own
+  const { guard, prompt } = useRecentSignIn()
   const creds = useLoad(() => session.directory.credentials(principal.id), [principal.id])
   return (
     <>
-      <SetPassword principal={principal} creds={creds} />
+      {prompt}
+      <SetPassword principal={principal} creds={creds} guard={guard} />
       <AppPasswords
         creds={creds}
-        create={(label, scopes) => session.directory.createAppPassword(principal.id, { label, scopes })}
-        revoke={(c) => session.directory.revokeCredential(principal.id, c)}
+        create={(label, scopes) => guard(() => session.directory.createAppPassword(principal.id, { label, scopes }))}
+        revoke={(c) => guard(() => session.directory.revokeCredential(principal.id, c))}
       />
     </>
   )
@@ -456,9 +460,11 @@ function AccountCredentials({ principal }: { principal: Principal }): JSX.Elemen
 function SetPassword({
   principal,
   creds,
+  guard,
 }: {
   principal: Principal
   creds: Loaded<readonly Credential[]>
+  guard: ReturnType<typeof useRecentSignIn>['guard']
 }): JSX.Element {
   const { session, notify } = useApp()
   const action = useAction()
@@ -471,7 +477,7 @@ function SetPassword({
     if (p) return
     const revokeAppPasswords = f.revokeAppPasswords === 'on'
     void action.run(async () => {
-      await session.directory.setPassword(principal.id, f.password ?? '', { revokeAppPasswords })
+      await guard(() => session.directory.setPassword(principal.id, f.password ?? '', { revokeAppPasswords }))
       form.reset()
       notify(
         `Password set for ${principal.name}; its sessions${revokeAppPasswords ? ' and app passwords' : ''} were signed out`,

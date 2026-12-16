@@ -5,6 +5,7 @@ import {
   type CollectionKind,
   GroupwareError,
   type GroupwareBeacon,
+  type GroupwareOrigin,
   type GroupwareService,
   type GroupwareStore,
   type GroupwareVerifyReport,
@@ -46,7 +47,7 @@ export interface GroupwareServiceOptions {
    * for cards) and reports a difference. Without it, verify checks the rows only.
    */
   readonly parse?: (kind: CollectionKind, bytes: Uint8Array, name: string, window: Span | null) => ParsedObject
-  /** Legal hold: deleting an object or a collection of a held account keeps the objects first. */
+  /** Legal hold: deleting, overwriting or moving over an object of a held account keeps the old one first. */
   readonly hold?: LegalHold
   /** A beacon that failed to publish after its commit; the write that made the change still resolves. */
   readonly onPublishError?: (account: AccountId, err: unknown) => void
@@ -101,23 +102,30 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
     }
     const kindOf = async (collection: Parameters<typeof d.collection>[0], signal?: Cancellable) =>
       (await d.collection(collection, signal)).kind
-    /** On hold: hands the objects (`names`, null = all) of `collection` to the hold before they go. */
-    const keep = async (collection: CollectionId, names: readonly string[] | null, signal?: Cancellable) => {
+    /** On hold: hands the objects (`names`, null = all) of `collection` that `origin` replaces or removes to the hold. */
+    const keep = async (
+      collection: CollectionId,
+      names: readonly string[] | null,
+      origin: GroupwareOrigin,
+      signal?: Cancellable,
+    ) => {
       const hold = opts.hold
       if (!hold || !(await hold.held(account, signal))) return
       const c = await d.collection(collection, signal)
       for await (const page of d.get(collection, names, { data: true }, signal))
-        await hold.keepObjects(
-          account,
-          page.map((o) => ({
-            kind: c.kind,
-            collection: c.name,
-            name: o.name,
-            contentType: o.contentType,
-            data: o.data as Uint8Array,
-          })),
-          signal,
-        )
+        if (page.length)
+          await hold.keepObjects(
+            account,
+            page.map((o) => ({
+              kind: c.kind,
+              collection: c.name,
+              name: o.name,
+              contentType: o.contentType,
+              data: o.data as Uint8Array,
+              origin,
+            })),
+            signal,
+          )
     }
     return {
       account,
@@ -135,25 +143,27 @@ export function createGroupwareService(opts: GroupwareServiceOptions): StoreGrou
         if (c.syncToken !== before.syncToken) await publish(c.syncToken, [c.kind])
         return c
       },
-      async deleteCollection(id, _origin, signal) {
+      async deleteCollection(id, origin, signal) {
         const kind = await kindOf(id, signal)
-        await keep(id, null, signal)
+        await keep(id, null, origin, signal)
         return publish(await d.deleteCollection(id, signal), [kind])
       },
-      async put(collection, name, bytes, parsed, { origin: _origin, ...o }, signal) {
+      async put(collection, name, bytes, parsed, { origin, ...o }, signal) {
+        await keep(collection, [name], origin, signal)
         const r = await d.put(collection, name, bytes, parsed, o, await writeLimits(signal), signal)
         await publish(r.token, [parsed.kind])
         return r
       },
       get: (collection, names, fields, signal) => d.get(collection, names, fields, signal),
       getById: (ids, fields, signal) => d.getById(ids, fields, signal),
-      async delete(collection, name, precondition, _origin, signal) {
+      async delete(collection, name, precondition, origin, signal) {
         const kind = await kindOf(collection, signal)
-        await keep(collection, [name], signal)
+        await keep(collection, [name], origin, signal)
         return publish(await d.delete(collection, name, precondition, signal), [kind])
       },
-      async move(from, name, to, toName, { origin: _origin, ...o }, signal) {
+      async move(from, name, to, toName, { origin, ...o }, signal) {
         const kind = await kindOf(from, signal)
+        if (o.overwrite) await keep(to, [toName], origin, signal)
         const r = await d.move(from, name, to, toName, o, await writeLimits(signal), signal)
         await publish(r.token, [kind])
         return r

@@ -291,6 +291,82 @@ describe('legal hold', () => {
   })
 })
 
+describe('legal hold on groupware writes', () => {
+  const vcard = (fn: string) => Buffer.from(`BEGIN:VCARD\r\nVERSION:4.0\r\nUID:${fn}\r\nFN:${fn}\r\nEND:VCARD\r\n`)
+  const origin = { via: 'carddav', session: null, principal: 'p-carol' as PrincipalId } as const
+  async function edits(t: Awaited<ReturnType<typeof setup>>) {
+    const gw = await t.groupware.open(CAROL)
+    const book = ((await gw.collectionByName('addressbook', 'default')) as Collection).id
+    const put = (name: string, card: Buffer) =>
+      gw.put(
+        book,
+        name,
+        card,
+        groupwareParser.parseObject('addressbook', card, name, { window: indexWindow(t.now()) }),
+        { precondition: { type: 'none' }, contentType: 'text/vcard', origin },
+      )
+    await put('c1.vcf', vcard('v1'))
+    await put('c2.vcf', vcard('other'))
+    t.advance(1000)
+    await put('c1.vcf', vcard('v2'))
+    t.advance(1000)
+    await gw.move(book, 'c2.vcf', book, 'c1.vcf', { precondition: { type: 'none' }, overwrite: true, origin })
+  }
+
+  it('keeps the version a held account overwrites by PUT or MOVE, with its path, time and actor, and exports it', async () => {
+    const t = await setup()
+    try {
+      await t.api('POST', '/holds', { scope: { type: 'principal', principal: 'p-carol' }, reason: 'r' })
+      const start = t.now()
+      await edits(t)
+      const keys = await listAll(t.archive, 'held/carol/')
+      const records = []
+      for (const k of keys.filter((k) => k.endsWith('.json')))
+        records.push(
+          (await readJson(t.archive, k)) as {
+            name: string
+            collection: string
+            removedAt: number
+            file: string
+            origin: unknown
+          },
+        )
+      assert.deepEqual(await Promise.all(records.map(async (r) => text(await t.archive.get(r.file)))), [
+        vcard('v1').toString(),
+        vcard('v2').toString(),
+      ])
+      assert.deepEqual(
+        records.map((r) => [r.collection, r.name, r.removedAt - start, r.origin]),
+        [
+          ['default', 'c1.vcf', 1000, origin],
+          ['default', 'c1.vcf', 2000, origin],
+        ],
+      )
+
+      const started = await t.api('POST', '/exports', { principal: 'carol@three.test' })
+      await waitFor(
+        async () => (await t.api('GET', `/exports/${started.body.id}`)).body.status === 'done',
+        'the export',
+      )
+      const manifest = (await readJson(t.archive, `exports/${started.body.id}/manifest.json`)) as { held: string[] }
+      assert.equal(manifest.held.filter((f) => f.endsWith('.vcf')).length, 2)
+    } finally {
+      await t.close()
+    }
+  })
+
+  it('keeps nothing without a hold', async () => {
+    const t = await setup()
+    try {
+      await edits(t)
+      assert.deepEqual(await listAll(t.archive, 'held/'), [])
+      assert.equal(t.counts.get('retention_held_copies_total{"kind":"object"}'), undefined)
+    } finally {
+      await t.close()
+    }
+  })
+})
+
 describe('tombstone trimming', () => {
   it('trims mail and groupware change logs back to the newest checkpoint older than the bound', async () => {
     const t = await setup({ tombstoneMaxAgeMs: 30 * DAY })
