@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 import type { ConnectionOptions } from 'node:tls'
 import type { AccountId, Cancellable, DomainName, PrincipalId } from 'haraka/core'
+import { Lru } from 'haraka/core/lru'
 import type { Client, Entry, SearchResult } from 'ldapts'
 import type {
   AddressResolution,
@@ -92,6 +93,8 @@ const INVALID_DN_SYNTAX = 34
 const INVALID_CREDENTIALS = 49
 const PREFIX = 'ldap:'
 const MAX_SEARCH_PAGE = 500
+/** Searches in flight while one search page is hydrated. */
+const HYDRATION_SEARCHES = 16
 /** A search cursor unused this long is gone; the client starts the search again. */
 const WALK_TTL_MS = 5 * 60_000
 /** Searches kept between pages; the oldest goes first. */
@@ -122,6 +125,28 @@ const unavailable = (err: unknown) =>
 const require = createRequire(import.meta.url)
 let ldaptsModule: typeof import('ldapts') | undefined
 const ldapts = () => (ldaptsModule ??= require('ldapts') as typeof import('ldapts'))
+
+/** At most `slots` calls of `run` at once; the others wait their turn. */
+class Gate {
+  #free: number
+  readonly #waiting: (() => void)[] = []
+
+  constructor(slots: number) {
+    this.#free = slots
+  }
+
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.#free > 0) this.#free--
+    else await new Promise<void>((resolve) => this.#waiting.push(resolve))
+    try {
+      return await fn()
+    } finally {
+      const next = this.#waiting.shift()
+      if (next) next()
+      else this.#free++
+    }
+  }
+}
 
 /** A search between pages: the server's remaining pages, and the page in hand. */
 interface Walk {
@@ -171,9 +196,8 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   readonly #filters: { principal: string; user: string; address: string; group: string; disabled: string | null }
   readonly #domains: Map<string, LdapDomain>
   readonly #ttl: number
-  readonly #cacheSize: number
   readonly #now: () => number
-  readonly #cache = new Map<string, { expires: number; value: Promise<unknown> }>()
+  readonly #cache: Lru<string, { expires: number; value: Promise<unknown> }>
   readonly #accountOwners = new Map<AccountId, PrincipalId>()
   readonly #walks = new Map<string, Walk>()
   #client: Client | undefined
@@ -207,7 +231,7 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
       }),
     )
     this.#ttl = options.cacheTtlMs ?? LDAP_DEFAULTS.cacheTtlMs
-    this.#cacheSize = options.cacheSize ?? LDAP_DEFAULTS.cacheSize
+    this.#cache = new Lru(options.cacheSize ?? LDAP_DEFAULTS.cacheSize)
     this.#now = options.now ?? Date.now
   }
 
@@ -215,12 +239,10 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     const now = this.#now()
     const hit = this.#cache.get(key)
     if (hit && hit.expires > now) return hit.value as Promise<T>
-    this.#cache.delete(key)
     const value = load()
     this.#cache.set(key, { expires: now + this.#ttl, value })
     // A failure is not an answer: the next call asks the server again.
     value.catch(() => this.#cache.get(key)?.value === value && this.#cache.delete(key))
-    if (this.#cache.size > this.#cacheSize) this.#cache.delete(this.#cache.keys().next().value as string)
     return value
   }
 
@@ -267,19 +289,20 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     filter: string,
     attributes: readonly string[],
     signal?: Cancellable,
-    paged = false,
+    options: { readonly paged?: boolean; readonly gate?: Gate } = {},
   ): Promise<Entry[]> {
     if (signal?.aborted) throw signal.reason
     try {
       const client = await this.#service()
-      const result = await client.search(base, {
-        scope,
-        filter,
-        attributes: [...attributes],
-        derefAliases: 'never',
-        paged,
-      })
-      return result.searchEntries
+      const search = () =>
+        client.search(base, {
+          scope,
+          filter,
+          attributes: [...attributes],
+          derefAliases: 'never',
+          paged: options.paged ?? false,
+        })
+      return (await (options.gate ? options.gate.run(search) : search())).searchEntries
     } catch (err) {
       const code = resultCode(err)
       if (scope === 'base' && (code === NO_SUCH_OBJECT || code === INVALID_DN_SYNTAX)) return []
@@ -303,9 +326,9 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   }
 
   /** The id of the entry at a DN, or null when there is none: a dangling member is dropped. */
-  #idByDn(dn: string, signal?: Cancellable): Promise<PrincipalId | null> {
+  #idByDn(dn: string, signal?: Cancellable, gate?: Gate): Promise<PrincipalId | null> {
     return this.#cached(`dn:${dn.toLowerCase()}`, async () => {
-      const [entry] = await this.#search(dn, 'base', this.#filters.principal, this.#idAttributes, signal)
+      const [entry] = await this.#search(dn, 'base', this.#filters.principal, this.#idAttributes, signal, { gate })
       return entry ? this.#idOf(entry) : null
     })
   }
@@ -314,17 +337,20 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
     return this.#attrs.members.flatMap((a) => values(entry, a)).map(memberDn)
   }
 
-  async #toPrincipal(entry: Entry, signal?: Cancellable): Promise<Principal> {
+  /** `gate` bounds the searches it makes in flight. */
+  async #toPrincipal(entry: Entry, signal?: Cancellable, gate?: Gate): Promise<Principal> {
     const id = this.#idOf(entry)
     const memberDns = this.#memberDns(entry)
     const group = memberDns.length > 0
     const disabledFilter = this.#filters.disabled
     const [disabled, groups, members] = await Promise.all([
       disabledFilter
-        ? this.#search(entry.dn, 'base', disabledFilter, ['1.1'], signal).then((r) => r.length > 0)
+        ? this.#search(entry.dn, 'base', disabledFilter, ['1.1'], signal, { gate }).then((r) => r.length > 0)
         : false,
-      this.#search(this.#o.baseDn, 'sub', fill(this.#filters.group, 'dn', entry.dn), this.#idAttributes, signal),
-      Promise.all(memberDns.map((dn) => this.#idByDn(dn, signal))),
+      this.#search(this.#o.baseDn, 'sub', fill(this.#filters.group, 'dn', entry.dn), this.#idAttributes, signal, {
+        gate,
+      }),
+      Promise.all(memberDns.map((dn) => this.#idByDn(dn, signal, gate))),
     ])
     const displayName = first(entry, this.#attrs.displayName)
     if (!group) this.#accountOwners.set(ldapAccountId(id), id)
@@ -379,14 +405,9 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
   /** Account ids are hashes of principal ids: an unknown one reads every principal's id, at most once per TTL. */
   #readAccountOwners(signal?: Cancellable): Promise<void> {
     return this.#cached('account-owners', async () => {
-      const entries = await this.#search(
-        this.#o.baseDn,
-        'sub',
-        this.#filters.principal,
-        this.#idAttributes,
-        signal,
-        true,
-      )
+      const entries = await this.#search(this.#o.baseDn, 'sub', this.#filters.principal, this.#idAttributes, signal, {
+        paged: true,
+      })
       for (const entry of entries) {
         const id = this.#idOf(entry)
         this.#accountOwners.set(ldapAccountId(id), id)
@@ -424,8 +445,10 @@ class LdapDirectory implements DirectoryBackend, ResolveSource {
       }
       page.push(entry)
     }
+    // one service connection: a page of 500 would otherwise put about a thousand searches on it at once
+    const gate = new Gate(HYDRATION_SEARCHES)
     const items = await Promise.all(
-      page.map((entry) => this.#cached(`principal:${this.#idOf(entry)}`, () => this.#toPrincipal(entry, signal))),
+      page.map((entry) => this.#cached(`principal:${this.#idOf(entry)}`, () => this.#toPrincipal(entry, signal, gate))),
     )
     return { items, next: walk.at < walk.entries.length || !walk.ended ? this.#keep(walk) : null }
   }

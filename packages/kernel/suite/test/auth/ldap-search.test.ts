@@ -179,3 +179,42 @@ describe('LDAP search', () => {
     )
   })
 })
+
+describe('LDAP search work per request', () => {
+  const searches = (ldap: FakeLdap, from: number) => ldap.ops.slice(from).filter((o) => o.op === 'search')
+
+  test('a repeated walk reads its principals from the cache', async () => {
+    const dir = open(paged)
+    await walk(dir, 100)
+    const from = paged.ops.length
+    const again = await walk(dir, 100)
+    assert.equal(new Set(again.flatMap((p) => p.items.map((i) => i.id))).size, ALL)
+    const hydration = searches(paged, from).filter((o) => !(o.dn === BASE && (o.sent ?? 0) > 0))
+    assert.equal(hydration.length, 0, `${hydration.length} searches to hydrate a walk seen before`)
+  })
+
+  test('the cache keeps the most recently used answers, up to its size', async () => {
+    const dir = open(paged, { cacheSize: 4, userFilter: '(uid={login})' })
+    for (let i = 0; i < 4; i++) assert.equal((await dir.lookup(uid(i)))?.name, uid(i))
+    await dir.lookup(uid(0))
+    await dir.lookup(uid(4))
+    let from = paged.ops.length
+    assert.equal((await dir.lookup(uid(0)))?.name, uid(0))
+    assert.equal(searches(paged, from).length, 0, 'used just before the cap was reached: kept')
+    from = paged.ops.length
+    assert.equal((await dir.lookup(uid(1)))?.name, uid(1))
+    assert.ok(searches(paged, from).length > 0, 'the least recently used: evicted')
+  })
+
+  test('hydrating a page keeps at most 16 searches in flight', async () => {
+    const slow = await startFakeLdap(ENTRIES, { deferred: true })
+    try {
+      const page = (await open(slow).search?.({ limit: 100 })) as Page
+      assert.equal(page.items.length, 100)
+      assert.ok(slow.peakSearches <= 16, `${slow.peakSearches} searches in flight`)
+      assert.ok(slow.peakSearches > 1, 'still concurrent')
+    } finally {
+      await slow.close()
+    }
+  })
+})
