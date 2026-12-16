@@ -197,12 +197,12 @@ function nameFrom(value: JCalValue, params: JCalParameters): Obj {
     name.isOrdered = true
     if (ordered.separator !== null) name.defaultSeparator = ordered.separator
   } else {
-    const surname2 = componentValues(parts[5])
-    const generation = componentValues(parts[6])
+    const surname2 = new Set(componentValues(parts[5]))
+    const generation = new Set(componentValues(parts[6]))
     const comps: Obj[] = []
     N_KINDS.forEach((kind, i) => {
       for (const v of componentValues(parts[i])) {
-        if ((kind === 'surname' && surname2.includes(v)) || (kind === 'credential' && generation.includes(v))) continue
+        if ((kind === 'surname' && surname2.has(v)) || (kind === 'credential' && generation.has(v))) continue
         comps.push({ '@type': 'NameComponent', kind, value: v })
       }
     })
@@ -269,6 +269,8 @@ export function toJSContact(doc: VCardDocument): Card {
   const titlesByGroup: [Obj, string][] = []
   // collected and set once: copying the set per MEMBER or CATEGORIES line is quadratic
   const members: string[] = []
+  /** Anniversaries of a kind in the order they came, from the first without a place: each place line takes it. */
+  const placeless = new Map<string, { readonly items: { readonly id: string; readonly an: Obj }[]; next: number }>()
   const keywords: string[] = []
   let haveN = false
   let haveKind = false
@@ -339,15 +341,24 @@ export function toJSContact(doc: VCardDocument): Card {
         const kind = name === 'bday' ? 'birth' : name === 'deathdate' ? 'death' : 'wedding'
         const an: Obj = { '@type': 'Anniversary', kind, date }
         leftover(an, params, ['calscale'])
-        b.add('anniversaries', an, params)
+        const id = b.add('anniversaries', an, params)
+        const queue = placeless.get(kind)
+        if (queue) queue.items.push({ id, an })
+        else placeless.set(kind, { items: [{ id, an }], next: 0 })
         break
       }
       case 'birthplace':
       case 'deathplace': {
         const kind = name === 'birthplace' ? 'birth' : 'death'
-        const an = Object.values((b.card.anniversaries ?? {}) as Record<string, Obj>).find(
-          (a) => a.kind === kind && a.place === undefined,
-        )
+        const queue = placeless.get(kind)
+        const anniversaries = b.card.anniversaries as Record<string, Obj> | undefined
+        // skip one a later PROP-ID replaced
+        while (queue && queue.next < queue.items.length) {
+          const item = queue.items[queue.next] as { id: string; an: Obj }
+          if (anniversaries?.[item.id] === item.an) break
+          queue.next++
+        }
+        const an = queue?.items[queue.next]?.an
         if (
           !an ||
           (type !== 'text' && !(type === 'uri' && text.startsWith('geo:'))) ||
@@ -357,6 +368,7 @@ export function toJSContact(doc: VCardDocument): Card {
           break
         }
         an.place = type === 'text' ? { '@type': 'Address', full: text } : { '@type': 'Address', coordinates: text }
+        ;(queue as { next: number }).next++
         break
       }
       case 'gramgender':
