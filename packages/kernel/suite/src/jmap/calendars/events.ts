@@ -103,18 +103,21 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
   maxParticipantsPerEvent: 100,
 }
 
-/** The participants an event invites: all but its owner, as CalDAV counts attendees but the organizer. */
-function invitees(e: EventJson): number {
+/**
+ * The participants an event invites: all but one whose address is the organizer's or the account owner's, as CalDAV
+ * counts attendees but the organizer. A client's `isOwner` or `roles.owner` decides nothing: it could flag every
+ * participant.
+ */
+function invitees(e: EventJson, owners: ReadonlySet<string>): number {
   const organizer = typeof e.organizerCalendarAddress === 'string' ? normalAddress(e.organizerCalendarAddress) : null
-  return Object.values(e.participants as Record<string, unknown>).filter(
+  const participants = Object.values(e.participants as Record<string, unknown>)
+  const own = participants.some(
     (p) =>
-      !isObject(p) ||
-      !(
-        p.isOwner === true ||
-        (isObject(p.roles) && p.roles.owner === true) ||
-        (typeof p.calendarAddress === 'string' && normalAddress(p.calendarAddress) === organizer)
-      ),
-  ).length
+      isObject(p) &&
+      typeof p.calendarAddress === 'string' &&
+      (normalAddress(p.calendarAddress) === organizer || owners.has(normalAddress(p.calendarAddress))),
+  )
+  return participants.length - (own ? 1 : 0)
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
@@ -336,7 +339,12 @@ export function eventMethods(
    * Checks a CalendarEvent and returns the JSCalendar Event to store (draft-35 §5.9): `utcStart`/`utcEnd` become
    * `start`/`duration`, JMAP-only and null top-level properties go.
    */
-  function toStored(o: Readonly<Record<string, unknown>>, calendar: Collection, explicitStart: boolean): EventJson {
+  function toStored(
+    o: Readonly<Record<string, unknown>>,
+    calendar: Collection,
+    explicitStart: boolean,
+    owners: ReadonlySet<string>,
+  ): EventJson {
     const bad: string[] = []
     const e: EventJson = {}
     for (const [k, v] of Object.entries(o)) if (v !== null && !JMAP_ONLY.includes(k)) e[k] = v
@@ -371,7 +379,7 @@ export function eventMethods(
     if (e.recurrenceRule !== undefined && !isObject(e.recurrenceRule)) bad.push('recurrenceRule')
     if (isObject(e.participants)) {
       if (!Object.values(e.participants).every(isObject)) bad.push('participants')
-      if (limits.maxParticipantsPerEvent !== null && invitees(e) > limits.maxParticipantsPerEvent)
+      if (limits.maxParticipantsPerEvent !== null && invitees(e, owners) > limits.maxParticipantsPerEvent)
         bad.push('participants')
     }
     if (e.recurrenceOverrides !== undefined) {
@@ -491,7 +499,7 @@ export function eventMethods(
         const calendar = calendarArg(obj.calendarIds, calendars, ctx)
         // draft-35 §4: creating needs mayWriteAll
         if (!hasRights(rightsOn(calendar), 'iwte')) throw new SetError('forbidden', 'mayWriteAll is needed')
-        const e = toStored(obj, calendar, obj.start !== undefined && obj.start !== null)
+        const e = toStored(obj, calendar, obj.start !== undefined && obj.start !== null, owners)
         const serverSet: Record<string, unknown> = {}
         const fill = (k: string, v: unknown) => {
           if (e[k] !== undefined) return
@@ -581,8 +589,8 @@ export function eventMethods(
         if (next.isDraft === true && current.isDraft === false) throw invalidProperties(['isDraft'])
         const calendar = calendarArg(next.calendarIds, calendars, ctx)
         const touched = patchedProperties(basePatch)
-        const e = toStored(next, calendar, touched.includes('start'))
-        const before = toStored(base, calendar, false)
+        const e = toStored(next, calendar, touched.includes('start'), owners)
+        const before = toStored(base, calendar, false, owners)
         // the default `isDraft: false` of the JMAP view is not written into an event that never had it
         if (stored.event.isDraft === undefined) {
           if (e.isDraft === false) delete e.isDraft
