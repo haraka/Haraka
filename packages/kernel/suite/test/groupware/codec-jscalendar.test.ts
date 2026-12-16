@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import type { JCal, JCalComponent, JSCalendarEvent, TimeZoneSource } from '#groupware'
+import type { JCal, JCalComponent, JCalProperty, JSCalendarEvent, Participant, TimeZoneSource } from '#groupware'
 import {
   createICalendarCodec,
   fromJSCalendar,
@@ -759,6 +759,38 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
         ['dropped', 0],
       ],
     )
+  })
+
+  it('shares the properties and participants of a series with its overrides instead of copying them', () => {
+    // a Proxy cannot be copied: building an override must copy only what its patch changes
+    const xprop: JCalProperty = new Proxy(['x-p', {}, 'unknown', 'kept'] as JCalProperty, {})
+    const attendee: Participant = new Proxy({ '@type': 'Participant', calendarAddress: 'mailto:a@example.com' }, {})
+    const vevents = icalendarCodec
+      .fromJSCalendar([
+        {
+          ...base,
+          recurrenceRule: { frequency: 'daily' },
+          participants: { a: attendee },
+          recurrenceOverrides: {
+            '2024-06-02T10:00:00': { title: 'shared' },
+            '2024-06-03T10:00:00': { 'iCalendar/properties': null, 'participants/a/name': 'Ann' },
+          },
+          iCalendar: { name: 'vevent', properties: [xprop] },
+        } as JSCalendarEvent,
+      ])[2]
+      .filter((c) => c[0] === 'vevent')
+    assert.deepEqual(
+      vevents.map((c) => [
+        c[1].filter((p) => p === xprop).length,
+        c[1].find((p) => p[0] === 'attendee')?.[1].cn ?? null,
+      ]),
+      [
+        [1, null],
+        [1, null],
+        [0, 'Ann'],
+      ],
+    )
+    assert.equal(attendee.name, undefined, 'the series keeps its own participant')
   })
 
   it('tells the instances of a minutely series from RDATEs', () => {
