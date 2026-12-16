@@ -103,21 +103,57 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
   maxParticipantsPerEvent: 100,
 }
 
+/** A participants map as `[id, address]` pairs; an entry without a calendar address has none. */
+const addressed = (participants: Readonly<Record<string, unknown>>): [string, string | null][] =>
+  Object.entries(participants).map(([id, p]) => [
+    id,
+    isObject(p) && typeof p.calendarAddress === 'string' ? normalAddress(p.calendarAddress) : null,
+  ])
+
+const OVERRIDE_PARTICIPANT = /^participants\/([^/]+)(\/calendarAddress)?$/
+
+/** The participants a recurrence override adds or replaces: its `participants` map or `participants/<id>` patches. */
+function overrideParticipants(override: Readonly<Record<string, unknown>>): [string, string | null][] {
+  const out: [string, string | null][] = []
+  for (const [key, value] of Object.entries(override)) {
+    if (key === 'participants' && isObject(value)) {
+      for (const entry of addressed(value)) out.push(entry)
+      continue
+    }
+    const m = OVERRIDE_PARTICIPANT.exec(key)
+    if (!m) continue
+    const address = m[2] ? value : isObject(value) ? value.calendarAddress : undefined
+    out.push([m[1] as string, typeof address === 'string' ? normalAddress(address) : null])
+  }
+  return out
+}
+
 /**
- * The participants an event invites: all but one whose address is the organizer's or the account owner's, as CalDAV
- * counts attendees but the organizer. A client's `isOwner` or `roles.owner` decides nothing: it could flag every
- * participant.
+ * The participants an event invites, as CalDAV counts attendees across the master and its overrides: each address
+ * once, but one whose address is the organizer's or the account owner's. A client's `isOwner` or `roles.owner` decides
+ * nothing: it could flag every participant. Entries of one map with the same address each count.
  */
 function invitees(e: EventJson, owners: ReadonlySet<string>): number {
   const organizer = typeof e.organizerCalendarAddress === 'string' ? normalAddress(e.organizerCalendarAddress) : null
-  const participants = Object.values(e.participants as Record<string, unknown>)
-  const own = participants.some(
-    (p) =>
-      isObject(p) &&
-      typeof p.calendarAddress === 'string' &&
-      (normalAddress(p.calendarAddress) === organizer || owners.has(normalAddress(p.calendarAddress))),
-  )
-  return participants.length - (own ? 1 : 0)
+  const known = new Set<string>()
+  let count = 0
+  let excluded = false
+  const tally = (entries: readonly [string, string | null][]) => {
+    const here: string[] = []
+    for (const [id, address] of entries) {
+      if (known.has(address ?? `#${id}`)) continue
+      here.push(`#${id}`)
+      if (address !== null) here.push(address)
+      if (!excluded && address !== null && (address === organizer || owners.has(address))) excluded = true
+      else count++
+    }
+    for (const k of here) known.add(k)
+  }
+  if (isObject(e.participants)) tally(addressed(e.participants))
+  if (isObject(e.recurrenceOverrides))
+    for (const override of Object.values(e.recurrenceOverrides))
+      if (isObject(override)) tally(overrideParticipants(override))
+  return count
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
@@ -377,11 +413,9 @@ export function eventMethods(
     for (const k of BOOLEANS) if (e[k] !== undefined && typeof e[k] !== 'boolean') bad.push(k)
     for (const k of MAPS) if (e[k] !== undefined && !isObject(e[k])) bad.push(k)
     if (e.recurrenceRule !== undefined && !isObject(e.recurrenceRule)) bad.push('recurrenceRule')
-    if (isObject(e.participants)) {
-      if (!Object.values(e.participants).every(isObject)) bad.push('participants')
-      if (limits.maxParticipantsPerEvent !== null && invitees(e, owners) > limits.maxParticipantsPerEvent)
-        bad.push('participants')
-    }
+    if (isObject(e.participants) && !Object.values(e.participants).every(isObject)) bad.push('participants')
+    if (limits.maxParticipantsPerEvent !== null && invitees(e, owners) > limits.maxParticipantsPerEvent)
+      bad.push('participants')
     if (e.recurrenceOverrides !== undefined) {
       if (!isObject(e.recurrenceOverrides)) bad.push('recurrenceOverrides')
       else

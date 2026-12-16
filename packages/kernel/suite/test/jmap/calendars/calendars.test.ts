@@ -220,6 +220,66 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
     }
   })
 
+  it('counts distinct invitees across the event and its recurrence overrides (§1.5.1)', async () => {
+    const person = (n: number) => ({ '@type': 'Participant', calendarAddress: `mailto:p${n}@example.com` })
+    const people = (from: number, n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`p${from + i}`, person(from + i)]))
+    const day = (d: number) => new Date(Date.UTC(2023, 1, 4 + d, 19)).toISOString().slice(0, 19)
+    const series = (uid: string, master: number, overrides: readonly (readonly [from: number, n: number])[]) => ({
+      uid,
+      calendarIds: { [work]: true },
+      start: '2023-02-03T19:00:00',
+      recurrenceRule: { '@type': 'RecurrenceRule', frequency: 'daily', count: overrides.length + 2 },
+      participants: {
+        owner: { '@type': 'Participant', calendarAddress: 'mailto:alice@example.com' },
+        ...people(0, master),
+      },
+      recurrenceOverrides: Object.fromEntries(
+        overrides.map(([from, n], i) =>
+          // one override replaces the map, another patches participants in
+          i % 2
+            ? [day(i), { participants: people(from, n) }]
+            : [day(i), Object.fromEntries(Object.entries(people(from, n)).map(([k, p]) => [`participants/${k}`, p]))],
+        ),
+      ),
+    })
+    const r = await one('CalendarEvent/set', {
+      create: {
+        // the 30 a later override names again are counted once
+        at: {
+          ...series('series-100', 50, [
+            [50, 30],
+            [50, 50],
+          ]),
+        },
+        over: series('series-101', 50, [
+          [50, 30],
+          [50, 51],
+        ]),
+        // an override that moves p0 to a new address invites one more; one that only patches p1 invites nobody
+        moved: {
+          ...series('series-moved', 100, []),
+          recurrenceRule: { '@type': 'RecurrenceRule', frequency: 'daily', count: 3 },
+          recurrenceOverrides: {
+            [day(0)]: { 'participants/p1': { '@type': 'Participant', participationStatus: 'declined' } },
+            [day(1)]: { 'participants/p0/calendarAddress': 'mailto:new@example.com', title: 'x' },
+          },
+        },
+        wide: series(
+          'series-20100',
+          100,
+          Array.from({ length: 200 }, (_, i) => [100 + i * 100, 100] as const),
+        ),
+      },
+    })
+    const made = Object.values(r.created ?? {}).map((e) => (e as { id: string }).id)
+    await one('CalendarEvent/set', { destroy: made })
+    assert.deepEqual(Object.keys(r.created ?? {}), ['at'])
+    for (const k of ['over', 'moved', 'wide']) {
+      assert.equal(r.notCreated?.[k]?.type, 'invalidProperties', k)
+      assert.deepEqual(r.notCreated[k].properties, ['participants'])
+    }
+  })
   it('fetches initial data (§8.1, Figures 7-8)', async () => {
     const res = await call([
       ['Calendar/get', { accountId: A }, '0'],
