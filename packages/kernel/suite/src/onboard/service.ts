@@ -1,27 +1,12 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { authConfigShape, directoryServiceRef, problem, sealKey, type VerifiedRequest, webAuthServiceRef } from '#auth'
 import { loadClientSettings, mtaStsPolicy } from '#autoconfig'
 import { schema } from '@haraka/config/schema'
-import {
-  type Cancellable,
-  type DnsResolver,
-  dnsServiceRef,
-  metricsServiceRef,
-  type PrincipalId,
-  type TraceId,
-} from 'haraka/core'
+import { type Cancellable, type DnsResolver, dnsServiceRef, metricsServiceRef, type PrincipalId } from 'haraka/core'
 import { firstProcess } from 'haraka/extension'
-import {
-  compileShaping,
-  envelopeAddress,
-  outboundConfigSchema,
-  type ShapingLayer,
-  shapingLayerSchema,
-  signMessage,
-} from 'haraka/outbound'
-import { type Destination, queueStoreRef } from 'haraka/queue'
+import { compileShaping, outboundConfigSchema, type ShapingLayer, shapingLayerSchema } from 'haraka/outbound'
 import { adminTokenRef, configDirOf, plainHttpRef, readSmtpConfig } from 'haraka'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
 import { createAcmeManager } from './acme/index.ts'
@@ -44,6 +29,7 @@ import { type DnsRecord, domainRecords, mxHosts } from './records.ts'
 import { listenForChallenges, type ResponderListener } from './responder-listener.ts'
 import { type Onboarding, type OnboardRoutesOptions, onboardMount } from './routes.ts'
 import { heldPostsRef, todoMount } from './todo.ts'
+import { queueSystemMail, systemMessageId } from '../system-mail.ts'
 
 export interface OnboardServiceOptions {
   /** Default: the server's `dnsServiceRef`. */
@@ -271,66 +257,19 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       }
       return dnsbls
     }
-    const routeTo = async (address: string): Promise<Destination> => {
-      const host = address.slice(address.lastIndexOf('@') + 1).toLowerCase()
-      const d = await directory?.domain(host)
-      return d && d.kind !== 'relay'
-        ? { class: 'local', domain: host, transport: 'store', relay: null }
-        : { class: 'remote', domain: host, transport: 'smtp', relay: null }
-    }
-    /** Signed as `me`, else its nearest parent domain with keys: the From domain, so DMARC passes at a remote operator. */
-    const signAsMe = async (message: Uint8Array): Promise<Uint8Array> => {
-      for (let d = ctx.me; d.includes('.'); d = d.slice(d.indexOf('.') + 1)) {
-        const found = await keys.keys(d)
-        if (found.length)
-          return Buffer.concat([
-            Buffer.from(
-              signMessage(message, found)
-                .map((s) => `DKIM-Signature:${s}\r\n`)
-                .join(''),
-            ),
-            message,
-          ])
-      }
-      return message
-    }
     const notifyOperators = async (changes: readonly DnsblChange[], signal: Cancellable) => {
-      const queue = ctx.services.find(queueStoreRef)
-      if (!queue) throw new Error('the queue is not running')
       const postmaster =
         (await readSmtpConfig(ctx.config)).main.postmaster?.replace(/^<|>$/g, '') || `postmaster@${ctx.me}`
       const to = await operatorRecipients(directory?.admin, postmaster, signal)
       const now = (opts.now ?? Date.now)()
-      const message = await signAsMe(
-        dnsblNotice({
-          me: ctx.me,
-          to,
-          changes,
-          date: new Date(now),
-          messageId: `<dnsbl.${now}.${randomBytes(6).toString('hex')}@${ctx.me}>`,
-        }),
-      )
-      await queue.enqueue(
-        {
-          traceId: randomBytes(8).toString('hex') as TraceId,
-          tenant: null,
-          mailFrom: envelopeAddress(''),
-          mailParams: {},
-          rcpts: await Promise.all(
-            to.map(async (a) => ({ address: envelopeAddress(a), params: {}, destination: await routeTo(a) })),
-          ),
-          notes: {},
-          origin: { session: null, txn: null, remoteIp: null, auth: null },
-          dsn: {},
-          body: new ReadableStream({
-            start(c) {
-              c.enqueue(message)
-              c.close()
-            },
-          }),
-        },
-        signal,
-      )
+      const message = dnsblNotice({
+        me: ctx.me,
+        to,
+        changes,
+        date: new Date(now),
+        messageId: systemMessageId('dnsbl', ctx.me, now),
+      })
+      await queueSystemMail({ me: ctx.me, services: ctx.services, keys }, to, message, signal)
     }
     const blocklists = new DnsblMonitor({
       addresses: async () => sendingAddresses([...cfg().main.ipv4, ...cfg().main.ipv6, ...egressAddresses()]),

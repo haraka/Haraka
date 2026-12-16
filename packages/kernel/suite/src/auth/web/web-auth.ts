@@ -104,6 +104,13 @@ export function directoryBasic(
   }
 }
 
+/** How recent a sign-in must be to add or remove a passkey, turn TOTP on or off, or create an app password. */
+export const RECENT_SIGN_IN_MS = 5 * 60_000
+
+/** The answer to a change that needs `WebAuth.recentSignIn`: the UI asks for the password and calls `/auth/reauth`. */
+export const reauthRequired = (): HttpError =>
+  new HttpError(403, 'reauth-required', 'confirm your password first (POST /auth/reauth)')
+
 const BASIC_CACHE_MS = 60_000
 const BASIC_CACHE_MAX = 1000
 const TOTP_PENDING_SECONDS = 600
@@ -421,6 +428,8 @@ export class WebAuth {
         }
         case 'POST /password':
           return await this.#changePassword(request, info, signal)
+        case 'POST /reauth':
+          return await this.#reauth(request, info, signal)
         case 'POST /sign-out-everywhere': {
           const signed = await this.#signedIn(request, info, signal, false)
           if (signed instanceof Response) return signed
@@ -454,6 +463,27 @@ export class WebAuth {
     const admin = this.#auth.directory.admin
     if (!admin && writable) throw new HttpError(405, 'read-only-directory')
     return { auth, admin: admin as NonNullable<typeof admin> }
+  }
+
+  /**
+   * Whether the request proved a credential within `RECENT_SIGN_IN_MS`: HTTP Basic on every request, a session when
+   * it signed in or re-authenticated that recently. A token from elsewhere (OIDC) never does.
+   */
+  recentSignIn(auth: VerifiedRequest & { ok: true }): boolean {
+    if (auth.via === 'basic') return true
+    return auth.session !== null && this.#now() - (auth.session.authAt ?? 0) <= RECENT_SIGN_IN_MS
+  }
+
+  /** The password (and the TOTP code when enrolled) again, for a change that needs `recentSignIn`. */
+  async #reauth(request: Request, info: ClientInfo | undefined, signal?: Cancellable): Promise<Response> {
+    const auth = await this.verifyRequest(request, info, signal)
+    if (!auth.ok) return auth.response
+    if (!auth.session || !auth.token) throw new HttpError(400, 'invalid-request', 'only a session signs in again')
+    const body = { ...(await readBody(request)), username: auth.principal.name }
+    const identity = await this.#login(request, body, info, false, signal)
+    if (identity instanceof Response) return identity
+    const session = await this.#sessions.reauthenticated(auth.token, signal)
+    return json(this.#describe(auth.identity, session))
   }
 
   /** The session the request came with keeps working; a request without one gets a new bearer token. */
@@ -499,6 +529,8 @@ export class WebAuth {
     const signed = await this.#signedIn(request, info, signal)
     if (signed instanceof Response) return signed
     const { auth, admin } = signed
+    // confirm finishes what setup started, and only a recent sign-in got the pending secret
+    if (path !== '/totp/confirm' && !this.recentSignIn(auth)) throw reauthRequired()
     const pendingKey = `auth:totp-pending:${auth.principal.id}`
     const totp = this.#auth.directory.totp
     if (!totp) throw new HttpError(405, 'totp-unsupported')
@@ -629,6 +661,8 @@ export class WebAuth {
     const { auth } = signed
     const pendingKey = `auth:webauthn:register:${auth.principal.id}`
     if (path === '/webauthn/register/options') {
+      // registering needs this challenge, so checking here covers both steps
+      if (!this.recentSignIn(auth)) throw reauthRequired()
       const challenge = randomBytes(32).toString('base64url')
       await this.#kv.set(pendingKey, challenge, WEBAUTHN_CHALLENGE_SECONDS, signal)
       const existing = await store.list(auth.principal.id, signal)

@@ -1393,14 +1393,18 @@ the directory interface live in `haraka/sasl`, which this package re-exports.
   (`routedDirectory`). Its domains take auth.ini `separators`.
 - OIDC: verifies JWTs from one issuer (discovery, JWKS, `iss`/`aud`/`exp`, scope) for OAUTHBEARER, XOAUTH2 and
   Bearer requests.
-- Web sessions at `/auth` (`login`, `token`, `logout`, `session`, `password`, `sign-out-everywhere`, `totp/*`,
-  `webauthn/*`): cookie, Bearer and Basic, CSRF checks (also on cookie WebSocket handshakes), idle and absolute
-  lifetimes. Basic needs the client's IP and TLS, or a loopback peer.
+- Web sessions at `/auth` (`login`, `token`, `logout`, `session`, `password`, `reauth`, `sign-out-everywhere`,
+  `totp/*`, `webauthn/*`): cookie, Bearer and Basic, CSRF checks (also on cookie WebSocket handshakes), idle and
+  absolute lifetimes. Basic needs the client's IP and TLS, or a loopback peer.
+- Adding or removing a passkey, turning TOTP on or off and creating an app password need a sign-in in the last 5
+  minutes (`403 reauth-required`; `POST /auth/reauth` with the password, and the TOTP code when enrolled, renews it),
+  so a borrowed session cannot plant a credential that outlives a password reset.
 - Credential changes: every one (password set or reset, TOTP enrolled or removed, passkey or app password revoked,
   account disabled or deleted, sign out everywhere; admin API, `/auth` and CLI) goes through
   `Credentials.changed(principal, change, { keep, revokeAppPasswords })`. It starts a new credential generation: web
   sessions (except the one that made the change), OAuth grants and password or token logins made before end; app
-  passwords stay, and revoking one ends only what it opened. Sign out everywhere also revokes every app password, and
+  passwords and passkeys stay, and revoking an app password ends only what it opened. A password change mails the
+  account a notice (its first address, through the queue, DKIM-signed when the `dkim` service runs). Sign out everywhere also revokes every app password, and
   so does a password change with `revokeAppPasswords: true` (`POST /auth/password`, `PUT
 /api/v1/directory/principals/:id/password`) or `user passwd --revoke-app-passwords`; the log line records
   `app-passwords=kept|revoked` for every password change.

@@ -99,6 +99,15 @@ export class AuthClient {
     }
   }
 
+  /**
+   * Proves the password again (with `totp` when the account has two-step sign-in): adding or removing a passkey,
+   * changing two-step sign-in and creating an app password need a sign-in in the last 5 minutes (`reauth-required`).
+   */
+  async reauth(password: string, totp?: string): Promise<void> {
+    const body = { password, ...(totp ? { totp } : {}) }
+    this.#session = (await (await this.#call('/reauth', 'POST', body)).json()) as AuthSession
+  }
+
   /** Every other session of the account ends; this one continues. */
   async changePassword(current: string, next: string, options: PasswordChangeOptions = {}): Promise<void> {
     const body = { current, new: next, revokeAppPasswords: options.revokeAppPasswords ?? false }

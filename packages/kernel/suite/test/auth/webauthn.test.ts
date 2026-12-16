@@ -2,11 +2,15 @@ import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
 import {
+  AdminApi,
+  base32Decode,
   coseToJwk,
   decodeCbor,
   parseAuthenticatorData,
   SessionStore,
   SqlKeyValueStore,
+  hotp,
+  totpStep,
   verifyAssertion,
   verifyRegistration,
   WebAuth,
@@ -324,7 +328,8 @@ describe('WebAuthn verification (W3C WebAuthn §7.1, §7.2)', () => {
 describe('passkey endpoints', () => {
   let f: Fixture
   let web: WebAuth
-  const now = 1_800_000_000_000
+  let api: AdminApi
+  let now = 1_800_000_000_000
   const ORIGIN = 'https://mail.example.com'
   before(async () => {
     f = await fixture({ now: () => now })
@@ -339,6 +344,7 @@ describe('passkey endpoints', () => {
       now: () => now,
       issuer: 'Example',
     })
+    api = new AdminApi({ directory: f.dir, webAuth: web })
   })
   after(() => f.close())
   const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -431,6 +437,72 @@ describe('passkey endpoints', () => {
       401,
     )
     await f.dir.admin.upsertPrincipal({ ...f.alice, disabled: false })
+  })
+
+  test('passkeys and TOTP change only within 5 minutes of a sign-in; /auth/reauth renews it', async () => {
+    const login = await post('/login', { username: 'alice', password: 'pencil' })
+    const cookie = (login.headers.get('set-cookie') as string).split(';')[0] as string
+    const h = { cookie, 'x-csrf-token': (await json(login)).csrfToken as string }
+    const call = (method: string, path: string, body?: unknown) =>
+      api.handle(
+        new Request(`${ORIGIN}/api/v1/${path}`, {
+          method,
+          headers: { 'content-type': 'application/json', origin: ORIGIN, ...h },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      )
+    const code = (secret: string) => {
+      now += 30_000
+      return hotp(base32Decode(secret) as Buffer, totpStep(now))
+    }
+    const refused = async (r: Response) => {
+      assert.equal(r.status, 403)
+      assert.equal((await json(r)).type, 'reauth-required')
+    }
+    now += 5 * 60_000 + 1
+    await refused(await post('/webauthn/register/options', {}, h))
+    await refused(await post('/totp/setup', {}, h))
+    await refused(await call('POST', 'me/app-passwords', { label: 'phone' }))
+    assert.equal((await post('/reauth', { password: 'wrong' }, h)).status, 401)
+    assert.equal((await post('/reauth', { password: 'pencil' })).status, 401)
+    assert.equal((await post('/reauth', { password: 'pencil' }, h)).status, 200)
+
+    const opts = await json(await post('/webauthn/register/options', {}, h))
+    const k = new SoftKey()
+    const credential = k.register(opts.challenge as string, ORIGIN, 'mail.example.com')
+    assert.equal((await post('/webauthn/register', { credential, label: 'phone' }, h)).status, 201)
+    assert.equal((await call('POST', 'me/app-passwords', { label: 'phone' })).status, 201)
+    const { secret } = (await json(await post('/totp/setup', {}, h))) as { secret: string }
+    now += 5 * 60_000
+    assert.equal((await post('/totp/confirm', { code: code(secret) }, h)).status, 204)
+
+    await refused(await post('/totp/disable', { code: code(secret) }, h))
+    await refused(await call('DELETE', `me/credentials/${b64(k.id)}`))
+    assert.equal((await post('/reauth', { password: 'pencil' }, h)).status, 401)
+    assert.equal((await post('/reauth', { password: 'pencil', totp: code(secret) }, h)).status, 200)
+    assert.equal((await post('/totp/disable', { code: code(secret) }, h)).status, 204)
+    assert.equal((await call('DELETE', `me/credentials/${b64(k.id)}`)).status, 204)
+  })
+
+  test('sign out everywhere ends the sessions a passkey opened; the passkey stays', async () => {
+    const login = await post('/login', { username: 'alice', password: 'pencil' })
+    const cookie = (login.headers.get('set-cookie') as string).split(';')[0] as string
+    const h = { cookie, 'x-csrf-token': (await json(login)).csrfToken as string }
+    const k = new SoftKey()
+    const opts = await json(await post('/webauthn/register/options', {}, h))
+    const reg = { credential: k.register(opts.challenge as string, ORIGIN, 'mail.example.com'), label: 'tablet' }
+    assert.equal((await post('/webauthn/register', reg, h)).status, 201)
+    const lo = await json(await post('/webauthn/login/options', {}))
+    const viaPasskey = await post('/webauthn/login', {
+      credential: k.assert(lo.challenge as string, ORIGIN, 'mail.example.com'),
+    })
+    const passkeyCookie = (viaPasskey.headers.get('set-cookie') as string).split(';')[0] as string
+    const session = (c: string) => web.handle(new Request(`${ORIGIN}/auth/session`, { headers: { cookie: c } }))
+    assert.equal((await session(passkeyCookie)).status, 200)
+    assert.equal((await post('/sign-out-everywhere', {}, h)).status, 204)
+    assert.equal((await session(passkeyCookie)).status, 401)
+    assert.equal((await session(cookie)).status, 401)
+    assert.ok((await f.dir.credentials(f.alice.id)).some((c) => c.kind === 'webauthn' && c.label === 'tablet'))
   })
 
   test('malformed bodies, cross-origin, signed-out and unsupported directories', async () => {

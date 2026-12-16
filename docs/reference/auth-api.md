@@ -13,7 +13,9 @@ switch on `type`.
 | `Authorization: Basic …` | JMAP/DAV clients | an app password, or the password of an account without TOTP; refused on plain HTTP when the listener says so |
 
 `401 unauthenticated` carries `WWW-Authenticate: Bearer realm="haraka"` (and `Basic …` when allowed). `403 csrf`: the
-CSRF token or Origin check failed. `429 too-many-attempts` (`Retry-After`): auto-ban. `503 temporarily-unavailable`
+CSRF token or Origin check failed. `403 reauth-required`: the change needs a sign-in from the last 5 minutes (a
+session's sign-in or `POST /auth/reauth`; HTTP Basic always counts, a token from elsewhere never does): adding or
+removing a passkey, `POST /auth/totp/setup`, `POST /auth/totp/disable` and `POST /api/v1/me/app-passwords`. `429 too-many-attempts` (`Retry-After`): auto-ban. `503 temporarily-unavailable`
 (`Retry-After`): the directory or KV store is down.
 
 ## `/auth`
@@ -25,6 +27,7 @@ CSRF token or Origin check failed. `429 too-many-attempts` (`Retry-After`): auto
 | `GET /auth/session` | — | `200 { principal, account, username, tenant, domain, csrfToken?, expiresAt? }` |
 | `POST /auth/logout` | — | `204`; clears the cookie |
 | `POST /auth/password` | `{ current, new }` | `200` + a fresh session (cookie or `access_token`); every other session of the principal is revoked. `400 weak-password` |
+| `POST /auth/reauth` | `{ password, totp? }` (signed in) | `200` as `GET /auth/session`; the session counts as freshly signed in. `401 totp-required`, `401 invalid-credentials`; failures count toward auto-ban |
 | `POST /auth/totp/setup` | — | `200 { secret, uri }` (`otpauth://` for a QR code); `409 totp-enrolled` |
 | `POST /auth/totp/confirm` | `{ code }` | `204`; `401` wrong code; `409 totp-not-pending` |
 | `POST /auth/totp/disable` | `{ code }` | `204`; `409 totp-not-enrolled` |
@@ -60,7 +63,7 @@ Scopes are protocol names: `smtp`, `imap`, `pop3`, `sieve`, `http`. Empty = all.
 | `GET /principals/:id` | tenant | — | `Principal` |
 | `PATCH /principals/:id` | tenant | any field of the POST body except `password` | `Principal`; disabling revokes its sessions |
 | `DELETE /principals/:id` | tenant | — | `204`; deletes its store data and shares too; `409 conflict` under a legal hold |
-| `PUT /principals/:id/password` | tenant | `{ password }` | `204`; revokes its sessions |
+| `PUT /principals/:id/password` | tenant | `{ password }` | `204`; revokes its sessions, keeps its passkeys and mails it a notice |
 | `GET /principals/:id/credentials` | tenant | — | `{ items: StoredCredential[] }` |
 | `POST /principals/:id/app-passwords` | tenant | `{ label?, scopes? }` | `201` with `secret` |
 | `DELETE /principals/:id/credentials/:credential` | tenant | — | `204` |

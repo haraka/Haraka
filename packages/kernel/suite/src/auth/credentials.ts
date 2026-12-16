@@ -6,8 +6,9 @@ import type { SessionStore } from './web/sessions.ts'
 /**
  * Why a principal's credentials changed. Every kind but `app-password` starts a new credential generation, which ends
  * the principal's web sessions (except the one that made the change), OAuth grants and protocol logins made with the
- * password or a token; app passwords are separate credentials and stay unless `revokeAppPasswords` asks for it (each
- * is listed and revocable on its own, and a new password should not silently sign every phone's mail app out).
+ * password or a token. Passkeys are credentials and stay. App passwords are separate credentials and stay unless
+ * `revokeAppPasswords` asks for it (each is listed and revocable on its own, and a new password should not silently
+ * sign every phone's mail app out).
  * `app-password` ends what that one app password opened; `sign-out-everywhere` always revokes every app password.
  */
 export type CredentialChange =
@@ -28,10 +29,17 @@ export interface CredentialEvents {
 
 export const credentialEventsRef = createServiceRef<CredentialEvents>('auth.credentials')
 
+/** What a principal is told after its password changed. */
+export interface PasswordNotice {
+  readonly appPasswordsRevoked: boolean
+}
+
 export interface CredentialsOptions {
   readonly sessions: SessionStore
   readonly directory: DirectoryBackend
   readonly log: Logger
+  /** Tells the principal its password changed (a mail); a failure is logged and the change stands. */
+  readonly notifyPassword?: (principal: PrincipalId, notice: PasswordNotice, signal?: Cancellable) => Promise<void>
 }
 
 /**
@@ -42,12 +50,14 @@ export class Credentials implements CredentialEvents {
   readonly #sessions: SessionStore
   readonly #directory: DirectoryBackend
   readonly #log: Logger
+  readonly #notifyPassword: CredentialsOptions['notifyPassword']
   readonly #listeners = new Set<(principal: PrincipalId) => void>()
 
   constructor(options: CredentialsOptions) {
     this.#sessions = options.sessions
     this.#directory = options.directory
     this.#log = options.log
+    this.#notifyPassword = options.notifyPassword
   }
 
   /** Call after the change is stored. `keep` is the session token of the request that made it. */
@@ -72,6 +82,11 @@ export class Credentials implements CredentialEvents {
     const choice = change === 'password' ? ` app-passwords=${revokeAppPasswords ? 'revoked' : 'kept'}` : ''
     this.#log.notice(`credentials changed principal=${principal} change=${change}${choice}`)
     for (const listener of this.#listeners) listener(principal)
+    if (change === 'password' && this.#notifyPassword) {
+      await this.#notifyPassword(principal, { appPasswordsRevoked: revokeAppPasswords }, signal).catch((err: unknown) =>
+        this.#log.warn(`password notice to principal=${principal} not sent: ${(err as Error).message}`),
+      )
+    }
   }
 
   subscribe(listener: (principal: PrincipalId) => void): () => void {

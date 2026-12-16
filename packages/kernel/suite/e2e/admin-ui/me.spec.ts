@@ -62,6 +62,31 @@ test('self-service: app password, TOTP enrol and disable, password change', asyn
   expect(errors).toEqual([])
 })
 
+test('a change past 5 minutes after sign-in asks for the password again', async ({ page }) => {
+  const errors = watchErrors(page)
+  const user = await newUser('reauth')
+  await signIn(page, user.name, user.password)
+  const two = page.getByRole('region', { name: 'Two-step sign-in' })
+  await withFrozenClock(
+    async () => {
+      await two.getByRole('button', { name: 'Set up two-step sign-in' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Confirm your password' })
+      await dialog.getByLabel('Password').fill('wrong-password')
+      await dialog.getByRole('button', { name: 'Confirm' }).click()
+      await expect(dialog.getByRole('alert')).toContainText('Wrong')
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      await expect(two.getByRole('alert')).toContainText('Cancelled')
+      await two.getByRole('button', { name: 'Set up two-step sign-in' }).click()
+      await dialog.getByLabel('Password').fill(user.password)
+      await dialog.getByRole('button', { name: 'Confirm' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(two.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible()
+    },
+    Date.now() + 6 * 60_000,
+  )
+  expect(errors).toEqual([])
+})
+
 test('password change: app passwords stay unless the box is checked', async ({ page }) => {
   const errors = watchErrors(page)
   const user = await newUser('revoke')
