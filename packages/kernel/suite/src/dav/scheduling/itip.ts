@@ -186,8 +186,6 @@ export function replyFor(ical: JCal, me: string, now: string, partstat?: string)
 export interface SchedulingPlan {
   readonly role: 'organizer' | 'attendee' | null
   readonly messages: readonly SchedulingMessage[]
-  /** The organizer's invitees (`inviteeCount`) before and after the change. */
-  readonly invitees?: { readonly before: number; readonly after: number }
 }
 
 /**
@@ -220,6 +218,16 @@ export function inviteeCount(ical: JCal): number {
   return count
 }
 
+/**
+ * Whether a write takes an event past `max` invitees (`inviteeCount`), CalDAV's and JMAP's one rule. Only growth is
+ * refused: an attendee answering, or filing, someone else's larger event, or an organizer changing one stored before
+ * the limit, adds nobody.
+ */
+export function growsPast(before: JCal | null, after: JCal, max: number): boolean {
+  const n = inviteeCount(after)
+  return n > max && n > (before ? inviteeCount(before) : 0)
+}
+
 /** The SCHEDULE-STATUS of each attendee of an organizer's copy. */
 export function scheduleStatuses(ical: JCal): Map<string, string> {
   const out = new Map<string, string>()
@@ -246,7 +254,6 @@ export function planChange(
     if (after === null)
       return { role: 'organizer', messages: cancel(before as JCal, [...old.values()].filter(invited), now) }
     const current = [...attendeesOf(after).values()].filter(served)
-    const invitees = { before: before ? inviteeCount(before) : 0, after: inviteeCount(after) }
     const removed = [...old.values()].filter((a) => invited(a) && !current.some((c) => c.address === a.address))
     const changed = before === null || significant(before) !== significant(after)
     // a forced resend of an unchanged invitation is a free mail per PUT: it needs a changed participation
@@ -264,7 +271,7 @@ export function planChange(
     if (told.length)
       messages.push({ method: 'REQUEST', recipients: told.map((a) => a.address), ical: requestFor(after) })
     messages.push(...cancel(before as JCal, removed, now))
-    return { role: 'organizer', messages, invitees }
+    return { role: 'organizer', messages }
   }
   const self = [...attendeesOf(object).values()].find((a) => mine.has(a.address))
   if (!self || organizer.agent !== 'SERVER') return { role: self ? 'attendee' : null, messages: [] }

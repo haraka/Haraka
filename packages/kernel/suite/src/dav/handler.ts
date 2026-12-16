@@ -37,7 +37,7 @@ import { addressbookQuery } from './carddav.ts'
 import { multiget } from './reports.ts'
 import { myAddresses, type SchedulingAs, sendPlan, withRecordedStatuses } from './scheduling/implicit.ts'
 import { outboxPost } from './scheduling/outbox.ts'
-import { organizerOf, planChange, type SchedulingPlan, withScheduleStatus } from './scheduling/itip.ts'
+import { growsPast, organizerOf, planChange, type SchedulingPlan, withScheduleStatus } from './scheduling/itip.ts'
 import { MAX_EVENT_ATTENDEES, newScheduleTag, type Scheduler } from './scheduling/scheduler.ts'
 import { getCalendarObject } from './calendar-data.ts'
 import { getAddressObject, isVCardType } from './vcard.ts'
@@ -937,8 +937,7 @@ export function createDavHandler(opts: DavHandlerOptions): DavHandler {
         ? planChange(before, parsed.ical, myAddresses(as.principal), stampOf(req.now))
         : null
     if (as && plan) await mayScheduleAs(req, r, as, plan)
-    // an event stored before the limit may still change, but not grow
-    if (plan?.invitees && plan.invitees.after > MAX_EVENT_ATTENDEES && plan.invitees.after > plan.invitees.before)
+    if (parsed.kind === 'calendar' && growsPast(before, parsed.ical, MAX_EVENT_ATTENDEES))
       throw new DavError(403, CAL('max-attendees-per-instance'))
     let result = await store
       .put(
