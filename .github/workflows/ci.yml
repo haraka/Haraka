@@ -8,43 +8,167 @@ on:
 
 permissions:
   contents: read
+  # the mirrored test images
+  packages: read
 
+# the tests' Docker images, mirrored from Docker Hub (.github/workflows/test-images.yml)
+env:
+  HARAKA_TEST_REGISTRY: ghcr.io/haraka/test-images
+
+# npm run ci, split into jobs: the checks once, the tests in shards (node --test-shard) on each Node version, the
+# coverage gate on the merged shards of one
 jobs:
-  ci:
-    name: npm run ci (Node ${{ matrix.node }})
+  checks:
+    name: licences, lint, format, typecheck, build
     runs-on: ubuntu-latest
-    # a test file that leaves a handle open never exits (no --test-force-exit)
-    timeout-minutes: 30
-    # the engine floor, the current 24.x, the development line and the next one
-    continue-on-error: ${{ matrix.experimental }}
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ["24.22.0", "24", "26"]
-        experimental: [false]
-        include:
-          - node: "27-nightly"
-            experimental: true
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm run ci
-      - if: matrix.node == '26'
-        uses: actions/upload-artifact@v4
+      - run: npm run licences
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+
+  test:
+    name: test (Node ${{ matrix.node }}, ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    # a test file that leaves a handle open never exits (no --test-force-exit)
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # the engine floor and the current 24.x; the development line runs in test-coverage
+        node: ["24.22.0", "24"]
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+    steps:
+      - &checkout
+        uses: actions/checkout@v5
+      # the search tests' image compiles an extension; it is cached under the Dockerfile and its pinned base
+      - &images-cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/pgts-extension
+          key: pgts-${{ hashFiles('packages/storage/postgres/docker/**', 'conformance/lib/test-images.json') }}
+      - &registry-login
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # while npm ci and the first tests run; a test whose image is not there yet pulls or builds it itself
+      - &images
+        name: pull and build the tests' Docker images in the background
+        run: |
+          (
+            pinned=conformance/lib/test-images.json
+            for image in $(jq -r 'to_entries[] | "\(.key)@\(.value)"' "$pinned"); do
+              docker pull -q "$HARAKA_TEST_REGISTRY/$image" &
+            done
+            dir=packages/storage/postgres/docker
+            base=$HARAKA_TEST_REGISTRY/postgres:17@$(jq -r '.["postgres:17"]' "$pinned")
+            # renamed when complete: the cache saves whatever is at the path when the job ends
+            [ -d /tmp/pgts-extension ] ||
+              { docker build -q --build-arg POSTGRES="$base" --target extension -o /tmp/pgts-part "$dir" &&
+                mv /tmp/pgts-part /tmp/pgts-extension; }
+            docker build -q --build-arg POSTGRES="$base" -t haraka-v4-s-search-pgts:local \
+              --build-context extension=/tmp/pgts-extension "$dir"
+            wait
+          ) > /tmp/images.log 2>&1 &
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - &npm-ci
+        run: npm ci
+      - run: node tools/untracked-guard.ts node tools/coverage/run.ts --shard ${{ matrix.shard }} --no-coverage
+      - &no-docker-hub
+        if: always()
+        name: no Docker Hub image
+        run: |
+          cat /tmp/images.log
+          docker images --format '{{.Repository}}:{{.Tag}}' | tee /tmp/images.txt
+          ! grep -v -e '^ghcr\.io/' -e '^haraka-v4-' -e '^<none>:' /tmp/images.txt
+
+  # the development line, which measures coverage: in more shards, as measuring slows it
+  test-coverage:
+    name: test (Node 26, ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
+    steps:
+      - *checkout
+      - *images-cache
+      - *registry-login
+      - *images
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+          cache: npm
+      - *npm-ci
+      - run: node tools/untracked-guard.ts node tools/coverage/run.ts --shard ${{ matrix.shard }} --raw coverage/raw
+      - *no-docker-hub
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-raw-${{ strategy.job-index }}
+          path: coverage/raw
+          retention-days: 1
+
+  # the next Node line: allowed to fail, and nothing waits for it; three shards keep the run within 20 jobs
+  test-next:
+    name: test (Node 27-nightly, ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    steps:
+      - *checkout
+      - *images-cache
+      - *registry-login
+      - *images
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 27-nightly
+          cache: npm
+      - *npm-ci
+      - run: node tools/untracked-guard.ts node tools/coverage/run.ts --shard ${{ matrix.shard }} --no-coverage
+      - *no-docker-hub
+
+  coverage:
+    name: coverage gate (Node 26)
+    needs: test-coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-raw-*
+          path: coverage/raw
+      - run: node --expose-internals tools/coverage/run.ts --merge coverage/raw
+      - uses: actions/upload-artifact@v4
         with:
           name: lcov
           path: coverage/lcov.info
-      - if: matrix.node == '26'
-        uses: codecov/codecov-action@v5
+      - uses: codecov/codecov-action@v5
         with:
           files: coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
-      - if: matrix.node == '26'
-        uses: qltysh/qlty-action/coverage@v2
+      - uses: qltysh/qlty-action/coverage@v2
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: coverage/lcov.info
@@ -55,12 +179,13 @@ jobs:
     # installs from the npm registry, so it stays out of npm run ci
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - *checkout
+      - *registry-login
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      - *npm-ci
       - run: npm run test:upgrade
 
   changeset:

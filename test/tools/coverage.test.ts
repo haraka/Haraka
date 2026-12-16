@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   moduleDirs,
   parseCoverageConfig,
@@ -14,6 +15,7 @@ import {
 import { parseLcov, percent } from '../../tools/coverage/lcov.ts'
 import { checkFull, checkGroups, formatResults, groupOf } from '../../tools/coverage/gate.ts'
 import { findIgnores, formatIgnores } from '../../tools/coverage/ignores.ts'
+import { mergeRaw, trimRaw } from '../../tools/coverage/merge.ts'
 import { gate, main, nodeTestArgs } from '../../tools/coverage/run.ts'
 import { Sink, tmpDir, writeTree } from '../support/tmp.ts'
 
@@ -179,7 +181,7 @@ describe('node:coverage ignore comments', () => {
 
 describe('run', () => {
   it('builds the node --test command from the config', () => {
-    const args = nodeTestArgs(config, 'cov/lcov.info')
+    const args = nodeTestArgs(config, { lcov: 'cov/lcov.info' })
     assert.equal(args[0], '--test')
     assert.ok(args.includes('--test-coverage-include=tools/**/*.ts'))
     assert.ok(args.includes('--test-coverage-exclude=**/*.test.ts'))
@@ -190,7 +192,9 @@ describe('run', () => {
     assert.ok(!args.includes('--test-force-exit'))
     assert.ok(args.some((a) => /^--import=.*blocking-stdio\.ts$/.test(a)))
     assert.ok(args.some((a) => /^--test-global-setup=.*test-setup\.ts$/.test(a)))
-    assert.ok(nodeTestArgs({ ...config, testTimeoutMs: 1000 }, 'cov/lcov.info').includes('--test-timeout=1000'))
+    assert.ok(
+      nodeTestArgs({ ...config, testTimeoutMs: 1000 }, { lcov: 'cov/lcov.info' }).includes('--test-timeout=1000'),
+    )
   })
 
   it('a test process that exits at once still delivers everything it wrote to a pipe', async () => {
@@ -283,5 +287,104 @@ describe('run', () => {
     const exit = await main(['--config', cfgFile, '--lcov', path.join(dir, 'lcov.info')], async () => 0, out)
     assert.equal(exit, 1)
     assert.match(out.text, /no lcov report/)
+  })
+})
+
+describe('sharded coverage', () => {
+  const run = path.join(import.meta.dirname, '../../tools/coverage/run.ts')
+  const node = (cwd: string, args: string[]) =>
+    // without NODE_TEST_CONTEXT, which this runner sets, the child runs as a node --test of its own
+    promisify(execFile)(process.execPath, args, {
+      cwd,
+      env: { ...process.env, NODE_TEST_CONTEXT: undefined },
+      maxBuffer: 64 * 2 ** 20,
+    }).then(
+      ({ stdout }) => ({ code: 0, out: stdout }),
+      (err: { code: number; stdout: string; stderr: string }) => ({ code: err.code, out: err.stdout + err.stderr }),
+    )
+
+  /** a checkout whose two test files each take one side of a branch in a 100%-list file */
+  function checkout(): string {
+    const dir = tmpDir('shards')
+    writeTree(dir, {
+      'package.json': '{"workspaces":[]}',
+      'coverage.config.json': JSON.stringify({
+        tests: ['t*.test.mjs'],
+        include: ['src/**/*.ts'],
+        exclude: [],
+        threshold: { lines: 95, branches: 95, functions: 95 },
+        full: ['src/**'],
+      }),
+      'src/sign.ts': "export const sign = (n: number) => {\n  if (n < 0) return 'neg'\n  return 'pos'\n}\n",
+      't1.test.mjs':
+        "import { test } from 'node:test'\nimport { sign } from './src/sign.ts'\ntest('neg', () => sign(-1))\n",
+      't2.test.mjs':
+        "import { test } from 'node:test'\nimport { sign } from './src/sign.ts'\ntest('pos', () => sign(1))\n",
+    })
+    return dir
+  }
+
+  it('the merged shards report what one run reports, and pass the gate', async () => {
+    const dir = checkout()
+    assert.equal((await node(dir, [run, '--lcov', 'whole.info'])).code, 0)
+    for (const shard of ['1/2', '2/2']) {
+      assert.equal((await node(dir, [run, '--shard', shard, '--raw', `raw/${shard[0]}`])).code, 0)
+    }
+    assert.equal((await node(dir, ['--expose-internals', run, '--merge', 'raw', '--lcov', 'merged.info'])).code, 0)
+    const merged = fs.readFileSync(path.join(dir, 'merged.info'), 'utf8')
+    assert.match(merged, /^LH:4$/m)
+    assert.equal(merged, fs.readFileSync(path.join(dir, 'whole.info'), 'utf8'))
+  })
+
+  it('a line no shard runs fails the merged gate', async () => {
+    const dir = checkout()
+    writeTree(dir, {
+      't2.test.mjs': "import { test } from 'node:test'\nimport './src/sign.ts'\ntest('none', () => {})\n",
+    })
+    for (const shard of ['1/2', '2/2']) await node(dir, [run, '--shard', shard, '--raw', `raw/${shard[0]}`])
+    const merge = await node(dir, ['--expose-internals', run, '--merge', 'raw', '--lcov', 'merged.info'])
+    assert.equal(merge.code, 1)
+    assert.match(merge.out, /^FAIL .*src\/\*\* \(1 files\)$/m)
+    assert.match(fs.readFileSync(path.join(dir, 'merged.info'), 'utf8'), /^LH:3$/m)
+  })
+
+  it('merging needs node --expose-internals', () => {
+    const dir = checkout()
+    const cfg = loadCoverageConfig(path.join(dir, 'coverage.config.json'))
+    assert.throws(() => mergeRaw(path.join(dir, 'raw'), cfg, dir), /needs node --expose-internals/)
+  })
+
+  it('a shard keeps only the checkout scripts of each V8 coverage file, and an empty file fails the merge', async () => {
+    const dir = fs.realpathSync(checkout())
+    const root = pathToFileURL(dir).href
+    const name = 'coverage-1-1700000000000-0.json'
+    const result = [`${root}/src/sign.ts`, `${root}/node_modules/x/i.js`, 'node:fs', 'file:///elsewhere/y.js']
+    writeTree(dir, {
+      [`raw/1/${name}`]: JSON.stringify({
+        result: result.map((url) => ({ url, functions: [] })),
+        'source-map-cache': {},
+      }),
+      'raw/2/coverage-2-1700000000000-0.json': '',
+      'raw/2/other.json': '{',
+    })
+    trimRaw(path.join(dir, 'raw'), dir)
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'raw/1', name), 'utf8')), {
+      result: [{ url: `${root}/src/sign.ts`, functions: [] }],
+    })
+    assert.equal(fs.readFileSync(path.join(dir, 'raw/2/coverage-2-1700000000000-0.json'), 'utf8'), '')
+    const merge = await node(dir, ['--expose-internals', run, '--merge', 'raw'])
+    assert.equal(merge.code, 1)
+    assert.match(merge.out, /coverage file is empty: raw\/2\/coverage-2-1700000000000-0\.json/)
+  })
+
+  it('without coverage, a shard runs its tests alone', async () => {
+    const calls: string[][] = []
+    const exit = await main(['--no-coverage', '--shard', '2/4'], async (_cmd, args) => {
+      calls.push(args)
+      return 3
+    })
+    assert.equal(exit, 3)
+    assert.ok(calls[0]?.includes('--test-shard=2/4'))
+    assert.ok(!calls[0]?.some((a) => a.startsWith('--test-coverage') || a === '--experimental-test-coverage'))
   })
 })

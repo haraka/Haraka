@@ -20,7 +20,7 @@ The native mail-authentication checks are opt-in: they run only when `config/plu
 checks both). It extends `haraka` through an extension seam; `haraka` imports nothing
 from the suite, and the same test fails if a suite package becomes reachable from it.
 
-Commands, as `test/npm-install.test.ts` installs the packed tarballs:
+Commands, as `test/upgrade/npm-install.upgrade.ts` installs the packed tarballs:
 
 - `npm i -g haraka`: the `haraka` command, the MTA. A suite command (`auth`, `quickstart`, `store`, …) exits 2 with
   `install haraka-suite and run the haraka command`.
@@ -107,7 +107,7 @@ Open questions for npm: [OPEN-QUESTIONS.md](../OPEN-QUESTIONS.md).
 - [x] Check v3 parity for internal servers: the native `spf` skips private client IPs, as v3 did; DMARC then judges
       their mail on DKIM alone.
 - [x] Install the packed tarballs (built `dist/` and the webmail and admin UI apps in `ui-dist/`) globally and in a
-      project, run `haraka` / `haraka-suite` through quickstart, and serve both apps (`test/npm-install.test.ts`).
+      project, run `haraka` / `haraka-suite` through quickstart, and serve both apps (`test/upgrade/npm-install.upgrade.ts`).
 - [ ] First publish of each new name (`haraka-suite` and the `@haraka/*` packages) by a maintainer, then set
       haraka/Haraka's release workflow as its npm trusted publisher, as for the existing haraka packages. The names stand as
       they are. Prereleases go to `next`; `latest` moves to v4 at 4.0.0.

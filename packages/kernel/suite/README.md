@@ -69,7 +69,7 @@ dependency in a global install. Installed globally next to it, `haraka` runs thi
 haraka-suite in the same `node_modules`. In a project, `npx haraka` and `npx haraka-suite` both run it;
 `npx haraka-suite quickstart <domain>` works without an install. haraka-suite declares no `haraka` bin: npm refuses to
 link a bin that another global package owns (EEXIST), so `npm i -g haraka-suite` would fail next to an installed
-`haraka`. `test/npm-install.test.ts` installs the packed tarballs in each of these ways.
+`haraka`. `test/upgrade/npm-install.upgrade.ts` installs the packed tarballs in each of these ways.
 
 ## Configuration
 

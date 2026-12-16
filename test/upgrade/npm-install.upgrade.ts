@@ -9,10 +9,10 @@ import net from 'node:net'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
 import { promisify } from 'node:util'
-import { withoutCoverage } from '../conformance/lib/spawn.ts'
-import { lazyValkey } from '../conformance/lib/valkey.ts'
-import { workspaceDirs } from '../tools/lib/workspaces.ts'
-import { tmpDir, writeTree } from './support/tmp.ts'
+import { withoutCoverage } from '../../conformance/lib/spawn.ts'
+import { lazyValkey } from '../../conformance/lib/valkey.ts'
+import { workspaceDirs } from '../../tools/lib/workspaces.ts'
+import { tmpDir, writeTree } from '../support/tmp.ts'
 
 /**
  * Real npm installs of the `haraka` and `haraka-suite` tarballs into empty prefixes. `npm pack` packs every published
@@ -22,7 +22,7 @@ import { tmpDir, writeTree } from './support/tmp.ts'
  * runtime path fails them.
  */
 
-const ROOT = path.join(import.meta.dirname, '..')
+const ROOT = path.join(import.meta.dirname, '..', '..')
 const run = promisify(execFile)
 
 // npm run ci passes npm_config_* (local prefix, global …) to its children; the installs here must not inherit them
@@ -49,14 +49,10 @@ async function exec(env: NodeJS.ProcessEnv, cwd: string, command: string, args: 
 
 const sh = (cwd: string, command: string, ...args: string[]) => exec(runtime, cwd, command, args)
 
+// Every packument is revalidated: a cached one older than a dependency's new release lacks the version a fresh
+// dependent asks for (ETARGET), and CI restores an npm cache keyed only on package-lock.json.
 const npm = (cwd: string, ...args: string[]) =>
-  exec(env, cwd, 'npm', [
-    ...args,
-    ...(args.includes('--prefer-online') ? [] : ['--prefer-offline']),
-    '--no-audit',
-    '--no-fund',
-    '--update-notifier=false',
-  ])
+  exec(env, cwd, 'npm', [...args, '--prefer-online', '--no-audit', '--no-fund', '--update-notifier=false'])
 
 /** The strings in an `exports` or `bin` tree. */
 const targets = (v: unknown): string[] =>
@@ -216,8 +212,8 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
   let local: { readonly url: string; readonly close: () => void } | undefined
   let haraka = ''
   let suite = ''
-  // `@latest` installs revalidate (a cached packument older than a fresh plugin release resolves a version it lacks)
-  // and skip releases younger than an hour: npm lists one minutes before its tarball is served (a 404 meanwhile)
+  // `@latest` installs skip releases younger than an hour: npm lists one minutes before its tarball is served (a 404
+  // meanwhile)
   const anHourAgo = new Date(Date.now() - 3_600_000).toISOString()
   const install = (cwd: string, ...args: string[]) =>
     npm(
@@ -225,7 +221,7 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
       'install',
       ...args,
       `--registry=${local?.url}`,
-      ...(args.some((a) => a.endsWith('@latest')) ? ['--prefer-online', `--before=${anHourAgo}`] : []),
+      ...(args.some((a) => a.endsWith('@latest')) ? [`--before=${anHourAgo}`] : []),
     )
   const global = (prefix: string, ...args: string[]) =>
     install(work, ...args, '-g', '--prefix', path.join(work, prefix))

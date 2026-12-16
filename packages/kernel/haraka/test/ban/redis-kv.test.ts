@@ -9,6 +9,7 @@ import { redisEndpoint } from '#redis'
 import { createRedisKv, type RedisKv, type RedisKvOptions } from '../../src/ban/redis-kv.ts'
 import { createBanService } from '../../src/ban/service.ts'
 import { capturedLog } from './support.ts'
+import { testImage } from '../../../../../conformance/lib/test-images.ts'
 
 const PASSWORD = 'haraka-ban-test'
 let name = ''
@@ -31,7 +32,14 @@ before(async () => {
   for (let attempt = 0; stop === undefined; attempt++) {
     // An OS-chosen port, published explicitly so it survives the restart test's `docker stop`/`start`.
     port = await unusedPort()
-    const args = ['-p', `127.0.0.1:${port}:6379`, 'valkey/valkey:latest', 'valkey-server', '--requirepass', PASSWORD]
+    const args = [
+      '-p',
+      `127.0.0.1:${port}:6379`,
+      testImage('valkey/valkey:latest'),
+      'valkey-server',
+      '--requirepass',
+      PASSWORD,
+    ]
     try {
       const container = await runDetached('haraka-v4-s-auth-valkey', [...args, '--save', '', '--appendonly', 'no'])
       name = container.name

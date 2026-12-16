@@ -57,7 +57,7 @@ Globs cannot, so a new group directory must also be added to: the `test` script 
 - `npm pack` and `npm publish` of a package run its `prepack`, `postpack` and `postpublish` scripts,
   `tools/prepack.ts`: the package's build, then the published package.json (entry points in `dist/`, `*` workspace
   dependencies pinned) for the pack only (docs/plans/publishing.md, Packaging). A new package copies these scripts and
-  a `files` list; `test/npm-install.test.ts` fails a published package whose tarball has no `dist/` or names `src/`.
+  a `files` list; `test/upgrade/npm-install.upgrade.ts` fails a published package whose tarball has no `dist/` or names `src/`.
 - **TypeScript 7.0.** Only the `tsc` CLI is used (type-check and emit); no tooling is built on the TypeScript compiler
   API, which 7.0 does not ship.
 - `@types/node` is pinned to 24.x, the engine floor, so code cannot use APIs newer than Node 24.22.
@@ -100,6 +100,17 @@ no flag for:
 - every `node:coverage ignore next`/`disable` has a WHY comment on the line above or after it; the total is printed.
 
 `test/import-all.test.ts` imports every measured file, because Node only counts files a test loads.
+
+CI runs the suite in shards (`.github/workflows/ci.yml`): each shard runs `run.ts --shard <i>/<n> --raw <dir>`, which
+keeps every test process's V8 coverage file, and the `coverage` job runs
+`node --expose-internals tools/coverage/run.ts --merge <dir>` on all of them. The merge is Node's own report code
+(`internal/test_runner/coverage`) over every shard's files, so its numbers are those of one unsharded run, and the gate
+above applies to it unchanged. `run.ts --shard <i>/<n> --no-coverage` runs a shard's tests alone.
+
+The tests' Docker images are pinned by digest in `conformance/lib/test-images.json`. CI pulls them from
+`ghcr.io/haraka/test-images` (`HARAKA_TEST_REGISTRY`), as Docker Hub limits pulls from shared runner addresses;
+`.github/workflows/test-images.yml` copies them there when the list changes on `v4`, or on demand. Without the
+variable the tests pull from Docker Hub.
 
 ## Licence gate (07 §3)
 
@@ -159,6 +170,8 @@ package.json on disk) and evaluates SPDX expressions (`OR` = either, `AND` = bot
   queued message, Sieve script, calendar event, contact, app password and list.
 - `v3.upgrade.ts` — the latest `haraka@3`, a dependency of its own install, queues mail with common v3 plugins; this
   checkout runs that directory, passes `config check` and delivers the v3 queue.
+- `npm-install.upgrade.ts` — packs every published package and installs the tarballs into empty projects in each
+  supported way, then runs the installed commands.
 
 ## Conformance (08 §8, 07 §10a), `conformance/`
 

@@ -6,27 +6,39 @@ import { loadCoverageConfig, moduleDirs, sourceFiles, type CoverageConfig } from
 import { checkFull, checkGroups, formatResults } from './gate.ts'
 import { formatIgnores, scanIgnores } from './ignores.ts'
 import { parseLcov } from './lcov.ts'
+import { mergeRaw, trimRaw } from './merge.ts'
 import { runInherit, type Runner, type Writer } from '../lib/process.ts'
 
 const BLOCKING_STDIO = fileURLToPath(new URL('./blocking-stdio.ts', import.meta.url))
 const TEST_SETUP = fileURLToPath(new URL('../test-setup.ts', import.meta.url))
 
-export function nodeTestArgs(config: CoverageConfig, lcovFile: string, tests = config.tests): string[] {
+export interface TestRun {
+  /** node's report and thresholds, written as lcov to this file */
+  lcov?: string
+  /** node's `--test-shard` value, `<index>/<total>` */
+  shard?: string
+}
+
+export function nodeTestArgs(config: CoverageConfig, { lcov, shard }: TestRun = {}, tests = config.tests): string[] {
   return [
     '--test',
     `--test-global-setup=${TEST_SETUP}`,
-    '--experimental-test-coverage',
-    ...config.include.map((g) => `--test-coverage-include=${g}`),
-    ...config.exclude.map((g) => `--test-coverage-exclude=${g}`),
-    `--test-coverage-lines=${config.threshold.lines}`,
-    `--test-coverage-branches=${config.threshold.branches}`,
-    `--test-coverage-functions=${config.threshold.functions}`,
+    ...(lcov === undefined
+      ? []
+      : [
+          '--experimental-test-coverage',
+          ...config.include.map((g) => `--test-coverage-include=${g}`),
+          ...config.exclude.map((g) => `--test-coverage-exclude=${g}`),
+          `--test-coverage-lines=${config.threshold.lines}`,
+          `--test-coverage-branches=${config.threshold.branches}`,
+          `--test-coverage-functions=${config.threshold.functions}`,
+        ]),
     ...(config.testTimeoutMs === undefined ? [] : [`--test-timeout=${config.testTimeoutMs}`]),
+    ...(shard === undefined ? [] : [`--test-shard=${shard}`]),
     `--import=${BLOCKING_STDIO}`,
     '--test-reporter=spec',
     '--test-reporter-destination=stdout',
-    '--test-reporter=lcov',
-    `--test-reporter-destination=${lcovFile}`,
+    ...(lcov === undefined ? [] : ['--test-reporter=lcov', `--test-reporter-destination=${lcov}`]),
     ...tests,
   ]
 }
@@ -68,22 +80,32 @@ export function gate(config: CoverageConfig, lcovText: string, cwd = process.cwd
 
 const GUARD = fileURLToPath(new URL('./kill-guard.ts', import.meta.url))
 
-/** Runs `fn` with every Node descendant loading the kill guard, which writes to `report`. */
-export async function withKillGuard<T>(report: string, fn: () => Promise<T>): Promise<T> {
-  const saved = { NODE_OPTIONS: process.env.NODE_OPTIONS, HARAKA_KILL_GUARD: process.env.HARAKA_KILL_GUARD }
-  // quoted: NODE_OPTIONS splits on spaces, and a checkout path may hold one
-  process.env.NODE_OPTIONS = `${saved.NODE_OPTIONS ?? ''} --import="${GUARD}"`.trim()
-  process.env.HARAKA_KILL_GUARD = report
+/** Runs `fn` with `vars` in process.env, which the processes it starts inherit. */
+async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): Promise<T> {
+  const saved = Object.entries(vars).map(([k]) => [k, process.env[k]] as const)
+  Object.assign(process.env, vars)
   try {
     return await fn()
   } finally {
-    for (const [k, v] of Object.entries(saved)) {
+    for (const [k, v] of saved) {
       if (v === undefined) delete process.env[k]
       else process.env[k] = v
     }
   }
 }
 
+/** Runs `fn` with every Node descendant loading the kill guard, which writes to `report`. */
+export function withKillGuard<T>(report: string, fn: () => Promise<T>): Promise<T> {
+  // quoted: NODE_OPTIONS splits on spaces, and a checkout path may hold one
+  const options = `${process.env.NODE_OPTIONS ?? ''} --import="${GUARD}"`.trim()
+  return withEnv({ NODE_OPTIONS: options, HARAKA_KILL_GUARD: report }, fn)
+}
+
+/**
+ * Without options: the whole suite with node's coverage report, then the gate. CI splits that in two: shards run
+ * with `--shard <i>/<n> --raw <dir>`, keeping each process's V8 coverage, and `--merge <dir>` (under
+ * `node --expose-internals`) reports and gates all of it. `--no-coverage` runs the tests alone.
+ */
 export async function main(argv: string[], run: Runner = runInherit, out: Writer = process.stdout): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -91,16 +113,44 @@ export async function main(argv: string[], run: Runner = runInherit, out: Writer
     options: {
       config: { type: 'string', default: 'coverage.config.json' },
       lcov: { type: 'string', default: 'coverage/lcov.info' },
+      shard: { type: 'string' },
+      raw: { type: 'string' },
+      merge: { type: 'string' },
+      'no-coverage': { type: 'boolean', default: false },
     },
   })
   const config = loadCoverageConfig(values.config)
+  const tests = positionals.length ? positionals : config.tests
+  const { shard } = values
+  if (values['no-coverage']) return run(process.execPath, nodeTestArgs(config, { shard }, tests))
+
   fs.mkdirSync(path.dirname(values.lcov), { recursive: true })
   fs.rmSync(values.lcov, { force: true })
-  const tests = positionals.length ? positionals : config.tests
+  const finish = (testExit: number, requireAll: boolean): number => {
+    if (!fs.existsSync(values.lcov)) {
+      out.write(`coverage gate: no lcov report at ${values.lcov}\n`)
+      return testExit || 1
+    }
+    const report = gate(config, fs.readFileSync(values.lcov, 'utf8'), process.cwd(), requireAll)
+    out.write(`\n${report.text}\n`)
+    return testExit || (report.ok ? 0 : 1)
+  }
+  if (values.merge !== undefined) {
+    fs.writeFileSync(values.lcov, mergeRaw(values.merge, config))
+    return finish(0, true)
+  }
+
   const guardReport = `${values.lcov}.sigkill`
   fs.rmSync(guardReport, { force: true })
+  const raw = values.raw === undefined ? undefined : path.resolve(values.raw)
+  if (raw !== undefined) {
+    fs.rmSync(raw, { recursive: true, force: true })
+    fs.mkdirSync(raw, { recursive: true })
+  }
   const testExit = await withKillGuard(guardReport, () =>
-    run(process.execPath, nodeTestArgs(config, values.lcov, tests)),
+    raw === undefined
+      ? run(process.execPath, nodeTestArgs(config, { lcov: values.lcov, shard }, tests))
+      : withEnv({ NODE_V8_COVERAGE: raw }, () => run(process.execPath, nodeTestArgs(config, { shard }, tests))),
   )
   const killed = fs.existsSync(guardReport) ? fs.readFileSync(guardReport, 'utf8') : ''
   if (killed) {
@@ -109,13 +159,11 @@ export async function main(argv: string[], run: Runner = runInherit, out: Writer
     )
     return 1
   }
-  if (!fs.existsSync(values.lcov)) {
-    out.write(`coverage gate: no lcov report at ${values.lcov}\n`)
-    return testExit || 1
+  if (raw !== undefined) {
+    trimRaw(raw)
+    return testExit
   }
-  const report = gate(config, fs.readFileSync(values.lcov, 'utf8'), process.cwd(), positionals.length === 0)
-  out.write(`\n${report.text}\n`)
-  return testExit || (report.ok ? 0 : 1)
+  return finish(testExit, positionals.length === 0)
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2))

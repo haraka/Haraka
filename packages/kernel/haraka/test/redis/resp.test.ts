@@ -33,25 +33,28 @@ describe('RESP2', () => {
   })
 
   it('reads a large reply in linear time, however many chunks it comes in', () => {
-    const fastest = (run: () => void) => {
-      let best = Number.POSITIVE_INFINITY
-      for (let i = 0; i < 3; i++) {
-        const started = performance.now()
-        run()
-        best = Math.min(best, performance.now() - started)
-      }
-      return best
-    }
-    const feed = (mib: number) => {
-      const body = Buffer.alloc(mib << 20, 0x61)
-      const wire = Buffer.concat([Buffer.from(`*2\r\n$${body.length}\r\n`), body, Buffer.from('\r\n:7\r\n')])
+    const body = Buffer.alloc(8 << 20, 0x61)
+    const wire = Buffer.concat([Buffer.from(`*2\r\n$${body.length}\r\n`), body, Buffer.from('\r\n:7\r\n')])
+    const feed = (chunk: number) => {
       const parse = createRespParser()
       const values = []
-      for (let i = 0; i < wire.length; i += 1 << 16) values.push(...parse(wire.subarray(i, i + (1 << 16))))
+      for (let i = 0; i < wire.length; i += chunk) values.push(...parse(wire.subarray(i, i + chunk)))
       assert.equal(values.length, 1)
       assert.equal((values[0] as [string, number])[1], 7)
     }
-    const ratio = fastest(() => feed(8)) / fastest(() => feed(1))
-    assert.ok(ratio < 24, `8× the bytes took ${ratio.toFixed(1)}× as long`)
+    // One reply in 8 chunks and in 128: re-joining what arrived at each chunk costs about 16 times as much in 128. The
+    // bytes are the same, so a size that outgrows a busy CI runner's caches does not skew the ratio; the chunk
+    // sizes take turns, so neither gets the busy moments or the warm-up alone.
+    const chunks = [1 << 20, 64 << 10]
+    const best = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY]
+    for (let round = 0; round < 7; round++) {
+      for (const [i, chunk] of chunks.entries()) {
+        const started = performance.now()
+        feed(chunk)
+        best[i] = Math.min(best[i] as number, performance.now() - started)
+      }
+    }
+    const ratio = (best[1] as number) / (best[0] as number)
+    assert.ok(ratio < 6, `16× the chunks took ${ratio.toFixed(1)}× as long`)
   })
 })

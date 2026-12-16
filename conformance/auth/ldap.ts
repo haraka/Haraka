@@ -4,10 +4,11 @@ import { promisify } from 'node:util'
 import { Client } from 'ldapts'
 import { docker, runDetached } from '../lib/docker.ts'
 import { publishedPort } from './ports.ts'
+import { testImage } from '../lib/test-images.ts'
 
 const exec = promisify(execFile)
 const FIXTURES = path.join(import.meta.dirname, 'ldap')
-const IMAGE = 'osixia/openldap:1.5.0'
+const IMAGE = testImage('osixia/openldap:1.5.0')
 
 export const LDAP_BASE_DN = 'dc=example,dc=com'
 export const LDAP_ADMIN_DN = `cn=admin,${LDAP_BASE_DN}`

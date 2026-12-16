@@ -9,6 +9,7 @@ import { docker, runDetached } from '../lib/docker.ts'
 import { buildFixtureIndex } from './fixture-index.ts'
 import type { StoreHarness, StoreInstance } from './kit.ts'
 import { UPGRADE_DATASET } from './upgrade-kit.ts'
+import { testImage } from '../lib/test-images.ts'
 
 const FROZEN = path.join(
   import.meta.dirname,
@@ -47,7 +48,7 @@ export async function waitForPostgres(url: string, timeoutMs = 60_000): Promise<
 }
 
 /** A throwaway `postgres:17` on 127.0.0.1 with a random free port, data on tmpfs; `stop` removes the container. */
-export async function startPostgres(image = 'postgres:17', bin = 'docker'): Promise<PostgresServer> {
+export async function startPostgres(image = testImage('postgres:17'), bin = 'docker'): Promise<PostgresServer> {
   const c = await runDetached(
     'haraka-v4-t2s-pg',
     [
