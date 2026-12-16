@@ -107,6 +107,11 @@ keeps every test process's V8 coverage file, and the `coverage` job runs
 (`internal/test_runner/coverage`) over every shard's files, so its numbers are those of one unsharded run, and the gate
 above applies to it unchanged. `run.ts --shard <i>/<n> --no-coverage` runs a shard's tests alone.
 
+The tests' Docker images are pinned by digest in `conformance/lib/test-images.json`. CI pulls them from
+`ghcr.io/haraka/test-images` (`HARAKA_TEST_REGISTRY`), as Docker Hub limits pulls from shared runner addresses;
+`.github/workflows/test-images.yml` copies them there when the list changes on `v4`, or on demand. Without the
+variable the tests pull from Docker Hub.
+
 ## Licence gate (07 §3)
 
 `tools/licences/check.ts` walks the installed tree (`node_modules/.package-lock.json`, licences read from each

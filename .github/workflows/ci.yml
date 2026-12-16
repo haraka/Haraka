@@ -8,6 +8,12 @@ on:
 
 permissions:
   contents: read
+  # the mirrored test images
+  packages: read
+
+# the tests' Docker images, mirrored from Docker Hub (.github/workflows/test-images.yml)
+env:
+  HARAKA_TEST_REGISTRY: ghcr.io/haraka/test-images
 
 # npm run ci, split into jobs: the checks once, the tests in shards (node --test-shard) on each Node version, the
 # coverage gate on the merged shards of one
@@ -43,28 +49,35 @@ jobs:
     steps:
       - &checkout
         uses: actions/checkout@v5
-      # the search tests' image compiles an extension; it is cached under its base's digest, as postgres:17 moves
-      - &images-key
-        id: images
-        run: echo "postgres=$(docker buildx imagetools inspect postgres:17 --format '{{json .Manifest.Digest}}' | tr -d '"')" >> "$GITHUB_OUTPUT"
+      # the search tests' image compiles an extension; it is cached under the Dockerfile and its pinned base
       - &images-cache
         uses: actions/cache@v4
         with:
           path: /tmp/pgts-extension
-          key: pgts-${{ hashFiles('packages/storage/postgres/docker/**') }}-${{ steps.images.outputs.postgres }}
+          key: pgts-${{ hashFiles('packages/storage/postgres/docker/**', 'conformance/lib/test-images.json') }}
+      - &registry-login
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       # while npm ci and the first tests run; a test whose image is not there yet pulls or builds it itself
       - &images
         name: pull and build the tests' Docker images in the background
         run: |
           (
-            for image in postgres:17 valkey/valkey:latest adobe/s3mock:latest osixia/openldap:1.5.0 node:24.22.1-bookworm-slim; do
-              docker pull -q "$image" &
+            pinned=conformance/lib/test-images.json
+            for image in $(jq -r 'to_entries[] | "\(.key)@\(.value)"' "$pinned"); do
+              docker pull -q "$HARAKA_TEST_REGISTRY/$image" &
             done
             dir=packages/storage/postgres/docker
+            base=$HARAKA_TEST_REGISTRY/postgres:17@$(jq -r '.["postgres:17"]' "$pinned")
             # renamed when complete: the cache saves whatever is at the path when the job ends
             [ -d /tmp/pgts-extension ] ||
-              { docker build -q --target extension -o /tmp/pgts-part "$dir" && mv /tmp/pgts-part /tmp/pgts-extension; }
-            docker build -q -t haraka-v4-s-search-pgts:local --build-context extension=/tmp/pgts-extension "$dir"
+              { docker build -q --build-arg POSTGRES="$base" --target extension -o /tmp/pgts-part "$dir" &&
+                mv /tmp/pgts-part /tmp/pgts-extension; }
+            docker build -q --build-arg POSTGRES="$base" -t haraka-v4-s-search-pgts:local \
+              --build-context extension=/tmp/pgts-extension "$dir"
             wait
           ) > /tmp/images.log 2>&1 &
       - uses: actions/setup-node@v5
@@ -74,6 +87,13 @@ jobs:
       - &npm-ci
         run: npm ci
       - run: node tools/untracked-guard.ts node tools/coverage/run.ts --shard ${{ matrix.shard }} --no-coverage
+      - &no-docker-hub
+        if: always()
+        name: no Docker Hub image
+        run: |
+          cat /tmp/images.log
+          docker images --format '{{.Repository}}:{{.Tag}}' | tee /tmp/images.txt
+          ! grep -v -e '^ghcr\.io/' -e '^haraka-v4-' -e '^<none>:' /tmp/images.txt
 
   # the development line, which measures coverage: in more shards, as measuring slows it
   test-coverage:
@@ -86,8 +106,8 @@ jobs:
         shard: ["1/6", "2/6", "3/6", "4/6", "5/6", "6/6"]
     steps:
       - *checkout
-      - *images-key
       - *images-cache
+      - *registry-login
       - *images
       - uses: actions/setup-node@v5
         with:
@@ -95,6 +115,7 @@ jobs:
           cache: npm
       - *npm-ci
       - run: node tools/untracked-guard.ts node tools/coverage/run.ts --shard ${{ matrix.shard }} --raw coverage/raw
+      - *no-docker-hub
       - uses: actions/upload-artifact@v4
         with:
           name: coverage-raw-${{ strategy.job-index }}
@@ -113,8 +134,8 @@ jobs:
         shard: ["1/3", "2/3", "3/3"]
     steps:
       - *checkout
-      - *images-key
       - *images-cache
+      - *registry-login
       - *images
       - uses: actions/setup-node@v5
         with:
@@ -122,6 +143,7 @@ jobs:
           cache: npm
       - *npm-ci
       - run: node tools/untracked-guard.ts node tools/coverage/run.ts --shard ${{ matrix.shard }} --no-coverage
+      - *no-docker-hub
 
   coverage:
     name: coverage gate (Node 26)
@@ -157,12 +179,13 @@ jobs:
     # installs from the npm registry, so it stays out of npm run ci
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - *checkout
+      - *registry-login
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
           cache: npm
-      - run: npm ci
+      - *npm-ci
       - run: npm run test:upgrade
 
   changeset:
