@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { JCal, JSCalendarEvent, TimeZoneSource } from '#groupware'
 import {
+  createICalendarCodec,
   fromJSCalendar,
   GroupwareError,
   icalendarCodec,
@@ -661,6 +662,49 @@ describe('JSCalendar → iCalendar for events made in JMAP', () => {
     start: '2024-06-01T10:00:00',
     timeZone: 'Europe/Berlin',
   } as JSCalendarEvent
+
+  it('builds the zones of an event once for all its recurrence overrides', () => {
+    const sources = new Set<unknown>()
+    const recording = createICalendarCodec({
+      expander: {
+        *expand(_event, _range, o) {
+          sources.add(o.timeZones)
+        },
+      },
+    })
+    const overrides = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [`2024-06-${String(i + 2).padStart(2, '0')}T10:00:00`, { title: `o${i}` }]),
+    )
+    recording.fromJSCalendar([
+      {
+        ...base,
+        timeZone: 'Own',
+        recurrenceRule: { frequency: 'daily' },
+        recurrenceOverrides: overrides,
+        iCalendar: {
+          name: 'vevent',
+          components: [
+            [
+              'vtimezone',
+              [['tzid', {}, 'text', 'Own']],
+              [
+                [
+                  'standard',
+                  [
+                    ['dtstart', {}, 'date-time', '1970-01-01T00:00:00'],
+                    ['tzoffsetfrom', {}, 'utc-offset', '+02:00'],
+                    ['tzoffsetto', {}, 'utc-offset', '+02:00'],
+                  ],
+                  [],
+                ],
+              ],
+            ],
+          ],
+        },
+      } as JSCalendarEvent,
+    ])
+    assert.equal(sources.size, 1)
+  })
 
   it('tells the instances of a minutely series from RDATEs', () => {
     const series = {

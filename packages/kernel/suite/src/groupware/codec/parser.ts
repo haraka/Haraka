@@ -1,4 +1,11 @@
-import type { GroupwareParser, ICalendarCodec, IndexOptions, RecurrenceExpander, VCardCodec } from '../codec.ts'
+import type {
+  GroupwareParser,
+  ICalendarCodec,
+  IndexOptions,
+  RecurrenceExpander,
+  TimeZoneSource,
+  VCardCodec,
+} from '../codec.ts'
 import type { JCal, JCalComponent, JCalProperty, VCardDocument, VCardVersion } from '../content-line.ts'
 import { GroupwareError } from '../errors.ts'
 import type { ItipMethodName, JSCalendarEvent } from '../jscalendar.ts'
@@ -54,13 +61,23 @@ function indexed(ical: JCal, opts: IndexOptions, expander: RecurrenceExpander | 
 
 export function createICalendarCodec(options: CodecOptions = {}): ICalendarCodec {
   const expander = expanderOf(options)
+  // One per event, asked once per override: its zones are built (and their budget spent) once, not per override.
+  const series = new WeakMap<JSCalendarEvent, { timeZones: TimeZoneSource; ruleOnly: JSCalendarEvent }>()
+  const seriesOf = (event: JSCalendarEvent) => {
+    let s = series.get(event)
+    if (s === undefined) {
+      const { recurrenceOverrides: _o, ...ruleOnly } = event
+      s = { timeZones: withVTimezones(['vcalendar', [], event.iCalendar?.components ?? []], intlTimeZones), ruleOnly }
+      series.set(event, s)
+    }
+    return s
+  }
   const isRuleInstance = expander
     ? (event: JSCalendarEvent, rid: string) => {
-        const timeZones = withVTimezones(['vcalendar', [], event.iCalendar?.components ?? []], intlTimeZones)
+        const { timeZones, ruleOnly } = seriesOf(event)
         // The instance starts at the UTC instant of `rid`: an hour either side absorbs a DST gap, and the search
         // needs no instance limit, which a minutely rule would pass in a wider range.
         const at = (event.timeZone === undefined ? null : timeZones.toUtc(event.timeZone, rid)) ?? localMs(rid)
-        const { recurrenceOverrides: _o, ...ruleOnly } = event
         for (const inst of expander.expand(
           ruleOnly,
           { start: at - 3600_000, end: at + 3600_000 },

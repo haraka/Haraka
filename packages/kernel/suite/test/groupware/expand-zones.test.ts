@@ -254,6 +254,25 @@ describe('VTIMEZONE evaluation (RFC 5545 §3.6.5, RFC 7809)', () => {
     assert.throws(() => groupwareParser.parseItip(b, { window: { start: 0, end: Date.UTC(2030, 0, 1) } }), timezone)
   })
 
+  it('reads a VTIMEZONE without a usable observance once per object', () => {
+    let walks = 0
+    const observances = new Proxy(
+      vtimezoneOf(['BEGIN:VTIMEZONE', 'TZID:x', 'BEGIN:STANDARD', 'END:STANDARD', 'END:VTIMEZONE'])[2],
+      {
+        get(target, key, receiver) {
+          if (key === Symbol.iterator) walks++
+          return Reflect.get(target, key, receiver)
+        },
+      },
+    )
+    const zones = withVTimezones(
+      ['vcalendar', [], [['vtimezone', [['tzid', {}, 'text', 'Junk']], observances]]],
+      intlTimeZones,
+    )
+    for (let i = 0; i < 5; i++) assert.equal(zones.offset('Junk', 0), null)
+    assert.equal(walks, 1)
+  })
+
   it('counts onsets, rule work and VTIMEZONEs of one object together', () => {
     const timezone = (e: unknown) => e instanceof GroupwareError && e.reason === 'timezone'
     const zoneLines = (tzid: string, rrule: string, observances = 1) => [
