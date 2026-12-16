@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: busted-email header split accepts WSP before the colon (RFC 5322 obs syntax)
 - fix(status): deny when every cluster worker errors
 - fix: empty AUTH challenge is "334 "
 - fix(status): deny unknown commands with a message

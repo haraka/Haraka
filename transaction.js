@@ -8,6 +8,9 @@ import * as message from '@haraka/email-message'
 
 const transaction = {}
 
+// RFC 5322 §4.5 obs-optional permits WSP between the field name and colon
+const HEADER_OR_CONTINUATION = /^(?:[^\s:]*[ \t]*:|[ \t])/
+
 function isBlankLine(line) {
     let i = 0
     while (line[i] === 0x0d) i++
@@ -178,8 +181,7 @@ class Transaction {
             // Treat anything before that as headers, anything after as body.
             let header_pos = 0
             for (let i = 0; i < this.header_lines.length; i++) {
-                // Anything that doesn't match a header or continuation
-                if (!/^(?:([^\s:]*):\s*([\s\S]*)$|[ \t])/.test(this.header_lines[i])) {
+                if (!HEADER_OR_CONTINUATION.test(this.header_lines[i])) {
                     break
                 }
                 header_pos = i
