@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import type { Principal } from 'haraka/sasl'
-import { createLdapDirectory, DirectoryError, type LdapDirectoryOptions } from '#auth'
+import { createLdapDirectory, DirectoryError, directoryPrincipals, type LdapDirectoryOptions } from '#auth'
 import { type FakeEntry, type FakeLdap, startFakeLdap } from './fake-ldap.ts'
 
 // Share dialogs and JMAP Principal/query page through `search`: the server's work for one page must grow with the
@@ -253,19 +253,67 @@ describe('LDAP search connections', () => {
     }
   })
 
-  test('a walk left paused past its turn gives its connection to a waiting walk', async () => {
+  test('a walk waits for a connection; ending a search frees one', async () => {
     const dir = open(paged)
     const paused = await Promise.all(
       Array.from({ length: 4 }, async () => (await dir.search?.({ limit: 300 })) as Page),
     )
-    const fifth = (await dir.search?.({ limit: 300 })) as Page
-    assert.equal(fifth.items.length, 300)
+    const fifth: { page?: Page } = {}
+    const waiting = Promise.resolve(dir.search?.({ limit: 300 })).then((p) => {
+      fifth.page = p as Page
+    })
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(fifth.page === undefined, true, 'all 4 connections hold a paused walk')
+    dir.endSearch?.((paused[0] as Page).next as string)
+    await waiting
+    assert.equal(fifth.page?.items.length, 300)
     await assert.rejects(
       dir.search?.({ limit: 300, after: (paused[0] as Page).next as string }) as Promise<Page>,
       invalid,
     )
     const resumed = (await dir.search?.({ limit: 300, after: (paused[1] as Page).next as string })) as Page
     assert.equal(resumed.items.length, 300)
+    dir.endSearch?.('never-issued')
+  })
+
+  test('a walk idle past its TTL gives its connection to a waiting walk', async () => {
+    let now = 7_000_000
+    const dir = open(paged, { now: () => now })
+    const paused = await Promise.all(
+      Array.from({ length: 4 }, async () => (await dir.search?.({ limit: 300 })) as Page),
+    )
+    now += 5 * 60_000
+    const fifth = (await dir.search?.({ limit: 300 })) as Page
+    assert.equal(fifth.items.length, 300)
+    await assert.rejects(
+      dir.search?.({ limit: 300, after: (paused[0] as Page).next as string }) as Promise<Page>,
+      invalid,
+    )
+  })
+
+  test('the wait for a connection is bounded', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 9_000_000 })
+    const dir = open(paged, { now: () => Date.now() })
+    await Promise.all(Array.from({ length: 4 }, () => dir.search?.({ limit: 300 })))
+    const waiting = dir.search?.({ limit: 300 }) as Promise<Page>
+    const failed = assert.rejects(
+      waiting,
+      (e: unknown) =>
+        e instanceof DirectoryError && e.code === 'DIRECTORY_UNAVAILABLE' && /4 search connections/.test(e.message),
+    )
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+    t.mock.timers.tick(29_999)
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+    let settled = false
+    void waiting
+      .catch(() => {})
+      .finally(() => {
+        settled = true
+      })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(settled, false, 'still waiting just before the bound')
+    t.mock.timers.tick(1)
+    await failed
   })
 
   test('an aborted or failed walk returns its connection', async () => {
@@ -291,6 +339,41 @@ describe('LDAP search connections', () => {
       for (const w of again) assert.equal(ids(w).size, ALL)
     } finally {
       await flaky.close()
+    }
+  })
+})
+
+describe('callers that stop early end their search', () => {
+  test('a $group lookup reads one page and frees its connection', async () => {
+    const teams = await startFakeLdap([
+      { dn: ADMIN, password: 'service-secret', attributes: {} },
+      ...Array.from({ length: 60 }, (_, i) => ({
+        dn: `cn=team${i},ou=groups,${BASE}`,
+        password: 'x',
+        attributes: { objectClass: 'groupOfNames', cn: `team${i}`, member: `uid=nobody,${BASE}` },
+      })),
+      // a person per group name makes the login lookup ambiguous, so the lookup goes through the search
+      ...Array.from({ length: 6 }, (_, i) => ({
+        dn: `uid=team${i},ou=people,${BASE}`,
+        password: 'x',
+        attributes: { objectClass: 'inetOrgPerson', uid: `team${i}` },
+      })),
+    ])
+    try {
+      const dir = open(teams)
+      const resolver = directoryPrincipals(dir)
+      // more than one page of matches each time; five lookups need a fifth connection unless each ends its walk
+      for (let i = 1; i <= 5; i++) assert.equal((await resolver.lookup(`$team${i}`))?.name, `team${i}`)
+      assert.ok(teams.connections <= 2, `${teams.connections} connections: the service one and one for walks`)
+      const page = await resolver.search({ tenant: null, limit: 10 })
+      assert.ok(page.next)
+      resolver.endSearch?.(page.next)
+      await assert.rejects(
+        resolver.search({ tenant: null, limit: 10, after: page.next }),
+        (e: unknown) => e instanceof DirectoryError && e.code === 'DIRECTORY_INVALID',
+      )
+    } finally {
+      await teams.close()
     }
   })
 })

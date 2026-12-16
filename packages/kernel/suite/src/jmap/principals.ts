@@ -74,6 +74,7 @@ export function principalMethods(shared: SharingContext, calendars: Groupware | 
       out.push(...r.items.filter((p) => !p.disabled && SHOWN.includes(p.kind) && p.tenant === actor.tenant))
       after = r.next ?? undefined
     } while (after && out.length < MAX_PRINCIPALS)
+    if (after) shared.principals.endSearch?.(after)
     return out
   }
 

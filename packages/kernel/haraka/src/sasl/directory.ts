@@ -122,6 +122,8 @@ export interface DirectoryBackend {
     query: PrincipalQuery,
     signal?: Cancellable,
   ): Promise<{ readonly items: readonly Principal[]; readonly next: string | null }>
+  /** A caller that stops before `next` is null ends the search, so what it holds (a connection) is freed now. */
+  endSearch?(cursor: string): void
 }
 
 export interface WebAuthnCredential {
