@@ -219,11 +219,14 @@ export function inviteeCount(ical: JCal): number {
 }
 
 /**
- * Whether a write takes an event past `max` invitees (`inviteeCount`), CalDAV's and JMAP's one rule. Only growth is
- * refused: an attendee answering, or filing, someone else's larger event, or an organizer changing one stored before
- * the limit, adds nobody.
+ * Whether a write takes an event the account organizes past `max` invitees (`inviteeCount`), CalDAV's and JMAP's one
+ * rule; `owner` are the account owner's cal-addresses. Only the organizer's copy invites, so only it is capped: an
+ * attendee's own copy of someone's larger meeting sends nothing but its REPLY. Only growth is refused: an attendee
+ * answering, or an organizer changing an event stored before the limit, adds nobody.
  */
-export function growsPast(before: JCal | null, after: JCal, max: number): boolean {
+export function growsPast(before: JCal | null, after: JCal, max: number, owner: readonly string[]): boolean {
+  const organizer = organizerOf(after)?.address
+  if (organizer === undefined || !owner.some((a) => calAddress(a) === organizer)) return false
   const n = inviteeCount(after)
   return n > max && n > (before ? inviteeCount(before) : 0)
 }

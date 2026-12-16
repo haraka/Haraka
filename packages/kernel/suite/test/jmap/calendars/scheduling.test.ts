@@ -241,4 +241,47 @@ describe('JMAP Calendars scheduling through the scheduler', () => {
     const filed = await one('CalendarEvent/set', { update: { [put.id]: { keywords: { work: true } } } })
     assert.deepEqual(Object.keys(filed.updated ?? {}), [put.id])
   })
+
+  it('lets an attendee import its copy of a large invitation: no REQUEST goes out, one REPLY does', async () => {
+    await kv.delete(`imip:external:${A}:${Math.floor(NOW / 3_600_000)}`)
+    const calendar = (await one('Calendar/get', {})).list[0].id
+    const queued = (await queue.list({}, { limit: 1000 })).items.length
+    const guests = Object.fromEntries(
+      Array.from({ length: 148 }, (_, i) => [
+        `g${i}`,
+        { '@type': 'Participant', calendarAddress: `mailto:g${i}@remote.test` },
+      ]),
+    )
+    const raw = Array.from({ length: 150 }, (_, i) => ['attendee', {}, 'cal-address', `mailto:raw${i}@remote.test`])
+    const r = await one('CalendarEvent/set', {
+      create: {
+        copy: {
+          uid: 'imported-invite',
+          calendarIds: { [calendar]: true },
+          title: 'All hands',
+          start: '2026-03-02T09:00:00',
+          duration: 'PT1H',
+          organizerCalendarAddress: 'mailto:boss@remote.test',
+          participants: {
+            boss: { '@type': 'Participant', calendarAddress: 'mailto:boss@remote.test' },
+            me: {
+              '@type': 'Participant',
+              calendarAddress: `mailto:${ALICE.emails[0]}`,
+              participationStatus: 'accepted',
+            },
+            ...guests,
+          },
+          iCalendar: { '@type': 'ICalComponent', name: 'vevent', properties: raw },
+        },
+      },
+      sendSchedulingMessages: true,
+    })
+    assert.ok(r.created?.copy, JSON.stringify(r.notCreated))
+    const sent = (await queue.list({}, { limit: 1000 })).items.slice(queued)
+    assert.deepEqual(
+      sent.map((q) => [(q.notes.imip as { method: string }).method, q.rcpts[0]?.address.address]),
+      [['REPLY', 'boss@remote.test']],
+    )
+    await one('CalendarEvent/set', { destroy: [r.created.copy.id] })
+  })
 })

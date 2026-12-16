@@ -389,10 +389,11 @@ export function eventMethods(
     ctx: MethodContext,
     now: number,
     before: JCal | null,
+    organizers: readonly string[],
   ) {
     const ical = gw.codec.fromJSCalendar(events as unknown as JSCalendarEvent[])
     // the iCalendar written is what the scheduler invites from: participants, overrides and raw iCalendar properties
-    if (limits.maxParticipantsPerEvent !== null && growsPast(before, ical, limits.maxParticipantsPerEvent))
+    if (limits.maxParticipantsPerEvent !== null && growsPast(before, ical, limits.maxParticipantsPerEvent, organizers))
       throw invalidProperties(['participants'])
     const bytes = gw.codec.serialize(ical)
     let parsed: ParsedCalendar
@@ -431,6 +432,8 @@ export function eventMethods(
     const schedule = optBool(args, 'sendSchedulingMessages', false)
     const mine = new Set(myAddresses(ctx.principal))
     const owners = new Set(myAddresses(account.owner))
+    // the invitee limit applies to events the user or the account's owner organizes: only those invite
+    const organizers = [...mine, ...owners]
     const now = account.now()
     const stamp = toUtcDate(now)
     const result = new SetResult()
@@ -505,7 +508,7 @@ export function eventMethods(
         if (obj.utcEnd !== undefined) serverSet.duration = e.duration
         const schedules = await scheduling(e)
         const target = { collection: calendar.id, name: `${randomUUID()}.ics` }
-        const r = await gwTry(() => write(store, target, [e], { type: 'absent' }, ctx, now, null))
+        const r = await gwTry(() => write(store, target, [e], { type: 'absent' }, ctx, now, null, organizers))
         if (schedules) await record(target, r.etag, await send(e, null, r.ical))
         ctx.createdIds.set(cid, r.id)
         result.created[cid] = {
@@ -632,6 +635,7 @@ export function eventMethods(
             ctx,
             now,
             (stored.object.parsed as ParsedCalendar).ical,
+            organizers,
           ),
         )
         if (schedules)
@@ -685,6 +689,7 @@ export function eventMethods(
               ctx,
               now,
               before,
+              organizers,
             ),
           )
           if (schedules)

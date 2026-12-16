@@ -224,7 +224,7 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
     assert.equal(moved.status, 204)
   })
 
-  it('lets an attendee answer a received invitation past MAX_EVENT_ATTENDEES', async () => {
+  it('lets an attendee create and answer its copy of an invitation past MAX_EVENT_ATTENDEES', async () => {
     const f = schedulingFixture()
     const invitation = (partstat: string) =>
       meeting(
@@ -237,9 +237,9 @@ describe('implicit scheduling over CalDAV (RFC 6638 §3.2)', () => {
           'ATTENDEE;PARTSTAT=ACCEPTED:mailto:alice@example.com',
           `ATTENDEE;PARTSTAT=${partstat}:mailto:alice@example.com`,
         )
-    await legacy(f, 'big-invite', 0, invitation('NEEDS-ACTION'))
-    const res = await f.request('PUT', `${ALICE}/default/big-invite.ics`, { body: invitation('ACCEPTED') })
-    assert.equal(res.status, 204)
+    // the attendee's own copy, created by the client: it invites nobody, so the limit is not its to meet
+    const created = await f.request('PUT', `${ALICE}/default/big-invite.ics`, { body: invitation('ACCEPTED') })
+    assert.equal(created.status, 201)
     const queued = (await f.queue.list({}, { limit: 10 })).items
     assert.deepEqual(
       queued.map((q) => [(q.notes.imip as { method: string }).method, q.rcpts[0]?.address.address]),
