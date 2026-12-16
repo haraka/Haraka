@@ -1,5 +1,13 @@
 # haraka
 
+## 4.0.0-alpha.14
+
+### Patch Changes
+
+- 3181299: fix(queue): index only own FS queue partition
+- 21ed79a: fix(queue): one directory per FS queue partition
+- 9bfad19: fix(queue): partition admin changes by the owner
+
 ## 4.0.0-alpha.13
 
 ### Patch Changes

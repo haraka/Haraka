@@ -1,5 +1,19 @@
 # haraka-suite
 
+## 4.0.0-alpha.14
+
+### Patch Changes
+
+- b7d6155: fix(jmap): one Web Push per endpoint
+- 4ae2e8c: fix(webmail): one push notice per mail burst
+- 3b0fcab: fix(webmail): show toasts in shared accounts
+- a33ca0c: fix(webmail): one push subscription per device
+- d3e079f: feat(webmail): mark a whole folder read
+- Updated dependencies [3181299]
+- Updated dependencies [21ed79a]
+- Updated dependencies [9bfad19]
+  - haraka@4.0.0-alpha.14
+
 ## 4.0.0-alpha.13
 
 ### Patch Changes
