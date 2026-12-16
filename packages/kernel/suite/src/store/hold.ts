@@ -1,5 +1,5 @@
 import type { AccountId, BlobId, Cancellable, MailboxId, MessageId, Uid, UidValidity } from 'haraka/core'
-import type { CollectionKind, GroupwareOrigin } from '#groupware'
+import type { CollectionKind, GroupwareOrigin, SyncToken } from '#groupware'
 import type { AccountStore, ChangeOrigin } from './account-store.ts'
 import type { Flag, MessageMeta, SpecialUse } from './model.ts'
 import { pages, uidSet } from './uidset.ts'
@@ -24,6 +24,8 @@ export interface HeldObject {
   readonly name: string
   readonly contentType: string
   readonly data: Uint8Array
+  /** The change that wrote this version: with `collection` and `name` it names the version. */
+  readonly modseq: SyncToken
   /** Who removed or replaced it. */
   readonly origin: GroupwareOrigin
 }
@@ -38,6 +40,10 @@ export interface LegalHold {
   /** Asked before every removal: answer from memory. */
   held(account: AccountId, signal?: Cancellable): Promise<boolean>
   keepMessages(account: AccountId, messages: readonly HeldMessage[], signal?: Cancellable): Promise<void>
+  /**
+   * A write keeps the version it replaces before it commits, and one that lost a race to another write keeps it again
+   * and retries: keep one copy per version (`collection`, `name`, `modseq`).
+   */
   keepObjects(account: AccountId, objects: readonly HeldObject[], signal?: Cancellable): Promise<void>
 }
 

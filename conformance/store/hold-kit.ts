@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, MailboxId } from 'haraka/core'
-import { type Collection, GroupwareError } from 'haraka-suite/groupware'
+import { type Collection, type GroupwareStore, GroupwareError } from 'haraka-suite/groupware'
 import {
   type AccountStore,
   type HeldMessage,
@@ -224,6 +224,92 @@ export function holdTests(h: StoreHarness): void {
 /** Legal hold at the groupware service: deleting an object or a collection keeps the objects first. */
 export function groupwareHoldTests(h: GroupwareHarness): void {
   describe(`${h.name} groupware: legal hold`, () => {
+    it('keeps every version that writes racing through two services replace or remove', async () => {
+      const inst = await h.open()
+      let onHold = true
+      const rec = recordingHold(() => onHold)
+      // two workers: each its own service over the one store
+      const services = [groupwareService(inst, { hold: rec.hold }), groupwareService(inst, { hold: rec.hold })]
+      const stores = await Promise.all(services.map((s) => s.open(ALICE)))
+      const [a, b] = stores as [GroupwareStore, GroupwareStore]
+      try {
+        const book = (await a.collectionByName('addressbook', 'default')) as Collection
+        const version = (n: number, name = 'c.vcf') => card({ fn: `v${n}`, uid: name }, name)
+        const text = (bytes: Uint8Array) => Buffer.from(bytes).toString()
+        const put = (s: GroupwareStore, name: string, n: number, collection = book.id) =>
+          s.put(collection, name, version(n, name).bytes, version(n, name).parsed, {
+            precondition: { type: 'none' },
+            contentType: 'text/vcard; charset=utf-8',
+            origin: GW_ORIGIN,
+          })
+        const live = async (collection = book.id, name = 'c.vcf') => {
+          const out: string[] = []
+          for await (const page of a.get(collection, [name], { data: true }))
+            for (const o of page) out.push(text(o.data as Uint8Array))
+          return out
+        }
+        /** The versions handed to the hold, once each: a racing write may hand one over again (`keepObjects`). */
+        const kept = () => [...new Set(rec.objects.map((o) => `${o.collection}/${o.name}:${text(o.data)}`))]
+        await put(a, 'c.vcf', 0)
+        await Promise.all(Array.from({ length: 10 }, (_, i) => put(i % 2 ? b : a, 'c.vcf', i + 1)))
+        const versions = kept().map((k) => k.slice(k.indexOf(':') + 1))
+        assert.equal(versions.length, 10)
+        assert.deepEqual(
+          [...versions, ...(await live())].sort(),
+          Array.from({ length: 11 }, (_, n) => text(version(n).bytes)).sort(),
+          'every version is kept or live',
+        )
+
+        rec.objects.length = 0
+        await Promise.allSettled([
+          a.delete(book.id, 'c.vcf', { type: 'none' }, GW_ORIGIN),
+          b.delete(book.id, 'c.vcf', { type: 'none' }, GW_ORIGIN),
+        ])
+        assert.equal(kept().length, 1, 'two racing deletes keep the version once')
+
+        rec.objects.length = 0
+        const team = await a.createCollection({ kind: 'addressbook', name: 'team', displayName: 'Team' }, GW_ORIGIN)
+        await put(a, 'x.vcf', 20, team.id)
+        const [added] = await Promise.allSettled([put(b, 'y.vcf', 21, team.id), a.deleteCollection(team.id, GW_ORIGIN)])
+        assert.deepEqual(
+          kept().sort(),
+          [
+            `team/x.vcf:${text(version(20, 'x.vcf').bytes)}`,
+            ...(added.status === 'fulfilled' ? [`team/y.vcf:${text(version(21, 'y.vcf').bytes)}`] : []),
+          ],
+          'a collection delete keeps what a racing write added to it',
+        )
+
+        rec.objects.length = 0
+        const other = await a.createCollection({ kind: 'addressbook', name: 'other', displayName: 'Other' }, GW_ORIGIN)
+        await put(a, 'm.vcf', 30)
+        await put(a, 'm.vcf', 31, other.id)
+        await Promise.all([
+          b.move(other.id, 'm.vcf', book.id, 'm.vcf', {
+            precondition: { type: 'none' },
+            overwrite: true,
+            origin: GW_ORIGIN,
+          }),
+          put(a, 'm.vcf', 32),
+        ])
+        assert.deepEqual(
+          [...kept().map((k) => k.slice(k.indexOf(':') + 1)), ...(await live(book.id, 'm.vcf'))].sort(),
+          [30, 31, 32].map((n) => text(version(n, 'm.vcf').bytes)).sort(),
+          'an overwriting move and a racing write each keep what they replace',
+        )
+
+        onHold = false
+        rec.objects.length = 0
+        await Promise.all(Array.from({ length: 4 }, (_, i) => put(i % 2 ? b : a, 'c.vcf', i + 40)))
+        assert.deepEqual(rec.objects, [], 'without a hold nothing is kept')
+        assert.equal((await live()).length, 1)
+      } finally {
+        for (const s of stores) await s.close()
+        for (const s of services) await s.close()
+        await inst.destroy()
+      }
+    })
+
     it('keeps deleted objects of a held account and refuses to delete the account', async () => {
       const inst = await h.open()
       let onHold = true

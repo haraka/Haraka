@@ -359,6 +359,6 @@ describe('memory groupware tables', () => {
     const store = await createMemoryGroupwareDriver().open(ALICE, DEFAULT_GROUPWARE_DEFAULTS)
     const ac = new AbortController()
     ac.abort()
-    await assert.rejects(store.deleteCollection(calendar, ac.signal), { name: 'AbortError' })
+    await assert.rejects(store.deleteCollection(calendar, null, ac.signal), { name: 'AbortError' })
   })
 })
