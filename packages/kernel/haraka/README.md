@@ -1353,16 +1353,26 @@ as before.
   them); a refusal for the message, the sender or its IP says nothing certain about the address.
 - `fbl` plugin (feedback loops, in `config/plugins`): takes mail to `[fbl] addresses` in the session (its
   `queue` hook, which takes the message for every recipient), reads the ARF report (also when forwarded inside another message), and adds a `complaint` entry for
-  each complaining recipient when the feedback type is in `[fbl] types`. The recipient is `Original-Rcpt-To` or
-  `Removal-Recipient`, else the reported message's `To` when it names one address; reporters that redact it add
-  nothing. Every report is published on `haraka:fbl:report` with the reported message's `Message-ID` and the
-  transaction id from this server's `Received` field; `haraka/bulk-events` exports it as an `fbl` event. A message
-  that is no report is accepted, logged and dropped. The report is read up to 1 MiB.
+  each complaining recipient of a proven report when the feedback type is in `[fbl] types`, at most 5 per report.
+  Anyone can mail a report, so the plugin takes one only with proof:
+  - The reported message carries this server's one-click unsubscribe URL (`List-Unsubscribe`, which `bulk-inject`
+    adds with `unsubscribe: { builtin: true }`). Its HMAC token names the recipient and tenant, so those are the
+    complaint; addresses in the report's fields are ignored. A POST to the same URL would suppress them already.
+  - Or the report's From domain is in `[fbl] reporters` (or under one) and a DKIM signature aligned with that From
+    passes. The recipients are then the report's `Original-Rcpt-To` or `Removal-Recipient`, else the reported
+    message's `To` when it names one address; reporters that redact them add nothing.
+
+  Any other report is accepted, logged (`feedback report ignored: <why>`), counted in
+  `haraka_fbl_reports_ignored_total` and dropped. Each taken report is published on `haraka:fbl:report` with the
+  recipients taken, the reported message's `Message-ID` and the transaction id from this server's `Received` field;
+  `haraka/bulk-events` exports it as an `fbl` event. A message that is no report is accepted, logged and dropped. The
+  report is read up to 1 MiB.
 - **One-click unsubscribe** (RFC 8058): `unsubscribeUrl(tenant, address)` gives
   `<[unsubscribe] url>/unsubscribe/<token>` for `List-Unsubscribe` (with `List-Unsubscribe-Post:
   List-Unsubscribe=One-Click`). The token carries the tenant and address with a 128-bit HMAC under a secret kept in
   the database, so only this server mints them and every worker accepts them. A POST adds an `unsubscribe` entry; a
-  GET only shows a button, because link scanners fetch URLs in mail.
+  GET only shows a button, because link scanners fetch URLs in mail. `unsubscribeTarget(url)` reads the tenant and
+  address back from such a URL.
 
 ### Admin API
 
@@ -1387,26 +1397,28 @@ Operator credentials (`/api/v1`); `tenant` selects the list (empty: the install'
 | `[sqlite]` | `path` (`data/suppression.sqlite`, relative to the install root) |
 | `[postgres]` | `url` (queue.ini `[postgres] url`), `schema` (`haraka_suppression`) |
 | `[bounce]` | `threshold` (1; 0 turns bounce suppression off), `window` (`30d`), `categories` (`invalid_recipient`; e.g. `invalid_recipient,mailbox_full`), `expire` (`0`: never) |
-| `[fbl]` | `addresses` (none), `types` (`abuse,fraud,virus`) |
+| `[fbl]` | `addresses` (none), `types` (`abuse,fraud,virus`), `reporters` (none: only reports proven by this server's unsubscribe token count) |
 | `[unsubscribe]` | `url` (`https://<me>`) |
 
 ```ini
 ; config/services: smtp, outbound, suppression    config/plugins: fbl
 [fbl]
 addresses = fbl@example.com
+; reports from these domains need no unsubscribe token, only an aligned DKIM pass
+reporters = fbl.mail.example
 ```
 
 ### Public API
 
-- `suppressionService(ctx)`: the `suppression` service factory; `fblPlugin`.
+- `suppressionService(ctx)`: the `suppression` service factory; `fblPlugin`, `MAX_REPORT_RECIPIENTS`.
 - `parseArf(message, me?)` → `ArfReport | null`; `SuppressionStore`, `sqliteDb` (Postgres: `@haraka/postgres`'s `postgresSuppressionDb`), `parseTarget`.
 - `unsubscribeToken`, `readUnsubscribeToken`; `suppressionAdminHandler`, `unsubscribeHandler`.
 - `suppressionShape`, `suppressionSchema`, `hardBounce`, `bounceCategories`.
 
 ### Metrics
 
-`haraka_suppression_added_total{reason}`, `haraka_suppression_hits_total{reason}`, `haraka_fbl_reports_total{type}`
-(docs/METRICS.md).
+`haraka_suppression_added_total{reason}`, `haraka_suppression_hits_total{reason}`, `haraka_fbl_reports_total{type}`,
+`haraka_fbl_reports_ignored_total{reason}` (docs/METRICS.md).
 
 ### Depends on / used by
 
@@ -1427,8 +1439,10 @@ timeout 120 npm run test:file -- packages/kernel/haraka/test/suppression/*.test.
 
 ### Limits and gaps
 
-- A complaint goes to the list of the tenant that received the report (the FBL transaction's); a report is not traced
-  back to the tenant that sent the reported message.
+- A complaint proven by a token goes to the token's tenant; one from a listed reporter goes to the list of the tenant
+  that received the report (the FBL transaction's).
+- Mail without the built-in unsubscribe URL (SMTP relay, `bulk-inject` with its own URL, mailing lists) carries no
+  proof: its complaints count only from a listed reporter.
 
 ## Shaping shared across hosts (`src/shaping-cluster`)
 

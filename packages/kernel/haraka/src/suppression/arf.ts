@@ -21,6 +21,8 @@ export interface ArfReport {
   readonly messageId: string | null
   /** The transaction id in this server's `Received` field of the reported message (`by <me> (Haraka) ... id <txn>`). */
   readonly txn: string | null
+  /** The URIs of the reported message's `List-Unsubscribe` fields (RFC 2369), without angle brackets. */
+  readonly unsubscribe: readonly string[]
 }
 
 /** Nesting followed to find the report: a report forwarded inside another message is found too. */
@@ -179,6 +181,19 @@ function onlyAddress(field: string | null): string | null {
   return found.size === 1 ? ([...found][0] as string) : null
 }
 
+/** A message has one or two (HTTPS and mailto); the rest of a stranger's list is not checked. */
+const MAX_UNSUBSCRIBE_URIS = 10
+
+function unsubscribeUris(original: Part): string[] {
+  const out: string[] = []
+  for (const field of original.headers.get('list-unsubscribe') ?? [])
+    for (const item of scan(field, ',', true)) {
+      const uri = /^\s*<([^<>]*)>\s*$/.exec(item)?.[1]
+      if (uri !== undefined && out.length < MAX_UNSUBSCRIBE_URIS) out.push(uri.trim())
+    }
+  return out
+}
+
 const TXN = /\(Haraka\) with \S+ id ([0-9A-Fa-f-]{36}\.\d+)/
 
 /** The topmost `Received` field `me` added, and the transaction id in it. */
@@ -221,5 +236,6 @@ export function parseArf(message: string, me: string | null = null): ArfReport |
     recipients,
     messageId: messageId?.replace(/^\s*<|>\s*$/g, '') || null,
     txn: original === null ? null : ourTxn(original, me),
+    unsubscribe: original === null ? [] : unsubscribeUris(original),
   }
 }

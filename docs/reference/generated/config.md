@@ -1036,6 +1036,7 @@ Keys from [`suppressionShape`](../../../packages/kernel/haraka/src/suppression/s
 | `[bounce] expire` | `duration` | `0` | How long a bounce entry lasts; 0: until removed. |
 | `[fbl] addresses` | `list` | empty | The feedback-loop addresses: the `fbl` plugin takes mail to them as ARF reports. |
 | `[fbl] types` | `list` | `abuse,fraud,virus` | RFC 5965 feedback types that add a complaint entry. |
+| `[fbl] reporters` | `list` | empty | Mailbox providers' report domains (a report's From domain or a parent of it) whose reports count without this server's unsubscribe token in the reported message, when DKIM-signed in alignment with that From. |
 | `[unsubscribe] url` | `url` | unset | The HTTPS origin of one-click unsubscribe URLs; `https://<me>` when unset. |
 
 ### `spf.ini`

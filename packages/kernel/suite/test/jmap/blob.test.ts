@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { createLogger, textSink } from 'haraka/core'
-import { messageIndexer } from '@haraka/message-index'
+import { DEFAULT_LIMITS, messageIndexer } from '@haraka/message-index'
 import { createInProcessNotifier, createMemoryBlobStore, createMemoryDriver, createStoreService } from '#store'
 import { type CoreLimits, createJmapServer, serveJmap, tokenAuthenticator } from '../../src/jmap/index.ts'
 import { ALICE, BOB, type Harness, harness, type Json, message, only, track, USING } from './support.ts'
@@ -145,6 +145,50 @@ describe('blobs over HTTP (RFC 8620 §6)', () => {
     assert.equal(await part.text(), '%PDF-1.7 bytes')
     assert.equal((await h.fetch(`/jmap/download/${A}/${e.blobId}:9/x`)).status, 404)
     assert.equal((await h.fetch(`/jmap/download/${A}/unknown:1/x`)).status, 404)
+  })
+
+  it('serves the kept fields of a part over the header limits, and the whole header in the email blob', async () => {
+    const filler = Array.from({ length: DEFAULT_LIMITS.maxFields }, (_, i) => `X-N: ${i}`)
+    await h.deliver(
+      [
+        'From: a@example.org',
+        'Subject: long part header',
+        'Content-Type: multipart/mixed; boundary=b',
+        '',
+        '--b',
+        ...filler,
+        'X-Part: dropped from the index',
+        'Content-Type: text/plain; charset=utf-8',
+        '',
+        'body',
+        '--b--',
+        '',
+      ].join('\n'),
+    )
+    const id = only(await h.call([['Email/query', { accountId: A, filter: { subject: 'long part header' } }, 'q']]))
+      .ids[0]
+    const e = only(
+      await h.call([
+        [
+          'Email/get',
+          {
+            accountId: A,
+            ids: [id],
+            properties: ['blobId', 'bodyStructure'],
+            bodyProperties: ['partId', 'type', 'headers', 'header:X-Part', 'header:Content-Type', 'subParts'],
+          },
+          'g',
+        ],
+      ]),
+    ).list[0]
+    const part = e.bodyStructure.subParts[0]
+    assert.equal(part.type, 'text/plain')
+    assert.equal(part.headers.length, DEFAULT_LIMITS.maxFields + 1)
+    assert.equal(part.headers.at(-1).name, 'Content-Type')
+    assert.equal(part['header:X-Part'], null)
+    assert.equal(part['header:Content-Type'], ' text/plain; charset=utf-8')
+    const whole = await (await h.fetch(`/jmap/download/${A}/${e.blobId}/m.eml`)).text()
+    assert.match(whole, /\r\nX-Part: dropped from the index\r\n/)
   })
 
   it('forgets uploads after the upload lifetime', async () => {

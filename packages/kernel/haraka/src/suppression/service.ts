@@ -20,7 +20,7 @@ import {
 import type { HarakaService, ServiceContext } from 'haraka'
 import { ADMIN_PREFIX, suppressionAdminHandler, UNSUBSCRIBE_PREFIX, unsubscribeHandler } from './http.ts'
 import { type Db, parseTarget, sqliteDb, SuppressionStore } from './store.ts'
-import { unsubscribeToken } from './token.ts'
+import { readUnsubscribeToken, unsubscribeToken } from './token.ts'
 
 /** suppression.ini; the `fbl` plugin reads it too. */
 export const suppressionShape = {
@@ -55,6 +55,11 @@ export const suppressionShape = {
     addresses: 'list=',
     /** RFC 5965 feedback types that add a complaint entry. */
     types: 'list=abuse,fraud,virus',
+    /**
+     * Mailbox providers' report domains (a report's From domain or a parent of it) whose reports count without this
+     * server's unsubscribe token in the reported message, when DKIM-signed in alignment with that From.
+     */
+    reporters: 'list=',
   },
   unsubscribe: {
     /** The HTTPS origin of one-click unsubscribe URLs; `https://<me>` when unset. */
@@ -157,6 +162,16 @@ export async function suppressionService(ctx: ServiceContext): Promise<HarakaSer
       return store.list(query, now())
     },
     unsubscribeUrl: (tenant, address) => `${base}${UNSUBSCRIBE_PREFIX}/${unsubscribeToken(secret, tenant, address)}`,
+    unsubscribeTarget(url) {
+      let path: string
+      try {
+        path = new URL(url).pathname
+      } catch {
+        return null
+      }
+      const at = path.lastIndexOf(`${UNSUBSCRIBE_PREFIX}/`)
+      return at === -1 ? null : readUnsubscribeToken(secret, path.slice(at + UNSUBSCRIBE_PREFIX.length + 1))
+    },
   }
 
   const pending = new Set<Promise<void>>()

@@ -1,0 +1,422 @@
+{
+  "version": 1,
+  "blob": "b1",
+  "size": 1444,
+  "header": { "start": 0, "end": 646 },
+  "root": {
+    "section": "",
+    "header": { "start": 0, "end": 646 },
+    "body": { "start": 646, "end": 1444 },
+    "contentType": { "type": "multipart", "subtype": "mixed", "params": { "boundary": "outer" } },
+    "transferEncoding": "7bit",
+    "disposition": null,
+    "id": null,
+    "description": null,
+    "language": null,
+    "location": null,
+    "md5": null,
+    "size": 798,
+    "lines": null,
+    "children": [
+      {
+        "section": "1",
+        "header": { "start": 655, "end": 710 },
+        "body": { "start": 710, "end": 969 },
+        "contentType": { "type": "multipart", "subtype": "alternative", "params": { "boundary": "alt" } },
+        "transferEncoding": "7bit",
+        "disposition": null,
+        "id": null,
+        "description": null,
+        "language": null,
+        "location": null,
+        "md5": null,
+        "size": 259,
+        "lines": null,
+        "children": [
+          {
+            "section": "1.1",
+            "header": { "start": 717, "end": 805 },
+            "body": { "start": 805, "end": 844 },
+            "contentType": { "type": "text", "subtype": "plain", "params": { "charset": "utf-8" } },
+            "transferEncoding": "quoted-printable",
+            "disposition": null,
+            "id": null,
+            "description": null,
+            "language": null,
+            "location": null,
+            "md5": null,
+            "size": 39,
+            "lines": 0,
+            "children": [],
+            "message": null,
+            "problems": []
+          },
+          {
+            "section": "1.2",
+            "header": { "start": 853, "end": 917 },
+            "body": { "start": 917, "end": 958 },
+            "contentType": { "type": "text", "subtype": "html", "params": { "charset": "utf-8" } },
+            "transferEncoding": "7bit",
+            "disposition": null,
+            "id": null,
+            "description": null,
+            "language": ["en"],
+            "location": null,
+            "md5": null,
+            "size": 41,
+            "lines": 0,
+            "children": [],
+            "message": null,
+            "problems": []
+          }
+        ],
+        "message": null,
+        "problems": []
+      },
+      {
+        "section": "2",
+        "header": { "start": 980, "end": 1212 },
+        "body": { "start": 1212, "end": 1232 },
+        "contentType": { "type": "application", "subtype": "pdf", "params": { "name": "report.pdf" } },
+        "transferEncoding": "base64",
+        "disposition": { "type": "attachment", "params": { "filename": "report.pdf" } },
+        "id": "<pdf1@example.com>",
+        "description": "The report",
+        "language": null,
+        "location": null,
+        "md5": null,
+        "size": 20,
+        "lines": null,
+        "children": [],
+        "message": null,
+        "problems": []
+      },
+      {
+        "section": "3",
+        "header": { "start": 1243, "end": 1275 },
+        "body": { "start": 1275, "end": 1431 },
+        "contentType": { "type": "message", "subtype": "rfc822", "params": {} },
+        "transferEncoding": "7bit",
+        "disposition": null,
+        "id": null,
+        "description": null,
+        "language": null,
+        "location": null,
+        "md5": null,
+        "size": 156,
+        "lines": 6,
+        "children": [],
+        "message": {
+          "section": "3.1",
+          "header": { "start": 1275, "end": 1418 },
+          "body": { "start": 1418, "end": 1431 },
+          "contentType": { "type": "text", "subtype": "plain", "params": {} },
+          "transferEncoding": "7bit",
+          "disposition": null,
+          "id": null,
+          "description": null,
+          "language": null,
+          "location": null,
+          "md5": null,
+          "size": 13,
+          "lines": 0,
+          "children": [],
+          "message": null,
+          "problems": []
+        },
+        "problems": []
+      }
+    ],
+    "message": null,
+    "problems": []
+  },
+  "envelope": {
+    "date": "Tue, 1 Dec 2026 10:00:00 +0000",
+    "subject": "=?UTF-8?Q?Quarterly_r=C3=A9port?=",
+    "from": [{ "name": "Alice Example", "adl": null, "mailbox": "alice", "host": "example.com" }],
+    "sender": [{ "name": "Alice Example", "adl": null, "mailbox": "alice", "host": "example.com" }],
+    "replyTo": [{ "name": "Alice Example", "adl": null, "mailbox": "alice", "host": "example.com" }],
+    "to": [
+      { "name": "Bob", "adl": null, "mailbox": "bob", "host": "example.net" },
+      { "name": null, "adl": null, "mailbox": "carol", "host": "example.org" }
+    ],
+    "cc": [{ "name": "=?UTF-8?Q?J=C3=B6rg?=", "adl": null, "mailbox": "jorg", "host": "example.de" }],
+    "bcc": null,
+    "inReplyTo": null,
+    "messageId": "<q4@example.com>"
+  },
+  "bodyStructure": {
+    "kind": "multipart",
+    "parts": [
+      {
+        "kind": "multipart",
+        "parts": [
+          {
+            "kind": "single",
+            "type": "text",
+            "subtype": "plain",
+            "params": [["charset", "utf-8"]],
+            "id": null,
+            "description": null,
+            "encoding": "quoted-printable",
+            "size": 39,
+            "lines": 0,
+            "message": null,
+            "ext": { "md5": null, "disposition": null, "language": null, "location": null }
+          },
+          {
+            "kind": "single",
+            "type": "text",
+            "subtype": "html",
+            "params": [["charset", "utf-8"]],
+            "id": null,
+            "description": null,
+            "encoding": "7bit",
+            "size": 41,
+            "lines": 0,
+            "message": null,
+            "ext": { "md5": null, "disposition": null, "language": ["en"], "location": null }
+          }
+        ],
+        "subtype": "alternative",
+        "ext": { "md5": null, "disposition": null, "language": null, "location": null, "params": [["boundary", "alt"]] }
+      },
+      {
+        "kind": "single",
+        "type": "application",
+        "subtype": "pdf",
+        "params": [["name", "report.pdf"]],
+        "id": "<pdf1@example.com>",
+        "description": "The report",
+        "encoding": "base64",
+        "size": 20,
+        "lines": null,
+        "message": null,
+        "ext": {
+          "md5": null,
+          "disposition": { "type": "attachment", "params": [["filename", "report.pdf"]] },
+          "language": null,
+          "location": null
+        }
+      },
+      {
+        "kind": "single",
+        "type": "message",
+        "subtype": "rfc822",
+        "params": [],
+        "id": null,
+        "description": null,
+        "encoding": "7bit",
+        "size": 156,
+        "lines": 6,
+        "message": {
+          "envelope": {
+            "date": "Mon, 30 Nov 2026 09:00:00 +0000",
+            "subject": "Earlier",
+            "from": [{ "name": "Dave", "adl": null, "mailbox": "dave", "host": "example.com" }],
+            "sender": [{ "name": "Dave", "adl": null, "mailbox": "dave", "host": "example.com" }],
+            "replyTo": [{ "name": "Dave", "adl": null, "mailbox": "dave", "host": "example.com" }],
+            "to": [{ "name": null, "adl": null, "mailbox": "alice", "host": "example.com" }],
+            "cc": null,
+            "bcc": null,
+            "inReplyTo": null,
+            "messageId": "<q3@example.com>"
+          },
+          "body": {
+            "kind": "single",
+            "type": "text",
+            "subtype": "plain",
+            "params": [["charset", "us-ascii"]],
+            "id": null,
+            "description": null,
+            "encoding": "7bit",
+            "size": 13,
+            "lines": 0,
+            "message": null,
+            "ext": { "md5": null, "disposition": null, "language": null, "location": null }
+          }
+        },
+        "ext": { "md5": null, "disposition": null, "language": null, "location": null }
+      }
+    ],
+    "subtype": "mixed",
+    "ext": { "md5": null, "disposition": null, "language": null, "location": null, "params": [["boundary", "outer"]] }
+  },
+  "jmap": {
+    "bodyStructure": {
+      "partId": null,
+      "blobId": null,
+      "size": 798,
+      "headers": [
+        { "name": "Return-Path", "value": " <alice@example.com>" },
+        {
+          "name": "Received",
+          "value": " from mx.example.com (mx.example.com [192.0.2.1])\r\n\tby mail.example.net with ESMTPS id 1234; Tue, 1 Dec 2026 10:00:00 +0000"
+        },
+        {
+          "name": "DKIM-Signature",
+          "value": " v=1; a=rsa-sha256; d=example.com; s=s1; h=from:to:subject;\r\n\tbh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AAAA"
+        },
+        { "name": "From", "value": " Alice Example <alice@example.com>" },
+        { "name": "To", "value": " Bob <bob@example.net>, carol@example.org" },
+        { "name": "Cc", "value": " =?UTF-8?Q?J=C3=B6rg?= <jorg@example.de>" },
+        { "name": "Subject", "value": " =?UTF-8?Q?Quarterly_r=C3=A9port?=" },
+        { "name": "Date", "value": " Tue, 1 Dec 2026 10:00:00 +0000" },
+        { "name": "Message-ID", "value": " <q4@example.com>" },
+        { "name": "References", "value": " <q3@example.com>" },
+        { "name": "MIME-Version", "value": " 1.0" },
+        { "name": "Content-Type", "value": " multipart/mixed; boundary=\"outer\"" }
+      ],
+      "name": null,
+      "type": "multipart/mixed",
+      "charset": null,
+      "disposition": null,
+      "cid": null,
+      "language": null,
+      "location": null,
+      "subParts": [
+        {
+          "partId": null,
+          "blobId": null,
+          "size": 259,
+          "headers": [{ "name": "Content-Type", "value": " multipart/alternative; boundary=\"alt\"" }],
+          "name": null,
+          "type": "multipart/alternative",
+          "charset": null,
+          "disposition": null,
+          "cid": null,
+          "language": null,
+          "location": null,
+          "subParts": [
+            {
+              "partId": "1.1",
+              "blobId": "b1:1.1",
+              "size": 35,
+              "headers": [
+                { "name": "Content-Type", "value": " text/plain; charset=utf-8" },
+                { "name": "Content-Transfer-Encoding", "value": " quoted-printable" }
+              ],
+              "name": null,
+              "type": "text/plain",
+              "charset": "utf-8",
+              "disposition": null,
+              "cid": null,
+              "language": null,
+              "location": null,
+              "subParts": null
+            },
+            {
+              "partId": "1.2",
+              "blobId": "b1:1.2",
+              "size": 41,
+              "headers": [
+                { "name": "Content-Type", "value": " text/html; charset=utf-8" },
+                { "name": "Content-Language", "value": " en" }
+              ],
+              "name": null,
+              "type": "text/html",
+              "charset": "utf-8",
+              "disposition": null,
+              "cid": null,
+              "language": ["en"],
+              "location": null,
+              "subParts": null
+            }
+          ]
+        },
+        {
+          "partId": "2",
+          "blobId": "b1:2",
+          "size": 15,
+          "headers": [
+            { "name": "Content-Type", "value": " application/pdf; name=\"report.pdf\"" },
+            { "name": "Content-Disposition", "value": " attachment; filename=\"report.pdf\"" },
+            { "name": "Content-Transfer-Encoding", "value": " base64" },
+            { "name": "Content-ID", "value": " <pdf1@example.com>" },
+            { "name": "Content-Description", "value": " The report" },
+            { "name": "X-Attachment-Id", "value": " f_123" }
+          ],
+          "name": "report.pdf",
+          "type": "application/pdf",
+          "charset": null,
+          "disposition": "attachment",
+          "cid": "pdf1@example.com",
+          "language": null,
+          "location": null,
+          "subParts": null
+        },
+        {
+          "partId": "3",
+          "blobId": "b1:3",
+          "size": 156,
+          "headers": [{ "name": "Content-Type", "value": " message/rfc822" }],
+          "name": null,
+          "type": "message/rfc822",
+          "charset": null,
+          "disposition": null,
+          "cid": null,
+          "language": null,
+          "location": null,
+          "subParts": null
+        }
+      ]
+    },
+    "textBody": ["1.1"],
+    "htmlBody": ["1.2"],
+    "attachments": ["2", "3"]
+  },
+  "preview": "Hello Bob, the réport is attached.",
+  "hasAttachment": true,
+  "charsets": ["utf-8"],
+  "sort": {
+    "arrival": 0,
+    "cc": "JORG",
+    "date": 1796119200000,
+    "from": "ALICE",
+    "size": 1444,
+    "subject": "QUARTERLY RÉPORT",
+    "to": "BOB",
+    "displayFrom": "ALICE EXAMPLE",
+    "displayTo": "BOB"
+  },
+  "thread": {
+    "messageId": "<q4@example.com>",
+    "inReplyTo": null,
+    "references": ["<q3@example.com>"],
+    "baseSubject": "QUARTERLY RÉPORT",
+    "isReply": false,
+    "date": 1796119200000
+  },
+  "text": {
+    "subject": "Quarterly réport",
+    "from": "Alice Example <alice@example.com>\nAlice Example <alice@example.com>",
+    "to": "Bob <bob@example.net>, carol@example.org\nBob <bob@example.net>\n<carol@example.org>",
+    "cc": "Jörg <jorg@example.de>\nJörg <jorg@example.de>",
+    "bcc": "",
+    "headers": [
+      { "name": "Return-Path", "value": "<alice@example.com>" },
+      {
+        "name": "Received",
+        "value": "from mx.example.com (mx.example.com [192.0.2.1])\tby mail.example.net with ESMTPS id 1234; Tue, 1 Dec 2026 10:00:00 +0000"
+      },
+      {
+        "name": "DKIM-Signature",
+        "value": "v=1; a=rsa-sha256; d=example.com; s=s1; h=from:to:subject;\tbh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AAAA"
+      },
+      { "name": "From", "value": "Alice Example <alice@example.com>" },
+      { "name": "To", "value": "Bob <bob@example.net>, carol@example.org" },
+      { "name": "Cc", "value": "Jörg <jorg@example.de>" },
+      { "name": "Subject", "value": "Quarterly réport" },
+      { "name": "Date", "value": "Tue, 1 Dec 2026 10:00:00 +0000" },
+      { "name": "Message-ID", "value": "<q4@example.com>" },
+      { "name": "References", "value": "<q3@example.com>" },
+      { "name": "MIME-Version", "value": "1.0" },
+      { "name": "Content-Type", "value": "multipart/mixed; boundary=\"outer\"" }
+    ],
+    "body": "Hello Bob, the réport is attached.\n\nHello Bob, the report is attached.\n\nEarlier text.",
+    "attachmentNames": ["report.pdf"],
+    "languages": ["en"],
+    "truncated": false
+  },
+  "damaged": false
+}

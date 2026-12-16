@@ -1,18 +1,56 @@
 import assert from 'node:assert/strict'
 import diagnostics_channel from 'node:diagnostics_channel'
+import { generateKeyPairSync } from 'node:crypto'
 import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { after, before, describe, it } from 'node:test'
-import type { BounceCategory, TenantId } from '#core'
+import { type BounceCategory, dnsServiceRef, type TenantId } from '#core'
+import { dkimKey, signMessage } from '#outbound'
 import { waitFor } from '@haraka/testing'
 import type { FblChannels } from '../../src/suppression/fbl.ts'
+import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
 import { dropSchema, freshSchema, lazyPostgres } from '../../../../../conformance/store/postgres.ts'
 import { bounceCategories, hardBounce, suppressionSchema } from '../../src/suppression/service.ts'
 import { type Booted, boot, fixture } from './support.ts'
 
 const DAY = 86_400_000
+
+const JANE = 'jane.doe@mail.receiver.example'
+const JOE = 'joe@mail.receiver.example'
+
+const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const dkimTxt = `v=DKIM1; k=rsa; p=${rsa.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')}`
+const dns = {
+  ref: dnsServiceRef,
+  impl: zoneResolver({
+    's1._domainkey.isp.example': { TXT: [dkimTxt] },
+    's1._domainkey.evil.example': { TXT: [dkimTxt] },
+  }),
+}
+const REPORTERS = { fbl: { addresses: 'FBL@sender.example', reporters: 'isp.example' } }
+
+/** `message` DKIM-signed by `domain`. */
+function signed(message: string, domain = 'isp.example'): string {
+  const raw = message.replace(/\r?\n/g, '\r\n')
+  const key = dkimKey(domain, 's1', rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string)
+  const fields = signMessage(Buffer.from(raw), [key]).map((s) => `DKIM-Signature:${s}\r\n`)
+  return `${fields.join('')}${raw}`
+}
+
+/** `report` with a `List-Unsubscribe` field per URI in its reported message. */
+const withUnsubscribe = (report: string, ...uris: string[]) =>
+  report.replace(
+    'Message-ID: <offer-42@sender.example>\r\n',
+    `Message-ID: <offer-42@sender.example>\r\n${uris.map((u) => `List-Unsubscribe: <${u}>\r\n`).join('')}`,
+  )
+
+const fblMetrics = async (b: Booted) =>
+  (await (await fetch(`${b.http}/api/v1/metrics`)).text())
+    .split('\n')
+    .filter((l) => l.startsWith('haraka_fbl'))
+    .join('\n')
 const pgServer = lazyPostgres()
 after(() => pgServer.stop())
 const A = 'tenant-a' as TenantId
@@ -127,23 +165,32 @@ describe('suppression service', () => {
     }
   })
 
-  it('takes ARF reports to the FBL address as complaints and publishes them', async () => {
+  it('takes a report of a message this server sent as a complaint of its recipient, and publishes it', async () => {
     const b = await boot(dir)
     const seen: FblChannels['haraka:fbl:report'][] = []
     const onReport = (m: unknown) => void seen.push(m as FblChannels['haraka:fbl:report'])
     diagnostics_channel.subscribe('haraka:fbl:report', onReport)
     try {
-      const out = await deliver(b, fixture('base64-original.eml'))
+      const out = await deliver(b, withUnsubscribe(fixture('redacted.eml'), b.list.unsubscribeUrl(null, JANE)))
       assert.match(out[5] as string, /^250 2\.0\.0 Feedback report received/)
-      assert.equal((await b.list.check(null, ['jane.doe@mail.receiver.example']))[0]?.reason, 'complaint')
+      assert.equal((await b.list.check(null, [JANE]))[0]?.reason, 'complaint')
       assert.equal(seen[0]?.report.txn, '6F0C2A3E-1B7D-4C55-9A10-2E8B3C4D5E6F.1')
+      assert.deepEqual(seen[0]?.report.recipients, [JANE])
       assert.equal(seen[0]?.tenant, null)
+      // the complaint goes to the tenant in the token
+      await deliver(b, withUnsubscribe(fixture('redacted.eml'), b.list.unsubscribeUrl(A, 'kim@x.example')))
+      assert.equal((await b.list.check(A, ['kim@x.example']))[0]?.reason, 'complaint')
+      assert.deepEqual(await b.list.check(null, ['kim@x.example']), [null])
+      assert.equal(seen[1]?.tenant, A)
       // a not-spam report is published but adds nothing
-      const notSpam = fixture('headers-only.eml').replace('Feedback-Type: fraud', 'Feedback-Type: not-spam')
+      const notSpam = withUnsubscribe(fixture('headers-only.eml'), b.list.unsubscribeUrl(null, JOE)).replace(
+        'Feedback-Type: fraud',
+        'Feedback-Type: not-spam',
+      )
       await deliver(b, notSpam)
-      assert.deepEqual(await b.list.check(null, ['joe@mail.receiver.example']), [null])
-      assert.equal(seen[1]?.report.feedbackType, 'not-spam')
-      // a reporter's own type, no agent, no recipient, nothing of ours: counted as other, published
+      assert.deepEqual(await b.list.check(null, [JOE]), [null])
+      assert.equal(seen[2]?.report.feedbackType, 'not-spam')
+      // a reporter's own type, no agent: counted as other, published
       const own = [
         'Content-Type: multipart/report; report-type=feedback-report; boundary=b',
         '',
@@ -151,15 +198,22 @@ describe('suppression service', () => {
         'Content-Type: message/feedback-report',
         '',
         'Feedback-Type: opt-out',
+        '--b',
+        'Content-Type: text/rfc822-headers',
+        '',
+        `List-Unsubscribe: <${b.list.unsubscribeUrl(null, 'lee@x.example')}>`,
         '--b--',
       ].join('\r\n')
       assert.match((await deliver(b, own))[5] as string, /^250 /)
       assert.match(
         b.records.map((r) => r.msg).join('\n'),
-        /feedback report opt-out from unknown agent: recipient redacted\n/,
+        /feedback report opt-out from unknown agent: lee@x\.example\n/,
       )
       // the report is read up to MAX_REPORT_BYTES
-      const big = fixture('redacted.eml').replace('Buy things.', `Buy things.\r\n${'x'.repeat(76)}\r\n`.repeat(20_000))
+      const big = withUnsubscribe(fixture('redacted.eml'), b.list.unsubscribeUrl(null, JANE)).replace(
+        'Buy things.',
+        `Buy things.\r\n${'x'.repeat(76)}\r\n`.repeat(20_000),
+      )
       assert.match((await deliver(b, big))[5] as string, /^250 /)
       assert.equal(seen.at(-1)?.report.messageId, 'offer-42@sender.example')
       // another address is not the plugin's
@@ -174,14 +228,149 @@ describe('suppression service', () => {
       assert.equal(gone?.expires, null)
       // what is not a report is accepted and dropped
       assert.match((await deliver(b, 'Subject: hello\r\n\r\nnot a report\r\n'))[5] as string, /^250 /)
-      const metrics = (await (await fetch(`${b.http}/api/v1/metrics`)).text())
-        .split('\n')
-        .filter((l) => l.startsWith('haraka_fbl'))
-        .join('\n')
-      assert.match(metrics, /haraka_fbl_reports_total\{type="abuse"\} 2/)
+      const metrics = await fblMetrics(b)
+      assert.match(metrics, /haraka_fbl_reports_total\{type="abuse"\} 3/)
       assert.match(metrics, /haraka_fbl_reports_total\{type="not-spam"\} 1/)
       assert.match(metrics, /haraka_fbl_reports_total\{type="invalid"\} 1/)
       assert.match(metrics, /haraka_fbl_reports_total\{type="other"\} 1/)
+      assert.doesNotMatch(metrics, /haraka_fbl_reports_ignored_total\{/)
+    } finally {
+      diagnostics_channel.unsubscribe('haraka:fbl:report', onReport)
+      await b.server.close()
+    }
+  })
+
+  it('ignores a forged report: no token of this server, an unlisted reporter', async () => {
+    const b = await boot(dir)
+    const seen: unknown[] = []
+    const onReport = (m: unknown) => void seen.push(m)
+    diagnostics_channel.subscribe('haraka:fbl:report', onReport)
+    try {
+      assert.match(
+        (await deliver(b, fixture('headers-only.eml')))[5] as string,
+        /^250 2\.0\.0 Feedback report received/,
+      )
+      assert.deepEqual(await b.list.check(null, [JANE, JOE]), [null, null])
+      const payload = Buffer.from(JSON.stringify(['', 'victim@x.example'])).toString('base64url')
+      const forged = withUnsubscribe(
+        fixture('headers-only.eml'),
+        `https://mail.sender.example/unsubscribe/${payload}.AAAAAAAAAAAAAAAAAAAAAA`,
+        'mailto:unsubscribe@sender.example',
+        'not a url',
+      )
+      assert.match((await deliver(b, forged))[5] as string, /^250 /)
+      assert.deepEqual(await b.list.check(null, [JANE, JOE, 'victim@x.example']), [null, null, null])
+      const anonymous = [
+        'Content-Type: multipart/report; report-type=feedback-report; boundary=b',
+        '',
+        '--b',
+        'Content-Type: message/feedback-report',
+        '',
+        'Feedback-Type: abuse',
+        `Original-Rcpt-To: ${JANE}`,
+        '--b--',
+      ].join('\r\n')
+      assert.match((await deliver(b, anonymous))[5] as string, /^250 /)
+      assert.deepEqual(await b.list.check(null, [JANE]), [null])
+      assert.deepEqual(seen, [])
+      const ignored = b.records.filter((r) => r.msg.startsWith('feedback report ignored'))
+      assert.equal(ignored.length, 3)
+      assert.match(ignored[2]?.msg as string, /and the sender is no listed reporter$/)
+      assert.match(
+        ignored[0]?.msg as string,
+        /^feedback report ignored: no unsubscribe token of this server in the reported message, and isp\.example is no listed reporter$/,
+      )
+      assert.match(await fblMetrics(b), /haraka_fbl_reports_ignored_total\{reason="unproven"\} 3/)
+    } finally {
+      diagnostics_channel.unsubscribe('haraka:fbl:report', onReport)
+      await b.server.close()
+    }
+  })
+
+  it('takes only the recipients the tokens name, of one tenant, at most five', async () => {
+    const b = await boot(dir)
+    try {
+      // headers-only.eml names jane and joe in its fields: neither is a recipient this server recorded
+      const names = ['kim', 'a', 'b', 'c', 'd', 'e']
+      const urls = names.map((n) => b.list.unsubscribeUrl(null, `${n}@x.example`))
+      urls.splice(1, 0, b.list.unsubscribeUrl(A, 'other@x.example'))
+      assert.match((await deliver(b, withUnsubscribe(fixture('headers-only.eml'), ...urls)))[5] as string, /^250 /)
+      const found = await b.list.check(null, [...names.map((n) => `${n}@x.example`), JANE, JOE])
+      assert.deepEqual(
+        found.map((e) => e?.reason ?? null),
+        ['complaint', 'complaint', 'complaint', 'complaint', 'complaint', null, null, null],
+      )
+      assert.deepEqual(await b.list.check(A, ['other@x.example']), [null])
+      assert.match(
+        b.records.map((r) => r.msg).join('\n'),
+        /: kim@x\.example, a@x\.example, .*d@x\.example; 1 more not taken/,
+      )
+    } finally {
+      await b.server.close()
+    }
+  })
+
+  it("takes a listed reporter's report with a DKIM pass aligned with its From", async () => {
+    const b = await boot(dir, REPORTERS, {}, [dns])
+    const seen: FblChannels['haraka:fbl:report'][] = []
+    const onReport = (m: unknown) => void seen.push(m as FblChannels['haraka:fbl:report'])
+    diagnostics_channel.subscribe('haraka:fbl:report', onReport)
+    try {
+      assert.match((await deliver(b, signed(fixture('headers-only.eml'))))[5] as string, /^250 /)
+      assert.deepEqual(
+        (await b.list.check(null, [JANE, JOE])).map((e) => e?.reason),
+        ['complaint', 'complaint'],
+      )
+      // more than five recipients: the first five
+      const many = fixture('headers-only.eml').replace(
+        'Removal-Recipient: jane.doe@mail.receiver.example\r\n',
+        Array.from({ length: 5 }, (_, i) => `Original-Rcpt-To: r${i}@x.example\r\n`).join(''),
+      )
+      await deliver(b, signed(many))
+      const rs = ['r0', 'r1', 'r2', 'r3', 'r4'].map((r) => `${r}@x.example`)
+      assert.deepEqual(
+        (await b.list.check(null, rs)).map((e) => e?.reason ?? null),
+        ['complaint', 'complaint', 'complaint', null, null],
+      )
+      // a redacted report is taken and adds nothing
+      const redacted = fixture('redacted.eml').replace(
+        'From: feedback@arf.mail.receiver.example',
+        'From: abuse@isp.example',
+      )
+      await deliver(b, signed(redacted))
+      assert.deepEqual(seen.at(-1)?.report.recipients, [])
+      assert.match(
+        b.records.map((r) => r.msg).join('\n'),
+        /feedback report abuse from ReceiverMail-Feedback\/2\.0: recipient redacted/,
+      )
+      // a signature that fails, and none at all
+      const tampered = signed(fixture('headers-only.eml').replace(JOE, 'tam@x.example')).replace(
+        'Abuse report.',
+        'Abuse report!',
+      )
+      await deliver(b, tampered)
+      await deliver(b, fixture('headers-only.eml').replace(JOE, 'tam@x.example'))
+      assert.deepEqual(await b.list.check(null, ['tam@x.example']), [null])
+      assert.match(
+        b.records.map((r) => r.msg).join('\n'),
+        /feedback report ignored: isp\.example is a listed reporter, but the report has no DKIM pass aligned with it/,
+      )
+      // a signature of a listed domain on a report from another domain
+      await deliver(
+        b,
+        signed(
+          fixture('headers-only.eml')
+            .replace('From: abuse@isp.example', 'From: abuse@else.example')
+            .replace(JOE, 'tam@x.example'),
+        ),
+      )
+      // a passing signature of a domain not aligned with the listed From
+      await deliver(b, signed(fixture('headers-only.eml').replace(JOE, 'tam@x.example'), 'evil.example'))
+      assert.deepEqual(await b.list.check(null, ['tam@x.example']), [null])
+      const metrics = await fblMetrics(b)
+      assert.match(metrics, /haraka_fbl_reports_ignored_total\{reason="dkim"\} 3/)
+      assert.match(metrics, /haraka_fbl_reports_ignored_total\{reason="unproven"\} 1/)
+      assert.equal(seen.length, 3)
     } finally {
       diagnostics_channel.unsubscribe('haraka:fbl:report', onReport)
       await b.server.close()
@@ -189,9 +378,10 @@ describe('suppression service', () => {
   })
 
   it('takes the valid recipients of a report one of whose recipients is no target', async () => {
-    const b = await boot(dir)
+    const b = await boot(dir, REPORTERS, {}, [dns])
     try {
       const report = [
+        'From: abuse@isp.example',
         'Content-Type: multipart/report; report-type=feedback-report; boundary=b',
         '',
         '--b',
@@ -202,7 +392,7 @@ describe('suppression service', () => {
         'Original-Rcpt-To: <kept@x.example>',
         '--b--',
       ].join('\r\n')
-      assert.match((await deliver(b, report))[5] as string, /^250 /)
+      assert.match((await deliver(b, signed(report)))[5] as string, /^250 /)
       assert.equal((await b.list.check(null, ['kept@x.example']))[0]?.reason, 'complaint')
       assert.match(b.records.map((r) => r.msg).join('\n'), /complaint for user@localhost not added: /)
     } finally {
@@ -219,9 +409,9 @@ describe('suppression service configuration', () => {
   after(() => fsp.rm(dir, { recursive: true, force: true }))
 
   it('takes reports without the service, adding nothing', async () => {
-    const b = await boot(dir, {}, { services: ['smtp'] })
+    const b = await boot(dir, REPORTERS, { services: ['smtp'] }, [dns])
     try {
-      assert.match((await deliver(b, fixture('base64-original.eml')))[5] as string, /^250 /)
+      assert.match((await deliver(b, signed(fixture('headers-only.eml'))))[5] as string, /^250 /)
       assert.ok(b.records.some((r) => /suppression service is not in config\/services/.test(r.msg)))
     } finally {
       await b.server.close()

@@ -107,6 +107,7 @@ describe('suppression at RCPT', () => {
       remove: async () => false,
       list: async () => ({ entries: [], next: null }),
       unsubscribeUrl: () => '',
+      unsubscribeTarget: () => null,
     }
     const s = await start(
       { plugins: ['no-ptr', 'relay_all'] },
