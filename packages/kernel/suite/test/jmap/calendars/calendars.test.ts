@@ -187,22 +187,32 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
     assert.equal(dup.notCreated.again.existingId, c.id)
   })
 
-  it('refuses an event of more than maxParticipantsPerEvent participants (§1.5.1)', async () => {
-    const crowd = (n: number, uid: string) => ({
+  it('refuses an event of more than maxParticipantsPerEvent participants besides its owner (§1.5.1)', async () => {
+    const crowd = (invitees: number, uid: string, owner: Record<string, unknown>) => ({
       uid,
       calendarIds: { [work]: true },
       start: '2023-02-03T19:00:00',
-      participants: Object.fromEntries(
-        Array.from({ length: n }, (_, i) => [
-          `p${i}`,
-          { '@type': 'Participant', calendarAddress: `mailto:p${i}@example.com`, ...(i === 0 && { isOwner: true }) },
-        ]),
-      ),
+      participants: {
+        owner: { '@type': 'Participant', calendarAddress: 'mailto:alice@example.com', ...owner },
+        ...Object.fromEntries(
+          Array.from({ length: invitees }, (_, i) => [
+            `p${i}`,
+            { '@type': 'Participant', calendarAddress: `mailto:p${i}@example.com` },
+          ]),
+        ),
+      },
     })
-    const r = await one('CalendarEvent/set', { create: { at: crowd(100, 'crowd-100'), over: crowd(101, 'crowd-101') } })
+    const r = await one('CalendarEvent/set', {
+      create: {
+        at: crowd(100, 'crowd-100', { isOwner: true }),
+        roles: crowd(100, 'crowd-100r', { roles: { owner: true } }),
+        over: crowd(101, 'crowd-101', { isOwner: true }),
+      },
+    })
     const made = Object.values(r.created ?? {}).map((e) => (e as { id: string }).id)
     await one('CalendarEvent/set', { destroy: made })
     assert.ok(r.created?.at)
+    assert.ok(r.created?.roles)
     assert.equal(r.notCreated?.over?.type, 'invalidProperties')
     assert.deepEqual(r.notCreated.over.properties, ['participants'])
   })

@@ -98,8 +98,22 @@ export const DEFAULT_CALENDAR_LIMITS: CalendarLimits = {
   minDateTime: '1900-01-01T00:00:00Z',
   maxDateTime: '2199-12-31T23:59:59Z',
   maxExpandedQueryDuration: 'P400D',
-  // CalDAV's MAX_EVENT_ATTENDEES: invitations by either protocol are no way around the other's limit
+  // CalDAV's MAX_EVENT_ATTENDEES, the owner not counted: invitations by either protocol are no way around the other's
   maxParticipantsPerEvent: 100,
+}
+
+/** The participants an event invites: all but its owner, as CalDAV counts attendees but the organizer. */
+function invitees(e: EventJson): number {
+  const organizer = typeof e.organizerCalendarAddress === 'string' ? normalAddress(e.organizerCalendarAddress) : null
+  return Object.values(e.participants as Record<string, unknown>).filter(
+    (p) =>
+      !isObject(p) ||
+      !(
+        p.isOwner === true ||
+        (isObject(p.roles) && p.roles.owner === true) ||
+        (typeof p.calendarAddress === 'string' && normalAddress(p.calendarAddress) === organizer)
+      ),
+  ).length
 }
 
 /** Never stored in the iCalendar: the store or the request supplies them. */
@@ -356,10 +370,7 @@ export function eventMethods(
     if (e.recurrenceRule !== undefined && !isObject(e.recurrenceRule)) bad.push('recurrenceRule')
     if (isObject(e.participants)) {
       if (!Object.values(e.participants).every(isObject)) bad.push('participants')
-      if (
-        limits.maxParticipantsPerEvent !== null &&
-        Object.keys(e.participants).length > limits.maxParticipantsPerEvent
-      )
+      if (limits.maxParticipantsPerEvent !== null && invitees(e) > limits.maxParticipantsPerEvent)
         bad.push('participants')
     }
     if (e.recurrenceOverrides !== undefined) {
