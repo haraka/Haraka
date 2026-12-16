@@ -407,7 +407,7 @@ describe('TOTP and password change', () => {
   })
 
   test('TOTP codes are not checked while the account is throttled', async () => {
-    const { web, blocked } = setup()
+    const { web, blocked, locked } = setup()
     const { cookie, json } = await login(web)
     const h = { cookie, origin: ORIGIN, 'x-csrf-token': json.csrfToken as string }
     const totp = (path: string, code: string) =>
@@ -416,11 +416,19 @@ describe('TOTP and password change', () => {
     blocked.add('alice')
     assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 429)
     blocked.delete('alice')
+    // locked: the right code answers as a wrong one
+    locked.add('alice')
+    assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 401)
+    locked.delete('alice')
     assert.equal((await totp('/auth/totp/confirm', codeFor(secret))).status, 204)
     now += 30_000
     blocked.add('alice')
     assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 429)
     blocked.delete('alice')
+    locked.add('alice')
+    assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 401)
+    locked.delete('alice')
+    now += 30_000
     assert.equal((await totp('/auth/totp/disable', codeFor(secret))).status, 204)
   })
 

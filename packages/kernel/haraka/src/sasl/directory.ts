@@ -233,11 +233,17 @@ export interface AuthFailureSink {
  * success.
  */
 export interface AuthThrottle extends AuthFailureSink {
+  /** `locked`: refuse even the right password, answering exactly as for a wrong one (no account-existence oracle). */
   check(
     ip: string,
     username: string,
     signal?: Cancellable,
-  ): Promise<{ readonly blocked: boolean; readonly retryAfterMs?: number; readonly delayMs?: number }>
+  ): Promise<{
+    readonly blocked: boolean
+    readonly retryAfterMs?: number
+    readonly locked?: boolean
+    readonly delayMs?: number
+  }>
   success(event: AuthEvent): void
 }
 

@@ -22,22 +22,23 @@ export const banConfigShape = {
      * that source. Other sources still sign in.
      */
     account_threshold: { type: 'int', default: 30, min: 1 },
-    /** How long a locked account refuses logins from the locked source. */
+    /**
+     * How long a locked account refuses logins from the locked source. A refused login is answered as a wrong password,
+     * even with the right one, so a lock does not tell a real account from a made-up name.
+     */
     account_lock: 'duration=15m',
     /**
      * Failures for one account from every source within `account_window` past which each login to it waits first,
      * from 100ms doubling per further failure up to `account_max_delay`. A correct password still signs in.
      */
     account_delay_threshold: { type: 'int', default: 100, min: 1 },
-    /**
-     * The longest wait before a login to an account past `account_delay_threshold`, or from an address past
-     * `ip_threshold` whose ban `auto_ban_rate` refused.
-     */
+    /** The longest wait before a login to an account past `account_delay_threshold`. */
     account_max_delay: 'duration=5s',
     /**
      * Automatic IP bans per minute, over every process sharing the store. Past it a new one is refused with an error and
-     * the address is slowed down instead (`account_max_delay`); bans in force stay, and account locks and failure counts
-     * go on: the store never drops a ban to make room, so their number must be bounded.
+     * the address gets `ip_threshold` login attempts a minute instead, shared by all its connections; bans in force
+     * stay, and account locks and failure counts go on: the store never drops a ban to make room, so their number must
+     * be bounded.
      */
     auto_ban_rate: { type: 'int', default: 30, min: 1 },
     /** Never banned. */

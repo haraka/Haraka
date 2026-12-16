@@ -554,7 +554,7 @@ export class WebAuth {
       const pending = await this.#kv.get(pendingKey, signal)
       if (!pending) throw new HttpError(409, 'totp-not-pending', 'call /auth/totp/setup first')
       const step = verifyTotp(pending, code, this.#now())
-      if (step === null)
+      if (step === null || this.#auth.lockedOut(ctx, auth.principal.name))
         return statusOf(
           this.#auth.fail(ctx, auth.principal.name, 'TOTP', 'bad-credentials') as AuthResult & { ok: false },
         )
@@ -567,7 +567,8 @@ export class WebAuth {
     const secret = await totp.secret(auth.principal.id, signal)
     if (!secret) throw new HttpError(409, 'totp-not-enrolled')
     const step = verifyTotp(secret, code, this.#now())
-    if (step === null || !(await totp.consume(auth.principal.id, step, signal))) {
+    const locked = this.#auth.lockedOut(ctx, auth.principal.name)
+    if (step === null || locked || !(await totp.consume(auth.principal.id, step, signal))) {
       return statusOf(
         this.#auth.fail(ctx, auth.principal.name, 'TOTP', 'bad-credentials') as AuthResult & { ok: false },
       )
@@ -645,6 +646,8 @@ export class WebAuth {
         if (!(err instanceof WebAuthnError)) throw err
         return statusOf(this.#auth.fail(ctx, label, 'WEBAUTHN', 'bad-credentials') as AuthResult & { ok: false })
       }
+      if (this.#auth.lockedOut(ctx, label))
+        return statusOf(this.#auth.fail(ctx, label, 'WEBAUTHN', 'bad-credentials') as AuthResult & { ok: false })
       const principal = await this.#auth.directory.principal(stored.principal, signal)
       if (!principal || principal.disabled || !(await store.used(stored.id, signCount, this.#now(), signal))) {
         return statusOf(

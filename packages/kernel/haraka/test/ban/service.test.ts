@@ -149,7 +149,7 @@ describe('per-account locks', () => {
     await fail('192.0.2.2', 'ALICE')
     assert.deepEqual(await ban.check('192.0.2.200', 'alice'), { blocked: false })
     await fail('192.0.2.3', 'alice')
-    assert.deepEqual(await ban.check('192.0.2.200', 'Alice'), { blocked: true, retryAfterMs: 15 * MIN })
+    assert.deepEqual(await ban.check('192.0.2.200', 'Alice'), { blocked: false, locked: true })
     assert.deepEqual(await ban.check('192.0.3.1', 'alice'), { blocked: false })
     assert.deepEqual(await ban.check('192.0.2.200', 'bob'), { blocked: false })
     assert.equal((await ban.isBanned('192.0.2.200')).banned, false)
@@ -163,17 +163,17 @@ describe('per-account locks', () => {
     await fail('2001:db8:0:1::1', 'alice')
     await fail('2001:db8:0:2::1', 'alice')
     await fail('2001:db8:0:ff::1', 'alice')
-    assert.equal((await ban.check('2001:db8:0:80::9', 'alice')).blocked, true)
-    assert.equal((await ban.check('2001:db8:0:100::1', 'alice')).blocked, false)
+    assert.equal((await ban.check('2001:db8:0:80::9', 'alice')).locked, true)
+    assert.equal((await ban.check('2001:db8:0:100::1', 'alice')).locked, undefined)
   })
 
   test('one IP failing 1,000 times for alice: that source is locked, alice still signs in from another', async () => {
     const { ban, fail, clock } = setup()
     await fail('203.0.113.66', 'alice', 1000)
     assert.equal((await ban.check('203.0.113.66', 'alice')).blocked, true)
-    assert.equal((await ban.check('203.0.113.7', 'alice')).blocked, true)
+    assert.deepEqual(await ban.check('203.0.113.7', 'alice'), { blocked: false, locked: true, delayMs: 5000 })
     const fresh = await ban.check('198.51.100.1', 'alice')
-    assert.equal(fresh.blocked, false)
+    assert.equal(fresh.locked, undefined)
     assert.equal(fresh.delayMs, 5000)
     await ban.success({ ip: '198.51.100.1', username: 'alice', protocol: 'imap', at: clock.now() })
     assert.deepEqual(await ban.check('198.51.100.1', 'alice'), { blocked: false })
@@ -196,13 +196,13 @@ describe('per-account locks', () => {
     const { ban, fail, capture } = setup({ account_threshold: 3, account_delay_threshold: 3 })
     await fail('192.0.2.1', 'alice', 3)
     await fail('198.51.100.1', 'alice', 3)
-    assert.equal((await ban.check('192.0.2.1', 'alice')).blocked, true)
+    assert.equal((await ban.check('192.0.2.1', 'alice')).locked, true)
     assert.equal(await ban.unlock('ALICE'), true)
     assert.deepEqual(await ban.check('192.0.2.1', 'alice'), { blocked: false })
     assert.deepEqual(await ban.check('198.51.100.1', 'alice'), { blocked: false })
     assert.equal(await ban.unlock('alice'), false)
     await fail('192.0.2.1', 'alice', 2)
-    assert.equal((await ban.check('192.0.2.1', 'alice')).blocked, false)
+    assert.equal((await ban.check('192.0.2.1', 'alice')).locked, undefined)
     assert.ok(capture.lines.some((l) => l.includes('ban: unlocked account "alice"')))
   })
 
@@ -216,10 +216,11 @@ describe('per-account locks', () => {
     assert.equal((await ban.isBanned('192.0.2.1')).banned, true)
   })
 
-  test('check reports the later of an IP ban and an account lock', async () => {
+  test('check blocks on an IP ban; an account lock alone only marks the attempt as locked', async () => {
     const { ban, fail } = setup({ account_threshold: 10, account_lock: HOUR })
     await fail('192.0.2.1', 'alice', 10)
-    assert.deepEqual(await ban.check('192.0.2.1', 'alice'), { blocked: true, retryAfterMs: HOUR })
+    assert.deepEqual(await ban.check('192.0.2.1', 'alice'), { blocked: true, retryAfterMs: 15 * MIN })
+    assert.deepEqual(await ban.check('192.0.2.2', 'alice'), { blocked: false, locked: true })
     assert.deepEqual(await ban.check('192.0.2.1', 'bob'), { blocked: true, retryAfterMs: 15 * MIN })
     assert.deepEqual(await ban.check('192.0.2.1', ''), { blocked: true, retryAfterMs: 15 * MIN })
   })
@@ -231,8 +232,8 @@ describe('per-account locks', () => {
       await fail(ip, 'carol', 15)
       assert.deepEqual(await ban.isBanned(ip), { banned: false })
     }
-    assert.equal((await ban.check('', 'carol')).blocked, true)
-    assert.equal((await ban.check('192.0.2.1', 'carol')).blocked, false)
+    assert.equal((await ban.check('', 'carol')).locked, true)
+    assert.equal((await ban.check('192.0.2.1', 'carol')).locked, undefined)
     assert.deepEqual(await ban.list(), [])
     assert.ok(capture.lines.some((l) => l.includes('ban: locked account carol from unknown')))
   })
@@ -240,8 +241,8 @@ describe('per-account locks', () => {
   test('an account holds a bounded number of source locks; past it a new one is refused with an error', async () => {
     const { ban, fail, capture } = setup({ account_threshold: 1, auto_ban_rate: 1000 })
     for (let i = 0; i < 257; i++) await fail(`10.${i >> 8}.${i & 255}.1`, 'alice')
-    assert.equal((await ban.check('10.0.255.9', 'alice')).blocked, true)
-    assert.equal((await ban.check('10.1.0.9', 'alice')).blocked, false)
+    assert.equal((await ban.check('10.0.255.9', 'alice')).locked, true)
+    assert.equal((await ban.check('10.1.0.9', 'alice')).locked, undefined)
     assert.ok(capture.lines.some((l) => /^\[ERROR\].*ban: account alice not locked from 10\.1\.0\.0\/24: 256/.test(l)))
   })
 })
@@ -253,6 +254,7 @@ describe('kept state', () => {
     for (let i = 0; i < 200_000; i++) await kv.incr(`ban:fail:user:flood${i}`, 1, 3600)
     assert.equal((await ban.isBanned('192.0.2.1')).banned, true)
     assert.equal((await ban.check('192.0.2.1', 'alice')).blocked, true)
+    assert.equal((await ban.check('192.0.2.9', 'alice')).locked, true)
     assert.deepEqual(
       (await ban.list()).map((e) => e.target),
       ['192.0.2.1'],
@@ -266,7 +268,7 @@ describe('kept state', () => {
     await fail('192.0.2.3', 'alice', 2)
     assert.equal((await ban.isBanned('192.0.2.2')).banned, true)
     assert.equal((await ban.isBanned('192.0.2.3')).banned, false)
-    assert.equal((await ban.check('192.0.2.3', 'alice')).blocked, true)
+    assert.equal((await ban.check('192.0.2.3', 'alice')).locked, true)
     assert.ok(capture.lines.some((l) => /^\[ERROR\].*ban: ban of 192\.0\.2\.3 refused: 2 automatic bans/.test(l)))
     clock.advance(MIN)
     await fail('192.0.2.3', '', 2)
@@ -284,45 +286,64 @@ describe('kept state', () => {
       await fail(attacker, 'alice')
       guesses++
     }
-    assert.equal(guesses, 30)
+    assert.equal(guesses, 10)
     assert.equal((await ban.isBanned(attacker)).banned, false)
     assert.ok(capture.lines.some((l) => /^\[ERROR\].*ban: ban of 198\.51\.100\.99 refused/.test(l)))
     const decoys = await Promise.all([...Array(30).keys()].map((d) => ban.isBanned(`10.9.${d}.1`)))
     assert.equal(decoys.filter((v) => v.banned).length, 30)
     for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) await fail(ip, 'carol', 10)
-    assert.equal((await ban.check('203.0.113.50', 'carol')).blocked, true)
+    assert.equal((await ban.check('203.0.113.50', 'carol')).locked, true)
     assert.equal((await ban.list()).length, 30)
   })
 
-  test('past auto_ban_rate an address spraying accounts is slowed to account_max_delay, not banned', async () => {
-    const { ban, fail, clock } = setup()
-    for (let d = 0; d < 30; d++) await fail(`10.9.${d}.1`, '', 10)
-    const attacker = '198.51.100.99'
-    const delays: number[] = []
-    for (let i = 0; i < 1000; i++) {
-      const verdict = await ban.check(attacker, `user${i}`)
-      assert.equal(verdict.blocked, false)
-      delays.push(verdict.delayMs ?? 0)
-      await fail(attacker, `user${i}`)
+  test('past auto_ban_rate an address gets ip_threshold attempts a minute, shared by all its connections', async () => {
+    const attempts = async (connections: number) => {
+      const { ban, fail, clock } = setup()
+      for (let d = 0; d < 30; d++) await fail(`10.9.${d}.1`, '', 10)
+      const attacker = '198.51.100.99'
+      await fail(attacker, '', 10)
+      let checked = 0
+      let n = 0
+      await Promise.all(
+        Array.from({ length: connections }, async () => {
+          for (;;) {
+            const name = `user${n++}`
+            const verdict = await ban.check(attacker, name)
+            if (verdict.blocked) return
+            assert.equal(verdict.delayMs, undefined)
+            checked++
+            await fail(attacker, name)
+          }
+        }),
+      )
+      assert.equal((await ban.isBanned(attacker)).banned, false)
+      assert.equal((await ban.check('198.51.100.98', 'someone')).blocked, false)
+      clock.advance(MIN)
+      assert.equal((await ban.check(attacker, 'next-minute')).blocked, false)
+      await fail(attacker, 'next-minute', 10)
+      assert.equal((await ban.isBanned(attacker)).banned, true)
+      return checked
     }
-    assert.deepEqual(delays.slice(0, 13), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 200, 400])
-    assert.equal(delays.at(-1), 5000)
-    assert.equal(Math.max(...delays), 5000)
-    assert.equal((await ban.isBanned(attacker)).banned, false)
-    assert.equal((await ban.check('198.51.100.98', 'someone')).delayMs, undefined)
-    clock.advance(MIN)
-    await fail(attacker, 'next-minute', 10)
-    assert.equal((await ban.isBanned(attacker)).banned, true)
+    assert.equal(await attempts(1), 10)
+    assert.equal(await attempts(20), 10)
+    // with the rate unspent an address is not counted down: it is banned at ip_threshold failures instead
+    const { ban, clock } = setup()
+    for (let i = 0; i < 15; i++) assert.equal((await ban.check('198.51.100.7', `user${i}`)).blocked, false)
+    // a success gives its attempt back; an address that is none has no count
+    for (const ip of ['198.51.100.7', 'unknown'])
+      await ban.success({ ip, username: '', protocol: 'imap', at: clock.now() })
   })
 
-  test('a name with no account is locked like a real one, from the evictable counters only', async () => {
+  test('a name with no account is never locked and keeps no state', async () => {
     const kept: string[] = []
+    const lockKeys: string[] = []
     const clock = fakeClock()
     const memory = createMemoryKv(clock)
     const recording: KeyValueStore = {
       ...memory,
       set: (key, value, write, signal) => {
         if (typeof write === 'object' && write.keep) kept.push(key)
+        if (key.includes('lock')) lockKeys.push(key)
         return memory.set(key, value, write, signal)
       },
       incr: (key, by, write, signal) => {
@@ -332,29 +353,18 @@ describe('kept state', () => {
     }
     const exists = async (name: string) => name.toLowerCase() === 'alice'
     const { ban, fail } = setup({ allowlist: ['203.0.113.0/24'] }, recording, exists)
-    const real: unknown[] = []
-    const ghost: unknown[] = []
-    for (let n = 0; n < 35; n++) {
-      real.push(await ban.check('203.0.113.1', 'alice'))
-      ghost.push(await ban.check('203.0.113.2', 'ghost'))
-      await fail('203.0.113.1', 'alice')
-      await fail('203.0.113.2', 'ghost')
-    }
-    assert.deepEqual(ghost, real)
-    assert.deepEqual(
-      real.map((v) => (v as { blocked: boolean }).blocked),
-      Array.from({ length: 35 }, (_, n) => n >= 30),
-    )
-    assert.deepEqual(
-      kept.filter((k) => k.includes('lock')),
-      ['ban:locks:alice'],
-    )
+    await fail('203.0.113.1', 'alice', 30)
+    await fail('203.0.113.2', 'ghost', 30)
+    assert.equal((await ban.check('203.0.113.9', 'alice')).locked, true)
+    assert.equal((await ban.check('203.0.113.9', 'ghost')).locked, undefined)
+    assert.deepEqual(lockKeys, ['ban:locks:alice'])
     kept.length = 0
+    lockKeys.length = 0
     const spray = setup({ allowlist: ['192.0.2.0/24'], account_threshold: 1 }, recording, exists)
     for (let i = 0; i < 1_000_000; i += 1000)
       await Promise.all(Array.from({ length: 1000 }, (_, j) => spray.fail('192.0.2.7', `nobody${i + j}`)))
-    assert.equal((await spray.ban.check('192.0.2.7', 'nobody999999')).blocked, true)
-    assert.deepEqual(kept, [])
+    assert.deepEqual(await spray.ban.check('192.0.2.7', 'nobody999999'), { blocked: false })
+    assert.deepEqual([kept, lockKeys], [[], []])
   })
 
   test('a store refusing kept keys (KV_FULL) logs an error', async () => {
@@ -547,7 +557,7 @@ describe('haraka:ban (metrics)', () => {
       await ban.ban('203.0.113.5', 60_000, 'operator')
       assert.equal((await ban.isBanned('192.0.2.1')).banned, true)
       // the IP is not banned, the account is locked: a hit on the account only
-      assert.equal((await ban.check('198.51.100.9', 'carol')).blocked, true)
+      assert.equal((await ban.check('198.51.100.9', 'carol')).locked, true)
       assert.equal((await ban.check('203.0.113.5', 'dave')).blocked, true)
       await ban.unban('192.0.2.1')
       await ban.unban('10.0.0.0/8')

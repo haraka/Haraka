@@ -1,4 +1,5 @@
 import type { BanService } from 'haraka/ban'
+import type { SaslService } from 'haraka/sasl'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
@@ -130,6 +131,8 @@ export interface ServerOptions {
   readonly tls?: 'none' | 'starttls' | 'implicit'
   readonly config?: DeepPartial<Pop3Config>
   readonly sasl?: Partial<FixtureSaslOptions>
+  /** A real SASL service in place of the fixture's. */
+  readonly service?: SaslService
   readonly shared?: Pop3Shared
   /** Defaults to a fresh in-memory store with an account per user. */
   readonly store?: StoreService
@@ -201,7 +204,7 @@ export async function startServer(opts: ServerOptions = {}): Promise<TestServer>
     logProtocol: false,
   }
   const handler = createPop3Handler({
-    sasl,
+    sasl: opts.service ?? sasl,
     store,
     config: () => config,
     starttls: mode === 'starttls',
