@@ -8,6 +8,7 @@ import {
   type PrincipalId,
 } from 'haraka/core'
 import { publicFetch } from 'haraka/core/public-net'
+import { parseAddress, sourceKey } from 'haraka/ban'
 import type { DirectoryBackend, Principal } from 'haraka/sasl'
 import { safeEqual } from '../directory/sql.ts'
 import { type ClientInfo, HttpError, json, noContent, readBody, stringField, withinBudget } from '../web/http.ts'
@@ -134,9 +135,9 @@ const CIMD_FETCHES_PER_MINUTE = 10
 const DCR_TTL = 90 * 86_400
 const MAX_GRANTS = 100
 const KEPT = { keep: true } as const
+/** Per source prefix (IPv4 /24, IPv6 /56). */
 const REGISTRATIONS_PER_HOUR = 20
-const REGISTRATIONS_PER_HOUR_TOTAL = 1000
-/** A registered client nobody connected yet: at most `REGISTRATIONS_PER_HOUR_TOTAL` × 24 of these are kept. */
+/** A registered client nobody connected yet; its first code exchange keeps it for `DCR_TTL`. */
 const UNUSED_CLIENT_TTL = 86_400
 /** Code exchanges whose tokens a grant keeps at once. */
 const MAX_CHAINS = 4
@@ -357,13 +358,12 @@ export class OAuthServer {
   /** RFC 7591. Every client is public (`none`): MCP clients are native or browser apps without a secret. */
   async #register(request: Request, signal?: Cancellable, info?: ClientInfo): Promise<Response> {
     if (!this.#o.dynamicRegistration) return oauthError('access_denied', 'dynamic registration is off', 403)
-    // Registration is unauthenticated and a client is a kept key: the global budget (a kept counter, which a flood
-    // cannot evict to reset it) times UNUSED_CLIENT_TTL bounds the clients nobody connected; each address gets a share.
-    const count = await this.#o.kv.incr(`oauth:register:${info?.ip || 'unknown'}`, 1, 3600, signal)
+    // Registration is unauthenticated: a client nobody connected is an evictable key (a flood of them evicts only
+    // others nobody connected, which register again), and each source prefix, as auto-ban counts one, gets a budget.
+    const address = parseAddress(info?.ip ?? '')
+    const source = address ? sourceKey(address) : 'unknown'
+    const count = await this.#o.kv.incr(`oauth:register:${source}`, 1, 3600, signal)
     if (count > REGISTRATIONS_PER_HOUR) return oauthError('too_many_requests', 'too many registrations; try later', 429)
-    const total = await this.#o.kv.incr('oauth:register-all', 1, { ttl: 3600, keep: true }, signal)
-    if (total > REGISTRATIONS_PER_HOUR_TOTAL)
-      return oauthError('too_many_requests', 'too many registrations on this server; try later', 429)
     const body = await readBody(request)
     const uris = body.redirect_uris
     if (
@@ -390,12 +390,7 @@ export class OAuthServer {
       redirect_uris: uris as string[],
       kind: 'dcr',
     }
-    await this.#o.kv.set(
-      `oauth:client:${client.client_id}`,
-      JSON.stringify(client),
-      { ttl: UNUSED_CLIENT_TTL, keep: true },
-      signal,
-    )
+    await this.#o.kv.set(`oauth:client:${client.client_id}`, JSON.stringify(client), UNUSED_CLIENT_TTL, signal)
     this.#o.log.info(`oauth client registered ${client.client_id} name=${JSON.stringify(name)}`)
     return json(
       {

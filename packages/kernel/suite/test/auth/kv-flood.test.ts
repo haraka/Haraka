@@ -81,7 +81,7 @@ const form = (oauth: OAuthServer, path: string, body: Record<string, string>, he
     INFO,
   )
 
-async function register(oauth: OAuthServer, ip = INFO.ip): Promise<string> {
+async function register(oauth: OAuthServer, ip = INFO.ip): Promise<string | undefined> {
   const reg = await oauth.handle(
     new Request(`${ORIGIN}/oauth/register`, {
       method: 'POST',
@@ -91,12 +91,12 @@ async function register(oauth: OAuthServer, ip = INFO.ip): Promise<string> {
     undefined,
     { ip, secure: true },
   )
-  return ((await reg.json()) as { client_id: string }).client_id
+  return ((await reg.json()) as { client_id?: string }).client_id
 }
 
 /** Registration (unless `client` is given), consent and the code exchange: the client and its first tokens. */
 async function connect(oauth: OAuthServer, cookie: string, client?: string) {
-  const clientId = client ?? (await register(oauth))
+  const clientId = client ?? ((await register(oauth)) as string)
   const verifier = randomBytes(32).toString('base64url')
   const challenge = createHash('sha256').update(verifier).digest('base64url')
   const q = new URLSearchParams({
@@ -222,42 +222,37 @@ describe('kept OAuth state stays bounded', () => {
     for (const c of later.slice(0, 3)) assert.ok(await live(c.access_token), 'other exchanges are untouched')
   })
 
-  test('client registration is limited per address and in total', async () => {
-    const { oauth } = world()
-    for (let i = 0; i < 20; i++) assert.match(await register(oauth, '198.51.100.1'), /^hkc_/)
+  test('client registration is limited per source prefix, with no server-wide cap', async () => {
+    const { web, oauth } = world()
+    const cookie = await signIn(web)
+    const before = await connect(oauth, cookie)
+    // 20 per /24 (IPv4) or /56 (IPv6) an hour: the 21st from another address of the prefix is refused
+    for (let i = 0; i < 20; i++) assert.match((await register(oauth, `198.51.100.${i + 1}`)) ?? '', /^hkc_/)
     const refused = await oauth.handle(
-      new Request(`${ORIGIN}/oauth/register`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: '{}',
-      }),
-      undefined,
-      { ip: '198.51.100.1', secure: true },
-    )
-    assert.equal(refused.status, 429)
-    let made = 20
-    for (let ip = 0; made < 1000; ip++)
-      for (let i = 0; i < 20 && made < 1000; i++, made++)
-        assert.match(await register(oauth, `10.0.${ip >> 8}.${ip & 255}`), /^hkc_/)
-    const total = await oauth.handle(
       new Request(`${ORIGIN}/oauth/register`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ redirect_uris: [REDIRECT] }),
       }),
       undefined,
-      { ip: '203.0.113.9', secure: true },
+      { ip: '198.51.100.200', secure: true },
     )
-    assert.equal(total.status, 429)
-    assert.match(((await total.json()) as { error_description: string }).error_description, /on this server/)
-    now += 3600_000
-    assert.match(await register(oauth, '203.0.113.9'), /^hkc_/)
+    assert.equal(refused.status, 429)
+    for (let i = 0; i < 20; i++) assert.match((await register(oauth, `2001:db8:1:${i.toString(16)}::1`)) ?? '', /^hkc_/)
+    assert.equal(await register(oauth, '2001:db8:1:ff::1'), undefined, 'the same /56')
+    // 100k registrations from 5,000 prefixes: unused clients are evictable, so nobody else is refused
+    for (let p = 0; p < 5000; p++)
+      for (let i = 0; i < 20; i++) await register(oauth, `2001:db8:${(p >> 8) + 16}:${(p & 255) << 8}::${i + 1}`)
+    const app = await connect(oauth, cookie)
+    assert.ok(await oauth.verifyAccessToken(app.access_token, RESOURCE), 'a new client registers and connects')
+    assert.ok(await oauth.verifyAccessToken(before.access_token, RESOURCE), 'a connected client is kept')
+    assert.ok(await registered(oauth, before.clientId))
   })
 
   test('a client nobody connected is dropped after a day; a connected one stays', async () => {
     const { web, oauth } = world()
     const cookie = await signIn(web)
-    const idle = await register(oauth)
+    const idle = (await register(oauth)) as string
     const used = (await connect(oauth, cookie)).clientId
     now += 86_400_000 + 1000
     assert.equal(await registered(oauth, idle), false)
