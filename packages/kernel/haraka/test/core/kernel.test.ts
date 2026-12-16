@@ -1216,6 +1216,8 @@ describe('scopes and plans', () => {
       scopeProblem(bind('tenant'), lookupOnly, table),
       'config/plugins [tenant:x.test] p: [tenant:] sections do not apply to its hooks lookup yet',
     )
+    const v3Shaped = definePlugin({ name: 'p', prioritized: { no_such_hook: [] } })
+    assert.match(scopeProblem(bind('domain'), v3Shaped, table) as string, /its hooks no_such_hook yet$/)
     const check = defineCheck({ name: 'p', phase: 'mail', needs: [], run: () => ({}) })
     const policy = definePolicy({ name: 'p', phases: ['rcpt', 'helo'], decide: () => undefined })
     assert.match(scopeProblem(bind('account'), check, table) as string, /its hooks mail yet$/)

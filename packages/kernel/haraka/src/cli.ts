@@ -224,7 +224,7 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
     const builtins = await builtinPlugins(dir, new Set(file.bindings.map((b) => b.plugin)), extensions)
     const hooks = createHookTable(
       () => undefined as never,
-      Object.assign({}, ...extensions.map((e) => e.hooks ?? {})),
+      Object.fromEntries(extensions.flatMap((e) => Object.entries(e.hooks ?? {}))),
     ) as Readonly<Record<string, HookInfo<unknown>>>
     for (const binding of file.bindings)
       await step(`plugin ${binding.plugin}`, async () => {
