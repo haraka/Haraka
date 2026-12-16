@@ -220,6 +220,36 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
     }
   })
 
+  it('refuses an update that grows an organizer event past the limit (§1.5.1)', async () => {
+    const people = (n: number) =>
+      Object.fromEntries(
+        Array.from({ length: n }, (_, i) => [
+          `p${i}`,
+          { '@type': 'Participant', calendarAddress: `mailto:p${i}@example.com` },
+        ]),
+      )
+    const r = await one('CalendarEvent/set', {
+      create: {
+        e: {
+          uid: 'grow-100',
+          calendarIds: { [work]: true },
+          start: '2023-02-03T19:00:00',
+          participants: {
+            owner: { '@type': 'Participant', calendarAddress: 'mailto:alice@example.com' },
+            ...people(100),
+          },
+        },
+      },
+    })
+    const id = r.created.e.id
+    const u = await one('CalendarEvent/set', {
+      update: { [id]: { 'participants/p100': { '@type': 'Participant', calendarAddress: 'mailto:p100@example.com' } } },
+    })
+    await one('CalendarEvent/set', { destroy: [id] })
+    assert.equal(u.notUpdated?.[id]?.type, 'invalidProperties')
+    assert.deepEqual(u.notUpdated[id].properties, ['participants'])
+  })
+
   it('counts the ATTENDEEs of the iCalendar written, also those in iCalendar.properties (§1.5.1)', async () => {
     const raw = (n: number) =>
       Array.from({ length: n }, (_, i) => ['attendee', { rsvp: 'TRUE' }, 'cal-address', `mailto:raw${i}@remote.test`])
@@ -233,12 +263,16 @@ describe('JMAP Calendars (draft-ietf-jmap-calendars-35)', () => {
       },
       iCalendar: { '@type': 'ICalComponent', name: 'vevent', properties: raw(n) },
     })
-    const r = await one('CalendarEvent/set', { create: { at: event('raw-99', 99), over: event('raw-100', 100) } })
+    const r = await one('CalendarEvent/set', {
+      create: { at: event('raw-99', 99), over: event('raw-100', 100), flood: event('raw-20000', 20_000) },
+    })
     const made = Object.values(r.created ?? {}).map((e) => (e as { id: string }).id)
     await one('CalendarEvent/set', { destroy: made })
     assert.deepEqual(Object.keys(r.created ?? {}), ['at'])
-    assert.equal(r.notCreated?.over?.type, 'invalidProperties')
-    assert.deepEqual(r.notCreated.over.properties, ['participants'])
+    for (const k of ['over', 'flood']) {
+      assert.equal(r.notCreated?.[k]?.type, 'invalidProperties', k)
+      assert.deepEqual(r.notCreated[k].properties, ['participants'])
+    }
   })
 
   it('counts distinct invitees across the event and its recurrence overrides (§1.5.1)', async () => {

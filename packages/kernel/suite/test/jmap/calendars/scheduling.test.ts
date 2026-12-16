@@ -186,4 +186,59 @@ describe('JMAP Calendars scheduling through the scheduler', () => {
     const theirs = ical('dave@remote.test', ALICE.emails[0] as string)
     assert.equal(await send(ALICE, null, theirs), null)
   })
+
+  it('lets an attendee answer, and file, a received invitation past the limit: the cap is for growth', async () => {
+    await kv.delete(`imip:external:${A}:${Math.floor(NOW / 3_600_000)}`)
+    const store = await h.groupware.open(A)
+    const calendar = (await store.collections('calendar')).find((c) => c.role === 'default')
+    const others = Array.from({ length: 149 }, (_, i) => `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:g${i}@remote.test`)
+    const bytes = new TextEncoder().encode(
+      [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//test//EN',
+        'BEGIN:VEVENT',
+        'UID:big-invite',
+        'DTSTAMP:20260101T000000Z',
+        'DTSTART:20260302T090000Z',
+        'DTEND:20260302T100000Z',
+        'SUMMARY:All hands',
+        'SEQUENCE:0',
+        'ORGANIZER:mailto:org@remote.test',
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:${ALICE.emails[0]}`,
+        ...others,
+        'END:VEVENT',
+        'END:VCALENDAR',
+        '',
+      ].join('\r\n'),
+    )
+    const put = await store.put(
+      calendar?.id as never,
+      'big-invite.ics',
+      bytes,
+      groupwareParser.parseObject('calendar', bytes, 'big-invite.ics', { window: { start: 0, end: 0 } }),
+      {
+        precondition: { type: 'absent' },
+        contentType: 'text/calendar; charset=utf-8',
+        origin: { via: 'imip', session: null, principal: null },
+      },
+    )
+    const ev = (await one('CalendarEvent/get', { ids: [put.id], properties: ['participants'] })).list[0]
+    const me = Object.entries(ev.participants as Record<string, { calendarAddress: string }>).find(
+      ([, p]) => p.calendarAddress === `mailto:${ALICE.emails[0]}`,
+    )?.[0]
+    const queued = (await queue.list({}, { limit: 1000 })).items.length
+    const accepted = await one('CalendarEvent/set', {
+      update: { [put.id]: { [`participants/${me}/participationStatus`]: 'accepted' } },
+      sendSchedulingMessages: true,
+    })
+    assert.deepEqual(Object.keys(accepted.updated ?? {}), [put.id])
+    const replies = (await queue.list({}, { limit: 1000 })).items.slice(queued)
+    assert.deepEqual(
+      replies.map((q) => [q.notes.imip && (q.notes.imip as { method: string }).method, q.rcpts[0]?.address.address]),
+      [['REPLY', 'org@remote.test']],
+    )
+    const filed = await one('CalendarEvent/set', { update: { [put.id]: { keywords: { work: true } } } })
+    assert.deepEqual(Object.keys(filed.updated ?? {}), [put.id])
+  })
 })

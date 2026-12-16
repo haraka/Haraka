@@ -1,4 +1,4 @@
-import { inviteeCount } from '#dav'
+import { growsPast } from '#dav'
 import { randomUUID } from 'node:crypto'
 import { type Cancellable, hasRights } from 'haraka/core'
 import type { GroupwareView, PerUserEvent } from '#store'
@@ -388,11 +388,11 @@ export function eventMethods(
     precondition: Parameters<GroupwareStore['put']>[4]['precondition'],
     ctx: MethodContext,
     now: number,
-    capped = true,
+    before: JCal | null,
   ) {
     const ical = gw.codec.fromJSCalendar(events as unknown as JSCalendarEvent[])
     // the iCalendar written is what the scheduler invites from: participants, overrides and raw iCalendar properties
-    if (capped && limits.maxParticipantsPerEvent !== null && inviteeCount(ical) > limits.maxParticipantsPerEvent)
+    if (limits.maxParticipantsPerEvent !== null && growsPast(before, ical, limits.maxParticipantsPerEvent))
       throw invalidProperties(['participants'])
     const bytes = gw.codec.serialize(ical)
     let parsed: ParsedCalendar
@@ -505,7 +505,7 @@ export function eventMethods(
         if (obj.utcEnd !== undefined) serverSet.duration = e.duration
         const schedules = await scheduling(e)
         const target = { collection: calendar.id, name: `${randomUUID()}.ics` }
-        const r = await gwTry(() => write(store, target, [e], { type: 'absent' }, ctx, now))
+        const r = await gwTry(() => write(store, target, [e], { type: 'absent' }, ctx, now, null))
         if (schedules) await record(target, r.etag, await send(e, null, r.ical))
         ctx.createdIds.set(cid, r.id)
         result.created[cid] = {
@@ -631,6 +631,7 @@ export function eventMethods(
             { type: 'match', etag },
             ctx,
             now,
+            (stored.object.parsed as ParsedCalendar).ical,
           ),
         )
         if (schedules)
@@ -676,7 +677,6 @@ export function eventMethods(
             rest = events.map((x, i) => (i === r.stored.index ? next : x))
           }
           const written = await gwTry(() =>
-            // removing an occurrence invites nobody: an event already past the limit may still lose one
             write(
               store,
               { collection: o.collection, name: o.name },
@@ -684,7 +684,7 @@ export function eventMethods(
               { type: 'match', etag: o.etag },
               ctx,
               now,
-              false,
+              before,
             ),
           )
           if (schedules)
