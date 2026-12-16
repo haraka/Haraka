@@ -256,6 +256,17 @@ describe('Blob/upload data sources read only their ranges (RFC 9404 §4.1)', () 
         ['tooLarge', 'tooLarge'],
       )
       assert.equal(counter.served, 600)
+      counter.served = 0
+      // the budget is the request's: further calls in the same request do not start a fresh one
+      const call = (id: string) => [
+        'Blob/upload',
+        { accountId: A, create: { [id]: { data: [{ blobId: up.blobId }] } } },
+        id,
+      ]
+      const [first, second] = await l.api([call('x'), call('y')])
+      assert.ok(first?.[1].created.x)
+      assert.equal(second?.[1].notCreated.y.type, 'tooLarge')
+      assert.equal(counter.served, 600)
     } finally {
       await l.close()
     }
@@ -294,6 +305,15 @@ describe('Blob/upload data sources read only their ranges (RFC 9404 §4.1)', () 
       ])
       assert.equal(r?.[1].created.p.size, 20)
       // the part's octets are read once, not once per source
+      assert.ok(counter.served < 2 * body.length, `served ${counter.served}`)
+      counter.served = 0
+      const again = (id: string) => ['Blob/upload', { accountId: A, create: { [id]: { data: data.slice(0, 1) } } }, id]
+      const calls = await l.api([again('r1'), again('r2'), again('r3')])
+      assert.deepEqual(
+        calls.map((c: Json) => Object.keys(c[1].created ?? {})),
+        [['r1'], ['r2'], ['r3']],
+      )
+      // and once per request, not once per Blob/upload call
       assert.ok(counter.served < 2 * body.length, `served ${counter.served}`)
       // decoding the second part too would pass maxSizeUpload
       assert.equal(r?.[1].notCreated.q.type, 'tooLarge')
