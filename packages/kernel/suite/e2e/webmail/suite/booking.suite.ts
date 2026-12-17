@@ -1,0 +1,135 @@
+import { expect, type Page, test } from '@playwright/test'
+import { suiteLogin } from '../phone.ts'
+import { ALICE } from './global-setup.ts'
+
+test.use({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' })
+test.describe.configure({ mode: 'serial' })
+
+const SHOTS = '/tmp/v4-booking'
+const PAGE_ZONE = 'Europe/Berlin'
+const slugFor = (project: string) => `alice-${project}`
+
+const label = (iso: string, zone: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(iso))
+
+/** No sideways scrolling, and each control big enough to tap (WCAG 2.5.5). */
+async function fitsAcross(page: Page, controls: readonly ReturnType<Page['locator']>[]): Promise<void> {
+  const { scrollWidth, width } = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    width: innerWidth,
+  }))
+  expect(scrollWidth).toBeLessThanOrEqual(width)
+  for (const c of controls) {
+    const box = await c.boundingBox()
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(36)
+  }
+}
+
+test('the owner makes a booking page in Settings', async ({ page, browserName }, info) => {
+  const slug = slugFor(info.project.name)
+  await suiteLogin(page, browserName, ALICE, '#/settings/booking')
+  await page.getByRole('button', { name: 'New booking page' }).click()
+  const form = page.getByRole('form', { name: 'New booking page' })
+  await form.getByLabel('Title').fill(`Intro call ${info.project.name}`)
+  await form.getByLabel('Address').fill(slug)
+  await form.getByLabel('Description').fill('Half an hour to get to know each other.')
+  await form.getByLabel('Time zone').selectOption(PAGE_ZONE)
+  await form.getByLabel('Location').fill('https://meet.example/alice')
+  await form.getByRole('checkbox', { name: 'Saturday' }).check()
+  await form.getByLabel('Saturday from').fill('10:00')
+  await form.getByLabel('Saturday until').fill('12:00')
+  await page.screenshot({ path: `${SHOTS}/owner-${info.project.name}-editor.png`, fullPage: true })
+  await form.getByRole('button', { name: 'Save' }).click()
+  const row = page.getByRole('listitem', { name: `Intro call ${info.project.name}` })
+  await expect(row).toBeVisible()
+  await expect(row.locator('.booking-link')).toHaveText(new RegExp(`/book/${slug}$`))
+  await page.screenshot({ path: `${SHOTS}/owner-${info.project.name}-list.png` })
+  // the page answers its visitors at once
+  expect((await page.request.get(`/book/${slug}`)).status()).toBe(200)
+})
+
+test('a visitor in another time zone books, moves and cancels', async ({ page }, info) => {
+  const slug = slugFor(info.project.name)
+  const from = new Date().toISOString()
+  const to = new Date(Date.now() + 7 * 86_400_000).toISOString()
+  const api = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
+    slots: { start: string }[]
+  }
+  const [first, second] = api.slots
+  expect(first).toBeDefined()
+  await page.goto(`/book/${slug}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Intro call ${info.project.name}`)
+  await expect(page.getByLabel('Time zone').locator('option:checked')).toHaveText('America/Los Angeles')
+  const slot = page.getByRole('button', { name: label(first?.start as string, 'America/Los_Angeles') })
+  await expect(slot).toBeVisible()
+  await fitsAcross(page, [slot])
+  await page.screenshot({ path: `${SHOTS}/visitor-${info.project.name}-slots.png`, fullPage: true })
+
+  // the same slot in Tokyo
+  await page.getByLabel('Time zone').selectOption('Asia/Tokyo')
+  await expect(page.getByRole('button', { name: label(first?.start as string, 'Asia/Tokyo') })).toBeVisible()
+  await page.getByLabel('Time zone').selectOption('America/Los_Angeles')
+
+  await page.getByRole('button', { name: label(first?.start as string, 'America/Los_Angeles') }).click()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(label(first?.start as string, 'America/Los_Angeles'))
+  await page.getByRole('textbox', { name: 'Name' }).fill('Vera Visitor')
+  await page.getByRole('textbox', { name: 'Email' }).fill(`vera.${info.project.name}@remote.test`)
+  await page.getByRole('textbox', { name: 'Note' }).fill('Looking forward to it.')
+  await page.screenshot({ path: `${SHOTS}/visitor-${info.project.name}-form.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Book' }).click()
+  await expect(page.getByRole('heading', { name: 'Booked' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/book/${slug}/b/[A-Za-z0-9_-]{44}$`))
+  await expect(page.getByRole('link', { name: 'Add to calendar' })).toHaveAttribute('href', /event\.ics$/)
+  await fitsAcross(page, [page.getByRole('button', { name: 'Reschedule' })])
+  await page.screenshot({ path: `${SHOTS}/visitor-${info.project.name}-booked.png`, fullPage: true })
+
+  // the slot is gone for the next visitor
+  const again = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as typeof api
+  expect(again.slots.map((s) => s.start)).not.toContain(first?.start)
+
+  await page.getByRole('button', { name: 'Reschedule' }).click()
+  await page.getByRole('button', { name: label(second?.start as string, 'America/Los_Angeles') }).click()
+  await expect(page.locator('.book-when')).toHaveText(
+    `${label(second?.start as string, 'America/Los_Angeles')} · moved`,
+  )
+
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Cancel booking' }).click()
+  await expect(page.getByRole('heading', { name: 'Cancelled' })).toBeVisible()
+  await page.screenshot({ path: `${SHOTS}/visitor-${info.project.name}-cancelled.png` })
+})
+
+test('the owner sees a booking among the upcoming ones', async ({ page, browserName }, info) => {
+  const slug = slugFor(info.project.name)
+  const from = new Date().toISOString()
+  const to = new Date(Date.now() + 7 * 86_400_000).toISOString()
+  const api = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
+    slots: { start: string }[]
+  }
+  const booked = await page.request.post(`/book/${slug}/book`, {
+    data: {
+      start: api.slots[0]?.start,
+      name: `Otto ${info.project.name}`,
+      email: `otto.${info.project.name}@remote.test`,
+      note: 'See you',
+    },
+  })
+  expect(booked.status()).toBe(201)
+  await suiteLogin(page, browserName, ALICE, '#/settings/booking')
+  await expect(page.locator('.booking-item').filter({ hasText: `Otto ${info.project.name}` })).toContainText('See you')
+  await page.screenshot({ path: `${SHOTS}/owner-${info.project.name}-bookings.png`, fullPage: true })
+})
+
+test('an unknown page is a plain 404', async ({ page }) => {
+  const res = await page.goto('/book/no-such-page')
+  expect(res?.status()).toBe(404)
+  await expect(page.locator('body')).toHaveText('This booking page does not exist.')
+})

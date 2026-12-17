@@ -12,6 +12,7 @@ import { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import { MaskedModel } from '../../src/webmail/state/masked.ts'
+import { BookingModel } from '../../src/webmail/state/booking.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { SharingModel } from '../../src/webmail/state/sharing.ts'
@@ -96,6 +97,7 @@ export function App({
   const sharing = useMemo(() => new SharingModel(model.client), [model])
   const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
   const masked = useMemo(() => new MaskedModel(model.client, () => model.loadIdentities()), [model])
+  const booking = useMemo(() => new BookingModel(model.client), [model])
   const smime = useMemo(
     () =>
       config.smime
@@ -193,6 +195,7 @@ export function App({
       sharing,
       images,
       masked,
+      booking,
       smime,
       screenKeys,
       auth,
@@ -213,6 +216,7 @@ export function App({
       sharing,
       images,
       masked,
+      booking,
       smime,
       screenKeys,
       auth,
@@ -249,6 +253,7 @@ export function App({
             sharing.applyChange(c).catch(() => {})
             images.applyChange(c).catch(() => {})
             masked.applyChange(c).catch(() => {})
+            booking.applyChange(c).catch(() => {})
             for (const s of scoped.values()) {
               s.mail.applyChange(c)
               s.calendar.applyChange(c).catch(() => {})
@@ -283,7 +288,7 @@ export function App({
       ac.abort()
       stop()
     }
-  }, [model, calendar, contacts, sharing, images, masked, smime, scoped])
+  }, [model, calendar, contacts, sharing, images, masked, booking, smime, scoped])
 
   useEffect(() => refreshPush(model.client), [model])
 

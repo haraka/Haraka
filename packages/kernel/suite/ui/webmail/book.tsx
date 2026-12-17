@@ -218,7 +218,7 @@ function BookForm({
         />
       </label>
       <label>
-        Note <span class="muted">(optional)</span>
+        Note (optional)
         <textarea name="note" rows={3} maxLength={2000} />
       </label>
       <div class="book-hp" aria-hidden="true">

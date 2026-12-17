@@ -11,6 +11,7 @@ import type { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import type { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import type { MailModel } from '../../src/webmail/state/mail.ts'
 import type { MaskedModel } from '../../src/webmail/state/masked.ts'
+import type { BookingModel } from '../../src/webmail/state/booking.ts'
 import type { SharingModel } from '../../src/webmail/state/sharing.ts'
 import type { SmimeModel } from '../../src/webmail/state/smime.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
@@ -50,6 +51,8 @@ export interface AppContext {
   readonly images: RemoteImagesModel
   /** The user's masked addresses. */
   readonly masked: MaskedModel
+  /** The user's booking pages, loaded when their settings open. */
+  readonly booking: BookingModel
   /** S/MIME, when `webmail.ini [smime] enabled`. */
   readonly smime: SmimeModel | null
   /** The current screen's handler for its own commands (calendar, contacts); true when it handled one. */

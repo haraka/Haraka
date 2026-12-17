@@ -81,6 +81,8 @@ async function start(root: string, files: Readonly<Record<string, string>>): Pro
     )
   }
   await rm(path.join(dir, 'jmap.ini'), { force: true })
+  // every visitor in the e2e books from 127.0.0.1
+  await writeFile(path.join(dir, 'jmap.ini'), '[booking]\nper_ip=0\n')
   // haraka-suite/mcp, so the OAuth grants the Connected apps settings list exist
   await writeFile(path.join(dir, 'services'), `${await readFile(path.join(dir, 'services'), 'utf8')}mcp\n`)
   await writeFile(path.join(dir, 'mcp.ini'), '[main]\nenabled=true\n')
