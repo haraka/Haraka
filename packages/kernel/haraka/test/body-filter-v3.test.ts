@@ -5,7 +5,7 @@ import { after, before, describe, it } from 'node:test'
 import { createTransaction, logger, registry } from '#v3'
 import { createServer } from '../src/create-server.ts'
 import type { Server } from '../src/server.ts'
-import { deliver, MESSAGE, partAt, rawPart, treeOf } from './body-filter-support.ts'
+import { BINARY, deliver, MESSAGE, partAt, rawPart, treeOf } from './body-filter-support.ts'
 import { recordSink } from './support.ts'
 
 /** What each mode sets up on a v3 transaction: the plugin below and the v3 oracle run the same code. */
@@ -23,8 +23,15 @@ function setup(txn, mode) {
 
 const PLUGIN = `${SETUP}
 exports.hook_data = function (next, connection) {
-  connection.transaction.parse_body = true
-  setup(connection.transaction, connection.transaction.mail_from.user)
+  const txn = connection.transaction
+  txn.parse_body = true
+  setup(txn, txn.mail_from.user)
+  server.notes.attachments = []
+  txn.attachment_hooks((ct, filename, body, stream) => {
+    const chunks = []
+    stream.on('data', (d) => chunks.push(d))
+    stream.on('end', () => server.notes.attachments.push([ct.split(';')[0], filename, Buffer.concat(chunks).length]))
+  })
   next()
 }
 exports.hook_queue = function (next, connection) {
@@ -32,6 +39,7 @@ exports.hook_queue = function (next, connection) {
   txn.message_stream.get_data((data) => {
     server.notes.stored = data.toString('latin1')
     server.notes.bodytext = txn.body.bodytext
+    server.notes.firstText = (function first(b) { return b.bodytext || b.children.map(first).find(Boolean) || '' })(txn.body)
     next(OK, 'stored')
   })
 }
@@ -115,6 +123,15 @@ describe('v3 add_body_filter and set_banner through a real session', () => {
     assert.match(await deliver({ server }, message, '192.0.2.24', 'filters@sender.test'), /^250 /)
     assert.equal(bodyOf(notes().stored as string), bodyOf(await v3Output(message, 'filters')))
     assert.match(notes().stored as string, /\r\nhello\r\n\[plain text\/plain UTF-8\]\r\n--b--/)
+  })
+
+  it("gives v3 plugins the parsed transaction.body and attachment_hooks' streams", async () => {
+    assert.match(await deliver({ server }, MESSAGE, '192.0.2.24', 'noop@sender.test'), /^250 /)
+    assert.deepEqual(notes().attachments, [
+      ['application/octet-stream', 'a.bin', BINARY.length],
+      ['text/plain', 'notes.txt', 'attached notes\n'.length],
+    ])
+    assert.equal(notes().firstText, 'Caf\u00e9 au lait\n')
   })
 
   it('leaves the message as received when the filters return nothing', async () => {
