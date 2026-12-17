@@ -341,6 +341,43 @@ describe('the haraka CLI', () => {
     }
   })
 
+  it("the hint names the install's user, not the login user: smtp.ini [main] user, else the owner of the install", {
+    skip: process.getuid?.() === 0 && 'root reads anywhere',
+  }, async () => {
+    const install = fs.mkdtempSync(path.join(work, 'v3-user-'))
+    fs.mkdirSync(path.join(install, 'config'))
+    fs.writeFileSync(path.join(install, 'config', 'smtp.ini'), '[main]\nuser=haraka\ngroup=haraka\n')
+    fs.writeFileSync(path.join(install, 'config', 'tls.ini'), '[main]\nkey=tls_key.pem\n')
+    const key = path.join(install, 'config', 'tls_key.pem')
+    fs.writeFileSync(key, 'k', { mode: 0o000 })
+    try {
+      const a = io()
+      assert.equal(await main(['config', 'check', '-c', install], a.io), 1)
+      assert.ok(
+        a.out
+          .join('')
+          .includes(
+            `error: cannot read ${key}: permission denied (the install belongs to haraka: run Haraka as that user, e.g. sudo -u haraka haraka config check -c ${install})\n`,
+          ),
+        a.out.join(''),
+      )
+      const read = (() => {
+        try {
+          fs.readFileSync(key)
+        } catch (err) {
+          return err
+        }
+      })()
+      // /usr: owned by root, which is not this user
+      assert.equal(
+        unreadable(read, undefined, '/usr', 'haraka --qstat -c /usr'),
+        `cannot read ${key}: permission denied (the install belongs to root: run Haraka as that user, e.g. sudo -u root haraka --qstat -c /usr)`,
+      )
+    } finally {
+      fs.rmSync(install, { recursive: true, force: true })
+    }
+  })
+
   it('unreadable: one line for a missing or forbidden path, null for anything else', () => {
     const missing = path.join(root, 'nowhere')
     const enoent = (() => {

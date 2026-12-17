@@ -135,15 +135,55 @@ const userName = () => {
   }
 }
 
+/** smtp.ini `[main] user`: the user v3 switched to. */
+function v3User(root: string): string | null {
+  let text: string
+  try {
+    text = fs.readFileSync(path.join(root, 'config', 'smtp.ini'), 'utf8')
+  } catch {
+    return null
+  }
+  let section = 'main'
+  for (const line of text.split('\n')) {
+    const header = /^\s*\[([^\]]*)\]/.exec(line)
+    if (header) section = (header[1] as string).trim()
+    const user = section === 'main' ? /^\s*user\s*=\s*([^\s;#]+)/.exec(line) : null
+    if (user) return user[1] as string
+  }
+  return null
+}
+
+/** A uid's name from /etc/passwd, else `#<uid>`, which sudo -u takes too. */
+function nameOf(uid: number): string {
+  if (uid === process.getuid?.()) return userName()
+  try {
+    for (const line of fs.readFileSync('/etc/passwd', 'utf8').split('\n')) {
+      const [name, , id] = line.split(':')
+      if (id === String(uid) && name) return name
+    }
+  } catch {
+    // no /etc/passwd
+  }
+  return `#${uid}`
+}
+
+/** The user an install runs as: smtp.ini `[main] user`, else the owner of its directory. */
+function installUser(root: string): string | null {
+  const uid = fs.statSync(root, { throwIfNoEntry: false })?.uid
+  return v3User(root) ?? (uid === undefined ? null : nameOf(uid))
+}
+
 /**
- * One line for a file or directory the CLI may not read or write, or cannot find; null for any other error. The hint
- * names the user this process runs as: v3 read its files as root before it switched user, so a v3 install's often
- * belong to root. `root` is the install the owner fix names (`HARAKA`, which every command sets).
+ * One line for a file or directory the CLI may not read or write, or cannot find; null for any other error. When
+ * another user runs the install (`root`: `HARAKA`, which every command sets) the hint says to run `rerun` as that user;
+ * else it names this user as the owner to make: v3 read its files as root before it switched user, so a v3 install's
+ * often belong to root.
  */
 export function unreadable(
   err: unknown,
   operation?: 'read' | 'write',
   root: string | null = process.env.HARAKA ?? null,
+  rerun = 'haraka …',
 ): string | null {
   const { code, path: file, syscall } = err as NodeJS.ErrnoException
   if (!file) return null
@@ -151,6 +191,9 @@ export function unreadable(
   if (code !== 'EACCES') return null
   const op = operation ?? operationOf(syscall, file)
   const user = userName()
+  const runsAs = root === null ? null : installUser(root)
+  if (runsAs !== null && runsAs !== user)
+    return `cannot ${op} ${file}: permission denied (the install belongs to ${runsAs}: run Haraka as that user, e.g. sudo -u ${runsAs} ${rerun})`
   // a denied create or rename is the directory's; an access() probe names the path it probed
   const owned = root ?? (op === 'write' && syscall !== 'access' ? path.dirname(file) : file)
   return `cannot ${op} ${file}: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${owned})`
@@ -270,7 +313,9 @@ async function deniedFiles(dir: string, loader: ConfigLoader): Promise<string[]>
       else fs.accessSync(target, fs.constants.W_OK)
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
-      denied.push(unreadable(err, operation, root) ?? `${target}: ${(err as Error).message}`)
+      denied.push(
+        unreadable(err, operation, root, `haraka config check -c ${root}`) ?? `${target}: ${(err as Error).message}`,
+      )
     }
   }
   // a file whose values do not load is already a problem of its own
@@ -466,7 +511,7 @@ export async function main(
   try {
     return await dispatch(argv, io, extensions)
   } catch (err) {
-    const line = unreadable(err)
+    const line = unreadable(err, undefined, process.env.HARAKA ?? null, [io.command ?? 'haraka', ...argv].join(' '))
     if (line === null) throw err
     io.err(`${line}\n`)
     return 1
