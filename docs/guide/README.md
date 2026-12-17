@@ -275,6 +275,41 @@ your real one private: give `quiet.otter42@example.com` to a shop, and turn it o
   §4.5.3.1.1), so it is at most 61 characters.
 - **MCP**: `masked_email_create`, `masked_email_list` and `masked_email_update`.
 
+## Booking pages
+
+A booking page lets anyone book time with you, as Google Calendar's appointment schedules do: you share
+`https://<host>/book/<address>`, a visitor picks a free time and gives a name and an email address, and the booking is
+an event in your calendar at once.
+
+- **Webmail**: Settings → Booking pages makes, edits, turns off and deletes pages, copies a page's link, opens it, and
+  lists the upcoming bookings. A page has a title, an address (unique on the server), a description, a duration and
+  how often a start time is offered, weekly hours (several ranges a day) in a time zone, a minimum notice (default 4
+  hours) and how many days ahead it books (default 60), buffers before and after a booking, a cap on bookings a day, a
+  location (text or a meeting link), the calendar bookings go to (default: your default calendar), and the calendars
+  checked for conflicts (default: every calendar that counts for availability).
+- **Free times**: the weekly hours in the page's zone, day by day, so they keep their wall-clock times across DST, minus
+  busy time in the checked calendars (recurring events expanded; transparent, cancelled and declined events do not
+  count), minus the buffers, the notice and the horizon. The calendar bookings go to is always checked.
+- **The visitor** sees the free times in their own time zone (detected, changeable), with no sign-in and no tracking.
+  The server checks the time again under a lock held per owner, so two visitors never get one slot. The booking is
+  confirmed at once: the event has you as ORGANIZER and the visitor as an ATTENDEE who accepted, and the visitor gets
+  an iMIP REQUEST like any invitation you send (and within its limits). The confirmation and the invitation carry a
+  signed link, `/book/<address>/b/<token>`, where the visitor adds the event to a calendar (`.ics`), moves it (an
+  updated REQUEST) or cancels it (a CANCEL; the event leaves your calendar). *Email me about bookings* also mails you
+  a notice of each booking, move and cancellation.
+- **Abuse**: bookings, moves and cancellations are limited per client address and per page (`jmap.ini [booking]
+  per_ip`, `per_page`, `window`), and one email address holds at most `open_per_email` bookings on a page that have not
+  ended. The form has a hidden field that only scripts fill. An unknown page, a turned-off page and a page of a refused
+  domain all answer the same 404.
+- **Admin**: a domain's page in the admin UI has a *Booking pages* switch (on by default) for accounts whose primary
+  address is there. `jmap.ini [booking] enabled` turns the feature off for the server; `public_url` sets the origin of
+  the links in invitations when visitors reach the server under another name (default `[main] public_url`, else the
+  request's own).
+- **JMAP**: `https://harakamail.com/jmap/booking`: `BookingPage/get`, `/set` and `/changes`, and `Booking/get` for the
+  upcoming bookings. The session capability's `url` is where pages are served. Pages are kept with the account; the
+  server-wide index of addresses lives in the key-value service.
+- **MCP**: `booking_page_list`, `booking_page_create`, `booking_page_update` and `booking_list`.
+
 ## Serve a website from Haraka
 
 The HTTPS listener also serves a static website: the output of `nuxt generate`, Hugo, or plain HTML. Point
