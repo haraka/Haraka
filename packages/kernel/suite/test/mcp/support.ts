@@ -110,6 +110,7 @@ export async function world(
     schedule?: SchedulingSender
     limits?: { maxObjectsInGet: number }
     masked?: JmapServerOptions['masked']
+    booking?: JmapServerOptions['booking']
   } = {},
 ): Promise<World> {
   const store = createStoreService({
@@ -139,6 +140,7 @@ export async function world(
     ...(opts.schedule && { schedule: opts.schedule }),
     ...(opts.limits && { limits: opts.limits }),
     ...(opts.masked && { masked: opts.masked }),
+    ...(opts.booking && { booking: opts.booking }),
   })
   let account: AccountStore | null = null
   return {
