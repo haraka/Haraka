@@ -103,7 +103,7 @@ export interface LegacyPipeOptions {
   end?: boolean
 }
 
-export interface LegacyMessageStream extends AsyncIterable<Buffer> {
+export interface LegacyMessageStream extends AsyncIterable<Buffer>, NodeJS.EventEmitter {
   pipe<T extends NodeJS.WritableStream>(dest: T, options?: LegacyPipeOptions): T
   get_data(options?: LegacyPipeOptions): Promise<Buffer>
   get_data(options: LegacyPipeOptions, cb: (data: Buffer) => void): Promise<Buffer>

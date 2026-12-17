@@ -295,6 +295,7 @@ describe('config check output', () => {
       'config/dkim/example.com/s1.pem': 'native key\n',
       'config/dkim/example.com/private': 'v3 key\n',
       'config/dkim/example.com/selector': 's1\n',
+      'config/dkim.private.key': 'v3 default key\n',
       'queue/.keep': '',
     })
     const root = path.dirname(dir)
@@ -303,6 +304,8 @@ describe('config check output', () => {
       path.join(dir, 'tls_key.pem'),
       path.join(dir, 'dkim', 'example.com', 's1.pem'),
       path.join(dir, 'dkim', 'example.com', 'private'),
+      path.join(dir, 'dkim.private.key'),
+      path.join(dir, 'dkim', 'example.com', 'selector'),
     ]
     for (const f of locked) fs.chmodSync(f, 0o000)
     fs.chmodSync(path.join(root, 'queue'), 0o555)
@@ -313,8 +316,10 @@ describe('config check output', () => {
       // sorted by path
       assert.deepEqual((await checkConfig(dir)).problems, [
         `cannot write ${root}: permission denied ${fix}`,
+        `cannot read ${locked[3]}: permission denied ${fix}`,
         `cannot read ${locked[2]}: permission denied ${fix}`,
         `cannot read ${locked[1]}: permission denied ${fix}`,
+        `cannot read ${locked[4]}: permission denied ${fix}`,
         `cannot read ${locked[0]}: permission denied ${fix}`,
         `cannot write ${path.join(root, 'queue')}: permission denied ${fix}`,
       ])

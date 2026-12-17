@@ -429,12 +429,13 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   let replan: () => void = () => undefined
   const file = renameV3Plugins(parsePluginsFile(pluginsText), (text) => boot.notice(text), ownPlugin)
   resolveHarakaImports()
+  const builtins = await builtinPlugins(configDir, new Set(file.bindings.map((b) => b.plugin)), extensions)
   const loaded = await loadPlugins({
     file,
     root: pluginRoot,
     byValue: options.plugins ?? [],
     // built-in native plugins load only when config/plugins names them; the install's own file or npm package wins
-    builtins: await builtinPlugins(configDir, new Set(file.bindings.map((b) => b.plugin)), extensions),
+    builtins,
     ...v3Fallbacks,
     config: (def, binding) => configOf(def, binding),
     legacy: async (_source, binding) => {
@@ -443,7 +444,16 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       return legacyPluginDefinition(plugin as never, table, binding, () => replan()) as AnyPluginDefinition
     },
   })
-  for (const { binding, definition } of loaded.plugins) {
+  // v3 bundled haraka-plugin-dkim as `dkim`, which signed with dkim.ini [sign]; v4's built-in dkim verifies and this signs
+  const dkimCheck = builtins.find((d) => d.name === 'dkim')
+  const plugins: KernelPlugin[] = []
+  for (const p of loaded.plugins) {
+    plugins.push(p)
+    if (dkimCheck === undefined || p.definition !== dkimCheck) continue
+    const signer = (await import('#mailauth')).dkimV3SignPlugin(configDir ?? 'config')
+    plugins.push({ binding: p.binding, definition: signer, ...(await configOf(signer, p.binding)) })
+  }
+  for (const { binding, definition } of plugins) {
     const problem = scopeProblem(binding, definition, table as Readonly<Record<string, HookInfo<unknown>>>)
     if (problem !== null) throw new HarakaError('PLUGINS_FILE_INVALID', problem)
   }
@@ -452,10 +462,10 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
     () => legacyOutbound.useSender(null),
     () => drain.abort(),
   )
-  await setupPlugins(loaded.plugins, registry, boot, drain.signal, teardown, loader)
+  await setupPlugins(plugins, registry, boot, drain.signal, teardown, loader)
   const kernel: Kernel<HarakaHooks> = createKernel<HarakaHooks>({
     hooks: table,
-    plugins: skipExpanders(loaded.plugins),
+    plugins: skipExpanders(plugins),
     services: registry,
     log,
     deadlineMs: smtpCfg.main.plugin_timeout,
@@ -625,7 +635,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   }
   // one warning per file and key: the workers of a supervisor read the same files
   if (configDir !== null && firstProcess()) {
-    const read = await readFiles({ services: serviceNames, plugins: loaded.plugins.map((p) => p.definition) }, root)
+    const read = await readFiles({ services: serviceNames, plugins: plugins.map((p) => p.definition) }, root)
     const found = unknownKeys(configDir, read)
     for (const unknown of found) if (unknown.v3 === undefined) boot.warn(describeUnknown(unknown, ', ignored'))
     for (const line of v3Summary(found)) boot.info(line)

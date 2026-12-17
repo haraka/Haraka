@@ -1068,7 +1068,7 @@ v3, not used by v4: `[main] lookup_timeout`, `[main] dns_timeout`, `[relay] <key
 
 Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`dkimV3SignShape`](../../../packages/kernel/haraka/src/mailauth/dkim-v3-sign.ts), [`dkimV3CanonShape`](../../../packages/kernel/haraka/src/mailauth/dkim-v3-sign.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1077,8 +1077,13 @@ Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/check
 | `[main] me` | `host` | unset | This host for Received-SPF and SPF macros; the OS host name when unset. |
 | `[skip] relaying` | `bool` | `true` | Skip the check when the session relays. |
 | `[skip] auth` | `bool` | `true` | Skip the check when the session authenticated (v3 `skip.auth`). |
+| `[sign] enabled` | `bool` | `false` | Sign relayed mail on `queue_outbound`. |
+| `[sign] selector` | `string` | unset | The selector of `dkim.private.key`, for a sender domain without its own `dkim/<domain>/` directory. |
+| `[sign] domain` | `host` | unset | The signing domain (`d=`) of `dkim.private.key`. |
+| `[sign] headers` | `list` | `From,Sender,Reply-To,Subject,Date,Message-ID,To,Cc,MIME-Version,Content-Type,Content-Transfer-Encoding,List-Unsubscribe,List-Unsubscribe-Post` | Header fields signed when present; `From` always. |
+| `[canon] body` | `simple` \| `relaxed` | `simple` | Body canonicalization. |
 
-v3, not used by v4: `[main] headers_to_sign`, `[main] body_canon`, `[sign] <key>`, `[canon] <key>`, `[verify] <key>`: read by haraka-plugin-dkim, which runs as in v3 when installed; without it, v4's native dkim check verifies, and dkim_sign (dkim_sign.ini) signs.
+v3, not used by v4: `[main] headers_to_sign`, `[main] body_canon`, `[verify] <key>`: read by haraka-plugin-dkim, which runs as in v3 when installed; without it, v4's native dkim check verifies.
 
 ### `dmarc.ini`
 

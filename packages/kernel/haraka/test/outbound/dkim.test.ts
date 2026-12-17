@@ -21,6 +21,7 @@ import {
   selectHeaders,
   signMessage,
 } from '../../src/outbound/index.ts'
+import { v3KeyStore } from '../../src/mailauth/index.ts'
 import { messageBody } from './support/message.ts'
 
 const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -272,5 +273,27 @@ describe('dkim_sign plugin (queue_outbound)', () => {
     fs.mkdirSync(path.join(dir, 'dkim', 'later.test'))
     fs.writeFileSync(path.join(dir, 'dkim', 'later.test', 'e2026.pem'), pem(ed.privateKey))
     assert.equal((await store.keys('later.test')).length, 1)
+  })
+})
+
+describe("haraka-plugin-dkim 1.x's key layout (v3KeyStore)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-dkim-v3keys-'))
+  after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const sign = { enabled: true, selector: 'default', domain: 'fallback.test', headers: [] }
+  const found = async (store: ReturnType<typeof v3KeyStore>, domain: string) =>
+    (await store.keys(domain)).map((k) => `${k.selector}._domainkey.${k.domain}`)
+
+  it('takes a key dir without a selector as no key, then the default key; never a TLD dir or a bad name', async () => {
+    fs.mkdirSync(path.join(dir, 'dkim', 'half.test'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'dkim', 'half.test', 'private'), pem(rsa.privateKey))
+    fs.mkdirSync(path.join(dir, 'dkim', 'test'))
+    fs.writeFileSync(path.join(dir, 'dkim', 'test', 'private'), pem(rsa.privateKey))
+    fs.writeFileSync(path.join(dir, 'dkim', 'test', 'selector'), 'tld')
+    const store = v3KeyStore(dir, sign)
+    assert.deepEqual(await found(store, 'a.half.test'), [])
+    assert.deepEqual(await found(store, 'x/../y'), [])
+    fs.writeFileSync(path.join(dir, 'dkim.private.key'), pem(rsa.privateKey))
+    assert.deepEqual(await found(store, 'Half.Test'), ['default._domainkey.fallback.test'])
+    assert.deepEqual(await found(v3KeyStore(dir, { ...sign, domain: null }), 'half.test'), [])
   })
 })

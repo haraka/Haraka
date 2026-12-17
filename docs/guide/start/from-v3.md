@@ -59,6 +59,11 @@ Then run it from a systemd unit as that user, with `ExecStart=/usr/bin/env harak
   as root logs a warning.
 - `spf`, `dkim`, `arc`, `dmarc`, `dkim_sign` and `rspamd` are built in. An installed `haraka-plugin-<name>` still
   wins over the built-in of that name.
+- DKIM: v3 3.5.5 installed haraka-plugin-dkim with itself, and the switch removes that copy. `dkim` in
+  `config/plugins` then loads the built-in, which verifies and, with `dkim.ini [sign] enabled=true`, signs relayed
+  mail as haraka-plugin-dkim 1.x did: the same `[sign]` keys and key files (`config/dkim/<domain>/private` and
+  `selector`, else `config/dkim.private.key`). `config check` opens those files. To keep the npm plugin instead,
+  `npm i haraka-plugin-dkim` in the install dir.
 
 Every difference, with the config mapping: [Upgrading from Haraka v3](../../../packages/kernel/haraka/v3-to-v4.md).
 Each plugin checked against v3, with its result: [v3 plugin parity](../../reference/v3-plugin-parity.md).

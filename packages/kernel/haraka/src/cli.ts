@@ -283,15 +283,17 @@ async function deniedFiles(dir: string, loader: ConfigLoader): Promise<string[]>
   for (const pem of tls ? [tls.main.key, tls.main.cert] : [])
     if (!pem.startsWith('-----BEGIN')) probe(path.resolve(dir, pem), 'read')
   const dkim = await settled(loader.load('dkim_sign.ini', schema(dkimSignConfigShape)))
-  // native keys are <domain>/<selector>.pem, v3's haraka-plugin-dkim reads <domain>/private
+  // native keys are <domain>/<selector>.pem; dkim.ini [sign] (as haraka-plugin-dkim 1.x) reads <domain>/private and
+  // selector, else dkim.private.key
   const keysDir = path.resolve(dir, dkim?.main.keys_dir ?? 'dkim')
   const domains = fs.statSync(keysDir, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(keysDir) : []
   for (const domain of domains) {
     const domainDir = path.join(keysDir, domain)
     if (!fs.statSync(domainDir).isDirectory()) continue
     for (const name of fs.readdirSync(domainDir))
-      if (name.endsWith('.pem') || name === 'private') probe(path.join(domainDir, name), 'read')
+      if (name.endsWith('.pem') || name === 'private' || name === 'selector') probe(path.join(domainDir, name), 'read')
   }
+  probe(path.join(dir, 'dkim.private.key'), 'read')
   probe(root, 'write')
   const queue = await settled(loader.load('queue.ini', queueSchema))
   const queueDir =
