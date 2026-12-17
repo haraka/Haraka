@@ -222,7 +222,7 @@ export function folderMenu(
     '-',
     rights?.maySetSeen !== false && {
       label: 'Mark all as read',
-      icon: 'mail',
+      icon: 'readAll',
       hint: 'Shift+C',
       disabled: m.unreadEmails === 0,
       run: () => {

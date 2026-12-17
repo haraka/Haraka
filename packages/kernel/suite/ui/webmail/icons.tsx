@@ -16,6 +16,7 @@ const paths: Record<string, string> = {
   move: 'M3 6h6l2 2h10v11H3zM12 13h6M15 10l3 3-3 3',
   mail: 'M3 6h18v12H3zM3 6l9 7 9-7',
   unread: 'M3 6h18v12H3zM3 6l9 7 9-7M19 4a2 2 0 100 4 2 2 0 000-4',
+  readAll: 'M2 13l4 4 9-10M10 15l2 2 9-10',
   attach: 'M8 12l6-6a3 3 0 014 4l-8 8a5 5 0 01-7-7l7-7',
   settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   folder: 'M3 6h6l2 2h10v11H3z',

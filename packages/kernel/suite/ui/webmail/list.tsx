@@ -6,6 +6,7 @@ import { errorText, PAGE, type Row, type Sort, type Tab } from '../../src/webmai
 import { useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
 import { emlName, rowMenu } from './mail-menus.tsx'
+import { onLongPress } from './long-press.ts'
 import { contextMenu } from './menu.tsx'
 import { dropdown } from './shell.tsx'
 import { DRAG_TYPE } from './sidebar.tsx'
@@ -41,6 +42,9 @@ export function MessageList(): JSX.Element {
     s.view.search === '' ? (s.mailboxes.find((m) => m.id === s.view.mailboxId)?.role ?? null) : null,
   )
   const frame = useRef(0)
+  // Selection mode on a phone: entered by a long press, it lasts while anything is selected, and a tap toggles.
+  const touchSelecting = useRef(false)
+  if (selected.size === 0) touchSelecting.current = false
 
   const measure = useCallback(() => {
     const el = ref.current
@@ -67,6 +71,17 @@ export function MessageList(): JSX.Element {
   }, [measure])
 
   useEffect(() => {
+    const el = ref.current
+    if (el === null) return
+    return onLongPress(el, (at) => {
+      const id = at.closest<HTMLElement>('.row[data-id]')?.dataset.id
+      if (id === undefined) return
+      model.select(touchSelecting.current ? 'range' : 'add', id)
+      touchSelecting.current = true
+    })
+  }, [model])
+
+  useEffect(() => {
     model.ensureRange(range.start, range.end + PAGE / 2).catch(() => {})
   }, [range, total, model])
 
@@ -88,11 +103,10 @@ export function MessageList(): JSX.Element {
 
   const click = (row: Row, e: MouseEvent): void => {
     const id = row.email.id
-    if (e.shiftKey) model.selectRange(id)
-    else if (e.metaKey || e.ctrlKey) model.toggleSelect(id)
+    if (e.shiftKey) model.select('range', id)
+    else if (e.metaKey || e.ctrlKey || touchSelecting.current) model.select('toggle', id)
     else {
-      model.clearSelection()
-      model.setCursor(id)
+      model.select('click', id)
       if (row.email.keywords.$draft === true && view.search === '' && model.mailbox('drafts')?.id === view.mailboxId) {
         editDraft(id).catch(() => {})
         return
@@ -126,16 +140,13 @@ export function MessageList(): JSX.Element {
         data-menu-default={cursor === id ? '' : undefined}
         onContextMenu={contextMenu('Conversation', () => {
           // a right-click on a row outside the selection acts on that row alone
-          if (!selected.has(id)) {
-            model.clearSelection()
-            model.setCursor(id)
-          }
+          if (!selected.has(id)) model.select('click', id)
           return rowMenu(ctx, row, () => showSource(row.email.blobId, emlName(row.email.subject)))
         })}
         onKeyDown={(e) => {
           if (e.key === ' ') {
             e.preventDefault()
-            model.toggleSelect(id)
+            model.select('toggle', id)
           }
         }}
         onDragStart={(e) => {
@@ -152,7 +163,7 @@ export function MessageList(): JSX.Element {
           aria-label={isSel ? 'Deselect' : 'Select'}
           onClick={(e) => {
             e.stopPropagation()
-            model.toggleSelect(id)
+            model.select(e.shiftKey ? 'range' : 'toggle', id)
           }}
         >
           {isSel ? '✓' : initials(from)}

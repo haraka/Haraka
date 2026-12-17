@@ -227,14 +227,14 @@ describe('MailModel', () => {
 
   test('selection: toggle, shift-range, all, clear; targets prefer the selection', () => {
     const ids = m.state.list.ids as string[]
-    m.toggleSelect(ids[2] as string)
-    m.selectRange(ids[5] as string)
+    m.select('toggle', ids[2] as string)
+    m.select('range', ids[5] as string)
     assert.deepEqual([...m.state.selected].sort(), ids.slice(2, 6).sort())
-    m.toggleSelect(ids[3] as string)
+    m.select('toggle', ids[3] as string)
     assert.equal(m.state.selected.has(ids[3] as string), false)
     assert.deepEqual(m.targets().sort(), [ids[2], ids[4], ids[5]].sort())
     m.clearSelection()
-    m.selectRange('not-loaded')
+    m.select('range', 'not-loaded')
     assert.deepEqual([...m.state.selected], ['not-loaded'])
     m.selectAll()
     assert.equal(m.state.selected.size, PAGE)
@@ -243,6 +243,29 @@ describe('MailModel', () => {
     assert.deepEqual(m.targets(), [ids[0]])
     m.setCursor(null)
     assert.deepEqual(m.targets(), [])
+  })
+
+  test('Shift+Down/Up extends from the anchor, else from the cursor row; a click anchors anew', async () => {
+    const ids = m.state.list.ids as string[]
+    await m.extendSelection(1)
+    assert.deepEqual([...m.state.selected], [ids[0]])
+    m.select('click', ids[3] as string)
+    await m.extendSelection(1)
+    await m.extendSelection(1)
+    assert.deepEqual([...m.state.selected].sort(), ids.slice(3, 6).sort())
+    await m.extendSelection(-1)
+    await m.extendSelection(-1)
+    await m.extendSelection(-1)
+    assert.deepEqual([...m.state.selected].sort(), ids.slice(2, 4).sort())
+    assert.equal(m.state.cursor, ids[2])
+    m.clearSelection()
+    m.store.set({ anchor: null })
+    await m.extendSelection(1)
+    assert.deepEqual([...m.state.selected].sort(), ids.slice(2, 4).sort())
+    m.clearSelection()
+    m.store.set({ cursor: null, anchor: null })
+    await m.extendSelection(-1)
+    assert.deepEqual([...m.state.selected], [ids[0]])
   })
 
   test('flag toggles on the latest message, unflag clears the thread; undo restores', async () => {
@@ -549,7 +572,7 @@ describe('MailModel', () => {
     await m.moveCursor(1)
     assert.equal(m.state.cursor, b)
     m.store.set({ anchor: null })
-    m.selectRange(a as string)
+    m.select('range', a as string)
     assert.deepEqual([...m.state.selected], [a])
     await m.toggleFlag(['not-in-list'])
     await m.setView({ mailboxId: box('trash'), search: '' })

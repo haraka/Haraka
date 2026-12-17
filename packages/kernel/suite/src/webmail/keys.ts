@@ -19,6 +19,8 @@ export type Command =
   | 'help'
   | 'select'
   | 'selectAll'
+  | 'extendDown'
+  | 'extendUp'
   | 'move'
   | 'undo'
   | 'send'
@@ -44,6 +46,7 @@ export interface KeyInput {
   readonly ctrlKey?: boolean
   readonly metaKey?: boolean
   readonly altKey?: boolean
+  readonly shiftKey?: boolean
   /** The focused element is a text field or contenteditable. */
   readonly inField?: boolean
 }
@@ -65,6 +68,7 @@ export const SHORTCUTS: readonly (readonly [keys: string, command: Command, labe
   ['!', 'spam', 'Report spam'],
   ['x', 'select', 'Select conversation'],
   ['* a', 'selectAll', 'Select all'],
+  ['Shift+↓ / Shift+↑', 'extendDown', 'Extend the selection'],
   ['m', 'move', 'Move to folder'],
   ['z', 'undo', 'Undo'],
   ['/', 'search', 'Search'],
@@ -171,6 +175,8 @@ export class KeyMap {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') return mode === 'mail' ? 'send' : null
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return null
     if (ev.inField) return ev.key === 'Escape' ? 'back' : null
+    if (ev.shiftKey && mode === 'mail' && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp'))
+      return ev.key === 'ArrowDown' ? 'extendDown' : 'extendUp'
     const prefix = this.#prefix
     this.#prefix = null
     if (prefix === 'g') return AFTER_G[ev.key] ?? null
