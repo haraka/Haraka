@@ -2318,10 +2318,15 @@ service.
 - `dmarc` check (`data_post`): RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through
   Organizational Domains). Findings `result`, `policy`, `domain`, `from`, `disposition`. Defaults:
   `disposition=reject` → 550 5.7.1, `result=temperror` → 451 4.7.5.
-- `auth_results` policy (`data_post`): writes one Authentication-Results field (and Received-SPF) and removes fields
-  that already carry our authserv-id.
-- Relaying and authenticated sessions (submission, a relay ACL) get none of the checks and neither header: `[skip]` in
-  each ini file, `relaying` and `auth` true by default. SPF, DKIM and DMARC on a user's submission only report the
+- Every SMTP listener (RFC 8601 §5): at end of DATA the session removes each Authentication-Results field that claims
+  this server's authserv-id (auth_results.ini `[main] authserv_id`, else `config/me`; also with
+  `clean_auth_results=false`) and adds its own, `<id>; auth=pass smtp.auth=<login>` or `<id>; none`, so the
+  topmost field of ours is always this server's. `haraka/mailauth/authserv` (`authservId`, `ownAuthservId`) reads it
+  without loading the checks.
+- `auth_results` policy (`data_post`): replaces the session's field with one carrying the check results (and
+  Received-SPF), plus `auth=pass` for a login.
+- Relaying and authenticated sessions (submission, a relay ACL) get none of the checks and keep the session's field:
+  `[skip]` in each ini file, `relaying` and `auth` true by default. SPF, DKIM and DMARC on a user's submission only report the
   user's home IP and their unsigned MUA, and a `dmarc=fail` would file their outgoing mail in Junk.
 - A private client IP (RFC 1918, loopback, link-local) gets no SPF check, as in v3: an internal host is in no SPF
   record. DMARC judges its mail on DKIM alone.

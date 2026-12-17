@@ -22,6 +22,12 @@ const relayAcl = definePlugin({
 })
 
 /** One message over a real connection, as the iPhone would send it; the replies of each command. */
+/** The Authentication-Results values of a queued message, topmost first, unfolded. */
+const authResults = (body: Buffer): string[] => {
+  const head = (body.toString().split(/\r?\n\r?\n/)[0] as string).replace(/\r?\n[ \t]+/g, ' ')
+  return [...head.matchAll(/^Authentication-Results: (.*)$/gim)].map((m) => m[1] as string)
+}
+
 async function submit(s: Started, listener: string, lines: string[], headers = MESSAGE): Promise<string[]> {
   const port = s.server.listeners.find((l) => l.name === listener)?.port as number
   const c = await Client.connect(port)
@@ -85,7 +91,7 @@ describe('mail authentication on relaying sessions', () => {
     assert.match(r.at(-1) as string, /^250 /)
     const item = lastItem() as NonNullable<ReturnType<typeof lastItem>>
     assert.equal(item.item.destination.class, 'remote')
-    assert.doesNotMatch(item.body.toString(), /^Authentication-Results:/im)
+    assert.deepEqual(authResults(item.body), ['mx.test; auth=pass smtp.auth=bob'])
     assert.doesNotMatch(item.body.toString(), /^Received-SPF:/im)
     assert.equal(item.item.notes.junk, undefined)
   })
@@ -99,7 +105,7 @@ describe('mail authentication on relaying sessions', () => {
     ])
     assert.match(r.at(-1) as string, /^250 /)
     const item = lastItem() as NonNullable<ReturnType<typeof lastItem>>
-    assert.doesNotMatch(item.body.toString(), /^Authentication-Results:/im)
+    assert.deepEqual(authResults(item.body), ['mx.test; none'])
     assert.doesNotMatch(item.body.toString(), /^Received-SPF:/im)
     assert.equal(item.item.notes.junk, undefined)
   })
@@ -133,8 +139,78 @@ describe('mail authentication on relaying sessions', () => {
       forged,
     )
     assert.match(r.at(-1) as string, /^250 /)
-    const body = (lastItem() as NonNullable<ReturnType<typeof lastItem>>).body.toString()
-    assert.doesNotMatch(body, /^Authentication-Results:/im)
-    assert.match(body, /^Original-Authentication-Results: mx\.test; spf=pass/im)
+    const body = (lastItem() as NonNullable<ReturnType<typeof lastItem>>).body
+    assert.deepEqual(authResults(body), ['mx.test; auth=pass smtp.auth=bob'])
+    assert.match(body.toString(), /^Original-Authentication-Results: mx\.test; spf=pass/im)
+  })
+})
+
+describe('Authentication-Results with clean_auth_results off (RFC 8601 §5)', () => {
+  let s: Started
+  const queue = memoryQueue()
+  before(async () => {
+    s = await start(
+      {
+        services: ['smtp'],
+        smtp: {
+          'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'required' },
+          'listener:mx': { host: '127.0.0.1', port: 0, tls: 'none' },
+          headers: { clean_auth_results: false },
+        },
+        auth_results: { main: { authserv_id: 'MX.test' } },
+        plugins: 'auth_results',
+      },
+      {
+        queue,
+        services: [
+          {
+            ref: directoryServiceRef,
+            impl: memoryDirectory({
+              principals: [{ name: 'bob', emails: [USER] }],
+              domains: [{ name: 'example.test' }],
+            }),
+          },
+          { ref: saslServiceRef, impl: fixtureSasl({ bob: 'pw' }, { plaintext: true }) },
+        ],
+      },
+    )
+  })
+  after(() => s.stop())
+
+  const forged =
+    'Authentication-Results: (spoof) mx.TEST; dmarc=pass header.from=bank.test\r\n' +
+    'Authentication-Results: elsewhere.test; dkim=pass header.d=bank.test\r\n'
+
+  it('a local sender cannot pass a field with our authserv-id on: ours is on top, theirs gone, others below', async () => {
+    queue.items.clear()
+    const auth = `AUTH PLAIN ${Buffer.from('\0bob\0pw').toString('base64')}`
+    const r = await submit(
+      s,
+      'submission',
+      ['EHLO iphone.test', auth, `MAIL FROM:<${USER}>`, `RCPT TO:<${USER}>`],
+      `${forged}${MESSAGE}`,
+    )
+    assert.match(r.at(-1) as string, /^250 /)
+    const body = ([...queue.items.values()].at(-1) as { body: Buffer }).body
+    assert.deepEqual(authResults(body), [
+      'mx.test; auth=pass smtp.auth=bob',
+      'elsewhere.test; dkim=pass header.d=bank.test',
+    ])
+  })
+
+  it('so does a stranger at the MX', async () => {
+    queue.items.clear()
+    const r = await submit(
+      s,
+      'mx',
+      ['EHLO bank.test', `MAIL FROM:<${USER}>`, `RCPT TO:<${USER}>`],
+      `${forged}${MESSAGE}`,
+    )
+    assert.match(r.at(-1) as string, /^250 /)
+    const fields = authResults(([...queue.items.values()].at(-1) as { body: Buffer }).body)
+    assert.equal(fields.length, 2)
+    assert.match(fields[0] as string, /^mx\.test;/)
+    assert.doesNotMatch(fields[0] as string, /dmarc=pass/)
+    assert.equal(fields[1], 'elsewhere.test; dkim=pass header.d=bank.test')
   })
 })

@@ -7,11 +7,13 @@ import { directDeliverRef, recipientCheckRef } from 'haraka/queue'
 import { imapSieveRef } from '#imap/imapsieve'
 import { DEFAULT_NAMESPACES } from '#imap/namespace'
 import { dsnReporterRef } from 'haraka/outbound'
+import type { ServiceRef } from 'haraka/core'
 import { sieveDeliverySeams } from '#sieve'
 import { queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '#store'
 import { type HarakaService, readSmtpConfig, type ServiceContext, type TcpMount } from 'haraka'
 import { connectionSchema } from 'haraka/extension'
+import { trustedAuthserv, trustedAuthservRef } from './auth-results.ts'
 import { arcForwardSeal } from './signing.ts'
 
 export const deliverSchema = schema({
@@ -107,6 +109,7 @@ export async function deliverService(ctx: ServiceContext): Promise<HarakaService
       return policy === 'inherit' ? (ctx.services.find(dsnReporterRef)?.unverified ?? 'drop') : policy
     },
   })
+  const authserv = await trustedAuthserv(ctx)
   let worker: ReturnType<typeof startLocalDelivery> | null = null
   const tcp: TcpMount[] =
     raw['listener:lmtp'] === undefined
@@ -117,6 +120,7 @@ export async function deliverService(ctx: ServiceContext): Promise<HarakaService
             handler: createLmtpHandler({
               deliver,
               me: ctx.me,
+              authserv,
               maxInMemory: cfg.max_in_memory,
               spoolDir,
               maxRecipients: (await readSmtpConfig(ctx.config)).main.max_recipients,
@@ -137,6 +141,7 @@ export async function deliverService(ctx: ServiceContext): Promise<HarakaService
         },
       },
       { ref: imapSieveRef, impl: seams.imapsieve },
+      { ref: trustedAuthservRef as ServiceRef<unknown>, impl: authserv },
     ],
     async start() {
       if (queue === undefined) return

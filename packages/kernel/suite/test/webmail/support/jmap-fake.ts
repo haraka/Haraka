@@ -385,7 +385,7 @@ export class JmapFake {
       ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
       ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
-      ...(this.#options.imageProxy ? { [WEBMAIL]: {} } : {}),
+      ...(this.#options.imageProxy ? { [WEBMAIL]: { authservIds: ['mail.example'] } } : {}),
     }
     return {
       capabilities: caps,

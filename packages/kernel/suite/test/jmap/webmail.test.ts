@@ -22,7 +22,7 @@ describe('WebmailSettings and ImageProxy/sign', () => {
 
   it('advertises the capability in the session and the own account', async () => {
     const session = (await (await h.fetch('/jmap/session')).json()) as Json
-    assert.deepEqual(session.capabilities[WEBMAIL_CAPABILITY], {})
+    assert.deepEqual(session.capabilities[WEBMAIL_CAPABILITY], { authservIds: ['test.example'] })
     assert.deepEqual(session.accounts[A].accountCapabilities[WEBMAIL_CAPABILITY], {})
     assert.equal(session.primaryAccounts[WEBMAIL_CAPABILITY], A)
   })

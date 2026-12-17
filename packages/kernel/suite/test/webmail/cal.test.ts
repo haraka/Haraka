@@ -499,13 +499,25 @@ test('an invitation may change the stored event only from its organizer, authent
       'header:Authentication-Results:all': ar,
     }) as unknown as Email
   const ours = ' mx.test;\r\n\tdkim=pass header.d=x.test;\r\n\tdmarc=pass header.from=x.test'
-  const sender = inviteSender(mail('Bob@X.test', [ours, ' other.test; dmarc=fail header.from=x.test']))
+  const trusted = ['mx.test', 'front.test']
+  const sender = inviteSender(mail('Bob@X.test', [ours, ' other.test; dmarc=fail header.from=x.test']), trusted)
   assert.deepEqual(sender, { from: 'bob@x.test', authenticated: true })
   // only the first field is this server's: one below it is the sender's own claim
-  assert.equal(inviteSender(mail('bob@x.test', [' mx.test; spf=pass', ours])).authenticated, false)
-  assert.equal(inviteSender(mail('bob@x.test', [' mx.test; dmarc=pass header.from=evil.test'])).authenticated, false)
-  assert.equal(inviteSender(mail('bob@x.test', null)).authenticated, false)
-  assert.deepEqual(inviteSender(mail(null, [ours])), { from: '', authenticated: false })
+  assert.equal(inviteSender(mail('bob@x.test', [' mx.test; spf=pass', ours]), trusted).authenticated, false)
+  assert.equal(
+    inviteSender(mail('bob@x.test', [' mx.test; dmarc=pass header.from=evil.test']), trusted).authenticated,
+    false,
+  )
+  assert.equal(inviteSender(mail('bob@x.test', null), trusted).authenticated, false)
+  assert.deepEqual(inviteSender(mail(null, [ours]), trusted), { from: '', authenticated: false })
+  // a field another host wrote on top, as when a message did not come through this server, vouches for nothing
+  const elsewhere = ' evil.test; dmarc=pass header.from=x.test'
+  assert.equal(inviteSender(mail('bob@x.test', [elsewhere]), trusted).authenticated, false)
+  assert.equal(inviteSender(mail('bob@x.test', [ours]), []).authenticated, false)
+  assert.equal(
+    inviteSender(mail('bob@x.test', [' FRONT.test; dmarc=pass header.from=x.test']), trusted).authenticated,
+    true,
+  )
   const stored = event({ organizerCalendarAddress: 'MAILTO:bob@x.test' })
   assert.equal(fromOrganizer(stored, sender), true)
   assert.equal(fromOrganizer(stored, { from: 'bob@x.test', authenticated: false }), false)

@@ -139,6 +139,29 @@ async function raw(port: number, script: (send: (s: string, replies?: number) =>
 }
 
 describe('LMTP-in', () => {
+  it("removes fields claiming this server's authserv-id unless the front MTA goes by it (RFC 8601 §5)", async () => {
+    const forged =
+      'Authentication-Results: front.test; dkim=pass header.d=bank.test\r\n' +
+      'Authentication-Results: (x) LMTP.test;\r\n\tdmarc=pass header.from=bank.test\r\n'
+    for (const [front, kept] of [
+      [null, 1],
+      ['front.test', 1],
+      ['lmtp.test', 2],
+    ] as const) {
+      const s = setup({ authserv: { own: () => 'lmtp.test', front: () => front } })
+      const server = await serve(s.handler, s.log)
+      try {
+        await lmtpSend(server.port, ['alice@example.com'], `${forged}${MESSAGE}`)
+        const got = await stored(s.store, 'alice', 'INBOX')
+        assert.equal(got.split('Authentication-Results:').length - 1, kept, String(front))
+        assert.ok(got.startsWith('Authentication-Results: front.test; dkim=pass'))
+        assert.ok(got.endsWith(MESSAGE))
+      } finally {
+        await server.drain(100)
+      }
+    }
+  })
+
   it('answers one reply per recipient after DATA, in RCPT order (RFC 2033 §4.2)', async () => {
     const s = setup()
     s.directory.failing.add('carol@example.com')

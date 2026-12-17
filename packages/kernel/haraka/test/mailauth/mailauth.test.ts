@@ -10,6 +10,8 @@ import {
   authResultsPolicy,
   authservId,
   dkimCheck,
+  ownAuthservId,
+  sessionAuthResults,
   dmarcCheck,
   junkPolicy,
   mailauthResolver,
@@ -347,11 +349,31 @@ describe('the [skip] section: relaying and authenticated sessions', () => {
     assert.equal(r.body.headers.has('Received-SPF'), false)
   })
 
-  it('a relaying session still loses a forged Authentication-Results field with our authserv-id (RFC 8601 §5)', async () => {
+  it('a relaying session keeps the field the session wrote: no check ran to replace it', async () => {
     const k = kit(zone, all)
-    const forged = `Authentication-Results: mx.test; dmarc=pass header.from=example.test\r\n${message('a@example.test')}`
-    const r = await deliver(k, { ip: '192.0.2.1', from: 'bob@example.test', raw: forged, relaying: true })
-    assert.equal(r.body.headers.has('Authentication-Results'), false)
+    const own = `Authentication-Results: mx.test; none\r\n${message('a@example.test')}`
+    const r = await deliver(k, { ip: '192.0.2.1', from: 'bob@example.test', raw: own, relaying: true })
+    assert.deepEqual(r.body.headers.get('Authentication-Results'), ['mx.test; none'])
+  })
+
+  it('an authenticated session whose checks run reports the login with them (RFC 8601 §2.7.4)', async () => {
+    const k = kit(zone, [
+      ...all.map((p) =>
+        p.definition === authResultsPolicy
+          ? { ...p, config: { main: { authserv_id: 'MX.test', received_spf: false }, skip: { auth: false } } }
+          : p,
+      ),
+    ])
+    const r = await deliver(k, {
+      ip: '192.0.2.1',
+      from: 'bob@example.test',
+      raw: message('a@example.test'),
+      user: 'bob smith',
+    })
+    assert.match(
+      r.body.headers.first('Authentication-Results') as string,
+      /^mx\.test;\s+auth=pass smtp\.auth="bob smith"/,
+    )
   })
 })
 
@@ -378,6 +400,28 @@ describe('the DNS adapter', () => {
     }
     const broken = mailauthResolver({ resolve: () => Promise.reject(new Error('boom')) })
     await assert.rejects(broken('x.test', 'A'), (e: NodeJS.ErrnoException) => e.code === 'ESERVFAIL')
+  })
+})
+
+describe('this server’s own field', () => {
+  it('names the login as a pvalue, quoted when it is not one, and `none` without one', () => {
+    assert.equal(sessionAuthResults('mx.test', 'bob@example.test'), 'mx.test; auth=pass smtp.auth=bob@example.test')
+    assert.equal(sessionAuthResults('mx.test', 'a "b"\\c'), 'mx.test; auth=pass smtp.auth="a \\"b\\"\\\\c"')
+    assert.equal(sessionAuthResults('mx.test', null), 'mx.test; none')
+    assert.equal(
+      ownAuthservId(
+        { main: { authserv_id: 'MX.Test', received_spf: true }, skip: { relaying: true, auth: true } },
+        'me.test',
+      ),
+      'mx.test',
+    )
+    assert.equal(
+      ownAuthservId(
+        { main: { authserv_id: null, received_spf: true }, skip: { relaying: true, auth: true } },
+        'Me.Test',
+      ),
+      'me.test',
+    )
   })
 })
 

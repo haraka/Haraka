@@ -38,6 +38,7 @@ import { snippetMethods, threadMethods } from './mail/thread.ts'
 import { vacationMethods } from './mail/vacation.ts'
 import type { ImageProxy } from '../webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
+import type { TrustedAuthserv } from '../auth-results.ts'
 import {
   CAP,
   type CoreLimits,
@@ -137,6 +138,8 @@ export interface JmapServerOptions {
   readonly now?: () => number
   /** The webmail's remote-image proxy, for `ImageProxy/sign`; read on each call, as the webmail may start later. */
   readonly imageProxy?: () => ImageProxy | undefined
+  /** Whose Authentication-Results a reader trusts; default this server as `hostname`. */
+  readonly authserv?: TrustedAuthserv
 }
 
 /** How long a user's account list is trusted when no access change was announced (group memberships). */
@@ -497,7 +500,10 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
 
   const sieveScripts = opts.sieveScripts ?? metadataScriptStore(opts.store)
   const sieveCaps = sieveCapabilities({ scripts: sieveScripts })
+  const hostname = (opts.hostname ?? 'localhost').toLowerCase()
+  const authserv = opts.authserv ?? { own: () => hostname, front: () => null, trusted: () => [hostname] }
   const submission = {
+    authserv,
     queue: opts.queue ?? (() => undefined),
     filter: opts.filter ?? (() => undefined),
     route: opts.route ?? defaultRoute,
@@ -523,7 +529,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...submissionMethods(resolve, { ...submission, shared }),
     ...mdnMethods(own, { ...submission, shared }),
     ...vacationMethods(own),
-    ...webmailMethods(own, opts.imageProxy ?? (() => undefined)),
+    ...webmailMethods(own, opts.imageProxy ?? (() => undefined), { now }),
     ...blobMethods(resolve, limits),
     ...quotaMethods(resolve),
     ...(groupware ? contactMethods(resolve, groupware) : []),
@@ -667,7 +673,8 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [JMAP_SHARING_CAPABILITIES.principals]: {},
         [JMAP_SHARING_CAPABILITIES.mailShare]: {},
         [DELEGATION_CAPABILITY]: {},
-        [WEBMAIL_CAPABILITY]: {},
+        // the authserv-ids whose topmost Authentication-Results field the webmail trusts
+        [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted() },
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
       },
       accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { addressList } from 'haraka/core/public-net'
-import { createImageProxy, type ImageProxy, persistentImageKey } from '../../src/webmail/image-proxy.ts'
+import { createImageProxy, type ImageProxy, minuteLimiter, persistentImageKey } from '../../src/webmail/image-proxy.ts'
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -163,6 +163,33 @@ describe('image proxy', () => {
     const port = (closed.address() as AddressInfo).port
     await new Promise<void>((resolve) => closed.close(() => resolve()))
     assert.equal((await get(p, p.sign(`http://127.0.0.1:${port}/x.png`) as string)).status, 502)
+  })
+
+  test('image requests per client address are limited a minute: 429 with Retry-After', async () => {
+    let now = 0
+    const p = proxy({ perIpPerMinute: 2, now: () => now })
+    const signed = p.sign(`${origin}/dot.png`) as string
+    const at = (ip: string) => p.handle(new Request(`https://mail.example${signed}`), undefined, ip)
+    assert.equal((await at('192.0.2.1')).status, 200)
+    assert.equal((await at('192.0.2.1')).status, 200)
+    now = 15_000
+    const limited = await at('192.0.2.1')
+    assert.equal(limited.status, 429)
+    assert.equal(limited.headers.get('retry-after'), '45')
+    assert.equal((await at('192.0.2.2')).status, 200)
+    now = 60_000
+    assert.equal((await at('192.0.2.1')).status, 200)
+  })
+
+  test('the limiter forgets ended windows once it holds many keys', () => {
+    let now = 0
+    const limited = minuteLimiter(1, () => now)
+    for (let i = 0; i < 10_000; i++) limited(`k${i}`)
+    assert.ok(limited('k0') > 0)
+    now = 60_000
+    assert.equal(limited('fresh'), 0)
+    assert.equal(limited('k0'), 0)
+    assert.equal(limited('k1', 2), 60_000)
   })
 
   test('the key is made once per install and read back', async () => {

@@ -16,6 +16,7 @@ import {
 import type { Email, EmailAddress, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
 import { inlineParts, previewKind } from '../../src/webmail/preview.ts'
 import { loadsRemoteImages, needsKnown, proxySource, senderOf } from '../../src/webmail/remote-images.ts'
+import { trustedAuthservIds } from '../../src/webmail/cal/invite.ts'
 import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
@@ -601,7 +602,7 @@ export function PlainBody({ text }: { text: string }): JSX.Element {
 
 /** `inline` fetches the parts behind the given `cid:` URLs, as Content-ID and bytes. */
 function HtmlBody({ html, inline, email }: { html: string; inline: Inline; email: Email }): JSX.Element {
-  const { model, images, sanitise, compose, openFolders } = useApp()
+  const { model, own, images, sanitise, compose, openFolders } = useApp()
   const identities = useStore(model.store, (s) => s.identities)
   const settings = useStore(images.store, (s) => s.settings)
   const [asked, setAsked] = useState(false)
@@ -609,7 +610,7 @@ function HtmlBody({ html, inline, email }: { html: string; inline: Inline; email
   const [cids, setCids] = useState<ReadonlyMap<string, string>>(new Map())
   const urls = useRef<string[]>([])
   const ref = useRef<HTMLIFrameElement>(null)
-  const sender = useMemo(() => senderOf(email), [email])
+  const sender = useMemo(() => senderOf(email, trustedAuthservIds(own.client)), [email, own])
 
   const blocked = useMemo(() => sanitise(html, { cid: (id) => cids.get(id) }), [html, cids, sanitise])
   const result = useMemo(() => {

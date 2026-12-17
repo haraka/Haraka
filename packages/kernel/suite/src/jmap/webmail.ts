@@ -1,4 +1,4 @@
-import type { ImageProxy } from '../webmail/image-proxy.ts'
+import { type ImageProxy, minuteLimiter } from '../webmail/image-proxy.ts'
 import { type Args, optStrList } from './args.ts'
 import type { MethodContext, MethodSpec } from './dispatch.ts'
 import { invalidProperties, MethodError } from './errors.ts'
@@ -38,13 +38,27 @@ function validate(o: Readonly<Record<string, unknown>>): Record<string, unknown>
   }
 }
 
+/** URLs one user may have signed a minute: each is a fetch the server makes for them. */
+export const SIGN_PER_MINUTE = 600
+
 /** `WebmailSettings/get|set|changes`, and `ImageProxy/sign` through the webmail's proxy when it runs. */
-export function webmailMethods(resolve: AccountResolver, proxy: () => ImageProxy | undefined): [string, MethodSpec][] {
+export function webmailMethods(
+  resolve: AccountResolver,
+  proxy: () => ImageProxy | undefined,
+  opts: { readonly signPerMinute?: number; readonly now?: () => number } = {},
+): [string, MethodSpec][] {
+  const limited = minuteLimiter(opts.signPerMinute ?? SIGN_PER_MINUTE, opts.now)
   async function sign(args: Args, ctx: MethodContext) {
     const account = await resolve(ctx, String(args.accountId))
     const urls = optStrList(args, 'urls') ?? []
     if (urls.length > ctx.limits.maxObjectsInGet)
       throw new MethodError('requestTooLarge', `more than ${ctx.limits.maxObjectsInGet} urls`)
+    // the JMAP form of HTTP 429 for this one method: the other calls of the request still run
+    const wait = limited(ctx.principal.username, urls.length)
+    if (wait > 0)
+      throw new MethodError('rateLimited', `more than ${opts.signPerMinute ?? SIGN_PER_MINUTE} images a minute`, {
+        retryAfter: Math.ceil(wait / 1000),
+      })
     const p = proxy()
     if (p === undefined) throw new MethodError('serverUnavailable', 'the webmail image proxy is not running')
     return { accountId: account.id, urls: Object.fromEntries(urls.map((u) => [u, p.sign(u)])) }

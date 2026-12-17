@@ -1,22 +1,10 @@
 import { defineCheckFor, type MessageBody, type TransactionCtx } from '#core'
 import { type Infer, schema } from '@haraka/config/schema'
+import { type SkipConfig, skipShape } from './authserv.ts'
 import type { SmtpHooks, SmtpNeeds } from 'haraka'
 import { type SpfInput, type VerifyOptions, verifyArc, verifyDkim, verifyDmarc, verifySpf } from './verify.ts'
 
 const defineCheck = defineCheckFor<SmtpHooks<MessageBody>, SmtpNeeds<MessageBody>>()
-
-/**
- * v3 `spf.ini [skip]`: an authenticated submission (which relays) or a relay ACL sends outbound mail, and SPF, DKIM and
- * DMARC on it only report the user's home IP and their unsigned MUA.
- */
-export const skipShape = {
-  /** Skip the check when the session relays. */
-  relaying: 'bool=true',
-  /** Skip the check when the session authenticated (v3 `skip.auth`). */
-  auth: 'bool=true',
-} as const
-
-export type SkipConfig = Infer<typeof skipShape>
 
 /** Shared by the four checks' ini files. */
 export const authConfigShape = {

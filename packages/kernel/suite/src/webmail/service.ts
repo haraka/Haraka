@@ -87,8 +87,10 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     const mount: HttpMount = {
       prefix,
       auth: 'none',
-      handle: (request, signal) =>
-        new URL(request.url).pathname.startsWith(`${prefix}/image/`) ? images.handle(request, signal) : serve(request),
+      handle: (request, signal, client) =>
+        new URL(request.url).pathname.startsWith(`${prefix}/image/`)
+          ? images.handle(request, signal, client?.ip)
+          : serve(request),
     }
     // The server's bare address opens the webmail; every other path stays with its own mount (or 404).
     const root: HttpMount = {

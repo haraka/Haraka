@@ -868,7 +868,10 @@ process; the webmail is its main client.
 - Webmail (vendor `https://harakamail.com/jmap/webmail`, own account): the `WebmailSettings` singleton
   (`remoteImages` `ask`|`always`|`known`, `remoteImageSenders`), get/set/changes and pushed like VacationResponse;
   `ImageProxy/sign {urls}` answers each URL's path on the webmail's image proxy (`serverUnavailable` without
-  `haraka-suite/webmail`).
+  `haraka-suite/webmail`; `rateLimited` with `retryAfter` past 600 URLs a minute per user). The session capability
+  lists `authservIds`: whose topmost Authentication-Results field the webmail trusts.
+- EmailSubmission (RFC 8601 §5, as SMTP submission): the queued copy loses any Authentication-Results field claiming
+  this server's authserv-id and gets this server's own on top, `<id>; auth=pass smtp.auth=<user>`.
 - Metrics (docs/METRICS.md): an authenticated HTTP request counts as a `jmap` session (`haraka:session:*`) and each
   method call as a command (`haraka:command`, `ok` or `error`).
 
@@ -1005,7 +1008,7 @@ store it reads.
 | `[index]`       | `past` (730d), `future` (730d): the instance index window around now. A time range outside an object's window (free-busy, a VALARM time-range, the scheduling outbox) is answered by expanding its recurrence over the range, at most `max_instances` instances per event (403 `CALDAV:max-instances` past it); another user's free-busy comes from the sharing view, which stops at 10,000 and counts the event busy for the whole range |
 | `[calendar]`    | `default_name` (`Calendar`), `default_timezone` (empty = UTC)                                                                                                                                                                                                                                                                                                                                                                             |
 | `[addressbook]` | `default_name` (`Contacts`)                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `[scheduling]`  | `imip` (true), `inbound` (`updates`; `off`, `all`), `require_aligned` (true: the first Authentication-Results, read per RFC 8601 resinfo, has `dmarc=pass header.from=<From domain>` or `dkim=pass header.d=<From domain>`)                                                                                                                                                                                                               |
+| `[scheduling]`  | `imip` (true), `inbound` (`updates`; `off`, `all`), `require_aligned` (true: the first Authentication-Results, written by this server or the lists.ini `trusted_authserv_id` front MTA and read per RFC 8601 resinfo, has `dmarc=pass header.from=<From domain>` or `dkim=pass header.d=<From domain>`)                                                                                                                                                                                                               |
 
 `store.ini [sharing] directory_book` (true) switches the directory address book; the other `[sharing]`
 keys are the store's.
@@ -2116,13 +2119,15 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 - Remote images: Settings > Remote images chooses Ask (default), Always or From people I know (an address in any
   address book, the Autosaved one included, or in the To, Cc or Bcc of a message in Sent; looked up once per session).
   A blocked message offers "Load images" and "Always load from <sender>", which adds the From address to a list
-  Settings shows and removes from. The list and "people I know" count only when this server's Authentication-Results
-  show DMARC pass or a DKIM or SPF pass for the From domain itself, since a From address is easy to forge. The
+  Settings shows and removes from. The list and "people I know" count only when the topmost Authentication-Results
+  field is this server's (or the trusted front MTA's, the webmail capability's `authservIds`) and shows DMARC pass or
+  a DKIM or SPF pass for the From domain itself, since a From address is easy to forge. The
   settings are the account's JMAP `WebmailSettings`, so they follow the user to every device.
 - Image proxy: every remote image loads through `GET /webmail/image/<mac>/<url>`, and the message frame's CSP allows
   images only from there, so the sender sees the server's address and a fixed user agent, never the reader's address,
   cookies or referrer. The server fetches only URLs it signed (HMAC-SHA-256 with `data/image-proxy.key`, made on first
-  start; `ImageProxy/sign` for a signed-in user), only from public addresses (`publicFetch`, up to 3 redirects, each
+  start; `ImageProxy/sign` for a signed-in user, 600 URLs a minute each), at most 1200 image requests a minute per
+  client address (429), only from public addresses (`publicFetch`, up to 3 redirects, each
   checked), only raster image types (no SVG) up to 5 MiB in 10 s, and answers with `cache-control: private,
   max-age=600`, `nosniff` and a sandbox CSP.
 - Security: DOMPurify plus a sandboxed `srcdoc` frame with its own CSP, remote images blocked until allowed, `cid:`

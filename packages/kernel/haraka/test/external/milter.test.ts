@@ -64,7 +64,7 @@ describe('milter client against a scripted milter', () => {
     assert.match(r.dot as string, /^250/)
     await quitSeen(m)
     const trace = m.trace().join('')
-    assert.equal(trace, 'ODCHDMDRDTLLLLNBDEQ')
+    assert.equal(trace, 'ODCHDMDRDTLLLLLNBDEQ')
     const seen = m.connections[0] ?? []
     const connect = seen.find((c) => c.code === Command.connect)
     assert.equal(connect?.strings[0], '[127.0.0.1]')
@@ -216,7 +216,7 @@ describe('milter client against a scripted milter', () => {
     assert.match(r.dot as string, /^250/)
     await quitSeen(m)
     const seen = m.connections[0] ?? []
-    assert.equal(m.trace().join(''), 'ODCDMDTLLLLNBDEQ')
+    assert.equal(m.trace().join(''), 'ODCDMDTLLLLLNBDEQ')
     assert.deepEqual(seen[1]?.strings.slice(0, 3), ['C{client_addr}', '127.0.0.1', '{client_port}'])
     assert.deepEqual(seen[3]?.strings, ['M{mail_addr}', 'a@x.test'])
     assert.equal(seen.find((c) => c.code === Command.header)?.strings[1]?.[0], ' ')
@@ -361,7 +361,7 @@ describe('milter sessions', () => {
     assert.match(await ask(c, `${MSG}.`), /^250/)
     await ask(c, 'QUIT')
     await quitSeen(m)
-    assert.equal(m.trace().join(''), 'ODCHDMDRLLLLNBDEQ')
+    assert.equal(m.trace().join(''), 'ODCHDMDRLLLLLNBDEQ')
     const src = writerSource()
     const capture = new LogCapture([src])
     const begun = new Set<string>()

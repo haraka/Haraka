@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it, test } from 'node:test'
-import { AUTH_RESULTS } from '../../src/webmail/cal/invite.ts'
+import { AUTH_RESULTS, trustedAuthservIds } from '../../src/webmail/cal/invite.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
 import type { Email, GetResponse, Mailbox } from '../../src/webmail/jmap/types.ts'
 import {
@@ -19,25 +19,37 @@ import { type GroupwareServer, startGroupware } from './support/groupware-server
 const email = (from: string, ar?: string): Email =>
   ({ from: [{ name: null, email: from }], ...(ar === undefined ? {} : { [AUTH_RESULTS]: [ar] }) }) as unknown as Email
 
+const OURS = ['mail.example']
+
 test('the sender is verified by DMARC, or by DKIM or SPF aligned with the From domain', () => {
-  const ar = (s: string) => ` mail.example; ${s}`
-  assert.deepEqual(senderOf(email('News@Shop.example', ar('dmarc=pass header.from=shop.example'))), {
+  const ar = (s: string) => ` Mail.Example; ${s}`
+  assert.deepEqual(senderOf(email('News@Shop.example', ar('dmarc=pass header.from=shop.example')), OURS), {
     address: 'news@shop.example',
     verified: true,
   })
-  assert.equal(senderOf(email('a@shop.example', ar('dkim=pass header.d=shop.example')))?.verified, true)
-  assert.equal(senderOf(email('a@shop.example', ar('spf=pass smtp.mailfrom=bounce@shop.example')))?.verified, true)
-  assert.equal(senderOf(email('a@shop.example', ar('spf=pass smtp.mailfrom=shop.example')))?.verified, true)
+  assert.equal(senderOf(email('a@shop.example', ar('dkim=pass header.d=shop.example')), OURS)?.verified, true)
+  assert.equal(
+    senderOf(email('a@shop.example', ar('spf=pass smtp.mailfrom=bounce@shop.example')), OURS)?.verified,
+    true,
+  )
+  assert.equal(senderOf(email('a@shop.example', ar('spf=pass smtp.mailfrom=shop.example')), OURS)?.verified, true)
   // aligned with another domain, or failing, proves nothing about the From address
-  assert.equal(senderOf(email('a@shop.example', ar('dkim=pass header.d=esp.example')))?.verified, false)
-  assert.equal(senderOf(email('a@shop.example', ar('spf=pass smtp.mailfrom=b@esp.example')))?.verified, false)
-  assert.equal(senderOf(email('a@shop.example', ar('dmarc=fail header.from=shop.example')))?.verified, false)
-  assert.equal(senderOf(email('a@shop.example', ar('spf=fail smtp.mailfrom=shop.example')))?.verified, false)
-  assert.equal(senderOf(email('a@shop.example', ar('spf=pass')))?.verified, false)
-  assert.equal(senderOf(email('a@shop.example'))?.verified, false)
-  assert.equal(senderOf(email('undisclosed')), null)
-  assert.equal(senderOf({} as Email), null)
+  assert.equal(senderOf(email('a@shop.example', ar('dkim=pass header.d=esp.example')), OURS)?.verified, false)
+  assert.equal(senderOf(email('a@shop.example', ar('spf=pass smtp.mailfrom=b@esp.example')), OURS)?.verified, false)
+  assert.equal(senderOf(email('a@shop.example', ar('dmarc=fail header.from=shop.example')), OURS)?.verified, false)
+  assert.equal(senderOf(email('a@shop.example', ar('spf=fail smtp.mailfrom=shop.example')), OURS)?.verified, false)
+  assert.equal(senderOf(email('a@shop.example', ar('spf=pass')), OURS)?.verified, false)
+  assert.equal(senderOf(email('a@shop.example'), OURS)?.verified, false)
+  assert.equal(senderOf(email('undisclosed'), OURS), null)
+  assert.equal(senderOf({} as Email, OURS), null)
   assert.equal(fromAligned(' x;\r\n\tspf=pass\r\n\tsmtp.mailfrom=b@Shop.Example', 'shop.example'), true)
+})
+
+test('a field with another authserv-id on top vouches for nothing, however it claims a pass', () => {
+  const e = email('a@shop.example', ' evil.example; dmarc=pass header.from=shop.example')
+  assert.equal(senderOf(e, OURS)?.verified, false)
+  assert.equal(senderOf(e, [])?.verified, false)
+  assert.equal(senderOf(e, ['mail.example', 'evil.example'])?.verified, true)
 })
 
 test('only the first Authentication-Results field counts', () => {
@@ -48,7 +60,7 @@ test('only the first Authentication-Results field counts', () => {
       ' forged; dmarc=pass header.from=shop.example',
     ],
   } as unknown as Email
-  assert.equal(senderOf(e)?.verified, false)
+  assert.equal(senderOf(e, OURS)?.verified, false)
 })
 
 test('Ask, Always and From people I know decide when images load', () => {
@@ -153,7 +165,7 @@ test('signed URLs come back by original; unsigned ones are left out', async () =
       ? Response.json({
           capabilities: {
             'urn:ietf:params:jmap:core': { maxCallsInRequest: 16 },
-            'https://harakamail.com/jmap/webmail': {},
+            'https://harakamail.com/jmap/webmail': { authservIds: ['mail.example'] },
           },
           accounts: {},
           primaryAccounts: { 'urn:ietf:params:jmap:mail': 'A' },
@@ -169,6 +181,8 @@ test('signed URLs come back by original; unsigned ones are left out', async () =
         })
   const c = new JmapClient({ sessionUrl: 'http://mail.example/session', fetch })
   await c.connect()
+  assert.deepEqual(trustedAuthservIds(c), ['mail.example'])
+  assert.deepEqual(trustedAuthservIds(new JmapClient({ sessionUrl: '/s', fetch })), [])
   const m = new RemoteImagesModel(c, () => null)
   assert.deepEqual([...(await m.sign(['https://t.example/a', 'x:y']))], [['https://t.example/a', '/webmail/image/m/a']])
   assert.equal(await m.known('a@b.example'), false)

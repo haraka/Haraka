@@ -47,6 +47,7 @@ import type { CompatHost } from '../legacy/compat.ts'
 import { bindLegacy } from '../legacy/plugins.ts'
 import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts'
 import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
+import { authservId, sessionAuthResults } from '../mailauth/authserv.ts'
 import { recordSenderAuth, refusalDecision } from './backscatter.ts'
 import { mapReply } from './replies.ts'
 import type { BodyBudget, MessageBody, SpoolSettings } from './body.ts'
@@ -71,6 +72,8 @@ export interface SmtpSettings {
   readonly maxReceived: number
   readonly addReceived: boolean
   readonly cleanAuthResults: boolean
+  /** This server's authserv-id (RFC 8601), lower case, read per message as auth_results.ini may change. */
+  readonly authservId: () => string
   /** After `<host> `; a line break starts another line (v3 `message.greeting[]`). */
   readonly banner: string
   /** v3 `uuid.banner_chars`: that much of the session id, in parentheses, after the first banner line. */
@@ -969,6 +972,11 @@ export class SessionDriver implements CompatHost {
       for (const v of headers.get('Authentication-Results')) headers.add('Original-Authentication-Results', v)
       headers.remove('Authentication-Results')
     }
+    // RFC 8601 §5: on every listener, a field claiming this server is forged; readers trust only the topmost, ours
+    const id = settings.authservId()
+    for (const v of headers.get('Authentication-Results'))
+      if (authservId(v) === id) headers.remove('Authentication-Results', v)
+    headers.prepend('Authentication-Results', sessionAuthResults(id, s.auth?.username ?? null))
     const ar = s.connection.auth_results()
     if (ar !== '') headers.add('Authentication-Results', ar)
     if (settings.addReceived) headers.prepend('Received', this.#received(txn))

@@ -22,6 +22,7 @@ import { signMessage } from 'haraka/outbound'
 import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
 import { sharingServiceRef, storeServiceRef } from '#store'
 import type { HarakaService, ServiceContext } from 'haraka'
+import { trustedAuthserv } from './auth-results.ts'
 import { arcForwardSeal, dkimKeys } from './signing.ts'
 
 export const listsSchema = schema({
@@ -172,6 +173,7 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     bounceWindowMs: cfg.main.bounce_window,
     maxHeld: cfg.main.max_held,
     ...(cfg.main.trusted_authserv_id && { trustedAuthservId: cfg.main.trusted_authserv_id }),
+    ownAuthservId: (await trustedAuthserv(ctx)).own(),
     ...(now && { now }),
   })
   const archive =

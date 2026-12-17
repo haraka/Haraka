@@ -22,6 +22,8 @@ import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
 import type { DeliverService, RecipientOutcome } from './index.ts'
 import type { MessageSource } from 'haraka/queue'
 import { streamOf } from './message.ts'
+import type { TrustedAuthserv } from '../auth-results.ts'
+import { authResultsOf, withoutFieldsOf } from '../header-fields.ts'
 import { reply } from './replies.ts'
 import { SENDER_AUTH_NOTE } from 'haraka/queue'
 
@@ -43,6 +45,11 @@ export interface LmtpHandlerOptions {
   /** RCPT commands per transaction, then 452 4.5.3 (smtp.ini `max_recipients`); 0 no limit. Default 1000. */
   readonly maxRecipients?: number
   readonly now?: () => number
+  /**
+   * RFC 8601 §5: fields claiming this server's authserv-id are removed, as on SMTP, unless the front MTA goes by it
+   * too; readers then trust the front's field on top.
+   */
+  readonly authserv?: Pick<TrustedAuthserv, 'own' | 'front'>
 }
 
 interface Txn {
@@ -153,7 +160,12 @@ export function createLmtpHandler(opts: LmtpHandlerOptions): ProtocolHandler<Smt
       priority: 0,
     }
     // deliver re-reads the message for each pass: from the spool, or from the chunks held in memory
-    const open = spool !== null ? async () => spool.stream() : async () => streamOf(txn.chunks)
+    const raw = spool !== null ? async () => spool.stream() : async () => streamOf(txn.chunks)
+    const own = opts.authserv?.own()
+    const open =
+      own === undefined || opts.authserv?.front() === own
+        ? raw
+        : async () => withoutFieldsOf(await raw(), authResultsOf(own))
     const body: MessageSource = { open }
     let outcomes: ReadonlyMap<string, RecipientOutcome> = new Map()
     try {

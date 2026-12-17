@@ -3,6 +3,8 @@ import type { DeliverHooks } from '#deliver'
 import { groupwareParser, type ImipInbound, imipServiceRef } from '#groupware'
 import type { MessageIndex, MimePart } from '@haraka/message-index'
 import { type StoreService, storeServiceRef } from '#store'
+import { authservId } from 'haraka/mailauth/authserv'
+import { trustedAuthservRef } from '../../auth-results.ts'
 import { authenticates } from './auth-results.ts'
 import { calAddress } from './itip.ts'
 import { itipMessage } from './scheduler.ts'
@@ -21,12 +23,13 @@ export function calendarPart(part: MimePart): MimePart | null {
 }
 
 /**
- * Whether the first Authentication-Results field (the one this server prepended; it removes forged ones with its own
- * authserv-id, and `clean_auth_results` renames the rest) says the From domain is authenticated.
+ * Whether the first Authentication-Results field says the From domain is authenticated, when one of `trusted` wrote it
+ * (RFC 8601 §5): this server adds its own on top of every message it accepts and removes any other claiming its
+ * authserv-id.
  */
-export function alignedFrom(header: string, fromDomain: string): boolean {
+export function alignedFrom(header: string, fromDomain: string, trusted: readonly string[]): boolean {
   const field = /^Authentication-Results:([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/im.exec(header)?.[1] ?? ''
-  return authenticates(field, fromDomain)
+  return trusted.includes(authservId(field)) && authenticates(field, fromDomain)
 }
 
 async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
@@ -60,6 +63,7 @@ export const imipPlugin = definePluginFor<DeliverHooks>()({
           index,
           stores,
           ctx.services.find(clockServiceRef)?.now() ?? Date.now(),
+          ctx.services.find(trustedAuthservRef)?.trusted() ?? [],
           ctx.signal,
         )
         const result = await imip.receive(
@@ -83,6 +87,7 @@ async function inboundOf(
   index: MessageIndex,
   stores: StoreService,
   now: number,
+  trusted: readonly string[],
   signal: Cancellable,
 ): Promise<ImipInbound> {
   const mail = await stores.open(account, signal)
@@ -107,7 +112,7 @@ async function inboundOf(
     // RFC 6047 §5: the iTIP sender must be the authenticated From
     const aligned =
       message.from === calAddress(`mailto:${headerFrom}`) &&
-      alignedFrom(header, headerFrom.slice(headerFrom.indexOf('@') + 1))
+      alignedFrom(header, headerFrom.slice(headerFrom.indexOf('@') + 1), trusted)
     return { account, recipient, sender: { envelopeFrom, headerFrom, aligned }, message, stored: null }
   } finally {
     await mail.close()

@@ -1,0 +1,79 @@
+import type { Infer } from '@haraka/config/schema'
+
+/**
+ * Who wrote an Authentication-Results field (RFC 8601). Free of the checks' dependencies, so the server core and the
+ * webmail read it without loading mailauth.
+ */
+
+/**
+ * v3 `spf.ini [skip]`: an authenticated submission (which relays) or a relay ACL sends outbound mail, and SPF, DKIM and
+ * DMARC on it only report the user's home IP and their unsigned MUA.
+ */
+export const skipShape = {
+  /** Skip the check when the session relays. */
+  relaying: 'bool=true',
+  /** Skip the check when the session authenticated (v3 `skip.auth`). */
+  auth: 'bool=true',
+} as const
+
+export type SkipConfig = Infer<typeof skipShape>
+
+export const authResultsConfigShape = {
+  main: {
+    /** RFC 8601 authserv-id; `config/me` when unset. */
+    authserv_id: 'host?',
+    /** Add a Received-SPF field (RFC 7208 §9.1) next to Authentication-Results. */
+    received_spf: 'bool=true',
+  },
+  /** Nothing to report on outgoing mail: the checks are skipped there, so only the session's own field is added. */
+  skip: skipShape,
+} as const
+
+export type AuthResultsConfig = Infer<typeof authResultsConfigShape>
+
+/** This server's authserv-id, lower case: auth_results.ini `[main] authserv_id`, else `me`. */
+export const ownAuthservId = (config: AuthResultsConfig, me: string): string =>
+  (config.main.authserv_id ?? me).toLowerCase()
+
+/**
+ * The authserv-id of an Authentication-Results value (RFC 8601 §2.2): comments, CFWS, a version and quotes dropped.
+ * One pass with a nesting depth: the value is sender-controlled, and stripping comments level by level is quadratic.
+ */
+export function authservId(value: string): string {
+  let depth = 0
+  let start = -1
+  let end = value.length
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i] as string
+    if (depth > 0) {
+      // RFC 5322 §3.2.2: a quoted-pair in a comment
+      if (c === '\\') i++
+      else if (c === '(') depth++
+      else if (c === ')') depth--
+      continue
+    }
+    const separator = c === '(' || c === ';' || /\s/.test(c)
+    if (separator && start >= 0) {
+      end = i
+      break
+    }
+    if (c === '(') depth = 1
+    else if (!separator && start < 0) start = i
+  }
+  const token = start < 0 ? '' : value.slice(start, end)
+  const quoted = token.length > 1 && token.startsWith('"') && token.endsWith('"')
+  return (quoted ? token.slice(1, -1) : token).toLowerCase()
+}
+
+/** An RFC 8601 `pvalue` (§2.2: a token, or local-part@domain) as it is; anything else quoted. */
+const propertyValue = (v: string): string => (/^[^\s;()"\\]+$/.test(v) ? v : `"${v.replace(/["\\]/g, '\\$&')}"`)
+
+/** The `auth` result of a session that authenticated as `user` (RFC 8601 §2.7.4). */
+export const authResult = (user: string): string => `auth=pass smtp.auth=${propertyValue(user)}`
+
+/**
+ * The field this server adds to every message it accepts, before any check reports (RFC 8601 §5): readers trust the
+ * topmost field only when it carries this server's authserv-id, so one is always there.
+ */
+export const sessionAuthResults = (id: string, user: string | null): string =>
+  `${id}; ${user === null ? 'none' : authResult(user)}`

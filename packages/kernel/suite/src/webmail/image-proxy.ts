@@ -14,7 +14,8 @@ import { type LookupAll, publicFetch } from 'haraka/core/public-net'
 export interface ImageProxy {
   /** The proxy path for a remote image URL; null for a URL it never fetches. */
   sign(url: string): string | null
-  handle(request: Request, signal?: Cancellable): Promise<Response>
+  /** `ip`: the client, whose fetches count against `perIpPerMinute`. */
+  handle(request: Request, signal?: Cancellable, ip?: string): Promise<Response>
 }
 
 export const imageProxyRef = createServiceRef<ImageProxy>('webmail.image-proxy')
@@ -31,6 +32,9 @@ export interface ImageProxyOptions {
   readonly maxBytes?: number
   /** Per fetch, redirects included; default 10 s. */
   readonly timeoutMs?: number
+  /** Image requests one client address may make a minute; default 1200 (a few long newsletters). */
+  readonly perIpPerMinute?: number
+  readonly now?: () => number
 }
 
 /** Raster types only: an SVG can carry script and links, which an image served from this origin must not. */
@@ -50,15 +54,39 @@ const MAX_REDIRECTS = 3
 /** One user agent for every reader. */
 const USER_AGENT = 'Mozilla/5.0 (compatible; HarakaImageProxy/1.0)'
 
-const text = (status: number, body: string) =>
+const text = (status: number, body: string, extra: Record<string, string> = {}) =>
   new Response(`${body}\n`, {
     status,
     headers: {
       'content-type': 'text/plain; charset=utf-8',
       'x-content-type-options': 'nosniff',
       'cache-control': 'no-store',
+      ...extra,
     },
   })
+
+/** Keys seen in the current minutes; past this many, ended windows are dropped. */
+const SWEEP_AT = 10_000
+
+/**
+ * A fixed one-minute window per key, in this process. Returns the milliseconds until the key may go on, 0 while it is
+ * under `limit`.
+ */
+export function minuteLimiter(limit: number, now: () => number = Date.now): (key: string, cost?: number) => number {
+  const windows = new Map<string, { start: number; count: number }>()
+  return (key, cost = 1) => {
+    const t = now()
+    let w = windows.get(key)
+    if (w === undefined || t - w.start >= 60_000) {
+      if (windows.size >= SWEEP_AT) for (const [k, v] of windows) if (t - v.start >= 60_000) windows.delete(k)
+      w = { start: t, count: 0 }
+      windows.set(key, w)
+    }
+    if (w.count + cost > limit) return w.start + 60_000 - t
+    w.count += cost
+    return 0
+  }
+}
 
 async function readLimited(body: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
   const reader = body.getReader()
@@ -79,6 +107,7 @@ async function readLimited(body: ReadableStream<Uint8Array>, max: number): Promi
 export function createImageProxy(opts: ImageProxyOptions): ImageProxy {
   const maxBytes = opts.maxBytes ?? 5 * 1024 * 1024
   const timeoutMs = opts.timeoutMs ?? 10_000
+  const limited = minuteLimiter(opts.perIpPerMinute ?? 1200, opts.now)
   const mac = (url: string) => createHmac('sha256', opts.key).update(url).digest().subarray(0, 16)
 
   function verified(macText: string, encoded: string): string | null {
@@ -109,8 +138,10 @@ export function createImageProxy(opts: ImageProxyOptions): ImageProxy {
       return `${opts.path}/${mac(url).toString('base64url')}/${Buffer.from(url).toString('base64url')}`
     },
 
-    async handle(request, signal) {
+    async handle(request, signal, ip) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return text(405, 'method not allowed')
+      const wait = ip === undefined ? 0 : limited(ip)
+      if (wait > 0) return text(429, 'too many image requests', { 'retry-after': String(Math.ceil(wait / 1000)) })
       const [macText = '', encoded = '', ...extra] = new URL(request.url).pathname
         .slice(opts.path.length + 1)
         .split('/')

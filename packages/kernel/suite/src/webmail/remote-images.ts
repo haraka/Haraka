@@ -1,5 +1,5 @@
 import { authenticates, resinfos } from '../dav/scheduling/auth-results.ts'
-import { AUTH_RESULTS } from './cal/invite.ts'
+import { trustedAuthResults } from './cal/invite.ts'
 import type { Email } from './jmap/types.ts'
 
 /** When a message's remote images load without asking: never, always, or from people the user knows. */
@@ -34,15 +34,12 @@ export function fromAligned(value: string, fromDomain: string): boolean {
   )
 }
 
-/**
- * The message's sender. Only the first Authentication-Results field counts: this server prepends it and removes any
- * that claim its authserv-id.
- */
-export function senderOf(email: Email): Sender | null {
+/** The message's sender, verified by the topmost Authentication-Results field when one of `trusted` wrote it. */
+export function senderOf(email: Email, trusted: readonly string[]): Sender | null {
   const address = email.from?.[0]?.email.toLowerCase() ?? ''
   if (!address.includes('@')) return null
-  const ours = email[AUTH_RESULTS]?.[0]
-  return { address, verified: ours !== undefined && fromAligned(ours, domainOf(address)) }
+  const ours = trustedAuthResults(email, trusted)
+  return { address, verified: ours !== null && fromAligned(ours, domainOf(address)) }
 }
 
 /**

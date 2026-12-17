@@ -1,6 +1,13 @@
 import type { JSX } from 'preact'
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks'
-import { calendarParts, eventSpan, type InviteSender, inviteSender, organizerOf } from '../../src/webmail/cal/invite.ts'
+import {
+  calendarParts,
+  eventSpan,
+  type InviteSender,
+  inviteSender,
+  organizerOf,
+  trustedAuthservIds,
+} from '../../src/webmail/cal/invite.ts'
 import { describeRule } from '../../src/webmail/cal/recurrence.ts'
 import { inviteState, myParticipant, type Partstat, statusWords } from '../../src/webmail/cal/rsvp.ts'
 import { localMs, toDate } from '../../src/webmail/cal/time.ts'
@@ -23,10 +30,10 @@ const timeFmt = fmt({ hour: 'numeric', minute: '2-digit' })
  * than the copy in the calendar is marked Updated; a CANCEL is marked Cancelled and can remove the copy.
  */
 export function InviteCards({ email }: { email: Email }): JSX.Element | null {
-  const { calendar } = useApp()
+  const { calendar, own } = useApp()
   const parts = calendar.available ? calendarParts(email) : []
   if (parts.length === 0) return null
-  const { from, authenticated } = inviteSender(email)
+  const { from, authenticated } = inviteSender(email, trustedAuthservIds(own.client))
   return (
     <>
       {parts.map((p) => (

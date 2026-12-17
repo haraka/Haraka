@@ -1,5 +1,7 @@
 import { authenticates } from '../../dav/scheduling/auth-results.ts'
-import type { Email, EmailBodyPart } from '../jmap/types.ts'
+import { authservId } from 'haraka/mailauth/authserv'
+import type { JmapClient } from '../jmap/client.ts'
+import { CAPABILITY, type Email, type EmailBodyPart } from '../jmap/types.ts'
 import { endOf } from './event-form.ts'
 import { DAY_MS, localMs, utcOf, wallOf } from './time.ts'
 import type { CalendarEvent } from './types.ts'
@@ -42,21 +44,34 @@ export function organizerOf(e: CalendarEvent): string | null {
 /** Every Authentication-Results field of a message, topmost first (RFC 8621 §4.1.3). */
 export const AUTH_RESULTS = 'header:Authentication-Results:all'
 
+/**
+ * The topmost Authentication-Results field, when one of `trusted` wrote it (RFC 8601 §5): this server adds its own on
+ * top of every message it accepts and removes any other claiming its authserv-id; a field another host wrote says
+ * nothing.
+ */
+export function trustedAuthResults(email: Email, trusted: readonly string[]): string | null {
+  const top = email[AUTH_RESULTS]?.[0]
+  return top !== undefined && trusted.includes(authservId(top)) ? top : null
+}
+
+/** The authserv-ids the server's readers trust (the webmail capability), lower case; none from another server. */
+export function trustedAuthservIds(client: JmapClient): readonly string[] {
+  const cap = client.hasCapability(CAPABILITY.webmail) ? client.session.capabilities[CAPABILITY.webmail] : undefined
+  return (cap as { authservIds?: readonly string[] } | undefined)?.authservIds ?? []
+}
+
 /** Who sent an invitation: the From address, lower-cased, and whether this server authenticated its domain. */
 export interface InviteSender {
   readonly from: string
   readonly authenticated: boolean
 }
 
-/**
- * The sender of the message an invitation came in. Only the first Authentication-Results field counts: this server
- * prepends it and removes any that claim its authserv-id.
- */
-export function inviteSender(email: Email): InviteSender {
+/** The sender of the message an invitation came in. */
+export function inviteSender(email: Email, trusted: readonly string[]): InviteSender {
   const from = email.from?.[0]?.email.toLowerCase() ?? ''
-  const ours = email[AUTH_RESULTS]?.[0]
+  const ours = trustedAuthResults(email, trusted)
   const domain = from.slice(from.lastIndexOf('@') + 1)
-  return { from, authenticated: from.includes('@') && ours !== undefined && authenticates(ours, domain) }
+  return { from, authenticated: from.includes('@') && ours !== null && authenticates(ours, domain) }
 }
 
 /**

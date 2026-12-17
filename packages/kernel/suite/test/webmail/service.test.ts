@@ -483,6 +483,21 @@ test('pickEncoding follows q-values and what the asset has', () => {
   assert.equal(asset('index.html', new Uint8Array(1)).immutable, false)
 })
 
+test('the image proxy answers under the mount, and counts the client address', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'webmail-img-'))
+  try {
+    const { svc, mount } = await service(dir, { build: false })
+    const proxy = svc.provides?.find((p) => p.ref.id === 'webmail.image-proxy')?.impl as { sign(u: string): string }
+    assert.match(proxy.sign('https://t.example/a.png'), /^\/webmail\/image\//)
+    const unsigned = await mount.handle(new Request('http://mail.example/webmail/image/AAAA/aHR0cHM'), undefined, {
+      ip: '192.0.2.1',
+    } as never)
+    assert.equal(unsigned.status, 403)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('config helpers', () => {
   const c = {
     main: {
