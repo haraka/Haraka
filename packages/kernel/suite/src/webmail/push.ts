@@ -142,16 +142,24 @@ export function pushAction(payload: string, appUrl: string): PushAction | null {
     body: 'You have new messages',
     tag: 'new-mail',
     url: `${appUrl}#/`,
+    count: 0,
+    lines: [],
     accounts,
   }
 }
 
-/** A notification: plain text, `tag` replaces an earlier one with the same tag, `url` opens on click. */
+/**
+ * A notification: plain text, `tag` replaces an earlier one with the same tag, `url` opens on click. It is also the
+ * notification's `data`: a later notice merges its `count` of messages and the newest of their `sender: subject`
+ * `lines`. The generic notice counts none.
+ */
 export interface MailNotice {
   readonly title: string
   readonly body: string
   readonly tag: string
   readonly url: string
+  readonly count: number
+  readonly lines: readonly string[]
 }
 
 export interface PushEmail {
@@ -207,15 +215,21 @@ const QUIET_ROLES = new Set(['junk', 'trash', 'sent', 'drafts'])
 const PREVIEW_CHARS = 120
 const LISTED = 3
 
+/** The tag of every mail notice of an account: each replaces the one before. */
+function noticeTag(account: Id): string {
+  return `new-mail:${account}`
+}
+
 /**
- * The notification for the mail that arrived since `mark`, and the mark to keep: one message is titled `sender:
- * subject` over the start of its preview and opens it; several are counted and open the Inbox. Only the newest message
- * counts on the first push (no mark). A null notice: nothing new.
+ * The notification for the mail of `account` that arrived since `mark`, and the mark to keep: one message is titled
+ * `sender: subject` over the start of its preview and opens it; several are counted and open the Inbox. Only the
+ * newest message counts on the first push (no mark). A null notice: nothing new.
  */
 export function newMailNotice(
   mail: NewMail,
   mark: PushMark | null,
   appUrl: string,
+  account: Id,
 ): { readonly notice: MailNotice | null; readonly mark: PushMark | null } {
   const quiet = new Set(mail.mailboxes.filter((m) => QUIET_ROLES.has(m.role ?? '')).map((m) => m.id))
   const folderOf = (e: PushEmail) => Object.keys(e.mailboxIds).find((id) => !quiet.has(id))
@@ -236,31 +250,27 @@ export function newMailNotice(
   const [newest] = fresh
   if (newest === undefined) return { notice: null, mark }
   const next = { id: newest.id, receivedAt: newest.receivedAt }
-  if (fresh.length > 1)
-    return {
-      notice: {
-        title: `${fresh.length} new messages`,
-        body: fresh
-          .slice(0, LISTED)
-          .map((e) => `${sender(e)}: ${subject(e)}`)
-          .join('\n'),
-        tag: 'new-mail',
-        url: `${appUrl}#/`,
-      },
-      mark: next,
-    }
-  const preview = clip(plain(newest.preview), PREVIEW_CHARS)
+  const lines = fresh.slice(0, LISTED).map((e) => `${sender(e)}: ${subject(e)}`)
+  if (fresh.length > 1) return { notice: counted(fresh.length, lines, noticeTag(account), appUrl), mark: next }
   const route = formatRoute({ kind: 'mail', mailboxId: folderOf(newest) as Id, search: '', thread: newest.id })
   return {
     notice: {
       // the Web Notifications API has no subtitle (a native notification's bold second line)
-      title: `${sender(newest)}: ${subject(newest)}`,
-      body: preview,
-      tag: newest.id,
+      title: lines[0] as string,
+      body: clip(plain(newest.preview), PREVIEW_CHARS),
+      tag: noticeTag(account),
       url: `${appUrl}${route}`,
+      count: 1,
+      lines,
     },
     mark: next,
   }
+}
+
+/** Several messages, `lines` newest first: counted, the newest listed, opening the Inbox. */
+function counted(count: number, lines: readonly string[], tag: string, appUrl: string): MailNotice {
+  const listed = lines.slice(0, LISTED)
+  return { title: `${count} new messages`, body: listed.join('\n'), tag, url: `${appUrl}#/`, count, lines: listed }
 }
 
 /** One account's new mail and its mark, as the service worker finds them; null for an account the user cannot read. */
@@ -271,17 +281,20 @@ export interface AccountMail {
   readonly name: string | null
 }
 
-/** The service worker's I/O, a seam for tests. Either function throws when the lookup fails. */
+/** The service worker's I/O, a seam for tests. Any function throws when the lookup fails. */
 export interface PushIo {
   lookUp(account: Id): Promise<AccountMail | null>
   keep(account: Id, mark: PushMark): Promise<void>
+  /** The notice still on display under `tag` (`registration.getNotifications`): null once dismissed or opened. */
+  shown(tag: string): Promise<MailNotice | null>
 }
 
 /**
- * The notifications for a StateChange: one per account with new mail. iOS demands a notification for every push
- * (userVisibleOnly), so a push with nothing new shows the last notice again under its own tag, which replaces it
- * instead of adding one (a burst of deliveries the first lookup already saw). The generic notice is left for a failed
- * lookup, or when there is no notice to show again.
+ * The notifications for a StateChange: one per account with new mail, under the account's tag. New mail while that
+ * account's notice is on display merges into it, so a burst delivered as separate pushes counts up in one notification.
+ * iOS demands a notification for every push (userVisibleOnly), so a push with nothing new shows the last notice again,
+ * which replaces it instead of adding one (a burst of deliveries the first lookup already saw). The generic notice is
+ * left for a failed lookup, or when there is no notice to show again.
  */
 export async function pushNotices(
   action: Extract<PushAction, { kind: 'notify' }>,
@@ -291,9 +304,14 @@ export async function pushNotices(
   const inAccount = async (account: Id): Promise<{ fresh: MailNotice | null; last: MailNotice | null }> => {
     const got = await io.lookUp(account)
     if (got === null) return { fresh: null, last: null }
-    const next = newMailNotice(got.mail, got.mark, appUrl)
+    const next = newMailNotice(got.mail, got.mark, appUrl, account)
     if (next.notice === null || next.mark === null) return { fresh: null, last: got.mark?.notice ?? null }
-    const notice = got.name === null ? next.notice : { ...next.notice, title: `${got.name}: ${next.notice.title}` }
+    const shown = await io.shown(next.notice.tag)
+    const merged =
+      shown === null
+        ? next.notice
+        : counted(shown.count + next.notice.count, [...next.notice.lines, ...shown.lines], next.notice.tag, appUrl)
+    const notice = got.name === null ? merged : { ...merged, title: `${got.name}: ${merged.title}` }
     await io.keep(account, { ...next.mark, notice })
     return { fresh: notice, last: null }
   }
@@ -301,7 +319,8 @@ export async function pushNotices(
   const fresh = found.flatMap((f) => f?.fresh ?? [])
   if (fresh.length) return fresh
   const last = found.find((f) => f?.last)?.last ?? null
-  const generic = { title: action.title, body: action.body, tag: action.tag, url: action.url }
+  const { title, body, tag, url, count, lines } = action
+  const generic = { title, body, tag, url, count, lines }
   return found.includes(null) || last === null ? [generic] : [last]
 }
 
@@ -316,6 +335,46 @@ export function oneAtATime(): <T>(task: () => Promise<T>) => Promise<T> {
     last = run.catch(() => {})
     return run
   }
+}
+
+/** A window of the web app, as the service worker sees it (WindowClient). */
+export interface AppWindow {
+  readonly url: string
+  focus(): Promise<unknown>
+  postMessage(message: unknown): void
+}
+
+/** The service worker's `clients`, a seam for tests: its windows in any state, controlled or not. */
+export interface AppWindows {
+  matchAll(): Promise<readonly AppWindow[]>
+  openWindow(url: string): Promise<AppWindow | null>
+}
+
+/**
+ * A tap on a notification: shows its `url` (a message or the Inbox) in a window of the app, an open one focused. The
+ * window moves itself on an `open-notice` message (noticeUrl): WindowClient.navigate rejects for a window this worker
+ * does not control. iOS may start the app at its start URL for the tap and refuse the window asked for; that window is
+ * told instead.
+ */
+export async function openNotice(url: string, appUrl: string, windows: AppWindows): Promise<void> {
+  const open = async (): Promise<AppWindow | null> =>
+    (await windows.matchAll()).find((w) => w.url.startsWith(appUrl)) ?? null
+  const found = await open()
+  const message = { type: 'open-notice', url }
+  if (found !== null) {
+    found.postMessage(message)
+    await found.focus()
+    return
+  }
+  const opened = (await windows.openWindow(url).catch(() => null)) ?? (await open())
+  opened?.postMessage(message)
+}
+
+/** The url an `open-notice` message from the service worker asks the page to show; null for anything else. */
+export function noticeUrl(data: unknown, appUrl: string): string | null {
+  const m = data as { type?: unknown; url?: unknown } | null
+  if (m?.type !== 'open-notice' || typeof m.url !== 'string' || !m.url.startsWith(appUrl)) return null
+  return m.url
 }
 
 function sender(e: PushEmail): string {
