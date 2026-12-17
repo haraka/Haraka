@@ -147,7 +147,7 @@ const argsOf: Record<string, unknown[]> = {
   max_data_exceeded: [],
   queue: [],
   queue_outbound: [],
-  queue_ok: [{ id: 'T1.1', text: 'queued' }],
+  queue_ok: [{ id: 'T1.1', text: 'queued' }, 'queued (T1.1)'],
   reset_transaction: [],
   disconnect: [],
   deny: [denied],

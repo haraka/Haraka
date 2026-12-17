@@ -294,7 +294,13 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(await c.send('XPING'), '250 PONG')
     assert.equal(await c.send('DATA'), '354 go ahead, make my day')
     c.write('Subject: hi there\r\n\r\nbody\r\n.\r\n')
-    assert.match(await c.read(), /^250 2\.0\.0 legacy queued it \(\S+\)$/)
+    const queued = await c.read()
+    assert.match(queued, /^250 2\.0\.0 legacy queued it \(\S+\)$/)
+    // v3 queue_ok params: the reply text, the transaction id included
+    assert.equal(
+      await waitFor(() => (registry.server.notes as Record<string, unknown>).queue_ok, 'queue_ok'),
+      queued.slice('250 2.0.0 '.length),
+    )
     const last = (registry.server.notes as Record<string, unknown>).last as Record<string, unknown>
     assert.deepEqual(last.to, ['x@example.com', 'pushed@example.com'])
     assert.equal(last.from, 'a@b.test')

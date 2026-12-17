@@ -222,9 +222,9 @@ As `queue`, for relaying transactions; default provider is the v4 outbound queue
 ### queue_ok
 
 - Kind: observe; context: `TransactionContext<B>`
-- Arguments: `receipt: QueueReceipt`
+- Arguments: `receipt: QueueReceipt, reply: string`
 - Returns: nothing
-- v3: `hook_queue_ok(next, connection, params)`, params: the queue reply text
+- v3: `hook_queue_ok(next, connection, params)`, params: the queue reply text, the transaction id included
 
 ### vrfy
 

@@ -208,7 +208,7 @@ export function v3Hooks(verdicts: WeakMap<object, LegacyResult>): Readonly<Recor
     max_data_exceeded: conn(),
     queue: conn(),
     queue_outbound: conn(),
-    queue_ok: conn((args) => (args[0] as { text?: string } | undefined)?.text, 'the queue reply text'),
+    queue_ok: conn((args) => args[1], 'the queue reply text, the transaction id included'),
     reset_transaction: conn(),
     disconnect: conn(),
     deny: conn(
