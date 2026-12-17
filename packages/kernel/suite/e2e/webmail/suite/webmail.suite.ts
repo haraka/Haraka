@@ -173,7 +173,7 @@ test('installable app: manifest, service worker, offline start, notification opt
   await expect(page.getByRole('button', { name: 'Turn on notifications' })).toBeVisible()
 })
 
-test('a push names the new message; a second push for it replaces it; an unreadable account gets the generic text', async ({
+test('a push names the new message; a second push for it adds none; an unreadable account gets the generic text', async ({
   playwright,
   baseURL,
 }) => {
@@ -234,12 +234,8 @@ test('a push names the new message; a second push for it replaces it; an unreada
         url: expect.stringMatching(/\/webmail\/#\/mailbox\/[^/]+\/thread\/[^/]+$/),
       })
     const [first] = await shown()
-    // the second push of a burst whose mail the first lookup already saw: the same notice again, still one
+    // the second push of a burst whose mail the first lookup already saw: a notice shown and closed at once
     await push()
-    await expect.poll(async () => (await shown()).map((n) => n.timestamp)).not.toEqual([first?.timestamp])
-    const again = await shown()
-    expect(again).toHaveLength(1)
-    expect(again[0]).toMatchObject({ title: first?.title, body: first?.body, tag: first?.tag })
     await push('not-an-account-of-alice')
     await expect
       .poll(async () => (await shown()).find((n) => n.tag === 'new-mail'))
@@ -247,6 +243,8 @@ test('a push names the new message; a second push for it replaces it; an unreada
         title: 'New mail',
         body: 'You have new messages',
       })
+    // the worker handles pushes in turn, so the second push is done
+    expect((await shown()).filter((n) => n.tag !== 'new-mail')).toEqual([first])
   } finally {
     await browser.close()
   }

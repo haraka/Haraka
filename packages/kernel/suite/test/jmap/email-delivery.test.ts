@@ -6,7 +6,7 @@ import { ALICE, type Harness, harness, type Json, message, only } from './suppor
 
 const A = ALICE.accountId
 
-/** RFC 8621 §1.5: EmailDelivery wakes a phone, so only mail delivered to the account moves it. */
+/** RFC 8621 §1.5: EmailDelivery wakes a phone, so only mail delivered to the account's Inbox moves it. */
 describe('EmailDelivery state', () => {
   let h: Harness
   let view: AccountView
@@ -37,16 +37,12 @@ describe('EmailDelivery state', () => {
     return (q.ids as string[])[0] as string
   }
 
-  it('moves for a delivery to the Inbox and to another folder', async () => {
+  it('moves for a delivery to the Inbox', async () => {
     assert.deepEqual(await across(() => h.deliver(message({ subject: 'in' }))), { email: true, delivery: true })
-    assert.deepEqual(await across(() => h.deliver(message({ subject: 'filed' }), { mailbox: 'Archive' })), {
-      email: true,
-      delivery: true,
-    })
   })
 
-  it('stays for a delivery to Junk or Trash', async () => {
-    for (const mailbox of ['Junk', 'Trash'])
+  it('stays for a delivery filed to another folder, Junk or Trash', async () => {
+    for (const mailbox of ['Archive', 'Junk', 'Trash'])
       assert.deepEqual(await across(() => h.deliver(message({ subject: mailbox }), { mailbox })), {
         email: true,
         delivery: false,

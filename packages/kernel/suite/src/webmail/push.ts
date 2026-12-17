@@ -26,8 +26,9 @@ export interface BrowserSubscription {
 }
 
 /**
- * The types the webmail subscribes to. EmailDelivery changes only when mail is delivered (RFC 8621 §1.5); Email also
- * changes on every read or move, and iOS needs a notification for every push.
+ * The types the webmail subscribes to. This server moves EmailDelivery only when mail is delivered to the Inbox (RFC
+ * 8621 §1.5 leaves the choice to it); Email also changes on every read or move, and iOS needs a notification for every
+ * push.
  */
 export const PUSH_TYPES: readonly string[] = ['EmailDelivery']
 
@@ -167,15 +168,10 @@ export interface PushEmail {
   readonly mailboxIds: Readonly<Record<Id, boolean>>
 }
 
-/**
- * The newest message a notification was shown for, per account: later pushes notify only for newer ones. A push with
- * nothing new shows `notice` again.
- */
+/** The newest message a notification was shown for, per account: later pushes notify only for newer ones. */
 export interface PushMark {
   readonly id: Id
   readonly receivedAt: UTCDate
-  /** Absent from marks kept by earlier versions of the worker. */
-  readonly notice?: MailNotice
 }
 
 export interface NewMail {
@@ -264,32 +260,28 @@ export interface PushIo {
 }
 
 /**
- * The notifications for a StateChange: one per new message in the accounts' Inboxes. iOS demands a notification for
- * every push (userVisibleOnly), so a push with nothing new shows the last notice again (a burst of deliveries the first
- * lookup already saw). The generic notice is left for a failed lookup, or when there is no notice to show again.
+ * The notifications for a StateChange: one per new message in the accounts' Inboxes, none when there is nothing new
+ * (a burst of deliveries the first lookup already saw, or mail deleted or read since). A failed lookup, or an account
+ * the user cannot read, gives the generic notice: there may be new mail.
  */
 export async function pushNotices(
   action: Extract<PushAction, { kind: 'notify' }>,
   io: PushIo,
   appUrl: string,
 ): Promise<MailNotice[]> {
-  const inAccount = async (account: Id): Promise<{ fresh: readonly MailNotice[]; last: MailNotice | null }> => {
+  const inAccount = async (account: Id): Promise<readonly MailNotice[] | null> => {
     const got = await io.lookUp(account)
-    if (got === null) return { fresh: [], last: null }
+    if (got === null) return null
     const next = newMailNotices(got.mail, got.mark, appUrl, got.name === null ? undefined : account)
-    const fresh =
-      got.name === null ? next.notices : next.notices.map((n) => ({ ...n, title: `${got.name}: ${n.title}` }))
-    const newest = fresh.at(-1)
-    if (newest === undefined || next.mark === null) return { fresh: [], last: got.mark?.notice ?? null }
-    await io.keep(account, { ...next.mark, notice: newest })
-    return { fresh, last: null }
+    if (next.mark === null || !next.notices.length) return []
+    await io.keep(account, next.mark)
+    return got.name === null ? next.notices : next.notices.map((n) => ({ ...n, title: `${got.name}: ${n.title}` }))
   }
   const found = await Promise.all(action.accounts.map((a) => inAccount(a).catch(() => null)))
-  const fresh = found.flatMap((f) => f?.fresh ?? [])
-  if (fresh.length) return fresh
-  const last = found.find((f) => f?.last)?.last ?? null
+  const fresh = found.flatMap((f) => f ?? [])
+  if (fresh.length || !found.includes(null)) return fresh
   const { title, body, tag, url } = action
-  return found.includes(null) || last === null ? [{ title, body, tag, url }] : [last]
+  return [{ title, body, tag, url }]
 }
 
 /**
@@ -313,13 +305,26 @@ export async function showNotice(board: NoticeBoard, n: MailNotice): Promise<voi
   try {
     for (const old of await board.getNotifications({ tag: n.tag })) old.close()
   } catch {}
-  // renotify false: on Chromium a notice shown again for a push with nothing new replaces its old one silently
+  // renotify false: on Chromium the generic notice shown again under its tag replaces the old one silently
   await board.showNotification(n.title, { body: n.body, tag: n.tag, renotify: false, data: n })
 }
 
 /**
+ * Shows a push's notices one after another, so the newest lies on top. A push with none shows a notice and closes it
+ * at once: iOS revokes the subscription of a push that shows no notification (userVisibleOnly), and a lasting notice
+ * would announce mail that is not there.
+ */
+export async function showPush(board: NoticeBoard, notices: readonly MailNotice[], appUrl: string): Promise<void> {
+  for (const n of notices) await showNotice(board, n)
+  if (notices.length) return
+  const quiet = { title: 'Mail', body: 'No new messages', tag: 'no-new-mail', url: `${appUrl}#/` }
+  await showNotice(board, quiet)
+  for (const n of await board.getNotifications({ tag: quiet.tag })) n.close()
+}
+
+/**
  * Runs tasks one at a time, in call order; a failed task does not stop the next. The service worker handles pushes
- * through it, so pushes arriving together cannot each read the mark before another has stored its notice.
+ * through it, so pushes arriving together cannot each read the mark before another has stored its own.
  */
 export function oneAtATime(): <T>(task: () => Promise<T>) => Promise<T> {
   let last: Promise<unknown> = Promise.resolve()
