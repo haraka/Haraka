@@ -16,7 +16,7 @@ This tutorial walks through a small plugin that supports *disposable addresses*:
 Install Haraka and create a project:
 
 ```sh
-sudo npm install -g Haraka
+sudo npm install -g haraka
 haraka -i /path/to/new_project
 ```
 
