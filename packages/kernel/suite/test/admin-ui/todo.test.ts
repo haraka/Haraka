@@ -143,3 +143,20 @@ test("a tenant admin counts its own tenant's failing domains, never held posts; 
   const anonymous = new AdminSession(config(), cookieFetch(suite.url))
   await assert.rejects(todo(anonymous), (e: ApiError) => e.status === 401)
 })
+
+test('held posts are counted per list, in address order', async () => {
+  const s = await signedIn(OPERATOR)
+  const [a, b] = [await moderatedList(s), await moderatedList(s)]
+  await holdPost(s, b)
+  await holdPost(s, a)
+  const mine = (t: TodoCounts) => t.heldLists.filter((h) => h.list === a.id || h.list === b.id)
+  await waitFor(async () => mine(await todo(s)).length === 2, 'both lists counted', { intervalMs: 50 })
+  const expected = [a, b]
+    .map((l) => ({ list: l.id, address: l.emails[0] as string, held: 1 }))
+    .toSorted((x, y) => x.address.localeCompare(y.address))
+  assert.deepEqual(mine(await todo(s)), expected)
+  for (const l of [a, b]) {
+    const [held] = (await s.lists.list(l.id)).held
+    await s.lists.decide(l.id, held?.id as string, 'reject')
+  }
+})
