@@ -212,6 +212,7 @@ test('refuses a directory that holds a Haraka config (a v3 install), unless --fo
   const flat = path.join(tmp, 'v3-flat')
   fs.mkdirSync(flat)
   fs.writeFileSync(path.join(flat, 'smtp.ini'), '[main]\n')
+  fs.writeFileSync(path.join(flat, 'README'), '')
   for (const dir of [v3, flat]) {
     const a = io()
     assert.equal(await runQuickstartCli(['example.test', '--dir', dir, '--no-doctor'], a.io), 1)
@@ -247,4 +248,19 @@ test('a quickstart that dies half-way leaves no config, and the next run needs n
   assert.ok(fs.existsSync(path.join(dir, 'config', 'services')))
   assert.ok(fs.readdirSync(path.join(dir, 'config', 'dkim', 'example.test')).some((f) => f.endsWith('.pem')))
   assert.equal(fs.existsSync(path.join(dir, '.quickstart')), false)
+})
+
+test('without --dir the install goes into ./haraka-<domain>', async () => {
+  const cwd = process.cwd()
+  const work = path.join(tmp, 'cwd')
+  fs.mkdirSync(work)
+  process.chdir(work)
+  try {
+    const a = io()
+    assert.equal(await runQuickstartCli(['example.test', '--no-doctor'], a.io), 0, a.o.err)
+    assert.ok(a.o.out.startsWith(`Haraka is set up in ${path.join(fs.realpathSync(work), 'haraka-example.test')}\n`))
+    assert.ok(fs.existsSync(path.join(work, 'haraka-example.test', 'config', 'services')))
+  } finally {
+    process.chdir(cwd)
+  }
 })

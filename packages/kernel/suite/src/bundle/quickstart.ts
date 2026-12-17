@@ -5,7 +5,7 @@ import fs from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { addRoleAliases, type AuthConfig, authConfigSchema, openDirectory } from '#auth'
+import { addRoleAliases, type AuthConfig, authConfigSchema, type DirectoryAdmin, openDirectory } from '#auth'
 import { autoconfigConfigShape, clientSettings } from '#autoconfig'
 import { schema } from '@haraka/config/schema'
 import { createLogger, type DnsResolver, type DomainName, type PrincipalId } from 'haraka/core'
@@ -317,7 +317,7 @@ async function placeConfig(staged: string, target: string): Promise<void> {
   try {
     return await fs.rename(staged, target)
   } catch (err) {
-    if (!['ENOTEMPTY', 'EEXIST'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err
+    if (!['ENOTEMPTY', 'EEXIST'].includes((err as NodeJS.ErrnoException).code as string)) throw err
   }
   const names = (await fs.readdir(staged)).sort((a, b) => Number(a === 'services') - Number(b === 'services'))
   for (const name of names) await fs.rename(path.join(staged, name), path.join(target, name))
@@ -391,8 +391,8 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   })
   const dir = await openDirectory(authCfg, root, log, {})
   try {
-    const a = dir.directory.admin
-    if (!a) throw new Error('quickstart: the directory is read-only')
+    // the SQLite directory opened above is always writable
+    const a = dir.directory.admin as DirectoryAdmin
     const fresh = (await dir.directory.domain(domain)) === null
     await a.upsertDomain({ name: domain as DomainName, tenant: null, kind: 'local' })
     const existing = await dir.directory.lookup(admin)
@@ -427,15 +427,16 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   if (!(await keys.list(domain)).some((k) => k.state === 'active')) await keys.generate(domain)
   const dkim = await keys.list(domain)
 
-  const ui = await (seams.buildUi ? seams.buildUi() : buildUiPackages())
-  await placeConfig(staged, path.join(root, 'config'))
-  await fs.rm(staging, { recursive: true, force: true })
-
+  // validated before the config goes into place: a port offset past 65535 must leave no install behind
   const onboardCfg = parse<OnboardConfig>(schema(onboardConfigShape), {
     main: { mx: host, ipv4: (options.ipv4 ?? []).join(','), ipv6: (options.ipv6 ?? []).join(',') },
   })
   const client = clientSettings(parse(schema(autoconfigConfigShape), autoconfigSections(host, options.ports)), host)
   const records = domainRecords({ domain, me: host, config: onboardCfg, client, dkim })
+
+  const ui = await (seams.buildUi ? seams.buildUi() : buildUiPackages())
+  await placeConfig(staged, path.join(root, 'config'))
+  await fs.rm(staging, { recursive: true, force: true })
 
   const out = seams.out
   out(`Haraka is set up in ${root}\n\n`)

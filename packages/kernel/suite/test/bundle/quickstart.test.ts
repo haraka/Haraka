@@ -693,6 +693,11 @@ describe('haraka quickstart', () => {
       assert.deepEqual(failed.notices, [
         `webmail: not built: npm run webmail:build failed (    at makeError); run "cd ${failing} && npm run webmail:build" as the owner of ${failing}`,
       ])
+      // a script that fails without a word: the notice carries its exit code
+      fs.writeFileSync(path.join(failing, 'build.js'), 'process.exit(3)')
+      assert.deepEqual((await buildUiPackages([{ name: 'webmail', dir: failing }])).notices, [
+        `webmail: not built: npm run webmail:build failed (exit 3); run "cd ${failing} && npm run webmail:build" as the owner of ${failing}`,
+      ])
       // quickstart prints the notices
       let text = ''
       const dir = path.join(tmp, 'notices')
@@ -837,5 +842,37 @@ describe('haraka quickstart', () => {
       quickstart({ domain: 'example.test', admin: 'x@other.test', dir: tmp }, seams),
       /must be in example\.test/,
     )
+  })
+
+  test('a port offset past 65535 fails before any config is in place', async () => {
+    const dir = path.join(tmp, 'offset-too-far')
+    const seams = {
+      certificate: () => ({ key: '', cert: '' }),
+      dns: null,
+      out: () => {},
+      buildUi: async () => ({ built: [], notices: [] }),
+    }
+    await assert.rejects(
+      quickstart({ domain: 'example.test', dir, ports: { offset: 65100 }, password: 'admin-password-4' }, seams),
+      /invalid generated config: .*must be at most 65535/,
+    )
+    assert.equal(fs.existsSync(path.join(dir, 'config')), false)
+  })
+
+  test('a file where config/ goes fails the run and stays as it was', async () => {
+    const dir = path.join(tmp, 'config-is-a-file')
+    fs.mkdirSync(dir)
+    fs.writeFileSync(path.join(dir, 'config'), 'mine\n')
+    const seams = {
+      certificate: () => ({ key: '', cert: '' }),
+      dns: null,
+      out: () => {},
+      buildUi: async () => ({ built: [], notices: [] }),
+    }
+    await assert.rejects(
+      quickstart({ domain: 'example.test', dir, password: 'admin-password-5' }, seams),
+      (err: NodeJS.ErrnoException) => err.code === 'ENOTDIR',
+    )
+    assert.equal(fs.readFileSync(path.join(dir, 'config'), 'utf8'), 'mine\n')
   })
 })

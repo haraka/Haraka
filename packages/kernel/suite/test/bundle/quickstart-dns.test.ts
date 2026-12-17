@@ -7,6 +7,7 @@ import { addressList } from 'haraka/core/public-net'
 import { findAuthority, selfSignedCertificate } from '#onboard'
 import { startDnsServer } from '../../../../../conformance/outbound/dns-server.ts'
 import { zoneResolver } from '../../../../../conformance/outbound/fake-dns.ts'
+import { zoneOf } from '../onboard/support.ts'
 import { quickstart } from '../../src/bundle/quickstart.ts'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-quickstart-dns-'))
@@ -75,4 +76,29 @@ test('without a reachable name server of the zone the check is skipped, not run 
     resolver.queries.filter((q) => !q.startsWith('SOA ')),
     [],
   )
+})
+
+test('once every record is published the check passes, dated by the clock', async () => {
+  const dir = path.join(tmp, 'c')
+  const first = await quickstart(
+    { domain: 'example.test', dir, ipv4: ['192.0.2.10'], password: 'admin-password-1' },
+    seams({}, []),
+  )
+  // --force keeps the DKIM key, so the records of the first run are the ones the second asks for
+  const published = zoneResolver(zoneOf(first.records))
+  const out: string[] = []
+  const before = Date.now()
+  const result = await quickstart(
+    { domain: 'example.test', dir, ipv4: ['192.0.2.10'], password: 'admin-password-1', force: true },
+    {
+      certificate: (names: readonly string[]) => selfSignedCertificate(names),
+      dns: zoneResolver({}),
+      authority: async () => ({ zone: 'example.test', negativeTtl: 900, dns: published }),
+      out: (t: string) => void out.push(t),
+      buildUi: async () => ({ built: [], notices: [] }),
+    },
+  )
+  assert.equal(result.doctor?.ok, true)
+  assert.match(out.join(''), /\nAll required records are in place\.\n$/)
+  assert.ok(Date.parse(result.doctor?.checkedAt as string) >= before - 1000)
 })
