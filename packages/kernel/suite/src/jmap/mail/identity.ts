@@ -6,6 +6,8 @@ import type { MethodContext, MethodSpec } from '../dispatch.ts'
 import { invalidProperties, MethodError, SetError } from '../errors.ts'
 import { objectChanges, objectGet, visible } from '../objects.ts'
 import { CAP } from '../protocol.ts'
+import { maskedOf } from '../masked.ts'
+import type { MaskedEmailStore } from '#auth'
 import type { SharingContext } from '../share.ts'
 import {
   type AccountResolver,
@@ -90,17 +92,54 @@ async function sharedIdentities(account: JmapAccount, shared: SharingContext, ct
     }))
 }
 
+/**
+ * The identities of the user's pending and enabled masked addresses, derived like `sharedIdentities`: no name,
+ * reply-to or signature, so a message from one names nothing of the account. Null while the user never had one;
+ * else the identities' state gets the masked addresses' state appended (`identityState`).
+ */
+export async function maskedIdentities(
+  account: JmapAccount,
+  masked: MaskedEmailStore | undefined,
+  ctx: MethodContext,
+): Promise<{ readonly state: string; readonly list: Map<string, Record<string, unknown>> } | null> {
+  const found = maskedOf(masked, account)
+  if (!found) return null
+  const all = await found.store.list(found.principal, ctx.signal)
+  const state = await found.store.state(found.principal, ctx.signal)
+  if (state === '0') return null
+  const list = new Map<string, Record<string, unknown>>()
+  for (const m of all)
+    if (m.state === 'pending' || m.state === 'enabled')
+      list.set(`i${m.id}`, { id: `i${m.id}`, ...identity({ name: '', email: m.email }), mayDelete: false })
+  return { state, list }
+}
+
+const withMasked = (stored: string, masked: { readonly state: string } | null) =>
+  masked ? `${stored}.${masked.state}` : stored
+
 const listState = (list: readonly unknown[]) =>
   `s${createHash('sha256').update(JSON.stringify(list)).digest('hex').slice(0, 16)}`
 
 /** The identities a submission in `account` may name. */
-export async function identitiesOf(account: JmapAccount, shared: SharingContext, ctx: MethodContext) {
-  if (account.isOwn)
-    return new Map([...(await account.live('Identity', ctx.signal))].map(([id, o]) => [id, visible(o)]))
+export async function identitiesOf(
+  account: JmapAccount,
+  shared: SharingContext,
+  ctx: MethodContext,
+  masked?: MaskedEmailStore,
+) {
+  if (account.isOwn) {
+    const own = new Map([...(await account.live('Identity', ctx.signal))].map(([id, o]) => [id, visible(o)]))
+    for (const [id, i] of (await maskedIdentities(account, masked, ctx))?.list ?? []) own.set(id, i)
+    return own
+  }
   return new Map((await sharedIdentities(account, shared, ctx)).map((i) => [i.id, i as Record<string, unknown>]))
 }
 
-export function identityMethods(resolve: AccountResolver, shared: SharingContext): [string, MethodSpec][] {
+export function identityMethods(
+  resolve: AccountResolver,
+  shared: SharingContext,
+  masked: () => MaskedEmailStore | undefined = () => undefined,
+): [string, MethodSpec][] {
   const getOwn = objectGet('Identity', resolve, IDENTITY_PROPERTIES, seed)
 
   async function get(args: Args, ctx: MethodContext) {
@@ -108,7 +147,23 @@ export function identityMethods(resolve: AccountResolver, shared: SharingContext
       allowAll: true,
       properties: IDENTITY_PROPERTIES,
     })
-    if (account.isOwn) return getOwn(args, ctx)
+    if (account.isOwn) {
+      const derived = await maskedIdentities(account, masked(), ctx)
+      if (!derived) return getOwn(args, ctx)
+      const stored = await getOwn({ ...args, ids: ids?.filter((id) => !derived.list.has(id)) ?? null }, ctx)
+      const wanted = ids ?? [...derived.list.keys()]
+      return {
+        ...stored,
+        state: withMasked(stored.state, derived),
+        list: [
+          ...stored.list,
+          ...wanted.flatMap((id) => {
+            const i = derived.list.get(id)
+            return i ? [pick(i, properties)] : []
+          }),
+        ],
+      }
+    }
     const all = await sharedIdentities(account, shared, ctx)
     const byId = new Map(all.map((i) => [i.id, i]))
     const wanted = ids ?? [...byId.keys()]
@@ -126,7 +181,16 @@ export function identityMethods(resolve: AccountResolver, shared: SharingContext
   const changesOwn = objectChanges('Identity', resolve)
   async function changes(args: Args, ctx: MethodContext) {
     const { account } = await changesArgs(args, ctx, resolve)
-    if (account.isOwn) return changesOwn(args, ctx)
+    if (account.isOwn) {
+      const derived = await maskedIdentities(account, masked(), ctx)
+      const since = String(args.sinceState)
+      const dot = since.indexOf('.')
+      const [stored, maskedSince] = dot < 0 ? [since, null] : [since.slice(0, dot), since.slice(dot + 1)]
+      if (maskedSince !== (derived?.state ?? null))
+        throw new MethodError('cannotCalculateChanges', 'the masked addresses changed: get the identities again')
+      const r = await changesOwn({ ...args, sinceState: stored }, ctx)
+      return { ...r, oldState: since, newState: withMasked(r.newState, derived) }
+    }
     const state = listState(await sharedIdentities(account, shared, ctx))
     if (args.sinceState !== state) throw new MethodError('cannotCalculateChanges', 'get the identities again')
     return {
@@ -156,8 +220,12 @@ export function identityMethods(resolve: AccountResolver, shared: SharingContext
     }
     if (!(await account.objects('Identity', ctx.signal)).size) await get({ accountId: account.id }, ctx)
     const before = await account.objects('Identity', ctx.signal)
-    const oldState = JmapAccount.state(before)
+    const derived = await maskedIdentities(account, masked(), ctx)
+    const oldState = withMasked(JmapAccount.state(before), derived)
     checkState(ifInState, oldState)
+    const fromMasked = async () => {
+      throw new SetError('forbidden', 'a masked address identity follows its masked address')
+    }
     const result = new SetResult()
     const created = new Map<string, string>()
     await account.updateObjects(
@@ -185,6 +253,7 @@ export function identityMethods(resolve: AccountResolver, shared: SharingContext
         for (const [rawId, patch] of Object.entries(update))
           await result.each('update', rawId, ctx, async () => {
             const id = ctx.resolveId(rawId)
+            if (derived?.list.has(id)) await fromMasked()
             const current = live.get(id)
             if (!current) throw new SetError('notFound')
             if ('email' in patch && patch.email !== current.email) throw invalidProperties(['email'], 'immutable')
@@ -197,6 +266,7 @@ export function identityMethods(resolve: AccountResolver, shared: SharingContext
         for (const rawId of destroy)
           await result.each('destroy', rawId, ctx, async () => {
             const id = ctx.resolveId(rawId)
+            if (derived?.list.has(id)) await fromMasked()
             const current = live.get(id)
             if (!current) throw new SetError('notFound')
             if (current.mayDelete === false) throw new SetError('forbidden', 'this identity comes from the directory')
@@ -209,7 +279,7 @@ export function identityMethods(resolve: AccountResolver, shared: SharingContext
     )
     for (const [cid, id] of created) ctx.createdIds.set(cid, id)
     const after = await account.objects('Identity', ctx.signal)
-    return result.toJSON(account.id, oldState, JmapAccount.state(after))
+    return result.toJSON(account.id, oldState, withMasked(JmapAccount.state(after), derived))
   }
 
   return [

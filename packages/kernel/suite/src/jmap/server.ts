@@ -38,6 +38,8 @@ import { snippetMethods, threadMethods } from './mail/thread.ts'
 import { vacationMethods } from './mail/vacation.ts'
 import type { ImageProxy } from '../webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
+import { MASKED_EMAIL_CAPABILITY, maskedEmailMethods, maskedOf } from './masked.ts'
+import type { MaskedEmailStore } from '#auth'
 import type { TrustedAuthserv } from '../auth-results.ts'
 import {
   CAP,
@@ -140,6 +142,8 @@ export interface JmapServerOptions {
   readonly imageProxy?: () => ImageProxy | undefined
   /** Whose Authentication-Results a reader trusts; default this server as `hostname`. */
   readonly authserv?: TrustedAuthserv
+  /** The directory's masked addresses; read on each call, as the directory may start later. */
+  readonly masked?: () => MaskedEmailStore | undefined
 }
 
 /** How long a user's account list is trusted when no access change was announced (group memberships). */
@@ -301,12 +305,20 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
   const standalone = opts.sharing ? null : standaloneSharing(opts.store)
   const sharing = opts.sharing ?? (standalone as NonNullable<typeof standalone>).sharing
   const principals = opts.principals ?? (standalone as NonNullable<typeof standalone>).principals
+  const masked = opts.masked ?? (() => undefined)
   const hub = new PushHub(
     (user, id) => openAccount(user, id),
     opts.log,
     20,
-    (account) => shareNotificationStates(account, sharing),
+    async (account) => ({ ...(await shareNotificationStates(account, sharing)), ...(await maskedStates(account)) }),
   )
+  /** MaskedEmail's state, and Identity's as `Identity/get` gives it with the masked addresses' identities. */
+  async function maskedStates(account: JmapAccount): Promise<TypeState> {
+    const found = maskedOf(masked(), account)
+    const state = found ? await found.store.state(found.principal) : '0'
+    if (state === '0') return {}
+    return { MaskedEmail: state, Identity: `${await account.typeState('Identity')}.${state}` }
+  }
   const webPush = new WebPush({
     subscribe: (user, send) => subscribeUser(user, null, send),
     log: opts.log,
@@ -508,6 +520,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     filter: opts.filter ?? (() => undefined),
     route: opts.route ?? defaultRoute,
     now,
+    masked,
   }
   const email = emailMethods(resolve)
   const query = queryMethods(resolve)
@@ -525,11 +538,12 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ['Email/parse', { capability: CAP.mail, handler: sets.parse }],
     ...threadMethods(resolve),
     ...snippetMethods(resolve),
-    ...identityMethods(resolve, shared),
+    ...identityMethods(resolve, shared, masked),
     ...submissionMethods(resolve, { ...submission, shared }),
     ...mdnMethods(own, { ...submission, shared }),
     ...vacationMethods(own),
     ...webmailMethods(own, opts.imageProxy ?? (() => undefined), { now }),
+    ...maskedEmailMethods(own, masked),
     ...blobMethods(resolve, limits),
     ...quotaMethods(resolve),
     ...(groupware ? contactMethods(resolve, groupware) : []),
@@ -559,6 +573,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     JMAP_SHARING_CAPABILITIES.mailShare,
     DELEGATION_CAPABILITY,
     WEBMAIL_CAPABILITY,
+    MASKED_EMAIL_CAPABILITY,
   ])
   const calendarCapabilities = (account: boolean) =>
     calendarsOn
@@ -634,6 +649,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
             [JMAP_SHARING_CAPABILITIES.principals]: { currentUserPrincipalId: jmapPrincipalId(principalIdOf(self)) },
             [DELEGATION_CAPABILITY]: {},
             [WEBMAIL_CAPABILITY]: {},
+            [MASKED_EMAIL_CAPABILITY]: {},
             ...(calendarsOn
               ? { [AVAILABILITY_CAPABILITY]: { maxAvailabilityDuration: MAX_AVAILABILITY_DAYS * 86_400 } }
               : {}),
@@ -675,6 +691,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [DELEGATION_CAPABILITY]: {},
         // the authserv-ids whose topmost Authentication-Results field the webmail trusts
         [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted() },
+        [MASKED_EMAIL_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
       },
       accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),
@@ -692,6 +709,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
           JMAP_SHARING_CAPABILITIES.mailShare,
           DELEGATION_CAPABILITY,
           WEBMAIL_CAPABILITY,
+          MASKED_EMAIL_CAPABILITY,
         ]
           .filter((c) => c !== CAP.contacts || groupware)
           .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])
