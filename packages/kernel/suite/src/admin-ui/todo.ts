@@ -4,6 +4,8 @@ import type { ApiClient } from './api.ts'
 export interface TodoCounts {
   /** Posts held for moderation on every list (`groups`). */
   readonly lists: number
+  /** `lists` by list, ordered by address. */
+  readonly heldLists: readonly { readonly list: string; readonly address: string; readonly held: number }[]
   /** Domains whose latest DNS check fails a required record or the reverse DNS (`domains`). */
   readonly dns: number
   /** ACME orders that failed and that no later order replaced (`certificates`). */

@@ -6,6 +6,7 @@ import type { Page } from '../../src/admin-ui/directory.ts'
 import type { Access } from '../../src/admin-ui/nav.ts'
 import type { AdminSession } from '../../src/admin-ui/session.ts'
 import type { Store } from '../../src/admin-ui/store.ts'
+import type { TodoCounts } from '../../src/admin-ui/todo.ts'
 
 /** Re-renders when the selected slice changes (by `Object.is`). */
 export function useStore<S extends object, T>(store: Store<S>, select: (s: S) => T): T {
@@ -34,6 +35,8 @@ export interface AppContext {
   notify(message: string): void
   /** The latest DNS check of every domain the user may see; null until loaded, or for plain users. */
   readonly dns: readonly DomainStatus[] | null
+  /** What waits for the user (`GET /api/v1/todo`), the navigation's badges; null until loaded, or for plain users. */
+  readonly todo: TodoCounts | null
   /** Reads the DNS status and the to-do counts again (after a check, a publish or a decision on a held post). */
   reloadStatus(): void
 }

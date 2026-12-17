@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { AuthClient } from '../../src/admin-ui/auth.ts'
 import { cookieFetch } from '../../test/admin-ui/support/http.ts'
 import { totpNow } from '../../test/admin-ui/support/totp.ts'
-import { newUser, OPERATOR, signIn, url, watchErrors, withFrozenClock } from './support.ts'
+import { nav, newUser, OPERATOR, signIn, url, watchErrors, withFrozenClock } from './support.ts'
 
 test('sign in, reload keeps the session, sign out', async ({ page }) => {
   const errors = watchErrors(page)
@@ -81,7 +81,7 @@ test('keyboard only: sign in with Tab and Enter', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('link', { name: 'My account' })).toBeFocused()
-  await page.getByRole('link', { name: 'Domains' }).focus()
+  await nav(page).getByRole('link', { name: 'Domains' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: 'Domains' })).toBeFocused()
 })

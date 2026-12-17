@@ -1,6 +1,12 @@
 import type { JSX } from 'preact'
+import { useEffect, useRef } from 'preact/hooks'
 import { ApiError } from '../../src/admin-ui/api.ts'
-import { type MailingList as List, type MailingListSettings, settingsFromForm } from '../../src/admin-ui/lists.ts'
+import {
+  type HeldPost as Held,
+  type MailingList as List,
+  type MailingListSettings,
+  settingsFromForm,
+} from '../../src/admin-ui/lists.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { emailAddress, formatBytes } from '../../src/admin-ui/validate.ts'
 import { formValues, useAction, useApp, useLoad } from './hooks.ts'
@@ -10,7 +16,7 @@ import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading,
  * The mailing-list side of a list principal (the `lists` service): settings, subscribers and held posts. Without the
  * service the API answers 404 for every list, and the card says the service is missing.
  */
-export function MailingList({ id }: { id: string }): JSX.Element | null {
+export function MailingList({ id, showHeld }: { id: string; showHeld: boolean }): JSX.Element | null {
   const { session, notify, reloadStatus } = useApp()
   const loaded = useLoad(async (): Promise<List | null | 'no service'> => {
     try {
@@ -21,6 +27,14 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
     }
   }, [id])
   const action = useAction()
+  const queue = useRef<HTMLDivElement>(null)
+  const ready = loaded.data !== undefined
+  useEffect(() => {
+    if (!showHeld || !ready) return
+    // after the shell's own focus on the page title, which runs in the same flush on a navigation
+    const frame = requestAnimationFrame(() => queue.current?.scrollIntoView({ block: 'start' }))
+    return () => cancelAnimationFrame(frame)
+  }, [showHeld, ready])
   // a decision on a held post, or the end of the list, changes the shell's to-do count
   const run = (message: string, fn: () => Promise<unknown>) =>
     action.run(async () => {
@@ -65,56 +79,21 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
   }
   return (
     <>
-      <Card title="Held for moderation">
-        {held.length === 0 ? (
-          <EmptyState icon="groups" inline title="No held posts." />
-        ) : (
-          <Table label="Held posts">
-            <thead>
-              <tr>
-                <th scope="col">From</th>
-                <th scope="col">Subject</th>
-                <th scope="col">Received</th>
-                <th scope="col">Size</th>
-                <th scope="col">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {held.map((h) => (
-                <tr key={h.id}>
-                  <th scope="row">
-                    {h.senderName ? `${h.senderName} ` : ''}
-                    <span class="mono">{h.senderName ? `<${h.sender}>` : h.sender}</span>
-                  </th>
-                  <td class="break">
-                    <a href={formatRoute({ view: 'groups', id, sub: 'held', item: h.id })}>
-                      {h.subject.trim() || '(no subject)'}
-                    </a>
-                  </td>
-                  <td>{new Date(h.receivedAt).toLocaleString()}</td>
-                  <td class="tnum">{formatBytes(h.size)}</td>
-                  <td class="actions">
-                    <button
-                      type="button"
-                      class="small"
-                      onClick={() => run('Approved', () => session.lists.decide(id, h.id, 'approve'))}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      type="button"
-                      class="small"
-                      onClick={() => run('Rejected', () => session.lists.decide(id, h.id, 'reject'))}
-                    >
-                      Reject
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
+      <div class="held-queue" ref={queue}>
+        <Card title="Held for moderation">
+          {held.length === 0 ? (
+            <EmptyState icon="groups" inline title="No held posts." />
+          ) : (
+            <HeldQueue
+              list={id}
+              held={held}
+              decide={(h, verb) =>
+                run(verb === 'approve' ? 'Approved' : 'Rejected', () => session.lists.decide(id, h.id, verb))
+              }
+            />
+          )}
+        </Card>
+      </div>
       <Card title="Subscribers">
         <p class="muted">
           Members above get posts too ({members.length}). A member who unsubscribes, or whose mail bounces, is listed
@@ -195,6 +174,97 @@ export function MailingList({ id }: { id: string }): JSX.Element | null {
           onConfirm={() => run('Mailing list off', () => session.lists.remove(id))}
         />
       </Card>
+    </>
+  )
+}
+
+const sender = (h: Held): string => (h.senderName ? `${h.senderName} <${h.sender}>` : h.sender)
+const subjectOf = (h: Held): string => h.subject.trim() || '(no subject)'
+
+/** The held posts: a table where it fits, a card each on a phone (styles.css shows one of the two). */
+function HeldQueue({
+  list,
+  held,
+  decide,
+}: {
+  list: string
+  held: readonly Held[]
+  decide: (h: Held, verb: 'approve' | 'reject') => void
+}): JSX.Element {
+  const open = (h: Held) => formatRoute({ view: 'groups', id: list, sub: 'held', item: h.id })
+  return (
+    <>
+      <div class="held-table">
+        <Table label="Held posts">
+          <colgroup>
+            <col class="held-col-from" />
+            <col />
+            <col class="held-col-received" />
+            <col class="held-col-size" />
+            <col class="held-col-actions" />
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">From</th>
+              <th scope="col">Subject</th>
+              <th scope="col">Received</th>
+              <th scope="col">Size</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {held.map((h) => (
+              <tr key={h.id}>
+                <th scope="row" class="held-from" title={sender(h)}>
+                  {h.senderName ? `${h.senderName} ` : ''}
+                  <span class="mono">{h.senderName ? `<${h.sender}>` : h.sender}</span>
+                </th>
+                <td class="break">
+                  <a href={open(h)}>{subjectOf(h)}</a>
+                </td>
+                <td>{new Date(h.receivedAt).toLocaleString()}</td>
+                <td class="tnum">{formatBytes(h.size)}</td>
+                <td>
+                  <div class="actions">
+                    <button type="button" class="small" onClick={() => decide(h, 'approve')}>
+                      Approve
+                    </button>
+                    <button type="button" class="small" onClick={() => decide(h, 'reject')}>
+                      Reject
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </div>
+      <ul class="held-cards" aria-label="Held posts">
+        {held.map((h) => (
+          <li key={h.id} class="held-card">
+            <p class="held-card-from">
+              {h.senderName ? <span class="held-card-name">{h.senderName}</span> : null}
+              <span class="mono">{h.sender}</span>
+            </p>
+            <a class="held-card-subject" href={open(h)}>
+              {subjectOf(h)}
+            </a>
+            <p class="held-card-meta muted">
+              <time dateTime={new Date(h.receivedAt).toISOString()}>{new Date(h.receivedAt).toLocaleString()}</time>
+              {' · '}
+              <span class="tnum">{formatBytes(h.size)}</span>
+            </p>
+            <div class="held-card-actions">
+              <button type="button" onClick={() => decide(h, 'approve')}>
+                Approve
+              </button>
+              <button type="button" onClick={() => decide(h, 'reject')}>
+                Reject
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </>
   )
 }

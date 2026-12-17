@@ -1618,7 +1618,7 @@ own.
   `certificates` (list, order), `certificates/orders/:id`, `blocklists` (operators: the status, `check`, `mutes`).
 - `GET /api/v1/todo` (the same credentials; the service mounts it next to `/api/v1/onboard`): what waits for an admin,
   for the red badges of the admin UI's navigation and of the webmail's admin link: `lists` (posts held for moderation,
-  operators; the `lists` service's `heldPostsRef`), `dns` (domains whose latest check fails a required record or the
+  operators; the `lists` service's `heldPostsRef`) and `heldLists` (the same by list: `list`, `address`, `held`), `dns` (domains whose latest check fails a required record or the
   reverse DNS; a tenant admin gets its own tenant's), `certificates` (ACME orders that failed and that no later
   order replaced, operators), `blocklists` (listed, unmuted pairs of the sending addresses, operators) and `password`
   (1 while the caller still has the password quickstart generated for it), with their `total`. Advice and pending
@@ -2256,8 +2256,11 @@ haraka-suite/admin-ui
   "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates", "Change the generated
   admin password" on "My account"; each says what it counts
   to screen readers. Read on load, on every navigation, after a decision on a held post, a DNS check or publish, a
-  certificate order or its refresh, and every 5 minutes. On "Groups & lists" each list with held posts carries its
-  count in red (it opens the list), and `Held: n` shows only those lists.
+  certificate order or its refresh, and every 5 minutes. The dashboard opens with a row for each: one per list with
+  held posts (`<address>: n held for moderation`), each linking to where it is dealt with; none while nothing waits.
+  On "Groups & lists" each list with held posts carries its count in red beside its name, and `Held: n` shows only
+  those lists. The count, the dashboard's row and the `n held for moderation` link at the top of the list's page open
+  its moderation queue (`#/groups/<list>/held`): a table on a desktop, a card per post on a phone.
 - Directory: accounts (individual, shared, resource) with password, quota, addresses, tenant and roles at creation
   (operators may grant `operator`; tenant admins are offered `tenant-admin` only) and on the account page;
   enable/disable, password reset (optionally revoking every app password), app passwords, sign out everywhere; groups and lists (LDAP groups read-only); aliases; tenants.

@@ -1012,42 +1012,6 @@ describe('mailing lists', () => {
     assert.deepEqual((await s.lists.list(p.id)).held, [])
   })
 
-  test('the held posts of every list by its id, in one request; a list without any is left out', async () => {
-    const s = await signedIn()
-    const made = async (prefix: string) => {
-      const name = `${unique(prefix)}@admin.test`
-      const p = await s.directory.createPrincipal({ kind: 'list', name, emails: [name] })
-      await s.lists.put(p.id, { post: 'moderated' })
-      return { name, id: p.id }
-    }
-    const two = await made('held2')
-    const one = await made('held1')
-    const none = await made('held0')
-    const writer = `${unique('writer')}@admin.test`
-    await s.directory.createPrincipal({ name: writer, emails: [writer], password: 'writer-password-1' })
-    const post = (to: string, n: number) =>
-      sendMail({
-        port: suite.smtp.submission,
-        from: writer,
-        to: [to],
-        auth: { username: writer, password: 'writer-password-1' },
-        data: [`From: Writer <${writer}>`, `To: ${to}`, `Subject: Post ${n}`, '', `Line ${n}.`, '.'].join('\r\n'),
-      })
-    await post(two.name, 1)
-    await post(two.name, 2)
-    await post(one.name, 3)
-    const counts = await waitFor(
-      async () => {
-        const c = await s.lists.heldCounts()
-        return c?.get(two.id) === 2 && c.get(one.id) === 1 ? c : null
-      },
-      'the posts held on both lists',
-      { intervalMs: 100 },
-    )
-    assert.equal(counts?.size, 2)
-    assert.equal(counts?.has(none.id), false)
-  })
-
   test('the lists API knows whether the lists service runs: without it every list is a 404', async () => {
     assert.equal(await (await signedIn()).lists.running(), true)
     const bare = await createServer({
@@ -1070,7 +1034,6 @@ describe('mailing lists', () => {
       const lists = new ListsApi(api, new ServerApi(api))
       await assert.rejects(lists.list('any'), (e: ApiError) => e.status === 404)
       assert.equal(await lists.running(), false)
-      assert.equal(await lists.heldCounts(), null)
     } finally {
       await bare.close()
     }

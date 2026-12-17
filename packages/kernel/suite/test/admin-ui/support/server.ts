@@ -129,7 +129,11 @@ export async function startSuite(opts: SuiteOptions = {}): Promise<Suite> {
           },
           pools: { bulk: ['ip1', { source: 'ip2', weight: 3 }] },
         },
-        lists: { store: { path: path.join(tmp, 'lists.sqlite') } },
+        lists: {
+          store: { path: path.join(tmp, 'lists.sqlite') },
+          // every test posts from loopback: the per-IP bound on holds would refuse posts once the tests hold enough
+          limits: { per_ip: 0 },
+        },
         suppression: { sqlite: { path: path.join(tmp, 'suppression.sqlite') } },
         auth: {
           // PLAIN without TLS lets tests submit over a plain loopback socket.

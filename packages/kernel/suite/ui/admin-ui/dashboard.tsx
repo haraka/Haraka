@@ -2,6 +2,7 @@ import { Fragment, type JSX } from 'preact'
 import { dnsSummary } from '../../src/admin-ui/dns-status.ts'
 import { formatTime, relativeTime } from '../../src/admin-ui/format.ts'
 import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
+import { attention } from '../../src/admin-ui/nav.ts'
 import { formatRoute } from '../../src/admin-ui/routes.ts'
 import { formatBytes } from '../../src/admin-ui/validate.ts'
 import { useApp, useLoad } from './hooks.ts'
@@ -22,6 +23,28 @@ function DnsKpi(): JSX.Element {
       </div>
       <div class="kpi-meta">{meta}</div>
     </a>
+  )
+}
+
+/** What the navigation's red badges count, a row each, each opening the place to deal with it. */
+function Attention(): JSX.Element | null {
+  const { todo } = useApp()
+  const items = todo === null ? [] : attention(todo)
+  if (items.length === 0) return null
+  return (
+    <section class="attention" aria-label="Needs attention">
+      <ul>
+        {items.map((i) => (
+          <li key={i.label} class="attention-item">
+            <a class="attention-row" href={i.href}>
+              <span class="status-dot dot-error" aria-hidden="true" />
+              <span class="attention-label">{i.label}</span>
+              <Icon name="chevronRight" />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -47,6 +70,7 @@ export function Dashboard(): JSX.Element {
         </button>
       }
     >
+      <Attention />
       <section class="kpi-strip" aria-label="Server summary">
         <div class="kpi">
           <div class="kpi-label">Health</div>

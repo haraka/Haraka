@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { reverseName } from '#onboard'
 import { ME, SERVER_IP } from '../../test/admin-ui/support/server.ts'
-import { OPERATOR, operatorApi, publish, signIn, unique, watchErrors } from './support.ts'
+import { nav, OPERATOR, operatorApi, publish, signIn, unique, watchErrors } from './support.ts'
 
 test.beforeEach(async ({ page }) => signIn(page, OPERATOR.username, OPERATOR.password))
 
@@ -9,7 +9,7 @@ test('add a domain and walk the onboarding wizard through the DNS check', async 
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const errors = watchErrors(page)
   const domain = `${unique('wiz')}.test`
-  await page.getByRole('link', { name: 'Domains' }).click()
+  await nav(page).getByRole('link', { name: 'Domains' }).click()
   await page.getByRole('link', { name: 'Add domain' }).click()
   const steps = page.getByRole('list', { name: 'Setup steps' })
   await expect(steps.locator('[aria-current=step]')).toHaveText('Domain')

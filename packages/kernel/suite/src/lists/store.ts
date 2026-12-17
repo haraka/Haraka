@@ -338,13 +338,7 @@ export class ListStore {
     await this.#db.run('DELETE FROM list_held WHERE list = $1 AND received_at <= $2', [list, before], signal)
   }
 
-  /** Held posts of every list: the admin UI's to-do count. */
-  async heldCount(signal?: Cancellable): Promise<number> {
-    const rows = await this.#db.all('SELECT COUNT(*) AS n FROM list_held', [], signal)
-    return Number(rows[0]?.n ?? 0)
-  }
-
-  /** The held posts of each list that has any, by list: the admin UI's list of lists, in one query. */
+  /** The held posts of each list that has any, by list: the admin UI's list of lists and to-do counts, in one query. */
   async heldCounts(signal?: Cancellable): Promise<Map<PrincipalId, number>> {
     const rows = await this.#db.all('SELECT list, COUNT(*) AS n FROM list_held GROUP BY list', [], signal)
     return new Map(rows.map((r) => [String(r.list) as PrincipalId, num(r.n)]))

@@ -1731,6 +1731,161 @@ td.value {
   background: var(--danger-hover);
 }
 
+/* The dashboard's to-do rows, each opening the place to deal with it */
+.attention {
+  margin: 0 0 16px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  overflow: hidden;
+}
+
+.attention ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-item + .attention-item {
+  border-top: 1px solid var(--line);
+}
+
+.attention-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--danger);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.attention-row:hover {
+  background: var(--bg2);
+}
+
+.attention-label {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A list's held posts at the top of its page, opening its moderation queue */
+.held-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 0 16px;
+  padding: 0 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.held-link:hover {
+  text-decoration: underline;
+}
+
+/* clear of the sticky top bar */
+.held-queue {
+  scroll-margin-top: 64px;
+}
+
+/* Held posts: the subject gets the room, From is cut (its title has it whole) */
+.held-table table {
+  table-layout: fixed;
+}
+
+.held-col-from {
+  width: 22%;
+}
+
+.held-col-received {
+  width: 160px;
+}
+
+.held-col-size {
+  width: 80px;
+}
+
+.held-col-actions {
+  width: 170px;
+}
+
+.held-from {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.held-cards {
+  display: none;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.held-card {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.held-card:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.held-card-from {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.held-card-name {
+  font-weight: 600;
+}
+
+.held-card-subject {
+  display: block;
+  margin: 4px 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.held-card-meta {
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+
+.held-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.held-card-actions button {
+  flex: 1;
+  min-height: 44px;
+}
+
+/* below this the fixed columns leave the subject too little room */
+@media (max-width: 960px) {
+  .held-table {
+    display: none;
+  }
+
+  .held-cards {
+    display: block;
+  }
+}
+
 /* A filter that is on */
 button[aria-pressed="true"] {
   background: var(--accent-soft);

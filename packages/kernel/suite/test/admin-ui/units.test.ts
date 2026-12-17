@@ -7,6 +7,7 @@ import { parsePrometheus, summarize } from '../../src/admin-ui/metrics.ts'
 import {
   accessOf,
   allowed,
+  attention,
   canManageDomains,
   heldPostsLabel,
   home,
@@ -594,7 +595,7 @@ test('DNS warnings: red for failing required checks, amber for advice, each link
 })
 
 test('the navigation badge: each to-do count on its section, named for screen readers; nothing where none waits', () => {
-  const todo = { lists: 2, dns: 1, certificates: 0, blocklists: 0, password: 0, total: 3 }
+  const todo = { lists: 2, heldLists: [], dns: 1, certificates: 0, blocklists: 0, password: 0, total: 3 }
   assert.deepEqual(pendingBadge('groups', todo), { count: 2, label: '2 held posts to decide' })
   // the same words on a list's row in the Groups page
   assert.equal(heldPostsLabel(1), '1 held post to decide')
@@ -602,7 +603,15 @@ test('the navigation badge: each to-do count on its section, named for screen re
   assert.equal(pendingBadge('certificates', todo), null)
   assert.equal(pendingBadge('queue', todo), null)
   assert.deepEqual(
-    pendingBadge('certificates', { lists: 0, dns: 0, certificates: 3, blocklists: 0, password: 0, total: 3 }),
+    pendingBadge('certificates', {
+      lists: 0,
+      heldLists: [],
+      dns: 0,
+      certificates: 3,
+      blocklists: 0,
+      password: 0,
+      total: 3,
+    }),
     {
       count: 3,
       label: '3 failed certificate orders',
@@ -611,7 +620,7 @@ test('the navigation badge: each to-do count on its section, named for screen re
 })
 
 test('Domains counts its DNS problems and the blocklist listings of the sending addresses together', () => {
-  const none = { lists: 0, dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
+  const none = { lists: 0, heldLists: [], dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
   // quickstart's generated password, until its owner changes it
   assert.deepEqual(pendingBadge('me', { ...none, password: 1, total: 1 }), {
     count: 1,
@@ -625,6 +634,31 @@ test('Domains counts its DNS problems and the blocklist listings of the sending 
     count: 5,
     label: '2 domains with DNS problems, 3 listings of sending addresses on DNS blocklists',
   })
+})
+
+test('the dashboard banner: a row per list with held posts, then each other to-do count, each linking where it is dealt with', () => {
+  const none = { lists: 0, heldLists: [], dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
+  assert.deepEqual(attention(none), [])
+  const todo = {
+    lists: 4,
+    heldLists: [
+      { list: 'p-1', address: 'announce@example.com', held: 3 },
+      { list: 'p/2', address: 'dev@example.com', held: 1 },
+    ],
+    dns: 2,
+    certificates: 1,
+    blocklists: 1,
+    password: 1,
+    total: 9,
+  }
+  assert.deepEqual(attention(todo), [
+    { label: 'announce@example.com: 3 held for moderation', href: '#/groups/p-1/held' },
+    { label: 'dev@example.com: 1 held for moderation', href: '#/groups/p%2F2/held' },
+    { label: '2 domains with DNS problems', href: '#/domains' },
+    { label: '1 listing of a sending address on a DNS blocklist', href: '#/domains' },
+    { label: '1 failed certificate order', href: '#/certificates' },
+    { label: 'Change the generated admin password', href: '#/me' },
+  ])
 })
 
 test('the webmail link shows when the webmail answers at its URL', async () => {

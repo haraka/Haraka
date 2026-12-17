@@ -106,7 +106,12 @@ async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): P
         order('broken', ['mta-sts.globex.test'], 'invalid', '2026-12-02T00:00:00.000Z'),
       ],
     },
-    held: () => ({ heldCount: async () => 2 }),
+    held: () => ({
+      heldLists: async () => [
+        { list: 'l-1', address: 'announce@acme.test', held: 1 },
+        { list: 'l-2', address: 'dev@acme.test', held: 1 },
+      ],
+    }),
     blocklists: async () => 3,
     generatedPassword: async (principal) => principal === 'operator',
   })
@@ -118,16 +123,35 @@ async function todo(as: string | null, method = 'GET', path = '/api/v1/todo'): P
 
 const body = async (res: Response) => (await res.json()) as TodoCounts
 
-test('an operator counts held posts, failing domains, failed certificate orders, blocklist listings and its generated password; advice, pending records and deleted domains do not count', async () => {
+test('an operator counts held posts per list, failing domains, failed certificate orders, blocklist listings and its generated password; advice, pending records and deleted domains do not count', async () => {
   const res = await todo('operator')
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('cache-control'), 'no-store')
-  assert.deepEqual(await body(res), { lists: 2, dns: 1, certificates: 1, blocklists: 3, password: 1, total: 8 })
+  assert.deepEqual(await body(res), {
+    lists: 2,
+    heldLists: [
+      { list: 'l-1', address: 'announce@acme.test', held: 1 },
+      { list: 'l-2', address: 'dev@acme.test', held: 1 },
+    ],
+    dns: 1,
+    certificates: 1,
+    blocklists: 3,
+    password: 1,
+    total: 8,
+  })
 })
 
 test("a tenant admin counts its own tenant's failing domains only; a plain user gets 403, no session 401", async () => {
   const boss = await todo('boss')
-  assert.deepEqual(await body(boss), { lists: 0, dns: 1, certificates: 0, blocklists: 0, password: 0, total: 1 })
+  assert.deepEqual(await body(boss), {
+    lists: 0,
+    heldLists: [],
+    dns: 1,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    total: 1,
+  })
   assert.equal((await todo('worker')).status, 403)
   assert.equal((await todo(null)).status, 401)
 })
@@ -140,7 +164,15 @@ test('nothing else is served under the mount, and without the lists service noth
     new Request('https://mail.example.test/api/v1/todo', { headers: { 'x-as': 'operator' } }),
     new AbortController().signal,
   )
-  assert.deepEqual(await body(res), { lists: 0, dns: 1, certificates: 0, blocklists: 0, password: 0, total: 1 })
+  assert.deepEqual(await body(res), {
+    lists: 0,
+    heldLists: [],
+    dns: 1,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    total: 1,
+  })
 })
 
 test('a failed order stops counting once a later order for one of its names succeeds', () => {
@@ -185,6 +217,14 @@ test('with a directory that lists its domains, one listing serves every report',
     new Request('https://mail.example.test/api/v1/todo', { headers: { 'x-as': 'operator' } }),
     new AbortController().signal,
   )
-  assert.deepEqual(await body(res), { lists: 0, dns: 2, certificates: 0, blocklists: 0, password: 0, total: 2 })
+  assert.deepEqual(await body(res), {
+    lists: 0,
+    heldLists: [],
+    dns: 2,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    total: 2,
+  })
   assert.deepEqual(calls, ['list'])
 })
