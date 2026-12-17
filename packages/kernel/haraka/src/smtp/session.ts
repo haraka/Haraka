@@ -44,6 +44,7 @@ import * as constants from '@haraka/constants'
 import type { HarakaHooks } from '../hooks.ts'
 import { type LegacyAuthPlugin, legacyAuthSasl } from '../legacy/auth.ts'
 import type { CompatHost } from '../legacy/compat.ts'
+import { v3PartFilter } from '../legacy/body-filters.ts'
 import { bindLegacy } from '../legacy/plugins.ts'
 import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts'
 import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
@@ -1004,21 +1005,29 @@ export class SessionDriver implements CompatHost {
   }
 
   /**
-   * The body filters, before data_post: v3 applied them as the message arrived, so its data_post plugins read the
-   * filtered message, and our DKIM signature and ARC seal (data_post, queue_outbound) cover it. False: answered.
+   * The body filters, v3 plugins' banner and `add_body_filter`s, then the `body_filter` hook, before data_post: v3
+   * applied them as the message arrived, so its data_post plugins read the filtered message, and our DKIM signature
+   * and ARC seal (data_post, queue_outbound) cover it. False: answered.
    */
   async #filterBody(txn: SmtpTransaction): Promise<boolean> {
     const { kernel, settings } = this.#rt
-    if (!kernel.handles('body_filter', txn)) return true
+    const v3 = v3PartFilter(txn.legacy)
+    const native = kernel.handles('body_filter', txn)
+    if (v3 === null && !native) return true
     let outcome: FilterOutcome
     try {
       outcome = await filterBody(txn.body as MessageBody, {
         maxBytes: settings.maxMessageBytes,
         signal: this.#conn.signal,
-        filters: (info) => async (bytes) => {
-          const out = await kernel.transform('body_filter', txn, bytes, info)
-          if (out.decision) throw new FilterRefused(out.decision, out.decidedBy)
-          return out.value
+        filters: async (info, part, tree) => {
+          const legacy = v3 && (await v3(part, tree))
+          if (!native) return legacy
+          return async (given) => {
+            const bytes = legacy ? await legacy(given) : given
+            const out = await kernel.transform('body_filter', txn, bytes, info)
+            if (out.decision) throw new FilterRefused(out.decision, out.decidedBy)
+            return out.value
+          }
         },
       })
     } catch (err) {

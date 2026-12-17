@@ -47,7 +47,7 @@ async function collect(stream: ReadableStream<Uint8Array>): Promise<Buffer> {
 }
 
 /** Bare LFs and CRs become CRLF: the stored message has CRLF line ends (RFC 5322 §2.3). */
-function crlf(bytes: Uint8Array): Buffer {
+export function crlf(bytes: Uint8Array): Buffer {
   const out = Buffer.allocUnsafe(bytes.length * 2)
   let n = 0
   for (let i = 0; i < bytes.length; i++) {

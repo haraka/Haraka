@@ -24,6 +24,13 @@ function isBlankLine(line: Buffer): boolean {
   return line[i] === 0x0a && i === line.length - 1
 }
 type BodyFilter = { ct_match: unknown; filter: (ct: string, enc: string, buf: Buffer) => unknown }
+/** haraka-email-message's filter shape: the replacement bytes, or nothing to keep them. */
+export type V3BodyFilter = (ct: string, enc: string, buf: Buffer, cd: string) => unknown
+
+/** v3's `ct_match`: a RegExp tested against the lower-cased Content-Type, else a case-insensitive prefix. */
+const matches = (ctMatch: unknown, ct: string): boolean =>
+  (util.types.isRegExp(ctMatch) && ctMatch.test(ct.toLowerCase())) ||
+  ct.toLowerCase().startsWith(String(ctMatch).toLowerCase())
 
 /** The legacy transaction: a view over TxnState. Named Transaction because the logger finds it by constructor name. */
 export class Transaction {
@@ -66,19 +73,31 @@ export class Transaction {
     this.cfg = cfg
   }
 
-  ensure_body() {
+  /** `filters` false: the live server applied the banner and body filters to the message before parsing it. */
+  ensure_body(filters = true) {
     if (this.body) return
     const { Body } = emailMessage()
     this.body = new Body(this.header)
     for (const hook of this.attachment_start_hooks) this.body.on('attachment_start', hook)
+    if (!filters) return
     if (this.banner) this.body.set_banner(this.banner)
     for (const o of this.body_filters) {
       this.body.add_filter((ct: string, enc: string, buf: Buffer) => {
-        const reMatch = util.types.isRegExp(o.ct_match) && o.ct_match.test(ct.toLowerCase())
-        const ctBegins = ct.toLowerCase().indexOf(String(o.ct_match).toLowerCase()) === 0
-        if (reMatch || ctBegins) return o.filter(ct, enc, buf)
+        if (matches(o.ct_match, ct)) return o.filter(ct, enc, buf)
       })
     }
+  }
+
+  /** The banner and the `add_body_filter`s that apply to a part with Content-Type `ct`, in the order v3 ran them. */
+  body_filters_for(ct: string): V3BodyFilter[] {
+    const out: V3BodyFilter[] = []
+    if (this.banner && /^text\//i.test(ct)) {
+      const banner = new (emailMessage().Body)()
+      banner.set_banner(this.banner)
+      for (const f of banner.filters as V3BodyFilter[]) out.push(f)
+    }
+    for (const o of this.body_filters) if (matches(o.ct_match, ct)) out.push((c, enc, buf) => o.filter(c, enc, buf))
+    return out
   }
 
   remove_final_cr(data: Buffer | string) {

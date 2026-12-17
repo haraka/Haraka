@@ -227,8 +227,7 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 
 ## Limits and gaps
 
-- v3's `add_body_filter` and `set_banner` do not change the stored message,
-  and v3's parsed `transaction.body` and attachment hooks are not wired for v3 plugins.
+- v3's parsed `transaction.body` and attachment hooks are not wired for v3 plugins.
 - The cross-plugin legacy `deny` detour does not run (each v3 plugin is its own kernel entry).
 - With `nodes` > 0 each worker runs its own KV and bans (metrics are aggregated across ready workers by the supervisor over IPC), and forks its own FTS5 process to answer searches;
   with store-sqlite, `search = fts5` and the `in-process` notifier the supervisor does the indexing (one FTS5

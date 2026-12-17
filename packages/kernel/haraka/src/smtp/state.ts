@@ -327,7 +327,7 @@ export class SmtpTransaction implements Transaction<MimeBody> {
   async parseLegacyBody(): Promise<void> {
     const body = this.body as MessageBody
     if (!this.legacy.parse_body) return
-    this.legacy.ensure_body()
+    this.legacy.ensure_body(false)
     // the unfinished line's pieces: joined once its LF comes, as a BDAT body may have no LF for megabytes
     let partial: Buffer[] = []
     for await (const chunk of body.stream({ skipHeaders: true, edited: false, lineEndings: 'lf' })) {

@@ -225,8 +225,10 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
 - `outbound.send_email` from a v3 plugin: `packages/kernel/haraka/src/v3/outbound.ts` → `queueSender`
   (`packages/kernel/haraka/src/legacy/outbound.ts`) → `QueueStore.enqueue`; local recipients get class `local`.
 - `server.notes`, `server.cluster` and the v3 logger are provided per process (`legacyRegistry.server`).
-- Not wired for v3 plugins: parsed `transaction.body`, attachment hooks, `add_body_filter`, `set_banner`, the
-  `transaction.parse_body` path.
+- `add_body_filter` and `set_banner`: `v3PartFilter` (`packages/kernel/haraka/src/legacy/body-filters.ts`) gives each
+  part's filters what haraka-email-message's Body gave them; `filterBody` (`packages/kernel/haraka/src/smtp/body-filter.ts`)
+  runs them before the `body_filter` hook, after DATA and before data_post.
+- Not wired for v3 plugins: parsed `transaction.body`, attachment hooks, the `transaction.parse_body` path.
 - Outbound hooks (`send_email`, `get_mx`, `deferred`, `bounce`, `delivered`) run on `HMailItem`
   (`packages/kernel/haraka/src/v3/hmail.ts`), one per delivery attempt: `todo` (`domain`, `mail_from`, `rcpt_to`, haraka-notes
   `notes` from the queued item, `queue_time`, `uuid` = queue id), `num_failures`, `filename` = queue id; `path` is
@@ -435,8 +437,7 @@ Current numbers against v3 and how to rerun them: [docs/BENCHMARKS.md](../../../
 - `haraka -p` (plugin scaffold), `-t` (test one plugin), `-i` (install), `--graceful`, `--qempty`.
 - `server.http.app` (express) and `init_wss` for plugins: native plugins add routes with `adminRoutesExtensionPoint`
   or a service's `http` mounts.
-- Parsed `transaction.body`, attachment hooks, body filters and banners for v3 plugins. `tls_cert` is declared and
-  not run.
+- Parsed `transaction.body` and attachment hooks for v3 plugins. `tls_cert` is declared and not run.
 - `hmail.path` (no file per message).
 - `config/tls/` per-host certificate scan, OCSP stapling, dhparam: certificates come from `CertStore`s.
 - TLS NO-GO memory in Redis (`mark_tls_nogo`): opportunistic TLS falls back per connection.
