@@ -26,8 +26,8 @@
     "postpublish": "node ../../../tools/prepack.ts"
   },
   "devDependencies": {
-    "@haraka/testing": "4.0.0-alpha.5",
-    "haraka": "4.0.0-alpha.14"
+    "@haraka/testing": "4.0.0-alpha.6",
+    "haraka": "4.0.0-alpha.15"
   },
   "files": [
     "dist"

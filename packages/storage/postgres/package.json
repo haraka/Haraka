@@ -51,7 +51,7 @@
     }
   },
   "devDependencies": {
-    "@haraka/testing": "4.0.0-alpha.5",
+    "@haraka/testing": "4.0.0-alpha.6",
     "@types/pg": "^8.23.1"
   },
   "files": [

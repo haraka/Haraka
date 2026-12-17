@@ -1,5 +1,12 @@
 # @haraka/v3-test-fixtures
 
+## 4.0.0-alpha.7
+
+### Patch Changes
+
+- Updated dependencies [7a9f3e6]
+  - @haraka/testing@4.0.0-alpha.6
+
 ## 4.0.0-alpha.6
 
 ### Patch Changes

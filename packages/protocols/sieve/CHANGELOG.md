@@ -1,5 +1,14 @@
 # @haraka/sieve
 
+## 4.0.0-alpha.6
+
+### Patch Changes
+
+- Updated dependencies [19e7220]
+- Updated dependencies [d78f91b]
+- Updated dependencies [3aa18aa]
+  - @haraka/message-index@4.0.0-alpha.5
+
 ## 4.0.0-alpha.5
 
 ### Patch Changes

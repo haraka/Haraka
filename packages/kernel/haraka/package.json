@@ -1,6 +1,6 @@
 {
   "name": "haraka",
-  "version": "4.0.0-alpha.14",
+  "version": "4.0.0-alpha.15",
   "description": "CLI daemon and createServer() library entry",
   "type": "module",
   "license": "MIT",
@@ -102,7 +102,7 @@
     "@haraka/dsn": "2.1.0",
     "@haraka/email-address": "^3.1.7",
     "@haraka/email-message": "2.0.1",
-    "@haraka/message-index": "4.0.0-alpha.4",
+    "@haraka/message-index": "4.0.0-alpha.5",
     "@haraka/message-stream": "3.0.1",
     "@haraka/net-utils": "2.1.1",
     "@haraka/notes": "2.0.1",
@@ -160,8 +160,8 @@
   "devDependencies": {
     "@haraka/otel": "4.0.0-alpha.4",
     "@haraka/postgres": "4.0.0-alpha.4",
-    "@haraka/testing": "4.0.0-alpha.5",
-    "haraka-suite": "4.0.0-alpha.14"
+    "@haraka/testing": "4.0.0-alpha.6",
+    "haraka-suite": "4.0.0-alpha.15"
   },
   "files": [
     "dist",

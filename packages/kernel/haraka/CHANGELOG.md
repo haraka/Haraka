@@ -1,5 +1,48 @@
 # haraka
 
+## 4.0.0-alpha.15
+
+### Patch Changes
+
+- 40b1c0c: fix(lists): trust only an aligned From to post
+- 4a8efbb: fix(auth): hide locks, cap sprayers per minute
+- e3daa3e: perf(v3): build the compat Connection's state once
+- e95d3e6: fix(cli): config check refuses unreached scopes
+- 16337d0: fix(fbl): act only on proven complaint reports
+- c445dc4: fix(dkim): sign with a v3 dkim.ini [sign]
+- bfd8428: fix(ban): lock accounts per source, not globally
+- 12f4429: feat(core): add an eviction hook to Lru
+- 831c906: fix(kv): never evict bans, locks or revocations
+- 7bb1f82: fix(cli): name the install's user in the hint
+- d1bf8a2: perf(dkim): keep file keys in the shared Lru
+- 66ffa3e: fix(ban): keep account locks past auto_ban_rate
+- 8b5c214: perf(kv): evict the oldest key in O(1)
+- a95b58e: feat(sasl): DirectoryBackend.endSearch
+- 6f0dbc8: fix(v3): queue_ok params carry the txn id
+- 38cc23f: perf(cli): load undici only for https admin
+- 2a5e025: fix(queue): report each partition of a fan-out
+- 6e487ec: fix(ban): slow sprayers, soft-lock unknown names
+- 85dd4b2: fix(dkim): sign a domain once with dkim and dkim_sign
+- e8d18fb: fix(queue): persist a deferred admin change
+- 2cd49ce: fix(outbound): trust only provider MX for shaping
+- d437c82: fix(core): refuse plugin scopes SMTP never runs
+- 5e8c363: perf(smtp): remember is_local/is_private per address
+- 94804c3: fix(cli): a boot HarakaError prints one line
+- 2a46ce7: fix(queue): close waits for watch refreshes
+- c445dc4: fix(v3): message_stream is an EventEmitter
+- f8b44cc: refactor(core): drop unused Kernel.sameChains
+- 1b3821f: fix(smtp): the 250 after DATA names the txn id
+- 94804c3: fix(supervisor): exit 1 when a worker never starts
+- 13f8de1: fix(admin): answer a partial fan-out with 207
+- 4d4053a: feat(fbl): take a list VERP address as proof
+- 38cc23f: perf(tls): hash a certificate once per object
+- 2a5e025: fix(queue): defer admin changes of a live attempt
+- 94804c3: fix(http): say a listener change needs a restart
+- Updated dependencies [19e7220]
+- Updated dependencies [d78f91b]
+- Updated dependencies [3aa18aa]
+  - @haraka/message-index@4.0.0-alpha.5
+
 ## 4.0.0-alpha.14
 
 ### Patch Changes

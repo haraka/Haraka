@@ -1,5 +1,118 @@
 # haraka-suite
 
+## 4.0.0-alpha.15
+
+### Patch Changes
+
+- 40b1c0c: fix(lists): trust only an aligned From to post
+- 6e487ec: fix(ban): slow sprayers, soft-lock unknown names
+- f8cc603: fix(dav,jmap): cap invitees of own events only
+- 349d20e: fix(dav): invite attendees now SERVER-scheduled
+- 73e3ce8: fix(dav,jmap): cap invitee growth, not answers
+- 6c33798: perf(dav): keep open views in the shared Lru
+- b3299e9: feat(jmap): expose Participant scheduleStatus
+- f4f154d: fix(auth): gate own credential changes centrally
+- 1a42773: fix(jmap): budget Blob/upload across all calls
+- bfd8428: fix(ban): lock accounts per source, not globally
+- 91e4f69: fix(groupware): count each VALARM per instance
+- 831c906: fix(kv): never evict bans, locks or revocations
+- 61cefd9: fix(groupware): group ORG lines in linear time
+- fb9a0d0: fix(dav): resend FORCE-SEND on known params only
+- 8331bf3: perf(imap): decode a BINARY part once per FETCH
+- beb913f: fix(jmap): count invitees of the written iCal
+- 7225478: fix(jmap): do not count the owner as invitee
+- 4a8efbb: fix(auth): hide locks, cap sprayers per minute
+- 484d695: fix(auth): unused OAuth clients evictable, per /24
+- 9e25e66: feat(admin-ui): to-do to change the generated password
+- dc049f7: fix(store): keep every version under legal hold
+- 44f24c2: fix(auth): keep sessions and OAuth tokens, bounded
+- 92ee6c1: fix(store): hold overwritten groupware objects
+- 043ac67: feat(auth): [ldap] cache_size, default 20000
+- d557d9f: fix(jmap): count the organizer by address only
+- 0e263f6: perf(webmail): keep S/MIME results in the Lru
+- 2a5d685: fix(store): keep held versions by etag swap
+- fd7cee8: perf(groupware): read free-busy once per event
+- 2b0d6de: fix(quickstart): refuse a dir holding a config
+- 46da113: fix(groupware): refuse non-ASCII zone names
+- 8c463d4: fix(groupware): build event zones once
+- 96c985d: feat(auth): hint under every failed web sign-in
+- 2d8b686: feat(onboard): check own IPs on DNS blocklists
+- f4f4b2b: fix(groupware): budget VTIMEZONEs per object
+- ae840d3: fix(lists): trust auth results of the front MTA
+- 4809600: fix(auth): page LDAP search with the server
+- 7f3ef95: fix(jmap): record SCHEDULE-STATUS of invitations
+- 4156f88: fix(dav): slide the iMIP hour in the shared KV
+- 61b53d5: perf(auth): LRU LDAP cache, gate hydration
+- fe74bc6: fix(auth): re-auth to change own creds as admin
+- 5b9fd65: feat(auth): share the persistent KV by default
+- 4ff0d4b: fix(quickstart): place the config once complete
+- e8d18fb: fix(queue): persist a deferred admin change
+- d437c82: fix(core): refuse plugin scopes SMTP never runs
+- 994aa4c: fix(groupware): cache zone formats by lower case
+- a95b58e: fix(auth): end LDAP walks explicitly, bound waits
+- 8d8b910: perf(store): keep read blobs in the shared Lru
+- d3df41a: fix(jmap): budget Blob/upload per request
+- 5794ad0: fix(auth): run each LDAP walk on its own connection
+- 70aa396: perf(groupware): share series sub-components
+- a70348f: fix(mcp): own credentials need a real sign-in
+- 845cbfe: perf(search): keep FTS5 files in the shared Lru
+- f3c3b88: fix(build): build from a symlinked checkout
+- 38a383d: fix(jmap): cap event participants at 100
+- 4d4053a: feat(fbl): take a list VERP address as proof
+- 01ec14b: fix(groupware): build only in-window alarms
+- 51c531a: fix(groupware): pair vCard places in linear time
+- 3ce5450: fix(groupware): reuse series zones per override
+- ceb3d2e: fix(dav): cap event attendees, iMIP per hour
+- a08869e: fix(dav): cancel only invitations that went out
+- 0f62e16: fix(store): record held removals by the winner
+- d0d4fea: perf(groupware): copy only patched override parts
+- c152358: fix(quickstart): name offset ports everywhere
+- 9e25e66: fix(admin-ui): DNS is not checked before a check
+- f7575dd: feat(webmail): mark all read in shared folders
+- 9112068: perf(webmail): bound zone formatters with the Lru
+- 38aa687: fix(jmap): count invitees across overrides
+- af999cd: fix(auth): re-auth to change passkeys or TOTP
+- Updated dependencies [40b1c0c]
+- Updated dependencies [19e7220]
+- Updated dependencies [4a8efbb]
+- Updated dependencies [e3daa3e]
+- Updated dependencies [e95d3e6]
+- Updated dependencies [16337d0]
+- Updated dependencies [c445dc4]
+- Updated dependencies [bfd8428]
+- Updated dependencies [12f4429]
+- Updated dependencies [831c906]
+- Updated dependencies [7bb1f82]
+- Updated dependencies [d1bf8a2]
+- Updated dependencies [66ffa3e]
+- Updated dependencies [8b5c214]
+- Updated dependencies [a95b58e]
+- Updated dependencies [6f0dbc8]
+- Updated dependencies [38cc23f]
+- Updated dependencies [2a5e025]
+- Updated dependencies [6e487ec]
+- Updated dependencies [85dd4b2]
+- Updated dependencies [d78f91b]
+- Updated dependencies [e8d18fb]
+- Updated dependencies [2cd49ce]
+- Updated dependencies [d437c82]
+- Updated dependencies [5e8c363]
+- Updated dependencies [94804c3]
+- Updated dependencies [2a46ce7]
+- Updated dependencies [c445dc4]
+- Updated dependencies [f8b44cc]
+- Updated dependencies [1b3821f]
+- Updated dependencies [94804c3]
+- Updated dependencies [13f8de1]
+- Updated dependencies [4d4053a]
+- Updated dependencies [38cc23f]
+- Updated dependencies [2a5e025]
+- Updated dependencies [3aa18aa]
+- Updated dependencies [94804c3]
+  - haraka@4.0.0-alpha.15
+  - @haraka/message-index@4.0.0-alpha.5
+  - @haraka/sieve@4.0.0-alpha.6
+
 ## 4.0.0-alpha.14
 
 ### Patch Changes

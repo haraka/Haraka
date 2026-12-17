@@ -1,5 +1,11 @@
 # @haraka/testing
 
+## 4.0.0-alpha.6
+
+### Patch Changes
+
+- 7a9f3e6: fix(testing): closedPort below ephemeral ports
+
 ## 4.0.0-alpha.5
 
 ### Patch Changes
