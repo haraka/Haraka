@@ -120,7 +120,12 @@ describe('booking page tools', () => {
       String((await call(s, rw, name, args)).content[0]?.text)
     assert.match(
       await text('booking_page_create', { slug: 'alice-chat', title: 'Again' }),
-      /invalidProperties \(another booking page has this address\)/,
+      /p: invalidProperties \[slug\] \(another booking page has this address\)/,
+    )
+    // an invalid value the schema lets through names its property
+    assert.match(
+      await text('booking_page_create', { slug: 'zone-x', title: 't', timeZone: 'Mars/Olympus' }),
+      /invalidProperties \[timeZone\]/,
     )
     assert.match(await text('booking_page_create', { slug: 'short', title: 't', duration: 1 }), /duration: below 5/)
     assert.match(await text('booking_page_create', { title: 't' }), /slug: required/)

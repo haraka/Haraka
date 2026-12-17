@@ -116,8 +116,12 @@ export function setErrors(result: Record<string, unknown>): string | null {
   const parts: string[] = []
   for (const key of ['notCreated', 'notUpdated', 'notDestroyed'])
     if (isObject(result[key]))
-      for (const [id, e] of Object.entries(result[key] as Record<string, { type?: string; description?: string }>))
-        parts.push(`${id}: ${e.type}${e.description ? ` (${e.description})` : ''}`)
+      for (const [id, e] of Object.entries(
+        result[key] as Record<string, { type?: string; description?: string; properties?: string[] }>,
+      ))
+        parts.push(
+          `${id}: ${e.type}${e.properties?.length ? ` [${e.properties.join(', ')}]` : ''}${e.description ? ` (${e.description})` : ''}`,
+        )
   return parts.length ? parts.join('; ') : null
 }
 
