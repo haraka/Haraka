@@ -1,5 +1,5 @@
 import type { BlockList } from 'node:net'
-import { publicFetch } from 'haraka/core/public-net'
+import { type LookupAll, publicFetch } from 'haraka/core/public-net'
 import { fromBase64url } from './base64url.ts'
 import { encryptWebPush } from './ece.ts'
 import { type VapidKeys, vapidHeader } from './vapid.ts'
@@ -23,6 +23,8 @@ export interface PushOptions {
   fetch?: typeof fetch
   /** Non-public addresses a push service may still have (an operator's own relay). */
   allow?: BlockList
+  /** Resolves push service host names for the `publicFetch` check; default `dns.lookup`. */
+  lookup?: LookupAll
   signal?: AbortSignal
   now?: () => number
 }
@@ -89,7 +91,7 @@ export async function sendPush(
   }
   const res = await (opts.fetch
     ? opts.fetch(target.url, init)
-    : publicFetch(target.url, { method: 'POST', headers, body, signal }, { allow: opts.allow }))
+    : publicFetch(target.url, { method: 'POST', headers, body, signal }, { allow: opts.allow, lookup: opts.lookup }))
   await res.body?.cancel()
   const result: PushResult = { status: res.status, ok: res.ok, gone: res.status === 404 || res.status === 410 }
   const retryAfter = parseRetryAfter(res.headers.get('retry-after'), now())

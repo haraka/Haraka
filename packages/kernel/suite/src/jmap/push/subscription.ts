@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { BlockList } from 'node:net'
 import type { AccountId, Logger } from 'haraka/core'
+import type { LookupAll } from 'haraka/core/public-net'
 import { type Args, isObject, optStrList } from '../args.ts'
 import { JmapAccount, newObjectId, type StoredObject } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'
@@ -40,6 +41,7 @@ export interface WebPushOptions {
   /** Seam for the push service HTTP call; default: public addresses and `allow` only. */
   readonly fetch?: typeof fetch
   readonly allow?: BlockList
+  readonly lookup?: LookupAll
 }
 
 /** RFC 8291 §4: one aes128gcm record of 4096 octets holds the payload, a delimiter octet and a 16-octet tag. */
@@ -88,6 +90,7 @@ export class WebPush {
       ...(this.#opts.vapid ? { vapid: this.#opts.vapid } : {}),
       ...(this.#opts.fetch ? { fetch: this.#opts.fetch } : {}),
       ...(this.#opts.allow ? { allow: this.#opts.allow } : {}),
+      ...(this.#opts.lookup ? { lookup: this.#opts.lookup } : {}),
       now: this.#opts.now,
     })
   }

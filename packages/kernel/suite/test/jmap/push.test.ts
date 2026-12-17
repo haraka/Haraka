@@ -6,6 +6,7 @@ import { toBase64url } from '../../src/jmap/push/base64url.ts'
 import { DEFAULT_MAX_PUSH_SUBSCRIPTIONS, MAX_SUBSCRIPTIONS_PER_HOUR } from '../../src/jmap/push/subscription.ts'
 import { PushService } from './push/push-service.ts'
 import type { MailboxId } from 'haraka/core'
+import type { LookupAll } from 'haraka/core/public-net'
 import { principalIdOf } from '../../src/jmap/index.ts'
 import { JmapAccount } from '../../src/jmap/account.ts'
 import { ALICE, BOB, type Harness, harness, type Json, message, only, USING } from './support.ts'
@@ -405,7 +406,10 @@ describe('PushSubscription updates and the creation rate', () => {
 describe('push endpoints and SSRF', () => {
   it('never sends to a non-public address unless push.allow lists it', async () => {
     const push = await PushService.start()
-    const h = await harness({ server: { allowHttpPush: true } })
+    // the system resolver can stall or fail on a loaded runner, so every name resolves to loopback here
+    const pushLookup: LookupAll = (_hostname, _options, callback) =>
+      process.nextTick(callback, null, [{ address: '127.0.0.1', family: 4 }])
+    const h = await harness({ server: { allowHttpPush: true, pushLookup } })
     try {
       const sub = push.subscribe('/sub/ssrf')
       const url = new URL(sub.url)

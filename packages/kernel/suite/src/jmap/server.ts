@@ -3,7 +3,7 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { AccountId, Cancellable, Logger, OwnHost, SessionId } from 'haraka/core'
 import { publicBase, publishDiagnostic } from 'haraka/core'
-import { addressList } from 'haraka/core/public-net'
+import { addressList, type LookupAll } from 'haraka/core/public-net'
 import type { QueueStore } from 'haraka/queue'
 import {
   type AccessibleAccount,
@@ -103,6 +103,8 @@ export interface JmapServerOptions {
   readonly pushFetch?: typeof fetch
   /** CIDRs a push endpoint may resolve to although not public (`jmap.ini [push] allow`); others must be public. */
   readonly pushAllow?: readonly string[]
+  /** Seam for resolving push endpoint host names; default `dns.lookup`. */
+  readonly pushLookup?: LookupAll
   /** Sieve scripts for RFC 9661 (s-sieve's store); default: scripts in account metadata, as s-sieve's delivery reads them. */
   readonly sieveScripts?: ScriptStore
   /** Calendars and contacts; without it JMAP Contacts and Calendars are not offered. */
@@ -304,6 +306,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     now,
     ...(opts.pushFetch ? { fetch: opts.pushFetch } : {}),
     ...(opts.pushAllow?.length ? { allow: addressList(opts.pushAllow) } : {}),
+    ...(opts.pushLookup ? { lookup: opts.pushLookup } : {}),
   })
 
   let directoryBookOver: ReturnType<typeof directoryBooks> | undefined

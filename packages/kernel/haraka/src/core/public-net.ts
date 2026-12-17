@@ -120,10 +120,17 @@ export function publicOnly<T extends { readonly address: string }>(
   return usable
 }
 
+/** The `all: true` form of `dns.lookup`. */
+export type LookupAll = (
+  hostname: string,
+  options: dns.LookupAllOptions,
+  callback: (err: NodeJS.ErrnoException | null, addresses: dns.LookupAddress[]) => void,
+) => void
+
 /** A node:net `lookup` that resolves only to public addresses (or ones in `allow`), else fails the connection. */
-export function publicLookup(allow?: net.BlockList): LookupFunction {
+export function publicLookup(allow?: net.BlockList, lookup: LookupAll = dns.lookup): LookupFunction {
   return (hostname, options, callback) => {
-    dns.lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    lookup(hostname, { ...options, all: true }, (err, addresses) => {
       if (err) return callback(err, '', 0)
       let usable: dns.LookupAddress[]
       try {
@@ -143,6 +150,8 @@ export interface PublicFetchOptions {
   readonly allow?: net.BlockList
   /** A `publicAgent` to reuse connections; without one each request opens its own. */
   readonly agent?: http.Agent
+  /** Resolves host names; default `dns.lookup`. Its answers still pass the public-address check. */
+  readonly lookup?: LookupAll
 }
 
 /**
@@ -183,7 +192,7 @@ export function publicFetch(url: string | URL, init: PublicRequestInit = {}, opt
       {
         method: init.method ?? 'GET',
         headers: init.headers,
-        lookup: publicLookup(opts.allow),
+        lookup: publicLookup(opts.allow, opts.lookup),
         agent: opts.agent ?? false,
         ...(init.signal ? { signal: init.signal } : {}),
       },
