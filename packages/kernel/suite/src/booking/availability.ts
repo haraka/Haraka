@@ -17,11 +17,11 @@ export interface Slot {
 }
 
 /** Wall-clock ms in `zone` (local time read as if UTC). */
-const wall = (zone: string, t: number) => t + (intlTimeZones.offset(zone, t) ?? 0)
+const wall = (zone: string, t: number) => t + (intlTimeZones.offset(zone, t) as number)
 
 /** The UTC instant of a wall-clock time; a time in a DST gap comes back past the gap (RFC 5545 §3.3.5). */
 const instant = (zone: string, local: number) =>
-  intlTimeZones.toUtc(zone, new Date(local).toISOString().slice(0, 19)) ?? local
+  intlTimeZones.toUtc(zone, new Date(local).toISOString().slice(0, 19)) as number
 
 const overlaps = (s1: number, e1: number, s2: number, e2: number) => s1 < e2 && s2 < e1
 

@@ -7,6 +7,7 @@ import {
   instancesOf,
   type JSCalendarEvent,
   type ObjectId,
+  type ParsedCalendar,
   type RecurrenceExpander,
 } from '#groupware'
 
@@ -65,8 +66,7 @@ export async function scanCalendars(
   const q = { kind: 'calendar', collections: calendars.map((c) => c.id), timeRange: o.range } as const
   for await (const page of store.query(q, { parsed: true }, o.signal))
     for (const hit of page) {
-      const parsed = hit.parsed
-      if (parsed?.kind !== 'calendar') continue
+      const parsed = hit.parsed as ParsedCalendar
       const common = { object: hit.id, collection: hit.collection, uid: parsed.index.uid }
       try {
         const zone = zones.get(hit.collection) ?? null

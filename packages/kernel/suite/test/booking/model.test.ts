@@ -85,12 +85,24 @@ describe('scanning the owner calendars', () => {
       'RRULE:FREQ=MINUTELY;COUNT=10001',
       'END:VEVENT',
     ])
+    await put('free.ics', [
+      'BEGIN:VEVENT',
+      'UID:free',
+      'DTSTAMP:20260101T000000Z',
+      'DTSTART:20260310T090000Z',
+      'DURATION:PT1H',
+      'TRANSP:TRANSPARENT',
+      'END:VEVENT',
+    ])
     await put('task.ics', ['BEGIN:VTODO', 'UID:task', 'DTSTAMP:20260101T000000Z', 'DUE:20260302T000000Z', 'END:VTODO'])
     const range = { start: Date.UTC(2026, 2, 1), end: Date.UTC(2026, 2, 20) }
     const found = await scanCalendars(store, { range, ownerEmails: [], expander: recurrenceExpander })
     assert.deepEqual(
       found.map((i) => [i.uid, i.start, i.end, i.busy, i.page]),
-      [['busy', range.start, range.end, true, null]],
+      [
+        ['busy', range.start, range.end, true, null],
+        ['free', Date.UTC(2026, 2, 10, 9), Date.UTC(2026, 2, 10, 10), false, null],
+      ],
     )
     assert.equal(visitorOf(found[0]?.event as never, []), null)
     assert.equal(pageOf({ 'harakamail.com:booking': 'b1' } as never), null)

@@ -213,6 +213,79 @@ describe('BookingPage and Booking over JMAP', () => {
       )
     })
 
+    it('falls back to the default calendar, checks only the chosen calendars, and needs the KV', async () => {
+      const cal = (calls: unknown[][]) => h.call(calls, { using: CALENDARS })
+      const made = only(
+        await cal([['Calendar/set', { accountId: A, create: { c: { name: 'Gone soon' } } }, 'c']]),
+      ) as Json
+      const gone = made.created.c.id
+      const quiet = only(await cal([['Calendar/set', { accountId: A, create: { q: { name: 'Quiet' } } }, 'c']])) as Json
+      const page = await one('BookingPage/set', {
+        create: {
+          p: {
+            slug: 'fallback-page',
+            title: 'Fallback',
+            hours: { mo: [{ start: '12:00', end: '13:00' }] },
+            timeZone: 'Etc/UTC',
+            minNotice: 0,
+            calendarId: gone,
+            busyCalendarIds: { [quiet.created.q.id]: true },
+          },
+        },
+      })
+      const pageId = page.created.p.id
+      await cal([['Calendar/set', { accountId: A, destroy: [gone], onDestroyRemoveEvents: true }, 'c']])
+      // only "Quiet" is checked, besides the calendar bookings go to: an event elsewhere leaves the time free
+      const other = only(await cal([['Calendar/set', { accountId: A, create: { o: { name: 'Other' } } }, 'c']])) as Json
+      const event = (calendarId: string, start: string) => ({
+        calendarIds: { [calendarId]: true },
+        title: 'Busy',
+        start,
+        timeZone: 'Etc/UTC',
+        duration: 'PT30M',
+      })
+      await cal([
+        [
+          'CalendarEvent/set',
+          {
+            accountId: A,
+            create: {
+              a: event(other.created.o.id, '2026-03-02T12:00:00'),
+              b: event(quiet.created.q.id, '2026-03-02T12:30:00'),
+            },
+          },
+          'c',
+        ],
+      ])
+      const { slots } = await engine.slots('fallback-page', { from: NOW })
+      assert.deepEqual(
+        slots.map((s) => new Date(s.start).toISOString()),
+        ['2026-03-02T12:00:00.000Z'],
+      )
+      await engine.book(
+        'fallback-page',
+        { start: '2026-03-02T12:00:00Z', name: 'F', email: 'f@remote.test' },
+        { ...who, ip: null },
+      )
+      const list = (await one('Booking/get', { pageId })).list
+      assert.equal(list[0].calendarId, calendar)
+      await assert.rejects(engine.reschedule('fallback-page', 'x'.repeat(44), '2026-03-02T12:30:00Z', who), {
+        code: 'not-found',
+      })
+      assert.equal(await readPage(h.store, A, 'no-such-page'), null)
+      await one('BookingPage/set', { destroy: [pageId] })
+      assert.equal(await readPage(h.store, A, pageId), null)
+      live = undefined
+      assert.equal(await engine.page('engine-page'), null)
+      await assert.rejects(
+        engine.book('engine-page', { start: '2026-03-02T09:30:00Z', name: 'K', email: 'k@x.test' }, who),
+        {
+          code: 'failed',
+        },
+      )
+      live = kv
+    })
+
     it('rejects malformed visitor input field by field', async () => {
       const bad = async (input: Json, field: string) =>
         assert.rejects(
@@ -227,6 +300,7 @@ describe('BookingPage and Booking over JMAP', () => {
       await bad({ email: 'a b@x.test' }, 'email')
       await bad({ email: `${'l'.repeat(65)}@x.test` }, 'email')
       await bad({ start: 'never' }, 'start')
+      await bad({ start: 5 }, 'start')
     })
 
     it('serves nothing without an engine or a built page, and refuses odd requests', async () => {

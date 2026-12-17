@@ -1,12 +1,20 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { banKey, parseAddress } from 'haraka/ban'
 import { type AccountId, type Cancellable, createServiceRef, type KeyValueStore, type Logger } from 'haraka/core'
-import type { Collection, GroupwareService, GroupwareStore, JSCalendarEvent, RecurrenceExpander } from '#groupware'
+import type {
+  Collection,
+  GroupwareService,
+  GroupwareStore,
+  JSCalendarEvent,
+  ParsedCalendar,
+  RecurrenceExpander,
+  StoredObject,
+} from '#groupware'
 import { intlTimeZones } from '#groupware'
 import type { StoreService } from '#store'
 import { kvLocked } from '../auth/kv-lock.ts'
 import type { NotificationInput } from '../jmap/calendars/notification.ts'
-import type { JmapPrincipal, JmapResponse } from '../jmap/protocol.ts'
+import type { Invocation, JmapPrincipal, JmapResponse } from '../jmap/protocol.ts'
 import { type Busy, freeSlots, isOffered, type Slot } from './availability.ts'
 import { BOOKING_PROPERTY, pageOf, type ScannedInstance, scanCalendars, visitorOf } from './calendar.ts'
 import type { BookingPage } from './model.ts'
@@ -69,7 +77,7 @@ export interface BookingEngineOptions {
   /** The origin of booking links (`https://mail.example.com`); absent: the visitor's request's. */
   readonly publicUrl?: string
   readonly limits?: Partial<BookingLimits>
-  readonly now?: () => number
+  readonly now: () => number
   readonly log: Logger
 }
 
@@ -157,7 +165,7 @@ function cleanEmail(v: unknown): string {
 
 /** The wall-clock LocalDateTime of `t` in `zone` (RFC 8984 §1.4.4). */
 export function localIn(zone: string, t: number): string {
-  return new Date(t + (intlTimeZones.offset(zone, t) ?? 0)).toISOString().slice(0, 19)
+  return new Date(t + (intlTimeZones.offset(zone, t) as number)).toISOString().slice(0, 19)
 }
 
 const isUrl = (s: string) => s.startsWith('https://') || s.startsWith('http://')
@@ -182,7 +190,7 @@ export class BookingEngine {
   constructor(o: BookingEngineOptions) {
     this.#o = o
     this.#limits = { ...BOOKING_LIMIT_DEFAULTS, ...o.limits }
-    this.#now = o.now ?? Date.now
+    this.#now = o.now
   }
 
   #kv(): KeyValueStore {
@@ -235,16 +243,17 @@ export class BookingEngine {
     const unit = client && banKey(client)
     // the IP first, so one client over its bound spends none of the page's
     if ((unit === null || (await within(`ip:${unit}`, perIp))) && (await within(`page:${slug}`, perPage))) return
-    this.#o.log.warn(`booking: request limit reached for page ${slug}${unit ? ` from ${unit}` : ''}`)
+    this.#o.log.warn(`booking: request limit reached for page ${slug}`)
     throw new BookingError('rate-limited', 'too many requests; try again later')
   }
 
   /** The owner's calendars, where bookings go, and which count as busy. */
   #calendars(page: BookingPage, all: readonly Collection[]) {
     const calendars = all.filter((c) => c.role !== 'inbox')
-    const target =
-      calendars.find((c) => c.id === page.calendarId) ?? calendars.find((c) => c.role === 'default') ?? calendars[0]
-    if (!target) throw new BookingError('failed', 'the owner has no calendar')
+    // a page's calendar deleted since: the default one (an account always keeps a calendar)
+    const target = (calendars.find((c) => c.id === page.calendarId) ??
+      calendars.find((c) => c.role === 'default') ??
+      calendars[0]) as Collection
     const counts = new Set<string>(
       page.busyCalendarIds
         ? Object.keys(page.busyCalendarIds)
@@ -321,10 +330,10 @@ export class BookingEngine {
       signal,
     ))
       for (const hit of page) {
-        const parsed = hit.parsed
-        const event = parsed?.kind === 'calendar' ? parsed.events[0] : undefined
-        const span = parsed?.kind === 'calendar' ? parsed.index.instances[0] : undefined
-        if (event && span && pageOf(event) === o.page.id) return { id: hit.id, event, start: span.start, end: span.end }
+        const parsed = hit.parsed as ParsedCalendar
+        const event = parsed.events[0] as JSCalendarEvent
+        const span = parsed.index.instances[0]
+        if (span && pageOf(event) === o.page.id) return { id: hit.id, event, start: span.start, end: span.end }
       }
     return null
   }
@@ -366,7 +375,7 @@ export class BookingEngine {
 
   async #ics(store: GroupwareStore, id: string, signal?: Cancellable): Promise<Uint8Array> {
     const [o] = await store.getById([id as never], { data: true }, signal)
-    return o?.data ?? new Uint8Array()
+    return (o as StoredObject).data as Uint8Array
   }
 
   /** One CalendarEvent/set as the owner; the created or updated event, or a `failed` BookingError. */
@@ -380,8 +389,8 @@ export class BookingEngine {
       },
       signal,
     )
-    const [name, out] = res.methodResponses[0] ?? []
-    const r = (out ?? {}) as Record<string, Record<string, unknown> | null>
+    const [name, out] = res.methodResponses[0] as Invocation
+    const r = out as Record<string, Record<string, unknown> | null>
     const problem = name !== 'CalendarEvent/set' ? out : (r.notCreated ?? r.notUpdated ?? r.notDestroyed)
     if (problem) {
       this.#o.log.error(`booking: writing the event of page ${o.page.slug} failed: ${JSON.stringify(problem)}`)
