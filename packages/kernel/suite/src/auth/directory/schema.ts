@@ -111,5 +111,8 @@ export const SCHEMA_V4: readonly string[] = [
   'ALTER TABLE domains ADD COLUMN masked_email INTEGER',
 ]
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
+/** v5: whether a domain's accounts may publish booking pages; NULL: they may. */
+export const SCHEMA_V5: readonly string[] = ['ALTER TABLE domains ADD COLUMN booking_pages INTEGER']
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5]
 export const SCHEMA_VERSION = MIGRATIONS.length

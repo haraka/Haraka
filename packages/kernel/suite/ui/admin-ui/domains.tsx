@@ -200,6 +200,9 @@ export function DomainDetail({
       {domain.data?.kind === 'local' ? (
         <MaskedEmailCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
+      {domain.data?.kind === 'local' ? (
+        <BookingPagesCard domain={domain.data} manage={manage} onSaved={domain.reload} />
+      ) : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
       <Card title="DNS records">
@@ -319,6 +322,51 @@ function MaskedEmailCard({
               </option>
             ))}
           </select>
+        </label>
+        {manage ? (
+          <button class="primary" type="submit" disabled={action.busy}>
+            Save
+          </button>
+        ) : null}
+      </form>
+    </Card>
+  )
+}
+
+/** Whether accounts whose primary address is here may publish booking pages (`DomainInfo.bookingPages`). */
+function BookingPagesCard({
+  domain,
+  manage,
+  onSaved,
+}: {
+  domain: Domain
+  manage: boolean
+  onSaved: () => void
+}): JSX.Element {
+  const { session, notify } = useApp()
+  const action = useAction()
+  const [allowed, setAllowed] = useState(domain.bookingPages !== false)
+  const save = (e: Event) => {
+    e.preventDefault()
+    void action.run(async () => {
+      await session.directory.putDomain({ ...domain, bookingPages: allowed ? undefined : false })
+      notify(`Saved the booking page setting of ${domain.name}`)
+      onSaved()
+    })
+  }
+  return (
+    <Card title="Booking pages">
+      <ErrorText error={action.error} />
+      <form class="form" onSubmit={save}>
+        <label class="check">
+          <input
+            type="checkbox"
+            name="bookingPages"
+            checked={allowed}
+            disabled={!manage}
+            onChange={(e) => setAllowed(e.currentTarget.checked)}
+          />{' '}
+          Accounts here may publish booking pages
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>
