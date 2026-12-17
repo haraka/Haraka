@@ -35,7 +35,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   resolves `haraka-suite` from it: in a project that has it, and globally when haraka-suite is installed beside it.
 - SMTP session over `@haraka/smtp`, `haraka/wire` and the kernel: connect_init → lookup_rdns (a name that is not a host name is `Unknown`) → connect → banner,
   HELO/EHLO (on ports 587 and 465 a name that is not a host name or address becomes the client's address literal,
-  as v3 #3724) and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, data_post, `queue`/`queue_outbound` (default: enqueue
+  as v3 #3724) and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, `body_filter`, data_post, `queue`/`queue_outbound` (default: enqueue
   local recipients as class `local`, others as `remote`), queue_ok, RSET, NOOP, VRFY, QUIT, `unrecognized_command`,
   STARTTLS, AUTH through `saslServiceRef` and the `auth` hook (only after TLS unless auth.ini `[main]
   plaintext_without_tls`, which the server provides to every auth plugin as `authPolicyRef`), submission `auth=required`, XCLIENT from trusted peers,
@@ -227,7 +227,7 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 
 ## Limits and gaps
 
-- `body_filter` is a declared hook the session does not run yet,
+- v3's `add_body_filter` and `set_banner` do not change the stored message,
   and v3's parsed `transaction.body` and attachment hooks are not wired for v3 plugins.
 - The cross-plugin legacy `deny` detour does not run (each v3 plugin is its own kernel entry).
 - With `nodes` > 0 each worker runs its own KV and bans (metrics are aggregated across ready workers by the supervisor over IPC), and forks its own FTS5 process to answer searches;

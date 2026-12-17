@@ -435,8 +435,8 @@ Current numbers against v3 and how to rerun them: [docs/BENCHMARKS.md](../../../
 - `haraka -p` (plugin scaffold), `-t` (test one plugin), `-i` (install), `--graceful`, `--qempty`.
 - `server.http.app` (express) and `init_wss` for plugins: native plugins add routes with `adminRoutesExtensionPoint`
   or a service's `http` mounts.
-- Parsed `transaction.body`, attachment hooks, body filters and banners for v3 plugins; the native `body_filter`
-  hook is declared but not run yet. `tls_cert` is declared and not run.
+- Parsed `transaction.body`, attachment hooks, body filters and banners for v3 plugins. `tls_cert` is declared and
+  not run.
 - `hmail.path` (no file per message).
 - `config/tls/` per-host certificate scan, OCSP stapling, dhparam: certificates come from `CertStore`s.
 - TLS NO-GO memory in Redis (`mark_tls_nogo`): opportunistic TLS falls back per connection.

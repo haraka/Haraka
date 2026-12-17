@@ -105,8 +105,6 @@ describe('v3HeadersDecoded (haraka)', () => {
 })
 
 describe('the SMTP transaction hooks the API declares', () => {
-  // body_filter: declared for v3's add_body_filter, which the session does not run yet (README "Limits and gaps")
-  const NOT_RUN = ['body_filter']
   const table = createHookTable(() => null as never) as unknown as Record<keyof HarakaHooks, { context: unknown }>
   const declared = (Object.keys(table) as (keyof HarakaHooks)[]).filter((h) => table[h].context === table.mail.context)
 
@@ -152,7 +150,7 @@ describe('the SMTP transaction hooks the API declares', () => {
     }
     assert.deepEqual(
       declared.filter((h) => !ran.has(h)),
-      NOT_RUN,
+      [],
     )
   })
 })

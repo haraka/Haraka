@@ -173,7 +173,7 @@ CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 de
 
 ### body_filter
 
-NEW (v3 `add_body_filter`). Rewrites one decoded MIME part on its way into the stored message.
+NEW (v3 `add_body_filter`). Rewrites one decoded body part (text/* or message/*, not an attachment; transfer encoding removed, still in its charset) once DATA is in, before `data_post`: return the new bytes, or nothing to keep them. A changed part is re-encoded in its own transfer encoding; the message is rewritten only when a part changed.
 
 - Kind: transform; context: `TransactionContext<B>`
 - Arguments: `part: BodyPartInfo`

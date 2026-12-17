@@ -22,6 +22,7 @@ describe('parse_body: the v3 MIME body from the received message', () => {
     for (const part of ['Subject: x\r\n\r\nab', 'c\r\nde', 'f', 'g\r\nend']) body.push(Buffer.from(part))
     txn.legacy.parse_body = true
     await txn.finishBody()
+    await txn.parseLegacyBody()
     assert.equal(txn.legacy.body.bodytext, 'abc\ndefg\nend')
   })
 
@@ -34,6 +35,7 @@ describe('parse_body: the v3 MIME body from the received message', () => {
     for (let i = 0; i < 1 << 16; i++) body.push(chunk)
     txn.legacy.parse_body = true
     await txn.finishBody()
+    await txn.parseLegacyBody()
     assert.equal(txn.legacy.body.bodytext.length, 64 << 16)
   })
 })

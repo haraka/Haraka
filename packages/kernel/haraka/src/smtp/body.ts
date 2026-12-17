@@ -329,6 +329,30 @@ export class MessageBody implements MimeBody {
     this.#held = this.#budget?.take(all.length) ? all.length : 0
   }
 
+  /** An empty body with this one's spool settings and memory budget, to write a rewrite of this message into. */
+  successor(): MessageBody {
+    return new MessageBody(undefined, this.#settings, this.#budget)
+  }
+
+  /**
+   * Takes the bytes of `next`, a complete rewrite of this message with the same header block (`successor`); this body
+   * keeps its parsed, possibly edited, headers.
+   */
+  adopt(next: MessageBody): void {
+    void this.#spool?.close()
+    this.#budget?.release(this.#held)
+    this.#chunks.length = 0
+    for (const c of next.#chunks) this.#chunks.push(c)
+    this.#spool = next.#spool
+    this.#head = next.#head
+    this.#held = next.#held
+    this.#size = next.#size
+    this.#tree = null
+    next.#chunks.length = 0
+    next.#spool = null
+    next.#held = 0
+  }
+
   mime(signal?: Cancellable): Promise<MimeTree> {
     this.#tree ??= messageIndexer.tree(
       (range) => {
