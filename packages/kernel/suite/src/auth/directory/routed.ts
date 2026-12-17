@@ -110,6 +110,8 @@ export function routedDirectory(routes: readonly DirectoryRouteSpec[], fallback:
       consume: async (id, step, signal) => (await (await owner(id, signal))?.totp?.consume(id, step, signal)) ?? false,
     },
     ...(fallback.admin ? { admin: fallback.admin } : {}),
+    // the fallback makes new addresses; the domains routed to it resolve them
+    ...(fallback.masked ? { masked: fallback.masked } : {}),
   }
 }
 

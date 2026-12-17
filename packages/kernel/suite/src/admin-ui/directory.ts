@@ -50,6 +50,21 @@ export interface Domain {
   readonly catchAll?: string
   /** Absent: the server's (auth.ini). */
   readonly separators?: string
+  /** Accounts here may make masked addresses here. Absent: only on their primary address's domain. */
+  readonly maskedEmail?: boolean
+}
+
+export type MaskedState = 'pending' | 'enabled' | 'disabled' | 'deleted'
+
+export interface MaskedEmail {
+  readonly id: string
+  readonly email: string
+  readonly state: MaskedState
+  readonly forDomain: string
+  readonly description: string
+  readonly createdBy: string
+  readonly createdAt: number
+  readonly lastMessageAt: number | null
 }
 
 export interface Alias {
@@ -183,6 +198,10 @@ export class DirectoryApi {
     (await this.#api.get<{ items: Credential[] }>(`/directory/principals/${seg(id)}/credentials`)).items
   createAppPassword = (id: string, input: AppPasswordInput): Promise<CreatedAppPassword> =>
     this.#api.post(`/directory/principals/${seg(id)}/app-passwords`, input)
+  masked = async (id: string): Promise<readonly MaskedEmail[]> =>
+    (await this.#api.get<{ items: MaskedEmail[] }>(`/directory/principals/${seg(id)}/masked`)).items
+  setMaskedState = (id: string, masked: string, state: 'enabled' | 'disabled'): Promise<MaskedEmail> =>
+    this.#api.patch(`/directory/principals/${seg(id)}/masked/${seg(masked)}`, { state })
   revokeCredential = (id: string, credential: string): Promise<void> =>
     this.#api.delete(`/directory/principals/${seg(id)}/credentials/${seg(credential)}`)
 

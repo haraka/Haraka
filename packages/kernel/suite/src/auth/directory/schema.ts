@@ -83,5 +83,33 @@ export const SCHEMA_V2: readonly string[] = [
 /** v3: a domain's own subaddress separators; NULL is the server's. */
 export const SCHEMA_V3: readonly string[] = ['ALTER TABLE domains ADD COLUMN separators TEXT']
 
-export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3]
+/**
+ * v4: masked addresses, and whether a domain allows them (NULL: only as its accounts' primary domain). `principal` has
+ * no foreign key: an address outlives its account, so it is never handed out again.
+ */
+export const SCHEMA_V4: readonly string[] = [
+  `CREATE TABLE masked_emails (
+    id TEXT PRIMARY KEY,
+    address TEXT NOT NULL UNIQUE,
+    principal TEXT NOT NULL,
+    state TEXT NOT NULL,
+    for_domain TEXT NOT NULL,
+    description TEXT NOT NULL,
+    url TEXT,
+    created_by TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    last_message_at BIGINT,
+    destroyed INTEGER NOT NULL DEFAULT 0,
+    created_modseq BIGINT NOT NULL,
+    modseq BIGINT NOT NULL
+  )`,
+  'CREATE INDEX masked_emails_principal ON masked_emails(principal, modseq)',
+  `CREATE TABLE masked_modseq (
+    principal TEXT PRIMARY KEY,
+    modseq BIGINT NOT NULL
+  )`,
+  'ALTER TABLE domains ADD COLUMN masked_email INTEGER',
+]
+
+export const MIGRATIONS: readonly (readonly string[])[] = [SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4]
 export const SCHEMA_VERSION = MIGRATIONS.length

@@ -71,7 +71,7 @@ export function jmapFor(backend: JmapBackend, ctx: ToolContext, account?: unknow
   const p = ctx.caller.principal
   const found = p ? principalFromDirectory(p) : null
   if (!found) throw new ToolError('this tool needs a mail account; the caller has none')
-  const principal = found
+  const principal = { ...found, client: ctx.caller.client }
   const accountId = typeof account === 'string' && account ? account : principal.accountId
   async function run(using: readonly string[], calls: readonly Call[]): Promise<Results> {
     const res = await backend.call(

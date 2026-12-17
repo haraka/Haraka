@@ -8,6 +8,7 @@ export type DirectoryErrorCode =
   | 'DIRECTORY_READ_ONLY'
   | 'DIRECTORY_UNAVAILABLE'
   | 'DIRECTORY_SCHEMA'
+  | 'DIRECTORY_LIMIT'
 
 export class DirectoryError extends HarakaError<DirectoryErrorCode> {
   constructor(code: DirectoryErrorCode, message: string, options: HarakaErrorOptions = {}) {

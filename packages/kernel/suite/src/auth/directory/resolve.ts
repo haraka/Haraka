@@ -1,5 +1,5 @@
 import type { Cancellable, PrincipalId } from 'haraka/core'
-import type { AddressResolution, DomainInfo, Principal } from 'haraka/sasl'
+import type { AddressResolution, DomainInfo, MaskedTarget, Principal } from 'haraka/sasl'
 
 /** What address resolution reads; the SQL and LDAP backends each answer these from their own storage. */
 export interface ResolveSource {
@@ -8,6 +8,11 @@ export interface ResolveSource {
   /** Exact, already lower-cased address. */
   byEmail(address: string, signal?: Cancellable): Promise<Principal | null>
   alias(address: string, signal?: Cancellable): Promise<readonly string[] | null>
+  /** The masked address `address`, deleted ones included. */
+  maskedTarget?(
+    address: string,
+    signal?: Cancellable,
+  ): Promise<(MaskedTarget & { readonly principal: PrincipalId }) | null>
 }
 
 export interface ResolveOptions {
@@ -155,8 +160,28 @@ async function lookupLocal(
   const principal = await source.byEmail(address, signal)
   if (principal) return classify(source, principal, detail, signal)
   const targets = await source.alias(address, signal)
-  return targets ? { type: 'alias', targets } : null
+  if (targets) return { type: 'alias', targets }
+  const masked = await source.maskedTarget?.(address, signal)
+  if (!masked) return null
+  const owner = await source.principal(masked.principal, signal)
+  // an address outlives its account and stays taken: it resolves, as deleted, so no catch-all takes its mail
+  return {
+    type: 'principal',
+    principal: owner ?? orphan(masked.principal),
+    detail,
+    masked: { id: masked.id, state: owner ? masked.state : 'deleted' },
+  }
 }
+
+const orphan = (id: PrincipalId): Principal => ({
+  id,
+  kind: 'individual',
+  name: id,
+  tenant: null,
+  account: null,
+  emails: [],
+  disabled: true,
+})
 
 async function classify(
   source: ResolveSource,

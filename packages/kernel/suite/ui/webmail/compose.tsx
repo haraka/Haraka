@@ -5,6 +5,7 @@ import { maxDelayedSend } from '../../src/webmail/state/mail.ts'
 import { type ContactCard, collectContacts, mergeCards } from '../../src/webmail/contacts.ts'
 import { formatSize } from '../../src/webmail/format.ts'
 import type { ComposeController } from '../../src/webmail/state/compose.ts'
+import { errorText } from '../../src/webmail/state/mail.ts'
 import { useApp, useStore } from './hooks.ts'
 import { recipients, textToHtml } from '../../src/webmail/compose.ts'
 import { AddressInput } from './address-input.tsx'
@@ -15,10 +16,14 @@ import { SmimeOptions } from './smime.tsx'
 
 const NO_SMIME = { sign: false, encrypt: false }
 
+/** The From menu's value for "New masked address". */
+const NEW_MASKED = '#new-masked'
+
 export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () => void }): JSX.Element {
-  const { model } = useApp()
+  const { model, masked } = useApp()
   const s = useStore(c.store, (x) => x)
   const identities = useStore(model.store, (x) => x.identities)
+  useStore(masked.store, (x) => x.list)
   const [showCc, setShowCc] = useState(s.draft.cc !== '' || s.draft.bcc !== '')
   const [dragging, setDragging] = useState(false)
   const [now, setNow] = useState(Date.now())
@@ -60,6 +65,13 @@ export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () 
     value: s.draft[name],
     onInput: (e: Event) => c.update({ [name]: (e.currentTarget as HTMLInputElement).value }),
   })
+
+  const newMasked = async (): Promise<void> => {
+    const m = await masked.create()
+    const identity = model.state.identities.find((i) => i.email === m.email)
+    if (identity) c.update({ identityId: identity.id })
+    model.notify(`Sending from ${m.email}`)
+  }
 
   const addFiles = (list: FileList | null | undefined): void => {
     for (const f of Array.from(list ?? [])) c.attach(f, f.name).catch(() => {})
@@ -107,16 +119,28 @@ export function ComposePane({ c, onClose }: { c: ComposeController; onClose: () 
         </button>
       </header>
       <div class="compose-fields">
-        {identities.length > 1 ? (
+        {identities.length > 1 || masked.supported ? (
           <label>
             <span>From</span>
-            <select value={s.draft.identityId ?? ''} onChange={(e) => c.update({ identityId: e.currentTarget.value })}>
+            <select
+              value={s.draft.identityId ?? ''}
+              onChange={(e) => {
+                const value = e.currentTarget.value
+                if (value !== NEW_MASKED) c.update({ identityId: value })
+                else {
+                  e.currentTarget.value = s.draft.identityId ?? ''
+                  newMasked().catch((err) => model.notify(errorText(err), true))
+                }
+              }}
+            >
               {identities.map((i) => (
                 <option key={i.id} value={i.id}>
                   {i.name && i.name !== i.email ? `${i.name} <${i.email}>` : i.email}
                   {i.accountId === undefined ? '' : ' (shared)'}
+                  {masked.isMasked(i.email) ? ' (masked)' : ''}
                 </option>
               ))}
+              {masked.supported ? <option value={NEW_MASKED}>New masked address…</option> : null}
             </select>
           </label>
         ) : null}

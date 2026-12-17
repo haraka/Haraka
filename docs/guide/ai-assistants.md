@@ -41,8 +41,8 @@ want to allow, and press **Allow**.
 
 | Permission                                              | Tools                                                                                                         |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Read and search your mail (`mail:read`)                 | search, read a message or a conversation, list folders                                                        |
-| Write drafts, move, flag and delete mail (`mail:write`) | save drafts, move/archive, mark read or flagged, move to Trash                                                |
+| Read and search your mail (`mail:read`)                 | search, read a message or a conversation, list folders, list masked addresses                                 |
+| Write drafts, move, flag and delete mail (`mail:write`) | save drafts, move/archive, mark read or flagged, move to Trash; make and change masked addresses              |
 | Send mail as you (`mail:send`)                          | send a draft or a new message                                                                                 |
 | Calendars (`calendar:read`, `calendar:write`)           | list events, free/busy, create, change and delete events                                                      |
 | Contacts (`contacts:read`, `contacts:write`)            | search, create and change contacts                                                                            |

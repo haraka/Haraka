@@ -10,6 +10,7 @@ import type { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import type { ContactsModel } from '../../src/webmail/state/contacts.ts'
 import type { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import type { MailModel } from '../../src/webmail/state/mail.ts'
+import type { MaskedModel } from '../../src/webmail/state/masked.ts'
 import type { SharingModel } from '../../src/webmail/state/sharing.ts'
 import type { SmimeModel } from '../../src/webmail/state/smime.ts'
 import type { Id } from '../../src/webmail/jmap/types.ts'
@@ -47,6 +48,8 @@ export interface AppContext {
   readonly sharing: SharingModel
   /** The user's webmail settings and remote-image lookups, whichever account is on screen. */
   readonly images: RemoteImagesModel
+  /** The user's masked addresses. */
+  readonly masked: MaskedModel
   /** S/MIME, when `webmail.ini [smime] enabled`. */
   readonly smime: SmimeModel | null
   /** The current screen's handler for its own commands (calendar, contacts); true when it handled one. */

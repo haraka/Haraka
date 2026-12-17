@@ -3,6 +3,8 @@ import { useState } from 'preact/hooks'
 import type {
   Credential,
   CreatedAppPassword,
+  MaskedEmail,
+  MaskedState,
   Principal,
   PrincipalInput,
   PrincipalKind,
@@ -399,6 +401,7 @@ export function AccountDetail({ id }: { id: string }): JSX.Element {
         </form>
       </Card>
       {principal.account !== null ? <AccountSharingCard owner={principal} /> : null}
+      {principal.account !== null ? <MaskedCard principal={principal} /> : null}
       {principal.kind === 'shared' ? null : <AccountCredentials principal={principal} />}
       {access.operator ? (
         <ConnectedApps
@@ -457,6 +460,77 @@ function AccountCredentials({ principal }: { principal: Principal }): JSX.Elemen
         revoke={(c) => guard(() => session.directory.revokeCredential(principal.id, c))}
       />
     </>
+  )
+}
+
+const MASKED_STATES: Readonly<Record<MaskedState, string>> = {
+  pending: 'pending',
+  enabled: 'enabled',
+  disabled: 'disabled',
+  deleted: 'deleted',
+}
+
+/** The account's masked addresses, read only but for switching one off or on; the user makes and deletes them. */
+function MaskedCard({ principal }: { principal: Principal }): JSX.Element {
+  const { session, notify } = useApp()
+  const list = useLoad(() => session.directory.masked(principal.id), [principal.id])
+  const action = useAction()
+  const set = (m: MaskedEmail, state: 'enabled' | 'disabled') =>
+    action.run(async () => {
+      await session.directory.setMaskedState(principal.id, m.id, state)
+      notify(`${state === 'disabled' ? 'Disabled' : 'Enabled'} ${m.email}`)
+      list.reload()
+    })
+  return (
+    <Card title="Masked addresses">
+      <ErrorText error={list.error ?? action.error} />
+      {list.data === undefined ? (
+        <Loading what="masked addresses" />
+      ) : list.data.length === 0 ? (
+        <EmptyState icon="mail" inline title="No masked addresses." />
+      ) : (
+        <Table label="Masked addresses">
+          <thead>
+            <tr>
+              <th scope="col">Address</th>
+              <th scope="col">Label</th>
+              <th scope="col">State</th>
+              <th scope="col">Created</th>
+              <th scope="col">Last message</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.data.map((m) => (
+              <tr key={m.id} data-masked={m.email}>
+                <th scope="row" class="mono">
+                  {m.email}
+                </th>
+                <td>{m.description || m.forDomain || '-'}</td>
+                <td>
+                  <Badge kind={m.state === 'enabled' ? 'ok' : m.state === 'pending' ? 'muted' : 'error'}>
+                    {MASKED_STATES[m.state]}
+                  </Badge>
+                </td>
+                <td class="tnum">{formatTime(m.createdAt)}</td>
+                <td class="tnum">{m.lastMessageAt === null ? 'never' : formatTime(m.lastMessageAt)}</td>
+                <td>
+                  {m.state === 'enabled' || m.state === 'pending' ? (
+                    <button type="button" class="small" disabled={action.busy} onClick={() => set(m, 'disabled')}>
+                      Disable
+                    </button>
+                  ) : m.state === 'disabled' ? (
+                    <button type="button" class="small" disabled={action.busy} onClick={() => set(m, 'enabled')}>
+                      Enable
+                    </button>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
   )
 }
 

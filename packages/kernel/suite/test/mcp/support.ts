@@ -5,6 +5,7 @@ import { recurrenceExpander } from '#groupware'
 import {
   createJmapServer,
   type JmapServer,
+  type JmapServerOptions,
   principalFromDirectory,
   type SchedulingSender,
   tokenAuthenticator,
@@ -105,7 +106,11 @@ export interface World {
 
 /** A real JMAP server over the in-memory store and groupware drivers, and a logger the tests read. */
 export async function world(
-  opts: { schedule?: SchedulingSender; limits?: { maxObjectsInGet: number } } = {},
+  opts: {
+    schedule?: SchedulingSender
+    limits?: { maxObjectsInGet: number }
+    masked?: JmapServerOptions['masked']
+  } = {},
 ): Promise<World> {
   const store = createStoreService({
     driver: createMemoryDriver(),
@@ -133,6 +138,7 @@ export async function world(
     expander: recurrenceExpander,
     ...(opts.schedule && { schedule: opts.schedule }),
     ...(opts.limits && { limits: opts.limits }),
+    ...(opts.masked && { masked: opts.masked }),
   })
   let account: AccountStore | null = null
   return {

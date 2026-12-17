@@ -246,6 +246,35 @@ The webmail and the admin UI are named after the host you open them on (`<host> 
 with several domains shows each of them its own name. `webmail.ini` and `admin.ini` `[main] title` are shown only on a
 host the server does not serve.
 
+## Masked addresses
+
+A masked address (Fastmail's name; Apple's is Hide My Email) is a random address that delivers to your Inbox and keeps
+your real one private: give `quiet.otter42@example.com` to a shop, and turn it off when it starts sending spam.
+
+- **Webmail**: Settings → Masked addresses makes one, with an optional label and site, and lists them with their state,
+  creation and last message. In compose, **From → New masked address** makes one and sends from it. A message that
+  came to a masked address shows its label next to its folders. Replying to it picks that address as From.
+- **States**: *enabled* delivers to the Inbox. *Disabled* files the mail in Trash, past filters and auto-replies.
+  *Deleted* refuses it at RCPT with `550 5.1.1`; the address is never given out again. One made through JMAP starts
+  *pending*: its first message enables it, and one without mail is deleted after a day. The webmail, the MCP tools
+  and the CLI make enabled ones.
+- **Sending**: each pending or enabled masked address is also a JMAP Identity with no name, Reply-To or signature, so a
+  reply from it names nothing of the account. The envelope sender is the masked address, no Sender field is added,
+  and DKIM signs as its domain. SMTP submission may send from any of the user's masked addresses that is not deleted.
+- **Sieve** sees the masked address as the envelope recipient: `envelope :is "to" "quiet.otter42@example.com"`. Each
+  copy carries the keyword `$masked.<id>`.
+- **Domains**: an address goes on the account's primary domain. A domain's page in the admin UI changes that:
+  *every account with an address here* allows it on that domain too; *never* refuses it. An account's page lists its
+  masked addresses, and an admin may disable or enable one. Masked addresses need the SQL directory; with routed
+  directories, only the fallback's domains have them.
+- **Shell**: `npx haraka masked -c <dir> list|create|enable|disable|delete --user <login>`, one line per address.
+- **JMAP**: Fastmail's MaskedEmail extension, `https://www.fastmail.com/dev/maskedemail`: `MaskedEmail/get`, `/set`
+  and `/changes`. It is implemented from Fastmail's public documentation (https://www.fastmail.com/dev/) only.
+  `createdBy` is `Webmail`, `App password`, `API`, `CLI` or the MCP client's name. A user may make 50 an hour
+  (`rateLimit` past that). `emailPrefix` must leave room for the digits in a 64-octet local part (RFC 5321
+  §4.5.3.1.1), so it is at most 61 characters.
+- **MCP**: `masked_email_create`, `masked_email_list` and `masked_email_update`.
+
 ## Serve a website from Haraka
 
 The HTTPS listener also serves a static website: the output of `nuxt generate`, Hugo, or plain HTML. Point

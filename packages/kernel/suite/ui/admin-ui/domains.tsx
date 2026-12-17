@@ -197,6 +197,9 @@ export function DomainDetail({
       {domain.data?.kind === 'local' ? (
         <SubaddressCard domain={domain.data} manage={manage} onSaved={domain.reload} />
       ) : null}
+      {domain.data?.kind === 'local' ? (
+        <MaskedEmailCard domain={domain.data} manage={manage} onSaved={domain.reload} />
+      ) : null}
       <DkimCard domain={name} manage={manage} onChange={records.reload} />
       <PublishCard domain={name} onPublished={showReport} />
       <Card title="DNS records">
@@ -257,6 +260,65 @@ function SubaddressCard({
             onChange={(e) => setServerDefault(e.currentTarget.checked)}
           />{' '}
           Unset (server default)
+        </label>
+        {manage ? (
+          <button class="primary" type="submit" disabled={action.busy}>
+            Save
+          </button>
+        ) : null}
+      </form>
+    </Card>
+  )
+}
+
+const MASKED_CHOICES = [
+  ['default', 'Only for accounts whose primary address is here'],
+  ['allowed', 'For every account with an address here'],
+  ['refused', 'Never'],
+] as const
+
+/** Whether the domain's accounts may make masked addresses here (`DomainInfo.maskedEmail`). */
+function MaskedEmailCard({
+  domain,
+  manage,
+  onSaved,
+}: {
+  domain: Domain
+  manage: boolean
+  onSaved: () => void
+}): JSX.Element {
+  const { session, notify } = useApp()
+  const action = useAction()
+  const [choice, setChoice] = useState<string>(
+    domain.maskedEmail === undefined ? 'default' : domain.maskedEmail ? 'allowed' : 'refused',
+  )
+  const save = (e: Event) => {
+    e.preventDefault()
+    const { maskedEmail: _old, ...rest } = domain
+    void action.run(async () => {
+      await session.directory.putDomain(choice === 'default' ? rest : { ...rest, maskedEmail: choice === 'allowed' })
+      notify(`Saved the masked address setting of ${domain.name}`)
+      onSaved()
+    })
+  }
+  return (
+    <Card title="Masked addresses">
+      <ErrorText error={action.error} />
+      <form class="form" onSubmit={save}>
+        <label>
+          Masked addresses here
+          <select
+            name="maskedEmail"
+            disabled={!manage}
+            value={choice}
+            onChange={(e) => setChoice(e.currentTarget.value)}
+          >
+            {MASKED_CHOICES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </label>
         {manage ? (
           <button class="primary" type="submit" disabled={action.busy}>

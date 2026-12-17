@@ -5,15 +5,19 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { DirectoryError, migrate, openSqliteDb, SCHEMA_V1, SCHEMA_VERSION } from '#auth'
 import { directoryKit, v2UpgradeChecks } from '../../../../../conformance/auth/directory-kit.ts'
+import { maskedKit } from '../../../../../conformance/auth/masked-kit.ts'
 import { fixture, principalByAccountChecks } from './support.ts'
 
-directoryKit('sqlite', {
+const memory = {
   async open() {
     const db = openSqliteDb(':memory:')
     await migrate(db)
     return db
   },
-})
+}
+
+directoryKit('sqlite', memory)
+maskedKit('sqlite', memory)
 
 test('sqlite: migrate is idempotent, refuses a newer schema, survives reopen', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-dir-'))
@@ -129,6 +133,7 @@ test('sqlite: a v1 directory upgrades in place', async () => {
   assert.deepEqual(await migrate(db), { from: 1, to: SCHEMA_VERSION })
   assert.equal((await db.all('SELECT name FROM tenants'))[0]?.name, 'Kept')
   assert.deepEqual(await db.all('SELECT * FROM webauthn_credentials'), [])
+  assert.deepEqual(await db.all('SELECT * FROM masked_emails'), [])
   await db.close()
 })
 

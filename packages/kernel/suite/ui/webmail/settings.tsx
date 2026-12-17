@@ -13,6 +13,7 @@ import {
   updateIdentity,
 } from '../../src/webmail/state/settings.ts'
 import { ShortcutTable } from './dialogs.tsx'
+import { MaskedSettings } from './masked.tsx'
 import { ConnectedApps } from './connected-apps.tsx'
 import { Filters } from './filters.tsx'
 import { useApp, useStore } from './hooks.ts'
@@ -23,6 +24,7 @@ import { getTheme, setTheme, type Theme } from './theme.ts'
 
 const TABS = [
   ['identities', 'Identities & signatures'],
+  ['masked', 'Masked addresses'],
   ['vacation', 'Vacation response'],
   ['appearance', 'Appearance'],
   ['images', 'Remote images'],
@@ -58,6 +60,7 @@ export function Settings({ tab }: { tab: string }): JSX.Element {
       </nav>
       <div class="settings-body">
         {current === 'identities' ? <Identities /> : null}
+        {current === 'masked' ? <MaskedSettings /> : null}
         {current === 'vacation' ? <Vacation /> : null}
         {current === 'appearance' ? <Appearance /> : null}
         {current === 'images' ? <RemoteImagesSettings /> : null}
@@ -102,10 +105,11 @@ function SignOutEverywhere(): JSX.Element {
 }
 
 function Identities(): JSX.Element {
-  const { model } = useApp()
+  const { model, masked } = useApp()
   const all = useStore(model.store, (s) => s.identities)
-  // another account's addresses belong to its owner
-  const identities = all.filter((i) => i.accountId === undefined)
+  useStore(masked.store, (s) => s.list)
+  // another account's addresses belong to its owner; a masked address's follows it (Masked addresses)
+  const identities = all.filter((i) => i.accountId === undefined && !masked.isMasked(i.email))
   return (
     <div>
       <h2>Identities & signatures</h2>

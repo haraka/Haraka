@@ -83,18 +83,32 @@ interface WebAuthLike {
     info: JmapClient | undefined,
     signal: Cancellable | undefined,
     options: { readonly appPasswords: true },
-  ): Promise<{ readonly ok: true; readonly principal: Principal } | { readonly ok: false }>
+  ): Promise<
+    | {
+        readonly ok: true
+        readonly principal: Principal
+        readonly via?: string
+        readonly identity?: { readonly credential: string }
+      }
+    | { readonly ok: false }
+  >
 }
 export const webAuthRef = createServiceRef<WebAuthLike>('auth.web')
 
 /** The JMAP server for in-process callers (`JmapServer.call`): the MCP tools run their method calls through it. */
 export const jmapServerRef = createServiceRef<JmapServer>('jmap.server')
 
+/** MaskedEmail `createdBy` for a web request: a cookie is the webmail's session. */
+export const clientName = (via: string | undefined, credential: string | undefined): string =>
+  via === 'cookie' ? 'Webmail' : credential === 'app-password' ? 'App password' : 'API'
+
 export function webAuthenticator(web: WebAuthLike): Authenticator {
   return async (request, signal, client) => {
     // JMAP is a data service: app passwords (scoped `http`) are its clients' credentials
     const r = await web.verifyRequest(request, client, signal, { appPasswords: true })
-    return r.ok ? principalFromDirectory(r.principal) : null
+    if (!r.ok) return null
+    const p = principalFromDirectory(r.principal)
+    return p && { ...p, client: clientName(r.via, r.identity?.credential) }
   }
 }
 
@@ -177,6 +191,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
           return dir === undefined ? null : dir.domain(domain, signal)
         }),
       imageProxy: () => ctx.services.find(imageProxyRef),
+      masked: () => ctx.services.find(directoryServiceRef)?.masked,
       authserv: await trustedAuthserv(ctx),
       ...(cfg.main.public_url ? { publicUrl: cfg.main.public_url } : {}),
       ...(ctx.ownHost ? { ownHost: ctx.ownHost } : {}),

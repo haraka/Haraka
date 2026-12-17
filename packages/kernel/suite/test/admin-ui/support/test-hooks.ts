@@ -1,4 +1,6 @@
 import { queueStoreRef } from 'haraka/queue'
+import { directoryServiceRef } from '#auth'
+import type { PrincipalId } from 'haraka/core'
 import type { HarakaService, ServiceContext } from 'haraka'
 import { clockServiceRef, dnsServiceRef } from 'haraka'
 import type { FakeZone } from '../../../../../../conformance/admin/dns/route53.ts'
@@ -10,7 +12,8 @@ import { Zone } from './zone.ts'
 /**
  * Test-only controls on `/__test` (Playwright and the dev server): publish and clear records in the test zone; add a
  * hosted zone to the fake Route 53; stop and restart the server's clock; queue mail of a tenant, campaign and pool
- * (what bulk injection queues) without the injection plugin.
+ * (what bulk injection queues) without the injection plugin; make a user's masked address, which only the user's own
+ * clients can.
  */
 export function service(ctx: ServiceContext): HarakaService {
   const zone = ctx.services.get(dnsServiceRef)
@@ -49,6 +52,11 @@ export function service(ctx: ServiceContext): HarakaService {
     if (request.method === 'POST' && path === '/__test/enqueue') {
       const items = await ctx.services.get(queueStoreRef).enqueue(queueRequest((await request.json()) as RequestSpec))
       return Response.json({ queued: items.length })
+    }
+    if (request.method === 'POST' && path === '/__test/masked') {
+      const { principal, description } = (await request.json()) as { principal: PrincipalId; description: string }
+      const masked = ctx.services.get(directoryServiceRef).masked
+      return Response.json(await masked?.create(principal, { state: 'enabled', description, createdBy: 'test' }))
     }
     if (request.method === 'DELETE' && path === '/__test/clock') {
       clock.run()

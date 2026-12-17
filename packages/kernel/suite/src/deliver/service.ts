@@ -17,6 +17,7 @@ import {
   type StoreService,
 } from '#store'
 import { junkReason } from './classify.ts'
+import { maskedKeyword } from '../masked-keyword.ts'
 import { eventMessageId, localSubscribed, publishLocal } from './events.ts'
 import { deliveryLogContext } from 'haraka/queue'
 import type {
@@ -101,6 +102,8 @@ class Refusal extends Error {
     this.outcome = outcome
   }
 }
+
+const TRASH: Place = { kind: 'named', name: 'Trash', create: true, specialUse: '\\Trash' }
 
 /** Where a copy goes: Inbox, the Junk mailbox, or a named mailbox. */
 type Place =
@@ -483,10 +486,18 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
 
     async function deliverAccount(delivery: LocalDelivery, alog: Logger): Promise<RecipientOutcome> {
       let outcome: RecipientOutcome
+      const { resolution } = delivery.rcpt
+      const masked = resolution.type === 'principal' ? resolution.masked : undefined
+      const tag: readonly Flag[] = masked ? [maskedKeyword(masked.id)] : []
       try {
-        const actions = await sieveActions(delivery, alog)
-        const verdict = await classify(delivery)
-        outcome = verdict.verdict === 'refuse' ? verdict.outcome : await execute(delivery, actions, verdict.place, alog)
+        // Fastmail's disabled state: mail goes straight to Trash, so no filter or auto-reply sees it
+        if (masked?.state === 'disabled') outcome = await execute(delivery, [{ action: 'keep' }], TRASH, tag, alog)
+        else {
+          const actions = await sieveActions(delivery, alog)
+          const verdict = await classify(delivery)
+          outcome =
+            verdict.verdict === 'refuse' ? verdict.outcome : await execute(delivery, actions, verdict.place, tag, alog)
+        }
       } catch (err) {
         signal?.throwIfAborted()
         if (err instanceof Refusal) outcome = err.outcome
@@ -495,6 +506,11 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
           outcome = storeFailure(err)
         }
       }
+      if (masked && outcome.outcome === 'stored')
+        await directory.masked?.received(masked.id, now(), signal).catch((err: Error) => {
+          signal?.throwIfAborted()
+          alog.warn(`masked address ${masked.id}: recording the message failed`, err)
+        })
       kernel?.observe('delivered_local', delivery, outcome)
       return outcome
     }
@@ -557,6 +573,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
       delivery: LocalDelivery,
       actions: readonly SieveAction[],
       keep: Place,
+      tag: readonly Flag[],
       alog: Logger,
     ): Promise<RecipientOutcome> {
       const copies: { place: Place; flags: readonly Flag[] }[] = []
@@ -566,7 +583,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
       for (const a of actions) {
         switch (a.action) {
           case 'keep':
-            copies.push({ place: keep, flags: a.flags ?? [] })
+            copies.push({ place: keep, flags: [...(a.flags ?? []), ...tag] })
             break
           case 'fileinto':
             copies.push({
@@ -576,7 +593,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
                 create: a.create,
                 ...(a.specialUse && { specialUse: a.specialUse }),
               },
-              flags: a.flags ?? [],
+              flags: [...(a.flags ?? []), ...tag],
             })
             break
           case 'redirect':
@@ -600,7 +617,7 @@ export function createDeliverService(opts: DeliverServiceOptions): Required<Deli
         }
       }
       // the runner applies implicit keep; an empty list cancelled nothing
-      if (actions.length === 0) copies.push({ place: keep, flags: [] })
+      if (actions.length === 0) copies.push({ place: keep, flags: tag })
       const results: RecipientOutcome[] = []
       if (redirects.length) {
         const groups = new Map<string, { notify?: string; ret?: 'FULL' | 'HDRS'; to: string[] }>()

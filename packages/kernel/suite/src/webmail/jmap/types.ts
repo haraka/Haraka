@@ -23,6 +23,8 @@ export const CAPABILITY = {
   delegation: 'https://harakamail.com/jmap/delegation',
   /** Haraka's webmail settings and remote-image proxy (WebmailSettings, ImageProxy/sign). */
   webmail: 'https://harakamail.com/jmap/webmail',
+  /** Fastmail's MaskedEmail extension. */
+  masked: 'https://www.fastmail.com/dev/maskedemail',
 } as const
 
 export interface CoreCapability {

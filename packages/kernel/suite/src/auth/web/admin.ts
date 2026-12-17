@@ -85,6 +85,7 @@ const DIRECTORY_STATUS: Record<string, [number, string]> = {
   DIRECTORY_READ_ONLY: [405, 'read-only-directory'],
   DIRECTORY_SCHEMA: [500, 'schema'],
   DIRECTORY_UNAVAILABLE: [503, 'temporarily-unavailable'],
+  DIRECTORY_LIMIT: [429, 'rate-limited'],
 }
 
 const forbidden = () => new HttpError(403, 'forbidden')
@@ -311,6 +312,7 @@ export class AdminApi {
           ...(aliasOf ? { aliasOf } : {}),
           ...(b.catchAll ? { catchAll: optionalString(b.catchAll, 'catchAll') as PrincipalId } : {}),
           ...(separators === null ? {} : { separators }),
+          ...(typeof b.maskedEmail === 'boolean' ? { maskedEmail: b.maskedEmail } : {}),
         }
         if (domain.catchAll) await this.#managed(ctx.caller, domain.catchAll, ctx.signal)
         await this.#admin.upsertDomain(domain, ctx.signal)
@@ -365,6 +367,22 @@ export class AdminApi {
           (group.members ?? []).map((m) => this.#managed(caller, m, signal).catch(() => ({ id: m, name: m }))),
         )
         return json({ items })
+      }),
+      // an admin sees a user's masked addresses and may switch one off or on; making and deleting them is the user's
+      route('GET', 'directory/principals/:id/masked', 'tenant', async ({ caller, params, signal }) => {
+        const p = await this.#managed(caller, params.id as string, signal)
+        return json({ items: (await this.#dir.masked?.list(p.id, signal)) ?? [] })
+      }),
+      route('PATCH', 'directory/principals/:id/masked/:masked', 'tenant', async (ctx) => {
+        const p = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)
+        const { state } = await body(ctx)
+        if (state !== 'enabled' && state !== 'disabled')
+          throw new HttpError(400, 'invalid-request', 'state must be enabled or disabled')
+        const masked = this.#dir.masked
+        if (!masked) throw notFound()
+        const updated = await masked.update(p.id, ctx.params.masked as string, { state }, ctx.signal)
+        this.#log?.info(`admin ${ctx.caller.principal.name}: masked address ${updated.email} ${state}`)
+        return json(updated)
       }),
       route('PATCH', 'directory/principals/:id', 'tenant', async (ctx) => {
         const base = await this.#managed(ctx.caller, ctx.params.id as string, ctx.signal)

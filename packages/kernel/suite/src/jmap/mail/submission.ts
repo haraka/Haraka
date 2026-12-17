@@ -17,6 +17,7 @@ import { sessionAuthResults } from 'haraka/mailauth/authserv'
 import { authResultsOf, withoutFields } from '../../header-fields.ts'
 import type { TrustedAuthserv } from '../../auth-results.ts'
 import { checkSubmission, submissionRight } from '#store'
+import { type MaskedEmailStore, maskedSendAs } from '#auth'
 import { type Args, isObject, optObject, optStrList, str } from '../args.ts'
 import { JmapAccount, newObjectId, type StoredObject } from '../account.ts'
 import type { MethodContext, MethodSpec } from '../dispatch.ts'
@@ -271,6 +272,8 @@ export interface SubmissionOptions {
   readonly now: () => number
   readonly shared: SharingContext
   readonly authserv: TrustedAuthserv
+  /** The directory's masked addresses: the user sends from its own ones (`maskedSendAs`). */
+  readonly masked?: () => MaskedEmailStore | undefined
 }
 
 export function submissionMethods(resolve: AccountResolver, opts: SubmissionOptions): [string, MethodSpec][] {
@@ -289,7 +292,8 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
   ): Promise<Record<string, unknown>> {
     const queue = opts.queue()
     if (!queue) throw new SetError('forbiddenToSend', 'no outbound queue is configured')
-    const identities = await identitiesOf(account, opts.shared, ctx)
+    const masked = opts.masked?.()
+    const identities = await identitiesOf(account, opts.shared, ctx, masked)
     const identity = identities.get(ctx.resolveId(String(obj.identityId)))
     if (!identity) throw invalidProperties(['identityId'], 'no such identity')
     const rec = account.view.emails.get(ctx.resolveId(String(obj.emailId)) as MessageId)
@@ -299,11 +303,15 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
       index.jmap.bodyStructure.headers.filter((h) => h.name.toLowerCase() === name).flatMap((h) => asAddresses(h.value))
     const from = header('from')
     const actor = await opts.shared.actor(ctx)
+    const principal = ctx.principal.principalId
+    const emails = principal
+      ? [...ctx.principal.emails, ...(await maskedSendAs({ masked }, principal, ctx.signal))]
+      : ctx.principal.emails
     // one rule with SMTP submission; sending on behalf replaces any Sender the client wrote (`withSender`)
     const verdict = await checkSubmission(
       opts.shared.sharing,
       actor,
-      ctx.principal.emails,
+      emails,
       { mailFrom: null, from: from.map((a) => a.email), sender: null },
       ctx.signal,
     )
@@ -316,7 +324,7 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
       const right =
         senders.length === 1 &&
         fields === 1 &&
-        (await submissionRight(opts.shared.sharing, actor, ctx.principal.emails, senders[0]?.email ?? '', ctx.signal))
+        (await submissionRight(opts.shared.sharing, actor, emails, senders[0]?.email ?? '', ctx.signal))
       if (fields > 0 && !(right && usableIn(account, right)))
         throw new SetError('forbiddenFrom', 'Sender is not an address you may send as')
     }

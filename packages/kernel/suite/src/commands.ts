@@ -18,6 +18,7 @@ export const SUITE_USAGE = `  haraka mcp [-c <dir>] [--user <login> --password-f
                                   running server (or HARAKA_TOKEN, or HARAKA_USER and HARAKA_PASSWORD)
   haraka auth -c <dir> <command>  users, domains, aliases, passwords (haraka auth help)
   haraka roles ensure [-c <dir>]  the postmaster@ and abuse@ a local domain lacks
+  haraka masked [-c <dir>] list|create|enable|disable|delete --user <login>   a user's masked addresses
   haraka blob verify|repair|rebuild <dir>   the blob pack store
   haraka store verify [--repair] [account...] [-c <dir>]   accounts and the share index of the running server
   haraka store orphans [--delete [--yes]] [-c <dir>]   store accounts without a principal; --delete removes them
@@ -267,6 +268,8 @@ export const suiteCommands: Readonly<Record<SuiteCommand, CliCommand>> = {
     }),
   roles: async (args, io) =>
     (await import('#auth')).runRolesCli(args, { command: io.command ?? 'haraka', out: io.out, err: io.err }),
+  masked: async (args, io) =>
+    (await import('#auth')).runMaskedCli(args, { command: io.command ?? 'haraka', out: io.out, err: io.err }),
   quickstart: async (args, io) => (await import('#bundle')).runQuickstartCli(args, io),
   mcp: (args, io) => mcpCommand(args, { ...io, input: process.stdin, output: process.stdout, env: process.env }),
   blob: async (args, io) => {

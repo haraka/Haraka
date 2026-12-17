@@ -28,6 +28,8 @@ export interface JmapPrincipal {
   readonly emails: readonly string[]
   /** RFC 9425 quota limits from the directory. */
   readonly quota?: { readonly storage: number | null; readonly messages: number | null }
+  /** The client the request came through (MaskedEmail `createdBy`): `Webmail`, an app password's label, an MCP client. */
+  readonly client?: string
 }
 
 export const CAP = {
