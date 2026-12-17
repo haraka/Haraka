@@ -14,7 +14,6 @@ import type {
   Refuse,
   RemoteInfo,
   SessionContext,
-  TlsCredentials,
   TlsInfo,
   TransactionContext,
   TransformSpec,
@@ -75,8 +74,6 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   /** Provides the verified PTR name, or null. */
   lookup_rdns: ProvideSpec<SessionContext, [], string | null, Refuse>
   connect: DecideSpec<SessionContext, [], Verdict>
-  /** NEW. SNI certificate selection before the TLS handshake completes. */
-  tls_cert: ProvideSpec<SessionContext, [servername: string | null], TlsCredentials>
   /** EHLO keywords, e.g. `['PIPELINING', 'SIZE 26214400']`. */
   capabilities: TransformSpec<SessionContext, readonly string[]>
   /** `reply` = the plugin answered; v3 HOOK_NEXT exists only in the legacy stage. */

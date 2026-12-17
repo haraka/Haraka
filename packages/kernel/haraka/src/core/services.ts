@@ -154,7 +154,7 @@ export interface TlsCredentials {
   readonly notAfter: number
 }
 
-/** Cert stores (files, ACME, a secret manager) register here; SNI lookups go through the `tls_cert` hook first. */
+/** Cert stores (files, ACME, a secret manager) register here; SNI lookups go through them. */
 export interface CertStore {
   readonly name: string
   lookup(servername: string | null, signal?: Cancellable): Promise<TlsCredentials | null>

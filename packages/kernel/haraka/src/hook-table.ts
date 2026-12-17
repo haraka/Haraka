@@ -88,7 +88,6 @@ export function createHookTable(
     connect_init: s('lifecycle', undefined, { crashCloses: true }),
     lookup_rdns: s('provide', REFUSE, { crashCloses: true }),
     connect: s('decide', VERDICT, { crashCloses: true }),
-    tls_cert: s('provide', []),
     capabilities: s('transform', []),
     unrecognized_command: s('decide', [...REFUSE, 'reply']),
     helo: s('decide', VERDICT),

@@ -91,14 +91,6 @@ Provides the verified PTR name, or null.
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
 - v3: `hook_connect(next, connection)`; `OK` → accept, `DENY` → reject 554, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
 
-### tls_cert
-
-NEW. SNI certificate selection before the TLS handshake completes.
-
-- Kind: provide; context: `SessionContext`
-- Arguments: `servername: string | null`
-- Returns: a `TlsCredentials`
-
 ### capabilities
 
 EHLO keywords, e.g. `['PIPELINING', 'SIZE 26214400']`.
