@@ -309,10 +309,7 @@ export class SmtpTransaction implements Transaction<MimeBody> {
     return this.body
   }
 
-  /**
-   * Called once the body is complete: fields added before DATA go on top of the received block, in order; a v3
-   * plugin that set `parse_body` gets `transaction.body`, the haraka-email-message MIME tree, as v3 built it.
-   */
+  /** Called once the body is complete: fields added before DATA go on top of the received block, in order. */
   async finishBody(): Promise<void> {
     const body = this.body as MessageBody
     await body.end()
@@ -321,8 +318,16 @@ export class SmtpTransaction implements Transaction<MimeBody> {
       const f = early[i] as { name: string; raw: string }
       body.headers.prepend(f.name, f.raw.replace(/^ /, ''))
     }
+  }
+
+  /**
+   * A v3 plugin that set `parse_body` gets `transaction.body`, the haraka-email-message MIME tree, as v3 built it: of
+   * the message after the body filters, as v3 parsed it through them.
+   */
+  async parseLegacyBody(): Promise<void> {
+    const body = this.body as MessageBody
     if (!this.legacy.parse_body) return
-    this.legacy.ensure_body()
+    this.legacy.ensure_body(false)
     // the unfinished line's pieces: joined once its LF comes, as a BDAT body may have no LF for megabytes
     let partial: Buffer[] = []
     for await (const chunk of body.stream({ skipHeaders: true, edited: false, lineEndings: 'lf' })) {

@@ -14,7 +14,6 @@ import type {
   Refuse,
   RemoteInfo,
   SessionContext,
-  TlsCredentials,
   TlsInfo,
   TransactionContext,
   TransformSpec,
@@ -48,9 +47,19 @@ export interface QueueReceipt {
 export const queueReply = (receipt: QueueReceipt | undefined, txn: string): string =>
   `${receipt?.text ?? 'Message Queued'} (${txn})`
 
+/**
+ * One part `body_filter` gets: a text/* or message/* part that is not an attachment, as v3 filtered (haraka-email-message
+ * Body). A message/rfc822 part comes whole; the parts inside it are not visited.
+ */
 export interface BodyPartInfo {
+  /** Lower-cased `type/subtype`. */
   readonly contentType: string
+  /** The `charset` parameter as sent; null when absent. */
+  readonly charset: string | null
+  /** Lower-cased; `7bit` when absent. */
   readonly transferEncoding: string
+  /** The lower-cased Content-Disposition type (`inline`); null when absent. */
+  readonly disposition: string | null
   /** MIME part path, `1.2`; empty string for a single-part message. */
   readonly part: string
 }
@@ -65,8 +74,6 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   /** Provides the verified PTR name, or null. */
   lookup_rdns: ProvideSpec<SessionContext, [], string | null, Refuse>
   connect: DecideSpec<SessionContext, [], Verdict>
-  /** NEW. SNI certificate selection before the TLS handshake completes. */
-  tls_cert: ProvideSpec<SessionContext, [servername: string | null], TlsCredentials>
   /** EHLO keywords, e.g. `['PIPELINING', 'SIZE 26214400']`. */
   capabilities: TransformSpec<SessionContext, readonly string[]>
   /** `reply` = the plugin answered; v3 HOOK_NEXT exists only in the legacy stage. */
@@ -81,7 +88,12 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   rcpt: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>
   rcpt_ok: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>
   data: DecideSpec<TransactionContext<B>, [], Verdict>
-  /** NEW (v3 `add_body_filter`). Rewrites one decoded MIME part on its way into the stored message. */
+  /**
+   * NEW (v3 `add_body_filter`). Rewrites one decoded body part (text/* or message/*, not an attachment; transfer
+   * encoding removed, still in its charset) once DATA is in, before `data_post`, and on a JMAP EmailSubmission
+   * before it is queued (an authenticated session on listener `jmap`): return the new bytes, or nothing to keep them.
+   * A changed part is re-encoded in its own transfer encoding; the message is rewritten only when a part changed.
+   */
   body_filter: TransformSpec<TransactionContext<B>, Uint8Array, [part: BodyPartInfo]>
   data_post: DecideSpec<TransactionContext<B>, [], Verdict | 'discard' | 'quarantine'>
   max_data_exceeded: DecideSpec<TransactionContext<B>, [], 'reject' | 'disconnect'>

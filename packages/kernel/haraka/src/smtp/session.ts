@@ -50,8 +50,10 @@ import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
 import { recordSenderAuth, refusalDecision } from './backscatter.ts'
 import { mapReply } from './replies.ts'
 import type { BodyBudget, MessageBody, SpoolSettings } from './body.ts'
+import type { FilterOutcome } from './body-filter.ts'
 import { credentialProbe } from './credentials.ts'
 import { checkHeaders, checkMailFrom, type Submitter, submitter } from './sender-check.ts'
+import { FilterRefused, runBodyFilters } from './submission-filter.ts'
 import { type RecipientMeta, remoteState, SmtpSession, type SmtpTransaction } from './state.ts'
 
 const states = constants.connection.state as Record<string, number>
@@ -970,6 +972,8 @@ export class SessionDriver implements CompatHost {
     const ar = s.connection.auth_results()
     if (ar !== '') headers.add('Authentication-Results', ar)
     if (settings.addReceived) headers.prepend('Received', this.#received(txn))
+    if (!(await this.#filterBody(txn))) return
+    await txn.parseLegacyBody()
     const post = await kernel.decide('data_post', txn)
     if (post.decision?.action === 'discard' || post.decision?.action === 'quarantine') {
       this.#record('data_post', post.decision, post.decidedBy, null)
@@ -987,6 +991,38 @@ export class SessionDriver implements CompatHost {
     recordSenderAuth(s, txn)
     if (await this.#refusedAtData(txn)) return
     await this.#queue(txn)
+  }
+
+  /**
+   * The body filters, v3 plugins' banner and `add_body_filter`s, then the `body_filter` hook, before data_post: v3
+   * applied them as the message arrived, so its data_post plugins read the filtered message, and our DKIM signature
+   * and ARC seal (data_post, queue_outbound) cover it. False: answered.
+   */
+  async #filterBody(txn: SmtpTransaction): Promise<boolean> {
+    const { kernel, settings } = this.#rt
+    let outcome: FilterOutcome
+    try {
+      outcome = await runBodyFilters(kernel, txn, settings.maxMessageBytes, this.#conn.signal)
+    } catch (err) {
+      if (this.#closed) return false
+      if (err instanceof FilterRefused) {
+        const d = err.decision as Tempfail
+        const lines = typeof d.text === 'string' ? [d.text] : d.text
+        const reply: Reply =
+          d.enhanced === undefined ? { code: d.code, lines } : { code: d.code, enhanced: d.enhanced, lines }
+        this.#record('body_filter', d, err.decidedBy, reply)
+        this.#submit(reply)
+      } else {
+        this.#log.error(`body filter failed: ${(err as Error).message}`, err as Error)
+        this.#submit(r(451, '4.3.0', 'Message filtering failed, try later'))
+      }
+      await this.#finish('tempfailed')
+      return false
+    }
+    if (outcome === 'too-large')
+      this.#log.warn(`body filters would make the message over ${settings.maxMessageBytes} bytes: kept as received`)
+    else if (outcome === 'no-room') this.#log.warn('no room to store the filtered message: kept as received')
+    return true
   }
 
   /** The queue step: a queue hook that takes the message takes every recipient but those suppression dropped. */

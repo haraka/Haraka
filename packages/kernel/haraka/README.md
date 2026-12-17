@@ -35,7 +35,7 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   resolves `haraka-suite` from it: in a project that has it, and globally when haraka-suite is installed beside it.
 - SMTP session over `@haraka/smtp`, `haraka/wire` and the kernel: connect_init → lookup_rdns (a name that is not a host name is `Unknown`) → connect → banner,
   HELO/EHLO (on ports 587 and 465 a name that is not a host name or address becomes the client's address literal,
-  as v3 #3724) and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, data_post, `queue`/`queue_outbound` (default: enqueue
+  as v3 #3724) and `capabilities`, MAIL, RCPT, rcpt_ok, DATA/BDAT, `body_filter`, data_post, `queue`/`queue_outbound` (default: enqueue
   local recipients as class `local`, others as `remote`), queue_ok, RSET, NOOP, VRFY, QUIT, `unrecognized_command`,
   STARTTLS, AUTH through `saslServiceRef` and the `auth` hook (only after TLS unless auth.ini `[main]
   plaintext_without_tls`, which the server provides to every auth plugin as `authPolicyRef`), submission `auth=required`, XCLIENT from trusted peers,
@@ -227,8 +227,6 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 
 ## Limits and gaps
 
-- `body_filter` is a declared hook the session does not run yet,
-  and v3's parsed `transaction.body` and attachment hooks are not wired for v3 plugins.
 - The cross-plugin legacy `deny` detour does not run (each v3 plugin is its own kernel entry).
 - With `nodes` > 0 each worker runs its own KV and bans (metrics are aggregated across ready workers by the supervisor over IPC), and forks its own FTS5 process to answer searches;
   with store-sqlite, `search = fts5` and the `in-process` notifier the supervisor does the indexing (one FTS5
@@ -1657,6 +1655,69 @@ node conformance/mailauth/blackbox.ts   # real Rspamd, Redis and ClamAV containe
 ### Limits and gaps
 
 - Learning runs per moved message with no batching or retry; a failure is logged at warn.
+
+## Footer (`src/footer`)
+
+A footer or disclaimer on the mail users send. The plugin ships with the server (`builtinPlugins` in `haraka`) and runs
+on the `body_filter` hook when `config/plugins` names `footer`.
+
+### What it does
+
+- `footer` plugin (`body_filter`): adds `text` to the text/plain and `html` to the text/html parts of relayed and
+  submitted mail (the session relays, which an authenticated session does), and of what users send from the webmail
+  or MCP (JMAP EmailSubmission, through `submissionFilterRef`). Inbound mail and the mail the server writes (DSNs,
+  list posts, iMIP, notices, bulk injection) are never changed.
+- The copy in Sent stays as the user wrote it: JMAP stores it before it is submitted, and an Email's bytes never
+  change.
+- Only the message body: the first part of a multipart/mixed or related, each part of a multipart/alternative. Attachments
+  and forwarded messages (message/rfc822) are left as they are.
+- Text goes after a blank line at the end of the part; html before the last `</body>` (else `</html>`, else at the end).
+  Both are written in the part's charset (UTF-8 when it names none) and its transfer encoding, so DKIM signing and
+  ARC sealing, which come later, cover them.
+- Once per message: it adds `X-Haraka-Footer: <me>` and leaves a message that already has that field alone.
+- A `[domain:<domain>]` section applies to mail whose envelope sender is in that domain: its `text`/`html` (or their
+  files) replace `[main]`'s pair, and its `enabled` replaces `[main]`'s.
+
+### Public API
+
+- `footerShape` (`haraka/config`); inside the package, `footerPlugin({ configDir })` and `footerSchema(configDir)`.
+
+### Configuration
+
+`footer.ini` (`[main]` and any `[domain:<domain>]`; keys in docs/reference/generated/config.md):
+
+```ini
+[main]
+text = -- \nSent from Example Corp
+html_file = footer.html
+
+[domain:example.org]
+text = Example Org, 1 Main St
+
+[domain:lists.example.com]
+enabled = false
+```
+
+`text_file` and `html_file` are read when footer.ini loads; edit footer.ini (or reload) to pick up a changed file.
+
+### Standards
+
+RFC 2045 (transfer encodings), RFC 2046 (multipart).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/message-index`, `iconv-lite`.
+- Used by: `haraka` (built-in plugin).
+
+### Tests
+
+```sh
+node --test packages/kernel/haraka/test/footer.test.ts
+```
+
+### Limits and gaps
+
+- A footer character the part's charset cannot hold is written as `?`.
 
 ## ClamAV (`src/clamav`)
 

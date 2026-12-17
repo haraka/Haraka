@@ -828,7 +828,8 @@ process; the webmail is its main client.
   limit, CORS, `Core/echo`.
 - Mail (RFC 8621): Mailbox, Email (get with every property and `header:` form, query with every filter and sort,
   collapseThreads, set, import, parse, copy), Thread, SearchSnippet, Identity, EmailSubmission (into the queue through
-  `queueStoreRef`, Bcc stripped), VacationResponse. State strings are the store's change-log MODSEQ.
+  `queueStoreRef`, Bcc stripped, after the MTA's body filters through `submissionFilterRef`: the `footer` plugin; the
+  copy in Sent stays as stored), VacationResponse. State strings are the store's change-log MODSEQ.
 - Part headers come from the message index, which keeps a bounded set per message (`@haraka/message-index`, header
   budget). A field it left out of a non-root part reads as absent: missing from EmailBodyPart `headers`, null in
   `header:*`. Nothing in the response marks it; the full header is in the email blob (`blobId`, `/jmap/download`).

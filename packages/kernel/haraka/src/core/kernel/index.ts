@@ -293,6 +293,11 @@ export class Kernel<H extends HookMapShape<H>> implements HookKernel<H> {
     return { info, view, plan: this.#plan(hook, view.scope) }
   }
 
+  /** True when a plugin handles `hook` for `target`: a caller can skip preparing arguments no handler would get. */
+  handles(hook: keyof H & string, target: unknown): boolean {
+    return this.#view(hook, target).plan !== EMPTY_PLAN
+  }
+
   decide<N extends DecideHookName<H>>(
     hook: N,
     target: HookTarget<H, N>,

@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { buildAddress, definePlugin, type HarakaHooks, parseAddress, v3HeadersDecoded } from 'haraka'
+import { buildAddress, definePlugin, type HarakaHooks, parseAddress, reject, v3HeadersDecoded } from 'haraka'
 import { LegacyHeader } from '../src/legacy/compat.ts'
 import { Headers } from '../src/smtp/headers.ts'
 import { createHookTable } from '../src/hook-table.ts'
+import type { PrincipalId } from '#core'
+import { type SaslService, saslServiceRef } from '#sasl'
 import { memoryQueue, type Started, start } from './support.ts'
 
 const SRS = `SRS0=HHH=TT=example.org=${'u'.repeat(60)}@forward.test`
@@ -104,11 +106,31 @@ describe('v3HeadersDecoded (haraka)', () => {
   })
 })
 
-describe('the SMTP transaction hooks the API declares', () => {
-  // body_filter: declared for v3's add_body_filter, which the session does not run yet (README "Limits and gaps")
-  const NOT_RUN = ['body_filter']
+describe('the SMTP hooks the API declares', () => {
   const table = createHookTable(() => null as never) as unknown as Record<keyof HarakaHooks, { context: unknown }>
-  const declared = (Object.keys(table) as (keyof HarakaHooks)[]).filter((h) => table[h].context === table.mail.context)
+  const declared = (Object.keys(table) as (keyof HarakaHooks)[]).filter(
+    (h) => table[h].context === table.mail.context || table[h].context === table.connect.context,
+  )
+  const sasl: SaslService = {
+    mechanisms: () => ['PLAIN'],
+    start: () => ({
+      step: async () => ({
+        type: 'success',
+        identity: {
+          principal: 'u' as PrincipalId,
+          account: null,
+          username: 'u',
+          authzid: null,
+          mechanism: 'PLAIN',
+          credential: 'password',
+          tenant: null,
+          domain: null,
+        },
+      }),
+      abort: () => undefined,
+    }),
+    verifyPassword: async () => ({ ok: false, reason: 'bad-credentials' }),
+  }
 
   it('each runs in a session, so none is a hook a plugin waits on in vain', async () => {
     const ran = new Set<string>()
@@ -117,31 +139,31 @@ describe('the SMTP transaction hooks the API declares', () => {
       name: 'every',
       hooks: {
         ...hooks,
-        mail(ctx: { session: { remote: { ip: string }; setRelaying(on: boolean): void } }) {
-          ran.add('mail')
-          if (ctx.session.remote.ip === '192.0.2.25') ctx.session.setRelaying(true)
+        // a plugin's refusal, which the deny hook sees
+        vrfy() {
+          ran.add('vrfy')
+          return reject(550, '5.7.1', 'no')
         },
       } as never,
     })
     const s = await start(
       { smtp: { main: { max_message_bytes: 200 } }, plugins: ['every'] },
-      { plugins: [every], queue: memoryQueue() },
+      { plugins: [every], queue: memoryQueue(), services: [{ ref: saslServiceRef, impl: sasl }] },
     )
+    const mail = (body: string) => ['MAIL FROM:<a@sender.test>', 'RCPT TO:<x@example.com>', 'DATA', `${body}\r\n.`]
     try {
-      for (const [ip, body] of [
-        ['192.0.2.24', 'Subject: s\r\n\r\nbody'],
-        ['192.0.2.25', 'Subject: relayed\r\n\r\nbody'],
-        ['192.0.2.24', `Subject: big\r\n\r\n${'x'.repeat(300)}`],
-      ] as const) {
-        const c = s.server.inject('mx', { ip, port: 1 })
-        await c.read()
-        for (const line of [
+      for (const lines of [
+        ['HELO c.test', 'EHLO c.test', 'VRFY x', 'NOOP', 'XFOO', 'RSET', ...mail('Subject: s\r\n\r\nbody'), 'QUIT'],
+        [
           'EHLO c.test',
-          'MAIL FROM:<a@sender.test>',
-          'RCPT TO:<x@example.com>',
-          'DATA',
-          `${body}\r\n.`,
-        ]) {
+          `AUTH PLAIN ${Buffer.from('\0u\0p').toString('base64')}`,
+          ...mail('Subject: relayed\r\n\r\nbody'),
+        ],
+        ['EHLO c.test', ...mail(`Subject: big\r\n\r\n${'x'.repeat(300)}`)],
+      ]) {
+        const c = s.server.inject('mx', { ip: '192.0.2.24', port: 1 })
+        await c.read()
+        for (const line of lines) {
           c.write(`${line}\r\n`)
           await c.read()
         }
@@ -152,7 +174,7 @@ describe('the SMTP transaction hooks the API declares', () => {
     }
     assert.deepEqual(
       declared.filter((h) => !ran.has(h)),
-      NOT_RUN,
+      [],
     )
   })
 })

@@ -91,14 +91,6 @@ Provides the verified PTR name, or null.
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
 - v3: `hook_connect(next, connection)`; `OK` → accept, `DENY` → reject 554, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 554 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
 
-### tls_cert
-
-NEW. SNI certificate selection before the TLS handshake completes.
-
-- Kind: provide; context: `SessionContext`
-- Arguments: `servername: string | null`
-- Returns: a `TlsCredentials`
-
 ### capabilities
 
 EHLO keywords, e.g. `['PIPELINING', 'SIZE 26214400']`.
@@ -173,7 +165,7 @@ CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 de
 
 ### body_filter
 
-NEW (v3 `add_body_filter`). Rewrites one decoded MIME part on its way into the stored message.
+NEW (v3 `add_body_filter`). Rewrites one decoded body part (text/* or message/*, not an attachment; transfer encoding removed, still in its charset) once DATA is in, before `data_post`, and on a JMAP EmailSubmission before it is queued (an authenticated session on listener `jmap`): return the new bytes, or nothing to keep them. A changed part is re-encoded in its own transfer encoding; the message is rewritten only when a part changed.
 
 - Kind: transform; context: `TransactionContext<B>`
 - Arguments: `part: BodyPartInfo`

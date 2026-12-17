@@ -5,6 +5,7 @@ import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } 
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan, withRecordedStatuses } from '#dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
+import { submissionFilterRef } from 'haraka/core/submission'
 import { queueStoreRef } from 'haraka/queue'
 import { sieveScriptStoreRef } from '#sieve'
 import { sharingServiceRef, storeConfigShape, storeServiceRef } from '#store'
@@ -159,6 +160,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       // auth may be composed after JMAP: looked up when a channel opens
       credentialEvents: { subscribe: (l) => ctx.services.find(credentialEventsRef)?.subscribe(l) ?? (() => {}) },
       queue: () => ctx.services.find(queueStoreRef),
+      filter: () => ctx.services.find(submissionFilterRef),
       ...(ctx.services.find(sieveScriptStoreRef) ? { sieveScripts: ctx.services.get(sieveScriptStoreRef) } : {}),
       ...(ctx.services.find(groupwareServiceRef) ? { groupware: ctx.services.get(groupwareServiceRef) } : {}),
       // the scheduling service (`haraka-suite/dav`) may be composed after JMAP, so it is looked up per change

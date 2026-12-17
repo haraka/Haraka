@@ -142,6 +142,9 @@ import {
   supervisedWorker,
 } from './supervisor.ts'
 import { dkimSignConfigShape, dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
+import { footerPlugin } from './footer/index.ts'
+import { submissionFilter } from './smtp/submission-filter.ts'
+import { submissionFilterRef } from '#core/submission'
 import { rspamdCheck } from '#rspamd'
 import { clamavCheck } from '#clamav'
 import { externalPlugins } from '#external'
@@ -760,7 +763,22 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       }
       return { listener: l.name, listen, handler }
     })
-    return { name: 'smtp', tcp, health: () => [{ name: 'smtp', ok: true, detail: `${smtpDrivers} sessions` }] }
+    const filter = submissionFilter({
+      kernel,
+      sessionOf,
+      me,
+      maxBytes: smtpCfg.main.max_message_bytes,
+      spool,
+      bodies,
+      legacyServer,
+      log: log.child({ origin: 'smtp' }),
+    })
+    return {
+      name: 'smtp',
+      tcp,
+      provides: [{ ref: submissionFilterRef, impl: filter }],
+      health: () => [{ name: 'smtp', ok: true, detail: `${smtpDrivers} sessions` }],
+    }
   }
 
   // --- HTTP: admin API core + every service's mounts
@@ -1119,8 +1137,9 @@ export const builtinPlugins = async (
   names?: ReadonlySet<string>,
   extensions: readonly HarakaExtension[] = [],
 ): Promise<AnyPluginDefinition[]> => [
-  // dkim_sign.ini keys_dir is relative to the config directory (library mode: ./config)
+  // dkim_sign.ini keys_dir and footer.ini text_file, html_file are relative to the config directory (library mode: ./config)
   dkimSignPlugin(configDir === null ? {} : { configDir }),
+  footerPlugin(configDir === null ? {} : { configDir }),
   ...(await Promise.all(
     [...Object.entries(lazyPlugins), ...extensions.flatMap((e) => Object.entries(e.plugins ?? {}))]
       .filter(([name]) => names?.has(name) ?? true)
