@@ -160,12 +160,6 @@ export class AccountView {
     if (!sharing.size) this.byBlob.delete(rec.blobId)
   }
 
-  /** Junk and Trash: a delivery there is mail the user does not want to be woken for. */
-  #unwanted(mailbox: MailboxId): boolean {
-    const use = this.mailboxes.get(mailbox)?.specialUse ?? []
-    return use.includes('\\Junk') || use.includes('\\Trash')
-  }
-
   #bury(k: string, tomb: Tomb): void {
     this.#graveyard.set(k, tomb)
     if (this.#graveyard.size > GRAVEYARD_LIMIT) this.#graveyard.delete(this.#graveyard.keys().next().value as string)
@@ -266,8 +260,9 @@ export class AccountView {
           refetch.set(c.mailbox, uids)
           this.#bury(key(c.mailbox, c.uid), { email: c.emailId, thread: null, modseq: 0n })
           mark(['Email', 'Thread', 'Mailbox'], c.modseq)
-          // EmailDelivery wakes a phone (RFC 8621 §1.5): only mail delivered somewhere worth looking moves it.
-          if (c.delivered && !this.#unwanted(c.mailbox)) mark(['EmailDelivery'], c.modseq)
+          // RFC 8621 §1.5 leaves which deliveries count to the server. EmailDelivery wakes a phone, and the webmail
+          // notifies only for Inbox mail, so mail filed elsewhere (Sieve fileinto, Junk) would wake it for nothing.
+          if (c.delivered && this.mailboxes.get(c.mailbox)?.name === 'INBOX') mark(['EmailDelivery'], c.modseq)
           break
         }
         case 'flags': {

@@ -840,6 +840,8 @@ process; the webmail is its main client.
   credential change of its principal and every `recheckMs` (60 s); when that fails the stream ends (WebSocket close
   1008). A push endpoint gets one StateChange per change: a new PushSubscription replaces the account's one with the
   same `url`, subscriptions sharing a `url` are sent the union of their types, and a gone endpoint drops them all.
+  EmailDelivery (RFC 8621 §1.5) moves only for mail delivered to the Inbox; mail filed elsewhere (Sieve `fileinto`,
+  Junk) moves Email alone.
 - Blobs: `/jmap/upload`, `/jmap/download` with per-account access checks; Blob/upload, Blob/get, Blob/lookup
   (RFC 9404).
 - Quota/get, /changes, /query (RFC 9425).
@@ -2109,7 +2111,8 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 - S/MIME (`[smime] enabled`, below): signed and encrypted mail read and sent, keys kept in the browser.
 - Installable app: manifest (its `name` is the title, so the installed app too is named after the request's host), service
   worker, offline start, notification opt-in (one PushSubscription per device, kept in step with the browser's on each
-  load; the worker handles pushes one at a time).
+  load; the worker handles pushes one at a time, and a push that finds no new Inbox mail shows a notification and closes
+  it at once).
 
 ### Public API
 

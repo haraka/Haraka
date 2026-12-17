@@ -11,7 +11,7 @@ import {
   type PushMark,
   pushAction,
   pushNotices,
-  showNotice,
+  showPush,
 } from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { cacheRule, SHELL } from '../../src/webmail/offline.ts'
@@ -90,14 +90,8 @@ sw.addEventListener('push', (e) => {
     return
   }
   // iOS revokes the subscription of a web app that receives a push without showing a notification
-  // (userVisibleOnly), so every failure still shows the generic one. One after another: the last shown, the newest
-  // message, lies on top.
-  e.waitUntil(
-    inTurn(async () => {
-      const shown = await notices(action).catch(() => [action])
-      for (const n of shown) await showNotice(sw.registration, n)
-    }),
-  )
+  // (userVisibleOnly), so every failure still shows the generic one.
+  e.waitUntil(inTurn(async () => showPush(sw.registration, await notices(action).catch(() => [action]), scope.href)))
 })
 
 /** The whole lookup's budget, well inside the push event's lifetime. */
@@ -142,7 +136,7 @@ async function notices(action: Extract<PushAction, { kind: 'notify' }>): Promise
   )
 }
 
-/** One request on the IndexedDB store of push marks (PushMark, with its notice, by account id), settled when its transaction is. */
+/** One request on the IndexedDB store of push marks (PushMark by account id), settled when its transaction is. */
 function marks(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('webmail-push', 1)

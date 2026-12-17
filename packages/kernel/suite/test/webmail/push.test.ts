@@ -18,6 +18,7 @@ import {
   pushNotices,
   registerPush,
   showNotice,
+  showPush,
   vapidKey,
   verifyPush,
 } from '../../src/webmail/push.ts'
@@ -441,7 +442,12 @@ function board() {
       all.push(n)
     },
   }
-  return { reg, onDisplay: () => all.filter((n) => n.open).map((n) => n.notice) }
+  return {
+    reg,
+    onDisplay: () => all.filter((n) => n.open).map((n) => n.notice),
+    /** Every notice shown, also the closed ones. */
+    shown: () => all.map((n) => n.notice),
+  }
 }
 
 type Found = Record<Id, { mail: NewMail; name: string | null } | 'fail'>
@@ -460,13 +466,13 @@ function pushIo(found: Found) {
     },
   }
   const shown = board()
-  /** A push for `accounts`, its notices shown one after another as the service worker shows them. */
+  /** A push for `accounts`, its notices shown as the service worker shows them. */
   const push = async (...accounts: Id[]): Promise<MailNotice[]> => {
     const notices = await pushNotices({ ...GENERIC, accounts }, io, APP)
-    for (const n of notices) await showNotice(shown.reg, n)
+    await showPush(shown.reg, notices, APP)
     return notices
   }
-  return { kept, io, push, onDisplay: shown.onDisplay }
+  return { kept, io, push, onDisplay: shown.onDisplay, shown: shown.shown }
 }
 
 /** The mail list after `n` deliveries, newest first, one message a minute. */
@@ -502,34 +508,43 @@ test('pushNotices: a push finding three new messages shows three notices, oldest
   )
 })
 
-test('pushNotices: a push with nothing new shows the last notice again, still once on display', async () => {
+test('pushNotices: a push with nothing new shows a notice and closes it, never one for deleted or read mail', async () => {
   const found: Found = { A: { mail: burst(2), name: null } }
-  const { push, onDisplay } = pushIo(found)
+  const { push, onDisplay, shown } = pushIo(found)
   const [last] = await push('A')
-  assert.deepEqual(await push('A'), [last])
-  // new mail filed outside the Inbox is nothing new
+  // the user deleted e2 and read e1; mail filed outside the Inbox is nothing new
   found.A = {
-    mail: { mailboxes: BOXES, emails: [email('e3', 3, { mailboxIds: { L: true } }), ...burst(2).emails] },
+    mail: { mailboxes: BOXES, emails: [email('e3', 3, { mailboxIds: { L: true } })] },
     name: null,
   }
-  assert.deepEqual(await push('A'), [last])
+  assert.deepEqual(await push('A'), [])
+  found.A = { mail: { mailboxes: BOXES, emails: [] }, name: null }
+  assert.deepEqual(await push('A'), [])
   assert.deepEqual(onDisplay(), [last])
+  const quiet = shown().slice(1)
+  assert.equal(quiet.length, 2, 'iOS sees a notification for every push')
+  for (const n of quiet) assert.notEqual(n.tag, last?.tag)
 })
 
-test('pushNotices: the generic notice, tagged new-mail, when the lookup fails or there is nothing to show again', async () => {
+test('pushNotices: nothing new for an empty Inbox or a mark kept by an earlier worker', async () => {
+  const mail = { mailboxes: BOXES, emails: [email('e1', 1)] }
+  const empty = pushIo({ A: { mail: { mailboxes: BOXES, emails: [] }, name: null } })
+  assert.deepEqual(await empty.push('A'), [])
+  const old = pushIo({ A: { mail, name: null } })
+  old.kept.set('A', { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' })
+  assert.deepEqual(await old.push('A'), [])
+  assert.deepEqual(old.onDisplay(), [])
+})
+
+test('pushNotices: the generic notice, tagged new-mail, when a lookup fails or the account is unreadable', async () => {
   const mail = { mailboxes: BOXES, emails: [email('e1', 1)] }
   const generic = { title: 'New mail', body: 'You have new messages', tag: 'new-mail', url: `${APP}#/` }
   const failing = pushIo({ A: 'fail' })
   assert.deepEqual(await failing.push('A'), [generic])
-  const empty = pushIo({ A: { mail: { mailboxes: BOXES, emails: [] }, name: null } })
-  assert.deepEqual(await empty.push('A'), [generic])
+  assert.deepEqual(failing.onDisplay(), [generic])
   const notMine = pushIo({})
   assert.deepEqual(await notMine.push('X'), [generic])
-  // a mark kept before notices were kept with it
-  const old = pushIo({ A: { mail, name: null } })
-  old.kept.set('A', { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' })
-  assert.deepEqual(await old.push('A'), [generic])
-  // one account failed: its new mail is unknown, so the stored notice of the other would mislead
+  // one account failed: its new mail is unknown
   const partly = pushIo({ A: { mail, name: null }, B: 'fail' })
   await partly.push('A')
   assert.deepEqual(await partly.push('A', 'B'), [generic])
@@ -547,9 +562,9 @@ test('pushNotices: new mail in another account names the account in the title', 
     tag: 'b1',
     url: `${APP}#/account/B/mailbox/I/thread/b1`,
   })
-  assert.deepEqual(kept.get('B')?.notice, support)
+  assert.deepEqual(kept.get('B'), { id: 'b1', receivedAt: '2026-12-15T10:02:00Z' })
   assert.equal(kept.has('A'), false, 'marks are per account')
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP), [support])
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP), [])
   assert.deepEqual(
     (await push('A', 'B')).map((n) => n.title),
     ['Sender a1: Subject a1'],

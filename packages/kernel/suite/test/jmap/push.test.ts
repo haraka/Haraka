@@ -206,6 +206,44 @@ describe('JMAP push', () => {
     assert.deepEqual(d.destroyed, [id])
   })
 
+  it('pushes EmailDelivery for mail delivered to the Inbox, not for mail filed elsewhere', async () => {
+    const sub = push.subscribe('/sub/alice-delivery', { applicationServerKey: vapid.publicKey })
+    const id = only(
+      await h.call([
+        [
+          'PushSubscription/set',
+          { create: { p: { deviceClientId: 'phone-2', url: sub.url, keys: sub.keys, types: ['EmailDelivery'] } } },
+          'p',
+        ],
+      ]),
+    ).created.p.id
+    const verification = JSON.parse(
+      (await waitFor(() => push.received.find((r) => r.path === '/sub/alice-delivery'), 'a web push')).payload,
+    )
+    only(
+      await h.call([
+        ['PushSubscription/set', { update: { [id]: { verificationCode: verification.verificationCode } } }, 'u'],
+      ]),
+    )
+    const pushes = () => push.received.filter((r) => r.path === '/sub/alice-delivery').slice(1)
+    // the hub tells every listener from one sync, so an Email event means the Web Push listener saw that delivery too
+    const ev = events(await h.fetch('/jmap/eventsource?types=Email,EmailDelivery&closeafter=no&ping=0'))
+    await ev.ready
+    for (const [i, mailbox] of ['Archive', 'Junk'].entries()) {
+      await h.deliver(message({ subject: `filed ${mailbox}` }), { mailbox })
+      const state = await waitFor(() => ev.got.filter((e) => e.event === 'state')[i], 'a StateChange')
+      assert.deepEqual(Object.keys(state.data.changed[A]), ['Email'], mailbox)
+    }
+    await h.deliver(message({ subject: 'to the inbox' }))
+    const state = await waitFor(() => ev.got.filter((e) => e.event === 'state')[2], 'a StateChange')
+    assert.deepEqual(Object.keys(state.data.changed[A]).sort(), ['Email', 'EmailDelivery'])
+    const change = await waitFor(() => pushes()[0], 'a web push')
+    assert.deepEqual(Object.keys(JSON.parse(change.payload).changed[A]), ['EmailDelivery'])
+    assert.equal(pushes().length, 1)
+    await ev.cancel()
+    only(await h.call([['PushSubscription/set', { destroy: [id] }, 'd']]))
+  })
+
   it("pushes a shared account's changes to the sharee's subscription", async () => {
     const sub = push.subscribe('/sub/bob', { applicationServerKey: vapid.publicKey })
     const made = only(
