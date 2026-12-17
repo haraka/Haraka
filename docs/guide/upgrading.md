@@ -47,3 +47,18 @@ Nodes that share Postgres and S3 ([Cluster](README.md#cluster)) take turns: upgr
 behind the load balancer or MX list. The first upgraded node migrates the shared schemas, under a database lock, so
 nodes that start together wait for each other. From then on an older node refuses to restart: finish the rollout, and
 roll back the whole cluster from the database and bucket backups.
+
+## Releases before 4.0.0
+
+An alpha (`4.0.0-alpha.N`) may change settings, the plugin API and stored data; its changelog says what to do.
+
+From `4.0.0-beta.1` to `4.0.0`:
+
+- **Fixes only.** No new features until 4.0.0.
+- **Configuration.** A key a beta reads keeps its name, meaning and default. A new key is added only to fix a bug,
+  with a default that keeps the old behaviour where that is safe.
+- **Plugins.** The v4 plugin API and the v3 plugin layer do not change, except to fix a bug.
+- **Stored data.** Every beta upgrades in place, at start, from the last alpha and from every earlier beta (see
+  [Schemas](#schemas)); each of those upgrades is tested.
+
+A fix that cannot keep one of these is listed first in the release's changelog, with the steps to take.
