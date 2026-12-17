@@ -7,6 +7,7 @@ import {
   type MailNotice,
   type PushAction,
   oneAtATime,
+  openNotice,
   type PushMark,
   pushAction,
   pushNotices,
@@ -101,7 +102,7 @@ sw.addEventListener('push', (e) => {
                 body: n.body,
                 tag: n.tag,
                 renotify: false,
-                data: { url: n.url },
+                data: n,
               } as RenotifyOptions),
             ),
           ),
@@ -150,6 +151,10 @@ async function notices(action: Extract<PushAction, { kind: 'notify' }>): Promise
       keep: async (account, mark) => {
         await marks('readwrite', (s) => s.put(mark, account))
       },
+      shown: async (tag) => {
+        const [shown] = await sw.registration.getNotifications({ tag })
+        return (shown?.data as MailNotice | undefined) ?? null
+      },
     },
     scope.href,
   )
@@ -181,13 +186,9 @@ sw.addEventListener('notificationclick', (e) => {
   e.notification.close()
   const url = (e.notification.data as { url?: string } | null)?.url ?? scope.href
   e.waitUntil(
-    sw.clients.matchAll({ type: 'window' }).then((all) => {
-      const open = all.find((c) => c.url.startsWith(scope.href))
-      if (open) {
-        open.navigate(url).catch(() => {})
-        return open.focus()
-      }
-      return sw.clients.openWindow(url)
+    openNotice(url, scope.href, {
+      matchAll: () => sw.clients.matchAll({ type: 'window', includeUncontrolled: true }),
+      openWindow: (to) => sw.clients.openWindow(to),
     }),
   )
 })

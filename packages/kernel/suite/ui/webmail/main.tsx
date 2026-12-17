@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { AuthClient } from '../../src/webmail/auth.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { JmapClient } from '../../src/webmail/jmap/client.ts'
+import { noticeUrl } from '../../src/webmail/push.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { App } from './app.tsx'
 import { tabBadge } from './browser-tab.ts'
@@ -64,7 +65,14 @@ async function boot(): Promise<void> {
 
 const stopRetrying = onReturn(() => void boot())
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { type: 'module' }).catch(() => {})
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { type: 'module' }).catch(() => {})
+  // a tapped notification (openNotice); a hash change routes without a reload
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const url = noticeUrl(e.data, new URL('./', location.href).href)
+    if (url !== null) location.assign(url)
+  })
+}
 
 applyTheme()
 boot()
