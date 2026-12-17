@@ -37,15 +37,16 @@ export interface MimeNeeds {
 export interface QueueReceipt {
   /** e.g. the downstream server's queue id, or the v4 queue id. */
   readonly id: string
+  /** The 250 text after DATA, `Message Queued` when unset; the session appends ` (<transaction id>)`. */
   readonly text?: string
 }
 
 /**
- * The 250 text after DATA, also queue_ok's `reply` (v3's params; connection.js queue_respond): the receipt's text and the
- * transaction id, else `Message Queued (<receipt id>)`.
+ * The 250 text after DATA, also queue_ok's `reply` (v3's params; connection.js queue_respond): the receipt's text, else
+ * `Message Queued`, then the transaction id. The only place the id is added: receipt texts never carry it.
  */
-export const queueReply = (receipt: QueueReceipt, txn: string): string =>
-  receipt.text === undefined ? `Message Queued (${receipt.id})` : `${receipt.text} (${txn})`
+export const queueReply = (receipt: QueueReceipt | undefined, txn: string): string =>
+  `${receipt?.text ?? 'Message Queued'} (${txn})`
 
 export interface BodyPartInfo {
   readonly contentType: string

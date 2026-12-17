@@ -979,7 +979,7 @@ export class SessionDriver implements CompatHost {
     if (post.decision?.action === 'discard' || post.decision?.action === 'quarantine') {
       this.#record('data_post', post.decision, post.decidedBy, null)
       this.#log.info(`message ${post.decision.action}ed by ${post.decidedBy?.plugin}`)
-      this.#submit(r(250, '2.0.0', `Message Queued (${txn.id})`))
+      this.#submit(r(250, '2.0.0', queueReply(undefined, txn.id as string)))
       return this.#finish('queued')
     }
     const m = mapReply('data_post', post.decision)
@@ -1024,7 +1024,7 @@ export class SessionDriver implements CompatHost {
     if (out.decision !== undefined && receipt === undefined) {
       if (out.decision.action === 'discard' || out.decision.action === 'quarantine') {
         this.#record(hook, out.decision, out.decidedBy, null)
-        this.#submit(r(250, '2.0.0', `Message Queued (${txn.id})`))
+        this.#submit(r(250, '2.0.0', queueReply(undefined, txn.id as string)))
         return this.#finish('queued')
       }
       const m = this.#answer(hook, out.decision, out.decidedBy)

@@ -126,7 +126,7 @@ describe('more session edges', () => {
     assert.match(out, /250 2.1.5 <postmaster@example\.com> OK/)
     assert.match(out, /354 /)
     c.write('Authentication-Results: forged; spf=pass\r\nSubject: s\r\n\r\nb\r\n.\r\n')
-    assert.match((await c.read()).toString(), /^250 2.0.0 Message Queued \(NOTEXT\)/)
+    assert.match((await c.read()).toString(), /^250 2\.0\.0 Message Queued \([0-9A-F-]+\.\d+\)\r\n$/)
     await c.end()
   })
 
