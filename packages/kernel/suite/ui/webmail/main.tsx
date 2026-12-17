@@ -66,7 +66,11 @@ async function boot(): Promise<void> {
 const stopRetrying = onReturn(() => void boot())
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { type: 'module' }).catch(() => {})
+  const registered = navigator.serviceWorker.register('./sw.js', { type: 'module' }).catch(() => null)
+  // iOS resumes a home-screen web app without a navigation, which is when browsers look for a new service worker
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void registered.then((r) => r?.update().catch(() => {}))
+  })
   // a tapped notification (openNotice); a hash change routes without a reload
   navigator.serviceWorker.addEventListener('message', (e) => {
     const url = noticeUrl(e.data, new URL('./', location.href).href)
