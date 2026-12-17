@@ -302,6 +302,18 @@ export function quickstartFiles(
   return files
 }
 
+/**
+ * The config files in `root/config`, or in `root` itself when it is a config dir: a v3 install has no
+ * `config/services`, and quickstart would overwrite its `plugins`, `smtp.ini` and `me` without a backup.
+ */
+async function configFiles(root: string): Promise<string[]> {
+  const files = async (dir: string) =>
+    (await fs.readdir(dir, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile()).map((e) => e.name)
+  const inConfig = await files(path.join(root, 'config'))
+  if (inConfig.length > 0) return inConfig.sort()
+  return (await files(root)).filter((f) => f.endsWith('.ini') || ['plugins', 'me', 'host_list'].includes(f)).sort()
+}
+
 /** `writeFile`'s mode applies only to a new file (and the umask masks it), so the mode is set again after writing. */
 async function writeSecret(file: string, content: string): Promise<void> {
   await fs.writeFile(file, content, { mode: 0o600 })
@@ -326,11 +338,11 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   const admin = (options.admin ?? `admin@${domain}`).toLowerCase()
   if (!admin.endsWith(`@${domain}`)) throw new Error(`quickstart: the admin address must be in ${domain}`)
   const root = path.resolve(options.dir)
-  const exists = await fs.stat(path.join(root, 'config', 'services')).then(
-    () => true,
-    () => false,
-  )
-  if (exists && !options.force) throw new Error(`quickstart: ${root} already has an install (use --force to overwrite)`)
+  const existing = await configFiles(root)
+  if (existing.length > 0 && !options.force)
+    throw new Error(
+      `quickstart: ${root} holds a Haraka config (${existing.slice(0, 3).join(', ')}${existing.length > 3 ? ', …' : ''}): use a new --dir, or --force to overwrite it`,
+    )
   const password = options.password ?? generatedPassword()
   const authSecret = randomBytes(32).toString('hex')
   const files = quickstartFiles({ ...options, domain, host, dir: root }, authSecret)

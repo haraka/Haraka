@@ -84,9 +84,21 @@ Restoring `smtp.ini [main] user` and `group` is optional: v3 also runs as that u
 
 ## Mailboxes too
 
-`haraka` is the MTA, as v3 was. `haraka-suite` adds mailboxes, IMAP, JMAP, webmail and the admin UI to the same
-install ([A mail server in 15 minutes](mail-server.md)). To move mailboxes from Dovecot or another IMAP server:
-[Migrating mailboxes](../migrating.md).
+`haraka` is the MTA, as v3 was. `haraka-suite` adds mailboxes, IMAP, JMAP, webmail and the admin UI, in a new install
+that its `quickstart` writes. It refuses a directory that holds a config, such as the v3 one, so make another. The
+`haraka` user exists from v3, so create the directory with `install` in place of
+[A mail server in 15 minutes](mail-server.md#install)'s `useradd`:
+
+```sh
+sudo npm i -g haraka-suite
+sudo install -d -o haraka -g haraka /srv/haraka
+sudo -u haraka haraka-suite quickstart example.com --dir /srv/haraka --ip 203.0.113.10
+```
+
+Then follow that page from there. The new install takes the same ports, so it replaces the v3 one: point the unit's
+`ExecStart` at `haraka-suite -c /srv/haraka`, and carry over the v3 plugins you keep (their `config/plugins` lines,
+config files, `plugins/` files and `npm i haraka-plugin-<name>` in `/srv/haraka`). To move mailboxes from Dovecot or
+another IMAP server: [Migrating mailboxes](../migrating.md).
 
 ## New plugins
 

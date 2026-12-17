@@ -38,7 +38,9 @@ sudo useradd --system --create-home --home-dir /srv/haraka haraka
 sudo -u haraka haraka-suite quickstart example.com --dir /srv/haraka --ip 203.0.113.10
 ```
 
-Every command that reads `/srv/haraka` runs as the `haraka` user. On RHEL-family systems, sudo's `secure_path` leaves
+Where the `haraka` user exists already (a v3 install), `useradd` fails: create the directory with
+`sudo install -d -o haraka -g haraka /srv/haraka` instead. Every command that reads `/srv/haraka` runs as the `haraka`
+user. On RHEL-family systems, sudo's `secure_path` leaves
 out `/usr/local/bin`, where npm installs `haraka-suite` whichever way Node came: write every
 `sudo -u haraka haraka-suite …` on this page as `sudo -u haraka env "PATH=$PATH" haraka-suite …`, and, with Node from
 nodejs.org, `sudo npm …` as `sudo env "PATH=$PATH" npm …`. The systemd unit below needs no change.

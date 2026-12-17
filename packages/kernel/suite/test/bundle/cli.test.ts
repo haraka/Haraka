@@ -204,3 +204,29 @@ test('the CLI entry point (as `haraka quickstart` and bare)', async () => {
     (e: { code: number; stderr: string }) => e.code === 2 && /usage/.test(e.stderr),
   )
 })
+
+test('refuses a directory that holds a Haraka config (a v3 install), unless --force', async () => {
+  const v3 = path.join(tmp, 'v3-install')
+  fs.mkdirSync(path.join(v3, 'config'), { recursive: true })
+  fs.writeFileSync(path.join(v3, 'config', 'plugins'), 'dkim\n')
+  const flat = path.join(tmp, 'v3-flat')
+  fs.mkdirSync(flat)
+  fs.writeFileSync(path.join(flat, 'smtp.ini'), '[main]\n')
+  for (const dir of [v3, flat]) {
+    const a = io()
+    assert.equal(await runQuickstartCli(['example.test', '--dir', dir, '--no-doctor'], a.io), 1)
+    assert.equal(a.o.out, '')
+    assert.match(
+      a.o.err,
+      /^quickstart: \S+ holds a Haraka config \((plugins|smtp\.ini)\): use a new --dir, or --force to overwrite it\n$/,
+    )
+  }
+  assert.deepEqual(fs.readdirSync(path.join(v3, 'config')), ['plugins'])
+  const forced = io()
+  assert.equal(
+    await runQuickstartCli(['example.test', '--dir', v3, '--no-doctor', '--force'], forced.io),
+    0,
+    forced.o.err,
+  )
+  assert.notEqual(fs.readFileSync(path.join(v3, 'config', 'plugins'), 'utf8'), 'dkim\n')
+})
