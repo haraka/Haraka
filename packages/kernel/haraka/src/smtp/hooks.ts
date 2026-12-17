@@ -33,7 +33,7 @@ export interface MimeNeeds {
   mime: MimeTree
 }
 
-/** Returned by the `queue` and `queue_outbound` providers; becomes `250 <text>` and the queue_ok argument. */
+/** Returned by the `queue` and `queue_outbound` providers; becomes `250 <text> (<transaction id>)` and the queue_ok argument. */
 export interface QueueReceipt {
   /** e.g. the downstream server's queue id, or the v4 queue id. */
   readonly id: string

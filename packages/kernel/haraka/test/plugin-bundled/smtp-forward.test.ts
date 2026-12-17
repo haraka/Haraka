@@ -88,7 +88,7 @@ describe('queue/smtp_forward', () => {
     const other = await sink()
     const s = await serve(`host=127.0.0.1\nport=${main.port}\n[other.test]\nhost=127.0.0.1\nport=${other.port}\n`)
     try {
-      assert.equal(last(await send(s.port, {})), '250 2.0.0 downstream queued as A1')
+      assert.match(last(await send(s.port, {})), /^250 2\.0\.0 downstream queued as A1 \(\S+\)$/)
       assert.deepEqual([main.messages[0]?.from, main.messages[0]?.to], ['sender@remote.test', ['user@test.com']])
       assert.match(main.messages[0]?.body.toString() ?? '', /forward me/)
       await send(s.port, { to: ['x@other.test'], ehlo: 'relay.test' })

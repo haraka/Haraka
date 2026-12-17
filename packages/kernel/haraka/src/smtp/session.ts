@@ -1074,7 +1074,10 @@ export class SessionDriver implements CompatHost {
         }
       }
     }
-    this.#submit(r(250, '2.0.0', receipt.text ?? `Message Queued (${receipt.id})`))
+    // v3 (connection.js queue_respond): a queue plugin's text, then the transaction id the logs carry
+    this.#submit(
+      r(250, '2.0.0', receipt.text === undefined ? `Message Queued (${receipt.id})` : `${receipt.text} (${txn.id})`),
+    )
     kernel.observe('queue_ok', txn, receipt)
     this.#finish('queued')
   }
