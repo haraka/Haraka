@@ -142,24 +142,19 @@ export function pushAction(payload: string, appUrl: string): PushAction | null {
     body: 'You have new messages',
     tag: 'new-mail',
     url: `${appUrl}#/`,
-    count: 0,
-    lines: [],
     accounts,
   }
 }
 
 /**
  * A notification: plain text, `tag` replaces an earlier one with the same tag, `url` opens on click. It is also the
- * notification's `data`: a later notice merges its `count` of messages and the newest of their `sender: subject`
- * `lines`. The generic notice counts none.
+ * notification's `data`.
  */
 export interface MailNotice {
   readonly title: string
   readonly body: string
   readonly tag: string
   readonly url: string
-  readonly count: number
-  readonly lines: readonly string[]
 }
 
 export interface PushEmail {
@@ -189,7 +184,7 @@ export interface NewMail {
   readonly emails: readonly PushEmail[]
 }
 
-/** Unread mail fetched per push: Junk, Trash, Sent and Drafts messages are dropped after the query and take slots. */
+/** Unread mail fetched per push: mail outside the Inbox is dropped after the query and takes slots. */
 const LOOKUP_LIMIT = 10
 const PUSH_PROPERTIES = ['id', 'from', 'subject', 'preview', 'receivedAt', 'keywords', 'mailboxIds']
 
@@ -210,30 +205,22 @@ export async function fetchNewMail(client: JmapClient, signal: AbortSignal): Pro
   return { mailboxes: mailboxes.list, emails: ids.ids.flatMap((id) => byId.get(id) ?? []) }
 }
 
-/** Mail in these is not worth a notification. */
-const QUIET_ROLES = new Set(['junk', 'trash', 'sent', 'drafts'])
 const PREVIEW_CHARS = 120
-const LISTED = 3
-
-/** The tag of every mail notice of an account: each replaces the one before. */
-function noticeTag(account: Id): string {
-  return `new-mail:${account}`
-}
 
 /**
- * The notification for the mail of `account` that arrived since `mark`, and the mark to keep: one message is titled
- * `sender: subject` over the start of its preview and opens it; several are counted and open the Inbox. Only the
- * newest message counts on the first push (no mark). A null notice: nothing new.
+ * The notifications for the mail of an account that arrived in its Inbox since `mark`, and the mark to keep: one per
+ * message, titled `sender: subject` over the start of its preview, tagged with its id and opening it. Oldest first, so
+ * the newest is shown last and lies on top. Only the newest message counts on the first push (no mark). `account`:
+ * a shared account the message routes open in.
  */
-export function newMailNotice(
+export function newMailNotices(
   mail: NewMail,
   mark: PushMark | null,
   appUrl: string,
-  account: Id,
-): { readonly notice: MailNotice | null; readonly mark: PushMark | null } {
-  const quiet = new Set(mail.mailboxes.filter((m) => QUIET_ROLES.has(m.role ?? '')).map((m) => m.id))
-  const folderOf = (e: PushEmail) => Object.keys(e.mailboxIds).find((id) => !quiet.has(id))
-  const wanted = (e: PushEmail) => !e.keywords.$seen && folderOf(e) !== undefined
+  account?: Id,
+): { readonly notices: readonly MailNotice[]; readonly mark: PushMark | null } {
+  const inbox = mail.mailboxes.find((m) => m.role === 'inbox')?.id
+  const wanted = (e: PushEmail) => !e.keywords.$seen && inbox !== undefined && e.mailboxIds[inbox] === true
   let fresh: PushEmail[]
   if (mark === null) fresh = mail.emails.filter(wanted).slice(0, 1)
   else {
@@ -248,29 +235,18 @@ export function newMailNotice(
     }
   }
   const [newest] = fresh
-  if (newest === undefined) return { notice: null, mark }
-  const next = { id: newest.id, receivedAt: newest.receivedAt }
-  const lines = fresh.slice(0, LISTED).map((e) => `${sender(e)}: ${subject(e)}`)
-  if (fresh.length > 1) return { notice: counted(fresh.length, lines, noticeTag(account), appUrl), mark: next }
-  const route = formatRoute({ kind: 'mail', mailboxId: folderOf(newest) as Id, search: '', thread: newest.id })
-  return {
-    notice: {
+  if (newest === undefined) return { notices: [], mark }
+  const notices = fresh.toReversed().map((e) => {
+    const route = formatRoute({ kind: 'mail', mailboxId: inbox as Id, search: '', thread: e.id, account })
+    return {
       // the Web Notifications API has no subtitle (a native notification's bold second line)
-      title: lines[0] as string,
-      body: clip(plain(newest.preview), PREVIEW_CHARS),
-      tag: noticeTag(account),
+      title: `${sender(e)}: ${subject(e)}`,
+      body: clip(plain(e.preview), PREVIEW_CHARS),
+      tag: e.id,
       url: `${appUrl}${route}`,
-      count: 1,
-      lines,
-    },
-    mark: next,
-  }
-}
-
-/** Several messages, `lines` newest first: counted, the newest listed, opening the Inbox. */
-function counted(count: number, lines: readonly string[], tag: string, appUrl: string): MailNotice {
-  const listed = lines.slice(0, LISTED)
-  return { title: `${count} new messages`, body: listed.join('\n'), tag, url: `${appUrl}#/`, count, lines: listed }
+    }
+  })
+  return { notices, mark: { id: newest.id, receivedAt: newest.receivedAt } }
 }
 
 /** One account's new mail and its mark, as the service worker finds them; null for an account the user cannot read. */
@@ -285,43 +261,60 @@ export interface AccountMail {
 export interface PushIo {
   lookUp(account: Id): Promise<AccountMail | null>
   keep(account: Id, mark: PushMark): Promise<void>
-  /** The notice still on display under `tag` (`registration.getNotifications`): null once dismissed or opened. */
-  shown(tag: string): Promise<MailNotice | null>
 }
 
 /**
- * The notifications for a StateChange: one per account with new mail, under the account's tag. New mail while that
- * account's notice is on display merges into it, so a burst delivered as separate pushes counts up in one notification.
- * iOS demands a notification for every push (userVisibleOnly), so a push with nothing new shows the last notice again,
- * which replaces it instead of adding one (a burst of deliveries the first lookup already saw). The generic notice is
- * left for a failed lookup, or when there is no notice to show again.
+ * The notifications for a StateChange: one per new message in the accounts' Inboxes. iOS demands a notification for
+ * every push (userVisibleOnly), so a push with nothing new shows the last notice again (a burst of deliveries the first
+ * lookup already saw). The generic notice is left for a failed lookup, or when there is no notice to show again.
  */
 export async function pushNotices(
   action: Extract<PushAction, { kind: 'notify' }>,
   io: PushIo,
   appUrl: string,
 ): Promise<MailNotice[]> {
-  const inAccount = async (account: Id): Promise<{ fresh: MailNotice | null; last: MailNotice | null }> => {
+  const inAccount = async (account: Id): Promise<{ fresh: readonly MailNotice[]; last: MailNotice | null }> => {
     const got = await io.lookUp(account)
-    if (got === null) return { fresh: null, last: null }
-    const next = newMailNotice(got.mail, got.mark, appUrl, account)
-    if (next.notice === null || next.mark === null) return { fresh: null, last: got.mark?.notice ?? null }
-    const shown = await io.shown(next.notice.tag)
-    const merged =
-      shown === null
-        ? next.notice
-        : counted(shown.count + next.notice.count, [...next.notice.lines, ...shown.lines], next.notice.tag, appUrl)
-    const notice = got.name === null ? merged : { ...merged, title: `${got.name}: ${merged.title}` }
-    await io.keep(account, { ...next.mark, notice })
-    return { fresh: notice, last: null }
+    if (got === null) return { fresh: [], last: null }
+    const next = newMailNotices(got.mail, got.mark, appUrl, got.name === null ? undefined : account)
+    const fresh =
+      got.name === null ? next.notices : next.notices.map((n) => ({ ...n, title: `${got.name}: ${n.title}` }))
+    const newest = fresh.at(-1)
+    if (newest === undefined || next.mark === null) return { fresh: [], last: got.mark?.notice ?? null }
+    await io.keep(account, { ...next.mark, notice: newest })
+    return { fresh, last: null }
   }
   const found = await Promise.all(action.accounts.map((a) => inAccount(a).catch(() => null)))
   const fresh = found.flatMap((f) => f?.fresh ?? [])
   if (fresh.length) return fresh
   const last = found.find((f) => f?.last)?.last ?? null
-  const { title, body, tag, url, count, lines } = action
-  const generic = { title, body, tag, url, count, lines }
-  return found.includes(null) || last === null ? [generic] : [last]
+  const { title, body, tag, url } = action
+  return found.includes(null) || last === null ? [{ title, body, tag, url }] : [last]
+}
+
+/**
+ * The part of a ServiceWorkerRegistration that shows notices, a seam for tests. TypeScript's DOM types dropped
+ * `renotify`; Chromium still reads it.
+ */
+export interface NoticeBoard {
+  getNotifications(filter: { tag: string }): Promise<readonly { close(): void }[]>
+  showNotification(
+    title: string,
+    options: { readonly body: string; readonly tag: string; readonly renotify: boolean; readonly data: MailNotice },
+  ): Promise<void>
+}
+
+/**
+ * Shows a notice in place of the one on display under its tag. iOS adds a notification for every showNotification
+ * even under a tag already on display, so the old one is closed first. A failure to close still shows the new notice:
+ * iOS revokes the subscription of a push that shows nothing.
+ */
+export async function showNotice(board: NoticeBoard, n: MailNotice): Promise<void> {
+  try {
+    for (const old of await board.getNotifications({ tag: n.tag })) old.close()
+  } catch {}
+  // renotify false: on Chromium a notice shown again for a push with nothing new replaces its old one silently
+  await board.showNotification(n.title, { body: n.body, tag: n.tag, renotify: false, data: n })
 }
 
 /**
