@@ -308,6 +308,8 @@ describe('directory', () => {
     assert.ok(app.secret.length > 10)
     assert.ok((await d.credentials(alice.id)).some((c) => c.id === app.id && c.label === 'phone'))
     await d.revokeCredential(alice.id, app.id)
+    assert.deepEqual(await d.masked(alice.id), [])
+    await assert.rejects(d.setMaskedState(alice.id, 'nope', 'disabled'), (e: ApiError) => e.status === 404)
     assert.equal(
       (await d.credentials(alice.id)).some((c) => c.id === app.id),
       false,
