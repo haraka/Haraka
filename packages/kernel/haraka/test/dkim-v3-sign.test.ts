@@ -23,6 +23,8 @@ const resolver = async (name: string, type: string) => {
   if (type !== 'TXT' || !v) throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })
   return [[v]]
 }
+const both = async (name: string, type: string) =>
+  name === 'default._domainkey.example.test' ? [[`v=DKIM1; k=rsa; p=${p(fallback.publicKey)}`]] : resolver(name, type)
 const relayAcl = definePlugin({ name: 'relay_acl', hooks: { connect: (ctx) => void ctx.session.setRelaying(true) } })
 
 const SIGN = '[sign]\nenabled = true\nselector = default\ndomain = fallback.test\nheaders = From, Subject, Date, To\n'
@@ -94,4 +96,58 @@ describe('v4 built-in dkim with a v3 dkim.ini [sign]', () => {
     await server.reload()
     assert.doesNotMatch((await send('alice@example.test')).toString(), /^DKIM-Signature:/im)
   })
+})
+
+describe('the built-in dkim and dkim_sign both configured to sign', () => {
+  const roots: string[] = []
+  after(() => {
+    for (const r of roots) fs.rmSync(r, { recursive: true, force: true })
+  })
+
+  for (const plugins of ['dkim_sign\ndkim', 'dkim\ndkim_sign']) {
+    it(`one signature per domain, the first plugin's (${plugins.replace('\n', ', ')})`, async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-dkim-both-'))
+      roots.push(root)
+      const cfg = path.join(root, 'config')
+      fs.mkdirSync(path.join(cfg, 'dkim', 'example.test'), { recursive: true })
+      const files: Record<string, string> = {
+        'smtp.ini': '[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
+        plugins: `relay_acl\n${plugins}\n`,
+        'dkim.ini': SIGN,
+        // v3's key and dkim_sign's native one side by side in the same domain dir
+        'dkim/example.test/private': pem(own.privateKey),
+        'dkim/example.test/selector': 'mail\n',
+        'dkim/example.test/default.pem': pem(fallback.privateKey),
+      }
+      for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cfg, f), text)
+      const queue = memoryQueue()
+      const server = await createServer({
+        config: { dir: cfg, watch: false },
+        log: { sinks: [recordSink()] },
+        queue,
+        plugins: [relayAcl],
+      })
+      try {
+        const port = (await server.listen())[0]?.info.port as number
+        const c = await Client.connect(port)
+        await c.read()
+        await c.send('EHLO client.test')
+        await c.send('MAIL FROM:<alice@example.test>')
+        await c.send('RCPT TO:<bob@remote.test>')
+        await c.send('DATA')
+        c.write('From: <alice@example.test>\r\nTo: <bob@remote.test>\r\nSubject: hi\r\n\r\nHello\r\n.\r\n')
+        assert.match(await c.read(), /^250 /)
+        c.close()
+        const body = [...queue.items.values()].at(-1)?.body as Buffer
+        const signatures = (await dkimVerify(body, { resolver: both })).results.map(
+          (r) => `${r.signingDomain}:${r.selector}:${r.status.result}`,
+        )
+        assert.deepEqual(signatures, [
+          plugins.startsWith('dkim_sign') ? 'example.test:default:pass' : 'example.test:mail:pass',
+        ])
+      } finally {
+        await server.close()
+      }
+    })
+  }
 })

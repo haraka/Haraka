@@ -109,6 +109,9 @@ const publish = (message: DkimSignChannels['haraka:dkim:sign']) => {
   if (signChannel.hasSubscribers) signChannel.publish(message)
 }
 
+/** The domains `signQueued` signed each transaction for. */
+const signedDomains = new WeakMap<object, Set<string>>()
+
 /** How `signQueued` signs: dkim_sign.ini `[main]`'s keys. */
 export type SignSettings = Pick<DkimSignConfig['main'], 'canonicalization' | 'headers' | 'oversign' | 'expire'>
 
@@ -133,6 +136,14 @@ export async function signQueued(
     publish({ session: txn.session, txn: txn.id, result: 'no-key', algorithms: [] })
     return
   }
+  // dkim_sign and the built-in dkim's v3 [sign] both sign here: the first of them in config/plugins signs a domain
+  const domain = (keys[0] as DkimKey).domain
+  const signed = signedDomains.get(txn) ?? new Set<string>()
+  if (signed.has(domain)) {
+    ctx.results.add({ skip: `already signed for ${domain}` })
+    return
+  }
+  signedDomains.set(txn, signed.add(domain))
   const [hc, bc] = settings.canonicalization.split('/') as [Canon, Canon]
   const hasher = new BodyHasher(bc)
   for await (const chunk of txn.body.stream({ skipHeaders: true })) hasher.update(chunk)

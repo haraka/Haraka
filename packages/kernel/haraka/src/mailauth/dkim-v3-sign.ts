@@ -25,6 +25,7 @@ export const dkimV3CanonShape = {
 } as const
 
 const dkimV3Shape = { sign: dkimV3SignShape, canon: dkimV3CanonShape } as const
+export const dkimV3Schema = schema(dkimV3Shape)
 export type DkimV3Config = Infer<typeof dkimV3Shape>
 
 /**
@@ -70,7 +71,7 @@ export function v3KeyStore(configDir: string, sign: DkimV3Config['sign']): DkimK
 export function dkimV3SignPlugin(configDir: string) {
   return definePluginFor<SmtpHooks<MessageBody>>()<DkimV3Config>({
     name: 'dkim',
-    config: { file: 'dkim.ini', schema: schema(dkimV3Shape) },
+    config: { file: 'dkim.ini', schema: dkimV3Schema },
     hooks: {
       async queue_outbound(ctx) {
         const { sign, canon } = ctx.config

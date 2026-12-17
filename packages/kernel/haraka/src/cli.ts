@@ -287,6 +287,19 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
           notices.push(`${where}: ${binding.plugin}: ${BUILT_IN_NOTICES.get(source.definition.name)}`)
         }
       })
+    const builtin = (name: string) => plugins.includes(builtins.find((d) => d.name === name) as AnyPluginDefinition)
+    if (builtin('dkim_sign') && builtin('dkim')) {
+      const { dkimV3Schema } = await import('#mailauth')
+      const signs = await loader.load('dkim.ini', dkimV3Schema).then(
+        (c) => c.current().value.sign.enabled,
+        () => false,
+      )
+      const line = pluginLine(text, 'dkim_sign')
+      if (signs)
+        notices.push(
+          `plugins${line === undefined ? '' : ` line ${line}`}: dkim_sign and dkim (dkim.ini [sign] enabled) both sign relayed mail: each domain gets the signature of the first in config/plugins; keep one`,
+        )
+    }
   })
   const read = await readFiles({ services, plugins }, root)
   // smtp.ini's values: readSmtpConfig and readListeners above, which first map v3's keys onto v4's

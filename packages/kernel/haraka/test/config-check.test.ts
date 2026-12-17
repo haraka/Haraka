@@ -114,6 +114,20 @@ describe('unknown config keys', () => {
     ])
   })
 
+  it('notes that the built-in dkim with dkim.ini [sign] and dkim_sign both sign: only the first signs a domain', async () => {
+    const both = install({
+      'config/plugins': 'legacy_one\ndkim\ndkim_sign\n',
+      'config/dkim.ini': '[sign]\nenabled=true\n',
+    })
+    assert.ok(
+      (await checkConfig(both)).notes.includes(
+        'plugins line 3: dkim_sign and dkim (dkim.ini [sign] enabled) both sign relayed mail: each domain gets the signature of the first in config/plugins; keep one',
+      ),
+    )
+    const verifyOnly = install({ 'config/plugins': 'legacy_one\ndkim\ndkim_sign\n' })
+    assert.ok(!(await checkConfig(verifyOnly)).notes.some((n) => n.includes('both sign')))
+  })
+
   it("leaves a v3 plugin's ini alone, and names unknown sections", async () => {
     const dir = install({ 'config/outbound.ini': '[retyr]\nmax_age=3\n' })
     assert.deepEqual((await checkConfig(dir)).problems, [
