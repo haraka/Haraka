@@ -23,5 +23,7 @@ export {
 } from './server.ts'
 export { createServer } from './create-server.ts'
 export { configDirOf, readSmtpConfig } from './config.ts'
+export { type AddressOptions, buildAddress, parseAddress } from './address.ts'
+export { v3HeadersDecoded } from './legacy/headers-decoded.ts'
 export { systemResolver } from './dns.ts'
 export { parseRequestUrl } from './http.ts'

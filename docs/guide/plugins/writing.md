@@ -71,6 +71,16 @@ export default definePlugin({
 - `envelope.removeRecipient(i)` takes one recipient out of the delivery and leaves the others; the change log records
   it.
 
+To rewrite the envelope (`setMailFrom`, `addRecipient`, `replaceRecipient`), build the new address with
+`parseAddress('user@example.com')` or `buildAddress(localPart, domain)`, both exported by `haraka`. They check it as the
+session checks MAIL FROM and RCPT TO, and throw on an invalid one; `''` and `<>` are the null sender. Like
+smtp.ini `[main] postel`, they take a local part longer than 64 octets (SRS, VERP) unless `{ postel: false }` is
+passed. A local part that is not a dot-atom is passed quoted: `buildAddress('"a b"', 'example.com')`.
+
+`v3HeadersDecoded(ctx.headers)` returns Haraka 3's `transaction.header.headers_decoded` map, for a plugin that passes
+it on: values keep their trailing whitespace and get decoded RFC 2231 parameters appended, which `headers.decoded()`
+does not do.
+
 Every SMTP hook, its arguments and the decisions it takes: [the hook map](../../../packages/kernel/haraka/src/smtp/hooks.ts).
 
 `config/subject_filter.ini`:

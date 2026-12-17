@@ -23,7 +23,6 @@ import { inAddressList } from '#core/public-net'
 import { SpoolPause } from '#core/spool'
 import { authPolicyRef, type SaslExchange, type SaslService } from '#sasl'
 import { banServiceRef } from '#ban'
-import { Address as EmailAddress } from '@haraka/email-address'
 import {
   advertise,
   type ExtensionRegistry,
@@ -35,6 +34,7 @@ import {
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
+import { pathAddress } from '../address.ts'
 import { type QueueReceipt, queueReply } from './hooks.ts'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
 import { dsnReporterRef } from '#outbound'
@@ -150,13 +150,8 @@ const channels = {
 const r = (code: number, enhanced: Reply['enhanced'] | undefined, ...lines: string[]): Reply =>
   enhanced === undefined ? { code, lines } : { code, enhanced, lines }
 
-/**
- * An envelope address as the client sent it. `postel` (smtp.ini `[main] postel`): `@haraka/email-address` then caps a
- * local part and a path at the 998-octet text line of RFC 5321 §4.5.3.1.6 (64 and 256 before, which SRS, VERP and ESP
- * bounce senders run past) and takes any `[IPv6:…]` literal; every other rule stays strict.
- */
-const toAddress = (raw: string, postel = false): Address =>
-  new EmailAddress(`<${raw}>`, { postel }) as unknown as Address
+/** An envelope address as the client sent it; `postel` is smtp.ini `[main] postel` (`AddressOptions`). */
+const toAddress = (raw: string, postel = false): Address => pathAddress(raw, postel)
 
 /** smtp.ini `postmaster`, with or without angle brackets as v3 took it. */
 export function postmasterAddress(configured: string): string {
