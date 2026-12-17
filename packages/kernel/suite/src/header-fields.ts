@@ -1,10 +1,10 @@
-import { authservId } from 'haraka/mailauth/authserv'
+import { authservId, ORIGINAL_AR } from 'haraka/mailauth/authserv'
 
 /**
- * The message text (latin1, one char per byte) without the header fields `drop` matches, continuation lines included.
- * Fields end at LF, so a CRLF stays whole.
+ * The message text (latin1, one char per byte) with each header field, continuation lines included, replaced by what
+ * `map` returns for it. Fields end at LF, so a CRLF stays whole.
  */
-export function withoutFields(text: string, drop: (field: string) => boolean): string {
+export function mapFields(text: string, map: (field: string) => string): string {
   const blank = text.search(/\r?\n\r?\n/)
   const headEnd = blank < 0 ? text.length : text.indexOf('\n', blank) + 1
   const fields: string[] = []
@@ -12,22 +12,32 @@ export function withoutFields(text: string, drop: (field: string) => boolean): s
     if (/^[ \t]/.test(line) && fields.length) fields[fields.length - 1] += line
     else fields.push(line)
   }
-  return fields.filter((f) => !drop(f)).join('') + text.slice(headEnd)
+  return fields.map(map).join('') + text.slice(headEnd)
 }
 
-/** An Authentication-Results field (name and value) that claims the authserv-id `id`. */
-export const authResultsOf =
+/** The message text without the header fields `drop` matches. */
+export const withoutFields = (text: string, drop: (field: string) => boolean): string =>
+  mapFields(text, (f) => (drop(f) ? '' : f))
+
+/**
+ * RFC 8601 §5: an Authentication-Results field claiming the authserv-id `id`, which only this server writes, renamed in
+ * place to Original-Authentication-Results. It stays as evidence of the forgery; readers trust only
+ * Authentication-Results.
+ */
+export const forgedAuthResults =
   (id: string) =>
-  (field: string): boolean =>
+  (field: string): string =>
     /^authentication-results[ \t]*:/i.test(field) && authservId(field.slice(field.indexOf(':') + 1)) === id
+      ? `${ORIGINAL_AR}${field.slice(field.indexOf(':'))}`
+      : field
 
 /** Past this, a message without the end of its header is passed on unchanged. */
 const MAX_HEADER = 1 << 20
 
-/** `withoutFields` over a stream: only the header is held in memory. */
-export function withoutFieldsOf(
+/** `mapFields` over a stream: only the header is held in memory. */
+export function mapFieldsOf(
   source: ReadableStream<Uint8Array>,
-  drop: (field: string) => boolean,
+  map: (field: string) => string,
 ): ReadableStream<Uint8Array> {
   const reader = source.getReader()
   let head: Buffer | null = Buffer.alloc(0)
@@ -43,7 +53,7 @@ export function withoutFieldsOf(
         if (value !== undefined) head = Buffer.concat([head, value])
         const text = head.toString('latin1')
         if (done || head.length > MAX_HEADER || /\r?\n\r?\n/.test(text)) {
-          c.enqueue(head.length > MAX_HEADER ? head : Buffer.from(withoutFields(text, drop), 'latin1'))
+          c.enqueue(head.length > MAX_HEADER ? head : Buffer.from(mapFields(text, map), 'latin1'))
           head = null
           if (done) c.close()
           return

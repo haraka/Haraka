@@ -46,8 +46,8 @@ export const AUTH_RESULTS = 'header:Authentication-Results:all'
 
 /**
  * The topmost Authentication-Results field, when one of `trusted` wrote it (RFC 8601 §5): this server adds its own on
- * top of every message it accepts and removes any other claiming its authserv-id; a field another host wrote says
- * nothing.
+ * top of every message it accepts and renames any other claiming its authserv-id to Original-Authentication-Results; a
+ * field another host wrote says nothing.
  */
 export function trustedAuthResults(email: Email, trusted: readonly string[]): string | null {
   const top = email[AUTH_RESULTS]?.[0]

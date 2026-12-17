@@ -11,8 +11,8 @@ const oneLine = (s: string) => s.replace(/(?<!\s)\s*\r?\n\s*/g, ' ').trim()
 
 /**
  * Writes one Authentication-Results field (RFC 8601) from the SPF, DKIM, ARC and DMARC results of the transaction,
- * after every check of `data_post` ran. It is a phase policy that never decides. Fields that already carry this
- * authserv-id are removed first (RFC 8601 §5): the session's own field (`sessionAuthResults`), and any a sender wrote.
+ * after every check of `data_post` ran. It is a phase policy that never decides. It replaces the fields carrying this
+ * authserv-id: the session's own (`sessionAuthResults`), as the session renamed any a sender wrote (RFC 8601 §5).
  * A relaying session keeps the session's field, as no check ran.
  */
 export const authResultsPolicy = definePolicyFor<SmtpHooks<MessageBody>>()<AuthResultsConfig, 'data_post'>({

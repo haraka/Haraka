@@ -47,7 +47,7 @@ import type { CompatHost } from '../legacy/compat.ts'
 import { bindLegacy } from '../legacy/plugins.ts'
 import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts'
 import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
-import { authservId, sessionAuthResults } from '../mailauth/authserv.ts'
+import { authservId, forgedOwnArNote, ORIGINAL_AR, sessionAuthResults } from '../mailauth/authserv.ts'
 import { recordSenderAuth, refusalDecision } from './backscatter.ts'
 import { mapReply } from './replies.ts'
 import type { BodyBudget, MessageBody, SpoolSettings } from './body.ts'
@@ -968,14 +968,19 @@ export class SessionDriver implements CompatHost {
       this.#submit(refused)
       return this.#finish(refused.code < 500 ? 'tempfailed' : 'rejected')
     }
+    // RFC 8601 §5: on every listener, a field claiming this server is forged. Renamed in place, it stays evidence for
+    // the checks and filters, while readers trust only Authentication-Results, the topmost of which is ours
+    const id = settings.authservId()
+    const forged = headers.rename('Authentication-Results', ORIGINAL_AR, (v) => authservId(v) === id)
+    if (forged > 0) {
+      txn.results.add('auth_results', { fail: 'forged_own_ar', forged })
+      txn.notes.set(forgedOwnArNote, forged)
+      this.#log.info(`${forged} forged Authentication-Results claiming ${id}: renamed to ${ORIGINAL_AR}`)
+    }
     if (settings.cleanAuthResults) {
-      for (const v of headers.get('Authentication-Results')) headers.add('Original-Authentication-Results', v)
+      for (const v of headers.get('Authentication-Results')) headers.add(ORIGINAL_AR, v)
       headers.remove('Authentication-Results')
     }
-    // RFC 8601 §5: on every listener, a field claiming this server is forged; readers trust only the topmost, ours
-    const id = settings.authservId()
-    for (const v of headers.get('Authentication-Results'))
-      if (authservId(v) === id) headers.remove('Authentication-Results', v)
     headers.prepend('Authentication-Results', sessionAuthResults(id, s.auth !== null))
     const ar = s.connection.auth_results()
     if (ar !== '') headers.add('Authentication-Results', ar)

@@ -14,7 +14,7 @@ import { Address as EmailAddress } from '@haraka/email-address'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Destination, QueueStore } from 'haraka/queue'
 import { sessionAuthResults } from 'haraka/mailauth/authserv'
-import { authResultsOf, withoutFields } from '../../header-fields.ts'
+import { forgedAuthResults, mapFields, withoutFields } from '../../header-fields.ts'
 import type { TrustedAuthserv } from '../../auth-results.ts'
 import { checkSubmission, submissionRight } from '#store'
 import { type MaskedEmailStore, maskedSendAs } from '#auth'
@@ -158,11 +158,11 @@ export function withSender(message: Uint8Array, sender: string): Uint8Array {
 }
 
 /**
- * RFC 8601 §5, as an SMTP submission gets it: this server's Authentication-Results on top (`auth=pass`), and no
- * field the client wrote with this server's authserv-id, which a local recipient's reader would trust.
+ * RFC 8601 §5, as an SMTP submission gets it: this server's Authentication-Results on top (`auth=pass`), and each field
+ * the client wrote with this server's authserv-id, which a local recipient's reader would trust, renamed.
  */
 export function withOwnAuthResults(message: Uint8Array, id: string): Uint8Array {
-  const kept = fieldsOf(message, authResultsOf(id))
+  const kept = mapFields(Buffer.from(message).toString('latin1'), forgedAuthResults(id))
   return new Uint8Array(Buffer.from(`Authentication-Results: ${sessionAuthResults(id, true)}\r\n${kept}`, 'latin1'))
 }
 

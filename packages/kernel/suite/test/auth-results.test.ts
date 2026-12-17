@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger } from 'haraka/core'
-import { trustedAuthserv, withoutForgedAuthResults } from '../src/auth-results.ts'
+import { renamingForgedAuthResults, trustedAuthserv } from '../src/auth-results.ts'
 import {
   type AccountStore,
   createInProcessNotifier,
@@ -34,7 +34,7 @@ test('trusts this server (auth_results.ini, else config/me) and a front MTA of a
   }
 })
 
-test("a write into another's account keeps a message without our fields as it is, and fails cleanly", async () => {
+test("a write into another's account renames our fields, keeps a message without them as it is, and fails cleanly", async () => {
   const store = createStoreService({
     driver: createMemoryDriver(),
     blobs: createMemoryBlobStore(),
@@ -49,18 +49,18 @@ test("a write into another's account keeps a message without our fields as it is
       await w.write(Buffer.from(text))
       return { blob: await w.commit(), flags: [], internalDate: 0 }
     }
-    const strip = withoutForgedAuthResults(() => 'mx.test')
+    const rename = renamingForgedAuthResults(() => 'mx.test')
     const plain = await put('Authentication-Results: other.test; none\r\nSubject: s\r\n\r\nb\r\n')
-    assert.equal(await strip(plain, a), plain)
+    assert.equal(await rename(plain, a), plain)
     const forged = await put('Authentication-Results: mx.test; dmarc=pass\r\nSubject: s\r\n\r\nb\r\n')
-    const kept = await strip(forged, a)
-    assert.notEqual(kept.blob.id, forged.blob.id)
-    assert.equal(kept.blob.size, forged.blob.size - 'Authentication-Results: mx.test; dmarc=pass\r\n'.length)
+    const kept = await rename(forged, a)
+    const text = await new Response(await a.openPart({ blob: kept.blob.id, start: 0, end: kept.blob.size })).text()
+    assert.equal(text, 'Original-Authentication-Results: mx.test; dmarc=pass\r\nSubject: s\r\n\r\nb\r\n')
     const broken = {
       ...a,
       blobWriter: () => ({ ...a.blobWriter(), commit: async () => Promise.reject(new Error('disk')) }),
     }
-    await assert.rejects(strip(forged, broken as AccountStore), /disk/)
+    await assert.rejects(rename(forged, broken as AccountStore), /disk/)
     // a failing abort must not hide the write's own error
     const stuck = {
       ...a,
@@ -70,7 +70,7 @@ test("a write into another's account keeps a message without our fields as it is
         abort: async () => Promise.reject(new Error('abort')),
       }),
     }
-    await assert.rejects(strip(forged, stuck as AccountStore), /disk/)
+    await assert.rejects(rename(forged, stuck as AccountStore), /disk/)
   } finally {
     await a.close()
     await store.close()
