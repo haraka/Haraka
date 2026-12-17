@@ -62,3 +62,19 @@ export function dnsCounts(domains: readonly DomainStatus[]): { failing: number; 
   const s = domains.map(domainSeverity)
   return { failing: s.filter((x) => x === 'error').length, warning: s.filter((x) => x === 'warn').length }
 }
+
+/** The dashboard's DNS figure. No report yet (a fresh install, before the first check) is not checked, not OK. */
+export function dnsSummary(domains: readonly DomainStatus[] | null): {
+  readonly dot: 'dot-muted' | 'dot-error' | 'dot-warn' | 'dot-ok'
+  readonly value: string
+  readonly meta: string
+} {
+  if (domains === null || domains.length === 0) return { dot: 'dot-muted', value: '—', meta: 'Not checked yet' }
+  const { failing, warning } = dnsCounts(domains)
+  const ok = domains.length - failing - warning
+  return {
+    dot: failing ? 'dot-error' : warning ? 'dot-warn' : 'dot-ok',
+    value: failing ? `${failing} to fix` : warning ? 'Advice' : 'All OK',
+    meta: `${ok} OK · ${failing} failing · ${warning} with advice`,
+  }
+}

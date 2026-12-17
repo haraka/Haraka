@@ -1618,8 +1618,9 @@ own.
   for the red badges of the admin UI's navigation and of the webmail's admin link: `lists` (posts held for moderation,
   operators; the `lists` service's `heldPostsRef`), `dns` (domains whose latest check fails a required record or the
   reverse DNS; a tenant admin gets its own tenant's), `certificates` (ACME orders that failed and that no later
-  order replaced, operators) and `blocklists` (listed, unmuted pairs of the sending addresses, operators), with their
-  `total`. Advice and pending records do not count. A plain user gets 403.
+  order replaced, operators), `blocklists` (listed, unmuted pairs of the sending addresses, operators) and `password`
+  (1 while the caller still has the password quickstart generated for it), with their `total`. Advice and pending
+  records do not count. A plain user gets 403.
 - Blocklists (`[dnsbl]`): checks the server's own sending addresses against DNS blocklists once a day each (± 10 %
   jitter, on the monitor's schedule; in one process of a supervised install) and on demand (`blocklists/check`,
   operators, once a minute). The addresses are `[main] ipv4` and `ipv6` (what `haraka quickstart --ip` writes) and,
@@ -2247,7 +2248,8 @@ haraka-suite/admin-ui
   column in the domain list and a DNS tile on the dashboard. The status is read again on every navigation, after a
   check or publish, and every 5 minutes.
 - To-do badges: `GET /api/v1/todo` puts a red count on the navigation's sections with pending work: held posts on
-  "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates"; each says what it counts
+  "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates", "Change the generated
+  admin password" on "My account"; each says what it counts
   to screen readers. Read on load, on every navigation, after a decision on a held post, a DNS check or publish, a
   certificate order or its refresh, and every 5 minutes. On "Groups & lists" each list with held posts carries its
   count in red (it opens the list), and `Held: n` shows only those lists.

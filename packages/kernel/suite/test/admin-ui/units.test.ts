@@ -45,7 +45,7 @@ import {
   scopeText,
 } from '../../src/admin-ui/retention.ts'
 import { formatRoute, parseRoute } from '../../src/admin-ui/routes.ts'
-import { dnsCounts, dnsWarnings, type DomainStatus, domainSeverity } from '../../src/admin-ui/dns-status.ts'
+import { dnsCounts, dnsSummary, dnsWarnings, type DomainStatus, domainSeverity } from '../../src/admin-ui/dns-status.ts'
 import { OPERATOR_REQUIRED, type QueueItem, queueQuery } from '../../src/admin-ui/server-api.ts'
 import { Store } from '../../src/admin-ui/store.ts'
 import { webmailLink } from '../../src/admin-ui/webmail-link.ts'
@@ -576,24 +576,47 @@ test('DNS warnings: red for failing required checks, amber for advice, each link
   )
   assert.deepEqual(domains.map(domainSeverity), ['warn', 'error', null])
   assert.deepEqual(dnsCounts(domains), { failing: 1, warning: 1 })
+  assert.deepEqual(dnsSummary(domains), {
+    dot: 'dot-error',
+    value: '1 to fix',
+    meta: '1 OK · 1 failing · 1 with advice',
+  })
+  // no check has run yet (a fresh install): nothing is OK yet
+  for (const none of [null, []])
+    assert.deepEqual(dnsSummary(none), { dot: 'dot-muted', value: '—', meta: 'Not checked yet' })
+  const ok = [{ domain: 'c.test', tenant: null, checkedAt: '', ok: true, checks: [] }]
+  assert.deepEqual(dnsSummary(ok), { dot: 'dot-ok', value: 'All OK', meta: '1 OK · 0 failing · 0 with advice' })
+  assert.deepEqual(dnsSummary([domains[0] as DomainStatus]), {
+    dot: 'dot-warn',
+    value: 'Advice',
+    meta: '0 OK · 0 failing · 1 with advice',
+  })
 })
 
 test('the navigation badge: each to-do count on its section, named for screen readers; nothing where none waits', () => {
-  const todo = { lists: 2, dns: 1, certificates: 0, blocklists: 0, total: 3 }
+  const todo = { lists: 2, dns: 1, certificates: 0, blocklists: 0, password: 0, total: 3 }
   assert.deepEqual(pendingBadge('groups', todo), { count: 2, label: '2 held posts to decide' })
   // the same words on a list's row in the Groups page
   assert.equal(heldPostsLabel(1), '1 held post to decide')
   assert.deepEqual(pendingBadge('domains', todo), { count: 1, label: '1 domain with DNS problems' })
   assert.equal(pendingBadge('certificates', todo), null)
   assert.equal(pendingBadge('queue', todo), null)
-  assert.deepEqual(pendingBadge('certificates', { lists: 0, dns: 0, certificates: 3, blocklists: 0, total: 3 }), {
-    count: 3,
-    label: '3 failed certificate orders',
-  })
+  assert.deepEqual(
+    pendingBadge('certificates', { lists: 0, dns: 0, certificates: 3, blocklists: 0, password: 0, total: 3 }),
+    {
+      count: 3,
+      label: '3 failed certificate orders',
+    },
+  )
 })
 
 test('Domains counts its DNS problems and the blocklist listings of the sending addresses together', () => {
-  const none = { lists: 0, dns: 0, certificates: 0, blocklists: 0, total: 0 }
+  const none = { lists: 0, dns: 0, certificates: 0, blocklists: 0, password: 0, total: 0 }
+  // quickstart's generated password, until its owner changes it
+  assert.deepEqual(pendingBadge('me', { ...none, password: 1, total: 1 }), {
+    count: 1,
+    label: 'Change the generated admin password',
+  })
   assert.deepEqual(pendingBadge('domains', { ...none, blocklists: 1, total: 1 }), {
     count: 1,
     label: '1 listing of a sending address on a DNS blocklist',

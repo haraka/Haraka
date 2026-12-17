@@ -18,6 +18,7 @@ import {
   domainRecords,
   findAuthority,
   mxHosts,
+  noteGeneratedPassword,
   type OnboardConfig,
   onboardConfigShape,
   runDoctor,
@@ -382,6 +383,7 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
         roles: ['operator'],
       }))
     await a.setPassword(p.id, password)
+    if (options.password === undefined) await noteGeneratedPassword(root, dir.directory, p.id)
     // RFC 5321 §4.5.1: postmaster must exist; it also receives the DMARC and TLS-RPT reports
     if (fresh)
       await addRoleAliases(

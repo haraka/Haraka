@@ -28,6 +28,7 @@ import { PublishStore } from './publish/store.ts'
 import { type DnsRecord, domainRecords, mxHosts } from './records.ts'
 import { listenForChallenges, type ResponderListener } from './responder-listener.ts'
 import { type Onboarding, type OnboardRoutesOptions, onboardMount } from './routes.ts'
+import { hasGeneratedPassword } from './generated-password.ts'
 import { heldPostsRef, todoMount } from './todo.ts'
 import { queueSystemMail, systemMessageId } from '../system-mail.ts'
 
@@ -360,6 +361,11 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
       blocklists: async () => (cfg().dnsbl.enabled ? (await blocklists.alerting()).length : 0),
       ...(acme ? { acme } : {}),
       ...(directory ? { directory } : {}),
+      ...(directory &&
+        ctx.root !== null && {
+          generatedPassword: (principal, signal) =>
+            hasGeneratedPassword(ctx.root as string, directory, principal, signal),
+        }),
     })
     const http: HttpMount[] = [mount, todo, ...(acme ? [acme.responder] : [])]
     return {
