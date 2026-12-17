@@ -333,7 +333,7 @@ export function SharedFolders({ route }: { route: Route }): JSX.Element | null {
       actions={(a, m) => [
         m.myRights?.maySetSeen !== false && {
           label: 'Mark all as read',
-          icon: 'mail',
+          icon: 'readAll',
           hint: 'Shift+C',
           disabled: m.unreadEmails === 0,
           run: () => {

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { SIGN_IN_HINT } from '../../../src/auth/web/sign-in-hint.ts'
 import { ALICE } from './global-setup.ts'
 
 const rows = (page: import('@playwright/test').Page) => page.locator('.row:not(.placeholder)')
@@ -18,7 +19,7 @@ test('sign in through /auth and list the seeded inbox', async ({ page }) => {
   await page.getByLabel('Email address').fill(ALICE.username)
   await page.getByLabel('Password').fill('wrong')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Wrong username or password')
+  await expect(page.getByRole('alert')).toHaveText(`Wrong username or password. ${SIGN_IN_HINT}`)
   await login(page)
   await expect(rows(page).first().locator('.subject')).toHaveText('Suite message 29')
   await expect(page.locator('[data-role=inbox] .count')).toHaveText('5')

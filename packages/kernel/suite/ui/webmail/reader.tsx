@@ -25,7 +25,7 @@ import { addressMenu, emlName, moveItems, responseDraft } from './mail-menus.tsx
 import { isSmimePart } from '../../src/webmail/state/smime.ts'
 import { DecryptedBody, SmimeBanner, useSmime } from './smime.tsx'
 import { dropdown } from './shell.tsx'
-import { contextMenu, openInNewTab } from './menu.tsx'
+import { contextMenu, type MenuEntry, openInNewTab } from './menu.tsx'
 import { onFolderSwipe } from './folder-swipe.ts'
 import { useSource } from './source.tsx'
 
@@ -35,20 +35,20 @@ export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
   const folder = useStore(model.store, (s) =>
     s.view.search === '' ? s.mailboxes.find((m) => m.id === s.view.mailboxId) : undefined,
   )
+  const markAll =
+    folder !== undefined && folder.myRights?.maySetSeen !== false && folder.unreadEmails > 0
+      ? () => {
+          model.markAllRead(folder.id).catch(() => {})
+        }
+      : null
   return (
-    <div class="toolbar" role="toolbar" aria-label="Actions">
+    <div class="toolbar list-tools" role="toolbar" aria-label="Actions">
       {count > 0 ? <span class="sel-count">{count} selected</span> : null}
-      <ActionButtons onMove={onMove} />
-      {folder !== undefined && folder.myRights?.maySetSeen !== false && folder.unreadEmails > 0 ? (
-        <ToolButton
-          icon="mail"
-          label="Mark all as read"
-          keys="Shift+C"
-          onClick={() => {
-            model.markAllRead(folder.id).catch(() => {})
-          }}
-        />
-      ) : null}
+      <ActionButtons
+        onMove={onMove}
+        more={markAll ? [{ label: 'Mark all as read', icon: 'readAll', hint: 'Shift+C', run: markAll }] : []}
+      />
+      {markAll ? <ToolButton extra icon="readAll" label="Mark all as read" keys="Shift+C" onClick={markAll} /> : null}
       {count > 0 ? (
         <button type="button" class="link" onClick={() => model.clearSelection()}>
           Clear
@@ -58,8 +58,11 @@ export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
   )
 }
 
-/** Archive, Delete, Spam, Move to, Flag, Mark read: on the selection, else the cursor or open conversation. */
-function ActionButtons({ onMove }: { onMove: () => void }): JSX.Element {
+/**
+ * Archive, Delete, Spam, Move to, Flag, Mark read: on the selection, else the cursor or open conversation. With
+ * `more`, a "More actions" menu holds Spam, Flag and `more` for a phone's one-row toolbar.
+ */
+function ActionButtons({ onMove, more }: { onMove: () => void; more?: readonly MenuEntry[] }): JSX.Element {
   const ctx = useApp()
   const { model } = ctx
   const role = useStore(model.store, (s) =>
@@ -74,6 +77,9 @@ function ActionButtons({ onMove }: { onMove: () => void }): JSX.Element {
     fn().catch(() => {})
   }
   const anyUnread = model.targets().some((id) => model.row(model.indexOf(id))?.unread)
+  const spam = rights.mayRemoveItems && role !== 'junk'
+  const markSpam = act(() => model.markSpam())
+  const flag = act(() => model.toggleFlag())
   return (
     <>
       {rights.mayRemoveItems ? (
@@ -82,9 +88,7 @@ function ActionButtons({ onMove }: { onMove: () => void }): JSX.Element {
             <ToolButton icon="archive" label="Archive" keys="e" onClick={act(() => model.archive())} />
           ) : null}
           <ToolButton icon="trash" label="Delete" keys="#" onClick={act(() => model.remove())} />
-          {role !== 'junk' ? (
-            <ToolButton icon="spam" label="Spam" keys="!" onClick={act(() => model.markSpam())} />
-          ) : null}
+          {spam ? <ToolButton extra icon="spam" label="Spam" keys="!" onClick={markSpam} /> : null}
           <button
             type="button"
             class="tool"
@@ -101,13 +105,13 @@ function ActionButtons({ onMove }: { onMove: () => void }): JSX.Element {
           >
             <Icon name="move" />
             <span class="tool-label">Move to</span>
-            <Icon name="down" />
+            <span class="tool-caret">
+              <Icon name="down" />
+            </span>
           </button>
         </>
       ) : null}
-      {rights.maySetKeywords ? (
-        <ToolButton icon="flag" label="Flag" keys="s" onClick={act(() => model.toggleFlag())} />
-      ) : null}
+      {rights.maySetKeywords ? <ToolButton extra icon="flag" label="Flag" keys="s" onClick={flag} /> : null}
       {rights.maySetSeen ? (
         <ToolButton
           icon="unread"
@@ -115,6 +119,24 @@ function ActionButtons({ onMove }: { onMove: () => void }): JSX.Element {
           keys={anyUnread ? 'Shift+I' : 'Shift+U'}
           onClick={act(() => model.toggleRead())}
         />
+      ) : null}
+      {more !== undefined && (spam || rights.maySetKeywords || more.length > 0) ? (
+        <button
+          type="button"
+          class="tool tool-more"
+          title="More actions"
+          aria-label="More actions"
+          aria-haspopup="menu"
+          onClick={(e) =>
+            dropdown(e, 'More actions', [
+              spam && { label: 'Spam', icon: 'spam', hint: '!', run: markSpam },
+              rights.maySetKeywords && { label: 'Flag', icon: 'flag', hint: 's', run: flag },
+              ...more,
+            ])
+          }
+        >
+          <Icon name="more" />
+        </button>
       ) : null}
     </>
   )
@@ -126,16 +148,19 @@ function ToolButton({
   label,
   keys,
   onClick,
+  extra = false,
 }: {
   icon: string
   label: string
   keys: string | undefined
   onClick: () => void
+  /** Moves to the "More actions" menu on a phone. */
+  extra?: boolean
 }): JSX.Element {
   return (
     <button
       type="button"
-      class="tool"
+      class={extra ? 'tool tool-extra' : 'tool'}
       title={keys === undefined ? label : `${label} (${keys})`}
       aria-keyshortcuts={keys}
       onClick={onClick}

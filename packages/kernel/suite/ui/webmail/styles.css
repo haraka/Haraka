@@ -815,6 +815,15 @@ time,
   }
 }
 
+.tool-caret {
+  display: contents;
+}
+
+/* a phone's one-row toolbar shows it in place of the .tool-extra buttons */
+.tool-more {
+  display: none;
+}
+
 .sel-count {
   font-size: 13px;
   font-weight: 600;
@@ -3783,6 +3792,34 @@ a.button:hover {
   }
 
   .top-compose {
+    display: inline-flex;
+  }
+
+  .list-tools {
+    flex-wrap: nowrap;
+    gap: 0;
+    padding: 0 4px;
+  }
+
+  .list-tools .link {
+    padding: 0 6px;
+  }
+
+  .list-tools .sel-count {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .list-tools .tool-extra,
+  .list-tools .tool-caret {
+    display: none;
+  }
+
+  .list-tools .tool-more {
     display: inline-flex;
   }
 

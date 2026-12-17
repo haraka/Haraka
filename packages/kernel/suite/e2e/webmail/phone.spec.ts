@@ -162,8 +162,27 @@ test('list: a long press starts selecting, a tap toggles, a second long press se
   const bar = page.getByRole('toolbar', { name: 'Actions' })
   await fitsPhone(page, info, 'selecting', [
     bar.getByRole('button', { name: 'Archive' }),
+    bar.getByRole('button', { name: 'Delete' }),
+    bar.getByRole('button', { name: 'Move to' }),
+    bar.getByRole('button', { name: /^Mark (read|unread)$/ }),
+    bar.getByRole('button', { name: 'More actions' }),
     bar.getByRole('button', { name: 'Clear' }),
   ])
+  const middles = await bar.locator('.tool:visible, .link, .sel-count').evaluateAll((els) =>
+    els.map((e) => {
+      const r = e.getBoundingClientRect()
+      return Math.round(r.top + r.height / 2)
+    }),
+  )
+  expect(new Set(middles).size, 'the selection toolbar is one row').toBe(1)
+  await expect(count).toHaveJSProperty('scrollWidth', await count.evaluate((e) => e.clientWidth))
+  await expect(bar.getByRole('button', { name: 'Spam' })).toBeHidden()
+  await bar.getByRole('button', { name: 'More actions' }).tap()
+  const menu = page.getByRole('menu', { name: 'More actions' })
+  for (const name of ['Spam', 'Flag', 'Mark all as read'])
+    await expect(menu.getByRole('menuitem', { name, exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
   await bar.getByRole('button', { name: 'Archive' }).tap()
   await expect(page.getByRole('status')).toContainText('Archived 5 conversations')
   await expect(count).toBeHidden()
