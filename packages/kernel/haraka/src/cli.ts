@@ -14,6 +14,7 @@ import {
   type Logger,
   type Metrics,
   metricsServiceRef,
+  PluginError,
   parsePluginsFile,
   resolvePlugin,
   scopeProblem,
@@ -135,15 +136,55 @@ const userName = () => {
   }
 }
 
+/** smtp.ini `[main] user`: the user v3 switched to. */
+function v3User(root: string): string | null {
+  let text: string
+  try {
+    text = fs.readFileSync(path.join(root, 'config', 'smtp.ini'), 'utf8')
+  } catch {
+    return null
+  }
+  let section = 'main'
+  for (const line of text.split('\n')) {
+    const header = /^\s*\[([^\]]*)\]/.exec(line)
+    if (header) section = (header[1] as string).trim()
+    const user = section === 'main' ? /^\s*user\s*=\s*([^\s;#]+)/.exec(line) : null
+    if (user) return user[1] as string
+  }
+  return null
+}
+
+/** A uid's name from /etc/passwd, else `#<uid>`, which sudo -u takes too. */
+function nameOf(uid: number): string {
+  if (uid === process.getuid?.()) return userName()
+  try {
+    for (const line of fs.readFileSync('/etc/passwd', 'utf8').split('\n')) {
+      const [name, , id] = line.split(':')
+      if (id === String(uid) && name) return name
+    }
+  } catch {
+    // no /etc/passwd
+  }
+  return `#${uid}`
+}
+
+/** The user an install runs as: smtp.ini `[main] user`, else the owner of its directory. */
+function installUser(root: string): string | null {
+  const uid = fs.statSync(root, { throwIfNoEntry: false })?.uid
+  return v3User(root) ?? (uid === undefined ? null : nameOf(uid))
+}
+
 /**
- * One line for a file or directory the CLI may not read or write, or cannot find; null for any other error. The hint
- * names the user this process runs as: v3 read its files as root before it switched user, so a v3 install's often
- * belong to root. `root` is the install the owner fix names (`HARAKA`, which every command sets).
+ * One line for a file or directory the CLI may not read or write, or cannot find; null for any other error. When
+ * another user runs the install (`root`: `HARAKA`, which every command sets) the hint says to run `rerun` as that user;
+ * else it names this user as the owner to make: v3 read its files as root before it switched user, so a v3 install's
+ * often belong to root.
  */
 export function unreadable(
   err: unknown,
   operation?: 'read' | 'write',
   root: string | null = process.env.HARAKA ?? null,
+  rerun = 'haraka …',
 ): string | null {
   const { code, path: file, syscall } = err as NodeJS.ErrnoException
   if (!file) return null
@@ -151,6 +192,9 @@ export function unreadable(
   if (code !== 'EACCES') return null
   const op = operation ?? operationOf(syscall, file)
   const user = userName()
+  const runsAs = root === null ? null : installUser(root)
+  if (runsAs !== null && runsAs !== user)
+    return `cannot ${op} ${file}: permission denied (the install belongs to ${runsAs}: run Haraka as that user, e.g. sudo -u ${runsAs} ${rerun})`
   // a denied create or rename is the directory's; an access() probe names the path it probed
   const owned = root ?? (op === 'write' && syscall !== 'access' ? path.dirname(file) : file)
   return `cannot ${op} ${file}: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${owned})`
@@ -243,6 +287,19 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
           notices.push(`${where}: ${binding.plugin}: ${BUILT_IN_NOTICES.get(source.definition.name)}`)
         }
       })
+    const builtin = (name: string) => plugins.includes(builtins.find((d) => d.name === name) as AnyPluginDefinition)
+    if (builtin('dkim_sign') && builtin('dkim')) {
+      const { dkimV3Schema } = await import('#mailauth')
+      const signs = await loader.load('dkim.ini', dkimV3Schema).then(
+        (c) => c.current().value.sign.enabled,
+        () => false,
+      )
+      const line = pluginLine(text, 'dkim_sign')
+      if (signs)
+        notices.push(
+          `plugins${line === undefined ? '' : ` line ${line}`}: dkim_sign and dkim (dkim.ini [sign] enabled) both sign relayed mail: each domain gets the signature of the first in config/plugins; keep one`,
+        )
+    }
   })
   const read = await readFiles({ services, plugins }, root)
   // smtp.ini's values: readSmtpConfig and readListeners above, which first map v3's keys onto v4's
@@ -270,7 +327,9 @@ async function deniedFiles(dir: string, loader: ConfigLoader): Promise<string[]>
       else fs.accessSync(target, fs.constants.W_OK)
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
-      denied.push(unreadable(err, operation, root) ?? `${target}: ${(err as Error).message}`)
+      denied.push(
+        unreadable(err, operation, root, `haraka config check -c ${root}`) ?? `${target}: ${(err as Error).message}`,
+      )
     }
   }
   // a file whose values do not load is already a problem of its own
@@ -283,15 +342,17 @@ async function deniedFiles(dir: string, loader: ConfigLoader): Promise<string[]>
   for (const pem of tls ? [tls.main.key, tls.main.cert] : [])
     if (!pem.startsWith('-----BEGIN')) probe(path.resolve(dir, pem), 'read')
   const dkim = await settled(loader.load('dkim_sign.ini', schema(dkimSignConfigShape)))
-  // native keys are <domain>/<selector>.pem, v3's haraka-plugin-dkim reads <domain>/private
+  // native keys are <domain>/<selector>.pem; dkim.ini [sign] (as haraka-plugin-dkim 1.x) reads <domain>/private and
+  // selector, else dkim.private.key
   const keysDir = path.resolve(dir, dkim?.main.keys_dir ?? 'dkim')
   const domains = fs.statSync(keysDir, { throwIfNoEntry: false })?.isDirectory() ? fs.readdirSync(keysDir) : []
   for (const domain of domains) {
     const domainDir = path.join(keysDir, domain)
     if (!fs.statSync(domainDir).isDirectory()) continue
     for (const name of fs.readdirSync(domainDir))
-      if (name.endsWith('.pem') || name === 'private') probe(path.join(domainDir, name), 'read')
+      if (name.endsWith('.pem') || name === 'private' || name === 'selector') probe(path.join(domainDir, name), 'read')
   }
+  probe(path.join(dir, 'dkim.private.key'), 'read')
   probe(root, 'write')
   const queue = await settled(loader.load('queue.ini', queueSchema))
   const queueDir =
@@ -330,6 +391,8 @@ export async function explainId(dir: string, id: string, io: CliIo): Promise<num
 /** The running daemon: the server when single-process, null under a supervisor. */
 export interface Daemon {
   readonly server: Server | null
+  /** Settles when the supervisor gave up on a worker that never starts. */
+  readonly failed?: Promise<void>
   stop(): Promise<void>
 }
 
@@ -371,6 +434,7 @@ export async function runDaemon(
     process.on('SIGUSR2', () => void sup.restart())
     return {
       server: null,
+      failed: sup.failed,
       async stop() {
         await sup.stop()
         await shaping?.ended
@@ -464,7 +528,7 @@ export async function main(
   try {
     return await dispatch(argv, io, extensions)
   } catch (err) {
-    const line = unreadable(err)
+    const line = unreadable(err, undefined, process.env.HARAKA ?? null, [io.command ?? 'haraka', ...argv].join(' '))
     if (line === null) throw err
     io.err(`${line}\n`)
     return 1
@@ -542,7 +606,7 @@ async function dispatch(
   return runDaemon(dir, log, process.argv[1] ?? import.meta.filename, extensions)
 }
 
-/** SIGTERM and SIGINT drain the daemon (00 §3.2.6), then the process exits. */
+/** SIGTERM and SIGINT drain the daemon (00 §3.2.6), then the process exits; a supervisor that gave up exits 1. */
 export function stopOnSignals(daemon: Daemon, exit: (code: number) => void = (code) => process.exit(code)): void {
   const stop = () =>
     daemon.stop().then(
@@ -551,12 +615,22 @@ export function stopOnSignals(daemon: Daemon, exit: (code: number) => void = (co
     )
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)
+  void daemon.failed?.then(() =>
+    daemon.stop().then(
+      () => exit(1),
+      () => exit(1),
+    ),
+  )
 }
 
-/** A config error names its file and key, so the operator gets its message alone; any other error is a bug, with its stack. */
+/**
+ * A HarakaError says what to fix, so the operator gets its message alone; any other error is a bug, with its stack.
+ * A plugin crash at boot wraps the bug: its message, then the bug's stack.
+ */
 export function bootFailure(err: unknown): string {
-  const config = err instanceof HarakaError && err.code === 'CONFIG_INVALID'
-  return `[boot] ${config ? err.message : ((err as Error).stack ?? err)}\n`
+  if (!(err instanceof HarakaError)) return `[boot] ${(err as Error).stack ?? err}\n`
+  const bug = err instanceof PluginError && err.cause instanceof Error ? `${err.cause.stack}\n` : ''
+  return `[boot] ${err.message}\n${bug}`
 }
 
 /** Runs the CLI as its process: exits with a command's code, or keeps the daemon running until a signal. */

@@ -58,13 +58,14 @@ export function home(a: Access): View {
 /** What a tenant admin may change: no new domains, no DKIM or certificates (docs/reference/onboard-api.md). */
 export const canManageDomains = (a: Access): boolean => a.operator
 
-type PendingArea = 'lists' | 'dns' | 'certificates' | 'blocklists'
+type PendingArea = 'lists' | 'dns' | 'certificates' | 'blocklists' | 'password'
 
 /** Which counts of `GET /api/v1/todo` a section's link shows, summed, as a red badge. */
 const PENDING: Readonly<Partial<Record<View, readonly PendingArea[]>>> = {
   groups: ['lists'],
   domains: ['dns', 'blocklists'],
   certificates: ['certificates'],
+  me: ['password'],
 }
 
 /** What the held-post count says, on the navigation's badge and on a list's row. */
@@ -78,6 +79,7 @@ const PENDING_LABEL: Readonly<Record<PendingArea, (n: number) => string>> = {
     n === 1
       ? '1 listing of a sending address on a DNS blocklist'
       : `${n} listings of sending addresses on DNS blocklists`,
+  password: () => 'Change the generated admin password',
 }
 
 /** What waits in a section: its count, and what it counts for screen readers and the tooltip; null for none. */

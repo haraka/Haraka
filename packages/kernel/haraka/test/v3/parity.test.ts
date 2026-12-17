@@ -121,7 +121,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
   it('record_envelope_addresses adds X-Envelope-From and X-Envelope-To', async () => {
     const s = await serve(['parity_session', 'record_envelope_addresses', 'rcpt_to.in_host_list', 'parity_capture'])
     try {
-      assert.equal(last(await session(s.port, {})), '250 2.0.0 captured')
+      assert.match(last(await session(s.port, {})), /^250 2\.0\.0 captured \(\S+\)$/)
       const msg = captured()?.message ?? ''
       assert.match(msg, /^X-Envelope-To: user@test\.com$/m)
       assert.match(msg, /^X-Envelope-From: sender@remote\.test$/m)
@@ -167,7 +167,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     try {
       const bad = await session(s.port, { body: 'Subject: deal\r\n\r\nbuy cheap pills now\r\n' })
       assert.equal(last(bad), '550 5.7.1 Mail matches a known spam signature')
-      assert.equal(last(await session(s.port, {})), '250 2.0.0 captured')
+      assert.match(last(await session(s.port, {})), /^250 2\.0\.0 captured \(\S+\)$/)
     } finally {
       await s.stop()
     }
@@ -203,7 +203,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
       const body = 'Subject: login\r\n\r\nmy login is alice and the password is s3cret-Pass\r\n'
       const r = await session(s.port, { ehlo: 'leaky.test', body })
       assert.equal(last(r), '550 5.7.1 Credential leak detected: never give out your username/password to anyone!')
-      assert.equal(last(await session(s.port, { ehlo: 'leaky.test' })), '250 2.0.0 captured')
+      assert.match(last(await session(s.port, { ehlo: 'leaky.test' })), /^250 2\.0\.0 captured \(\S+\)$/)
     } finally {
       fs.rmSync(own)
       await s.stop()
@@ -271,7 +271,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     process.env.HARAKA_WORKER = '1'
     const s = await serve(['rcpt_to.in_host_list', 'process_title', 'parity_capture'])
     try {
-      assert.equal(last(await session(s.port, {})), '250 2.0.0 captured')
+      assert.match(last(await session(s.port, {})), /^250 2\.0\.0 captured \(\S+\)$/)
       await waitFor(() => /^Haraka \(worker\) cn=1 /.test(process.title), 'the worker title')
       assert.match(process.title, / msgs=1\/1 /)
     } finally {
@@ -291,7 +291,10 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     fs.writeFileSync(path.join(cfg(), 'qmail-queue.path'), `${bin}\n`)
     const s = await serve(['rcpt_to.in_host_list', 'queue/qmail-queue'])
     try {
-      assert.equal(last(await session(s.port, { to: ['user@test.com', 'two@test.com'] })), '250 2.0.0 Queued!')
+      assert.match(
+        last(await session(s.port, { to: ['user@test.com', 'two@test.com'] })),
+        /^250 2\.0\.0 Queued! \(\S+\)$/,
+      )
       assert.match(fs.readFileSync(path.join(out, 'msg'), 'utf8'), /\nSubject: hi\n\nhello\n$/)
       assert.equal(
         fs.readFileSync(path.join(out, 'env'), 'latin1'),
@@ -331,7 +334,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     const s = await serve(['@acme/haraka-plugin-hello', 'parity_capture'])
     try {
       assert.equal(last(await session(s.port, { to: ['nope@test.com'] })), '550 5.7.1 <nope@test.com> denied')
-      assert.equal(last(await session(s.port, { to: ['yes@anywhere.test'] })), '250 2.0.0 captured')
+      assert.match(last(await session(s.port, { to: ['yes@anywhere.test'] })), /^250 2\.0\.0 captured \(\S+\)$/)
     } finally {
       await s.stop()
     }
@@ -373,7 +376,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
     fs.writeFileSync(path.join(cfg(), 'quarantine.ini'), `[main]\nquarantine_path=${dir}\n`)
     const s = await serve(['parity_session', 'rcpt_to.in_host_list', 'queue/quarantine'])
     try {
-      assert.equal(last(await session(s.port, { ehlo: 'quarantine.test' })), '250 2.0.0 held for review')
+      assert.match(last(await session(s.port, { ehlo: 'quarantine.test' })), /^250 2\.0\.0 held for review \(\S+\)$/)
       const [day] = fs.readdirSync(path.join(dir, 'held'))
       const [file] = fs.readdirSync(path.join(dir, 'held', day as string))
       assert.match(fs.readFileSync(path.join(dir, 'held', day as string, file as string), 'utf8'), /\nhello\n$/)
@@ -415,7 +418,7 @@ describe('bundled v3 plugins, unchanged, through createServer', () => {
   it('reset_transaction and init_transaction call back, as plugins chain them', async () => {
     const s = await serve(['parity_session', 'rcpt_to.in_host_list', 'parity_capture'])
     try {
-      assert.equal(last(await session(s.port, { ehlo: 'reset.test' })), '250 2.0.0 captured')
+      assert.match(last(await session(s.port, { ehlo: 'reset.test' })), /^250 2\.0\.0 captured \(\S+\)$/)
     } finally {
       await s.stop()
     }

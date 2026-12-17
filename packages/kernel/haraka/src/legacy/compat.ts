@@ -1,4 +1,5 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: v3 compat objects are untyped; plugins add expando properties
+import { EventEmitter } from 'node:events'
 import type { Writable } from 'node:stream'
 import type { Reply } from '#core'
 import { decodeWords } from '@haraka/message-index'
@@ -128,12 +129,17 @@ const streamOptions = (o: PipeOptions = {}) => ({
   skipHeaders: o.skip_headers === true,
 })
 
-/** haraka-message-stream's reader API (`pipe`, `get_data`) over the v4 body; each call is a fresh reader. */
-export class LegacyMessageStream {
+/**
+ * haraka-message-stream's reader API (`pipe`, `get_data`) over the v4 body; each call is a fresh reader. An
+ * EventEmitter, as v3's MessageStream (a Stream): plugins listen for its `error` (haraka-plugin-dkim 2.x).
+ */
+export class LegacyMessageStream extends EventEmitter {
   readonly #body: () => MessageBody | null
   readonly #piping = new Set<Writable>()
+  #paused: PromiseWithResolvers<void> | null = null
 
   constructor(body: () => MessageBody | null) {
+    super()
     this.#body = body
   }
 
@@ -148,6 +154,7 @@ export class LegacyMessageStream {
       const prefix = options.clamd_style ? 'zINSTREAM\0' : ''
       if (prefix) dest.write(prefix)
       for await (const chunk of body.stream(streamOptions(options))) {
+        if (this.#paused) await this.#paused.promise
         // Node's unpipe: stop writing, leave the destination open
         if (!this.#piping.has(dest)) return
         if (options.clamd_style) {
@@ -177,9 +184,26 @@ export class LegacyMessageStream {
       if (options.clamd_style) dest.write(Buffer.alloc(4))
       if (options.end !== false) dest.end()
     }
-    run().catch((err: unknown) => dest.destroy(err as Error))
+    run().catch((err: unknown) => {
+      this.#piping.delete(dest)
+      // v3 emitted it whether or not anyone listened, which crashed the process
+      if (this.listenerCount('error') > 0) this.emit('error', err)
+      dest.destroy(err as Error)
+    })
     return dest
   }
+
+  pause(): void {
+    this.#paused ??= Promise.withResolvers<void>()
+  }
+
+  resume(): void {
+    this.#paused?.resolve()
+    this.#paused = null
+  }
+
+  /** v3's removed the spool file; the v4 transaction owns the body, so nothing is left to release. */
+  destroy(): void {}
 
   /** Stops piping into `dest`, or into every destination (spamassassin unpipes on a spamd error). */
   unpipe(dest?: Writable): this {

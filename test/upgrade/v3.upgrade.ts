@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
+import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
 import { type Sink, startSink } from '../../conformance/outbound/sink.ts'
 import { tmpDir, writeTree } from '../support/tmp.ts'
 import {
@@ -147,5 +148,43 @@ describe('upgrade from Haraka v3', { skip: problem, timeout: 180_000 }, () => {
     await eventually('smtp_forward forwards it', async () => sunk('v4-inbound@example.org').length === 1)
     assert.equal(await server?.stop(), 0, server?.output())
     server = undefined
+  })
+
+  // v3 3.5 installed haraka-plugin-dkim with itself; `npm i -g haraka` of v4 in its place removes that copy
+  it("after the switch, v3's dkim.ini [sign] signs: v4's built-in dkim, then haraka-plugin-dkim 2", async () => {
+    fs.rmSync(path.join(root, 'node_modules', 'haraka-plugin-dkim'), { recursive: true, force: true })
+    const key = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const txt = `v=DKIM1; k=rsa; p=${key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')}`
+    writeTree(root, {
+      'config/plugins': `${PLUGINS.join('\n')}\ndkim\n`,
+      // relayed mail is what v3 signed
+      'config/relay.ini': '[relay]\nacl=true\ndest_domains=true\nforce_routing=true\n',
+      'config/relay_acl_allow': '127.0.0.1/32\n',
+      'config/dkim.ini': '[sign]\nenabled=true\nselector=up\ndomain=example.org\n',
+      'config/dkim/example.org/private': key.privateKey.export({ type: 'pkcs1', format: 'pem' }) as string,
+      'config/dkim/example.org/selector': 'up\n',
+    })
+    const resolver = async (name: string, type: string) => {
+      if (type !== 'TXT' || name !== 'up._domainkey.example.org')
+        throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })
+      return [[txt]]
+    }
+    const signedAndSent = async (messageId: string, source: RegExp) => {
+      assert.match((await exec(process.execPath, [CHECKOUT_BIN, '-o', '-c', root], work)).out, source)
+      server = await startServer(process.execPath, [CHECKOUT_BIN, '-c', root], env, /listening: [^\n]*\n/)
+      assert.match(await send('rcpt@remote.test', messageId), /^250 /m)
+      await eventually(`${messageId} delivered`, async () => sunk(messageId).length === 1)
+      assert.equal(await server.stop(), 0, server.output())
+      assert.doesNotMatch(server.output(), /\[ERROR\]/)
+      server = undefined
+      const verified = await dkimVerify((sunk(messageId)[0] as { body: Buffer }).body, { resolver })
+      assert.deepEqual(
+        verified.results.map((r) => `${r.signingDomain} ${r.selector} ${r.status.result}`),
+        ['example.org up pass'],
+      )
+    }
+    await signedAndSent('v4-builtin-signed@example.org', /^dkim\s+native\s+built-in$/m)
+    assert.match(await npmInstall(root, 'haraka-plugin-dkim@2'), /^2\./)
+    await signedAndSent('v4-npm-signed@example.org', /^dkim\s+legacy\s+node_modules\/haraka-plugin-dkim$/m)
   })
 })

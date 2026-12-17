@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { createLogger, HarakaError } from '#core'
+import { createLogger, HarakaError, PluginError } from '#core'
 import { tmpDir, writeTree } from '../../../../test/support/tmp.ts'
 import { bootFailure, checkConfig, runDaemon } from '../src/cli.ts'
 import { createServer } from '../src/create-server.ts'
@@ -45,8 +45,13 @@ describe('a config error', () => {
 
   it('stops the CLI with its message alone; any other error with its stack', () => {
     assert.equal(bootFailure(new HarakaError('CONFIG_INVALID', PROBLEM)), `[boot] ${PROBLEM}\n`)
+    const scoped = 'config/plugins [domain:example.test] headers: [domain:] sections do not apply to v3 plugins yet'
+    assert.equal(bootFailure(new HarakaError('PLUGINS_FILE_INVALID', scoped)), `[boot] ${scoped}\n`)
     const bug = new TypeError('x is undefined')
     assert.equal(bootFailure(bug), `[boot] ${bug.stack}\n`)
+    // a plugin crash at boot: the message, then the stack of the bug it wraps
+    const crash = new PluginError('broken', 'init_master', 'throw', bug)
+    assert.equal(bootFailure(crash), `[boot] ${crash.message}\n${bug.stack}\n`)
   })
 })
 

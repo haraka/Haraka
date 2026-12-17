@@ -473,7 +473,7 @@ describe('npm installs of haraka and haraka-suite', { timeout: 280_000 }, () => 
         'DATA',
         message,
       ])
-      assert.equal(replies.at(-1), '250 2.0.0 dumped\r\n', replies.join(''))
+      assert.match(replies.at(-1) as string, /^250 2\.0\.0 dumped \(\S+\)\r\n$/, replies.join(''))
     } finally {
       await server.stop()
     }

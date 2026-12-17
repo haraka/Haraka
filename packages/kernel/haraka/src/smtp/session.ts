@@ -35,7 +35,7 @@ import {
   type SmtpServerInput,
 } from '@haraka/smtp'
 import type { DriverConnection } from '#wire'
-import type { QueueReceipt } from './hooks.ts'
+import { type QueueReceipt, queueReply } from './hooks.ts'
 import { directDeliverRef, type PendingMessage, recipientCheckRef } from '#queue'
 import { dsnReporterRef } from '#outbound'
 import { srsLookup } from '#queue'
@@ -1010,8 +1010,10 @@ export class SessionDriver implements CompatHost {
       )
       txn.legacy.rcpt_to = rcpts.filter((a) => !txn.dropped.has(a))
       if (txn.legacy.rcpt_to.length === 0) {
-        this.#submit(r(250, '2.0.0', `Message Queued (${txn.id})`))
-        kernel.observe('queue_ok', txn, { id: txn.id as string })
+        const receipt = { id: txn.id as string }
+        const reply = queueReply(receipt, txn.id as string)
+        this.#submit(r(250, '2.0.0', reply))
+        kernel.observe('queue_ok', txn, receipt, reply)
         return this.#finish('queued')
       }
     }
@@ -1074,8 +1076,9 @@ export class SessionDriver implements CompatHost {
         }
       }
     }
-    this.#submit(r(250, '2.0.0', receipt.text ?? `Message Queued (${receipt.id})`))
-    kernel.observe('queue_ok', txn, receipt)
+    const reply = queueReply(receipt, txn.id as string)
+    this.#submit(r(250, '2.0.0', reply))
+    kernel.observe('queue_ok', txn, receipt, reply)
     this.#finish('queued')
   }
 

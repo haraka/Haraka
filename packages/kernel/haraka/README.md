@@ -2278,6 +2278,7 @@ service.
 | File | Keys (defaults) |
 | --- | --- |
 | `spf.ini`, `dkim.ini`, `arc.ini`, `dmarc.ini` | `[main] strict` (false), `min_bits` (1024), `me` (host name); `[skip] relaying`, `auth` (true: skip the check for a relaying or authenticated session); `[policy]` `finding=value` rules |
+| `dkim.ini [sign]`, `[canon]` | haraka-plugin-dkim 1.x's signing keys, which the built-in `dkim` honours: `enabled` (false) signs relayed mail at `queue_outbound` with `config/dkim/<domain>/private` and `selector` (the sender domain or its nearest parent with a directory), else `dkim.private.key` as `domain` and `selector`; `headers` (haraka-plugin-dkim's list; `From` always); `[canon] body` (`simple`), headers relaxed |
 | `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`). Read by the server's `deliver` service, which seals its forwards |
 | `auth_results.ini` | `[main] authserv_id` (host name), `received_spf` (true); `[skip] relaying`, `auth` (true: neither field is added) |
 | `junk.ini` | `[main] rules` (`dmarc.disposition=quarantine,rspamd.action=add_header,rspamd.action=rewrite_subject`), `mailbox` (`Junk`) |

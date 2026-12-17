@@ -457,14 +457,15 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       'check runs',
     ),
   ),
-  mailauthCheck(
-    'dkim.ini',
-    v3Plugin(
-      'dkim',
-      [...main('headers_to_sign', 'body_canon'), ...anyKey('sign', 'canon', 'verify')],
-      'check verifies, and dkim_sign (dkim_sign.ini) signs',
-    ),
-  ),
+  {
+    file: 'dkim.ini',
+    shapes: [
+      ...MAILAUTH_SHAPES,
+      { module: 'haraka/mailauth', name: 'dkimV3SignShape', at: 'sign' },
+      { module: 'haraka/mailauth', name: 'dkimV3CanonShape', at: 'canon' },
+    ],
+    v3: [v3Plugin('dkim', [...main('headers_to_sign', 'body_canon'), ...anyKey('verify')], 'check verifies')],
+  },
   mailauthCheck('dmarc.ini'),
   {
     file: 'arc.ini',

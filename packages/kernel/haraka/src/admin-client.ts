@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import tls from 'node:tls'
 import { createConfigLoader } from '@haraka/config/schema'
-import { createLogger } from '#core'
+import { createLogger, HarakaError } from '#core'
 import { readAdminToken } from './admin-token.ts'
 import { httpEnabled, httpSchema, readMe, tlsSchema } from './config.ts'
 
@@ -26,6 +26,22 @@ export function adminTokenOf(dir: string, configured: string | null | undefined)
 /** A wildcard listen address is reached on the loopback of its family. */
 const localHost = (host: string) => (host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host)
 
+/**
+ * `fetch` that turns a refused connection into one line: http.ini's `enabled` reloads in a running server, but the
+ * listener starts only with the server.
+ */
+const listening =
+  (url: string, f: typeof fetch): typeof fetch =>
+  (input, init) =>
+    f(input, init).catch((err: Error) => {
+      if ((err.cause as { code?: unknown } | undefined)?.code !== 'ECONNREFUSED') throw err
+      throw new HarakaError(
+        'ADMIN_UNREACHABLE',
+        `the admin API is not listening on ${url}: is http.ini [main] enabled=true, and Haraka restarted since?`,
+        { cause: err, temporary: true },
+      )
+    })
+
 /** The admin API client of the install in config dir `dir`; `base` is the fetch it wraps. */
 export async function adminClient(dir: string, base: typeof fetch): Promise<AdminClient> {
   const loader = createConfigLoader(
@@ -42,8 +58,10 @@ export async function adminClient(dir: string, base: typeof fetch): Promise<Admi
   const token = adminTokenOf(dir, http.admin.token)
   const certFile = path.resolve(dir, certs.cert)
   // the daemon serves https only with both PEMs (create-server.ts); otherwise it listens in plain http
-  if (!http.main.tls || !fs.existsSync(certFile) || !fs.existsSync(path.resolve(dir, certs.key)))
-    return { url: `http://${authority}`, token, enabled, fetch: base, close: async () => undefined }
+  if (!http.main.tls || !fs.existsSync(certFile) || !fs.existsSync(path.resolve(dir, certs.key))) {
+    const url = `http://${authority}`
+    return { url, token, enabled, fetch: listening(url, base), close: async () => undefined }
+  }
   // The listener is local (127.0.0.1, ::1) but its certificate names config/me: verify for that name. The install's
   // own certificate is trusted as well, as quickstart's is self-signed; an ACME one chains to the system roots.
   // imported here: every worker loads the CLI's modules, and undici would add ~6 MB to each
@@ -51,12 +69,13 @@ export async function adminClient(dir: string, base: typeof fetch): Promise<Admi
   const agent = new Agent({
     connect: { ca: [...tls.getCACertificates('default'), fs.readFileSync(certFile, 'utf8')], servername: me },
   })
+  const url = `https://${authority}`
   return {
-    url: `https://${authority}`,
+    url,
     token,
     enabled,
     // the cast: `dispatcher` is Node's extension of RequestInit, unknown to the DOM lib the UI e2e typechecks use
-    fetch: (input, init) => base(input, { ...init, dispatcher: agent } as RequestInit),
+    fetch: listening(url, (input, init) => base(input, { ...init, dispatcher: agent } as RequestInit)),
     close: () => agent.close(),
   }
 }

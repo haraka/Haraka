@@ -641,7 +641,7 @@ describe('haraka quickstart', () => {
       out: () => {},
       buildUi: async () => ({ built: [], notices: [] }),
     }
-    await assert.rejects(quickstart({ domain: 'example.test', dir: root }, seams), /already has an install/)
+    await assert.rejects(quickstart({ domain: 'example.test', dir: root }, seams), /holds a Haraka config/)
     const activeKeys = () =>
       fs.readdirSync(path.join(root, 'config', 'dkim', 'example.test')).filter((f) => f.endsWith('.pem'))
     const before = activeKeys()

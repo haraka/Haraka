@@ -10,6 +10,8 @@ export interface TodoCounts {
   readonly certificates: number
   /** Listed, unmuted (address, list) pairs of the server's sending addresses (`domains`); operators only. */
   readonly blocklists: number
+  /** 1 while the caller still has the password quickstart generated (`me`). */
+  readonly password: number
   readonly total: number
 }
 

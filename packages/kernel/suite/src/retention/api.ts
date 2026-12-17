@@ -48,7 +48,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...NO_STORE } })
 
 /** RFC 9457 problem details. */
-export const problem = (status: number, type: string, detail?: string) =>
+export const problem = (status: number, type: string, detail?: string): Response =>
   new Response(JSON.stringify({ type, status, ...(detail ? { detail } : {}) }), {
     status,
     headers: { 'content-type': 'application/problem+json', ...NO_STORE },

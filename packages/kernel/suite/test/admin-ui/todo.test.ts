@@ -107,7 +107,7 @@ test("a tenant admin counts its own tenant's failing domains, never held posts; 
   assert.deepEqual(await todo(op), { ...before, lists: before.lists + 1, dns: 2, total: before.lists + 3 })
 
   const boss = await signedIn(TENANT_ADMIN)
-  assert.deepEqual(await todo(boss), { lists: 0, dns: 1, certificates: 0, blocklists: 0, total: 1 })
+  assert.deepEqual(await todo(boss), { lists: 0, dns: 1, certificates: 0, blocklists: 0, password: 0, total: 1 })
 
   // a domain deleted since its last check stops counting
   await op.directory.deleteDomain(other)

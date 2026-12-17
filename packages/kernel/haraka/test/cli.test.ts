@@ -341,6 +341,43 @@ describe('the haraka CLI', () => {
     }
   })
 
+  it("the hint names the install's user, not the login user: smtp.ini [main] user, else the owner of the install", {
+    skip: process.getuid?.() === 0 && 'root reads anywhere',
+  }, async () => {
+    const install = fs.mkdtempSync(path.join(work, 'v3-user-'))
+    fs.mkdirSync(path.join(install, 'config'))
+    fs.writeFileSync(path.join(install, 'config', 'smtp.ini'), '[main]\nuser=haraka\ngroup=haraka\n')
+    fs.writeFileSync(path.join(install, 'config', 'tls.ini'), '[main]\nkey=tls_key.pem\n')
+    const key = path.join(install, 'config', 'tls_key.pem')
+    fs.writeFileSync(key, 'k', { mode: 0o000 })
+    try {
+      const a = io()
+      assert.equal(await main(['config', 'check', '-c', install], a.io), 1)
+      assert.ok(
+        a.out
+          .join('')
+          .includes(
+            `error: cannot read ${key}: permission denied (the install belongs to haraka: run Haraka as that user, e.g. sudo -u haraka haraka config check -c ${install})\n`,
+          ),
+        a.out.join(''),
+      )
+      const read = (() => {
+        try {
+          fs.readFileSync(key)
+        } catch (err) {
+          return err
+        }
+      })()
+      // /usr: owned by root, which is not this user
+      assert.equal(
+        unreadable(read, undefined, '/usr', 'haraka --qstat -c /usr'),
+        `cannot read ${key}: permission denied (the install belongs to root: run Haraka as that user, e.g. sudo -u root haraka --qstat -c /usr)`,
+      )
+    } finally {
+      fs.rmSync(install, { recursive: true, force: true })
+    }
+  })
+
   it('unreadable: one line for a missing or forbidden path, null for anything else', () => {
     const missing = path.join(root, 'nowhere')
     const enoent = (() => {
@@ -740,6 +777,50 @@ process.on('SIGTERM', () => void sup.stop().then(() => say('stopped')))
     } finally {
       for (const f of [worker, driver, flag]) fs.rmSync(f, { force: true })
     }
+  })
+
+  it('gives up after 5 starts of a worker that never became ready, so the unit fails; the daemon exits 1', async () => {
+    const broken = path.join(work, `broken-${process.pid}.mjs`)
+    const starts = path.join(work, `broken-${process.pid}.starts`)
+    fs.writeFileSync(broken, "import fs from 'node:fs'\nfs.appendFileSync(process.argv[2], 'x')\nprocess.exit(1)\n")
+    const sup = supervise({
+      workers: 1,
+      exec: broken,
+      args: [starts],
+      drainMs: 100,
+      log,
+      restartDelayMs: 1,
+      platform: 'linux',
+    })
+    try {
+      await sup.failed
+      assert.equal(fs.readFileSync(starts, 'utf8'), 'xxxxx')
+      assert.ok(lines.some((l) => /worker 1 exited 5 times before it was ready; giving up/.test(l)))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      assert.deepEqual(sup.pids(), [])
+      assert.equal(fs.readFileSync(starts, 'utf8'), 'xxxxx')
+    } finally {
+      await sup.stop()
+      for (const f of [broken, starts]) fs.rmSync(f, { force: true })
+    }
+    let stopped = false
+    const before = new Set([...process.listeners('SIGTERM'), ...process.listeners('SIGINT')])
+    const exited = new Promise<number>((resolve) =>
+      stopOnSignals(
+        {
+          server: null,
+          failed: Promise.resolve(),
+          stop: async () => {
+            stopped = true
+          },
+        },
+        resolve,
+      ),
+    )
+    assert.equal(await exited, 1)
+    assert.ok(stopped)
+    for (const sig of ['SIGTERM', 'SIGINT'] as const)
+      for (const l of process.listeners(sig)) if (!before.has(l)) process.off(sig, l)
   })
 
   it('titles a supervised worker with its number', () => {

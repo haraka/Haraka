@@ -86,7 +86,7 @@ describe('SMTP inbound through the real server', () => {
     assert.equal(await c.send('RCPT TO:<late@example.com>'), '550 5.1.1 late no')
     assert.equal(await c.send('DATA'), '354 go ahead, make my day')
     c.write('Subject: hello\r\nMessage-ID: <m1@b.test>\r\n\r\nline one\r\n..dot\r\n.\r\n')
-    assert.match(await c.read(), /^250 2\.0\.0 queued as Q\d+$/)
+    assert.match(await c.read(), /^250 2\.0\.0 queued as Q\d+ \(\S+\)$/)
     const got = seen.at(-1)
     assert.deepEqual(got?.to, ['x@example.com', 'ok@elsewhere.test'])
     assert.match(
@@ -225,7 +225,7 @@ describe('SMTP inbound through the real server', () => {
     ])
     const last = c.read()
     c.write('BDAT 6 LAST\r\n\r\nbody')
-    assert.match(await last, /^250 2\.0\.0 queued as Q\d+$/)
+    assert.match(await last, /^250 2\.0\.0 queued as Q\d+ \(\S+\)$/)
     assert.match(seen.at(-1)?.body ?? '', /Subject: x\r\n\r\nbody$/)
     c.close()
   })

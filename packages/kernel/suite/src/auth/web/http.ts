@@ -26,7 +26,7 @@ export function problem(status: number, type: string, detail?: string, headers: 
   })
 }
 
-export const noContent = (headers: Record<string, string> = {}) =>
+export const noContent = (headers: Record<string, string> = {}): Response =>
   new Response(null, { status: 204, headers: { ...NO_STORE, ...headers } })
 
 export class HttpError extends HarakaError<'HTTP_ERROR'> {

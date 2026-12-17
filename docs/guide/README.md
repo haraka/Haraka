@@ -35,8 +35,9 @@ suite and refuses a suite install.
 Quickstart writes `config/`, `data/` and `queue/` under the install dir. It creates the first operator
 (`admin@<domain>`, password printed once), the domain's `postmaster@` and `abuse@` aliases, a DKIM key and a
 self-signed certificate. It prints the DNS records to publish and checks them on the zone's name servers, never
-through the server's resolver, so its cache holds no "no record" answer once you publish them. Run it again only with
-`--force`; that keeps the admin and the DKIM key.
+through the server's resolver, so its cache holds no "no record" answer once you publish them. It refuses a directory
+that holds a config; run it again there only with `--force`, which keeps the admin and the DKIM key. The config goes
+into place only once all of it is written, so a run that died needs no `--force`.
 
 The certificate is self-signed. Set `[acme] enabled=true` in `config/onboard.ini` for Let's Encrypt (HTTP-01 on port
 80), or put your own certificate in `config/tls_key.pem` and `config/tls_cert.pem`.

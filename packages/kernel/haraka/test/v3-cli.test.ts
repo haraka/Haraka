@@ -105,11 +105,11 @@ describe('v3 CLI flags', () => {
     assert.equal(bootFailure(off), '[boot] the admin API is off: set http.ini [main] enabled=true\n')
     const closed = await closedPort()
     fs.writeFileSync(path.join(cfg(), 'http.ini'), http.replace(/port=\d+/, `port=${closed}`))
-    await assert.rejects(
-      run(['--qlist', '-c', root]),
-      new RegExp(
-        `cannot reach the admin API at http://127\\.0\\.0\\.1:${closed}/.*: fetch failed \\(connect ECONNREFUSED`,
-      ),
+    // http.ini turned on in a running server: nothing listens until it restarts
+    const refused = await run(['--qlist', '-c', root]).catch((err: unknown) => err)
+    assert.equal(
+      bootFailure(refused),
+      `[boot] the admin API is not listening on http://127.0.0.1:${closed}: is http.ini [main] enabled=true, and Haraka restarted since?\n`,
     )
     const offline = { out: () => undefined, err: () => undefined, fetch: () => Promise.reject(new Error('offline')) }
     await assert.rejects(main(['--qlist', '-c', root], offline), /cannot reach the admin API at \S+: offline$/)

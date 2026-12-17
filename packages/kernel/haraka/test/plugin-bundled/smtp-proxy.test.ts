@@ -81,7 +81,7 @@ describe('queue/smtp_proxy', () => {
       assert.match(await c.send('RCPT TO:<user@test.com>'), /^250 /)
       assert.match(await c.send('DATA'), /^354 /)
       c.write('Subject: p\r\n\r\nproxied body\r\n.\r\n')
-      assert.equal(await c.read(), '250 2.0.0 proxied as P1')
+      assert.match(await c.read(), /^250 2\.0\.0 proxied as P1 \(\S+\)$/)
       assert.deepEqual([down.messages[0]?.from, down.messages[0]?.to], ['a@remote.test', ['user@test.com']])
       assert.match(await c.send('MAIL FROM:<a@remote.test>'), /^250 /)
       assert.match(await c.send('RCPT TO:<user@test.com>'), /^250 /)

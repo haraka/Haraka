@@ -33,12 +33,19 @@ export interface MimeNeeds {
   mime: MimeTree
 }
 
-/** Returned by the `queue` and `queue_outbound` providers; becomes `250 <text>` and the queue_ok argument. */
+/** Returned by the `queue` and `queue_outbound` providers; the queue_ok argument. */
 export interface QueueReceipt {
   /** e.g. the downstream server's queue id, or the v4 queue id. */
   readonly id: string
   readonly text?: string
 }
+
+/**
+ * The 250 text after DATA, also queue_ok's `reply` (v3's params; connection.js queue_respond): the receipt's text and the
+ * transaction id, else `Message Queued (<receipt id>)`.
+ */
+export const queueReply = (receipt: QueueReceipt, txn: string): string =>
+  receipt.text === undefined ? `Message Queued (${receipt.id})` : `${receipt.text} (${txn})`
 
 export interface BodyPartInfo {
   readonly contentType: string
@@ -83,7 +90,7 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   queue: ProvideSpec<TransactionContext<B>, [], QueueReceipt, Refuse | 'discard' | 'quarantine'>
   /** As `queue`, for relaying transactions; default provider is the v4 outbound queue. */
   queue_outbound: ProvideSpec<TransactionContext<B>, [], QueueReceipt, Refuse | 'discard' | 'quarantine'>
-  queue_ok: ObserveSpec<TransactionContext<B>, [receipt: QueueReceipt]>
+  queue_ok: ObserveSpec<TransactionContext<B>, [receipt: QueueReceipt, reply: string]>
   /** The argument native handlers get; the legacy stage passes none (v3 `vrfy` gets no params, 01 §10 C2). */
   vrfy: DecideSpec<SessionContext, [argument: string], Verdict>
   noop: DecideSpec<SessionContext, [], Refuse>

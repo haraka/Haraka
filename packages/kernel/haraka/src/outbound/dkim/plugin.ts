@@ -7,6 +7,7 @@ import {
   definePluginFor,
   type MessageBody,
   type SessionId,
+  type TransactionCtx,
   type TransactionId,
 } from '#core'
 import { Lru } from '#core/lru'
@@ -108,10 +109,66 @@ const publish = (message: DkimSignChannels['haraka:dkim:sign']) => {
   if (signChannel.hasSubscribers) signChannel.publish(message)
 }
 
+/** The domains `signQueued` signed each transaction for. */
+const signedDomains = new WeakMap<object, Set<string>>()
+
+/** How `signQueued` signs: dkim_sign.ini `[main]`'s keys. */
+export type SignSettings = Pick<DkimSignConfig['main'], 'canonicalization' | 'headers' | 'oversign' | 'expire'>
+
+/**
+ * Signs a transaction on `queue_outbound` for its From domain (DMARC alignment), else its envelope sender's, once per
+ * key of that domain. The body hash is computed while the body streams.
+ */
+export async function signQueued(
+  ctx: TransactionCtx<unknown>,
+  store: DkimKeyStore,
+  settings: SignSettings,
+): Promise<void> {
+  const txn = ctx.txn
+  if (!txn.body) return
+  const domains = [domainOfHeader(txn.headers.first('From')), txn.mailFrom?.host?.toLowerCase() ?? null]
+  let keys: readonly DkimKey[] = []
+  for (const d of domains) {
+    if (d && keys.length === 0) keys = await store.keys(d, ctx.signal)
+  }
+  if (keys.length === 0) {
+    ctx.results.add({ skip: 'no key for the sender domain' })
+    publish({ session: txn.session, txn: txn.id, result: 'no-key', algorithms: [] })
+    return
+  }
+  // dkim_sign and the built-in dkim's v3 [sign] both sign here: the first of them in config/plugins signs a domain
+  const domain = (keys[0] as DkimKey).domain
+  const signed = signedDomains.get(txn) ?? new Set<string>()
+  if (signed.has(domain)) {
+    ctx.results.add({ skip: `already signed for ${domain}` })
+    return
+  }
+  signedDomains.set(txn, signed.add(domain))
+  const [hc, bc] = settings.canonicalization.split('/') as [Canon, Canon]
+  const hasher = new BodyHasher(bc)
+  for await (const chunk of txn.body.stream({ skipHeaders: true })) hasher.update(chunk)
+  const bh = hasher.digest()
+  const fields = txn.headers.fields()
+  const now = Math.floor(Date.now() / 1000)
+  const values = keys.map((key) =>
+    signHeaders(key, fields, bh, {
+      headerCanon: hc,
+      bodyCanon: bc,
+      headers: settings.headers.map((h) => h.toLowerCase()),
+      oversign: settings.oversign.map((h) => h.toLowerCase()),
+      ...(settings.expire > 0 && { expireSeconds: Math.round(settings.expire / 1000) }),
+      now,
+    }),
+  )
+  // the first key's signature ends up on top, where receivers look first
+  for (const v of values.reverse()) txn.headers.prepend('DKIM-Signature', v.trimStart())
+  ctx.results.add({ pass: keys.map((k) => `${k.selector}._domainkey.${k.domain} ${k.algorithm}`) })
+  publish({ session: txn.session, txn: txn.id, result: 'signed', algorithms: keys.map((k) => k.algorithm) })
+}
+
 /**
  * Native DKIM signing (06 M11) on `queue_outbound`, so it runs on relayed mail just before it is queued, as v3's
- * `dkim_sign` did. It signs for the From domain (DMARC alignment), else the envelope sender's, once per key of that
- * domain (RSA and Ed25519 side by side). The body hash is computed while the body streams.
+ * `dkim_sign` did, with RSA and Ed25519 keys side by side.
  */
 export function dkimSignPlugin(opts: DkimSignOptions = {}) {
   // one per keys_dir, so its cache outlives a message
@@ -128,43 +185,12 @@ export function dkimSignPlugin(opts: DkimSignOptions = {}) {
     name: 'dkim_sign',
     config: { file: 'dkim_sign.ini', schema: schema(dkimSignConfigShape) },
     hooks: {
-      async queue_outbound(ctx) {
-        const txn = ctx.txn
-        if (!txn.body) return
+      queue_outbound(ctx) {
         const store =
           opts.store ??
           ctx.services.find(dkimKeyStoreRef) ??
           fileStore(path.resolve(opts.configDir ?? 'config', ctx.config.main.keys_dir))
-        const domains = [domainOfHeader(txn.headers.first('From')), txn.mailFrom?.host?.toLowerCase() ?? null]
-        let keys: readonly DkimKey[] = []
-        for (const d of domains) {
-          if (d && keys.length === 0) keys = await store.keys(d, ctx.signal)
-        }
-        if (keys.length === 0) {
-          ctx.results.add({ skip: 'no key for the sender domain' })
-          publish({ session: txn.session, txn: txn.id, result: 'no-key', algorithms: [] })
-          return
-        }
-        const [hc, bc] = ctx.config.main.canonicalization.split('/') as [Canon, Canon]
-        const hasher = new BodyHasher(bc)
-        for await (const chunk of txn.body.stream({ skipHeaders: true })) hasher.update(chunk)
-        const bh = hasher.digest()
-        const fields = txn.headers.fields()
-        const now = Math.floor(Date.now() / 1000)
-        const values = keys.map((key) =>
-          signHeaders(key, fields, bh, {
-            headerCanon: hc,
-            bodyCanon: bc,
-            headers: ctx.config.main.headers.map((h) => h.toLowerCase()),
-            oversign: ctx.config.main.oversign.map((h) => h.toLowerCase()),
-            ...(ctx.config.main.expire > 0 && { expireSeconds: Math.round(ctx.config.main.expire / 1000) }),
-            now,
-          }),
-        )
-        // the first key's signature ends up on top, where receivers look first
-        for (const v of values.reverse()) txn.headers.prepend('DKIM-Signature', v.trimStart())
-        ctx.results.add({ pass: keys.map((k) => `${k.selector}._domainkey.${k.domain} ${k.algorithm}`) })
-        publish({ session: txn.session, txn: txn.id, result: 'signed', algorithms: keys.map((k) => k.algorithm) })
+        return signQueued(ctx, store, ctx.config.main)
       },
     },
   })

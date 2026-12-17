@@ -214,7 +214,7 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(await c.send('DATA'), '354 go ahead, make my day')
     const text = `${'t'.repeat(77)}\r\n`.repeat(4000)
     c.write(`Subject: big\r\n\r\n${text}.\r\n`)
-    assert.equal(await c.read(), '250 2.0.0 legacy queued it')
+    assert.match(await c.read(), /^250 2\.0\.0 legacy queued it \(\S+\)$/)
     const last = (registry.server.notes as Record<string, unknown>).last as Record<string, unknown>
     assert.equal(last.header, 'BIG')
     assert.equal(last.body_text, text.replace(/\r\n/g, '\n'))
@@ -238,7 +238,7 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(await c.send('RCPT TO:<popdeny@example.com>'), '550 5.7.1 refused anyway')
     assert.equal(await c.send('RCPT TO:<popsoft@example.com>'), '450 4.7.1 later, maybe')
     assert.equal(await c.send('DATA'), '354 go ahead, make my day')
-    assert.equal(await c.send('Subject: kept\r\n\r\nbody\r\n.'), '250 2.0.0 legacy queued it')
+    assert.match(await c.send('Subject: kept\r\n\r\nbody\r\n.'), /^250 2\.0\.0 legacy queued it \(\S+\)$/)
     const last = (registry.server.notes as Record<string, unknown>).last as Record<string, unknown>
     // pushed@ comes from the pkgtest plugin at data_post
     assert.deepEqual(last.to, ['x@example.com', 'y@example.com', 'pushed@example.com'])
@@ -294,7 +294,13 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
     assert.equal(await c.send('XPING'), '250 PONG')
     assert.equal(await c.send('DATA'), '354 go ahead, make my day')
     c.write('Subject: hi there\r\n\r\nbody\r\n.\r\n')
-    assert.equal(await c.read(), '250 2.0.0 legacy queued it')
+    const queued = await c.read()
+    assert.match(queued, /^250 2\.0\.0 legacy queued it \(\S+\)$/)
+    // v3 queue_ok params: the reply text, the transaction id included
+    assert.equal(
+      await waitFor(() => (registry.server.notes as Record<string, unknown>).queue_ok, 'queue_ok'),
+      queued.slice('250 2.0.0 '.length),
+    )
     const last = (registry.server.notes as Record<string, unknown>).last as Record<string, unknown>
     assert.deepEqual(last.to, ['x@example.com', 'pushed@example.com'])
     assert.equal(last.from, 'a@b.test')
@@ -356,7 +362,7 @@ describe('v3 plugins through the real server (legacy stage, 00 §5)', () => {
       await c.send('RCPT TO:<x@example.com>')
       assert.equal(await c.send('DATA'), '354 go ahead, make my day')
       c.write(`${subject}\r\nX-Edit-Me: old\r\nX-Empty-Fold:\r\n foo\r\nX-Trail: v  \r\n\r\nbody\r\n.\r\n`)
-      assert.equal(await c.read(), '250 2.0.0 fold captured')
+      assert.match(await c.read(), /^250 2\.0\.0 fold captured \(\S+\)$/)
       c.close()
     }
     await send('Subject: fold\r\n keep')

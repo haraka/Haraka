@@ -701,6 +701,50 @@ describe('legacy header and message_stream views', () => {
     assert.equal(closed.writableEnded, true)
   })
 
+  // haraka-plugin-dkim 2.x (pipe_until_done): once('error') before the pipe, removeListener after; v3's MessageStream
+  // is a Stream, so an EventEmitter
+  it("is an EventEmitter that emits a body read error to its listeners, as v3's MessageStream", async () => {
+    const broken = {
+      stream: () =>
+        new ReadableStream<Uint8Array>({
+          pull: (c) => c.error(new Error('spool gone')),
+        }),
+    } as unknown as MessageBody
+    const ms = new LegacyMessageStream(() => broken)
+    assert.ok(ms instanceof EventEmitter)
+    const seen = new Promise<Error>((resolve) => ms.once('error', resolve))
+    const dest = new PassThrough()
+    const destroyed = new Promise<Error>((resolve) => dest.on('error', resolve))
+    ms.pipe(dest)
+    assert.match(String(await seen), /spool gone/)
+    assert.match(String(await destroyed), /spool gone/)
+    const onError = () => undefined
+    ms.on('error', onError)
+    ms.removeListener('error', onError)
+    assert.equal(ms.listenerCount('error'), 0)
+    // no listener: the destination still gets the error, and nothing throws
+    const quiet = new PassThrough()
+    const quietDestroyed = new Promise<Error>((resolve) => quiet.on('error', resolve))
+    ms.pipe(quiet)
+    assert.match(String(await quietDestroyed), /spool gone/)
+  })
+
+  it('pauses and resumes a pipe', async () => {
+    const ms = new LegacyMessageStream(() => bodyOf('S: 1\r\n\r\nl1\r\n'))
+    const sink = new PassThrough()
+    const chunks: Buffer[] = []
+    sink.on('data', (c: Buffer) => chunks.push(c))
+    const ended = new Promise((resolve) => sink.on('end', resolve))
+    ms.pause()
+    ms.pipe(sink)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(chunks, [])
+    ms.resume()
+    await ended
+    assert.equal(Buffer.concat(chunks).toString(), 'S: 1\r\n\r\nl1\r\n')
+    ms.destroy()
+  })
+
   it('stops reading the body when a full destination is destroyed', async () => {
     let cancelled = false
     const endless = {
