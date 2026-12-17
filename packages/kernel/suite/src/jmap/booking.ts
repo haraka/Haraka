@@ -122,7 +122,8 @@ export function bookingMethods(resolve: AccountResolver, o: BookingMethodOptions
         if (!before) throw new SetError('notFound')
         if (patchedProperties(patch).includes('id')) throw invalidProperties(['id'], 'server-set')
         const was = visible(before)
-        const page = checkedPage(applyPatch({ ...PAGE_DEFAULTS, ...was }, patch))
+        // RFC 8620 §5.3: a null patch value sets the property's default
+        const page = checkedPage({ ...PAGE_DEFAULTS, ...applyPatch(was, patch) })
         await checkCalendars(account, page, ctx.signal)
         const moved = page.slug !== was.slug
         if (moved && !(await o.registry.claim(String(page.slug), ref(account, id), ctx.signal)))

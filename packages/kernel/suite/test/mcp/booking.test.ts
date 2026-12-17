@@ -72,6 +72,9 @@ describe('booking page tools', () => {
       [off.structuredContent.enabled, off.structuredContent.maxPerDay, off.structuredContent.busyCalendarIds],
       [false, 3, [calendar.id]],
     )
+    const cleared = await call(s, rw, 'booking_page_update', { id: page.id, maxPerDay: null, busyCalendarIds: [] })
+    assert.equal(cleared.isError, false, cleared.content[0]?.text)
+    assert.deepEqual([cleared.structuredContent.maxPerDay, cleared.structuredContent.busyCalendarIds], [null, null])
   })
 
   it('lists upcoming bookings, of every page or one', async () => {

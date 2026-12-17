@@ -65,6 +65,10 @@ describe('BookingPage and Booking over JMAP', () => {
     assert.deepEqual(bob.notCreated.b.properties, ['slug'])
     const renamed = await one('BookingPage/set', { update: { [id]: { slug: 'alice-2', duration: 45 } } })
     assert.deepEqual(renamed.updated, { [id]: null })
+    await one('BookingPage/set', { update: { [id]: { maxPerDay: 3 } } })
+    const cleared = await one('BookingPage/set', { update: { [id]: { maxPerDay: null, calendarId: null } } })
+    assert.deepEqual(cleared.updated, { [id]: null })
+    assert.equal((await one('BookingPage/get', { ids: [id] })).list[0].maxPerDay, null)
     // the old slug is free again
     const bob2 = await one('BookingPage/set', { create: { b: { slug: 'alice-1', title: 'Mine' } } }, 'bob-token')
     assert.ok(bob2.created.b.id)
