@@ -282,7 +282,7 @@ A booking page lets anyone book time with you, as Google Calendar's appointment 
 an event in your calendar at once.
 
 - **Webmail**: Settings → Booking pages makes, edits, turns off and deletes pages, copies a page's link, opens it, and
-  lists the upcoming bookings. A page has a title, an address (unique on the server), a description, a duration and
+  lists the upcoming bookings. A page has a title, an address (unique on the server), the name visitors see (*Shown as*; default your display name, never your address), a description, a duration and
   how often a start time is offered, weekly hours (several ranges a day) in a time zone, a minimum notice (default 4
   hours) and how many days ahead it books (default 60), buffers before and after a booking, a cap on bookings a day, a
   location (text or a meeting link), the calendar bookings go to (default: your default calendar), and the calendars
@@ -290,7 +290,9 @@ an event in your calendar at once.
 - **Free times**: the weekly hours in the page's zone, day by day, so they keep their wall-clock times across DST, minus
   busy time in the checked calendars (recurring events expanded; transparent, cancelled and declined events do not
   count), minus the buffers, the notice and the horizon. The calendar bookings go to is always checked.
-- **The visitor** sees the free times in their own time zone (detected, changeable), with no sign-in and no tracking.
+- **The visitor** picks a day from a week strip, then a time, in their own time zone (detected, changeable), with no
+  sign-in and no tracking. The page, its API and its `.ics` never show your address; only the invitation names you as
+  ORGANIZER, which the visitor's calendar replies to.
   The server checks the time again under a lock held per owner, so two visitors never get one slot. The booking is
   confirmed at once: the event has you as ORGANIZER and the visitor as an ATTENDEE who accepted, and the visitor gets
   an iMIP REQUEST like any invitation you send (and within its limits). The confirmation and the invitation carry a

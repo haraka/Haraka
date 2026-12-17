@@ -37,6 +37,8 @@ export interface BookingPage extends BookingRules {
   /** The page's address, `/book/<slug>`: unique on the server. */
   readonly slug: string
   readonly title: string
+  /** The name visitors see the page under; empty: the account's display name, else none. Never the address. */
+  readonly shownAs: string
   readonly description: string
   /** Text or a URL; empty: none. */
   readonly location: string
@@ -55,6 +57,7 @@ export type BookingPageInput = Omit<BookingPage, 'id'>
 export const PAGE_DEFAULTS: BookingPageInput = {
   slug: '',
   title: '',
+  shownAs: '',
   description: '',
   duration: 30,
   slotStep: 30,
@@ -142,6 +145,7 @@ function validCalendars(v: unknown): boolean {
 const CHECKS: { readonly [K in keyof BookingPageInput]: (v: unknown) => boolean } = {
   slug: isSlug,
   title: (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= LIMITS.title,
+  shownAs: (v) => textUpTo(v, LIMITS.title),
   description: (v) => textUpTo(v, LIMITS.description),
   location: (v) => textUpTo(v, LIMITS.location),
   duration: (v) => intIn(v, LIMITS.duration),

@@ -8,9 +8,8 @@ import type {
   JSCalendarEvent,
   ParsedCalendar,
   RecurrenceExpander,
-  StoredObject,
 } from '#groupware'
-import { intlTimeZones } from '#groupware'
+import { DEFAULT_PRODID, intlTimeZones, type JCalProperty, serializeICalendar } from '#groupware'
 import type { StoreService } from '#store'
 import { kvLocked } from '../auth/kv-lock.ts'
 import type { NotificationInput } from '../jmap/calendars/notification.ts'
@@ -89,7 +88,8 @@ export interface PublicPage {
   readonly location: string
   readonly duration: number
   readonly timeZone: string
-  readonly ownerName: string
+  /** Who the visitor books: the page's `shownAs`, else the owner's display name, else empty. */
+  readonly shownAs: string
 }
 
 export interface VisitorInput {
@@ -168,6 +168,9 @@ export function localIn(zone: string, t: number): string {
   return new Date(t + (intlTimeZones.offset(zone, t) as number)).toISOString().slice(0, 19)
 }
 
+/** A JMAP user's display name; JMAP falls back to the login, an address, which a visitor never sees. */
+const shownName = (p: JmapPrincipal) => (p.name === p.username || p.name.includes('@') ? '' : p.name)
+
 const isUrl = (s: string) => s.startsWith('https://') || s.startsWith('http://')
 
 /** RFC 2047 encoded-word for a header text that is not ASCII. */
@@ -224,7 +227,7 @@ export class BookingEngine {
       location: page.location,
       duration: page.duration,
       timeZone: page.timeZone,
-      ownerName: owner.name,
+      shownAs: page.shownAs || shownName(owner),
     }
   }
 
@@ -363,19 +366,40 @@ export class BookingEngine {
     try {
       const found = await this.#byToken(opened, token, store, signal)
       if (!found) throw new BookingError('not-found', 'no such booking')
-      return {
-        page: this.#public(opened),
-        booking: this.#describe(opened, { ...found, token }, found.event, base),
-        ics: await this.#ics(store, found.id, signal),
-      }
+      const booking = this.#describe(opened, { ...found, token }, found.event, base)
+      return { page: this.#public(opened), booking, ics: this.#ics(opened, this.#uid(token.slice(0, 22)), booking) }
     } finally {
       await store.close()
     }
   }
 
-  async #ics(store: GroupwareStore, id: string, signal?: Cancellable): Promise<Uint8Array> {
-    const [o] = await store.getById([id as never], { data: true }, signal)
-    return (o as StoredObject).data as Uint8Array
+  /**
+   * The booking for the visitor's own calendar (RFC 5545 PUBLISH form): times, title, place and the booking's link. No
+   * ORGANIZER or ATTENDEE: the owner's address is in the invitation only, where the visitor replies to it.
+   */
+  #ics(o: Opened, uid: string, b: PublicBooking): Uint8Array {
+    const at = (t: number) => `${new Date(t).toISOString().slice(0, 19)}Z`
+    const shown = this.#public(o).shownAs
+    const text = (name: string, value: string): JCalProperty => [name, {}, 'text', value]
+    return serializeICalendar([
+      'vcalendar',
+      [text('version', '2.0'), text('prodid', DEFAULT_PRODID), text('method', 'PUBLISH')],
+      [
+        [
+          'vevent',
+          [
+            text('uid', uid),
+            ['dtstamp', {}, 'date-time', at(this.#now())],
+            ['dtstart', {}, 'date-time', at(b.start)],
+            ['dtend', {}, 'date-time', at(b.end)],
+            text('summary', shown ? `${o.page.title} with ${shown}` : o.page.title),
+            text('description', [o.page.description, b.url].filter((s) => s !== '').join('\n\n')),
+            ...(o.page.location ? [text('location', o.page.location)] : []),
+          ],
+          [],
+        ],
+      ],
+    ])
   }
 
   /** One CalendarEvent/set as the owner; the created or updated event, or a `failed` BookingError. */

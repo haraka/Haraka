@@ -7,15 +7,15 @@ import {
   type PublicPage,
   parseBookPath,
   type SlotTime,
-  slotsByDay,
+  addDays,
+  dayIn,
   visitorZone,
+  weekDays,
+  weekRange,
 } from '../../src/webmail/book.ts'
 import { applyTheme } from './theme.ts'
 import './styles.css'
 import './book.css'
-
-const DAY = 86_400_000
-const WEEK = 7 * DAY
 
 const zones = (current: string): string[] => {
   const all = Intl.supportedValuesOf('timeZone')
@@ -24,8 +24,6 @@ const zones = (current: string): string[] => {
 
 const fmt = (zone: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(undefined, { timeZone: zone, ...o })
-const dayLabel = (iso: string, zone: string) =>
-  fmt(zone, { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso))
 const timeLabel = (iso: string, zone: string) => fmt(zone, { hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
 const whenLabel = (iso: string, zone: string) =>
   fmt(zone, {
@@ -43,7 +41,7 @@ function PageHead({ page }: { page: PublicPage }): JSX.Element {
   const isUrl = page.location.startsWith('https://') || page.location.startsWith('http://')
   return (
     <header class="book-head">
-      <p class="book-owner">{page.ownerName}</p>
+      {page.shownAs ? <p class="book-owner">{page.shownAs}</p> : null}
       <h1 id="book-title">{page.title}</h1>
       <p class="book-facts">
         <span>{page.duration} min</span>
@@ -79,7 +77,15 @@ function ZonePicker({ zone, onChange }: { zone: string; onChange: (z: string) =>
   )
 }
 
-/** A week of free slots by day in the visitor's zone, with earlier and later weeks. */
+/** `day`, or `min` when `day` is earlier (both `YYYY-MM-DD`). */
+const notBefore = (day: string, min: string) => (day.localeCompare(min) < 0 ? min : day)
+const dayDate = (day: string) => new Date(`${day}T12:00:00Z`)
+const dayFmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', ...o })
+
+/**
+ * A week as a strip of days (those without a free time greyed out) and the chosen day's times, in the visitor's zone.
+ * One day's times at a time keeps a phone screen short.
+ */
 function SlotPicker({
   api,
   zone,
@@ -91,14 +97,17 @@ function SlotPicker({
   onPage?: (p: PublicPage) => void
   onPick: (s: SlotTime) => void
 }): JSX.Element {
-  const [from, setFrom] = useState(() => Date.now())
+  const today = dayIn(new Date().toISOString(), zone)
+  const [first, setFirst] = useState(today)
   const [slots, setSlots] = useState<SlotTime[] | null>(null)
+  const [chosen, setChosen] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     setSlots(null)
+    const { from, to } = weekRange(first)
     api
-      .slots(new Date(from), new Date(from + WEEK))
+      .slots(from, to)
       .then((r) => {
         if (!live) return
         onPage?.(r.page)
@@ -108,51 +117,80 @@ function SlotPicker({
     return () => {
       live = false
     }
-  }, [from])
-  const days = slots ? slotsByDay(slots, zone) : []
-  const range = `${fmt(zone, { day: 'numeric', month: 'short' }).format(new Date(from))} – ${fmt(zone, {
+  }, [first])
+  const week = weekDays(notBefore(first, today), slots ?? [], zone)
+  const open = week.filter((d) => d.slots.length > 0)
+  const day = week.find((d) => d.day === chosen && d.slots.length > 0) ?? open[0]
+  const range = `${dayFmt({ day: 'numeric', month: 'short' }).format(dayDate(week[0]?.day as string))} – ${dayFmt({
     day: 'numeric',
     month: 'short',
-  }).format(new Date(from + WEEK - 1))}`
+  }).format(dayDate(week[6]?.day as string))}`
   return (
     <section class="book-slots" aria-labelledby="book-week">
       <div class="book-week">
         <button
           type="button"
           class="link"
-          disabled={from <= Date.now()}
-          onClick={() => setFrom(Math.max(Date.now(), from - WEEK))}
+          disabled={first <= today}
+          onClick={() => {
+            setChosen(null)
+            setFirst(notBefore(addDays(first, -7), today))
+          }}
         >
           ‹ Earlier
         </button>
         <h2 id="book-week">{range}</h2>
-        <button type="button" class="link" onClick={() => setFrom(from + WEEK)}>
+        <button
+          type="button"
+          class="link"
+          onClick={() => {
+            setChosen(null)
+            setFirst(addDays(notBefore(first, today), 7))
+          }}
+        >
           Later ›
         </button>
       </div>
+      <fieldset class="book-days">
+        <legend class="visually-hidden">Days</legend>
+        {week.map((d) => (
+          <button
+            type="button"
+            key={d.day}
+            class="book-daybtn"
+            disabled={slots === null || d.slots.length === 0}
+            aria-pressed={d.day === day?.day}
+            aria-label={`${dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(dayDate(d.day))}${
+              d.slots.length ? '' : ', no free times'
+            }`}
+            onClick={() => setChosen(d.day)}
+          >
+            <span class="book-wd">{dayFmt({ weekday: 'short' }).format(dayDate(d.day))}</span>
+            <span class="book-dn">{dayFmt({ day: 'numeric' }).format(dayDate(d.day))}</span>
+          </button>
+        ))}
+      </fieldset>
       {error ? (
         <p class="error" role="alert">
           {error}
         </p>
       ) : slots === null ? (
         <p class="muted">Loading…</p>
-      ) : days.length === 0 ? (
+      ) : !day ? (
         <p class="muted">No free times this week.</p>
       ) : (
-        days.map(([day, list]) => (
-          <div class="book-day" key={day}>
-            <h3>{dayLabel(list[0]?.start as string, zone)}</h3>
-            <ul class="book-times">
-              {list.map((s) => (
-                <li key={s.start}>
-                  <button type="button" aria-label={whenLabel(s.start, zone)} onClick={() => onPick(s)}>
-                    {timeLabel(s.start, zone)}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))
+        <div class="book-day">
+          <h3>{dayFmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(dayDate(day.day))}</h3>
+          <ul class="book-times">
+            {day.slots.map((s) => (
+              <li key={s.start}>
+                <button type="button" aria-label={whenLabel(s.start, zone)} onClick={() => onPick(s)}>
+                  {timeLabel(s.start, zone)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   )
@@ -279,7 +317,7 @@ function Manage({
     return (
       <section class="book-done" role="status">
         <h2>Cancelled</h2>
-        <p>Your booking was cancelled. {page.ownerName} has been told.</p>
+        <p>Your booking was cancelled.{page.shownAs ? ` ${page.shownAs} has been told.` : ''}</p>
         <a class="button" href={`/book/${page.slug}`}>
           Book another time
         </a>

@@ -170,8 +170,13 @@ describe('booking pages on the real server', () => {
       location: 'https://meet.example/alice',
       duration: 30,
       timeZone: 'Europe/Berlin',
-      ownerName: ALICE.username,
+      // the account has no display name, and its address is never shown
+      shownAs: '',
     })
+    const page = (await one(BOOKING, 'BookingPage/get', {})).list.find((p: Json) => p.slug === 'alice-intro')
+    await one(BOOKING, 'BookingPage/set', { update: { [page.id]: { shownAs: 'Alice Example' } } })
+    const named = (await (await get('/book/alice-intro/slots')).json()) as Json
+    assert.equal(named.page.shownAs, 'Alice Example')
     // 09:00-11:00 Berlin is 08:00-10:00 UTC on Monday; Tuesday 09:00-10:00
     assert.deepEqual(await slots(), [
       '2026-03-02T08:00:00.000Z',
@@ -258,9 +263,15 @@ describe('booking pages on the real server', () => {
     const info = (await (await get(`/book/alice-intro/b/${token}/info`)).json()) as Json
     assert.equal(info.booking.email, 'vera@remote.test')
     assert.equal((await get(`/book/alice-intro/b/${token}`)).status, 200)
+    // the visitor's own pages name the owner, never the owner's address
+    assert.ok(!JSON.stringify(info).includes('alice@cal.test'))
     const ics = await get(`/book/alice-intro/b/${token}/event.ics`)
     assert.equal(ics.headers.get('content-type'), 'text/calendar; charset=utf-8')
-    assert.match(await ics.text(), /BEGIN:VEVENT/)
+    const calendar = await ics.text()
+    assert.match(calendar, /BEGIN:VEVENT\r\n/)
+    assert.match(calendar, /DTSTART:20260302T083000Z\r\n/)
+    assert.match(calendar, /SUMMARY:Intro call with Alice Example\r\n/)
+    assert.ok(!calendar.includes('alice@cal.test'), calendar)
     const forged = `${token.slice(0, 22)}${'A'.repeat(22)}`
     for (const p of [
       `/book/alice-intro/b/${forged}`,

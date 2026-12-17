@@ -72,6 +72,66 @@
   font-size: 15px;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.book-days {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.book-daybtn {
+  height: auto;
+  min-height: 52px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+
+.book-daybtn .book-wd {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.book-daybtn .book-dn {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.book-daybtn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.book-daybtn[aria-pressed="true"] .book-wd {
+  color: inherit;
+}
+
+.book-daybtn:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--bg2);
+  opacity: 0.6;
+  cursor: default;
+}
+
 .book-day h3 {
   margin: 16px 0 8px;
   font-size: 14px;

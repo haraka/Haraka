@@ -288,6 +288,15 @@ function PageEditor({
         </span>
       </label>
       <label>
+        Shown as
+        <input
+          maxLength={200}
+          placeholder="Your display name"
+          value={draft.shownAs}
+          onInput={(e) => put({ shownAs: e.currentTarget.value })}
+        />
+      </label>
+      <label>
         Description
         <textarea
           rows={3}

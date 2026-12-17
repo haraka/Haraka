@@ -15,6 +15,7 @@ export interface BookingPage {
   readonly id: string
   readonly slug: string
   readonly title: string
+  readonly shownAs: string
   readonly description: string
   readonly duration: number
   readonly slotStep: number
@@ -69,6 +70,7 @@ export function newPage(zone: string): BookingPageInput {
   return {
     slug: '',
     title: '',
+    shownAs: '',
     description: '',
     duration: 30,
     slotStep: 30,
@@ -90,6 +92,7 @@ export function newPage(zone: string): BookingPageInput {
 const PROPERTY_WORDS: Readonly<Record<string, string>> = {
   slug: 'address',
   title: 'title',
+  shownAs: 'shown as',
   hours: 'available hours',
   timeZone: 'time zone',
   duration: 'duration',

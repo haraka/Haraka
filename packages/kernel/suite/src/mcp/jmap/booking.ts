@@ -29,6 +29,11 @@ const PAGE_INPUT: Readonly<Record<string, JsonSchema>> = {
     maxLength: LIMITS.slugMax,
   },
   title: { type: 'string', minLength: 1, maxLength: LIMITS.title },
+  shownAs: {
+    type: 'string',
+    description: 'The name visitors see; default your display name, never your address',
+    maxLength: LIMITS.title,
+  },
   description: { type: 'string', maxLength: LIMITS.description },
   location: { type: 'string', description: 'Text or a URL', maxLength: LIMITS.location },
   duration: minutes(LIMITS.duration, 'Minutes; default 30'),

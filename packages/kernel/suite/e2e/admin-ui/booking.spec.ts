@@ -16,6 +16,8 @@ test("a domain's booking page setting: on by default, switched off and on again"
   await card.getByRole('button', { name: 'Save' }).click()
   await expect.poll(async () => (await directory.domain(domain)).bookingPages).toBe(false)
   await expect(allowed).not.toBeChecked()
+  // the shared notice sits at the bottom of the window, over whatever is there
+  await expect(page.getByRole('status')).toBeEmpty({ timeout: 10_000 })
   await card.screenshot({ path: '/tmp/v4-booking/admin-domain-booking.png' })
   await allowed.check()
   await card.getByRole('button', { name: 'Save' }).click()

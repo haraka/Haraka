@@ -40,6 +40,7 @@ test('the owner makes a booking page in Settings', async ({ page, browserName },
   const form = page.getByRole('form', { name: 'New booking page' })
   await form.getByLabel('Title').fill(`Intro call ${info.project.name}`)
   await form.getByLabel('Address').fill(slug)
+  await form.getByLabel('Shown as').fill('Alice Example')
   await form.getByLabel('Description').fill('Half an hour to get to know each other.')
   await form.getByLabel('Time zone').selectOption(PAGE_ZONE)
   await form.getByLabel('Location').fill('https://meet.example/alice')
@@ -68,6 +69,18 @@ test('a visitor in another time zone books, moves and cancels', async ({ page },
   await page.goto(`/book/${slug}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Intro call ${info.project.name}`)
   await expect(page.getByLabel('Time zone').locator('option:checked')).toHaveText('America/Los Angeles')
+  // the owner by the name the page gives, never by address
+  await expect(page.locator('.book-owner')).toHaveText('Alice Example')
+  await expect(page.locator('body')).not.toContainText('@suite.test')
+  // a strip of days, the first free one chosen
+  await expect(page.getByRole('button', { pressed: true })).toHaveAccessibleName(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(new Date(first?.start as string)),
+  )
   const slot = page.getByRole('button', { name: label(first?.start as string, 'America/Los_Angeles') })
   await expect(slot).toBeVisible()
   await fitsAcross(page, [slot])

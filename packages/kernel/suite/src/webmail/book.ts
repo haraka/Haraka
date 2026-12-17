@@ -7,7 +7,8 @@ export interface PublicPage {
   readonly location: string
   readonly duration: number
   readonly timeZone: string
-  readonly ownerName: string
+  /** Who the visitor books; empty: only the page's title is shown. */
+  readonly shownAs: string
 }
 
 export interface SlotTime {
@@ -49,6 +50,34 @@ export function slotsByDay(slots: readonly SlotTime[], zone: string): [string, S
     else days.set(day, [s])
   }
   return [...days]
+}
+
+export interface WeekDay {
+  /** `YYYY-MM-DD` in the visitor's zone. */
+  readonly day: string
+  readonly slots: readonly SlotTime[]
+}
+
+/** `day` plus `n` calendar days, `YYYY-MM-DD`. */
+export const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10)
+
+/** Seven calendar days from `first`, each with its slots in `zone`. */
+export function weekDays(first: string, slots: readonly SlotTime[], zone: string): WeekDay[] {
+  const byDay = new Map(slotsByDay(slots, zone))
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(first, i)
+    return { day, slots: byDay.get(day) ?? [] }
+  })
+}
+
+/**
+ * The span to ask the server for the week from `first`: wide enough for any zone's days (UTC-12 to UTC+14), which
+ * `weekDays` then cuts to the visitor's.
+ */
+export function weekRange(first: string): { readonly from: Date; readonly to: Date } {
+  const start = Date.parse(`${first}T00:00:00Z`)
+  return { from: new Date(start - 86_400_000), to: new Date(start + 8 * 86_400_000) }
 }
 
 /** The browser's zone, else UTC. */
