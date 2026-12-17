@@ -1,6 +1,7 @@
 export type * from './sasl.ts'
 export type * from './directory.ts'
 export * from './refs.ts'
+export * from './masked.ts'
 export * from './password.ts'
 export * from './sasl/scram.ts'
 export * from './sasl/md5.ts'

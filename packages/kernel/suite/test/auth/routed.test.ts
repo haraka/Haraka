@@ -38,6 +38,7 @@ test('routes logins, addresses and domains by domain; credentials go to the owni
   assert.equal(await r.separators?.('Corp.Example.'), '+')
   assert.equal(await r.separators?.('nowhere.example'), null)
   assert.equal(await r.firstDomain?.(), 'example.com')
+  assert.equal(r.masked, main.dir.masked)
   assert.deepEqual(await r.verifyPassword(corp.p.id, 'carol-pw'), { ok: true, credential: 'password' })
   assert.deepEqual(await r.verifyPassword(main.p.id, 'carol-pw'), { ok: false })
   assert.deepEqual(await r.verifyPassword('p-nobody' as PrincipalId, 'x'), { ok: false })

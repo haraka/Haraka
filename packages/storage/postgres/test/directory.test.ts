@@ -5,6 +5,7 @@ import { DirectoryError, migrate, SCHEMA_VERSION, type SqlDb, SqlDirectory } fro
 import { waitFor } from '@haraka/testing'
 import pg from 'pg'
 import { directoryKit, v2UpgradeChecks } from '../../../../conformance/auth/directory-kit.ts'
+import { maskedKit } from '../../../../conformance/auth/masked-kit.ts'
 import { type PostgresContainer, startPostgres } from '../../../../conformance/auth/postgres.ts'
 import { terminateClients } from '../../../../conformance/store/postgres.ts'
 import { principalByAccountChecks } from '../../../kernel/suite/test/auth/support.ts'
@@ -40,13 +41,16 @@ const fresh = async (schema = `d_${randomBytes(5).toString('hex')}`) => {
   return db
 }
 
-directoryKit('postgres', {
+const migrated = {
   async open() {
     const db = await fresh()
     await migrate(db)
     return db
   },
-})
+}
+
+directoryKit('postgres', migrated)
+maskedKit('postgres', migrated)
 
 test('postgres: principalByAccount', async () => {
   const db = await fresh()

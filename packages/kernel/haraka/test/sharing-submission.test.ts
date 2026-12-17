@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
 import type { AccountId, PrincipalId } from '#core'
-import { directoryServiceRef, saslServiceRef } from 'haraka-suite/auth'
+import { directoryServiceRef, type MaskedEmail, type MaskedEmailStore, saslServiceRef } from 'haraka-suite/auth'
 import { memoryDirectory } from '../../suite/test/deliver/support/directory.ts'
 import { memoryQueue } from '../../suite/test/deliver/support/memory-queue.ts'
 import { fixtureSasl } from '../../suite/test/imap/support/fixtures.ts'
@@ -140,10 +140,14 @@ describe('submission sender check without a store (an MTA-only install)', () => 
     domains: [{ name: 't1.example' }],
   })
   // an address the directory resolves to bob that is not one of his listed addresses (a catch-all, an LDAP alias)
+  const masked = (email: string, state: MaskedEmail['state']) => ({ email, state }) as MaskedEmail
   const directory = {
     ...memory,
     resolveAddress: async (address: string) =>
       address === 'robert@t1.example' ? memory.resolveAddress('bob@t1.example') : memory.resolveAddress(address),
+    masked: {
+      list: async () => [masked('quiet.otter42@t1.example', 'enabled'), masked('gone.fox10@t1.example', 'deleted')],
+    } as unknown as MaskedEmailStore,
   }
   before(async () => {
     started = await start(
@@ -178,6 +182,14 @@ describe('submission sender check without a store (an MTA-only install)', () => 
     assert.match(await mail('bob@t1.example'), /^250 /)
     assert.match(await mail('robert@t1.example'), /^250 /)
     assert.equal(await mail('carol@t1.example'), '550 5.7.1 <carol@t1.example> is not an address you may send as')
+  })
+
+  it("allows the user's masked addresses that are not deleted", async () => {
+    assert.match(await mail('quiet.otter42@t1.example'), /^250 /)
+    assert.equal(
+      await mail('gone.fox10@t1.example'),
+      '550 5.7.1 <gone.fox10@t1.example> is not an address you may send as',
+    )
   })
 
   it('answers 451 while the directory cannot say', async () => {

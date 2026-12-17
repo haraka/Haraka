@@ -1,4 +1,4 @@
-import { createHash, type JsonWebKey, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, type JsonWebKey, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { AccountId, Cancellable, DomainName, PrincipalId, TenantId } from 'haraka/core'
 import type {
   AddressResolution,
@@ -33,6 +33,8 @@ import { DirectoryError } from './errors.ts'
 import { seal, unseal } from './sealed.ts'
 import { domainSeparators, type ResolveSource, resolveAddress, separatorsProblem, splitAddress } from './resolve.ts'
 import { MIGRATIONS, SCHEMA_VERSION } from './schema.ts'
+import { SqlMaskedEmails } from './masked-sql.ts'
+import type { MaskedRandom } from './masked-words.ts'
 import type { SqlDb, SqlRow, SqlValue } from './sql-db.ts'
 
 export interface SqlDirectoryOptions {
@@ -48,6 +50,8 @@ export interface SqlDirectoryOptions {
   readonly secretKey?: Uint8Array
   readonly now?: () => number
   readonly newId?: (prefix: string) => string
+  /** Masked address words and digits; default `crypto.randomInt`. */
+  readonly random?: MaskedRandom
 }
 
 const KINDS: readonly PrincipalKind[] = ['individual', 'group', 'list', 'shared', 'resource', 'domain', 'tenant']
@@ -119,6 +123,7 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
   readonly name: string
   readonly capabilities = { write: true, scram: true, appPasswords: true, groups: true, subaddress: true } as const
   readonly admin: DirectoryAdmin
+  readonly masked: SqlMaskedEmails
   readonly totp: NonNullable<DirectoryBackend['totp']>
   readonly webauthn: WebAuthnStore
   readonly db: SqlDb
@@ -141,6 +146,14 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
     this.#now = options.now ?? Date.now
     this.#newId = options.newId ?? randomId
     this.admin = new SqlDirectoryAdmin(this, this.#now, this.#newId)
+    this.masked = new SqlMaskedEmails({
+      db: this.db,
+      principal: (id, signal, db) => this.principal(id, signal, db),
+      separators: this.#separators,
+      now: this.#now,
+      newId: this.#newId,
+      random: options.random ?? ((n) => randomInt(n)),
+    })
     this.webauthn = {
       find: async (credentialId, signal) => {
         const rows = await this.db.all('SELECT * FROM webauthn_credentials WHERE id = $1', [credentialId], signal)
@@ -210,6 +223,10 @@ export class SqlDirectory implements DirectoryBackend, ResolveSource {
       signal,
     )
     return this.#readPrincipal(this.db, rows[0], signal)
+  }
+
+  maskedTarget(address: string, signal?: Cancellable) {
+    return this.masked.target(address, signal)
   }
 
   async alias(address: string, signal?: Cancellable): Promise<readonly string[] | null> {
@@ -415,6 +432,7 @@ function domainFrom(row: SqlRow): DomainInfo {
     ...(row.alias_of === null ? {} : { aliasOf: str(row.alias_of) as DomainName }),
     ...(row.catch_all === null ? {} : { catchAll: str(row.catch_all) as PrincipalId }),
     ...(row.separators === null ? {} : { separators: str(row.separators) }),
+    ...(row.masked_email === null ? {} : { maskedEmail: Number(row.masked_email) === 1 }),
   }
 }
 
@@ -545,6 +563,9 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
         if ((await tx.all('SELECT 1 FROM aliases WHERE address = $1', [email], signal)).length) {
           throw new DirectoryError('DIRECTORY_CONFLICT', `${email} is an alias`)
         }
+        if ((await tx.all('SELECT 1 FROM masked_emails WHERE address = $1', [email], signal)).length) {
+          throw new DirectoryError('DIRECTORY_CONFLICT', `${email} is a masked address`)
+        }
         if ((await tx.all('SELECT 1 FROM principals WHERE name = $1 AND id <> $2', [email, id], signal)).length) {
           throw new DirectoryError('DIRECTORY_CONFLICT', `${email} is another principal's login`)
         }
@@ -647,10 +668,10 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
     const problem = local && d.separators !== undefined ? separatorsProblem(d.separators) : null
     if (problem) throw new DirectoryError('DIRECTORY_INVALID', problem)
     await this.#db.run(
-      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO domains (name, tenant, kind, alias_of, catch_all, separators, masked_email, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (name) DO UPDATE SET tenant = excluded.tenant, kind = excluded.kind, alias_of = excluded.alias_of,
-       catch_all = excluded.catch_all, separators = excluded.separators`,
+       catch_all = excluded.catch_all, separators = excluded.separators, masked_email = excluded.masked_email`,
       [
         name,
         d.tenant,
@@ -658,6 +679,7 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
         aliasOf,
         local ? (d.catchAll ?? null) : null,
         local ? (d.separators ?? null) : null,
+        local && d.maskedEmail !== undefined ? (d.maskedEmail ? 1 : 0) : null,
         this.#now(),
       ],
       signal,
@@ -768,6 +790,9 @@ class SqlDirectoryAdmin implements DirectoryAdmin {
       if (domain?.kind !== 'local') throw new DirectoryError('DIRECTORY_INVALID', `${address}: not a local domain`)
       if ((await tx.all('SELECT 1 FROM emails WHERE address = $1', [address], signal)).length) {
         throw new DirectoryError('DIRECTORY_CONFLICT', `${address} belongs to a principal`)
+      }
+      if ((await tx.all('SELECT 1 FROM masked_emails WHERE address = $1', [address], signal)).length) {
+        throw new DirectoryError('DIRECTORY_CONFLICT', `${address} is a masked address`)
       }
       await tx.run(
         `INSERT INTO aliases (address, tenant, targets, created_at) VALUES ($1, $2, $3, $4)

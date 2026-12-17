@@ -223,6 +223,12 @@ export class Resolver {
     out: Expansion,
   ): Promise<void> {
     if (state.exceeded) return
+    if (resolution.masked?.state === 'deleted') {
+      const unknown = UNKNOWN_USER(address.address)
+      out.failures.push(unknown)
+      if (depth === 0) out.refused = unknown.reply
+      return
+    }
     const p = resolution.principal
     if (p.disabled) {
       out.failures.push(rejected(550, '5.2.1', `<${address.address}>: mailbox disabled`))

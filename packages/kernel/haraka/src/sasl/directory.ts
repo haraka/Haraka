@@ -42,11 +42,89 @@ export interface DomainInfo {
    * reach `matt@`). Empty: no subaddresses. Absent: the server's (auth.ini `[main] separators`).
    */
   readonly separators?: string
+  /**
+   * Whether accounts with an address here may make masked addresses here. Absent: only on the domain of an account's
+   * primary address.
+   */
+  readonly maskedEmail?: boolean
+}
+
+/** A masked address's state, as Fastmail's MaskedEmail JMAP extension names it. */
+export type MaskedEmailState = 'pending' | 'enabled' | 'disabled' | 'deleted'
+
+/** What delivery needs of a masked address. */
+export interface MaskedTarget {
+  readonly id: string
+  readonly state: MaskedEmailState
+}
+
+/** A random address that delivers to one account and hides its real address (Fastmail's MaskedEmail). */
+export interface MaskedEmail extends MaskedTarget {
+  readonly email: string
+  readonly principal: PrincipalId
+  /** The origin of the site it is for (`https://example.com`); empty when not given. */
+  readonly forDomain: string
+  /** The user's label for it; empty when not given. */
+  readonly description: string
+  readonly url: string | null
+  /** The client that made it. */
+  readonly createdBy: string
+  readonly createdAt: number
+  readonly lastMessageAt: number | null
+}
+
+/** The changes a masked address may get after it is made. A state never goes back to `pending`. */
+export interface MaskedEmailPatch {
+  readonly state?: MaskedEmailState
+  readonly forDomain?: string
+  readonly description?: string
+  readonly url?: string | null
+}
+
+export interface MaskedEmailCreate extends MaskedEmailPatch {
+  /** The local part starts with it: at most 64 characters of `a-z`, `0-9` and `_`. */
+  readonly emailPrefix?: string
+  readonly createdBy: string
+}
+
+/** RFC 8620 §5.2 /changes of one principal's masked addresses; states are decimal modseqs. */
+export interface MaskedEmailChanges {
+  readonly oldState: string
+  readonly newState: string
+  readonly hasMoreChanges: boolean
+  readonly created: readonly string[]
+  readonly updated: readonly string[]
+  readonly destroyed: readonly string[]
+}
+
+/**
+ * Masked addresses: each is unique among every address of its domain and never given out again. Destroyed ones keep
+ * their address (state `deleted`) and leave `list`.
+ */
+export interface MaskedEmailStore {
+  list(principal: PrincipalId, signal?: Cancellable): Promise<readonly MaskedEmail[]>
+  state(principal: PrincipalId, signal?: Cancellable): Promise<string>
+  changes(principal: PrincipalId, since: string, max: number | null, signal?: Cancellable): Promise<MaskedEmailChanges>
+  /**
+   * `DIRECTORY_INVALID` for a bad prefix or field or no domain to make it on, `DIRECTORY_LIMIT` past the creation
+   * rate, `DIRECTORY_CONFLICT` when no free address was found.
+   */
+  create(principal: PrincipalId, input: MaskedEmailCreate, signal?: Cancellable): Promise<MaskedEmail>
+  update(principal: PrincipalId, id: string, patch: MaskedEmailPatch, signal?: Cancellable): Promise<MaskedEmail>
+  destroy(principal: PrincipalId, id: string, signal?: Cancellable): Promise<void>
+  /** A message was taken for it: a pending address becomes enabled, `lastMessageAt` moves. */
+  received(id: string, at: number, signal?: Cancellable): Promise<void>
 }
 
 /** How an address resolves at RCPT time and in the delivery step (07 §4.2). */
 export type AddressResolution =
-  | { readonly type: 'principal'; readonly principal: Principal; readonly detail: string | null }
+  | {
+      readonly type: 'principal'
+      readonly principal: Principal
+      readonly detail: string | null
+      /** The address is one of the principal's masked addresses. */
+      readonly masked?: MaskedTarget
+    }
   | { readonly type: 'alias'; readonly targets: readonly string[] }
   | {
       readonly type: 'list'
@@ -117,6 +195,8 @@ export interface DirectoryBackend {
   webauthn?: WebAuthnStore
   /** Admin API CRUD; present when `capabilities.write`. */
   admin?: DirectoryAdmin
+  /** Masked addresses; present when the backend keeps them. */
+  masked?: MaskedEmailStore
   /** Read-only backends (LDAP): principals for share dialogs, as `DirectoryAdmin.listPrincipals`. */
   search?(
     query: PrincipalQuery,

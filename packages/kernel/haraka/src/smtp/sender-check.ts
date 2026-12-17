@@ -1,7 +1,7 @@
 import type { AccountId, AuthIdentity, Cancellable, Reply, Services } from '#core'
 import { checkSubmission, type SendAs, submissionRight } from '#core/submission'
 import { type Group, parseFrom, parseSender } from '@haraka/email-address'
-import { directoryServiceRef } from '#sasl'
+import { directoryServiceRef, maskedSendAs } from '#sasl'
 import { type SubmissionActor, sendRightsRef } from '../server.ts'
 import type { Headers } from './headers.ts'
 
@@ -21,7 +21,10 @@ const refuse = (text: string): Reply => ({ code: 550, enhanced: '5.7.1', lines: 
 /** The session's actor and send rules; without a store (an MTA-only install) only its own addresses and aliases. */
 export async function submitter(services: Services, identity: AuthIdentity, signal: Cancellable): Promise<Submitter> {
   const directory = services.find(directoryServiceRef)
-  const emails = (await directory?.principal(identity.principal, signal))?.emails ?? []
+  const emails = [
+    ...((await directory?.principal(identity.principal, signal))?.emails ?? []),
+    ...(await maskedSendAs(directory, identity.principal, signal)),
+  ]
   const sharing = services.find(sendRightsRef)
   if (sharing) return { sharing, actor: await sharing.actor(identity.principal, signal), emails }
   const account = identity.account ?? (identity.principal as string as AccountId)
