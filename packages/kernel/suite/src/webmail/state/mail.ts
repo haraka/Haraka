@@ -20,6 +20,7 @@ import {
 } from '../jmap/types.ts'
 import type { ContactCard } from '../contacts.ts'
 import { parseSearch, searchFilter } from '../search.ts'
+import { type SelectHow, select } from '../selection.ts'
 import { byRole, findMailbox, type MailboxNode, mailboxTree } from './mailboxes.ts'
 import { Store } from './store.ts'
 
@@ -174,6 +175,8 @@ export interface MailState {
   readonly version: number
   readonly selected: ReadonlySet<Id>
   readonly anchor: Id | null
+  /** The selection when the anchor was set (`Selection.base`). */
+  readonly rangeBase: ReadonlySet<Id>
   readonly cursor: Id | null
   readonly open: OpenThread | null
   readonly toast: Toast | null
@@ -236,6 +239,7 @@ export class MailModel {
       version: 0,
       selected: new Set(),
       anchor: null,
+      rangeBase: new Set(),
       cursor: null,
       open: null,
       toast: null,
@@ -438,6 +442,7 @@ export class MailModel {
       list: { ...emptyList(this.#key), filter, errors, loaded: errors.length > 0 },
       selected: new Set(),
       anchor: null,
+      rangeBase: new Set(),
       cursor: null,
       open: null,
     })
@@ -576,7 +581,7 @@ export class MailModel {
     await this.ensureRange(next, next + 1)
     const id = this.state.list.ids[next]
     if (id === undefined) return
-    this.store.set({ cursor: id, anchor: id })
+    this.store.set((s) => ({ cursor: id, anchor: id, rangeBase: s.selected }))
     // the state after the wait: a thread closed meanwhile (u right after j) stays closed
     if (this.state.open !== null) await this.openThread(id)
   }
@@ -590,38 +595,38 @@ export class MailModel {
     )
   }
 
-  toggleSelect(id: Id): void {
+  /** A pick of a row by click, toggle, long press or range (`select`); the cursor follows it. */
+  select(how: SelectHow, id: Id): void {
     this.store.set((s) => {
-      const selected = new Set(s.selected)
-      if (selected.has(id)) selected.delete(id)
-      else selected.add(id)
-      return { selected, anchor: id, cursor: id }
+      const next = select({ selected: s.selected, anchor: s.anchor, base: s.rangeBase }, how, id, s.list.ids)
+      return { selected: next.selected, anchor: next.anchor, rangeBase: next.base, cursor: id }
     })
   }
 
-  /** Shift-click: selects every loaded row between the anchor and `id`. */
-  selectRange(id: Id): void {
+  /** Shift+Down/Up: moves the cursor by `delta` rows and selects from the anchor (the cursor row if none) to it. */
+  async extendSelection(delta: number): Promise<void> {
     const s = this.state
-    const from = s.anchor === null ? -1 : this.indexOf(s.anchor)
-    const to = this.indexOf(id)
-    if (from === -1 || to === -1) {
-      this.toggleSelect(id)
-      return
-    }
-    const selected = new Set(s.selected)
-    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
-      const x = s.list.ids[i]
-      if (x !== undefined) selected.add(x)
-    }
-    this.store.set({ selected, cursor: id })
+    const current = s.cursor ?? this.#openRep()
+    const at = current === null ? -1 : this.indexOf(current)
+    const next = Math.min(Math.max(at + delta, 0), s.list.total - 1)
+    if (next < 0) return
+    await this.ensureRange(next, next + 1)
+    const id = this.state.list.ids[next]
+    if (id === undefined) return
+    if (current !== null && (this.state.anchor === null || this.indexOf(this.state.anchor) === -1))
+      this.store.set((st) => ({ anchor: current, rangeBase: st.selected }))
+    this.select('range', id)
   }
 
   selectAll(): void {
-    this.store.set((s) => ({ selected: new Set(s.list.ids.filter((x): x is Id => x !== undefined)) }))
+    this.store.set((s) => {
+      const selected = new Set(s.list.ids.filter((x): x is Id => x !== undefined))
+      return { selected, rangeBase: selected }
+    })
   }
 
   clearSelection(): void {
-    this.store.set({ selected: new Set() })
+    this.store.set({ selected: new Set(), rangeBase: new Set() })
   }
 
   /**
@@ -781,6 +786,7 @@ export class MailModel {
         ? {
             list: withoutRows(s.list, removed),
             selected: new Set([...s.selected].filter((x) => !removed.has(x))),
+            rangeBase: new Set([...s.rangeBase].filter((x) => !removed.has(x))),
           }
         : {}),
     }))

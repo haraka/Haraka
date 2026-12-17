@@ -3786,6 +3786,13 @@ a.button:hover {
     display: inline-flex;
   }
 
+  /* a long press selects the row (long-press.ts), not its text */
+  .row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   /* 32px avatars inside 44px targets */
   .account,
   .row .avatar {

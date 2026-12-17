@@ -23,6 +23,9 @@ test('single keys, prefixes, fields and modifiers', () => {
   assert.equal(k.command({ key: 'Enter', ctrlKey: true, inField: true }), 'send')
   assert.equal(k.command({ key: 'Enter', metaKey: true }), 'send')
   assert.equal(k.command({ key: 'r', metaKey: true }), null)
+  assert.equal(k.command({ key: 'ArrowDown', shiftKey: true }), 'extendDown')
+  assert.equal(k.command({ key: 'ArrowUp', shiftKey: true }), 'extendUp')
+  assert.equal(k.command({ key: 'ArrowUp', shiftKey: true }, 'calendar'), null)
   assert.ok(SHORTCUTS.some(([, c]) => c === 'help'))
 })
 

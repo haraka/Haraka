@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import { fitsPhone } from './phone.ts'
 import { login, reset, rows } from './support.ts'
 
@@ -109,12 +109,12 @@ test('settings: every tab on screen, the form fits', async ({ page }, info) => {
 })
 
 /**
- * A one-finger swipe by (dx, dy) from `at`, on the element there (in the message body's frame with `frame`). WebKit
- * on macOS cannot construct a Touch: plain events carry the touch lists instead.
+ * A one-finger swipe by (dx, dy) from `at`, on the element there (in the message body's frame with `frame`), after
+ * resting `hold` ms. WebKit on macOS cannot construct a Touch: plain events carry the touch lists instead.
  */
-async function swipe(page: Page, dx: number, dy: number, at: { x: number; y: number; frame?: boolean }) {
+async function swipe(page: Page, dx: number, dy: number, at: { x: number; y: number; frame?: boolean }, hold = 0) {
   await page.evaluate(
-    ({ dx, dy, at }) => {
+    async ({ dx, dy, at, hold }) => {
       const frame = at.frame ? document.querySelector<HTMLIFrameElement>('iframe[title="Message body"]') : null
       const doc = frame?.contentDocument ?? document
       const box = frame?.getBoundingClientRect() ?? { left: 0, top: 0 }
@@ -129,12 +129,51 @@ async function swipe(page: Page, dx: number, dy: number, at: { x: number; y: num
         target.dispatchEvent(e)
       }
       fire('touchstart', at.x, at.y, true)
+      await new Promise((resolve) => setTimeout(resolve, hold))
       fire('touchmove', at.x + dx, at.y + dy, true)
       fire('touchend', at.x + dx, at.y + dy, false)
     },
-    { dx, dy, at },
+    { dx, dy, at, hold },
   )
 }
+
+async function longPress(page: Page, target: Locator): Promise<void> {
+  const box = await target.boundingBox()
+  await swipe(page, 0, 0, { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 }, 600)
+}
+
+test('list: a long press starts selecting, a tap toggles, a second long press selects the range; Clear stops', async ({
+  page,
+}, info) => {
+  await login(page)
+  const count = page.locator('.sel-count')
+  const subjects = await rows(page).locator('.subject').allTextContents()
+  const picked = () => page.locator('.row.selected .subject').allTextContents()
+  await longPress(page, rows(page).nth(1))
+  await expect(count).toHaveText('1 selected')
+  await rows(page).nth(3).tap()
+  await rows(page).nth(1).tap()
+  await rows(page).nth(1).tap()
+  await expect(count).toHaveText('2 selected')
+  await expect(page.locator('.thread-subject')).toBeHidden()
+  await longPress(page, rows(page).nth(5))
+  await expect(count).toHaveText('5 selected')
+  expect(await picked()).toEqual(subjects.slice(1, 6))
+  const bar = page.getByRole('toolbar', { name: 'Actions' })
+  await fitsPhone(page, info, 'selecting', [
+    bar.getByRole('button', { name: 'Archive' }),
+    bar.getByRole('button', { name: 'Clear' }),
+  ])
+  await bar.getByRole('button', { name: 'Archive' }).tap()
+  await expect(page.getByRole('status')).toContainText('Archived 5 conversations')
+  await expect(count).toBeHidden()
+  await longPress(page, rows(page).nth(0))
+  await expect(count).toHaveText('1 selected')
+  await bar.getByRole('button', { name: 'Clear' }).tap()
+  await expect(count).toBeHidden()
+  await rows(page).nth(1).tap()
+  await expect(page.locator('.thread-subject')).toBeVisible()
+})
 
 test('reader: a right swipe opens the folders, also from the left edge of an HTML body, unless it scrolls a wide message back or selects text', async ({
   page,

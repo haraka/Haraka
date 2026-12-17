@@ -375,7 +375,14 @@ export function App({
         return
       const mode = route.kind === 'calendar' || route.kind === 'contacts' ? route.kind : 'mail'
       const command = keys.command(
-        { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, inField: inField(e.target) },
+        {
+          key: e.key,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          inField: inField(e.target),
+        },
         mode,
       )
       if (command === null) return
@@ -434,8 +441,10 @@ export function App({
         search: () => search.current?.focus(),
         compose: () => openCompose(emptyDraft(s.identities[0])),
         help: () => setDialog('help'),
-        select: () => s.cursor !== null && model.toggleSelect(s.cursor),
+        select: () => s.cursor !== null && model.select('toggle', s.cursor),
         selectAll: () => model.selectAll(),
+        extendDown: () => model.extendSelection(1),
+        extendUp: () => model.extendSelection(-1),
         move: () => model.targets().length && setDialog('move'),
         undo: () => (compose?.state.status === 'scheduled' ? compose.undoSend() : model.undo()),
         send: () => compose?.send(),
