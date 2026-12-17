@@ -1,5 +1,11 @@
 # @haraka/smtp
 
+## 4.0.0-alpha.6
+
+### Patch Changes
+
+- d1baa9a: fix(smtp): refuse STARTTLS inside TLS
+
 ## 4.0.0-alpha.5
 
 ### Patch Changes

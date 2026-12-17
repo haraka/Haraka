@@ -1,5 +1,31 @@
 # haraka
 
+## 4.0.0-alpha.16
+
+### Patch Changes
+
+- eca0bab: fix(smtp): drop the never-run tls_cert hook
+- b7d0d40: feat: export v3HeadersDecoded
+- 803b053: feat: add a resolver seam to publicFetch
+- 281c358: feat: deliver to masked addresses
+- b7d0d40: feat: export parseAddress, buildAddress
+- 95e166f: fix(v3): apply add_body_filter and set_banner
+- 7fec83b: fix: own Authentication-Results on every message
+- d1baa9a: fix(smtp): refuse STARTTLS inside TLS
+- a0e136d: fix: keep forged own A-R as Original-A-R
+- 9e5d1fc: fix(smtp): drop the never-run rcpt_rewrite hook
+- 965e6a2: feat: add the built-in footer plugin
+- ab4d9fa: feat(smtp): run the body_filter hook after DATA
+- 7eec229: feat: domain switch for booking pages
+- a43d7de: fix(smtp): name the txn id once in the DATA 250
+- 4342d15: feat: add haraka masked and its admin API
+- 9cb0682: feat(arc): seal relayed mail as haraka-plugin-arc
+- afb5a3d: feat: run body filters on JMAP submissions
+- 9cb0682: fix(dkim): honour notes.dkim_signed, sign DSNs
+- 9cb0682: fix(dkim): pick the signing domain as dkim 1.x
+- Updated dependencies [d1baa9a]
+  - @haraka/smtp@4.0.0-alpha.6
+
 ## 4.0.0-alpha.15
 
 ### Patch Changes

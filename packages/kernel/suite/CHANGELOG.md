@@ -1,5 +1,68 @@
 # haraka-suite
 
+## 4.0.0-alpha.16
+
+### Patch Changes
+
+- 803b053: feat: add a resolver seam to publicFetch
+- 7cf9c83: feat: add the MaskedEmail JMAP extension
+- 50d7f2f: feat(admin-ui): dashboard banner of to-dos
+- c3eef10: fix(admin-ui): table action cells stay cells
+- bb1f9c9: feat: booking pages in webmail Settings
+- ff2fc73: fix: booking pages show a name, never the address
+- 92f45d8: feat: add masked addresses to the webmail
+- 70c0664: feat: public booking pages and BookingPage JMAP
+- c52df84: feat: MCP tools for booking pages
+- e721264: feat: booking page slots from hours and free/busy
+- 544c234: feat(webmail): swipe right to open the folders
+- 281c358: feat: deliver to masked addresses
+- 57be7ac: feat: show masked addresses in the admin UI
+- 58f0f9c: fix(quickstart): leave no config on invalid ports
+- e32fbc4: fix(webmail): look for a new service worker on resume
+- f854f5f: fix: null in a BookingPage patch sets the default
+- 7fec83b: feat(webmail): rate-limit the image proxy
+- fb8b30e: feat(webmail): remote image setting and proxy
+- 50d7f2f: feat(admin-ui): link held posts from list rows
+- a3187b2: feat(webmail): one-row toolbar on phones
+- 6179c08: fix: strip our A-R from writes into shared mail
+- 7fec83b: fix: own Authentication-Results on every message
+- 44a6583: fix(webmail): open the message of a tapped notice
+- 90ce100: fix(webmail): no stale notice for an empty push
+- 44a6583: fix(webmail): merge push bursts into one notice
+- a0e136d: fix: keep forged own A-R as Original-A-R
+- 50d7f2f: fix(admin-ui): held posts as cards on phones
+- 6dd72d6: feat(webmail): range select, long-press select
+- 7eec229: feat: domain switch for booking pages
+- 4342d15: feat: add haraka masked and its admin API
+- 90ce100: fix(jmap): move EmailDelivery only for Inbox mail
+- 6bf2b19: feat: add masked_email MCP tools
+- afb5a3d: feat: run body filters on JMAP submissions
+- c91fe5c: fix: MCP set errors name the invalid properties
+- c3eef10: fix(admin-ui): align the subscribe form
+- 6a7f0e2: fix(webmail): one push notice per Inbox email
+- Updated dependencies [eca0bab]
+- Updated dependencies [b7d0d40]
+- Updated dependencies [803b053]
+- Updated dependencies [281c358]
+- Updated dependencies [b7d0d40]
+- Updated dependencies [95e166f]
+- Updated dependencies [7fec83b]
+- Updated dependencies [d1baa9a]
+- Updated dependencies [a0e136d]
+- Updated dependencies [9e5d1fc]
+- Updated dependencies [965e6a2]
+- Updated dependencies [ab4d9fa]
+- Updated dependencies [7eec229]
+- Updated dependencies [a43d7de]
+- Updated dependencies [4342d15]
+- Updated dependencies [9cb0682]
+- Updated dependencies [afb5a3d]
+- Updated dependencies [9cb0682]
+- Updated dependencies [9cb0682]
+  - haraka@4.0.0-alpha.16
+  - @haraka/smtp@4.0.0-alpha.6
+  - @haraka/sieve@4.0.0-alpha.7
+
 ## 4.0.0-alpha.15
 
 ### Patch Changes

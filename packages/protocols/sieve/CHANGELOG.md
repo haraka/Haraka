@@ -1,5 +1,12 @@
 # @haraka/sieve
 
+## 4.0.0-alpha.7
+
+### Patch Changes
+
+- Updated dependencies [d1baa9a]
+  - @haraka/smtp@4.0.0-alpha.6
+
 ## 4.0.0-alpha.6
 
 ### Patch Changes
