@@ -6,7 +6,7 @@ import {
   fetchNewMail,
   type NewMail,
   needsHomeScreen,
-  newMailNotice,
+  newMailNotices,
   noticeUrl,
   oneAtATime,
   openNotice,
@@ -17,6 +17,7 @@ import {
   pushAction,
   pushNotices,
   registerPush,
+  showNotice,
   vapidKey,
   verifyPush,
 } from '../../src/webmail/push.ts'
@@ -221,8 +222,6 @@ test('pushAction', () => {
       body: 'You have new messages',
       tag: 'new-mail',
       url: '/webmail/#/',
-      count: 0,
-      lines: [],
       accounts: ['A', 'B'],
     },
   )
@@ -308,80 +307,93 @@ const BOXES: NewMail['mailboxes'] = [
 ]
 const APP = 'https://mail.example/webmail/'
 
-test('newMailNotice: one new message names the sender, the subject and the start of the preview', () => {
+test('newMailNotices: one new message names the sender, the subject and the start of the preview', () => {
   const long = `${'word '.repeat(40)}end`
-  const r = newMailNotice(
+  const r = newMailNotices(
     { mailboxes: BOXES, emails: [email('e2', 2, { preview: long }), email('e1', 1)] },
     { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' },
     APP,
-    'A',
   )
   assert.deepEqual(r.mark, { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' })
-  // the Web Notifications API has no subtitle: the subject joins the sender in the title
-  assert.equal(r.notice?.title, 'Sender e2: Subject e2')
-  assert.equal(r.notice?.tag, 'new-mail:A')
-  assert.equal(r.notice?.count, 1)
-  assert.deepEqual(r.notice?.lines, ['Sender e2: Subject e2'])
-  assert.equal(r.notice?.url, `${APP}#/mailbox/I/thread/e2`)
-  assert.equal(r.notice?.body, `${'word '.repeat(24).trimEnd()}…`)
+  assert.deepEqual(r.notices, [
+    {
+      // the Web Notifications API has no subtitle: the subject joins the sender in the title
+      title: 'Sender e2: Subject e2',
+      body: `${'word '.repeat(24).trimEnd()}…`,
+      tag: 'e2',
+      url: `${APP}#/mailbox/I/thread/e2`,
+    },
+  ])
 })
 
-test('newMailNotice: several new messages are counted, newest first, three lines at most', () => {
-  const emails = [email('e4', 4), email('e3', 3), email('e2', 2), email('e1', 1), email('e0', 0)]
-  const r = newMailNotice({ mailboxes: BOXES, emails }, { id: 'e0', receivedAt: '2026-12-15T10:00:00Z' }, APP, 'A')
-  assert.deepEqual(r.notice, {
-    title: '4 new messages',
-    body: 'Sender e4: Subject e4\nSender e3: Subject e3\nSender e2: Subject e2',
-    tag: 'new-mail:A',
-    url: `${APP}#/`,
-    count: 4,
-    lines: ['Sender e4: Subject e4', 'Sender e3: Subject e3', 'Sender e2: Subject e2'],
-  })
-  assert.deepEqual(r.mark, { id: 'e4', receivedAt: '2026-12-15T10:04:00Z' })
+test('newMailNotices: one notice per new message, oldest first so the newest shows on top', () => {
+  const emails = [email('e3', 3), email('e2', 2), email('e1', 1), email('e0', 0)]
+  const r = newMailNotices({ mailboxes: BOXES, emails }, { id: 'e0', receivedAt: '2026-12-15T10:00:00Z' }, APP)
+  assert.deepEqual(
+    r.notices.map((n) => [n.tag, n.title, n.url]),
+    [
+      ['e1', 'Sender e1: Subject e1', `${APP}#/mailbox/I/thread/e1`],
+      ['e2', 'Sender e2: Subject e2', `${APP}#/mailbox/I/thread/e2`],
+      ['e3', 'Sender e3: Subject e3', `${APP}#/mailbox/I/thread/e3`],
+    ],
+  )
+  assert.deepEqual(r.mark, { id: 'e3', receivedAt: '2026-12-15T10:03:00Z' })
 })
 
-test('newMailNotice: the first push after subscribing shows only the newest message', () => {
-  const r = newMailNotice({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, null, APP, 'A')
-  assert.equal(r.notice?.title, 'Sender e2: Subject e2')
+test('newMailNotices: the first push after subscribing shows only the newest message', () => {
+  const r = newMailNotices({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, null, APP)
+  assert.deepEqual(
+    r.notices.map((n) => n.title),
+    ['Sender e2: Subject e2'],
+  )
   assert.deepEqual(r.mark, { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' })
 })
 
-test('newMailNotice: skips read mail and mail only in Junk, Trash, Sent or Drafts; opens the folder Sieve filed to', () => {
+test('newMailNotices: only unread mail in the Inbox, opened in the Inbox', () => {
   const emails = [
     email('seen', 9, { keywords: { $seen: true } }),
     email('junk', 8, { mailboxIds: { J: true } }),
-    email('trash', 7, { mailboxIds: { T: true } }),
+    email('filed', 7, { mailboxIds: { L: true } }),
     email('sent', 6, { mailboxIds: { S: true } }),
-    email('draft', 5, { mailboxIds: { D: true } }),
-    email('filed', 4, { mailboxIds: { J: true, L: true } }),
+    email('both', 5, { mailboxIds: { L: true, I: true } }),
   ]
-  const r = newMailNotice({ mailboxes: BOXES, emails }, { id: 'old', receivedAt: '2026-12-15T09:00:00Z' }, APP, 'A')
-  assert.deepEqual(r.notice?.lines, ['Sender filed: Subject filed'])
-  assert.equal(r.notice?.url, `${APP}#/mailbox/L/thread/filed`)
+  const old = { id: 'old', receivedAt: '2026-12-15T09:00:00Z' }
+  const r = newMailNotices({ mailboxes: BOXES, emails }, old, APP)
+  assert.deepEqual(
+    r.notices.map((n) => [n.title, n.url]),
+    [['Sender both: Subject both', `${APP}#/mailbox/I/thread/both`]],
+  )
+  const noInbox = BOXES.filter((m) => m.role !== 'inbox')
+  assert.deepEqual(newMailNotices({ mailboxes: noInbox, emails }, old, APP), { notices: [], mark: old })
 })
 
-test('newMailNotice: nothing new keeps the mark and shows nothing', () => {
+test('newMailNotices: a message in a shared account opens in that account', () => {
+  const r = newMailNotices({ mailboxes: BOXES, emails: [email('e1', 1)] }, null, APP, 'B')
+  assert.equal(r.notices[0]?.url, `${APP}#/account/B/mailbox/I/thread/e1`)
+})
+
+test('newMailNotices: nothing new keeps the mark and shows nothing', () => {
   const mark = { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' }
-  assert.deepEqual(newMailNotice({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, mark, APP, 'A'), {
-    notice: null,
+  assert.deepEqual(newMailNotices({ mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }, mark, APP), {
+    notices: [],
     mark,
   })
-  assert.deepEqual(newMailNotice({ mailboxes: BOXES, emails: [] }, null, APP, 'A'), { notice: null, mark: null })
+  assert.deepEqual(newMailNotices({ mailboxes: BOXES, emails: [] }, null, APP), { notices: [], mark: null })
   // the marked message was read meanwhile: older and same-time mail is not new
-  assert.deepEqual(newMailNotice({ mailboxes: BOXES, emails: [email('same', 2), email('e1', 1)] }, mark, APP, 'A'), {
-    notice: null,
+  assert.deepEqual(newMailNotices({ mailboxes: BOXES, emails: [email('same', 2), email('e1', 1)] }, mark, APP), {
+    notices: [],
     mark,
   })
 })
 
-test('newMailNotice: a message at the marked time listed before the mark is new', () => {
+test('newMailNotices: a message at the marked time listed before the mark is new', () => {
   const mark = { id: 'e2', receivedAt: '2026-12-15T10:02:00Z' }
-  const r = newMailNotice({ mailboxes: BOXES, emails: [email('same', 2), email('e2', 2)] }, mark, APP, 'A')
-  assert.equal(r.notice?.title, 'Sender same: Subject same')
+  const r = newMailNotices({ mailboxes: BOXES, emails: [email('same', 2), email('e2', 2)] }, mark, APP)
+  assert.equal(r.notices[0]?.title, 'Sender same: Subject same')
 })
 
-test('newMailNotice: plain text without control characters, and fallbacks for missing parts', () => {
-  const r = newMailNotice(
+test('newMailNotices: plain text without control characters, and fallbacks for missing parts', () => {
+  const r = newMailNotices(
     {
       mailboxes: BOXES,
       emails: [
@@ -394,23 +406,21 @@ test('newMailNotice: plain text without control characters, and fallbacks for mi
     },
     null,
     APP,
-    'A',
   )
-  assert.equal(r.notice?.title, 'Eve Evil: Hi Bcc: x <b>')
-  assert.equal(r.notice?.body, 'line one two')
-  const bare = newMailNotice(
+  assert.equal(r.notices[0]?.title, 'Eve Evil: Hi Bcc: x <b>')
+  assert.equal(r.notices[0]?.body, 'line one two')
+  const bare = newMailNotices(
     {
       mailboxes: BOXES,
       emails: [email('e1', 1, { from: [{ name: null, email: 'a@example.com' }], subject: null, preview: '' })],
     },
     null,
     APP,
-    'A',
   )
-  assert.equal(bare.notice?.title, 'a@example.com: (no subject)')
-  assert.equal(bare.notice?.body, '')
-  const none = newMailNotice({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP, 'A')
-  assert.match(none.notice?.title ?? '', /^Unknown sender: /)
+  assert.equal(bare.notices[0]?.title, 'a@example.com: (no subject)')
+  assert.equal(bare.notices[0]?.body, '')
+  const none = newMailNotices({ mailboxes: BOXES, emails: [email('e1', 1, { from: null })] }, null, APP)
+  assert.match(none.notices[0]?.title ?? '', /^Unknown sender: /)
 })
 
 const GENERIC = {
@@ -419,17 +429,26 @@ const GENERIC = {
   body: 'You have new messages',
   tag: 'new-mail',
   url: `${APP}#/`,
-  count: 0,
-  lines: [],
 } as const
 
-/**
- * Each account's mail as the worker's lookup would find it, the marks it keeps, and the notifications on display by
- * tag; 'fail': the lookup throws.
- */
-function pushIo(found: Readonly<Record<Id, { mail: NewMail; name: string | null } | 'fail'>>) {
+/** A notification board as iOS keeps it: showNotification adds one even under a tag on display. */
+function board() {
+  const all: { notice: MailNotice; open: boolean; close(): void }[] = []
+  const reg = {
+    getNotifications: async ({ tag }: { tag: string }) => all.filter((n) => n.open && n.notice.tag === tag),
+    showNotification: async (_title: string, options: { data: MailNotice }) => {
+      const n = { notice: options.data, open: true, close: () => (n.open = false) }
+      all.push(n)
+    },
+  }
+  return { reg, onDisplay: () => all.filter((n) => n.open).map((n) => n.notice) }
+}
+
+type Found = Record<Id, { mail: NewMail; name: string | null } | 'fail'>
+
+/** Each account's mail as the worker's lookup finds it ('fail': the lookup throws), and the marks it keeps. */
+function pushIo(found: Found) {
   const kept = new Map<Id, PushMark>()
-  const displayed = new Map<string, MailNotice>()
   const io = {
     lookUp: async (account: Id) => {
       const f = found[account]
@@ -439,135 +458,101 @@ function pushIo(found: Readonly<Record<Id, { mail: NewMail; name: string | null 
     keep: async (account: Id, mark: PushMark) => {
       kept.set(account, mark)
     },
-    shown: async (tag: string) => displayed.get(tag) ?? null,
   }
-  /** A push for `accounts`, its notices shown as the service worker shows them. */
+  const shown = board()
+  /** A push for `accounts`, its notices shown one after another as the service worker shows them. */
   const push = async (...accounts: Id[]): Promise<MailNotice[]> => {
     const notices = await pushNotices({ ...GENERIC, accounts }, io, APP)
-    for (const n of notices) displayed.set(n.tag, n)
+    for (const n of notices) await showNotice(shown.reg, n)
     return notices
   }
-  return { kept, displayed, io, push }
+  return { kept, io, push, onDisplay: shown.onDisplay }
 }
 
-test('pushNotices: a burst of pushes for mail the first lookup already saw shows that notice again, same tag', async () => {
-  const mail = { mailboxes: BOXES, emails: [email('e2', 2), email('e1', 1)] }
-  const { io, kept } = pushIo({ A: { mail, name: null } })
-  kept.set('A', { id: 'e0', receivedAt: '2026-12-15T10:00:00Z' })
-  const first = await pushNotices({ ...GENERIC, accounts: ['A'] }, io, APP)
-  assert.equal(first.length, 1)
-  assert.equal(first[0]?.title, '2 new messages')
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, io, APP), first)
-
-  const single = pushIo({ A: { mail: { mailboxes: BOXES, emails: [email('e1', 1)] }, name: null } })
-  const [shown] = await pushNotices({ ...GENERIC, accounts: ['A'] }, single.io, APP)
-  assert.equal(shown?.tag, 'new-mail:A')
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, single.io, APP), [shown])
-})
-
-test('pushNotices: the generic notice, tagged new-mail, when the lookup fails or there is nothing to show again', async () => {
-  const mail = { mailboxes: BOXES, emails: [email('e1', 1)] }
-  const generic = {
-    title: 'New mail',
-    body: 'You have new messages',
-    tag: 'new-mail',
-    url: `${APP}#/`,
-    count: 0,
-    lines: [],
-  }
-  const failing = pushIo({ A: 'fail' })
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, failing.io, APP), [generic])
-  const empty = pushIo({ A: { mail: { mailboxes: BOXES, emails: [] }, name: null } })
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, empty.io, APP), [generic])
-  const notMine = pushIo({})
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['X'] }, notMine.io, APP), [generic])
-  // a mark kept before notices were kept with it
-  const old = pushIo({ A: { mail, name: null } })
-  old.kept.set('A', { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' })
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A'] }, old.io, APP), [generic])
-  // one account failed: its new mail is unknown, so the stored notice of the other would mislead
-  const partly = pushIo({ A: { mail, name: null }, B: 'fail' })
-  await pushNotices({ ...GENERIC, accounts: ['A'] }, partly.io, APP)
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['A', 'B'] }, partly.io, APP), [generic])
-})
-
-test('pushNotices: new mail in another account names the account in the title', async () => {
-  const { io, kept } = pushIo({
-    A: { mail: { mailboxes: BOXES, emails: [email('a1', 1)] }, name: null },
-    B: { mail: { mailboxes: BOXES, emails: [email('b1', 2)] }, name: 'Support' },
-  })
-  const [support] = await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP)
-  assert.equal(support?.title, 'Support: Sender b1: Subject b1')
-  assert.equal(support?.tag, 'new-mail:B')
-  assert.deepEqual(kept.get('B')?.notice, support)
-  assert.equal(kept.has('A'), false, 'marks are per account')
-  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP), [support])
-  const both = await pushNotices({ ...GENERIC, accounts: ['A', 'B'] }, io, APP)
-  assert.deepEqual(
-    both.map((n) => n.title),
-    ['Sender a1: Subject a1'],
-  )
-})
-
-/** The mail list of a burst after `n` deliveries, newest first, one message a minute. */
+/** The mail list after `n` deliveries, newest first, one message a minute. */
 function burst(n: number): NewMail {
   return { mailboxes: BOXES, emails: Array.from({ length: n }, (_, i) => email(`e${n - i}`, n - i)) }
 }
 
-test('pushNotices: a burst of separate pushes merges into the notice on display', async () => {
-  const found: Record<Id, { mail: NewMail; name: string | null }> = { A: { mail: burst(0), name: null } }
-  const { push, displayed } = pushIo(found)
-  for (let n = 1; n <= 8; n++) {
+test('pushNotices: five pushes with one new message each show five notices', async () => {
+  const found: Found = { A: { mail: burst(0), name: null } }
+  const { push, onDisplay } = pushIo(found)
+  for (let n = 1; n <= 5; n++) {
     found.A = { mail: burst(n), name: null }
-    assert.equal((await push('A')).length, 1, 'iOS: a notification for every push')
+    assert.equal((await push('A')).length, 1)
   }
   assert.deepEqual(
-    [...displayed.values()],
-    [
-      {
-        title: '8 new messages',
-        body: 'Sender e8: Subject e8\nSender e7: Subject e7\nSender e6: Subject e6',
-        tag: 'new-mail:A',
-        url: `${APP}#/`,
-        count: 8,
-        lines: ['Sender e8: Subject e8', 'Sender e7: Subject e7', 'Sender e6: Subject e6'],
-      },
-    ],
+    onDisplay().map((n) => [n.tag, n.title, n.url]),
+    [1, 2, 3, 4, 5].map((i) => [`e${i}`, `Sender e${i}: Subject e${i}`, `${APP}#/mailbox/I/thread/e${i}`]),
   )
-  // a push with nothing new shows the merged notice again
-  assert.equal((await push('A'))[0]?.title, '8 new messages')
 })
 
-test('pushNotices: after the notice is dismissed or opened, a new message shows on its own', async () => {
-  const found: Record<Id, { mail: NewMail; name: string | null }> = { A: { mail: burst(0), name: null } }
-  const { push, displayed } = pushIo(found)
-  for (let n = 1; n <= 3; n++) {
-    found.A = { mail: burst(n), name: null }
-    const [notice] = await push('A')
-    assert.equal(notice?.title, `Sender e${n}: Subject e${n}`)
-    assert.equal(notice?.url, `${APP}#/mailbox/I/thread/e${n}`)
-    displayed.clear()
-  }
-})
-
-test('pushNotices: each account merges under its own tag, a shared one named in the title', async () => {
-  const found: Record<Id, { mail: NewMail; name: string | null }> = {
-    A: { mail: burst(0), name: null },
-    B: { mail: burst(0), name: 'Support' },
-  }
-  const { push, displayed } = pushIo(found)
-  found.A = { mail: burst(1), name: null }
+test('pushNotices: a push finding three new messages shows three notices, oldest first', async () => {
+  const found: Found = { A: { mail: burst(1), name: null } }
+  const { push, onDisplay } = pushIo(found)
   await push('A')
-  found.B = { mail: burst(2), name: 'Support' }
-  await push('B')
-  found.B = { mail: burst(3), name: 'Support' }
-  await push('B')
+  found.A = { mail: burst(4), name: null }
   assert.deepEqual(
-    [...displayed.values()].map((n) => [n.tag, n.title]),
-    [
-      ['new-mail:A', 'Sender e1: Subject e1'],
-      ['new-mail:B', 'Support: 2 new messages'],
-    ],
+    (await push('A')).map((n) => n.tag),
+    ['e2', 'e3', 'e4'],
+  )
+  assert.deepEqual(
+    onDisplay().map((n) => n.tag),
+    ['e1', 'e2', 'e3', 'e4'],
+  )
+})
+
+test('pushNotices: a push with nothing new shows the last notice again, still once on display', async () => {
+  const found: Found = { A: { mail: burst(2), name: null } }
+  const { push, onDisplay } = pushIo(found)
+  const [last] = await push('A')
+  assert.deepEqual(await push('A'), [last])
+  // new mail filed outside the Inbox is nothing new
+  found.A = {
+    mail: { mailboxes: BOXES, emails: [email('e3', 3, { mailboxIds: { L: true } }), ...burst(2).emails] },
+    name: null,
+  }
+  assert.deepEqual(await push('A'), [last])
+  assert.deepEqual(onDisplay(), [last])
+})
+
+test('pushNotices: the generic notice, tagged new-mail, when the lookup fails or there is nothing to show again', async () => {
+  const mail = { mailboxes: BOXES, emails: [email('e1', 1)] }
+  const generic = { title: 'New mail', body: 'You have new messages', tag: 'new-mail', url: `${APP}#/` }
+  const failing = pushIo({ A: 'fail' })
+  assert.deepEqual(await failing.push('A'), [generic])
+  const empty = pushIo({ A: { mail: { mailboxes: BOXES, emails: [] }, name: null } })
+  assert.deepEqual(await empty.push('A'), [generic])
+  const notMine = pushIo({})
+  assert.deepEqual(await notMine.push('X'), [generic])
+  // a mark kept before notices were kept with it
+  const old = pushIo({ A: { mail, name: null } })
+  old.kept.set('A', { id: 'e1', receivedAt: '2026-12-15T10:01:00Z' })
+  assert.deepEqual(await old.push('A'), [generic])
+  // one account failed: its new mail is unknown, so the stored notice of the other would mislead
+  const partly = pushIo({ A: { mail, name: null }, B: 'fail' })
+  await partly.push('A')
+  assert.deepEqual(await partly.push('A', 'B'), [generic])
+})
+
+test('pushNotices: new mail in another account names the account in the title', async () => {
+  const { io, kept, push } = pushIo({
+    A: { mail: { mailboxes: BOXES, emails: [email('a1', 1)] }, name: null },
+    B: { mail: { mailboxes: BOXES, emails: [email('b1', 2)] }, name: 'Support' },
+  })
+  const [support] = await push('B')
+  assert.deepEqual(support, {
+    title: 'Support: Sender b1: Subject b1',
+    body: 'Preview of b1',
+    tag: 'b1',
+    url: `${APP}#/account/B/mailbox/I/thread/b1`,
+  })
+  assert.deepEqual(kept.get('B')?.notice, support)
+  assert.equal(kept.has('A'), false, 'marks are per account')
+  assert.deepEqual(await pushNotices({ ...GENERIC, accounts: ['B'] }, io, APP), [support])
+  assert.deepEqual(
+    (await push('A', 'B')).map((n) => n.title),
+    ['Sender a1: Subject a1'],
   )
 })
 
@@ -640,4 +625,31 @@ test('needsHomeScreen: iPhone and iPad Safari outside a home-screen web app', ()
     needsHomeScreen({ userAgent: iphone, maxTouchPoints: 5, standalone: false, displayStandalone: true }),
     false,
   )
+})
+
+test('showNotice closes the notice on display under its tag, then shows the new one', async () => {
+  const { reg, onDisplay } = board()
+  const notice = (title: string, tag = 'e1'): MailNotice => ({ title, body: '', tag, url: 'u' })
+  await showNotice(reg, notice('first'))
+  await showNotice(reg, notice('again'))
+  await showNotice(reg, notice('again'))
+  await showNotice(reg, notice('other', 'e2'))
+  assert.deepEqual(
+    onDisplay().map((n) => n.title),
+    ['again', 'other'],
+  )
+})
+
+test('showNotice still shows when closing the old notice fails', async () => {
+  const titles: string[] = []
+  const reg = {
+    getNotifications: async () => {
+      throw new Error('not supported')
+    },
+    showNotification: async (title: string) => {
+      titles.push(title)
+    },
+  }
+  await showNotice(reg, { title: 'x', body: '', tag: 't', url: 'u' })
+  assert.deepEqual(titles, ['x'])
 })

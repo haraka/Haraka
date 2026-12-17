@@ -11,6 +11,7 @@ import {
   type PushMark,
   pushAction,
   pushNotices,
+  showNotice,
 } from '../../src/webmail/push.ts'
 import type { RuntimeConfig } from '../../src/webmail/runtime-config.ts'
 import { cacheRule, SHELL } from '../../src/webmail/offline.ts'
@@ -89,30 +90,15 @@ sw.addEventListener('push', (e) => {
     return
   }
   // iOS revokes the subscription of a web app that receives a push without showing a notification
-  // (userVisibleOnly), so every failure still shows the generic one. renotify false: a notice shown again replaces
-  // the one with its tag silently.
+  // (userVisibleOnly), so every failure still shows the generic one. One after another: the last shown, the newest
+  // message, lies on top.
   e.waitUntil(
-    inTurn(() =>
-      notices(action)
-        .catch(() => [action])
-        .then((shown) =>
-          Promise.all(
-            shown.map((n) =>
-              sw.registration.showNotification(n.title, {
-                body: n.body,
-                tag: n.tag,
-                renotify: false,
-                data: n,
-              } as RenotifyOptions),
-            ),
-          ),
-        ),
-    ),
+    inTurn(async () => {
+      const shown = await notices(action).catch(() => [action])
+      for (const n of shown) await showNotice(sw.registration, n)
+    }),
   )
 })
-
-/** TypeScript's DOM types dropped `renotify` (Notifications API); Chromium still reads it. */
-type RenotifyOptions = NotificationOptions & { readonly renotify: boolean }
 
 /** The whole lookup's budget, well inside the push event's lifetime. */
 const LOOKUP_MS = 4000
@@ -150,10 +136,6 @@ async function notices(action: Extract<PushAction, { kind: 'notify' }>): Promise
       },
       keep: async (account, mark) => {
         await marks('readwrite', (s) => s.put(mark, account))
-      },
-      shown: async (tag) => {
-        const [shown] = await sw.registration.getNotifications({ tag })
-        return (shown?.data as MailNotice | undefined) ?? null
       },
     },
     scope.href,
