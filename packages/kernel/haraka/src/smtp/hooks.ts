@@ -77,8 +77,6 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   auth: DecideSpec<SessionContext, [identity: AuthIdentity], Verdict>
   /** The transaction exists before this hook runs (01 §10 C3). */
   mail: DecideSpec<TransactionContext<B>, [from: Address, params: EsmtpParams], Verdict>
-  /** NEW. Alias/forward expansion before `rcpt`: one address in, one or more out. */
-  rcpt_rewrite: TransformSpec<TransactionContext<B>, readonly Address[], [params: EsmtpParams], Refuse>
   /** CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 default kept). */
   rcpt: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>
   rcpt_ok: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>

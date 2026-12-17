@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, it } from 'node:test'
-import { buildAddress, definePlugin, parseAddress, v3HeadersDecoded } from 'haraka'
+import { buildAddress, definePlugin, type HarakaHooks, parseAddress, v3HeadersDecoded } from 'haraka'
 import { LegacyHeader } from '../src/legacy/compat.ts'
 import { Headers } from '../src/smtp/headers.ts'
-import { type Started, start } from './support.ts'
+import { createHookTable } from '../src/hook-table.ts'
+import { memoryQueue, type Started, start } from './support.ts'
 
 const SRS = `SRS0=HHH=TT=example.org=${'u'.repeat(60)}@forward.test`
 
@@ -100,5 +101,58 @@ describe('v3HeadersDecoded (haraka)', () => {
       },
     )
     assert.equal(Object.getPrototypeOf(decoded), null, 'a header named __proto__ is a key like any other')
+  })
+})
+
+describe('the SMTP transaction hooks the API declares', () => {
+  // body_filter: declared for v3's add_body_filter, which the session does not run yet (README "Limits and gaps")
+  const NOT_RUN = ['body_filter']
+  const table = createHookTable(() => null as never) as unknown as Record<keyof HarakaHooks, { context: unknown }>
+  const declared = (Object.keys(table) as (keyof HarakaHooks)[]).filter((h) => table[h].context === table.mail.context)
+
+  it('each runs in a session, so none is a hook a plugin waits on in vain', async () => {
+    const ran = new Set<string>()
+    const hooks = Object.fromEntries(declared.map((h) => [h, () => void ran.add(h)]))
+    const every = definePlugin({
+      name: 'every',
+      hooks: {
+        ...hooks,
+        mail(ctx: { session: { remote: { ip: string }; setRelaying(on: boolean): void } }) {
+          ran.add('mail')
+          if (ctx.session.remote.ip === '192.0.2.25') ctx.session.setRelaying(true)
+        },
+      } as never,
+    })
+    const s = await start(
+      { smtp: { main: { max_message_bytes: 200 } }, plugins: ['every'] },
+      { plugins: [every], queue: memoryQueue() },
+    )
+    try {
+      for (const [ip, body] of [
+        ['192.0.2.24', 'Subject: s\r\n\r\nbody'],
+        ['192.0.2.25', 'Subject: relayed\r\n\r\nbody'],
+        ['192.0.2.24', `Subject: big\r\n\r\n${'x'.repeat(300)}`],
+      ] as const) {
+        const c = s.server.inject('mx', { ip, port: 1 })
+        await c.read()
+        for (const line of [
+          'EHLO c.test',
+          'MAIL FROM:<a@sender.test>',
+          'RCPT TO:<x@example.com>',
+          'DATA',
+          `${body}\r\n.`,
+        ]) {
+          c.write(`${line}\r\n`)
+          await c.read()
+        }
+        await c.end()
+      }
+    } finally {
+      await s.stop()
+    }
+    assert.deepEqual(
+      declared.filter((h) => !ran.has(h)),
+      NOT_RUN,
+    )
   })
 })

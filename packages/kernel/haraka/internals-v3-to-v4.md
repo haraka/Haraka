@@ -153,7 +153,7 @@ kinds with typed decisions (`packages/kernel/haraka/src/core/hooks.ts`, `decisio
 | --- | --- | --- |
 | `decide` | series; first decision wins | `connect`, `helo`, `ehlo`, `mail`, `rcpt`, `rcpt_ok`, `data`, `data_post`, `vrfy`, `noop`, `unrecognized_command`, `deny`, outbound `send_email`, `deferred`, `bounce` |
 | `provide` | series; first value or refusal wins | `lookup_rdns`, `queue`, `queue_outbound`, `get_mx` |
-| `transform` | each handler gets the previous value | `capabilities`; new: `rcpt_rewrite`, `body_filter`, outbound `route`, `tls_policy`, `select_egress` |
+| `transform` | each handler gets the previous value | `capabilities`; new: `body_filter`, outbound `route`, `tls_policy`, `select_egress` |
 | `check` | parallel inside a decide phase; returns findings, policy decides | new (`defineCheck`) |
 | `lifecycle` | every handler, in order, awaited, no verdict | `connect_init`, `rset`, `quit`, `reset_transaction`, `init_master`, `init_child`, `pre_send_trans_email` |
 | `observe` | after the reply is written; never delays the protocol | `queue_ok`, `disconnect`, `log`, outbound `delivered`; new `delayed` |
@@ -435,8 +435,8 @@ Current numbers against v3 and how to rerun them: [docs/BENCHMARKS.md](../../../
 - `haraka -p` (plugin scaffold), `-t` (test one plugin), `-i` (install), `--graceful`, `--qempty`.
 - `server.http.app` (express) and `init_wss` for plugins: native plugins add routes with `adminRoutesExtensionPoint`
   or a service's `http` mounts.
-- Parsed `transaction.body`, attachment hooks, body filters and banners for v3 plugins; the native `body_filter` and
-  `rcpt_rewrite` hooks are declared but not run yet. `tls_cert` is declared and not run.
+- Parsed `transaction.body`, attachment hooks, body filters and banners for v3 plugins; the native `body_filter`
+  hook is declared but not run yet. `tls_cert` is declared and not run.
 - `hmail.path` (no file per message).
 - `config/tls/` per-host certificate scan, OCSP stapling, dhparam: certificates come from `CertStore`s.
 - TLS NO-GO memory in Redis (`mark_tls_nogo`): opportunistic TLS falls back per connection.

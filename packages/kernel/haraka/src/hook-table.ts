@@ -95,7 +95,6 @@ export function createHookTable(
     ehlo: s('decide', VERDICT),
     auth: s('decide', VERDICT),
     mail: t('decide', VERDICT),
-    rcpt_rewrite: t('transform', REFUSE),
     rcpt: t('decide', VERDICT),
     rcpt_ok: t('decide', VERDICT),
     data: t('decide', VERDICT),

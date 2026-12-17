@@ -227,7 +227,7 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 
 ## Limits and gaps
 
-- `body_filter` and `rcpt_rewrite` are declared hooks the session does not run yet,
+- `body_filter` is a declared hook the session does not run yet,
   and v3's parsed `transaction.body` and attachment hooks are not wired for v3 plugins.
 - The cross-plugin legacy `deny` detour does not run (each v3 plugin is its own kernel entry).
 - With `nodes` > 0 each worker runs its own KV and bans (metrics are aggregated across ready workers by the supervisor over IPC), and forks its own FTS5 process to answer searches;
