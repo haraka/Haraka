@@ -655,6 +655,7 @@ function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Eleme
           </button>
         </div>
       ) : null}
+      <div class="swipe-edge" aria-hidden="true" />
       <iframe
         ref={ref}
         title="Message body"

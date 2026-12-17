@@ -588,18 +588,20 @@ export function AppPasswords({
                 <td class="mono">{c.scopes?.length ? c.scopes.join(', ') : 'all'}</td>
                 <td class="tnum">{formatTime(c.createdAt)}</td>
                 <td class="tnum">{c.lastUsedAt ? formatTime(c.lastUsedAt) : 'never'}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Revoke"
-                    confirm={`Revoke ${c.label ?? 'this app password'}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await revoke(c.id)
-                        notify(`Revoked ${c.label ?? c.id}`)
-                        creds.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Revoke"
+                      confirm={`Revoke ${c.label ?? 'this app password'}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await revoke(c.id)
+                          notify(`Revoked ${c.label ?? c.id}`)
+                          creds.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

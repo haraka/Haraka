@@ -159,19 +159,21 @@ export function Suppression(): JSX.Element {
                 <td>{s.source}</td>
                 <td class="tnum">{formatTime(s.created)}</td>
                 <td class="tnum">{s.expires === null ? 'Never' : formatTime(s.expires)}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Remove"
-                    class="small"
-                    confirm={`Send mail to ${s.target} again?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.suppression.remove(filter.tenant, s.target)
-                        notify(`Removed ${s.target}`)
-                        list.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Remove"
+                      class="small"
+                      confirm={`Send mail to ${s.target} again?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.suppression.remove(filter.tenant, s.target)
+                          notify(`Removed ${s.target}`)
+                          list.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

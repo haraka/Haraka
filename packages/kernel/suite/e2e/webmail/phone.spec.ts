@@ -136,7 +136,7 @@ async function swipe(page: Page, dx: number, dy: number, at: { x: number; y: num
   )
 }
 
-test('reader: a right swipe opens the folders, unless it scrolls a wide message back or selects text', async ({
+test('reader: a right swipe opens the folders, also from the left edge of an HTML body, unless it scrolls a wide message back or selects text', async ({
   page,
   request,
   browserName,
@@ -179,10 +179,19 @@ test('reader: a right swipe opens the folders, unless it scrolls a wide message 
   await expect(drawer).toBeInViewport()
   await closeDrawer()
 
-  // WebKit runs no listener in a frame without scripts: a swipe on an HTML body is the browser's alone there
-  if (browserName === 'webkit') return
+  // over the HTML body, from the strip on its left edge; a touch beside the strip still reaches the message
   const body = await frame.boundingBox()
-  const inFrame = { x: 40, y: (body?.y ?? 0) + 20, frame: true }
+  const edge = await page.locator('.html-body').boundingBox()
+  const y = (body?.y ?? 0) + 20
+  const hit = (x: number) => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, { x, y })
+  expect(await hit((body?.x ?? 0) + 30)).toBe('IFRAME')
+  await swipe(page, 120, 0, { x: (edge?.x ?? 0) + 4, y })
+  await expect(drawer).toBeInViewport()
+  await closeDrawer()
+
+  // inside the frame: WebKit runs no listener of the page in a frame without scripts
+  if (browserName === 'webkit') return
+  const inFrame = { x: 40, y, frame: true }
   const scrollFrame = (left: number) =>
     frame.evaluate((f: HTMLIFrameElement, left) => {
       ;(f.contentDocument?.scrollingElement as Element).scrollLeft = left

@@ -263,18 +263,20 @@ function Passkeys({ creds, guard }: { creds: Loaded<readonly Credential[]>; guar
                 <th scope="row">{k.label ?? 'passkey'}</th>
                 <td class="tnum">{formatTime(k.createdAt)}</td>
                 <td class="tnum">{k.lastUsedAt ? formatTime(k.lastUsedAt) : 'never'}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Remove"
-                    confirm={`Remove passkey ${k.label ?? ''}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await guard(() => session.me.revoke(k.id))
-                        notify(`Removed passkey ${k.label ?? ''}`)
-                        creds.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Remove"
+                      confirm={`Remove passkey ${k.label ?? ''}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await guard(() => session.me.revoke(k.id))
+                          notify(`Removed passkey ${k.label ?? ''}`)
+                          creds.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

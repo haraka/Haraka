@@ -108,30 +108,32 @@ function Row({
           </div>
         ) : null}
       </td>
-      <td class="actions">
-        {r.status !== 'listed' ? null : r.mutedUntil !== null ? (
-          <button type="button" class="small" disabled={busy} onClick={() => onUnmute(r)}>
-            Unmute
-          </button>
-        ) : (
-          <select
-            class="small"
-            aria-label={`Mute ${r.address} on ${r.list} for`}
-            disabled={busy}
-            value=""
-            onChange={(e) => {
-              const days = Number((e.currentTarget as HTMLSelectElement).value) as MuteDays
-              if (days) onMute(r, days)
-            }}
-          >
-            <option value="">Mute for…</option>
-            {MUTES.map((m) => (
-              <option key={m.days} value={m.days}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        )}
+      <td>
+        <div class="actions">
+          {r.status !== 'listed' ? null : r.mutedUntil !== null ? (
+            <button type="button" class="small" disabled={busy} onClick={() => onUnmute(r)}>
+              Unmute
+            </button>
+          ) : (
+            <select
+              class="small"
+              aria-label={`Mute ${r.address} on ${r.list} for`}
+              disabled={busy}
+              value=""
+              onChange={(e) => {
+                const days = Number((e.currentTarget as HTMLSelectElement).value) as MuteDays
+                if (days) onMute(r, days)
+              }}
+            >
+              <option value="">Mute for…</option>
+              {MUTES.map((m) => (
+                <option key={m.days} value={m.days}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </td>
     </tr>
   )

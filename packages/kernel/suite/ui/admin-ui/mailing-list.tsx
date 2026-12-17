@@ -1,6 +1,7 @@
 import type { JSX } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
 import { ApiError } from '../../src/admin-ui/api.ts'
+import { formatTime } from '../../src/admin-ui/format.ts'
 import {
   type HeldPost as Held,
   type MailingList as List,
@@ -120,33 +121,35 @@ export function MailingList({ id, showHeld }: { id: string; showHeld: boolean })
                     <Badge kind={s.status === 'active' ? 'ok' : 'muted'}>{s.status}</Badge>
                   </td>
                   <td>{s.bounces}</td>
-                  <td class="actions">
-                    {s.status === 'active' ? null : (
+                  <td>
+                    <div class="actions">
+                      {s.status === 'active' ? null : (
+                        <button
+                          type="button"
+                          class="small"
+                          onClick={() =>
+                            run(`Subscribed ${s.address}`, () => session.lists.setSubscriber(id, s.address, 'active'))
+                          }
+                        >
+                          Subscribe
+                        </button>
+                      )}
                       <button
                         type="button"
                         class="small"
-                        onClick={() =>
-                          run(`Subscribed ${s.address}`, () => session.lists.setSubscriber(id, s.address, 'active'))
-                        }
+                        aria-label={`Remove ${s.address}`}
+                        onClick={() => run(`Removed ${s.address}`, () => session.lists.removeSubscriber(id, s.address))}
                       >
-                        Subscribe
+                        Remove
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      class="small"
-                      aria-label={`Remove ${s.address}`}
-                      onClick={() => run(`Removed ${s.address}`, () => session.lists.removeSubscriber(id, s.address))}
-                    >
-                      Remove
-                    </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </Table>
         )}
-        <form class="form inline" onSubmit={add}>
+        <form class="inline" onSubmit={add}>
           <label>
             Address
             <input name="address" type="email" required autocomplete="off" />
@@ -222,7 +225,7 @@ function HeldQueue({
                 <td class="break">
                   <a href={open(h)}>{subjectOf(h)}</a>
                 </td>
-                <td>{new Date(h.receivedAt).toLocaleString()}</td>
+                <td class="tnum held-received">{formatTime(h.receivedAt)}</td>
                 <td class="tnum">{formatBytes(h.size)}</td>
                 <td>
                   <div class="actions">
@@ -250,7 +253,7 @@ function HeldQueue({
               {subjectOf(h)}
             </a>
             <p class="held-card-meta muted">
-              <time dateTime={new Date(h.receivedAt).toISOString()}>{new Date(h.receivedAt).toLocaleString()}</time>
+              <time dateTime={new Date(h.receivedAt).toISOString()}>{formatTime(h.receivedAt)}</time>
               {' · '}
               <span class="tnum">{formatBytes(h.size)}</span>
             </p>

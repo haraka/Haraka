@@ -69,18 +69,20 @@ export function Aliases(): JSX.Element {
                   {a.address}
                 </th>
                 <td class="mono break">{a.targets.join(', ')}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Delete"
-                    confirm={`Delete alias ${a.address}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.directory.deleteAlias(a.address)
-                        notify(`Deleted alias ${a.address}`)
-                        list.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Delete"
+                      confirm={`Delete alias ${a.address}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.directory.deleteAlias(a.address)
+                          notify(`Deleted alias ${a.address}`)
+                          list.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

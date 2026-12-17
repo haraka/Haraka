@@ -177,20 +177,22 @@ export function BulkQueue(): JSX.Element {
                 </td>
                 <td class="tnum">{g.nextAttempt === null ? '—' : relativeTime(g.nextAttempt, t)}</td>
                 <td class="break">{categoriesText(g.categories)}</td>
-                <td class="actions">
-                  {actionsFor(by, g.key, filter.category).map((a) => (
-                    <button
-                      key={a}
-                      type="button"
-                      class={a === 'bounce' ? 'danger small' : 'small'}
-                      disabled={action.busy}
-                      onClick={() =>
-                        setPending({ action: a, key: g.key as string, n: affected(a, g, filter.category) })
-                      }
-                    >
-                      {actionLabel(a)}
-                    </button>
-                  ))}
+                <td>
+                  <div class="actions">
+                    {actionsFor(by, g.key, filter.category).map((a) => (
+                      <button
+                        key={a}
+                        type="button"
+                        class={a === 'bounce' ? 'danger small' : 'small'}
+                        disabled={action.busy}
+                        onClick={() =>
+                          setPending({ action: a, key: g.key as string, n: affected(a, g, filter.category) })
+                        }
+                      >
+                        {actionLabel(a)}
+                      </button>
+                    ))}
+                  </div>
                 </td>
               </tr>
             ))}

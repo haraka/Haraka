@@ -40,18 +40,20 @@ export function ConnectedApps({
                 <td class="mono">{g.scopes.join(', ')}</td>
                 <td class="tnum">{formatTime(g.createdAt)}</td>
                 <td class="tnum">{formatTime(g.lastUsedAt)}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Disconnect"
-                    confirm={`Disconnect ${g.client}? It loses access at once.`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await revoke(g.id)
-                        notify(`Disconnected ${g.client}`)
-                        grants.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Disconnect"
+                      confirm={`Disconnect ${g.client}? It loses access at once.`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await revoke(g.id)
+                          notify(`Disconnected ${g.client}`)
+                          grants.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

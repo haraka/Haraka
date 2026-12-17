@@ -2070,8 +2070,9 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   sign out); panels on a grey page; labelled toolbar buttons.
 - Phones (700 px wide or less): one pane at a time; a top bar with the folder drawer, search, Compose and the account
   menu; the conversation and compose take the whole screen (Back, Close); a right swipe on the conversation opens
-  the folder drawer (not while the swipe scrolls a wide message back or selects text; WebKit runs no listener in an
-  HTML message's frame, so there only outside the message body); 44 px touch targets; fields at 16 px on
+  the folder drawer (not while the swipe scrolls a wide message back or selects text; over an HTML message, WebKit
+  runs no listener in its frame, so a 24 px strip on the frame's left edge takes the swipe); 44 px touch targets;
+  fields at 16 px on
   touch screens so iOS does not zoom; the page reaches into the safe areas (`viewport-fit=cover`) and pads them. In
   the calendar the week's day headings show the weekday over the date, so seven days fit across.
 - Context menus: our own menu on every object (conversation rows, folders, the app switcher, people in a message,

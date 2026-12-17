@@ -749,6 +749,7 @@ legend {
   color: var(--fg2);
 }
 
+/* `.actions` goes on a wrapper inside a table cell: flex on the <td> itself takes it out of the table's layout */
 .page-actions,
 .buttons,
 .actions {
@@ -1806,7 +1807,7 @@ td.value {
 }
 
 .held-col-received {
-  width: 160px;
+  width: 180px;
 }
 
 .held-col-size {
@@ -1815,6 +1816,10 @@ td.value {
 
 .held-col-actions {
   width: 170px;
+}
+
+.held-received {
+  white-space: nowrap;
 }
 
 .held-from {

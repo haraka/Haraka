@@ -155,20 +155,22 @@ export function GroupDetail({ id, held }: { id: string; held: boolean }): JSX.El
                   </th>
                   <td>{m.kind ? <Badge kind="muted">{m.kind}</Badge> : ''}</td>
                   {readOnly ? null : (
-                    <td class="actions">
-                      <button
-                        type="button"
-                        class="small"
-                        aria-label={`Remove ${m.name}`}
-                        onClick={() =>
-                          setMembers(
-                            (g.members ?? []).filter((x) => x !== m.id),
-                            `Removed ${m.name}`,
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
+                    <td>
+                      <div class="actions">
+                        <button
+                          type="button"
+                          class="small"
+                          aria-label={`Remove ${m.name}`}
+                          onClick={() =>
+                            setMembers(
+                              (g.members ?? []).filter((x) => x !== m.id),
+                              `Removed ${m.name}`,
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </td>
                   )}
                 </tr>
