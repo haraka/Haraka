@@ -485,7 +485,7 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
           'seal_relayed',
           'add_authentication_results',
         ),
-        'check verifies, and delivery seals the mail it forwards with `[seal] domain` and its DKIM key',
+        'check verifies; with `[seal] domain` relayed mail (`[seal] relayed`, the `arc_seal` note) and the mail delivery forwards are sealed with its DKIM key',
       ),
     ],
   },

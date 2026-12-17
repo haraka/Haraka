@@ -2,14 +2,13 @@
 import { EventEmitter } from 'node:events'
 import type { Writable } from 'node:stream'
 import type { Reply } from '#core'
-import { decodeWords } from '@haraka/message-index'
 import { Connection as LegacyConnection, Transaction } from '#v3'
 import type { SessionState } from '#v3/state'
 import { legacyLines } from '@haraka/smtp'
 import libmime from 'libmime'
 import type { MessageBody } from '../smtp/body.ts'
 import type { Headers } from '../smtp/headers.ts'
-import { appendRfc2231 } from './rfc2231.ts'
+import { v3Decoded, v3HeadersDecoded, v3Value } from './headers-decoded.ts'
 
 /**
  * A value a v3 plugin adds, as v3 `Header.add`/`add_end` left it (`trimNewlines`, `encodeWords`, `foldContinuations`):
@@ -24,15 +23,6 @@ function v3Added(value: string): string {
   if (/[\u0080-\uffff]/.test(added)) added = libmime.encodeWords(added, 'Q')
   return added.replace(/\r\n(?![ \t])|\r(?![\n \t])|\n(?![ \t])/g, '\r\n ')
 }
-
-/**
- * A v3 header value (haraka-email-message `Header.parse`): the whitespace after the colon is gone (a fold may start
- * there), the folds stay as `\n` + WSP, and the trailing `\n` stays: plugins `.trim()` them.
- */
-const v3Value = (raw: string) => `${raw.replace(/^\s+/, '').replace(/\r\n/g, '\n')}\n`
-
-/** v3 `decode_header`: the line breaks of a v3 value go, the WSP after each fold stays, RFC 2231 parameters are appended. */
-const v3Decoded = (value: string) => decodeWords(appendRfc2231(value.replace(/\r?\n/g, '')))
 
 /**
  * haraka-email-message's `Header` API over the v4 header list, so legacy and native edits land in one list (00 §5.3).
@@ -55,11 +45,7 @@ export class LegacyHeader {
   }
 
   get headers_decoded(): Record<string, string[]> {
-    const out: Record<string, string[]> = Object.create(null)
-    for (const [name, values] of Object.entries(this.headers)) {
-      out[name] = values.map((v) => v3Decoded(v))
-    }
-    return out
+    return v3HeadersDecoded(this.#headers())
   }
 
   get header_list(): string[] {

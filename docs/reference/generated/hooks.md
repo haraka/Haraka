@@ -148,14 +148,6 @@ The transaction exists before this hook runs.
 - Returns: `accept`, `reject`, `tempfail`, `disconnect`
 - v3: `hook_mail(next, connection, params)`, params: `[from, esmtp_params]`; `OK` → accept, `DENY` → reject 550, `DENYSOFT` → tempfail 450, `DENYDISCONNECT` → reject 550 and disconnect, `DENYSOFTDISCONNECT` → tempfail 421 and disconnect, `DISCONNECT` → disconnect
 
-### rcpt_rewrite
-
-NEW. Alias/forward expansion before `rcpt`: one address in, one or more out.
-
-- Kind: transform; context: `TransactionContext<B>`
-- Arguments: `params: EsmtpParams`
-- Returns: a new `readonly Address[]`, `reject`, `tempfail`, `disconnect`
-
 ### rcpt
 
 CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 default kept).

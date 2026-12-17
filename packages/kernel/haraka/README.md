@@ -127,6 +127,9 @@ haraka command (npx haraka), not src/cli.ts`. So do a suite plugin in `config/pl
   bare shape or any Standard Schema), `schema`, and everything from `haraka/core` re-exported. A plugin file in the install's
   `plugins/` imports them from `haraka`; without a `haraka` of its own in `node_modules` (a global install) that import
   resolves to the running server's package.
+- Envelope addresses for `setMailFrom`, `addRecipient` and `replaceRecipient`: `parseAddress(text)` and
+  `buildAddress(localPart, domain)`, checked as the session checks MAIL FROM and RCPT TO (`AddressOptions.postel`, on
+  by default as in smtp.ini). `v3HeadersDecoded(headers)`: v3's `headers_decoded` map, as the legacy layer builds it.
 - Service contract (`service.ts`): `ServiceFactory`, `ServiceContext`, `HarakaService`, `TcpMount`, `ListenSpec`,
   `HttpMount`, `HttpClient`, `ServiceHealth`. The shared HTTP listener bounds every request body: `HttpMount.maxBodyBytes`
   (default 1 MiB, `DEFAULT_MAX_BODY` in `http.ts`); above it the client gets 413. The longest matching prefix wins, the
@@ -224,7 +227,7 @@ npm run dev:suite                  # run examples/suite (haraka-suite)
 
 ## Limits and gaps
 
-- `body_filter` and `rcpt_rewrite` are declared hooks the session does not run yet,
+- `body_filter` is a declared hook the session does not run yet,
   and v3's parsed `transaction.body` and attachment hooks are not wired for v3 plugins.
 - The cross-plugin legacy `deny` detour does not run (each v3 plugin is its own kernel entry).
 - With `nodes` > 0 each worker runs its own KV and bans (metrics are aggregated across ready workers by the supervisor over IPC), and forks its own FTS5 process to answer searches;
@@ -2247,6 +2250,10 @@ service.
   as it goes out (SPF for the arrival IP and the envelope sender before SRS, DKIM, DMARC, the existing chain) and
   builds the set; the next receiver can still see the sender's results when SPF or DKIM fails at its end. A message
   that cannot be sealed (no key, DNS timeout, a chain whose newest seal says `cv=fail`) goes on unsealed and is logged.
+- ARC sealing of relayed mail (`arcRelaySealPlugin`, loaded beside the `arc` check): with `[seal] domain`, a relayed
+  transaction (`[seal] relayed`) or one whose `arc_seal` note is true gets its set at `data_post`, as haraka-plugin-arc
+  sealed it; `arc_seal=false` never seals, and `arc_original_sender` is the sender SPF is checked for. The key may
+  also be haraka-plugin-dkim's `dkim/<domain>/private` and `selector`.
 - `dmarc` check (`data_post`): RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through
   Organizational Domains). Findings `result`, `policy`, `domain`, `from`, `disposition`. Defaults:
   `disposition=reject` → 550 5.7.1, `result=temperror` → 451 4.7.5.
@@ -2269,6 +2276,7 @@ service.
 - Sealing: `createArcSealer({ domain, keys, dns, me, log, timeoutMs? })` → `ArcSealer`, a function of the forwarded
   queue item and its outgoing body that returns the ARC header block or null. `sealer.changed({ item, received })`
   runs the checks once on the message as it arrived and returns a sealer of each changed copy (mailing lists).
+  `sealer.message({ origin, body })` seals a message that is no queue item yet (`ArcOrigin`: IP, HELO, sender, log).
 - `dmarcPolicy(domain, dns)` → `none` | `quarantine` | `reject` | null: the DMARC policy for a From domain
   (`sp` for a subdomain under its Organizational Domain's record); a DNS failure throws.
 - Config shapes: `authConfigShape`, `authResultsConfigShape`, `junkConfigShape`, `arcSealShape` (`arcSealConfig`).
@@ -2278,8 +2286,8 @@ service.
 | File | Keys (defaults) |
 | --- | --- |
 | `spf.ini`, `dkim.ini`, `arc.ini`, `dmarc.ini` | `[main] strict` (false), `min_bits` (1024), `me` (host name); `[skip] relaying`, `auth` (true: skip the check for a relaying or authenticated session); `[policy]` `finding=value` rules |
-| `dkim.ini [sign]`, `[canon]` | haraka-plugin-dkim 1.x's signing keys, which the built-in `dkim` honours: `enabled` (false) signs relayed mail at `queue_outbound` with `config/dkim/<domain>/private` and `selector` (the sender domain or its nearest parent with a directory), else `dkim.private.key` as `domain` and `selector`; `headers` (haraka-plugin-dkim's list; `From` always); `[canon] body` (`simple`), headers relaxed |
-| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`). Read by the server's `deliver` service, which seals its forwards |
+| `dkim.ini [sign]`, `[canon]` | haraka-plugin-dkim 1.x's signing keys, which the built-in `dkim` honours: `enabled` (false) signs relayed mail at `queue_outbound` and DSNs at `pre_send_trans_email` with `config/dkim/<domain>/private` and `selector` (the domain of a one-address From, else of Sender, else of the envelope sender, or its nearest parent with a directory), else `dkim.private.key` as `domain` and `selector`; skips a message with `notes.dkim_signed`, and sets it; `headers` (haraka-plugin-dkim's list; `From` always); `[canon] body` (`simple`), headers relaxed |
+| `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`), `relayed` (true). Read by the `arc` plugin, which seals relayed mail, and by haraka-suite's `deliver` service, which seals its forwards |
 | `auth_results.ini` | `[main] authserv_id` (host name), `received_spf` (true); `[skip] relaying`, `auth` (true: neither field is added) |
 | `junk.ini` | `[main] rules` (`dmarc.disposition=quarantine,rspamd.action=add_header,rspamd.action=rewrite_subject`), `mailbox` (`Junk`) |
 

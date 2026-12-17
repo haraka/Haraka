@@ -292,6 +292,34 @@ describe('queue/smtp_forward tls= (v3 #3676)', () => {
 })
 
 describe('queue/smtp_forward, more v3 cases', () => {
+  it('names the transaction id once in the 250 to relayed mail: outbound queue and smtp_forward', async () => {
+    const a = await sink()
+    const once = (reply: string) => {
+      const id = /\(([^()\s]+)\)$/.exec(reply)?.[1] as string
+      assert.ok(id, reply)
+      assert.equal(reply.split(id).length - 1, 1, reply)
+    }
+    const queued = await serve(`host=127.0.0.1\nport=${a.port}\n`, ['relay_all', 'queue/smtp_forward'])
+    try {
+      const reply = last(await send(queued.port, { to: ['far@away.test'] }))
+      assert.match(reply, /^250 2\.0\.0 Message Queued \(\S+\)$/)
+      once(reply)
+    } finally {
+      await queued.stop()
+    }
+    const forwarded = await serve(`host=127.0.0.1\nport=${a.port}\nenable_outbound=true\n`, [
+      'relay_all',
+      'queue/smtp_forward',
+    ])
+    try {
+      const reply = last(await send(forwarded.port, { to: ['far@away.test'] }))
+      assert.match(reply, /^250 2\.0\.0 queued as \S+ \(\S+\)$/)
+      once(reply)
+    } finally {
+      await forwarded.stop()
+    }
+  })
+
   it('accepts any recipient from a relaying local sender; null senders skip check_sender', async () => {
     const a = await sink()
     const ini = `host=127.0.0.1\nport=${a.port}\ncheck_sender=true\ncheck_recipient=true\nenable_outbound=true\n[test.com]\n`

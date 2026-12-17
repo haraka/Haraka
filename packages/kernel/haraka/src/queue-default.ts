@@ -136,7 +136,7 @@ export async function tryDirectLocal(
   if (rcpts.length === 1) {
     const only = rcpts[0] as Recipient
     const o = outcomes.get(only.address.address)
-    if (isSettled(o)) return { kind: 'delivered', receipt: { id: item.id, text: `Delivered (${txn.id})` } }
+    if (isSettled(o)) return { kind: 'delivered', receipt: { id: item.id, text: 'Delivered' } }
     if (o?.outcome === 'rejected') return { kind: 'rejected', reply: smtpSafeReply(o.reply) }
     return { kind: 'fallback', remaining: null }
   }
@@ -158,7 +158,7 @@ export async function tryDirectLocal(
     remaining.push(r)
   }
   if (remaining.length === 0) {
-    return { kind: 'delivered', receipt: { id: item.id, text: `Delivered (${txn.id})` } }
+    return { kind: 'delivered', receipt: { id: item.id, text: 'Delivered' } }
   }
   if (allRejected && firstRejected !== null) return { kind: 'rejected', reply: smtpSafeReply(firstRejected) }
   return { kind: 'fallback', remaining }
@@ -202,6 +202,6 @@ export function defaultEnqueue(queue: QueueStore, rules: Pick<DeliveryRules, 'do
       },
       signal,
     )
-    return { id: (items[0] as QueueItem).id, text: `Message Queued (${txn.id})` }
+    return { id: (items[0] as QueueItem).id, text: 'Message Queued' }
   }
 }

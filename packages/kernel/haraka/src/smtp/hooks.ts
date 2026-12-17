@@ -37,15 +37,16 @@ export interface MimeNeeds {
 export interface QueueReceipt {
   /** e.g. the downstream server's queue id, or the v4 queue id. */
   readonly id: string
+  /** The 250 text after DATA, `Message Queued` when unset; the session appends ` (<transaction id>)`. */
   readonly text?: string
 }
 
 /**
- * The 250 text after DATA, also queue_ok's `reply` (v3's params; connection.js queue_respond): the receipt's text and the
- * transaction id, else `Message Queued (<receipt id>)`.
+ * The 250 text after DATA, also queue_ok's `reply` (v3's params; connection.js queue_respond): the receipt's text, else
+ * `Message Queued`, then the transaction id. The only place the id is added: receipt texts never carry it.
  */
-export const queueReply = (receipt: QueueReceipt, txn: string): string =>
-  receipt.text === undefined ? `Message Queued (${receipt.id})` : `${receipt.text} (${txn})`
+export const queueReply = (receipt: QueueReceipt | undefined, txn: string): string =>
+  `${receipt?.text ?? 'Message Queued'} (${txn})`
 
 export interface BodyPartInfo {
   readonly contentType: string
@@ -76,8 +77,6 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   auth: DecideSpec<SessionContext, [identity: AuthIdentity], Verdict>
   /** The transaction exists before this hook runs (01 §10 C3). */
   mail: DecideSpec<TransactionContext<B>, [from: Address, params: EsmtpParams], Verdict>
-  /** NEW. Alias/forward expansion before `rcpt`: one address in, one or more out. */
-  rcpt_rewrite: TransformSpec<TransactionContext<B>, readonly Address[], [params: EsmtpParams], Refuse>
   /** CONT with no relaying and no accept = 550 "I cannot deliver mail for …" (v3 default kept). */
   rcpt: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>
   rcpt_ok: DecideSpec<TransactionContext<B>, [rcpt: Recipient], Verdict>

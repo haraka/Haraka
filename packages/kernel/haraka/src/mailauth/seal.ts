@@ -11,12 +11,20 @@ import { mailauthResolver } from './resolver.ts'
 export const arcSealShape = {
   /** Off: forwarded mail goes out as it came (the `arc` check still verifies). */
   enabled: 'bool=true',
-  /** The signing domain (`d=`); its first DKIM key seals (dkim_sign.ini `keys_dir`, else a `dkimKeyStoreRef` service). */
+  /**
+   * The signing domain (`d=`); its first DKIM key seals (a `dkimKeyStoreRef` service, else dkim_sign.ini `keys_dir`;
+   * for relayed mail, else haraka-plugin-dkim's `dkim/<domain>/private` and `selector`).
+   */
   domain: 'string?',
   /** The authserv-id of the ARC-Authentication-Results; `config/me` when unset. */
   authserv_id: 'host?',
   /** Gives up after this long (the DNS of a slow sender domain); the message goes on unsealed. */
   timeout: 'duration=20s',
+  /**
+   * With `arc` in config/plugins: seal relayed SMTP transactions at `data_post`, as haraka-plugin-arc's `seal_relayed`.
+   * A plugin decides per transaction with the v3 note `arc_seal` (true: seal, also mail that is not relayed; false: never).
+   */
+  relayed: 'bool=true',
 } as const
 
 export type ArcSealConfig = Infer<typeof arcSealShape>
@@ -48,6 +56,15 @@ export interface ArcSealInput {
   readonly signal?: Cancellable
 }
 
+/** Where a message came from, for the checks its ARC set records. */
+export interface ArcOrigin {
+  readonly ip: string | null
+  readonly helo: string | null
+  /** The envelope sender as it arrived (before SRS). */
+  readonly sender: string
+  readonly log: Logger
+}
+
 /** Seals one changed copy of a message (`ArcSealer.changed`): the ARC header block, or null. */
 export type ChangedSealer = (body: ReadableStream<Uint8Array>) => Promise<string | null>
 
@@ -57,6 +74,12 @@ export type ChangedSealer = (body: ReadableStream<Uint8Array>) => Promise<string
  * next receiver, not a verdict.
  */
 export type ArcSealer = ((input: ArcSealInput) => Promise<string | null>) & {
+  /** As the call, for a message that is no queue item yet (a relayed SMTP transaction at `data_post`). */
+  message(input: {
+    readonly origin: ArcOrigin
+    readonly body: ReadableStream<Uint8Array>
+    readonly signal?: Cancellable
+  }): Promise<string | null>
   /**
    * For a message changed after it arrived (a mailing list's Subject prefix, From rewrite and per-member headers): the
    * checks run once on `received`, so the ARC-Authentication-Results record what arrived, and each copy the returned
@@ -78,7 +101,7 @@ const pemOf = (key: ArcKey['privateKey']): string =>
   typeof key === 'string' ? (key as string) : (key.export({ type: 'pkcs8', format: 'pem' }) as string)
 
 /** "Name: value" fields of a CRLF header block, folding kept in the value. */
-function headerFields(block: string): { name: string; value: string }[] {
+export function headerFields(block: string): { name: string; value: string }[] {
   return block
     .split(/\r\n(?![ \t])/)
     .filter((raw) => raw.includes(':'))
@@ -121,9 +144,15 @@ export function createArcSealer(o: ArcSealerOptions): ArcSealer {
   const domain = o.domain.toLowerCase()
   const timeoutMs = o.timeoutMs ?? DEFAULT_SEAL_TIMEOUT_MS
 
+  const originOf = (item: QueueItem): ArcOrigin => ({
+    ip: item.origin.remoteIp,
+    helo: null,
+    sender: item.mailFrom.address,
+    log: o.log.child({ ...deliveryLogContext(item), origin: 'arc' }),
+  })
+
   /** `stop` aborts with the timeout: the DNS of a check given up on is not left running. */
-  async function prepare(item: QueueItem, signal: Cancellable, stop: AbortController) {
-    const log = o.log.child({ ...deliveryLogContext(item), origin: 'arc' })
+  async function prepare({ ip, helo, sender, log }: ArcOrigin, signal: Cancellable, stop: AbortController) {
     let key: ArcKey | undefined
     try {
       key = (await o.keys(domain, signal))[0]
@@ -137,8 +166,9 @@ export function createArcSealer(o: ArcSealerOptions): ArcSealer {
     }
     const seal = { signingDomain: domain, selector: key.selector, privateKey: pemOf(key.privateKey) }
     const options = {
-      ip: item.origin.remoteIp ?? undefined,
-      sender: item.mailFrom.address,
+      ip: ip ?? undefined,
+      ...(helo && { helo }),
+      sender,
       mta: o.me,
       resolver: mailauthResolver(o.dns, signal ? AbortSignal.any([signal, stop.signal]) : stop.signal),
       // BIMI fetches logos over HTTPS and is no part of an ARC set
@@ -190,18 +220,21 @@ export function createArcSealer(o: ArcSealerOptions): ArcSealer {
     return `${set.map((f) => `${f.name}: ${f.value}`).join('\r\n')}\r\n`
   }
 
-  const sealer = async ({ item, body, signal }: ArcSealInput): Promise<string | null> => {
+  const message = async ({ origin, body, signal }: Parameters<ArcSealer['message']>[0]): Promise<string | null> => {
     const stop = new AbortController()
-    const p = await prepare(item, signal, stop)
+    const p = await prepare(origin, signal, stop)
     if (!p) return null
     const verify = authenticate(Readable.fromWeb(body as never), { ...p.options, seal: p.seal })
     const result = await checked(p.log, verify, stop)
     return result && block(p.log, result, result.headers)
   }
+  const sealer = ({ item, body, signal }: ArcSealInput) =>
+    message({ origin: originOf(item), body, ...(signal && { signal }) })
   return Object.assign(sealer, {
+    message,
     async changed({ item, received, signal }: Parameters<ArcSealer['changed']>[0]): Promise<ChangedSealer | null> {
       const stop = new AbortController()
-      const p = await prepare(item, signal, stop)
+      const p = await prepare(originOf(item), signal, stop)
       if (!p) return null
       const result = await checked(p.log, authenticate(Readable.fromWeb(received as never), p.options), stop)
       if (!result) return null

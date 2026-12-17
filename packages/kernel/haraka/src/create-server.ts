@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { authPolicyRef, directoryServiceRef, saslServiceRef } from '#sasl'
-import { type ConfigLoader, type ConfigSchema, createConfigLoader } from '@haraka/config/schema'
+import { type ConfigLoader, type ConfigSchema, createConfigLoader, schema } from '@haraka/config/schema'
 import type { BlobStore } from '#core/blob'
 import {
   type AnyPluginDefinition,
@@ -141,7 +141,7 @@ import {
   type QueueAdminBridge,
   supervisedWorker,
 } from './supervisor.ts'
-import { dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
+import { dkimSignConfigShape, dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
 import { rspamdCheck } from '#rspamd'
 import { clamavCheck } from '#clamav'
 import { externalPlugins } from '#external'
@@ -444,14 +444,25 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       return legacyPluginDefinition(plugin as never, table, binding, () => replan()) as AnyPluginDefinition
     },
   })
-  // v3 bundled haraka-plugin-dkim as `dkim`, which signed with dkim.ini [sign]; v4's built-in dkim verifies and this signs
+  // v3's `dkim` (haraka-plugin-dkim) signed with dkim.ini [sign] and haraka-plugin-arc sealed relayed mail; v4's built-in
+  // dkim and arc verify, and these sign and seal beside them
   const dkimCheck = builtins.find((d) => d.name === 'dkim')
+  const arcCheck = builtins.find((d) => d.name === 'arc')
   const plugins: KernelPlugin[] = []
   for (const p of loaded.plugins) {
     plugins.push(p)
-    if (dkimCheck === undefined || p.definition !== dkimCheck) continue
-    const signer = (await import('#mailauth')).dkimV3SignPlugin(configDir ?? 'config')
-    plugins.push({ binding: p.binding, definition: signer, ...(await configOf(signer, p.binding)) })
+    let companion: AnyPluginDefinition | undefined
+    if (dkimCheck !== undefined && p.definition === dkimCheck) {
+      companion = (await import('#mailauth')).dkimV3SignPlugin(configDir ?? 'config') as AnyPluginDefinition
+    } else if (arcCheck !== undefined && p.definition === arcCheck) {
+      const dkimSign = await loader.load('dkim_sign.ini', schema(dkimSignConfigShape))
+      companion = (await import('#mailauth')).arcRelaySealPlugin({
+        configDir: configDir ?? 'config',
+        keysDir: () => dkimSign.current().value.main.keys_dir,
+      }) as AnyPluginDefinition
+    }
+    if (companion)
+      plugins.push({ binding: p.binding, definition: companion, ...(await configOf(companion, p.binding)) })
   }
   for (const { binding, definition } of plugins) {
     const problem = scopeProblem(binding, definition, table as Readonly<Record<string, HookInfo<unknown>>>)

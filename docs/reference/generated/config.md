@@ -1077,9 +1077,9 @@ Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/check
 | `[main] me` | `host` | unset | This host for Received-SPF and SPF macros; the OS host name when unset. |
 | `[skip] relaying` | `bool` | `true` | Skip the check when the session relays. |
 | `[skip] auth` | `bool` | `true` | Skip the check when the session authenticated (v3 `skip.auth`). |
-| `[sign] enabled` | `bool` | `false` | Sign relayed mail on `queue_outbound`. |
+| `[sign] enabled` | `bool` | `false` | Sign relayed mail on `queue_outbound`, and the mail this server generates (DSNs) on `pre_send_trans_email`. |
 | `[sign] selector` | `string` | unset | The selector of `dkim.private.key`, for a sender domain without its own `dkim/<domain>/` directory. |
-| `[sign] domain` | `host` | unset | The signing domain (`d=`) of `dkim.private.key`. |
+| `[sign] domain` | `string` | unset | The signing domain (`d=`) of `dkim.private.key`; empty is unset, as v3 read `domain=`. |
 | `[sign] headers` | `list` | `From,Sender,Reply-To,Subject,Date,Message-ID,To,Cc,MIME-Version,Content-Type,Content-Transfer-Encoding,List-Unsubscribe,List-Unsubscribe-Post` | Header fields signed when present; `From` always. |
 | `[canon] body` | `simple` \| `relaxed` | `simple` | Body canonicalization. |
 
@@ -1113,11 +1113,12 @@ Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/check
 | `[skip] relaying` | `bool` | `true` | Skip the check when the session relays. |
 | `[skip] auth` | `bool` | `true` | Skip the check when the session authenticated (v3 `skip.auth`). |
 | `[seal] enabled` | `bool` | `true` | Off: forwarded mail goes out as it came (the `arc` check still verifies). |
-| `[seal] domain` | `string` | unset | The signing domain (`d=`); its first DKIM key seals (dkim_sign.ini `keys_dir`, else a `dkimKeyStoreRef` service). |
+| `[seal] domain` | `string` | unset | The signing domain (`d=`); its first DKIM key seals (a `dkimKeyStoreRef` service, else dkim_sign.ini `keys_dir`; for relayed mail, else haraka-plugin-dkim's `dkim/<domain>/private` and `selector`). |
 | `[seal] authserv_id` | `host` | unset | The authserv-id of the ARC-Authentication-Results; `config/me` when unset. |
 | `[seal] timeout` | `duration` | `20s` | Gives up after this long (the DNS of a slow sender domain); the message goes on unsealed. |
+| `[seal] relayed` | `bool` | `true` | With `arc` in config/plugins: seal relayed SMTP transactions at `data_post`, as haraka-plugin-arc's `seal_relayed`. A plugin decides per transaction with the v3 note `arc_seal` (true: seal, also mail that is not relayed; false: never). |
 
-v3, not used by v4: `[main] enabled`, `[main] domain`, `[main] selector`, `[main] selector_env`, `[main] private_key`, `[main] private_key_env`, `[main] authserv_id`, `[main] seal_relayed`, `[main] add_authentication_results`: read by haraka-plugin-arc, which runs as in v3 when installed; without it, v4's native arc check verifies, and delivery seals the mail it forwards with `[seal] domain` and its DKIM key.
+v3, not used by v4: `[main] enabled`, `[main] domain`, `[main] selector`, `[main] selector_env`, `[main] private_key`, `[main] private_key_env`, `[main] authserv_id`, `[main] seal_relayed`, `[main] add_authentication_results`: read by haraka-plugin-arc, which runs as in v3 when installed; without it, v4's native arc check verifies; with `[seal] domain` relayed mail (`[seal] relayed`, the `arc_seal` note) and the mail delivery forwards are sealed with its DKIM key.
 
 ### `mailauth.yaml`
 
