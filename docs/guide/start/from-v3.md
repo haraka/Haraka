@@ -29,7 +29,8 @@ sudo -u haraka haraka config check -c /etc/haraka
 
 From 4.0.0 the package is `haraka@4`. Make the user v3 switched to (here `haraka`) own the install dir, the queue
 dir and the key files, as v3 read them as root before it switched user. `config check` run as that user opens the
-key files and checks it can write the install and queue dirs.
+key files and checks it can write the install and queue dirs. `haraka -o -c /etc/haraka` lists where each
+`config/plugins` line is found: the install's `plugins/`, `node_modules`, or a built-in.
 
 Then run it from a systemd unit as that user, with `ExecStart=/usr/bin/env haraka -c /etc/haraka`
 ([Run it as a service](mail-server.md#run-it-as-a-service)).
@@ -64,6 +65,8 @@ Then run it from a systemd unit as that user, with `ExecStart=/usr/bin/env harak
   mail as haraka-plugin-dkim 1.x did: the same `[sign]` keys and key files (`config/dkim/<domain>/private` and
   `selector`, else `config/dkim.private.key`). `config check` opens those files. To keep the npm plugin instead,
   `npm i haraka-plugin-dkim` in the install dir.
+- The switch also removes v3's haraka-plugin-syslog. With `syslog` in `config/plugins`, `npm i haraka-plugin-syslog`
+  in the install dir.
 
 Every difference, with the config mapping: [Upgrading from Haraka v3](../../../packages/kernel/haraka/v3-to-v4.md).
 Each plugin checked against v3, with its result: [v3 plugin parity](../../reference/v3-plugin-parity.md).
@@ -71,14 +74,16 @@ Each plugin checked against v3, with its result: [v3 plugin parity](../../refere
 ## Going back to v3
 
 v3 delivers only its own queue files. Each message v4 queues, and each v3 message it defers, is in v4's format, which
-v3 skips: it logs `Unrecognized file in queue folder` and leaves the file there (`ls <queue dir>/q4_*` lists them).
-Drain v4's queue first:
+v3 skips: it logs `Unrecognized file in queue folder` and leaves the file there (`find <queue dir> -name 'q4_*'` lists
+them). With `smtp.ini [main] nodes` 1 or more, v4 keeps its files in a `p<N>/` subdirectory per worker
+(`queue/p0/`), which v3 names as one unrecognized file (`p0`). Drain v4's queue first:
 
 1. Write `config/services` with the one line `outbound` and restart v4. It stops listening for SMTP and keeps
    delivering; senders retry while port 25 is closed.
 2. Wait until `haraka --qstat` shows `"items":0`. `haraka --qunstick` retries deferred mail now.
 3. Stop v4, delete `config/services`, reinstall v3 (`sudo npm i -g haraka@<your v3 version>`: the switch replaced the
    `haraka` command) and start it. Running both at once can deliver v3's new queue files twice.
+   With haraka-suite installed, `sudo npm rm -g haraka-suite` too: it needs v4's `haraka`.
 
 Restoring `smtp.ini [main] user` and `group` is optional: v3 also runs as that user under v4's unit.
 
