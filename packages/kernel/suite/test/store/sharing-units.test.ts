@@ -734,3 +734,46 @@ describe("a list's own account", () => {
 })
 
 sharingRowsTests('memory', async () => ({ groupware: createMemoryGroupwareDriver(), destroy: async () => {} }))
+
+describe("othersWrite: what one user writes into another's account", () => {
+  it('sees appends, replaces and copies in by a sharee; never the owner or a delivery', async () => {
+    const seen: string[] = []
+    const w = await openWorld(memorySharingHarness, {}, undefined, async (m, store) => {
+      const text = Buffer.from(await readAll(await store.openPart({ blob: m.blob.id, start: 0, end: m.blob.size })))
+      seen.push(text.toString().split('\r\n')[0] as string)
+      const out = store.blobWriter()
+      await out.write(Buffer.from(`X-Seen: yes\r\n${text}`))
+      return { ...m, blob: await out.commit() }
+    })
+    try {
+      const alice = await w.sharing.openMail(await w.actor('alice'), ALICE)
+      const inbox = (await alice.mailboxes()).find((m) => m.name === 'INBOX')?.id as MailboxId
+      await alice.setAcl(inbox, { identifier: BOB, rights: 'lrsitep' })
+      const bob = await w.sharing.openMail(await w.actor('bob'), ALICE)
+      const own = await w.sharing.openMail(await w.actor('bob'), 'bob' as AccountId)
+      const bobInbox = (await own.mailboxes()).find((m) => m.name === 'INBOX')?.id as MailboxId
+      await alice.append(inbox, [await input(alice, message('owner'))], ORIGIN)
+      await own.append(bobInbox, [await input(own, message('bob-own'))], ORIGIN)
+      await bob.append(inbox, [await input(bob, message('posted'))], DELIVER)
+      assert.deepEqual(seen, [])
+      await bob.append(inbox, [await input(bob, message('appended'))], ORIGIN)
+      await bob.replace(inbox, 1, await input(bob, message('replaced')), ORIGIN)
+      await bob.copyFrom(own, bobInbox, uidSet([1]), inbox, false, ORIGIN)
+      assert.equal(seen.length, 3)
+      const firstLines: string[] = []
+      for await (const page of alice.fetchMeta(inbox, uidRange(1, 100), ['blob', 'size'], {}))
+        for (const m of page)
+          firstLines.push(
+            Buffer.from(await readAll(await alice.openPart({ blob: m.blob as never, start: 0, end: m.size as number })))
+              .toString()
+              .split('\r\n')[0] as string,
+          )
+      assert.equal(firstLines.filter((l) => l === 'X-Seen: yes').length, 3)
+      // the replace took the owner's message's place
+      assert.equal(firstLines.length, 4)
+      for (const v of [alice, bob, own]) await v.close()
+    } finally {
+      await w.close()
+    }
+  })
+})

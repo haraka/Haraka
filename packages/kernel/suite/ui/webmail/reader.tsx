@@ -15,6 +15,8 @@ import {
 } from '../../src/webmail/format.ts'
 import type { Email, EmailAddress, EmailBodyPart } from '../../src/webmail/jmap/types.ts'
 import { inlineParts, previewKind } from '../../src/webmail/preview.ts'
+import { loadsRemoteImages, needsKnown, proxySource, senderOf } from '../../src/webmail/remote-images.ts'
+import { trustedAuthservIds } from '../../src/webmail/cal/invite.ts'
 import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
@@ -500,7 +502,7 @@ function MessageView({
           {smime?.content ? (
             <DecryptedBody
               content={smime.content}
-              html={(html, inline) => <HtmlBody html={html} inline={inline} />}
+              html={(html, inline) => <HtmlBody html={html} inline={inline} email={email} />}
               text={(text) => <PlainBody text={text} />}
             />
           ) : (
@@ -564,7 +566,7 @@ function Body({ email }: { email: Email }): JSX.Element {
       ),
     [email, model],
   )
-  if (html !== null) return <HtmlBody html={html} inline={inline} />
+  if (html !== null) return <HtmlBody key={email.id} html={html} inline={inline} email={email} />
   const text = partText(email, email.textBody, 'text/plain') ?? ''
   return <PlainBody text={text} />
 }
@@ -599,18 +601,47 @@ export function PlainBody({ text }: { text: string }): JSX.Element {
 }
 
 /** `inline` fetches the parts behind the given `cid:` URLs, as Content-ID and bytes. */
-function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Element {
-  const { model, sanitise, compose, openFolders } = useApp()
+function HtmlBody({ html, inline, email }: { html: string; inline: Inline; email: Email }): JSX.Element {
+  const { model, own, images, sanitise, compose, openFolders } = useApp()
   const identities = useStore(model.store, (s) => s.identities)
-  const [allowRemote, setAllowRemote] = useState(false)
+  const settings = useStore(images.store, (s) => s.settings)
+  const [asked, setAsked] = useState(false)
+  const [signed, setSigned] = useState<ReadonlyMap<string, string> | null>(null)
   const [cids, setCids] = useState<ReadonlyMap<string, string>>(new Map())
   const urls = useRef<string[]>([])
   const ref = useRef<HTMLIFrameElement>(null)
+  const sender = useMemo(() => senderOf(email, trustedAuthservIds(own.client)), [email, own])
 
-  const result = useMemo(
-    () => sanitise(html, { allowRemote, cid: (id) => cids.get(id) }),
-    [html, allowRemote, cids, sanitise],
-  )
+  const blocked = useMemo(() => sanitise(html, { cid: (id) => cids.get(id) }), [html, cids, sanitise])
+  const result = useMemo(() => {
+    const first = signed?.values().next().value
+    if (signed === null || first === undefined) return blocked
+    const proxy = { source: proxySource(first, location.href), url: (u: string) => signed.get(u) }
+    return sanitise(html, { cid: (id) => cids.get(id), proxy })
+  }, [blocked, signed, html, cids, sanitise])
+
+  const remote = blocked.remoteUrls.join('\n')
+  useEffect(() => {
+    if (remote === '' || signed !== null || !images.supported) return
+    let alive = true
+    const run = async (): Promise<void> => {
+      const known = sender !== null && needsKnown(settings, sender) && (await images.known(sender.address))
+      if (!asked && !loadsRemoteImages(settings, sender, known)) return
+      const map = await images.sign(remote.split('\n'))
+      if (alive) setSigned(map)
+    }
+    run().catch((err) => alive && model.notify(`Images did not load: ${errorText(err)}`, true))
+    return () => {
+      alive = false
+    }
+  }, [remote, signed, asked, settings, sender, images, model])
+
+  const allowSender = (address: string): void => {
+    images.allowSender(address).then(
+      () => setAsked(true),
+      (err) => model.notify(errorText(err), true),
+    )
+  }
 
   const resize = useRef<ResizeObserver | null>(null)
   useEffect(
@@ -672,12 +703,21 @@ function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Eleme
 
   return (
     <div class="html-body">
-      {result.remoteBlocked > 0 ? (
+      {signed === null && blocked.remoteUrls.length > 0 ? (
         <div class="remote-bar">
           <Icon name="image" /> Remote images are blocked to protect your privacy.
-          <button type="button" class="link" onClick={() => setAllowRemote(true)}>
-            Load images
-          </button>
+          {images.supported ? (
+            <span class="remote-actions">
+              <button type="button" class="link" onClick={() => setAsked(true)}>
+                Load images
+              </button>
+              {sender !== null ? (
+                <button type="button" class="link" onClick={() => allowSender(sender.address)}>
+                  Always load from {sender.address}
+                </button>
+              ) : null}
+            </span>
+          ) : null}
         </div>
       ) : null}
       <div class="swipe-edge" aria-hidden="true" />

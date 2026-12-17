@@ -1,8 +1,17 @@
 import type { Args } from './args.ts'
 import { JmapAccount, type StoredObject } from './account.ts'
-import type { MethodContext } from './dispatch.ts'
-import { MethodError } from './errors.ts'
-import { type AccountResolver, changesArgs, getArgs, pick } from './standard.ts'
+import type { MethodContext, MethodSpec } from './dispatch.ts'
+import { MethodError, SetError } from './errors.ts'
+import {
+  type AccountResolver,
+  applyPatch,
+  changesArgs,
+  checkState,
+  getArgs,
+  pick,
+  SetResult,
+  setArgs,
+} from './standard.ts'
 
 /** Strips the storage stamps; what the client sees of a stored object. */
 export function visible(o: StoredObject): Record<string, unknown> {
@@ -43,4 +52,73 @@ export function objectChanges(type: string, resolve: AccountResolver) {
     if (sinceN < 0) throw new MethodError('cannotCalculateChanges', 'unknown state')
     return { accountId: account.id, ...(await account.objectChanges(type, sinceN, maxChanges, ctx.signal)) }
   }
+}
+
+/**
+ * /get, /set and /changes of a singleton type (RFC 8621 §8 VacationResponse): one object, id `singleton`, that reads
+ * as `defaults` until written. `validate` gets the patched object and returns what is stored (without `id`).
+ */
+export function singletonMethods(
+  type: string,
+  capability: string,
+  resolve: AccountResolver,
+  defaults: Readonly<Record<string, unknown>> & { readonly id: 'singleton' },
+  validate: (o: Readonly<Record<string, unknown>>) => Record<string, unknown>,
+): [string, MethodSpec][] {
+  const properties = Object.keys(defaults)
+  const current = (stored: StoredObject | undefined) =>
+    stored && !stored.destroyed ? { ...defaults, ...visible(stored) } : defaults
+
+  async function get(args: Args, ctx: MethodContext) {
+    const { account, ids, properties: props } = await getArgs(args, ctx, resolve, { allowAll: true, properties })
+    const all = await account.objects(type, ctx.signal)
+    const wantsIt = ids === null || ids.includes('singleton')
+    return {
+      accountId: account.id,
+      state: JmapAccount.state(all),
+      list: wantsIt ? [pick(current(all.get('singleton')), props)] : [],
+      notFound: (ids ?? []).filter((id) => id !== 'singleton'),
+    }
+  }
+
+  async function set(args: Args, ctx: MethodContext) {
+    const { account, ifInState, create, update, destroy } = await setArgs(args, ctx, resolve)
+    const oldState = JmapAccount.state(await account.objects(type, ctx.signal))
+    checkState(ifInState, oldState)
+    const result = new SetResult()
+    for (const cid of Object.keys(create)) result.notCreated[cid] = new SetError('singleton').toJSON()
+    for (const id of destroy) result.notDestroyed[id] = new SetError('singleton').toJSON()
+    await account.updateObjects(
+      type,
+      async (live) => {
+        const out = new Map<string, Record<string, unknown> | null>()
+        for (const [id, patch] of Object.entries(update))
+          await result.each('update', id, ctx, async () => {
+            if (id !== 'singleton') throw new SetError('notFound')
+            out.set('singleton', validate(applyPatch(current(live.get('singleton')), patch)))
+            result.updated[id] = null
+          })
+        return out
+      },
+      ctx.signal,
+    )
+    const newState = JmapAccount.state(await account.objects(type, ctx.signal))
+    return result.toJSON(account.id, oldState, newState)
+  }
+
+  return [
+    [`${type}/get`, { capability, handler: get }],
+    [`${type}/set`, { capability, handler: set }],
+    [
+      `${type}/changes`,
+      {
+        capability,
+        // the singleton always exists, so its first write is an update
+        handler: async (args, ctx) => {
+          const r = await objectChanges(type, resolve)(args, ctx)
+          return { ...r, created: [], updated: [...r.created, ...r.updated] }
+        },
+      },
+    ],
+  ]
 }

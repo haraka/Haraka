@@ -36,8 +36,12 @@ test('read a message: marked read, hostile HTML neutralised', async ({ page }) =
   const body = page.frameLocator('.html-body iframe')
   await expect(body.locator('a')).toHaveAttribute('rel', 'noopener noreferrer')
   expect(await body.locator('script').count()).toBe(0)
-  await expect(page.getByRole('button', { name: 'Load images' })).toBeVisible()
   expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined()
+  // signed by JMAP, served by the webmail's proxy, which cannot resolve the tracker
+  const proxied = page.waitForResponse((r) => r.url().includes('/webmail/image/'))
+  await page.getByRole('button', { name: 'Load images' }).click()
+  await expect(body.locator('img')).toHaveAttribute('src', /^\/webmail\/image\/[\w-]+\/[\w-]+$/)
+  expect((await proxied).status()).toBe(502)
 })
 
 test('flag, archive with undo, and the change survives a reload', async ({ page }) => {

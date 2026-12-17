@@ -8,9 +8,6 @@ test('hostile HTML: sandboxed, no script, remote images blocked until asked, lin
   page.on('request', (r) => {
     if (r.url().includes('tracker.example')) remote.push(r.url())
   })
-  await page.route('https://tracker.example/**', (route) =>
-    route.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAAAAACw=', 'base64') }),
-  )
   await login(page)
   await page.getByLabel('Search mail').fill('"with a link"')
   await expect(page).toHaveURL(/with%20a%20link/)
@@ -28,8 +25,14 @@ test('hostile HTML: sandboxed, no script, remote images blocked until asked, lin
   expect(await page.evaluate(() => (window as unknown as { pwned?: number }).pwned)).toBeUndefined()
   expect(remote).toEqual([])
   await page.getByRole('button', { name: 'Load images' }).click()
-  await expect(body.locator('img')).toHaveAttribute('src', /^https:\/\/tracker\.example\//)
-  await expect.poll(() => remote.length).toBeGreaterThan(0)
+  // the server fetches it: the browser only ever asks the proxy
+  await expect(body.locator('img')).toHaveAttribute('src', /^\/webmail\/image\//)
+  expect(remote).toEqual([])
+})
+
+test('the image proxy refuses a URL it did not sign', async ({ request }) => {
+  const url = Buffer.from('https://tracker.example/p.gif').toString('base64url')
+  expect((await request.get(`/webmail/image/AAAAAAAAAAAAAAAAAAAAAA/${url}`)).status()).toBe(403)
 })
 
 test('the app page carries a strict CSP and anti-framing headers', async ({ request }) => {

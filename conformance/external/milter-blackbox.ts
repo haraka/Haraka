@@ -127,7 +127,9 @@ export async function runScenario(socket: string): Promise<{ problems: string[];
     const spam = await deliver(s.port, GTUBE)
     if (!clean.startsWith('250')) problems.push(`clean message: ${clean}`)
     if (!/^X-Spamd-Bar: /m.test(queued)) problems.push('clean message: no X-Spamd-Bar header from the milter')
-    if (!/^Authentication-Results: /m.test(queued)) problems.push('clean message: no Authentication-Results')
+    // the server's own field (`mx.test`) is on every message; this one is the milter's
+    if (!/^Authentication-Results: (?!mx\.test;)/m.test(queued))
+      problems.push('clean message: no Authentication-Results')
     if (!/^5\d\d 5\.7\.1 /.test(spam)) problems.push(`GTUBE not rejected: ${spam}`)
     return {
       problems,

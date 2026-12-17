@@ -22,6 +22,7 @@ import {
   type Ctx,
   DEFAULT_SHARING_CONFIG,
   type GrantTarget,
+  type OthersWrite,
   type SharingConfig,
   SharingCore,
   onCollection,
@@ -41,6 +42,8 @@ export interface SharingServiceOptions {
   readonly newId?: () => string
   /** Expands recurrences for free/busy beyond an object's index window; the `recurrenceExpander` by default. */
   readonly expander?: RecurrenceExpander
+  /** Sees each message one user writes into another's account; without it they are stored as given. */
+  readonly othersWrite?: OthersWrite
 }
 
 const KINDS: readonly ShareKind[] = ['mailbox', 'calendar', 'addressbook']
@@ -128,6 +131,7 @@ export function createSharingService(opts: SharingServiceOptions): SharingServic
       recount,
       applyTemplate,
       ensureAccount: (account, signal) => store.ensureAccount(account, signal),
+      ...(opts.othersWrite && { othersWrite: opts.othersWrite }),
       async exists(account, signal) {
         try {
           await (await store.open(account, signal)).close()

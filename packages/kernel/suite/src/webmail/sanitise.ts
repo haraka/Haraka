@@ -3,20 +3,31 @@ import { safeDecode } from './format.ts'
 
 /**
  * Hostile-mail rendering (07 §8). The message HTML is sanitised with DOMPurify, then shown in an iframe with
- * `sandbox` (no scripts) whose document carries its own CSP; this module builds that document. Remote content is
- * blocked unless the reader allows it: DOMPurify removes the URLs here, and the frame CSP blocks anything missed.
+ * `sandbox` (no scripts) whose document carries its own CSP; this module builds that document. Remote images load only
+ * through the server's image proxy, once the reader allows them: DOMPurify removes or rewrites the URLs here, and the
+ * frame CSP blocks anything missed.
  */
 export interface SanitiseOptions {
-  readonly allowRemote: boolean
+  /** Rewrites remote images to the proxy; without it they are removed and counted. */
+  readonly proxy?: ProxiedImages
   /** Resolves a `cid:` reference (RFC 2392) to a URL the frame may load (a `blob:` URL of the part). */
   readonly cid?: (contentId: string) => string | undefined
+}
+
+export interface ProxiedImages {
+  /** The proxy as a CSP source (`https://host/webmail/image/`): the frame's only image source besides `data:`, `blob:`. */
+  readonly source: string
+  /** The proxy URL of a remote image; undefined keeps it blocked. */
+  url(remote: string): string | undefined
 }
 
 export interface SanitisedMessage {
   /** The complete `srcdoc` for the sandboxed frame. */
   readonly document: string
-  /** Remote images, backgrounds and style URLs removed; 0 when `allowRemote`. */
+  /** Remote images, backgrounds, style URLs and imports removed. */
   readonly remoteBlocked: number
+  /** The removed remote image URLs, each once: what the proxy would fetch. */
+  readonly remoteUrls: readonly string[]
   readonly missingCids: readonly string[]
 }
 
@@ -61,7 +72,8 @@ const isRemote = (url: string): boolean => !/^\s*(?:data|blob):/i.test(url)
 const CSS_URL = /url\(\s*(?=\S)(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^"'()\s]*))\s*\)/gi
 const CSS_IMAGE_SET = /(?:-webkit-)?image-set\(\s*(?=\S)([^()]*)\)/gi
 
-function imageSetHasRemote(inner: string): boolean {
+/** The first remote URL of an `image-set()`, unescaped; undefined when all are local. */
+function imageSetRemote(inner: string): string | undefined {
   let i = 0
   while (i < inner.length) {
     const q = inner[i]
@@ -81,10 +93,11 @@ function imageSetHasRemote(inner: string): boolean {
       }
     }
     i += 1
-    if (isRemote(url)) return true
+    if (isRemote(url)) return url
   }
-  return false
+  return undefined
 }
+
 /** One pass, so a url() inside a removed @import is not counted twice. */
 const CSS_BLOCKABLE = new RegExp(`(@import\\b[^;]*;?)|${CSS_URL.source}|${CSS_IMAGE_SET.source}`, 'gi')
 /** CSS Syntax §4.3.7: unescapes `\<1-6 hex>[ws]` and `\<char>` so obfuscated `@\69 mport` / `\75 rl()` cannot hide. */
@@ -121,8 +134,8 @@ function unescapeCss(css: string): { text: string; at: number[] } {
   return { text, at }
 }
 
-export function frameCsp(allowRemote: boolean): string {
-  const img = allowRemote ? 'data: blob: https: http:' : 'data: blob:'
+export function frameCsp(proxySource?: string): string {
+  const img = proxySource === undefined ? 'data: blob:' : `data: blob: ${proxySource}`
   return `default-src 'none'; img-src ${img}; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'`
 }
 
@@ -136,6 +149,7 @@ const escapeAttr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g,
 interface Pass {
   opts: SanitiseOptions
   blocked: number
+  remote: Set<string>
   missing: string[]
 }
 
@@ -145,10 +159,19 @@ export type Sanitiser = (html: string, opts: SanitiseOptions) => SanitisedMessag
 export function createSanitiser(purify: DOMPurify): Sanitiser {
   let pass: Pass | undefined
 
-  const blocks = (p: Pass, [, imported, dq, sq, bare, imageSet]: RegExpExecArray): boolean => {
-    if (imported !== undefined) return true
-    if (p.opts.allowRemote) return false
-    return imageSet === undefined ? isRemote(dq ?? sq ?? bare ?? '') : imageSetHasRemote(imageSet)
+  /** What replaces a blockable CSS match: undefined keeps it, else the replacement text. */
+  const replace = (p: Pass, [, imported, dq, sq, bare, imageSet]: RegExpExecArray): string | undefined => {
+    if (imported !== undefined) {
+      p.blocked += 1
+      return ''
+    }
+    const url = imageSet === undefined ? (dq ?? sq ?? bare ?? '') : imageSetRemote(imageSet)
+    if (url === undefined || !isRemote(url)) return undefined
+    const proxied = p.opts.proxy?.url(url)
+    if (proxied !== undefined) return `url('${proxied}')`
+    p.blocked += 1
+    p.remote.add(url)
+    return 'none'
   }
 
   const cleanCss = (css: string, p: Pass): string => {
@@ -156,9 +179,9 @@ export function createSanitiser(purify: DOMPurify): Sanitiser {
     let out = ''
     let last = 0
     for (const m of text.matchAll(CSS_BLOCKABLE)) {
-      if (!blocks(p, m)) continue
-      p.blocked += 1
-      out += css.slice(last, at[m.index]) + (m[1] === undefined ? 'none' : '')
+      const replacement = replace(p, m)
+      if (replacement === undefined) continue
+      out += css.slice(last, at[m.index]) + replacement
       last = at[m.index + m[0].length] as number
     }
     return out + css.slice(last)
@@ -182,10 +205,15 @@ export function createSanitiser(purify: DOMPurify): Sanitiser {
           node.removeAttribute(attr)
           p.missing.push(id)
         } else node.setAttribute(attr, url)
-      } else if (isRemote(value) && !p.opts.allowRemote) {
-        node.removeAttribute(attr)
-        node.setAttribute(`data-remote-${attr}`, value)
-        p.blocked += 1
+      } else if (isRemote(value)) {
+        const proxied = p.opts.proxy?.url(value)
+        if (proxied !== undefined) node.setAttribute(attr, proxied)
+        else {
+          node.removeAttribute(attr)
+          node.setAttribute(`data-remote-${attr}`, value)
+          p.blocked += 1
+          p.remote.add(value)
+        }
       }
     }
     const style = node.getAttribute('style')
@@ -198,7 +226,7 @@ export function createSanitiser(purify: DOMPurify): Sanitiser {
   })
 
   return (html, opts) => {
-    const p: Pass = { opts, blocked: 0, missing: [] }
+    const p: Pass = { opts, blocked: 0, remote: new Set(), missing: [] }
     pass = p
     let doc: string
     try {
@@ -211,18 +239,19 @@ export function createSanitiser(purify: DOMPurify): Sanitiser {
     const styles = head.match(/<style[\s\S]*?<\/style>/gi)?.join('') ?? ''
     const body = (/<body[^>]*>([\s\S]*)<\/body>/i.exec(doc) as RegExpExecArray)[1] as string
     return {
-      document: frameDocument(`${styles}`, body, opts.allowRemote),
+      document: frameDocument(`${styles}`, body, opts.proxy?.source),
       remoteBlocked: p.blocked,
+      remoteUrls: [...p.remote],
       missingCids: p.missing,
     }
   }
 }
 
 /** A frame document: the CSP meta comes first, so it governs everything after it. */
-export function frameDocument(headHtml: string, bodyHtml: string, allowRemote: boolean): string {
+export function frameDocument(headHtml: string, bodyHtml: string, proxySource?: string): string {
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
-    `<meta http-equiv="Content-Security-Policy" content="${escapeAttr(frameCsp(allowRemote))}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${escapeAttr(frameCsp(proxySource))}">` +
     `<base target="_blank"><style>${FRAME_STYLE}</style>${headHtml}</head><body>${bodyHtml}</body></html>`
   )
 }

@@ -78,6 +78,8 @@ const USING: Readonly<Record<string, readonly string[]>> = {
   Principal: [CAPABILITY.principals],
   ShareNotification: [CAPABILITY.principals],
   Delegation: [CAPABILITY.delegation],
+  WebmailSettings: [CAPABILITY.webmail],
+  ImageProxy: [CAPABILITY.webmail],
 }
 
 /** The capabilities a method needs in `using`; unknown types get only core. */

@@ -118,7 +118,7 @@
       "package": "haraka",
       "path": "packages/kernel/haraka",
       "section": "mail-authentication-spf-dkim-arc-dmarc-srcmailauth",
-      "description": "writes one Authentication-Results field (and Received-SPF) and removes fields that already carry our authserv-id",
+      "description": "replaces the session's field with one carrying the check results (and Received-SPF), plus `auth=pass` for a login",
       "kind": "native",
       "type": "policy",
       "scope": "mta",

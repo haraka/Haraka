@@ -2318,10 +2318,15 @@ service.
 - `dmarc` check (`data_post`): RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through
   Organizational Domains). Findings `result`, `policy`, `domain`, `from`, `disposition`. Defaults:
   `disposition=reject` → 550 5.7.1, `result=temperror` → 451 4.7.5.
-- `auth_results` policy (`data_post`): writes one Authentication-Results field (and Received-SPF) and removes fields
-  that already carry our authserv-id.
-- Relaying and authenticated sessions (submission, a relay ACL) get none of the checks and neither header: `[skip]` in
-  each ini file, `relaying` and `auth` true by default. SPF, DKIM and DMARC on a user's submission only report the
+- Every SMTP listener (RFC 8601 §5): at end of DATA the session removes each Authentication-Results field that claims
+  this server's authserv-id (auth_results.ini `[main] authserv_id`, else `config/me`; also with
+  `clean_auth_results=false`) and adds its own, `<id>; auth=pass` (no login name: it travels with outbound mail) or `<id>; none`, so the
+  topmost field of ours is always this server's. `haraka/mailauth/authserv` (`authservId`, `ownAuthservId`) reads it
+  without loading the checks.
+- `auth_results` policy (`data_post`): replaces the session's field with one carrying the check results (and
+  Received-SPF), plus `auth=pass` for a login.
+- Relaying and authenticated sessions (submission, a relay ACL) get none of the checks and keep the session's field:
+  `[skip]` in each ini file, `relaying` and `auth` true by default. SPF, DKIM and DMARC on a user's submission only report the
   user's home IP and their unsigned MUA, and a `dmarc=fail` would file their outgoing mail in Junk.
 - A private client IP (RFC 1918, loopback, link-local) gets no SPF check, as in v3: an internal host is in no SPF
   record. DMARC judges its mail on DKIM alone.
@@ -2349,7 +2354,7 @@ service.
 | `spf.ini`, `dkim.ini`, `arc.ini`, `dmarc.ini` | `[main] strict` (false), `min_bits` (1024), `me` (host name); `[skip] relaying`, `auth` (true: skip the check for a relaying or authenticated session); `[policy]` `finding=value` rules |
 | `dkim.ini [sign]`, `[canon]` | haraka-plugin-dkim 1.x's signing keys, which the built-in `dkim` honours: `enabled` (false) signs relayed mail at `queue_outbound` and DSNs at `pre_send_trans_email` with `config/dkim/<domain>/private` and `selector` (the domain of a one-address From, else of Sender, else of the envelope sender, or its nearest parent with a directory), else `dkim.private.key` as `domain` and `selector`; skips a message with `notes.dkim_signed`, and sets it; `headers` (haraka-plugin-dkim's list; `From` always); `[canon] body` (`simple`), headers relaxed |
 | `arc.ini [seal]` | `enabled` (true), `domain` (unset: nothing is sealed), `authserv_id` (`config/me`), `timeout` (`20s`), `relayed` (true). Read by the `arc` plugin, which seals relayed mail, and by haraka-suite's `deliver` service, which seals its forwards |
-| `auth_results.ini` | `[main] authserv_id` (host name), `received_spf` (true); `[skip] relaying`, `auth` (true: neither field is added) |
+| `auth_results.ini` | `[main] authserv_id` (host name), `received_spf` (true); `[skip] relaying`, `auth` (true: no checks, the session's own field stays) |
 | `junk.ini` | `[main] rules` (`dmarc.disposition=quarantine,rspamd.action=add_header,rspamd.action=rewrite_subject`), `mailbox` (`Junk`) |
 
 Enable with `config/plugins` lines `spf`, `dkim`, `arc`, `dmarc`, `auth_results`, `junk` (and `junk_classify` with

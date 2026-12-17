@@ -29,6 +29,8 @@ export interface FakeEmail {
   text: string | null
   html: string | null
   attachments: { blobId: string; type: string; name: string; size: number; cid: string | null; disposition: string }[]
+  /** Authentication-Results fields, topmost first. */
+  authResults?: string[]
 }
 
 export interface FakeMailbox {
@@ -59,6 +61,8 @@ export class FakeAccount {
   readonly identities = new Map<string, Obj>()
   readonly submissions = new Map<string, Obj>()
   readonly blobs = new Map<string, { type: string; data: Uint8Array }>()
+  webmail: Obj = { id: 'singleton', remoteImages: 'ask', remoteImageSenders: [] }
+  webmailState = 0
   vacation: Obj = {
     id: 'singleton',
     isEnabled: false,
@@ -217,6 +221,8 @@ export interface FakeOptions {
   readonly maxObjectsInGet?: number
   /** Advertised; a larger Email/set update is refused with requestTooLarge (RFC 8620 §5.3). Default 500. */
   readonly maxObjectsInSet?: number
+  /** Serves WebmailSettings and ImageProxy/sign (the webmail capability) with this signer. */
+  readonly imageProxy?: { sign(url: string): string | null }
 }
 
 interface EventStream {
@@ -248,6 +254,7 @@ class MethodError extends Error {
 }
 
 const COOKIE = 'haraka_session'
+const WEBMAIL = 'https://harakamail.com/jmap/webmail'
 
 export class JmapFake {
   readonly accounts = new Map<string, FakeAccount>()
@@ -343,6 +350,19 @@ export class JmapFake {
     })
   }
 
+  #webmail(a: FakeAccount, name: string, args: Obj): Obj {
+    const proxy = this.#options.imageProxy
+    if (proxy === undefined) throw new MethodError('unknownMethod')
+    if (name === 'ImageProxy/sign')
+      return { accountId: a.id, urls: Object.fromEntries((args.urls as string[]).map((u) => [u, proxy.sign(u)])) }
+    const oldState = String(a.webmailState)
+    if (name === 'WebmailSettings/get') return { accountId: a.id, state: oldState, list: [a.webmail], notFound: [] }
+    const patch = (args.update as Record<string, Obj> | undefined)?.singleton ?? {}
+    a.webmail = { ...a.webmail, ...patch }
+    a.webmailState += 1
+    return { accountId: a.id, oldState, newState: String(a.webmailState), updated: { singleton: null } }
+  }
+
   #auth(req: Request): AuthSession | undefined {
     const token = cookie(req, COOKIE)
     return token === undefined ? undefined : this.sessions.get(token)
@@ -365,6 +385,7 @@ export class JmapFake {
       ...(this.#options.vacation === false ? {} : { 'urn:ietf:params:jmap:vacationresponse': {} }),
       ...(this.#options.quota === false ? {} : { 'urn:ietf:params:jmap:quota': {} }),
       'urn:ietf:params:jmap:contacts': {},
+      ...(this.#options.imageProxy ? { [WEBMAIL]: { authservIds: ['mail.example'] } } : {}),
     }
     return {
       capabilities: caps,
@@ -586,6 +607,10 @@ export class JmapFake {
       case 'VacationResponse/set':
         if (this.#options.vacation === false) throw new MethodError('unknownMethod')
         return [[name, vacationSet(a, args)]]
+      case 'WebmailSettings/get':
+      case 'WebmailSettings/set':
+      case 'ImageProxy/sign':
+        return [[name, this.#webmail(a, name, args)]]
       case 'EmailSubmission/set':
         return this.#submissionSet(a, args, created)
       case 'Quota/get': {
@@ -614,6 +639,15 @@ export class JmapFake {
       }
       case 'ContactCard/get':
         return [[name, get(a, 'Mailbox', args, a.cards)]]
+      case 'ContactCard/query': {
+        const email = String((args.filter as Obj | undefined)?.email ?? '').toLowerCase()
+        const ids = a.cards
+          .filter((c) =>
+            Object.values(c.emails as Record<string, { address: string }>).some((x) => x.address.includes(email)),
+          )
+          .map((c) => c.id)
+        return [[name, { accountId: a.id, queryState: '0', canCalculateChanges: false, position: 0, ids }]]
+      }
       case 'EmailSubmission/query': {
         const status = (args.filter as Obj | undefined)?.undoStatus
         const ids = [...a.submissions.values()]
@@ -1090,6 +1124,7 @@ function emailGet(a: FakeAccount, args: Obj): Obj {
       sender: null,
       hasAttachment: e.attachments.some((x) => x.disposition !== 'inline'),
       preview: preview(e),
+      'header:Authentication-Results:all': e.authResults ?? [],
       bodyValues,
       textBody: p.text.map((x) => pick(x, ['id', ...bodyProps])).map(stripId),
       htmlBody: p.html.map((x) => pick(x, ['id', ...bodyProps])).map(stripId),

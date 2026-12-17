@@ -31,6 +31,6 @@ for (const post of document.querySelectorAll<HTMLElement>('div.post[data-html]')
   frame.setAttribute('sandbox', FRAME_SANDBOX)
   frame.title = 'Message'
   frame.addEventListener('load', () => fit(frame))
-  frame.srcdoc = sanitise(post.dataset.html ?? '', { allowRemote: false }).document
+  frame.srcdoc = sanitise(post.dataset.html ?? '', {}).document
   post.replaceChildren(frame)
 }

@@ -19,6 +19,7 @@ import {
   type LegalHold,
   type MailStoreDriver,
   type Notifier,
+  type OthersWrite,
   type ShareIndexDriver,
   type SharingConfig,
   type SharingService,
@@ -116,6 +117,7 @@ export async function openWorld(
   h: SharingHarness,
   config: Partial<SharingConfig> = {},
   hold?: LegalHold,
+  othersWrite?: OthersWrite,
 ): Promise<World> {
   const parts = await h.open()
   const notifier = createInProcessNotifier()
@@ -159,6 +161,7 @@ export async function openWorld(
       config: { freebusy: 'none', ...config },
       now: () => world.now,
       newId: () => `e${String(++n).padStart(6, '0')}`,
+      ...(othersWrite && { othersWrite }),
     }),
     actor: (who) => world.sharing.actor(CAST[who].id),
     async close() {

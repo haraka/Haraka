@@ -430,6 +430,8 @@ describe('iMIP inbound', () => {
   const part = (type: string, subtype: string, params: Record<string, string>, children: unknown[] = []) =>
     ({ contentType: { type, subtype, params }, children }) as never
 
+  const MX = ['mx.test']
+
   it('finds the iTIP part and reads the sender authentication', () => {
     const cal = part('text', 'calendar', { method: 'REPLY' })
     assert.equal(
@@ -437,15 +439,22 @@ describe('iMIP inbound', () => {
       cal,
     )
     assert.equal(calendarPart(part('text', 'plain', {})), null)
-    assert.equal(alignedFrom('Authentication-Results: mx.test;\r\n\tdmarc=pass header.from=x.test\r\n', 'x.test'), true)
     assert.equal(
-      alignedFrom('Authentication-Results: mx.test; dkim=pass header.d=x.test; spf=fail\r\n', 'x.test'),
+      alignedFrom('Authentication-Results: mx.test;\r\n\tdmarc=pass header.from=x.test\r\n', 'x.test', MX),
       true,
     )
-    assert.equal(alignedFrom('Authentication-Results: mx.test; dkim=pass header.d=other.test\r\n', 'x.test'), false)
+    assert.equal(
+      alignedFrom('Authentication-Results: mx.test; dkim=pass header.d=x.test; spf=fail\r\n', 'x.test', MX),
+      true,
+    )
+    assert.equal(alignedFrom('Authentication-Results: mx.test; dkim=pass header.d=other.test\r\n', 'x.test', MX), false)
     const hostile = `Authentication-Results: mx.test; a${' dkim=pass=0'.repeat(1 << 14)}\r\n`
-    assert.equal(alignedFrom(hostile, 'x.test'), false)
-    assert.equal(alignedFrom('Subject: none\r\n', 'x.test'), false)
+    assert.equal(alignedFrom(hostile, 'x.test', MX), false)
+    assert.equal(alignedFrom('Subject: none\r\n', 'x.test', MX), false)
+    // another host's field on top: this server did not write it
+    const elsewhere = 'Authentication-Results: evil.test; dmarc=pass header.from=x.test\r\n'
+    assert.equal(alignedFrom(elsewhere, 'x.test', MX), false)
+    assert.equal(alignedFrom(elsewhere, 'x.test', ['mx.test', 'evil.test']), true)
   })
 
   it('reads only method results and properties, never comments or quoted values (RFC 8601 §2.2)', () => {
@@ -465,11 +474,11 @@ describe('iMIP inbound', () => {
       'dkim=pass header.s="unterminated; dmarc=pass header.from=x.test',
       '=pass header.d=x.test',
     ])
-      assert.equal(alignedFrom(ar(forged), 'x.test'), false, forged)
-    assert.equal(alignedFrom(ar('dmarc=pass (p=NONE sp=NONE arc=none) header.from=X.test'), 'x.test'), true)
-    assert.equal(alignedFrom(ar('dkim=pass (2048-bit) header.d=x.test header.s="a b"; spf=fail'), 'x.test'), true)
-    assert.equal(alignedFrom(ar('dkim/1=pass header.d="x\\.test" header.b=a=='), 'x.test'), true)
-    assert.equal(alignedFrom('Authentication-Results: mx.test; none\r\n', 'x.test'), false)
+      assert.equal(alignedFrom(ar(forged), 'x.test', MX), false, forged)
+    assert.equal(alignedFrom(ar('dmarc=pass (p=NONE sp=NONE arc=none) header.from=X.test'), 'x.test', MX), true)
+    assert.equal(alignedFrom(ar('dkim=pass (2048-bit) header.d=x.test header.s="a b"; spf=fail'), 'x.test', MX), true)
+    assert.equal(alignedFrom(ar('dkim/1=pass header.d="x\\.test" header.b=a=='), 'x.test', MX), true)
+    assert.equal(alignedFrom('Authentication-Results: mx.test; none\r\n', 'x.test', MX), false)
   })
 
   it('leaves deliveries without an iTIP part, a stored copy or a scheduler alone, and logs failures', async () => {

@@ -1587,6 +1587,7 @@ time,
 
 .remote-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 13px;
@@ -1596,6 +1597,29 @@ time,
   background: var(--warn-soft);
   color: var(--warn);
   border: 1px solid var(--line);
+}
+
+.remote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+
+.sender-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sender-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
 }
 
 .attachments {

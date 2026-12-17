@@ -239,7 +239,7 @@ async function seed(base: string): Promise<void> {
       from: [{ name: 'Dave Lister', email: 'dave@example.net' }],
       to: [{ name: 'Alice', email: ALICE.username }],
       // the webmail applies an update or a cancel to the stored event only from its authenticated organizer
-      'header:Authentication-Results:asRaw': ' suite.test; dkim=pass header.d=example.net',
+      'header:Authentication-Results:asRaw': ' mail.suite.test; dkim=pass header.d=example.net',
       subject,
       receivedAt: `2026-10-0${2 + i}T09:00:00Z`,
       textBody: [{ partId: 't', type: 'text/plain' }],

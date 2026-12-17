@@ -44,7 +44,8 @@
     "./suppression": "./src/suppression/index.ts",
     "./v3": "./src/v3/index.ts",
     "./wire": "./src/wire/index.ts",
-    "./mailauth": "./src/mailauth/index.ts"
+    "./mailauth": "./src/mailauth/index.ts",
+    "./mailauth/authserv": "./src/mailauth/authserv.ts"
   },
   "imports": {
     "#core": "./src/core/index.ts",

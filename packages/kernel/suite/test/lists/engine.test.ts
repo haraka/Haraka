@@ -262,7 +262,7 @@ describe('list moderation', () => {
   })
 
   it('trusts the topmost Authentication-Results of the MTA in front, only for what it relays', async () => {
-    const s = await open({}, { trustedAuthservId: 'mx.example.com' })
+    const s = await open({}, { trustedAuthservId: 'mx.example.com', ownAuthservId: 'Lists.Local.Test' })
     // LMTP-in (and a relaying client) checks nothing itself
     const lmtp: Received = { notes: { sender_auth: { verified: true, by: 'relay', spf: null } } }
     const smtp: Received = { notes: { sender_auth: { verified: false, by: null, spf: 'none', dkim: [] } } }
@@ -283,7 +283,16 @@ describe('list moderation', () => {
       await outcome(results('mx.example.com; dkim=fail header.d=example.com', pass), lmtp),
       'held for moderation',
     )
-    assert.equal(await outcome(results('other.example; dkim=pass header.d=example.com', pass), lmtp), 'forwarded')
+    // above the front MTA's field there may be only this server's own (RFC 8601 §5)
+    assert.equal(await outcome(results('lists.local.test; none', pass), lmtp), 'forwarded')
+    assert.equal(
+      await outcome(results('other.example; dkim=pass header.d=example.com', pass), lmtp),
+      'held for moderation',
+    )
+    assert.equal(
+      await outcome(results('lists.local.test; none', 'other.example; none', pass), lmtp),
+      'held for moderation',
+    )
     assert.equal(await outcome(results('mx.example.com; dkim=pass header.d=else.test'), lmtp), 'held for moderation')
     assert.equal(await outcome(POST, lmtp), 'held for moderation')
     assert.equal(await outcome(results('mx.example.com; dmarc=pass header.from=example.com'), lmtp), 'forwarded')

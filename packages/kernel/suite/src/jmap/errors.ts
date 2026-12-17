@@ -24,6 +24,8 @@ export type MethodErrorType =
   /** draft-ietf-jmap-calendars §5.11 */
   | 'expandDurationTooLarge'
   | 'cannotCalculateOccurrences'
+  /** Vendor (`ImageProxy/sign`): too many calls a minute; `retryAfter` seconds. */
+  | 'rateLimited'
 
 /** A method call fails as a whole: becomes `["error", {type, description}, callId]`. */
 export class MethodError extends Error {

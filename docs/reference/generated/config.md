@@ -942,6 +942,7 @@ Keys from [`webmailConfigShape`](../../../packages/kernel/suite/src/webmail/conf
 | `[main] assets` | `string` | empty | The built app; empty = this package's `ui-dist`, built at start when missing. |
 | `[csp] connect` | `list` | empty | Extra `connect-src` origins (a JMAP server on another origin). |
 | `[smime] enabled` | `bool` | `false` | S/MIME in the app: certificates in Settings, signed and encrypted mail read and sent. |
+| `[images] allow` | `list` | empty | CIDRs the remote-image proxy may fetch from although not public (an image server on the LAN, tests). |
 
 ### `autoconfig.ini`
 
@@ -1053,7 +1054,7 @@ Keys from [`suppressionShape`](../../../packages/kernel/haraka/src/suppression/s
 
 Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/authserv.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1069,7 +1070,7 @@ v3, not used by v4: `[main] lookup_timeout`, `[main] dns_timeout`, `[relay] <key
 
 Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`dkimV3SignShape`](../../../packages/kernel/haraka/src/mailauth/dkim-v3-sign.ts), [`dkimV3CanonShape`](../../../packages/kernel/haraka/src/mailauth/dkim-v3-sign.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/authserv.ts), [`dkimV3SignShape`](../../../packages/kernel/haraka/src/mailauth/dkim-v3-sign.ts), [`dkimV3CanonShape`](../../../packages/kernel/haraka/src/mailauth/dkim-v3-sign.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1090,7 +1091,7 @@ v3, not used by v4: `[main] headers_to_sign`, `[main] body_canon`, `[verify] <ke
 
 Read by `haraka`.
 
-Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/authserv.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1104,7 +1105,7 @@ Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/check
 
 Read by `haraka`, `haraka-suite`.
 
-Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`arcSealShape`](../../../packages/kernel/haraka/src/mailauth/seal.ts).
+Keys from [`authConfigShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/authserv.ts), [`arcSealShape`](../../../packages/kernel/haraka/src/mailauth/seal.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -1131,13 +1132,13 @@ v3, not used by v4: `[main] minBitLength`: read by haraka-plugin-mailauth, which
 
 ### `auth_results.ini`
 
-Read by `haraka`.
+Read by `haraka`, `haraka-suite`.
 
-Keys from [`authResultsConfigShape`](../../../packages/kernel/haraka/src/mailauth/auth-results.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/checks.ts).
+Keys from [`authResultsConfigShape`](../../../packages/kernel/haraka/src/mailauth/authserv.ts), [`skipShape`](../../../packages/kernel/haraka/src/mailauth/authserv.ts).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `[main] authserv_id` | `host` | unset | RFC 8601 authserv-id; the OS host name when unset. |
+| `[main] authserv_id` | `host` | unset | RFC 8601 authserv-id; `config/me` when unset. |
 | `[main] received_spf` | `bool` | `true` | Add a Received-SPF field (RFC 7208 §9.1) next to Authentication-Results. |
 | `[skip] relaying` | `bool` | `true` | Skip the check when the session relays. |
 | `[skip] auth` | `bool` | `true` | Skip the check when the session authenticated (v3 `skip.auth`). |

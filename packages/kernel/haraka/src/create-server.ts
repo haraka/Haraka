@@ -143,6 +143,7 @@ import {
 } from './supervisor.ts'
 import { dkimSignConfigShape, dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
 import { footerPlugin } from './footer/index.ts'
+import { authResultsConfigShape, ownAuthservId } from './mailauth/authserv.ts'
 import { submissionFilter } from './smtp/submission-filter.ts'
 import { submissionFilterRef } from '#core/submission'
 import { rspamdCheck } from '#rspamd'
@@ -268,6 +269,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   const httpConfig = await loader.load('http.ini', httpSchema)
   const httpCfg = httpConfig.current().value
   const me = await readMe(loader)
+  const authResults = await loader.load('auth_results.ini', schema(authResultsConfigShape))
   const postmaster = smtpCfg.main.postmaster === null ? null : postmasterAddress(smtpCfg.main.postmaster)
   const listenerConfigs = await readListeners(loader)
   const serviceNames = await readServices(loader, root !== null)
@@ -713,6 +715,7 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
           maxReceived: smtpCfg.main.max_received,
           addReceived: smtpCfg.headers.add_received,
           cleanAuthResults: smtpCfg.headers.clean_auth_results,
+          authservId: () => ownAuthservId(authResults.current().value, me),
           banner: smtpCfg.main.banner,
           bannerUuidChars: connectionCfg.uuid.banner_chars,
           heloText: connectionCfg.message.helo,
