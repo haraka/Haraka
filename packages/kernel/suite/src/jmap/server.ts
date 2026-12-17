@@ -36,6 +36,8 @@ import { COLLATIONS, queryMethods } from './mail/query.ts'
 import { defaultRoute, MAX_DELAYED_SEND, type SubmissionRoute, submissionMethods } from './mail/submission.ts'
 import { snippetMethods, threadMethods } from './mail/thread.ts'
 import { vacationMethods } from './mail/vacation.ts'
+import type { ImageProxy } from '../webmail/image-proxy.ts'
+import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
 import {
   CAP,
   type CoreLimits,
@@ -133,6 +135,8 @@ export interface JmapServerOptions {
   /** `store.ini [sharing] users_may_share_with_anyone`: the `anyone` principal's `mayShareWith`. */
   readonly shareWithAnyone?: boolean
   readonly now?: () => number
+  /** The webmail's remote-image proxy, for `ImageProxy/sign`; read on each call, as the webmail may start later. */
+  readonly imageProxy?: () => ImageProxy | undefined
 }
 
 /** How long a user's account list is trusted when no access change was announced (group memberships). */
@@ -519,6 +523,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...submissionMethods(resolve, { ...submission, shared }),
     ...mdnMethods(own, { ...submission, shared }),
     ...vacationMethods(own),
+    ...webmailMethods(own, opts.imageProxy ?? (() => undefined)),
     ...blobMethods(resolve, limits),
     ...quotaMethods(resolve),
     ...(groupware ? contactMethods(resolve, groupware) : []),
@@ -547,6 +552,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     JMAP_SHARING_CAPABILITIES.principals,
     JMAP_SHARING_CAPABILITIES.mailShare,
     DELEGATION_CAPABILITY,
+    WEBMAIL_CAPABILITY,
   ])
   const calendarCapabilities = (account: boolean) =>
     calendarsOn
@@ -621,6 +627,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         ? {
             [JMAP_SHARING_CAPABILITIES.principals]: { currentUserPrincipalId: jmapPrincipalId(principalIdOf(self)) },
             [DELEGATION_CAPABILITY]: {},
+            [WEBMAIL_CAPABILITY]: {},
             ...(calendarsOn
               ? { [AVAILABILITY_CAPABILITY]: { maxAvailabilityDuration: MAX_AVAILABILITY_DAYS * 86_400 } }
               : {}),
@@ -660,6 +667,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [JMAP_SHARING_CAPABILITIES.principals]: {},
         [JMAP_SHARING_CAPABILITIES.mailShare]: {},
         [DELEGATION_CAPABILITY]: {},
+        [WEBMAIL_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
       },
       accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),
@@ -676,6 +684,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
           JMAP_SHARING_CAPABILITIES.principals,
           JMAP_SHARING_CAPABILITIES.mailShare,
           DELEGATION_CAPABILITY,
+          WEBMAIL_CAPABILITY,
         ]
           .filter((c) => c !== CAP.contacts || groupware)
           .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])

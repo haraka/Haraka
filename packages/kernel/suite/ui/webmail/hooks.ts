@@ -8,6 +8,7 @@ import type { Sanitiser } from '../../src/webmail/sanitise.ts'
 import type { Command } from '../../src/webmail/keys.ts'
 import type { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import type { ContactsModel } from '../../src/webmail/state/contacts.ts'
+import type { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import type { MailModel } from '../../src/webmail/state/mail.ts'
 import type { SharingModel } from '../../src/webmail/state/sharing.ts'
 import type { SmimeModel } from '../../src/webmail/state/smime.ts'
@@ -44,6 +45,8 @@ export interface AppContext {
   /** The mail model of a shared account, the one its screen shows. */
   mailOf(accountId: Id): MailModel
   readonly sharing: SharingModel
+  /** The user's webmail settings and remote-image lookups, whichever account is on screen. */
+  readonly images: RemoteImagesModel
   /** S/MIME, when `webmail.ini [smime] enabled`. */
   readonly smime: SmimeModel | null
   /** The current screen's handler for its own commands (calendar, contacts); true when it handled one. */

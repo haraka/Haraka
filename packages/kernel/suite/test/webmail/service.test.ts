@@ -496,6 +496,7 @@ test('config helpers', () => {
     },
     csp: { connect: [] as string[] },
     smime: { enabled: true },
+    images: { allow: [] as string[] },
   }
   assert.deepEqual(runtimeConfig(c), {
     title: 'T',

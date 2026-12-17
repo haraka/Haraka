@@ -29,6 +29,10 @@ export const webmailConfigShape = {
     /** S/MIME in the app: certificates in Settings, signed and encrypted mail read and sent. */
     enabled: 'bool=false',
   },
+  images: {
+    /** CIDRs the remote-image proxy may fetch from although not public (an image server on the LAN, tests). */
+    allow: 'list=',
+  },
 } as const satisfies Shape
 
 export type WebmailConfig = Infer<typeof webmailConfigShape>
@@ -48,7 +52,7 @@ export function runtimeConfig(c: WebmailConfig, title = c.main.title): RuntimeCo
 
 /**
  * The app page's CSP. The message frame is `srcdoc`, so it inherits this policy on top of its own: images allow
- * any scheme (the frame's policy blocks remote ones until the reader allows them) and styles allow inline.
+ * any scheme (the frame's policy allows only the image proxy) and styles allow inline.
  */
 export function appCsp(c: WebmailConfig): string {
   const connect = ["'self'", ...c.csp.connect].join(' ')

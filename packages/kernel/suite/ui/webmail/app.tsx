@@ -10,6 +10,7 @@ import { formatRoute, parseRoute, type Route } from '../../src/webmail/routes.ts
 import { createSanitiser } from '../../src/webmail/sanitise.ts'
 import { CalendarModel } from '../../src/webmail/state/calendar.ts'
 import { ContactsModel } from '../../src/webmail/state/contacts.ts'
+import { RemoteImagesModel } from '../../src/webmail/state/images.ts'
 import { ComposeController } from '../../src/webmail/state/compose.ts'
 import { MailModel } from '../../src/webmail/state/mail.ts'
 import { SharingModel } from '../../src/webmail/state/sharing.ts'
@@ -92,6 +93,7 @@ export function App({
   )
   const contacts = useMemo(() => new ContactsModel(model.client), [model])
   const sharing = useMemo(() => new SharingModel(model.client), [model])
+  const images = useMemo(() => new RemoteImagesModel(model.client, () => model.mailbox('sent')?.id ?? null), [model])
   const smime = useMemo(
     () =>
       config.smime
@@ -187,6 +189,7 @@ export function App({
       own: model,
       mailOf: (accountId: Id) => scopedFor(accountId).mail,
       sharing,
+      images,
       smime,
       screenKeys,
       auth,
@@ -205,6 +208,7 @@ export function App({
       calendar,
       contacts,
       sharing,
+      images,
       smime,
       screenKeys,
       auth,
@@ -229,6 +233,7 @@ export function App({
     const ac = new AbortController()
     model.start().then(() => {
       sharing.load().catch((err) => model.notify(`Shared accounts: ${errorText(err)}`, true))
+      images.load().catch((err) => model.notify(`Settings: ${errorText(err)}`, true))
       smime?.load().catch((err) => model.notify(`S/MIME: ${errorText(err)}`, true))
       model.client
         .push(
@@ -237,6 +242,7 @@ export function App({
             calendar.applyChange(c).catch(() => {})
             contacts.applyChange(c).catch(() => {})
             sharing.applyChange(c).catch(() => {})
+            images.applyChange(c).catch(() => {})
             for (const s of scoped.values()) {
               s.mail.applyChange(c)
               s.calendar.applyChange(c).catch(() => {})
@@ -250,6 +256,7 @@ export function App({
               calendar.resync().catch(() => {})
               contacts.resync().catch(() => {})
               sharing.load().catch(() => {})
+              images.load().catch(() => {})
               for (const s of scoped.values()) {
                 s.mail.resync().catch(() => {})
                 s.calendar.resync().catch(() => {})
@@ -269,7 +276,7 @@ export function App({
       ac.abort()
       stop()
     }
-  }, [model, calendar, contacts, sharing, smime, scoped])
+  }, [model, calendar, contacts, sharing, images, smime, scoped])
 
   useEffect(() => refreshPush(model.client), [model])
 

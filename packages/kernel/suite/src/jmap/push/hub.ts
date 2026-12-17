@@ -9,7 +9,7 @@ export type TypeState = Record<string, string>
 /** RFC 8620 §7.1 StateChange `changed`: account id → changed types and their new states. */
 export type Changed = Record<string, TypeState>
 
-const OBJECT_TYPES = ['Identity', 'EmailSubmission', 'VacationResponse', 'PushSubscription'] as const
+const OBJECT_TYPES = ['Identity', 'EmailSubmission', 'VacationResponse', 'PushSubscription', 'WebmailSettings'] as const
 
 /** States the server adds to an account's push states (ShareNotification in the user's own account). */
 export type ExtraStates = (account: JmapAccount) => Promise<TypeState>

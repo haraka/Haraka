@@ -1,9 +1,16 @@
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger, type LogRecord } from 'haraka/core'
 import type { ServiceContext } from 'haraka'
+import { type ImageProxy, imageProxyRef } from '../../../src/webmail/image-proxy.ts'
 import { webmailService } from '../../../src/webmail/service.ts'
 import { serve } from './http.ts'
 import { JmapFake, seed } from './jmap-fake.ts'
+
+/** A 120×40 PNG, the remote image of the image tests. */
+const PIXEL = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAHgAAAAoCAIAAAC6iKlyAAADHElEQVR42u2ZXUxSYRjHnwMHgdBSEJ2WoqTTttqa4kXp2roozUxzzo9uaqTmVRemOXNrq9W66cO7pqPZqossMz+XOfNO0ynSN5MyFNMtDTTjACIcThcwYiiYtjbZnt8Nh+c9e/7vfjvvs8Mg1EcOA/L/YaECFI2iERSNolE0gqJRNIKiUTSKRlA0ikY2CrnuHcldPRbNOBAEi8+fa7hrfv/OVQEAAOPQ64XWluTul8bhodnrV53F6Nq67RmHxnOyACA0MyssL5+x2QgOZ6Ht+VJfb0h6hjC/AAC27d1n/vgBABY72qNrar16Oq+T2ro0+ScAwF9Edk7oseNA07SJ+l5/26b/EZCiGbtdV10JANx46c7aOm1Fmbvy5x6bjbsrBlgscDiAIIKiohmbDQAEsrTQrOzpmiqaotjBwTHXbtgNeuPggHFwwCnR3SfqQrVXT+9t+IpISQ1Jz9BVnmfsdlHxqaiqi9OXagJ7dFinJslwsa/V5YnP/KRkAODtTrBOap1FUWHxnKKBpigAoClqTtEoKirZ9F59Regf3mfsdgBY7OxwWK3AYgW2aEGqzPRW5WuVUioFsjQAEMhklHLUWeTGSpYnJjxMfeFK4ja917UjJHHLWpd0h8U8c+UyOBwBOToIkpTcqidIMigmVlsud1ecq/NNCotaDQCmsdGw3Dz9oweC/SmLnR0+ehHAMH5SvHp6sXYEm+38FBYUhhw4SAqFX8+eCewZLSoq2XE009D8ePWMBgDaaASG4YgjAMBhNrumjW6Kl5BoUX9yfuUlJFp1U/5T/LBmxMrsDE8qtWg0C60tS709ic3PAv71zqQa4yft8Xe0R0fE8lKTasxdMbQ8iSyvYAkEAMAODo4sO2d42vwv210d8fNFd/hpOUGSABCWe5LZknPjr55oNyvfprnxUiAIz2NuUavnmxQuCyPDEfJSbUWZx2FXcsLFkpt3XK937W2mN6p1R4dnT2/RqyKW+l9xYyXSxns2g+FXfx/Q9NYUTeC/4PjLEEUjKBpFo2gERaNoBEWjaBSNoGgUjaBoFI2iERSNopEN8hugE3Q1PsjjiQAAAABJRU5ErkJggg==',
+  'base64',
+)
 
 export interface DevServer {
   readonly url: string
@@ -34,7 +41,11 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       kind: 'objects',
       // no admin UI behind the fake: no probe for it
       objects: {
-        webmail: { main: { admin_url: '', ...(opts.assets ? { assets: opts.assets } : {}), ...opts.webmail } },
+        webmail: {
+          main: { admin_url: '', ...(opts.assets ? { assets: opts.assets } : {}), ...opts.webmail },
+          // the e2e image server is this listener
+          images: { allow: ['127.0.0.0/8'] },
+        },
       },
       env: false,
     },
@@ -42,6 +53,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
   )
   const fresh = (count: number): JmapFake => {
     const f = new JmapFake({
+      imageProxy: images,
       users: [
         { username: 'alice@example.com', password: 'alice-password', name: 'Alice Example' },
         { username: 'bob@example.net', password: 'bob-password', name: 'Bob Builder' },
@@ -51,10 +63,11 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
     seed(f, 'alice@example.com', count, Date.parse('2026-11-28T12:00:00Z'))
     return f
   }
-  let fake = fresh(opts.count ?? 60)
   const ctx = { config, log, services: undefined, kernel: undefined, signal: undefined } as unknown as ServiceContext
   const service = await webmailService()(ctx)
   await service.start?.()
+  const images = service.provides?.find((p) => p.ref === imageProxyRef)?.impl as ImageProxy
+  let fake = fresh(opts.count ?? 60)
   const mount = service.http?.[0]
   if (mount === undefined) throw new Error('no mount')
   const server = await serve(async (req, signal) => {
@@ -64,6 +77,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
     if (opts.testHooks && path.startsWith('/__test/')) return testHook(path, req)
     return fake.handle(req)
   }, opts.port ?? 0)
+  let pixelFetches = 0
   // Test-only controls for the Playwright run: reset the mailbox, deliver a message, read the outbox.
   async function testHook(path: string, req: Request): Promise<Response> {
     if (path === '/__test/reset') {
@@ -73,7 +87,13 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       return Response.json({ ok: true })
     }
     if (path === '/__test/deliver') {
-      const { subject, from, html } = (await req.json()) as { subject: string; from?: string; html?: string }
+      const { subject, from, fromEmail, html, authResults } = (await req.json()) as {
+        subject: string
+        from?: string
+        fromEmail?: string
+        html?: string
+        authResults?: string[]
+      }
       const at = new Date().toISOString()
       const e = fake.deliver('alice@example.com', {
         keywords: {},
@@ -82,7 +102,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         messageId: [`${Date.now()}@push.example`],
         inReplyTo: null,
         references: null,
-        from: [{ name: from ?? 'Pusher', email: 'push@example.net' }],
+        from: [{ name: from ?? 'Pusher', email: fromEmail ?? 'push@example.net' }],
         to: [{ name: null, email: 'alice@example.com' }],
         cc: [],
         bcc: [],
@@ -91,9 +111,15 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         text: html === undefined ? 'pushed body' : null,
         html: html ?? null,
         attachments: [],
+        ...(authResults ? { authResults } : {}),
       })
       return Response.json({ id: e.id })
     }
+    if (path === '/__test/pixel.png') {
+      pixelFetches += 1
+      return new Response(PIXEL, { headers: { 'content-type': 'image/png' } })
+    }
+    if (path === '/__test/pixel-fetches') return Response.json({ count: pixelFetches })
     if (path === '/__test/state') {
       const a = fake.account()
       return Response.json({

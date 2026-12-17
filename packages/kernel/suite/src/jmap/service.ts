@@ -25,6 +25,7 @@ import { directoryRoute, type SubmissionRoute } from './mail/submission.ts'
 import { fromBase64url } from './push/base64url.ts'
 import { generateVapidKeys, persistentVapidKeys } from './push/vapid.ts'
 import { createJmapServer, type JmapServer, PATHS } from './server.ts'
+import { imageProxyRef } from '../webmail/image-proxy.ts'
 
 /** RFC 8292 `sub`: jmap.ini's, else this server's postmaster (Apple's push service refuses a localhost contact). */
 export const vapidSubject = (configured: string, me: string): string => configured || `mailto:postmaster@${me}`
@@ -174,6 +175,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
           const dir = ctx.services.find(directoryServiceRef)
           return dir === undefined ? null : dir.domain(domain, signal)
         }),
+      imageProxy: () => ctx.services.find(imageProxyRef),
       ...(cfg.main.public_url ? { publicUrl: cfg.main.public_url } : {}),
       ...(ctx.ownHost ? { ownHost: ctx.ownHost } : {}),
       hostname: cfg.main.hostname,

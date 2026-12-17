@@ -942,6 +942,7 @@ Keys from [`webmailConfigShape`](../../../packages/kernel/suite/src/webmail/conf
 | `[main] assets` | `string` | empty | The built app; empty = this package's `ui-dist`, built at start when missing. |
 | `[csp] connect` | `list` | empty | Extra `connect-src` origins (a JMAP server on another origin). |
 | `[smime] enabled` | `bool` | `false` | S/MIME in the app: certificates in Settings, signed and encrypted mail read and sent. |
+| `[images] allow` | `list` | empty | CIDRs the remote-image proxy may fetch from although not public (an image server on the LAN, tests). |
 
 ### `autoconfig.ini`
 

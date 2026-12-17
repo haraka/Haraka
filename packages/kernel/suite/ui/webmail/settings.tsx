@@ -2,6 +2,7 @@ import type { JSX } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { formatAddresses, parseAddresses } from '../../src/webmail/compose.ts'
 import type { Identity, VacationResponse } from '../../src/webmail/jmap/types.ts'
+import type { RemoteImages, WebmailSettings } from '../../src/webmail/remote-images.ts'
 import { errorText } from '../../src/webmail/state/mail.ts'
 import {
   fromUtcDate,
@@ -24,6 +25,7 @@ const TABS = [
   ['identities', 'Identities & signatures'],
   ['vacation', 'Vacation response'],
   ['appearance', 'Appearance'],
+  ['images', 'Remote images'],
   ['notifications', 'Notifications'],
   ['apps', 'Connected apps'],
   ['sessions', 'Sign out everywhere'],
@@ -58,6 +60,7 @@ export function Settings({ tab }: { tab: string }): JSX.Element {
         {current === 'identities' ? <Identities /> : null}
         {current === 'vacation' ? <Vacation /> : null}
         {current === 'appearance' ? <Appearance /> : null}
+        {current === 'images' ? <RemoteImagesSettings /> : null}
         {current === 'notifications' ? <Notifications /> : null}
         {current === 'apps' ? <ConnectedApps /> : null}
         {current === 'sessions' ? <SignOutEverywhere /> : null}
@@ -244,6 +247,61 @@ function Appearance(): JSX.Element {
           {t === 'system' ? 'Match the system' : t === 'light' ? 'Light' : 'Dark'}
         </label>
       ))}
+    </div>
+  )
+}
+
+const REMOTE_IMAGE_CHOICES: readonly (readonly [RemoteImages, string])[] = [
+  ['ask', 'Ask'],
+  ['always', 'Always'],
+  ['known', 'From people I know'],
+]
+
+function RemoteImagesSettings(): JSX.Element {
+  const { images, model } = useApp()
+  const settings = useStore(images.store, (s) => s.settings)
+  if (!images.supported) return <p>This server does not load remote images.</p>
+  const save = (patch: Partial<WebmailSettings>): void => {
+    images.save(patch).catch((err) => model.notify(errorText(err), true))
+  }
+  return (
+    <div class="card">
+      <h2>Load remote images</h2>
+      {REMOTE_IMAGE_CHOICES.map(([value, label]) => (
+        <label key={value} class="check">
+          <input
+            type="radio"
+            name="remoteImages"
+            value={value}
+            checked={settings.remoteImages === value}
+            onChange={() => save({ remoteImages: value })}
+          />{' '}
+          {label}
+        </label>
+      ))}
+      <p class="muted">People you know and the senders below count only for mail that passed sender checks.</p>
+      <h3>Always load from</h3>
+      {settings.remoteImageSenders.length === 0 ? (
+        <p class="muted">None</p>
+      ) : (
+        <ul class="sender-list">
+          {settings.remoteImageSenders.map((address) => (
+            <li key={address}>
+              <span>{address}</span>
+              <button
+                type="button"
+                class="link danger"
+                aria-label={`Remove ${address}`}
+                onClick={() => {
+                  images.removeSender(address).catch((err) => model.notify(errorText(err), true))
+                }}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

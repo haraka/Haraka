@@ -21,6 +21,8 @@ export const CAPABILITY = {
   mailShare: 'urn:ietf:params:jmap:mail:share',
   /** Haraka's account shares (Delegation/get, /set). */
   delegation: 'https://harakamail.com/jmap/delegation',
+  /** Haraka's webmail settings and remote-image proxy (WebmailSettings, ImageProxy/sign). */
+  webmail: 'https://harakamail.com/jmap/webmail',
 } as const
 
 export interface CoreCapability {

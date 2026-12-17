@@ -1,0 +1,56 @@
+import type { ImageProxy } from '../webmail/image-proxy.ts'
+import { type Args, optStrList } from './args.ts'
+import type { MethodContext, MethodSpec } from './dispatch.ts'
+import { invalidProperties, MethodError } from './errors.ts'
+import { singletonMethods } from './objects.ts'
+import type { AccountResolver } from './standard.ts'
+
+/** Vendor capability for the webmail's own needs: its settings, kept with the account so they follow the user. */
+export const WEBMAIL_CAPABILITY = 'https://harakamail.com/jmap/webmail'
+
+export const REMOTE_IMAGES = ['ask', 'always', 'known'] as const
+
+/**
+ * The webmail's per-user settings, a singleton like VacationResponse. `remoteImages`: when a message's remote images
+ * load without asking; `remoteImageSenders`: From addresses whose images always load, lower case.
+ */
+export const WEBMAIL_SETTINGS_DEFAULT = {
+  id: 'singleton' as const,
+  remoteImages: 'ask',
+  remoteImageSenders: [] as string[],
+}
+
+const MAX_SENDERS = 1000
+
+function validate(o: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const bad = Object.keys(o).filter((p) => !(p in WEBMAIL_SETTINGS_DEFAULT))
+  if (!REMOTE_IMAGES.includes(o.remoteImages as never)) bad.push('remoteImages')
+  const senders = o.remoteImageSenders
+  const ok =
+    Array.isArray(senders) &&
+    senders.length <= MAX_SENDERS &&
+    senders.every((s) => typeof s === 'string' && s.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(s))
+  if (!ok) bad.push('remoteImageSenders')
+  if (bad.length) throw invalidProperties(bad)
+  return {
+    remoteImages: o.remoteImages,
+    remoteImageSenders: [...new Set((senders as string[]).map((s) => s.toLowerCase()))],
+  }
+}
+
+/** `WebmailSettings/get|set|changes`, and `ImageProxy/sign` through the webmail's proxy when it runs. */
+export function webmailMethods(resolve: AccountResolver, proxy: () => ImageProxy | undefined): [string, MethodSpec][] {
+  async function sign(args: Args, ctx: MethodContext) {
+    const account = await resolve(ctx, String(args.accountId))
+    const urls = optStrList(args, 'urls') ?? []
+    if (urls.length > ctx.limits.maxObjectsInGet)
+      throw new MethodError('requestTooLarge', `more than ${ctx.limits.maxObjectsInGet} urls`)
+    const p = proxy()
+    if (p === undefined) throw new MethodError('serverUnavailable', 'the webmail image proxy is not running')
+    return { accountId: account.id, urls: Object.fromEntries(urls.map((u) => [u, p.sign(u)])) }
+  }
+  return [
+    ...singletonMethods('WebmailSettings', WEBMAIL_CAPABILITY, resolve, WEBMAIL_SETTINGS_DEFAULT, validate),
+    ['ImageProxy/sign', { capability: WEBMAIL_CAPABILITY, handler: sign }],
+  ]
+}

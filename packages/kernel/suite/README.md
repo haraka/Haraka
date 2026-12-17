@@ -865,6 +865,10 @@ process; the webmail is its main client.
   MDN/send checks its identity the same way at send time); per-user \Seen, calendar colours, event alerts and keywords; push
   (EventSource, WebSocket, Web Push, CalendarAlert) of shared accounts to every user who sees them; the company
   directory as a read-only `directory` address book (`store.ini [sharing] directory_book`).
+- Webmail (vendor `https://harakamail.com/jmap/webmail`, own account): the `WebmailSettings` singleton
+  (`remoteImages` `ask`|`always`|`known`, `remoteImageSenders`), get/set/changes and pushed like VacationResponse;
+  `ImageProxy/sign {urls}` answers each URL's path on the webmail's image proxy (`serverUnavailable` without
+  `haraka-suite/webmail`).
 - Metrics (docs/METRICS.md): an authenticated HTTP request counts as a `jmap` session (`haraka:session:*`) and each
   method call as a command (`haraka:command`, `ok` or `error`).
 
@@ -2107,8 +2111,20 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   certificate orders), the account button shows a red dot and the "Admin panel" entry its count, read on load and on
   every navigation. Without the admin UI (`haraka-suite/admin-ui` not in `config/services`) users cannot change
   their own password.
-- Settings: identities, VacationResponse, connected apps (OAuth/MCP clients, with Disconnect), sign out everywhere (every session, connected app and app password), appearance (dark mode), shortcuts, and a Sieve filter editor (rules ↔
+- Settings: identities, VacationResponse, connected apps (OAuth/MCP clients, with Disconnect), sign out everywhere (every session, connected app and app password), appearance (dark mode), remote images, shortcuts, and a Sieve filter editor (rules ↔
   Sieve through JMAP Sieve, with a raw editor).
+- Remote images: Settings > Remote images chooses Ask (default), Always or From people I know (an address in any
+  address book, the Autosaved one included, or in the To, Cc or Bcc of a message in Sent; looked up once per session).
+  A blocked message offers "Load images" and "Always load from <sender>", which adds the From address to a list
+  Settings shows and removes from. The list and "people I know" count only when this server's Authentication-Results
+  show DMARC pass or a DKIM or SPF pass for the From domain itself, since a From address is easy to forge. The
+  settings are the account's JMAP `WebmailSettings`, so they follow the user to every device.
+- Image proxy: every remote image loads through `GET /webmail/image/<mac>/<url>`, and the message frame's CSP allows
+  images only from there, so the sender sees the server's address and a fixed user agent, never the reader's address,
+  cookies or referrer. The server fetches only URLs it signed (HMAC-SHA-256 with `data/image-proxy.key`, made on first
+  start; `ImageProxy/sign` for a signed-in user), only from public addresses (`publicFetch`, up to 3 redirects, each
+  checked), only raster image types (no SVG) up to 5 MiB in 10 s, and answers with `cache-control: private,
+  max-age=600`, `nosniff` and a sandbox CSP.
 - Security: DOMPurify plus a sandboxed `srcdoc` frame with its own CSP, remote images blocked until allowed, `cid:`
   images, noopener links; cookie sign-in with an in-memory CSRF token; nothing secret in storage but the S/MIME
   private key, sealed under the user's passphrase.
@@ -2120,8 +2136,9 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 
 ### Public API
 
-- Service: `service` (`webmailService()`), `webmailService({ prefix?, build? })`. Needs no service refs. HTTP mounts:
-  `/webmail` (`auth: none`), and `/` exactly, which answers `302 Location: /webmail/` (the query is dropped) so the
+- Service: `service` (`webmailService()`), `webmailService({ prefix?, build? })`. Needs no service refs; provides
+  `imageProxyRef` (JMAP's `ImageProxy/sign`). HTTP mounts: `/webmail` (`auth: none`; `/webmail/image/` is the image
+  proxy), and `/` exactly, which answers `302 Location: /webmail/` (the query is dropped) so the
   server's bare address opens the webmail; every other path keeps its own mount. Health: `webmail` (fails when the
   app is not built).
 - `webmailConfigShape`, `WebmailConfig`, `RuntimeConfig`, `DEFAULT_ASSETS`.
@@ -2142,6 +2159,7 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
 | `[main] assets`      | empty = this package's `ui-dist`                                                                                  |
 | `[csp] connect`      | extra `connect-src` origins                                                                                       |
 | `[smime] enabled`    | `false`; `true` turns on S/MIME (see below) and serves `smime-roots.pem`                                          |
+| `[images] allow`     | empty; CIDRs the image proxy may fetch from although not public (a LAN image server)                              |
 
 ### S/MIME
 

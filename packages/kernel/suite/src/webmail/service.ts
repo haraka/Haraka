@@ -1,11 +1,14 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { getCACertificates } from 'node:tls'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
-import { hostTitle, ownHostname } from 'haraka/core'
+import { hostTitle, ownHostname, type ServiceRef } from 'haraka/core'
+import { addressList } from 'haraka/core/public-net'
 import { DEFAULT_ASSETS } from './build.ts'
 import { appCsp, type RuntimeConfig, runtimeConfig, type WebmailConfig, webmailConfigShape } from './config.ts'
+import { createImageProxy, imageProxyRef, persistentImageKey } from './image-proxy.ts'
 import {
   type Asset,
   asset,
@@ -49,6 +52,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     const handle = await ctx.config.load('webmail.ini', schema(webmailConfigShape))
     const log = ctx.log.child({ scope: 'boot', origin: 'webmail' })
     let config = handle.current().value as WebmailConfig
+    let imageAllow = addressList(config.images.allow)
     /** `config.json` and the manifest by title, each built once: one per name the server goes by; a forged Host adds none. */
     let byTitle = new Map<
       string,
@@ -56,7 +60,13 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     >()
     handle.subscribe((next) => {
       config = next.value as WebmailConfig
+      imageAllow = addressList(config.images.allow)
       byTitle = new Map()
+    })
+    const images = createImageProxy({
+      key: ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'image-proxy.key')) : randomBytes(32),
+      path: `${prefix}/image`,
+      allow: () => imageAllow,
     })
     const dir = config.main.assets === '' ? DEFAULT_ASSETS : path.resolve(config.main.assets)
     const build = opts.build ?? dir === DEFAULT_ASSETS
@@ -77,7 +87,8 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     const mount: HttpMount = {
       prefix,
       auth: 'none',
-      handle: (request) => serve(request),
+      handle: (request, signal) =>
+        new URL(request.url).pathname.startsWith(`${prefix}/image/`) ? images.handle(request, signal) : serve(request),
     }
     // The server's bare address opens the webmail; every other path stays with its own mount (or 404).
     const root: HttpMount = {
@@ -164,6 +175,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
     return {
       name: 'webmail',
       http: prefix === '' ? [mount] : [mount, root],
+      provides: [{ ref: imageProxyRef as ServiceRef<unknown>, impl: images }],
       start: async () => {
         const missing = !existsSync(path.join(dir, 'index.html'))
         if (missing && !build) {
