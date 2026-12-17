@@ -312,6 +312,41 @@ test('tls_socket', async (t) => {
         }
     })
 
+    await t.test('connect refuses to upgrade a TLS socket again', { timeout: 5000 }, async () => {
+        const server = tls.createServer({ cert: TEST_CERT, key: TEST_KEY }, () => {})
+        const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
+        try {
+            const errors = []
+            socket.on('error', (err) => errors.push(err))
+            const closed = new Promise((resolve) => socket.once('close', () => resolve('closed')))
+            let prior
+            socket.upgrade({ ca: TEST_CERT, servername: 'localhost' }, () => {
+                prior = socket.cleartext
+                socket.upgrade({ ca: TEST_CERT, servername: 'localhost' }, () => {})
+            })
+            assert.equal(await Promise.race([closed, sleep(1000, 'left open')]), 'closed')
+            assert.match(errors[0]?.message, /TLS already active/)
+            assert.equal(prior.destroyed, true)
+        } finally {
+            socket.destroy()
+            await new Promise((resolve) => server.close(resolve))
+        }
+    })
+
+    await t.test('clean leaves the detached socket an error listener', async () => {
+        const server = net.createServer(() => {})
+        const socket = tls_socket.connect({ host: '127.0.0.1', port: await listen(server) })
+        const detached = socket.targetsocket
+        try {
+            await once(socket, 'connect')
+            socket.clean()
+            assert.doesNotThrow(() => detached.emit('error', new Error('late error')))
+        } finally {
+            detached.destroy()
+            await new Promise((resolve) => server.close(resolve))
+        }
+    })
+
     await t.test('connect upgrade applies mutual auth cert, timeout/keepalive and a reused context', async () => {
         const originalNetConnect = net.connect
         const originalTlsConnect = tls.connect
@@ -788,6 +823,28 @@ test('tls_socket', async (t) => {
             client.destroy()
             assert.equal(outcome, 'closed')
             assert.equal(upgraded, false)
+        })
+
+        await t.test('refuses to upgrade a TLS socket again', { timeout: 5000 }, async () => {
+            const serverErrors = []
+            let prior
+            const server = tls_socket.createServer((socket) => {
+                socket.on('error', (err) => serverErrors.push(err))
+                socket.upgrade(() => {
+                    prior = socket.cleartext
+                    socket.upgrade(() => {})
+                })
+            })
+            servers.push(server)
+            const port = await listen(server)
+
+            const client = tls.connect({ port, host: '127.0.0.1', ca: TEST_CERT, servername: 'localhost' })
+            client.on('error', () => {})
+            const outcome = await Promise.race([once(client, 'close').then(() => 'closed'), sleep(1000, 'left open')])
+            client.destroy()
+            assert.equal(outcome, 'closed')
+            assert.match(serverErrors[0]?.message, /TLS already active/)
+            assert.equal(prior.destroyed, true)
         })
 
         await t.test('an SNI cert from config/tls sends its intermediates', { timeout: 5000 }, async () => {
