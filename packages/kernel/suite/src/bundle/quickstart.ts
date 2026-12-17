@@ -303,6 +303,26 @@ export function quickstartFiles(
   return files
 }
 
+/** Inside the install root: quickstart writes the config here, and moves it into `config/` once all of it is written. */
+const STAGING = '.quickstart'
+
+/**
+ * Moves the staged config into `target`: in one rename where `target` is absent or empty, so a quickstart that dies
+ * leaves no partial config; else (`--force`) file by file, `services` last, which the Docker entrypoint takes as the
+ * sign of an install.
+ */
+async function placeConfig(staged: string, target: string): Promise<void> {
+  // removes only an empty directory
+  await fs.rmdir(target).catch(() => undefined)
+  try {
+    return await fs.rename(staged, target)
+  } catch (err) {
+    if (!['ENOTEMPTY', 'EEXIST'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err
+  }
+  const names = (await fs.readdir(staged)).sort((a, b) => Number(a === 'services') - Number(b === 'services'))
+  for (const name of names) await fs.rename(path.join(staged, name), path.join(target, name))
+}
+
 /**
  * The config files in `root/config`, or in `root` itself when it is a config dir: a v3 install has no
  * `config/services`, and quickstart would overwrite its `plugins`, `smtp.ini` and `me` without a backup.
@@ -339,6 +359,9 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   const admin = (options.admin ?? `admin@${domain}`).toLowerCase()
   if (!admin.endsWith(`@${domain}`)) throw new Error(`quickstart: the admin address must be in ${domain}`)
   const root = path.resolve(options.dir)
+  const staging = path.join(root, STAGING)
+  // a run that died left its files here, never in config/
+  await fs.rm(staging, { recursive: true, force: true })
   const existing = await configFiles(root)
   if (existing.length > 0 && !options.force)
     throw new Error(
@@ -348,14 +371,17 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
   const authSecret = randomBytes(32).toString('hex')
   const files = quickstartFiles({ ...options, domain, host, dir: root }, authSecret)
 
-  for (const d of ['config', 'data', 'queue']) await fs.mkdir(path.join(root, d), { recursive: true, mode: 0o750 })
+  for (const d of ['data', 'queue']) await fs.mkdir(path.join(root, d), { recursive: true, mode: 0o750 })
+  const staged = path.join(staging, 'config')
+  await fs.mkdir(staged, { recursive: true, mode: 0o750 })
   for (const [name, content] of Object.entries(files)) {
-    if (name === 'config/auth.ini' || name === 'config/deliver.ini') await writeSecret(path.join(root, name), content)
-    else await fs.writeFile(path.join(root, name), content, { mode: 0o644 })
+    const file = path.join(staging, name)
+    if (name === 'config/auth.ini' || name === 'config/deliver.ini') await writeSecret(file, content)
+    else await fs.writeFile(file, content, { mode: 0o644 })
   }
   const tls = seams.certificate([host, `mta-sts.${domain}`, `autoconfig.${domain}`, `autodiscover.${domain}`])
-  await writeSecret(path.join(root, 'config', 'tls_key.pem'), tls.key)
-  await fs.writeFile(path.join(root, 'config', 'tls_cert.pem'), tls.cert)
+  await writeSecret(path.join(staged, 'tls_key.pem'), tls.key)
+  await fs.writeFile(path.join(staged, 'tls_cert.pem'), tls.cert)
 
   // the first operator, written straight into the directory so no password sits in a config file
   const log = createLogger({ sinks: [] }, { scope: 'boot' })
@@ -395,16 +421,21 @@ export async function quickstart(options: QuickstartOptions, seams: QuickstartSe
     await dir.close()
   }
 
-  const keys = new DkimKeyDirectory(path.join(root, 'config', 'dkim'), seams.now)
+  // --force keeps the install's keys; a new install's go into place with the rest of its config
+  const installed = path.join(root, 'config', 'dkim')
+  const keys = new DkimKeyDirectory(existsSync(installed) ? installed : path.join(staged, 'dkim'), seams.now)
   if (!(await keys.list(domain)).some((k) => k.state === 'active')) await keys.generate(domain)
+  const dkim = await keys.list(domain)
 
   const ui = await (seams.buildUi ? seams.buildUi() : buildUiPackages())
+  await placeConfig(staged, path.join(root, 'config'))
+  await fs.rm(staging, { recursive: true, force: true })
 
   const onboardCfg = parse<OnboardConfig>(schema(onboardConfigShape), {
     main: { mx: host, ipv4: (options.ipv4 ?? []).join(','), ipv6: (options.ipv6 ?? []).join(',') },
   })
   const client = clientSettings(parse(schema(autoconfigConfigShape), autoconfigSections(host, options.ports)), host)
-  const records = domainRecords({ domain, me: host, config: onboardCfg, client, dkim: await keys.list(domain) })
+  const records = domainRecords({ domain, me: host, config: onboardCfg, client, dkim })
 
   const out = seams.out
   out(`Haraka is set up in ${root}\n\n`)

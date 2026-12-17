@@ -230,3 +230,21 @@ test('refuses a directory that holds a Haraka config (a v3 install), unless --fo
   )
   assert.notEqual(fs.readFileSync(path.join(v3, 'config', 'plugins'), 'utf8'), 'dkim\n')
 })
+
+test('a quickstart that dies half-way leaves no config, and the next run needs no --force', async () => {
+  const dir = path.join(tmp, 'crashed')
+  const args = ['example.test', '--dir', dir, '--no-doctor']
+  const dying = io()
+  const killed = async (): Promise<never> => {
+    throw new Error('killed half-way')
+  }
+  assert.equal(await runQuickstartCli(args, { ...dying.io, buildUi: killed }), 1)
+  assert.match(dying.o.err, /killed half-way/)
+  // the files it wrote wait in the staging dir, so the Docker entrypoint's check (config/services) finds no install
+  assert.equal(fs.existsSync(path.join(dir, 'config')), false)
+  const again = io()
+  assert.equal(await runQuickstartCli(args, again.io), 0, again.o.err)
+  assert.ok(fs.existsSync(path.join(dir, 'config', 'services')))
+  assert.ok(fs.readdirSync(path.join(dir, 'config', 'dkim', 'example.test')).some((f) => f.endsWith('.pem')))
+  assert.equal(fs.existsSync(path.join(dir, '.quickstart')), false)
+})
