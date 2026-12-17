@@ -107,3 +107,99 @@ test('settings: every tab on screen, the form fits', async ({ page }, info) => {
     page.getByRole('button', { name: 'Save' }),
   ])
 })
+
+/**
+ * A one-finger swipe by (dx, dy) from `at`, on the element there (in the message body's frame with `frame`). WebKit
+ * on macOS cannot construct a Touch: plain events carry the touch lists instead.
+ */
+async function swipe(page: Page, dx: number, dy: number, at: { x: number; y: number; frame?: boolean }) {
+  await page.evaluate(
+    ({ dx, dy, at }) => {
+      const frame = at.frame ? document.querySelector<HTMLIFrameElement>('iframe[title="Message body"]') : null
+      const doc = frame?.contentDocument ?? document
+      const box = frame?.getBoundingClientRect() ?? { left: 0, top: 0 }
+      const target = doc.elementFromPoint(at.x - box.left, at.y - box.top) ?? doc.body
+      const fire = (type: string, x: number, y: number, down: boolean) => {
+        const touch = { identifier: 1, target, clientX: x - box.left, clientY: y - box.top }
+        const e = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperties(e, {
+          touches: { value: down ? [touch] : [] },
+          changedTouches: { value: [touch] },
+        })
+        target.dispatchEvent(e)
+      }
+      fire('touchstart', at.x, at.y, true)
+      fire('touchmove', at.x + dx, at.y + dy, true)
+      fire('touchend', at.x + dx, at.y + dy, false)
+    },
+    { dx, dy, at },
+  )
+}
+
+test('reader: a right swipe opens the folders, unless it scrolls a wide message back or selects text', async ({
+  page,
+  request,
+  browserName,
+}) => {
+  await request.post('/__test/deliver', {
+    data: {
+      subject: 'Quarterly newsletter',
+      from: 'Northwind Traders',
+      html: `<html><body><table width="1200"><tr><td>${'Wide newsletter content. '.repeat(60)}</td></tr></table></body></html>`,
+    },
+  })
+  await login(page)
+  await rows(page).filter({ hasText: 'Quarterly newsletter' }).click()
+  const drawer = page.getByRole('navigation', { name: 'Folders' })
+  const frame = page.locator('iframe[title="Message body"]')
+  await expect(frame).toBeVisible()
+  await expect(drawer).not.toBeInViewport()
+  const subject = await page.locator('.thread-subject').boundingBox()
+  const onSubject = { x: 30, y: (subject?.y ?? 0) + 10 }
+  const closeDrawer = async () => {
+    await page.getByRole('button', { name: 'Close folders' }).dispatchEvent('click')
+    await expect(drawer).not.toBeInViewport()
+  }
+
+  // too short, too steep, or leftwards: nothing
+  await swipe(page, 50, 0, onSubject)
+  await swipe(page, 120, 80, onSubject)
+  await swipe(page, -120, 0, onSubject)
+  await expect(drawer).not.toBeInViewport()
+
+  // text selected: the swipe moves the selection
+  await page.evaluate(() =>
+    document.getSelection()?.selectAllChildren(document.querySelector('.thread-subject') as Node),
+  )
+  await swipe(page, 120, 0, onSubject)
+  await expect(drawer).not.toBeInViewport()
+  await page.evaluate(() => document.getSelection()?.removeAllRanges())
+
+  await swipe(page, 120, -10, onSubject)
+  await expect(drawer).toBeInViewport()
+  await closeDrawer()
+
+  // WebKit runs no listener in a frame without scripts: a swipe on an HTML body is the browser's alone there
+  if (browserName === 'webkit') return
+  const body = await frame.boundingBox()
+  const inFrame = { x: 40, y: (body?.y ?? 0) + 20, frame: true }
+  const scrollFrame = (left: number) =>
+    frame.evaluate((f: HTMLIFrameElement, left) => {
+      ;(f.contentDocument?.scrollingElement as Element).scrollLeft = left
+    }, left)
+  // the wide message scrolled sideways: the swipe scrolls it back
+  await scrollFrame(300)
+  await swipe(page, 120, 0, inFrame)
+  await expect(drawer).not.toBeInViewport()
+  await scrollFrame(0)
+  await swipe(page, 120, 10, inFrame)
+  await expect(drawer).toBeInViewport()
+})
+
+test('compose: a right swipe leaves the folders shut', async ({ page }) => {
+  await login(page)
+  await topBar(page).getByRole('button', { name: 'Compose' }).click()
+  await expect(page.getByRole('region', { name: 'Compose' })).toBeVisible()
+  await swipe(page, 150, 0, { x: 30, y: 300 })
+  await expect(page.getByRole('navigation', { name: 'Folders' })).not.toBeInViewport()
+})

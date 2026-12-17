@@ -26,6 +26,7 @@ import { isSmimePart } from '../../src/webmail/state/smime.ts'
 import { DecryptedBody, SmimeBanner, useSmime } from './smime.tsx'
 import { dropdown } from './shell.tsx'
 import { contextMenu, openInNewTab } from './menu.tsx'
+import { onFolderSwipe } from './folder-swipe.ts'
 import { useSource } from './source.tsx'
 
 export function Toolbar({ onMove }: { onMove: () => void }): JSX.Element {
@@ -151,7 +152,7 @@ function ToolButton({
  */
 export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => void }): JSX.Element | null {
   const ctx = useApp()
-  const { model, compose, pane } = ctx
+  const { model, compose, pane, openFolders } = ctx
   const open = useStore(model.store, (s) => s.open)
   useStore(model.store, (s) => s.version)
   const total = useStore(model.store, (s) => s.list.total)
@@ -170,6 +171,12 @@ export function Reader({ onBack, onMove }: { onBack: () => void; onMove: () => v
   useEffect(() => {
     if (!pane && threadId !== undefined) article.current?.focus({ preventScroll: true })
   }, [threadId, pane])
+  const reading = open !== null
+  useEffect(() => {
+    const el = article.current
+    if (!reading || el === null) return
+    return onFolderSwipe(el, openFolders)
+  }, [reading, openFolders])
   if (open === null)
     return pane ? (
       <div class="reader empty-reader empty">
@@ -568,7 +575,7 @@ export function PlainBody({ text }: { text: string }): JSX.Element {
 
 /** `inline` fetches the parts behind the given `cid:` URLs, as Content-ID and bytes. */
 function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Element {
-  const { model, sanitise, compose } = useApp()
+  const { model, sanitise, compose, openFolders } = useApp()
   const identities = useStore(model.store, (s) => s.identities)
   const [allowRemote, setAllowRemote] = useState(false)
   const [cids, setCids] = useState<ReadonlyMap<string, string>>(new Map())
@@ -622,6 +629,7 @@ function HtmlBody({ html, inline }: { html: string; inline: Inline }): JSX.Eleme
     resize.current = new ResizeObserver(fit)
     resize.current.observe(doc.documentElement)
     for (const img of Array.from(doc.images)) img.addEventListener('load', fit)
+    onFolderSwipe(doc, openFolders)
     doc.addEventListener('click', (e) => {
       const a = (e.target as Element | null)?.closest?.('a')
       const href = a?.getAttribute('href') ?? ''

@@ -73,7 +73,7 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
       return Response.json({ ok: true })
     }
     if (path === '/__test/deliver') {
-      const { subject, from } = (await req.json()) as { subject: string; from?: string }
+      const { subject, from, html } = (await req.json()) as { subject: string; from?: string; html?: string }
       const at = new Date().toISOString()
       const e = fake.deliver('alice@example.com', {
         keywords: {},
@@ -88,8 +88,8 @@ export async function devServer(opts: DevServerOptions = {}): Promise<DevServer>
         bcc: [],
         replyTo: null,
         subject,
-        text: 'pushed body',
-        html: null,
+        text: html === undefined ? 'pushed body' : null,
+        html: html ?? null,
         attachments: [],
       })
       return Response.json({ id: e.id })
