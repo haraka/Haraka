@@ -372,6 +372,23 @@ describe('wire driver: TLS', () => {
     await listener.drain(100)
   })
 
+  it('closes a connection whose engine asks for STARTTLS inside TLS', async () => {
+    const h = lineHandler()
+    const { listener, port, lines } = await listen(h, driverOptions({}, 'starttls'))
+    const c = await Client.connect(port)
+    c.send('STARTTLS\r\n')
+    await c.until('GO\r\n')
+    const secure = tls.connect({ socket: c.socket, servername: 'localhost', ca: [cert], rejectUnauthorized: false })
+    await new Promise((resolve) => secure.once('secureConnect', resolve))
+    c.swap(secure)
+    c.send('STARTTLS\r\n')
+    await c.closed
+    await waitFor(() => h.closed.length === 1, 'the server side to close')
+    assert.ok(!h.events.some((e) => 'transport' in e && e.transport === 'tls-failed'))
+    assert.match(lines.join('\n'), /starttls on a TLS connection; closing/)
+    await listener.drain(100)
+  })
+
   it('reports a failed handshake', async () => {
     const h = lineHandler()
     const failures = channel<Record<string, unknown>>('haraka:tls:handshake:failed')

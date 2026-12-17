@@ -704,6 +704,20 @@ describe('server engine: STARTTLS (RFC 3207)', () => {
     assert.ok(!h.actions.some((a) => a.type === 'starttls'))
   })
 
+  it('answers 503 to STARTTLS inside TLS, advertised or not, and stays in TLS', () => {
+    for (const advertised of [false, true]) {
+      const h = ready()
+        .push('STARTTLS\r\n')
+        .transport({ type: 'tls-established', tls: {} as never })
+      h.tls = !advertised
+      h.clear().push('EHLO again\r\n', 'STARTTLS\r\n', 'NOOP\r\n')
+      assert.equal(/STARTTLS/.test(h.out.split('\r\n503')[0] as string), advertised)
+      assert.deepEqual(h.codes, [250, 503, 250])
+      assert.match(h.out, /\r\n503 5\.5\.1 TLS already active\r\n/)
+      assert.ok(!h.actions.some((a) => a.type === 'starttls'))
+    }
+  })
+
   it('treats STARTTLS, AUTH and BDAT as unknown unless advertised', () => {
     const h = new Harness().push('HELO x\r\n', 'STARTTLS\r\n', 'AUTH PLAIN\r\n', 'BDAT 4 LAST\r\n')
     assert.deepEqual(h.commands, ['HELO', 'UNKNOWN', 'UNKNOWN', 'UNKNOWN'])

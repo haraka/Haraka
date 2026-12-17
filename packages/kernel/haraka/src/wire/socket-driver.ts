@@ -406,7 +406,10 @@ export class SocketConnection<In, Ev> implements DriverConnection<In> {
             this.log.warn(`${a.type} on a compressed connection; closing`)
             this.#socket.destroy()
           } else if (a.type === 'compress') this.#compress(a.pending)
-          else this.#whenFlushed(() => this.#starttls())
+          else if (this.#socket instanceof tls.TLSSocket) {
+            this.log.warn('starttls on a TLS connection; closing')
+            this.#socket.destroy()
+          } else this.#whenFlushed(() => this.#starttls())
           break
         case 'pause-reading':
           this.#pauses.add('engine')

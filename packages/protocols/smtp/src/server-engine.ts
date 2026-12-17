@@ -90,6 +90,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
   #heldBanner: Reply | null = null
   #closed = false
   #tlsWait = false
+  #tls = false
   #fromBacklog = false
   #earlyTalker = false
   #errors = 0
@@ -173,6 +174,7 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
     switch (event.type) {
       case 'tls-established':
         this.#tlsWait = false
+        this.#tls = true
         this.#resetSession()
         this.#drain()
         break
@@ -420,7 +422,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
       return
     }
     const needs = MUST_BE_ADVERTISED[command.verb]
-    if (needs && !this.#ext.has(needs)) command = unknown(text)
+    // STARTTLS inside TLS is not advertised, and #check refuses it
+    if (needs && !this.#ext.has(needs) && !(needs === 'STARTTLS' && this.#tls)) command = unknown(text)
     const lmtp = this.#opts.mode === 'lmtp'
     if (
       (command.verb === 'LHLO') !== lmtp &&
@@ -457,6 +460,8 @@ export class SmtpServerEngineImpl implements SmtpServerEngine {
           ? err(501, '5.5.4', `${c.verb} syntax error - see RFC 5321 4.1.1.1`)
           : null
       case 'STARTTLS':
+        // RFC 3207 §4.2: a client must not STARTTLS within TLS
+        if (this.#tls) return err(503, '5.5.1', 'TLS already active')
         // RFC 3207 §4.2 would discard the login: TLS must not inherit one from the plaintext leg (v3 #3718)
         return this.#authenticated ? err(503, '5.5.1', 'STARTTLS not permitted after AUTH') : null
       case 'MAIL': {
