@@ -116,32 +116,36 @@ const signedDomains = new WeakMap<object, Set<string>>()
 export type SignSettings = Pick<DkimSignConfig['main'], 'canonicalization' | 'headers' | 'oversign' | 'expire'>
 
 /**
- * Signs a transaction on `queue_outbound` for its From domain (DMARC alignment), else its envelope sender's, once per
- * key of that domain. The body hash is computed while the body streams.
+ * Signs a transaction on `queue_outbound` for the first of `domains` its store has keys for, once per key of that
+ * domain; by default its From domain (DMARC alignment), else its envelope sender's. The body hash is computed while
+ * the body streams. True when it signed.
  */
 export async function signQueued(
-  ctx: TransactionCtx<unknown>,
+  ctx: Pick<TransactionCtx<unknown>, 'txn' | 'signal' | 'results'>,
   store: DkimKeyStore,
   settings: SignSettings,
-): Promise<void> {
+  domains: readonly (string | null)[] = [
+    domainOfHeader(ctx.txn.headers.first('From')),
+    ctx.txn.mailFrom?.host?.toLowerCase() ?? null,
+  ],
+): Promise<boolean> {
   const txn = ctx.txn
-  if (!txn.body) return
-  const domains = [domainOfHeader(txn.headers.first('From')), txn.mailFrom?.host?.toLowerCase() ?? null]
+  if (!txn.body) return false
   let keys: readonly DkimKey[] = []
   for (const d of domains) {
-    if (d && keys.length === 0) keys = await store.keys(d, ctx.signal)
+    if (d !== null && keys.length === 0) keys = await store.keys(d, ctx.signal)
   }
   if (keys.length === 0) {
     ctx.results.add({ skip: 'no key for the sender domain' })
     publish({ session: txn.session, txn: txn.id, result: 'no-key', algorithms: [] })
-    return
+    return false
   }
   // dkim_sign and the built-in dkim's v3 [sign] both sign here: the first of them in config/plugins signs a domain
   const domain = (keys[0] as DkimKey).domain
   const signed = signedDomains.get(txn) ?? new Set<string>()
   if (signed.has(domain)) {
     ctx.results.add({ skip: `already signed for ${domain}` })
-    return
+    return false
   }
   signedDomains.set(txn, signed.add(domain))
   const [hc, bc] = settings.canonicalization.split('/') as [Canon, Canon]
@@ -164,6 +168,7 @@ export async function signQueued(
   for (const v of values.reverse()) txn.headers.prepend('DKIM-Signature', v.trimStart())
   ctx.results.add({ pass: keys.map((k) => `${k.selector}._domainkey.${k.domain} ${k.algorithm}`) })
   publish({ session: txn.session, txn: txn.id, result: 'signed', algorithms: keys.map((k) => k.algorithm) })
+  return true
 }
 
 /**
@@ -185,12 +190,12 @@ export function dkimSignPlugin(opts: DkimSignOptions = {}) {
     name: 'dkim_sign',
     config: { file: 'dkim_sign.ini', schema: schema(dkimSignConfigShape) },
     hooks: {
-      queue_outbound(ctx) {
+      async queue_outbound(ctx) {
         const store =
           opts.store ??
           ctx.services.find(dkimKeyStoreRef) ??
           fileStore(path.resolve(opts.configDir ?? 'config', ctx.config.main.keys_dir))
-        return signQueued(ctx, store, ctx.config.main)
+        await signQueued(ctx, store, ctx.config.main)
       },
     },
   })
