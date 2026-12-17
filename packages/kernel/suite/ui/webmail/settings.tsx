@@ -14,6 +14,7 @@ import {
 } from '../../src/webmail/state/settings.ts'
 import { ShortcutTable } from './dialogs.tsx'
 import { MaskedSettings } from './masked.tsx'
+import { BookingSettings } from './booking.tsx'
 import { ConnectedApps } from './connected-apps.tsx'
 import { Filters } from './filters.tsx'
 import { useApp, useStore } from './hooks.ts'
@@ -25,6 +26,7 @@ import { getTheme, setTheme, type Theme } from './theme.ts'
 const TABS = [
   ['identities', 'Identities & signatures'],
   ['masked', 'Masked addresses'],
+  ['booking', 'Booking pages'],
   ['vacation', 'Vacation response'],
   ['appearance', 'Appearance'],
   ['images', 'Remote images'],
@@ -61,6 +63,7 @@ export function Settings({ tab }: { tab: string }): JSX.Element {
       <div class="settings-body">
         {current === 'identities' ? <Identities /> : null}
         {current === 'masked' ? <MaskedSettings /> : null}
+        {current === 'booking' ? <BookingSettings /> : null}
         {current === 'vacation' ? <Vacation /> : null}
         {current === 'appearance' ? <Appearance /> : null}
         {current === 'images' ? <RemoteImagesSettings /> : null}

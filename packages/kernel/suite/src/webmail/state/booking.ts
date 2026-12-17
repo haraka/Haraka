@@ -1,0 +1,185 @@
+import { JmapError, type JmapClient } from '../jmap/client.ts'
+import { CAPABILITY, type GetResponse, type SetResponse, type StateChange } from '../jmap/types.ts'
+import { Store } from './store.ts'
+
+export const WEEKDAYS = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'] as const
+export type Weekday = (typeof WEEKDAYS)[number]
+
+export interface HoursRange {
+  readonly start: string
+  readonly end: string
+}
+
+/** A JMAP BookingPage: what the server stores (`src/booking/model.ts`). */
+export interface BookingPage {
+  readonly id: string
+  readonly slug: string
+  readonly title: string
+  readonly shownAs: string
+  readonly description: string
+  readonly duration: number
+  readonly slotStep: number
+  readonly hours: { readonly [d in Weekday]?: readonly HoursRange[] }
+  readonly timeZone: string
+  readonly minNotice: number
+  readonly maxDaysAhead: number
+  readonly bufferBefore: number
+  readonly bufferAfter: number
+  readonly maxPerDay: number | null
+  readonly location: string
+  readonly busyCalendarIds: Readonly<Record<string, true>> | null
+  readonly calendarId: string | null
+  readonly notifyOwner: boolean
+  readonly enabled: boolean
+}
+
+export type BookingPageInput = Omit<BookingPage, 'id'>
+
+/** An upcoming booking (JMAP `Booking`): an event a page made. */
+export interface Booking {
+  readonly id: string
+  readonly pageId: string
+  readonly calendarId: string
+  readonly title: string
+  readonly start: string
+  readonly end: string
+  readonly name: string
+  readonly email: string
+  readonly note: string
+}
+
+/** A page's address from its title: lower case, words joined by hyphens, at most 64 characters. */
+export function slugFrom(title: string): string {
+  const words: string[] = []
+  let word = ''
+  for (const c of title.normalize('NFKD').toLowerCase()) {
+    if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) word += c
+    // NFKD leaves an accent as a combining mark after its letter
+    else if (c >= '\u0300' && c <= '\u036f') continue
+    else if (word) {
+      words.push(word)
+      word = ''
+    }
+  }
+  if (word) words.push(word)
+  return words.join('-').slice(0, 64).replace(/-$/, '')
+}
+
+/** A new page's settings: weekdays 9 to 5 in the user's zone, 30 minutes, 4 hours' notice, 60 days ahead. */
+export function newPage(zone: string): BookingPageInput {
+  return {
+    slug: '',
+    title: '',
+    shownAs: '',
+    description: '',
+    duration: 30,
+    slotStep: 30,
+    hours: Object.fromEntries(['mo', 'tu', 'we', 'th', 'fr'].map((d) => [d, [{ start: '09:00', end: '17:00' }]])),
+    timeZone: zone,
+    minNotice: 240,
+    maxDaysAhead: 60,
+    bufferBefore: 0,
+    bufferAfter: 0,
+    maxPerDay: null,
+    location: '',
+    busyCalendarIds: null,
+    calendarId: null,
+    notifyOwner: false,
+    enabled: true,
+  }
+}
+
+const PROPERTY_WORDS: Readonly<Record<string, string>> = {
+  slug: 'address',
+  title: 'title',
+  shownAs: 'shown as',
+  hours: 'available hours',
+  timeZone: 'time zone',
+  duration: 'duration',
+  slotStep: 'start times',
+  minNotice: 'minimum notice',
+  maxDaysAhead: 'days ahead',
+  bufferBefore: 'buffer before',
+  bufferAfter: 'buffer after',
+  maxPerDay: 'bookings per day',
+}
+
+function check(res: SetResponse<unknown>, id: string): void {
+  const err = res.notCreated?.[id] ?? res.notUpdated?.[id] ?? res.notDestroyed?.[id]
+  if (err === undefined) return
+  const props = err.properties
+  if (err.type === 'invalidProperties' && props?.includes('slug') && /another/.test(err.description ?? ''))
+    throw new JmapError(err.type, 'That address is taken. Choose another.')
+  if (err.type === 'invalidProperties' && props?.length)
+    throw new JmapError(err.type, `Check the ${props.map((p) => PROPERTY_WORDS[p] ?? p).join(', ')}.`)
+  throw new JmapError(err.type, err.description ?? err.type)
+}
+
+/** The user's booking pages and their upcoming bookings (the events they made). */
+export class BookingModel {
+  readonly store = new Store<{ readonly pages: readonly BookingPage[]; readonly bookings: readonly Booking[] }>({
+    pages: [],
+    bookings: [],
+  })
+  readonly #client: JmapClient
+  #state: string | null = null
+
+  constructor(client: JmapClient) {
+    this.#client = client
+  }
+
+  get supported(): boolean {
+    return this.#client.hasCapability(CAPABILITY.booking)
+  }
+
+  /** Where pages are served: `<base>/book/`. */
+  get baseUrl(): string {
+    return (this.#client.session.capabilities[CAPABILITY.booking] as { url: string }).url
+  }
+
+  link(page: Pick<BookingPage, 'slug'>): string {
+    return `${this.baseUrl}${page.slug}`
+  }
+
+  async load(): Promise<void> {
+    if (!this.supported) return
+    const [pages, bookings] = await Promise.all([
+      this.#client.call<GetResponse<BookingPage>>('BookingPage/get', { ids: null }),
+      this.#client.call<GetResponse<Booking>>('Booking/get', { ids: null }),
+    ])
+    this.#state = pages.state
+    this.store.set({
+      pages: pages.list.toSorted((a, b) => a.title.localeCompare(b.title)),
+      bookings: bookings.list.toSorted((a, b) => a.start.localeCompare(b.start)),
+    })
+  }
+
+  async create(input: BookingPageInput): Promise<BookingPage> {
+    const res = await this.#client.call<SetResponse<BookingPage>>('BookingPage/set', { create: { p: input } })
+    check(res, 'p')
+    await this.load()
+    return this.store.get().pages.find((p) => p.id === res.created?.p?.id) as BookingPage
+  }
+
+  async update(id: string, patch: Partial<BookingPageInput>): Promise<void> {
+    check(await this.#client.call<SetResponse<BookingPage>>('BookingPage/set', { update: { [id]: patch } }), id)
+    await this.load()
+  }
+
+  async destroy(id: string): Promise<void> {
+    check(await this.#client.call<SetResponse<BookingPage>>('BookingPage/set', { destroy: [id] }), id)
+    await this.load()
+  }
+
+  /** Another device changed the pages, or a calendar changed (a booking came in). */
+  async applyChange(change: StateChange): Promise<void> {
+    if (this.#state === null) return
+    const changed = change.changed[this.#client.ownAccountId]
+    if (
+      changed &&
+      ((changed.BookingPage !== undefined && changed.BookingPage !== this.#state) ||
+        changed.CalendarEvent !== undefined)
+    )
+      await this.load()
+  }
+}

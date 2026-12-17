@@ -25,6 +25,8 @@ export const CAPABILITY = {
   webmail: 'https://harakamail.com/jmap/webmail',
   /** Fastmail's MaskedEmail extension. */
   masked: 'https://www.fastmail.com/dev/maskedemail',
+  /** Haraka's public booking pages (BookingPage, Booking). */
+  booking: 'https://harakamail.com/jmap/booking',
 } as const
 
 export interface CoreCapability {

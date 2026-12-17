@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict'
+import { after, before, describe, it, test } from 'node:test'
+import type { JmapClient } from '../../src/webmail/jmap/client.ts'
+import { BookingModel, newPage, slugFrom } from '../../src/webmail/state/booking.ts'
+import { BOB, type GroupwareServer, startGroupware } from './support/groupware-server.ts'
+
+test('a page address comes from its title', () => {
+  assert.equal(slugFrom('Intro call: 30 min!'), 'intro-call-30-min')
+  assert.equal(slugFrom('Café Über'), 'cafe-uber')
+  assert.equal(slugFrom(`${'a'.repeat(63)} b`), 'a'.repeat(63))
+  assert.equal(slugFrom('!!!'), '')
+})
+
+test('a server without the capability has no pages', async () => {
+  const model = new BookingModel({ hasCapability: () => false } as unknown as JmapClient)
+  assert.equal(model.supported, false)
+  await model.load()
+  assert.deepEqual(model.store.get().pages, [])
+})
+
+describe('BookingModel against the server', () => {
+  let gw: GroupwareServer
+  let client: JmapClient
+  before(async () => {
+    gw = await startGroupware()
+    client = await gw.client()
+  })
+  after(() => gw.close())
+
+  it('creates, edits, links, disables and deletes pages, and explains refusals', async () => {
+    const model = new BookingModel(client)
+    assert.equal(model.supported, true)
+    await model.load()
+    const page = await model.create({ ...newPage('Europe/Berlin'), slug: 'alice-chat', title: 'Chat' })
+    assert.equal(page.timeZone, 'Europe/Berlin')
+    assert.equal(model.link(page), `${gw.url}/book/alice-chat`)
+    await model.update(page.id, { enabled: false, duration: 45 })
+    assert.deepEqual(
+      model.store.get().pages.map((p) => [p.slug, p.enabled, p.duration]),
+      [['alice-chat', false, 45]],
+    )
+    const bob = new BookingModel(await gw.client(BOB))
+    await assert.rejects(bob.create({ ...newPage('UTC'), slug: 'alice-chat', title: 'Mine' }), {
+      message: 'That address is taken. Choose another.',
+    })
+    await assert.rejects(model.create({ ...newPage('UTC'), slug: 'x', title: '', duration: 1 }), {
+      message: 'Check the address, title, duration.',
+    })
+    await assert.rejects(model.update('nope', { title: 'x' }), { name: 'JmapError' })
+    await model.destroy(page.id)
+    assert.deepEqual(model.store.get().pages, [])
+  })
+
+  it('follows changes from elsewhere once loaded', async () => {
+    const mine = new BookingModel(client)
+    await mine.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { BookingPage: 'x' } } })
+    assert.deepEqual(mine.store.get().pages, [])
+    await mine.load()
+    const other = new BookingModel(await gw.client())
+    await other.create({ ...newPage('UTC'), slug: 'elsewhere', title: 'Elsewhere' })
+    await mine.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { Email: 'x' } } })
+    assert.equal(mine.store.get().pages.length, 0)
+    await mine.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { BookingPage: 'new' } } })
+    assert.equal(mine.store.get().pages.length, 1)
+    await mine.applyChange({ '@type': 'StateChange', changed: {} })
+    await other.destroy(mine.store.get().pages[0]?.id as string)
+    await mine.applyChange({ '@type': 'StateChange', changed: { [client.ownAccountId]: { CalendarEvent: 'n' } } })
+    assert.equal(mine.store.get().pages.length, 0)
+  })
+})

@@ -47,6 +47,8 @@ export interface DomainInfo {
    * primary address.
    */
   readonly maskedEmail?: boolean
+  /** Whether accounts whose primary address is here may publish booking pages. Absent: they may. */
+  readonly bookingPages?: boolean
 }
 
 /** A masked address's state, as Fastmail's MaskedEmail JMAP extension names it. */

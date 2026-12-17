@@ -81,6 +81,8 @@ const USING: Readonly<Record<string, readonly string[]>> = {
   WebmailSettings: [CAPABILITY.webmail],
   ImageProxy: [CAPABILITY.webmail],
   MaskedEmail: [CAPABILITY.masked],
+  BookingPage: [CAPABILITY.booking],
+  Booking: [CAPABILITY.booking],
 }
 
 /** The capabilities a method needs in `using`; unknown types get only core. */

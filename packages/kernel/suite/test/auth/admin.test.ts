@@ -143,6 +143,14 @@ describe('operator', () => {
     assert.equal((await call('root', 'DELETE', 'directory/domains/sep.example')).status, 204)
   })
 
+  test('domains: booking pages are refused, allowed again, or the default when absent', async () => {
+    const put = (body: Record<string, unknown>) => call('ta', 'PUT', 'directory/domains/acme.example', body)
+    assert.equal((await put({ bookingPages: false })).json?.bookingPages, false)
+    assert.equal((await call('ta', 'GET', 'directory/domains/acme.example')).json?.bookingPages, false)
+    assert.equal((await put({ bookingPages: true })).json?.bookingPages, true)
+    assert.equal((await put({})).json?.bookingPages, undefined)
+  })
+
   test('principals: create with password, list, patch, password, app passwords, delete', async () => {
     const created = await call('root', 'POST', 'directory/principals', {
       name: 'carol',

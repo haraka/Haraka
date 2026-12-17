@@ -52,6 +52,8 @@ export interface Domain {
   readonly separators?: string
   /** Accounts here may make masked addresses here. Absent: only on their primary address's domain. */
   readonly maskedEmail?: boolean
+  /** Accounts whose primary address is here may publish booking pages. Absent: they may. */
+  readonly bookingPages?: boolean
 }
 
 export type MaskedState = 'pending' | 'enabled' | 'disabled' | 'deleted'

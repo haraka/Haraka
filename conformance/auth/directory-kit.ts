@@ -59,6 +59,30 @@ export function directoryKit(name: string, target: KitTarget): void {
       }
     })
 
+    test('domains: booking pages are stored per local domain (absent, refused, allowed)', async () => {
+      const fresh = await target.open()
+      try {
+        const d = new SqlDirectory({ db: fresh, ...fastHash })
+        const put = (name: string, kind: 'local' | 'relay', bookingPages?: boolean) =>
+          d.admin.upsertDomain({
+            name: name as DomainName,
+            tenant: null,
+            kind,
+            ...(bookingPages === undefined ? {} : { bookingPages }),
+          })
+        await put('book.example', 'local', false)
+        assert.equal((await d.domain('book.example'))?.bookingPages, false)
+        await put('book.example', 'local', true)
+        assert.equal((await d.domain('book.example'))?.bookingPages, true)
+        await put('book.example', 'local')
+        assert.deepEqual(await d.domain('book.example'), { name: 'book.example', tenant: null, kind: 'local' })
+        await put('relay.example', 'relay', false)
+        assert.equal((await d.domain('relay.example'))?.bookingPages, undefined)
+      } finally {
+        await fresh.close()
+      }
+    })
+
     test('domains: subaddress separators are stored per domain (absent, empty, set) and validated', async () => {
       const fresh = await target.open()
       try {

@@ -1,0 +1,229 @@
+/* The public booking page (book.tsx), on the webmail's tokens and controls */
+
+.book {
+  min-height: 100%;
+  padding: 24px 16px;
+  background: radial-gradient(ellipse 80% 55% at 50% -10%, var(--accent-soft), transparent 70%), var(--page);
+}
+
+.book-card {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 28px;
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.book-head h1 {
+  margin: 0 0 6px;
+}
+
+.book-owner,
+.book-facts {
+  margin: 0;
+  color: var(--muted);
+}
+
+.book-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.book-facts a {
+  color: var(--accent-ink);
+  overflow-wrap: anywhere;
+}
+
+.book-description {
+  margin: 12px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.book-zone,
+.book-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg-secondary);
+}
+
+.book-form input {
+  height: var(--h-lg);
+  padding: 0 12px;
+}
+
+.book-week {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.book-week h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.book-days {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.book-daybtn {
+  height: auto;
+  min-height: 52px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+
+.book-daybtn .book-wd {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.book-daybtn .book-dn {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.book-daybtn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.book-daybtn[aria-pressed="true"] .book-wd {
+  color: inherit;
+}
+
+.book-daybtn:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  background: var(--bg2);
+  opacity: 0.6;
+  cursor: default;
+}
+
+.book-day h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+}
+
+.book-times {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+}
+
+.book-times button {
+  width: 100%;
+  height: var(--h-lg);
+  color: var(--accent-ink);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.book-times button:hover {
+  background: var(--accent-soft);
+}
+
+.book-form,
+.book-done {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.book-form h2,
+.book-done h2 {
+  margin: 0;
+  outline: none;
+}
+
+.book-when {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.book-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.book-actions :is(button, a.button) {
+  height: var(--h-lg);
+}
+
+.book-actions a.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+/* the honeypot: out of sight and out of reach, but still in the form a script fills */
+.book-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@media (max-width: 480px) {
+  .book {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Apple's and WCAG 2.5.5's minimum touch target */
+  .book-times button,
+  .book-actions :is(button, a.button),
+  .book-week button {
+    height: 44px;
+  }
+
+  .book-card {
+    flex: 1;
+    max-width: none;
+    margin: 0;
+    border-radius: 0;
+    padding: 20px 16px;
+    box-shadow: none;
+  }
+}

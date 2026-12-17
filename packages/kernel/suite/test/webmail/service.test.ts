@@ -155,8 +155,11 @@ describe('webmail service', () => {
     const root = mail.svc.http?.[1] as HttpMount
     assert.deepEqual([root.prefix, root.exact], ['/', true])
     assert.equal((await root.handle(new Request('http://mail.example/'), undefined)).headers.get('location'), '/mail/')
-    // a webmail at the root has nothing to redirect to
-    assert.equal((await service(built, { prefix: '/' })).svc.http?.length, 1)
+    // a webmail at the root has nothing to redirect to; booking pages keep their own mount
+    assert.deepEqual(
+      (await service(built, { prefix: '/' })).svc.http?.map((m) => m.prefix),
+      ['', '/book'],
+    )
   })
 
   test('config.json carries the runtime config, follows reloads, and is served even when the app is missing', async () => {

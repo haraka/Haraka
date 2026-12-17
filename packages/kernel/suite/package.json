@@ -66,6 +66,8 @@
     "#webmail/*": "./src/webmail/*.ts",
     "#admin-ui": "./src/admin-ui/index.ts",
     "#admin-ui/*": "./src/admin-ui/*.ts",
+    "#booking": "./src/booking/index.ts",
+    "#booking/*": "./src/booking/*.ts",
     "#bundle": "./src/bundle/index.ts",
     "#bundle/*": "./src/bundle/*.ts",
     "#sieve": "./src/sieve/index.ts",

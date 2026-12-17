@@ -38,6 +38,20 @@ export const jmapConfigShape = {
     /** Offer the JMAP calendars capability. */
     enabled: 'bool=true',
   },
+  /** Public booking pages at `/book/<slug>` (served by the webmail); need `[calendars]` and the key-value service. */
+  booking: {
+    /** Offer the `BookingPage` capability and answer booking pages. */
+    enabled: 'bool=true',
+    /** Base URL of the booking links (`https://mail.example.com`); empty: `[main] public_url`, else the request's origin. */
+    public_url: 'string=',
+    /** Bookings, cancellations and moves from one client IP per window; 0 = no limit. */
+    per_ip: 'int=10',
+    /** The same, for one page from everyone; 0 = no limit. */
+    per_page: 'int=50',
+    window: 'duration=1h',
+    /** Bookings one visitor address may hold on one page that have not ended; 0 = no limit. */
+    open_per_email: 'int=3',
+  },
   push: {
     /** Seconds between EventSource pings the server sends when the client asks for none. */
     max_ping: 'int=300',
