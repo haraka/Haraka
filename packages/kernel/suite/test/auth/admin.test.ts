@@ -645,3 +645,33 @@ describe('with the store composed', () => {
     }
   })
 })
+
+describe('masked addresses', () => {
+  test('an admin lists a user’s masked addresses and disables or enables one; the domain setting', async () => {
+    const user = (await f.dir.lookup('user'))?.id as PrincipalId
+    const m = await f.dir.masked.create(user, { createdBy: 'test', state: 'enabled', description: 'Shop' })
+    const listed = await call('ta', 'GET', `directory/principals/${user}/masked`)
+    assert.deepEqual(
+      listed.json?.items?.map((x) => [x.email, x.state, x.description]),
+      [[m.email, 'enabled', 'Shop']],
+    )
+    const off = await call('ta', 'PATCH', `directory/principals/${user}/masked/${m.id}`, { state: 'disabled' })
+    assert.deepEqual([off.status, off.json?.state], [200, 'disabled'])
+    assert.equal(
+      (await call('root', 'PATCH', `directory/principals/${user}/masked/${m.id}`, { state: 'enabled' })).json?.state,
+      'enabled',
+    )
+    for (const state of ['deleted', 'pending', undefined])
+      assert.equal((await call('ta', 'PATCH', `directory/principals/${user}/masked/${m.id}`, { state })).status, 400)
+    assert.equal(
+      (await call('ta', 'PATCH', `directory/principals/${user}/masked/nope`, { state: 'disabled' })).status,
+      404,
+    )
+    const stranger = (await f.dir.lookup('stranger'))?.id as PrincipalId
+    assert.equal((await call('ta', 'GET', `directory/principals/${stranger}/masked`)).status, 404)
+    assert.equal((await call('user', 'GET', `directory/principals/${user}/masked`)).status, 403)
+    const domain = await call('ta', 'PUT', 'directory/domains/acme.example', { maskedEmail: false })
+    assert.equal(domain.json?.maskedEmail, false)
+    assert.equal((await call('ta', 'PUT', 'directory/domains/acme.example', {})).json?.maskedEmail, undefined)
+  })
+})

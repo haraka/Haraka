@@ -77,7 +77,7 @@ const accessIfPresent = (file: string) => {
  * Opens the directory auth.ini names in `config` (SQLite WAL and Postgres are safe next to a running server), runs
  * `run` on it and closes it. An error is reported and leaves exit code 1.
  */
-async function withDirectory(
+export async function withDirectory(
   config: string,
   io: AuthCliIo,
   run: (opened: OpenedDirectory) => Promise<number | void>,
