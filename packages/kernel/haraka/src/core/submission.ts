@@ -1,5 +1,8 @@
-import type { Cancellable } from './signal.ts'
+import type { AuthIdentity } from './context.ts'
+import type { Address } from './envelope.ts'
 import type { AccountId } from './ids.ts'
+import { createServiceRef } from './services.ts'
+import type { Cancellable } from './signal.ts'
 
 /** Submission as an account's addresses: `as` sends with From = the owner; `on-behalf` adds Sender = the actor. */
 export type SendRight = 'as' | 'on-behalf'
@@ -118,3 +121,22 @@ export async function checkSubmission<A extends { readonly account: AccountId | 
   }
   return { ok: true, rights, addSender }
 }
+
+/** One message a user submits outside SMTP (JMAP EmailSubmission), as it would go to the queue. */
+export interface FilterSubmission {
+  readonly message: Uint8Array
+  readonly mailFrom: Address
+  readonly rcpts: readonly Address[]
+  readonly auth: AuthIdentity
+}
+
+/**
+ * The MTA's body filters (the `body_filter` hook, so the `footer` plugin) for a message submitted outside SMTP, as for
+ * an authenticated SMTP submission: the bytes to queue. Rejects when a filter fails; the message must not be sent.
+ */
+export interface SubmissionFilter {
+  filter(submission: FilterSubmission, signal?: Cancellable): Promise<Uint8Array>
+}
+
+/** Provided by the `smtp` service. */
+export const submissionFilterRef = createServiceRef<SubmissionFilter>('smtp.submissionFilter')

@@ -44,30 +44,19 @@ import * as constants from '@haraka/constants'
 import type { HarakaHooks } from '../hooks.ts'
 import { type LegacyAuthPlugin, legacyAuthSasl } from '../legacy/auth.ts'
 import type { CompatHost } from '../legacy/compat.ts'
-import { v3PartFilter } from '../legacy/body-filters.ts'
 import { bindLegacy } from '../legacy/plugins.ts'
 import { Expansion, sameMailbox, type Target, withSkipped } from './expansion.ts'
 import { jsonNotes, tryDirectLocal } from '../queue-default.ts'
 import { recordSenderAuth, refusalDecision } from './backscatter.ts'
 import { mapReply } from './replies.ts'
 import type { BodyBudget, MessageBody, SpoolSettings } from './body.ts'
-import { type FilterOutcome, filterBody } from './body-filter.ts'
+import type { FilterOutcome } from './body-filter.ts'
 import { credentialProbe } from './credentials.ts'
 import { checkHeaders, checkMailFrom, type Submitter, submitter } from './sender-check.ts'
+import { FilterRefused, runBodyFilters } from './submission-filter.ts'
 import { type RecipientMeta, remoteState, SmtpSession, type SmtpTransaction } from './state.ts'
 
 const states = constants.connection.state as Record<string, number>
-
-/** A body filter refused the message (a plugin crash): it ends with that reply. */
-class FilterRefused extends Error {
-  readonly decision: Decision
-  readonly decidedBy: DecidedBy | null
-  constructor(decision: Decision, decidedBy: DecidedBy | null) {
-    super('body filter refused')
-    this.decision = decision
-    this.decidedBy = decidedBy
-  }
-}
 
 /** Engine events plus the TLS upgrade, which the driver reports only to the engine (see `withTlsEvents`). */
 export type SessionEvent = SmtpServerEvent | { readonly type: 'tls'; readonly tls: TlsInfo }
@@ -1011,25 +1000,9 @@ export class SessionDriver implements CompatHost {
    */
   async #filterBody(txn: SmtpTransaction): Promise<boolean> {
     const { kernel, settings } = this.#rt
-    const v3 = v3PartFilter(txn.legacy)
-    const native = kernel.handles('body_filter', txn)
-    if (v3 === null && !native) return true
     let outcome: FilterOutcome
     try {
-      outcome = await filterBody(txn.body as MessageBody, {
-        maxBytes: settings.maxMessageBytes,
-        signal: this.#conn.signal,
-        filters: async (info, part, tree) => {
-          const legacy = v3 && (await v3(part, tree))
-          if (!native) return legacy
-          return async (given) => {
-            const bytes = legacy ? await legacy(given) : given
-            const out = await kernel.transform('body_filter', txn, bytes, info)
-            if (out.decision) throw new FilterRefused(out.decision, out.decidedBy)
-            return out.value
-          }
-        },
-      })
+      outcome = await runBodyFilters(kernel, txn, settings.maxMessageBytes, this.#conn.signal)
     } catch (err) {
       if (this.#closed) return false
       if (err instanceof FilterRefused) {

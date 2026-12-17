@@ -1,5 +1,15 @@
 import { randomBytes } from 'node:crypto'
-import type { Address, Cancellable, DomainName, MessageId, PrincipalId, QueueId, TraceId } from 'haraka/core'
+import type {
+  Address,
+  AuthIdentity,
+  Cancellable,
+  DomainName,
+  MessageId,
+  PrincipalId,
+  QueueId,
+  TraceId,
+} from 'haraka/core'
+import type { SubmissionFilter } from 'haraka/core/submission'
 import { Address as EmailAddress } from '@haraka/email-address'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Destination, QueueStore } from 'haraka/queue'
@@ -154,6 +164,21 @@ export function withSender(message: Uint8Array, sender: string): Uint8Array {
   return new Uint8Array(Buffer.from(`Sender: ${sender}\r\n${withoutFields(message, /^sender[ \t]*:/i)}`, 'latin1'))
 }
 
+/** The user who sent it, also in another's account (audit; the From may be the account owner's). */
+function submitter(ctx: MethodContext): AuthIdentity {
+  const owner = ctx.principal
+  return {
+    principal: (owner.principalId ?? owner.username) as PrincipalId,
+    account: owner.accountId,
+    username: owner.username,
+    authzid: null,
+    mechanism: 'jmap',
+    credential: 'token',
+    tenant: null,
+    domain: (owner.username.split('@')[1] ?? null) as DomainName | null,
+  }
+}
+
 /** Hands one message to the outbound queue as the authenticated user; returns its trace id. */
 export async function enqueueMessage(
   queue: QueueStore,
@@ -166,8 +191,6 @@ export async function enqueueMessage(
   holdUntil?: number,
 ): Promise<{ readonly traceId: TraceId; readonly queueIds: string[] }> {
   const traceId = randomBytes(8).toString('hex') as TraceId
-  // the user who sent it, also in another's account (audit; the From may be the account owner's)
-  const owner = ctx.principal
   const items = await queue.enqueue(
     {
       ...(holdUntil === undefined ? {} : { holdUntil }),
@@ -186,16 +209,7 @@ export async function enqueueMessage(
         session: null,
         txn: null,
         remoteIp: null,
-        auth: {
-          principal: (owner.principalId ?? owner.username) as PrincipalId,
-          account: owner.accountId,
-          username: owner.username,
-          authzid: null,
-          mechanism: 'jmap',
-          credential: 'token',
-          tenant: null,
-          domain: (owner.username.split('@')[1] ?? null) as DomainName | null,
-        },
+        auth: submitter(ctx),
       },
       dsn: {},
       body: new ReadableStream({
@@ -250,6 +264,8 @@ const withoutHold = (params: Record<string, string | null> | null) =>
 
 export interface SubmissionOptions {
   readonly queue: () => QueueStore | undefined
+  /** The MTA's body filters; MDNs, which the server writes, do not go through them. */
+  readonly filter?: () => SubmissionFilter | undefined
   readonly route: SubmissionRoute
   readonly now: () => number
   readonly shared: SharingContext
@@ -325,7 +341,25 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
         await readAll(await account.store.openPart({ blob: rec.blobId, start: 0, end: rec.size }, ctx.signal)),
       ),
     )
-    const bytes = sender ? withSender(stored, sender) : stored
+    const outgoing = sender ? withSender(stored, sender) : stored
+    // the copy in Sent stays as the client stored it: an Email's bytes never change (RFC 8621 §4)
+    const filter = opts.filter?.()
+    const bytes = filter
+      ? await filter
+          .filter(
+            {
+              message: outgoing,
+              mailFrom: address(envelope.mailFrom.email),
+              rcpts: envelope.rcptTo.map((r) => address(r.email)),
+              auth: submitter(ctx),
+            },
+            ctx.signal,
+          )
+          .catch((err: Error) => {
+            ctx.log.warn(`body filters failed on ${rec.id}: ${err.message}`)
+            throw new SetError('forbiddenToSend', 'a message filter failed; try again later')
+          })
+      : outgoing
     const holdUntil = holdUntilOf(envelope.mailFrom.parameters, opts.now())
     const { traceId, queueIds } = await enqueueMessage(
       queue,

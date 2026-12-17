@@ -21,7 +21,7 @@
       "package": "haraka",
       "path": "packages/kernel/haraka",
       "section": "footer-srcfooter",
-      "description": "adds `text` to the text/plain and `html` to the text/html parts of relayed and submitted mail (the session relays, which an authenticated session does)",
+      "description": "adds `text` to the text/plain and `html` to the text/html parts of relayed and submitted mail (the session relays, which an authenticated session does), and of what users send from the webmail or MCP (JMAP EmailSubmission, through `submissionFilterRef`)",
       "kind": "native",
       "type": "plugin",
       "scope": "mta",

@@ -143,6 +143,8 @@ import {
 } from './supervisor.ts'
 import { dkimSignConfigShape, dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
 import { footerPlugin } from './footer/index.ts'
+import { submissionFilter } from './smtp/submission-filter.ts'
+import { submissionFilterRef } from '#core/submission'
 import { rspamdCheck } from '#rspamd'
 import { clamavCheck } from '#clamav'
 import { externalPlugins } from '#external'
@@ -761,7 +763,22 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
       }
       return { listener: l.name, listen, handler }
     })
-    return { name: 'smtp', tcp, health: () => [{ name: 'smtp', ok: true, detail: `${smtpDrivers} sessions` }] }
+    const filter = submissionFilter({
+      kernel,
+      sessionOf,
+      me,
+      maxBytes: smtpCfg.main.max_message_bytes,
+      spool,
+      bodies,
+      legacyServer,
+      log: log.child({ origin: 'smtp' }),
+    })
+    return {
+      name: 'smtp',
+      tcp,
+      provides: [{ ref: submissionFilterRef, impl: filter }],
+      health: () => [{ name: 'smtp', ok: true, detail: `${smtpDrivers} sessions` }],
+    }
   }
 
   // --- HTTP: admin API core + every service's mounts

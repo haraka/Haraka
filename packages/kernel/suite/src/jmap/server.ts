@@ -4,6 +4,7 @@ import type { Duplex } from 'node:stream'
 import type { AccountId, Cancellable, Logger, OwnHost, SessionId } from 'haraka/core'
 import { publicBase, publishDiagnostic } from 'haraka/core'
 import { addressList, type LookupAll } from 'haraka/core/public-net'
+import type { SubmissionFilter } from 'haraka/core/submission'
 import type { QueueStore } from 'haraka/queue'
 import {
   type AccessibleAccount,
@@ -77,6 +78,8 @@ export interface JmapServerOptions {
   readonly log: Logger
   /** The outbound queue for EmailSubmission; read on each submission so a late-starting queue is picked up. */
   readonly queue?: () => QueueStore | undefined
+  /** The MTA's body filters (the `smtp` service's), run on each submission before it is queued. */
+  readonly filter?: () => SubmissionFilter | undefined
   readonly route?: SubmissionRoute
   readonly limits?: Partial<CoreLimits>
   /** Absolute base URL for the session's URLs on a Host that is not `ownHost`; default: each request's origin. */
@@ -490,7 +493,12 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
 
   const sieveScripts = opts.sieveScripts ?? metadataScriptStore(opts.store)
   const sieveCaps = sieveCapabilities({ scripts: sieveScripts })
-  const submission = { queue: opts.queue ?? (() => undefined), route: opts.route ?? defaultRoute, now }
+  const submission = {
+    queue: opts.queue ?? (() => undefined),
+    filter: opts.filter ?? (() => undefined),
+    route: opts.route ?? defaultRoute,
+    now,
+  }
   const email = emailMethods(resolve)
   const query = queryMethods(resolve)
   const sets = emailSetMethods(resolve, { hostname: opts.hostname ?? 'localhost', now })

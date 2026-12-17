@@ -1665,7 +1665,11 @@ on the `body_filter` hook when `config/plugins` names `footer`.
 ### What it does
 
 - `footer` plugin (`body_filter`): adds `text` to the text/plain and `html` to the text/html parts of relayed and
-  submitted mail (the session relays, which an authenticated session does); inbound mail is never changed.
+  submitted mail (the session relays, which an authenticated session does), and of what users send from the webmail
+  or MCP (JMAP EmailSubmission, through `submissionFilterRef`). Inbound mail and the mail the server writes (DSNs,
+  list posts, iMIP, notices, bulk injection) are never changed.
+- The copy in Sent stays as the user wrote it: JMAP stores it before it is submitted, and an Email's bytes never
+  change.
 - Only the message body: the first part of a multipart/mixed or related, each part of a multipart/alternative. Attachments
   and forwarded messages (message/rfc822) are left as they are.
 - Text goes after a blank line at the end of the part; html before the last `</body>` (else `</html>`, else at the end).

@@ -90,9 +90,9 @@ export interface SmtpHooks<B extends MessageBody = MessageBody> {
   data: DecideSpec<TransactionContext<B>, [], Verdict>
   /**
    * NEW (v3 `add_body_filter`). Rewrites one decoded body part (text/* or message/*, not an attachment; transfer
-   * encoding removed, still in its charset) once DATA is in, before `data_post`: return the new bytes, or nothing to
-   * keep them. A changed part is re-encoded in its own transfer encoding; the message is rewritten only when a part
-   * changed.
+   * encoding removed, still in its charset) once DATA is in, before `data_post`, and on a JMAP EmailSubmission
+   * before it is queued (an authenticated session on listener `jmap`): return the new bytes, or nothing to keep them.
+   * A changed part is re-encoded in its own transfer encoding; the message is rewritten only when a part changed.
    */
   body_filter: TransformSpec<TransactionContext<B>, Uint8Array, [part: BodyPartInfo]>
   data_post: DecideSpec<TransactionContext<B>, [], Verdict | 'discard' | 'quarantine'>

@@ -9,7 +9,10 @@ import { dnsServiceRef } from '#core'
 import { mailauthResolver } from '#mailauth'
 import { dkimKey, dkimKeyStoreRef, memoryKeyStore } from '#outbound'
 import { createServer, definePlugin, type Server } from 'haraka'
+import { waitFor } from '@haraka/testing'
 import { zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
+import { memoryQueue as outboundQueue } from '../../../../conformance/outbound/memory-queue.ts'
+import { type Sink, startSink } from '../../../../conformance/outbound/sink.ts'
 import { footerSchema } from '../src/footer/index.ts'
 import type { MessageBody } from '../src/smtp/body.ts'
 import { decoded, deliver, MESSAGE, partAt, rawPart, treeOf } from './body-filter-support.ts'
@@ -200,5 +203,69 @@ describe('footer.ini', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('footer and the mail the server writes', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-footer-dsn-'))
+  const cfg = path.join(root, 'config')
+  let server: Server
+  let sink: Sink
+  let sinkPort = 0
+  const relay = definePlugin({
+    name: 'relay',
+    hooks: {
+      ehlo(ctx, host) {
+        if (host === 'api.test') ctx.session.setRelaying(true)
+      },
+      get_mx: () => [{ exchange: '127.0.0.1', priority: 0, port: sinkPort, lmtp: false, fromDns: false }],
+    },
+  })
+  before(async () => {
+    sink = await startSink({
+      onRcpt: (to) => (to.startsWith('bad') ? { code: 550, enhanced: '5.1.1', lines: ['no such user'] } : undefined),
+    })
+    sinkPort = sink.port
+    fs.mkdirSync(cfg)
+    const files: Record<string, string> = {
+      me: 'mx.test\n',
+      services: 'smtp\noutbound\n',
+      plugins: 'relay\nfooter\n',
+      'http.ini': '[main]\nenabled=false\n',
+      'smtp.ini': '[main]\nhost_list=example.com\n[listener:mx]\nhost=127.0.0.1\nport=0\ntls=none\n',
+      'outbound.ini': '[main]\npoll=50ms\nlocal_mx_ok=true\n[tls]\nmode=none\n',
+      'footer.ini': '[main]\ntext=Sent through Example\n',
+    }
+    for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cfg, f), text)
+    server = await createServer({
+      config: { dir: cfg, watch: false },
+      plugins: [relay],
+      queue: outboundQueue(),
+      services: [{ ref: dnsServiceRef, impl: zoneResolver({}) }],
+      log: { sinks: [recordSink()] },
+    })
+    await server.listen()
+  })
+  after(async () => {
+    await server?.close()
+    await sink?.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+
+  it('adds no footer to a bounce (DSN) of relayed mail', async () => {
+    const c = server.inject('mx', { ip: '192.0.2.25', port: 1 })
+    await c.read()
+    for (const line of ['EHLO api.test', 'MAIL FROM:<a@sender.test>', 'RCPT TO:<bad@far.test>', 'DATA']) {
+      c.write(`${line}\r\n`)
+      await c.read()
+    }
+    c.write('From: a@sender.test\r\nSubject: s\r\n\r\nhello\r\n.\r\n')
+    assert.match((await c.read()).toString(), /^250 /)
+    await c.end()
+    const dsn = (await waitFor(() => sink.messages.find((m) => m.to.includes('a@sender.test')), 'the DSN')).body
+    const tree = await treeOf(dsn)
+    assert.equal(partAt(tree, '').contentType.subtype, 'report')
+    assert.doesNotMatch(dsn.subarray(0, dsn.indexOf('\r\n\r\n')).toString(), /^X-Haraka-Footer:/im)
+    assert.doesNotMatch(await decoded(tree, '1'), /Sent through Example/)
   })
 })
