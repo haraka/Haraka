@@ -262,6 +262,18 @@ describe('submission, AUTH, STARTTLS, XCLIENT, relay rules', () => {
     c.close()
   })
 
+  it('refuses STARTTLS inside TLS and keeps the session (RFC 3207 §4.2)', async () => {
+    const c = await Client.connect(submission())
+    await c.read()
+    await c.send('EHLO c.test')
+    assert.equal(await c.send('STARTTLS'), '220 2.0.0 Go ahead.')
+    await c.starttls()
+    assert.doesNotMatch(await c.send('EHLO c.test'), /STARTTLS/)
+    assert.equal(await c.send('STARTTLS'), '503 5.5.1 TLS already active')
+    assert.equal(await c.send('NOOP'), '250 2.0.0 OK')
+    c.close()
+  })
+
   // v3 #3718: RFC 3207 §4.2 would discard the login, so TLS cannot start after one
   it('GHSA-m54g-2g8g-m4f3: refuses STARTTLS after AUTH', async () => {
     const c = await Client.connect(s.port)
