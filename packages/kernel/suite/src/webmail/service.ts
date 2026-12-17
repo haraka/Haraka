@@ -6,6 +6,8 @@ import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceContext, ServiceFactory } from 'haraka'
 import { hostTitle, ownHostname, type ServiceRef } from 'haraka/core'
 import { addressList } from 'haraka/core/public-net'
+import { bookingEngineRef } from '../booking/engine.ts'
+import { bookingHandler, MAX_BODY } from '../booking/http.ts'
 import { DEFAULT_ASSETS } from './build.ts'
 import { appCsp, type RuntimeConfig, runtimeConfig, type WebmailConfig, webmailConfigShape } from './config.ts'
 import { createImageProxy, imageProxyRef, persistentImageKey } from './image-proxy.ts'
@@ -92,6 +94,15 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
           ? images.handle(request, signal, client?.ip)
           : serve(request),
     }
+    let bookPage: Uint8Array | undefined
+    const book = bookingHandler({ engine: () => ctx.services.find(bookingEngineRef), page: () => bookPage })
+    /** Public booking pages: the visitor app from these assets, the engine from the JMAP service. */
+    const bookMount: HttpMount = {
+      prefix: '/book',
+      auth: 'none',
+      maxBodyBytes: MAX_BODY,
+      handle: (request, signal, client) => book(request, signal, client?.ip ?? null),
+    }
     // The server's bare address opens the webmail; every other path stays with its own mount (or 404).
     const root: HttpMount = {
       prefix: '/',
@@ -176,7 +187,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
 
     return {
       name: 'webmail',
-      http: prefix === '' ? [mount] : [mount, root],
+      http: prefix === '' ? [mount, bookMount] : [mount, root, bookMount],
       provides: [{ ref: imageProxyRef as ServiceRef<unknown>, impl: images }],
       start: async () => {
         const missing = !existsSync(path.join(dir, 'index.html'))
@@ -200,6 +211,10 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
           }
         }
         assets = await loadAssets(dir)
+        const bookHtml = assets.get(BOOK)
+        // the page is served under /book/, so it names the app's files by their absolute path
+        bookPage =
+          bookHtml && new TextEncoder().encode(new TextDecoder().decode(bookHtml.body).replaceAll('%PREFIX%', prefix))
         byTitle = new Map()
         problem = undefined
         log.info(`webmail: serving ${assets.size} files from ${dir} at ${prefix}/`)
@@ -220,5 +235,6 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
 const ROOTS = 'smime-roots.pem'
 const MANIFEST = 'manifest.webmanifest'
 const INDEX = 'index.html'
+const BOOK = 'book.html'
 
 const configBody = (c: RuntimeConfig): Uint8Array => new TextEncoder().encode(JSON.stringify(c))

@@ -83,7 +83,7 @@ export async function buildUi(opts: BuildOptions): Promise<BuildResult> {
 /** The esbuild work, into `staging`, which `buildUi` swaps into place or removes. */
 async function buildInto(staging: string, esbuild: typeof import('esbuild'), minify: boolean): Promise<BuildResult> {
   const result = await esbuild.build({
-    entryPoints: { app: path.join(UI, 'main.tsx') },
+    entryPoints: { app: path.join(UI, 'main.tsx'), book: path.join(UI, 'book.tsx') },
     outdir: path.join(staging, 'assets'),
     entryNames: '[name]-[hash]',
     assetNames: '[name]-[hash]',
@@ -109,6 +109,13 @@ async function buildInto(staging: string, esbuild: typeof import('esbuild'), min
   await writeFile(
     path.join(staging, 'index.html'),
     template.replace('%SCRIPT%', `./${script}`).replace('%STYLE%', `./${style}`),
+  )
+  const bookScript = outputs.find((o) => /^assets\/book-.*\.js$/.test(o)) as string
+  const bookStyle = outputs.find((o) => /^assets\/book-.*\.css$/.test(o)) as string
+  const bookTemplate = await readFile(path.join(UI, 'book.html'), 'utf8')
+  await writeFile(
+    path.join(staging, 'book.html'),
+    bookTemplate.replace('%SCRIPT%', `%PREFIX%/${bookScript}`).replace('%STYLE%', `%PREFIX%/${bookStyle}`),
   )
   for (const file of [
     'favicon.svg',

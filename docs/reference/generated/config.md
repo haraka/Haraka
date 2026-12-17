@@ -726,6 +726,8 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 
 `[calendars]`: draft-ietf-jmap-calendars-35; needs the groupware service.
 
+`[booking]`: Public booking pages at `/book/<slug>` (served by the webmail); need `[calendars]` and the key-value service.
+
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `[main] public_url` | `string` | empty | Base URL for the session's URLs (`https://mail.example.com`) when a request's Host is not one of this server's names (config/me, the static site's hosts, a name on its certificates, a local mail domain), e.g. behind a reverse proxy that rewrites Host. A request on one of its names gets URLs on its own origin. Empty = each request's origin. |
@@ -740,6 +742,12 @@ Keys from [`jmapConfigShape`](../../../packages/kernel/suite/src/jmap/config.ts)
 | `[limits] max_objects_in_set` | `int` | `500` | maxObjectsInSet: creates, updates and destroys per /set. |
 | `[limits] account_idle` | `duration` | `10m` | Idle accounts are dropped from memory after this. |
 | `[calendars] enabled` | `bool` | `true` | Offer the JMAP calendars capability. |
+| `[booking] enabled` | `bool` | `true` | Offer the `BookingPage` capability and answer booking pages. |
+| `[booking] public_url` | `string` | empty | Base URL of the booking links (`https://mail.example.com`); empty: `[main] public_url`, else the request's origin. |
+| `[booking] per_ip` | `int` | `10` | Bookings, cancellations and moves from one client IP per window; 0 = no limit. |
+| `[booking] per_page` | `int` | `50` | The same, for one page from everyone; 0 = no limit. |
+| `[booking] window` | `duration` | `1h` |  |
+| `[booking] open_per_email` | `int` | `3` | Bookings one visitor address may hold on one page that have not ended; 0 = no limit. |
 | `[push] max_ping` | `int` | `300` | Seconds between EventSource pings the server sends when the client asks for none. |
 | `[push] max_subscription_age` | `duration` | `7d` | PushSubscription lifetime cap (RFC 8620 §7.2). |
 | `[push] vapid_public_key` | `string` | empty | VAPID (RFC 8292, RFC 9749) P-256 key pair, base64url raw. Empty: the install's `data/vapid.json` (made at first start, mode 0600), so browsers' push subscriptions survive a restart. |

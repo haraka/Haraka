@@ -1,11 +1,13 @@
+import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { credentialEventsRef, directoryPrincipals, directoryServiceRef, type Principal } from '#auth'
-import { type Cancellable, clockServiceRef, createServiceRef, type ServiceRef } from 'haraka/core'
+import { type Cancellable, clockServiceRef, createServiceRef, kvServiceRef, type ServiceRef } from 'haraka/core'
 import { type ItipApplied, itipAppliedRef, planChange, type Scheduler, sendPlan, withRecordedStatuses } from '#dav'
 import { schema } from '@haraka/config/schema'
 import type { HarakaService, HttpMount, ServiceFactory } from 'haraka'
 import { submissionFilterRef } from 'haraka/core/submission'
+import { dkimKeyStoreRef } from 'haraka/outbound'
 import { queueStoreRef } from 'haraka/queue'
 import { sieveScriptStoreRef } from '#sieve'
 import { sharingServiceRef, storeConfigShape, storeServiceRef } from '#store'
@@ -27,6 +29,11 @@ import { generateVapidKeys, persistentVapidKeys } from './push/vapid.ts'
 import { createJmapServer, type JmapServer, PATHS } from './server.ts'
 import { imageProxyRef } from '../webmail/image-proxy.ts'
 import { trustedAuthserv } from '../auth-results.ts'
+import { BookingEngine, bookingEngineRef } from '../booking/engine.ts'
+import { readPage } from '../booking/pages.ts'
+import { SlugRegistry } from '../booking/registry.ts'
+import { persistentImageKey } from '../webmail/image-proxy.ts'
+import { queueSystemMail } from '../system-mail.ts'
 
 /** RFC 8292 `sub`: jmap.ini's, else this server's postmaster (Apple's push service refuses a localhost contact). */
 export const vapidSubject = (configured: string, me: string): string => configured || `mailto:postmaster@${me}`
@@ -147,9 +154,31 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
     const store = await ctx.config.load('store.ini', schema({ sharing: storeConfigShape.sharing }))
     const clock = ctx.services.find(clockServiceRef)
     const now = clock ? () => clock.now() : Date.now
+    const storeService = ctx.services.get(storeServiceRef)
+    const kv = () => ctx.services.find(kvServiceRef)
+    const registry = new SlugRegistry(kv, async (ref, slug, signal) => {
+      const page = await readPage(storeService, ref.account as never, ref.page, signal)
+      return page?.slug === slug
+    })
+    /** The domain of the user's primary address allows booking pages (`DomainInfo.bookingPages`, default on). */
+    const allowed = async (p: JmapPrincipal, signal?: Cancellable) => {
+      const address = p.emails[0] ?? p.username
+      const d = await ctx.services
+        .find(directoryServiceRef)
+        ?.domain(address.slice(address.lastIndexOf('@') + 1), signal)
+      return d?.bookingPages !== false
+    }
+    const booking = cfg.booking.enabled
+      ? {
+          registry,
+          allowed,
+          ...(cfg.booking.public_url ? { url: `${cfg.booking.public_url.replace(/\/$/, '')}/book/` } : {}),
+        }
+      : undefined
     const server = createJmapServer({
       now,
-      store: ctx.services.get(storeServiceRef),
+      store: storeService,
+      ...(booking ? { booking } : {}),
       ...(sharing
         ? {
             sharing,
@@ -252,6 +281,47 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
         event: ((applied.object.parsed as ParsedCalendar | undefined)?.events[0] ?? {}) as Record<string, unknown>,
       })
     }
+    const groupwareService = ctx.services.find(groupwareServiceRef)
+    const keys = () => ctx.services.find(dkimKeyStoreRef)
+    const engine =
+      booking && groupwareService && cfg.calendars.enabled
+        ? new BookingEngine({
+            store: storeService,
+            groupware: groupwareService,
+            expander: options.expander ?? recurrenceExpander,
+            registry,
+            kv,
+            async owner(account, signal) {
+              const found = await ctx.services.find(directoryServiceRef)?.principalByAccount?.(account, signal)
+              const p = found ? principalFromDirectory(found) : null
+              return p && (await allowed(p, signal)) ? p : null
+            },
+            call: (principal, request, signal) => server.call(principal, request, signal),
+            notification: (principal, n) => server.calendarNotification(principal, n),
+            mail: async (to, message, signal) => {
+              const k = keys()
+              await queueSystemMail(
+                { me: ctx.me, services: ctx.services, ...(k ? { keys: k } : {}) },
+                [to],
+                message,
+                signal,
+              )
+            },
+            key: ctx.root ? persistentImageKey(path.join(ctx.root, 'data', 'booking.key')) : randomBytes(32),
+            hostname: ctx.me,
+            ...((cfg.booking.public_url || cfg.main.public_url) && {
+              publicUrl: (cfg.booking.public_url || cfg.main.public_url).replace(/\/$/, ''),
+            }),
+            limits: {
+              perIp: cfg.booking.per_ip,
+              perPage: cfg.booking.per_page,
+              windowMs: cfg.booking.window,
+              openPerEmail: cfg.booking.open_per_email,
+            },
+            now,
+            log,
+          })
+        : undefined
     const service: HarakaService & { readonly jmap: typeof server } = {
       name: 'jmap',
       http: [
@@ -272,6 +342,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       provides: [
         { ref: jmapServerRef, impl: server },
         { ref: itipAppliedRef as ServiceRef<unknown>, impl: itipApplied },
+        ...(engine ? [{ ref: bookingEngineRef as ServiceRef<unknown>, impl: engine }] : []),
       ],
       async drain() {
         await server.close()

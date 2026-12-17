@@ -15,7 +15,13 @@ import {
   StoreError,
   type StoreService,
 } from '#store'
-import { createGroupwareParser, type GroupwareService, type GroupwareStore, type RecurrenceExpander } from '#groupware'
+import {
+  createGroupwareParser,
+  type GroupwareService,
+  type GroupwareStore,
+  type RecurrenceExpander,
+  recurrenceExpander,
+} from '#groupware'
 import { JmapAccount } from './account.ts'
 import { DELEGATION_CAPABILITY, delegationMethods } from './delegation.ts'
 import { type DirectoryBookSource, directoryBooks } from './directory-book.ts'
@@ -39,6 +45,7 @@ import { vacationMethods } from './mail/vacation.ts'
 import type { ImageProxy } from '../webmail/image-proxy.ts'
 import { WEBMAIL_CAPABILITY, webmailMethods } from './webmail.ts'
 import { MASKED_EMAIL_CAPABILITY, maskedEmailMethods, maskedOf } from './masked.ts'
+import { BOOKING_CAPABILITY, type BookingMethodOptions, bookingMethods } from './booking.ts'
 import type { MaskedEmailStore } from '#auth'
 import type { TrustedAuthserv } from '../auth-results.ts'
 import {
@@ -144,6 +151,8 @@ export interface JmapServerOptions {
   readonly authserv?: TrustedAuthserv
   /** The directory's masked addresses; read on each call, as the directory may start later. */
   readonly masked?: () => MaskedEmailStore | undefined
+  /** Public booking pages (`BookingPage`); need JMAP Calendars. `url`: where pages are served, default `<base>/book/`. */
+  readonly booking?: Pick<BookingMethodOptions, 'registry' | 'allowed'> & { readonly url?: string }
 }
 
 /** How long a user's account list is trusted when no access change was announced (group memberships). */
@@ -359,6 +368,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
       })
     : null
   const calendarsOn = groupware?.calendars === true
+  const bookingOn = calendarsOn && opts.booking !== undefined
   const alerts = groupware && calendarsOn ? new CalendarAlerts(groupware, now) : null
   const calendarLimits: CalendarLimits = { ...DEFAULT_CALENDAR_LIMITS, ...opts.calendarLimits }
 
@@ -548,6 +558,9 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     ...quotaMethods(resolve),
     ...(groupware ? contactMethods(resolve, groupware) : []),
     ...(groupware && calendarsOn ? calendarMethods(resolve, groupware, calendarLimits) : []),
+    ...(bookingOn && opts.booking
+      ? bookingMethods(own, { ...opts.booking, expander: opts.expander ?? recurrenceExpander, now })
+      : []),
     ...sieveMethods({
       scripts: sieveScripts,
       methodError: (type, description) => new MethodError(type as MethodErrorType, description),
@@ -574,6 +587,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     DELEGATION_CAPABILITY,
     WEBMAIL_CAPABILITY,
     MASKED_EMAIL_CAPABILITY,
+    ...(bookingOn ? [BOOKING_CAPABILITY] : []),
   ])
   const calendarCapabilities = (account: boolean) =>
     calendarsOn
@@ -693,6 +707,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         [WEBMAIL_CAPABILITY]: { authservIds: authserv.trusted() },
         [MASKED_EMAIL_CAPABILITY]: {},
         ...(calendarsOn ? { [AVAILABILITY_CAPABILITY]: {} } : {}),
+        ...(bookingOn ? { [BOOKING_CAPABILITY]: { url: opts.booking?.url || `${base}/book/` } } : {}),
       },
       accounts: Object.fromEntries(listed.map((a) => [a.account, sessionAccount(a, principal)])),
       primaryAccounts: Object.fromEntries(
@@ -713,6 +728,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
         ]
           .filter((c) => c !== CAP.contacts || groupware)
           .concat(calendarsOn ? [...CALENDAR_CAPABILITIES, AVAILABILITY_CAPABILITY] : [])
+          .concat(bookingOn ? [BOOKING_CAPABILITY] : [])
           .map((c) => [c, id]),
       ),
       username: principal.username,
