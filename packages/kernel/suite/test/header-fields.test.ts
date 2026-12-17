@@ -26,3 +26,15 @@ test('a stream loses the matching fields of its header only, however it is cut',
   assert.equal(authResultsOf('mx.test')('Authentication-Results: other.test; none\r\n'), false)
   assert.equal(authResultsOf('mx.test')('X-Authentication-Results: mx.test; none\r\n'), false)
 })
+
+test('cancelling the filtered stream cancels its source', async () => {
+  let cancelled: unknown = null
+  const source = new ReadableStream<Uint8Array>({
+    pull: (c) => c.enqueue(new Uint8Array(Buffer.from('Subject: s\r\n'))),
+    cancel: (reason) => {
+      cancelled = reason
+    },
+  })
+  await withoutFieldsOf(source, authResultsOf('mx.test')).cancel('gone')
+  assert.equal(cancelled, 'gone')
+})

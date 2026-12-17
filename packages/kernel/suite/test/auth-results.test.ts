@@ -61,6 +61,16 @@ test("a write into another's account keeps a message without our fields as it is
       blobWriter: () => ({ ...a.blobWriter(), commit: async () => Promise.reject(new Error('disk')) }),
     }
     await assert.rejects(strip(forged, broken as AccountStore), /disk/)
+    // a failing abort must not hide the write's own error
+    const stuck = {
+      ...a,
+      blobWriter: () => ({
+        ...a.blobWriter(),
+        commit: async () => Promise.reject(new Error('disk')),
+        abort: async () => Promise.reject(new Error('abort')),
+      }),
+    }
+    await assert.rejects(strip(forged, stuck as AccountStore), /disk/)
   } finally {
     await a.close()
     await store.close()
