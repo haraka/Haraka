@@ -559,4 +559,5 @@ export function workerCount(nodes: string): number {
 
 // `config check` and the config reference import the shapes of config-files.ts by module name
 export { clamavConfigShape } from '#clamav'
+export { footerShape } from './footer/index.ts'
 export { milterSection, mtaHooksShape, policySection } from '#external'

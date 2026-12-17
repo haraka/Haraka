@@ -555,6 +555,13 @@ export const CONFIG_FILES: readonly ConfigFile[] = [
       },
     ],
   },
+  {
+    file: 'footer.ini',
+    shapes: [
+      { module: 'haraka/config', name: 'footerShape', at: 'main' },
+      { module: 'haraka/config', name: 'footerShape', at: 'domain:<domain>' },
+    ],
+  },
   bundled('toobusy.maxlag', 'packages/kernel/haraka/src/plugin-bundled/toobusy.ts'),
   bundled('smtp_forward.ini', 'packages/kernel/haraka/src/plugin-bundled/smtp-forward.ts'),
   bundled('smtp_proxy.ini', 'packages/kernel/haraka/src/plugin-bundled/smtp-proxy.ts'),

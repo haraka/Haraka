@@ -111,6 +111,7 @@
     "@haraka/tld": "2.1.1",
     "@haraka/utils": "3.0.2",
     "@standard-schema/spec": "1.1.0",
+    "iconv-lite": "0.7.3",
     "ipaddr.js": "^2.5.0",
     "libmime": "5.6.5",
     "libqp": "3.0.2",

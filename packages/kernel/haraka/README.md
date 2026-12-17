@@ -1657,6 +1657,65 @@ node conformance/mailauth/blackbox.ts   # real Rspamd, Redis and ClamAV containe
 
 - Learning runs per moved message with no batching or retry; a failure is logged at warn.
 
+## Footer (`src/footer`)
+
+A footer or disclaimer on the mail users send. The plugin ships with the server (`builtinPlugins` in `haraka`) and runs
+on the `body_filter` hook when `config/plugins` names `footer`.
+
+### What it does
+
+- `footer` plugin (`body_filter`): adds `text` to the text/plain and `html` to the text/html parts of relayed and
+  submitted mail (the session relays, which an authenticated session does); inbound mail is never changed.
+- Only the message body: the first part of a multipart/mixed or related, each part of a multipart/alternative. Attachments
+  and forwarded messages (message/rfc822) are left as they are.
+- Text goes after a blank line at the end of the part; html before the last `</body>` (else `</html>`, else at the end).
+  Both are written in the part's charset (UTF-8 when it names none) and its transfer encoding, so DKIM signing and
+  ARC sealing, which come later, cover them.
+- Once per message: it adds `X-Haraka-Footer: <me>` and leaves a message that already has that field alone.
+- A `[domain:<domain>]` section applies to mail whose envelope sender is in that domain: its `text`/`html` (or their
+  files) replace `[main]`'s pair, and its `enabled` replaces `[main]`'s.
+
+### Public API
+
+- `footerShape` (`haraka/config`); inside the package, `footerPlugin({ configDir })` and `footerSchema(configDir)`.
+
+### Configuration
+
+`footer.ini` (`[main]` and any `[domain:<domain>]`; keys in docs/reference/generated/config.md):
+
+```ini
+[main]
+text = -- \nSent from Example Corp
+html_file = footer.html
+
+[domain:example.org]
+text = Example Org, 1 Main St
+
+[domain:lists.example.com]
+enabled = false
+```
+
+`text_file` and `html_file` are read when footer.ini loads; edit footer.ini (or reload) to pick up a changed file.
+
+### Standards
+
+RFC 2045 (transfer encodings), RFC 2046 (multipart).
+
+### Depends on / used by
+
+- Depends on: `haraka/core`, `@haraka/config/schema`, `@haraka/message-index`, `iconv-lite`.
+- Used by: `haraka` (built-in plugin).
+
+### Tests
+
+```sh
+node --test packages/kernel/haraka/test/footer.test.ts
+```
+
+### Limits and gaps
+
+- A footer character the part's charset cannot hold is written as `?`.
+
 ## ClamAV (`src/clamav`)
 
 ClamAV virus scanning as a check, over clamd's INSTREAM command. The plugin ships with the server (`builtinPlugins` in

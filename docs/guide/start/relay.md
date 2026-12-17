@@ -62,6 +62,20 @@ curl -X POST -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/admin.to
 
 The answer holds the TXT record to publish.
 
+## A footer
+
+To put a footer or disclaimer on what the app sends, add `footer` to `config/plugins` and write `config/footer.ini`:
+
+```ini
+[main]
+text = -- \nSent by Example Shop
+html = <p style="color:#666">Sent by Example Shop</p>
+```
+
+It goes on relayed and submitted mail only, once per message: after the text, and before `</body>` in the HTML.
+Attachments and forwarded messages stay as they are, and the DKIM signature covers the footer. A `[domain:<domain>]`
+section sets another footer for one sender domain ([footer README](../../../packages/kernel/haraka/README.md#footer-srcfooter)).
+
 ## Delivery
 
 Outbound looks up each recipient domain's MX and delivers over STARTTLS where offered, MTA-STS enforced. A `4xx` reply

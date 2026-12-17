@@ -61,6 +61,7 @@ verdict rules over the plugin's findings.
 | [`rspamd.ini`](#rspamdini) | schema |
 | [`clamav.ini`](#clamavini) | schema |
 | [`external.ini`](#externalini) | schema |
+| [`footer.ini`](#footerini) | schema |
 | [`toobusy.maxlag`](#toobusymaxlag) | no schema |
 | [`smtp_forward.ini`](#smtp_forwardini) | no schema |
 | [`smtp_proxy.ini`](#smtp_proxyini) | no schema |
@@ -1222,6 +1223,25 @@ Keys from [`milterSection`](../../../packages/kernel/haraka/src/external/config.
 | `[mtahooks.<label>] name` | `string` | unset | The MTA instance name sent at registration; unset: config/me. |
 
 Also read without a schema (`haraka`): `grant[]` in an `[mtahooks.<label>]` section: one property grant per line, `/path [values=a|b] [max=N] [relax]`.
+
+### `footer.ini`
+
+Read by `haraka`.
+
+Keys from [`footerShape`](../../../packages/kernel/haraka/src/footer/index.ts), [`footerShape`](../../../packages/kernel/haraka/src/footer/index.ts).
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `[main] enabled` | `bool` | unset | Add the footer. Unset: on in `[main]`; `[main]`'s in a domain section. |
+| `[main] text` | `string` | unset | Added to text/plain parts after a blank line; `\n` starts a new line. |
+| `[main] html` | `string` | unset | Inserted before `</body>` (else `</html>`, else at the end) of text/html parts. Unset: `text`, escaped, in a `<p>`. |
+| `[main] text_file` | `path` | unset | A file for `text`, relative to the config dir, read when footer.ini loads. |
+| `[main] html_file` | `path` | unset | A file for `html`, relative to the config dir, read when footer.ini loads. |
+| `[domain:<domain>] enabled` | `bool` | unset | Add the footer. Unset: on in `[main]`; `[main]`'s in a domain section. |
+| `[domain:<domain>] text` | `string` | unset | Added to text/plain parts after a blank line; `\n` starts a new line. |
+| `[domain:<domain>] html` | `string` | unset | Inserted before `</body>` (else `</html>`, else at the end) of text/html parts. Unset: `text`, escaped, in a `<p>`. |
+| `[domain:<domain>] text_file` | `path` | unset | A file for `text`, relative to the config dir, read when footer.ini loads. |
+| `[domain:<domain>] html_file` | `path` | unset | A file for `html`, relative to the config dir, read when footer.ini loads. |
 
 ### `toobusy.maxlag`
 

@@ -9,6 +9,7 @@ Built-in plugins run when `config/plugins` names them; an installed plugin of th
 | Plugin | Type | Scope | Hooks | Config | Description |
 | --- | --- | --- | --- | --- | --- |
 | [`dkim_sign`](../../../packages/kernel/haraka/README.md#outbound-delivery-srcoutbound) | plugin | mta | `queue_outbound` | `dkim_sign.ini` | DKIM-signs relayed mail for the From domain (else the envelope sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=` |
+| [`footer`](../../../packages/kernel/haraka/README.md#footer-srcfooter) | plugin | mta | `body_filter` | `footer.ini` | adds `text` to the text/plain and `html` to the text/html parts of relayed and submitted mail (the session relays, which an authenticated session does) |
 | [`spf`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `mail` | `spf.ini` | SPF on MAIL FROM, or on HELO for the null sender |
 | [`dkim`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `data_post` | `dkim.ini` | verifies every signature (RSA, Ed25519) |
 | [`arc`](../../../packages/kernel/haraka/README.md#mail-authentication-spf-dkim-arc-dmarc-srcmailauth) | check | mta | `data_post` | `arc.ini` | ARC chain verification of arriving mail |

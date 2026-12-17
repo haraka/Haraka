@@ -142,6 +142,7 @@ import {
   supervisedWorker,
 } from './supervisor.ts'
 import { dkimSignConfigShape, dkimSignPlugin, egressAdminRef, ipcShapingBackend, outboundService } from '#outbound'
+import { footerPlugin } from './footer/index.ts'
 import { rspamdCheck } from '#rspamd'
 import { clamavCheck } from '#clamav'
 import { externalPlugins } from '#external'
@@ -1119,8 +1120,9 @@ export const builtinPlugins = async (
   names?: ReadonlySet<string>,
   extensions: readonly HarakaExtension[] = [],
 ): Promise<AnyPluginDefinition[]> => [
-  // dkim_sign.ini keys_dir is relative to the config directory (library mode: ./config)
+  // dkim_sign.ini keys_dir and footer.ini text_file, html_file are relative to the config directory (library mode: ./config)
   dkimSignPlugin(configDir === null ? {} : { configDir }),
+  footerPlugin(configDir === null ? {} : { configDir }),
   ...(await Promise.all(
     [...Object.entries(lazyPlugins), ...extensions.flatMap((e) => Object.entries(e.plugins ?? {}))]
       .filter(([name]) => names?.has(name) ?? true)
