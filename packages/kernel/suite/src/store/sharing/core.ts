@@ -10,7 +10,7 @@ import {
 } from 'haraka/core'
 import type { SendRight } from 'haraka/core/submission'
 import type { CollectionId } from '#groupware'
-import type { AccountStore } from '../account-store.ts'
+import type { AccountStore, AppendInput } from '../account-store.ts'
 import type { AclEntry } from '../model.ts'
 import type { Notifier } from '../notifier.ts'
 import type {
@@ -96,7 +96,16 @@ export interface SharingHooks {
   recount(principal: PrincipalId, account: AccountId, signal?: Cancellable): Promise<void>
   /** Writes a template's entry for `grantee` on every object of a kind (null removes it). */
   applyTemplate(ctx: Ctx, grantee: Grantee, kind: ShareKind, rights: Rights | null, signal?: Cancellable): Promise<void>
+  /** `SharingServiceOptions.othersWrite`. */
+  readonly othersWrite?: OthersWrite
 }
+
+/**
+ * A message one user writes into another's account (append, replace, copy in; never a delivery), before it is stored:
+ * the input to store, written to `store`. The suite removes there what only the server may write (RFC 8601 §5
+ * Authentication-Results).
+ */
+export type OthersWrite = (message: AppendInput, store: AccountStore, signal?: Cancellable) => Promise<AppendInput>
 
 /** The shared machinery of the service and its views. */
 export class SharingCore {

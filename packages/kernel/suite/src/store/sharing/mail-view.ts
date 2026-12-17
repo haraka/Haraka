@@ -39,6 +39,15 @@ async function collect<T>(pages: AsyncIterable<readonly T[]>): Promise<T[]> {
   return out
 }
 
+/** What the actor writes into another's account, through `SharingHooks.othersWrite`; its own as given. */
+async function written(v: View, messages: readonly AppendInput[], signal?: Cancellable): Promise<AppendInput[]> {
+  const see = v.core.hooks.othersWrite
+  if (v.isOwner || see === undefined) return [...messages]
+  const out: AppendInput[] = []
+  for (const m of messages) out.push(await see(m, v.inner, signal))
+  return out
+}
+
 const STATE = Symbol('mail view state')
 
 const READ_BLOBS = 4096
@@ -317,12 +326,14 @@ const methods: Methods & ThisType<MailView & Viewed> = {
     const posting = origin.protocol === 'deliver' && !v.isOwner
     const rights = posting ? await needPost(v, mailbox, signal) : await need(v, mailbox, 'i', undefined, signal)
     const kept = messages.map((m) => ({ ...m, flags: keepFlags(rights, m.flags) }))
-    return v.inner.append(mailbox, kept, origin, signal)
+    // a delivery into a shared mailbox (Sieve fileinto) is mail the server accepted, not the actor's own bytes
+    return v.inner.append(mailbox, posting ? kept : await written(v, kept, signal), origin, signal)
   },
   async replace(mailbox, old, message, origin, signal) {
     const v = this[STATE]
     const rights = await need(v, mailbox, 'ite', undefined, signal)
-    return v.inner.replace(mailbox, old, { ...message, flags: keepFlags(rights, message.flags) }, origin, signal)
+    const [kept] = await written(v, [{ ...message, flags: keepFlags(rights, message.flags) }], signal)
+    return v.inner.replace(mailbox, old, kept as AppendInput, origin, signal)
   },
   async store(mailbox, uids, change, unchangedSince, origin, signal) {
     const v = this[STATE]
@@ -517,7 +528,7 @@ const methods: Methods & ThisType<MailView & Viewed> = {
       flags: keepFlags(rights, m.flags as Flag[]),
       internalDate: m.internalDate as number,
     }))
-    const appended = await v.inner.append(to, inputs, origin, signal)
+    const appended = await v.inner.append(to, await written(v, inputs, signal), origin, signal)
     if (move) {
       const moved = uidSet(metas.map((m) => m.uid))
       await source.store(from, moved, { op: 'add', flags: ['\\Deleted'] }, null, origin, signal)

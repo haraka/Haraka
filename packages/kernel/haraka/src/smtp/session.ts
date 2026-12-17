@@ -976,7 +976,7 @@ export class SessionDriver implements CompatHost {
     const id = settings.authservId()
     for (const v of headers.get('Authentication-Results'))
       if (authservId(v) === id) headers.remove('Authentication-Results', v)
-    headers.prepend('Authentication-Results', sessionAuthResults(id, s.auth?.username ?? null))
+    headers.prepend('Authentication-Results', sessionAuthResults(id, s.auth !== null))
     const ar = s.connection.auth_results()
     if (ar !== '') headers.add('Authentication-Results', ar)
     if (settings.addReceived) headers.prepend('Received', this.#received(txn))

@@ -356,7 +356,7 @@ describe('the [skip] section: relaying and authenticated sessions', () => {
     assert.deepEqual(r.body.headers.get('Authentication-Results'), ['mx.test; none'])
   })
 
-  it('an authenticated session whose checks run reports the login with them (RFC 8601 §2.7.4)', async () => {
+  it('an authenticated session whose checks run reports `auth=pass` with them, never the login (RFC 8601 §2.7.4)', async () => {
     const k = kit(zone, [
       ...all.map((p) =>
         p.definition === authResultsPolicy
@@ -370,10 +370,9 @@ describe('the [skip] section: relaying and authenticated sessions', () => {
       raw: message('a@example.test'),
       user: 'bob smith',
     })
-    assert.match(
-      r.body.headers.first('Authentication-Results') as string,
-      /^mx\.test;\s+auth=pass smtp\.auth="bob smith"/,
-    )
+    const field = r.body.headers.first('Authentication-Results') as string
+    assert.match(field, /^mx\.test;\s+auth=pass(;|$)/)
+    assert.doesNotMatch(field, /bob/)
   })
 })
 
@@ -404,10 +403,9 @@ describe('the DNS adapter', () => {
 })
 
 describe('this server’s own field', () => {
-  it('names the login as a pvalue, quoted when it is not one, and `none` without one', () => {
-    assert.equal(sessionAuthResults('mx.test', 'bob@example.test'), 'mx.test; auth=pass smtp.auth=bob@example.test')
-    assert.equal(sessionAuthResults('mx.test', 'a "b"\\c'), 'mx.test; auth=pass smtp.auth="a \\"b\\"\\\\c"')
-    assert.equal(sessionAuthResults('mx.test', null), 'mx.test; none')
+  it('says a login passed without naming it, and `none` without one', () => {
+    assert.equal(sessionAuthResults('mx.test', true), 'mx.test; auth=pass')
+    assert.equal(sessionAuthResults('mx.test', false), 'mx.test; none')
     assert.equal(
       ownAuthservId(
         { main: { authserv_id: 'MX.Test', received_spf: true }, skip: { relaying: true, auth: true } },

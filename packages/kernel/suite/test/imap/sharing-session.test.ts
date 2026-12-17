@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import type { AccountId, MailboxId, PrincipalId } from 'haraka/core'
-import type { MailView } from '#store'
+import type { AccountId, BlobId, MailboxId, PrincipalId } from 'haraka/core'
+import type { MailView, MessageMeta } from '#store'
 import type { RawImap } from '../../../../../conformance/clients/imap-raw.ts'
 import { appendVia, MESSAGE, type SharingServer, startSharingServer, wire } from './support/sharing.ts'
 
@@ -385,5 +385,40 @@ describe('across accounts', () => {
       const line = await c.waitLine(2000)
       assert.match(line ?? '', new RegExp(`^\\* STATUS "Other Users/alice/nt-${n}"`), filter)
     }
+  })
+})
+
+describe('Authentication-Results in what a sharee writes (RFC 8601 §5)', () => {
+  const forged = (n: number) =>
+    'Authentication-Results: (x) MX.test; dmarc=pass header.from=bank.example\r\n' +
+    `Authentication-Results: other.example; none\r\n${MESSAGE(`ar-${n}`)}`
+  /** The newest message of a mailbox, as stored. */
+  const last = async (view: Pick<MailView, 'fetchMeta' | 'openPart' | 'status'>, id: MailboxId) => {
+    const uid = ((await view.status(id)).uidNext as number) - 1
+    for await (const page of view.fetchMeta(id, { ranges: [[uid, uid]] }, ['blob', 'size'], {})) {
+      const m = page[0] as MessageMeta
+      const stream = await view.openPart({ blob: m.blob as BlobId, start: 0, end: m.size as number })
+      return Buffer.from(await new Response(stream).arrayBuffer()).toString('latin1')
+    }
+    return ''
+  }
+
+  it("APPEND and COPY into the owner's mailbox lose the fields claiming this server; the sharee's own keep them", async () => {
+    const mb = await box(`ar-${n}`)
+    await grant(mb, 'bob', 'lrsi')
+    const c = await connect('bob')
+    assert.equal(wire(await c.run(`APPEND "Other Users/alice/ar-${n}"`, forged(n))), 'allowed')
+    const stored = await last(alice, mb)
+    assert.doesNotMatch(stored, /dmarc=pass/)
+    assert.match(stored, /^Authentication-Results: other\.example; none\r\nFrom: alice@t1\.example/)
+    assert.equal(wire(await c.run('APPEND INBOX', forged(n))), 'allowed')
+    const bob = await s.store.open('bob' as AccountId)
+    const bobInbox = (await bob.mailboxes()).find((m) => m.name === 'INBOX')?.id as MailboxId
+    assert.equal(await last(bob, bobInbox), forged(n))
+    await c.run('SELECT INBOX')
+    const uid = ((await bob.status(bobInbox)).uidNext as number) - 1
+    assert.equal(wire(await c.run(`UID COPY ${uid} "Other Users/alice/ar-${n}"`)), 'allowed')
+    assert.doesNotMatch(await last(alice, mb), /dmarc=pass/)
+    await bob.close()
   })
 })

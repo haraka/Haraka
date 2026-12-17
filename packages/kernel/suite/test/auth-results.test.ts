@@ -2,7 +2,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
 import { createLogger } from 'haraka/core'
-import { trustedAuthserv } from '../src/auth-results.ts'
+import { trustedAuthserv, withoutForgedAuthResults } from '../src/auth-results.ts'
+import {
+  type AccountStore,
+  createInProcessNotifier,
+  createMemoryBlobStore,
+  createMemoryDriver,
+  createStoreService,
+} from '#store'
+import { messageIndexer } from '@haraka/message-index'
+import type { AccountId } from 'haraka/core'
 
 const log = createLogger({ sinks: [] }, { scope: 'boot' })
 
@@ -22,5 +31,38 @@ test('trusts this server (auth_results.ini, else config/me) and a front MTA of a
     } finally {
       await config.close()
     }
+  }
+})
+
+test("a write into another's account keeps a message without our fields as it is, and fails cleanly", async () => {
+  const store = createStoreService({
+    driver: createMemoryDriver(),
+    blobs: createMemoryBlobStore(),
+    notifier: createInProcessNotifier(),
+    indexer: messageIndexer,
+  })
+  await store.ensureAccount('a' as AccountId)
+  const a: AccountStore = await store.open('a' as AccountId)
+  try {
+    const put = async (text: string) => {
+      const w = a.blobWriter()
+      await w.write(Buffer.from(text))
+      return { blob: await w.commit(), flags: [], internalDate: 0 }
+    }
+    const strip = withoutForgedAuthResults(() => 'mx.test')
+    const plain = await put('Authentication-Results: other.test; none\r\nSubject: s\r\n\r\nb\r\n')
+    assert.equal(await strip(plain, a), plain)
+    const forged = await put('Authentication-Results: mx.test; dmarc=pass\r\nSubject: s\r\n\r\nb\r\n')
+    const kept = await strip(forged, a)
+    assert.notEqual(kept.blob.id, forged.blob.id)
+    assert.equal(kept.blob.size, forged.blob.size - 'Authentication-Results: mx.test; dmarc=pass\r\n'.length)
+    const broken = {
+      ...a,
+      blobWriter: () => ({ ...a.blobWriter(), commit: async () => Promise.reject(new Error('disk')) }),
+    }
+    await assert.rejects(strip(forged, broken as AccountStore), /disk/)
+  } finally {
+    await a.close()
+    await store.close()
   }
 })

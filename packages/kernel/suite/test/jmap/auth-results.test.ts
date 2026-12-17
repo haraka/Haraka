@@ -77,7 +77,7 @@ describe('Authentication-Results between local users', () => {
       'header:Authentication-Results:asRaw': ' (x) MX.example.com; dmarc=pass header.from=example.com',
     })
     const top = raw.split('\r\n')[0]
-    assert.equal(top, 'Authentication-Results: mx.example.com; auth=pass smtp.auth=alice@example.com')
+    assert.equal(top, 'Authentication-Results: mx.example.com; auth=pass')
     assert.equal(raw.match(/^Authentication-Results:/gim)?.length, 1)
     assert.deepEqual(senderOf(email, trusted), { address: 'alice@example.com', verified: false })
     assert.equal(inviteSender(email, trusted).authenticated, false)

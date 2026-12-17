@@ -1,7 +1,7 @@
 import { definePolicyFor, type MessageBody } from '#core'
 import { schema } from '@haraka/config/schema'
 import type { SmtpHooks } from 'haraka'
-import { type AuthResultsConfig, authResult, authResultsConfigShape, authservId, ownAuthservId } from './authserv.ts'
+import { AUTH_PASS, type AuthResultsConfig, authResultsConfigShape, authservId, ownAuthservId } from './authserv.ts'
 import { skipForRelay } from './checks.ts'
 import { verificationsOf } from './verify.ts'
 
@@ -25,7 +25,7 @@ export const authResultsPolicy = definePolicyFor<SmtpHooks<MessageBody>>()<AuthR
     for (const value of ctx.headers.get('Authentication-Results'))
       if (authservId(value) === id) ctx.headers.remove('Authentication-Results', value)
     const v = verificationsOf(ctx.txn)
-    const parts: string[] = ctx.session.auth === null ? [] : [authResult(ctx.session.auth.username)]
+    const parts: string[] = ctx.session.auth === null ? [] : [AUTH_PASS]
     const [spf, dkim, arc, dmarc] = await Promise.all([v.spf, v.dkim, v.arc, v.dmarc])
     for (const r of dkim?.results ?? []) parts.push(oneLine(r.info))
     if (spf) parts.push(oneLine(spf.info))

@@ -65,15 +65,15 @@ export function authservId(value: string): string {
   return (quoted ? token.slice(1, -1) : token).toLowerCase()
 }
 
-/** An RFC 8601 `pvalue` (§2.2: a token, or local-part@domain) as it is; anything else quoted. */
-const propertyValue = (v: string): string => (/^[^\s;()"\\]+$/.test(v) ? v : `"${v.replace(/["\\]/g, '\\$&')}"`)
-
-/** The `auth` result of a session that authenticated as `user` (RFC 8601 §2.7.4). */
-export const authResult = (user: string): string => `auth=pass smtp.auth=${propertyValue(user)}`
+/**
+ * The `auth` result of a session that authenticated (RFC 8601 §2.7.4), without `smtp.auth`: the field travels with
+ * outbound mail, and the login is nobody else's business.
+ */
+export const AUTH_PASS = 'auth=pass'
 
 /**
  * The field this server adds to every message it accepts, before any check reports (RFC 8601 §5): readers trust the
  * topmost field only when it carries this server's authserv-id, so one is always there.
  */
-export const sessionAuthResults = (id: string, user: string | null): string =>
-  `${id}; ${user === null ? 'none' : authResult(user)}`
+export const sessionAuthResults = (id: string, authenticated: boolean): string =>
+  `${id}; ${authenticated ? AUTH_PASS : 'none'}`

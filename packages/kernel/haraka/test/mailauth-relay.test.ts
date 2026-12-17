@@ -91,7 +91,7 @@ describe('mail authentication on relaying sessions', () => {
     assert.match(r.at(-1) as string, /^250 /)
     const item = lastItem() as NonNullable<ReturnType<typeof lastItem>>
     assert.equal(item.item.destination.class, 'remote')
-    assert.deepEqual(authResults(item.body), ['mx.test; auth=pass smtp.auth=bob'])
+    assert.deepEqual(authResults(item.body), ['mx.test; auth=pass'])
     assert.doesNotMatch(item.body.toString(), /^Received-SPF:/im)
     assert.equal(item.item.notes.junk, undefined)
   })
@@ -140,7 +140,7 @@ describe('mail authentication on relaying sessions', () => {
     )
     assert.match(r.at(-1) as string, /^250 /)
     const body = (lastItem() as NonNullable<ReturnType<typeof lastItem>>).body
-    assert.deepEqual(authResults(body), ['mx.test; auth=pass smtp.auth=bob'])
+    assert.deepEqual(authResults(body), ['mx.test; auth=pass'])
     assert.match(body.toString(), /^Original-Authentication-Results: mx\.test; spf=pass/im)
   })
 })
@@ -192,10 +192,7 @@ describe('Authentication-Results with clean_auth_results off (RFC 8601 §5)', ()
     )
     assert.match(r.at(-1) as string, /^250 /)
     const body = ([...queue.items.values()].at(-1) as { body: Buffer }).body
-    assert.deepEqual(authResults(body), [
-      'mx.test; auth=pass smtp.auth=bob',
-      'elsewhere.test; dkim=pass header.d=bank.test',
-    ])
+    assert.deepEqual(authResults(body), ['mx.test; auth=pass', 'elsewhere.test; dkim=pass header.d=bank.test'])
   })
 
   it('so does a stranger at the MX', async () => {

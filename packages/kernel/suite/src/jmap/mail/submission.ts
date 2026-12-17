@@ -157,12 +157,12 @@ export function withSender(message: Uint8Array, sender: string): Uint8Array {
 }
 
 /**
- * RFC 8601 §5, as an SMTP submission gets it: this server's Authentication-Results on top, naming the user, and no
+ * RFC 8601 §5, as an SMTP submission gets it: this server's Authentication-Results on top (`auth=pass`), and no
  * field the client wrote with this server's authserv-id, which a local recipient's reader would trust.
  */
-export function withOwnAuthResults(message: Uint8Array, id: string, user: string): Uint8Array {
+export function withOwnAuthResults(message: Uint8Array, id: string): Uint8Array {
   const kept = fieldsOf(message, authResultsOf(id))
-  return new Uint8Array(Buffer.from(`Authentication-Results: ${sessionAuthResults(id, user)}\r\n${kept}`, 'latin1'))
+  return new Uint8Array(Buffer.from(`Authentication-Results: ${sessionAuthResults(id, true)}\r\n${kept}`, 'latin1'))
 }
 
 /** The user who sent it, also in another's account (audit; the From may be the account owner's). */
@@ -343,11 +343,7 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
         await readAll(await account.store.openPart({ blob: rec.blobId, start: 0, end: rec.size }, ctx.signal)),
       ),
     )
-    const outgoing = withOwnAuthResults(
-      sender ? withSender(stored, sender) : stored,
-      opts.authserv.own(),
-      ctx.principal.username,
-    )
+    const outgoing = withOwnAuthResults(sender ? withSender(stored, sender) : stored, opts.authserv.own())
     // the copy in Sent stays as the client stored it: an Email's bytes never change (RFC 8621 §4)
     const filter = opts.filter?.()
     const bytes = filter

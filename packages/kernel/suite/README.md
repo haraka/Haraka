@@ -871,7 +871,10 @@ process; the webmail is its main client.
   `haraka-suite/webmail`; `rateLimited` with `retryAfter` past 600 URLs a minute per user). The session capability
   lists `authservIds`: whose topmost Authentication-Results field the webmail trusts.
 - EmailSubmission (RFC 8601 §5, as SMTP submission): the queued copy loses any Authentication-Results field claiming
-  this server's authserv-id and gets this server's own on top, `<id>; auth=pass smtp.auth=<user>`.
+  this server's authserv-id and gets this server's own on top, `<id>; auth=pass`.
+- Writes into another user's account (IMAP APPEND and COPY, Email/import, /set create and /copy into a shared mailbox;
+  not Sieve delivery) lose the Authentication-Results fields claiming this server's authserv-id
+  (`SharingServiceOptions.othersWrite`); one's own account keeps them.
 - Metrics (docs/METRICS.md): an authenticated HTTP request counts as a `jmap` session (`haraka:session:*`) and each
   method call as a command (`haraka:command`, `ok` or `error`).
 
