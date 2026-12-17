@@ -99,7 +99,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[main] idle_timeout` | `duration` | `5m` | A session with no client input for this long is closed (421). |
 | `[main] explain_keep` | `int` | `10000` | Recent transactions `haraka explain` can still show after their session ended; fewer when they average more than 50 decisions and changes. |
 | `[headers] add_received` | `bool` | `true` | Add a Received header field to each accepted message. |
-| `[headers] clean_auth_results` | `bool` | `true` | Remove Authentication-Results fields that claim this server (its authserv-id) from arriving mail. |
+| `[headers] clean_auth_results` | `bool` | `true` | Rename every arriving Authentication-Results field to Original-Authentication-Results. Those claiming this server (its authserv-id) are renamed also when off. |
 | `[xclient] hosts` | `list` | empty | CIDRs allowed to send XCLIENT; empty disables it. |
 | `[listener:<name>] host` | `string` | `0.0.0.0` | Bind address; a comma-separated list binds each address on the same port. |
 | `[listener:<name>] port` | `int` | required | TCP port. |

@@ -83,7 +83,10 @@ export const smtpShape = {
   headers: {
     /** Add a Received header field to each accepted message. */
     add_received: 'bool=true',
-    /** Remove Authentication-Results fields that claim this server (its authserv-id) from arriving mail. */
+    /**
+     * Rename every arriving Authentication-Results field to Original-Authentication-Results. Those claiming this server
+     * (its authserv-id) are renamed also when off.
+     */
     clean_auth_results: 'bool=true',
   },
   xclient: {

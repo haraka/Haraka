@@ -72,12 +72,13 @@ describe('Authentication-Results between local users', () => {
     assert.deepEqual(trusted, ['mx.example.com'])
   })
 
-  it("a forged field with this server's authserv-id is replaced by the server's own, which unlocks nothing", async () => {
+  it("a forged field with this server's authserv-id is renamed below the server's own, which unlocks nothing", async () => {
     const { raw, email } = await relay({
       'header:Authentication-Results:asRaw': ' (x) MX.example.com; dmarc=pass header.from=example.com',
     })
-    const top = raw.split('\r\n')[0]
+    const [top, renamed] = raw.split('\r\n')
     assert.equal(top, 'Authentication-Results: mx.example.com; auth=pass')
+    assert.equal(renamed, 'Original-Authentication-Results: (x) MX.example.com; dmarc=pass header.from=example.com')
     assert.equal(raw.match(/^Authentication-Results:/gim)?.length, 1)
     assert.deepEqual(senderOf(email, trusted), { address: 'alice@example.com', verified: false })
     assert.equal(inviteSender(email, trusted).authenticated, false)
@@ -94,6 +95,30 @@ describe('Authentication-Results between local users', () => {
     )
     assert.equal(senderOf(email, trusted)?.verified, false)
     assert.equal(alignedFrom(raw, 'example.com', trusted), false)
+  })
+
+  it('the readers never trust an Original-Authentication-Results field, even on top with our authserv-id', async () => {
+    const renamed = `Original-Authentication-Results: mx.example.com;\r\n\tdmarc=pass header.from=example.org\r\n${[
+      'From: Carol <carol@example.org>',
+      'To: Bob <bob@example.com>',
+      'Subject: renamed',
+      'Message-ID: <renamed@example.org>',
+      '',
+      'hi',
+      '',
+    ].join('\r\n')}`
+    await h.deliver(renamed, { account: B })
+    const q = only(
+      await h.call([['Email/query', { accountId: B, filter: { subject: 'renamed' } }, 'q']], { token: 'bob-token' }),
+    )
+    const email = only(
+      await h.call([['Email/get', { accountId: B, ids: q.ids, properties: ['from', AR] }, 'g']], {
+        token: 'bob-token',
+      }),
+    ).list[0] as Email
+    assert.deepEqual(senderOf(email, trusted), { address: 'carol@example.org', verified: false })
+    assert.equal(inviteSender(email, trusted).authenticated, false)
+    assert.equal(alignedFrom(renamed, 'example.org', trusted), false)
   })
 
   it('a genuine pass on top, as this server writes it for mail it checked, still counts', async () => {

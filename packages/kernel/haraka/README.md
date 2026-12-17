@@ -2318,11 +2318,15 @@ service.
 - `dmarc` check (`data_post`): RFC 9989 with the DNS Tree Walk (`sp=`, `np=`, `t=y`, relaxed alignment through
   Organizational Domains). Findings `result`, `policy`, `domain`, `from`, `disposition`. Defaults:
   `disposition=reject` → 550 5.7.1, `result=temperror` → 451 4.7.5.
-- Every SMTP listener (RFC 8601 §5): at end of DATA the session removes each Authentication-Results field that claims
-  this server's authserv-id (auth_results.ini `[main] authserv_id`, else `config/me`; also with
-  `clean_auth_results=false`) and adds its own, `<id>; auth=pass` (no login name: it travels with outbound mail) or `<id>; none`, so the
-  topmost field of ours is always this server's. `haraka/mailauth/authserv` (`authservId`, `ownAuthservId`) reads it
-  without loading the checks.
+- Every SMTP listener (RFC 8601 §5): at end of DATA, before the body filters and `data_post`, the session renames each
+  Authentication-Results field that claims this server's authserv-id (auth_results.ini `[main] authserv_id`, else
+  `config/me`; also with `clean_auth_results=false`) in place to Original-Authentication-Results, and adds its own,
+  `<id>; auth=pass` (no login name: it travels with outbound mail) or `<id>; none`, so the topmost field of ours is
+  always this server's. Readers trust only Authentication-Results; the renamed fields stay as a spam signal for
+  plugins, milters and the stored message. A message with any gets the result `auth_results` `fail: forged_own_ar`
+  with their count in `forged`, the note `forgedOwnArNote` (`haraka/mailauth/authserv`; v3
+  `transaction.notes.forged_own_ar`), and one info log line. `haraka/mailauth/authserv` (`authservId`,
+  `ownAuthservId`) reads the fields without loading the checks.
 - `auth_results` policy (`data_post`): replaces the session's field with one carrying the check results (and
   Received-SPF), plus `auth=pass` for a login.
 - Relaying and authenticated sessions (submission, a relay ACL) get none of the checks and keep the session's field:

@@ -98,6 +98,27 @@ describe('headers', () => {
     assert.equal(quiet.render().toString(), '\r\n')
   })
 
+  it('renames matching fields in place, keeping folds, unparsed lines, bytes not UTF-8 and the change log', () => {
+    const changes: string[] = []
+    const block = Buffer.from('A: 1\r\nnot a header\r\nx-a:  ours;\r\n\tcaf\xe9\r\nX-A: theirs\r\nX-A: ours', 'latin1')
+    const h = Headers.parse(block, (c) => changes.push(`${c.op}:${c.field.name}:${c.index}`))
+    assert.equal(
+      h.rename('X-A', 'Original-X-A', (v) => v.startsWith('ours')),
+      2,
+    )
+    assert.equal(
+      h.render().toString('latin1'),
+      'A: 1\r\nnot a header\r\nOriginal-X-A:  ours;\r\n\tcaf\xe9\r\nX-A: theirs\r\nOriginal-X-A: ours\r\n\r\n',
+    )
+    assert.equal(h.size, h.render().length)
+    assert.deepEqual(changes, ['remove:x-a:1', 'add:Original-X-A:1', 'remove:X-A:3', 'add:Original-X-A:3'])
+    assert.deepEqual(h.get('original-x-a'), ['ours;\tcaf\ufffd', 'ours'])
+    assert.equal(
+      Headers.parse('A: 1').rename('B', 'C', () => true),
+      0,
+    )
+  })
+
   it('inserts at a position, clamped to the block', () => {
     const changes: string[] = []
     const h = Headers.parse('A: 1\r\nB: 2', (c) => changes.push(`${c.op}:${c.field.name}:${c.index}`))

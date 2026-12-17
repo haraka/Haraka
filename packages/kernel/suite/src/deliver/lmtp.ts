@@ -23,7 +23,7 @@ import type { DeliverService, RecipientOutcome } from './index.ts'
 import type { MessageSource } from 'haraka/queue'
 import { streamOf } from './message.ts'
 import type { TrustedAuthserv } from '../auth-results.ts'
-import { authResultsOf, withoutFieldsOf } from '../header-fields.ts'
+import { forgedAuthResults, mapFieldsOf } from '../header-fields.ts'
 import { reply } from './replies.ts'
 import { SENDER_AUTH_NOTE } from 'haraka/queue'
 
@@ -46,8 +46,8 @@ export interface LmtpHandlerOptions {
   readonly maxRecipients?: number
   readonly now?: () => number
   /**
-   * RFC 8601 §5: fields claiming this server's authserv-id are removed, as on SMTP, unless the front MTA goes by it
-   * too; readers then trust the front's field on top.
+   * RFC 8601 §5: fields claiming this server's authserv-id are renamed to Original-Authentication-Results, as on SMTP,
+   * unless the front MTA goes by it too; readers then trust the front's field on top.
    */
   readonly authserv?: Pick<TrustedAuthserv, 'own' | 'front'>
 }
@@ -165,7 +165,7 @@ export function createLmtpHandler(opts: LmtpHandlerOptions): ProtocolHandler<Smt
     const open =
       own === undefined || opts.authserv?.front() === own
         ? raw
-        : async () => withoutFieldsOf(await raw(), authResultsOf(own))
+        : async () => mapFieldsOf(await raw(), forgedAuthResults(own))
     const body: MessageSource = { open }
     let outcomes: ReadonlyMap<string, RecipientOutcome> = new Map()
     try {

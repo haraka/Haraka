@@ -870,11 +870,12 @@ process; the webmail is its main client.
   `ImageProxy/sign {urls}` answers each URL's path on the webmail's image proxy (`serverUnavailable` without
   `haraka-suite/webmail`; `rateLimited` with `retryAfter` past 600 URLs a minute per user). The session capability
   lists `authservIds`: whose topmost Authentication-Results field the webmail trusts.
-- EmailSubmission (RFC 8601 §5, as SMTP submission): the queued copy loses any Authentication-Results field claiming
-  this server's authserv-id and gets this server's own on top, `<id>; auth=pass`.
+- EmailSubmission (RFC 8601 §5, as SMTP submission): in the queued copy any Authentication-Results field claiming
+  this server's authserv-id becomes Original-Authentication-Results, and this server's own goes on top,
+  `<id>; auth=pass`.
 - Writes into another user's account (IMAP APPEND and COPY, Email/import, /set create and /copy into a shared mailbox;
-  not Sieve delivery) lose the Authentication-Results fields claiming this server's authserv-id
-  (`SharingServiceOptions.othersWrite`); one's own account keeps them.
+  not Sieve delivery) rename the Authentication-Results fields claiming this server's authserv-id to
+  Original-Authentication-Results (`SharingServiceOptions.othersWrite`); one's own account keeps them.
 - Metrics (docs/METRICS.md): an authenticated HTTP request counts as a `jmap` session (`haraka:session:*`) and each
   method call as a command (`haraka:command`, `ok` or `error`).
 
@@ -1305,7 +1306,8 @@ the server process and, when configured, an LMTP listener for an external MTA.
   nothing queued. A message past `max_in_memory` is spooled (encrypted, unlinked; connection.ini `spool_dir`) as it
   arrives, as the SMTP session does past `spool_after`: while more than 1 MiB waits for the disk the listener stops
   reading, and a spool that cannot be written answers 452 4.3.1 per recipient. Delivery then re-reads it from the
-  spool.
+  spool. As on SMTP, Authentication-Results fields claiming this server's authserv-id become
+  Original-Authentication-Results (RFC 8601 §5), unless lists.ini `trusted_authserv_id` is that id.
 - LMTP-out (`createLmtpStoreTransport`): an `OutboundTransport` handing mail to an external store over LMTP.
 - Log lines carry `queue_id`, `trace_id`, `txn_id`, `tenant` and `account`; `haraka:delivery:start`/`end` diagnostics
   channels mark each delivery, the end one with every recipient's outcome and the timings (docs/METRICS.md).

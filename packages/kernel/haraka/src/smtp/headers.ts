@@ -137,6 +137,30 @@ export class Headers implements HeaderEditor {
     return removed
   }
 
+  /**
+   * Renames, in place, the fields named `name` whose unfolded value `match` accepts; a field received in another charset
+   * keeps its bytes. The change log records each as a remove and an add at its index.
+   */
+  rename(name: string, to: string, match: (value: string) => boolean): number {
+    const lower = name.toLowerCase()
+    let renamed = 0
+    for (const [i, f] of this.#fields.entries()) {
+      if (f.name.toLowerCase() !== lower || !match(unfold(f.raw))) continue
+      const field = { name: to, raw: f.raw }
+      this.#fields[i] = field
+      const received = this.#received?.get(f)
+      if (received !== undefined) {
+        this.#received?.delete(f)
+        this.#received?.set(field, { name: to, raw: received.raw })
+      }
+      this.#moveUnparsed(f, field)
+      this.#onChange?.({ op: 'remove', index: i, field: f })
+      this.#onChange?.({ op: 'add', index: i, field })
+      renamed++
+    }
+    return renamed
+  }
+
   replace(next: readonly HeaderField[]): void {
     const old = this.#fields
     const present = new Set(old)

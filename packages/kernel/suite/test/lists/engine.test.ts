@@ -293,6 +293,14 @@ describe('list moderation', () => {
       await outcome(results('lists.local.test; none', 'other.example; none', pass), lmtp),
       'held for moderation',
     )
+    // a field renamed as forged is not read
+    assert.equal(
+      await outcome(
+        `Original-Authentication-Results: ${pass}\r\n${results('mx.example.com; dkim=fail header.d=example.com')}`,
+        lmtp,
+      ),
+      'held for moderation',
+    )
     assert.equal(await outcome(results('mx.example.com; dkim=pass header.d=else.test'), lmtp), 'held for moderation')
     assert.equal(await outcome(POST, lmtp), 'held for moderation')
     assert.equal(await outcome(results('mx.example.com; dmarc=pass header.from=example.com'), lmtp), 'forwarded')

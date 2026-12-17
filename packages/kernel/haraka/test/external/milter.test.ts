@@ -78,6 +78,20 @@ describe('milter client against a scripted milter', () => {
     assert.equal(s.queue.items.size, 1)
   })
 
+  it('sends a field claiming our authserv-id renamed, the evidence a spam milter scores', async () => {
+    const m = await milter()
+    const s = await server({ 'milter.test': { socket: m.socket } })
+    const r = await send(s.port, undefined, `Authentication-Results: mx.test; dmarc=pass header.from=x.test\r\n${MSG}`)
+    assert.match(r.dot as string, /^250/)
+    await quitSeen(m)
+    const headers = (m.connections[0] ?? []).filter((c) => c.code === Command.header).map((c) => c.strings)
+    assert.deepEqual(headers.slice(0, 3), [
+      ['Received', headers[0]?.[1]],
+      ['Authentication-Results', 'mx.test; none'],
+      ['Original-Authentication-Results', 'mx.test; dmarc=pass header.from=x.test'],
+    ])
+  })
+
   it('applies end-of-message modifications', async () => {
     const m = await milter({
       script: (cmd) =>

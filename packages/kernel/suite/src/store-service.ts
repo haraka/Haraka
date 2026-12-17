@@ -50,7 +50,7 @@ import { firstProcess, supervisedWorker } from 'haraka/extension'
 import type { SuiteHooks } from './hooks.ts'
 import { openRetention } from './retention-service.ts'
 import { storeAdminRoutes } from './store-admin.ts'
-import { trustedAuthserv, withoutForgedAuthResults } from './auth-results.ts'
+import { renamingForgedAuthResults, trustedAuthserv } from './auth-results.ts'
 import { type Factory, type StoreDriverRegistry, storeDriverRegistry } from './store-drivers.ts'
 
 // blob-s3, store-postgres and search-postgres are imported only when store.ini selects them: a worker without them
@@ -545,7 +545,7 @@ export async function storeService(
     const sharing = createSharingService({
       store: service,
       groupware,
-      othersWrite: withoutForgedAuthResults(() => authserv.own()),
+      othersWrite: renamingForgedAuthResults(() => authserv.own()),
       // the directory may be composed after the store: looked up on every call
       principals: directoryPrincipals(() => ctx.services.find(directoryServiceRef)),
       notifier,

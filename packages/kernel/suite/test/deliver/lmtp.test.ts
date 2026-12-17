@@ -139,7 +139,7 @@ async function raw(port: number, script: (send: (s: string, replies?: number) =>
 }
 
 describe('LMTP-in', () => {
-  it("removes fields claiming this server's authserv-id unless the front MTA goes by it (RFC 8601 §5)", async () => {
+  it("renames fields claiming this server's authserv-id unless the front MTA goes by it (RFC 8601 §5)", async () => {
     const forged =
       'Authentication-Results: front.test; dkim=pass header.d=bank.test\r\n' +
       'Authentication-Results: (x) LMTP.test;\r\n\tdmarc=pass header.from=bank.test\r\n'
@@ -153,9 +153,10 @@ describe('LMTP-in', () => {
       try {
         await lmtpSend(server.port, ['alice@example.com'], `${forged}${MESSAGE}`)
         const got = await stored(s.store, 'alice', 'INBOX')
-        assert.equal(got.split('Authentication-Results:').length - 1, kept, String(front))
+        assert.equal(got.match(/^Authentication-Results:/gm)?.length, kept, String(front))
         assert.ok(got.startsWith('Authentication-Results: front.test; dkim=pass'))
         assert.ok(got.endsWith(MESSAGE))
+        if (kept === 1) assert.ok(got.includes(`Original-${forged.split('\r\n').slice(1).join('\r\n')}`))
       } finally {
         await server.drain(100)
       }

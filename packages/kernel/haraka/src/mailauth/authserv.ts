@@ -1,4 +1,6 @@
 import type { Infer } from '@haraka/config/schema'
+// the state module alone: the webmail bundle loads this file, and '#core' needs Node
+import { defineNote } from '#core/state'
 
 /**
  * Who wrote an Authentication-Results field (RFC 8601). Free of the checks' dependencies, so the server core and the
@@ -64,6 +66,16 @@ export function authservId(value: string): string {
   const quoted = token.length > 1 && token.startsWith('"') && token.endsWith('"')
   return (quoted ? token.slice(1, -1) : token).toLowerCase()
 }
+
+/** The name an Authentication-Results field takes once no reader may trust it (v3 `clean_auth_results`). */
+export const ORIGINAL_AR = 'Original-Authentication-Results'
+
+/**
+ * How many Authentication-Results fields claiming this server's authserv-id arrived in the message: forged, as only
+ * this server writes them. The session renames them to Original-Authentication-Results; a spam signal for plugins
+ * (v3 `transaction.notes.forged_own_ar`).
+ */
+export const forgedOwnArNote = defineNote<number>('forged_own_ar', 'transaction')
 
 /**
  * The `auth` result of a session that authenticated (RFC 8601 §2.7.4), without `smtp.auth`: the field travels with

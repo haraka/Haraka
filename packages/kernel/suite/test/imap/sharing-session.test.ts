@@ -392,6 +392,7 @@ describe('Authentication-Results in what a sharee writes (RFC 8601 §5)', () => 
   const forged = (n: number) =>
     'Authentication-Results: (x) MX.test; dmarc=pass header.from=bank.example\r\n' +
     `Authentication-Results: other.example; none\r\n${MESSAGE(`ar-${n}`)}`
+  const renamed = (n: number) => `Original-${forged(n)}`
   /** The newest message of a mailbox, as stored. */
   const last = async (view: Pick<MailView, 'fetchMeta' | 'openPart' | 'status'>, id: MailboxId) => {
     const uid = ((await view.status(id)).uidNext as number) - 1
@@ -403,14 +404,12 @@ describe('Authentication-Results in what a sharee writes (RFC 8601 §5)', () => 
     return ''
   }
 
-  it("APPEND and COPY into the owner's mailbox lose the fields claiming this server; the sharee's own keep them", async () => {
+  it("APPEND and COPY into the owner's mailbox rename the fields claiming this server; the sharee's own keep them", async () => {
     const mb = await box(`ar-${n}`)
     await grant(mb, 'bob', 'lrsi')
     const c = await connect('bob')
     assert.equal(wire(await c.run(`APPEND "Other Users/alice/ar-${n}"`, forged(n))), 'allowed')
-    const stored = await last(alice, mb)
-    assert.doesNotMatch(stored, /dmarc=pass/)
-    assert.match(stored, /^Authentication-Results: other\.example; none\r\nFrom: alice@t1\.example/)
+    assert.equal(await last(alice, mb), renamed(n))
     assert.equal(wire(await c.run('APPEND INBOX', forged(n))), 'allowed')
     const bob = await s.store.open('bob' as AccountId)
     const bobInbox = (await bob.mailboxes()).find((m) => m.name === 'INBOX')?.id as MailboxId
@@ -418,7 +417,7 @@ describe('Authentication-Results in what a sharee writes (RFC 8601 §5)', () => 
     await c.run('SELECT INBOX')
     const uid = ((await bob.status(bobInbox)).uidNext as number) - 1
     assert.equal(wire(await c.run(`UID COPY ${uid} "Other Users/alice/ar-${n}"`)), 'allowed')
-    assert.doesNotMatch(await last(alice, mb), /dmarc=pass/)
+    assert.equal(await last(alice, mb), renamed(n))
     await bob.close()
   })
 })

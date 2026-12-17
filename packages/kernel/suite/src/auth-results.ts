@@ -3,12 +3,12 @@ import { createServiceRef } from 'haraka/core'
 import { authResultsConfigShape, ownAuthservId } from 'haraka/mailauth/authserv'
 import type { ServiceContext } from 'haraka'
 import type { OthersWrite } from '#store'
-import { authResultsOf, withoutFields } from './header-fields.ts'
+import { forgedAuthResults, mapFields } from './header-fields.ts'
 
 /**
- * Whose Authentication-Results field a reader trusts at the top of a stored message (RFC 8601 §5): this server's,
- * which it strips from arriving mail and then adds itself, and the front MTA's that delivers here over LMTP or relays
- * (lists.ini `trusted_authserv_id`). Lower case, read per call: either file may change.
+ * Whose Authentication-Results field a reader trusts at the top of a stored message (RFC 8601 §5): this server's, which
+ * it renames on arriving mail (`forgedAuthResults`) and then adds itself, and the front MTA's that delivers here over
+ * LMTP or relays (lists.ini `trusted_authserv_id`). Lower case, read per call: either file may change.
  */
 export interface TrustedAuthserv {
   own(): string
@@ -36,16 +36,17 @@ export async function trustedAuthserv(ctx: Pick<ServiceContext, 'config' | 'me'>
 }
 
 /**
- * `SharingServiceOptions.othersWrite`: a message a user writes into another's account (IMAP APPEND and COPY, JMAP
- * Email/import, /set create and /copy into a shared mailbox) loses the fields claiming this server's authserv-id, which
- * that account's readers would trust. Into one's own account it may keep them: they fool only the writer.
+ * `SharingServiceOptions.othersWrite`: in a message a user writes into another's account (IMAP APPEND and COPY, JMAP
+ * Email/import, /set create and /copy into a shared mailbox), the fields claiming this server's authserv-id, which that
+ * account's readers would trust, become Original-Authentication-Results. Into one's own account it may keep them: they
+ * fool only the writer.
  */
-export function withoutForgedAuthResults(own: () => string): OthersWrite {
+export function renamingForgedAuthResults(own: () => string): OthersWrite {
   return async (message, store, signal) => {
     const range = { blob: message.blob.id, start: 0, end: message.blob.size }
     const text = Buffer.from(await new Response(await store.openPart(range, signal)).arrayBuffer()).toString('latin1')
-    const kept = withoutFields(text, authResultsOf(own()))
-    if (kept.length === text.length) return message
+    const kept = mapFields(text, forgedAuthResults(own()))
+    if (kept === text) return message
     const w = store.blobWriter(signal)
     try {
       await w.write(new Uint8Array(Buffer.from(kept, 'latin1')))

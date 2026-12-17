@@ -455,6 +455,10 @@ describe('iMIP inbound', () => {
     const elsewhere = 'Authentication-Results: evil.test; dmarc=pass header.from=x.test\r\n'
     assert.equal(alignedFrom(elsewhere, 'x.test', MX), false)
     assert.equal(alignedFrom(elsewhere, 'x.test', ['mx.test', 'evil.test']), true)
+    // a forged field this server renamed (RFC 8601 §5) is evidence, never a result
+    const renamed = 'Original-Authentication-Results: mx.test; dmarc=pass header.from=x.test\r\n'
+    assert.equal(alignedFrom(renamed, 'x.test', MX), false)
+    assert.equal(alignedFrom(`${renamed}Authentication-Results: mx.test; none\r\n`, 'x.test', MX), false)
   })
 
   it('reads only method results and properties, never comments or quoted values (RFC 8601 §2.2)', () => {

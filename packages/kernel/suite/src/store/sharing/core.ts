@@ -102,7 +102,7 @@ export interface SharingHooks {
 
 /**
  * A message one user writes into another's account (append, replace, copy in; never a delivery), before it is stored:
- * the input to store, written to `store`. The suite removes there what only the server may write (RFC 8601 §5
+ * the input to store, written to `store`. The suite renames there what only the server may write (RFC 8601 §5
  * Authentication-Results).
  */
 export type OthersWrite = (message: AppendInput, store: AccountStore, signal?: Cancellable) => Promise<AppendInput>

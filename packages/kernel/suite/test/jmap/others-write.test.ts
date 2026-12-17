@@ -8,11 +8,12 @@ import { SharingModel } from '../../src/webmail/state/sharing.ts'
 import { BOB, type GroupwareServer, startGroupware } from '../webmail/support/groupware-server.ts'
 
 const AR = 'header:Authentication-Results:all'
+const ORIGINAL = 'header:Original-Authentication-Results:all'
 const FORGED = ' (x) Mail.Cal.Test; dmarc=pass header.from=bank.example'
 
 /**
  * RFC 8601 §5 for JMAP writes into another user's account (the store's `othersWrite`, as wired by the store service):
- * fields claiming this server (`mail.cal.test`) go; in one's own account they stay.
+ * fields claiming this server (`mail.cal.test`) become Original-Authentication-Results; in one's own account they stay.
  */
 describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
   let gw: GroupwareServer
@@ -40,7 +41,7 @@ describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
   after(() => gw.close())
 
   /** The Authentication-Results fields of the newest email in `mailbox`, as its owner reads them. */
-  async function fields(owner: JmapClient, mailbox: string): Promise<readonly string[]> {
+  async function fields(owner: JmapClient, mailbox: string, property = AR): Promise<readonly string[]> {
     const q = await owner.call<QueryResponse>('Email/query', {
       filter: { inMailbox: mailbox },
       sort: [{ property: 'receivedAt', isAscending: false }],
@@ -48,9 +49,9 @@ describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
     })
     const g = await owner.call<GetResponse<Record<string, readonly string[]>>>('Email/get', {
       ids: q.ids,
-      properties: [AR],
+      properties: [property],
     })
-    return g.list[0]?.[AR] ?? []
+    return g.list[0]?.[property] ?? []
   }
 
   const draft = (mailbox: string, subject: string) => ({
@@ -62,10 +63,11 @@ describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
     bodyValues: { t: { value: subject } },
   })
 
-  it('Email/set create into the shared folder loses it; into her own it stays', async () => {
+  it('Email/set create into the shared folder renames it; into her own it stays', async () => {
     const set = await into.call<SetResponse<unknown>>('Email/set', { create: { e: draft(projects, 'created') } })
     assert.ok(set.created?.e, JSON.stringify(set.notCreated))
     assert.deepEqual(await fields(bob, projects), [])
+    assert.deepEqual(await fields(bob, projects, ORIGINAL), [FORGED])
     const inbox = (await alice.call<GetResponse<Mailbox>>('Mailbox/get', { ids: null })).list.find(
       (m) => m.role === 'inbox',
     ) as Mailbox
@@ -73,7 +75,7 @@ describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
     assert.deepEqual(await fields(alice, inbox.id), [FORGED])
   })
 
-  it('Email/import of an uploaded message and Email/copy from her own account lose it too', async () => {
+  it('Email/import of an uploaded message and Email/copy from her own account rename it too', async () => {
     const raw = `Authentication-Results:${FORGED}\r\nAuthentication-Results: other.example; none\r\nFrom: alice@cal.test\r\nSubject: imported\r\n\r\nhi\r\n`
     const { blobId } = await into.upload(new Blob([raw], { type: 'message/rfc822' }))
     const imported = await into.call<{ created?: Record<string, unknown> }>('Email/import', {
@@ -81,6 +83,7 @@ describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
     })
     assert.ok(imported.created?.i)
     assert.deepEqual(await fields(bob, projects), [' other.example; none'])
+    assert.deepEqual(await fields(bob, projects, ORIGINAL), [FORGED])
     const inbox = (await alice.call<GetResponse<Mailbox>>('Mailbox/get', { ids: null })).list.find(
       (m) => m.role === 'inbox',
     ) as Mailbox
@@ -92,8 +95,9 @@ describe('Authentication-Results in JMAP writes into a shared mailbox', () => {
     const id = copied.created?.c?.id as string
     const got = await bob.call<GetResponse<Record<string, readonly string[]>>>('Email/get', {
       ids: [id],
-      properties: [AR],
+      properties: [AR, ORIGINAL],
     })
     assert.deepEqual(got.list[0]?.[AR], [])
+    assert.deepEqual(got.list[0]?.[ORIGINAL], [FORGED])
   })
 })

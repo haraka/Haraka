@@ -24,8 +24,8 @@ export function calendarPart(part: MimePart): MimePart | null {
 
 /**
  * Whether the first Authentication-Results field says the From domain is authenticated, when one of `trusted` wrote it
- * (RFC 8601 §5): this server adds its own on top of every message it accepts and removes any other claiming its
- * authserv-id.
+ * (RFC 8601 §5): this server adds its own on top of every message it accepts and renames any other claiming its
+ * authserv-id to Original-Authentication-Results.
  */
 export function alignedFrom(header: string, fromDomain: string, trusted: readonly string[]): boolean {
   const field = /^Authentication-Results:([^\r\n]*(?:\r?\n[ \t][^\r\n]*)*)/im.exec(header)?.[1] ?? ''
