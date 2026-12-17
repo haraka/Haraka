@@ -41,6 +41,7 @@ const paths: Record<string, string> = {
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
   shield: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z',
+  mask: 'M3 8c3-2 15-2 18 0 0 6-3 9-6 9-2 0-2-2-3-2s-1 2-3 2c-3 0-6-3-6-9zM7 11h3M14 11h3',
 }
 
 export function Icon({ name, label }: { name: string; label?: string }): JSX.Element {

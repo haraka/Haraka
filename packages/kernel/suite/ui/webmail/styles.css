@@ -4017,3 +4017,50 @@ a.button:hover {
     margin-right: 12px;
   }
 }
+
+.masked-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.masked-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.masked-row.deleted {
+  opacity: 0.6;
+}
+
+.masked-main,
+.masked-meta,
+.masked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.masked-main {
+  flex: 1 1 260px;
+}
+
+.masked-meta {
+  flex: 2 1 260px;
+}
+
+.masked-email {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.chip.masked-chip .icon {
+  width: 14px;
+  height: 14px;
+}

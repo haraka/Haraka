@@ -19,6 +19,7 @@ import { loadsRemoteImages, needsKnown, proxySource, senderOf } from '../../src/
 import { trustedAuthservIds } from '../../src/webmail/cal/invite.ts'
 import { FRAME_SANDBOX } from '../../src/webmail/sanitise.ts'
 import { errorText, type MailModel } from '../../src/webmail/state/mail.ts'
+import { maskedLabel } from '../../src/webmail/state/masked.ts'
 import { formatRoute } from '../../src/webmail/routes.ts'
 import { saveBlob, useApp, useStore } from './hooks.ts'
 import { Icon } from './icons.tsx'
@@ -328,8 +329,10 @@ function MessageView({
   onToggle: () => void
 }): JSX.Element {
   const ctx = useApp()
-  const { model, contacts, compose, editDraft, navigate } = ctx
+  const { model, contacts, compose, editDraft, navigate, masked } = ctx
   const identities = useStore(model.store, (s) => s.identities)
+  useStore(masked.store, (s) => s.list)
+  const maskedTo = masked.of(email.keywords)
   const mailboxes = useStore(model.store, (s) => s.mailboxes)
   const [details, setDetails] = useState(false)
   const { showSource, sourceDialog } = useSource()
@@ -448,6 +451,11 @@ function MessageView({
               {m.name}
             </span>
           ))}
+          {maskedTo ? (
+            <span class="chip masked-chip" title={`Sent to your masked address ${maskedTo.email}`}>
+              <Icon name="mask" /> {maskedLabel(maskedTo)}
+            </span>
+          ) : null}
           {unsubscribe ? (
             <button
               type="button"
