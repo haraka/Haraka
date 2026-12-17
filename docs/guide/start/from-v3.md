@@ -42,8 +42,9 @@ Then run it from a systemd unit as that user, with `ExecStart=/usr/bin/env harak
 - The config files and their keys. v4 reads each v3 key it replaces (`smtp.ini listen`, `connection.ini`,
   `outbound.ini`, `tls.ini`, …).
 - The queue directory, delivered in place, and the CLI flags `-l`, `-o`, `-t`, `--qlist`, `--qstat`, `--qunstick`.
-  The queue flags go through the admin API: set `http.ini [main] enabled=true`, which a v3 install leaves off. Run
-  them as the service user, which can read the admin token: `sudo -u haraka haraka --qstat -c /etc/haraka`.
+  The queue flags go through the admin API: set `http.ini [main] enabled=true`, which a v3 install leaves off, and
+  restart Haraka. Run them as the service user, which can read the admin token:
+  `sudo -u haraka haraka --qstat -c /etc/haraka`.
 
 ## What changes
 

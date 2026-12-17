@@ -779,6 +779,50 @@ process.on('SIGTERM', () => void sup.stop().then(() => say('stopped')))
     }
   })
 
+  it('gives up after 5 starts of a worker that never became ready, so the unit fails; the daemon exits 1', async () => {
+    const broken = path.join(work, `broken-${process.pid}.mjs`)
+    const starts = path.join(work, `broken-${process.pid}.starts`)
+    fs.writeFileSync(broken, "import fs from 'node:fs'\nfs.appendFileSync(process.argv[2], 'x')\nprocess.exit(1)\n")
+    const sup = supervise({
+      workers: 1,
+      exec: broken,
+      args: [starts],
+      drainMs: 100,
+      log,
+      restartDelayMs: 1,
+      platform: 'linux',
+    })
+    try {
+      await sup.failed
+      assert.equal(fs.readFileSync(starts, 'utf8'), 'xxxxx')
+      assert.ok(lines.some((l) => /worker 1 exited 5 times before it was ready; giving up/.test(l)))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      assert.deepEqual(sup.pids(), [])
+      assert.equal(fs.readFileSync(starts, 'utf8'), 'xxxxx')
+    } finally {
+      await sup.stop()
+      for (const f of [broken, starts]) fs.rmSync(f, { force: true })
+    }
+    let stopped = false
+    const before = new Set([...process.listeners('SIGTERM'), ...process.listeners('SIGINT')])
+    const exited = new Promise<number>((resolve) =>
+      stopOnSignals(
+        {
+          server: null,
+          failed: Promise.resolve(),
+          stop: async () => {
+            stopped = true
+          },
+        },
+        resolve,
+      ),
+    )
+    assert.equal(await exited, 1)
+    assert.ok(stopped)
+    for (const sig of ['SIGTERM', 'SIGINT'] as const)
+      for (const l of process.listeners(sig)) if (!before.has(l)) process.off(sig, l)
+  })
+
   it('titles a supervised worker with its number', () => {
     assert.equal(processTitle({}), 'haraka')
     assert.equal(processTitle({ HARAKA_WORKER: '2' }), 'haraka worker 2')

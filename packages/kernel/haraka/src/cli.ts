@@ -14,6 +14,7 @@ import {
   type Logger,
   type Metrics,
   metricsServiceRef,
+  PluginError,
   parsePluginsFile,
   resolvePlugin,
   scopeProblem,
@@ -377,6 +378,8 @@ export async function explainId(dir: string, id: string, io: CliIo): Promise<num
 /** The running daemon: the server when single-process, null under a supervisor. */
 export interface Daemon {
   readonly server: Server | null
+  /** Settles when the supervisor gave up on a worker that never starts. */
+  readonly failed?: Promise<void>
   stop(): Promise<void>
 }
 
@@ -418,6 +421,7 @@ export async function runDaemon(
     process.on('SIGUSR2', () => void sup.restart())
     return {
       server: null,
+      failed: sup.failed,
       async stop() {
         await sup.stop()
         await shaping?.ended
@@ -589,7 +593,7 @@ async function dispatch(
   return runDaemon(dir, log, process.argv[1] ?? import.meta.filename, extensions)
 }
 
-/** SIGTERM and SIGINT drain the daemon (00 §3.2.6), then the process exits. */
+/** SIGTERM and SIGINT drain the daemon (00 §3.2.6), then the process exits; a supervisor that gave up exits 1. */
 export function stopOnSignals(daemon: Daemon, exit: (code: number) => void = (code) => process.exit(code)): void {
   const stop = () =>
     daemon.stop().then(
@@ -598,12 +602,22 @@ export function stopOnSignals(daemon: Daemon, exit: (code: number) => void = (co
     )
   process.once('SIGTERM', stop)
   process.once('SIGINT', stop)
+  void daemon.failed?.then(() =>
+    daemon.stop().then(
+      () => exit(1),
+      () => exit(1),
+    ),
+  )
 }
 
-/** A config error names its file and key, so the operator gets its message alone; any other error is a bug, with its stack. */
+/**
+ * A HarakaError says what to fix, so the operator gets its message alone; any other error is a bug, with its stack.
+ * A plugin crash at boot wraps the bug: its message, then the bug's stack.
+ */
 export function bootFailure(err: unknown): string {
-  const config = err instanceof HarakaError && err.code === 'CONFIG_INVALID'
-  return `[boot] ${config ? err.message : ((err as Error).stack ?? err)}\n`
+  if (!(err instanceof HarakaError)) return `[boot] ${(err as Error).stack ?? err}\n`
+  const bug = err instanceof PluginError && err.cause instanceof Error ? `${err.cause.stack}\n` : ''
+  return `[boot] ${err.message}\n${bug}`
 }
 
 /** Runs the CLI as its process: exits with a command's code, or keeps the daemon running until a signal. */

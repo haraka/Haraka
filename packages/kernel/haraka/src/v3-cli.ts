@@ -32,7 +32,8 @@ export async function admin(dir: string, io: V3Io, route: string, method = 'GET'
     const url = `${client.url}/api/v1${route}`
     const init = body === undefined ? { method, headers } : { method, headers, body: JSON.stringify(body) }
     const res = await client.fetch(url, init).catch((err: Error) => {
-      // fetch says only "fetch failed"; the cause names the refused connection or the certificate problem
+      if (err instanceof HarakaError) throw err
+      // fetch says only "fetch failed"; the cause names the certificate problem
       const cause = err.cause instanceof Error ? ` (${err.cause.message})` : ''
       throw new Error(`cannot reach the admin API at ${url}: ${err.message}${cause}`)
     })

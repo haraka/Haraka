@@ -797,6 +797,17 @@ async function bootServer(options: CreateServerOptions, teardown: (() => unknown
   let site = siteFor(httpCfg.static)
   httpConfig.subscribe((next) => {
     site = siteFor(next.value.static)
+    // the listeners are bound once, at start
+    const changed = Object.entries(HTTP_LISTENER_KEYS).flatMap(([section, keys]) => {
+      const was = httpCfg[section as keyof typeof HTTP_LISTENER_KEYS] as Record<string, unknown>
+      const now = next.value[section as keyof typeof HTTP_LISTENER_KEYS] as Record<string, unknown>
+      const differ = keys.filter((k) => now[k] !== was[k])
+      return differ.length === 0 ? [] : [`[${section}] ${differ.join(', ')}`]
+    })
+    if (changed.length > 0 && firstProcess())
+      log
+        .child({ scope: 'config', origin: 'haraka' })
+        .warn(`http.ini: ${changed.join(', ')} changed: restart Haraka to apply`)
   })
   // the site before the services: of equally long prefixes the earlier mount wins (`matchMount`)
   // built once: the admin mount caches each route's compiled path
@@ -1109,6 +1120,9 @@ export const builtinPlugins = async (
   ...externalPlugins,
   ...bundledPlugins(),
 ]
+
+/** The http.ini keys of the HTTP and redirect listeners. */
+const HTTP_LISTENER_KEYS = { main: ['enabled', 'host', 'port', 'tls'], redirect: ['enabled', 'port'] } as const
 
 /** `host:port`, an IPv6 host in brackets (`[::]:25`). */
 export const endpoint = (host: string, port: number) => (host.includes(':') ? `[${host}]:${port}` : `${host}:${port}`)

@@ -23,9 +23,16 @@ test('a wildcard listener is reached on the loopback of its family', async () =>
     ['::', 'http://[::1]:25080'],
     ['192.0.2.1', 'http://192.0.2.1:25080'],
   ]) {
-    const client = await adminClient(install({ 'http.ini': `[main]\nhost=${host}\nport=25080\n` }), fetch)
+    // plain http: the base fetch, without a dispatcher
+    const inits: (RequestInit | undefined)[] = []
+    const base = (async (_input: unknown, init?: RequestInit) => {
+      inits.push(init)
+      return new Response('')
+    }) as typeof fetch
+    const client = await adminClient(install({ 'http.ini': `[main]\nhost=${host}\nport=25080\n` }), base)
     assert.equal(client.url, url)
-    assert.equal(client.fetch, fetch)
+    await client.fetch(`${url}/x`)
+    assert.deepEqual(inits, [undefined])
     await client.close()
   }
 })

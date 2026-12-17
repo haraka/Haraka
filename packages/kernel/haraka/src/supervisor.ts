@@ -34,7 +34,14 @@ export interface Supervisor {
   reload(): void
   /** v3 SIGUSR2: one worker at a time drains (SIGTERM) and a fresh one replaces it as soon as it exits. */
   restart(): Promise<void>
+  /**
+   * Settles once a worker exited `FAILED_STARTS` times in a row before it was ready (a config error, an unreadable
+   * key): restarting it cannot help, and the process should exit non-zero so its service manager sees the failure.
+   */
+  readonly failed: Promise<void>
 }
+
+export const FAILED_STARTS = 5
 
 export interface SendableProcess {
   readonly connected: boolean
@@ -337,6 +344,8 @@ export function supervise(opts: SupervisorOptions): Supervisor {
       requester.send({ type: QUEUE_ADMIN_REPLY, id: m.id, error: notResponding(m.partition) } satisfies QueueAdminReply)
   }
   let stopping = false
+  const failedStarts = new Map<number, number>()
+  const failed = Promise.withResolvers<void>()
   // one backoff coordinator for every worker: a provider throttles this host's IPs, whichever worker it answered
   const shaping = shapingHub(opts.shaping ?? new MemoryShapingCoordinator(), (msg) => {
     for (const c of ready) c.send(msg)
@@ -382,6 +391,7 @@ export function supervise(opts: SupervisorOptions): Supervisor {
     child.onMessage((msg) => {
       if (msg === WORKER_READY) {
         ready.add(child)
+        failedStarts.delete(n)
         log.info(`worker ${n} ready pid=${child.pid}`)
         if (reloadWhenReady.delete(child)) child.kill('SIGHUP')
         shaping.ready(child.send)
@@ -410,7 +420,7 @@ export function supervise(opts: SupervisorOptions): Supervisor {
     })
     child.onExit((code, signal) => {
       children.delete(n)
-      ready.delete(child)
+      const wasReady = ready.delete(child)
       shaping.gone(child.send)
       reloadWhenReady.delete(child)
       for (const [id, s] of [...scrapes]) {
@@ -424,6 +434,14 @@ export function supervise(opts: SupervisorOptions): Supervisor {
       }
       if (stopping) return
       if (restarting.delete(n)) return start(n)
+      const failures = wasReady ? 0 : (failedStarts.get(n) ?? 0) + 1
+      failedStarts.set(n, failures)
+      if (failures >= FAILED_STARTS) {
+        log.error(
+          `worker ${n} exited ${failures} times before it was ready; giving up (last exit code=${code} signal=${signal})`,
+        )
+        return failed.resolve()
+      }
       const stable = Date.now() - (startedAt.get(n) as number) >= stableMs
       const crashed = (stable ? 0 : (crashes.get(n) ?? 0)) + 1
       crashes.set(n, crashed)
@@ -438,6 +456,7 @@ export function supervise(opts: SupervisorOptions): Supervisor {
   }
   for (let n = 1; n <= opts.workers; n++) start(n)
   return {
+    failed: failed.promise,
     pids: () => [...children.values()].map((c) => c.pid as number),
     reload() {
       for (const c of children.values()) {
