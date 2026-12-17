@@ -16,7 +16,7 @@ import {
   listsPublicHandler,
   migrateLists,
 } from '#lists'
-import { heldPostsRef } from '#onboard/todo'
+import { type HeldList, type HeldPosts, heldPostsRef } from '#onboard/todo'
 import { dmarcPolicy } from 'haraka/mailauth'
 import { signMessage } from 'haraka/outbound'
 import { type Destination, type QueueItem, queueStoreRef } from 'haraka/queue'
@@ -195,6 +195,16 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     ...(archive && { archive }),
     ...(archives && { listArchive: archives }),
   }
+  const heldPosts: HeldPosts = {
+    async heldLists(signal) {
+      const out: HeldList[] = []
+      for (const [list, held] of await store.heldCounts(signal)) {
+        const p = await directory.principal(list, signal)
+        out.push({ list, address: p?.emails[0] ?? p?.name ?? list, held })
+      }
+      return out.toSorted((a, b) => a.address.localeCompare(b.address))
+    },
+  }
   return {
     name: 'lists',
     http: [
@@ -203,7 +213,7 @@ export async function listsService(ctx: ServiceContext): Promise<HarakaService> 
     ],
     provides: [
       { ref: mailingListsRef, impl: engine },
-      { ref: heldPostsRef, impl: store },
+      { ref: heldPostsRef, impl: heldPosts },
       { ref: listBouncesRef, impl: engine },
     ],
     async drain() {

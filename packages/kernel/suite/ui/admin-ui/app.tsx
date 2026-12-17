@@ -172,9 +172,10 @@ function Shell({
               setTimeout(() => setNotice((n) => (n === message ? '' : n)), 4000)
             },
             dns,
+            todo,
             reloadStatus: () => setStatusTick((n) => n + 1),
           },
-    [session, access, dns],
+    [session, access, dns, todo],
   )
   const view = route?.view
   useEffect(() => {
@@ -356,7 +357,7 @@ function View({ route }: { route: Route }): JSX.Element {
     case 'groups':
       if (route.id && route.sub === 'held' && route.item && access.operator)
         return <HeldPost key={route.item} list={route.id} held={route.item} />
-      return route.id ? <GroupDetail key={route.id} id={route.id} /> : <Groups />
+      return route.id ? <GroupDetail key={route.id} id={route.id} held={route.sub === 'held'} /> : <Groups />
     case 'aliases':
       return <Aliases />
     case 'tenants':

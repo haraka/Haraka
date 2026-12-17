@@ -128,21 +128,23 @@ export function Egress(): JSX.Element {
                     ? `${s.quarantined.reason || 'no reason given'} (until ${formatTime(s.quarantined.until)})`
                     : '—'}
                 </td>
-                <td class="actions">
-                  {s.quarantined ? (
-                    <ConfirmButton
-                      label="Restore"
-                      class="small"
-                      confirm={`Send from ${s.name} again?`}
-                      onConfirm={() =>
-                        action.run(async () => {
-                          const n = await session.outbound.restore(s.name)
-                          notify(`Restored ${s.name} (${n} quarantine${n === 1 ? '' : 's'} ended)`)
-                          view.reload()
-                        })
-                      }
-                    />
-                  ) : null}
+                <td>
+                  <div class="actions">
+                    {s.quarantined ? (
+                      <ConfirmButton
+                        label="Restore"
+                        class="small"
+                        confirm={`Send from ${s.name} again?`}
+                        onConfirm={() =>
+                          action.run(async () => {
+                            const n = await session.outbound.restore(s.name)
+                            notify(`Restored ${s.name} (${n} quarantine${n === 1 ? '' : 's'} ended)`)
+                            view.reload()
+                          })
+                        }
+                      />
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             )
@@ -315,19 +317,21 @@ export function Shaping(): JSX.Element {
                 <td class="tnum" title={formatTime(o.expiresAt)}>
                   {relativeTime(o.expiresAt, t)}
                 </td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Clear"
-                    class="small"
-                    confirm={`End this override for ${overrideScope(o)} now?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.outbound.clearOverride(o.id)
-                        notify(`Cleared ${ACTION_LABEL[o.action].toLowerCase()} for ${overrideScope(o)}`)
-                        view.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Clear"
+                      class="small"
+                      confirm={`End this override for ${overrideScope(o)} now?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.outbound.clearOverride(o.id)
+                          notify(`Cleared ${ACTION_LABEL[o.action].toLowerCase()} for ${overrideScope(o)}`)
+                          view.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

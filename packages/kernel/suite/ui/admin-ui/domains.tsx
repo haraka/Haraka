@@ -85,26 +85,28 @@ export function Domains(): JSX.Element {
                 <td>{d.kind === 'alias' ? `alias of ${d.aliasOf}` : d.kind}</td>
                 <td>{d.tenant ?? '—'}</td>
                 <td>{d.kind === 'local' ? <DnsBadge domain={d.name} /> : '—'}</td>
-                <td class="actions">
-                  {manage ? (
-                    <>
-                      <a class="button small" href={formatRoute({ view: 'domains', id: d.name, sub: 'setup' })}>
-                        Setup
-                      </a>
-                      <ConfirmButton
-                        label="Delete"
-                        confirm={`Delete ${d.name}?`}
-                        onConfirm={() =>
-                          action.run(async () => {
-                            await session.directory.deleteDomain(d.name)
-                            notify(`Deleted ${d.name}`)
-                            list.reload()
-                            reloadStatus()
-                          })
-                        }
-                      />
-                    </>
-                  ) : null}
+                <td>
+                  <div class="actions">
+                    {manage ? (
+                      <>
+                        <a class="button small" href={formatRoute({ view: 'domains', id: d.name, sub: 'setup' })}>
+                          Setup
+                        </a>
+                        <ConfirmButton
+                          label="Delete"
+                          confirm={`Delete ${d.name}?`}
+                          onConfirm={() =>
+                            action.run(async () => {
+                              await session.directory.deleteDomain(d.name)
+                              notify(`Deleted ${d.name}`)
+                              list.reload()
+                              reloadStatus()
+                            })
+                          }
+                        />
+                      </>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -356,30 +358,32 @@ export function DkimCard({
                   </div>
                 </td>
                 {manage ? (
-                  <td class="actions">
-                    {k.state === 'pending' ? (
-                      <button
-                        type="button"
-                        class="small"
-                        disabled={action.busy}
-                        onClick={() => activate(k.selector, false)}
-                      >
-                        Activate
-                      </button>
-                    ) : null}
-                    {k.state !== 'active' && !kept(k) ? (
-                      <ConfirmButton
-                        label="Delete"
-                        confirm={`Delete key ${k.selector}?`}
-                        onConfirm={() =>
-                          action.run(async () => {
-                            await session.onboard.deleteDkim(domain, k.selector)
-                            notify(`Deleted DKIM key ${k.selector}`)
-                            changed()
-                          })
-                        }
-                      />
-                    ) : null}
+                  <td>
+                    <div class="actions">
+                      {k.state === 'pending' ? (
+                        <button
+                          type="button"
+                          class="small"
+                          disabled={action.busy}
+                          onClick={() => activate(k.selector, false)}
+                        >
+                          Activate
+                        </button>
+                      ) : null}
+                      {k.state !== 'active' && !kept(k) ? (
+                        <ConfirmButton
+                          label="Delete"
+                          confirm={`Delete key ${k.selector}?`}
+                          onConfirm={() =>
+                            action.run(async () => {
+                              await session.onboard.deleteDkim(domain, k.selector)
+                              notify(`Deleted DKIM key ${k.selector}`)
+                              changed()
+                            })
+                          }
+                        />
+                      ) : null}
+                    </div>
                   </td>
                 ) : null}
               </tr>

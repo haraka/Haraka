@@ -10,14 +10,9 @@ import { formValues, useAction, useApp, useLoad, usePaged } from './hooks.ts'
 import { Badge, Breadcrumb, Card, ConfirmButton, EmptyState, ErrorText, Loading, Page, Table } from './widgets.tsx'
 
 export function Groups(): JSX.Element {
-  const { session, access, navigate, notify } = useApp()
+  const { session, navigate, notify, todo } = useApp()
   const [heldOnly, setHeldOnly] = useState(false)
   const list = usePaged((after) => kindsPage(session.directory.principals, ['group', 'list'], 500, after), [session])
-  // the lists API is the operator's; without its counts the groups still show
-  const heldCounts = useLoad(
-    () => (access.operator ? session.lists.heldCounts().catch(() => null) : Promise.resolve(null)),
-    [access, session],
-  )
   const create = useAction()
   const [problem, setProblem] = useState<string | null>(null)
   const submit = (e: Event) => {
@@ -36,9 +31,9 @@ export function Groups(): JSX.Element {
       navigate(formatRoute({ view: 'groups', id: p.id }))
     })
   }
-  const held = heldCounts.data ?? new Map<string, number>()
+  const held = new Map(todo?.heldLists.map((l) => [l.list, l.held]))
   const items = list.data?.toSorted((a, b) => a.name.localeCompare(b.name))
-  const heldTotal = [...held.values()].reduce((sum, n) => sum + n, 0)
+  const heldTotal = todo?.lists ?? 0
   return (
     <Page
       title="Groups & lists"
@@ -92,8 +87,9 @@ export function Groups(): JSX.Element {
   )
 }
 
-export function GroupDetail({ id }: { id: string }): JSX.Element {
-  const { session, navigate, notify, access } = useApp()
+/** `held`: opened on the list's moderation queue (`#/groups/<list>/held`). */
+export function GroupDetail({ id, held }: { id: string; held: boolean }): JSX.Element {
+  const { session, navigate, notify, access, todo } = useApp()
   const group = useLoad(async () => {
     const [g, members] = await Promise.all([session.directory.principal(id), session.directory.members(id)])
     return { g, members }
@@ -137,6 +133,7 @@ export function GroupDetail({ id }: { id: string }): JSX.Element {
         />
         <Badge kind="muted">{g.kind}</Badge>
       </div>
+      <HeldLink id={g.id} count={todo?.heldLists.find((l) => l.list === g.id)?.held ?? 0} />
       <Card title="Members">
         <ErrorText error={problem ?? action.error} />
         {members.length === 0 ? (
@@ -158,20 +155,22 @@ export function GroupDetail({ id }: { id: string }): JSX.Element {
                   </th>
                   <td>{m.kind ? <Badge kind="muted">{m.kind}</Badge> : ''}</td>
                   {readOnly ? null : (
-                    <td class="actions">
-                      <button
-                        type="button"
-                        class="small"
-                        aria-label={`Remove ${m.name}`}
-                        onClick={() =>
-                          setMembers(
-                            (g.members ?? []).filter((x) => x !== m.id),
-                            `Removed ${m.name}`,
-                          )
-                        }
-                      >
-                        Remove
-                      </button>
+                    <td>
+                      <div class="actions">
+                        <button
+                          type="button"
+                          class="small"
+                          aria-label={`Remove ${m.name}`}
+                          onClick={() =>
+                            setMembers(
+                              (g.members ?? []).filter((x) => x !== m.id),
+                              `Removed ${m.name}`,
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -191,7 +190,7 @@ export function GroupDetail({ id }: { id: string }): JSX.Element {
           </form>
         )}
       </Card>
-      {g.kind === 'list' && access.operator ? <MailingList id={g.id} /> : null}
+      {g.kind === 'list' && access.operator ? <MailingList id={g.id} showHeld={held} /> : null}
       {readOnly ? null : (
         <Card title="Delete">
           <ConfirmButton
@@ -208,5 +207,16 @@ export function GroupDetail({ id }: { id: string }): JSX.Element {
         </Card>
       )}
     </Page>
+  )
+}
+
+/** At the top of a list's page, to its moderation queue further down. */
+function HeldLink({ id, count }: { id: string; count: number }): JSX.Element | null {
+  if (count === 0) return null
+  return (
+    <a class="held-link" href={formatRoute({ view: 'groups', id, sub: 'held' })}>
+      <span class="status-dot dot-error" aria-hidden="true" />
+      {count} held for moderation
+    </a>
   )
 }

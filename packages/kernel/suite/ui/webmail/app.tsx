@@ -82,6 +82,7 @@ export function App({
     setReadingPane(on)
     setPaneState(on)
   }, [])
+  const openFolders = useCallback(() => setNavOpen(true), [])
   const status = useStore(model.store, (s) => s.status)
   const search = useRef<HTMLInputElement>(null)
   const keys = useMemo(() => new KeyMap(), [])
@@ -196,6 +197,7 @@ export function App({
       navigate,
       pane,
       setPane,
+      openFolders,
     }),
     [
       model,
@@ -212,6 +214,7 @@ export function App({
       navigate,
       pane,
       setPane,
+      openFolders,
     ],
   )
 

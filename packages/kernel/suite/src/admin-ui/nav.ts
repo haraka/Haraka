@@ -1,5 +1,5 @@
 import type { Principal } from './directory.ts'
-import type { View } from './routes.ts'
+import { formatRoute, type View } from './routes.ts'
 import type { TodoCounts } from './todo.ts'
 
 export interface Access {
@@ -90,4 +90,27 @@ export function pendingBadge(view: View, todo: TodoCounts): { readonly count: nu
     count: areas.reduce((n, a) => n + todo[a], 0),
     label: areas.map((a) => PENDING_LABEL[a](todo[a])).join(', '),
   }
+}
+
+/** Where each to-do count other than the held posts is dealt with. */
+const PLACE: Readonly<Record<Exclude<PendingArea, 'lists'>, View>> = {
+  dns: 'domains',
+  blocklists: 'domains',
+  certificates: 'certificates',
+  password: 'me',
+}
+
+/**
+ * The dashboard's banner, from the counts the navigation's badges show: a row for each list with held posts, opening
+ * its moderation queue, then one for each other count.
+ */
+export function attention(todo: TodoCounts): { readonly label: string; readonly href: string }[] {
+  const lists = todo.heldLists.map((l) => ({
+    label: `${l.address}: ${l.held} held for moderation`,
+    href: formatRoute({ view: 'groups', id: l.list, sub: 'held' }),
+  }))
+  const others = (Object.keys(PLACE) as (keyof typeof PLACE)[])
+    .filter((a) => todo[a] > 0)
+    .map((a) => ({ label: PENDING_LABEL[a](todo[a]), href: formatRoute({ view: PLACE[a] }) }))
+  return [...lists, ...others]
 }

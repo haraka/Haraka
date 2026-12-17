@@ -1618,7 +1618,7 @@ own.
   `certificates` (list, order), `certificates/orders/:id`, `blocklists` (operators: the status, `check`, `mutes`).
 - `GET /api/v1/todo` (the same credentials; the service mounts it next to `/api/v1/onboard`): what waits for an admin,
   for the red badges of the admin UI's navigation and of the webmail's admin link: `lists` (posts held for moderation,
-  operators; the `lists` service's `heldPostsRef`), `dns` (domains whose latest check fails a required record or the
+  operators; the `lists` service's `heldPostsRef`) and `heldLists` (the same by list: `list`, `address`, `held`), `dns` (domains whose latest check fails a required record or the
   reverse DNS; a tenant admin gets its own tenant's), `certificates` (ACME orders that failed and that no later
   order replaced, operators), `blocklists` (listed, unmuted pairs of the sending addresses, operators) and `password`
   (1 while the caller still has the password quickstart generated for it), with their `total`. Advice and pending
@@ -2069,7 +2069,10 @@ only to `haraka-suite/jmap` and signs in through `haraka-suite/auth`'s `/auth` e
   (mail, calendar events, contacts), keyboard shortcuts, share notices, settings and an account menu (appearance,
   sign out); panels on a grey page; labelled toolbar buttons.
 - Phones (700 px wide or less): one pane at a time; a top bar with the folder drawer, search, Compose and the account
-  menu; the conversation and compose take the whole screen (Back, Close); 44 px touch targets; fields at 16 px on
+  menu; the conversation and compose take the whole screen (Back, Close); a right swipe on the conversation opens
+  the folder drawer (not while the swipe scrolls a wide message back or selects text; over an HTML message, WebKit
+  runs no listener in its frame, so a 24 px strip on the frame's left edge takes the swipe); 44 px touch targets;
+  fields at 16 px on
   touch screens so iOS does not zoom; the page reaches into the safe areas (`viewport-fit=cover`) and pads them. In
   the calendar the week's day headings show the weekday over the date, so seven days fit across.
 - Context menus: our own menu on every object (conversation rows, folders, the app switcher, people in a message,
@@ -2254,8 +2257,11 @@ haraka-suite/admin-ui
   "Groups & lists", failing domains on "Domains", failed certificate orders on "Certificates", "Change the generated
   admin password" on "My account"; each says what it counts
   to screen readers. Read on load, on every navigation, after a decision on a held post, a DNS check or publish, a
-  certificate order or its refresh, and every 5 minutes. On "Groups & lists" each list with held posts carries its
-  count in red (it opens the list), and `Held: n` shows only those lists.
+  certificate order or its refresh, and every 5 minutes. The dashboard opens with a row for each: one per list with
+  held posts (`<address>: n held for moderation`), each linking to where it is dealt with; none while nothing waits.
+  On "Groups & lists" each list with held posts carries its count in red beside its name, and `Held: n` shows only
+  those lists. The count, the dashboard's row and the `n held for moderation` link at the top of the list's page open
+  its moderation queue (`#/groups/<list>/held`): a table on a desktop, a card per post on a phone.
 - Directory: accounts (individual, shared, resource) with password, quota, addresses, tenant and roles at creation
   (operators may grant `operator`; tenant admins are offered `tenant-admin` only) and on the account page;
   enable/disable, password reset (optionally revoking every app password), app passwords, sign out everywhere; groups and lists (LDAP groups read-only); aliases; tenants.

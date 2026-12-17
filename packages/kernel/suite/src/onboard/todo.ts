@@ -7,10 +7,17 @@ import { type DoctorReport, failing } from './doctor.ts'
 import { failedOrders } from './host-certificates.ts'
 import type { OnboardRoutesOptions } from './routes.ts'
 
+/** A list with posts held for moderation. */
+export interface HeldList {
+  readonly list: string
+  readonly address: string
+  readonly held: number
+}
+
 /** The `lists` service's held posts; the service provides it, so the count needs no knowledge of lists. */
 export interface HeldPosts {
-  /** Posts held for moderation, on every list. */
-  heldCount(signal?: Cancellable): Promise<number>
+  /** Every list that holds posts, by address. */
+  heldLists(signal?: Cancellable): Promise<readonly HeldList[]>
 }
 export const heldPostsRef = createServiceRef<HeldPosts>('lists.heldPosts')
 
@@ -21,6 +28,8 @@ export const heldPostsRef = createServiceRef<HeldPosts>('lists.heldPosts')
 export interface TodoCounts {
   /** Posts held for moderation on every list; the lists API is the operator's, so a tenant admin counts none. */
   readonly lists: number
+  /** `lists` by list: each list that holds posts. */
+  readonly heldLists: readonly HeldList[]
   /** Domains whose latest DNS check fails a required record or the reverse DNS, of those the caller may see. */
   readonly dns: number
   /** ACME orders that failed and that no later order replaced. */
@@ -94,17 +103,19 @@ export function todoMount(opts: TodoOptions): HttpMount {
       // the lists API, the certificates and the server's addresses are the operator's: a tenant admin counts DNS
       // problems only
       const held = caller.operator ? opts.held?.() : undefined
-      const [lists, seen, certificates, blocklists, generated] = await Promise.all([
-        held ? held.heldCount(signal) : 0,
+      const [heldLists, seen, certificates, blocklists, generated] = await Promise.all([
+        held ? held.heldLists(signal) : [],
         visibleReports(opts.reports(), opts.directory, caller, signal),
         caller.operator && opts.acme ? failedOrders(opts.acme).length : 0,
         caller.operator && opts.blocklists ? opts.blocklists() : 0,
         opts.generatedPassword?.(verified.principal.id, signal) ?? false,
       ])
+      const lists = heldLists.reduce((n, l) => n + l.held, 0)
       const dns = seen.filter(({ report }) => report.checks.some(failing)).length
       const password = generated ? 1 : 0
       return json({
         lists,
+        heldLists,
         dns,
         certificates,
         blocklists,

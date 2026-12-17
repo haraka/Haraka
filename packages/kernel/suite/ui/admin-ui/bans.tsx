@@ -71,19 +71,21 @@ export function Bans(): JSX.Element {
                   {formatTime(b.until)} <span class="muted">({relativeTime(b.until, t)})</span>
                 </td>
                 <td>{b.reason}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Unban"
-                    class="small"
-                    confirm={`Lift the ban on ${b.target}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.bans.unban(b.target)
-                        notify(`Unbanned ${b.target}`)
-                        list.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Unban"
+                      class="small"
+                      confirm={`Lift the ban on ${b.target}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.bans.unban(b.target)
+                          notify(`Unbanned ${b.target}`)
+                          list.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

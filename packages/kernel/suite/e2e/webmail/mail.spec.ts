@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { SIGN_IN_HINT } from '../../src/auth/web/sign-in-hint.ts'
 import { login, reset, rows, serverState, watchErrors } from './support.ts'
 
 test.beforeEach(async ({ request }) => reset(request))
@@ -33,7 +34,7 @@ test('sign-in: a wrong password is refused, the right one shows the inbox with u
   await page.getByLabel('Email address').fill('alice@example.com')
   await page.getByLabel('Password').fill('nope')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Wrong username or password')
+  await expect(page.getByRole('alert')).toHaveText(`Wrong username or password. ${SIGN_IN_HINT}`)
   await page.getByLabel('Password').fill('alice-password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(rows(page).first()).toBeVisible()
@@ -59,7 +60,7 @@ test('an account with a second factor asks for the code', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Enter the code from your authenticator app')
   await page.getByLabel('Authentication code').fill('000000')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Wrong password or code')
+  await expect(page.getByRole('alert')).toHaveText(`Wrong password or code. ${SIGN_IN_HINT}`)
   await page.getByLabel('Authentication code').fill('123456')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.app[data-status=ready]')).toBeAttached()

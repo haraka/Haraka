@@ -5,6 +5,7 @@ import { reverseName } from '#onboard'
 import type { ApiError } from '../../src/admin-ui/api.ts'
 import type { Principal } from '../../src/admin-ui/directory.ts'
 import { AdminSession } from '../../src/admin-ui/session.ts'
+import type { TodoCounts } from '../../src/admin-ui/todo.ts'
 import { cookieFetch } from './support/http.ts'
 import { seed, TENANT, TENANT_ADMIN, USER } from './support/seed.ts'
 import { ME, OPERATOR, SERVER_IP, type Suite, startSuite } from './support/server.ts'
@@ -25,6 +26,8 @@ after(async () => {
 const config = () => ({ authUrl: `${suite.url}/auth`, apiUrl: `${suite.url}/api/v1` })
 const unique = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const todo = (s: AdminSession) => s.todo.counts()
+/** The other test in this file holds posts too, on lists of its own. */
+const withoutLists = ({ heldLists: _, ...counts }: TodoCounts) => counts
 
 async function signedIn(who: { username: string; password: string }): Promise<AdminSession> {
   const s = new AdminSession(config(), cookieFetch(suite.url))
@@ -71,8 +74,11 @@ test('an operator counts held posts and failing DNS checks; each clears once dea
   const list = await moderatedList(s)
   await holdPost(s, list)
   await waitFor(async () => (await todo(s)).lists > base.lists, 'the held post counted', { intervalMs: 50 })
-  const held1 = { ...base, lists: base.lists + 1, total: base.total + 1 }
-  assert.deepEqual(await todo(s), held1)
+  const address = list.emails[0] as string
+  const heldLists = [...base.heldLists, { list: list.id, address, held: 1 }].toSorted((a, b) =>
+    a.address.localeCompare(b.address),
+  )
+  assert.deepEqual(await todo(s), { ...base, lists: base.lists + 1, heldLists, total: base.total + 1 })
   const [held] = (await s.lists.list(list.id)).held
   await s.lists.decide(list.id, held?.id as string, 'reject')
   await waitFor(async () => (await todo(s)).lists === base.lists, 'the decision counted', { intervalMs: 50 })
@@ -98,20 +104,39 @@ test("a tenant admin counts its own tenant's failing domains, never held posts; 
   const op = await signedIn(OPERATOR)
   // the count is of every held post, and the test above may still be finishing with its own: assert on the change
   const before = await todo(op)
-  await holdPost(op, await moderatedList(op))
+  const list = await moderatedList(op)
+  await holdPost(op, list)
   const other = `${unique('other')}.test`
   await op.directory.putTenant({ id: 'globex', name: 'Globex' })
   await op.directory.putDomain({ name: other, tenant: 'globex', kind: 'local' })
   for (const d of [TENANT.domain, other]) assert.equal((await op.onboard.doctor(d)).ok, false)
   await waitFor(async () => (await todo(op)).lists > before.lists, 'the held post counted', { intervalMs: 50 })
-  assert.deepEqual(await todo(op), { ...before, lists: before.lists + 1, dns: 2, total: before.lists + 3 })
+  const { heldLists, ...counts } = await todo(op)
+  assert.deepEqual(counts, { ...withoutLists(before), lists: before.lists + 1, dns: 2, total: before.lists + 3 })
+  assert.deepEqual(
+    heldLists.find((l) => l.list === list.id),
+    { list: list.id, address: list.emails[0], held: 1 },
+  )
 
   const boss = await signedIn(TENANT_ADMIN)
-  assert.deepEqual(await todo(boss), { lists: 0, dns: 1, certificates: 0, blocklists: 0, password: 0, total: 1 })
+  assert.deepEqual(await todo(boss), {
+    lists: 0,
+    heldLists: [],
+    dns: 1,
+    certificates: 0,
+    blocklists: 0,
+    password: 0,
+    total: 1,
+  })
 
   // a domain deleted since its last check stops counting
   await op.directory.deleteDomain(other)
-  assert.deepEqual(await todo(op), { ...before, lists: before.lists + 1, dns: 1, total: before.lists + 2 })
+  assert.deepEqual(withoutLists(await todo(op)), {
+    ...withoutLists(before),
+    lists: before.lists + 1,
+    dns: 1,
+    total: before.lists + 2,
+  })
 
   const user = await signedIn(USER)
   await assert.rejects(todo(user), (e: ApiError) => e.status === 403 && e.type === 'forbidden')

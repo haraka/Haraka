@@ -146,19 +146,21 @@ function Policies(): JSX.Element {
                 <td>{mailboxText(p.mailbox)}</td>
                 <td class="tnum">{p.days} days</td>
                 <td>{p.archive ? 'Yes' : 'No'}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Delete"
-                    class="small"
-                    confirm="Delete this policy?"
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.retention.deletePolicy(p.id)
-                        notify('Policy deleted')
-                        list.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Delete"
+                      class="small"
+                      confirm="Delete this policy?"
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.retention.deletePolicy(p.id)
+                          notify('Policy deleted')
+                          list.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}
@@ -276,21 +278,23 @@ function Holds(): JSX.Element {
                     </>
                   )}
                 </td>
-                <td class="actions">
-                  {h.releasedAt === null && (
-                    <ConfirmButton
-                      label="Release"
-                      class="small"
-                      confirm={`Release the hold on ${scopeText(h.scope)}? Retention resumes and the kept copies are deleted at the next run.`}
-                      onConfirm={() =>
-                        action.run(async () => {
-                          await session.retention.releaseHold(h.id)
-                          notify('Hold released')
-                          list.reload()
-                        })
-                      }
-                    />
-                  )}
+                <td>
+                  <div class="actions">
+                    {h.releasedAt === null && (
+                      <ConfirmButton
+                        label="Release"
+                        class="small"
+                        confirm={`Release the hold on ${scopeText(h.scope)}? Retention resumes and the kept copies are deleted at the next run.`}
+                        onConfirm={() =>
+                          action.run(async () => {
+                            await session.retention.releaseHold(h.id)
+                            notify('Hold released')
+                            list.reload()
+                          })
+                        }
+                      />
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}

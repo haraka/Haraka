@@ -58,6 +58,8 @@ export interface AppContext {
   /** The reading pane beside the list (else a conversation opens in place of the list). */
   readonly pane: boolean
   setPane(on: boolean): void
+  /** Opens the folders, a drawer on phones. */
+  openFolders(): void
 }
 
 export const Ctx = createContext<AppContext | null>(null)

@@ -95,10 +95,12 @@ export function Certificates(): JSX.Element {
                         {o.error ?? ''}
                       </td>
                       <td class="tnum">{formatTime(o.createdAt)}</td>
-                      <td class="actions">
-                        <button type="button" class="small" onClick={() => refresh(o.id)}>
-                          Refresh
-                        </button>
+                      <td>
+                        <div class="actions">
+                          <button type="button" class="small" onClick={() => refresh(o.id)}>
+                            Refresh
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -145,17 +145,19 @@ export function Queue(): JSX.Element {
                   <td class="num">{it.attempts}</td>
                   <td class="tnum">{state === 'deferred' ? relativeTime(it.nextAttemptAt, t) : '—'}</td>
                   <td class="break">{lastError(it)}</td>
-                  <td class="actions">
-                    <ConfirmButton
-                      label="Delete"
-                      confirm="Delete this message without a bounce?"
-                      onConfirm={() =>
-                        action.run(async () => {
-                          notify(removedText(await session.server.remove(it.id)))
-                          list.reload()
-                        })
-                      }
-                    />
+                  <td>
+                    <div class="actions">
+                      <ConfirmButton
+                        label="Delete"
+                        confirm="Delete this message without a bounce?"
+                        onConfirm={() =>
+                          action.run(async () => {
+                            notify(removedText(await session.server.remove(it.id)))
+                            list.reload()
+                          })
+                        }
+                      />
+                    </div>
                   </td>
                 </tr>
               )

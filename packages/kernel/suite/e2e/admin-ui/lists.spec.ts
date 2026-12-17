@@ -108,7 +108,7 @@ test('held posts list their sender and open to read the whole message, then are 
   expect(errors).toEqual([])
 })
 
-test('the Groups page says which lists hold posts: a red count on each row, and a filter to those lists', async ({
+test('the Groups page says which lists hold posts: a red count on each row, opening its queue, and a filter to those lists', async ({
   page,
 }) => {
   const errors = watchErrors(page)
@@ -135,17 +135,18 @@ test('the Groups page says which lists hold posts: a red count on each row, and 
   const one = await made('dev', 1)
   const quiet = await made('quiet', 0)
   // delivery from the queue is asynchronous
+  const heldOn = async () => new Map((await todo.counts()).heldLists.map((l) => [l.list, l.held]))
   await expect
     .poll(
       async () => {
-        const counts = await lists.heldCounts()
-        return counts?.get(two.id) === 2 && counts.get(one.id) === 1
+        const counts = await heldOn()
+        return counts.get(two.id) === 2 && counts.get(one.id) === 1
       },
       { timeout: 20_000 },
     )
     .toBe(true)
   // every list with held posts by now, for what the filter leaves
-  const withHeld = (await lists.heldCounts())?.size ?? 0
+  const withHeld = (await heldOn()).size
   const total = heldBefore + 3
 
   await signIn(page, OPERATOR.username, OPERATOR.password)
@@ -156,7 +157,7 @@ test('the Groups page says which lists hold posts: a red count on each row, and 
   const badge = (l: { id: string; posts: number }) =>
     table.getByRole('link', { name: `${l.posts} held post${l.posts === 1 ? '' : 's'} to decide` })
   await expect(badge(two)).toHaveText('2')
-  await expect(badge(two)).toHaveAttribute('href', formatRoute({ view: 'groups', id: two.id }))
+  await expect(badge(two)).toHaveAttribute('href', formatRoute({ view: 'groups', id: two.id, sub: 'held' }))
   await expect(badge(one)).toHaveText('1')
   await expect(table).toContainText(quiet.name)
   // the filter leaves out every group and list without held posts
@@ -168,8 +169,10 @@ test('the Groups page says which lists hold posts: a red count on each row, and 
   await assertWcagContrast(page, 'groups with held posts')
   await filter.click()
   await expect(table).toContainText(quiet.name)
-  // the count opens the list, where its held posts are decided
+  // the count opens the list's moderation queue
   await badge(two).click()
-  await expect(page.getByRole('table', { name: 'Held posts' }).locator('tbody tr')).toHaveCount(2)
+  const queue = page.getByRole('table', { name: 'Held posts' })
+  await expect(queue.locator('tbody tr')).toHaveCount(2)
+  await expect(queue).toBeInViewport()
   expect(errors).toEqual([])
 })

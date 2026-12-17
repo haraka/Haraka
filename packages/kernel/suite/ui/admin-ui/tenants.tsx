@@ -45,18 +45,20 @@ export function Tenants(): JSX.Element {
                   {t.id}
                 </th>
                 <td>{t.name}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Delete"
-                    confirm={`Delete tenant ${t.id}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.directory.deleteTenant(t.id)
-                        notify(`Deleted tenant ${t.id}`)
-                        list.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Delete"
+                      confirm={`Delete tenant ${t.id}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.directory.deleteTenant(t.id)
+                          notify(`Deleted tenant ${t.id}`)
+                          list.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

@@ -121,27 +121,29 @@ export function AccountSharingCard({ owner }: { owner: Principal }): JSX.Element
                   <td key={k}>{levelOf(k, s.rights[k]).label}</td>
                 ))}
                 <td>{SEND_LABELS[s.send ?? 'none']}</td>
-                <td class="actions">
-                  <button
-                    type="button"
-                    class="small"
-                    aria-label={`Change access for ${granteeLabel(s)}`}
-                    onClick={() => edit(s)}
-                  >
-                    Change
-                  </button>
-                  <ConfirmButton
-                    label="Remove"
-                    confirm={`Remove all access for ${granteeLabel(s)}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await session.sharing.removeShare(account, s.grantee)
-                        notify(`Removed access for ${granteeLabel(s)}`)
-                        if (draft.grantee === s.grantee) setDraft(fresh(shared))
-                        list.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <button
+                      type="button"
+                      class="small"
+                      aria-label={`Change access for ${granteeLabel(s)}`}
+                      onClick={() => edit(s)}
+                    >
+                      Change
+                    </button>
+                    <ConfirmButton
+                      label="Remove"
+                      confirm={`Remove all access for ${granteeLabel(s)}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await session.sharing.removeShare(account, s.grantee)
+                          notify(`Removed access for ${granteeLabel(s)}`)
+                          if (draft.grantee === s.grantee) setDraft(fresh(shared))
+                          list.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

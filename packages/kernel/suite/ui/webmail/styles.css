@@ -1541,6 +1541,31 @@ time,
   padding: 12px 16px 16px;
 }
 
+/*
+ * Phones: a strip over the left edge of the message frame takes the touch, so a right swipe from there opens the
+ * folders. WebKit runs none of the page's listeners inside the frame (sandboxed without scripts).
+ */
+.swipe-edge {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .html-body {
+    position: relative;
+  }
+
+  .swipe-edge {
+    display: block;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    width: 24px;
+    touch-action: pan-y;
+  }
+}
+
 .html-body iframe {
   width: 100%;
   border: 1px solid var(--line);

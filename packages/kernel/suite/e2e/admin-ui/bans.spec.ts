@@ -37,9 +37,10 @@ test('a locked account is unlocked from the Bans page', async ({ page }) => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ username: user.name, password }),
     })
-  // ban.ini account_threshold (30) failures from one source lock the account there; the right password is refused too
+  // ban.ini account_threshold (30) failures from one source lock the account there; the right password is then refused
+  // exactly like a wrong one, so the lock does not tell a guesser it found the password
   for (let i = 0; i < 30; i++) await attempt('wrong-password')
-  expect((await attempt(user.password)).status).toBe(429)
+  expect((await attempt(user.password)).status).toBe(401)
 
   await signIn(page, OPERATOR.username, OPERATOR.password)
   await page.getByRole('link', { name: 'Bans' }).click()

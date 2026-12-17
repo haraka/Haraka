@@ -204,6 +204,7 @@ export function PrincipalTable({
           <tr key={p.id}>
             <th scope="row" class="mono">
               <a href={formatRoute({ view, id: p.id })}>{p.name}</a>
+              <HeldCount id={p.id} count={held?.get(p.id) ?? 0} />
             </th>
             <td>{p.displayName ?? <span class="muted">—</span>}</td>
             <td class="mono">{p.tenant ?? '—'}</td>
@@ -211,7 +212,6 @@ export function PrincipalTable({
               {view === 'groups' ? (
                 <span class="tnum">
                   <Badge kind="muted">{p.kind}</Badge> {p.members?.length ?? 0} members
-                  <HeldCount id={p.id} count={held?.get(p.id) ?? 0} />
                 </span>
               ) : (
                 <span class="badge-group">
@@ -245,12 +245,15 @@ export function MoreButton({ list }: { list: { next: string | null; more(): Prom
   )
 }
 
-/** A list's held posts as a red count, opening the list where they wait to be decided; none held shows nothing. */
+/**
+ * A list's held posts as a red count beside its name, opening its moderation queue; none held shows nothing. Beside
+ * the name, it stays on screen on a phone, where the table scrolls sideways.
+ */
 function HeldCount({ id, count }: { id: string; count: number }): JSX.Element | null {
   if (count === 0) return null
   const label = heldPostsLabel(count)
   return (
-    <a class="held-count" href={formatRoute({ view: 'groups', id })} aria-label={label} title={label}>
+    <a class="held-count" href={formatRoute({ view: 'groups', id, sub: 'held' })} aria-label={label} title={label}>
       {count}
     </a>
   )
@@ -585,18 +588,20 @@ export function AppPasswords({
                 <td class="mono">{c.scopes?.length ? c.scopes.join(', ') : 'all'}</td>
                 <td class="tnum">{formatTime(c.createdAt)}</td>
                 <td class="tnum">{c.lastUsedAt ? formatTime(c.lastUsedAt) : 'never'}</td>
-                <td class="actions">
-                  <ConfirmButton
-                    label="Revoke"
-                    confirm={`Revoke ${c.label ?? 'this app password'}?`}
-                    onConfirm={() =>
-                      action.run(async () => {
-                        await revoke(c.id)
-                        notify(`Revoked ${c.label ?? c.id}`)
-                        creds.reload()
-                      })
-                    }
-                  />
+                <td>
+                  <div class="actions">
+                    <ConfirmButton
+                      label="Revoke"
+                      confirm={`Revoke ${c.label ?? 'this app password'}?`}
+                      onConfirm={() =>
+                        action.run(async () => {
+                          await revoke(c.id)
+                          notify(`Revoked ${c.label ?? c.id}`)
+                          creds.reload()
+                        })
+                      }
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

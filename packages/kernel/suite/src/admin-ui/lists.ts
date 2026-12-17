@@ -1,4 +1,4 @@
-import { ApiError, type ApiClient } from './api.ts'
+import type { ApiClient } from './api.ts'
 import type { ServerApi } from './server-api.ts'
 
 const seg = encodeURIComponent
@@ -18,14 +18,6 @@ export interface MailingListSettings {
   /** The web archive at `/lists/<address>/archive/`; unless off, members also read it in their mail clients. */
   readonly archiveAccess: 'public' | 'members' | 'off'
   readonly description: string
-}
-
-/** A mailing list as `GET /api/v1/lists` lists every one: its settings, and the posts held for moderation. */
-export interface MailingListSummary extends MailingListSettings {
-  readonly address: string | null
-  readonly name: string
-  /** Posts held for moderation. */
-  readonly held: number
 }
 
 export interface ListSubscriber {
@@ -108,19 +100,6 @@ export class ListsApi {
     this.#server = server
   }
 
-  /**
-   * The posts held on each list that has any, by list id, in one request: the Groups page's counts. Null without the
-   * `lists` service.
-   */
-  heldCounts = async (): Promise<Map<string, number> | null> => {
-    try {
-      const { items } = await this.#api.get<{ items: readonly MailingListSummary[] }>('/lists')
-      return new Map(items.filter((i) => i.held > 0).map((i) => [i.list, i.held]))
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404 && !(await this.running())) return null
-      throw err
-    }
-  }
   /** Without the service nothing serves `/api/v1/lists`; its health check (`name: 'lists'`) shows it runs. */
   running = async (): Promise<boolean> => (await this.#server.readyz()).checks.some((c) => c.name === 'lists')
 
