@@ -873,6 +873,11 @@ process; the webmail is its main client.
 - EmailSubmission (RFC 8601 §5, as SMTP submission): in the queued copy any Authentication-Results field claiming
   this server's authserv-id becomes Original-Authentication-Results, and this server's own goes on top,
   `<id>; auth=pass`.
+- DKIM: EmailSubmission (webmail, MCP `mail_send`, delayed send), MDN/send and the Sieve vacation responses and
+  notifications are signed with every `dkimKeyStoreRef` key of the From domain (the `dkim-keys` service), after the
+  body filters and the Authentication-Results field, as `dkim_sign` signs SMTP submission. A From domain without a key
+  goes unsigned (logged at debug); a message carrying a signature for that domain is not signed again. Sieve redirects
+  keep the author's signatures and are sealed (`arc.ini [seal]`).
 - Writes into another user's account (IMAP APPEND and COPY, Email/import, /set create and /copy into a shared mailbox;
   not Sieve delivery) rename the Authentication-Results fields claiming this server's authserv-id to
   Original-Authentication-Results (`SharingServiceOptions.othersWrite`); one's own account keeps them.

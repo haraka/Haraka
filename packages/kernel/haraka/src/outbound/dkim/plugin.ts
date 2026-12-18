@@ -13,7 +13,16 @@ import {
 import { Lru } from '#core/lru'
 import { type Infer, schema } from '@haraka/config/schema'
 import type { SmtpHooks } from '../../smtp/hooks.ts'
-import { BodyHasher, DEFAULT_OVERSIGNED, DEFAULT_SIGNED_HEADERS, type DkimKey, dkimKey, signHeaders } from './sign.ts'
+import {
+  BodyHasher,
+  DEFAULT_OVERSIGNED,
+  DEFAULT_SIGNED_HEADERS,
+  type DkimKey,
+  dkimKey,
+  parseHeaderBlock,
+  signHeaders,
+  withSignatures,
+} from './sign.ts'
 import type { Canon } from './canon.ts'
 
 /** Where signing keys come from: files, a database, a secret manager (06 M11 "pluggable key store"). */
@@ -96,6 +105,22 @@ const domainOfHeader = (value: string | undefined): string | null => {
   if (v.endsWith('>')) v = v.slice(0, -1)
   const m = /@([A-Za-z0-9.-]+)$/.exec(v)
   return m ? (m[1] as string).toLowerCase() : null
+}
+
+/**
+ * Signs a message a user wrote outside an SMTP session (a JMAP submission, an MDN, a Sieve vacation response) with
+ * every key of its From domain, as `dkim_sign` signs an SMTP submission (DMARC alignment). `domain` is the From domain;
+ * `signed` is false without a key for it or when a signature for it is there already.
+ */
+export async function signAuthored(
+  message: Uint8Array,
+  store: DkimKeyStore,
+  signal?: Cancellable,
+): Promise<{ readonly message: Uint8Array; readonly domain: string | null; readonly signed: boolean }> {
+  const from = parseHeaderBlock(message).fields.find((f) => f.name.toLowerCase() === 'from')
+  const domain = domainOfHeader(from?.raw.replace(/\r\n/g, ''))
+  const out = domain === null ? message : withSignatures(message, await store.keys(domain, signal))
+  return { message: out, domain, signed: out !== message }
 }
 
 export interface DkimSignOptions {

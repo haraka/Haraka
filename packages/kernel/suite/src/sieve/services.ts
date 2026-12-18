@@ -2,6 +2,7 @@ import { directoryServiceRef } from '#auth'
 import { type Address, clockServiceRef, type Logger, type PrincipalId, type Services } from 'haraka/core'
 import type { DeliverServiceOptions, SieveRunner } from '#deliver'
 import { type Destination, queueStoreRef } from 'haraka/queue'
+import { dkimKeyStoreRef } from 'haraka/outbound'
 import { storeServiceRef } from '#store'
 import { createQueueForward, createQueueSender, type ForwardSeal } from './forward.ts'
 import { createImapSieveRunner, type ImapSieveRunner } from './imapsieve.ts'
@@ -50,7 +51,7 @@ export function sieveDeliverySeams(opts: {
       ? { class: 'local', domain, transport: 'store', relay: null }
       : { class: 'remote', domain, transport: 'smtp', relay: null }
   }
-  const send = createQueueSender({ queue, route })
+  const send = createQueueSender({ queue, route, dkimKeys: () => services.find(dkimKeyStoreRef) })
   const addresses = async (account: string, signal?: Parameters<NonNullable<SieveRunnerOptions['addresses']>>[1]) =>
     (await directory?.principal(account as PrincipalId, signal))?.emails ?? []
   const notifyLimiter = opts.runner?.notifyLimiter ?? createNotifyLimiter({}, clock ? () => clock.now() : Date.now)

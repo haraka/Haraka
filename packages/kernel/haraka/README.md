@@ -1065,7 +1065,8 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   `dsnReporterRef` (DSNs for the delivery step's final outcomes) and `egressAdminRef` (`EgressAdmin`: the shaping view,
   operator overrides and source quarantine, for the admin API). `main.me` defaults to the server's name (config/me).
 - `dkimSignPlugin(options?)`, `dkimKeyStoreRef`, `dkimSignConfigShape`, `fileKeyStore`, `memoryKeyStore`,
-  `signMessage`, `signHeaders`, `BodyHasher`.
+  `signMessage`, `signHeaders`, `BodyHasher`; `withSignatures` (adds no second signature for a domain) and
+  `signAuthored` (for the From domain: mail a user wrote outside SMTP).
 - `queueDsn`, `notifies`, `dsnReporter`, `dsnReporterRef`, `DsnReporter`.
 - Building blocks: `OutboundRunner`, `SmtpTransport`, `ConnectionPool`, `StsResolver`, `httpsStsFetch`,
   `TlsReportCollector`, `sendTlsReports`, `stubResolver`, `matchTlsa`, the MX resolver, the DSN builder,

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
+import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
+import { dkimKey, memoryKeyStore } from 'haraka/outbound'
 import { htmlToText, mailTools, parseAddress, utcDate } from '../../src/mcp/jmap/mail.ts'
 import { ToolError } from '../../src/mcp/tools.ts'
 import { principalFromDirectory } from '#jmap'
@@ -267,6 +270,35 @@ describe('mail tools over a JMAP server with a small maxObjectsInGet', () => {
     assert.deepEqual(
       r.structuredContent.emails.map((e: { body: string }) => e.body.trim()),
       ['m2', 'm3', 'm4'],
+    )
+  })
+})
+
+describe('mail_send with DKIM keys for the From domain', () => {
+  const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const key = dkimKey('example.com', 'k1', rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string)
+  const resolver = async (name: string, type: string) => {
+    if (type !== 'TXT' || name !== 'k1._domainkey.example.com')
+      throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })
+    return [[`v=DKIM1; k=rsa; p=${rsa.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')}`]]
+  }
+  let w: World
+  before(async () => {
+    w = await world({ dkimKeys: () => memoryKeyStore([key]) })
+  })
+  after(() => w.close())
+
+  it('queues the message signed for the From domain', async () => {
+    const r = await call(w.server(mailTools(w.jmap)), caller(['mail:send']), 'mail_send', {
+      to: ['bob@example.net'],
+      subject: 'Hi',
+      body: 'Hello Bob',
+    })
+    assert.equal(r.isError, false, r.content[0]?.text)
+    const { results } = await dkimVerify(Buffer.from(w.queue.items.at(-1)?.body as Uint8Array), { resolver })
+    assert.deepEqual(
+      results.map((x) => `${x.signingDomain}:${x.status.result}`),
+      ['example.com:pass'],
     )
   })
 })
