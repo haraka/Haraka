@@ -8,6 +8,7 @@ import { after, before, test } from 'node:test'
 import type { LogRecord, Server } from 'haraka'
 import { createServer } from 'haraka-suite'
 import { waitFor } from '@haraka/testing'
+import { Client } from '../../../haraka/test/support.ts'
 import { scramClient } from './support.ts'
 
 // The auth service composed by the real server (library mode): SMTP AUTH over the shared SASL service, and the
@@ -28,6 +29,7 @@ before(async () => {
       me: 'mail.suite.test',
       tls: { main: { key: pem('key.pem'), cert: pem('cert.pem') } },
       smtp: {
+        'listener:mx': { host: '127.0.0.1', port: 0, tls: 'starttls', auth: 'none' },
         'listener:submission': { host: '127.0.0.1', port: 0, tls: 'none', auth: 'optional' },
         'listener:submissions': { host: '127.0.0.1', port: 0, tls: 'implicit', auth: 'optional' },
       },
@@ -102,6 +104,31 @@ test('SMTP AUTH SCRAM-SHA-256 through the shared SASL service; no AUTH without T
   assert.match(done, /^235 /)
   c.send('QUIT')
   await c.reply()
+  c.close()
+})
+
+// `auth = none` on the MX: AUTH neither in EHLO nor accepted, inside STARTTLS too; the submission listeners keep
+// the auth service's mechanism list (auth.ini [main] mechanisms)
+test('auth = none on the MX listener: AUTH only on the submission listeners', async () => {
+  const port = (name: string) => server.listeners.find((l) => l.name === name)?.port as number
+  const login = `AUTH PLAIN ${Buffer.from('\0alice@suite.test\0alice-password').toString('base64')}`
+  const mx = await Client.connect(port('mx'))
+  try {
+    await mx.read()
+    assert.doesNotMatch(await mx.send('EHLO client.test'), /AUTH/)
+    assert.equal(await mx.send('STARTTLS'), '220 2.0.0 Go ahead.')
+    await mx.starttls()
+    assert.doesNotMatch(await mx.send('EHLO client.test'), /AUTH/)
+    assert.equal(await mx.send(login), '500 5.5.1 Unrecognized command')
+  } finally {
+    mx.close()
+  }
+  const c = smtp(port('submissions'), true)
+  await c.reply()
+  c.send('EHLO client.test')
+  assert.match(await c.reply(), /AUTH SCRAM-SHA-256-PLUS SCRAM-SHA-256 PLAIN LOGIN$/m)
+  c.send(login)
+  assert.match(await c.reply(), /^235 /)
   c.close()
 })
 

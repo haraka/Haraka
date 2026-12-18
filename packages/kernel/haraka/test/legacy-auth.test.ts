@@ -325,6 +325,24 @@ describe('a v3 auth plugin from npm (inherits auth/auth_base)', () => {
     }
   })
 
+  it('auth = none on the listener: the plugin offers no AUTH there, and its valid password does not log in', async () => {
+    const ini = path.join(cfg, 'smtp.ini')
+    const original = fs.readFileSync(ini, 'utf8')
+    fs.writeFileSync(ini, original.replace('tls=starttls\n', 'tls=starttls\nauth=none\n'))
+    const { port, server } = await serve('auth-passwd')
+    try {
+      const c = await secured(port)
+      assert.doesNotMatch(await c.send('EHLO client.test'), /AUTH/)
+      assert.equal(await c.send(`AUTH PLAIN ${b64('\0bob\0hunter2')}`), '500 5.5.1 Unrecognized command')
+      await c.send('MAIL FROM:<bob@example.com>')
+      assert.match(await c.send('RCPT TO:<x@far.test>'), /^550 5\.7\.1 /)
+      c.close()
+    } finally {
+      fs.writeFileSync(ini, original)
+      await server.close()
+    }
+  })
+
   it('prevent_credential_leaks refuses a message quoting the login and password, as in v3', async () => {
     const { port, server } = await serve('auth-imap\nprevent_credential_leaks')
     try {

@@ -64,7 +64,10 @@ export type SessionEvent = SmtpServerEvent | { readonly type: 'tls'; readonly tl
 
 export interface SmtpSettings {
   readonly me: string
-  /** `required`: submission (RFC 6409 §4.3) — MAIL needs AUTH first; `none` hides AUTH. */
+  /**
+   * `required`: submission (RFC 6409 §4.3) — MAIL needs AUTH first. `none`: no AUTH on this listener, in EHLO or to
+   * an AUTH command.
+   */
   readonly auth: 'none' | 'optional' | 'required'
   /** Peers allowed to send XCLIENT (Postfix XCLIENT_README). */
   readonly xclient: BlockList | null
@@ -500,6 +503,12 @@ export class SessionDriver implements CompatHost {
   }
 
   async #unrecognized(verb: string, rest: string): Promise<void> {
+    // `auth = none`: the engine hands AUTH on as an unknown command, and no plugin may answer it, as a v3 auth
+    // plugin's unrecognized_command hook does for its own AUTH
+    if (verb.toUpperCase() === 'AUTH' && this.#rt.settings.auth === 'none') {
+      this.#answer('unrecognized_command', undefined, null)
+      return
+    }
     const out = await this.#rt.kernel.decide('unrecognized_command', this.session, verb, rest)
     if (this.#legacyReplied || !this.#pending) return
     if (out.decision?.action === 'reply' && out.decision.reply.code !== 0) {
@@ -544,13 +553,13 @@ export class SessionDriver implements CompatHost {
     const greeting = `${s.local.host} Hello ${s.remote.host ?? 'Unknown'} [${s.remote.ip}], ${this.#rt.settings.heloText}`
     if (verb === 'HELO') return this.#submit(r(250, undefined, greeting))
     const caps = await this.#rt.kernel.transform('capabilities', s, advertise(this.#rt.extensions, s))
+    const noAuth = this.#rt.settings.auth === 'none'
     // RFC 3207 §4.2 (v3 #3718): AUTH waits for TLS, also when a v3 auth plugin's capabilities hook offers it sooner;
-    // the SASL service applies auth.ini plaintext_without_tls
-    const legacy = this.#rt.sasl === null ? this.#legacyAuth() : null
-    const value =
-      legacy !== null && legacy.mechanisms(this.#saslContext()).length === 0
-        ? caps.value.filter((c) => !/^AUTH(?: |$)/i.test(c))
-        : caps.value
+    // the SASL service applies auth.ini plaintext_without_tls. `auth = none` offers AUTH nowhere on this listener,
+    // whatever a capabilities hook adds: unadvertised, the engine answers AUTH as an unknown command.
+    const legacy = this.#rt.sasl === null && !noAuth ? this.#legacyAuth() : null
+    const offerAuth = !noAuth && (legacy === null || legacy.mechanisms(this.#saslContext()).length > 0)
+    const value = offerAuth ? caps.value : caps.value.filter((c) => !/^AUTH(?: |$)/i.test(c))
     s.state.capabilities = value
     s.state.pipelining = value.includes('PIPELINING')
     this.#submit(r(250, undefined, greeting, ...value))
