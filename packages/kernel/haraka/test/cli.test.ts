@@ -240,7 +240,7 @@ describe('the haraka CLI', () => {
     }
   })
 
-  it('an install dir the server may not write: one line naming the write and the owner fix, exit 1', {
+  it('an install dir the server may not write: one line naming the file and the fix, exit 1; with data/ it starts', {
     skip: process.getuid?.() === 0 && 'root writes anywhere',
   }, async () => {
     const locked = fs.mkdtempSync(path.join(work, 'readonly-'))
@@ -255,10 +255,28 @@ describe('the haraka CLI', () => {
       const cli = path.join(import.meta.dirname, '..', 'src', 'cli.ts')
       const started = spawnSync(process.execPath, [cli, '-c', locked], { encoding: 'utf8' })
       assert.equal(started.status, 1)
+      const data = path.join(locked, 'data')
       assert.equal(
-        started.stderr.replace(/admin\.token\.\d+\.[0-9a-f]+/, 'admin.token.<tmp>'),
-        `cannot write ${locked}/admin.token.<tmp>: permission denied (Haraka runs as ${user}: make it the owner, e.g. sudo chown -R ${user}: ${locked})\n`,
+        started.stderr,
+        `[boot] cannot write ${data}/admin.token: permission denied (give the user Haraka runs as ${data}, e.g. sudo install -d -o ${user} ${data}, or set http.ini [admin] token)\n`,
       )
+      // a container's layout: the root is not the server's, data/ is
+      fs.chmodSync(locked, 0o755)
+      fs.mkdirSync(data)
+      fs.chmodSync(locked, 0o555)
+      fs.writeFileSync(path.join(locked, 'config', 'log.ini'), '[main]\nlevel=info\n')
+      const child = spawn(process.execPath, [cli, '-c', locked], { env: { ...process.env, NODE_V8_COVERAGE: '' } })
+      const exited = new Promise((resolve) => child.on('exit', resolve))
+      let out = ''
+      child.stdout.on('data', (d) => (out += d))
+      child.stderr.on('data', (d) => (out += d))
+      try {
+        await waitFor(() => /listening/.test(out), 'the server listening')
+        assert.match(fs.readFileSync(path.join(data, 'admin.token'), 'utf8'), /^[\w-]{43}\n$/)
+      } finally {
+        child.kill('SIGTERM')
+        await exited
+      }
     } finally {
       fs.chmodSync(locked, 0o755)
       fs.rmSync(locked, { recursive: true, force: true })
@@ -666,7 +684,7 @@ process.send(${JSON.stringify(WORKER_READY)})
       const daemon = await main(['-c', dir], a.io)
       assert.notEqual(typeof daemon, 'number')
       // the token is for the admin API's clients: with http.ini off there are none
-      assert.equal(fs.existsSync(path.join(dir, 'admin.token')), false)
+      assert.equal(fs.existsSync(path.join(dir, 'data', 'admin.token')), false)
       const exited = new Promise<number>((resolve) => stopOnSignals(daemon as never, resolve))
       process.emit('SIGTERM')
       assert.equal(await exited, 0)

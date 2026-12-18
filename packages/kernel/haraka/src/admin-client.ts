@@ -18,7 +18,7 @@ export interface AdminClient {
   close(): Promise<void>
 }
 
-/** The operator token local tools send: http.ini `[admin] token`, else the install's `admin.token` file. */
+/** The operator token local tools send: http.ini `[admin] token`, else the install's `data/admin.token` file. */
 export function adminTokenOf(dir: string, configured: string | null | undefined): string | null {
   return configured || readAdminToken(path.basename(dir) === 'config' ? path.dirname(dir) : dir)
 }

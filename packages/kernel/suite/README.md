@@ -1626,7 +1626,7 @@ own.
   Encrypt's limit per certificate), a domain's names together; the cert store answers each name (SNI) with the
   certificate that holds it.
 - `/api/v1/onboard` behind `haraka-suite/auth` web sessions (CSRF, roles, tenant scoping) or the install's admin token
-  (`Authorization: Bearer <http.ini [admin] token or admin.token>`, an operator, as on `/api/v1`):
+  (`Authorization: Bearer <http.ini [admin] token or data/admin.token>`, an operator, as on `/api/v1`):
   `domains/:domain/records`, `domains/:domain/doctor`, `domains/:domain/dns-host`, `domains/:domain/publish` (host,
   credentials summary, IAM policy), `publish/credentials` (PUT, DELETE), `publish/preview` and `publish` (POST
   `{ accept: [record ids] }`; tenant admins for their own domains), `domains/:domain/report` (the latest report), `domains/:domain/certificates` (the client host names' certificates:

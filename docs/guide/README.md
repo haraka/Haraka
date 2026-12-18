@@ -406,10 +406,11 @@ on the HTTP API under `/api/v1` (operator credentials). Repeated failed logins b
 (`ban.ini`); unban under Bans.
 
 The queue, health and explain routes take `Authorization: Bearer <token>`. The token is `http.ini [admin] token`, or
-when that is empty, the one the server writes to `<install dir>/admin.token` at the first start with `http.ini
+when that is empty, the one the server writes to `<install dir>/data/admin.token` at the first start with `http.ini
 [main] enabled` (readable only by the server's user). The `haraka` CLI reads it; scripts on the server can too. No address is trusted without a token, not
 even localhost: a reverse proxy on the same host makes every visitor look local. Delete the file and restart to
-change it.
+change it. A token in `<install dir>/admin.token` (4.0.0-alpha.16 and earlier) moves to `data/` at the next start. The
+server must be able to write `data/`; the install dir itself may belong to another user (a container image).
 
 Behind a reverse proxy, set `http.ini [main] trusted_proxies` to the proxy's address (and `proxy_header = forwarded`
 if it sends RFC 7239 `Forwarded`); otherwise bans and rate limits see every visitor as the proxy.

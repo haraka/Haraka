@@ -356,7 +356,7 @@ export const httpShape = {
   },
   admin: {
     /**
-     * Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at the
+     * Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/data/admin.token` (made at the
      * first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it.
      */
     token: 'secret?',

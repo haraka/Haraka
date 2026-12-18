@@ -238,7 +238,7 @@ Keys from [`httpShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[static] compress_min` | `bytes` | `1KB` | Smaller files go out uncompressed. |
 | `[redirect] enabled` | `bool` | unset | Unset: on when `[static] root` is set and `[main] tls` is on. |
 | `[redirect] port` | `int` | `80` | The redirect target is `[main] port`. |
-| `[admin] token` | `secret` | unset | Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at the first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it. |
+| `[admin] token` | `secret` | unset | Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/data/admin.token` (made at the first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it. |
 
 v3, not used by v4: `[main] listen`: `[main] host`, `port`.
 
