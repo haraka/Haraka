@@ -15,9 +15,9 @@ export const imapConfigShape = {
     sieve_url: 'string?',
   },
   listener: {
-    /** STARTTLS listener, `[address]:port`; a bracketed comma-separated list binds each address. */
+    /** STARTTLS listener, `[address]:port`; a bracketed comma-separated list binds each address; empty: off. */
     imap: 'string=[::]:143',
-    /** Implicit TLS listener (RFC 8314). */
+    /** Implicit TLS listener (RFC 8314); empty: off. */
     imaps: 'string=[::]:993',
   },
   /** RFC 2342 prefixes of other users' and shared accounts (docs/reference/sharing.md). */

@@ -72,6 +72,31 @@ describe('imap service factory', () => {
     await config.close()
   })
 
+  it('an empty listener value turns that listener off: imaps only', async () => {
+    const log = textLogger(() => {}, { scope: 'boot' })
+    const config = createConfigLoader(
+      { kind: 'objects', objects: { imap: { listener: { imap: '', imaps: '[::1]:1993' } } }, env: false },
+      log,
+    )
+    const svc = await createImapService({
+      config,
+      log,
+      me: 'mx.example',
+      root: null,
+      services: services([
+        [storeServiceRef, memoryStore()],
+        [saslServiceRef, fixtureSasl({ alice: 'pw' })],
+      ]),
+      kernel: {} as HookKernel<HarakaHooks>,
+      signal: new AbortController().signal,
+    })
+    assert.deepEqual(
+      svc.tcp?.map((m) => [m.listener, m.listen?.host, m.listen?.port]),
+      [['imaps', '::1', 1993]],
+    )
+    await config.close()
+  })
+
   it('maps every imap.ini value to session settings', () => {
     const r = schema(imapConfigShape)['~standard'].validate({})
     assert.ok('value' in r)

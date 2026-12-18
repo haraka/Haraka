@@ -4,6 +4,8 @@ import { type ConfigError, type ConfigLoader, parseIni, schema, type Shape } fro
 import type { AnyPluginDefinition } from '#core'
 import { parse as parseYaml } from 'yaml'
 import { CONFIG_FILES, type KeyPattern, type V3Setting } from './config-files.ts'
+import { httpEnabled, httpSchema, readListeners, serviceListenerSchema } from './config.ts'
+import type { HarakaExtension } from './extension.ts'
 import { importInstalled } from './installed.ts'
 
 type LoadSchema = Parameters<ConfigLoader['load']>[1]
@@ -353,4 +355,38 @@ export function unchecked(dir: string, read: ReadonlyMap<string, ReadFile>, v3Pl
     }),
     ...(unread.length ? [`not checked (no configured service or plugin reads them): ${unread.join(', ')}`] : []),
   ]
+}
+
+/** `host:port`, bracketed when the host is IPv6 or a list. */
+const address = (host: string, port: number) => (/[:,]/.test(host) ? `[${host}]:${port}` : `${host}:${port}`)
+
+/**
+ * What each configured service listens on, in config/services order, then the HTTP listener: `<name> <address>`, or
+ * `<name> off` for one the config turns off. A service's `[listener:<name>]` sections are read here; listeners an
+ * extension's service configures otherwise come from its `listeners`.
+ */
+export async function listenersOn(
+  loader: ConfigLoader,
+  services: readonly string[],
+  extensions: readonly Pick<HarakaExtension, 'listeners'>[],
+): Promise<string[]> {
+  const out: string[] = []
+  for (const service of services) {
+    if (service === 'smtp') {
+      for (const l of await readListeners(loader)) out.push(`${l.name} ${address(l.host, l.port)}`)
+      continue
+    }
+    const raw = ((await loader.raw(`${service}.ini`, 'ini')) ?? {}) as Record<string, unknown>
+    for (const [section, value] of Object.entries(raw)) {
+      if (!section.startsWith('listener:')) continue
+      const v = await serviceListenerSchema['~standard'].validate(value)
+      // an invalid section is a problem of its own (invalidValues)
+      if ('value' in v && v.value)
+        out.push(`${section.slice('listener:'.length)} ${address(v.value.host, v.value.port)}`)
+    }
+    for (const e of extensions) for (const l of (await e.listeners?.(service, loader)) ?? []) out.push(l)
+  }
+  const http = (await loader.load('http.ini', httpSchema)).current().value.main
+  if (await httpEnabled(loader, http.enabled)) out.push(`http ${address(http.host, http.port)}`)
+  return out
 }

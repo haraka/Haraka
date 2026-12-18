@@ -53,6 +53,7 @@ export const suite: HarakaExtension = {
       },
     }
   },
+  listeners: async (service, loader) => (await import('./listeners.ts')).suiteListeners(service, loader),
   async beforeWorkers({ loader, root, services, log }) {
     if (!services.includes('store')) return null
     const shared = await (await import('./store-service.ts')).startSharedStore(loader, root, log)

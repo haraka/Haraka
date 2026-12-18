@@ -200,7 +200,10 @@ check` validates the files the services in `config/services` and the plugins in 
 files it cannot check: those without a schema (a v3 plugin's own ini), and those nothing configured reads. It also
 opens the files the server reads at start (tls.ini's key and certificate, the DKIM keys) and checks that the install
 and queue directories are writable, as the user that runs it. It prints errors, then notes, one per line, marked
-`error:` or `note:` and sorted by file and line, all on stdout.
+`error:` or `note:` and sorted by file and line, all on stdout. A last `listeners:` line names what the server would
+listen on, in config/services order, then HTTP: `<name> <address>`, or `<name> off` for a listener an empty value turns
+off (`imap.ini [listener] imap=`); an extension names its services' listeners without a `[listener:<name>]` section
+(`HarakaExtension.listeners`).
 
 ## Standards
 

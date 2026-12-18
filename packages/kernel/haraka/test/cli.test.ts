@@ -123,7 +123,10 @@ describe('the haraka CLI', () => {
     assert.equal(version.stdout, `haraka ${versionOf(path.join(import.meta.dirname, '..'))}\n`)
     assert.equal(version.stderr, '')
     assert.match(run('--help').stdout, /^usage:\n {2}haraka -c <dir>/)
-    assert.equal(run('config', 'check', '-c', root).stdout, `config OK (${path.join(root, 'config')})\n`)
+    assert.equal(
+      run('config', 'check', '-c', root).stdout,
+      `config OK (${path.join(root, 'config')})\nlisteners: mx 127.0.0.1:0\n`,
+    )
     assert.equal(run('--qlist', '-c', root).stdout, '')
   })
 

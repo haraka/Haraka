@@ -37,6 +37,7 @@ import {
   describeUnknown,
   inPlaceOrder,
   invalidValues,
+  listenersOn,
   pluginLine,
   readFiles,
   unchecked,
@@ -217,6 +218,8 @@ export interface ConfigReport {
   readonly problems: readonly string[]
   /** What the check could not look at. */
   readonly notes: readonly string[]
+  /** What the server would listen on (`listenersOn`). */
+  readonly listeners: readonly string[]
 }
 
 /**
@@ -224,9 +227,14 @@ export interface ConfigReport {
  * configured services and plugins through their schemas, keys none of them defines included.
  */
 export async function checkConfig(dir: string, extensions: readonly HarakaExtension[] = []): Promise<ConfigReport> {
-  if (!fs.statSync(dir, { throwIfNoEntry: false })) return { problems: [noConfig(dir, extensions)], notes: [] }
+  if (!fs.statSync(dir, { throwIfNoEntry: false }))
+    return { problems: [noConfig(dir, extensions)], notes: [], listeners: [] }
   if (!fs.readdirSync(dir, { withFileTypes: true }).some((f) => f.isFile() && !f.name.startsWith('.')))
-    return { problems: [`config directory ${dir} has no config files ${writesOne(dir, extensions)}`], notes: [] }
+    return {
+      problems: [`config directory ${dir} has no config files ${writesOne(dir, extensions)}`],
+      notes: [],
+      listeners: [],
+    }
   const problems: string[] = []
   const loader: ConfigLoader = createConfigLoader({ kind: 'directory', dir, watch: false }, quietLog())
   const root = rootOf(dir)
@@ -307,10 +315,13 @@ export async function checkConfig(dir: string, extensions: readonly HarakaExtens
   const found = unknownKeys(dir, read)
   problems.push(...found.filter((u) => u.v3 === undefined).map((u) => describeUnknown(u)))
   problems.push(...(await deniedFiles(dir, loader)))
+  // a file these cannot read is a problem above already
+  const listeners = await listenersOn(loader, services, extensions).catch(() => [])
   await loader.close()
   return {
     problems: inPlaceOrder(problems),
     notes: [...inPlaceOrder([...v3Notes(found), ...notices]), ...unchecked(dir, read, v3Plugins)],
+    listeners,
   }
 }
 
@@ -580,11 +591,12 @@ async function dispatch(
   if (values.qstat) return v3.qstat(dir, io)
   if (values.qunstick) return v3.qunstick(dir, cmd, io)
   if (cmd === 'config' && sub === 'check') {
-    const { problems, notes } = await checkConfig(dir, extensions)
+    const { problems, notes, listeners } = await checkConfig(dir, extensions)
     // one stream: stdout and stderr interleave differently in each terminal, pipe and ssh session
     for (const p of problems) io.out(`error: ${p}\n`)
     if (problems.length === 0) io.out(`config OK (${dir})\n`)
     for (const n of notes) io.out(`note: ${n}\n`)
+    if (listeners.length) io.out(`listeners: ${listeners.join(', ')}\n`)
     return problems.length ? 1 : 0
   }
   if (cmd === 'explain' && sub !== undefined) return explainId(dir, sub, io)

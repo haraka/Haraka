@@ -90,7 +90,8 @@ describe('unknown config keys', () => {
       a.out.join(''),
       'error: outbound.ini line 2: [retry] max_agee: unknown key; did you mean max_age?\n' +
         'note: keys not checked (no schema): legacy_one.ini\n' +
-        'note: not checked (no configured service or plugin reads them): pop3.ini\n',
+        'note: not checked (no configured service or plugin reads them): pop3.ini\n' +
+        'listeners: mx 127.0.0.1:0\n',
     )
   })
 
@@ -295,6 +296,7 @@ describe('config check output', () => {
       'note: plugins line 3: tls: STARTTLS is built in (tls.ini, [listener:*] tls=); this config/plugins line is not needed',
       'note: keys not checked (no schema): legacy_one.ini',
       'note: not checked (no configured service or plugin reads them): pop3.ini',
+      'listeners: mx 127.0.0.1:0',
       '',
     ])
   })
@@ -403,5 +405,31 @@ describe('the schema registry behind config check', () => {
     assert.equal(lineOf(text, 's'), 5)
     assert.equal(lineOf(text, 'nope'), undefined)
     assert.equal(describeUnknown({ file: 'x.ini', section: 's', key: 'k' }), 'x.ini: [s] k: unknown key')
+  })
+})
+
+describe('listeners in config check', () => {
+  it('lists each listener the config opens; an empty imap.ini [listener] value is off', async () => {
+    const dir = install({
+      'config/services': 'smtp\nimap\nmanagesieve\ndeliver\n',
+      'config/http.ini': '[main]\nport=8081\n',
+      'config/imap.ini': '[listener]\nimap=\nimaps=[::]:993\n',
+      'config/deliver.ini': '[listener:lmtp]\nhost=127.0.0.1\nport=24\n',
+      'config/pop3.ini': '',
+    })
+    assert.deepEqual((await checkConfig(dir, [suite])).listeners, [
+      'mx 127.0.0.1:0',
+      'imap off',
+      'imaps [::]:993',
+      'managesieve 127.0.0.1:4190',
+      'lmtp 127.0.0.1:24',
+      'http 127.0.0.1:8081',
+    ])
+    const a = io()
+    await main(['config', 'check', '-c', dir], a.io, [suite])
+    assert.match(
+      a.out.join(''),
+      /\nlisteners: mx 127\.0\.0\.1:0, imap off, imaps \[::\]:993, managesieve 127\.0\.0\.1:4190, lmtp 127\.0\.0\.1:24, http 127\.0\.0\.1:8081\n$/,
+    )
   })
 })
