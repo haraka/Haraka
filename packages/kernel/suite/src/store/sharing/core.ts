@@ -81,6 +81,9 @@ export const onCollection = (rights: Rights | null): Rights | null => (rights &&
 export const accessKey = (grantee: Grantee, tenant: TenantId | null) =>
   (grantee === 'anyone' ? `access:anyone@${tenant ?? ''}` : `access:${grantee}`) as AccountId
 
+/** A beacon on an access channel (`accessKey`): no mail account. */
+export const isAccessKey = (account: AccountId) => account.startsWith('access:')
+
 const aclRights = (kind: ShareKind, acl: readonly AclEntry[], grantee: string) =>
   normalizeRights(kind, acl.find((e) => e.identifier === grantee)?.rights ?? '')
 

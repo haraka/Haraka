@@ -14,8 +14,7 @@ type Cfg =
     }
   | undefined
 
-// haraka-email-message prints its "iconv-lite only" notice while it loads, so the first message loads it: the CLI's
-// help, version and queue flags print nothing of the sort
+// loaded with the first message: the CLI's help, version and queue flags never pay for it
 const emailMessage = () => v3Module('haraka-email-message') as typeof import('@haraka/email-message')
 
 function isBlankLine(line: Buffer): boolean {

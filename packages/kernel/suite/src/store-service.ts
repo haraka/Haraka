@@ -22,6 +22,7 @@ import {
   DEFAULT_GROUPWARE_DEFAULTS,
   DEFAULT_MAILBOXES,
   type GroupwareDriver,
+  isAccessKey,
   isGroupwareBeaconAccount,
   type MailStoreDriver,
   type Notifier,
@@ -231,7 +232,8 @@ function sharedIndexer(procs: StoreProcesses, dir: string, log: Logger, shards: 
   })
   return {
     onPublish: (beacon: ChangeBeacon) => {
-      if (!isGroupwareBeaconAccount(beacon.account)) indexer.kick(beacon.account)
+      // the hub also carries groupware and sharing access channels, which have no mail to index
+      if (!isGroupwareBeaconAccount(beacon.account) && !isAccessKey(beacon.account)) indexer.kick(beacon.account)
     },
     async close() {
       await indexer.close()
