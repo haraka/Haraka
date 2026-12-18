@@ -280,6 +280,7 @@ class Connection {
     setTLS(obj) {
         this.set('hello', 'host', undefined)
         this.set('tls', 'enabled', true)
+        this.set('tls', 'advertised', false)
         for (const t of ['cipher', 'verified', 'verifyError', 'peerCertificate']) {
             if (obj[t] === undefined) continue
             this.set('tls', t, obj[t])

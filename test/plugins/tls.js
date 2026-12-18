@@ -88,6 +88,35 @@ describe('tls', () => {
         })
     })
 
+    describe('upgrade_connection inside TLS', () => {
+        for (const advertised of [true, false]) {
+            it(`refuses STARTTLS when TLS is already active (advertised: ${advertised})`, () => {
+                const c = this.connection
+                c.tls = { enabled: true, advertised }
+                c.notes = {}
+                c.current_data = Buffer.from('MAIL FROM:<a@example.com>\r\n')
+                let upgraded = false
+                c.client = {
+                    upgrade() {
+                        upgraded = true
+                    },
+                }
+                const replies = []
+                c.respond = (code, msg, cb) => {
+                    replies.push([code, msg])
+                    cb()
+                }
+                let rc
+                this.plugin.upgrade_connection((code) => (rc = code), c, ['STARTTLS'])
+
+                assert.deepEqual(replies, [[503, '5.5.1 TLS already active']])
+                assert.equal(rc, OK)
+                assert.equal(upgraded, false)
+                assert.notEqual(c.current_data, null, 'TLS session continues')
+            })
+        }
+    })
+
     describe('upgrade_connection after AUTH', () => {
         it('refuses STARTTLS once the client has authenticated', () => {
             const c = this.connection

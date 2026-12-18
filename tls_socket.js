@@ -105,11 +105,22 @@ class pluggableStream extends stream.Stream {
         }
     }
 
+    // RFC 3207 §4.2: no TLS within TLS
+    refuseUpgrade() {
+        if (!this.cleartext) return false
+        this.destroy()
+        // emitting 'error' with no listener throws
+        if (this.listenerCount('error') > 0) this.emit('error', new Error('TLS already active'))
+        return true
+    }
+
     clean() {
         if (this.targetsocket?.removeAllListeners) {
             for (const name of ['data', 'secure', 'secureConnect', 'end', 'close', 'error', 'drain']) {
                 this.targetsocket.removeAllListeners(name)
             }
+            // an unheard error on the detached socket would be an uncaughtException
+            this.targetsocket.on('error', () => {})
         }
         this.targetsocket = {}
         this.targetsocket.write = () => {}
@@ -681,6 +692,7 @@ function createServer(cb) {
         exports.addOCSP(server)
 
         socket.upgrade = (cb2) => {
+            if (socket.refuseUpgrade()) return
             log.debug('Upgrading to TLS')
 
             let secureContext
@@ -797,6 +809,7 @@ function connect(conn_options = {}) {
     const socket = new pluggableStream(cryptoSocket)
 
     socket.upgrade = (options, cb2) => {
+        if (socket.refuseUpgrade()) return
         const { rejectUnauthorized } = options
         if (exports.tls_valid) {
             const host = conn_options.host

@@ -351,6 +351,18 @@ describe('connection', () => {
         })
     })
 
+    describe('setTLS', () => {
+        beforeEach(setUp)
+
+        it('forgets the STARTTLS advertisement (RFC 3207 §4.2)', () => {
+            const conn = this.connection
+            conn.set('tls', 'advertised', true)
+            conn.setTLS({ verified: true, verifyError: undefined })
+            assert.equal(conn.tls.enabled, true)
+            assert.equal(conn.tls.advertised, false)
+        })
+    })
+
     describe('queue_msg', () => {
         beforeEach(setUp)
 
