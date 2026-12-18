@@ -2624,6 +2624,13 @@ describe('connection', () => {
                 peerCertificate: undefined,
             })
         })
+
+        it('withdraws the STARTTLS advertisement', () => {
+            const conn = t.connection
+            conn.tls.advertised = true
+            conn.setTLS({ verified: false })
+            assert.equal(conn.tls.advertised, false)
+        })
     })
 
     describe('process_line', () => {

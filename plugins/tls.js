@@ -77,10 +77,14 @@ export function set_notls(connection) {
 }
 
 export function upgrade_connection(next, connection, params) {
-    if (!connection.tls.advertised) return next()
-
-    /* Watch for STARTTLS directive from client. */
     if (params[0].toUpperCase() !== 'STARTTLS') return next()
+
+    // RFC 3207 §4.2: a client must not STARTTLS within TLS
+    if (connection.tls.enabled) {
+        return connection.respond(503, '5.5.1 TLS already active', () => next(OK))
+    }
+
+    if (!connection.tls.advertised) return next()
 
     // RFC 3207 §4.2: TLS must not inherit a login from the plaintext leg
     if (connection.notes.auth_user) {

@@ -4,6 +4,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Unreleased
 
+- fix: refuse STARTTLS inside TLS
 - doc: install the lowercase haraka package
 - fix(status): deny when every cluster worker errors
 - fix: empty AUTH challenge is "334 "

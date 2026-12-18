@@ -1111,6 +1111,45 @@ describe('server', () => {
             )
         })
 
+        it('refuses STARTTLS inside TLS and keeps the session (RFC 3207 §4.2)', { timeout: 5000 }, async () => {
+            const replies = (stream) => {
+                const pending = []
+                let buf = ''
+                stream.on('data', (d) => {
+                    buf += d
+                    const end = buf.search(/^\d{3} .*\r\n/m)
+                    if (end === -1) return
+                    const nl = buf.indexOf('\r\n', end) + 2
+                    pending.shift()?.(buf.slice(0, nl))
+                    buf = buf.slice(nl)
+                })
+                return (cmd) =>
+                    new Promise((resolve) => {
+                        pending.push(resolve)
+                        if (cmd) stream.write(`${cmd}\r\n`)
+                    })
+            }
+
+            const sock = net.connect({ host: '127.0.0.1', port: 2503 })
+            try {
+                const plain = replies(sock)
+                await plain()
+                await plain('EHLO client.test')
+                assert.match(await plain('STARTTLS'), /^220 /)
+                sock.removeAllListeners('data')
+
+                const secure = tls.connect({ socket: sock, ca: TEST_CERT, servername: 'localhost' })
+                await once(secure, 'secureConnect')
+                const send = replies(secure)
+                assert.doesNotMatch(await send('EHLO client.test'), /STARTTLS/)
+                assert.equal(await send('STARTTLS'), '503 5.5.1 TLS already active\r\n')
+                assert.match(await send('NOOP'), /^250 /)
+                secure.destroy()
+            } finally {
+                sock.destroy()
+            }
+        })
+
         it('accepts message with custom headers', async () => {
             await sendMessage({
                 port: 2503,
