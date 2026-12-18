@@ -1023,7 +1023,8 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   sender with a mailbox here) and DKIM-signed from the key store (`dkimKeyStoreRef`, e.g. the `haraka-suite/onboard/dkim`
   service, else the files in dkim_sign.ini `keys_dir`, as `dkim_sign` reads them; no key: unsigned), with the keys of `main.me`, else of its
   nearest parent domain with keys (relaxed DMARC alignment); TLS reports too. Before signing, the `beforeQueue` option
-  runs on each (haraka runs v3 plugins' `pre_send_trans_email` there, so haraka-plugin-dkim signs them as in v3). The same builder reports the delivery
+  runs on each (haraka runs v3 plugins' `pre_send_trans_email` there, so haraka-plugin-dkim signs them as in v3); a message it
+  marked `notes.dkim_signed`, or one already signed for that domain, is not signed again. The same builder reports the delivery
   step's bounces and `delivered` notices (`dsnReporterRef`). Each failed or delayed recipient carries the reply that
   ended it, in the text and in `Diagnostic-Code`, local reasons included; `Remote-MTA` only for a peer's reply.
 - TLS policy, strictest wins: opportunistic (with cleartext fallback), verify, MTA-STS (discovery, HTTPS fetch,
@@ -1044,7 +1045,8 @@ delivers the queue's `remote`, `dsn` and `report` items over the SMTP client eng
   `550 5.1.3` (a recipient) or `5.1.7` (the sender) without running the hooks.
 - `dkim_sign` plugin (`queue_outbound`): DKIM-signs relayed mail for the From domain (else the envelope
   sender's) with every key of that domain: RSA-SHA256 and Ed25519-SHA256, simple/relaxed, oversigning, `x=`; keys from
-  `dkimKeyStoreRef` or `config/dkim/<domain>/<selector>.pem`.
+  `dkimKeyStoreRef` or `config/dkim/<domain>/<selector>.pem`. Skips a message with `notes.dkim_signed`; signs a domain
+  once per message also beside the v3 `dkim.ini [sign]`.
 - Log lines of a delivery carry `queue_id`, `trace_id`, the original `txn_id` and `tenant`; `haraka:delivery:start`/`end`
   diagnostics channels mark each attempt, the end one with the recipients by outcome, the destination's provider group
   (`providerOf`), the attempt's time and the item's age (docs/METRICS.md).

@@ -4,7 +4,9 @@ import diagnostics_channel from 'node:diagnostics_channel'
 import {
   type Cancellable,
   createServiceRef,
+  defineNote,
   definePluginFor,
+  type JsonValue,
   type MessageBody,
   type SessionId,
   type TransactionCtx,
@@ -134,6 +136,9 @@ const publish = (message: DkimSignChannels['haraka:dkim:sign']) => {
   if (signChannel.hasSubscribers) signChannel.publish(message)
 }
 
+/** haraka-plugin-dkim 1.x's note: set once a message is signed; every signer skips a message that has it. */
+export const dkimSignedNote = defineNote<JsonValue>('dkim_signed', 'transaction')
+
 /** The domains `signQueued` signed each transaction for. */
 const signedDomains = new WeakMap<object, Set<string>>()
 
@@ -216,6 +221,10 @@ export function dkimSignPlugin(opts: DkimSignOptions = {}) {
     config: { file: 'dkim_sign.ini', schema: schema(dkimSignConfigShape) },
     hooks: {
       async queue_outbound(ctx) {
+        if (ctx.txn.notes.get(dkimSignedNote)) {
+          ctx.results.add({ skip: 'already signed' })
+          return
+        }
         const store =
           opts.store ??
           ctx.services.find(dkimKeyStoreRef) ??

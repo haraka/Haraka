@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { after, describe, it } from 'node:test'
-import { type HookTable, type MessageBody, transactionContext } from '#core'
+import { defineNote, type HookTable, type MessageBody, transactionContext } from '#core'
 import type { SmtpHooks } from 'haraka'
 import { createTestKernel, type TestKernel } from '@haraka/testing'
 import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
@@ -195,6 +195,18 @@ describe('dkim_sign plugin (queue_outbound)', () => {
       'r2026._domainkey.example.test rsa-sha256',
       'e2026._domainkey.example.test ed25519-sha256',
     ])
+  })
+
+  it('skips a transaction whose notes.dkim_signed is set, as the v3 signer does', async () => {
+    const k = kit(dkimSignPlugin({ store: memoryKeyStore([rsaKey]) }))
+    const session = k.session({ relaying: true })
+    const txn = k.transaction(session)
+    const body = messageBody(MESSAGE)
+    Object.assign(txn, { body, headers: body.headers, mailFrom: envelopeAddress('bounce@example.test') })
+    txn.notes.set(defineNote<boolean>('dkim_signed', 'transaction'), true)
+    await k.kernel.provide('queue_outbound', txn)
+    assert.deepEqual(txn.results.get('dkim_sign')?.skip, ['already signed'])
+    assert.doesNotMatch(body.serialize().toString(), /^DKIM-Signature:/m)
   })
 
   it('falls back to the envelope sender domain, and skips without a key', async () => {
