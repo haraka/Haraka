@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, it } from 'node:test'
 import { authenticate } from 'mailauth'
 import { dnsServiceRef } from '#core'
 import { mailauthResolver } from '#mailauth'
-import { dkimKey, signMessage } from '#outbound'
+import { dkimKey, dkimKeyStoreRef, memoryKeyStore, signMessage } from '#outbound'
 import { waitFor } from '@haraka/testing'
 import { buildAddress, defineNote, definePlugin, parseAddress, reject } from 'haraka'
 import { type Zone, zoneResolver } from '../../../../conformance/outbound/fake-dns.ts'
@@ -118,7 +118,11 @@ describe('MTA-only signing and sealing in place of haraka-plugin-dkim 1.x and ha
       config: { dir: cfg, watch: false },
       plugins: [relay, forward, route],
       queue: memoryQueue(),
-      services: [{ ref: dnsServiceRef, impl: dns }],
+      services: [
+        { ref: dnsServiceRef, impl: dns },
+        // the same key as the v3 layout, as haraka-suite's dkim-keys service serves it
+        { ref: dkimKeyStoreRef, impl: memoryKeyStore([dkimKey('emailitin.test', 'mail', pkcs1(own.privateKey))]) },
+      ],
       log: { sinks: [recordSink()] },
     })
     port = (await server.listen())[0]?.info.port as number
@@ -191,7 +195,7 @@ describe('MTA-only signing and sealing in place of haraka-plugin-dkim 1.x and ha
       assert.deepEqual(signedFor(await relayed('From: x@@other\r\n\r\nhi\r\n')), ['emailitin.test'], 'unparsed')
     })
 
-    it('signs its bounces (From MAILER-DAEMON@<me>) with the same keys', async () => {
+    it('signs its bounces (From MAILER-DAEMON@<me>) once, also with a dkimKeyStoreRef service', async () => {
       const dsn = await relayed(ownMail(), 'who@denied.test')
       const text = dsn.toString()
       assert.match(text, /^From: Mail Delivery System <MAILER-DAEMON@mail\.emailitin\.test>\r$/m)

@@ -4,10 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, it } from 'node:test'
 import { createConfigLoader } from '@haraka/config/schema'
-import { type AccountId, createLogger, type MailboxId } from 'haraka/core'
+import { type AccountId, createLogger, type MailboxId, textSink } from 'haraka/core'
 import { type ChangeBeacon, type StoreService, storeServiceRef } from '#store'
 import { createFts5SearchIndex, searchShardOf } from '#search-fts5'
 import { bounded, waitFor } from '@haraka/testing'
+import { createIpcNotifier } from '#notify'
 import { startSharedStore, unixSocketPathMax } from '../src/store-service.ts'
 import { start } from '../../haraka/test/support.ts'
 
@@ -166,6 +167,35 @@ describe('a supervisor shares one store between its workers (smtp.ini nodes > 0)
     } finally {
       await reader.close()
       for (const w of workers) await w.stop()
+      await shared.close()
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('indexes only mail accounts: no warning for the sharing pseudo-account access:anyone@', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-shared-anyone-'))
+    const store = {
+      main: { driver: 'sqlite', blob: 'fs', search: 'fts5' },
+      sqlite: { dir: path.join(dir, 'accounts') },
+      fs: { dir: path.join(dir, 'blobs') },
+      search: { dir: path.join(dir, 'search') },
+      processes: { count: 1, socket_dir: path.join(dir, 's') },
+    }
+    const lines: string[] = []
+    const log = createLogger({ sinks: [textSink((l) => lines.push(l))] }, { scope: 'supervisor' })
+    const shared = await startSharedStore(loader(store), dir, log)
+    const notifier = createIpcNotifier({ socketPath: path.join(dir, 's', 'notifier.sock') })
+    try {
+      for (const account of ['access:anyone@', 'ghost'])
+        await notifier.publish({ account: account as AccountId, mailbox: null, modseq: 1n, types: ['acl'] })
+      // a real account that does not exist warns: the one published before it had its turn
+      await waitFor(() => lines.some((l) => l.includes('search index of ghost')), 'the warning for ghost')
+      assert.deepEqual(
+        lines.filter((l) => l.includes('access:')),
+        [],
+      )
+    } finally {
+      await notifier.close()
       await shared.close()
       fs.rmSync(dir, { recursive: true, force: true })
     }

@@ -206,6 +206,7 @@ export function jmapServiceFactory(options: JmapServiceOptions = {}): ServiceFac
       credentialEvents: { subscribe: (l) => ctx.services.find(credentialEventsRef)?.subscribe(l) ?? (() => {}) },
       queue: () => ctx.services.find(queueStoreRef),
       filter: () => ctx.services.find(submissionFilterRef),
+      dkimKeys: () => ctx.services.find(dkimKeyStoreRef),
       ...(ctx.services.find(sieveScriptStoreRef) ? { sieveScripts: ctx.services.get(sieveScriptStoreRef) } : {}),
       ...(ctx.services.find(groupwareServiceRef) ? { groupware: ctx.services.get(groupwareServiceRef) } : {}),
       // the scheduling service (`haraka-suite/dav`) may be composed after JMAP, so it is looked up per change

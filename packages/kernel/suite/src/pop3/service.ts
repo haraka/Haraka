@@ -24,18 +24,15 @@ export const createPop3Service: ServiceFactory = async (ctx): Promise<HarakaServ
   const cfg = handle.current().value
   return {
     name: 'pop3',
+    // an empty address turns its listener off
     tcp: [
-      {
-        listener: 'pop3',
-        listen: listenSpec(cfg.listener.pop3, 'starttls'),
-        handler: createPop3Handler({ ...common, starttls: true }),
-      },
-      {
-        listener: 'pop3s',
-        listen: listenSpec(cfg.listener.pop3s, 'implicit'),
-        handler: createPop3Handler({ ...common, starttls: false }),
-      },
-    ],
+      { listener: 'pop3', address: cfg.listener.pop3, tls: 'starttls' as const, starttls: true },
+      { listener: 'pop3s', address: cfg.listener.pop3s, tls: 'implicit' as const, starttls: false },
+    ].flatMap(({ listener, address, tls, starttls }) =>
+      address === ''
+        ? []
+        : [{ listener, listen: listenSpec(address, tls), handler: createPop3Handler({ ...common, starttls }) }],
+    ),
   }
 }
 

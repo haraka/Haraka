@@ -11,7 +11,7 @@ itself, like `haraka-suite/auth`'s `/api/v1/directory`). JSON in and out; errors
 - A `tenant-admin`: the `GET` routes and the `publish` routes for domains of its own tenant (directory
   `domain(name).tenant`; the credentials used are that tenant's); others 404. `dns-status` lists only its tenant's
   domains.
-- `Authorization: Bearer <http.ini [admin] token>` (else the install's `<root>/admin.token`): operator.
+- `Authorization: Bearer <http.ini [admin] token>` (else the install's `<root>/data/admin.token`): operator.
 - Anything else: 401 (no credentials) or 403/404.
 
 The service also mounts `GET /api/v1/todo` (last row) with the same credentials: operators and tenant admins; a plain

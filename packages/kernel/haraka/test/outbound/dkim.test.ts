@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import diagnostics_channel from 'node:diagnostics_channel'
 import { after, describe, it } from 'node:test'
-import { type HookTable, type MessageBody, transactionContext } from '#core'
+import { defineNote, type HookTable, type MessageBody, transactionContext } from '#core'
 import type { SmtpHooks } from 'haraka'
 import { createTestKernel, type TestKernel } from '@haraka/testing'
 import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
@@ -19,7 +19,9 @@ import {
   memoryKeyStore,
   relaxedHeader,
   selectHeaders,
+  signAuthored,
   signMessage,
+  withSignatures,
 } from '../../src/outbound/index.ts'
 import { v3KeyStore } from '../../src/mailauth/index.ts'
 import { messageBody } from './support/message.ts'
@@ -195,6 +197,18 @@ describe('dkim_sign plugin (queue_outbound)', () => {
     ])
   })
 
+  it('skips a transaction whose notes.dkim_signed is set, as the v3 signer does', async () => {
+    const k = kit(dkimSignPlugin({ store: memoryKeyStore([rsaKey]) }))
+    const session = k.session({ relaying: true })
+    const txn = k.transaction(session)
+    const body = messageBody(MESSAGE)
+    Object.assign(txn, { body, headers: body.headers, mailFrom: envelopeAddress('bounce@example.test') })
+    txn.notes.set(defineNote<boolean>('dkim_signed', 'transaction'), true)
+    await k.kernel.provide('queue_outbound', txn)
+    assert.deepEqual(txn.results.get('dkim_sign')?.skip, ['already signed'])
+    assert.doesNotMatch(body.serialize().toString(), /^DKIM-Signature:/m)
+  })
+
   it('falls back to the envelope sender domain, and skips without a key', async () => {
     const k = kit(dkimSignPlugin({ store: memoryKeyStore([rsaKey]) }), {
       canonicalization: 'simple/simple',
@@ -295,5 +309,32 @@ describe("haraka-plugin-dkim 1.x's key layout (v3KeyStore)", () => {
     fs.writeFileSync(path.join(dir, 'dkim.private.key'), pem(rsa.privateKey))
     assert.deepEqual(await found(store, 'Half.Test'), ['default._domainkey.fallback.test'])
     assert.deepEqual(await found(v3KeyStore(dir, { ...sign, domain: null }), 'half.test'), [])
+  })
+})
+
+describe('signAuthored (mail a user wrote outside SMTP)', () => {
+  const store = memoryKeyStore([rsaKey, edKey])
+
+  it('signs for the From domain with each of its keys, once', async () => {
+    const first = await signAuthored(Buffer.from(MESSAGE), store)
+    assert.deepEqual([first.domain, first.signed], ['example.test', true])
+    assert.deepEqual(await verify(Buffer.from(first.message)), ['r2026:pass', 'e2026:pass'])
+    const again = await signAuthored(first.message, store)
+    assert.deepEqual([again.signed, again.message], [false, first.message])
+  })
+
+  it('reads a folded From with a comment, and signs nothing without a From domain or its keys', async () => {
+    const folded = MESSAGE.replace('From: Alice <alice@example.test>', 'From: Alice\r\n <alice@EXAMPLE.test> (me)')
+    assert.equal((await signAuthored(Buffer.from(folded), store)).domain, 'example.test')
+    const other = await signAuthored(Buffer.from(MESSAGE.replace('example.test>', 'other.test>')), store)
+    assert.deepEqual([other.domain, other.signed], ['other.test', false])
+    const none = await signAuthored(Buffer.from(MESSAGE.replace(/^From: [^\r]*\r\n/, '')), store)
+    assert.deepEqual([none.domain, none.signed], [null, false])
+  })
+
+  it('withSignatures takes a folded, upper-case d= of the same domain as signed already', () => {
+    const signed = Buffer.from(`DKIM-Signature: v=1; a=rsa-sha256;\r\n d = Example.Test; s=x; b=\r\n${MESSAGE}`)
+    assert.equal(withSignatures(signed, [rsaKey]), signed)
+    assert.equal(withSignatures(signed, []), signed)
   })
 })

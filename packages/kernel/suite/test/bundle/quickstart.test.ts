@@ -95,7 +95,10 @@ test('the quickstart config passes config check, and boots without an unknown-ke
   const io = { out: (t: string) => void check.out.push(t), err: (t: string) => void check.err.push(t), fetch }
   assert.equal(await main(['config', 'check', '-c', root], io, [suite]), 0)
   assert.equal(check.err.join(''), '')
-  assert.equal(check.out.join(''), `config OK (${path.join(root, 'config')})\n`)
+  assert.equal(
+    check.out.join(''),
+    `config OK (${path.join(root, 'config')})\nlisteners: mx 127.0.0.1:0, submission 127.0.0.1:0, submissions 127.0.0.1:0, managesieve 127.0.0.1:0, imap 127.0.0.1:0, imaps 127.0.0.1:0, pop3 127.0.0.1:0, pop3s 127.0.0.1:0, http 127.0.0.1:0\n`,
+  )
   assert.deepEqual(
     warnings.filter((w) => /unknown (key|section)/.test(w)),
     [],

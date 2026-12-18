@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { test } from 'node:test'
 import { directoryServiceRef } from '#auth'
 import type { AccountId } from 'haraka/core'
@@ -17,6 +18,7 @@ import {
   sieveScriptStoreRef,
 } from '#sieve'
 import { srsReverse } from 'haraka/queue'
+import { dkimKey, dkimKeyStoreRef, memoryKeyStore } from 'haraka/outbound'
 
 const body = (text: string) =>
   new ReadableStream<Uint8Array>({
@@ -69,6 +71,39 @@ test('sieveDeliverySeams wires the runner and forward from services', async () =
       .filter((i) => i.rcpts[0]?.address.address === 'x@other.example')
       .every((i) => i.destination.class === 'remote'),
   )
+})
+
+test('sieveDeliverySeams signs vacation responses for their From domain, never a redirect', async () => {
+  const services = new ServiceRegistry()
+  const store = memoryStore()
+  const queue = memoryQueue()
+  const directory = memoryDirectory({
+    principals: [{ name: 'alice', emails: ['alice@example.com'] }],
+    domains: [{ name: 'example.com' }],
+  })
+  const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+  services.provide(storeServiceRef, store)
+  services.provide(queueStoreRef, queue)
+  services.provide(directoryServiceRef, directory)
+  services.provide(dkimKeyStoreRef, memoryKeyStore([dkimKey('example.com', 'k1', pem)]))
+  const scripts = metadataScriptStore(store)
+  services.provide(sieveScriptStoreRef, scripts)
+  const { log } = logger()
+  const seams = sieveDeliverySeams({ services, me: 'mx.example.com', log })
+  const deliver = createDeliverService({ directory, store, log, sieve: seams.sieve, forward: seams.forward })
+  const s = await scripts.put(
+    'alice' as AccountId,
+    'r',
+    'require ["vacation", "copy"]; redirect :copy "x@other.example"; vacation "away";',
+  )
+  await scripts.activate('alice' as AccountId, s.id)
+  const text = 'From: bob@remote.example\r\nTo: alice@example.com\r\nSubject: hi\r\n\r\nx\r\n'
+  await deliver.deliver(makeItem(['alice@example.com'], { from: 'bob@remote.example' }), body(text))
+  const sent = new Map<string, string>()
+  for (const i of (await queue.list({}, { limit: 5 })).items)
+    sent.set(i.rcpts[0]?.address.address ?? '', await new Response(await queue.body(i.id)).text())
+  assert.match(sent.get('bob@remote.example') ?? '', /^DKIM-Signature: [^\r]*d=example\.com;/)
+  assert.doesNotMatch(sent.get('x@other.example') ?? '', /^DKIM-Signature:/m)
 })
 
 test('sieveDeliverySeams hands the seal to the forward: an alias copy goes out sealed', async () => {

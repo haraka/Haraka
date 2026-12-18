@@ -5,6 +5,7 @@ import { senderVerified } from 'haraka/queue'
 import type { Destination, QueueItem, QueueStore } from 'haraka/queue'
 import { type SrsOptions, srsForward } from 'haraka/queue'
 import type { OutgoingMessage } from '@haraka/sieve'
+import { type DkimKeyStore, signAuthored } from 'haraka/outbound'
 
 /** Marks a message a Sieve redirect sent on; the runner drops a redirect of a message already marked by the account. */
 export const REDIRECT_HEADER = 'X-Haraka-Sieve-Redirect'
@@ -34,6 +35,11 @@ export interface QueueSendOptions {
    * reads the body, so `body()` is called twice.
    */
   readonly seal?: ForwardSeal
+  /**
+   * Signs the vacation responses and notifications `createQueueSender` sends (the user's mail) for their From domain;
+   * a redirect is someone else's message and is not signed.
+   */
+  readonly dkimKeys?: () => DkimKeyStore | undefined
 }
 
 const remote = (rcpt: Address): Destination => ({
@@ -149,6 +155,8 @@ export function createQueueSender(
 ): (m: OutgoingMessage, account: AccountId, signal?: Cancellable) => Promise<void> {
   const route = opts.route ?? remote
   return async (m, account, signal) => {
+    const keys = m.kind === 'redirect' ? undefined : opts.dkimKeys?.()
+    const bytes = keys ? (await signAuthored(m.bytes, keys, signal)).message : m.bytes
     await queueOf(opts).enqueue(
       {
         traceId: randomBytes(8).toString('hex') as TraceId,
@@ -182,7 +190,7 @@ export function createQueueSender(
         dsn: {},
         body: new ReadableStream({
           start(c) {
-            c.enqueue(m.bytes)
+            c.enqueue(bytes)
             c.close()
           },
         }),

@@ -42,7 +42,7 @@ export interface McpIo extends CliIo {
 /**
  * `haraka mcp`: MCP over stdio for the running server's operator (no OAuth on stdio). Bearer: `HARAKA_TOKEN`, else a
  * session from the login and password (`--user`/`--password-file` or the environment), else the admin token
- * (http.ini or `admin.token`; queue, health and explain only: the directory API needs an operator's session).
+ * (http.ini or `data/admin.token`; queue, health and explain only: the directory API needs an operator's session).
  */
 export async function mcpCommand(args: readonly string[], io: McpIo): Promise<number> {
   if (wantsHelp(args)) {

@@ -195,6 +195,7 @@ export function mdnMethods(resolve: AccountResolver, opts: SubmissionOptions): [
           new Uint8Array(bytes),
           { mdnFor: rec.id },
           ctx,
+          { keys: opts.dkimKeys?.() },
         )
         emailOf.set(cid, rec.id)
         sent[cid] = {

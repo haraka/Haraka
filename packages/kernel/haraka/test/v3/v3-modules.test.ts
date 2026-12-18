@@ -3,8 +3,19 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, afterEach, before, describe, it } from 'node:test'
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 
 import { Plugin } from '../../src/v3/plugin.ts'
+
+const hasIconv = (() => {
+  try {
+    createRequire(import.meta.url)('iconv')
+    return true
+  } catch {
+    return false
+  }
+})()
 
 // Outside any node_modules tree: the plugin finds no haraka-* of its own, so it gets haraka/v3's.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'haraka-v3-modules-'))
@@ -152,5 +163,27 @@ describe('v3 modules a plain plugin requires by bare name', () => {
   it('haraka-utils sanitize strips C1 controls too', () => {
     const { utils } = mods()
     assert.equal(utils.sanitize('a\u0080b\u009b[31mc\u009fd'), 'ab[31mcd')
+  })
+})
+
+describe('@haraka/email-message at load', () => {
+  // its own process: the module prints once, when it is first loaded
+  const load = (level: string) => {
+    const src = path.join(import.meta.dirname, '..', '..', 'src', 'v3')
+    const script = `import { logger } from ${JSON.stringify(path.join(src, 'logger.ts'))}
+import { v3Module } from ${JSON.stringify(path.join(src, 'v3-modules.ts'))}
+logger.set_loglevel('${level}')
+v3Module('haraka-email-message')`
+    return spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      env: { ...process.env, NODE_V8_COVERAGE: '' },
+    })
+  }
+
+  it('says it has no native iconv in the log at debug, never on stdout', {
+    skip: hasIconv && 'iconv installed',
+  }, () => {
+    assert.equal(load('info').stdout, '')
+    assert.match(load('debug').stdout, /^\[DEBUG\] \[boot\] \[email-message\] Using iconv-lite only\./)
   })
 })

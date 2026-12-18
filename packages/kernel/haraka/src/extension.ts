@@ -27,6 +27,11 @@ export interface HarakaExtension {
    */
   boot?(registry: ServiceRegistry): Readonly<Record<string, ServiceFactory>>
   /**
+   * For `config check`: the listeners of its configured `service` that no `[listener:<name>]` section configures,
+   * `<name> <address>`, or `<name> off` for one the config turns off.
+   */
+  listeners?(service: string, loader: ConfigLoader): Promise<readonly string[]>
+  /**
    * Under a supervisor (smtp.ini `nodes` > 0), once before the workers start: a process the workers share. Resolves
    * to its stop step, or null.
    */

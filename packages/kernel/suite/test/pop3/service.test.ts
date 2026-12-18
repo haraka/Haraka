@@ -36,6 +36,31 @@ const INFO: ConnectionInfo = {
 }
 
 describe('createPop3Service', () => {
+  it('an empty listener value turns that listener off: pop3s only', async () => {
+    const log = jsonLogger(() => {}, { scope: 'boot' })
+    const config = createConfigLoader(
+      { kind: 'objects', objects: { pop3: { listener: { pop3: '' } } }, env: false },
+      log,
+    )
+    const service = await createPop3Service({
+      config,
+      log,
+      me: 'mx.example',
+      root: null,
+      services: services([
+        [storeServiceRef, memoryStore()],
+        [saslServiceRef, fixtureSasl({ users: USERS })],
+      ]),
+      kernel: {} as HookKernel<HarakaHooks>,
+      signal: new AbortController().signal,
+    })
+    assert.deepEqual(
+      service.tcp?.map((m) => [m.listener, m.listen?.port]),
+      [['pop3s', 995]],
+    )
+    await config.close()
+  })
+
   it('reads pop3.ini and mounts pop3 and pop3s with the store and SASL from ctx.services', async () => {
     const lines: string[] = []
     const log = jsonLogger((l) => lines.push(l), { scope: 'boot' })

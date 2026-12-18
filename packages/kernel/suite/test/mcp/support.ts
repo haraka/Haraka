@@ -111,6 +111,7 @@ export async function world(
     limits?: { maxObjectsInGet: number }
     masked?: JmapServerOptions['masked']
     booking?: JmapServerOptions['booking']
+    dkimKeys?: JmapServerOptions['dkimKeys']
   } = {},
 ): Promise<World> {
   const store = createStoreService({
@@ -141,6 +142,7 @@ export async function world(
     ...(opts.limits && { limits: opts.limits }),
     ...(opts.masked && { masked: opts.masked }),
     ...(opts.booking && { booking: opts.booking }),
+    ...(opts.dkimKeys && { dkimKeys: opts.dkimKeys }),
   })
   let account: AccountStore | null = null
   return {

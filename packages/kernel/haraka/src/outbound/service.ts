@@ -12,8 +12,8 @@ import { outboundConfigSchema, type ServiceSettings, toSettings, v3TlsIniSchema 
 import type { Dialer } from './dial.ts'
 import { stubResolver } from './dns/client.ts'
 import { egressAdmin, egressAdminRef } from './egress-admin.ts'
-import { type DkimKeyStore, dkimKeyStoreRef, dkimSignConfigShape, fileKeyStore } from './dkim/plugin.ts'
-import { type DkimKey, signMessage } from './dkim/sign.ts'
+import { type DkimKeyStore, dkimKeyStoreRef, dkimSignConfigShape, dkimSignedNote, fileKeyStore } from './dkim/plugin.ts'
+import { type DkimKey, withSignatures } from './dkim/sign.ts'
 import { dsnReporter, dsnReporterRef, type GeneratedMessage, type PrepareGenerated } from './dsn-queue.ts'
 import { httpsStsFetch, kvStsCache, memoryStsCache, type StsFetch, StsResolver } from './mta-sts.ts'
 import { ConnectionPool } from './pool.ts'
@@ -230,11 +230,11 @@ export function outboundService(opts: OutboundServiceOptions = {}): ServiceFacto
           (await ctx.config.load('dkim_sign.ini', schema(dkimSignConfigShape))).current().value.main.keys_dir,
         ),
       )
+    // a v3 signer in `beforeQueue` sets dkim_signed, as on queue_outbound: one signature per domain and message
     const prepare = async (mail: GeneratedMessage): Promise<GeneratedMessage> => {
       const ready = opts.beforeQueue ? await opts.beforeQueue(mail) : mail
-      const sigs = signMessage(ready.message, await domainKeys(keys, settings.me))
-      const signed = Buffer.from(sigs.map((s) => `DKIM-Signature:${s}\r\n`).join(''))
-      return { ...ready, message: Buffer.concat([signed, ready.message]) }
+      if (ready.notes[dkimSignedNote.name]) return ready
+      return { ...ready, message: withSignatures(ready.message, await domainKeys(keys, settings.me)) }
     }
     const localDomain = async (domain: string) => {
       const info = await ctx.services.find(directoryServiceRef)?.domain(domain)

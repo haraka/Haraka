@@ -13,6 +13,7 @@ import type { SubmissionFilter } from 'haraka/core/submission'
 import { Address as EmailAddress } from '@haraka/email-address'
 import type { MessageIndex } from '@haraka/message-index'
 import type { Destination, QueueStore } from 'haraka/queue'
+import { type DkimKeyStore, signAuthored } from 'haraka/outbound'
 import { sessionAuthResults } from 'haraka/mailauth/authserv'
 import { forgedAuthResults, mapFields, withoutFields } from '../../header-fields.ts'
 import type { TrustedAuthserv } from '../../auth-results.ts'
@@ -181,7 +182,10 @@ function submitter(ctx: MethodContext): AuthIdentity {
   }
 }
 
-/** Hands one message to the outbound queue as the authenticated user; returns its trace id. */
+/**
+ * Hands one message to the outbound queue as the authenticated user, DKIM-signed for its From domain with `keys`;
+ * returns its trace id.
+ */
 export async function enqueueMessage(
   queue: QueueStore,
   route: SubmissionRoute,
@@ -190,8 +194,13 @@ export async function enqueueMessage(
   bytes: Uint8Array,
   note: Readonly<Record<string, string>>,
   ctx: MethodContext,
-  holdUntil?: number,
+  opts: { readonly holdUntil?: number | undefined; readonly keys?: DkimKeyStore | undefined } = {},
 ): Promise<{ readonly traceId: TraceId; readonly queueIds: string[] }> {
+  const { holdUntil, keys } = opts
+  const signed = keys ? await signAuthored(bytes, keys, ctx.signal) : null
+  if (signed && !signed.signed)
+    ctx.log.debug(`no DKIM signature added for ${signed.domain ?? 'a From without a domain'}: no key, or one is there`)
+  const message = signed?.message ?? bytes
   const traceId = randomBytes(8).toString('hex') as TraceId
   const items = await queue.enqueue(
     {
@@ -216,7 +225,7 @@ export async function enqueueMessage(
       dsn: {},
       body: new ReadableStream({
         start(c) {
-          c.enqueue(bytes)
+          c.enqueue(message)
           c.close()
         },
       }),
@@ -274,6 +283,8 @@ export interface SubmissionOptions {
   readonly authserv: TrustedAuthserv
   /** The directory's masked addresses: the user sends from its own ones (`maskedSendAs`). */
   readonly masked?: () => MaskedEmailStore | undefined
+  /** The keys submissions and MDNs are DKIM-signed with for their From domain; unset, they go unsigned. */
+  readonly dkimKeys?: () => DkimKeyStore | undefined
 }
 
 export function submissionMethods(resolve: AccountResolver, opts: SubmissionOptions): [string, MethodSpec][] {
@@ -380,7 +391,7 @@ export function submissionMethods(resolve: AccountResolver, opts: SubmissionOpti
       bytes,
       { emailId: rec.id },
       ctx,
-      holdUntil,
+      { holdUntil, keys: opts.dkimKeys?.() },
     )
     ctx.log.info(`queued submission of ${rec.id}`, { trace_id: traceId, rcpts: envelope.rcptTo.length })
     sent.push(...header('to'), ...header('cc'), ...header('bcc'))

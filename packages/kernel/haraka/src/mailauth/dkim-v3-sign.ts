@@ -4,7 +4,7 @@ import { defineNote, definePluginFor, type JsonValue, type Transaction } from '#
 import { type Infer, schema } from '@haraka/config/schema'
 import { parseHeader } from '@haraka/email-address'
 import type { HarakaHooks } from 'haraka'
-import { type DkimKeyStore, dkimKey, signQueued } from '#outbound'
+import { type DkimKeyStore, dkimKey, dkimSignedNote, signQueued } from '#outbound'
 
 /** dkim.ini `[sign]` as haraka-plugin-dkim 1.x read it. */
 export const dkimV3SignShape = {
@@ -29,8 +29,7 @@ const dkimV3Shape = { sign: dkimV3SignShape, canon: dkimV3CanonShape } as const
 export const dkimV3Schema = schema(dkimV3Shape)
 export type DkimV3Config = Infer<typeof dkimV3Shape>
 
-/** haraka-plugin-dkim 1.x's notes: `dkim_signed` skips the message (and is set once signed), `forward` signs for the envelope. */
-const DKIM_SIGNED = defineNote<JsonValue>('dkim_signed', 'transaction')
+/** haraka-plugin-dkim 1.x's note: `forward` signs for the envelope. */
 const FORWARD = defineNote<JsonValue>('forward', 'transaction')
 
 /**
@@ -105,7 +104,7 @@ export function dkimV3SignPlugin(configDir: string) {
   const sign = async (ctx: Parameters<typeof signQueued>[0] & { readonly config: DkimV3Config }) => {
     const { sign, canon } = ctx.config
     if (!sign.enabled) return
-    if (ctx.txn.notes.get(DKIM_SIGNED)) {
+    if (ctx.txn.notes.get(dkimSignedNote)) {
       ctx.results.add({ skip: 'already signed' })
       return
     }
@@ -117,7 +116,7 @@ export function dkimV3SignPlugin(configDir: string) {
       { canonicalization: `relaxed/${canon.body}`, headers, oversign: [], expire: 0 },
       [v3SignDomain(ctx.txn) ?? ''],
     )
-    if (signed) ctx.txn.notes.set(DKIM_SIGNED, true)
+    if (signed) ctx.txn.notes.set(dkimSignedNote, true)
   }
   return definePluginFor<HarakaHooks>()<DkimV3Config>({
     name: 'dkim',

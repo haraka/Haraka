@@ -145,7 +145,7 @@ directory it adds only the missing files; `-f` also replaces `README` and `packa
 `-c`. `-v` prints the version of `haraka`, and of `haraka-suite` when it runs. `-l`, `-o`, `-p` (scaffolds a v4 TypeScript
 plugin by default, or a v3 JS plugin with `--legacy`), `-t` (in-process plugin test runner for native and legacy
 plugins), `--qlist`, `--qstat` and `--qunstick` remain; the queue flags call the admin API of the running server, so
-`http.ini` must enable it, and run as the service user, which can read `admin.token` (`sudo -u haraka haraka --qstat -c /etc/haraka`); with `tls=true` they use https and check the certificate for `config/me`. As in v3, every command sets `HARAKA` to the `-c` directory (default: the working directory),
+`http.ini` must enable it, and run as the service user, which can read `data/admin.token` (`sudo -u haraka haraka --qstat -c /etc/haraka`); with `tls=true` they use https and check the certificate for `config/me`. As in v3, every command sets `HARAKA` to the `-c` directory (default: the working directory),
 from any working directory; plugins resolve from it.
 
 **Plugin timeouts.** As in v3, a plugin's own timeout governs its hooks, also when it is longer than the phase

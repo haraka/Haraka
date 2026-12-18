@@ -144,7 +144,7 @@ domain in `reporters`. Other reports are logged and dropped. **Suppression** in 
 imports and exports entries; the same through `/api/v1/suppression`:
 
 ```sh
-curl -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/admin.token)" https://mail.notify.example.com/api/v1/suppression
+curl -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/data/admin.token)" https://mail.notify.example.com/api/v1/suppression
 ```
 
 Settings and the API: [suppression README](../../../packages/kernel/haraka/README.md).

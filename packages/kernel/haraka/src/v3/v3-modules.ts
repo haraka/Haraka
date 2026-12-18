@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import util from 'node:util'
 
 import config, { Config } from '@haraka/config'
 import * as constants from '@haraka/constants'
@@ -9,6 +10,8 @@ import Notes from '@haraka/notes'
 import ResultStore from '@haraka/results'
 import * as tld from '@haraka/tld'
 import * as utils from '@haraka/utils'
+
+import { logger } from './logger.ts'
 
 type Callback<T> = (err: Error | null, value: T) => void
 type DirOptions = Parameters<Config['getDir']>[1]
@@ -89,13 +92,27 @@ Object.defineProperty(legacyNetUtils, 'config', {
 
 const here = createRequire(import.meta.url)
 
+/**
+ * Loads a library whose fallback logger is `console.log`, which it keeps from its load on: @haraka/email-message
+ * notes a missing native iconv with it. Its notices go to the log at debug, stdout stays the operator's.
+ */
+function quietly(origin: string, load: () => unknown): unknown {
+  const { log } = console
+  const debug = logger.log_if_level('DEBUG', 'LOGDEBUG', origin)
+  console.log = (...args: unknown[]) => void debug(util.format(...args))
+  try {
+    return load()
+  } finally {
+    console.log = log
+  }
+}
+
 const modules: Record<string, () => unknown> = {
   'haraka-config': () => config,
   'haraka-constants': () => constants,
   'haraka-dsn': () => DSN,
-  // loaded on first use: it prints its "iconv-lite only" notice while it loads
   'haraka-email-message': () => ({
-    ...(here('@haraka/email-message') as typeof import('@haraka/email-message')),
+    ...(quietly('email-message', () => here('@haraka/email-message')) as typeof import('@haraka/email-message')),
     stream: LegacyMessageStream,
   }),
   'haraka-message-stream': () => LegacyMessageStream,

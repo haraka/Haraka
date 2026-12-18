@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { after, before, describe, it } from 'node:test'
+import { dkimVerify } from 'mailauth/lib/dkim/verify.js'
 import { type DirectoryBackend, directoryServiceRef } from 'haraka-suite/auth'
 import type { AccountId, PrincipalId } from '#core'
 import { definePlugin } from 'haraka'
+import { dkimKey, dkimKeyStoreRef, memoryKeyStore } from '#outbound'
 import { memoryDirectory } from '../../suite/test/deliver/support/directory.ts'
 import { decoded, treeOf } from './body-filter-support.ts'
 import { memoryQueue, type Started, start } from './support.ts'
@@ -22,6 +25,15 @@ const USING = ['urn:ietf:params:jmap:core', 'urn:ietf:params:jmap:mail', 'urn:ie
 const A = 'acct-alice'
 // biome-ignore lint/suspicious/noExplicitAny: the test walks JMAP JSON responses freely
 type Json = any
+const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const keys = memoryKeyStore([
+  dkimKey('local.test', 'k1', rsa.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string),
+])
+const resolver = async (name: string, type: string) => {
+  if (type !== 'TXT' || name !== 'k1._domainkey.local.test')
+    throw Object.assign(new Error('ENOTFOUND'), { code: 'ENOTFOUND' })
+  return [[`v=DKIM1; k=rsa; p=${rsa.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')}`]]
+}
 
 /** A filter that fails a message whose text says so, for the refusal path. */
 const boom = definePlugin({
@@ -45,7 +57,14 @@ describe('body filters on JMAP EmailSubmission (webmail, MCP)', () => {
         plugins: ['boom', 'footer'],
         footer: { main: { text: 'Sent from Local', html: '<p>Sent from Local</p>' } },
       },
-      { plugins: [boom], queue, services: [{ ref: directoryServiceRef, impl: directory }] },
+      {
+        plugins: [boom],
+        queue,
+        services: [
+          { ref: directoryServiceRef, impl: directory },
+          { ref: dkimKeyStoreRef, impl: keys },
+        ],
+      },
     )
   })
   after(() => s?.stop())
@@ -117,6 +136,17 @@ describe('body filters on JMAP EmailSubmission (webmail, MCP)', () => {
     assert.match(await decoded(tree, '2'), /<p>Hello Bob<\/p><p>Sent from Local<\/p><\/body>/)
     assert.equal(out.toString().match(/^X-Haraka-Footer: /gm)?.length, 1)
     assert.doesNotMatch(out.toString(), /^Bcc:/im)
+  })
+
+  it('DKIM-signs the copy sent for its From domain, after the footer', async () => {
+    const { queued } = await submit('Hello signed')
+    const out = queued[0] as Buffer
+    assert.match(out.toString(), /Sent from Local/)
+    const { results } = await dkimVerify(out, { resolver })
+    assert.deepEqual(
+      results.map((r) => `${r.signingDomain}:${r.status.result}`),
+      ['local.test:pass'],
+    )
   })
 
   it('files the message in Sent as written: the footer is only on the copy sent', async () => {

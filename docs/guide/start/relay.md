@@ -56,7 +56,7 @@ token:
 
 ```sh
 sudo -u haraka haraka-suite auth -c /srv/haraka domain add example.net
-curl -X POST -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/admin.token)" -H 'Content-Type: application/json' \
+curl -X POST -H "Authorization: Bearer $(sudo -u haraka cat /srv/haraka/data/admin.token)" -H 'Content-Type: application/json' \
   --data '{}' https://mail.notify.example.com/api/v1/onboard/domains/example.net/dkim
 ```
 

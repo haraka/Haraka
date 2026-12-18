@@ -19,9 +19,9 @@ export const pop3ConfigShape = {
     exclusive: 'bool=false',
   },
   listener: {
-    /** Plaintext listener (STLS), `[address]:port`. */
+    /** Plaintext listener (STLS), `[address]:port`; empty: off. */
     pop3: 'string=[::]:110',
-    /** Implicit TLS listener (RFC 8314). */
+    /** Implicit TLS listener (RFC 8314); empty: off. */
     pop3s: 'string=[::]:995',
   },
   limits: {

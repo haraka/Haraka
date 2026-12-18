@@ -696,7 +696,7 @@ STARTTLS) and `imaps` (993, implicit TLS); sockets come from `haraka/wire`.
 | Section        | Keys (defaults)                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[main]`       | `rev2` (true), `login_requires_tls` (true), `greeting` (`Haraka IMAP ready`), `jmap_url` (unset hides JMAPACCESS), `sieve_url` (unset defaults to `sieve://<hostname>` when `imapsieve` is active)                                                                                                                                                                                                                                |
-| `[listener]`   | `imap` (`[::]:143`), `imaps` (`[::]:993`); `[100.64.0.1,fd7a::1]:993` binds each address                                                                                                                                                                                                                                                                                                                                          |
+| `[listener]`   | `imap` (`[::]:143`), `imaps` (`[::]:993`); `[100.64.0.1,fd7a::1]:993` binds each address; empty (`imap=`) turns it off                                                                                                                                                                                                                                                                                                                                          |
 | `[namespace]`  | `other` (`Other Users`), `shared` (`Shared Folders`): RFC 2342 prefixes of other users' and shared accounts                                                                                                                                                                                                                                                                                                                       |
 | `[limits]`     | `max_line` (64KB; 8KB–1MB), `max_non_sync_literal` (4096, at most 4096; applies with `LITERAL+` disabled), `append_limit` (50MB), `max_literals` (64; 1–1000), `max_nesting` (32; 1–256), `max_sequence_ranges` (10000; 1–100000), `max_search_keys` (1000; 1–10000), `max_auth_failures` (3), `sessions_per_account` (50), `sessions_per_ip` (20), `step_budget` (5ms; 1ms–1s: a FETCH yields after this or a page), `stream_threshold` (256KB; 4KB–16MB) |
 | `[timeouts]`   | `pre_auth` (60s), `auth_idle` (30m, never below 30 minutes), `idle` (30m, 30m–24h: an IDLE command running this long ends with BYE)                                                                                                                                                                                                                                                                                               |
@@ -786,7 +786,7 @@ The POP3 server: a sans-IO engine, the session over `haraka-suite/store` and the
 | Section      | Keys (defaults)                                                                                                                                                                                    |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[main]`     | `greeting` (`Haraka POP3 ready`), `implementation` (`Haraka`; empty hides it), `hostname` (OS host name), `login_requires_tls` (true), `stls` (true), `retr_sets_seen` (true), `exclusive` (false) |
-| `[listener]` | `pop3` (`[::]:110`), `pop3s` (`[::]:995`); `[100.64.0.1,fd7a::1]:995` binds each address                                                                                                           |
+| `[listener]` | `pop3` (`[::]:110`), `pop3s` (`[::]:995`); `[100.64.0.1,fd7a::1]:995` binds each address; empty (`pop3=`) turns it off                                                                                                           |
 | `[limits]`   | `max_line` (1KB), `max_auth_line` (16KB), `max_bad_commands` (10), `max_auth_failures` (3), `sessions_per_ip` (20; 0 = unlimited)                                                                  |
 | `[timeouts]` | `pre_auth` (60s), `autologout` (10m; lower values are raised to 10 minutes)                                                                                                                        |
 
@@ -873,6 +873,11 @@ process; the webmail is its main client.
 - EmailSubmission (RFC 8601 §5, as SMTP submission): in the queued copy any Authentication-Results field claiming
   this server's authserv-id becomes Original-Authentication-Results, and this server's own goes on top,
   `<id>; auth=pass`.
+- DKIM: EmailSubmission (webmail, MCP `mail_send`, delayed send), MDN/send and the Sieve vacation responses and
+  notifications are signed with every `dkimKeyStoreRef` key of the From domain (the `dkim-keys` service), after the
+  body filters and the Authentication-Results field, as `dkim_sign` signs SMTP submission. A From domain without a key
+  goes unsigned (logged at debug); a message carrying a signature for that domain is not signed again. Sieve redirects
+  keep the author's signatures and are sealed (`arc.ini [seal]`).
 - Writes into another user's account (IMAP APPEND and COPY, Email/import, /set create and /copy into a shared mailbox;
   not Sieve delivery) rename the Authentication-Results fields claiming this server's authserv-id to
   Original-Authentication-Results (`SharingServiceOptions.othersWrite`); one's own account keeps them.
@@ -1621,7 +1626,7 @@ own.
   Encrypt's limit per certificate), a domain's names together; the cert store answers each name (SNI) with the
   certificate that holds it.
 - `/api/v1/onboard` behind `haraka-suite/auth` web sessions (CSRF, roles, tenant scoping) or the install's admin token
-  (`Authorization: Bearer <http.ini [admin] token or admin.token>`, an operator, as on `/api/v1`):
+  (`Authorization: Bearer <http.ini [admin] token or data/admin.token>`, an operator, as on `/api/v1`):
   `domains/:domain/records`, `domains/:domain/doctor`, `domains/:domain/dns-host`, `domains/:domain/publish` (host,
   credentials summary, IAM policy), `publish/credentials` (PUT, DELETE), `publish/preview` and `publish` (POST
   `{ accept: [record ids] }`; tenant admins for their own domains), `domains/:domain/report` (the latest report), `domains/:domain/certificates` (the client host names' certificates:

@@ -239,7 +239,7 @@ describe('Transaction', () => {
     assert.match(body, /\r\n\.dotted\r\n/)
   })
 
-  it('loads haraka-email-message, with its "iconv-lite only" notice, at the first message only', () => {
+  it('loads haraka-email-message, and logs its "iconv-lite only" notice at debug, at the first message only', () => {
     // a fresh process: this one loaded the module with its first Transaction long ago
     const notices = (code: string) =>
       spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' })
@@ -247,8 +247,11 @@ describe('Transaction', () => {
         .filter((line) => line.includes('iconv-lite only')).length
     const from = (file: string) => JSON.stringify(new URL(`../../src/v3/${file}`, import.meta.url).href)
     assert.equal(notices(`import * as legacy from ${from('index.ts')}`), 0, 'importing the package')
+    const debug = `import { logger } from ${from('logger.ts')}\nlogger.set_loglevel('debug')\n`
     assert.equal(
-      notices(`import { Transaction } from ${from('transaction.ts')}\nnew Transaction('a')\nnew Transaction('b')\n`),
+      notices(
+        `${debug}import { Transaction } from ${from('transaction.ts')}\nnew Transaction('a')\nnew Transaction('b')\n`,
+      ),
       1,
       'two transactions',
     )

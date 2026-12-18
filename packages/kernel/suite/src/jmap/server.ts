@@ -6,6 +6,7 @@ import { publicBase, publishDiagnostic } from 'haraka/core'
 import { addressList, type LookupAll } from 'haraka/core/public-net'
 import type { SubmissionFilter } from 'haraka/core/submission'
 import type { QueueStore } from 'haraka/queue'
+import type { DkimKeyStore } from 'haraka/outbound'
 import {
   type AccessibleAccount,
   type Actor,
@@ -92,6 +93,8 @@ export interface JmapServerOptions {
   readonly queue?: () => QueueStore | undefined
   /** The MTA's body filters (the `smtp` service's), run on each submission before it is queued. */
   readonly filter?: () => SubmissionFilter | undefined
+  /** The keys each submission and MDN is DKIM-signed with for its From domain, after the body filters. */
+  readonly dkimKeys?: () => DkimKeyStore | undefined
   readonly route?: SubmissionRoute
   readonly limits?: Partial<CoreLimits>
   /** Absolute base URL for the session's URLs on a Host that is not `ownHost`; default: each request's origin. */
@@ -531,6 +534,7 @@ export function createJmapServer(opts: JmapServerOptions): JmapServer {
     route: opts.route ?? defaultRoute,
     now,
     masked,
+    ...(opts.dkimKeys && { dkimKeys: opts.dkimKeys }),
   }
   const email = emailMethods(resolve)
   const query = queryMethods(resolve)

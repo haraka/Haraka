@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
 import { describe, it } from 'node:test'
 import type { AccountId } from 'haraka/core'
 import { type SieveAction, type SieveInput, toAddress } from '#deliver'
@@ -16,6 +17,7 @@ import {
   metadataTrackingStore,
 } from '#sieve'
 import { srsForward, srsLookup, srsReverse } from 'haraka/queue'
+import { dkimKey, memoryKeyStore } from 'haraka/outbound'
 import { quotedPrintable, textEntity, vacationRefusal } from '../../../../protocols/sieve/src/vacation.ts'
 
 const ALICE = 'alice' as AccountId
@@ -434,5 +436,24 @@ describe('queue sender', () => {
     // as every other queue item: the domain lower-cased, the local part kept
     assert.equal(item?.rcpts[0]?.address.format(), '<X@example.com>')
     assert.equal(item?.mailFrom.address, 'Alice@example.com')
+  })
+
+  it('signs a notification for its From domain; an IMAPSieve redirect stays as it was', async () => {
+    const queue = memoryQueue()
+    const pem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
+    const send = createQueueSender({
+      queue: () => queue,
+      dkimKeys: () => memoryKeyStore([dkimKey('example.com', 'k1', pem)]),
+    })
+    const bytes = new TextEncoder().encode('From: alice@example.com\r\nTo: x@far.example\r\n\r\nhi\r\n')
+    for (const kind of ['notify', 'redirect'] as const)
+      await send({ from: '', to: ['x@far.example'], bytes, kind }, ALICE)
+    const texts = []
+    for (const i of (await queue.list({}, { limit: 5 })).items)
+      texts.push(await new Response(await queue.body(i.id)).text())
+    assert.deepEqual(
+      texts.map((t) => t.startsWith('DKIM-Signature:')),
+      [true, false],
+    )
   })
 })

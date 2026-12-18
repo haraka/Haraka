@@ -330,7 +330,7 @@ export function onboardService(opts: OnboardServiceOptions = {}): ServiceFactory
     }
 
     const verify: OnboardRoutesOptions['verify'] = async (request, signal, client) => {
-      // the install's admin token (http.ini [admin] token, else <root>/admin.token) is an operator, as on /api/v1
+      // the install's admin token (http.ini [admin] token, else <root>/data/admin.token) is an operator, as on /api/v1
       const token = ctx.services.find(adminTokenRef)
       const given = request.headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1]
       if (token !== undefined && given !== undefined && sameSecret(given, token)) return tokenOperator

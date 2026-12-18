@@ -216,3 +216,25 @@ export function signMessage(message: Uint8Array, keys: readonly DkimKey[], opts:
     return signHeaders(key, fields, bh, opts)
   })
 }
+
+/** The `d=` domains of a message's DKIM-Signature fields, lower-case. */
+export function signedDomains(fields: readonly DkimHeader[]): Set<string> {
+  const out = new Set<string>()
+  for (const f of fields) {
+    if (f.name.toLowerCase() !== 'dkim-signature') continue
+    const d = /(?:^|;)\s*d\s*=\s*([^;\s]+)/.exec(f.raw.replace(/\r\n/g, ''))?.[1]
+    if (d) out.add(d.toLowerCase())
+  }
+  return out
+}
+
+/**
+ * `message` with a DKIM-Signature per key on top, first key first; unchanged without keys or when it carries a
+ * signature for their domain already, so two signers on one path add one signature per domain.
+ */
+export function withSignatures(message: Uint8Array, keys: readonly DkimKey[], opts: SignOptions = {}): Uint8Array {
+  const domain = keys[0]?.domain.toLowerCase()
+  if (domain === undefined || signedDomains(parseHeaderBlock(message).fields).has(domain)) return message
+  const sigs = signMessage(message, keys, opts).map((s) => `DKIM-Signature:${s}\r\n`)
+  return new Uint8Array(Buffer.concat([Buffer.from(sigs.join('')), message]))
+}

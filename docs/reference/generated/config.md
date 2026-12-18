@@ -238,7 +238,7 @@ Keys from [`httpShape`](../../../packages/kernel/haraka/src/config.ts).
 | `[static] compress_min` | `bytes` | `1KB` | Smaller files go out uncompressed. |
 | `[redirect] enabled` | `bool` | unset | Unset: on when `[static] root` is set and `[main] tls` is on. |
 | `[redirect] port` | `int` | `80` | The redirect target is `[main] port`. |
-| `[admin] token` | `secret` | unset | Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/admin.token` (made at the first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it. |
+| `[admin] token` | `secret` | unset | Bearer token for `operator` routes (/api/v1). Empty: the daemon keeps one in `<root>/data/admin.token` (made at the first start with `[main] enabled`, mode 0600), which the CLI reads. No address is trusted without it. |
 
 v3, not used by v4: `[main] listen`: `[main] host`, `port`.
 
@@ -659,8 +659,8 @@ Keys from [`imapConfigShape`](../../../packages/kernel/suite/src/imap/config.ts)
 | `[main] greeting` | `string` | `Haraka IMAP ready` | The text of the `* OK` greeting. |
 | `[main] jmap_url` | `string` | unset | RFC 9698 JMAPACCESS: the JMAP session URL (`https://mail.example.com/.well-known/jmap`); unset hides it. |
 | `[main] sieve_url` | `string` | unset | RFC 6785 §3.1 IMAPSIEVE capability URL (`sieve://host[:port]`); unset defaults to `sieve://<hostname>`. |
-| `[listener] imap` | `string` | `[::]:143` | STARTTLS listener, `[address]:port`; a bracketed comma-separated list binds each address. |
-| `[listener] imaps` | `string` | `[::]:993` | Implicit TLS listener (RFC 8314). |
+| `[listener] imap` | `string` | `[::]:143` | STARTTLS listener, `[address]:port`; a bracketed comma-separated list binds each address; empty: off. |
+| `[listener] imaps` | `string` | `[::]:993` | Implicit TLS listener (RFC 8314); empty: off. |
 | `[namespace] other` | `string` | `Other Users` | Prefix of other users' mailboxes. |
 | `[namespace] shared` | `string` | `Shared Folders` | Prefix of shared mailboxes. |
 | `[limits] max_line` | `bytes` (≥ 8KB, ≤ 1MB) | `64KB` | Longest command line, literals excluded (RFC 7162 §4: at least 8192 octets). |
@@ -708,8 +708,8 @@ Keys from [`pop3ConfigShape`](../../../packages/kernel/suite/src/pop3/config.ts)
 | `[main] stls` | `bool` | `true` | Offer STLS on the plaintext listener. |
 | `[main] retr_sets_seen` | `bool` | `true` | RETR marks the message `\Seen` in the store, as IMAP FETCH BODY[] does. |
 | `[main] exclusive` | `bool` | `false` | One POP3 session per account at a time; a second login gets `-ERR [IN-USE]` (RFC 2449 §8.1.1). |
-| `[listener] pop3` | `string` | `[::]:110` | Plaintext listener (STLS), `[address]:port`. |
-| `[listener] pop3s` | `string` | `[::]:995` | Implicit TLS listener (RFC 8314). |
+| `[listener] pop3` | `string` | `[::]:110` | Plaintext listener (STLS), `[address]:port`; empty: off. |
+| `[listener] pop3s` | `string` | `[::]:995` | Implicit TLS listener (RFC 8314); empty: off. |
 | `[limits] max_line` | `bytes` | `1KB` | RFC 2449 §4: 255 octets; real clients send longer USER/PASS lines. |
 | `[limits] max_auth_line` | `bytes` | `16KB` | Longest SASL response line. |
 | `[limits] max_bad_commands` | `int` | `10` | Unknown or invalid commands before the session is closed. |

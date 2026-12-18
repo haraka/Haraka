@@ -98,10 +98,13 @@ export const createImapService: ServiceFactory = async (ctx): Promise<HarakaServ
   const imaps = createImapHandler({ ...common, settings: settings(false) })
   return {
     name: 'imap',
+    // an empty address turns its listener off
     tcp: [
-      { listener: 'imap', listen: listenSpec(cfg.listener.imap, 'starttls', cfg.timeouts.auth_idle), handler: imap },
-      { listener: 'imaps', listen: listenSpec(cfg.listener.imaps, 'implicit', cfg.timeouts.auth_idle), handler: imaps },
-    ],
+      { listener: 'imap', address: cfg.listener.imap, tls: 'starttls' as const, handler: imap },
+      { listener: 'imaps', address: cfg.listener.imaps, tls: 'implicit' as const, handler: imaps },
+    ].flatMap(({ address, tls, ...m }) =>
+      address === '' ? [] : [{ ...m, listen: listenSpec(address, tls, cfg.timeouts.auth_idle) }],
+    ),
     health: () => [{ name: 'imap', ok: true, detail: `${imap.sessions.size + imaps.sessions.size} sessions` }],
   }
 }
