@@ -114,8 +114,9 @@ class pluggableStream extends stream.Stream {
     // RFC 3207 §4.2: no TLS within TLS
     refuseUpgrade() {
         if (!this.cleartext) return false
-        this.emit('error', new Error('TLS already active'))
         this.destroy()
+        // emitting 'error' with no listener throws
+        if (this.listenerCount('error') > 0) this.emit('error', new Error('TLS already active'))
         return true
     }
 

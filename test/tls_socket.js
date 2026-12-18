@@ -847,6 +847,32 @@ test('tls_socket', async (t) => {
             assert.equal(prior.destroyed, true)
         })
 
+        await t.test('refuses to upgrade a TLS socket again with no error listener', { timeout: 5000 }, async () => {
+            let prior
+            let thrown
+            const server = tls_socket.createServer((socket) => {
+                socket.upgrade(() => {
+                    prior = socket.cleartext
+                    socket.removeAllListeners('error')
+                    try {
+                        socket.upgrade(() => {})
+                    } catch (err) {
+                        thrown = err
+                    }
+                })
+            })
+            servers.push(server)
+            const port = await listen(server)
+
+            const client = tls.connect({ port, host: '127.0.0.1', ca: TEST_CERT, servername: 'localhost' })
+            client.on('error', () => {})
+            const outcome = await Promise.race([once(client, 'close').then(() => 'closed'), sleep(1000, 'left open')])
+            client.destroy()
+            assert.equal(thrown, undefined)
+            assert.equal(outcome, 'closed')
+            assert.equal(prior.destroyed, true)
+        })
+
         await t.test('an SNI cert from config/tls sends its intermediates', { timeout: 5000 }, async () => {
             await tls_socket.get_certs_dir('tls-chain')
             const serverOpts = { key: TEST_KEY, cert: TEST_CERT, SNICallback: tls_socket.SNICallback }
