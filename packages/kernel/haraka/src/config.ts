@@ -226,7 +226,10 @@ export const listenerShape = {
   port: 'int',
   /** `starttls` needs a certificate (tls.ini); `implicit` is RFC 8314 (465). */
   tls: 'enum:none|starttls|implicit=starttls',
-  /** `required`: submission (RFC 6409): MAIL needs AUTH or a plugin's relay grant; `none` hides AUTH. */
+  /**
+   * `required`: submission (RFC 6409): MAIL needs AUTH or a plugin's relay grant. `none`: this listener offers no AUTH,
+   * in EHLO or to an AUTH command (the MX of an install that authenticates on 587 and 465 only).
+   */
   auth: 'enum:none|optional|required=optional',
   /**
    * Authenticated sessions may use as MAIL FROM, From and Sender only their own addresses and those of accounts

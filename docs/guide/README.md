@@ -99,6 +99,10 @@ docker compose -f packages/kernel/suite/docker/compose.yaml exec haraka cat /dat
 
 Listeners are `[listener:<name>]` sections in `smtp.ini`, `imap.ini`, `managesieve.ini`, `http.ini`.
 
+To take AUTH off port 25 while users submit on 587 and 465, set `[listener:mx] auth = none`: EHLO lists no AUTH
+there and an AUTH command gets `500 5.5.1 Unrecognized command`. The submission listeners keep `auth = required`
+and advertise the mechanisms of `auth.ini [main] mechanisms`.
+
 ### Post-quantum TLS
 
 Every listener and the outbound SMTP client offer the `X25519MLKEM768` hybrid key exchange (ML-KEM-768 with X25519)

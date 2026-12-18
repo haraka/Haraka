@@ -104,7 +104,7 @@ Keys from [`smtpShape`](../../../packages/kernel/haraka/src/config.ts), [`listen
 | `[listener:<name>] host` | `string` | `0.0.0.0` | Bind address; a comma-separated list binds each address on the same port. |
 | `[listener:<name>] port` | `int` | required | TCP port. |
 | `[listener:<name>] tls` | `none` \| `starttls` \| `implicit` | `starttls` | `starttls` needs a certificate (tls.ini); `implicit` is RFC 8314 (465). |
-| `[listener:<name>] auth` | `none` \| `optional` \| `required` | `optional` | `required`: submission (RFC 6409): MAIL needs AUTH or a plugin's relay grant; `none` hides AUTH. |
+| `[listener:<name>] auth` | `none` \| `optional` \| `required` | `optional` | `required`: submission (RFC 6409): MAIL needs AUTH or a plugin's relay grant. `none`: this listener offers no AUTH, in EHLO or to an AUTH command (the MX of an install that authenticates on 587 and 465 only). |
 | `[listener:<name>] sender_check` | `bool` | unset | Authenticated sessions may use as MAIL FROM, From and Sender only their own addresses and those of accounts they hold a send right for (550 5.7.1). Unset: on when `auth = required` (submission). |
 | `[listener:<name>] proxy` | `bool` | `false` | Accept a HAProxy PROXY header (v1 or v2) from the `proxy_trusted` hosts. |
 | `[listener:<name>] proxy_trusted` | `list` | empty | Addresses and CIDRs allowed to send a PROXY header. |
