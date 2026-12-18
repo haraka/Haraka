@@ -1,5 +1,16 @@
 # haraka
 
+## 4.0.0-alpha.17
+
+### Patch Changes
+
+- 1557cba: fix: sign own DSNs once per DKIM domain
+- 9363210: fix: turn a listener off with an empty value
+- 6f60924: fix: quiet two boot messages
+- e6046fd: fix: DKIM-sign JMAP submissions and MDNs
+- 74b0604: fix(smtp): no AUTH on a listener with auth = none
+- 9ca0eb9: fix: keep admin.token in data/
+
 ## 4.0.0-alpha.16
 
 ### Patch Changes

@@ -1,5 +1,21 @@
 # haraka-suite
 
+## 4.0.0-alpha.17
+
+### Patch Changes
+
+- 9363210: fix: turn a listener off with an empty value
+- 6f60924: fix: quiet two boot messages
+- e6046fd: fix: DKIM-sign JMAP submissions and MDNs
+- 9ca0eb9: fix: keep admin.token in data/
+- Updated dependencies [1557cba]
+- Updated dependencies [9363210]
+- Updated dependencies [6f60924]
+- Updated dependencies [e6046fd]
+- Updated dependencies [74b0604]
+- Updated dependencies [9ca0eb9]
+  - haraka@4.0.0-alpha.17
+
 ## 4.0.0-alpha.16
 
 ### Patch Changes
