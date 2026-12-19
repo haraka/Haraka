@@ -18,15 +18,33 @@ permissions:
   contents: read
 
 jobs:
+  # CI already ran this exact commit's tests, sharded: wait for that run instead of a second full pass
+  gate:
+    if: github.repository == 'haraka/Haraka' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: tools/wait-for-ci.ts
+          sparse-checkout-cone-mode: false
+      - run: node tools/wait-for-ci.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # releases the workspaces whose version is not on npm yet
   release:
+    needs: gate
     # npm trusted publishing and the GitHub Packages @haraka scope are tied to the haraka org's repo
     if: github.repository == 'haraka/Haraka' && github.event_name == 'push'
     uses: haraka/.github/.github/workflows/release.yml@master
     with:
       workspaces: true
       independent: true
-      test-command: npm run ci
+      test-command: "true"
     secrets: inherit
     permissions:
       contents: write
