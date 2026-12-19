@@ -1,6 +1,9 @@
 /** Whether `host` (a URL's `hostname`: lowercase, no port) is one of this server's own names. */
 export type OwnHost = (host: string) => Promise<boolean>
 
+/** The local mail domain a request's host belongs to (the host itself or a parent of it), or null when it belongs to none. */
+export type LocalDomainOf = (host: string) => Promise<string | null>
+
 /**
  * The base for the absolute URLs of a response to `request` (a JMAP session's apiUrl, an MCP resource): the request's
  * origin when its host is one of the server's own names, so a client on any of them stays on its origin (browser CSP,

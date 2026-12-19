@@ -27,7 +27,7 @@ describe('booking page tools', () => {
       () => kv,
       async (ref, slug) => (await readPage(w.store, ref.account as AccountId, ref.page))?.slug === slug,
     )
-    w = await world({ booking: { registry, allowed: async () => !refused, url: 'https://mail.example/book/' } })
+    w = await world({ booking: { registry, allowed: async () => !refused, publicUrl: 'https://mail.example' } })
   })
   after(async () => {
     kv.close()
@@ -53,11 +53,11 @@ describe('booking page tools', () => {
       ['alice-chat', 'A chat', 45, 30, true, null],
     )
     assert.deepEqual(page.hours, { tu: [{ start: '10:00', end: '12:00' }] })
-    assert.equal(page.link, 'https://mail.example/book/alice-chat')
+    assert.equal(page.link, 'https://example.com/book/alice-chat')
     const list = await call(s, read, 'booking_page_list')
     assert.deepEqual(
       list.structuredContent.pages.map((p: { id: string; link: string }) => [p.id, p.link]),
-      [[page.id, 'https://mail.example/book/alice-chat']],
+      [[page.id, 'https://example.com/book/alice-chat']],
     )
     assert.equal(list.structuredContent.total, 1)
     const calendar = (await jmap('Calendar/get', {})).list[0] as { id: string }
@@ -120,7 +120,7 @@ describe('booking page tools', () => {
       String((await call(s, rw, name, args)).content[0]?.text)
     assert.match(
       await text('booking_page_create', { slug: 'alice-chat', title: 'Again' }),
-      /p: invalidProperties \[slug\] \(another booking page has this address\)/,
+      /p: invalidProperties \[slug\] \(another booking page at example.com has this address\)/,
     )
     // an invalid value the schema lets through names its property
     assert.match(
@@ -135,5 +135,27 @@ describe('booking page tools', () => {
     assert.match(await text('booking_page_create', { slug: 'refused', title: 't' }), /forbidden/)
     refused = false
     await assert.rejects(call(s, read, 'booking_page_create', { slug: 'x-x-x', title: 't' }), /calendar:write/)
+  })
+
+  it('links each page on the mail domain it lives in, also after its owner’s primary address changed', async () => {
+    const s = server()
+    const moved = { ...ALICE, emails: ['alice@moved.example', ...ALICE.emails] }
+    const rwMoved = caller(['calendar:write'], moved)
+    const readMoved = caller(['calendar:read'], moved)
+    const links = async () =>
+      Object.fromEntries(
+        (await call(s, readMoved, 'booking_page_list')).structuredContent.pages.map(
+          (p: { slug: string; domain: string; link: string }) => [p.slug, [p.domain, p.link]],
+        ),
+      )
+    const made = await call(s, rwMoved, 'booking_page_create', { slug: 'alice-moved', title: 'After the move' })
+    assert.equal(made.isError, false, made.content[0]?.text)
+    assert.equal(made.structuredContent.link, 'https://moved.example/book/alice-moved')
+    assert.deepEqual(await links(), {
+      'alice-chat': ['example.com', 'https://example.com/book/alice-chat'],
+      'alice-moved': ['moved.example', 'https://moved.example/book/alice-moved'],
+    })
+    const sent = await call(s, rwMoved, 'booking_page_update', { id: made.structuredContent.id, enabled: false })
+    assert.equal(sent.structuredContent.link, 'https://moved.example/book/alice-moved')
   })
 })

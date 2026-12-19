@@ -9,6 +9,7 @@ import { directoryServiceRef } from 'haraka/sasl'
 import { queueStoreRef } from 'haraka/queue'
 import { createServer } from 'haraka-suite'
 import { BookingApi } from '../../src/webmail/book.ts'
+import { reachHostNamesLocally } from '../support/host-names.ts'
 
 const ALICE = { username: 'alice@cal.test', password: 'alice-cal-password' }
 // Monday 2 March 2026, 06:00 UTC (07:00 in Berlin)
@@ -100,7 +101,8 @@ describe('booking pages on the real server', () => {
     const clock = { now: () => NOW, monotonic: () => performance.now() }
     server = await createServer({ config: { dir }, services: [{ ref: clockServiceRef, impl: clock }] })
     await server.listen()
-    url = `http://127.0.0.1:${server.http?.port}`
+    reachHostNamesLocally()
+    url = `http://cal.test:${server.http?.port}`
     const session = (await (
       await fetch(`${url}/jmap/session`, {
         headers: { authorization: `Basic ${Buffer.from(`${ALICE.username}:${ALICE.password}`).toString('base64')}` },

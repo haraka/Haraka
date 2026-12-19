@@ -1,9 +1,12 @@
 import { expect, type Page, test } from '@playwright/test'
 import { suiteLogin } from '../phone.ts'
 import { ALICE } from './global-setup.ts'
+import { bookingApi, bookOrigin, reachMailDomain } from './mail-domain.ts'
 
 test.use({ serviceWorkers: 'block', timezoneId: 'America/Los_Angeles' })
 test.describe.configure({ mode: 'serial' })
+test.beforeEach(({ context }) => reachMailDomain(context))
+test.afterEach(({ context }) => context.unrouteAll({ behavior: 'ignoreErrors' }))
 
 const SHOTS = '/tmp/v4-booking'
 /** The video call screens, for the hand-off. */
@@ -36,7 +39,8 @@ async function fitsAcross(page: Page, controls: readonly ReturnType<Page['locato
   }
 }
 
-test('the owner makes a booking page in Settings', async ({ page, browserName }, info) => {
+test('the owner makes a booking page in Settings and copies its link', async ({ page, browserName, context }, info) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const slug = slugFor(info.project.name)
   await suiteLogin(page, browserName, ALICE, '#/settings/booking')
   await page.getByRole('button', { name: 'New booking page' }).click()
@@ -54,22 +58,39 @@ test('the owner makes a booking page in Settings', async ({ page, browserName },
   await form.getByRole('button', { name: 'Save' }).click()
   const row = page.getByRole('listitem', { name: `Intro call ${info.project.name}` })
   await expect(row).toBeVisible()
-  await expect(row.locator('.booking-link')).toHaveText(new RegExp(`/book/${slug}$`))
+  // the link is on the owner's mail domain; opening it, or the copy of it, reaches the page
+  const link = `${bookOrigin()}/book/${slug}`
+  await expect(row.locator('.booking-link')).toHaveText(link)
+  await expect(row.locator('.booking-link')).toHaveAttribute('href', link)
+  await row.getByRole('button', { name: 'Copy link' }).click()
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link)
   await page.screenshot({ path: `${SHOTS}/owner-${info.project.name}-list.png` })
-  // the page answers its visitors at once
-  expect((await page.request.get(`/book/${slug}`)).status()).toBe(200)
+  expect((await bookingApi(page).get(`/book/${slug}`)).status()).toBe(200)
+  expect((await page.request.get(`/book/${slug}`)).status(), 'a host under no mail domain has no pages').toBe(404)
+  // editing keeps the page where it is: the editor shows its domain's address and saves without it
+  await row.getByRole('button', { name: 'Edit' }).click()
+  const edit = page.getByRole('form', { name: `Edit Intro call ${info.project.name}` })
+  await expect(edit.locator('.booking-slug .muted')).toHaveText(`${bookOrigin()}/book/`)
+  await edit.getByLabel('Description').fill('Edited.')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await expect(
+    page.getByRole('listitem', { name: `Intro call ${info.project.name}` }).locator('.booking-link'),
+  ).toHaveText(link)
+  const visit = await page.context().newPage()
+  expect((await visit.goto(link))?.status()).toBe(200)
+  await visit.close()
 })
 
 test('a visitor in another time zone books, moves and cancels', async ({ page }, info) => {
   const slug = slugFor(info.project.name)
   const from = new Date().toISOString()
   const to = new Date(Date.now() + 7 * 86_400_000).toISOString()
-  const api = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
+  const api = (await (await bookingApi(page).get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
     slots: { start: string }[]
   }
   const [first, second] = api.slots
   expect(first).toBeDefined()
-  await page.goto(`/book/${slug}`)
+  await page.goto(`${bookOrigin()}/book/${slug}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Intro call ${info.project.name}`)
   await expect(page.getByLabel('Time zone').locator('option:checked')).toHaveText('America/Los Angeles')
   // the owner by the name the page gives, never by address
@@ -108,7 +129,7 @@ test('a visitor in another time zone books, moves and cancels', async ({ page },
   await page.screenshot({ path: `${SHOTS}/visitor-${info.project.name}-booked.png`, fullPage: true })
 
   // the slot is gone for the next visitor
-  const again = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as typeof api
+  const again = (await (await bookingApi(page).get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as typeof api
   expect(again.slots.map((s) => s.start)).not.toContain(first?.start)
 
   await page.getByRole('button', { name: 'Reschedule' }).click()
@@ -127,10 +148,10 @@ test('the owner sees a booking among the upcoming ones', async ({ page, browserN
   const slug = slugFor(info.project.name)
   const from = new Date().toISOString()
   const to = new Date(Date.now() + 7 * 86_400_000).toISOString()
-  const api = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
+  const api = (await (await bookingApi(page).get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
     slots: { start: string }[]
   }
-  const booked = await page.request.post(`/book/${slug}/book`, {
+  const booked = await bookingApi(page).post(`/book/${slug}/book`, {
     data: {
       start: api.slots[0]?.start,
       name: `Otto ${info.project.name}`,
@@ -163,25 +184,25 @@ test('a page with a video call: the visitor sees it, and the confirmation offers
   await page.screenshot({ path: `${VIDEO_SHOTS}/owner-${info.project.name}-video-list.png` })
 
   // the page's facts say there is a call
-  const visitor = await page.request.get(`/book/${slug}`)
+  const visitor = await bookingApi(page).get(`/book/${slug}`)
   expect(visitor.status()).toBe(200)
   const from = new Date().toISOString()
   const to = new Date(Date.now() + 7 * 86_400_000).toISOString()
-  const api = (await (await page.request.get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
+  const api = (await (await bookingApi(page).get(`/book/${slug}/slots?from=${from}&to=${to}`)).json()) as {
     page: { video: boolean }
     slots: { start: string }[]
   }
   expect(api.page.video).toBe(true)
 
   // the visitor books: the confirmation offers the call's guest link
-  const booked = await page.request.post(`/book/${slug}/book`, {
+  const booked = await bookingApi(page).post(`/book/${slug}/book`, {
     data: { start: api.slots[0]?.start, name: 'Vera Visitor', email: `vera.${info.project.name}@remote.test` },
   })
   expect(booked.status()).toBe(201)
   const booking = (await booked.json()) as { url: string; videoUrl: string | null }
   expect(booking.videoUrl).toMatch(new RegExp(`/book/${slug}/j/[A-Za-z0-9_-]{44}$`))
   const token = booking.url.slice(booking.url.lastIndexOf('/') + 1)
-  await page.goto(`/book/${slug}/b/${token}`)
+  await page.goto(`${bookOrigin()}/book/${slug}/b/${token}`)
   const join = page.getByRole('link', { name: 'Join video call' })
   await expect(join).toHaveAttribute('href', booking.videoUrl as string)
   await expect(page.locator('.book-facts')).toContainText('Video call')
@@ -220,7 +241,7 @@ test('a page with a video call: the visitor sees it, and the confirmation offers
   )
   await page.screenshot({ path: `${CALENDAR_SHOTS}/calendar-editor-${info.project.name}.png` })
   await editor.getByRole('button', { name: 'Cancel' }).click()
-  await page.request.post(`/book/${slug}/b/${token}/cancel`, { data: {} })
+  await bookingApi(page).post(`/book/${slug}/b/${token}/cancel`, { data: {} })
 })
 
 test('the editor offers no video call while the server has no provider', async ({ page, browserName }, info) => {
@@ -243,7 +264,7 @@ test('the editor offers no video call while the server has no provider', async (
 })
 
 test('an unknown page is a plain 404', async ({ page }) => {
-  const res = await page.goto('/book/no-such-page')
+  const res = await page.goto(`${bookOrigin()}/book/no-such-page`)
   expect(res?.status()).toBe(404)
   await expect(page.locator('body')).toHaveText('This booking page does not exist.')
 })

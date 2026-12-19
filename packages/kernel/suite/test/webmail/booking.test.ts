@@ -26,6 +26,16 @@ test('the video call provider of the session decides whether the editor offers v
   assert.equal(newPage('UTC').video, false)
 })
 
+test('a page is linked on its own mail domain, with the scheme and port of the session’s pages address', () => {
+  const model = new BookingModel({
+    hasCapability: () => true,
+    session: { capabilities: { [CAPABILITY.booking]: { url: 'https://moved.test:8443/book/', videoProvider: null } } },
+  } as unknown as JmapClient)
+  assert.equal(model.link({ slug: 'meet', domain: 'old.test' }), 'https://old.test:8443/book/meet')
+  assert.equal(model.baseFor('moved.test'), 'https://moved.test:8443/book/')
+  assert.equal(model.baseUrl, 'https://moved.test:8443/book/')
+})
+
 test('a return address is a same-origin path, and nothing else', () => {
   assert.equal(returnTo('/book/alice/h/tOKEN-_'), '/book/alice/h/tOKEN-_')
   assert.equal(returnTo('/webmail/#/settings/booking'), '/webmail/#/settings/booking')
@@ -56,7 +66,7 @@ describe('BookingModel against the server', () => {
     await model.load()
     const page = await model.create({ ...newPage('Europe/Berlin'), slug: 'alice-chat', title: 'Chat' })
     assert.equal(page.timeZone, 'Europe/Berlin')
-    assert.equal(model.link(page), `${gw.url}/book/alice-chat`)
+    assert.equal(model.link(page), `${gw.url.replace('127.0.0.1', 'cal.test')}/book/alice-chat`)
     await model.update(page.id, { enabled: false, duration: 45 })
     assert.deepEqual(
       model.store.get().pages.map((p) => [p.slug, p.enabled, p.duration]),

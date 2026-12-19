@@ -282,15 +282,21 @@ your real one private: give `quiet.otter42@example.com` to a shop, and turn it o
 ## Booking pages
 
 A booking page lets anyone book time with you, as Google Calendar's appointment schedules do: you share
-`https://<host>/book/<address>`, a visitor picks a free time and gives a name and an email address, and the booking is
+`https://<mail domain>/book/<address>`, a visitor picks a free time and gives a name and an email address, and the booking is
 an event in your calendar at once.
 
 - **Webmail**: Settings → Booking pages makes, edits, turns off and deletes pages, copies a page's link, opens it, and
-  lists the upcoming bookings. A page has a title, an address (unique on the server), the name visitors see (*Shown as*; default your display name, never your address), a description, a duration and
+  lists the upcoming bookings. A page has a title, an address (unique in your mail domain), the name visitors see (*Shown as*; default your display name, never your address), a description, a duration and
   how often a start time is offered, weekly hours (several ranges a day) in a time zone, a minimum notice (default 4
   hours) and how many days ahead it books (default 60), buffers before and after a booking, a cap on bookings a day, a
   location (text or a meeting link), the calendar bookings go to (default: your default calendar), and the calendars
   checked for conflicts (default: every calendar that counts for availability).
+- **Domains**: the same address can exist once per mail domain, for different purposes: `harakamail.com/book/meet` and
+  `sergeant.org/book/meet` are two pages. A page belongs to the mail domain of its owner's primary address when the
+  page is made and stays there if the owner's addresses change later; its link keeps that domain. The visitor's request host picks the page: a
+  local mail domain, or a host under one (`mx.sergeant.org`; the longest domain wins). A host under no local mail
+  domain answers the same 404 as an unknown page. Links in confirmations and invitations stay on the origin the
+  visitor used. The per-page limit counts per domain and address.
 - **Free times**: the weekly hours in the page's zone, day by day, so they keep their wall-clock times across DST, minus
   busy time in the checked calendars (recurring events expanded; transparent, cancelled and declined events do not
   count), minus the buffers, the notice and the horizon. The calendar bookings go to is always checked.
@@ -310,13 +316,13 @@ an event in your calendar at once.
 - **Admin**: a domain's page in the admin UI has a *Booking pages* switch (on by default) for accounts whose primary
   address is there, and a *Video calls* switch ([below](#video-calls-in-bookings-and-meetings)). `jmap.ini [booking] enabled` turns the feature off for the server; `public_url` sets the origin of
   the links in invitations when visitors reach the server under a name that is not one of its own (default
-  `[main] public_url`, else the request's own). A visitor on one of the server's own names (a static site's host
+  `[main] public_url`, else the request's own), and the scheme and port of the pages' URLs in the JMAP session. A visitor on one of the server's own names (a static site's host
   too) gets links on that name.
 - **JMAP**: `https://harakamail.com/jmap/booking`: `BookingPage/get`, `/set` and `/changes`, and `Booking/get` for the
-  upcoming bookings. The session capability's `url` is where pages are served, its `videoProvider` is the loaded
+  upcoming bookings. `BookingPage.domain` is the page's mail domain, set by the server and read-only. The session capability's `url` is where the user's new pages are served: `<scheme>://<the primary address's mail domain>/book/`; the webmail and MCP link an existing page on its own `domain`, with that scheme and port. Its `videoProvider` is the loaded
   video call provider (`VideoProvider.id`), or null, and its `videoCalls` says whether new meetings of this user get a
-  call (a provider is loaded and the domain's *Video calls* switch is on). Pages are kept with the account; the server-wide index of
-  addresses lives in the key-value service.
+  call (a provider is loaded and the domain's *Video calls* switch is on). Pages are kept with the account; the index of
+  addresses per domain lives in the key-value service.
 - **MCP**: `booking_page_list`, `booking_page_create`, `booking_page_update` and `booking_list`.
 - **Video calls**: a page may ask for a video call per booking; [the next section](#video-calls-in-bookings-and-meetings)
   covers it, and the calls of ordinary events.

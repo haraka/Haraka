@@ -31,7 +31,7 @@ import { BOOKING_PROPERTY, pageOf, type ScannedInstance, scanCalendars, visitorO
 import type { BookingPage } from './model.ts'
 import { isSlug } from './model.ts'
 import { readPage } from './pages.ts'
-import type { SlugRegistry } from './registry.ts'
+import type { PageAddress, SlugRegistry } from './registry.ts'
 import { macMatches, tokenMac } from './token.ts'
 import { checkedMeeting, guestVideoUrl, httpUrl, JOIN_EARLY_MS, JOIN_LATE_MS, videoOf } from './video.ts'
 import type { VideoPage, VideoPages } from './video-pages.ts'
@@ -241,18 +241,18 @@ export class BookingEngine {
   }
 
   /** A page that answers: it exists, is enabled, and its owner may publish it. Anything else is null, all alike. */
-  async #open(slug: string, signal?: Cancellable): Promise<Opened | null> {
-    if (!isSlug(slug) || !this.#o.registry.available) return null
-    const ref = await this.#o.registry.lookup(slug, signal)
+  async #open(at: PageAddress, signal?: Cancellable): Promise<Opened | null> {
+    if (!isSlug(at.slug) || !this.#o.registry.available) return null
+    const ref = await this.#o.registry.lookup(at, signal)
     if (!ref) return null
     const page = await readPage(this.#o.store, ref.account as AccountId, ref.page, signal)
-    if (!page || page.slug !== slug || !page.enabled) return null
+    if (!page || page.slug !== at.slug || !page.enabled) return null
     const owner = await this.#o.owner(ref.account as AccountId, signal)
     return owner && { account: ref.account as AccountId, page, owner }
   }
 
-  async #required(slug: string, signal?: Cancellable): Promise<Opened> {
-    const opened = await this.#open(slug, signal)
+  async #required(at: PageAddress, signal?: Cancellable): Promise<Opened> {
+    const opened = await this.#open(at, signal)
     if (!opened) throw new BookingError('not-found', 'no such page')
     return opened
   }
@@ -270,8 +270,8 @@ export class BookingEngine {
     }
   }
 
-  async page(slug: string, signal?: Cancellable): Promise<PublicPage | null> {
-    const opened = await this.#open(slug, signal)
+  async page(at: PageAddress, signal?: Cancellable): Promise<PublicPage | null> {
+    const opened = await this.#open(at, signal)
     return opened && this.#public(opened)
   }
 
@@ -292,7 +292,7 @@ export class BookingEngine {
   }
 
   /** Counts a request against the per-IP and per-page windows; throws `rate-limited` past either. */
-  async #admit(ip: string | null, slug: string, signal?: Cancellable): Promise<void> {
+  async #admit(ip: string | null, at: PageAddress, signal?: Cancellable): Promise<void> {
     const kv = this.#kv()
     const { perIp, perPage, windowMs } = this.#limits
     const within = async (key: string, limit: number) =>
@@ -300,8 +300,12 @@ export class BookingEngine {
     const client = ip ? parseAddress(ip) : null
     const unit = client && banKey(client)
     // the IP first, so one client over its bound spends none of the page's
-    if ((unit === null || (await within(`ip:${unit}`, perIp))) && (await within(`page:${slug}`, perPage))) return
-    this.#o.log.warn(`booking: request limit reached for page ${slug}`)
+    if (
+      (unit === null || (await within(`ip:${unit}`, perIp))) &&
+      (await within(`page:${at.domain}:${at.slug}`, perPage))
+    )
+      return
+    this.#o.log.warn(`booking: request limit reached for page ${at.slug} of ${at.domain}`)
     throw new BookingError('rate-limited', 'too many requests; try again later')
   }
 
@@ -347,11 +351,11 @@ export class BookingEngine {
 
   /** Free slots of the page starting in `[from, to)` (default: the next 7 days), at most `MAX_SLOT_RANGE_DAYS` long. */
   async slots(
-    slug: string,
+    at: PageAddress,
     range: { readonly from?: number; readonly to?: number },
     signal?: Cancellable,
   ): Promise<{ readonly page: PublicPage; readonly slots: Slot[] }> {
-    const opened = await this.#required(slug, signal)
+    const opened = await this.#required(at, signal)
     const now = this.#now()
     const from = Math.max(range.from ?? now, now)
     const to = Math.min(range.to ?? from + 7 * DAY, from + MAX_SLOT_RANGE_DAYS * DAY)
@@ -410,8 +414,8 @@ export class BookingEngine {
     }
   }
 
-  async booking(slug: string, token: string, base: string, signal?: Cancellable) {
-    const opened = await this.#required(slug, signal)
+  async booking(at: PageAddress, token: string, base: string, signal?: Cancellable) {
+    const opened = await this.#required(at, signal)
     const store = await this.#o.groupware.open(opened.account, signal)
     try {
       const found = await this.#byToken(opened, token, store, signal)
@@ -621,15 +625,15 @@ export class BookingEngine {
   }
 
   /** Books `input.start` for the visitor: re-checked under the owner's lock, then the event and its invitation. */
-  async book(slug: string, input: VisitorInput, who: Requester, signal?: Cancellable): Promise<PublicBooking> {
+  async book(at: PageAddress, input: VisitorInput, who: Requester, signal?: Cancellable): Promise<PublicBooking> {
     const v = {
       name: cleanText(input.name, 'name', INPUT_LIMITS.name, { required: true, multiline: false }),
       email: cleanEmail(input.email),
       note: cleanText(input.note, 'note', INPUT_LIMITS.note, { required: false, multiline: true }),
     }
     const start = this.#startOf(input.start)
-    await this.#admit(who.ip, slug, signal)
-    const opened = await this.#required(slug, signal)
+    await this.#admit(who.ip, at, signal)
+    const opened = await this.#required(at, signal)
     const { page } = opened
     const rand = randomBytes(16).toString('base64url')
     const token = `${rand}${this.#mac(page, rand)}`
@@ -678,9 +682,9 @@ export class BookingEngine {
     )
   }
 
-  async cancel(slug: string, token: string, who: Requester, signal?: Cancellable): Promise<void> {
-    await this.#admit(who.ip, slug, signal)
-    const opened = await this.#required(slug, signal)
+  async cancel(at: PageAddress, token: string, who: Requester, signal?: Cancellable): Promise<void> {
+    await this.#admit(who.ip, at, signal)
+    const opened = await this.#required(at, signal)
     const store = await this.#o.groupware.open(opened.account, signal)
     let found: Found | null
     try {
@@ -702,15 +706,15 @@ export class BookingEngine {
 
   /** Moves the booking to `start`, a slot free apart from the booking itself; the visitor gets the updated REQUEST. */
   async reschedule(
-    slug: string,
+    at: PageAddress,
     token: string,
     start: string,
     who: Requester,
     signal?: Cancellable,
   ): Promise<PublicBooking> {
-    const at = this.#startOf(start)
-    await this.#admit(who.ip, slug, signal)
-    const opened = await this.#required(slug, signal)
+    const to = this.#startOf(start)
+    await this.#admit(who.ip, at, signal)
+    const opened = await this.#required(at, signal)
     const { page } = opened
     return this.#locked(
       opened,
@@ -731,15 +735,15 @@ export class BookingEngine {
           const others = examined.busy.filter(
             (b) => !(b.booking && examined.bookings.some((x) => x.object === id && x.start === b.start)),
           )
-          if (!isOffered(page, now, others, at)) throw new BookingError('taken', 'that time is not free')
+          if (!isOffered(page, now, others, to)) throw new BookingError('taken', 'that time is not free')
         } finally {
           await store.close()
         }
-        const update = { start: localIn(page.timeZone, at), timeZone: page.timeZone }
+        const update = { start: localIn(page.timeZone, to), timeZone: page.timeZone }
         await this.#set(opened, { update: { [found.id]: update } }, signal)
         const moved = this.#describe(
           opened,
-          { start: at, end: at + page.duration * MINUTE, token },
+          { start: to, end: to + page.duration * MINUTE, token },
           found.event,
           who.base,
         )
@@ -756,14 +760,14 @@ export class BookingEngine {
    * session on.
    */
   async join(
-    slug: string,
+    at: PageAddress,
     token: string,
     role: VideoRole,
     who: Requester & { readonly account: () => Promise<AccountId | null> },
     signal?: Cancellable,
   ): Promise<JoinResult> {
-    await this.#admit(who.ip, slug, signal)
-    const opened = await this.#required(slug, signal)
+    await this.#admit(who.ip, at, signal)
+    const opened = await this.#required(at, signal)
     const store = await this.#o.groupware.open(opened.account, signal)
     let found: Found | null
     try {

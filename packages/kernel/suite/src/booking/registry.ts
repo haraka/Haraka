@@ -7,17 +7,36 @@ export interface PageRef {
   readonly page: string
 }
 
-const SEP = '\u0000'
-const encode = (r: PageRef) => `${r.account}${SEP}${r.page}`
+/** JSON, not a separator character: Postgres text cannot hold NUL. */
+const encode = (r: PageRef) => JSON.stringify([r.account, r.page])
 function decode(v: string | null): PageRef | null {
-  const at = v === null ? -1 : v.indexOf(SEP)
-  return at < 0 ? null : { account: (v as string).slice(0, at), page: (v as string).slice(at + 1) }
+  try {
+    const [account, page] = JSON.parse(v ?? 'null') as [unknown, unknown]
+    return typeof account === 'string' && typeof page === 'string' ? { account, page } : null
+  } catch {
+    return null
+  }
 }
+
+/** Where a page is served and what its address is: the same address may exist once per mail domain. */
+export interface PageAddress {
+  readonly domain: string
+  readonly slug: string
+}
+
+/** The mail domain of the owner's primary address: where the owner's new pages live. */
+export function ownerDomain(owner: { readonly emails: readonly string[]; readonly username: string }): string {
+  const address = owner.emails[0] ?? owner.username
+  return address.slice(address.lastIndexOf('@') + 1).toLowerCase()
+}
+
+const keyOf = ({ domain, slug }: PageAddress) => `booking:slug:${domain}:${slug}`
+const lockOf = ({ domain, slug }: PageAddress) => `booking:slug-lock:${domain}:${slug}`
 const same = (a: PageRef, b: PageRef) => a.account === b.account && a.page === b.page
 
 /**
- * Slug → page, for every worker and node through the server's KV. The pages in their owners' accounts are the truth and
- * this is their index: an entry whose page no longer holds the slug (deleted, renamed, its account removed) is free to
+ * Address → page, for every worker and node through the server's KV. The pages in their owners' accounts are the truth and
+ * this is their index: an entry whose page no longer holds the address (deleted, renamed, its account removed) is free to
  * claim, so a lost write or a crash between the two leaves nothing stuck.
  */
 export class SlugRegistry {
@@ -42,37 +61,37 @@ export class SlugRegistry {
     return kv
   }
 
-  async lookup(slug: string, signal?: Cancellable): Promise<PageRef | null> {
-    return decode(await this.#store().get(`booking:slug:${slug}`, signal))
+  async lookup(at: PageAddress, signal?: Cancellable): Promise<PageRef | null> {
+    return decode(await this.#store().get(keyOf(at), signal))
   }
 
-  /** Makes `ref` the holder of `slug`; false when another page holds it. */
-  async claim(slug: string, ref: PageRef, signal?: Cancellable): Promise<boolean> {
+  /** Makes `ref` the holder of `at`; false when another page holds it. */
+  async claim(at: PageAddress, ref: PageRef, signal?: Cancellable): Promise<boolean> {
     const kv = this.#store()
     return kvLocked(
       kv,
-      `booking:slug-lock:${slug}`,
+      lockOf(at),
       10,
       async () => {
-        const holder = decode(await kv.get(`booking:slug:${slug}`, signal))
-        if (holder && !same(holder, ref) && (await this.#holds(holder, slug, signal))) return false
-        await kv.set(`booking:slug:${slug}`, encode(ref), { keep: true }, signal)
+        const holder = decode(await kv.get(keyOf(at), signal))
+        if (holder && !same(holder, ref) && (await this.#holds(holder, at.slug, signal))) return false
+        await kv.set(keyOf(at), encode(ref), { keep: true }, signal)
         return true
       },
       signal,
     )
   }
 
-  /** Frees `slug` if `ref` holds it. */
-  async release(slug: string, ref: PageRef, signal?: Cancellable): Promise<void> {
+  /** Frees `at` if `ref` holds it. */
+  async release(at: PageAddress, ref: PageRef, signal?: Cancellable): Promise<void> {
     const kv = this.#store()
     await kvLocked(
       kv,
-      `booking:slug-lock:${slug}`,
+      lockOf(at),
       10,
       async () => {
-        const holder = decode(await kv.get(`booking:slug:${slug}`, signal))
-        if (holder && same(holder, ref)) await kv.delete(`booking:slug:${slug}`, signal)
+        const holder = decode(await kv.get(keyOf(at), signal))
+        if (holder && same(holder, ref)) await kv.delete(keyOf(at), signal)
       },
       signal,
     )

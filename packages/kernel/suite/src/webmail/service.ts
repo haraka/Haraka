@@ -109,6 +109,7 @@ export function webmailService(opts: WebmailServiceOptions = {}): ServiceFactory
         return verified.ok ? verified.principal.account : null
       },
       signIn: (path) => `${prefix}/?return=${encodeURIComponent(path)}`,
+      domainOf: ctx.localDomainOf ?? (async () => null),
       ...(ctx.ownHost && { ownHost: ctx.ownHost }),
     })
     /** Public booking pages: the visitor app from these assets, the engine from the JMAP service. */

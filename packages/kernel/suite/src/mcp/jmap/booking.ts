@@ -24,7 +24,7 @@ const HOURS_RANGE = {
 const PAGE_INPUT: Readonly<Record<string, JsonSchema>> = {
   slug: {
     type: 'string',
-    description: 'The page address, /book/<slug>: a-z, 0-9 and inner hyphens, unique on the server',
+    description: 'The page address, /book/<slug>: a-z, 0-9 and inner hyphens, unique in your mail domain',
     minLength: LIMITS.slugMin,
     maxLength: LIMITS.slugMax,
   },
@@ -90,9 +90,16 @@ function toJmap(args: Readonly<Record<string, unknown>>): Record<string, unknown
   return { ...rest, busyCalendarIds: busy.length ? Object.fromEntries(busy.map((id) => [id, true])) : null }
 }
 
+/** The page's link: its own mail domain on the scheme, port and path of the session's pages `url`. */
+function linkOf(base: string, page: Readonly<Record<string, unknown>>): string {
+  const url = new URL(base)
+  url.hostname = String(page.domain)
+  return `${url.origin}${url.pathname}${page.slug}`
+}
+
 function fromJmap(page: Readonly<Record<string, unknown>>, base: string): Record<string, unknown> {
   const busy = page.busyCalendarIds as Record<string, true> | null
-  return { ...page, busyCalendarIds: busy && Object.keys(busy), link: `${base}${page.slug}` }
+  return { ...page, busyCalendarIds: busy && Object.keys(busy), link: linkOf(base, page) }
 }
 
 /** Booking pages and their bookings through the in-process JMAP BookingPage and Booking methods. */

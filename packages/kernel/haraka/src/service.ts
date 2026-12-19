@@ -1,4 +1,14 @@
-import type { Cancellable, CertStore, HookKernel, Logger, MaybePromise, OwnHost, Protocol, Services } from '#core'
+import type {
+  Cancellable,
+  CertStore,
+  HookKernel,
+  LocalDomainOf,
+  Logger,
+  MaybePromise,
+  OwnHost,
+  Protocol,
+  Services,
+} from '#core'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import type { ConfigLoader } from '@haraka/config/schema'
@@ -29,6 +39,8 @@ export interface ServiceContext {
    * it (`hostTitle`).
    */
   readonly ownHost?: OwnHost
+  /** The local mail domain a request's host belongs to: booking pages are per domain. */
+  readonly localDomainOf?: LocalDomainOf
   readonly log: Logger
   /** Shared services by ref: the store (`storeServiceRef`), SASL and directory, the queue store, DNS, clock. */
   readonly services: Services

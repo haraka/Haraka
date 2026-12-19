@@ -35,7 +35,7 @@ describe('booking links follow the request host when it is one of the server’s
   let port: number
   let accountId: string
   const OWN = 'mail.cal.test'
-  const FOREIGN = 'forged.example'
+  const FOREIGN = 'forged.cal.test'
 
   /** A request with an explicit Host header: fetch cannot send one to 127.0.0.1. */
   const call = (host: string, method: string, p: string, body?: unknown) =>

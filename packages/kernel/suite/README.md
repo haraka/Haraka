@@ -2243,13 +2243,13 @@ phone tests write their screenshots (light and dark) to `test-results/phone-shot
 
 ## Public booking pages (`src/booking`)
 
-Public pages at `/book/<slug>` where a visitor books a free time of the owner's calendar: the engine, the JMAP
+Public pages at `/book/<slug>`, on a host of the owner's mail domain, where a visitor books a free time of the owner's calendar: the engine, the JMAP
 `BookingPage` and `Booking` methods, the visitor's HTTP routes and the video call seam.
 
 ### What it does
 
-- **Pages**: a page per address (unique server-wide through the key-value service), kept with the owner's account as
-  JMAP `BookingPage`: weekly hours in a zone, duration, notice, horizon, buffers, a daily cap, a location, the target
+- **Pages**: a page per address and mail domain (the domain of the owner's primary address when the page is made; the
+  index is in the key-value service), kept with the owner's account as JMAP `BookingPage`: weekly hours in a zone, duration, notice, horizon, buffers, a daily cap, a location, the target
   calendar and the calendars checked for conflicts, a notice mail, and whether it is on.
 - **Bookings**: a free slot re-checked under the owner's lock, then the owner's own `CalendarEvent/set` with
   scheduling, so the event, its iMIP invitation and its limits are the ones the owner's clients get. The visitor gets
@@ -2268,8 +2268,8 @@ Public pages at `/book/<slug>` where a visitor books a free time of the owner's 
 
 - `BookingEngine` (`bookingEngineRef`): `page`, `slots`, `book`, `booking`, `cancel`, `reschedule`, `join`,
   `videoPages`; `BookingError`, `PublicPage`, `PublicBooking`, `JoinResult`, `VideoRefusal`.
-- `bookingHandler`: the `/book` mount; `BOOKING_CSP`, `MAX_BODY`.
-- `BookingPage`, `PAGE_DEFAULTS`, `invalidPageProperties`; `SlugRegistry`, `VideoPages`; `videoOf`, `guestVideoUrl`,
+- `bookingHandler`: the `/book` mount, which picks the page's domain from the request's host (`ServiceContext.localDomainOf`); `BOOKING_CSP`, `MAX_BODY`.
+- `BookingPage`, `PAGE_DEFAULTS`, `invalidPageProperties`; `SlugRegistry`, `PageAddress`, `ownerDomain`, `VideoPages`; `videoOf`, `guestVideoUrl`,
   `withGuestVideoLinks`, `checkedMeeting`, `httpUrl`, `JOIN_EARLY_MS`, `JOIN_LATE_MS`.
 - The provider's contract (`haraka/core`): `VideoProvider`, `VideoBooking`, `VideoMeeting`, `VideoRole`,
   `VideoProviderError`, `joinPaths`, `videoProviderRef`.

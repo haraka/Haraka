@@ -4,7 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { DirectoryError, migrate, openSqliteDb, SCHEMA_V1, SCHEMA_VERSION } from '#auth'
-import { directoryKit, v2UpgradeChecks, v5UpgradeChecks } from '../../../../../conformance/auth/directory-kit.ts'
+import {
+  directoryKit,
+  v2UpgradeChecks,
+  v5UpgradeChecks,
+  v6UpgradeChecks,
+} from '../../../../../conformance/auth/directory-kit.ts'
 import { maskedKit } from '../../../../../conformance/auth/masked-kit.ts'
 import { fixture, principalByAccountChecks } from './support.ts'
 
@@ -150,6 +155,15 @@ test('sqlite: a v5 directory upgrades in place', async () => {
   const db = openSqliteDb(':memory:')
   try {
     await v5UpgradeChecks(db)
+  } finally {
+    await db.close()
+  }
+})
+
+test('sqlite: a v6 directory upgrades in place', async () => {
+  const db = openSqliteDb(':memory:')
+  try {
+    await v6UpgradeChecks(db)
   } finally {
     await db.close()
   }

@@ -108,7 +108,8 @@ export async function migrate(db: SqlDb, signal?: Cancellable): Promise<{ from: 
         `directory schema v${from} is newer than this build (v${SCHEMA_VERSION})`,
       )
     }
-    for (const step of MIGRATIONS.slice(from)) for (const statement of step) await tx.run(statement)
+    for (const step of MIGRATIONS.slice(from))
+      for (const statement of step) await (typeof statement === 'string' ? tx.run(statement) : statement(tx))
     if (from === 0) await tx.run('INSERT INTO schema_version (version) VALUES ($1)', [SCHEMA_VERSION])
     else await tx.run('UPDATE schema_version SET version = $1', [SCHEMA_VERSION])
     return { from, to: SCHEMA_VERSION }

@@ -65,6 +65,8 @@ export async function suiteLogin(
   if (browserName === 'webkit') {
     let session = ''
     await page.route('**/*', async (route) => {
+      // only the server's own address gets the hand-made cookie: other names are another route's
+      if (new URL(route.request().url()).hostname !== '127.0.0.1') return route.fallback()
       if (route.request().url().includes('/eventsource')) return route.abort()
       const headers = { ...route.request().headers(), cookie: session }
       const response = await route.fetch({ headers })

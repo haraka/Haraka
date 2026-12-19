@@ -1,5 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { type AccountId, type Cancellable, type OwnHost, publicBase, type VideoRole } from 'haraka/core'
+import {
+  type AccountId,
+  type Cancellable,
+  type LocalDomainOf,
+  type OwnHost,
+  publicBase,
+  type VideoRole,
+} from 'haraka/core'
 import { BookingError, type BookingEngine, type JoinPage, type JoinResult, type VideoRefusal } from './engine.ts'
 import type { EventMeetings } from './meetings.ts'
 import { EVENT_SLUG } from './video.ts'
@@ -44,6 +51,8 @@ export interface BookingHttpOptions {
   readonly signIn?: (path: string) => string
   /** The event meetings behind `/book/ev/…`; undefined while booking is off. */
   readonly meetings?: () => EventMeetings | undefined
+  /** The mail domain whose pages a request's host serves; no domain, no page. */
+  readonly domainOf: LocalDomainOf
   /** The server's own host names: a request on one gets booking links on its own origin, any other the engine's `publicUrl`. */
   readonly ownHost?: OwnHost
 }
@@ -113,7 +122,8 @@ const time = (v: string | null) => {
  * `/book/<slug>` and the visitor's own `/book/<slug>/b/<token>`: the app's page, and the JSON it talks to (`slots`,
  * `book`, `info`, `cancel`, `reschedule`) plus the booking as `event.ics`. `/book/<slug>/j/<token>` and
  * `/book/<slug>/h/<token>` lead to the video call (a guest, the owner), and `/book/ev/j/<token>` and `/book/ev/h/<token>`
- * to an event's. Anything unknown is the same 404.
+ * to an event's. The request's host picks the mail domain whose page `<slug>` is meant. Anything unknown is the same
+ * 404.
  */
 export function bookingHandler(o: BookingHttpOptions) {
   const prefix = o.prefix ?? '/book'
@@ -127,6 +137,9 @@ export function bookingHandler(o: BookingHttpOptions) {
       rest.at(-1) !== '' &&
       !((rest[0] === 'b' || rest[0] === 'j' || rest[0] === 'h') && rest.length === 2)
     if (!engine || slug === '') return notFound(asJson)
+    const domain = slug === EVENT_SLUG ? '' : await o.domainOf(url.hostname)
+    if (domain === null) return notFound(asJson)
+    const at = { domain, slug }
     const who = { ip, base: await publicBase(request, engine.publicUrl, o.ownHost) }
     const method = request.method
     const page = () => {
@@ -136,10 +149,10 @@ export function bookingHandler(o: BookingHttpOptions) {
         : respond(503, 'the booking page is not built', { 'content-type': 'text/plain', 'retry-after': '5' })
     }
     try {
-      if (rest.length === 0 && method === 'GET') return (await engine.page(slug, signal)) ? page() : notFound(false)
+      if (rest.length === 0 && method === 'GET') return (await engine.page(at, signal)) ? page() : notFound(false)
       if (rest.length === 1 && rest[0] === 'slots' && method === 'GET') {
         const r = await engine.slots(
-          slug,
+          at,
           {
             ...(time(url.searchParams.get('from')) !== undefined && { from: time(url.searchParams.get('from')) }),
             ...(time(url.searchParams.get('to')) !== undefined && { to: time(url.searchParams.get('to')) }),
@@ -156,7 +169,7 @@ export function bookingHandler(o: BookingHttpOptions) {
           const fake = randomBytes(33).toString('base64url').slice(0, 44)
           return json(201, { start: input.start, url: `${who.base}${prefix}/${slug}/b/${fake}` })
         }
-        const b = await engine.book(slug, input as never, who, signal)
+        const b = await engine.book(at, input as never, who, signal)
         return json(201, { ...b, start: iso(b.start), end: iso(b.end) })
       }
       // the video call's join links: a guest inside the booking's window, the owner through a web session
@@ -166,7 +179,7 @@ export function bookingHandler(o: BookingHttpOptions) {
         const join = (role: VideoRole, account: () => Promise<AccountId | null>): Promise<JoinResult> =>
           meetings
             ? meetings.join(token, role, { account }, signal)
-            : engine.join(slug, token, role, { ...who, account }, signal)
+            : engine.join(at, token, role, { ...who, account }, signal)
         if (rest[0] === 'j') {
           const r = await join('guest', async () => null)
           return r.kind === 'join' ? redirect(r.url) : refused(r.reason, r.page)
@@ -183,31 +196,31 @@ export function bookingHandler(o: BookingHttpOptions) {
         const token = rest[1]
         const action = rest.slice(2).join('/')
         if (action === '' && method === 'GET') {
-          await engine.booking(slug, token, who.base, signal)
+          await engine.booking(at, token, who.base, signal)
           return page()
         }
         if (action === 'info' && method === 'GET') {
-          const r = await engine.booking(slug, token, who.base, signal)
+          const r = await engine.booking(at, token, who.base, signal)
           return json(200, {
             page: r.page,
             booking: { ...r.booking, start: iso(r.booking.start), end: iso(r.booking.end) },
           })
         }
         if (action === 'event.ics' && method === 'GET') {
-          const r = await engine.booking(slug, token, who.base, signal)
+          const r = await engine.booking(at, token, who.base, signal)
           return respond(200, r.ics as Uint8Array<ArrayBuffer>, {
             'content-type': 'text/calendar; charset=utf-8',
             'content-disposition': `attachment; filename="${slug}.ics"`,
           })
         }
         if (action === 'cancel' && method === 'POST') {
-          await engine.cancel(slug, token, who, signal)
+          await engine.cancel(at, token, who, signal)
           return json(200, { cancelled: true })
         }
         if (action === 'reschedule' && method === 'POST') {
           const input = await body(request)
           if (!input) return json(400, { error: 'invalid', field: 'body' })
-          const b = await engine.reschedule(slug, token, String(input.start), who, signal)
+          const b = await engine.reschedule(at, token, String(input.start), who, signal)
           return json(200, { ...b, start: iso(b.start), end: iso(b.end) })
         }
       }
