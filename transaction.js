@@ -53,6 +53,7 @@ class Transaction {
 
         this.body = new message.Body(this.header)
         this.body.on('mime_boundary', () => this.incr_mime_count())
+        this.body.on('mime_defect', (defect) => this.results?.add({ name: 'mime' }, { fail: defect }))
 
         for (const hook of this.attachment_start_hooks) {
             this.body.on('attachment_start', hook)

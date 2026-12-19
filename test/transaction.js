@@ -5,6 +5,7 @@ import path from 'node:path'
 import { Writable } from 'node:stream'
 
 import config from '@haraka/config'
+import ResultStore from '@haraka/results'
 import transaction from '../transaction.js'
 
 const t = {}
@@ -595,6 +596,16 @@ describe('transaction', () => {
             t.transaction.discard_data = true
             addLines(t.transaction, ['Subject: test\n', 'From: a@b.com\n', 'Body\n'])
             await endData(t.transaction)
+        })
+    })
+
+    describe('mime_defect', () => {
+        it('records each defect in txn.results under mime', () => {
+            t.transaction.results = new ResultStore({})
+            t.transaction.ensure_body()
+            t.transaction.body.emit('mime_defect', 'unclosed_quote(content-type)')
+            t.transaction.body.emit('mime_defect', 'no_boundary')
+            assert.deepEqual(t.transaction.results.get('mime').fail, ['unclosed_quote(content-type)', 'no_boundary'])
         })
     })
 
