@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@haraka/testing": "4.0.0-alpha.6",
-    "haraka": "4.0.0-alpha.17"
+    "haraka": "4.0.0-alpha.18"
   },
   "files": [
     "dist"

@@ -1,5 +1,11 @@
 # haraka
 
+## 4.0.0-alpha.18
+
+### Patch Changes
+
+- 4f3d8ec: feat(booking): video call provider seam
+
 ## 4.0.0-alpha.17
 
 ### Patch Changes

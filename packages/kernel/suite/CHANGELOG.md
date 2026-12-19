@@ -1,5 +1,16 @@
 # haraka-suite
 
+## 4.0.0-alpha.18
+
+### Patch Changes
+
+- b24b59b: feat(booking): video calls in booking pages
+- d4e1df6: feat(webmail): offer video calls on booking pages
+- 12e1326: feat(admin-ui): count video-call pages
+- 4f3d8ec: feat(booking): video call provider seam
+- Updated dependencies [4f3d8ec]
+  - haraka@4.0.0-alpha.18
+
 ## 4.0.0-alpha.17
 
 ### Patch Changes
